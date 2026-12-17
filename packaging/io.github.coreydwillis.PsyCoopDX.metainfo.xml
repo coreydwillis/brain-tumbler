@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.coreydwillis.PsyCoopDX</id>
+  <name>psycoopdx</name>
+  <summary>Online cooperative &amp; multiplayer mod for Psychonauts (2005)</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      psycoopdx brings online cooperative and multiplayer gameplay to Psychonauts (2005),
+      inspired by sm64coopdx. Explore Whispering Rock and Mental Worlds independently with
+      shared progression, play Hide &amp; Seek or Tag, and swap between iconic characters.
+    </p>
+    <p>
+      No copyrighted game files are included. Requires a legitimate PC copy of Psychonauts.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.coreydwillis.PsyCoopDX.desktop</launchable>
+  <url type="homepage">https://github.com/coreydwillis/psycoopdx</url>
+</component>

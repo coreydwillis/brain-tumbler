@@ -19,8 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install 32-bit multilib toolchain
-        run: sudo apt-get update && sudo apt-get install -y g++-multilib
+      - name: Install 32-bit multilib toolchain and Flatpak
+        run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak
 
       - name: Configure and build libpsycoopdx.so (Linux 32-bit)
         run: |
@@ -38,10 +38,17 @@ jobs:
           cp README.md LICENSE CREDITS.md THIRD_PARTY_NOTICES.md dist/psycoopdx-linux-x86/
           tar -czf psycoopdx-linux-x86.tar.gz -C dist psycoopdx-linux-x86
 
+      - name: Build nebula-gog compatible Flatpak bundle
+        run: |
+          chmod +x packaging/flatpak.sh launcher/psycoopdx-launcher
+          ./packaging/flatpak.sh
+
       - uses: actions/upload-artifact@v4
         with:
           name: psycoopdx-linux-x86
-          path: psycoopdx-linux-x86.tar.gz
+          path: |
+            psycoopdx-linux-x86.tar.gz
+            out/*.flatpak
 
   build-win32-x86:
     runs-on: windows-latest

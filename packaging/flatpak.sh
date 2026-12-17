@@ -1,0 +1,48 @@
+#!/bin/sh
+# Builds out/PsyCoopDX_<version>_Linux.flatpak
+# Compatible with nebula-gog CompanionSpec (asset_suffix=".flatpak", passes_game_dir_flag=True)
+set -eu
+cd "$(dirname "$0")/.."
+
+id=io.github.coreydwillis.PsyCoopDX
+runtime=50
+version=$(python3 -c "import sys; sys.path.insert(0, 'launcher'); import psycoopdx_launcher; print(psycoopdx_launcher.VERSION)")
+
+work=out/flatpak
+app=$work/app
+files=$app/files
+rm -rf "$work"
+mkdir -p "$files" "$app/var"
+
+printf '[Application]\nname=%s\nruntime=org.gnome.Platform/x86_64/%s\nsdk=org.gnome.Sdk/x86_64/%s\n' \
+    "$id" "$runtime" "$runtime" > "$app/metadata"
+
+lib=$files/share/psycoopdx
+mkdir -p "$lib" "$files/bin" "$files/share/applications" "$files/share/metainfo" \
+    "$files/share/icons/hicolor/scalable/apps" "$files/share/licenses/$id"
+
+cp -R launcher/psycoopdx_launcher launcher/psycoopdx-launcher "$lib/"
+chmod +x "$lib/psycoopdx-launcher"
+ln -s ../share/psycoopdx/psycoopdx-launcher "$files/bin/psycoopdx-launcher"
+
+if [ -f "build-linux32/libpsycoopdx.so" ]; then
+    cp "build-linux32/libpsycoopdx.so" "$lib/"
+fi
+cp -R mods "$lib/"
+cp LICENSE CREDITS.md THIRD_PARTY_NOTICES.md "$files/share/licenses/$id/"
+cp "packaging/$id.desktop" "$files/share/applications/"
+cp "packaging/$id.metainfo.xml" "$files/share/metainfo/"
+cp "packaging/$id.svg" "$files/share/icons/hicolor/scalable/apps/"
+
+flatpak build-finish "$app" --command=psycoopdx-launcher \
+    --socket=wayland --socket=fallback-x11 --share=ipc --share=network --socket=pulseaudio \
+    --device=dri --talk-name=org.freedesktop.Flatpak \
+    --filesystem=~/Games:rw --filesystem=~/.local/share/Psychonauts:create \
+    --filesystem=~/.local/share/psycoopdx:create \
+    --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:ro
+
+flatpak build-export "$work/repo" "$app" stable
+flatpak build-bundle "$work/repo" "out/PsyCoopDX_${version}_Linux.flatpak" "$id" stable \
+    --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+rm -rf "$work"
+ls -lh out/*.flatpak
