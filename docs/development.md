@@ -1,0 +1,46 @@
+# Development Guide
+
+## Building from Source
+
+### Linux (64-bit Core Library & Tests)
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+### Linux (32-bit `libpsycoopdx.so` for Native GOG/Steam Psychonauts)
+Requires 32-bit multilib (`g++-multilib` on Debian/Ubuntu or `glibc-devel.i686 libstdc++-devel.i686` on Fedora):
+```bash
+cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
+cmake --build build-linux32 --parallel
+ctest --test-dir build-linux32 --output-on-failure
+```
+
+### Building the Flatpak Bundle Locally
+```bash
+./packaging/flatpak.sh
+```
+
+### Windows (32-bit `dinput8.dll` Proxy)
+```powershell
+cmake -B build-win32 -A Win32
+cmake --build build-win32 --config Release
+ctest --test-dir build-win32 -C Release --output-on-failure
+```
+
+---
+
+## Tracking `DrDecki/psychonauts-decomp`
+
+`scripts/sync_decomp.py` checks upstream commits against `upstream/decomp.lock.json` and highlights newly matched engine structs, functions, and animation/entity findings:
+
+```bash
+# Check for updates without modifying the lockfile
+python3 scripts/sync_decomp.py --check
+
+# Update lockfile and print full Markdown findings report
+python3 scripts/sync_decomp.py --update-lock
+```
+
+This also runs automatically every Monday via `.github/workflows/watch-decomp.yml` and opens a PR when new findings land.

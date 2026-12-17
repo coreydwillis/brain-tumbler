@@ -1,0 +1,29 @@
+# Contributing to psycoopdx
+
+Contributions, bug reports, gamemode scripts, and pull requests are welcome!
+
+## Clean-Room & No-Game-Assets Policy (Required)
+
+Before submitting a pull request, make sure your changes follow both rules:
+
+1. **No copyrighted game files:** Never commit `Psychonauts.exe`, `.pkg`, `.ppf`, `.lpf`, `.lub`, `.plb`, `.jan`, `.isb`, `.bik`, `.dds`, or raw decompiled copies of Double Fine's original Lua scripts.
+2. **MIT clean-room compatibility:** [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) is licensed under GPLv3 (post-November 2026). Do not copy-paste GPLv3 source files into `psycoopdx`. Record factual findings (offsets, symbol names, Lua API signatures) and write clean MIT-licensed code in `src/adapter/`.
+
+## Running Tests Before Opening a PR
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+For the Python GTK4 launcher:
+```bash
+python3 -m py_compile launcher/psycoopdx_launcher/*.py
+```
+
+## Pull Requests
+
+- Keep PRs focused on a single feature, fix, or documentation improvement.
+- Add or update unit/integration tests under `tests/` when changing networking, sync tables, room codes, or gamemode logic.
+- Fill out the pull request checklist when opening your PR.

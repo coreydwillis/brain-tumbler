@@ -1,78 +1,103 @@
-# psycoopdx
+<p align="center">
+  <img src="packaging/io.github.coreydwillis.PsyCoopDX.svg" alt="psycoopdx logo" width="128" height="128">
+</p>
 
-**Online Cooperative & Multiplayer Mod for *Psychonauts* (2005, PC)** — inspired by [`sm64coopdx`](https://github.com/coop-deluxe/sm64coopdx) and informed by [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp).
+<h1 align="center">psycoopdx</h1>
 
-> [!WARNING]
-> **Disclaimer — No Game Files Included**
->
-> This repository contains **no copyrighted game assets, binaries, scripts, audio, meshes, or package files** from *Psychonauts*. You **must** own a legitimate PC copy of *Psychonauts* (e.g., Steam or GOG) to use this mod.
->
-> *Psychonauts* and all related characters, names, and assets are the property of **Double Fine Productions / Xbox Game Studios**. This is an unofficial, fan-made, non-commercial open-source project and is not affiliated with or endorsed by Double Fine Productions or Microsoft.
+<p align="center">
+  An online cooperative and multiplayer mod for Psychonauts (2005) on Linux, Windows, and macOS — inspired by <a href="https://github.com/coop-deluxe/sm64coopdx">sm64coopdx</a>.
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/coreydwillis/psycoopdx/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psycoopdx?include_prereleases&label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20(Wine)-0078d4" alt="Platforms: Linux, Windows, macOS (Wine)">
+  <a href="https://github.com/coreydwillis/psycoopdx/actions/workflows/build.yml"><img src="https://github.com/coreydwillis/psycoopdx/actions/workflows/build.yml/badge.svg" alt="CI Build"></a>
+</p>
 
-## Vision & Planned Features
+## What Is psycoopdx?
 
-Modeled after the experience of **sm64coopdx**:
+`psycoopdx` brings drop-in online multiplayer to the 2005 PC release of *Psychonauts*. Like `sm64coopdx` for *Super Mario 64*, everyone can roam Whispering Rock and jump into different Mental Worlds independently while sharing campaign progression, or meet up in the same mind for co-op, **Hide & Seek**, and **Tag** as different characters from the game.
 
-- **Open, Independent Level Exploration:** Players do not have to stay in the same level—one player can explore Whispering Rock while others dive into different Mental Worlds simultaneously.
-- **Shared or Independent Progression:** Synchronize PSI powers, ranks, brains, baggage, vaults, cobwebs, figments, scavenger hunt items, and unlocked minds across the lobby.
-- **Real-Time Co-op Presence:** See and interact with other players in real time whenever you share a level or mental world, with area-host entity and enemy synchronization.
-- **Moddable Gamemodes (Lua API):** Built-in `sm64coopdx`-style Lua modding API (`gGlobalSyncTable`, `gPlayerSyncTable`, `gNetworkPlayers`, `hook_event`, `hook_chat_command`) enabling gamemodes like **Hide & Seek**, **Tag**, and **PSI Arena**.
-- **Playable Characters:** Play as Raz and other iconic *Psychonauts* characters (Lili, Dogen, Sasha, Milla, Ford, Coach Oleander, and custom community packs) via a built-in Character Select system.
+## Features
 
----
+- **Independent Levels & Open World** - Players do not have to stay in the same level. One player can explore Whispering Rock while others complete different Mental Worlds simultaneously.
+- **Shared Progression** - Synchronizes PSI powers, PSI rank, arrowheads, unlocked minds, camper brains, and scavenger hunt items across the lobby.
+- **Area-Host Entity Sync** - The first player to enter a level automatically becomes its authoritative Area Host for collectibles, doors, and world entities, migrating seamlessly if they leave.
+- **Zero-Config LAN & Invite Codes** - Lobbies on the same Wi-Fi/LAN appear automatically in the launcher's Live LAN Browser. Share a short `PSY-XXXX-XXXX-XXXX` Invite Code to play online over Tailscale or port-forwarded UDP.
+- **Game Modes** - Built-in **Co-op Campaign**, **Hide & Seek** (with arena warp, hiding countdown, and proximity tagging), and **Tag**, plus a `sm64coopdx`-style `gGlobalSyncTable` / `gPlayerSyncTable` Lua modding architecture.
+- **Playable Characters** - Switch between Raz, Lili, Dogen, Sasha Nein, Milla Vodello, Ford Cruller, Coach Oleander, and Boyd Cooper in the launcher or via `/char`.
+- **Crossplay** - Native Linux, Windows, and macOS (via Whisky/CrossOver/Wine) all speak the same platform-independent UDP protocol and play together in the same lobby.
+- **Nebula GOG Companion** - Ships as a GTK4/libadwaita Flatpak (`io.github.coreydwillis.PsyCoopDX`) designed to install and launch as an optional add-on from [nebula-gog](https://github.com/coreydwillis/nebula-gog).
 
-## Cross-Platform Support & Crossplay
+See [Using the Launcher](docs/launcher.md) and [Multiplayer Guide](docs/multiplayer.md) for every setting and command.
 
-Because `psycoopdx_core` uses a platform-independent wire protocol, **Windows, Linux, and macOS players can all play together in the same lobby**:
+## Requirements
 
-| Platform / Edition | Phase 1 Support (Today) | Phase 2 Support (Native Decomp) |
-| :--- | :--- | :--- |
-| **Linux Native (GOG / Steam 32-bit ELF)** | **Native `LD_PRELOAD` (`libpsycoopdx.so`)** — the official Linux binary is unstripped, exposing full C++/Lua symbols and SDL 1.2 / OpenGL hooks. | Native 64-bit Linux binary |
-| **Windows (Steam / GOG 32-bit `Psychonauts.exe`)** | **Native DLL (`psycoopdx.dll`)** — standalone proxy DLL or Astralathe plugin. | Native 64-bit Windows binary |
-| **Linux / Steam Deck via Proton / Wine** | Works with Windows `psycoopdx.dll`. | Native 64-bit Linux binary |
-| **macOS (GOG / Steam)** | The original GOG macOS port is 32-bit Intel (cannot run natively on macOS 10.15+ / Apple Silicon). Play via **CrossOver / Whisky / Wine** using the Windows version + `psycoopdx.dll`. | Native 64-bit Apple Silicon & Intel macOS binary |
+- A legitimate PC copy of *Psychonauts* (2005) from **GOG** or **Steam**
+- **Linux:** Native GOG/Steam 32-bit Linux install (or Windows version via Proton/Wine)
+- **Windows:** Windows 10 or 11 with the GOG or Steam PC version
+- **macOS:** Intel or Apple Silicon Mac running the Windows PC version inside **Whisky**, **CrossOver**, or **Wine** *(Apple dropped 32-bit support in macOS 10.15, so the legacy 32-bit macOS binary cannot run natively)*
 
----
+## Install on Linux (Recommended — Flatpak / Nebula GOG)
 
-## Architecture: Two-Phase Strategy
+1. Download `PsyCoopDX_<version>_Linux.flatpak` from [Releases](https://github.com/coreydwillis/psycoopdx/releases).
+2. Install it for your user:
+   ```bash
+   flatpak install --user -y PsyCoopDX_<version>_Linux.flatpak
+   ```
+3. Launch **psycoopdx** from your app menu (or directly from **Nebula GOG** once added as an optional add-on).
 
-1. **Phase 1 (Playable Now — Runtime DLL + Lua Bridge):**
-   A C++20 networking, synchronization, and Lua modding core that attaches to the PC release of `Psychonauts.exe` (32-bit x86) behind a clean `EngineAdapter` interface.
-2. **Phase 2 (Future — Native Decomp Target):**
-   As [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) approaches a runnable native build, the same `psycoopdx` core ports onto the native decompiled engine by implementing a new `EngineAdapter`.
+For non-Flatpak Linux setups, download `psycoopdx-linux-x86.tar.gz` and run `./launch_linux_gog.sh`. See [Getting Started](docs/getting-started.md).
 
-See [docs/architecture.md](docs/architecture.md) for the full technical design and roadmap.
+## Install on Windows
 
----
+1. Download `psycoopdx-win32-x86.zip` from [Releases](https://github.com/coreydwillis/psycoopdx/releases).
+2. Extract `dinput8.dll` and `psycoopdx.ini.example` (renamed to `psycoopdx.ini`) into the same folder as `Psychonauts.exe`.
+3. Edit `psycoopdx.ini` to set `mode = host` or `mode = client` and launch *Psychonauts*.
 
-## Upstream Decomp Tracking
+## Install on macOS (Whisky / CrossOver / Wine)
 
-`psycoopdx` includes an automated workflow (`.github/workflows/watch-decomp.yml` + `scripts/sync_decomp.py`) that periodically checks [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) for newly matched engine structs, functions, and Lua VM findings, opening a reviewable pull request with a categorized summary.
+1. Install the Windows GOG or Steam copy of *Psychonauts* in Whisky, CrossOver, or Wine.
+2. Extract `dinput8.dll` and `psycoopdx.ini` from `psycoopdx-win32-x86.zip` next to `Psychonauts.exe`.
+3. Add a Wine DLL override for `dinput8` set to **`native, builtin`** (or launch with `WINEDLLOVERRIDES="dinput8=n,b"`).
 
-Run it locally anytime:
-```bash
-python3 scripts/sync_decomp.py --check
-```
+See [macOS Crossplay Guide](docs/macos-guide.md) for step-by-step instructions.
 
----
+## Documentation
 
-## Building (Early Development)
+- [Documentation Index](docs/README.md) - Full list of guides.
+- [Getting Started](docs/getting-started.md) - Install, host, join, and play online with friends.
+- [Using the Launcher](docs/launcher.md) - Host tab, Join tab, LAN Browser, Invite Codes, and `psycoopdx.ini`.
+- [Multiplayer Architecture](docs/multiplayer.md) - Independent levels, Area-Host authority, and shared progression.
+- [Game Modes & Characters](docs/multiplayer-modes.md) - Co-op, Hide & Seek, Tag, and Character Select.
+- [macOS Crossplay Guide](docs/macos-guide.md) - Playing Linux ↔ macOS and Windows ↔ macOS.
+- [Nebula GOG Integration](docs/nebula-integration.md) - Adding `psycoopdx` as an optional add-on in `nebula-gog`.
+- [Troubleshooting](docs/troubleshooting.md) - Firewalls, Wine overrides, and how to report a bug.
+- [Roadmap](docs/roadmap.md) - What works today and what is planned next.
+- [Development Guide](docs/development.md) - Building locally, running tests, and tracking `psychonauts-decomp`.
 
-### Prerequisites
-- CMake 3.20+
-- C++20 compiler (MSVC 2022 Win32/x86 recommended for Phase 1 `Psychonauts.exe` DLL target; GCC/Clang supported for core library & tests)
-- Python 3.10+ (for upstream sync & tooling scripts)
+## Contributing
 
-```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-```
+Bug reports, ideas, and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
----
+## About AI
 
-## Licensing & Credits
+`psycoopdx` was built with the help of AI coding assistants under the maintainer's direction, testing, and review. All code is MIT-licensed and contains no copyrighted game assets.
 
-- `psycoopdx` original source code is licensed under the **MIT License** (see [LICENSE](LICENSE)).
-- See [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full attribution and license compatibility notes regarding `sm64coopdx`, `psychonauts-decomp`, and `Astralathe`.
+## Credits
+
+Maintained by [Corey Willis](https://github.com/coreydwillis). Inspired by and informed by:
+
+- [`coop-deluxe/sm64coopdx`](https://github.com/coop-deluxe/sm64coopdx) - Multiplayer architecture, `gGlobalSyncTable` / `gPlayerSyncTable`, Area-Host sync, and gamemode design.
+- [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) - Ongoing PC decompilation tracked automatically via `scripts/sync_decomp.py`.
+- [`scrunguscrungus/astralathe`](https://gitlab.com/scrunguscrungus/astralathe) & PN Hub - Pioneering *Psychonauts* PC modding and Lua research.
+- **Double Fine Productions** - Original creators of *Psychonauts* (2005).
+
+See [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details.
+
+## License
+
+`psycoopdx` is released under the **MIT License** (see [LICENSE](LICENSE)).
+
+*Psychonauts* and all related characters, names, and assets are the property of Double Fine Productions / Xbox Game Studios. This is an unofficial fan project, is not affiliated with them, and **contains no copyrighted game files**.
