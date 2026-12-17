@@ -347,7 +347,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 settings=self.settings,
                 video_driver=self.cfg.get("video_driver", "auto"),
                 use_gamescope=bool(self.cfg.get("use_gamescope", True)),
-                output_size=self.monitor_size,
+                output_size=None,
                 extra_args=self.cfg.get("extra_args", ""),
             )
             self.toast_overlay.add_toast(Adw.Toast.new("Launching Psychonauts…"))

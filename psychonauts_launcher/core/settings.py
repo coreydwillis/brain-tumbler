@@ -209,15 +209,14 @@ def build_launch_command(
 
     env_overrides: dict[str, str] = {}
     if use_gamescope:
-        out_w, out_h = output_size or (settings.screen_width, settings.screen_height)
         gs_cmd = [
             "gamescope",
             "-w", str(int(settings.screen_width)),
             "-h", str(int(settings.screen_height)),
-            "-W", str(int(out_w)),
-            "-H", str(int(out_h)),
             "--force-grab-cursor",
         ]
+        if output_size:
+            gs_cmd.extend(["-W", str(int(output_size[0])), "-H", str(int(output_size[1]))])
         if settings.fullscreen:
             gs_cmd.append("-f")
         gs_cmd.append("--")
