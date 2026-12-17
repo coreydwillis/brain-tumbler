@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import LauncherCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 final class LauncherModel: ObservableObject {
     @Published var lanIP: String = NetworkUtils.detectLanIP()
@@ -40,6 +41,37 @@ final class LauncherModel: ObservableObject {
     var currentInviteCode: String {
         let port = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
         return RoomCode.encode(ip: lanIP, port: port) ?? "\(lanIP):\(port)"
+    }
+
+    var isGameInstalled: Bool {
+        let bin = URL(fileURLWithPath: appPath).appendingPathComponent("Contents/MacOS/Psychonauts").path
+        return FileManager.default.isExecutableFile(atPath: bin)
+    }
+
+    func choosePsychonautsApp() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Psychonauts.app"
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        if panel.runModal() == .OK, let url = panel.url {
+            appPath = url.path
+            statusMessage = isGameInstalled
+                ? "Selected \(url.lastPathComponent)"
+                : "Selected app does not contain Contents/MacOS/Psychonauts."
+        }
+    }
+
+    func installFromGogPkg() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose GOG Psychonauts macOS Installer (.pkg)"
+        panel.allowedContentTypes = [UTType(filenameExtension: "pkg") ?? .data]
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        if panel.runModal() == .OK, let url = panel.url {
+            NSWorkspace.shared.open(url)
+            statusMessage = "Opened \(url.lastPathComponent) in macOS Installer."
+        }
     }
 
     func copyInviteCode() {
@@ -149,7 +181,25 @@ struct ContentView: View {
                         Text(m.displayName).tag(m.id)
                     }
                 }
-                TextField("Psychonauts.app Path", text: $model.appPath)
+            }
+
+            Section("Psychonauts Installation") {
+                HStack {
+                    Image(systemName: model.isGameInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundColor(model.isGameInstalled ? .green : .orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.isGameInstalled ? "Psychonauts.app Ready" : "Psychonauts.app Not Found")
+                            .font(.headline)
+                        Text(model.appPath)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button("Choose…") { model.choosePsychonautsApp() }
+                    if !model.isGameInstalled {
+                        Button("Install .pkg…") { model.installFromGogPkg() }
+                    }
+                }
             }
 
             Section {
