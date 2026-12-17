@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.3.0 LANGUAGES CXX)
+project(psycoopdx VERSION 0.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(PSYCOOPDX_BUILD_TESTS "Build unit tests for psycoopdx_core" ON)
 option(PSYCOOPDX_BUILD_DLL "Build the Windows/macOS-Wine x86 dinput8.dll proxy" ${WIN32})
 option(PSYCOOPDX_BUILD_LINUX_PRELOAD "Build the 32-bit Linux LD_PRELOAD adapter (.so) for native GOG/Steam Psychonauts" OFF)
+option(PSYCOOPDX_BUILD_MACOS_DYLIB "Build the 64-bit x86_64 macOS DYLD_INSERT_LIBRARIES adapter (.dylib) for native GOG Psychonauts.app" ${APPLE})
 
 if (PSYCOOPDX_BUILD_LINUX_PRELOAD AND UNIX AND NOT APPLE)
     add_compile_options(-m32)
@@ -54,6 +55,15 @@ if (PSYCOOPDX_BUILD_LINUX_PRELOAD AND UNIX AND NOT APPLE)
         src/adapter/linux_preload_adapter.cpp
     )
     target_link_libraries(psycoopdx PRIVATE psycoopdx_core dl)
+endif()
+
+# Phase 1 Native macOS 64-bit x86_64 dylib adapter (targets unstripped 2021+ GOG Psychonauts.app)
+if (PSYCOOPDX_BUILD_MACOS_DYLIB AND APPLE)
+    add_library(psycoopdx SHARED
+        src/adapter/macos_dylib_adapter.cpp
+    )
+    target_compile_definitions(psycoopdx PRIVATE GL_SILENCE_DEPRECATION)
+    target_link_libraries(psycoopdx PRIVATE psycoopdx_core "-framework OpenGL")
 endif()
 
 if (PSYCOOPDX_BUILD_TESTS)

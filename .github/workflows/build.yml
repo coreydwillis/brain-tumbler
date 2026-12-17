@@ -41,3 +41,14 @@ jobs:
         run: cmake --build build --config Release
       - name: Run tests
         run: ctest --test-dir build -C Release --output-on-failure
+
+  build-macos-x86_64:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure CMake (macOS x86_64 native dylib for GOG Psychonauts.app)
+        run: cmake -B build-macos -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
+      - name: Build libpsycoopdx.dylib and tests
+        run: cmake --build build-macos --parallel
+      - name: Run tests
+        run: ctest --test-dir build-macos --output-on-failure

@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/coreydwillis/psycoopdx/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psycoopdx?include_prereleases&label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20(Wine)-0078d4" alt="Platforms: Linux, Windows, macOS (Wine)">
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Native)%20%7C%20Windows-0078d4" alt="Platforms: Linux, macOS (Native), Windows">
   <a href="https://github.com/coreydwillis/psycoopdx/actions/workflows/build.yml"><img src="https://github.com/coreydwillis/psycoopdx/actions/workflows/build.yml/badge.svg" alt="CI Build"></a>
 </p>
 
@@ -56,13 +56,22 @@ For non-Flatpak Linux setups, download `psycoopdx-linux-x86.tar.gz` and run `./l
 2. Extract `dinput8.dll` and `psycoopdx.ini.example` (renamed to `psycoopdx.ini`) into the same folder as `Psychonauts.exe`.
 3. Edit `psycoopdx.ini` to set `mode = host` or `mode = client` and launch *Psychonauts*.
 
-## Install on macOS (Whisky / CrossOver / Wine)
+## Install on macOS (Native 64-bit — No Wine Needed!)
 
-1. Install the Windows GOG or Steam copy of *Psychonauts* in Whisky, CrossOver, or Wine.
-2. Extract `dinput8.dll` and `psycoopdx.ini` from `psycoopdx-win32-x86.zip` next to `Psychonauts.exe`.
-3. Add a Wine DLL override for `dinput8` set to **`native, builtin`** (or launch with `WINEDLLOVERRIDES="dinput8=n,b"`).
+GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`) is a **native 64-bit `x86_64` app** that runs natively on Intel Macs and via Rosetta 2 on Apple Silicon (M1–M4):
 
-See [macOS Crossplay Guide](docs/macos-guide.md) for step-by-step instructions.
+1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG `.pkg` installer.
+2. Download `psycoopdx-macos-x86_64.tar.gz` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and extract it.
+3. Host or join directly from Terminal:
+   ```bash
+   # Host a lobby
+   ./launch_macos_gog.sh --host --name Raz
+
+   # Join a friend on Linux, macOS, or Windows using their Invite Code or IP
+   ./launch_macos_gog.sh --join PSY-C0A8-012A-6C81 --name Lili --char lili
+   ```
+
+See [macOS Crossplay Guide](docs/macos-guide.md) for Gatekeeper notes and optional Whisky/CrossOver instructions.
 
 ## Documentation
 

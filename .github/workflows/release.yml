@@ -78,8 +78,36 @@ jobs:
           name: psycoopdx-win32-x86
           path: psycoopdx-win32-x86.zip
 
+  build-macos-x86_64:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure and build libpsycoopdx.dylib (macOS x86_64)
+        run: |
+          cmake -B build-macos -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
+          cmake --build build-macos --parallel
+          ctest --test-dir build-macos --output-on-failure
+
+      - name: Package macOS x86_64 release archive
+        run: |
+          mkdir -p dist/psycoopdx-macos-x86_64
+          cp build-macos/libpsycoopdx.dylib dist/psycoopdx-macos-x86_64/
+          cp scripts/launch_macos_gog.sh dist/psycoopdx-macos-x86_64/
+          chmod +x dist/psycoopdx-macos-x86_64/launch_macos_gog.sh
+          cp psycoopdx.ini.example dist/psycoopdx-macos-x86_64/
+          cp docs/macos-guide.md dist/psycoopdx-macos-x86_64/
+          cp -r mods dist/psycoopdx-macos-x86_64/
+          cp README.md LICENSE CREDITS.md THIRD_PARTY_NOTICES.md dist/psycoopdx-macos-x86_64/
+          tar -czf psycoopdx-macos-x86_64.tar.gz -C dist psycoopdx-macos-x86_64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: psycoopdx-macos-x86_64
+          path: psycoopdx-macos-x86_64.tar.gz
+
   publish-release:
-    needs: [build-linux-x86, build-win32-x86]
+    needs: [build-linux-x86, build-win32-x86, build-macos-x86_64]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

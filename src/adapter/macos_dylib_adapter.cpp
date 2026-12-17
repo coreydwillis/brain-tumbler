@@ -1,0 +1,377 @@
+#ifdef __APPLE__
+
+#include "adapter/engine_adapter.h"
+#include "core/config.h"
+#include "mods/character_registry.h"
+#include "net/network_manager.h"
+
+#include <OpenGL/OpenGL.h>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dlfcn.h>
+#include <mach-o/dyld.h>
+#include <sstream>
+#include <string>
+
+// Official macOS dyld symbol interposition macro for DYLD_INSERT_LIBRARIES
+#define PSYCOOP_DYLD_INTERPOSE(_replacement, _replacee)                        \
+    __attribute__((used)) static struct {                                      \
+        const void* replacement;                                               \
+        const void* replacee;                                                  \
+    } _interpose_##_replacee __attribute__((section("__DATA,__interpose"))) = { \
+        (const void*)(unsigned long)&_replacement,                             \
+        (const void*)(unsigned long)&_replacee                                 \
+    };
+
+namespace psycoop {
+
+namespace {
+
+struct EScriptVM;
+struct lua_State;
+
+// Verified unstripped Mach-O x86_64 addresses from GOG macOS psychonauts_enUS_gog_3_46977.pkg
+// Used as ASLR-slid fallback if dlsym(RTLD_MAIN_ONLY, ...) returns null.
+namespace gog_macos_addr {
+constexpr std::uintptr_t kScriptVMSingleton = 0x1006c0210ULL; // __ZN9EScriptVM12m_spScriptVME
+constexpr std::uintptr_t kGetGlobalState    = 0x1001964c0ULL; // __ZN9EScriptVM14GetGlobalStateEv
+constexpr std::uintptr_t kInCutscene        = 0x10049d470ULL; // __ZN9EScriptVM10InCutsceneEv
+
+// Double Fine modified Lua 4.0 C API (lua_Number = float)
+constexpr std::uintptr_t kLuaDoString       = 0x100088890ULL;
+constexpr std::uintptr_t kLuaGetGlobal      = 0x100083250ULL;
+constexpr std::uintptr_t kLuaGetTop         = 0x100082500ULL;
+constexpr std::uintptr_t kLuaSetTop         = 0x100082530ULL;
+constexpr std::uintptr_t kLuaToNumber       = 0x100082af0ULL;
+constexpr std::uintptr_t kLuaToString       = 0x100082c00ULL;
+constexpr std::uintptr_t kLuaType           = 0x100082700ULL;
+} // namespace gog_macos_addr
+
+using GetGlobalStateFn = lua_State* (*)(EScriptVM*);
+using InCutsceneFn     = bool (*)(EScriptVM*);
+using LuaDoStringFn    = int (*)(lua_State*, const char*);
+using LuaGetGlobalFn   = void (*)(lua_State*, const char*);
+using LuaGetTopFn      = int (*)(lua_State*);
+using LuaSetTopFn      = void (*)(lua_State*, int);
+using LuaToNumberFn    = float (*)(lua_State*, int);
+using LuaToStringFn    = const char* (*)(lua_State*, int);
+using LuaTypeFn        = int (*)(lua_State*, int);
+
+constexpr int kLuaTNumber = 3;
+constexpr int kLuaTString = 4;
+
+template <typename T>
+T resolve_main_symbol(const char* sym_name, std::uintptr_t unslid_addr) {
+    if (void* p = dlsym(RTLD_MAIN_ONLY, sym_name)) {
+        return reinterpret_cast<T>(p);
+    }
+    const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
+    return reinterpret_cast<T>(static_cast<std::uintptr_t>(static_cast<std::intptr_t>(unslid_addr) + slide));
+}
+
+struct MacSymbols {
+    EScriptVM** script_vm_slot = nullptr;
+    GetGlobalStateFn get_global_state = nullptr;
+    InCutsceneFn in_cutscene = nullptr;
+    LuaDoStringFn lua_dostring = nullptr;
+    LuaGetGlobalFn lua_getglobal = nullptr;
+    LuaGetTopFn lua_gettop = nullptr;
+    LuaSetTopFn lua_settop = nullptr;
+    LuaToNumberFn lua_tonumber = nullptr;
+    LuaToStringFn lua_tostring = nullptr;
+    LuaTypeFn lua_type = nullptr;
+
+    void resolve() {
+        script_vm_slot   = resolve_main_symbol<EScriptVM**>("_ZN9EScriptVM12m_spScriptVME", gog_macos_addr::kScriptVMSingleton);
+        get_global_state = resolve_main_symbol<GetGlobalStateFn>("_ZN9EScriptVM14GetGlobalStateEv", gog_macos_addr::kGetGlobalState);
+        in_cutscene      = resolve_main_symbol<InCutsceneFn>("_ZN9EScriptVM10InCutsceneEv", gog_macos_addr::kInCutscene);
+        lua_dostring     = resolve_main_symbol<LuaDoStringFn>("lua_dostring", gog_macos_addr::kLuaDoString);
+        lua_getglobal    = resolve_main_symbol<LuaGetGlobalFn>("lua_getglobal", gog_macos_addr::kLuaGetGlobal);
+        lua_gettop       = resolve_main_symbol<LuaGetTopFn>("lua_gettop", gog_macos_addr::kLuaGetTop);
+        lua_settop       = resolve_main_symbol<LuaSetTopFn>("lua_settop", gog_macos_addr::kLuaSetTop);
+        lua_tonumber     = resolve_main_symbol<LuaToNumberFn>("lua_tonumber", gog_macos_addr::kLuaToNumber);
+        lua_tostring     = resolve_main_symbol<LuaToStringFn>("lua_tostring", gog_macos_addr::kLuaToString);
+        lua_type         = resolve_main_symbol<LuaTypeFn>("lua_type", gog_macos_addr::kLuaType);
+    }
+};
+
+constexpr const char* kLuaHelperBootstrap = R"lua(
+if not __psycoop_helpers_loaded then
+    __psycoop_helpers_loaded = 1
+    __psycoop_puppets = {}
+    __psycoop_level = ""
+    __psycoop_anim = ""
+    __psycoop_px = 0
+    __psycoop_py = 0
+    __psycoop_pz = 0
+    __psycoop_rx = 0
+    __psycoop_ry = 0
+    __psycoop_rz = 0
+    __psycoop_hp = 100
+
+    function __psycoop_poll_local()
+        if GetCurrentLevelName then
+            __psycoop_level = GetCurrentLevelName() or ""
+        end
+        if Global and Global.player then
+            local p = Global.player
+            if GetPosition then
+                local x, y, z = GetPosition(p)
+                if x then __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z end
+            end
+            if GetOrientation then
+                local rx, ry, rz = GetOrientation(p)
+                if rx then __psycoop_rx, __psycoop_ry, __psycoop_rz = rx, ry, rz end
+            end
+            if GetCurrentAnimName then
+                __psycoop_anim = GetCurrentAnimName(p) or ""
+            end
+            if p.stats and p.stats.psiHealth then
+                __psycoop_hp = p.stats.psiHealth
+            end
+        end
+    end
+
+    function __psycoop_ensure_puppet(id, meshPath)
+        if __psycoop_puppets[id] then return end
+        if SpawnScript then
+            local puppet = SpawnScript('Global.Characters.Dart', 'PsyCoopPuppet_' .. id)
+            if puppet then
+                if LoadMesh and meshPath and meshPath ~= "" then
+                    LoadMesh(puppet, meshPath)
+                end
+                __psycoop_puppets[id] = puppet
+            end
+        end
+    end
+
+    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz)
+        local puppet = __psycoop_puppets[id]
+        if not puppet then return end
+        if SetPosition then SetPosition(puppet, x, y, z) end
+        if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
+    end
+
+    function __psycoop_despawn_puppet(id)
+        local puppet = __psycoop_puppets[id]
+        if puppet and KillScript then
+            KillScript(puppet)
+        end
+        __psycoop_puppets[id] = nil
+    end
+end
+)lua";
+
+} // namespace
+
+class MacOSDylibAdapter final : public EngineAdapter {
+public:
+    bool initialize() override {
+        syms_.resolve();
+        std::fprintf(stderr, "[psycoopdx] MacOSDylibAdapter initialized (native 64-bit x86_64 Mach-O)\n");
+        return true;
+    }
+
+    void shutdown() override {
+        std::fprintf(stderr, "[psycoopdx] MacOSDylibAdapter shutting down\n");
+    }
+
+    std::string get_current_level_code() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        ensure_helpers(L);
+        syms_.lua_dostring(L, "__psycoop_poll_local()");
+        return read_global_string(L, "__psycoop_level");
+    }
+
+    PlayerState read_local_player_state() const override {
+        PlayerState state{};
+        lua_State* L = active_lua_state();
+        if (!L) return state;
+
+        ensure_helpers(L);
+        syms_.lua_dostring(L, "__psycoop_poll_local()");
+
+        state.position.x = read_global_float(L, "__psycoop_px");
+        state.position.y = read_global_float(L, "__psycoop_py");
+        state.position.z = read_global_float(L, "__psycoop_pz");
+        state.rotation_deg.x = read_global_float(L, "__psycoop_rx");
+        state.rotation_deg.y = read_global_float(L, "__psycoop_ry");
+        state.rotation_deg.z = read_global_float(L, "__psycoop_rz");
+        state.anim_name = read_global_string(L, "__psycoop_anim");
+        state.health = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_hp"));
+
+        if (EScriptVM* vm = active_script_vm()) {
+            state.in_cutscene = syms_.in_cutscene(vm);
+        }
+        return state;
+    }
+
+    void ensure_remote_puppet(std::uint8_t global_index, CharacterId character) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        const auto& def = CharacterRegistry::find_by_id(character);
+        char cmd[256];
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_ensure_puppet(%u, '%s')",
+                      static_cast<unsigned>(global_index), def.mesh_path.c_str());
+        syms_.lua_dostring(L, cmd);
+    }
+
+    void update_remote_puppet(std::uint8_t global_index, const PlayerState& state) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        char cmd[256];
+        std::snprintf(cmd, sizeof(cmd),
+                      "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f)",
+                      static_cast<unsigned>(global_index),
+                      state.position.x, state.position.y, state.position.z,
+                      state.rotation_deg.x, state.rotation_deg.y, state.rotation_deg.z);
+        syms_.lua_dostring(L, cmd);
+    }
+
+    void despawn_remote_puppet(std::uint8_t global_index) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        char cmd[96];
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_despawn_puppet(%u)", static_cast<unsigned>(global_index));
+        syms_.lua_dostring(L, cmd);
+    }
+
+    void apply_saved_progression(const SavedProgression& progression) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        std::ostringstream oss;
+        oss << "if Global and Global.player and Global.player.stats then "
+            << "if Global.player.stats.rank and Global.player.stats.rank < " << progression.psi_rank
+            << " then Global.player.stats.rank = " << progression.psi_rank << " end end ";
+        if (progression.unlocked_powers != kPsiNone) {
+            for (int bit = 0; bit < 8; ++bit) {
+                if (progression.unlocked_powers & (1u << bit)) {
+                    oss << "if EnablePower then EnablePower(" << bit << ", 1) end ";
+                }
+            }
+        }
+        syms_.lua_dostring(L, oss.str().c_str());
+    }
+
+    void warp_to_level(const std::string& level_code) override {
+        lua_State* L = active_lua_state();
+        if (!L || level_code.empty()) return;
+        char cmd[128];
+        std::snprintf(cmd, sizeof(cmd), "if LoadNewLevel then LoadNewLevel('%s') end", level_code.c_str());
+        syms_.lua_dostring(L, cmd);
+    }
+
+    void set_local_character(CharacterId character) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        const auto& def = CharacterRegistry::find_by_id(character);
+        char cmd[256];
+        std::snprintf(cmd, sizeof(cmd), "if LoadNewPlayerMesh then LoadNewPlayerMesh('%s') end",
+                      def.mesh_path.c_str());
+        syms_.lua_dostring(L, cmd);
+    }
+
+    bool execute_game_lua(const std::string& lua_chunk) override {
+        lua_State* L = active_lua_state();
+        if (!L) return false;
+        return syms_.lua_dostring(L, lua_chunk.c_str()) == 0;
+    }
+
+private:
+    EScriptVM* active_script_vm() const {
+        return syms_.script_vm_slot ? *syms_.script_vm_slot : nullptr;
+    }
+
+    lua_State* active_lua_state() const {
+        EScriptVM* vm = active_script_vm();
+        if (!vm || !syms_.get_global_state) return nullptr;
+        return syms_.get_global_state(vm);
+    }
+
+    void ensure_helpers(lua_State* L) const {
+        if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
+            syms_.lua_dostring(L, kLuaHelperBootstrap);
+        }
+    }
+
+    float read_global_float(lua_State* L, const char* name) const {
+        const int top = syms_.lua_gettop(L);
+        syms_.lua_getglobal(L, name);
+        float result = 0.0f;
+        if (syms_.lua_type(L, -1) == kLuaTNumber) {
+            result = syms_.lua_tonumber(L, -1);
+        }
+        syms_.lua_settop(L, top);
+        return result;
+    }
+
+    std::string read_global_string(lua_State* L, const char* name) const {
+        const int top = syms_.lua_gettop(L);
+        syms_.lua_getglobal(L, name);
+        std::string result;
+        if (syms_.lua_type(L, -1) == kLuaTString) {
+            const char* s = syms_.lua_tostring(L, -1);
+            if (s) result = s;
+        }
+        syms_.lua_settop(L, top);
+        return result;
+    }
+
+    MacSymbols syms_{};
+};
+
+static MacOSDylibAdapter g_adapter;
+static CoopNetworkManager g_net;
+static bool g_initialized = false;
+static std::chrono::steady_clock::time_point g_last_frame;
+
+static void init_from_config() {
+    g_adapter.initialize();
+    g_last_frame = std::chrono::steady_clock::now();
+
+    const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
+        g_net.set_local_character(cdef->id, nullptr);
+    }
+
+    if (cfg.mode == "host") {
+        if (g_net.start_host(cfg.port, cfg.player_name)) {
+            std::fprintf(stderr, "[psycoopdx] Hosting lobby on UDP port %u as '%s'\n",
+                         static_cast<unsigned>(cfg.port), cfg.player_name.c_str());
+        }
+    } else if (cfg.mode == "client") {
+        if (g_net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
+            std::fprintf(stderr, "[psycoopdx] Connecting to %s:%u as '%s'\n",
+                         cfg.host_ip.c_str(), static_cast<unsigned>(cfg.port), cfg.player_name.c_str());
+        }
+    } else {
+        std::fprintf(stderr, "[psycoopdx] Loaded in standby mode (configure psycoopdx.ini or PSYCOOP_MODE)\n");
+    }
+}
+
+} // namespace psycoop
+
+static CGLError psycoop_CGLFlushDrawable(CGLContextObj ctx) {
+    if (!psycoop::g_initialized) {
+        psycoop::g_initialized = true;
+        psycoop::init_from_config();
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = std::chrono::duration<float>(now - psycoop::g_last_frame).count();
+    psycoop::g_last_frame = now;
+
+    psycoop::g_net.tick(psycoop::g_adapter, dt);
+    return CGLFlushDrawable(ctx);
+}
+
+PSYCOOP_DYLD_INTERPOSE(psycoop_CGLFlushDrawable, CGLFlushDrawable)
+
+#endif // __APPLE__

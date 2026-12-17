@@ -1,26 +1,36 @@
-# macOS Crossplay Guide (Windows ↔ macOS & Linux ↔ macOS)
+# macOS Crossplay Guide (Native 64-bit — Linux ↔ macOS ↔ Windows)
 
-## Why macOS Uses the Windows Build Today
-The original GOG/Steam macOS port of *Psychonauts* (2005) is a **32-bit Intel binary**. Apple removed 32-bit app support in **macOS Catalina (10.15)**, so the legacy macOS binary cannot launch on modern Intel or Apple Silicon (M1–M4) Macs.
+## Native macOS Support (Recommended — No Wine Required!)
 
-In **Phase 1**, macOS players run the **Windows PC version** of *Psychonauts* (GOG or Steam) inside **CrossOver**, **Whisky**, **Kegworks**, or **Wine** using our drop-in `dinput8.dll` proxy. Because `psycoopdx` uses a platform-independent UDP wire protocol, **macOS players can play seamlessly in the same lobby with Windows and native Linux players**.
+GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a **native 64-bit `x86_64` Mach-O binary** that runs directly on Intel Macs and via Rosetta 2 on Apple Silicon (M1–M4) Macs. Even better, the executable is unstripped, so `psycoopdx` injects cleanly via `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` — **no Wine or CrossOver needed!**
 
-*(In Phase 2, once `DrDecki/psychonauts-decomp` produces a 64-bit native build, `psycoopdx` will ship a native 64-bit Apple Silicon & Intel macOS binary.)*
+### 3-Step Setup on macOS
+1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG macOS `.pkg` installer.
+2. Download `psycoopdx-macos-x86_64.tar.gz` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and extract it.
+   - If macOS Gatekeeper warns on `libpsycoopdx.dylib`, clear quarantine once:
+     ```bash
+     xattr -dr com.apple.quarantine ./psycoopdx-macos-x86_64
+     ```
+3. Launch using `launch_macos_gog.sh`:
+   ```bash
+   # Host a game (friends on Linux/Windows/macOS can join via LAN or Invite Code)
+   ./launch_macos_gog.sh --host --name Raz
+
+   # Join a Linux or Windows host using their Invite Code (PSY-...) or IP:Port
+   ./launch_macos_gog.sh --join PSY-C0A8-012A-6C81 --name Lili --char lili
+   ```
+
+> [!TIP]
+> You can also put a `psycoopdx.ini` file in the current directory or pass `--app /path/to/Psychonauts.app` if your game is installed outside `/Applications`.
 
 ---
 
-## 3-Step Setup on macOS (Whisky / CrossOver / Wine)
+## Alternative: Windows Copy via Whisky / CrossOver / Wine
 
-1. **Install Windows *Psychonauts* (GOG or Steam)** into a Wine/CrossOver/Whisky bottle.
-2. **Drop `dinput8.dll` and `psycoopdx.ini`** (from `psycoopdx-win32-x86.zip`) into the same folder as `Psychonauts.exe`.
-   - Edit `psycoopdx.ini` to set `mode = host` or `mode = client` and `host = <LAN-or-VPN-IP>`.
-3. **Enable the `dinput8` DLL override** so Wine loads our proxy DLL instead of its built-in stub:
-   - **Whisky / CrossOver:** Bottle Settings -> Libraries / Wine Configuration -> Libraries -> Add `dinput8` set to **`native, builtin`**.
-   - **Terminal / Wine CLI:**
-     ```bash
-     WINEDLLOVERRIDES="dinput8=n,b" wine Psychonauts.exe
-     ```
+If you only have the Windows copy of *Psychonauts*, you can still play on macOS using `psycoopdx-win32-x86.zip`:
+1. Drop `dinput8.dll` and `psycoopdx.ini` next to `Psychonauts.exe` in your bottle.
+2. Add a Wine DLL override for `dinput8` set to **`native, builtin`** (or launch with `WINEDLLOVERRIDES="dinput8=n,b"`).
 
-### Firewall & LAN Crossplay Tips
-- Allow UDP port `27777` (or your configured `port`) on the host machine.
-- For online play across different networks without port forwarding, tools like **Tailscale** or **ZeroTier** work cleanly across macOS, Windows, and Linux until our `PsyNet` relay server lands in Milestone 6.
+### Firewall & Online Crossplay
+- Allow **UDP `27777`** (gameplay) and **UDP `27778`** (LAN discovery) in macOS Firewall if hosting.
+- For online play across different networks without port forwarding, install [Tailscale](https://tailscale.com) on both Macs/PCs and connect using the host's Tailscale IP or Invite Code.
