@@ -42,13 +42,14 @@ jobs:
         run: |
           chmod +x packaging/flatpak.sh launcher/psycoopdx-launcher
           ./packaging/flatpak.sh
+          mv out/*.flatpak .
 
       - uses: actions/upload-artifact@v4
         with:
           name: psycoopdx-linux-x86
           path: |
             psycoopdx-linux-x86.tar.gz
-            out/*.flatpak
+            *.flatpak
 
   build-win32-x86:
     runs-on: windows-latest
