@@ -1,16 +1,57 @@
-# Psychonauts Launcher
+<p align="center">
+  <img src="packaging/io.github.coreydwillis.PsychonautsLauncher.svg" alt="Psychonauts Launcher logo" width="128" height="128">
+</p>
 
-A clean pre-launch settings and compatibility configurator for **Psychonauts (2005)**.
+<h1 align="center">Psychonauts Launcher</h1>
+
+<p align="center">
+  A pre-launch display, graphics, and compatibility configurator for Psychonauts (2005).
+</p>
+
+<p align="center">
+  <a href="https://github.com/coreydwillis/psychonauts-launcher/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psychonauts-launcher?include_prereleases&label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/platform-Linux%20(Windows%20%26%20macOS%20planned)-0078d4" alt="Platforms">
+</p>
+
+## What Is Psychonauts Launcher?
+
+Psychonauts Launcher lets you configure resolution, fullscreen, graphics quality, and Wayland/HiDPI compatibility before starting **Psychonauts (2005)**. It writes directly to `DisplaySettings.ini` and uses **Gamescope** automatically on Bazzite and SteamOS to prevent the zoomed and cropped fullscreen issue common with the legacy Linux port.
 
 ## Features
 
-- **Display Configuration** — Set resolution (presets + custom), Fullscreen/Windowed mode, VSync, and Gamma directly in `DisplaySettings.ini` before launching the game.
-- **Graphics Quality** — Toggle Shadows, Anti-Aliasing (`FSAA`), Full-Screen Effects (`FSFX`), and Advanced Shading.
-- **Compatibility & Launch Options** — Auto-detects GOG and Steam installs, supports SDL video driver selection (`Auto`, `X11`, `Wayland`), and custom launch arguments.
-- **Nebula Integration** — Recommended automatically when installing or viewing Psychonauts in [Nebula](https://github.com/coreydwillis/nebula-gog).
+- **Display Settings** - Choose resolution presets (720p, 1280x800, 1080p, 1440p, 4K) or custom dimensions, toggle **Fullscreen** and **Vertical Sync (VSync)**, and adjust **Gamma Correction**.
+- **Graphics Quality** - Toggle **Shadows**, **Anti-Aliasing (FSAA)**, **Full-Screen Effects (FSFX)**, and **Advanced Shading**.
+- **Gamescope HiDPI Fix** - Automatically detects `gamescope` on Bazzite and SteamOS and launches the game with clean fullscreen scaling and cursor grab.
+- **Auto-Detection and Privacy** - Automatically finds GOG and Steam installs, requires no network access, and writes directly to `~/.local/share/Psychonauts/DisplaySettings.ini`.
+- **Nebula Integration** - Recommended and updated automatically inside [Nebula](https://github.com/coreydwillis/nebula-gog).
 
-## Running Tests
+## Install on Linux (Bazzite, SteamOS, and Flatpak)
+
+Download the latest `.flatpak` bundle from [Releases](https://github.com/coreydwillis/psychonauts-launcher/releases), or install it automatically from **Nebula**:
+
+```bash
+flatpak install --user Psychonauts_Launcher_<version>_Linux.flatpak
+flatpak run io.github.coreydwillis.PsychonautsLauncher
+```
+
+## Running Tests and Building
 
 ```bash
 python3 -m unittest discover -s tests -v
+./packaging/flatpak.sh
 ```
+
+## Contributing
+
+Bug reports, suggestions, and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## About AI
+
+Psychonauts Launcher was written with the help of AI coding assistants under the maintainer's direction, testing, and review.
+
+## License
+
+Licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE).
+
+Psychonauts is a trademark of its owners. This is an independent fan project and contains no game files.
