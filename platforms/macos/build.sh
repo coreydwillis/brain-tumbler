@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds out/Psychonauts Launcher.app and out/Psychonauts_Launcher_<version>_macOS.dmg
+# Builds out/Psychonauts Launcher.app (with AppIcon.icns) and
+# out/Psychonauts_Launcher_<version>_macOS.dmg with a drag-to-Applications symlink.
 set -eu
 cd "$(dirname "$0")"
 
@@ -13,7 +14,37 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/core"
 cp .build/release/PsychonautsLauncher "$app/Contents/MacOS/PsychonautsLauncher"
 sed "s/@VERSION@/$version/g" Info.plist.in > "$app/Contents/Info.plist"
 cp -R ../../psychonauts_launcher "$app/Contents/Resources/core/"
+find "$app/Contents/Resources/core" -name '__pycache__' -type d -exec rm -rf {} +
 
-hdiutil create -volname "Psychonauts Launcher" -srcfolder "$app" -ov -format UDZO \
-    "out/Psychonauts_Launcher_${version}_macOS.dmg"
+# Generate AppIcon.icns from 1024x1024 AppIcon.png
+if [ -f AppIcon.png ]; then
+    iconset=out/AppIcon.iconset
+    mkdir -p "$iconset"
+    sips -z 16 16     AppIcon.png --out "$iconset/icon_16x16.png"      > /dev/null
+    sips -z 32 32     AppIcon.png --out "$iconset/icon_16x16@2x.png"   > /dev/null
+    sips -z 32 32     AppIcon.png --out "$iconset/icon_32x32.png"      > /dev/null
+    sips -z 64 64     AppIcon.png --out "$iconset/icon_32x32@2x.png"   > /dev/null
+    sips -z 128 128   AppIcon.png --out "$iconset/icon_128x128.png"    > /dev/null
+    sips -z 256 256   AppIcon.png --out "$iconset/icon_128x128@2x.png" > /dev/null
+    sips -z 256 256   AppIcon.png --out "$iconset/icon_256x256.png"    > /dev/null
+    sips -z 512 512   AppIcon.png --out "$iconset/icon_256x256@2x.png" > /dev/null
+    sips -z 512 512   AppIcon.png --out "$iconset/icon_512x512.png"    > /dev/null
+    cp AppIcon.png                      "$iconset/icon_512x512@2x.png"
+    iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
+    rm -rf "$iconset"
+fi
+
+# Ad-hoc sign the app bundle
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+
+# Stage DMG with Psychonauts Launcher.app and a drag-to-Applications symlink
+stage=out/dmg
+mkdir -p "$stage"
+cp -R "$app" "$stage/"
+ln -s /Applications "$stage/Applications"
+
+dmg="out/Psychonauts_Launcher_${version}_macOS.dmg"
+hdiutil create -volname "Psychonauts Launcher" -srcfolder "$stage" -ov -format UDZO "$dmg"
+rm -rf "$stage"
 ls -lh out/*.dmg

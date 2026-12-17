@@ -43,6 +43,7 @@ final class Bridge {
         proc.arguments = ["python3", "-m", "psychonauts_launcher.core.cli_bridge"] + args
         var env = ProcessInfo.processInfo.environment
         env["PYTHONPATH"] = corePath
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
         proc.environment = env
         let pipe = Pipe()
         proc.standardOutput = pipe
