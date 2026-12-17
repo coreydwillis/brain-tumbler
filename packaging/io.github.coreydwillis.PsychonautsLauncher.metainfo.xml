@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.coreydwillis.PsychonautsLauncher</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Psychonauts Launcher</name>
+  <summary>Configure display, graphics, and launch options for Psychonauts</summary>
+  <description>
+    <p>
+      Psychonauts Launcher lets you configure resolution, fullscreen, VSync,
+      anti-aliasing, shadows, full-screen effects, gamma, and compatibility options
+      before launching Psychonauts.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.coreydwillis.PsychonautsLauncher.desktop</launchable>
+  <releases>
+    <release version="0.1.0" date="2026-12-17">
+      <description>
+        <p>Initial release with DisplaySettings.ini configurator, auto-detection, and Flatpak packaging.</p>
+      </description>
+    </release>
+  </releases>
+</component>

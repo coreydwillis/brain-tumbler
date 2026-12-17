@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Psychonauts Launcher
+Comment=Configure display, graphics, and launch options for Psychonauts
+Exec=psychonauts-launcher
+Icon=io.github.coreydwillis.PsychonautsLauncher
+Terminal=false
+Categories=Game;Utility;
+StartupNotify=true
