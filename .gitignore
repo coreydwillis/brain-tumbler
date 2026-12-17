@@ -1,6 +1,9 @@
 # Build directories
 build/
+build-*/
 out/
+platforms/macos/.build/
+platforms/macos/out/
 cmake-build-*/
 .vs/
 *.user

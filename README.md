@@ -56,22 +56,16 @@ For non-Flatpak Linux setups, download `psycoopdx-linux-x86.tar.gz` and run `./l
 2. Extract `dinput8.dll` and `psycoopdx.ini.example` (renamed to `psycoopdx.ini`) into the same folder as `Psychonauts.exe`.
 3. Edit `psycoopdx.ini` to set `mode = host` or `mode = client` and launch *Psychonauts*.
 
-## Install on macOS (Native 64-bit — No Wine Needed!)
+## Install on macOS (Native App `.dmg` — No Wine Needed!)
 
 GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`) is a **native 64-bit `x86_64` app** that runs natively on Intel Macs and via Rosetta 2 on Apple Silicon (M1–M4):
 
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG `.pkg` installer.
-2. Download `psycoopdx-macos-x86_64.tar.gz` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and extract it.
-3. Host or join directly from Terminal:
-   ```bash
-   # Host a lobby
-   ./launch_macos_gog.sh --host --name Raz
+2. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases), open it, and drag **psycoopdx.app** to **Applications**.
+3. Open **psycoopdx**. macOS stops unnotarized apps the first time — go to **System Settings > Privacy & Security** and click **Open Anyway**.
+4. Use the **Host Game** tab (auto-generated Invite Code + 1-click Copy) or **Join Game** tab (Live LAN Browser or Invite Code) and click **Launch Psychonauts**!
 
-   # Join a friend on Linux, macOS, or Windows using their Invite Code or IP
-   ./launch_macos_gog.sh --join PSY-C0A8-012A-6C81 --name Lili --char lili
-   ```
-
-See [macOS Crossplay Guide](docs/macos-guide.md) for Gatekeeper notes and optional Whisky/CrossOver instructions.
+See [macOS Crossplay Guide](docs/macos-guide.md) for CLI launcher and optional Whisky/CrossOver instructions.
 
 ## Documentation
 

@@ -1,0 +1,234 @@
+import AppKit
+import Combine
+import LauncherCore
+import SwiftUI
+
+final class LauncherModel: ObservableObject {
+    @Published var lanIP: String = NetworkUtils.detectLanIP()
+    @Published var appPath: String = GameLauncher.defaultAppURL().path
+
+    // Host tab
+    @Published var hostName: String = "Raz"
+    @Published var hostPort: String = "27777"
+    @Published var hostCharacter: String = "raz"
+    @Published var hostGamemode: String = "coop"
+
+    // Join tab
+    @Published var joinCode: String = ""
+    @Published var joinName: String = "Lili"
+    @Published var joinCharacter: String = "lili"
+    @Published var lanLobbies: [LanLobby] = []
+
+    @Published var statusMessage: String = ""
+
+    private let scanner = LanLobbyScanner()
+    private var timer: Timer?
+
+    init() {
+        scanner.start()
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.lanLobbies = self.scanner.poll()
+        }
+    }
+
+    deinit {
+        timer?.invalidate()
+        scanner.stop()
+    }
+
+    var currentInviteCode: String {
+        let port = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
+        return RoomCode.encode(ip: lanIP, port: port) ?? "\(lanIP):\(port)"
+    }
+
+    func copyInviteCode() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(currentInviteCode, forType: .string)
+        statusMessage = "Copied invite code \(currentInviteCode) to clipboard!"
+    }
+
+    func hostAndLaunch() {
+        let port = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
+        let cfg = CoopLaunchConfig(
+            mode: "host",
+            hostIP: "127.0.0.1",
+            port: port,
+            playerName: hostName.isEmpty ? "Raz" : hostName,
+            character: hostCharacter,
+            gamemode: hostGamemode
+        )
+        launch(cfg)
+    }
+
+    func joinByCode() {
+        guard let decoded = RoomCode.decode(joinCode) else {
+            statusMessage = "Enter a valid Invite Code (PSY-...) or IP:Port."
+            return
+        }
+        join(ip: decoded.ip, port: decoded.port)
+    }
+
+    func join(ip: String, port: UInt16) {
+        let cfg = CoopLaunchConfig(
+            mode: "client",
+            hostIP: ip,
+            port: port,
+            playerName: joinName.isEmpty ? "Lili" : joinName,
+            character: joinCharacter,
+            gamemode: "coop"
+        )
+        launch(cfg)
+    }
+
+    private func launch(_ cfg: CoopLaunchConfig) {
+        do {
+            try GameLauncher.launch(appURL: URL(fileURLWithPath: appPath), config: cfg)
+            statusMessage = cfg.mode == "host"
+                ? "Hosting on UDP \(cfg.port)! Psychonauts launched."
+                : "Joining \(cfg.hostIP):\(cfg.port)! Psychonauts launched."
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+}
+
+struct ContentView: View {
+    @StateObject private var model = LauncherModel()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TabView {
+                hostTab
+                    .tabItem { Label("Host Game", systemImage: "server.rack") }
+                joinTab
+                    .tabItem { Label("Join Game", systemImage: "network") }
+                helpTab
+                    .tabItem { Label("How to Play", systemImage: "questionmark.circle") }
+            }
+            .padding()
+
+            if !model.statusMessage.isEmpty {
+                Divider()
+                Text(model.statusMessage)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .padding(.vertical, 8)
+                    .padding(.horizontal)
+            }
+        }
+        .frame(minWidth: 520, minHeight: 500)
+    }
+
+    private var hostTab: some View {
+        Form {
+            Section("Shareable Invite Code") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.currentInviteCode)
+                            .font(.system(.title3, design: .monospaced).bold())
+                        Text("LAN Address: \(model.lanIP):\(model.hostPort)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button("Copy Code") { model.copyInviteCode() }
+                }
+            }
+
+            Section("Host Settings") {
+                TextField("Your Player Name", text: $model.hostName)
+                TextField("UDP Port", text: $model.hostPort)
+                Picker("Playable Character", selection: $model.hostCharacter) {
+                    ForEach(PsyCoopCatalog.characters) { c in
+                        Text(c.displayName).tag(c.id)
+                    }
+                }
+                Picker("Gamemode", selection: $model.hostGamemode) {
+                    ForEach(PsyCoopCatalog.gamemodes) { m in
+                        Text(m.displayName).tag(m.id)
+                    }
+                }
+                TextField("Psychonauts.app Path", text: $model.appPath)
+            }
+
+            Section {
+                Button("Host & Launch Psychonauts") { model.hostAndLaunch() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var joinTab: some View {
+        Form {
+            Section("Live LAN Lobbies") {
+                if model.lanLobbies.isEmpty {
+                    Text("Scanning for LAN lobbies on UDP 27778…")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(model.lanLobbies) { lobby in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(lobby.hostName)'s Lobby (\(lobby.gamemode))")
+                                    .font(.headline)
+                                Text("\(lobby.hostIP):\(lobby.gamePort) • \(lobby.playerCount)/\(lobby.maxPlayers) players • Level: \(lobby.hostLevel)")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Button("Join") { model.join(ip: lobby.hostIP, port: lobby.gamePort) }
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
+                }
+            }
+
+            Section("Join by Invite Code or IP") {
+                TextField("Invite Code (PSY-...) or IP:Port", text: $model.joinCode)
+                TextField("Your Player Name", text: $model.joinName)
+                Picker("Playable Character", selection: $model.joinCharacter) {
+                    ForEach(PsyCoopCatalog.characters) { c in
+                        Text(c.displayName).tag(c.id)
+                    }
+                }
+                Button("Join & Launch Psychonauts") { model.joinByCode() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var helpTab: some View {
+        Form {
+            Section("Quick Start") {
+                LabeledContent("1. Same Wi-Fi / LAN") {
+                    Text("Host clicks Host & Launch. Friends open Join Game and click the lobby that appears.")
+                }
+                LabeledContent("2. Online With Friends") {
+                    Text("Use Tailscale on both Macs/PCs, copy the Invite Code, and paste it in Join Game.")
+                }
+                LabeledContent("3. Crossplay") {
+                    Text("Native macOS plays directly with Native Linux (Flatpak / Nebula GOG) and Windows.")
+                }
+                LabeledContent("4. Chat Commands") {
+                    Text("/char <name> • /hidestart [CASA|MMI1] • /mode <coop|hide_and_seek|tag> • /warp <LEVEL>")
+                        .font(.caption.monospaced())
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+@main
+struct PsyCoopDXApp: App {
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+        .windowResizability(.contentSize)
+    }
+}

@@ -83,13 +83,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure and build libpsycoopdx.dylib (macOS x86_64)
+      - name: Build native macOS psycoopdx.app + .dmg + libpsycoopdx.dylib
         run: |
-          cmake -B build-macos -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64
-          cmake --build build-macos --parallel
-          ctest --test-dir build-macos --output-on-failure
+          chmod +x platforms/macos/build.sh
+          ./platforms/macos/build.sh --dmg
+          mv platforms/macos/out/*.dmg .
 
-      - name: Package macOS x86_64 release archive
+      - name: Package macOS CLI archive (optional)
         run: |
           mkdir -p dist/psycoopdx-macos-x86_64
           cp build-macos/libpsycoopdx.dylib dist/psycoopdx-macos-x86_64/
@@ -104,7 +104,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: psycoopdx-macos-x86_64
-          path: psycoopdx-macos-x86_64.tar.gz
+          path: |
+            *.dmg
+            psycoopdx-macos-x86_64.tar.gz
 
   publish-release:
     needs: [build-linux-x86, build-win32-x86, build-macos-x86_64]

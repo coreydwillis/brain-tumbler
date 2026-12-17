@@ -4,21 +4,19 @@
 
 GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a **native 64-bit `x86_64` Mach-O binary** that runs directly on Intel Macs and via Rosetta 2 on Apple Silicon (M1–M4) Macs. Even better, the executable is unstripped, so `psycoopdx` injects cleanly via `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` — **no Wine or CrossOver needed!**
 
-### 3-Step Setup on macOS
+### 3-Step Setup on macOS (Native `.app` / `.dmg`)
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG macOS `.pkg` installer.
-2. Download `psycoopdx-macos-x86_64.tar.gz` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and extract it.
-   - If macOS Gatekeeper warns on `libpsycoopdx.dylib`, clear quarantine once:
-     ```bash
-     xattr -dr com.apple.quarantine ./psycoopdx-macos-x86_64
-     ```
-3. Launch using `launch_macos_gog.sh`:
-   ```bash
-   # Host a game (friends on Linux/Windows/macOS can join via LAN or Invite Code)
-   ./launch_macos_gog.sh --host --name Raz
+2. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases), open it, and drag **psycoopdx.app** to **Applications**.
+3. Open **psycoopdx**. Because the app is signed ad hoc (not notarized), macOS stops it the first time — go to **System Settings > Privacy & Security** and click **Open Anyway**.
+4. Use the **Host Game** tab (with 1-click **Copy Code**) or **Join Game** tab (with **Live LAN Lobbies** and Invite Code input) and click **Launch Psychonauts**!
 
-   # Join a Linux or Windows host using their Invite Code (PSY-...) or IP:Port
-   ./launch_macos_gog.sh --join PSY-C0A8-012A-6C81 --name Lili --char lili
-   ```
+### Optional CLI Launch (`psycoopdx-macos-x86_64.tar.gz`)
+If you prefer launching from Terminal:
+```bash
+xattr -dr com.apple.quarantine ./psycoopdx-macos-x86_64
+./launch_macos_gog.sh --host --name Raz
+./launch_macos_gog.sh --join PSY-C0A8-012A-6C81 --name Lili --char lili
+```
 
 > [!TIP]
 > You can also put a `psycoopdx.ini` file in the current directory or pass `--app /path/to/Psychonauts.app` if your game is installed outside `/Applications`.
