@@ -154,7 +154,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         page.add(gfx_group)
 
         # ---- Game & Compatibility group ----
-        game_group = Adw.PreferencesGroup(title="Game & Launch Options")
+        game_group = Adw.PreferencesGroup(title="Game &amp; Launch Options")
 
         choose_btn = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
         choose_btn.connect("clicked", lambda *_: self._choose_game_dir())
