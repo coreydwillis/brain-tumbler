@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/coreydwillis/psychonauts-launcher/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psychonauts-launcher?include_prereleases&label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
-  <img src="https://img.shields.io/badge/platform-Linux%20(Windows%20%26%20macOS%20planned)-0078d4" alt="Platforms">
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-0078d4" alt="Platforms: Linux, macOS, and Windows">
 </p>
 
 ## What Is Psychonauts Launcher?
@@ -34,6 +34,14 @@ Download the latest `.flatpak` bundle from [Releases](https://github.com/coreydw
 flatpak install --user Psychonauts_Launcher_<version>_Linux.flatpak
 flatpak run io.github.coreydwillis.PsychonautsLauncher
 ```
+
+## Install on macOS
+
+Download `Psychonauts_Launcher_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psychonauts-launcher/releases), open it, and drag **Psychonauts Launcher** to **Applications**. Requires macOS 14+ and Python 3.
+
+## Install on Windows
+
+Download `Psychonauts_Launcher_<version>_Windows.zip` from [Releases](https://github.com/coreydwillis/psychonauts-launcher/releases), extract it, and run `PsychonautsLauncher.exe`. Requires .NET 8 Desktop Runtime and Python 3.
 
 ## Running Tests and Building
 

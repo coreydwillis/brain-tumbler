@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>PsychonautsLauncher</AssemblyName>
+    <Version>0.1.2</Version>
+    <Product>Psychonauts Launcher</Product>
+    <Authors>Corey Willis</Authors>
+  </PropertyGroup>
+</Project>

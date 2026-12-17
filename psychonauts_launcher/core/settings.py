@@ -3,11 +3,21 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import shlex
 import subprocess
-from dataclasses import dataclass
+import sys
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+
+
+def current_os() -> str:
+    if sys.platform.startswith("win"):
+        return "windows"
+    if sys.platform == "darwin":
+        return "macos"
+    return "linux"
 
 PRESET_RESOLUTIONS: tuple[tuple[int, int, str], ...] = (
     (1280, 720, "1280 × 720 (720p)"),
@@ -32,8 +42,15 @@ class DisplaySettings:
 
 
 def launcher_config_path() -> Path:
-    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    path = base / "psychonauts-launcher" / "config.json"
+    os_name = current_os()
+    if os_name == "windows":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+        path = base / "Psychonauts Launcher" / "config.json"
+    elif os_name == "macos":
+        path = Path.home() / "Library" / "Application Support" / "Psychonauts Launcher" / "config.json"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        path = base / "psychonauts-launcher" / "config.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -62,16 +79,25 @@ def save_launcher_config(cfg: dict[str, Any]) -> None:
     p.write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def display_settings_path() -> Path:
-    """Host Psychonauts DisplaySettings.ini path (~/.local/share/Psychonauts/).
+def display_settings_path(game_dir: Path | str | None = None) -> Path:
+    """Platform-native Psychonauts DisplaySettings.ini path.
 
-    Uses Path.home() directly instead of XDG_DATA_HOME because Flatpak redirects
-    XDG_DATA_HOME into ~/.var/app/<app-id>/data, whereas the native game always
-    reads ~/.local/share/Psychonauts/DisplaySettings.ini on the host.
+    - Linux: ~/.local/share/Psychonauts/DisplaySettings.ini (uses Path.home() so Flatpak
+      does not redirect into ~/.var/app/...).
+    - macOS: ~/Library/Application Support/Psychonauts/DisplaySettings.ini
+    - Windows: <game_dir>/DisplaySettings.ini (or %APPDATA%/Psychonauts/DisplaySettings.ini)
     """
     override = os.environ.get("PSYCHONAUTS_INI_PATH")
     if override:
         return Path(override)
+    os_name = current_os()
+    if os_name == "windows":
+        if game_dir and Path(game_dir).is_dir():
+            return Path(game_dir) / "DisplaySettings.ini"
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+        return base / "Psychonauts" / "DisplaySettings.ini"
+    if os_name == "macos":
+        return Path.home() / "Library" / "Application Support" / "Psychonauts" / "DisplaySettings.ini"
     return Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini"
 
 
@@ -161,15 +187,32 @@ def save_display_settings(
 
 
 def find_game_dir() -> Path | None:
-    """Searches common install folders for Psychonauts."""
+    """Searches common install folders for Psychonauts on Linux, macOS, and Windows."""
     home = Path.home()
-    candidates = [
-        home / "Games" / "GOG" / "Psychonauts",
-        home / "Games" / "Psychonauts",
-        home / "GOG Games" / "Psychonauts",
-        home / ".local/share/Steam/steamapps/common/Psychonauts",
-        home / ".steam/root/steamapps/common/Psychonauts",
-    ]
+    os_name = current_os()
+    if os_name == "windows":
+        candidates = [
+            Path("C:/GOG Games/Psychonauts"),
+            Path("C:/Program Files (x86)/GOG Galaxy/Games/Psychonauts"),
+            Path("C:/Program Files (x86)/Steam/steamapps/common/Psychonauts"),
+            Path("C:/Program Files/Steam/steamapps/common/Psychonauts"),
+            home / "Games" / "GOG" / "Psychonauts",
+        ]
+    elif os_name == "macos":
+        candidates = [
+            Path("/Applications/Psychonauts.app"),
+            home / "Applications" / "Psychonauts.app",
+            home / "Library/Application Support/Steam/steamapps/common/Psychonauts",
+            home / "Games" / "GOG" / "Psychonauts",
+        ]
+    else:
+        candidates = [
+            home / "Games" / "GOG" / "Psychonauts",
+            home / "Games" / "Psychonauts",
+            home / "GOG Games" / "Psychonauts",
+            home / ".local/share/Steam/steamapps/common/Psychonauts",
+            home / ".steam/root/steamapps/common/Psychonauts",
+        ]
     for cand in candidates:
         if is_valid_game_dir(cand):
             return cand
@@ -180,11 +223,21 @@ def is_valid_game_dir(path: Path | str | None) -> bool:
     if not path:
         return False
     p = Path(path)
-    return (p / "start.sh").is_file() or (p / "Psychonauts").is_file() or (p / "game" / "Psychonauts").is_file()
+    if p.suffix.lower() == ".app" and p.is_dir():
+        return True
+    return (
+        (p / "start.sh").is_file()
+        or (p / "Psychonauts").is_file()
+        or (p / "game" / "Psychonauts").is_file()
+        or (p / "Psychonauts.exe").is_file()
+        or (p / "Psychonauts.app").is_dir()
+    )
 
 
 def gamescope_available() -> bool:
-    """Checks whether gamescope is installed on the host."""
+    """Checks whether gamescope is installed on Linux."""
+    if current_os() != "linux":
+        return False
     cmd = ["flatpak-spawn", "--host", "which", "gamescope"] if Path("/.flatpak-info").exists() else ["which", "gamescope"]
     try:
         res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
@@ -239,6 +292,25 @@ def launch_psychonauts(
     extra_args: str = "",
 ) -> subprocess.Popen:
     game_dir = Path(game_dir)
+    os_name = current_os()
+
+    if os_name == "windows":
+        exe = game_dir / "Psychonauts.exe"
+        if not exe.is_file():
+            raise RuntimeError(f"Could not find Psychonauts.exe in {game_dir}")
+        cmd = [str(exe)]
+        if extra_args.strip():
+            cmd.extend(shlex.split(extra_args.strip()))
+        return subprocess.Popen(cmd, cwd=str(game_dir))
+
+    if os_name == "macos":
+        app_bundle = game_dir if game_dir.suffix.lower() == ".app" else (game_dir / "Psychonauts.app")
+        if app_bundle.is_dir():
+            cmd = ["open", "-a", str(app_bundle)]
+            if extra_args.strip():
+                cmd.extend(["--args", *shlex.split(extra_args.strip())])
+            return subprocess.Popen(cmd)
+
     if (game_dir / "start.sh").is_file():
         exe = game_dir / "start.sh"
         cwd = game_dir

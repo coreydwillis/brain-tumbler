@@ -1,10 +1,15 @@
 """Unit tests for Psychonauts DisplaySettings.ini reader and writer."""
 from __future__ import annotations
 
+import io
+import json
+import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
+from psychonauts_launcher.core.cli_bridge import main as bridge_main
 from psychonauts_launcher.core.settings import (
     DisplaySettings,
     build_launch_command,
@@ -14,6 +19,36 @@ from psychonauts_launcher.core.settings import (
 
 
 class TestSettings(unittest.TestCase):
+    def test_cli_bridge_load_and_save(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            old_ini = os.environ.get("PSYCHONAUTS_INI_PATH")
+            old_cfg = os.environ.get("XDG_CONFIG_HOME")
+            os.environ["PSYCHONAUTS_INI_PATH"] = str(Path(tmp) / "DisplaySettings.ini")
+            os.environ["XDG_CONFIG_HOME"] = tmp
+            try:
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = bridge_main(["save", json.dumps({"screen_width": 2560, "screen_height": 1440, "fullscreen": True})])
+                self.assertEqual(rc, 0)
+                self.assertTrue(json.loads(buf.getvalue())["ok"])
+
+                buf2 = io.StringIO()
+                with redirect_stdout(buf2):
+                    rc2 = bridge_main(["load"])
+                self.assertEqual(rc2, 0)
+                loaded = json.loads(buf2.getvalue())["data"]["settings"]
+                self.assertEqual(loaded["screen_width"], 2560)
+                self.assertEqual(loaded["screen_height"], 1440)
+            finally:
+                if old_ini is None:
+                    os.environ.pop("PSYCHONAUTS_INI_PATH", None)
+                else:
+                    os.environ["PSYCHONAUTS_INI_PATH"] = old_ini
+                if old_cfg is None:
+                    os.environ.pop("XDG_CONFIG_HOME", None)
+                else:
+                    os.environ["XDG_CONFIG_HOME"] = old_cfg
+
     def test_gamescope_command_wraps_game_with_fullscreen_and_resolution(self) -> None:
         s = DisplaySettings(screen_width=1920, screen_height=1080, fullscreen=True)
         cmd, env = build_launch_command(

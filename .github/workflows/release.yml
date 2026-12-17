@@ -10,19 +10,53 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
-      - name: Install Flatpak
-        run: sudo apt-get update && sudo apt-get install -y flatpak
+      - name: Install Flatpak and AppStream tools
+        run: sudo apt-get update && sudo apt-get install -y flatpak appstream desktop-file-utils
       - name: Build Flatpak bundle
         run: ./packaging/flatpak.sh
-      - name: Upload release asset
+      - name: Upload Linux release asset
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: out/*.flatpak
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run shared core tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Build macOS SwiftUI .dmg
+        run: chmod +x platforms/macos/build.sh && ./platforms/macos/build.sh
+      - name: Upload macOS release asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: platforms/macos/out/*.dmg
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Run shared core tests
+        run: python -m unittest discover -s tests -v
+      - name: Build Windows WPF release
+        shell: pwsh
+        run: ./platforms/windows/build.ps1
+      - name: Upload Windows release asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: platforms/windows/out/*.zip
