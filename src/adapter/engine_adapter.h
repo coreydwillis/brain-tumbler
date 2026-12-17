@@ -27,6 +27,10 @@ public:
     // Shared progression (Lua Saved table bridge)
     virtual void apply_saved_progression(const SavedProgression& progression) = 0;
 
+    // Optional level warp & character mesh swap hooks
+    virtual void warp_to_level(const std::string& /*level_code*/) {}
+    virtual void set_local_character(CharacterId /*character*/) {}
+
     // Lua 4.0 bridge for game-side helpers
     virtual bool execute_game_lua(const std::string& lua_chunk) = 0;
 };

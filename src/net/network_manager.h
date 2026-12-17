@@ -8,7 +8,6 @@
 
 #include <array>
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -36,9 +35,13 @@ public:
 
     void tick(EngineAdapter& adapter, float dt_seconds);
 
-    // Progression & chat helpers
+    // Progression, character, warp, and chat helpers
     void publish_saved_progression(const SavedProgression& delta);
+    void set_local_character(CharacterId character, EngineAdapter* adapter = nullptr);
+    void broadcast_warp(const std::string& level_code, EngineAdapter* adapter = nullptr);
     void send_chat(const std::string& text);
+
+    void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
 
     NetworkRole role() const { return role_; }
     bool is_connected() const { return connected_; }
@@ -50,12 +53,20 @@ public:
     const SavedProgression& saved_progression() const { return saved_; }
     const std::vector<ChatEntry>& chat_log() const { return chat_log_; }
 
+    const PlayerState& latest_player_state(std::uint8_t global_index) const {
+        return latest_states_.at(global_index);
+    }
+
 private:
     void handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter);
     void send_handshake_hello();
+    void send_keepalive();
     void send_level_change(const std::string& level_code);
     void send_local_snapshot(const PlayerState& state);
+    void send_sync_snapshot_to_peer(std::uint8_t target_index);
     void flush_dirty_sync_tables();
+    void check_peer_timeouts(EngineAdapter& adapter);
+    void disconnect_peer(std::uint8_t peer_index, EngineAdapter& adapter, bool notify_others);
     void broadcast_from_host(const std::vector<std::uint8_t>& bytes, std::uint8_t exclude_index = 0xFF);
     void broadcast_same_level_from_host(const std::vector<std::uint8_t>& bytes,
                                         const std::string& level_code,
@@ -69,15 +80,21 @@ private:
     NetworkRole role_ = NetworkRole::Disconnected;
     bool connected_ = false;
     std::uint8_t local_global_index_ = 0;
+    CharacterId local_character_ = CharacterId::Raz;
     std::string local_name_;
     std::string last_local_level_;
 
     Endpoint host_endpoint_{};
     std::array<Endpoint, kMaxPlayers> peer_endpoints_{};
     std::array<PuppetInterpolator, kMaxPlayers> interpolators_{};
+    std::array<PlayerState, kMaxPlayers> latest_states_{};
     std::array<bool, kMaxPlayers> spawned_puppets_{};
+    std::array<float, kMaxPlayers> peer_last_heard_sec_{};
 
+    float elapsed_sec_ = 0.0f;
+    float peer_timeout_sec_ = 5.0f;
     float snapshot_accum_ = 0.0f;
+    float keepalive_accum_ = 0.0f;
     float handshake_retry_accum_ = 0.0f;
     std::vector<ChatEntry> chat_log_;
 };

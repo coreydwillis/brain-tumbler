@@ -76,6 +76,7 @@ public:
         write_vec3(s.rotation_deg);
         write_u32(s.anim_id);
         write_f32(s.anim_frame);
+        write_string(s.anim_name);
         write_u32(s.active_psi_power);
         write_u16(s.health);
         write_u16(s.max_health);
@@ -88,6 +89,8 @@ public:
         write_u16(p.psi_rank);
         write_u16(p.arrowheads);
         write_u32(p.unlocked_minds_mask);
+        write_u32(p.collected_brains_mask);
+        write_u32(p.scavenger_items_mask);
     }
 
     void write_sync_change(const SyncChange& c) {
@@ -215,6 +218,7 @@ public:
         s.rotation_deg = read_vec3();
         s.anim_id = read_u32();
         s.anim_frame = read_f32();
+        s.anim_name = read_string();
         s.active_psi_power = read_u32();
         s.health = read_u16();
         s.max_health = read_u16();
@@ -229,6 +233,8 @@ public:
         p.psi_rank = read_u16();
         p.arrowheads = read_u16();
         p.unlocked_minds_mask = read_u32();
+        p.collected_brains_mask = read_u32();
+        p.scavenger_items_mask = read_u32();
         return p;
     }
 

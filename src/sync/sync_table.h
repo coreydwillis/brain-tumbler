@@ -30,6 +30,9 @@ public:
     // Drains pending local changes to serialize into a network packet
     std::vector<SyncChange> drain_dirty();
 
+    // Returns a full snapshot of all entries (used to catch up late-joining clients)
+    std::vector<SyncChange> snapshot_all() const;
+
     // Applies an incoming remote change if revision is newer
     bool apply_remote(const SyncChange& change);
 

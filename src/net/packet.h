@@ -7,6 +7,8 @@ namespace psycoop {
 enum class PacketType : std::uint8_t {
     HandshakeHello      = 0x01,
     HandshakeWelcome    = 0x02,
+    KeepAlive           = 0x03, // Periodic heartbeat to detect dropped peers
+    PeerDisconnect      = 0x04, // Clean or timeout peer disconnect notification
     PlayerSnapshot      = 0x10, // Unreliable 30 Hz transform/anim/PSI state
     PlayerLevelChange   = 0x11, // Reliable level transition (e.g., CASA -> MMI1)
     PlayerCharacter     = 0x12, // Reliable character/model selection
@@ -14,6 +16,7 @@ enum class PacketType : std::uint8_t {
     EntitySnapshot      = 0x21, // Area-host entity/enemy state update
     SyncTableDelta      = 0x30, // gGlobalSyncTable / gPlayerSyncTable delta
     ChatMessage         = 0x40, // Lobby chat / command
+    WarpCommand         = 0x41, // Host-initiated arena warp (e.g., Hide & Seek start)
     ModCustomPacket     = 0x50, // Lua Mod API custom RPC packet
 };
 

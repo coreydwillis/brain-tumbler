@@ -36,6 +36,15 @@ std::vector<SyncChange> SyncTable::drain_dirty() {
     return out;
 }
 
+std::vector<SyncChange> SyncTable::snapshot_all() const {
+    std::vector<SyncChange> out;
+    out.reserve(entries_.size());
+    for (const auto& [key, entry] : entries_) {
+        out.push_back(SyncChange{key, entry.value, entry.revision});
+    }
+    return out;
+}
+
 bool SyncTable::apply_remote(const SyncChange& change) {
     auto it = entries_.find(change.key);
     if (it != entries_.end() && it->second.revision >= change.revision) {

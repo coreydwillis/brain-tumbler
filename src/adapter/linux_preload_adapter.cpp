@@ -1,6 +1,8 @@
 #ifdef __linux__
 
 #include "adapter/engine_adapter.h"
+#include "core/config.h"
+#include "mods/character_registry.h"
 #include "net/network_manager.h"
 
 #include <chrono>
@@ -16,11 +18,10 @@ namespace psycoop {
 
 namespace {
 
-// Opaque engine handles from native GOG/Steam 32-bit Linux Psychonauts ELF (ET_EXEC, non-PIE)
 struct EScriptVM;
 struct lua_State;
 
-// Verified fixed virtual addresses from unstripped GOG Linux 2.0.0.4 (32-bit i386)
+// Verified fixed virtual addresses from unstripped GOG Linux 2.0.0.4 (32-bit i386, ET_EXEC)
 namespace gog_linux_addr {
 constexpr std::uintptr_t kScriptVMSingleton = 0x086b17ac; // EScriptVM::m_spScriptVM
 constexpr std::uintptr_t kGetGlobalState    = 0x082e212c; // lua_State* EScriptVM::GetGlobalState()
@@ -49,12 +50,16 @@ using LuaTypeFn        = int (*)(lua_State*, int);
 constexpr int kLuaTNumber = 3;
 constexpr int kLuaTString = 4;
 
-// Lua 4.0 helper bootstrap injected into the game VM (no Lua 5.x syntax!)
+// Verified Psychonauts Lua 4.0 C-API calls:
+// GetCurrentLevelName, GetPosition, SetPosition, GetOrientation, SetOrientation,
+// GetCurrentAnimName, SpawnScript, KillScript, LoadMesh, LoadNewPlayerMesh,
+// EnablePower, LoadNewLevel
 constexpr const char* kLuaHelperBootstrap = R"lua(
 if not __psycoop_helpers_loaded then
     __psycoop_helpers_loaded = 1
     __psycoop_puppets = {}
     __psycoop_level = ""
+    __psycoop_anim = ""
     __psycoop_px = 0
     __psycoop_py = 0
     __psycoop_pz = 0
@@ -64,20 +69,21 @@ if not __psycoop_helpers_loaded then
     __psycoop_hp = 100
 
     function __psycoop_poll_local()
-        if Global and Global.level and Global.level.Name then
-            __psycoop_level = Global.level.Name
-        elseif GetCurrentLevelName then
+        if GetCurrentLevelName then
             __psycoop_level = GetCurrentLevelName() or ""
         end
         if Global and Global.player then
             local p = Global.player
-            if p.getPosition then
-                local x, y, z = p:getPosition()
+            if GetPosition then
+                local x, y, z = GetPosition(p)
                 if x then __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z end
             end
-            if p.getOrientation then
-                local rx, ry, rz = p:getOrientation()
+            if GetOrientation then
+                local rx, ry, rz = GetOrientation(p)
                 if rx then __psycoop_rx, __psycoop_ry, __psycoop_rz = rx, ry, rz end
+            end
+            if GetCurrentAnimName then
+                __psycoop_anim = GetCurrentAnimName(p) or ""
             end
             if p.stats and p.stats.psiHealth then
                 __psycoop_hp = p.stats.psiHealth
@@ -85,11 +91,14 @@ if not __psycoop_helpers_loaded then
         end
     end
 
-    function __psycoop_ensure_puppet(id)
+    function __psycoop_ensure_puppet(id, meshPath)
         if __psycoop_puppets[id] then return end
         if SpawnScript then
             local puppet = SpawnScript('Global.Characters.Dart', 'PsyCoopPuppet_' .. id)
             if puppet then
+                if LoadMesh and meshPath and meshPath ~= "" then
+                    LoadMesh(puppet, meshPath)
+                end
                 __psycoop_puppets[id] = puppet
             end
         end
@@ -98,14 +107,14 @@ if not __psycoop_helpers_loaded then
     function __psycoop_update_puppet(id, x, y, z, rx, ry, rz)
         local puppet = __psycoop_puppets[id]
         if not puppet then return end
-        if puppet.setPosition then puppet:setPosition(x, y, z) end
-        if puppet.setOrientation then puppet:setOrientation(rx, ry, rz) end
+        if SetPosition then SetPosition(puppet, x, y, z) end
+        if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
     end
 
     function __psycoop_despawn_puppet(id)
         local puppet = __psycoop_puppets[id]
-        if puppet and puppet.killSelf then
-            puppet:killSelf()
+        if puppet and KillScript then
+            KillScript(puppet)
         end
         __psycoop_puppets[id] = nil
     end
@@ -147,6 +156,7 @@ public:
         state.rotation_deg.x = read_global_float(L, "__psycoop_rx");
         state.rotation_deg.y = read_global_float(L, "__psycoop_ry");
         state.rotation_deg.z = read_global_float(L, "__psycoop_rz");
+        state.anim_name = read_global_string(L, "__psycoop_anim");
         state.health = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_hp"));
 
         if (EScriptVM* vm = active_script_vm()) {
@@ -156,12 +166,14 @@ public:
         return state;
     }
 
-    void ensure_remote_puppet(std::uint8_t global_index, CharacterId /*character*/) override {
+    void ensure_remote_puppet(std::uint8_t global_index, CharacterId character) override {
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        char cmd[96];
-        std::snprintf(cmd, sizeof(cmd), "__psycoop_ensure_puppet(%u)", static_cast<unsigned>(global_index));
+        const auto& def = CharacterRegistry::find_by_id(character);
+        char cmd[256];
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_ensure_puppet(%u, '%s')",
+                      static_cast<unsigned>(global_index), def.mesh_path.c_str());
         do_string(L, cmd);
     }
 
@@ -193,9 +205,34 @@ public:
         std::ostringstream oss;
         oss << "if Global and Global.player and Global.player.stats then "
             << "if Global.player.stats.rank and Global.player.stats.rank < " << progression.psi_rank
-            << " then Global.player.stats.rank = " << progression.psi_rank << " end "
-            << "end";
+            << " then Global.player.stats.rank = " << progression.psi_rank << " end end ";
+        // Enable unlocked PSI powers via native EnablePower()
+        if (progression.unlocked_powers != kPsiNone) {
+            for (int bit = 0; bit < 8; ++bit) {
+                if (progression.unlocked_powers & (1u << bit)) {
+                    oss << "if EnablePower then EnablePower(" << bit << ", 1) end ";
+                }
+            }
+        }
         do_string(L, oss.str().c_str());
+    }
+
+    void warp_to_level(const std::string& level_code) override {
+        lua_State* L = active_lua_state();
+        if (!L || level_code.empty()) return;
+        char cmd[128];
+        std::snprintf(cmd, sizeof(cmd), "if LoadNewLevel then LoadNewLevel('%s') end", level_code.c_str());
+        do_string(L, cmd);
+    }
+
+    void set_local_character(CharacterId character) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        const auto& def = CharacterRegistry::find_by_id(character);
+        char cmd[256];
+        std::snprintf(cmd, sizeof(cmd), "if LoadNewPlayerMesh then LoadNewPlayerMesh('%s') end",
+                      def.mesh_path.c_str());
+        do_string(L, cmd);
     }
 
     bool execute_game_lua(const std::string& lua_chunk) override {
@@ -222,8 +259,11 @@ private:
         return fn(L, code);
     }
 
+    // O(1) guard: avoids reparsing the helper script every frame
     static void ensure_helpers(lua_State* L) {
-        do_string(L, kLuaHelperBootstrap);
+        if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
+            do_string(L, kLuaHelperBootstrap);
+        }
     }
 
     static float read_global_float(lua_State* L, const char* name) {
@@ -267,31 +307,27 @@ static CoopNetworkManager g_net;
 static bool g_initialized = false;
 static std::chrono::steady_clock::time_point g_last_frame;
 
-static void init_from_env() {
+static void init_from_config() {
     g_adapter.initialize();
     g_last_frame = std::chrono::steady_clock::now();
 
-    const char* mode = std::getenv("PSYCOOP_MODE");
-    const char* host = std::getenv("PSYCOOP_HOST");
-    const char* port_str = std::getenv("PSYCOOP_PORT");
-    const char* name = std::getenv("PSYCOOP_NAME");
+    const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
+        g_net.set_local_character(cdef->id, nullptr);
+    }
 
-    const std::uint16_t port = port_str ? static_cast<std::uint16_t>(std::atoi(port_str)) : 27777;
-    const std::string display_name = name ? name : "Raz";
-
-    if (mode && std::strcmp(mode, "host") == 0) {
-        if (g_net.start_host(port, display_name)) {
+    if (cfg.mode == "host") {
+        if (g_net.start_host(cfg.port, cfg.player_name)) {
             std::fprintf(stderr, "[psycoopdx] Hosting lobby on UDP port %u as '%s'\n",
-                         static_cast<unsigned>(port), display_name.c_str());
+                         static_cast<unsigned>(cfg.port), cfg.player_name.c_str());
         }
-    } else if (mode && std::strcmp(mode, "client") == 0) {
-        const std::string host_ip = host ? host : "127.0.0.1";
-        if (g_net.start_client(host_ip, port, display_name)) {
+    } else if (cfg.mode == "client") {
+        if (g_net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
             std::fprintf(stderr, "[psycoopdx] Connecting to %s:%u as '%s'\n",
-                         host_ip.c_str(), static_cast<unsigned>(port), display_name.c_str());
+                         cfg.host_ip.c_str(), static_cast<unsigned>(cfg.port), cfg.player_name.c_str());
         }
     } else {
-        std::fprintf(stderr, "[psycoopdx] Loaded in standby mode (set PSYCOOP_MODE=host|client)\n");
+        std::fprintf(stderr, "[psycoopdx] Loaded in standby mode (configure psycoopdx.ini or PSYCOOP_MODE)\n");
     }
 }
 
@@ -303,7 +339,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
 
     if (!psycoop::g_initialized) {
         psycoop::g_initialized = true;
-        psycoop::init_from_env();
+        psycoop::init_from_config();
     }
 
     const auto now = std::chrono::steady_clock::now();

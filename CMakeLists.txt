@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.1.0 LANGUAGES CXX)
+project(psycoopdx VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(PSYCOOPDX_BUILD_TESTS "Build unit tests for psycoopdx_core" ON)
-option(PSYCOOPDX_BUILD_DLL "Build the Windows x86 runtime hook DLL" ${WIN32})
+option(PSYCOOPDX_BUILD_DLL "Build the Windows/macOS-Wine x86 dinput8.dll proxy" ${WIN32})
 option(PSYCOOPDX_BUILD_LINUX_PRELOAD "Build the 32-bit Linux LD_PRELOAD adapter (.so) for native GOG/Steam Psychonauts" OFF)
 
 if (PSYCOOPDX_BUILD_LINUX_PRELOAD AND UNIX AND NOT APPLE)
@@ -14,9 +14,10 @@ if (PSYCOOPDX_BUILD_LINUX_PRELOAD AND UNIX AND NOT APPLE)
     add_link_options(-m32)
 endif()
 
-# Core platform-independent networking, sync, and adapter interfaces
+# Core platform-independent networking, sync, gamemode, and adapter interfaces
 add_library(psycoopdx_core STATIC
     src/core/session.cpp
+    src/mods/gamemode_manager.cpp
     src/net/network_manager.cpp
     src/net/udp_transport.cpp
     src/sync/sync_table.cpp
@@ -35,11 +36,13 @@ else()
     target_compile_options(psycoopdx_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# Phase 1 Windows x86 runtime DLL (injectable via Astralathe or proxy DLL)
+# Phase 1 Windows & macOS (CrossOver/Whisky/Wine) x86 drop-in dinput8.dll proxy
 if (PSYCOOPDX_BUILD_DLL)
     add_library(psycoopdx SHARED
         src/core/dll_main.cpp
+        src/core/dinput8.def
     )
+    set_target_properties(psycoopdx PROPERTIES OUTPUT_NAME "dinput8")
     target_link_libraries(psycoopdx PRIVATE psycoopdx_core)
 endif()
 
@@ -65,4 +68,8 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_loopback_session tests/test_loopback_session.cpp)
     target_link_libraries(test_loopback_session PRIVATE psycoopdx_core)
     add_test(NAME test_loopback_session COMMAND test_loopback_session)
+
+    add_executable(test_gamemode_and_resilience tests/test_gamemode_and_resilience.cpp)
+    target_link_libraries(test_gamemode_and_resilience PRIVATE psycoopdx_core)
+    add_test(NAME test_gamemode_and_resilience COMMAND test_gamemode_and_resilience)
 endif()

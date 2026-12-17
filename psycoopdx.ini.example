@@ -1,0 +1,21 @@
+; Example psycoopdx configuration — drop next to Psychonauts.exe (Windows/macOS Wine)
+; or in your GOG Linux game/ directory.
+
+[psycoopdx]
+; host | client | standby
+mode = host
+
+; Host IP (used when mode = client)
+host = 127.0.0.1
+
+; UDP port for lobby traffic
+port = 27777
+
+; Display name shown to other players
+name = Raz
+
+; Starting playable character: raz | lili | dogen | sasha | milla | ford | oleander | boyd
+character = raz
+
+; Default gamemode (host only): coop | hide_and_seek | tag
+gamemode = coop

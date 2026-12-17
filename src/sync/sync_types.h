@@ -48,6 +48,7 @@ struct PlayerState {
     Vec3 rotation_deg{};
     std::uint32_t anim_id = 0;
     float anim_frame = 0.0f;
+    std::string anim_name; // Live animation name from GetCurrentAnimName()
     std::uint32_t active_psi_power = kPsiNone;
     std::uint16_t health = 100;
     std::uint16_t max_health = 100;
@@ -61,6 +62,7 @@ struct NetworkPlayer {
     std::uint8_t global_index = 0;
     std::string display_name;
     std::string level_code; // e.g., "CASA" (Camp Grounds), "MMI1" (Milkman), "BVES" (Black Velvetopia)
+    CharacterId character = CharacterId::Raz;
     bool is_server_host = false;
     bool is_area_host = false; // First player in a given level_code simulates its entities
     std::uint16_t ping_ms = 0;
@@ -72,6 +74,8 @@ struct SavedProgression {
     std::uint16_t psi_rank = 1;
     std::uint16_t arrowheads = 0;
     std::uint32_t unlocked_minds_mask = 0;
+    std::uint32_t collected_brains_mask = 0;  // 19 camper brains
+    std::uint32_t scavenger_items_mask = 0;   // 16 scavenger hunt items
 };
 
 } // namespace psycoop
