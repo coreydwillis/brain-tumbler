@@ -17,7 +17,9 @@ public:
     const std::array<NetworkPlayer, kMaxPlayers>& network_players() const { return network_players_; }
 
     SyncTable& global_sync_table() { return global_sync_table_; }
+    const SyncTable& global_sync_table() const { return global_sync_table_; }
     SyncTable& player_sync_table(std::size_t idx) { return player_sync_tables_.at(idx); }
+    const SyncTable& player_sync_table(std::size_t idx) const { return player_sync_tables_.at(idx); }
 
 private:
     std::array<NetworkPlayer, kMaxPlayers> network_players_{};
