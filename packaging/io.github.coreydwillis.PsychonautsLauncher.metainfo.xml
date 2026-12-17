@@ -1,18 +1,48 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>io.github.coreydwillis.PsychonautsLauncher</id>
+  <name>Psychonauts Launcher</name>
+  <summary>Display, graphics, and Gamescope launcher for Psychonauts</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <name>Psychonauts Launcher</name>
-  <summary>Configure display, graphics, and launch options for Psychonauts</summary>
+  <developer id="io.github.coreydwillis">
+    <name>Corey Willis</name>
+  </developer>
   <description>
-    <p>
-      Psychonauts Launcher lets you configure resolution, fullscreen, VSync,
-      anti-aliasing, shadows, full-screen effects, gamma, and compatibility options
-      before launching Psychonauts.
-    </p>
+    <p>Psychonauts Launcher lets you configure resolution, fullscreen, VSync, anti-aliasing, shadows, full-screen effects, gamma, and Gamescope scaling before launching Psychonauts.</p>
+    <ul>
+      <li>Writes DisplaySettings.ini cleanly before launching the game</li>
+      <li>Uses Gamescope automatically on Wayland and Bazzite to prevent HiDPI zoom and crop issues</li>
+      <li>Auto-detects GOG and Steam installs with no network access required</li>
+    </ul>
+    <p>You need your own copy of Psychonauts. No game files are included.</p>
   </description>
   <launchable type="desktop-id">io.github.coreydwillis.PsychonautsLauncher.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#d6f5e6</color>
+    <color type="primary" scheme_preference="dark">#1b5e43</color>
+  </branding>
+  <url type="homepage">https://github.com/coreydwillis/psychonauts-launcher</url>
+  <url type="bugtracker">https://github.com/coreydwillis/psychonauts-launcher/issues</url>
+  <url type="vcs-browser">https://github.com/coreydwillis/psychonauts-launcher</url>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <keywords>
+    <keyword>Psychonauts</keyword>
+    <keyword>launcher</keyword>
+    <keyword>graphics</keyword>
+    <keyword>Gamescope</keyword>
+  </keywords>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>gamepad</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <content_rating type="oars-1.1"/>
   <releases>
     <release version="0.1.2" date="2026-12-17">
       <description>
