@@ -62,9 +62,16 @@ def save_launcher_config(cfg: dict[str, Any]) -> None:
 
 
 def display_settings_path() -> Path:
-    """Standard Psychonauts DisplaySettings.ini path on Linux."""
-    base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    return base / "Psychonauts" / "DisplaySettings.ini"
+    """Host Psychonauts DisplaySettings.ini path (~/.local/share/Psychonauts/).
+
+    Uses Path.home() directly instead of XDG_DATA_HOME because Flatpak redirects
+    XDG_DATA_HOME into ~/.var/app/<app-id>/data, whereas the native game always
+    reads ~/.local/share/Psychonauts/DisplaySettings.ini on the host.
+    """
+    override = os.environ.get("PSYCHONAUTS_INI_PATH")
+    if override:
+        return Path(override)
+    return Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini"
 
 
 def _parse_bool(val: str, default: bool) -> bool:
@@ -115,7 +122,11 @@ def load_display_settings(path: Path | None = None) -> DisplaySettings:
     return settings
 
 
-def save_display_settings(settings: DisplaySettings, path: Path | None = None) -> Path:
+def save_display_settings(
+    settings: DisplaySettings,
+    path: Path | None = None,
+    game_dir: Path | str | None = None,
+) -> Path:
     ini_path = path or display_settings_path()
     ini_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -135,6 +146,16 @@ def save_display_settings(settings: DisplaySettings, path: Path | None = None) -
         f"GammaCorrection={settings.gamma_correction:.6f}\n"
     )
     ini_path.write_text(content, encoding="utf-8")
+
+    # Also mirror into <game_dir>/game/DisplaySettings.ini if writable (helps some installs)
+    if path is None and game_dir:
+        g = Path(game_dir)
+        mirror = (g / "game" / "DisplaySettings.ini") if (g / "game").is_dir() else (g / "DisplaySettings.ini")
+        try:
+            if mirror.parent.is_dir():
+                mirror.write_text(content, encoding="utf-8")
+        except OSError:
+            pass
     return ini_path
 
 

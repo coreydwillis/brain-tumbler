@@ -263,7 +263,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             shadows=self.shadows_row.get_active(),
             gamma_correction=float(self.gamma_scale.get_value()),
         )
-        save_display_settings(self.settings)
+        save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
 
     def _save_launcher_opts(self) -> None:
         if self._loading:
@@ -292,7 +292,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _restore_defaults(self) -> None:
         self.settings = DisplaySettings()
-        save_display_settings(self.settings)
+        save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
         self._populate_ui()
         self.toast_overlay.add_toast(Adw.Toast.new("Restored recommended display settings"))
 
