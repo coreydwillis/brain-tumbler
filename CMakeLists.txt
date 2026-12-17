@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.4.0 LANGUAGES CXX)
+project(psycoopdx VERSION 0.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -88,4 +88,8 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_discovery_and_entities tests/test_discovery_and_entities.cpp)
     target_link_libraries(test_discovery_and_entities PRIVATE psycoopdx_core)
     add_test(NAME test_discovery_and_entities COMMAND test_discovery_and_entities)
+
+    add_executable(test_win32_scanner tests/test_win32_scanner.cpp)
+    target_link_libraries(test_win32_scanner PRIVATE psycoopdx_core)
+    add_test(NAME test_win32_scanner COMMAND test_win32_scanner)
 endif()

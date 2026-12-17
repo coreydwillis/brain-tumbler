@@ -10,6 +10,7 @@
 #include <objbase.h>
 
 #include "adapter/engine_adapter.h"
+#include "adapter/win32_scanner.h"
 #include "core/config.h"
 #include "mods/character_registry.h"
 #include "net/network_manager.h"
@@ -17,12 +18,94 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <sstream>
 #include <string>
 #include <thread>
 
 namespace psycoop {
 
 namespace {
+
+struct EScriptVM;
+struct lua_State;
+
+using LuaDoStringFn  = int (__cdecl*)(lua_State*, const char*);
+using LuaGetGlobalFn = void (__cdecl*)(lua_State*, const char*);
+using LuaGetTopFn    = int (__cdecl*)(lua_State*);
+using LuaSetTopFn    = void (__cdecl*)(lua_State*, int);
+using LuaToNumberFn  = float (__cdecl*)(lua_State*, int);
+using LuaToStringFn  = const char* (__cdecl*)(lua_State*, int);
+using LuaTypeFn      = int (__cdecl*)(lua_State*, int);
+
+constexpr int kLuaTNumber = 3;
+constexpr int kLuaTString = 4;
+
+constexpr const char* kLuaHelperBootstrap = R"lua(
+if not __psycoop_helpers_loaded then
+    __psycoop_helpers_loaded = 1
+    __psycoop_puppets = {}
+    __psycoop_level = ""
+    __psycoop_anim = ""
+    __psycoop_px = 0
+    __psycoop_py = 0
+    __psycoop_pz = 0
+    __psycoop_rx = 0
+    __psycoop_ry = 0
+    __psycoop_rz = 0
+    __psycoop_hp = 100
+
+    function __psycoop_poll_local()
+        if GetCurrentLevelName then
+            __psycoop_level = GetCurrentLevelName() or ""
+        end
+        if Global and Global.player then
+            local p = Global.player
+            if GetPosition then
+                local x, y, z = GetPosition(p)
+                if x then __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z end
+            end
+            if GetOrientation then
+                local rx, ry, rz = GetOrientation(p)
+                if rx then __psycoop_rx, __psycoop_ry, __psycoop_rz = rx, ry, rz end
+            end
+            if GetCurrentAnimName then
+                __psycoop_anim = GetCurrentAnimName(p) or ""
+            end
+            if p.stats and p.stats.psiHealth then
+                __psycoop_hp = p.stats.psiHealth
+            end
+        end
+    end
+
+    function __psycoop_ensure_puppet(id, meshPath)
+        if __psycoop_puppets[id] then return end
+        if SpawnScript then
+            local puppet = SpawnScript('Global.Characters.Dart', 'PsyCoopPuppet_' .. id)
+            if puppet then
+                if LoadMesh and meshPath and meshPath ~= "" then
+                    LoadMesh(puppet, meshPath)
+                end
+                __psycoop_puppets[id] = puppet
+            end
+        end
+    end
+
+    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz)
+        local puppet = __psycoop_puppets[id]
+        if not puppet then return end
+        if SetPosition then SetPosition(puppet, x, y, z) end
+        if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
+    end
+
+    function __psycoop_despawn_puppet(id)
+        local puppet = __psycoop_puppets[id]
+        if puppet and KillScript then
+            KillScript(puppet)
+        end
+        __psycoop_puppets[id] = nil
+    end
+end
+)lua";
 
 HMODULE g_real_dinput8 = nullptr;
 std::atomic<bool> g_running{false};
@@ -33,7 +116,12 @@ std::thread g_worker_thread;
 class Win32Adapter final : public EngineAdapter {
 public:
     bool initialize() override {
-        OutputDebugStringA("[psycoopdx] Win32Adapter initialized (Windows / macOS Wine / Proton)\n");
+        offsets_ = load_win32_offsets("psycoopdx.ini");
+        if (offsets_.is_complete()) {
+            OutputDebugStringA("[psycoopdx] Win32Adapter initialized with Lua 4.0 VM bridge active\n");
+        } else {
+            OutputDebugStringA("[psycoopdx] Win32Adapter initialized (netcode active; configure [win32_offsets] for Lua 4.0 bridge)\n");
+        }
         return true;
     }
 
@@ -42,23 +130,163 @@ public:
     }
 
     std::string get_current_level_code() const override {
-        // TODO(M2-Win32): Wire Steam/GOG Psychonauts.exe EScriptVM Lua 4.0 bridge
-        return level_code_;
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        ensure_helpers(L);
+        do_string(L, "__psycoop_poll_local()");
+        return read_global_string(L, "__psycoop_level");
     }
 
     PlayerState read_local_player_state() const override {
-        return local_state_;
+        PlayerState state{};
+        lua_State* L = active_lua_state();
+        if (!L) return state;
+
+        ensure_helpers(L);
+        do_string(L, "__psycoop_poll_local()");
+
+        state.position.x = read_global_float(L, "__psycoop_px");
+        state.position.y = read_global_float(L, "__psycoop_py");
+        state.position.z = read_global_float(L, "__psycoop_pz");
+        state.rotation_deg.x = read_global_float(L, "__psycoop_rx");
+        state.rotation_deg.y = read_global_float(L, "__psycoop_ry");
+        state.rotation_deg.z = read_global_float(L, "__psycoop_rz");
+        state.anim_name = read_global_string(L, "__psycoop_anim");
+        state.health = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_hp"));
+        return state;
     }
 
-    void ensure_remote_puppet(std::uint8_t /*global_index*/, CharacterId /*character*/) override {}
-    void update_remote_puppet(std::uint8_t /*global_index*/, const PlayerState& /*state*/) override {}
-    void despawn_remote_puppet(std::uint8_t /*global_index*/) override {}
-    void apply_saved_progression(const SavedProgression& /*progression*/) override {}
-    bool execute_game_lua(const std::string& /*lua_chunk*/) override { return false; }
+    void ensure_remote_puppet(std::uint8_t global_index, CharacterId character) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        const auto& def = CharacterRegistry::find_by_id(character);
+        char cmd[256];
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_ensure_puppet(%u, '%s')",
+                      static_cast<unsigned>(global_index), def.mesh_path.c_str());
+        do_string(L, cmd);
+    }
+
+    void update_remote_puppet(std::uint8_t global_index, const PlayerState& state) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        char cmd[256];
+        std::snprintf(cmd, sizeof(cmd),
+                      "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f)",
+                      static_cast<unsigned>(global_index),
+                      state.position.x, state.position.y, state.position.z,
+                      state.rotation_deg.x, state.rotation_deg.y, state.rotation_deg.z);
+        do_string(L, cmd);
+    }
+
+    void despawn_remote_puppet(std::uint8_t global_index) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        char cmd[96];
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_despawn_puppet(%u)", static_cast<unsigned>(global_index));
+        do_string(L, cmd);
+    }
+
+    void apply_saved_progression(const SavedProgression& progression) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        std::ostringstream oss;
+        oss << "if Global and Global.player and Global.player.stats then "
+            << "if Global.player.stats.rank and Global.player.stats.rank < " << progression.psi_rank
+            << " then Global.player.stats.rank = " << progression.psi_rank << " end end ";
+        if (progression.unlocked_powers != kPsiNone) {
+            for (int bit = 0; bit < 8; ++bit) {
+                if (progression.unlocked_powers & (1u << bit)) {
+                    oss << "if EnablePower then EnablePower(" << bit << ", 1) end ";
+                }
+            }
+        }
+        do_string(L, oss.str().c_str());
+    }
+
+    void warp_to_level(const std::string& level_code) override {
+        lua_State* L = active_lua_state();
+        if (!L || level_code.empty()) return;
+        char cmd[128];
+        std::snprintf(cmd, sizeof(cmd), "if LoadNewLevel then LoadNewLevel('%s') end", level_code.c_str());
+        do_string(L, cmd);
+    }
+
+    void set_local_character(CharacterId character) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        const auto& def = CharacterRegistry::find_by_id(character);
+        char cmd[256];
+        std::snprintf(cmd, sizeof(cmd), "if LoadNewPlayerMesh then LoadNewPlayerMesh('%s') end",
+                      def.mesh_path.c_str());
+        do_string(L, cmd);
+    }
+
+    bool execute_game_lua(const std::string& lua_chunk) override {
+        lua_State* L = active_lua_state();
+        if (!L) return false;
+        return do_string(L, lua_chunk.c_str()) == 0;
+    }
 
 private:
-    std::string level_code_;
-    PlayerState local_state_{};
+    lua_State* active_lua_state() const {
+        if (!offsets_.is_complete()) return nullptr;
+        auto** slot = reinterpret_cast<EScriptVM**>(offsets_.script_vm_singleton);
+        if (!slot || !*slot) return nullptr;
+        auto* state_ptr = reinterpret_cast<lua_State**>(
+            reinterpret_cast<std::uintptr_t>(*slot) + offsets_.lua_state_member_offset);
+        return state_ptr ? *state_ptr : nullptr;
+    }
+
+    int do_string(lua_State* L, const char* code) const {
+        auto fn = reinterpret_cast<LuaDoStringFn>(offsets_.lua_dostring);
+        return fn(L, code);
+    }
+
+    void ensure_helpers(lua_State* L) const {
+        if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
+            do_string(L, kLuaHelperBootstrap);
+        }
+    }
+
+    float read_global_float(lua_State* L, const char* name) const {
+        auto get_top = reinterpret_cast<LuaGetTopFn>(offsets_.lua_gettop);
+        auto set_top = reinterpret_cast<LuaSetTopFn>(offsets_.lua_settop);
+        auto get_global = reinterpret_cast<LuaGetGlobalFn>(offsets_.lua_getglobal);
+        auto lua_type = reinterpret_cast<LuaTypeFn>(offsets_.lua_type);
+        auto to_number = reinterpret_cast<LuaToNumberFn>(offsets_.lua_tonumber);
+
+        const int top = get_top(L);
+        get_global(L, name);
+        float result = 0.0f;
+        if (lua_type(L, -1) == kLuaTNumber) {
+            result = to_number(L, -1);
+        }
+        set_top(L, top);
+        return result;
+    }
+
+    std::string read_global_string(lua_State* L, const char* name) const {
+        auto get_top = reinterpret_cast<LuaGetTopFn>(offsets_.lua_gettop);
+        auto set_top = reinterpret_cast<LuaSetTopFn>(offsets_.lua_settop);
+        auto get_global = reinterpret_cast<LuaGetGlobalFn>(offsets_.lua_getglobal);
+        auto lua_type = reinterpret_cast<LuaTypeFn>(offsets_.lua_type);
+        auto to_string = reinterpret_cast<LuaToStringFn>(offsets_.lua_tostring);
+
+        const int top = get_top(L);
+        get_global(L, name);
+        std::string result;
+        if (lua_type(L, -1) == kLuaTString) {
+            const char* s = to_string(L, -1);
+            if (s) result = s;
+        }
+        set_top(L, top);
+        return result;
+    }
+
+    Win32LuaOffsets offsets_{};
 };
 
 void worker_loop() {
