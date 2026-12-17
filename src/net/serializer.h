@@ -1,6 +1,7 @@
 #pragma once
 
 #include "net/packet.h"
+#include "sync/entity_sync.h"
 #include "sync/sync_table.h"
 #include "sync/sync_types.h"
 
@@ -91,6 +92,16 @@ public:
         write_u32(p.unlocked_minds_mask);
         write_u32(p.collected_brains_mask);
         write_u32(p.scavenger_items_mask);
+    }
+
+    void write_entity_state(const EntityState& e) {
+        write_u32(e.entity_id);
+        write_string(e.level_code);
+        write_vec3(e.position);
+        write_vec3(e.rotation_deg);
+        write_u16(e.health);
+        write_u32(e.flags);
+        write_u32(e.revision);
     }
 
     void write_sync_change(const SyncChange& c) {
@@ -236,6 +247,18 @@ public:
         p.collected_brains_mask = read_u32();
         p.scavenger_items_mask = read_u32();
         return p;
+    }
+
+    EntityState read_entity_state() {
+        EntityState e;
+        e.entity_id = read_u32();
+        e.level_code = read_string();
+        e.position = read_vec3();
+        e.rotation_deg = read_vec3();
+        e.health = read_u16();
+        e.flags = read_u32();
+        e.revision = read_u32();
+        return e;
     }
 
     SyncChange read_sync_change() {

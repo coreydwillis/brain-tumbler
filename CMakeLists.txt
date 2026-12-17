@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.2.0 LANGUAGES CXX)
+project(psycoopdx VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,6 +18,7 @@ endif()
 add_library(psycoopdx_core STATIC
     src/core/session.cpp
     src/mods/gamemode_manager.cpp
+    src/net/lan_discovery.cpp
     src/net/network_manager.cpp
     src/net/udp_transport.cpp
     src/sync/sync_table.cpp
@@ -73,4 +74,8 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_gamemode_and_resilience tests/test_gamemode_and_resilience.cpp)
     target_link_libraries(test_gamemode_and_resilience PRIVATE psycoopdx_core)
     add_test(NAME test_gamemode_and_resilience COMMAND test_gamemode_and_resilience)
+
+    add_executable(test_discovery_and_entities tests/test_discovery_and_entities.cpp)
+    target_link_libraries(test_discovery_and_entities PRIVATE psycoopdx_core)
+    add_test(NAME test_discovery_and_entities COMMAND test_discovery_and_entities)
 endif()

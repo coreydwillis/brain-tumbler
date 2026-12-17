@@ -2,7 +2,9 @@
 
 #include "adapter/engine_adapter.h"
 #include "core/session.h"
+#include "net/lan_discovery.h"
 #include "net/udp_transport.h"
+#include "sync/entity_sync.h"
 #include "sync/interpolator.h"
 #include "sync/sync_types.h"
 
@@ -35,13 +37,15 @@ public:
 
     void tick(EngineAdapter& adapter, float dt_seconds);
 
-    // Progression, character, warp, and chat helpers
+    // Progression, entity, character, warp, and chat helpers
     void publish_saved_progression(const SavedProgression& delta);
+    bool publish_entity_state(const EntityState& state);
     void set_local_character(CharacterId character, EngineAdapter* adapter = nullptr);
     void broadcast_warp(const std::string& level_code, EngineAdapter* adapter = nullptr);
     void send_chat(const std::string& text);
 
     void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
+    void set_lan_broadcast_enabled(bool enabled) { lan_broadcast_enabled_ = enabled; }
 
     NetworkRole role() const { return role_; }
     bool is_connected() const { return connected_; }
@@ -51,6 +55,7 @@ public:
     CoopSession& session() { return session_; }
     const CoopSession& session() const { return session_; }
     const SavedProgression& saved_progression() const { return saved_; }
+    const EntitySyncStore& entity_store() const { return entity_store_; }
     const std::vector<ChatEntry>& chat_log() const { return chat_log_; }
 
     const PlayerState& latest_player_state(std::uint8_t global_index) const {
@@ -74,11 +79,14 @@ private:
     static void merge_saved(SavedProgression& dst, const SavedProgression& src);
 
     UdpTransport transport_;
+    LanDiscovery lan_discovery_;
     CoopSession session_;
     SavedProgression saved_{};
+    EntitySyncStore entity_store_;
 
     NetworkRole role_ = NetworkRole::Disconnected;
     bool connected_ = false;
+    bool lan_broadcast_enabled_ = true;
     std::uint8_t local_global_index_ = 0;
     CharacterId local_character_ = CharacterId::Raz;
     std::string local_name_;
@@ -95,6 +103,7 @@ private:
     float peer_timeout_sec_ = 5.0f;
     float snapshot_accum_ = 0.0f;
     float keepalive_accum_ = 0.0f;
+    float lan_beacon_accum_ = 0.0f;
     float handshake_retry_accum_ = 0.0f;
     std::vector<ChatEntry> chat_log_;
 };

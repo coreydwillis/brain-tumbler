@@ -6,6 +6,13 @@ from pathlib import Path
 
 from . import APP_ID, VERSION
 from .core import CHARACTERS, GAMEMODES, LauncherConfig, launch_psychonauts, resolve_game_dir
+from .network_helpers import (
+    LanLobby,
+    LanLobbyScanner,
+    decode_room_code,
+    detect_lan_ip,
+    encode_room_code,
+)
 
 
 def run_gui(initial_game_dir: str | None) -> int:
@@ -13,101 +20,241 @@ def run_gui(initial_game_dir: str | None) -> int:
 
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, Gtk
+    from gi.repository import Adw, Gdk, GLib, Gtk
 
     class PsyCoopWindow(Adw.ApplicationWindow):
         def __init__(self, app: Adw.Application, game_dir: Path):
-            super().__init__(application=app, title=f"psycoopdx {VERSION}", default_width=460, default_height=560)
+            super().__init__(
+                application=app,
+                title=f"psycoopdx {VERSION}",
+                default_width=540,
+                default_height=640,
+            )
             self.game_dir = game_dir
+            self.lan_ip = detect_lan_ip()
+            self.scanner = LanLobbyScanner()
+            self.scanner.start()
+            self._lan_rows: list[Gtk.Widget] = []
+
+            self.connect("close-request", self._on_close)
 
             toolbar = Adw.ToolbarView()
             header = Adw.HeaderBar()
+            stack = Adw.ViewStack()
+            switcher = Adw.ViewSwitcher(stack=stack, policy=Adw.ViewSwitcherPolicy.WIDE)
+            header.set_title_widget(switcher)
             toolbar.add_top_bar(header)
 
-            page = Adw.PreferencesPage()
+            # ---- TAB 1: HOST GAME ----
+            host_page = Adw.PreferencesPage()
+            invite_group = Adw.PreferencesGroup(
+                title="Shareable Invite Code",
+                description="Send this code to friends so they can join without typing an IP or port.",
+            )
 
-            # Lobby group
-            lobby_group = Adw.PreferencesGroup(title="Multiplayer Lobby")
+            self.invite_row = Adw.ActionRow(title="Invite Code", subtitle="Calculating…")
+            copy_btn = Gtk.Button(label="Copy Code", valign=Gtk.Align.CENTER)
+            copy_btn.connect("clicked", self._on_copy_invite)
+            self.invite_row.add_suffix(copy_btn)
+            invite_group.add(self.invite_row)
+            host_page.add(invite_group)
 
-            self.mode_row = Adw.ComboRow(title="Mode")
-            self.mode_row.set_model(Gtk.StringList.new(["Host Lobby", "Join Lobby", "Standby (Singleplayer)"]))
-            self.mode_row.connect("notify::selected", self._on_mode_changed)
-            lobby_group.add(self.mode_row)
+            host_cfg_group = Adw.PreferencesGroup(title="Host Settings")
+            self.host_name_row = Adw.EntryRow(title="Your Player Name", text="Raz")
+            host_cfg_group.add(self.host_name_row)
 
-            self.host_row = Adw.EntryRow(title="Host IP / Tailscale Address", text="127.0.0.1")
-            self.host_row.set_sensitive(False)
-            lobby_group.add(self.host_row)
+            self.host_port_row = Adw.EntryRow(title="UDP Port", text="27777")
+            self.host_port_row.connect("changed", self._refresh_invite_code)
+            host_cfg_group.add(self.host_port_row)
 
-            self.port_row = Adw.EntryRow(title="UDP Port", text="27777")
-            lobby_group.add(self.port_row)
+            self.host_char_row = Adw.ComboRow(title="Playable Character")
+            self.host_char_row.set_model(Gtk.StringList.new([label for _, label in CHARACTERS]))
+            host_cfg_group.add(self.host_char_row)
 
-            self.name_row = Adw.EntryRow(title="Player Name", text="Raz")
-            lobby_group.add(self.name_row)
-
-            page.add(lobby_group)
-
-            # Gameplay group
-            game_group = Adw.PreferencesGroup(title="Character & Gamemode")
-
-            self.char_row = Adw.ComboRow(title="Playable Character")
-            self.char_row.set_model(Gtk.StringList.new([label for _, label in CHARACTERS]))
-            game_group.add(self.char_row)
-
-            self.gamemode_row = Adw.ComboRow(title="Gamemode (Host)")
-            self.gamemode_row.set_model(Gtk.StringList.new([label for _, label in GAMEMODES]))
-            game_group.add(self.gamemode_row)
+            self.host_mode_row = Adw.ComboRow(title="Gamemode")
+            self.host_mode_row.set_model(Gtk.StringList.new([label for _, label in GAMEMODES]))
+            host_cfg_group.add(self.host_mode_row)
 
             self.dir_row = Adw.EntryRow(title="Psychonauts Game Directory", text=str(self.game_dir))
-            game_group.add(self.dir_row)
+            host_cfg_group.add(self.dir_row)
+            host_page.add(host_cfg_group)
 
-            page.add(game_group)
+            host_launch_group = Adw.PreferencesGroup()
+            host_btn = Gtk.Button(label="Host & Launch Psychonauts")
+            host_btn.add_css_class("suggested-action")
+            host_btn.add_css_class("pill")
+            host_btn.connect("clicked", self._on_host_launch)
+            host_launch_group.add(host_btn)
+            host_page.add(host_launch_group)
 
-            # Launch button
-            action_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-            action_box.set_margin_top(12)
-            action_box.set_margin_bottom(16)
-            action_box.set_margin_start(16)
-            action_box.set_margin_end(16)
+            stack.add_titled_with_icon(host_page, "host", "Host Game", "network-server-symbolic")
 
+            # ---- TAB 2: JOIN GAME ----
+            join_page = Adw.PreferencesPage()
+
+            self.lan_group = Adw.PreferencesGroup(
+                title="Live LAN Lobbies",
+                description="Lobbies hosted on your Wi-Fi / LAN appear here automatically.",
+            )
+            self.lan_empty_row = Adw.ActionRow(
+                title="Scanning for LAN lobbies…",
+                subtitle="Ask the host to click 'Host & Launch Psychonauts', or paste an Invite Code below.",
+            )
+            self.lan_group.add(self.lan_empty_row)
+            join_page.add(self.lan_group)
+
+            direct_group = Adw.PreferencesGroup(title="Join by Invite Code or IP")
+            self.join_code_row = Adw.EntryRow(title="Invite Code (PSY-...) or IP:Port", text="")
+            direct_group.add(self.join_code_row)
+
+            self.join_name_row = Adw.EntryRow(title="Your Player Name", text="Lili")
+            direct_group.add(self.join_name_row)
+
+            self.join_char_row = Adw.ComboRow(title="Playable Character")
+            self.join_char_row.set_model(Gtk.StringList.new([label for _, label in CHARACTERS]))
+            self.join_char_row.set_selected(1)
+            direct_group.add(self.join_char_row)
+            join_page.add(direct_group)
+
+            join_launch_group = Adw.PreferencesGroup()
+            join_btn = Gtk.Button(label="Join & Launch Psychonauts")
+            join_btn.add_css_class("suggested-action")
+            join_btn.add_css_class("pill")
+            join_btn.connect("clicked", self._on_join_launch)
+            join_launch_group.add(join_btn)
+            join_page.add(join_launch_group)
+
+            stack.add_titled_with_icon(join_page, "join", "Join Game", "network-workgroup-symbolic")
+
+            # ---- TAB 3: HOW TO PLAY ----
+            help_page = Adw.PreferencesPage()
+            help_group = Adw.PreferencesGroup(title="Quick Start Guide")
+
+            for title, sub in [
+                (
+                    "1. Same Wi-Fi / LAN (Easiest)",
+                    "Host clicks 'Host & Launch Psychonauts'. Friends open 'Join Game' and click the lobby that appears automatically.",
+                ),
+                (
+                    "2. Online With Friends (No Port Forwarding)",
+                    "Install Tailscale on both PCs (Linux, macOS, or Windows). Host copies their Invite Code (or Tailscale IP) and sends it to friends to paste in 'Join Game'.",
+                ),
+                (
+                    "3. Crossplay: Linux ↔ macOS ↔ Windows",
+                    "Windows & macOS (Whisky / CrossOver / Wine) players drop dinput8.dll + psycoopdx.ini next to Psychonauts.exe and connect to the exact same lobby!",
+                ),
+                (
+                    "4. In-Game Chat Commands",
+                    "/char <raz|lili|dogen|sasha|milla|ford|oleander|boyd> • /hidestart [CASA|MMI1|BVES] • /mode <coop|hide_and_seek|tag> • /warp <LEVEL>",
+                ),
+            ]:
+                row = Adw.ActionRow(title=title, subtitle=sub)
+                help_group.add(row)
+            help_page.add(help_group)
+
+            stack.add_titled_with_icon(help_page, "help", "How to Play", "help-about-symbolic")
+
+            # Status footer
             self.status_label = Gtk.Label(label="")
             self.status_label.add_css_class("dim-label")
-            action_box.append(self.status_label)
+            self.status_label.set_margin_top(6)
+            self.status_label.set_margin_bottom(10)
 
-            launch_btn = Gtk.Button(label="Launch Psychonauts (psycoopdx)")
-            launch_btn.add_css_class("suggested-action")
-            launch_btn.add_css_class("pill")
-            launch_btn.connect("clicked", self._on_launch)
-            action_box.append(launch_btn)
-
-            toolbar.set_content(page)
-            toolbar.add_bottom_bar(action_box)
+            toolbar.set_content(stack)
+            toolbar.add_bottom_bar(self.status_label)
             self.set_content(toolbar)
 
-        def _on_mode_changed(self, *_args):
-            idx = self.mode_row.get_selected()
-            self.host_row.set_sensitive(idx == 1)
-            self.gamemode_row.set_sensitive(idx == 0)
+            self._refresh_invite_code()
+            GLib.timeout_add(1000, self._poll_lan_lobbies)
 
-        def _on_launch(self, *_args):
-            mode_map = {0: "host", 1: "client", 2: "standby"}
+        def _on_close(self, *_args):
+            self.scanner.stop()
+            return False
+
+        def _current_host_port(self) -> int:
             try:
-                port = int(self.port_row.get_text().strip() or "27777")
+                p = int(self.host_port_row.get_text().strip() or "27777")
+                return p if 1 <= p <= 65535 else 27777
             except ValueError:
-                self.status_label.set_text("Invalid UDP port number.")
-                return
+                return 27777
 
+        def _refresh_invite_code(self, *_args):
+            port = self._current_host_port()
+            code = encode_room_code(self.lan_ip, port) or f"{self.lan_ip}:{port}"
+            self.invite_row.set_title(code)
+            self.invite_row.set_subtitle(f"LAN Address: {self.lan_ip}:{port}")
+
+        def _on_copy_invite(self, *_args):
+            code = self.invite_row.get_title()
+            clipboard = Gdk.Display.get_default().get_clipboard()
+            clipboard.set(code)
+            self.status_label.set_text(f"Copied invite code {code} to clipboard!")
+
+        def _poll_lan_lobbies(self) -> bool:
+            lobbies = self.scanner.poll()
+            for row in self._lan_rows:
+                self.lan_group.remove(row)
+            self._lan_rows.clear()
+
+            if not lobbies:
+                self.lan_empty_row.set_visible(True)
+                return True
+
+            self.lan_empty_row.set_visible(False)
+            for lobby in lobbies:
+                row = Adw.ActionRow(
+                    title=f"{lobby.host_name}'s Lobby ({lobby.gamemode})",
+                    subtitle=f"{lobby.host_ip}:{lobby.game_port} • {lobby.player_count}/{lobby.max_players} players • Level: {lobby.host_level}",
+                )
+                btn = Gtk.Button(label="Join", valign=Gtk.Align.CENTER)
+                btn.add_css_class("suggested-action")
+                btn.connect("clicked", self._on_join_lan_lobby, lobby)
+                row.add_suffix(btn)
+                self.lan_group.add(row)
+                self._lan_rows.append(row)
+            return True
+
+        def _on_join_lan_lobby(self, _btn, lobby: LanLobby):
+            self._launch_client(lobby.host_ip, lobby.game_port)
+
+        def _on_host_launch(self, *_args):
             cfg = LauncherConfig(
-                mode=mode_map.get(self.mode_row.get_selected(), "host"),
-                host=self.host_row.get_text().strip() or "127.0.0.1",
-                port=port,
-                name=self.name_row.get_text().strip() or "Raz",
-                character=CHARACTERS[self.char_row.get_selected()][0],
-                gamemode=GAMEMODES[self.gamemode_row.get_selected()][0],
+                mode="host",
+                host="127.0.0.1",
+                port=self._current_host_port(),
+                name=self.host_name_row.get_text().strip() or "Raz",
+                character=CHARACTERS[self.host_char_row.get_selected()][0],
+                gamemode=GAMEMODES[self.host_mode_row.get_selected()][0],
             )
+            self._do_launch(cfg)
+
+        def _on_join_launch(self, *_args):
+            raw = self.join_code_row.get_text().strip()
+            decoded = decode_room_code(raw)
+            if not decoded:
+                self.status_label.set_text("Enter a valid Invite Code (PSY-...) or IP:Port.")
+                return
+            self._launch_client(decoded[0], decoded[1])
+
+        def _launch_client(self, ip: str, port: int):
+            cfg = LauncherConfig(
+                mode="client",
+                host=ip,
+                port=port,
+                name=self.join_name_row.get_text().strip() or "Lili",
+                character=CHARACTERS[self.join_char_row.get_selected()][0],
+                gamemode="coop",
+            )
+            self._do_launch(cfg)
+
+        def _do_launch(self, cfg: LauncherConfig):
             game_dir = resolve_game_dir(self.dir_row.get_text().strip())
             try:
                 launch_psychonauts(game_dir, cfg)
-                self.status_label.set_text(f"Launched Psychonauts ({cfg.mode}) from {game_dir}")
+                if cfg.mode == "host":
+                    self.status_label.set_text(f"Hosting on UDP {cfg.port}! Psychonauts launched.")
+                else:
+                    self.status_label.set_text(f"Joining {cfg.host}:{cfg.port}! Psychonauts launched.")
             except Exception as exc:
                 self.status_label.set_text(f"Launch failed: {exc}")
 

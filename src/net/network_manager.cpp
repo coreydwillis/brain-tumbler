@@ -9,6 +9,7 @@ namespace {
 
 constexpr float kSnapshotPeriodSec = 1.0f / 30.0f;
 constexpr float kKeepAlivePeriodSec = 1.0f;
+constexpr float kLanBeaconPeriodSec = 1.5f;
 constexpr float kHandshakeRetrySec = 0.5f;
 constexpr std::uint8_t kGlobalSyncTableId = 0xFF;
 
@@ -32,6 +33,9 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     np.character = local_character_;
     np.is_server_host = true;
     session_.recompute_area_hosts();
+    if (lan_broadcast_enabled_) {
+        lan_discovery_.open_broadcaster();
+    }
     return true;
 }
 
@@ -62,12 +66,15 @@ void CoopNetworkManager::stop() {
     }
 
     transport_.close();
+    lan_discovery_.close();
+    entity_store_.clear();
     role_ = NetworkRole::Disconnected;
     connected_ = false;
     last_local_level_.clear();
     elapsed_sec_ = 0.0f;
     snapshot_accum_ = 0.0f;
     keepalive_accum_ = 0.0f;
+    lan_beacon_accum_ = 0.0f;
     spawned_puppets_.fill(false);
     peer_last_heard_sec_.fill(0.0f);
     for (auto& interp : interpolators_) {
@@ -107,6 +114,29 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
     if (role_ == NetworkRole::Host) {
         check_peer_timeouts(adapter);
+        if (lan_broadcast_enabled_) {
+            lan_beacon_accum_ += dt_seconds;
+            if (lan_beacon_accum_ >= kLanBeaconPeriodSec) {
+                lan_beacon_accum_ = 0.0f;
+                DiscoveredLobby beacon;
+                beacon.game_port = transport_.local_port();
+                beacon.host_name = local_name_;
+                beacon.host_level = last_local_level_.empty() ? "MENU" : last_local_level_;
+                beacon.max_players = static_cast<std::uint8_t>(kMaxPlayers);
+                std::uint8_t count = 0;
+                for (const auto& p : session_.network_players()) {
+                    if (p.connected) ++count;
+                }
+                beacon.player_count = count;
+                if (auto gm = session_.global_sync_table().get("gamemode");
+                    gm && std::holds_alternative<std::string>(*gm)) {
+                    beacon.gamemode = std::get<std::string>(*gm);
+                } else {
+                    beacon.gamemode = "coop";
+                }
+                lan_discovery_.broadcast_lobby(beacon);
+            }
+        }
     }
 
     // 4. Check local level transitions
@@ -176,6 +206,31 @@ void CoopNetworkManager::publish_saved_progression(const SavedProgression& delta
     } else if (role_ == NetworkRole::Client) {
         transport_.send_to(host_endpoint_, w.bytes());
     }
+}
+
+bool CoopNetworkManager::publish_entity_state(const EntityState& state) {
+    if (!connected_) return false;
+    // Enforce Area-Host authority: only the Area Host of state.level_code may publish updates
+    const auto& me = session_.network_players()[local_global_index_];
+    if (!me.is_area_host || me.level_code != state.level_code) {
+        return false;
+    }
+
+    if (!entity_store_.apply(state)) {
+        return false;
+    }
+
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, 1, PacketType::EntitySnapshot, local_global_index_, 0});
+    w.write_entity_state(state);
+    w.finalize_header();
+
+    if (role_ == NetworkRole::Host) {
+        broadcast_same_level_from_host(w.bytes(), state.level_code, local_global_index_);
+    } else if (role_ == NetworkRole::Client) {
+        transport_.send_to(host_endpoint_, w.bytes());
+    }
+    return true;
 }
 
 void CoopNetworkManager::set_local_character(CharacterId character, EngineAdapter* adapter) {
@@ -566,6 +621,18 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             adapter.apply_saved_progression(saved_);
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
+            }
+            break;
+        }
+
+        case PacketType::EntitySnapshot: {
+            const EntityState entity = r.read_entity_state();
+            if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
+            // Accept updates only if sender is currently in that level
+            if (players[hdr.sender_global_index].level_code != entity.level_code) return;
+            entity_store_.apply(entity);
+            if (role_ == NetworkRole::Host) {
+                broadcast_same_level_from_host(dgram.payload, entity.level_code, hdr.sender_global_index);
             }
             break;
         }
