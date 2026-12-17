@@ -27,6 +27,7 @@ target_include_directories(psycoopdx_core PUBLIC
 )
 
 if (WIN32)
+    target_compile_definitions(psycoopdx_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(psycoopdx_core PUBLIC ws2_32)
 endif()
 
