@@ -42,6 +42,7 @@ def load_launcher_config() -> dict[str, Any]:
     defaults = {
         "game_dir": "",
         "video_driver": "auto",  # "auto" | "x11" | "wayland"
+        "use_gamescope": True,   # Fixes Wayland HiDPI zoom/crop & fullscreen on Bazzite/SteamOS
         "extra_args": "",
     }
     p = launcher_config_path()
@@ -182,9 +183,60 @@ def is_valid_game_dir(path: Path | str | None) -> bool:
     return (p / "start.sh").is_file() or (p / "Psychonauts").is_file() or (p / "game" / "Psychonauts").is_file()
 
 
+def gamescope_available() -> bool:
+    """Checks whether gamescope is installed on the host."""
+    cmd = ["flatpak-spawn", "--host", "which", "gamescope"] if Path("/.flatpak-info").exists() else ["which", "gamescope"]
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return res.returncode == 0
+    except OSError:
+        return False
+
+
+def build_launch_command(
+    exe: Path,
+    settings: DisplaySettings,
+    *,
+    video_driver: str = "auto",
+    use_gamescope: bool = False,
+    output_size: tuple[int, int] | None = None,
+    extra_args: str = "",
+) -> tuple[list[str], dict[str, str]]:
+    """Builds (argv, env_overrides) for launching Psychonauts."""
+    raw_cmd = [str(exe)]
+    if extra_args.strip():
+        raw_cmd.extend(shlex.split(extra_args.strip()))
+
+    env_overrides: dict[str, str] = {}
+    if use_gamescope:
+        out_w, out_h = output_size or (settings.screen_width, settings.screen_height)
+        gs_cmd = [
+            "gamescope",
+            "-w", str(int(settings.screen_width)),
+            "-h", str(int(settings.screen_height)),
+            "-W", str(int(out_w)),
+            "-H", str(int(out_h)),
+            "--force-grab-cursor",
+        ]
+        if settings.fullscreen:
+            gs_cmd.append("-f")
+        gs_cmd.append("--")
+        gs_cmd.extend(raw_cmd)
+        # Inside gamescope, SDL should always talk to gamescope's XWayland display.
+        env_overrides["SDL_VIDEODRIVER"] = "x11"
+        return gs_cmd, env_overrides
+
+    if video_driver in ("x11", "wayland"):
+        env_overrides["SDL_VIDEODRIVER"] = video_driver
+    return raw_cmd, env_overrides
+
+
 def launch_psychonauts(
     game_dir: Path,
+    settings: DisplaySettings | None = None,
     video_driver: str = "auto",
+    use_gamescope: bool = True,
+    output_size: tuple[int, int] | None = None,
     extra_args: str = "",
 ) -> subprocess.Popen:
     game_dir = Path(game_dir)
@@ -201,13 +253,16 @@ def launch_psychonauts(
         raise RuntimeError(f"Could not find Psychonauts executable in {game_dir}")
 
     exe.chmod(exe.stat().st_mode | 0o755)
-    raw_cmd = [str(exe)]
-    if extra_args.strip():
-        raw_cmd.extend(shlex.split(extra_args.strip()))
-
-    env_overrides: dict[str, str] = {}
-    if video_driver in ("x11", "wayland"):
-        env_overrides["SDL_VIDEODRIVER"] = video_driver
+    active_settings = settings or load_display_settings()
+    enable_gs = bool(use_gamescope) and gamescope_available()
+    raw_cmd, env_overrides = build_launch_command(
+        exe,
+        active_settings,
+        video_driver=video_driver,
+        use_gamescope=enable_gs,
+        output_size=output_size,
+        extra_args=extra_args,
+    )
 
     if Path("/.flatpak-info").exists():
         cmd = ["flatpak-spawn", "--host", f"--directory={cwd}"]

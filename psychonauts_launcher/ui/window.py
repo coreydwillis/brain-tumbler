@@ -7,7 +7,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .. import APP_NAME, VERSION  # noqa: E402
 from ..core.settings import (  # noqa: E402
@@ -15,6 +15,7 @@ from ..core.settings import (  # noqa: E402
     DisplaySettings,
     display_settings_path,
     find_game_dir,
+    gamescope_available,
     is_valid_game_dir,
     launch_psychonauts,
     load_display_settings,
@@ -44,6 +45,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 self.cfg["game_dir"] = str(found)
                 save_launcher_config(self.cfg)
 
+        self.has_gamescope = gamescope_available()
+        self.monitor_size = self._detect_monitor_size()
         self.settings = load_display_settings()
         self._loading = False
         self._register_actions()
@@ -162,8 +165,20 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.game_dir_row.add_suffix(choose_btn)
         game_group.add(self.game_dir_row)
 
+        self.gamescope_row = Adw.SwitchRow(
+            title="Use Gamescope (Fixes Fullscreen &amp; HiDPI Zoom)",
+            subtitle=(
+                "Runs Psychonauts inside Gamescope so fullscreen, scaling, and mouse alignment work cleanly on Wayland/Bazzite."
+                if self.has_gamescope
+                else "Gamescope was not detected on this system."
+            ),
+            sensitive=self.has_gamescope,
+        )
+        self.gamescope_row.connect("notify::active", lambda *_: self._save_launcher_opts())
+        game_group.add(self.gamescope_row)
+
         self.driver_row = Adw.ComboRow(
-            title="SDL Video Driver",
+            title="SDL Video Driver (without Gamescope)",
             subtitle="Use X11 (XWayland) if fullscreen or mouse input behaves oddly on Wayland.",
             model=Gtk.StringList.new(["Auto (Default)", "X11 (XWayland)", "Wayland"]),
         )
@@ -224,6 +239,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
             driver_idx = {"auto": 0, "x11": 1, "wayland": 2}.get(self.cfg.get("video_driver", "auto"), 0)
             self.driver_row.set_selected(driver_idx)
+            self.gamescope_row.set_active(bool(self.cfg.get("use_gamescope", True)) and self.has_gamescope)
             self.args_row.set_text(self.cfg.get("extra_args", ""))
         finally:
             self._loading = False
@@ -269,8 +285,25 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if self._loading:
             return
         self.cfg["video_driver"] = ("auto", "x11", "wayland")[self.driver_row.get_selected()]
+        self.cfg["use_gamescope"] = self.gamescope_row.get_active()
         self.cfg["extra_args"] = self.args_row.get_text()
         save_launcher_config(self.cfg)
+
+    @staticmethod
+    def _detect_monitor_size() -> tuple[int, int] | None:
+        try:
+            display = Gdk.Display.get_default()
+            if not display:
+                return None
+            monitors = display.get_monitors()
+            if monitors.get_n_items() == 0:
+                return None
+            mon = monitors.get_item(0)
+            geom = mon.get_geometry()
+            scale = max(1, int(round(mon.get_scale_factor())))
+            return (int(geom.width * scale), int(geom.height * scale))
+        except Exception:
+            return None
 
     def _choose_game_dir(self) -> None:
         dialog = Gtk.FileDialog(title="Choose Psychonauts Folder")
@@ -311,7 +344,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         try:
             launch_psychonauts(
                 Path(gdir),
+                settings=self.settings,
                 video_driver=self.cfg.get("video_driver", "auto"),
+                use_gamescope=bool(self.cfg.get("use_gamescope", True)),
+                output_size=self.monitor_size,
                 extra_args=self.cfg.get("extra_args", ""),
             )
             self.toast_overlay.add_toast(Adw.Toast.new("Launching Psychonauts…"))
