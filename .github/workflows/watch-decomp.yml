@@ -1,0 +1,48 @@
+name: Watch psychonauts-decomp Upstream
+
+on:
+  schedule:
+    # Run every Monday at 14:00 UTC
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout psycoopdx
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check DrDecki/psychonauts-decomp for updates
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/sync_decomp.py --update-lock --report-out /tmp/decomp_report.md
+
+      - name: Check if lockfile changed
+        id: diff
+        run: |
+          if git diff --quiet upstream/decomp.lock.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create Pull Request with findings
+        if: steps.diff.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "chore(upstream): sync psychonauts-decomp findings"
+          title: "chore(upstream): sync DrDecki/psychonauts-decomp findings"
+          branch: "chore/sync-psychonauts-decomp"
+          body-path: /tmp/decomp_report.md
+          labels: upstream-sync

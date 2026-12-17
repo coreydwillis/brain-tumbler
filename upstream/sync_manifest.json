@@ -1,0 +1,27 @@
+{
+  "watch_paths": [
+    "src/game/",
+    "src/lua/",
+    "tools/",
+    "README.md"
+  ],
+  "wishlist_keywords": [
+    "entity",
+    "spawn",
+    "player",
+    "dart",
+    "anim",
+    "skeleton",
+    "mesh",
+    "plb",
+    "saved",
+    "level",
+    "lua",
+    "physics",
+    "collision",
+    "camera",
+    "cutscene",
+    "render",
+    "hud"
+  ]
+}

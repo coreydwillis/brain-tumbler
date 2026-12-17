@@ -1,0 +1,43 @@
+name: CI Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-core-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build core library and tests
+        run: cmake --build build --parallel
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
+
+  build-linux-preload-x86:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install 32-bit multilib toolchain
+        run: sudo apt-get update && sudo apt-get install -y g++-multilib
+      - name: Configure CMake (Linux 32-bit LD_PRELOAD .so)
+        run: cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
+      - name: Build libpsycoopdx.so and tests
+        run: cmake --build build-linux32 --parallel
+      - name: Run tests
+        run: ctest --test-dir build-linux32 --output-on-failure
+
+  build-win32:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure CMake (Win32 x86 for Psychonauts.exe)
+        run: cmake -B build -A Win32
+      - name: Build Release
+        run: cmake --build build --config Release
+      - name: Run tests
+        run: ctest --test-dir build -C Release --output-on-failure

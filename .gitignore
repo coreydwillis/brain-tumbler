@@ -1,0 +1,43 @@
+# Build directories
+build/
+out/
+cmake-build-*/
+.vs/
+*.user
+*.suo
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.obj
+*.o
+*.a
+*.so
+*.dylib
+
+# Python / tooling
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# STRICT: Never commit copyrighted Psychonauts game files or assets!
+Psychonauts.exe
+*.pkg
+*.ppf
+*.lpf
+*.lub
+*.plb
+*.jan
+*.isb
+*.bik
+*.dds
+WorkResource/
+GameFiles/
+upstream/psychonauts-decomp/

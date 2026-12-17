@@ -1,0 +1,34 @@
+#pragma once
+
+#include "sync/sync_types.h"
+#include <string>
+
+namespace psycoop {
+
+// Decouples psycoopdx networking/sync/mods from how we talk to Psychonauts:
+// - Phase 1 implementation: Runtime memory hooks + Lua 4.0 VM bridge on Psychonauts.exe
+// - Phase 2 implementation: Direct calls into native psychonauts-decomp build
+class EngineAdapter {
+public:
+    virtual ~EngineAdapter() = default;
+
+    virtual bool initialize() = 0;
+    virtual void shutdown() = 0;
+
+    // Local player inspection & control
+    virtual std::string get_current_level_code() const = 0;
+    virtual PlayerState read_local_player_state() const = 0;
+
+    // Remote puppet management (only active when remote player shares local level_code)
+    virtual void ensure_remote_puppet(std::uint8_t global_index, CharacterId character) = 0;
+    virtual void update_remote_puppet(std::uint8_t global_index, const PlayerState& state) = 0;
+    virtual void despawn_remote_puppet(std::uint8_t global_index) = 0;
+
+    // Shared progression (Lua Saved table bridge)
+    virtual void apply_saved_progression(const SavedProgression& progression) = 0;
+
+    // Lua 4.0 bridge for game-side helpers
+    virtual bool execute_game_lua(const std::string& lua_chunk) = 0;
+};
+
+} // namespace psycoop

@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""
+Checks DrDecki/psychonauts-decomp for new commits, filters changes relevant
+to psycoopdx (engine structs, Lua VM glue, entity/animation/level systems),
+and generates a categorized Markdown report for review.
+
+Note: This script only inspects metadata/commit summaries and file paths from
+GitHub's API; it never copies GPLv3 source code into psycoopdx.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+LOCK_PATH = REPO_ROOT / "upstream" / "decomp.lock.json"
+MANIFEST_PATH = REPO_ROOT / "upstream" / "sync_manifest.json"
+
+
+def github_get(url: str) -> Any:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "psycoopdx-decomp-watcher",
+    }
+    token = os.environ.get("GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def load_json(path: Path) -> dict[str, Any]:
+    with path.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_json(path: Path, data: dict[str, Any]) -> None:
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+
+
+def matches_watch_paths(filename: str, watch_paths: list[str]) -> bool:
+    return any(filename.startswith(prefix) or filename == prefix for prefix in watch_paths)
+
+
+def matching_keywords(text: str, keywords: list[str]) -> list[str]:
+    lower = text.lower()
+    return [kw for kw in keywords if kw.lower() in lower]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Check DrDecki/psychonauts-decomp for updates.")
+    parser.add_argument("--check", action="store_true", help="Check for updates and print report.")
+    parser.add_argument("--update-lock", action="store_true", help="Update upstream/decomp.lock.json to latest HEAD.")
+    parser.add_argument("--report-out", type=Path, help="Optional path to write Markdown report.")
+    args = parser.parse_args()
+
+    lock = load_json(LOCK_PATH)
+    manifest = load_json(MANIFEST_PATH)
+
+    repo = lock["repo"]
+    branch = lock.get("branch", "main")
+    pinned_sha = lock.get("pinned_sha", "")
+    watch_paths: list[str] = manifest.get("watch_paths", [])
+    keywords: list[str] = manifest.get("wishlist_keywords", [])
+
+    try:
+        branch_info = github_get(f"https://api.github.com/repos/{repo}/branches/{branch}")
+    except urllib.error.URLError as exc:
+        print(f"Error querying GitHub API: {exc}", file=sys.stderr)
+        return 1
+
+    latest_sha: str = branch_info["commit"]["sha"]
+    now_utc = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    if pinned_sha == latest_sha and pinned_sha != "":
+        print(f"Up to date with {repo}@{latest_sha[:10]}.")
+        return 0
+
+    lines: list[str] = [
+        f"# Upstream Decomp Sync Report (`{repo}`)",
+        "",
+        f"- **Previous SHA:** `{pinned_sha[:10] if pinned_sha else 'none (initial sync)'}`",
+        f"- **Latest SHA:** `{latest_sha[:10]}` (`{branch}`)",
+        f"- **Checked (UTC):** `{now_utc}`",
+        "",
+        "> **Reminder (MIT Clean-Room Policy):** Do not copy-paste GPLv3 C++ source files from `psychonauts-decomp`.",
+        "> Record factual compatibility findings (offsets, signatures, Lua API names) and implement adapters cleanly in `src/adapter/`.",
+        "",
+    ]
+
+    relevant_commits: list[str] = []
+    relevant_files: list[str] = []
+    wishlist_hits: dict[str, set[str]] = {}
+
+    if pinned_sha:
+        compare_url = f"https://api.github.com/repos/{repo}/compare/{pinned_sha}...{latest_sha}"
+        compare_data = github_get(compare_url)
+        commits = compare_data.get("commits", [])
+        files = compare_data.get("files", [])
+
+        for c in commits:
+            sha_short = c["sha"][:8]
+            msg = c["commit"]["message"].splitlines()[0]
+            relevant_commits.append(f"- [`{sha_short}`]({c['html_url']}) {msg}")
+            for kw in matching_keywords(msg, keywords):
+                wishlist_hits.setdefault(kw, set()).add(f"commit `{sha_short}`")
+
+        for f in files:
+            fname = f["filename"]
+            if matches_watch_paths(fname, watch_paths):
+                status = f.get("status", "modified")
+                relevant_files.append(f"- `{fname}` ({status}, +{f.get('additions', 0)}/-{f.get('deletions', 0)})")
+                for kw in matching_keywords(fname, keywords):
+                    wishlist_hits.setdefault(kw, set()).add(f"`{fname}`")
+    else:
+        commits = github_get(f"https://api.github.com/repos/{repo}/commits?sha={branch}&per_page=15")
+        for c in commits:
+            sha_short = c["sha"][:8]
+            msg = c["commit"]["message"].splitlines()[0]
+            relevant_commits.append(f"- [`{sha_short}`]({c['html_url']}) {msg}")
+            for kw in matching_keywords(msg, keywords):
+                wishlist_hits.setdefault(kw, set()).add(f"commit `{sha_short}`")
+
+    lines.append("## Wishlist Keyword Matches")
+    if wishlist_hits:
+        for kw in sorted(wishlist_hits):
+            refs = ", ".join(sorted(wishlist_hits[kw])[:8])
+            lines.append(f"- **{kw}**: {refs}")
+    else:
+        lines.append("- None in this range.")
+    lines.append("")
+
+    lines.append("## Relevant Watched Files")
+    if relevant_files:
+        lines.extend(relevant_files[:60])
+        if len(relevant_files) > 60:
+            lines.append(f"- ...and {len(relevant_files) - 60} more files.")
+    else:
+        lines.append("- Initial sync or no watched paths modified.")
+    lines.append("")
+
+    lines.append("## Recent Commits")
+    lines.extend(relevant_commits[:40] if relevant_commits else ["- No commits found."])
+    lines.append("")
+
+    report = "\n".join(lines)
+    print(report)
+
+    if args.report_out:
+        args.report_out.parent.mkdir(parents=True, exist_ok=True)
+        args.report_out.write_text(report, encoding="utf-8")
+
+    if args.update_lock:
+        lock["pinned_sha"] = latest_sha
+        lock["last_checked_utc"] = now_utc
+        save_json(LOCK_PATH, lock)
+        print(f"Updated {LOCK_PATH} to {latest_sha[:10]}.")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

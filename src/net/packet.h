@@ -1,0 +1,28 @@
+#pragma once
+
+#include <cstdint>
+
+namespace psycoop {
+
+enum class PacketType : std::uint8_t {
+    HandshakeHello      = 0x01,
+    HandshakeWelcome    = 0x02,
+    PlayerSnapshot      = 0x10, // Unreliable 30 Hz transform/anim/PSI state
+    PlayerLevelChange   = 0x11, // Reliable level transition (e.g., CASA -> MMI1)
+    PlayerCharacter     = 0x12, // Reliable character/model selection
+    SavedDelta          = 0x20, // Reliable shared progression flag update
+    EntitySnapshot      = 0x21, // Area-host entity/enemy state update
+    SyncTableDelta      = 0x30, // gGlobalSyncTable / gPlayerSyncTable delta
+    ChatMessage         = 0x40, // Lobby chat / command
+    ModCustomPacket     = 0x50, // Lua Mod API custom RPC packet
+};
+
+struct PacketHeader {
+    std::uint16_t magic = 0x5043; // 'PC' (psycoopdx)
+    std::uint8_t protocol_version = 1;
+    PacketType type = PacketType::HandshakeHello;
+    std::uint8_t sender_global_index = 0;
+    std::uint16_t payload_size = 0;
+};
+
+} // namespace psycoop

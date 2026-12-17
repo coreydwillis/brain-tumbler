@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and attach artifacts to"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-x86:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install 32-bit multilib toolchain
+        run: sudo apt-get update && sudo apt-get install -y g++-multilib
+
+      - name: Configure and build libpsycoopdx.so (Linux 32-bit)
+        run: |
+          cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
+          cmake --build build-linux32 --parallel
+          ctest --test-dir build-linux32 --output-on-failure
+
+      - name: Package Linux x86 release archive
+        run: |
+          mkdir -p dist/psycoopdx-linux-x86
+          cp build-linux32/libpsycoopdx.so dist/psycoopdx-linux-x86/
+          cp scripts/launch_linux_gog.sh dist/psycoopdx-linux-x86/
+          cp -r mods dist/psycoopdx-linux-x86/
+          cp README.md LICENSE CREDITS.md THIRD_PARTY_NOTICES.md dist/psycoopdx-linux-x86/
+          tar -czf psycoopdx-linux-x86.tar.gz -C dist psycoopdx-linux-x86
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: psycoopdx-linux-x86
+          path: psycoopdx-linux-x86.tar.gz
+
+  build-win32-x86:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure and build psycoopdx.dll (Windows x86)
+        run: |
+          cmake -B build-win32 -A Win32
+          cmake --build build-win32 --config Release
+          ctest --test-dir build-win32 -C Release --output-on-failure
+
+      - name: Package Windows x86 release archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/psycoopdx-win32-x86 | Out-Null
+          Copy-Item build-win32/Release/psycoopdx.dll dist/psycoopdx-win32-x86/
+          Copy-Item -Recurse mods dist/psycoopdx-win32-x86/
+          Copy-Item README.md, LICENSE, CREDITS.md, THIRD_PARTY_NOTICES.md dist/psycoopdx-win32-x86/
+          Compress-Archive -Path dist/psycoopdx-win32-x86 -DestinationPath psycoopdx-win32-x86.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: psycoopdx-win32-x86
+          path: psycoopdx-win32-x86.zip
+
+  publish-release:
+    needs: [build-linux-x86, build-win32-x86]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" artifacts/* --clobber
+          else
+            gh release create "$TAG_NAME" artifacts/* \
+              --title "psycoopdx $TAG_NAME" \
+              --prerelease \
+              --generate-notes
+          fi

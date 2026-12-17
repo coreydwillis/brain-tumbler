@@ -1,0 +1,77 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string>
+
+namespace psycoop {
+
+constexpr std::size_t kMaxPlayers = 16;
+
+struct Vec3 {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+};
+
+// Built-in playable characters (extensible via Character Select mod API)
+enum class CharacterId : std::uint16_t {
+    Raz = 0,
+    Lili = 1,
+    Dogen = 2,
+    SashaNein = 3,
+    MillaVodello = 4,
+    FordCruller = 5,
+    CoachOleander = 6,
+    BoydCooper = 7,
+    CustomBase = 1000,
+};
+
+// Bitmask of unlocked PSI powers synced across progression
+enum PsiPowerFlags : std::uint32_t {
+    kPsiNone          = 0,
+    kPsiMarksmanship  = 1u << 0,
+    kPsiPyrokinesis   = 1u << 1,
+    kPsiTelekinesis   = 1u << 2,
+    kPsiInvisibility  = 1u << 3,
+    kPsiClairvoyance  = 1u << 4,
+    kPsiLevitation    = 1u << 5,
+    kPsiShield        = 1u << 6,
+    kPsiConfusion     = 1u << 7,
+};
+
+// Mirrors sm64coopdx gMarioStates[] — gameplay state for one player
+struct PlayerState {
+    std::uint8_t local_index = 0; // 0 is always the local player
+    Vec3 position{};
+    Vec3 velocity{};
+    Vec3 rotation_deg{};
+    std::uint32_t anim_id = 0;
+    float anim_frame = 0.0f;
+    std::uint32_t active_psi_power = kPsiNone;
+    std::uint16_t health = 100;
+    std::uint16_t max_health = 100;
+    CharacterId character = CharacterId::Raz;
+    bool in_cutscene = false;
+};
+
+// Mirrors sm64coopdx gNetworkPlayers[] — connection & world-presence metadata
+struct NetworkPlayer {
+    bool connected = false;
+    std::uint8_t global_index = 0;
+    std::string display_name;
+    std::string level_code; // e.g., "CASA" (Camp Grounds), "MMI1" (Milkman), "BVES" (Black Velvetopia)
+    bool is_server_host = false;
+    bool is_area_host = false; // First player in a given level_code simulates its entities
+    std::uint16_t ping_ms = 0;
+};
+
+// Shared campaign progression snapshot (mirrors Psychonauts' Lua Saved table)
+struct SavedProgression {
+    std::uint32_t unlocked_powers = kPsiNone;
+    std::uint16_t psi_rank = 1;
+    std::uint16_t arrowheads = 0;
+    std::uint32_t unlocked_minds_mask = 0;
+};
+
+} // namespace psycoop

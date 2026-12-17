@@ -1,0 +1,18 @@
+# Third-Party Notices & Licensing Policy
+
+## 1. Repository License (MIT)
+All original code authored in `psycoopdx` is released under the **MIT License** (see `LICENSE`), which is permissive and one-way compatible with GPLv3.
+
+## 2. Clean-Room Policy for Upstream Decomp (`DrDecki/psychonauts-decomp`)
+`DrDecki/psychonauts-decomp` switched from MIT to **GPLv3** in November 2026. To keep `psycoopdx` cleanly licensed under MIT:
+- **Do NOT copy-paste GPLv3 C++ source files** from `psychonauts-decomp` directly into `psycoopdx`.
+- **Allowed under MIT:** Recording factual compatibility data (memory addresses, struct field offsets, calling conventions, Lua function names, and engine behavior notes) and writing clean, original MIT-licensed adapter code in `src/adapter/`.
+- **Phase 2 Native Decomp Builds:** If a future build compiles or links `psycoopdx` directly into the GPLv3 `psychonauts-decomp` executable, that combined binary distribution must comply with **GPLv3** (which MIT code is fully compatible with), while the standalone `psycoopdx` codebase remains MIT-licensed.
+
+## 3. Strict No-Game-Assets Policy
+No proprietary *Psychonauts* files may ever be committed to this repository. This includes (but is not limited to):
+- `Psychonauts.exe` or original game DLLs
+- `.pkg`, `.ppf`, `.lpf`, `.lub`, `.plb`, `.jan`, `.isb`, `.dds`, `.bik` files
+- Raw decompiled copies of Double Fine's original Lua gameplay scripts
+
+`.gitignore` explicitly blocks common *Psychonauts* asset extensions to prevent accidental commits.
