@@ -1,0 +1,85 @@
+#pragma once
+
+#include "adapter/engine_adapter.h"
+#include "core/session.h"
+#include "net/udp_transport.h"
+#include "sync/interpolator.h"
+#include "sync/sync_types.h"
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace psycoop {
+
+enum class NetworkRole : std::uint8_t {
+    Disconnected = 0,
+    Host = 1,
+    Client = 2,
+};
+
+struct ChatEntry {
+    std::uint8_t sender_global_index = 0;
+    std::string sender_name;
+    std::string text;
+};
+
+class CoopNetworkManager {
+public:
+    CoopNetworkManager() = default;
+
+    bool start_host(std::uint16_t port, const std::string& display_name);
+    bool start_client(const std::string& host_ip, std::uint16_t host_port, const std::string& display_name);
+    void stop();
+
+    void tick(EngineAdapter& adapter, float dt_seconds);
+
+    // Progression & chat helpers
+    void publish_saved_progression(const SavedProgression& delta);
+    void send_chat(const std::string& text);
+
+    NetworkRole role() const { return role_; }
+    bool is_connected() const { return connected_; }
+    std::uint8_t local_global_index() const { return local_global_index_; }
+    std::uint16_t local_port() const { return transport_.local_port(); }
+
+    CoopSession& session() { return session_; }
+    const CoopSession& session() const { return session_; }
+    const SavedProgression& saved_progression() const { return saved_; }
+    const std::vector<ChatEntry>& chat_log() const { return chat_log_; }
+
+private:
+    void handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter);
+    void send_handshake_hello();
+    void send_level_change(const std::string& level_code);
+    void send_local_snapshot(const PlayerState& state);
+    void flush_dirty_sync_tables();
+    void broadcast_from_host(const std::vector<std::uint8_t>& bytes, std::uint8_t exclude_index = 0xFF);
+    void broadcast_same_level_from_host(const std::vector<std::uint8_t>& bytes,
+                                        const std::string& level_code,
+                                        std::uint8_t exclude_index);
+    static void merge_saved(SavedProgression& dst, const SavedProgression& src);
+
+    UdpTransport transport_;
+    CoopSession session_;
+    SavedProgression saved_{};
+
+    NetworkRole role_ = NetworkRole::Disconnected;
+    bool connected_ = false;
+    std::uint8_t local_global_index_ = 0;
+    std::string local_name_;
+    std::string last_local_level_;
+
+    Endpoint host_endpoint_{};
+    std::array<Endpoint, kMaxPlayers> peer_endpoints_{};
+    std::array<PuppetInterpolator, kMaxPlayers> interpolators_{};
+    std::array<bool, kMaxPlayers> spawned_puppets_{};
+
+    float snapshot_accum_ = 0.0f;
+    float handshake_retry_accum_ = 0.0f;
+    std::vector<ChatEntry> chat_log_;
+};
+
+} // namespace psycoop

@@ -1,0 +1,192 @@
+#include "net/udp_transport.h"
+
+#include <cstring>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
+namespace psycoop {
+
+namespace {
+
+#ifdef _WIN32
+struct WinsockInit {
+    WinsockInit() {
+        WSADATA wsa{};
+        WSAStartup(MAKEWORD(2, 2), &wsa);
+    }
+    ~WinsockInit() { WSACleanup(); }
+};
+void ensure_winsock() {
+    static WinsockInit init;
+    (void)init;
+}
+#endif
+
+} // namespace
+
+UdpTransport::UdpTransport() {
+#ifdef _WIN32
+    ensure_winsock();
+#endif
+}
+
+UdpTransport::~UdpTransport() {
+    close();
+}
+
+bool UdpTransport::is_open() const {
+    return sock_ >= 0;
+}
+
+bool UdpTransport::bind(std::uint16_t port) {
+    close();
+
+#ifdef _WIN32
+    SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) {
+        return false;
+    }
+    u_long non_blocking = 1;
+    if (::ioctlsocket(s, FIONBIO, &non_blocking) != 0) {
+        ::closesocket(s);
+        return false;
+    }
+#else
+    int s = ::socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) {
+        return false;
+    }
+    int flags = ::fcntl(s, F_GETFL, 0);
+    if (flags < 0 || ::fcntl(s, F_SETFL, flags | O_NONBLOCK) < 0) {
+        ::close(s);
+        return false;
+    }
+#endif
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr.sin_port = htons(port);
+
+    if (::bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+#ifdef _WIN32
+        ::closesocket(s);
+#else
+        ::close(s);
+#endif
+        return false;
+    }
+
+    sockaddr_in bound{};
+#ifdef _WIN32
+    int bound_len = sizeof(bound);
+#else
+    socklen_t bound_len = sizeof(bound);
+#endif
+    if (::getsockname(s, reinterpret_cast<sockaddr*>(&bound), &bound_len) == 0) {
+        local_port_ = ntohs(bound.sin_port);
+    } else {
+        local_port_ = port;
+    }
+
+    sock_ = static_cast<std::intptr_t>(s);
+    return true;
+}
+
+void UdpTransport::close() {
+    if (!is_open()) {
+        return;
+    }
+#ifdef _WIN32
+    ::closesocket(static_cast<SOCKET>(sock_));
+#else
+    ::close(static_cast<int>(sock_));
+#endif
+    sock_ = -1;
+    local_port_ = 0;
+}
+
+bool UdpTransport::send_to(const Endpoint& to, const std::vector<std::uint8_t>& data) {
+    if (!is_open() || data.empty()) {
+        return false;
+    }
+
+    sockaddr_in dest{};
+    dest.sin_family = AF_INET;
+    dest.sin_port = htons(to.port);
+    if (::inet_pton(AF_INET, to.ip.c_str(), &dest.sin_addr) != 1) {
+        return false;
+    }
+
+#ifdef _WIN32
+    int sent = ::sendto(static_cast<SOCKET>(sock_),
+                        reinterpret_cast<const char*>(data.data()),
+                        static_cast<int>(data.size()),
+                        0,
+                        reinterpret_cast<const sockaddr*>(&dest),
+                        sizeof(dest));
+    return sent == static_cast<int>(data.size());
+#else
+    ssize_t sent = ::sendto(static_cast<int>(sock_),
+                            data.data(),
+                            data.size(),
+                            0,
+                            reinterpret_cast<const sockaddr*>(&dest),
+                            sizeof(dest));
+    return sent == static_cast<ssize_t>(data.size());
+#endif
+}
+
+bool UdpTransport::poll_receive(ReceivedDatagram& out) {
+    if (!is_open()) {
+        return false;
+    }
+
+    std::uint8_t buf[2048];
+    sockaddr_in src{};
+#ifdef _WIN32
+    int src_len = sizeof(src);
+    int n = ::recvfrom(static_cast<SOCKET>(sock_),
+                       reinterpret_cast<char*>(buf),
+                       static_cast<int>(sizeof(buf)),
+                       0,
+                       reinterpret_cast<sockaddr*>(&src),
+                       &src_len);
+    if (n <= 0) {
+        return false;
+    }
+#else
+    socklen_t src_len = sizeof(src);
+    ssize_t n = ::recvfrom(static_cast<int>(sock_),
+                           buf,
+                           sizeof(buf),
+                           0,
+                           reinterpret_cast<sockaddr*>(&src),
+                           &src_len);
+    if (n <= 0) {
+        return false;
+    }
+#endif
+
+    char ip_str[INET_ADDRSTRLEN] = {};
+    ::inet_ntop(AF_INET, &src.sin_addr, ip_str, sizeof(ip_str));
+    out.from.ip = ip_str;
+    out.from.port = ntohs(src.sin_port);
+    out.payload.assign(buf, buf + n);
+    return true;
+}
+
+} // namespace psycoop

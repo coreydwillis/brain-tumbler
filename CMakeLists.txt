@@ -17,11 +17,17 @@ endif()
 # Core platform-independent networking, sync, and adapter interfaces
 add_library(psycoopdx_core STATIC
     src/core/session.cpp
+    src/net/network_manager.cpp
+    src/net/udp_transport.cpp
     src/sync/sync_table.cpp
 )
 target_include_directories(psycoopdx_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
+
+if (WIN32)
+    target_link_libraries(psycoopdx_core PUBLIC ws2_32)
+endif()
 
 if (MSVC)
     target_compile_options(psycoopdx_core PRIVATE /W4)
@@ -47,9 +53,16 @@ endif()
 
 if (PSYCOOPDX_BUILD_TESTS)
     enable_testing()
-    add_executable(psycoopdx_tests
-        tests/test_sync_table.cpp
-    )
-    target_link_libraries(psycoopdx_tests PRIVATE psycoopdx_core)
-    add_test(NAME psycoopdx_tests COMMAND psycoopdx_tests)
+
+    add_executable(test_sync_table tests/test_sync_table.cpp)
+    target_link_libraries(test_sync_table PRIVATE psycoopdx_core)
+    add_test(NAME test_sync_table COMMAND test_sync_table)
+
+    add_executable(test_net_protocol tests/test_net_protocol.cpp)
+    target_link_libraries(test_net_protocol PRIVATE psycoopdx_core)
+    add_test(NAME test_net_protocol COMMAND test_net_protocol)
+
+    add_executable(test_loopback_session tests/test_loopback_session.cpp)
+    target_link_libraries(test_loopback_session PRIVATE psycoopdx_core)
+    add_test(NAME test_loopback_session COMMAND test_loopback_session)
 endif()
