@@ -14,6 +14,7 @@ using namespace psycoop;
 
 class MinimalAdapter final : public EngineAdapter {
 public:
+    explicit MinimalAdapter(std::string lvl) : level(std::move(lvl)) {}
     std::string level = "CASA";
     bool initialize() override { return true; }
     void shutdown() override {}
