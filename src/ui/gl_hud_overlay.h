@@ -7,6 +7,8 @@
 
 #if defined(__linux__) || defined(__APPLE__)
 
+#include "ui/mode_hud_types.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -32,6 +34,11 @@ public:
         show_roster_ = visible;
     }
 
+    void set_mode_panel(const ModeHudPanel& panel) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        mode_panel_ = panel;
+    }
+
     void push_message(const std::string& msg, float duration_sec = 10.0f) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto now = std::chrono::steady_clock::now();
@@ -49,9 +56,11 @@ public:
         std::string status;
         std::vector<std::pair<std::string, float>> active_msgs;
         std::vector<std::string> roster;
+        ModeHudPanel mode_panel;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             status = status_line_;
+            mode_panel = mode_panel_;
             if (show_roster_) {
                 roster = roster_lines_;
             }
@@ -74,7 +83,7 @@ public:
             }
         }
 
-        if (status.empty() && active_msgs.empty() && roster.empty()) {
+        if (status.empty() && active_msgs.empty() && roster.empty() && !mode_panel.visible) {
             return;
         }
 
@@ -168,25 +177,87 @@ public:
             max_chars = std::max(max_chars, rline.size());
         }
         const std::size_t line_count = (status.empty() ? 0 : 1) + active_msgs.size() + roster.size();
-        const float box_w = static_cast<float>(max_chars) * char_w + pad * 2.0f;
-        const float box_h = static_cast<float>(line_count) * line_h + pad * 2.0f;
+        if (line_count > 0) {
+            const float box_w = static_cast<float>(max_chars) * char_w + pad * 2.0f;
+            const float box_h = static_cast<float>(line_count) * line_h + pad * 2.0f;
 
-        // Translucent dark backdrop + subtle accent left border
-        draw_rect(x0, y0, box_w, box_h, 0.05f, 0.06f, 0.11f, 0.78f);
-        draw_rect(x0, y0, 3.0f * px / 2.0f, box_h, 0.65f, 1.0f, 0.30f, 0.95f);
+            // Translucent dark backdrop + subtle accent left border
+            draw_rect(x0, y0, box_w, box_h, 0.05f, 0.06f, 0.11f, 0.78f);
+            draw_rect(x0, y0, 3.0f * px / 2.0f, box_h, 0.65f, 1.0f, 0.30f, 0.95f);
 
-        float cy = y0 + pad;
-        if (!status.empty()) {
-            draw_string(x0 + pad, cy, px, status, 0.65f, 1.0f, 0.30f, 1.0f);
-            cy += line_h;
+            float cy = y0 + pad;
+            if (!status.empty()) {
+                draw_string(x0 + pad, cy, px, status, 0.65f, 1.0f, 0.30f, 1.0f);
+                cy += line_h;
+            }
+            for (const auto& [txt, alpha] : active_msgs) {
+                draw_string(x0 + pad, cy, px, txt, 0.95f, 0.97f, 1.0f, alpha);
+                cy += line_h;
+            }
+            for (const auto& rline : roster) {
+                draw_string(x0 + pad, cy, px, rline, 0.72f, 0.92f, 1.0f, 1.0f);
+                cy += line_h;
+            }
         }
-        for (const auto& [txt, alpha] : active_msgs) {
-            draw_string(x0 + pad, cy, px, txt, 0.95f, 0.97f, 1.0f, alpha);
+
+        // Top-right Gamemode Rules & Live Scoreboard Panel
+        if (mode_panel.visible && !mode_panel.title.empty()) {
+            float ar = 0.65f, ag = 1.0f, ab = 0.30f; // Lime
+            if (mode_panel.accent == ModeHudAccent::Red) {
+                ar = 1.0f; ag = 0.28f; ab = 0.28f;
+            } else if (mode_panel.accent == ModeHudAccent::Cyan) {
+                ar = 0.30f; ag = 0.90f; ab = 1.0f;
+            } else if (mode_panel.accent == ModeHudAccent::Gold) {
+                ar = 1.0f; ag = 0.82f; ab = 0.22f;
+            }
+
+            std::size_t mchars = mode_panel.title.size();
+            mchars = std::max(mchars, mode_panel.subtitle.size());
+            mchars = std::max(mchars, mode_panel.role_banner.size());
+            for (const auto& sline : mode_panel.scoreboard_lines) {
+                mchars = std::max(mchars, sline.size());
+            }
+            const std::size_t mlines = 1 + (mode_panel.subtitle.empty() ? 0 : 1) +
+                                       (mode_panel.role_banner.empty() ? 0 : 1) +
+                                       mode_panel.scoreboard_lines.size();
+            const float mw = static_cast<float>(mchars) * char_w + pad * 2.0f + 4.0f;
+            const float mh = static_cast<float>(mlines) * line_h + pad * 2.0f;
+            const float mx = std::max(x0, static_cast<float>(vp[2]) - mw - 14.0f);
+            const float my = 14.0f;
+
+            draw_rect(mx, my, mw, mh, 0.05f, 0.06f, 0.12f, 0.82f);
+            draw_rect(mx, my, 3.5f * px / 2.0f, mh, ar, ag, ab, 0.98f);
+
+            float cy = my + pad;
+            draw_string(mx + pad + 3.0f, cy, px, mode_panel.title, ar, ag, ab, 1.0f);
             cy += line_h;
-        }
-        for (const auto& rline : roster) {
-            draw_string(x0 + pad, cy, px, rline, 0.72f, 0.92f, 1.0f, 1.0f);
-            cy += line_h;
+            if (!mode_panel.subtitle.empty()) {
+                draw_string(mx + pad + 3.0f, cy, px, mode_panel.subtitle, 0.95f, 0.97f, 1.0f, 1.0f);
+                cy += line_h;
+            }
+            if (!mode_panel.role_banner.empty()) {
+                draw_string(mx + pad + 3.0f, cy, px, mode_panel.role_banner, ar, ag, ab, 1.0f);
+                cy += line_h;
+            }
+            for (const auto& sline : mode_panel.scoreboard_lines) {
+                draw_string(mx + pad + 3.0f, cy, px, sline, 0.86f, 0.93f, 1.0f, 0.96f);
+                cy += line_h;
+            }
+
+            // Urgent Top-Center Action Banner (e.g. Seeker freeze, IT alert, Round Winner)
+            if (!mode_panel.center_alert.empty()) {
+                const float apx = std::min(5.0f, px * 1.25f);
+                const float acw = 6.0f * apx;
+                const float alh = 10.0f * apx;
+                const float apad = 5.0f * apx / 2.0f;
+                const float aw = static_cast<float>(mode_panel.center_alert.size()) * acw + apad * 2.0f;
+                const float ah = alh + apad * 2.0f;
+                const float ax = std::max(14.0f, (static_cast<float>(vp[2]) - aw) * 0.5f);
+                const float ay = std::max(my + mh + 12.0f, static_cast<float>(vp[3]) * 0.11f);
+                draw_rect(ax, ay, aw, ah, 0.06f, 0.07f, 0.13f, 0.88f);
+                draw_rect(ax, ay, aw, 2.5f * apx / 2.0f, ar, ag, ab, 0.98f);
+                draw_string(ax + apad, ay + apad + 2.0f, apx, mode_panel.center_alert, ar, ag, ab, 1.0f);
+            }
         }
 
         glMatrixMode_(kGlModelview);
@@ -463,6 +534,7 @@ private:
     std::deque<HudMessage> messages_;
     std::vector<std::string> roster_lines_;
     bool show_roster_ = false;
+    ModeHudPanel mode_panel_;
 
     bool gl_checked_ = false;
     bool gl_ready_ = false;

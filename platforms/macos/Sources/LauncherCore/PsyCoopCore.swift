@@ -97,9 +97,10 @@ public enum PsyCoopCatalog {
     ]
 
     public static let gamemodes: [GameModeOption] = [
-        .init(id: "coop", displayName: "Co-op Campaign (Open World)"),
-        .init(id: "hide_and_seek", displayName: "Hide & Seek"),
-        .init(id: "tag", displayName: "Tag"),
+        .init(id: "coop", displayName: "Co-op Campaign (Shared World & Progression)"),
+        .init(id: "hide_and_seek", displayName: "Hide & Seek (Seeker Freeze, Tags & Scores)"),
+        .init(id: "tag", displayName: "Psychic Tag (Timed Hot-Potato & Survival Points)"),
+        .init(id: "figment_hunt", displayName: "Figment Hunt (Collectible Race to 200 Pts)"),
     ]
 
     public static let startLevels: [StartLevelOption] = [

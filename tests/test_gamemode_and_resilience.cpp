@@ -1,4 +1,5 @@
 #include "adapter/engine_adapter.h"
+#include "adapter/lua_bridge_script.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
@@ -23,7 +24,10 @@ public:
     bool cutscenes_enabled = true;
     std::vector<WorldEvent> queued_world_events;
     std::vector<WorldEvent> applied_world_events;
+    std::vector<std::string> queued_collectibles;
+    std::vector<std::string> played_sounds;
     std::vector<std::string> hud_messages;
+    bool controls_paused = false;
     std::unordered_map<std::uint8_t, CharacterId> puppet_chars;
     std::unordered_map<std::uint8_t, std::string> puppet_names;
 
@@ -40,6 +44,13 @@ public:
     bool set_local_character(CharacterId c) override { local_char = c; return true; }
     void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
     void set_cutscenes_enabled(bool enabled) override { cutscenes_enabled = enabled; }
+    void set_local_controls_paused(bool paused) override { controls_paused = paused; }
+    std::vector<std::string> drain_local_collected_entities() override {
+        auto out = queued_collectibles;
+        queued_collectibles.clear();
+        return out;
+    }
+    void play_sound_cue(const std::string& cue) override { played_sounds.push_back(cue); }
     std::vector<WorldEvent> drain_local_world_events() override {
         auto out = queued_world_events;
         queued_world_events.clear();
@@ -172,6 +183,21 @@ int main() {
     assert(c1_saw_c2_join);
 
     // Start Hide & Seek in CASA with 0.2s hide timer -> warps c2 from MMI1 to CASA!
+    GameModeFxState host_fx{};
+    GameModeFxState c1_fx{};
+    tick_gamemode_effects(host, gm, host_ad, host_fx);
+    tick_gamemode_effects(c1, gm, c1_ad, c1_fx);
+    host_ad.played_sounds.clear();
+    c1_ad.played_sounds.clear();
+
+    // Verify Co-op ModeHudPanel before switching modes
+    {
+        const ModeHudPanel coop_panel = build_mode_hud_panel(host, gm);
+        assert(coop_panel.visible);
+        assert(coop_panel.accent == ModeHudAccent::Lime);
+        assert(coop_panel.title.find("CO-OP") != std::string::npos);
+    }
+
     gm.set_tag_radius(50.0f);
     gm.start_hide_and_seek(host, &host_ad, "CASA", 0.2f, 60.0f);
 
@@ -180,17 +206,33 @@ int main() {
     c1_ad.local_state.position = Vec3{500.0f, 0.0f, 0.0f};
     c2_ad.local_state.position = Vec3{600.0f, 0.0f, 0.0f};
 
+    bool host_was_frozen_during_hide = false;
     for (int i = 0; i < 10; ++i) {
         host.tick(host_ad, 0.04f);
         gm.tick(host, 0.04f);
         c1.tick(c1_ad, 0.04f);
         c2.tick(c2_ad, 0.04f);
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        tick_gamemode_effects(c1, gm, c1_ad, c1_fx);
+        if (host_ad.controls_paused) host_was_frozen_during_hide = true;
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
+    assert(host_was_frozen_during_hide);
+    assert(!host_ad.controls_paused); // Unfrozen once Seeking begins!
     assert(c2_ad.level_code == "CASA"); // Warped by host!
     assert(gm.round_state(host) == RoundState::Active);
 
-    // Host Seeker tags both hiders
+    // Verify Hide & Seek ModeHudPanel shows distinct role accents (Red for Seeker, Cyan for Hider)
+    {
+        const ModeHudPanel hp = build_mode_hud_panel(host, gm);
+        const ModeHudPanel cp = build_mode_hud_panel(c1, gm);
+        assert(hp.accent == ModeHudAccent::Red);
+        assert(cp.accent == ModeHudAccent::Cyan);
+        assert(hp.title.find("HIDE & SEEK") != std::string::npos);
+        assert(!hp.scoreboard_lines.empty());
+    }
+
+    // Host Seeker tags both hiders -> earns +100 each + +150 Seeker win bonus = 350 pts, 1 win!
     c1_ad.local_state.position = Vec3{10.0f, 0.0f, 0.0f};
     c2_ad.local_state.position = Vec3{20.0f, 0.0f, 0.0f};
     for (int i = 0; i < 10; ++i) {
@@ -198,20 +240,98 @@ int main() {
         gm.tick(host, 0.04f);
         c1.tick(c1_ad, 0.04f);
         c2.tick(c2_ad, 0.04f);
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        tick_gamemode_effects(c1, gm, c1_ad, c1_fx);
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
     assert(gm.round_state(host) == RoundState::Ended);
-    assert(std::get<std::string>(*c1.session().global_sync_table().get("winner")) == "seekers");
+    assert(std::get<std::string>(*c1.session().global_sync_table().get("winner")) == "SEEKERS");
+    assert(std::get<std::int64_t>(*host.session().player_sync_table(0).get("score")) == 350);
+    assert(std::get<std::int64_t>(*host.session().player_sync_table(0).get("wins")) == 1);
+    assert(std::get<std::int64_t>(*host.session().player_sync_table(0).get("tags")) == 2);
+
+    // Verify native Psychonauts sound cues fired (GoalAppear, AlertDefault, PsiBlast, YouWin)
+    auto has_sfx = [](const std::vector<std::string>& sfx, const std::string& name) {
+        for (const auto& s : sfx) {
+            if (s == name) return true;
+        }
+        return false;
+    };
+    assert(has_sfx(host_ad.played_sounds, "GoalAppear"));
+    assert(has_sfx(host_ad.played_sounds, "AlertDefault"));
+    assert(has_sfx(host_ad.played_sounds, "PsiBlast"));
+    assert(has_sfx(host_ad.played_sounds, "YouWin"));
 
     // Host MUST also receive its own Hide & Seek chat announcements on its local HUD
     bool host_saw_hs_banner = false;
     for (const auto& m : host_ad.hud_messages) {
-        if (m.find("Seekers win!") != std::string::npos) {
+        if (m.find("Seekers win") != std::string::npos) {
             host_saw_hs_banner = true;
             break;
         }
     }
     assert(host_saw_hs_banner);
+
+    // --- Test Psychic Tag: timed survival scoring (+10/2s), tag escape (+25), 3s shield, winner ---
+    gm.start_tag(host, &host_ad, "CASA", 5.0f);
+    host_ad.local_state.position = Vec3{0.0f, 0.0f, 0.0f};
+    c1_ad.local_state.position = Vec3{500.0f, 0.0f, 0.0f};
+    c2_ad.local_state.position = Vec3{600.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 12; ++i) {
+        host.tick(host_ad, 0.2f);
+        gm.tick(host, 0.2f); // 2.4s elapsed -> non-IT players earn +10 survival pts!
+        c1.tick(c1_ad, 0.2f);
+        c2.tick(c2_ad, 0.2f);
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        tick_gamemode_effects(c1, gm, c1_ad, c1_fx);
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    assert(std::get<std::int64_t>(*host.session().player_sync_table(c1.local_global_index()).get("score")) >= 10);
+    // Host (IT) tags Client 1 -> Host gets +25 escape bonus, Client 1 becomes IT, 3s shield activates!
+    c1_ad.local_state.position = Vec3{10.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 6; ++i) {
+        host.tick(host_ad, 0.05f);
+        gm.tick(host, 0.05f);
+        c1.tick(c1_ad, 0.05f);
+        c2.tick(c2_ad, 0.05f);
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        tick_gamemode_effects(c1, gm, c1_ad, c1_fx);
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    assert(std::get<std::int64_t>(*host.session().player_sync_table(0).get("score")) == 25);
+    assert(std::get<bool>(*host.session().player_sync_table(c1.local_global_index()).get("isSeeker")));
+    assert(std::get<std::int64_t>(*host.session().global_sync_table().get("tagCooldown")) > 0);
+    {
+        const ModeHudPanel tag_panel = build_mode_hud_panel(c1, gm);
+        assert(tag_panel.title.find("PSYCHIC TAG") != std::string::npos);
+        assert(tag_panel.accent == ModeHudAccent::Red); // Client 1 is IT!
+        assert(tag_panel.center_alert.find("YOU ARE IT") != std::string::npos);
+    }
+
+    // --- Test Figment Hunt: collectible point race (+10 Figment, +15 First Find, +25 Rare -> 50 goal win) ---
+    gm.start_figment_hunt(host, &host_ad, "CASA", 60.0f, 50);
+    c1_ad.queued_collectibles.push_back("Figment_001"); // +10 + 15 First Find = 25
+    c1_ad.queued_collectibles.push_back("PsiCard_002"); // +25 = 50 -> Champion!
+    for (int i = 0; i < 12; ++i) {
+        host.tick(host_ad, 0.04f);
+        gm.tick(host, 0.04f);
+        c1.tick(c1_ad, 0.04f);
+        c2.tick(c2_ad, 0.04f);
+        tick_gamemode_effects(host, gm, host_ad, host_fx);
+        tick_gamemode_effects(c1, gm, c1_ad, c1_fx);
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    }
+    assert(gm.round_state(host) == RoundState::Ended);
+    assert(std::get<std::int64_t>(*host.session().player_sync_table(c1.local_global_index()).get("score")) == 50);
+    assert(std::get<std::int64_t>(*host.session().player_sync_table(c1.local_global_index()).get("wins")) == 1);
+    assert(std::get<std::string>(*host.session().global_sync_table().get("winner")) == "LiliPlayer");
+    {
+        const ModeHudPanel hunt_panel = build_mode_hud_panel(c1, gm);
+        assert(hunt_panel.title.find("FIGMENT HUNT") != std::string::npos);
+        assert(hunt_panel.accent == ModeHudAccent::Gold);
+        assert(hunt_panel.center_alert.find("LiliPlayer") != std::string::npos);
+    }
+    assert(has_sfx(c1_ad.played_sounds, "YouWin"));
 
     // Test peer timeout & automatic puppet despawn when Client 2 goes silent
     for (int i = 0; i < 20; ++i) {

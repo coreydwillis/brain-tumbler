@@ -58,9 +58,10 @@ def save_launcher_prefs(prefs: dict) -> None:
         pass
 
 GAMEMODES: tuple[tuple[str, str], ...] = (
-    ("coop", "Co-op Campaign (Open World)"),
-    ("hide_and_seek", "Hide & Seek"),
-    ("tag", "Tag"),
+    ("coop", "Co-op Campaign (Shared World & Progression)"),
+    ("hide_and_seek", "Hide & Seek (Seeker Freeze, Tags & Scores)"),
+    ("tag", "Psychic Tag (Timed Hot-Potato & Survival Points)"),
+    ("figment_hunt", "Figment Hunt (Collectible Race to 200 Pts)"),
 )
 
 START_LEVELS: tuple[tuple[str, str], ...] = (

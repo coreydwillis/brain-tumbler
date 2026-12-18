@@ -54,6 +54,17 @@ public:
     virtual void set_local_controls_paused(bool /*paused*/) {}
     virtual void set_remote_puppet_seeker(std::uint8_t /*global_index*/, bool /*is_seeker*/) {}
 
+    // Plays a native Psychonauts CommonFX.icb sound cue via Lua LoadSound/PlaySound
+    virtual void play_sound_cue(const std::string& cue_name) {
+        if (cue_name.empty() || cue_name.size() > 64) return;
+        for (unsigned char c : cue_name) {
+            const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                            (c >= '0' && c <= '9') || c == '_';
+            if (!ok) return;
+        }
+        execute_game_lua("__psycoop_play_sfx('" + cue_name + "')");
+    }
+
     // Lua 4.0 bridge for game-side helpers
     virtual bool execute_game_lua(const std::string& lua_chunk) = 0;
 };

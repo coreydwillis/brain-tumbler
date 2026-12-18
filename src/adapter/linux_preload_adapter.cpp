@@ -430,7 +430,7 @@ static CoopNetworkManager g_net;
 static GameModeManager g_gamemode;
 static std::string g_configured_gamemode = "coop";
 static bool g_gamemode_auto_started = false;
-static bool g_controls_paused = false;
+static GameModeFxState g_gamemode_fx;
 static CoopHotkeyState g_hotkeys;
 static bool g_initialized = false;
 static std::chrono::steady_clock::time_point g_last_frame;
@@ -493,7 +493,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     psycoop::tick_host_gamemode_automation(psycoop::g_net, psycoop::g_gamemode, psycoop::g_adapter,
                                            psycoop::g_configured_gamemode, psycoop::g_gamemode_auto_started);
     psycoop::g_gamemode.tick(psycoop::g_net, dt);
-    psycoop::tick_gamemode_effects(psycoop::g_net, psycoop::g_gamemode, psycoop::g_adapter, psycoop::g_controls_paused);
+    psycoop::tick_gamemode_effects(psycoop::g_net, psycoop::g_gamemode, psycoop::g_adapter, psycoop::g_gamemode_fx);
 
     using SdlGetKeyStateFn = std::uint8_t* (*)(int*);
     static SdlGetKeyStateFn sdl_key_state = reinterpret_cast<SdlGetKeyStateFn>(dlsym(RTLD_DEFAULT, "SDL_GetKeyState"));
@@ -501,13 +501,14 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     if (sdl_key_state) {
         int numkeys = 0;
         const std::uint8_t* keys = sdl_key_state(&numkeys);
-        if (keys && numkeys > 290) {
+        if (keys && numkeys > 291) {
             show_roster = psycoop::g_hotkeys.process(
                 keys[287] != 0, keys[288] != 0, keys[289] != 0, keys[290] != 0, keys[9] != 0,
-                psycoop::g_net, psycoop::g_adapter);
+                psycoop::g_net, psycoop::g_adapter, keys[291] != 0, &psycoop::g_gamemode);
         }
     }
     psycoop::g_hud.set_status_line(psycoop::build_coop_status_line(psycoop::g_net, psycoop::g_gamemode));
+    psycoop::g_hud.set_mode_panel(psycoop::build_mode_hud_panel(psycoop::g_net, psycoop::g_gamemode));
     psycoop::g_hud.set_roster_lines(psycoop::build_coop_roster_lines(psycoop::g_net, psycoop::g_gamemode), show_roster);
     psycoop::g_hud.render_if_available();
     if (const std::string diag = psycoop::g_hud.take_first_render_diagnostic(); !diag.empty()) {

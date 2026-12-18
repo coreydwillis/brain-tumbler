@@ -15,6 +15,8 @@
 #endif
 #include <windows.h>
 
+#include "ui/mode_hud_types.h"
+
 #include <algorithm>
 #include <chrono>
 #include <deque>
@@ -41,6 +43,14 @@ public:
         if (show_roster_ != visible || (visible && roster_lines_ != lines)) {
             show_roster_ = visible;
             roster_lines_ = lines;
+            dirty_ = true;
+        }
+    }
+
+    void set_mode_panel(const ModeHudPanel& panel) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (mode_panel_ != panel) {
+            mode_panel_ = panel;
             dirty_ = true;
         }
     }
@@ -102,9 +112,26 @@ public:
             }
 
             const int roster_count = show_roster_ ? static_cast<int>(roster_lines_.size()) : 0;
-            const int total_lines = (status_line_.empty() ? 0 : 1) + static_cast<int>(messages_.size()) + roster_count;
+            int mode_lines = 0;
+            if (mode_panel_.visible && !mode_panel_.title.empty()) {
+                mode_lines = 1 + (mode_panel_.subtitle.empty() ? 0 : 1) +
+                             (mode_panel_.role_banner.empty() ? 0 : 1) +
+                             (mode_panel_.center_alert.empty() ? 0 : 1) +
+                             static_cast<int>(mode_panel_.scoreboard_lines.size());
+            }
+            const int total_lines = (status_line_.empty() ? 0 : 1) + mode_lines +
+                                    static_cast<int>(messages_.size()) + roster_count;
             has_content = total_lines > 0;
             std::size_t max_chars = status_line_.size();
+            if (mode_panel_.visible) {
+                max_chars = std::max(max_chars, mode_panel_.title.size());
+                max_chars = std::max(max_chars, mode_panel_.subtitle.size());
+                max_chars = std::max(max_chars, mode_panel_.role_banner.size());
+                max_chars = std::max(max_chars, mode_panel_.center_alert.size());
+                for (const auto& s : mode_panel_.scoreboard_lines) {
+                    max_chars = std::max(max_chars, s.size());
+                }
+            }
             for (const auto& m : messages_) {
                 max_chars = std::max(max_chars, m.text.size());
             }
@@ -243,15 +270,24 @@ private:
         std::string status;
         std::vector<std::string> lines;
         std::vector<std::string> roster;
+        ModeHudPanel mp;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             status = status_line_;
+            mp = mode_panel_;
             for (const auto& m : messages_) {
                 lines.push_back(m.text);
             }
             if (show_roster_) {
                 roster = roster_lines_;
             }
+        }
+
+        COLORREF accent_rgb = RGB(166, 255, 77);
+        if (mp.visible) {
+            if (mp.accent == ModeHudAccent::Red) accent_rgb = RGB(255, 72, 72);
+            else if (mp.accent == ModeHudAccent::Cyan) accent_rgb = RGB(76, 230, 255);
+            else if (mp.accent == ModeHudAccent::Gold) accent_rgb = RGB(255, 210, 56);
         }
 
         RECT bg{};
@@ -261,7 +297,7 @@ private:
         DeleteObject(bg_brush);
 
         RECT bar{0, 0, 4, bg.bottom};
-        HBRUSH bar_brush = CreateSolidBrush(RGB(166, 255, 77));
+        HBRUSH bar_brush = CreateSolidBrush(accent_rgb);
         FillRect(hdc, &bar, bar_brush);
         DeleteObject(bar_brush);
 
@@ -273,6 +309,31 @@ private:
             SetTextColor(hdc, RGB(166, 255, 77));
             TextOutA(hdc, kPad + 4, y, status.c_str(), static_cast<int>(status.size()));
             y += kLineHeight;
+        }
+        if (mp.visible && !mp.title.empty()) {
+            SetTextColor(hdc, accent_rgb);
+            TextOutA(hdc, kPad + 4, y, mp.title.c_str(), static_cast<int>(mp.title.size()));
+            y += kLineHeight;
+            if (!mp.subtitle.empty()) {
+                SetTextColor(hdc, RGB(242, 247, 255));
+                TextOutA(hdc, kPad + 4, y, mp.subtitle.c_str(), static_cast<int>(mp.subtitle.size()));
+                y += kLineHeight;
+            }
+            if (!mp.role_banner.empty()) {
+                SetTextColor(hdc, accent_rgb);
+                TextOutA(hdc, kPad + 4, y, mp.role_banner.c_str(), static_cast<int>(mp.role_banner.size()));
+                y += kLineHeight;
+            }
+            if (!mp.center_alert.empty()) {
+                SetTextColor(hdc, accent_rgb);
+                TextOutA(hdc, kPad + 4, y, mp.center_alert.c_str(), static_cast<int>(mp.center_alert.size()));
+                y += kLineHeight;
+            }
+            SetTextColor(hdc, RGB(218, 236, 255));
+            for (const auto& s : mp.scoreboard_lines) {
+                TextOutA(hdc, kPad + 4, y, s.c_str(), static_cast<int>(s.size()));
+                y += kLineHeight;
+            }
         }
         SetTextColor(hdc, RGB(242, 247, 255));
         for (const auto& l : lines) {
@@ -294,6 +355,7 @@ private:
     std::deque<HudMessage> messages_;
     std::vector<std::string> roster_lines_;
     bool show_roster_ = false;
+    ModeHudPanel mode_panel_;
     bool dirty_ = true;
     HWND overlay_hwnd_ = nullptr;
     HFONT font_ = nullptr;

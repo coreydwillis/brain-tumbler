@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.17"
+$AppVersion = "0.9.18"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -42,9 +42,10 @@ $Worlds = @(
 )
 
 $Modes = @(
-    @{ Id = "coop";     Name = "Co-op Campaign (Open World)" },
-    @{ Id = "hideseek"; Name = "Hide and Seek" },
-    @{ Id = "tag";      Name = "Tag" }
+    @{ Id = "coop";          Name = "Co-op Campaign (Shared World & Progression)" },
+    @{ Id = "hide_and_seek"; Name = "Hide & Seek (Seeker Freeze, Tags & Scores)" },
+    @{ Id = "tag";           Name = "Psychic Tag (Timed Hot-Potato & Survival Points)" },
+    @{ Id = "figment_hunt";  Name = "Figment Hunt (Collectible Race to 200 Pts)" }
 )
 
 function Sanitize-IniValue([string]$val) {

@@ -654,7 +654,8 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 ("F6", "Cycle Playable Character", "Swap seamlessly between all 11 characters and sync to teammates."),
                 ("F7", "Teleport / Warp to Teammate", "Warp directly to the Host's level or teleport next to them in the same world."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
-                ("TAB / F9", "Player Roster Overlay", "Hold TAB or press F9 to pin the live player list, levels, and roles."),
+                ("TAB / F9", "Player Roster & Scores", "Hold TAB or press F9 to pin the live player list, levels, scores, and roles."),
+                ("F10", "Start / Restart Round (Host)", "Start or restart the active Hide & Seek, Psychic Tag, or Figment Hunt match."),
             ]:
                 row = Adw.ActionRow(title=esc(title), subtitle=esc(sub))
                 kbd = Gtk.Label(label=key_text, valign=Gtk.Align.CENTER, css_classes=["psy-kbd"])
@@ -683,8 +684,11 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
             for cmd, desc in [
                 ("/char <name>", "Switch to raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, or censor"),
-                ("/mode <coop|hide_and_seek|tag>", "Switch active gamemode (Host)"),
-                ("/hidestart [LEVEL]", "Start a Hide & Seek round with Seeker countdown and glowing red aura"),
+                ("/mode <coop|hide_and_seek|tag|figment_hunt>", "Switch active gamemode (Host)"),
+                ("/hidestart [LEVEL]", "Start Hide & Seek (20s freeze countdown, +100/tag, +250 hider win)"),
+                ("/tagstart [LEVEL]", "Start Psychic Tag (120s match, +10/2s survival, +25 tag escape, 3s shield)"),
+                ("/huntstart [LEVEL]", "Start Figment Hunt (race to 200 pts: Figments +10, Cards/Vaults +25)"),
+                ("/scores  |  /resetscores", "Show or reset session points and round wins"),
                 ("/warp <LEVEL>", "Warp everyone to CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL, etc."),
                 ("/cutscenes <on|off>", "Toggle Story Co-op cutscenes vs Open-World cutscene skipping (Host)"),
             ]:

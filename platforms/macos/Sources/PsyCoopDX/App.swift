@@ -86,7 +86,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.17"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.18"
         return "v\(ver)"
     }()
 
@@ -787,11 +787,19 @@ struct ContentView: View {
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Player Roster Overlay").font(.headline)
-                        Text("Hold TAB or press F9 to pin the live player list, levels, and roles.").font(.caption).foregroundColor(.secondary)
+                        Text("Player Roster & Scores").font(.headline)
+                        Text("Hold TAB or press F9 to pin the live player list, levels, scores, and roles.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "TAB / F9")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Start / Restart Match Round (Host)").font(.headline)
+                        Text("Start or restart the active Hide & Seek, Psychic Tag, or Figment Hunt round.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "F10")
                 }
             }
 
@@ -813,10 +821,19 @@ struct ContentView: View {
                         .font(.caption.monospaced())
                 }
                 LabeledContent("/mode <mode>") {
-                    Text("coop | hide_and_seek | tag").font(.caption.monospaced())
+                    Text("coop | hide_and_seek | tag | figment_hunt").font(.caption.monospaced())
                 }
                 LabeledContent("/hidestart [LEVEL]") {
-                    Text("Start a Hide & Seek round with countdown and glowing Seeker aura").font(.caption)
+                    Text("Hide & Seek: 20s freeze, +100/tag, +250 hider survival win").font(.caption)
+                }
+                LabeledContent("/tagstart [LEVEL]") {
+                    Text("Psychic Tag: 120s timer, +10/2s survival, +25 escape + 3s shield").font(.caption)
+                }
+                LabeledContent("/huntstart [LEVEL]") {
+                    Text("Figment Hunt: race to 200 pts (Figments +10, Cards/Vaults +25)").font(.caption)
+                }
+                LabeledContent("/scores | /resetscores") {
+                    Text("Show or reset session scores and wins").font(.caption)
                 }
                 LabeledContent("/warp <LEVEL>") {
                     Text("CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL").font(.caption.monospaced())

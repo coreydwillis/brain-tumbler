@@ -463,6 +463,7 @@ bool CoopNetworkManager::publish_collected_entity(const std::string& level_code,
     w.finalize_header();
 
     if (role_ == NetworkRole::Host) {
+        pending_collected_records_.push_back(CollectedRecord{local_global_index_, level_code, entity_name});
         broadcast_same_level_from_host(w.bytes(), level_code, local_global_index_);
     } else if (role_ == NetworkRole::Client) {
         transport_.send_to(host_endpoint_, w.bytes());
@@ -503,6 +504,7 @@ CharacterId CoopNetworkManager::cycle_local_character(EngineAdapter& adapter) {
     }
     const auto& next = all[idx];
     set_local_character(next.id, &adapter);
+    adapter.play_sound_cue("MenuPopup");
     adapter.show_hud_message("[psycoopdx] Character: " + next.display_name + " (F6 to cycle)");
     return next.id;
 }
@@ -531,6 +533,7 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
 
     const auto& tp = players[target];
     if (!tp.level_code.empty() && tp.level_code != last_local_level_ && !is_intro_or_menu_level(tp.level_code)) {
+        adapter.play_sound_cue("CensorPortalSwoosh");
         adapter.show_hud_message("[psycoopdx] Warping to " + tp.display_name + " in " + tp.level_code + "...");
         adapter.warp_to_level(tp.level_code);
         return true;
@@ -541,6 +544,7 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
         dest.x += 160.0f;
         dest.y += 25.0f;
         adapter.teleport_local_player(dest);
+        adapter.play_sound_cue("CensorPortalSwoosh");
         adapter.show_hud_message("[psycoopdx] Teleported to " + tp.display_name + "!");
         return true;
     }
@@ -562,6 +566,7 @@ bool CoopNetworkManager::summon_all_to_local_level(EngineAdapter& adapter) {
     w.write_string(last_local_level_);
     w.finalize_header();
     broadcast_from_host(w.bytes());
+    adapter.play_sound_cue("CensorPortalSwoosh");
     adapter.show_hud_message("[psycoopdx] Summoning all players to " + last_local_level_ + "!");
     return true;
 }
@@ -723,6 +728,9 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
         return false;
     }
     world_events_[dkey] = ev;
+    if (role_ == NetworkRole::Host) {
+        session_.global_sync_table().set("coopEvents", static_cast<std::int64_t>(world_events_.size()));
+    }
 
     if (!connected_) {
         return true;
@@ -830,6 +838,7 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     }
 
     session_.recompute_area_hosts();
+    adapter.play_sound_cue("JournalDown");
     adapter.show_hud_message("[psycoopdx] " + departing_name + " disconnected.");
 
     if (notify_others && role_ == NetworkRole::Host) {
@@ -957,6 +966,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             peer_last_heard_sec_[assigned] = elapsed_sec_;
             session_.recompute_area_hosts();
             if (is_new_join) {
+                adapter.play_sound_cue("PopUpWindow");
                 adapter.show_hud_message("[psycoopdx] " + safe_name + " joined the game!");
             }
 
@@ -1034,6 +1044,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
                     if (i == local_global_index_) continue;
                     if (players[i].connected && !prev_connected[i]) {
+                        adapter.play_sound_cue("PopUpWindow");
                         adapter.show_hud_message("[psycoopdx] " + players[i].display_name + " joined the game!");
                     } else if (!players[i].connected && prev_connected[i] && spawned_puppets_[i]) {
                         adapter.despawn_remote_puppet(i);
@@ -1053,6 +1064,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
             }
             if (!was_connected) {
+                adapter.play_sound_cue("PopUpWindow");
                 adapter.show_hud_message("[psycoopdx] Connected to lobby! (" + std::to_string(count) + " players)");
             }
             break;
@@ -1149,9 +1161,17 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const bool from_host_replay = (role_ == NetworkRole::Client && hdr.sender_global_index == 0);
             if (!from_host_replay && players[hdr.sender_global_index].level_code != entity.level_code) return;
             const bool applied = entity_store_.apply(entity);
-            if (applied && (entity.flags & kEntityCollected) && !entity.entity_name.empty() &&
-                entity.level_code == last_local_level_) {
-                adapter.mark_remote_entity_collected(entity.entity_name);
+            if (applied && (entity.flags & kEntityCollected) && !entity.entity_name.empty()) {
+                if (role_ == NetworkRole::Host) {
+                    pending_collected_records_.push_back(
+                        CollectedRecord{hdr.sender_global_index, entity.level_code, entity.entity_name});
+                }
+                if (entity.level_code == last_local_level_) {
+                    adapter.mark_remote_entity_collected(entity.entity_name);
+                    if (!from_host_replay) {
+                        adapter.play_sound_cue("ItemPickUp");
+                    }
+                }
             }
             if (role_ == NetworkRole::Host) {
                 broadcast_same_level_from_host(dgram.payload, entity.level_code, hdr.sender_global_index);
@@ -1187,14 +1207,18 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (hdr.sender_global_index != local_global_index_) {
                 if (ev.kind == WorldEventKind::GoalActivate) {
+                    adapter.play_sound_cue("GoalAppear");
                     adapter.show_hud_message("[psycoopdx] Objective: " + ev.key);
                 } else if (ev.kind == WorldEventKind::GoalDeactivate) {
+                    adapter.play_sound_cue("GoalScratch");
                     adapter.show_hud_message("[psycoopdx] Completed: " + ev.key);
                 } else if (ev.kind == WorldEventKind::EntityMessage && ev.scope == last_local_level_) {
+                    adapter.play_sound_cue("Find_PSI");
                     adapter.show_hud_message("[psycoopdx] World: " + ev.key + " -> " + ev.value);
                 }
             }
             if (role_ == NetworkRole::Host) {
+                session_.global_sync_table().set("coopEvents", static_cast<std::int64_t>(world_events_.size()));
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
             }
             break;
@@ -1244,6 +1268,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ != NetworkRole::Client || hdr.sender_global_index != 0) return;
             const std::string level = r.read_string();
             if (!r.ok() || !is_safe_level_name(level)) return;
+            adapter.play_sound_cue("CensorPortalSwoosh");
             adapter.warp_to_level(level);
             break;
         }

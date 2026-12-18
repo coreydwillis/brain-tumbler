@@ -657,7 +657,7 @@ struct WinRuntimeState {
     CoopHotkeyState hotkeys;
     std::string configured_gamemode = "coop";
     bool gamemode_auto_started = false;
-    bool controls_paused = false;
+    GameModeFxState gamemode_fx;
     std::chrono::steady_clock::time_point last_frame{};
     std::mutex tick_mutex;
 };
@@ -728,7 +728,7 @@ void tick_win32_game_frame() {
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);
-    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.controls_paused);
+    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx);
 
     DWORD fg_pid = 0;
     if (HWND fg = GetForegroundWindow()) {
@@ -742,9 +742,11 @@ void tick_win32_game_frame() {
             (GetAsyncKeyState(VK_F8) & 0x8000) != 0,
             (GetAsyncKeyState(VK_F9) & 0x8000) != 0,
             (GetAsyncKeyState(VK_TAB) & 0x8000) != 0,
-            s.net, s.adapter);
+            s.net, s.adapter,
+            (GetAsyncKeyState(VK_F10) & 0x8000) != 0, &s.gamemode);
     }
     g_win_hud.set_status_line(build_coop_status_line(s.net, s.gamemode));
+    g_win_hud.set_mode_panel(build_mode_hud_panel(s.net, s.gamemode));
     g_win_hud.set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
 }
 

@@ -551,7 +551,7 @@ struct MacRuntimeState {
     GameModeManager gamemode;
     std::string configured_gamemode = "coop";
     bool gamemode_auto_started = false;
-    bool controls_paused = false;
+    GameModeFxState gamemode_fx;
     CoopHotkeyState hotkeys;
     dispatch_source_t tick_timer = nullptr;
     CFRunLoopTimerRef runloop_timer = nullptr;
@@ -588,7 +588,7 @@ static void tick_from_macos_loop() {
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);
-    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.controls_paused);
+    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx);
 }
 
 static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
@@ -607,13 +607,14 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     static CgKeyStateFn cg_key_state = reinterpret_cast<CgKeyStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceKeyState"));
     bool show_roster = s.hotkeys.roster_pinned;
     if (cg_key_state) {
-        // macOS HID virtual keycodes: F6=0x61, F7=0x62, F8=0x64, F9=0x65, Tab=0x30
+        // macOS HID virtual keycodes: F6=0x61, F7=0x62, F8=0x64, F9=0x65, F10=0x6D, Tab=0x30
         show_roster = s.hotkeys.process(
             cg_key_state(1, 0x61), cg_key_state(1, 0x62), cg_key_state(1, 0x64),
             cg_key_state(1, 0x65), cg_key_state(1, 0x30),
-            s.net, s.adapter);
+            s.net, s.adapter, cg_key_state(1, 0x6D), &s.gamemode);
     }
     g_hud().set_status_line(build_coop_status_line(s.net, s.gamemode));
+    g_hud().set_mode_panel(build_mode_hud_panel(s.net, s.gamemode));
     g_hud().set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
     g_hud().render_if_available();
     if (const std::string diag = g_hud().take_first_render_diagnostic(); !diag.empty()) {

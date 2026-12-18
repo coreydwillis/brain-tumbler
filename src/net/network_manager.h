@@ -28,6 +28,12 @@ struct ChatEntry {
     std::string text;
 };
 
+struct CollectedRecord {
+    std::uint8_t collector_index = 0;
+    std::string level_code;
+    std::string entity_name;
+};
+
 class CoopNetworkManager {
 public:
     CoopNetworkManager() = default;
@@ -44,6 +50,11 @@ public:
     bool publish_collected_entity(const std::string& level_code, const std::string& entity_name);
     bool publish_world_event(const WorldEvent& ev);
     std::size_t world_event_count() const { return world_events_.size(); }
+    std::vector<CollectedRecord> drain_collected_records() {
+        std::vector<CollectedRecord> out;
+        out.swap(pending_collected_records_);
+        return out;
+    }
     void set_local_character(CharacterId character, EngineAdapter* adapter = nullptr);
     CharacterId cycle_local_character(EngineAdapter& adapter);
     bool teleport_to_teammate(EngineAdapter& adapter);
@@ -140,6 +151,7 @@ private:
     float handshake_retry_accum_ = 0.0f;
     std::vector<ChatEntry> chat_log_;
     std::vector<std::string> pending_local_hud_;
+    std::vector<CollectedRecord> pending_collected_records_;
     std::unordered_map<std::string, WorldEvent> world_events_;
 };
 

@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.18" date="2026-12-18">
+      <description>
+        <p>Full rule-driven gamemodes, live score tracking, dedicated in-game Mode &amp; Scoreboard HUD, and native Psychonauts sound effects across Linux, macOS, and Windows: upgraded Co-op Campaign, Hide &amp; Seek (20s Seeker freeze, +100/tag, +250 hider win, +150 seeker win, auto Seeker rotation), Psychic Tag (120s match, +10/2s survival, +25 tag escape, 3s immunity shield, timed winner), and new Figment Hunt (collectible race to 200 pts: Figments +10, Cards/Vaults/Baggage/Brains +25, First Find +15). Added color-coded top-right Mode/Scoreboard HUD + top-center alert banners, F10 Host round-start hotkey, fixed Windows Hide &amp; Seek mode ID, and wired native CommonFX.icb sound cues (PopUpWindow, GoalAppear, MenuLetterToggle, AlertDefault, PsiBlast, CensorAlert, ItemPickUp, PsiCard, YouWin, CensorPortalSwoosh, Find_PSI).</p>
+      </description>
+    </release>
     <release version="0.9.17" date="2026-12-18">
       <description>
         <p>New unified Razputin welding-goggles app icon across the entire repository and all three platforms: deep violet-to-teal squircle with luminous psychic-lime double-rimmed welding goggles, thick strap buckles, tinted glass lenses, and subtle 3-arm psychic swirl glint — rendered from a single canonical SVG source into Linux Flatpak scalable/256px icons, macOS AppIcon.icns and in-app SwiftUI hero icon, Windows multi-resolution .ico and WinForms header, and README branding.</p>
