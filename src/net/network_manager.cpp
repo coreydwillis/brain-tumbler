@@ -287,6 +287,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
         // Apply any collectibles & world events already recorded for this session/level
         if (lua_ready && !current_level.empty() && !is_intro_or_menu_level(current_level)) {
+            if (role_ == NetworkRole::Host && current_level.size() >= 2 && is_safe_level_name(current_level)) {
+                adapter.execute_game_lua("__psycoop_snapshot_level_saved('" + current_level.substr(0, 2) + "')");
+            }
             for (const auto& ent : entity_store_.list_for_level(current_level)) {
                 if ((ent.flags & kEntityCollected) && !ent.entity_name.empty()) {
                     adapter.mark_remote_entity_collected(ent.entity_name);
@@ -1182,8 +1185,14 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (ev.kind != WorldEventKind::EntityMessage || ev.scope == last_local_level_) {
                 adapter.apply_remote_world_event(ev);
             }
-            if (ev.kind == WorldEventKind::GoalActivate && hdr.sender_global_index != local_global_index_) {
-                adapter.show_hud_message("[psycoopdx] Objective: " + ev.key);
+            if (hdr.sender_global_index != local_global_index_) {
+                if (ev.kind == WorldEventKind::GoalActivate) {
+                    adapter.show_hud_message("[psycoopdx] Objective: " + ev.key);
+                } else if (ev.kind == WorldEventKind::GoalDeactivate) {
+                    adapter.show_hud_message("[psycoopdx] Completed: " + ev.key);
+                } else if (ev.kind == WorldEventKind::EntityMessage && ev.scope == last_local_level_) {
+                    adapter.show_hud_message("[psycoopdx] World: " + ev.key + " -> " + ev.value);
+                }
             }
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);

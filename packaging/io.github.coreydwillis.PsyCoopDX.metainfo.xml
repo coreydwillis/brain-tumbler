@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.16" date="2026-12-18">
+      <description>
+        <p>Hardened live world-event synchronization after on-device two-player testing: preserved exact Lua 4.0 argument counts (including nil msgData) in SendMessage, Global:save, Global:saveGlobal, and goalManager hooks to eliminate Psychonauts' 4-5 arg C-API mismatch, fixed Lua 4.0 closure lookup on goalManager, filtered personal player stats and level-exit counters out of SavedVar sync so joining players never overwrite host health/ammo/rank, and added Host-authoritative initial level saved-var snapshotting (synchronizing randomized level state such as Milkman Conspiracy's KeypadCombo).</p>
+      </description>
+    </release>
     <release version="0.9.15" date="2026-12-18">
       <description>
         <p>Live game-world event synchronization across Linux, macOS, and Windows: added PacketType::WorldEvent with Host caching &amp; late-join/level-entry replay, hooking Psychonauts' Global:save / Global:saveGlobal (puzzles, switches, doors, bosses, scavenger hunt, vaults), Global.goalManager:activate / deactivate (shared mission objectives &amp; journal updates), and a curated allowlist on SendMessage (live doors, gates, bridges, switches, destructibles, and enemy deaths) using pure Lua 4.0 with re-entrancy guards and deduplication.</p>

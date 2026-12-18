@@ -518,10 +518,25 @@ if not __psycoop_helpers_loaded then
         if type(k) ~= "string" or k == "" then return 1 end
         if k == "lastSubLevel" or k == "playerRespawnPointName" or k == "bLoadedFromMainMenu"
            or k == "bLoadedFromSavedGame" or k == "bFord2ScavengerProxPlayed"
-           or k == "bPlayedCrazyFordIntro" then
+           or k == "bPlayedCrazyFordIntro" or k == "bSaveGame" or k == "NextEncouragement"
+           or k == "NeedRankIncrement" or k == "PsiBallColor" or k == "bUsedSalts"
+           or k == "GoalBlingQueue" or k == "rank" or k == "maxHealth" or k == "psiHealth"
+           or k == "maxLives" or k == "dartLives" or k == "arrowheads"
+           or k == "numUnredeemedPsitanium" or k == "psiBlastMaxAmmo" or k == "psiBlastAmmo"
+           or k == "confusionMaxAmmo" or k == "confusionAmmo" or k == "figmentPoints"
+           or k == "cardsInInv" or k == "coresInInv" or k == "websInInv"
+           or k == "cardsRedeemed" or k == "cobwebsRedeemed" or k == "totalBrainsHeld"
+           or k == "totalBrainsRedeemed" or k == "numUnredeemedScavengerHuntItems"
+           or k == "numRedeemedScavengerHuntItems" or k == "totalVaults" or k == "baggageMatched"
+           or k == "PSImarkers" or k == "PSIChallengeCards" or k == "PSIChallengeCores"
+           or k == "cobwebs" or k == "figmentsFromLevel" or k == "totalFigments"
+           or k == "brainsFromLevel" or k == "vaultCountFromLevel" or k == "scavItemsFromLevel"
+           or k == "EmotionalBaggageSolved" or k == "figmentPointsFromEntireLevel"
+           or k == "vaultsFromEntireLevel" or k == "cobwebsFromEntireLevel" then
             return 1
         end
-        if strfind and (strfind(k, "InstaHintFord", 1, 1) or strfind(k, "Respawn", 1, 1)) then
+        if strfind and (strfind(k, "InstaHintFord", 1, 1) or strfind(k, "Respawn", 1, 1)
+           or strfind(k, "SplineFigmentTVSize", 1, 1)) then
             return 1
         end
         return 0
@@ -539,17 +554,49 @@ if not __psycoop_helpers_loaded then
         return 0
     end
 
+    function __psycoop_call_exact(fn, args)
+        local n = args.n or 0
+        if n == 0 then return fn()
+        elseif n == 1 then return fn(args[1])
+        elseif n == 2 then return fn(args[1], args[2])
+        elseif n == 3 then return fn(args[1], args[2], args[3])
+        elseif n == 4 then return fn(args[1], args[2], args[3], args[4])
+        elseif n == 5 then return fn(args[1], args[2], args[3], args[4], args[5])
+        elseif n == 6 then return fn(args[1], args[2], args[3], args[4], args[5], args[6])
+        else return fn(args[1], args[2], args[3], args[4], args[5], args[6], args[7]) end
+    end
+
+    function __psycoop_snapshot_level_saved(domain)
+        if type(domain) ~= "string" or domain == "" or not next then return end
+        local root = saved or (Global and (Global._saved or Global.saved))
+        if type(root) ~= "table" then return end
+        local dkey = domain
+        if strupper then dkey = strupper(domain) end
+        local tbl = root[dkey] or root[domain]
+        if type(tbl) ~= "table" then return end
+        local k, v = next(tbl, nil)
+        while k ~= nil do
+            if __psycoop_is_local_only_save_key(k) == 0 then
+                local vt = type(v)
+                if vt == "number" or (vt == "string" and strlen and strlen(v) <= 96) then
+                    local isN = 0
+                    if vt == "number" then isN = 1 end
+                    __psycoop_queue_world_event("S", dkey, k, v, isN)
+                end
+            end
+            k, v = next(tbl, k)
+        end
+    end
+
     function __psycoop_install_world_event_hooks()
         if Global then
             if Global.save and not Global.__psycoop_orig_save then
                 Global.__psycoop_orig_save = Global.save
-                Global.save = function(self, varName, val, domain)
-                    local res = nil
-                    if domain ~= nil then
-                        res = self:__psycoop_orig_save(varName, val, domain)
-                    else
-                        res = self:__psycoop_orig_save(varName, val)
-                    end
+                Global.save = function(...)
+                    local res = __psycoop_call_exact(Global.__psycoop_orig_save, arg)
+                    local varName = arg[2]
+                    local val = arg[3]
+                    local domain = arg[4]
                     if __psycoop_remote_event == 0 and __psycoop_is_local_only_save_key(varName) == 0 then
                         local vt = type(val)
                         if vt == "number" or (vt == "string" and strlen and strlen(val) <= 96) then
@@ -570,8 +617,10 @@ if not __psycoop_helpers_loaded then
             end
             if Global.saveGlobal and not Global.__psycoop_orig_saveGlobal then
                 Global.__psycoop_orig_saveGlobal = Global.saveGlobal
-                Global.saveGlobal = function(self, varName, val)
-                    local res = self:__psycoop_orig_saveGlobal(varName, val)
+                Global.saveGlobal = function(...)
+                    local res = __psycoop_call_exact(Global.__psycoop_orig_saveGlobal, arg)
+                    local varName = arg[2]
+                    local val = arg[3]
                     if __psycoop_remote_event == 0 and __psycoop_is_local_only_save_key(varName) == 0 then
                         local vt = type(val)
                         if vt == "number" or (vt == "string" and strlen and strlen(val) <= 96) then
@@ -587,15 +636,11 @@ if not __psycoop_helpers_loaded then
                 local gm = Global.goalManager
                 if gm.activate and not gm.__psycoop_orig_activate then
                     gm.__psycoop_orig_activate = gm.activate
-                    gm.activate = function(self, goalName, a1, a2)
+                    gm.activate = function(...)
+                        local orig = (arg[1] and arg[1].__psycoop_orig_activate) or (Global and Global.goalManager and Global.goalManager.__psycoop_orig_activate)
                         local res = nil
-                        if a2 ~= nil then
-                            res = self:__psycoop_orig_activate(goalName, a1, a2)
-                        elseif a1 ~= nil then
-                            res = self:__psycoop_orig_activate(goalName, a1)
-                        else
-                            res = self:__psycoop_orig_activate(goalName)
-                        end
+                        if orig then res = __psycoop_call_exact(orig, arg) end
+                        local goalName = arg[2]
                         if __psycoop_remote_event == 0 and type(goalName) == "string" and goalName ~= "" then
                             __psycoop_queue_world_event("GA", "", goalName, "", 0)
                         end
@@ -604,15 +649,11 @@ if not __psycoop_helpers_loaded then
                 end
                 if gm.deactivate and not gm.__psycoop_orig_deactivate then
                     gm.__psycoop_orig_deactivate = gm.deactivate
-                    gm.deactivate = function(self, goalName, a1, a2)
+                    gm.deactivate = function(...)
+                        local orig = (arg[1] and arg[1].__psycoop_orig_deactivate) or (Global and Global.goalManager and Global.goalManager.__psycoop_orig_deactivate)
                         local res = nil
-                        if a2 ~= nil then
-                            res = self:__psycoop_orig_deactivate(goalName, a1, a2)
-                        elseif a1 ~= nil then
-                            res = self:__psycoop_orig_deactivate(goalName, a1)
-                        else
-                            res = self:__psycoop_orig_deactivate(goalName)
-                        end
+                        if orig then res = __psycoop_call_exact(orig, arg) end
+                        local goalName = arg[2]
                         if __psycoop_remote_event == 0 and type(goalName) == "string" and goalName ~= "" then
                             __psycoop_queue_world_event("GD", "", goalName, "", 0)
                         end
@@ -623,7 +664,9 @@ if not __psycoop_helpers_loaded then
         end
         if SendMessage and not __psycoop_orig_send_message then
             __psycoop_orig_send_message = SendMessage
-            SendMessage = function(sender, target, msg, a1, a2, a3)
+            SendMessage = function(...)
+                local target = arg[2]
+                local msg = arg[3]
                 if __psycoop_remote_event == 0 and __psycoop_is_synced_world_msg(msg) == 1 then
                     local tname = nil
                     if target and target ~= (Global and Global.player) then
@@ -642,15 +685,7 @@ if not __psycoop_helpers_loaded then
                         end
                     end
                 end
-                if a3 ~= nil then
-                    return __psycoop_orig_send_message(sender, target, msg, a1, a2, a3)
-                elseif a2 ~= nil then
-                    return __psycoop_orig_send_message(sender, target, msg, a1, a2)
-                elseif a1 ~= nil then
-                    return __psycoop_orig_send_message(sender, target, msg, a1)
-                else
-                    return __psycoop_orig_send_message(sender, target, msg)
-                end
+                return __psycoop_call_exact(__psycoop_orig_send_message, arg)
             end
         end
     end
@@ -672,21 +707,27 @@ if not __psycoop_helpers_loaded then
                 else
                     if Global.save then Global:save(key, v) end
                 end
+                if GamePrint then
+                    GamePrint('[psycoopdx] World sync[' .. (scope or '') .. ']: ' .. key .. ' = ' .. tostring(v))
+                end
             end
         elseif kind == "GA" then
             if Global and Global.goalManager and Global.goalManager.activate then
                 Global.goalManager:activate(key)
+                if GamePrint then GamePrint('[psycoopdx] World sync goal+: ' .. key) end
             end
         elseif kind == "GD" then
             if Global and Global.goalManager and Global.goalManager.deactivate then
                 Global.goalManager:deactivate(key)
+                if GamePrint then GamePrint('[psycoopdx] World sync goal-: ' .. key) end
             end
         elseif kind == "SM" then
             if FindScriptObject and SendMessage and val ~= "" then
                 local tgt = FindScriptObject(key)
                 if tgt then
                     local sender = (Global and Global.player) or tgt
-                    SendMessage(sender, tgt, val)
+                    SendMessage(sender, tgt, val, "")
+                    if GamePrint then GamePrint('[psycoopdx] World sync msg: ' .. key .. ' -> ' .. val) end
                 end
             end
         end
