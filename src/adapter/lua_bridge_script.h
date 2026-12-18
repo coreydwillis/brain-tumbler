@@ -248,6 +248,8 @@ if not __psycoop_helpers_loaded then
     __psycoop_local_avatar = nil
     __psycoop_local_avatar_raz_rig = 0
     __psycoop_local_avatar_anim = ""
+    __psycoop_pending_spawn_slot = 0
+    __psycoop_spawn_delay = 0
     __psycoop_collected_csv = ""
     __psycoop_remote_collecting = 0
     __psycoop_level = ""
@@ -347,6 +349,44 @@ if not __psycoop_helpers_loaded then
         end
     end
 
+    function __psycoop_set_ent_visible(ent, vis)
+        if not ent then return end
+        if SetEntityVisible then SetEntityVisible(ent, vis) end
+        if SetEntityFlag and ENTITY_VISIBLE then SetEntityFlag(ent, ENTITY_VISIBLE, vis) end
+        if vis == 0 and ent.makeInvisible then
+            ent:makeInvisible()
+        elseif vis == 1 and ent.makeVisible then
+            ent:makeVisible()
+        end
+    end
+
+    function __psycoop_make_visual_only(ent)
+        if not ent then return end
+        if SetPhysics then SetPhysics(ent, 0) end
+        if SetVelocity then SetVelocity(ent, 0, 0, 0) end
+        if SetPhysicsFlag then
+            if PHYSICS_COLLIDEE then SetPhysicsFlag(ent, PHYSICS_COLLIDEE, 0) end
+            if PHYSICS_COLLIDER then SetPhysicsFlag(ent, PHYSICS_COLLIDER, 0) end
+            if PHYSICS_APPLYGRAVITY then SetPhysicsFlag(ent, PHYSICS_APPLYGRAVITY, 0) end
+            if PHYSICS_CHECKTRIGGERS then SetPhysicsFlag(ent, PHYSICS_CHECKTRIGGERS, 0) end
+        end
+        if SetEntityFlag then
+            if ENTITY_CANNOTBESTOODON then SetEntityFlag(ent, ENTITY_CANNOTBESTOODON, 1) end
+            if ENTITY_CAMERA_ALPHA then SetEntityFlag(ent, ENTITY_CAMERA_ALPHA, 0) end
+        end
+        if SetEntityCollideSphere then SetEntityCollideSphere(ent, 0) end
+        if SetEntityCollideIgnoreEntity and Global and Global.player then
+            SetEntityCollideIgnoreEntity(ent, Global.player, 1)
+            SetEntityCollideIgnoreEntity(Global.player, ent, 1)
+        end
+    end
+
+    function __psycoop_apply_spawn_offset(slot)
+        if not slot or slot < 1 then return end
+        __psycoop_pending_spawn_slot = slot
+        __psycoop_spawn_delay = 20
+    end
+
     function __psycoop_teleport_local(x, y, z)
         if Global and Global.player and SetPosition then
             SetPosition(Global.player, x, y, z)
@@ -369,7 +409,7 @@ if not __psycoop_helpers_loaded then
         end
 
         if usesRazRig == 1 and meshPath == 'characters/dartnew.plb' then
-            if SetEntityVisible then SetEntityVisible(Global.player, 1) end
+            __psycoop_set_ent_visible(Global.player, 1)
             if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
             return
         end
@@ -380,20 +420,16 @@ if not __psycoop_helpers_loaded then
                 avatar = SpawnScript('Global.Props.Geometry', 'PsyCoopLocalAvatar')
             end
             if avatar then
-                if SetPhysics then SetPhysics(avatar, 0) end
-                if SetVelocity then SetVelocity(avatar, 0, 0, 0) end
-                if SetEntityCollideIgnoreEntity then
-                    SetEntityCollideIgnoreEntity(avatar, Global.player, 1)
-                    SetEntityCollideIgnoreEntity(Global.player, avatar, 1)
-                end
+                __psycoop_make_visual_only(avatar)
                 local ok = LoadMesh(avatar, meshPath)
                 if ok then
+                    __psycoop_make_visual_only(avatar)
                     __psycoop_local_avatar_raz_rig = usesRazRig
                     __psycoop_local_avatar_anim = ""
                     if usesRazRig == 0 and idleAnim and idleAnim ~= "" and LoadAnim then
                         LoadAnim(avatar, idleAnim, 0.1, 1)
                     end
-                    if SetEntityVisible then SetEntityVisible(Global.player, 0) end
+                    __psycoop_set_ent_visible(Global.player, 0)
                     __psycoop_local_avatar = avatar
                     if GamePrint then GamePrint('[psycoopdx] Local avatar loaded: ' .. meshPath) end
                     return
@@ -404,7 +440,7 @@ if not __psycoop_helpers_loaded then
         end
 
         -- Fallback when .plb isn't in this level's .ppf pack: keep full animated Raz with signature tint
-        if SetEntityVisible then SetEntityVisible(Global.player, 1) end
+        __psycoop_set_ent_visible(Global.player, 1)
         if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
         if GamePrint then GamePrint('[psycoopdx] Local character using tinted Raz fallback for ' .. meshPath) end
     end
@@ -437,16 +473,59 @@ if not __psycoop_helpers_loaded then
                     end
                 end
             end
+            if __psycoop_pending_spawn_slot and __psycoop_pending_spawn_slot > 0 then
+                local in_cs = (Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1)
+                if not in_cs then
+                    if __psycoop_spawn_delay and __psycoop_spawn_delay > 0 then
+                        __psycoop_spawn_delay = __psycoop_spawn_delay - 1
+                    elseif GetPosition and SetPosition then
+                        local x, y, z = GetPosition(p)
+                        if x and (x ~= 0 or y ~= 0 or z ~= 0) then
+                            local fx, fy, fz = 0, 0, 1
+                            if GetEntityForwardVector then
+                                local gx, gy, gz = GetEntityForwardVector(p)
+                                if gx and (gx ~= 0 or gz ~= 0) then
+                                    fx, fz = gx, gz
+                                end
+                            end
+                            local slot = __psycoop_pending_spawn_slot
+                            local parity = slot
+                            while parity > 2 do parity = parity - 2 end
+                            local side_sign = 1
+                            if parity == 2 then side_sign = -1 end
+                            local row = 1
+                            local rem = slot
+                            while rem > 2 do
+                                rem = rem - 2
+                                row = row + 1
+                            end
+                            local dist_fwd = 160 + (row - 1) * 90
+                            local dist_side = side_sign * 110
+                            local sx, sz = fz, -fx
+                            SetPosition(p, x + fx * dist_fwd + sx * dist_side, y + 15, z + fz * dist_fwd + sz * dist_side)
+                            if GetOrientation and SetOrientation then
+                                local rx, ry, rz = GetOrientation(p)
+                                if ry then
+                                    local ny = ry + 180
+                                    if ny >= 360 then ny = ny - 360 end
+                                    SetOrientation(p, rx, ny, rz)
+                                end
+                            end
+                            if SetVelocity then SetVelocity(p, 0, 0, 0) end
+                            __psycoop_pending_spawn_slot = 0
+                            if GamePrint then GamePrint('[psycoopdx] Applied co-op formation spawn offset for slot #' .. slot) end
+                        end
+                    end
+                end
+            end
             if __psycoop_local_avatar then
                 local in_cs = (Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1)
-                if SetEntityVisible then
-                    if in_cs then
-                        SetEntityVisible(__psycoop_local_avatar, 0)
-                        SetEntityVisible(p, 1)
-                    else
-                        SetEntityVisible(__psycoop_local_avatar, 1)
-                        SetEntityVisible(p, 0)
-                    end
+                if in_cs then
+                    __psycoop_set_ent_visible(__psycoop_local_avatar, 0)
+                    __psycoop_set_ent_visible(p, 1)
+                else
+                    __psycoop_set_ent_visible(__psycoop_local_avatar, 1)
+                    __psycoop_set_ent_visible(p, 0)
                 end
                 if SetVelocity then
                     SetVelocity(__psycoop_local_avatar, 0, 0, 0)
@@ -496,12 +575,7 @@ if not __psycoop_helpers_loaded then
                 puppet = SpawnScript('Global.Props.Geometry', 'PsyCoopPuppet_' .. id)
             end
             if puppet then
-                if SetPhysics then SetPhysics(puppet, 0) end
-                if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
-                if SetEntityCollideIgnoreEntity then
-                    SetEntityCollideIgnoreEntity(puppet, Global.player, 1)
-                    SetEntityCollideIgnoreEntity(Global.player, puppet, 1)
-                end
+                __psycoop_make_visual_only(puppet)
 
                 local loaded_target = nil
                 if LoadMesh and meshPath and meshPath ~= "" then
@@ -509,6 +583,7 @@ if not __psycoop_helpers_loaded then
                 end
 
                 if loaded_target then
+                    __psycoop_make_visual_only(puppet)
                     __psycoop_puppet_raz_rig[id] = usesRazRig
                     if usesRazRig == 0 and idleAnim and idleAnim ~= "" and LoadAnim then
                         LoadAnim(puppet, idleAnim, 0.1, 1)
@@ -519,6 +594,7 @@ if not __psycoop_helpers_loaded then
                     if LoadMesh then
                         LoadMesh(puppet, 'characters/dartnew.plb')
                     end
+                    __psycoop_make_visual_only(puppet)
                     if SetEntityColor then
                         SetEntityColor(puppet, r, g, b)
                     end

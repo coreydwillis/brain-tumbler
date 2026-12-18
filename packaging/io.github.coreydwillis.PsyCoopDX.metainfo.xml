@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.3" date="2026-12-18">
+      <description>
+        <p>Visual two-session polish release: disabled puppet and local-avatar physics/camera collision (PHYSICS_COLLIDEE, PHYSICS_COLLIDER, PHYSICS_APPLYGRAVITY, PHYSICS_CHECKTRIGGERS, ENTITY_CANNOTBESTOODON, ENTITY_CAMERA_ALPHA, and zero collision sphere) so nearby teammates never push the third-person camera, hardened local character hiding across cutscenes/swaps, and added automatic co-op formation spawn spacing so joining players appear cleanly beside each other instead of overlapping at the exact spawn point.</p>
+      </description>
+    </release>
     <release version="0.9.2" date="2026-12-18">
       <description>
         <p>Fixed a protocol prefix collision in psycoop_relay where UTF-8 PSYRELAY1| control packets matched the 4-byte PSYR symmetric-NAT binary magic, and hardened relay unit tests against Release NDEBUG stripping.</p>

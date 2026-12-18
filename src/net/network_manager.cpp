@@ -260,6 +260,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (local_character_ != CharacterId::Raz) {
             adapter.set_local_character(local_character_);
         }
+        if (local_global_index_ > 0) {
+            adapter.execute_game_lua("__psycoop_apply_spawn_offset(" + std::to_string(local_global_index_) + ")");
+        }
     }
 
     // 5. Send local 30 Hz PlayerState snapshot
@@ -468,7 +471,7 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
 
     if (interpolators_[target].has_state()) {
         Vec3 dest = latest_states_[target].position;
-        dest.x += 110.0f;
+        dest.x += 160.0f;
         dest.y += 25.0f;
         adapter.teleport_local_player(dest);
         adapter.show_hud_message("[psycoopdx] Teleported to " + tp.display_name + "!");
