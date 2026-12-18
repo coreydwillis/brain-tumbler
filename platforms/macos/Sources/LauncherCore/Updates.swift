@@ -155,6 +155,13 @@ public enum Updates {
             throw NSError(domain: "psycoopdx", code: 4, userInfo: [NSLocalizedDescriptionKey: "Failed to copy updated app."])
         }
 
+        // Clear any quarantine attributes so macOS never translocates or blocks the self-updated app
+        let xattr = Process()
+        xattr.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+        xattr.arguments = ["-cr", staged.path]
+        try? xattr.run()
+        xattr.waitUntilExit()
+
         // Swap in-place and relaunch after this process exits
         let backup = parent.appendingPathComponent(".psycoopdx-old-\(UUID().uuidString).app")
         try FileManager.default.moveItem(at: appURL, to: backup)

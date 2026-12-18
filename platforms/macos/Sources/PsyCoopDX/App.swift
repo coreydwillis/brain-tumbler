@@ -28,7 +28,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.10"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.11"
         return "v\(ver)"
     }()
 
@@ -169,7 +169,13 @@ final class LauncherModel: ObservableObject {
         join(ip: decoded.ip, port: decoded.port)
     }
 
-    func join(ip: String, port: UInt16) {
+    func join(ip: String, port: UInt16, level: String? = nil) {
+        let targetLevel: String
+        if let lvl = level, !lvl.isEmpty, lvl.uppercased() != "MENU", !lvl.uppercased().hasPrefix("ST") {
+            targetLevel = lvl
+        } else {
+            targetLevel = startLevel
+        }
         let cfg = CoopLaunchConfig(
             mode: "client",
             hostIP: ip,
@@ -179,7 +185,7 @@ final class LauncherModel: ObservableObject {
             gamemode: "coop",
             skipIntro: skipIntro,
             keepCutscenes: keepCutscenes,
-            startLevel: startLevel
+            startLevel: targetLevel
         )
         launch(cfg)
     }
@@ -338,7 +344,7 @@ struct ContentView: View {
                                     .foregroundColor(.secondary)
                             }
                             Spacer()
-                            Button("Join") { model.join(ip: lobby.hostIP, port: lobby.gamePort) }
+                            Button("Join") { model.join(ip: lobby.hostIP, port: lobby.gamePort, level: lobby.hostLevel) }
                                 .buttonStyle(.borderedProminent)
                         }
                     }

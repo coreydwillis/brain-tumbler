@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.11" date="2026-12-17">
+      <description>
+        <p>Linked AppKit for guaranteed macOS NSOpenGLContext swizzle ordering, cleared quarantine xattrs on macOS self-updates, and auto-matched Host's active level when Clients join via LAN or HandshakeWelcome.</p>
+      </description>
+    </release>
     <release version="0.8.10" date="2026-12-17">
       <description>
         <p>Fixed macOS clone ad-hoc signing regression from v0.8.9 (restored --deep signing with instant cache reuse) and switched default starting hub to CAMA (Whispering Rock Main Campground).</p>

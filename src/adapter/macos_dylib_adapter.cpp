@@ -555,6 +555,9 @@ static void install_nsopengl_flush_hook() {
 }
 
 static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/) {
+    if (!g_orig_flush_buffer) {
+        install_nsopengl_flush_hook();
+    }
     tick_from_macos_loop();
 }
 

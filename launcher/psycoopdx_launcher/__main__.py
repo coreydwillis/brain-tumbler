@@ -319,7 +319,9 @@ def run_gui(initial_game_dir: str | None) -> int:
             return True
 
         def _on_join_lan_lobby(self, _btn, lobby: LanLobby):
-            self._launch_client(lobby.host_ip, lobby.game_port)
+            lvl = lobby.host_level.strip()
+            target_level = lvl if (lvl and lvl.upper() != "MENU" and not lvl.upper().startswith("ST")) else None
+            self._launch_client(lobby.host_ip, lobby.game_port, target_level)
 
         def _on_host_launch(self, *_args):
             cfg = LauncherConfig(
@@ -343,7 +345,7 @@ def run_gui(initial_game_dir: str | None) -> int:
                 return
             self._launch_client(decoded[0], decoded[1])
 
-        def _launch_client(self, ip: str, port: int):
+        def _launch_client(self, ip: str, port: int, start_level: str | None = None):
             cfg = LauncherConfig(
                 mode="client",
                 host=ip,
@@ -353,7 +355,7 @@ def run_gui(initial_game_dir: str | None) -> int:
                 gamemode="coop",
                 skip_intro=self.skip_intro_row.get_active(),
                 keep_cutscenes=self.keep_cutscenes_row.get_active(),
-                start_level=START_LEVELS[self.start_level_row.get_selected()][0],
+                start_level=start_level or START_LEVELS[self.start_level_row.get_selected()][0],
             )
             self._do_launch(cfg)
 

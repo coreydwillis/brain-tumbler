@@ -660,6 +660,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 players[idx].level_code = level;
             }
             session_.recompute_area_hosts();
+            if (!players[0].level_code.empty() && !is_intro_or_menu_level(players[0].level_code)) {
+                start_level_ = players[0].level_code;
+            }
             if (!was_connected) {
                 adapter.show_hud_message("[psycoopdx] Connected to lobby! (" + std::to_string(count) + " players)");
             }
