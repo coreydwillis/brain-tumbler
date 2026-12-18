@@ -203,7 +203,7 @@ public:
         if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
-        do_string(L, format_ensure_puppet_lua(global_index, def));
+        do_string(L, format_ensure_puppet_lua(global_index, def).c_str());
         return read_global_float(L, "__psycoop_puppet_ready") == 1.0f;
     }
 
@@ -313,7 +313,7 @@ public:
         if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
-        do_string(L, format_set_local_char_lua(def));
+        do_string(L, format_set_local_char_lua(def).c_str());
         return read_global_float(L, "__psycoop_local_char_applied") == 1.0f;
     }
 

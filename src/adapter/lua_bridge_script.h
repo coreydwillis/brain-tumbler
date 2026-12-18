@@ -2342,7 +2342,9 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         if strfind(a, "loop", 1, 1) or strfind(a, "cycle", 1, 1) or strfind(a, "idle", 1, 1) then return 0 end
         return __psycoop_is_action_anim(animName)
     end
+)lua";
 
+constexpr const char* kSharedLuaHelperChunk1b = R"lua(
     -- Visual FX synchronization for remote puppets and local non-Raz avatars:
     -- Giant PSI melee fist (raz_meleearmrt_2.plb), double-jump/levitation/shield thought bubble
     -- (thoughtbubble.plb), PSI Blast beam (psirail.plb), invisibility fade, and Pyro/Confusion aura.
@@ -3150,7 +3152,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             end
         end
     end
+)lua";
 
+constexpr const char* kSharedLuaHelperChunk3 = R"lua(
     function __psycoop_ensure_puppet(id, meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim, jumpSfx, attackSfx)
         __psycoop_puppet_ready = 0
         __psycoop_puppet_sfx_jump[id] = jumpSfx or ""
@@ -3422,7 +3426,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
 constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk0,
     kSharedLuaHelperChunk1,
+    kSharedLuaHelperChunk1b,
     kSharedLuaHelperChunk2,
+    kSharedLuaHelperChunk3,
 };
 
 } // namespace psycoop
