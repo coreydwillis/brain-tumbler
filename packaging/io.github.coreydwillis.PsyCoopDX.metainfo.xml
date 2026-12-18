@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.37" date="2026-12-18">
+      <description>
+        <p>Fixed macOS launch failure ("unsealed contents present in the bundle root") when ad-hoc signing the Psychonauts.app clone: automatically strips stray non-Contents items (such as .DS_Store, Icon, or third-party root files) from the private clone bundle root before codesign --deep, verifies signatures directly on Contents/MacOS/Psychonauts, and falls back seamlessly to direct executable and nested dylib signing if a bundle has non-standard layout.</p>
+      </description>
+    </release>
     <release version="0.9.36" date="2026-12-18">
       <description>
         <p>Redesigned Online Play, Hosting, and Joining UX across Linux, macOS, and Windows launchers to make LAN vs Online play immediately clear and effortless: added a 3-mode Host Connection Picker (Same Wi-Fi / LAN, Online - Tailscale / Direct IP, Online - PsyNet Relay) that hides irrelevant fields, dynamically adapts the top Share Card between LAN auto-discovery, PSY-... Invite Codes, and Online Room Codes, and prevents stale relay settings from affecting LAN sessions; added one-click Room Code generation (e.g. CAMP-482), live Relay Server testing with latency reporting (new PSYRELAY1|PING/PONG and instant LIST_END relay protocol + positional port support in psycoop_relay), strict host:port validation rejecting bare port numbers like 27779 with actionable guidance, and a 3-way Join Lobby switcher with Your Player Profile at the top and live Invite Code / Direct IP / Online Room Code target classification.</p>

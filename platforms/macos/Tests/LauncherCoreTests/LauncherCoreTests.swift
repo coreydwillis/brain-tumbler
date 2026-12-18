@@ -132,4 +132,26 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(roomWithRelay.host, "relay.example.com")
         XCTAssertEqual(roomWithRelay.roomCode, "CAMP-482")
     }
+
+    func testCleanUnsealedBundleRootPreservesContentsOnly() throws {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("psycoop-bundle-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tmp) }
+
+        let contents = tmp.appendingPathComponent("Contents/MacOS", isDirectory: true)
+        try fm.createDirectory(at: contents, withIntermediateDirectories: true)
+        try "bin".write(to: contents.appendingPathComponent("Psychonauts"), atomically: true, encoding: .utf8)
+        try "ds".write(to: tmp.appendingPathComponent(".DS_Store"), atomically: true, encoding: .utf8)
+        try "ini".write(to: tmp.appendingPathComponent("psycoopdx.ini"), atomically: true, encoding: .utf8)
+        let extraDir = tmp.appendingPathComponent("Support", isDirectory: true)
+        try fm.createDirectory(at: extraDir, withIntermediateDirectories: true)
+
+        let removed = Set(GameLauncher.cleanUnsealedBundleRoot(at: tmp))
+        XCTAssertTrue(removed.contains(".DS_Store"))
+        XCTAssertTrue(removed.contains("psycoopdx.ini"))
+        XCTAssertTrue(removed.contains("Support"))
+        XCTAssertTrue(fm.fileExists(atPath: contents.appendingPathComponent("Psychonauts").path))
+        XCTAssertFalse(fm.fileExists(atPath: tmp.appendingPathComponent(".DS_Store").path))
+        XCTAssertFalse(fm.fileExists(atPath: extraDir.path))
+    }
 }
