@@ -86,7 +86,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.8"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.9"
         return "v\(ver)"
     }()
 
@@ -797,6 +797,9 @@ struct ContentView: View {
                 }
                 LabeledContent("/warp <LEVEL>") {
                     Text("CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL").font(.caption.monospaced())
+                }
+                LabeledContent("/cutscenes <on|off>") {
+                    Text("Toggle Story Co-op cutscenes vs Open-World cutscene skipping (Host)").font(.caption)
                 }
             }
         }

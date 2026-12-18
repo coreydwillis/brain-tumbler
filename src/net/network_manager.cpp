@@ -72,6 +72,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     np.is_server_host = true;
     session_.recompute_area_hosts();
     session_.global_sync_table().set("gamemode", gamemode_);
+    session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     if (lan_broadcast_enabled_) {
         lan_discovery_.open_broadcaster();
         lan_beacon_accum_ = kLanBeaconPeriodSec; // Broadcast immediately on first tick
@@ -149,9 +150,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         handle_datagram(dgram, adapter);
     }
 
-    // 1b. Announce local networking status once the game's Lua VM / HUD is active
+    // 1b. Announce local networking status once the game's Lua VM / HUD is active.
+    // Sync keep_cutscenes BEFORE get_current_level_code() so open-world cutscene hooks
+    // never fire on frame 1 when Story Co-op (keep_cutscenes = true) is selected.
     const bool lua_ready = adapter.is_lua_ready();
-    const std::string current_level = lua_ready ? adapter.get_current_level_code() : std::string{};
     if (!status_announced_ && lua_ready) {
         status_announced_ = true;
         adapter.set_cutscenes_enabled(keep_cutscenes_);
@@ -161,6 +163,20 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             adapter.show_hud_message("[psycoopdx] Connecting to " + host_endpoint_.ip + ":" + std::to_string(host_endpoint_.port) + "...");
         }
     }
+    // Keep Client's cutscene rule synchronized with Host's GlobalSyncTable["keep_cutscenes"]
+    if (role_ == NetworkRole::Client && connected_) {
+        if (auto kc = session_.global_sync_table().get("keep_cutscenes");
+            kc && std::holds_alternative<bool>(*kc)) {
+            const bool host_keep = std::get<bool>(*kc);
+            if (host_keep != keep_cutscenes_) {
+                keep_cutscenes_ = host_keep;
+                if (lua_ready) {
+                    adapter.set_cutscenes_enabled(keep_cutscenes_);
+                }
+            }
+        }
+    }
+    const std::string current_level = lua_ready ? adapter.get_current_level_code() : std::string{};
 
     // 1c. Skip main menu and drop straight into the shared world.
     // Wait until Psychonauts actually finishes StartUp() and loads the menu level (e.g. STMU)
@@ -261,6 +277,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
         last_local_level_ = current_level;
         local_character_applied_ = false;
+        if (lua_ready) {
+            adapter.set_cutscenes_enabled(keep_cutscenes_);
+        }
         session_.network_players()[local_global_index_].level_code = current_level;
         session_.recompute_area_hosts();
         send_level_change(current_level);

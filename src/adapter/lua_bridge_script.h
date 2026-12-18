@@ -306,8 +306,109 @@ if not __psycoop_helpers_loaded then
     __psycoop_arrowheads = 0
     __psycoop_powers = 0
     __psycoop_keep_cutscenes = 0
+    __psycoop_skipped_cs_log = {}
     __psycoop_hud_msgs = {}
     __psycoop_hud_ticks = {}
+
+    -- Returns 1 for essential gameplay transitions (doors, teleporters, respawns, deaths)
+    -- that must NEVER be blocked even in Open-World Free-Roam mode.
+    function __psycoop_is_gameplay_transition_cs(name)
+        if not name or name == "" or not strfind or not strlower then return 0 end
+        local n = strlower(name)
+        if strfind(n, "respawn", 1, 1) or strfind(n, "death", 1, 1) or strfind(n, "exitscene", 1, 1)
+           or strfind(n, "teleport", 1, 1) or strfind(n, "door", 1, 1) or strfind(n, "portal", 1, 1)
+           or strfind(n, "warp", 1, 1) or strfind(n, "enterlevel", 1, 1) or strfind(n, "leavelevel", 1, 1)
+           or strfind(n, "bacon", 1, 1) or strfind(n, "treestump", 1, 1) then
+            return 1
+        end
+        return 0
+    end
+
+    function __psycoop_suppress_story_cs(sName)
+        local key = sName or "unnamed"
+        if type(sName) == "string" and sName ~= "" then
+            local flag = "b" .. sName .. "Played"
+            if saved and saved.Global then saved.Global[flag] = 1 end
+            if saved and saved.CA then saved.CA[flag] = 1 end
+            if Global and Global.save then Global:save(flag, 1) end
+        end
+        if not __psycoop_skipped_cs_log[key] then
+            __psycoop_skipped_cs_log[key] = 1
+            if GamePrint then GamePrint('[psycoopdx] Open-world skipped cutscene: ' .. key) end
+        end
+    end
+
+    -- Hooks PlayVideo and the active level's Global.cutsceneScript methods.
+    -- In Story Co-op (__psycoop_keep_cutscenes == 1), every hook passes straight through untouched.
+    -- In Open-World mode (__psycoop_keep_cutscenes == 0), story cutscenes & videos are cleanly bypassed.
+    function __psycoop_install_cutscene_hooks()
+        if PlayVideo and not __psycoop_orig_playvideo then
+            __psycoop_orig_playvideo = PlayVideo
+            function PlayVideo(a1, a2, a3, a4)
+                if __psycoop_keep_cutscenes == 0 then
+                    if GamePrint then GamePrint('[psycoopdx] Open-world skipped video: ' .. (a1 or '')) end
+                    return
+                end
+                return __psycoop_orig_playvideo(a1, a2, a3, a4)
+            end
+        end
+
+        if Global and Global.cutsceneScript and not Global.cutsceneScript.__psycoop_cs_hooked then
+            local cs = Global.cutsceneScript
+            cs.__psycoop_cs_hooked = 1
+
+            if cs.runCutscene then
+                cs.__psycoop_orig_runCutscene = cs.runCutscene
+                cs.runCutscene = function(self, sName, a2, a3, a4, a5, a6)
+                    if __psycoop_keep_cutscenes == 0 and __psycoop_is_gameplay_transition_cs(sName) == 0 then
+                        __psycoop_suppress_story_cs(sName)
+                        return
+                    end
+                    return self.__psycoop_orig_runCutscene(self, sName, a2, a3, a4, a5, a6)
+                end
+            end
+            if cs.runCutsceneWithSettings then
+                cs.__psycoop_orig_runCutsceneWithSettings = cs.runCutsceneWithSettings
+                cs.runCutsceneWithSettings = function(self, sName, a2, a3, a4, a5, a6)
+                    if __psycoop_keep_cutscenes == 0 and __psycoop_is_gameplay_transition_cs(sName) == 0 then
+                        __psycoop_suppress_story_cs(sName)
+                        return
+                    end
+                    return self.__psycoop_orig_runCutsceneWithSettings(self, sName, a2, a3, a4, a5, a6)
+                end
+            end
+            if cs.xRunCutsceneWithSettings then
+                cs.__psycoop_orig_xRunCutsceneWithSettings = cs.xRunCutsceneWithSettings
+                cs.xRunCutsceneWithSettings = function(self, sName, a2, a3, a4, a5, a6)
+                    if __psycoop_keep_cutscenes == 0 and __psycoop_is_gameplay_transition_cs(sName) == 0 then
+                        __psycoop_suppress_story_cs(sName)
+                        return
+                    end
+                    return self.__psycoop_orig_xRunCutsceneWithSettings(self, sName, a2, a3, a4, a5, a6)
+                end
+            end
+            if cs.playCutscene then
+                cs.__psycoop_orig_playCutscene = cs.playCutscene
+                cs.playCutscene = function(self, sName, a2, a3, a4, a5, a6)
+                    if __psycoop_keep_cutscenes == 0 and __psycoop_is_gameplay_transition_cs(sName) == 0 then
+                        __psycoop_suppress_story_cs(sName)
+                        return
+                    end
+                    return self.__psycoop_orig_playCutscene(self, sName, a2, a3, a4, a5, a6)
+                end
+            end
+            if cs.playVideo then
+                cs.__psycoop_orig_playVideo = cs.playVideo
+                cs.playVideo = function(self, a1, a2, a3, a4)
+                    if __psycoop_keep_cutscenes == 0 then
+                        if GamePrint then GamePrint('[psycoopdx] Open-world skipped cutscene video: ' .. (a1 or '')) end
+                        return
+                    end
+                    return self.__psycoop_orig_playVideo(self, a1, a2, a3, a4)
+                end
+            end
+        end
+    end
 
     -- Hook native CollectiblePickedUp(entity) to capture Figments, PSI Cards, PSI Markers,
     -- Scavenger Hunt items, Emotional Baggage, Vaults, and Cobwebs for real-time co-op sync.
@@ -528,6 +629,7 @@ if not __psycoop_helpers_loaded then
     end
 
     function __psycoop_poll_local()
+        __psycoop_install_cutscene_hooks()
         __psycoop_draw_hud()
         if GetCurrentLevelName then
             __psycoop_level = GetCurrentLevelName() or ""
@@ -661,8 +763,18 @@ if not __psycoop_helpers_loaded then
                 __psycoop_powers = mask
             end
         end
-        if __psycoop_keep_cutscenes == 0 and Global and Global.cutsceneScript and Global.cutsceneScript.skipCutscene then
-            Global.cutsceneScript:skipCutscene()
+        if __psycoop_keep_cutscenes == 0 and Global and Global.cutsceneScript then
+            local cs = Global.cutsceneScript
+            if cs.cutscenePlaying == 1 then
+                local active_name = cs.sCurrCutsceneName or cs.stateName or ""
+                if __psycoop_is_gameplay_transition_cs(active_name) == 0 then
+                    if cs.endCutscene then
+                        cs:endCutscene()
+                    elseif cs.skipCutscene then
+                        cs:skipCutscene()
+                    end
+                end
+            end
         end
     end
 

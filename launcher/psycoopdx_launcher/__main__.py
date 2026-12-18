@@ -672,6 +672,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 ("/mode <coop|hide_and_seek|tag>", "Switch active gamemode (Host)"),
                 ("/hidestart [LEVEL]", "Start a Hide & Seek round with Seeker countdown and glowing red aura"),
                 ("/warp <LEVEL>", "Warp everyone to CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL, etc."),
+                ("/cutscenes <on|off>", "Toggle Story Co-op cutscenes vs Open-World cutscene skipping (Host)"),
             ]:
                 row = Adw.ActionRow(title=esc(cmd), subtitle=esc(desc))
                 cmd_group.add(row)

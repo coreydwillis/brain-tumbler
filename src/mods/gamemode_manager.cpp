@@ -115,6 +115,19 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/cutscenes") {
+        std::string flag;
+        if (net.role() == NetworkRole::Host && (iss >> flag)) {
+            const bool keep = (flag == "on" || flag == "1" || flag == "true" || flag == "story");
+            net.session().global_sync_table().set("keep_cutscenes", keep);
+            if (adapter) {
+                adapter->set_cutscenes_enabled(keep);
+            }
+            net.send_chat(keep ? "Story Co-op cutscenes enabled." : "Open-World cutscene skipping enabled.");
+        }
+        return true;
+    }
+
     return false;
 }
 

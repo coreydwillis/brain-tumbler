@@ -76,9 +76,30 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
     assert(c1.is_connected());
+    // Client MUST inherit Host's Open-World cutscene rule (keep_cutscenes = false)
+    assert(!c1_ad.cutscenes_enabled);
     // Late-joiner MUST have received the pre-existing global sync table key!
     auto banner = c1.session().global_sync_table().get("welcome_banner");
     assert(banner.has_value() && std::get<std::string>(*banner) == "Whispering Rock Lobby");
+
+    // Host toggles Story Co-op cutscenes ON via /cutscenes on -> replicates to Client!
+    assert(gm.handle_chat_command(host, &host_ad, "/cutscenes on"));
+    assert(host_ad.cutscenes_enabled);
+    for (int i = 0; i < 8; ++i) {
+        host.tick(host_ad, 0.04f);
+        c1.tick(c1_ad, 0.04f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    assert(c1_ad.cutscenes_enabled);
+    // Toggle back OFF for Open-World mode -> replicates to Client!
+    assert(gm.handle_chat_command(host, &host_ad, "/cutscenes off"));
+    assert(!host_ad.cutscenes_enabled);
+    for (int i = 0; i < 8; ++i) {
+        host.tick(host_ad, 0.04f);
+        c1.tick(c1_ad, 0.04f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    assert(!c1_ad.cutscenes_enabled);
 
     // Test Character Select chat command (/char sasha)
     assert(gm.handle_chat_command(c1, &c1_ad, "/char sasha"));
