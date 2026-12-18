@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.0" date="2026-12-18">
+      <description>
+        <p>Polished UI across Linux, macOS, and Windows to align with Nebula and PsyCoopDX (hero header cards, live status pills, and floating macOS toasts), and fixed macOS fullscreen by detecting and selecting real display-supported resolutions via CoreGraphics.</p>
+      </description>
+    </release>
     <release version="0.3.5" date="2026-12-18">
       <description>
         <p>Cross-platform UX polish: added Restore Defaults on macOS and Windows, added folder picker on Windows, prevented initial load auto-save on macOS, and fixed Linux toast escaping and profile sync on Restore Defaults.</p>

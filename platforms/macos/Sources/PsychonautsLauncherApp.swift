@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import SwiftUI
 
 struct DisplaySettingsData: Codable, Equatable {
@@ -21,34 +22,107 @@ struct ModernizationFixesData: Codable, Equatable {
     var macos_disable_steam_overlay: Bool = true
 }
 
-enum ResolutionPreset: String, CaseIterable, Identifiable {
-    case p720 = "1280 × 720 (720p)"
-    case p800 = "1280 × 800 (16:10 / Handheld)"
-    case p1080 = "1920 × 1080 (1080p)"
-    case p1440 = "2560 × 1440 (1440p)"
-    case p4k = "3840 × 2160 (4K)"
-    case custom = "Custom"
+struct ResolutionOption: Identifiable, Hashable {
+    let id: String
+    let label: String
+    let width: Int?
+    let height: Int?
+    let isDisplaySupported: Bool
 
-    var id: String { rawValue }
+    static let custom = ResolutionOption(
+        id: "custom",
+        label: "Custom",
+        width: nil,
+        height: nil,
+        isDisplaySupported: false
+    )
+}
 
-    var dimensions: (Int, Int)? {
-        switch self {
-        case .p720: return (1280, 720)
-        case .p800: return (1280, 800)
-        case .p1080: return (1920, 1080)
-        case .p1440: return (2560, 1440)
-        case .p4k: return (3840, 2160)
-        case .custom: return nil
-        }
-    }
-
-    static func matching(width: Int, height: Int) -> ResolutionPreset {
-        for preset in Self.allCases {
-            if let dims = preset.dimensions, dims.0 == width, dims.1 == height {
-                return preset
+enum MacDisplayModes {
+    /// Returns deduplicated logical display modes supported by the main macOS display
+    /// (sorted largest first), plus the current main screen's logical native size.
+    static func detect() -> (native: (Int, Int)?, supported: [(Int, Int)]) {
+        var native: (Int, Int)? = nil
+        if let screen = NSScreen.main {
+            let w = Int(round(screen.frame.width))
+            let h = Int(round(screen.frame.height))
+            if w >= 640 && h >= 480 {
+                native = (w, h)
             }
         }
-        return .custom
+
+        var seen = Set<String>()
+        var modes: [(Int, Int)] = []
+
+        func add(_ w: Int, _ h: Int) {
+            guard w >= 800 && h >= 600 else { return }
+            let key = "\(w)x\(h)"
+            if seen.insert(key).inserted {
+                modes.append((w, h))
+            }
+        }
+
+        if let n = native {
+            add(n.0, n.1)
+        }
+
+        if let rawModes = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), nil) as? [CGDisplayMode] {
+            for mode in rawModes {
+                // SDL 1.2 on macOS matches point (logical) mode dimensions
+                add(mode.width, mode.height)
+            }
+        }
+
+        modes.sort { a, b in
+            if a.0 != b.0 { return a.0 > b.0 }
+            return a.1 > b.1
+        }
+        return (native, modes)
+    }
+
+    static func buildOptions() -> (native: (Int, Int)?, supportedSet: Set<String>, options: [ResolutionOption]) {
+        let info = detect()
+        var supportedSet = Set<String>()
+        var options: [ResolutionOption] = []
+        var addedKeys = Set<String>()
+
+        for (w, h) in info.supported {
+            let key = "\(w)x\(h)"
+            supportedSet.insert(key)
+            addedKeys.insert(key)
+            let isNative = (info.native?.0 == w && info.native?.1 == h)
+            let suffix = isNative ? " (Native Display ★)" : " (Fullscreen ★)"
+            options.append(ResolutionOption(
+                id: key,
+                label: "\(w) × \(h)\(suffix)",
+                width: w,
+                height: h,
+                isDisplaySupported: true
+            ))
+        }
+
+        let standardPresets: [(Int, Int, String)] = [
+            (1280, 720, "1280 × 720 (720p)"),
+            (1280, 800, "1280 × 800 (16:10)"),
+            (1920, 1080, "1920 × 1080 (1080p)"),
+            (2560, 1440, "2560 × 1440 (1440p)"),
+            (3840, 2160, "3840 × 2160 (4K)"),
+        ]
+        for (w, h, label) in standardPresets {
+            let key = "\(w)x\(h)"
+            if addedKeys.insert(key).inserted {
+                options.append(ResolutionOption(
+                    id: key,
+                    label: label,
+                    width: w,
+                    height: h,
+                    isDisplaySupported: false
+                ))
+            }
+        }
+
+        options.append(.custom)
+        return (info.native, supportedSet, options)
     }
 }
 
@@ -165,126 +239,226 @@ final class Bridge {
     }
 }
 
+struct StatusPill: View {
+    let text: String
+    let tint: Color
+
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .background(tint.opacity(0.18), in: Capsule())
+            .foregroundStyle(tint)
+    }
+}
+
 struct ContentView: View {
+    private let displayInfo = MacDisplayModes.buildOptions()
+
     @State private var s = DisplaySettingsData()
     @State private var fixes = ModernizationFixesData()
-    @State private var resolutionPreset: ResolutionPreset = .p1080
+    @State private var selectedResID: String = "custom"
     @State private var customWidthText = "1920"
     @State private var customHeightText = "1080"
     @State private var gameDir = ""
+    @State private var validGame = false
     @State private var extraArgs = ""
     @State private var iniPath = ""
     @State private var profilesFound = 0
-    @State private var status = ""
+    @State private var toastMessage: String? = nil
+    @State private var toastWorkItem: DispatchWorkItem?
     @State private var availableUpdate: UpdateInfo?
     @State private var isUpdating = false
     @State private var isLoading = true
     @State private var pendingSave: DispatchWorkItem?
 
+    private var isSelectedResFullscreenSupported: Bool {
+        displayInfo.supportedSet.contains("\(s.screen_width)x\(s.screen_height)")
+    }
+
     var body: some View {
-        Form {
-            if let upd = availableUpdate, upd.available, let tag = upd.tag {
-                Section("Update Available") {
+        ZStack(alignment: .bottom) {
+            Form {
+                if let upd = availableUpdate, upd.available, let tag = upd.tag {
+                    Section {
+                        HStack(spacing: 12) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(Color.accentColor)
+                            Text("Psychonauts Launcher \(tag) is available.")
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
+                            if upd.can_self_install == true {
+                                Button(isUpdating ? "Updating…" : "Install Update") {
+                                    installUpdate(upd)
+                                }
+                                .disabled(isUpdating)
+                                .buttonStyle(.borderedProminent)
+                            } else if let urlStr = upd.html_url, let url = URL(string: urlStr) {
+                                Link("View Release", destination: url)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+
+                // Hero Header Card (PsyCoopDX / Nebula-aligned)
+                Section {
+                    HStack(spacing: 16) {
+                        if let appIcon = NSApp.applicationIconImage {
+                            Image(nsImage: appIcon)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 56, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Psychonauts Launcher")
+                                .font(.title2.weight(.bold))
+                            Text("Pre-launch display, graphics, and modernization configurator for Psychonauts (2005).")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 6) {
+                                StatusPill(
+                                    text: validGame ? "Game Ready" : "Select Game Folder",
+                                    tint: validGame ? .green : .orange
+                                )
+                                StatusPill(
+                                    text: profilesFound > 0
+                                        ? "\(profilesFound) Profile\(profilesFound == 1 ? "" : "s") Synced"
+                                        : "Auto-Sync Ready",
+                                    tint: .accentColor
+                                )
+                                if let native = displayInfo.native {
+                                    StatusPill(
+                                        text: "Display \(native.0)×\(native.1)",
+                                        tint: .secondary
+                                    )
+                                }
+                            }
+                            .padding(.top, 2)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+
+                Section("Display") {
+                    Picker("Resolution", selection: $selectedResID) {
+                        ForEach(displayInfo.options) { opt in
+                            Text(opt.label).tag(opt.id)
+                        }
+                    }
+                    if selectedResID == ResolutionOption.custom.id {
+                        TextField("Custom Width", text: $customWidthText)
+                            .onChange(of: customWidthText) { _, val in
+                                if let w = Int(val), w >= 640 {
+                                    s.screen_width = w
+                                }
+                            }
+                        TextField("Custom Height", text: $customHeightText)
+                            .onChange(of: customHeightText) { _, val in
+                                if let h = Int(val), h >= 480 {
+                                    s.screen_height = h
+                                }
+                            }
+                    }
+                    Toggle("Fullscreen", isOn: $s.fullscreen)
+                    if s.fullscreen && !isSelectedResFullscreenSupported && !displayInfo.supportedSet.isEmpty {
+                        HStack(spacing: 8) {
+                            Text("macOS fullscreen requires a display-supported mode (marked ★) or Psychonauts falls back to 800×600 windowed.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                            if let native = displayInfo.native {
+                                Button("Use \(native.0)×\(native.1)") {
+                                    applyNativeDisplayResolution(native)
+                                }
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                    Toggle("Vertical Sync (VSync — disable to fix mouse lag)", isOn: $s.vsync)
+                    Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {
+                        Text(String(format: "Gamma (%.2f)", s.gamma_correction))
+                    }
+                }
+
+                Section("Graphics Quality") {
+                    Toggle("Shadows", isOn: $s.shadows)
+                    Toggle("Anti-Aliasing (FSAA)", isOn: $s.fsaa)
+                    Toggle("Full-Screen Effects (FSFX)", isOn: $s.fsfx)
+                    Toggle("Advanced Shading", isOn: $s.advanced_shading)
+                }
+
+                Section("Modernization Fixes") {
+                    Toggle("Modern Camera Controls (Disable Inverted Camera)", isOn: $fixes.uninvert_camera)
+                    Toggle("Fix Modern Controller Camera Spin", isOn: $fixes.fix_controller_spin)
+                    Toggle("Disable Auto-Centering Smart Camera", isOn: $fixes.disable_smart_camera)
+                    Text(
+                        profilesFound > 0
+                            ? "Synced automatically with \(profilesFound) saved profile(s)."
+                            : "Fixes apply automatically to player profiles when you change settings or launch."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+
+                Section("macOS Compatibility") {
+                    Toggle("Disable Retina HiDPI Scaling (Fixes Fullscreen & Mouse Offset)", isOn: $fixes.macos_disable_retina_hidpi)
+                    Toggle("Disable Steam Overlay Injection (Prevents Startup Crashes)", isOn: $fixes.macos_disable_steam_overlay)
+                }
+
+                Section("Game") {
                     HStack {
-                        Text("Psychonauts Launcher \(tag) is available.")
-                        Spacer()
-                        if upd.can_self_install == true {
-                            Button(isUpdating ? "Updating…" : "Install Update") {
-                                installUpdate(upd)
-                            }
-                            .disabled(isUpdating)
-                            .buttonStyle(.borderedProminent)
-                        } else if let urlStr = upd.html_url, let url = URL(string: urlStr) {
-                            Link("View Release", destination: url)
-                        }
+                        TextField("Psychonauts Folder or .app", text: $gameDir)
+                        Button("Choose…") { chooseGameDir() }
+                    }
+                    TextField("Extra Launch Arguments", text: $extraArgs)
+                    if !iniPath.isEmpty {
+                        Text("Settings: \(iniPath)").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
+            .formStyle(.grouped)
 
-            Section("Display") {
-                Picker("Resolution", selection: $resolutionPreset) {
-                    ForEach(ResolutionPreset.allCases) { preset in
-                        Text(preset.rawValue).tag(preset)
-                    }
-                }
-                if resolutionPreset == .custom {
-                    TextField("Custom Width", text: $customWidthText)
-                        .onChange(of: customWidthText) { _, val in
-                            if let w = Int(val), w >= 640 {
-                                s.screen_width = w
-                            }
-                        }
-                    TextField("Custom Height", text: $customHeightText)
-                        .onChange(of: customHeightText) { _, val in
-                            if let h = Int(val), h >= 480 {
-                                s.screen_height = h
-                            }
-                        }
-                }
-                Toggle("Fullscreen", isOn: $s.fullscreen)
-                Toggle("Vertical Sync (VSync — disable to fix mouse lag)", isOn: $s.vsync)
-                Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {
-                    Text(String(format: "Gamma (%.2f)", s.gamma_correction))
-                }
-            }
-
-            Section("Graphics Quality") {
-                Toggle("Shadows", isOn: $s.shadows)
-                Toggle("Anti-Aliasing (FSAA)", isOn: $s.fsaa)
-                Toggle("Full-Screen Effects (FSFX)", isOn: $s.fsfx)
-                Toggle("Advanced Shading", isOn: $s.advanced_shading)
-            }
-
-            Section("Modernization Fixes") {
-                Toggle("Modern Camera Controls (Disable Inverted Camera)", isOn: $fixes.uninvert_camera)
-                Toggle("Fix Modern Controller Camera Spin", isOn: $fixes.fix_controller_spin)
-                Toggle("Disable Auto-Centering Smart Camera", isOn: $fixes.disable_smart_camera)
-                Text(
-                    profilesFound > 0
-                        ? "Synced automatically with \(profilesFound) saved profile(s)."
-                        : "Fixes apply automatically to player profiles when you change settings or launch."
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            Section("macOS Compatibility") {
-                Toggle("Disable Retina HiDPI Scaling (Fixes Fullscreen & Mouse Offset)", isOn: $fixes.macos_disable_retina_hidpi)
-                Toggle("Disable Steam Overlay Injection (Prevents Startup Crashes)", isOn: $fixes.macos_disable_steam_overlay)
-            }
-
-            Section("Game") {
-                HStack {
-                    TextField("Psychonauts Folder or .app", text: $gameDir)
-                    Button("Choose…") { chooseGameDir() }
-                }
-                TextField("Extra Launch Arguments", text: $extraArgs)
-                if !iniPath.isEmpty {
-                    Text("Settings: \(iniPath)").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-
-            if !status.isEmpty {
-                Text(status).foregroundStyle(.secondary)
+            if let msg = toastMessage {
+                Text(msg)
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                    .padding(.bottom, 14)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .formStyle(.grouped)
         .toolbar {
             Button("Defaults") { restoreDefaults() }
             Button("Check Updates") { checkUpdates(manual: true) }
-            Button("Play") { saveImmediate(); play() }.buttonStyle(.borderedProminent)
+            Button("Play") { saveImmediate(); play() }
+                .buttonStyle(.borderedProminent)
+                .disabled(!validGame)
         }
         .onAppear {
             load()
             checkUpdates(manual: false)
         }
-        .onChange(of: resolutionPreset) { _, preset in
+        .onChange(of: selectedResID) { _, newID in
             guard !isLoading else { return }
-            if let dims = preset.dimensions {
-                s.screen_width = dims.0
-                s.screen_height = dims.1
-                customWidthText = "\(dims.0)"
-                customHeightText = "\(dims.1)"
+            if let opt = displayInfo.options.first(where: { $0.id == newID }),
+               let w = opt.width, let h = opt.height {
+                s.screen_width = w
+                s.screen_height = h
+                customWidthText = "\(w)"
+                customHeightText = "\(h)"
+            }
+        }
+        .onChange(of: s.fullscreen) { _, isFS in
+            guard !isLoading else { return }
+            if isFS && !isSelectedResFullscreenSupported, let native = displayInfo.native {
+                applyNativeDisplayResolution(native)
+                showToast("Adjusted resolution to \(native.0)×\(native.1) for macOS fullscreen.")
             }
         }
         .onChange(of: s) { _, _ in scheduleAutoSave() }
@@ -293,24 +467,62 @@ struct ContentView: View {
         .onChange(of: extraArgs) { _, _ in scheduleAutoSave() }
     }
 
+    private func showToast(_ message: String) {
+        toastWorkItem?.cancel()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            toastMessage = message
+        }
+        let item = DispatchWorkItem {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                toastMessage = nil
+            }
+        }
+        toastWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2, execute: item)
+    }
+
+    private func applyNativeDisplayResolution(_ native: (Int, Int)) {
+        s.screen_width = native.0
+        s.screen_height = native.1
+        customWidthText = "\(native.0)"
+        customHeightText = "\(native.1)"
+        let key = "\(native.0)x\(native.1)"
+        selectedResID = displayInfo.options.contains(where: { $0.id == key }) ? key : ResolutionOption.custom.id
+    }
+
+    private func syncResolutionSelection() {
+        let key = "\(s.screen_width)x\(s.screen_height)"
+        selectedResID = displayInfo.options.contains(where: { $0.id == key }) ? key : ResolutionOption.custom.id
+        customWidthText = "\(s.screen_width)"
+        customHeightText = "\(s.screen_height)"
+    }
+
     private func load() {
         isLoading = true
         do {
             let res = try Bridge.shared.run(["load"], as: LoadPayload.self)
             s = res.settings
-            resolutionPreset = ResolutionPreset.matching(width: s.screen_width, height: s.screen_height)
-            customWidthText = "\(s.screen_width)"
-            customHeightText = "\(s.screen_height)"
             if let loadedFixes = res.fixes {
                 fixes = loadedFixes
             }
             gameDir = res.config.game_dir ?? ""
+            validGame = res.valid_game
             extraArgs = res.config.extra_args ?? ""
             iniPath = res.ini_path
             profilesFound = res.profiles_found ?? 0
-            status = ""
+
+            // If fullscreen is active on macOS with an unsupported mode, snap to native display mode
+            if s.fullscreen && !isSelectedResFullscreenSupported, let native = displayInfo.native {
+                applyNativeDisplayResolution(native)
+                DispatchQueue.main.async {
+                    isLoading = false
+                    saveImmediate()
+                }
+                return
+            }
+            syncResolutionSelection()
         } catch {
-            status = "Could not load settings: \(error.localizedDescription)"
+            showToast("Could not load settings: \(error.localizedDescription)")
         }
         DispatchQueue.main.async { isLoading = false }
     }
@@ -318,14 +530,16 @@ struct ContentView: View {
     private func restoreDefaults() {
         isLoading = true
         s = DisplaySettingsData()
+        if let native = displayInfo.native {
+            s.screen_width = native.0
+            s.screen_height = native.1
+        }
         fixes = ModernizationFixesData()
-        resolutionPreset = .p1080
-        customWidthText = "1920"
-        customHeightText = "1080"
+        syncResolutionSelection()
         DispatchQueue.main.async {
             isLoading = false
             saveImmediate()
-            status = "Restored recommended defaults."
+            showToast("Restored recommended defaults.")
         }
     }
 
@@ -359,10 +573,10 @@ struct ContentView: View {
             let str = String(data: json, encoding: .utf8) ?? "{}"
             let res = try Bridge.shared.run(["save", str], as: SaveResult.self)
             iniPath = res.ini_path
+            validGame = res.valid_game
             profilesFound = res.profiles_found ?? profilesFound
-            status = ""
         } catch {
-            status = "Could not apply settings: \(error.localizedDescription)"
+            showToast("Could not apply settings: \(error.localizedDescription)")
         }
     }
 
@@ -380,9 +594,9 @@ struct ContentView: View {
     private func play() {
         do {
             _ = try Bridge.shared.run(["play"], as: [String: Int].self)
-            status = "Launching Psychonauts…"
+            showToast("Launching Psychonauts…")
         } catch {
-            status = error.localizedDescription
+            showToast(error.localizedDescription)
         }
     }
 
@@ -395,12 +609,12 @@ struct ContentView: View {
                         availableUpdate = info
                     } else {
                         availableUpdate = nil
-                        if manual { status = "Psychonauts Launcher is up to date." }
+                        if manual { showToast("Psychonauts Launcher is up to date.") }
                     }
                 }
             } catch {
                 if manual {
-                    await MainActor.run { status = "Update check failed: \(error.localizedDescription)" }
+                    await MainActor.run { showToast("Update check failed: \(error.localizedDescription)") }
                 }
             }
         }
@@ -409,7 +623,7 @@ struct ContentView: View {
     private func installUpdate(_ upd: UpdateInfo) {
         guard !isUpdating else { return }
         isUpdating = true
-        status = "Downloading & installing \(upd.tag ?? "update")…"
+        showToast("Downloading & installing \(upd.tag ?? "update")…")
         Task.detached {
             do {
                 let encoded = try JSONEncoder().encode(upd)
@@ -418,12 +632,12 @@ struct ContentView: View {
                 await MainActor.run {
                     isUpdating = false
                     availableUpdate = nil
-                    status = res.message
+                    showToast(res.message)
                 }
             } catch {
                 await MainActor.run {
                     isUpdating = false
-                    status = "Update failed: \(error.localizedDescription)"
+                    showToast("Update failed: \(error.localizedDescription)")
                 }
             }
         }
@@ -434,7 +648,7 @@ struct ContentView: View {
 struct PsychonautsLauncherApp: App {
     var body: some Scene {
         WindowGroup("Psychonauts Launcher") {
-            ContentView().frame(minWidth: 540, minHeight: 620)
+            ContentView().frame(minWidth: 580, minHeight: 680)
         }
     }
 }

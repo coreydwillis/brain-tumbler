@@ -48,8 +48,9 @@ def _esc(text: str) -> str:
 class PsychonautsWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, initial_game_dir: Path | None = None):
         super().__init__(application=app, title=APP_NAME)
-        self.set_default_size(680, 660)
+        self.set_default_size(680, 700)
         self.set_size_request(360, 480)
+        self._load_css()
 
         self.cfg = load_launcher_config()
         if initial_game_dir and is_valid_game_dir(initial_game_dir):
@@ -100,6 +101,43 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # Main preferences page
         page = Adw.PreferencesPage()
         toolbar.set_content(page)
+
+        # ---- Hero Header Card (Nebula / PsyCoopDX-aligned) ----
+        hero_group = Adw.PreferencesGroup()
+        hero_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        hero_card.add_css_class("psy-hero-card")
+
+        icon_img = self._build_hero_icon()
+        icon_img.set_valign(Gtk.Align.CENTER)
+        hero_card.append(icon_img)
+
+        hero_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        hero_text.set_hexpand(True)
+        hero_text.set_valign(Gtk.Align.CENTER)
+
+        hero_title = Gtk.Label(label=APP_NAME, xalign=0, css_classes=["title-2"])
+        hero_sub = Gtk.Label(
+            label="Pre-launch display, graphics, and modernization configurator for Psychonauts (2005).",
+            xalign=0,
+            wrap=True,
+            css_classes=["dim-label"],
+        )
+        hero_text.append(hero_title)
+        hero_text.append(hero_sub)
+
+        pills_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        pills_box.set_margin_top(2)
+        self.game_pill = Gtk.Label(label="Checking install…", css_classes=["psy-pill-badge"])
+        self.profiles_pill = Gtk.Label(label="Profiles", css_classes=["psy-pill-badge", "psy-pill-accent"])
+        self.gamescope_pill = Gtk.Label(label="Gamescope", css_classes=["psy-pill-badge", "psy-pill-accent"])
+        pills_box.append(self.game_pill)
+        pills_box.append(self.profiles_pill)
+        pills_box.append(self.gamescope_pill)
+        hero_text.append(pills_box)
+
+        hero_card.append(hero_text)
+        hero_group.add(hero_card)
+        page.add(hero_group)
 
         # ---- Display group ----
         display_group = Adw.PreferencesGroup(
@@ -332,10 +370,54 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             if profiles:
                 noun = "profile" if len(profiles) == 1 else "profiles"
                 self.profiles_row.set_subtitle(f"Synced automatically with {len(profiles)} saved {noun}.")
+                self.profiles_pill.set_label(f"{len(profiles)} {noun.title()} Synced")
+                self.profiles_pill.set_visible(True)
             else:
                 self.profiles_row.set_subtitle("No saved profiles yet — fixes will apply automatically after you create one in-game.")
+                self.profiles_pill.set_label("Auto-Sync Ready")
+                self.profiles_pill.set_visible(True)
+
+            self._update_status_pills()
         finally:
             self._loading = False
+
+    def _load_css(self) -> None:
+        css_path = Path(__file__).with_name("style.css")
+        if not css_path.is_file():
+            return
+        provider = Gtk.CssProvider()
+        provider.load_from_path(str(css_path))
+        display = Gdk.Display.get_default()
+        if display:
+            Gtk.StyleContext.add_provider_for_display(
+                display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+
+    @staticmethod
+    def _build_hero_icon() -> Gtk.Widget:
+        local_svg = Path(__file__).resolve().parents[2] / "packaging" / f"{APP_ID}.svg"
+        if local_svg.is_file():
+            img = Gtk.Image.new_from_file(str(local_svg))
+        else:
+            img = Gtk.Image.new_from_icon_name(APP_ID)
+        img.set_pixel_size(60)
+        return img
+
+    def _update_status_pills(self) -> None:
+        valid = is_valid_game_dir(self.cfg.get("game_dir", ""))
+        self.game_pill.remove_css_class("psy-pill-ready")
+        self.game_pill.remove_css_class("psy-pill-warn")
+        if valid:
+            self.game_pill.set_label("Game Ready")
+            self.game_pill.add_css_class("psy-pill-ready")
+        else:
+            self.game_pill.set_label("Select Game Folder")
+            self.game_pill.add_css_class("psy-pill-warn")
+
+        gs_on = self.has_gamescope and bool(self.cfg.get("use_gamescope", True))
+        self.gamescope_pill.set_visible(gs_on)
+        if gs_on:
+            self.gamescope_pill.set_label("Gamescope Active")
 
     def _on_res_preset_changed(self, *_args) -> None:
         if self._loading:
@@ -381,6 +463,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["use_gamescope"] = self.gamescope_row.get_active()
         self.cfg["extra_args"] = self.args_row.get_text()
         save_launcher_config(self.cfg)
+        self._update_status_pills()
 
     def _save_fixes(self) -> None:
         if self._loading:

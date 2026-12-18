@@ -1,0 +1,32 @@
+/* Nebula & PsyCoopDX-aligned libadwaita styling — follows system light/dark theme and accent color. */
+
+.psy-hero-card {
+  padding: 18px 20px;
+  border-radius: 14px;
+  background-color: alpha(currentColor, 0.04);
+  outline: 1px solid alpha(currentColor, 0.09);
+  outline-offset: -1px;
+}
+
+.psy-pill-badge {
+  font-size: 0.78em;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.10);
+}
+
+.psy-pill-accent {
+  background-color: alpha(@accent_bg_color, 0.18);
+  color: @accent_color;
+}
+
+.psy-pill-ready {
+  background-color: alpha(@success_bg_color, 0.22);
+  color: @success_color;
+}
+
+.psy-pill-warn {
+  background-color: alpha(@warning_bg_color, 0.25);
+  color: @warning_color;
+}

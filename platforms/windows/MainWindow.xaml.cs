@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace PsychonautsLauncher;
 
@@ -112,6 +113,10 @@ public partial class MainWindow : Window
             var cfg = data.GetProperty("config");
             if (cfg.TryGetProperty("game_dir", out var gd)) GameDirBox.Text = gd.GetString() ?? "";
             if (cfg.TryGetProperty("extra_args", out var ea)) ArgsBox.Text = ea.GetString() ?? "";
+
+            var validGame = data.TryGetProperty("valid_game", out var vg) && vg.GetBoolean();
+            var profilesFound = data.TryGetProperty("profiles_found", out var pf) ? pf.GetInt32() : 0;
+            UpdateStatusPills(validGame, profilesFound);
         }
         catch (Exception ex)
         {
@@ -148,8 +153,31 @@ public partial class MainWindow : Window
                 windows_limit_cpu_cores = WinCpuLimitCheck.IsChecked == true,
             },
         };
-        await RunBridgeAsync("save", JsonSerializer.Serialize(payload));
+        var res = await RunBridgeAsync("save", JsonSerializer.Serialize(payload));
+        var validGame = res.TryGetProperty("valid_game", out var vg) && vg.GetBoolean();
+        var profilesFound = res.TryGetProperty("profiles_found", out var pf) ? pf.GetInt32() : 0;
+        UpdateStatusPills(validGame, profilesFound);
         StatusText.Text = "";
+    }
+
+    private void UpdateStatusPills(bool validGame, int profilesFound)
+    {
+        PlayButton.IsEnabled = validGame;
+        if (validGame)
+        {
+            GamePillText.Text = "Game Ready";
+            GamePillText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E7E34"));
+            GamePillBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E6F4EA"));
+        }
+        else
+        {
+            GamePillText.Text = "Select Game Folder";
+            GamePillText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#9A5B00"));
+            GamePillBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF4E5"));
+        }
+        ProfilesPillText.Text = profilesFound > 0
+            ? $"{profilesFound} Profile{(profilesFound == 1 ? "" : "s")} Synced"
+            : "Auto-Sync Ready";
     }
 
     private async void ResolutionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
