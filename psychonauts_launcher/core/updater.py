@@ -332,7 +332,7 @@ def install_update(
                     shutil.rmtree(backup_app, ignore_errors=True)
             finally:
                 subprocess.run(["hdiutil", "detach", "-quiet", str(mnt)], check=False)
-            return f"Updated to {APP_NAME} {update.tag}. Restart {APP_NAME} to apply."
+            return f"Updated to {APP_NAME} {update.tag}. Restarting…"
 
         if plat == "windows" and fname.lower().endswith(".zip"):
             if on_progress:

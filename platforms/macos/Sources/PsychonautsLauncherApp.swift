@@ -638,6 +638,16 @@ struct ContentView: View {
                     isUpdating = false
                     availableUpdate = nil
                     showToast(res.message)
+                    let targetApp = Bundle.main.bundlePath.hasSuffix(".app")
+                        ? Bundle.main.bundlePath
+                        : "/Applications/Psychonauts Launcher.app"
+                    let relaunch = Process()
+                    relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
+                    relaunch.arguments = ["-c", "sleep 1 && open -n \"$1\"", "--", targetApp]
+                    try? relaunch.run()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        NSApp.terminate(nil)
+                    }
                 }
             } catch {
                 await MainActor.run {
