@@ -51,6 +51,7 @@ public:
     bool teleported = false;
     CharacterId local_char = CharacterId::Raz;
     std::vector<std::string> hud;
+    std::vector<std::string> executed_lua;
 
     bool initialize() override { return true; }
     void shutdown() override {}
@@ -64,7 +65,10 @@ public:
     void teleport_local_player(const Vec3& p) override { last_teleport = p; teleported = true; }
     bool set_local_character(CharacterId c) override { local_char = c; return true; }
     void show_hud_message(const std::string& m) override { hud.push_back(m); }
-    bool execute_game_lua(const std::string&) override { return true; }
+    bool execute_game_lua(const std::string& code) override {
+        executed_lua.push_back(code);
+        return true;
+    }
 };
 
 } // namespace
@@ -312,6 +316,37 @@ int main() {
     pump(10);
     PSY_CHECK(client_ad.teleported);
     PSY_CHECK(std::fabs(client_ad.last_teleport.x - 660.0f) < 0.01f);
+
+    // 3D puppet speech callout + [LOW HP] badge + smooth cross-level /tp arrival spacing
+    client_ad.executed_lua.clear();
+    host_ad.state.health = 2;
+    pump(8);
+    host.send_chat("Need Psychic Rally!");
+    pump(8);
+    {
+        bool saw_low_hp = false;
+        bool saw_callout = false;
+        for (const auto& code : client_ad.executed_lua) {
+            if (code.find("__psycoop_set_puppet_low_hp(0, 1)") != std::string::npos) saw_low_hp = true;
+            if (code.find("__psycoop_set_puppet_callout(0, 'Need Psychic Rally!'") != std::string::npos) saw_callout = true;
+        }
+        PSY_CHECK(saw_low_hp);
+        PSY_CHECK(saw_callout);
+    }
+    // Cross-level /tp RazHost warps client to host's level AND auto-arrives beside Host!
+    host_ad.state.health = 8;
+    host_ad.level = "BVES";
+    host_ad.state.position = Vec3{2400.0f, 40.0f, -100.0f};
+    pump(8);
+    client_ad.teleported = false;
+    PSY_CHECK(gm.handle_chat_command(client, &client_ad, "/tp RazHost"));
+    PSY_CHECK(client_ad.level == "BVES");
+    pump(10);
+    PSY_CHECK(client_ad.teleported);
+    PSY_CHECK(std::fabs(client_ad.last_teleport.x - 2560.0f) < 0.01f);
+    host_ad.level = "MMI1";
+    client_ad.level = "MMI1";
+    pump(6);
 
     // Fair-play teleport guard: active Hide & Seek blocks F7 / /tp
     gm.start_hide_and_seek(host, &host_ad, "MMI1", 10.0f, 60.0f);

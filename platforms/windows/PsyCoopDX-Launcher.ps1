@@ -4,12 +4,16 @@
     PsyCoopDX Native Windows GUI Launcher (Zero Dependencies)
     Host & Join cross-platform Psychonauts co-op sessions with Linux, macOS, and Windows.
 #>
+param(
+    [Parameter(Position = 0)]
+    [string]$JoinInvite = ""
+)
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.39"
+$AppVersion = "0.9.40"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -1013,6 +1017,32 @@ $btnGenRoom.Add_Click({
     $txtHostRoom.Text = New-PsyRoomCode
     Update-HostConnUI
 })
+$RecentRelaysPath = Join-Path (Join-Path $env:LOCALAPPDATA "psycoopdx") "recent-relays.json"
+function Get-RecentRelays {
+    try {
+        if (Test-Path -LiteralPath $RecentRelaysPath) {
+            $arr = Get-Content -LiteralPath $RecentRelaysPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($arr) { return @($arr | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) }
+        }
+    } catch {}
+    return @()
+}
+function Save-RecentRelay([string]$rawSpec) {
+    $parsed = Parse-RelayHostPort $rawSpec 27779
+    if (-not $parsed) { return }
+    $norm = "$($parsed.Host):$($parsed.Port)"
+    $list = New-Object 'System.Collections.Generic.List[string]'
+    [void]$list.Add($norm)
+    foreach ($item in (Get-RecentRelays)) {
+        if ($item.ToLower() -ne $norm.ToLower() -and $list.Count -lt 6) { [void]$list.Add($item) }
+    }
+    try {
+        $dir = Split-Path -Parent $RecentRelaysPath
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        ConvertTo-Json @($list) | Set-Content -LiteralPath $RecentRelaysPath -Encoding UTF8
+    } catch {}
+}
+
 $btnTestHostRelay.Add_Click({
     $btnTestHostRelay.Enabled = $false
     $lblHostRelayStatus.Text = "Testing relay..."
@@ -1020,6 +1050,7 @@ $btnTestHostRelay.Add_Click({
     $res = Test-RelayServer $txtHostRelay.Text
     $lblHostRelayStatus.Text = $res.Message
     $lblHostRelayStatus.ForeColor = if ($res.Reachable) { [System.Drawing.Color]::FromArgb(110, 225, 130) } else { [System.Drawing.Color]::FromArgb(255, 135, 120) }
+    if ($res.Reachable) { Save-RecentRelay $txtHostRelay.Text; if ($script:RefreshRecentRelaysUi) { & $script:RefreshRecentRelaysUi } }
     $btnTestHostRelay.Enabled = $true
 })
 $btnCopyInvite.Add_Click({
@@ -1061,6 +1092,8 @@ $btnHostLaunch.Add_Click({
         }
         $rHost = $parsed.Host
         $rPort = $parsed.Port
+        Save-RecentRelay "$($parsed.Host):$($parsed.Port)"
+        if ($script:RefreshRecentRelaysUi) { & $script:RefreshRecentRelaysUi }
         $rCode = $txtHostRoom.Text.Trim()
         if (-not $rCode) {
             $rCode = New-PsyRoomCode
@@ -1340,8 +1373,36 @@ $lblOnlineStatus.Text = "Enter a psycoop_relay server address (hostname:27779) a
 $lblOnlineStatus.ForeColor = $fgMuted
 $lblOnlineStatus.Font = New-Object System.Drawing.Font("Segoe UI", 8.2)
 $lblOnlineStatus.Location = New-Object System.Drawing.Point(16, 46)
-$lblOnlineStatus.Size = New-Object System.Drawing.Size(504, 18)
+$lblOnlineStatus.Size = New-Object System.Drawing.Size(346, 18)
 $tabOnline.Controls.Add($lblOnlineStatus)
+
+$cmbRecentRelays = New-Object System.Windows.Forms.ComboBox
+$cmbRecentRelays.DropDownStyle = "DropDownList"
+$cmbRecentRelays.Location = New-Object System.Drawing.Point(368, 43)
+$cmbRecentRelays.Size = New-Object System.Drawing.Size(152, 22)
+$cmbRecentRelays.BackColor = $bgInput; $cmbRecentRelays.ForeColor = $fgText
+$cmbRecentRelays.Add_SelectedIndexChanged({
+    if ($cmbRecentRelays.SelectedIndex -gt 0) {
+        $picked = "$($cmbRecentRelays.SelectedItem)".Trim()
+        if ($picked) {
+            $txtOnlineRelay.Text = $picked
+            $txtHostRelay.Text = $picked
+        }
+    }
+})
+$tabOnline.Controls.Add($cmbRecentRelays)
+$script:RefreshRecentRelaysUi = {
+    $cmbRecentRelays.Items.Clear()
+    [void]$cmbRecentRelays.Items.Add("Recent Relays...")
+    foreach ($r in (Get-RecentRelays)) { [void]$cmbRecentRelays.Items.Add($r) }
+    $cmbRecentRelays.SelectedIndex = 0
+}
+& $script:RefreshRecentRelaysUi
+$savedRelays = Get-RecentRelays
+if ($savedRelays.Count -gt 0 -and -not $txtHostRelay.Text.Trim()) {
+    $txtHostRelay.Text = $savedRelays[0]
+    $txtOnlineRelay.Text = $savedRelays[0]
+}
 
 $lstOnline = New-Object System.Windows.Forms.ListBox
 $lstOnline.Location = New-Object System.Drawing.Point(16, 70)
@@ -1545,5 +1606,12 @@ $lblHotkeys.ForeColor = $fgMuted
 $lblHotkeys.Location = New-Object System.Drawing.Point(20, 706)
 $lblHotkeys.Size = New-Object System.Drawing.Size(552, 22)
 $form.Controls.Add($lblHotkeys)
+
+if ($JoinInvite -and $JoinInvite.Trim()) {
+    $invClean = $JoinInvite.Trim()
+    if ($invClean -eq "--join" -and $args.Count -gt 0) { $invClean = "$($args[0])".Trim() }
+    $tabs.SelectedTab = $tabJoin
+    $txtJoinTarget.Text = $invClean
+}
 
 [void]$form.ShowDialog()

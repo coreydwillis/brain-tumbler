@@ -310,6 +310,10 @@ void CoopNetworkManager::stop() {
     world_event_order_.clear();
     banned_peers_.clear();
     lobby_locked_ = false;
+    puppet_low_hp_.fill(false);
+    pending_arrival_target_ = 0xFF;
+    pending_arrival_level_.clear();
+    pending_arrival_timeout_sec_ = 0.0f;
     saved_ = SavedProgression{};
     role_ = NetworkRole::Disconnected;
     connected_ = false;
@@ -770,15 +774,49 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 if (spawned_puppets_[i]) {
                     spawned_puppet_chars_[i] = sampled.character;
                     adapter.set_remote_puppet_name(static_cast<std::uint8_t>(i), players[i].display_name);
+                    const bool is_low = (sampled.health > 0 && sampled.health <= 3);
+                    puppet_low_hp_[i] = is_low;
+                    adapter.execute_game_lua("if __psycoop_set_puppet_low_hp then __psycoop_set_puppet_low_hp(" +
+                                             std::to_string(i) + ", " + (is_low ? "1" : "0") + ") end");
                 }
             }
             if (spawned_puppets_[i]) {
+                const bool is_low = (sampled.health > 0 && sampled.health <= 3);
+                if (is_low != puppet_low_hp_[i]) {
+                    puppet_low_hp_[i] = is_low;
+                    adapter.execute_game_lua("if __psycoop_set_puppet_low_hp then __psycoop_set_puppet_low_hp(" +
+                                             std::to_string(i) + ", " + (is_low ? "1" : "0") + ") end");
+                }
                 adapter.update_remote_puppet(static_cast<std::uint8_t>(i), sampled);
             }
         } else if (spawned_puppets_[i]) {
             adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
             spawned_puppets_[i] = false;
+            puppet_low_hp_[i] = false;
             interpolators_[i].reset();
+        }
+    }
+
+    // 8. Smooth post-warp arrival spacing: once a cross-level /tp or F7 warp finishes loading,
+    //    gently place the player right beside the teammate they warped to!
+    if (pending_arrival_target_ < kMaxPlayers) {
+        pending_arrival_timeout_sec_ -= dt_seconds;
+        const auto& tp = players[pending_arrival_target_];
+        if (pending_arrival_timeout_sec_ <= 0.0f || !tp.connected || is_teleport_blocked_by_mode()) {
+            pending_arrival_target_ = 0xFF;
+            pending_arrival_level_.clear();
+        } else if (lua_ready && !last_local_level_.empty() &&
+                   last_local_level_ == pending_arrival_level_ &&
+                   tp.level_code == last_local_level_ &&
+                   interpolators_[pending_arrival_target_].has_state()) {
+            Vec3 dest = latest_states_[pending_arrival_target_].position;
+            dest.x += 160.0f;
+            dest.y += 25.0f;
+            adapter.teleport_local_player(dest);
+            adapter.play_sound_cue("CensorPortalSwoosh");
+            adapter.show_hud_message("[psycoopdx] Arrived beside " + tp.display_name + "!");
+            pending_arrival_target_ = 0xFF;
+            pending_arrival_level_.clear();
         }
     }
 }
@@ -1013,6 +1051,9 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
 
     const auto& tp = players[target];
     if (!tp.level_code.empty() && tp.level_code != last_local_level_ && !is_intro_or_menu_level(tp.level_code)) {
+        pending_arrival_target_ = target;
+        pending_arrival_level_ = tp.level_code;
+        pending_arrival_timeout_sec_ = 12.0f;
         adapter.play_sound_cue("CensorPortalSwoosh");
         adapter.show_hud_message("[psycoopdx] Warping to " + tp.display_name + " in " + tp.level_code + "...");
         adapter.warp_to_level(tp.level_code);
@@ -1053,6 +1094,9 @@ bool CoopNetworkManager::teleport_to_player(const std::string& query, EngineAdap
     last_teleport_target_ = target;
     const auto& tp = session_.network_players()[target];
     if (!tp.level_code.empty() && tp.level_code != last_local_level_ && !is_intro_or_menu_level(tp.level_code)) {
+        pending_arrival_target_ = target;
+        pending_arrival_level_ = tp.level_code;
+        pending_arrival_timeout_sec_ = 12.0f;
         adapter.play_sound_cue("CensorPortalSwoosh");
         adapter.show_hud_message("[psycoopdx] Warping to " + tp.display_name + " in " + tp.level_code + "...");
         adapter.warp_to_level(tp.level_code);
@@ -2542,6 +2586,21 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 adapter.play_sound_cue("MenuLetterToggle");
             }
             adapter.show_hud_message("[" + sender_name + "] " + text);
+            // Show brief 3D floating speech/emote callout above the speaker's puppet if in the same level
+            if (players[hdr.sender_global_index].level_code == last_local_level_ &&
+                spawned_puppets_[hdr.sender_global_index]) {
+                std::string callout = sanitize_printable_text(text, 40);
+                if (text.size() > 40 && callout.size() >= 3) {
+                    callout = callout.substr(0, 37) + "...";
+                }
+                std::string esc;
+                for (char c : callout) {
+                    if (c == '\'' || c == '\\' || c == '"') esc.push_back('\\');
+                    esc.push_back(c);
+                }
+                adapter.execute_game_lua("if __psycoop_set_puppet_callout then __psycoop_set_puppet_callout(" +
+                                         std::to_string(hdr.sender_global_index) + ", '" + esc + "', 150) end");
+            }
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
             }

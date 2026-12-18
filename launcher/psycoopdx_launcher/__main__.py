@@ -39,6 +39,7 @@ from .network_helpers import (
     parse_online_invite,
     ping_relay_server,
     query_relay_lobbies_ex,
+    record_recent_relay,
 )
 from .content_filter import CommunityWordFilter
 from .launcher_sync import load_psychonauts_launcher_settings
@@ -78,7 +79,11 @@ def _build_dynamic_char_css() -> str:
     return "\n".join(rules)
 
 
-def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> int:
+def run_gui(
+    initial_game_dir: str | None,
+    theme_override: str | None = None,
+    initial_join: str | None = None,
+) -> int:
     import gi
 
     gi.require_version("Gtk", "4.0")
@@ -196,6 +201,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self._apply_join_view_mode("lan")
             self._refresh_invite_code()
             self._refresh_host_relay_status_hint()
+            self._refresh_recent_relays_ui()
             self._refresh_join_code_classification()
             self._refresh_game_install_status()
             self._refresh_hero_badges()
@@ -531,6 +537,19 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.host_relay_row.add_suffix(test_host_relay_btn)
             self.host_online_group.add(self.host_relay_row)
 
+            self.host_recent_relays_row = Adw.ActionRow(title=esc("Recent Relays"))
+            self.host_recent_relays_flow = Gtk.FlowBox(
+                selection_mode=Gtk.SelectionMode.NONE,
+                row_spacing=4,
+                column_spacing=6,
+                max_children_per_line=4,
+                homogeneous=False,
+            )
+            self.host_recent_relays_flow.set_valign(Gtk.Align.CENTER)
+            self.host_recent_relays_row.add_suffix(self.host_recent_relays_flow)
+            self.host_recent_relays_row.set_visible(False)
+            self.host_online_group.add(self.host_recent_relays_row)
+
             self.host_relay_status_row = Adw.ActionRow(
                 title=esc("Relay Status"),
                 subtitle=esc("Enter a relay server address above and click Test."),
@@ -810,6 +829,19 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             refresh_online_btn.set_valign(Gtk.Align.CENTER)
             self.join_relay_row.add_suffix(refresh_online_btn)
             self.online_group.add(self.join_relay_row)
+
+            self.join_recent_relays_row = Adw.ActionRow(title=esc("Recent Relays"))
+            self.join_recent_relays_flow = Gtk.FlowBox(
+                selection_mode=Gtk.SelectionMode.NONE,
+                row_spacing=4,
+                column_spacing=6,
+                max_children_per_line=4,
+                homogeneous=False,
+            )
+            self.join_recent_relays_flow.set_valign(Gtk.Align.CENTER)
+            self.join_recent_relays_row.add_suffix(self.join_recent_relays_flow)
+            self.join_recent_relays_row.set_visible(False)
+            self.online_group.add(self.join_recent_relays_row)
 
             self.online_status_row = Adw.ActionRow(
                 title=esc("Relay Status"),
@@ -1144,9 +1176,57 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
 
             threading.Thread(target=worker, daemon=True).start()
 
+        def _record_recent_relay(self, raw_relay: str) -> None:
+            updated = record_recent_relay(self.prefs.get("recent_relays", []), raw_relay)
+            if updated != self.prefs.get("recent_relays", []):
+                self.prefs["recent_relays"] = updated
+                save_launcher_prefs(self.prefs)
+                self._refresh_recent_relays_ui()
+
+        def _refresh_recent_relays_ui(self) -> None:
+            relays = [str(r) for r in (self.prefs.get("recent_relays") or []) if parse_host_port(str(r), 27779)][:6]
+            for row, flow in (
+                (getattr(self, "host_recent_relays_row", None), getattr(self, "host_recent_relays_flow", None)),
+                (getattr(self, "join_recent_relays_row", None), getattr(self, "join_recent_relays_flow", None)),
+            ):
+                if row is None or flow is None:
+                    continue
+                while True:
+                    child = flow.get_first_child()
+                    if child is None:
+                        break
+                    flow.remove(child)
+                for spec in relays:
+                    btn = Gtk.Button(label=spec)
+                    btn.add_css_class("flat")
+                    btn.add_css_class("pill")
+                    btn.connect("clicked", lambda _b, s=spec: self._pick_recent_relay(s))
+                    flow.append(btn)
+                row.set_visible(bool(relays))
+
+        def _pick_recent_relay(self, spec: str) -> None:
+            self._sync_relay_text(spec, "recent")
+            self.show_toast(f"Selected relay {spec}")
+
+        def apply_join_invite(self, raw_invite: str) -> None:
+            s = (raw_invite or "").strip()
+            if not s:
+                return
+            self.nav_list.select_row(self.nav_rows["join"])
+            self.content_stack.set_visible_child_name("join")
+            self._apply_join_view_mode("code")
+            self.join_code_row.set_text(s)
+            bundled = parse_online_invite(s)
+            if bundled:
+                self._sync_relay_text(f"{bundled[1]}:{bundled[2]}", "invite")
+                self._record_recent_relay(f"{bundled[1]}:{bundled[2]}")
+            info = self._refresh_join_code_classification()
+            self.show_toast(f"Loaded invite: {info.summary}", timeout=5)
+
         def _apply_host_relay_ping(self, res: RelayPingResult) -> bool:
             self.host_relay_status_row.set_subtitle(esc(res.message))
             if res.reachable:
+                self._record_recent_relay(self.host_relay_row.get_text().strip())
                 self._set_pill_style(self.host_relay_status_pill, f"Online ({res.latency_ms} ms)", "psy-pill-ready")
                 self.show_toast(f"Relay connected! {res.message}")
             else:
@@ -1176,6 +1256,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
         def _apply_join_relay_ping(self, res: RelayPingResult) -> bool:
             self.online_status_row.set_subtitle(esc(res.message))
             if res.reachable:
+                self._record_recent_relay(self.join_relay_row.get_text().strip())
                 self._set_pill_style(self.online_status_pill, f"Online ({res.latency_ms} ms)", "psy-pill-ready")
                 self.show_toast(f"Relay connected! {res.message}")
             else:
@@ -1855,6 +1936,8 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 prefs = load_launcher_prefs()
                 self._apply_theme_and_css(prefs)
                 win = PsyCoopWindow(self, self.game_dir, prefs)
+            if initial_join:
+                win.apply_join_invite(initial_join)
             win.present()
 
     app = PsyCoopApp(resolve_game_dir(initial_game_dir))
@@ -1865,8 +1948,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="PsyCoopDX Lobby Launcher for Psychonauts")
     parser.add_argument("--game-dir", default=None, help="Path to Psychonauts installation directory")
     parser.add_argument("--theme", choices=("system", "light", "dark"), default=None, help="Override color scheme")
+    parser.add_argument("--join", default=None, help="Pre-fill Join Lobby with an Online Invite, psycoop:// URI, or PSY code")
+    parser.add_argument("uri", nargs="?", default=None, help="Optional psycoop:// invite URI or room invite")
     args = parser.parse_args(argv)
-    return run_gui(args.game_dir, theme_override=args.theme)
+    join_arg = args.join or args.uri
+    return run_gui(args.game_dir, theme_override=args.theme, initial_join=join_arg)
 
 
 if __name__ == "__main__":

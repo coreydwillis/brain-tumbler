@@ -201,6 +201,28 @@ def format_online_invite(room_code: str, relay_spec: str) -> str:
     return f"{code}@{parsed[0]}:{parsed[1]}"
 
 
+def record_recent_relay(recent: list[str] | None, relay_spec: str, limit: int = 6) -> list[str]:
+    """Prepends a normalized host:port relay address to the recent relay list (deduplicated)."""
+    parsed = parse_host_port(relay_spec, 27779)
+    existing = [str(x).strip() for x in (recent or []) if parse_host_port(str(x), 27779)]
+    if not parsed:
+        return existing[:limit]
+    norm = f"{parsed[0]}:{parsed[1]}"
+    out = [norm]
+    seen = {norm.lower()}
+    for item in existing:
+        p = parse_host_port(item, 27779)
+        if not p:
+            continue
+        k = f"{p[0]}:{p[1]}"
+        if k.lower() not in seen:
+            seen.add(k.lower())
+            out.append(k)
+            if len(out) >= limit:
+                break
+    return out
+
+
 def parse_online_invite(raw_input: str) -> tuple[str, str, int] | None:
     """Parses ROOM@host[:port] or psycoop://host[:port]/ROOM into (room_code, relay_host, relay_port)."""
     s = (raw_input or "").strip()
