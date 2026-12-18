@@ -734,6 +734,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (changed && hdr.sender_global_index != local_global_index_ && !level.empty()) {
                 adapter.show_hud_message("[psycoopdx] " + players[hdr.sender_global_index].display_name + " entered " + level);
             }
+            // If Host enters a gameplay level while Client is still booting/at STMU, update Client's target start_level_
+            if (role_ == NetworkRole::Client && hdr.sender_global_index == 0 && !intro_warp_sent_ &&
+                !level.empty() && !is_intro_or_menu_level(level)) {
+                start_level_ = level;
+            }
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
             }

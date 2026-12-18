@@ -184,7 +184,10 @@ if not __psycoop_helpers_loaded then
         end
 
         if SpawnScript and LoadMesh and meshPath and meshPath ~= "" then
-            local avatar = SpawnScript('Global.Characters.GenericMover', 'PsyCoopLocalAvatar')
+            local avatar = SpawnScript('Global.OtherEntities.Mover', 'PsyCoopLocalAvatar')
+            if not avatar then
+                avatar = SpawnScript('Global.Props.Geometry', 'PsyCoopLocalAvatar')
+            end
             if avatar then
                 if SetPhysics then SetPhysics(avatar, 0) end
                 if SetVelocity then SetVelocity(avatar, 0, 0, 0) end
@@ -199,6 +202,7 @@ if not __psycoop_helpers_loaded then
                     end
                     if SetEntityVisible then SetEntityVisible(Global.player, 0) end
                     __psycoop_local_avatar = avatar
+                    if GamePrint then GamePrint('[psycoopdx] Local avatar loaded: ' .. meshPath) end
                     return
                 else
                     if KillScript then KillScript(avatar) end
@@ -209,6 +213,7 @@ if not __psycoop_helpers_loaded then
         -- Fallback when NPC .plb isn't in this level's .ppf pack: keep full animated Raz with signature tint
         if SetEntityVisible then SetEntityVisible(Global.player, 1) end
         if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
+        if GamePrint then GamePrint('[psycoopdx] Local character using tinted Raz fallback for ' .. meshPath) end
     end
 
     function __psycoop_poll_local()
@@ -277,9 +282,9 @@ if not __psycoop_helpers_loaded then
         end
         if not Global or not Global.player then return end
         if SpawnScript then
-            local puppet = SpawnScript('Global.Characters.GenericMover', 'PsyCoopPuppet_' .. id)
+            local puppet = SpawnScript('Global.OtherEntities.Mover', 'PsyCoopPuppet_' .. id)
             if not puppet then
-                puppet = SpawnScript('Global.Characters.Dart', 'PsyCoopPuppet_' .. id)
+                puppet = SpawnScript('Global.Props.Geometry', 'PsyCoopPuppet_' .. id)
             end
             if puppet then
                 if SetPhysics then SetPhysics(puppet, 0) end
@@ -299,6 +304,7 @@ if not __psycoop_helpers_loaded then
                     if usesRazRig == 0 and idleAnim and idleAnim ~= "" and LoadAnim then
                         LoadAnim(puppet, idleAnim, 0.1, 1)
                     end
+                    if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with ' .. meshPath) end
                 else
                     -- NPC mesh not packed in this level's .ppf -> fall back to common.ppf Raz + signature color tint
                     if LoadMesh then
@@ -308,6 +314,7 @@ if not __psycoop_helpers_loaded then
                         SetEntityColor(puppet, r, g, b)
                     end
                     __psycoop_puppet_raz_rig[id] = 1
+                    if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with tinted Raz fallback for ' .. meshPath) end
                 end
 
                 __psycoop_puppets[id] = puppet

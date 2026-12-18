@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.16" date="2026-12-17">
+      <description>
+        <p>Live-tested fixes: switched puppet/avatar spawning to verified universal Global.OtherEntities.Mover (fixing missing GenericMover script error), updated Client target start_level on Host PlayerLevelChange so joining players always land in Host's exact level, and added instant DFLogo.bik/INTRO.bik boot-movie skipping on Linux.</p>
+      </description>
+    </release>
     <release version="0.8.15" date="2026-12-17">
       <description>
         <p>Major playable-character &amp; netcode overhaul across Linux, macOS, and Windows: fixed all 8 CharacterRegistry .plb paths, replaced crashing LoadNewPlayerMesh NPC swaps with safe attached visual avatars + level-pack fallback Raz tinting, gated DartNew animations by rig, fixed client host-loss auto-reconnect, roster join notices, /char nametag preservation, angle wrapping/teleport snapping, arrowhead sync, and wired GameModeManager (Hide &amp; Seek / Tag) live into all three native adapters.</p>
