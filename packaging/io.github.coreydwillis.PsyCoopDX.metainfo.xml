@@ -48,7 +48,12 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.6.0" date="2026-12-17">
+    <release version="0.8.0" date="2026-12-17">
+      <description>
+        <p>Safe GenericMover puppet spawning, clean puppet despawn on level transitions, and polished Flatpak AppStream metadata.</p>
+      </description>
+    </release>
+    <release version="0.7.0" date="2026-12-17">
       <description>
         <p>Added built-in GitHub Release update checking and one-click self-updating for Flatpak and macOS, plus full AppStream Flatpak metadata.</p>
       </description>

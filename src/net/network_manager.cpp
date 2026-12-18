@@ -175,6 +175,14 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     // 4. Check local level transitions
     if (current_level != last_local_level_) {
+        // Despawn all puppets from the previous level before updating level_code
+        for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+            if (spawned_puppets_[i]) {
+                adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
+                spawned_puppets_[i] = false;
+                interpolators_[i].reset();
+            }
+        }
         last_local_level_ = current_level;
         session_.network_players()[local_global_index_].level_code = current_level;
         session_.recompute_area_hosts();

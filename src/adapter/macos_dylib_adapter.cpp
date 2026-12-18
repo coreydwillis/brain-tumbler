@@ -185,8 +185,12 @@ if not __psycoop_helpers_loaded then
 
     function __psycoop_ensure_puppet(id, meshPath)
         if __psycoop_puppets[id] then return end
+        if not Global or not Global.player then return end
         if SpawnScript then
-            local puppet = SpawnScript('Global.Characters.Dart', 'PsyCoopPuppet_' .. id)
+            local puppet = SpawnScript('Global.Characters.GenericMover', 'PsyCoopPuppet_' .. id)
+            if not puppet then
+                puppet = SpawnScript('Global.Characters.Dart', 'PsyCoopPuppet_' .. id)
+            end
             if puppet then
                 if LoadMesh and meshPath and meshPath ~= "" then
                     LoadMesh(puppet, meshPath)
