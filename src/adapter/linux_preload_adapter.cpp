@@ -60,6 +60,8 @@ constexpr const char* kLuaHelperBootstrap = R"lua(
 if not __psycoop_helpers_loaded then
     __psycoop_helpers_loaded = 1
     __psycoop_puppets = {}
+    __psycoop_puppet_anims = {}
+    __psycoop_puppet_names = {}
     __psycoop_level = ""
     __psycoop_anim = ""
     __psycoop_px = 0
@@ -69,6 +71,9 @@ if not __psycoop_helpers_loaded then
     __psycoop_ry = 0
     __psycoop_rz = 0
     __psycoop_hp = 100
+    __psycoop_rank = 0
+    __psycoop_arrowheads = 0
+    __psycoop_powers = 0
     __psycoop_keep_cutscenes = 0
     __psycoop_hud_msgs = {}
     __psycoop_hud_ticks = {}
@@ -124,8 +129,23 @@ if not __psycoop_helpers_loaded then
             if GetCurrentAnimName then
                 __psycoop_anim = GetCurrentAnimName(p) or ""
             end
-            if p.stats and p.stats.psiHealth then
-                __psycoop_hp = p.stats.psiHealth
+            if p.stats then
+                if p.stats.psiHealth then __psycoop_hp = p.stats.psiHealth end
+                if p.stats.rank then __psycoop_rank = p.stats.rank end
+                if p.stats.arrowheads then __psycoop_arrowheads = p.stats.arrowheads end
+            end
+            if IsPowerEnabled then
+                local mask = 0
+                local bitval = 1
+                local b = 0
+                while b < 8 do
+                    if IsPowerEnabled(b) == 1 then
+                        mask = mask + bitval
+                    end
+                    bitval = bitval * 2
+                    b = b + 1
+                end
+                __psycoop_powers = mask
             end
         end
         if __psycoop_keep_cutscenes == 0 and Global and Global.cutsceneScript and Global.cutsceneScript.skipCutscene then
@@ -146,20 +166,36 @@ if not __psycoop_helpers_loaded then
                 puppet = SpawnScript('Global.Characters.Dart', 'PsyCoopPuppet_' .. id)
             end
             if puppet then
+                if SetPhysics then SetPhysics(puppet, 0) end
+                if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
                 if LoadMesh and meshPath and meshPath ~= "" then
                     LoadMesh(puppet, meshPath)
                 end
                 __psycoop_puppets[id] = puppet
+                __psycoop_puppet_anims[id] = ""
                 __psycoop_puppet_ready = 1
             end
         end
     end
 
-    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz)
+    function __psycoop_set_puppet_name(id, name)
+        __psycoop_puppet_names[id] = name
+    end
+
+    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName)
         local puppet = __psycoop_puppets[id]
         if not puppet then return end
         if SetPosition then SetPosition(puppet, x, y, z) end
         if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
+        if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
+        if animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] and LoadAnim then
+            LoadAnim(puppet, animName, 0.1, 1)
+            __psycoop_puppet_anims[id] = animName
+        end
+        local pname = __psycoop_puppet_names[id]
+        if DrawText and pname and pname ~= "" then
+            DrawText(x, y + 185, z, pname, 1.0)
+        end
     end
 
     function __psycoop_despawn_puppet(id)
@@ -168,6 +204,8 @@ if not __psycoop_helpers_loaded then
             KillScript(puppet)
         end
         __psycoop_puppets[id] = nil
+        __psycoop_puppet_anims[id] = nil
+        __psycoop_puppet_names[id] = nil
     end
 end
 )lua";
@@ -247,16 +285,35 @@ public:
         return read_global_float(L, "__psycoop_puppet_ready") == 1.0f;
     }
 
+    void set_remote_puppet_name(std::uint8_t global_index, const std::string& display_name) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        std::string escaped;
+        for (char c : display_name) {
+            if (c == '\\' || c == '\'') escaped.push_back('\\');
+            escaped.push_back((c == '\n' || c == '\r') ? ' ' : c);
+        }
+        const std::string cmd = "__psycoop_set_puppet_name(" + std::to_string(global_index) + ", '" + escaped + "')";
+        do_string(L, cmd.c_str());
+    }
+
     void update_remote_puppet(std::uint8_t global_index, const PlayerState& state) override {
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        char cmd[256];
+        std::string anim;
+        for (char c : state.anim_name) {
+            if (c == '\\' || c == '\'') anim.push_back('\\');
+            else if (c != '\n' && c != '\r') anim.push_back(c);
+        }
+        char cmd[384];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f)",
+                      "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, '%s')",
                       static_cast<unsigned>(global_index),
                       state.position.x, state.position.y, state.position.z,
-                      state.rotation_deg.x, state.rotation_deg.y, state.rotation_deg.z);
+                      state.rotation_deg.x, state.rotation_deg.y, state.rotation_deg.z,
+                      anim.c_str());
         do_string(L, cmd);
     }
 
@@ -267,6 +324,17 @@ public:
         char cmd[96];
         std::snprintf(cmd, sizeof(cmd), "__psycoop_despawn_puppet(%u)", static_cast<unsigned>(global_index));
         do_string(L, cmd);
+    }
+
+    SavedProgression read_local_saved_progression() const override {
+        SavedProgression prog{};
+        lua_State* L = active_lua_state();
+        if (!L) return prog;
+        ensure_helpers(L);
+        prog.psi_rank = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_rank"));
+        prog.arrowheads = static_cast<std::uint32_t>(read_global_float(L, "__psycoop_arrowheads"));
+        prog.unlocked_powers = static_cast<std::uint32_t>(read_global_float(L, "__psycoop_powers"));
+        return prog;
     }
 
     void apply_saved_progression(const SavedProgression& progression) override {

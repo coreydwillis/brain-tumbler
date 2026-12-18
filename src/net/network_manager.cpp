@@ -89,6 +89,7 @@ void CoopNetworkManager::stop() {
     last_local_level_.clear();
     elapsed_sec_ = 0.0f;
     snapshot_accum_ = 0.0f;
+    progression_poll_accum_ = 0.0f;
     keepalive_accum_ = 0.0f;
     lan_beacon_accum_ = 0.0f;
     spawned_puppets_.fill(false);
@@ -222,6 +223,22 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         send_local_snapshot(local_state);
     }
 
+    // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank/arrowheads
+    if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+        progression_poll_accum_ += dt_seconds;
+        if (progression_poll_accum_ >= 0.5f) {
+            progression_poll_accum_ = 0.0f;
+            const SavedProgression local_prog = adapter.read_local_saved_progression();
+            const bool has_new =
+                ((local_prog.unlocked_powers & ~saved_.unlocked_powers) != 0) ||
+                (local_prog.psi_rank > saved_.psi_rank) ||
+                (local_prog.arrowheads > saved_.arrowheads);
+            if (has_new) {
+                publish_saved_progression(local_prog);
+            }
+        }
+    }
+
     // 6. Replicate dirty SyncTable keys
     flush_dirty_sync_tables();
 
@@ -242,6 +259,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             latest_states_[i] = sampled;
             if (!spawned_puppets_[i]) {
                 spawned_puppets_[i] = adapter.ensure_remote_puppet(static_cast<std::uint8_t>(i), sampled.character);
+                if (spawned_puppets_[i]) {
+                    adapter.set_remote_puppet_name(static_cast<std::uint8_t>(i), players[i].display_name);
+                }
             }
             if (spawned_puppets_[i]) {
                 adapter.update_remote_puppet(static_cast<std::uint8_t>(i), sampled);

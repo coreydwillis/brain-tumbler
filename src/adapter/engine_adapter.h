@@ -25,10 +25,12 @@ public:
     // Remote puppet management (only active when remote player shares local level_code).
     // Returns true if the remote puppet exists / was spawned in the engine.
     virtual bool ensure_remote_puppet(std::uint8_t global_index, CharacterId character) = 0;
+    virtual void set_remote_puppet_name(std::uint8_t /*global_index*/, const std::string& /*display_name*/) {}
     virtual void update_remote_puppet(std::uint8_t global_index, const PlayerState& state) = 0;
     virtual void despawn_remote_puppet(std::uint8_t global_index) = 0;
 
     // Shared progression (Lua Saved table bridge)
+    virtual SavedProgression read_local_saved_progression() const { return SavedProgression{}; }
     virtual void apply_saved_progression(const SavedProgression& progression) = 0;
 
     // Optional level warp, character mesh swap, and on-screen HUD notification hooks
