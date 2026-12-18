@@ -1,5 +1,6 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
+#include "core/profile_settings_sync.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
@@ -10,6 +11,8 @@
 #include <cassert>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <thread>
 #include <unordered_map>
@@ -911,6 +914,40 @@ int main() {
 
             mcli.stop();
             mhost.stop();
+        }
+
+        // --- Test user Profile .ini parsing & Lua camera/sensitivity bridge ---
+        {
+            const auto tmp_prof = std::filesystem::temp_directory_path() / "psycoopdx_test_profiles";
+            std::error_code ec;
+            std::filesystem::remove_all(tmp_prof, ec);
+            std::filesystem::create_directories(tmp_prof / "Profile 1", ec);
+            {
+                std::ofstream ofs(tmp_prof / "Profile 1" / "Profile 1- Raz.ini");
+                ofs << "[Global]\n"
+                       "InvertCamVert=true\n"
+                       "InvertCamHoriz=true\n"
+                       "InvertFPCam=false\n"
+                       "SmartCamera=false\n"
+                       "EnableRumble=false\n"
+                       "MouseSensitivity=0.850000\n"
+                       "JoystickDeadzone=0.220000\n";
+            }
+            const LoadedProfileSettings ps = load_user_profile_settings({}, tmp_prof);
+            assert(ps.found_profile);
+            assert(ps.invert_cam_vert);
+            assert(ps.invert_cam_horiz);
+            assert(!ps.invert_fp_cam);
+            assert(!ps.smart_camera);
+            assert(!ps.enable_rumble);
+            assert(std::fabs(ps.mouse_sensitivity - 0.85f) < 0.01f);
+            assert(std::fabs(ps.joystick_deadzone - 0.22f) < 0.01f);
+            const std::string lua_cmd = format_apply_profile_settings_lua(ps);
+            assert(lua_cmd.find("SetCamInvertYaw(1)") != std::string::npos);
+            assert(lua_cmd.find("SetCamInvertPitch(1)") != std::string::npos);
+            assert(lua_cmd.find("SetCamFirstPersonInvertPitch(0)") != std::string::npos);
+            assert(lua_cmd.find("EnableRumble(0)") != std::string::npos);
+            std::filesystem::remove_all(tmp_prof, ec);
         }
 
         rhost.stop();

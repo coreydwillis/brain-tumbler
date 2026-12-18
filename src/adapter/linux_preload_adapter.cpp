@@ -4,6 +4,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
 #include "core/config.h"
+#include "core/profile_settings_sync.h"
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
@@ -44,6 +45,10 @@ constexpr std::uintptr_t kScriptVMSingleton = 0x086b17ac; // EScriptVM::m_spScri
 constexpr std::uintptr_t kGetGlobalState    = 0x082e212c; // lua_State* EScriptVM::GetGlobalState()
 constexpr std::uintptr_t kInCutscene        = 0x084c31f4; // bool EScriptVM::InCutscene()
 constexpr std::uintptr_t kMainPageSeenLogos = 0x086aec4b; // static bool EMainPage::RenderMenu()::bSeenLogos
+constexpr std::uintptr_t kInitProfileInfo   = 0x08334402; // void ELoadSaveGame::initProfileInfo(bool)
+constexpr std::uintptr_t kSetMouseSens      = 0x081e3251; // void DFDInput_SetMouseSensitivity(float)
+constexpr std::size_t    kGameAppLoadSaveOff = 0x8d00;    // GameApp::m_pLoadSaveGame
+constexpr std::size_t    kGameAppSmartCamOff = 0x00e2;    // GameApp::m_bSmartCamera
 
 // Double Fine modified Lua 4.0 C API (lua_Number = float)
 constexpr std::uintptr_t kLuaDoString       = 0x081e8505;
@@ -56,6 +61,8 @@ constexpr std::uintptr_t kLuaType           = 0x081e44b9;
 } // namespace gog_linux_addr
 
 using GetPrefsFn       = std::uint8_t* (*)(GameApp*);
+using InitProfileFn    = void (*)(void*, bool);
+using SetMouseSensFn   = void (*)(float);
 using GetGlobalStateFn = lua_State* (*)(EScriptVM*);
 using InCutsceneFn     = bool (*)(EScriptVM*);
 using LuaDoStringFn    = int (*)(lua_State*, const char*);
@@ -509,8 +516,58 @@ struct LinuxRuntime {
     InGameOverlayController overlay;
     LuaModHost mods;
     bool initialized = false;
+    bool profile_loaded = false;
+    bool gameplay_profile_reapplied = false;
+    LoadedProfileSettings profile_settings{};
     std::chrono::steady_clock::time_point last_frame{};
 };
+
+static void sync_linux_user_profile(LinuxRuntime& s) {
+    if (!s.profile_loaded) {
+        auto* app = *reinterpret_cast<GameApp**>(gog_linux_addr::kGameAppSingleton);
+        if (!app) {
+            return;
+        }
+        void* lsg = *reinterpret_cast<void**>(reinterpret_cast<std::uint8_t*>(app) + gog_linux_addr::kGameAppLoadSaveOff);
+        if (!lsg) {
+            return;
+        }
+        s.profile_loaded = true;
+        // Load existing Profile 1..3 .ini files (mouse sensitivity, camera invert, controller spin fix, keybinds)
+        // before psycoopdx warps past STMU's profile selector.
+        reinterpret_cast<InitProfileFn>(gog_linux_addr::kInitProfileInfo)(lsg, true);
+        const auto exe = resolve_linux_exe_path();
+        s.profile_settings = load_user_profile_settings(exe.empty() ? std::filesystem::path{} : exe.parent_path());
+        if (s.profile_settings.should_apply()) {
+            s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+            reinterpret_cast<SetMouseSensFn>(gog_linux_addr::kSetMouseSens)(s.profile_settings.mouse_sensitivity);
+            *(reinterpret_cast<std::uint8_t*>(app) + gog_linux_addr::kGameAppSmartCamOff) =
+                s.profile_settings.smart_camera ? 1 : 0;
+        }
+        write_linux_log("[psycoopdx] Loaded user Psychonauts profile & launcher settings (found_ini=" +
+                        std::string(s.profile_settings.found_profile ? "1" : "0") +
+                        ", override=" + (s.profile_settings.has_launcher_override ? "1" : "0") +
+                        ", invert_h=" + (s.profile_settings.invert_cam_horiz ? "1" : "0") +
+                        ", invert_v=" + (s.profile_settings.invert_cam_vert ? "1" : "0") +
+                        ", invert_fp=" + (s.profile_settings.invert_fp_cam ? "1" : "0") +
+                        ", smart_cam=" + (s.profile_settings.smart_camera ? "1" : "0") +
+                        ", mouse_sens=" + std::to_string(s.profile_settings.mouse_sensitivity) + ")");
+        return;
+    }
+
+    if (!s.gameplay_profile_reapplied && s.profile_settings.should_apply()) {
+        const std::string lvl = s.adapter.get_current_level_code();
+        if (!lvl.empty() && lvl != "STMU" && lvl != "MENU" && lvl != "INIT" && lvl != "ST00") {
+            s.gameplay_profile_reapplied = true;
+            s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+            reinterpret_cast<SetMouseSensFn>(gog_linux_addr::kSetMouseSens)(s.profile_settings.mouse_sensitivity);
+            if (auto* app = *reinterpret_cast<GameApp**>(gog_linux_addr::kGameAppSingleton)) {
+                *(reinterpret_cast<std::uint8_t*>(app) + gog_linux_addr::kGameAppSmartCamOff) =
+                    s.profile_settings.smart_camera ? 1 : 0;
+            }
+        }
+    }
+}
 
 static LinuxRuntime& linux_rt() {
     static LinuxRuntime* rt = new LinuxRuntime();
@@ -613,6 +670,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     const float dt = std::chrono::duration<float>(now - s.last_frame).count();
     s.last_frame = now;
 
+    psycoop::sync_linux_user_profile(s);
     s.net.tick(s.adapter, dt);
     psycoop::tick_host_gamemode_automation(s.net, s.gamemode, s.adapter,
                                            s.configured_gamemode, s.gamemode_auto_started);

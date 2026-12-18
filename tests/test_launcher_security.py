@@ -244,10 +244,13 @@ class LauncherSecurityTests(unittest.TestCase):
             env_gs = build_inherited_linux_env(settings, using_gamescope=True)
             self.assertEqual(env_gs["SDL_VIDEODRIVER"], "x11")
             self.assertEqual(env_gs["SDL_AUDIODRIVER"], "pulse")
+            self.assertEqual(env_gs["PSYCOOP_UNINVERT_CAMERA"], "1")
+            self.assertEqual(env_gs["PSYCOOP_DISABLE_SMART_CAMERA"], "1")
 
             env_direct = build_inherited_linux_env(settings, using_gamescope=False)
             self.assertEqual(env_direct["SDL_VIDEODRIVER"], "wayland")
             self.assertEqual(env_direct["SDL_AUDIODRIVER"], "pulse")
+            self.assertEqual(env_direct["PSYCOOP_UNINVERT_CAMERA"], "1")
 
     def test_parse_host_port_and_out_of_order_releases(self):
         self.assertIsNone(parse_host_port(":27779"))
