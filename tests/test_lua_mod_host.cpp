@@ -29,21 +29,22 @@ public:
 
     bool initialize() override { return true; }
     void shutdown() override {}
-    std::string current_level_code() const override { return level_code; }
+    std::string get_current_level_code() const override { return level_code; }
     PlayerState read_local_player_state() const override { return local_state; }
-    SavedProgression read_saved_progression() const override { return saved_prog; }
+    SavedProgression read_local_saved_progression() const override { return saved_prog; }
+    bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+    void set_remote_puppet_name(std::uint8_t, const std::string&) override {}
+    void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+    void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression& delta) override { saved_prog = delta; }
     void warp_to_level(const std::string& level) override {
         level_code = level;
         warps.push_back(level);
     }
-    void spawn_or_update_remote_puppet(std::uint8_t, const std::string&, CharacterId, const PlayerState&) override {}
-    void despawn_remote_puppet(std::uint8_t) override {}
-    void set_local_character(CharacterId character) override { local_char = character; }
+    bool set_local_character(CharacterId character) override { local_char = character; return true; }
     void show_hud_message(const std::string& message) override { hud_messages.push_back(message); }
     void play_sound_cue(const std::string& cue_name) override { sound_cues.push_back(cue_name); }
-    void set_local_controls_paused(bool) override {}
-    void set_remote_puppet_seeker(std::uint8_t, bool) override {}
+    bool execute_game_lua(const std::string&) override { return true; }
 };
 
 } // namespace
