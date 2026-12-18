@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.26" date="2026-12-18">
+      <description>
+        <p>Automatic Psychonauts Launcher settings &amp; modernization fix inheritance across Linux, macOS, and Windows: detects Psychonauts Launcher's config.json (preferring the most recently modified native or Flatpak config on Linux, with read-only Flatpak mounts) and preserves game directory, extra CLI args, DisplaySettings.ini fullscreen/resolution, gamescope toggle, SDL video/audio drivers, OpenAL-Soft 1024-source config, camera uninvert/smart-camera/controller-spin profile .ini fixes, macOS Retina HiDPI &amp; Steam overlay flags, and Windows DPI/XP-SP3 compatibility layers &amp; 2-core CPU affinity during multiplayer sessions.</p>
+      </description>
+    </release>
     <release version="0.9.25" date="2026-12-18">
       <description>
         <p>Fixed graceful Host-quit handling on joiners (instant PeerDisconnect broadcast + 8s crash-reconnect countdown to Main Menu), fixed macOS Contents/WorkResource &amp; Psychonautsdata2.pkg character caching and Windows non-inlined GetPrefs bRequirePreload detection so all 11 playable characters load with real models and zero joint-mismatch warnings, added macOS Option+4..Option+Delete hotkeys, added Linux Flatpak automatic close &amp; relaunch after updates, expanded melee &amp; PSI power FX syncing, added an Online Public Server Browser with SHA-256 password protection across all 3 launchers and psycoop_relay, added an external community offensive-word filter (LDNOOBW fetched at runtime; zero words in repo), updated docs, and expanded the security test suite.</p>

@@ -8,6 +8,14 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .launcher_sync import (
+    PsychonautsLauncherSettings,
+    apply_inherited_profile_fixes,
+    build_inherited_linux_env,
+    load_psychonauts_launcher_settings,
+    parse_safe_extra_args,
+)
+
 STEAM_APP_ID = "3830"
 
 CHARACTERS: tuple[tuple[str, str], ...] = (
@@ -159,10 +167,14 @@ def detect_install_edition(game_dir: Path) -> str:
 
 
 def resolve_game_dir(candidate: str | Path | None) -> Path:
-    """Finds the Psychonauts game directory (GOG or Steam, including secondary Steam libraries)."""
+    """Finds the Psychonauts game directory (Psychonauts Launcher config, GOG, or Steam)."""
     search: list[Path] = []
     if candidate:
         p = Path(candidate).expanduser()
+        search.extend([p, p / "game"])
+    pl = load_psychonauts_launcher_settings()
+    if pl.found and pl.game_dir:
+        p = Path(pl.game_dir).expanduser()
         search.extend([p, p / "game"])
     search.extend(
         [
@@ -253,24 +265,31 @@ def is_flatpak() -> bool:
     return Path("/.flatpak-info").is_file()
 
 
-def _read_display_size() -> tuple[int, int]:
-    """Reads ScreenWidth/ScreenHeight from Psychonauts DisplaySettings.ini so gamescope exposes a matching mode."""
-    ini = Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini"
-    width, height = 1280, 720
-    if ini.is_file():
-        try:
-            for line in ini.read_text(encoding="utf-8", errors="ignore").splitlines():
-                key, sep, val = line.partition("=")
-                if not sep:
-                    continue
-                k = key.strip().lower()
-                if k == "screenwidth":
-                    width = max(640, int(val.strip()))
-                elif k == "screenheight":
-                    height = max(480, int(val.strip()))
-        except (OSError, ValueError):
-            pass
-    return width, height
+def _read_display_settings(game_dir: Path | None = None) -> tuple[int, int, bool]:
+    """Reads ScreenWidth/ScreenHeight/FullScreen from Psychonauts DisplaySettings.ini."""
+    candidates = [Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini"]
+    if game_dir:
+        candidates.append(game_dir / "DisplaySettings.ini")
+    width, height, fullscreen = 1280, 720, False
+    for ini in candidates:
+        if ini.is_file():
+            try:
+                for line in ini.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    key, sep, val = line.partition("=")
+                    if not sep:
+                        continue
+                    k = key.strip().lower()
+                    v = val.strip().lower()
+                    if k == "screenwidth":
+                        width = max(640, int(v))
+                    elif k == "screenheight":
+                        height = max(480, int(v))
+                    elif k == "fullscreen":
+                        fullscreen = v in ("true", "1", "yes")
+            except (OSError, ValueError):
+                pass
+            break
+    return width, height, fullscreen
 
 
 def _gamescope_available() -> bool:
@@ -320,10 +339,22 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     safe_server_name = sanitize_ini_value(cfg.server_name, 48).replace("|", "-")
     safe_password = sanitize_ini_value(cfg.lobby_password, 64)
 
+    # Inherit Psychonauts Launcher settings & modernization fixes if installed on this system
+    pl_settings: PsychonautsLauncherSettings = load_psychonauts_launcher_settings()
+    if pl_settings.found:
+        apply_inherited_profile_fixes(
+            pl_settings,
+            data_dir=Path.home() / ".local" / "share" / "Psychonauts",
+            game_dir=game_dir,
+        )
+
+    want_gamescope = (pl_settings.use_gamescope if pl_settings.found else True) and _gamescope_available()
+    inherited_env = build_inherited_linux_env(pl_settings, using_gamescope=want_gamescope)
+
     env_prefix = [
         "env",
         "LD_LIBRARY_PATH=.",
-        "SDL_VIDEODRIVER=x11",
+        *[f"{k}={v}" for k, v in inherited_env.items()],
         f"PSYCOOP_MODE={safe_mode}",
         f"PSYCOOP_HOST={safe_host}",
         f"PSYCOOP_PORT={safe_port}",
@@ -347,23 +378,24 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         preload = f"{staged_so}:{existing}" if existing else str(staged_so)
         env_prefix.append(f"LD_PRELOAD={preload}")
 
-    raw_cmd = [*env_prefix, "./Psychonauts"]
-    if _gamescope_available():
-        game_w, game_h = _read_display_size()
-        raw_cmd = [
+    extra_cli = parse_safe_extra_args(pl_settings.extra_args) if pl_settings.found else []
+    raw_cmd = [*env_prefix, "./Psychonauts", *extra_cli]
+    if want_gamescope:
+        game_w, game_h, is_fullscreen = _read_display_settings(game_dir)
+        gs_cmd = [
             "gamescope",
             "-w",
             str(game_w),
             "-h",
             str(game_h),
-            "-W",
-            "1280",
-            "-H",
-            "720",
             "--force-grab-cursor",
-            "--",
-            *raw_cmd,
         ]
+        if is_fullscreen:
+            gs_cmd.append("-f")
+        else:
+            gs_cmd.extend(["-W", str(min(game_w, 1280)), "-H", str(min(game_h, 720))])
+        gs_cmd.append("--")
+        raw_cmd = [*gs_cmd, *raw_cmd]
 
     log_dir = Path.home() / ".local" / "share" / "psycoopdx"
     log_dir.mkdir(parents=True, exist_ok=True)

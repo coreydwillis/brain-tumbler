@@ -16,6 +16,13 @@ from psycoopdx_launcher.core import (
     parse_steam_library_folders,
     write_ini,
 )
+from psycoopdx_launcher.launcher_sync import (
+    PsychonautsLauncherSettings,
+    build_inherited_linux_env,
+    load_psychonauts_launcher_settings,
+    parse_safe_extra_args,
+    patch_profile_ini,
+)
 from psycoopdx_launcher.updater import (
     is_trusted_github_url,
     parse_latest_release,
@@ -140,6 +147,103 @@ class LauncherSecurityTests(unittest.TestCase):
             proton_dir.mkdir(parents=True)
             (proton_dir / "Psychonauts.exe").write_bytes(b"mz")
             self.assertEqual(detect_install_edition(proton_dir), "Steam (Proton)")
+
+    def test_psychonauts_launcher_config_discovery_prefers_newest(self):
+        import json
+        import os
+
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cfg = Path(tmp) / "native.json"
+            new_cfg = Path(tmp) / "flatpak.json"
+            bad_cfg = Path(tmp) / "corrupt.json"
+
+            old_cfg.write_text(
+                json.dumps({"game_dir": "/old/path", "use_gamescope": False}),
+                encoding="utf-8",
+            )
+            new_cfg.write_text(
+                json.dumps(
+                    {
+                        "game_dir": "/games/Psychonauts/game",
+                        "video_driver": "wayland",
+                        "use_gamescope": True,
+                        "extra_args": '--windowed "test arg"',
+                        "fixes": {
+                            "uninvert_camera": True,
+                            "disable_smart_camera": True,
+                            "fix_controller_spin": True,
+                            "linux_use_system_openal": True,
+                            "linux_audio_driver": "pipewire",
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            bad_cfg.write_text("{not valid json", encoding="utf-8")
+
+            os.utime(old_cfg, (1000, 1000))
+            os.utime(new_cfg, (2000, 2000))
+            os.utime(bad_cfg, (3000, 3000))  # newest but invalid -> must fall back to new_cfg
+
+            settings = load_psychonauts_launcher_settings([old_cfg, new_cfg, bad_cfg])
+            self.assertTrue(settings.found)
+            self.assertEqual(settings.source_path, new_cfg)
+            self.assertEqual(settings.game_dir, "/games/Psychonauts/game")
+            self.assertEqual(settings.video_driver, "wayland")
+            self.assertTrue(settings.use_gamescope)
+            self.assertTrue(settings.disable_smart_camera)
+            self.assertTrue(settings.linux_use_system_openal)
+            self.assertEqual(settings.linux_audio_driver, "pipewire")
+            self.assertEqual(parse_safe_extra_args(settings.extra_args), ["--windowed", "test arg"])
+            self.assertEqual(parse_safe_extra_args('"unterminated'), [])
+
+            missing = load_psychonauts_launcher_settings([Path(tmp) / "missing.json"])
+            self.assertFalse(missing.found)
+
+    def test_patch_profile_ini_and_linux_env_inheritance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ini = Path(tmp) / "Profile1.ini"
+            ini.write_text(
+                "; User profile\r\n"
+                "[Global]\r\n"
+                "InvertCamVert=true\r\n"
+                "MusicVolume=0.8\r\n"
+                "\r\n"
+                "[Input]\r\n"
+                "Jump=Space\r\n"
+                "LookUp_Alt=JoyRZ\r\n",
+                encoding="utf-8",
+            )
+            settings = PsychonautsLauncherSettings(
+                found=True,
+                video_driver="wayland",
+                uninvert_camera=True,
+                disable_smart_camera=True,
+                fix_controller_spin=True,
+                linux_use_system_openal=False,
+                linux_audio_driver="pipewire",
+            )
+            self.assertTrue(patch_profile_ini(ini, settings))
+            # Second application must be idempotent
+            self.assertFalse(patch_profile_ini(ini, settings))
+
+            body = ini.read_text(encoding="utf-8")
+            self.assertIn("; User profile", body)
+            self.assertIn("MusicVolume=0.8", body)
+            self.assertIn("Jump=Space", body)
+            self.assertIn("InvertCamVert=false", body)
+            self.assertIn("InvertCamHoriz=false", body)
+            self.assertIn("SmartCamera=false", body)
+            self.assertIn("LookUp_Alt=JoyRotY", body)
+            self.assertIn("LookRight_Alt=JoyRotX", body)
+
+            env_gs = build_inherited_linux_env(settings, using_gamescope=True)
+            self.assertEqual(env_gs["SDL_VIDEODRIVER"], "x11")
+            self.assertEqual(env_gs["SDL_AUDIODRIVER"], "pipewire")
+
+            env_direct = build_inherited_linux_env(settings, using_gamescope=False)
+            self.assertEqual(env_direct["SDL_VIDEODRIVER"], "wayland")
+            self.assertEqual(env_direct["SDL_AUDIODRIVER"], "pipewire")
 
 
 if __name__ == "__main__":

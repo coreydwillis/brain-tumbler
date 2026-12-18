@@ -55,6 +55,9 @@ flatpak build-finish "$app" --command=psycoopdx-launcher \
     --talk-name=org.freedesktop.Flatpak \
     --filesystem=~/Games:create --filesystem=~/.local/share/Psychonauts:create \
     --filesystem=~/.local/share/psycoopdx:create \
+    --filesystem=~/.config/psychonauts-launcher:ro \
+    --filesystem=~/.var/app/io.github.coreydwillis.PsychonautsLauncher/config/psychonauts-launcher:ro \
+    --filesystem=~/.local/share/psychonauts-launcher:ro \
     --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw \
     --filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro \
     --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw \
