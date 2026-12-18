@@ -231,6 +231,15 @@ int main() {
         }
     }
 
+    // 6. Lua 4.0 cutscene bridge safety invariants (Story Co-op fail-open & Lua 4.0 syntax)
+    {
+        const std::string lua_src(kSharedLuaHelperBootstrap);
+        PSY_CHECK(lua_src.find("if __psycoop_keep_cutscenes == nil then __psycoop_keep_cutscenes = 1 end") != std::string::npos);
+        PSY_CHECK(lua_src.find("local function ") == std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_is_gameplay_transition_cs") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_install_cutscene_hooks") != std::string::npos);
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }

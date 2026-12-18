@@ -276,6 +276,7 @@ public:
     }
 
     void set_cutscenes_enabled(bool enabled) override {
+        keep_cutscenes_ = enabled;
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
@@ -341,10 +342,13 @@ private:
         return fn(L, code);
     }
 
-    // O(1) guard: avoids reparsing the helper script every frame
-    static void ensure_helpers(lua_State* L) {
+    // O(1) guard: avoids reparsing the helper script every frame.
+    // Whenever LoadNewLevel resets Lua globals, immediately re-apply keep_cutscenes_
+    // BEFORE __psycoop_poll_local() can inspect __psycoop_keep_cutscenes.
+    void ensure_helpers(lua_State* L) const {
         if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
             do_string(L, kSharedLuaHelperBootstrap);
+            do_string(L, keep_cutscenes_ ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
         }
     }
 
@@ -383,6 +387,7 @@ private:
         return result;
     }
 
+    bool keep_cutscenes_ = true;
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
 
@@ -403,6 +408,7 @@ static void init_from_config() {
     g_last_frame = std::chrono::steady_clock::now();
 
     g_configured_gamemode = cfg.gamemode;
+    g_adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
     g_net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
     g_net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {

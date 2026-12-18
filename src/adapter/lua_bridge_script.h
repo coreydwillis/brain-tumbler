@@ -305,7 +305,7 @@ if not __psycoop_helpers_loaded then
     __psycoop_rank = 0
     __psycoop_arrowheads = 0
     __psycoop_powers = 0
-    __psycoop_keep_cutscenes = 0
+    if __psycoop_keep_cutscenes == nil then __psycoop_keep_cutscenes = 1 end
     __psycoop_skipped_cs_log = {}
     __psycoop_hud_msgs = {}
     __psycoop_hud_ticks = {}
@@ -766,8 +766,12 @@ if not __psycoop_helpers_loaded then
         if __psycoop_keep_cutscenes == 0 and Global and Global.cutsceneScript then
             local cs = Global.cutsceneScript
             if cs.cutscenePlaying == 1 then
-                local active_name = cs.sCurrCutsceneName or cs.stateName or ""
+                local active_name = cs.sCurrCutsceneName or cs.sCurrEZSceneName or cs.stateName or ""
                 if __psycoop_is_gameplay_transition_cs(active_name) == 0 then
+                    if GamePrint and active_name ~= "" and not __psycoop_skipped_cs_log[active_name] then
+                        __psycoop_skipped_cs_log[active_name] = 1
+                        GamePrint('[psycoopdx] Open-world ended active cutscene: ' .. active_name)
+                    end
                     if cs.endCutscene then
                         cs:endCutscene()
                     elseif cs.skipCutscene then
