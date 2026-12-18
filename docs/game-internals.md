@@ -24,13 +24,13 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
   - `characters/dartnew.plb` (Raz, `DartNew` skeleton, 309 preloaded `anims/dartnew/*.jan` animations)
   - `characters/genericmover.plb` (empty mover mesh used by `Global.OtherEntities.Mover`)
 - **Verified NPC `.plb` paths & packfile availability:**
-  - `characters/lili.plb` — `CAMA`, `CAKC`, `CABH`, `BBA1`, `ASLB` (+ night variants); idle `anims/lili/lili_waitcycle.jan`
-  - `characters/dogen.plb` — `CABH`, `CABU`, `CAGP`, `CAKC`, `BBA1`
-  - `characters/janitor.plb` (Ford Cruller) — `CAMA`, `CABH`, `CABU`, `CAGP`, `CAJA`, `CAKC`; idle `anims/janitor/rake_loop_janitor.jan`
-  - `characters/sasha.plb` — `CASA`, `SACU`, `NIMP`, `ASLB`; idle `anims/sasha/sasha_idle1.jan`
-  - `characters/milla.plb` — `CABH`, `MIFL`, `MILL`, `MIMM`, `ASLB`; idle `anims/milla/meditate.jan`
-  - `characters/coach.plb` — `CAKC`, `CABU`; idle `anims/coach/coach_radioidle1.jan`
-  - `characters/boyd.plb` — `MMI1`, `ASGR`; idle `anims/boyd/idle1.jan`
+  - `characters/lili.plb` - `CAMA`, `CAKC`, `CABH`, `BBA1`, `ASLB` (+ night variants); idle `anims/lili/lili_waitcycle.jan`
+  - `characters/dogen.plb` - `CABH`, `CABU`, `CAGP`, `CAKC`, `BBA1`
+  - `characters/janitor.plb` (Ford Cruller) - `CAMA`, `CABH`, `CABU`, `CAGP`, `CAJA`, `CAKC`; idle `anims/janitor/rake_loop_janitor.jan`
+  - `characters/sasha.plb` - `CASA`, `SACU`, `NIMP`, `ASLB`; idle `anims/sasha/sasha_idle1.jan`
+  - `characters/milla.plb` - `CABH`, `MIFL`, `MILL`, `MIMM`, `ASLB`; idle `anims/milla/meditate.jan`
+  - `characters/coach.plb` - `CAKC`, `CABU`; idle `anims/coach/coach_radioidle1.jan`
+  - `characters/boyd.plb` - `MMI1`, `ASGR`; idle `anims/boyd/idle1.jan`
 - **Critical `EPlayerEntity::SetupMesh` constraint:**
   - `LoadNewPlayerMesh(path)` calls `EPlayerEntity::SetupMesh`, which unconditionally looks up `hatRoot_1`, `headJEnd_1`, `PackRootJ_1`, and `spineJC_1` and calls `pHatSkel->Constrain(...)` without a null check. Calling `LoadNewPlayerMesh` on an NPC mesh crashes with a null dereference.
   - `psycoopdx` instead spawns a physics-disabled visual avatar (`Global.OtherEntities.Mover`, fallback `Global.Props.Geometry`), ignores collisions with `Global.player`, loads the NPC `.plb`, and hides Raz via `SetEntityVisible(Global.player, 0)`. If the NPC `.plb` is not packed in the current level, `psycoopdx` cleanly falls back to `characters/dartnew.plb` tinted with `SetEntityColor(ent, r, g, b)`.

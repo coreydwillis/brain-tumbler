@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -72,15 +73,30 @@ inline bool read_file_bytes(const std::filesystem::path& path, std::vector<std::
 inline bool write_file_bytes(const std::filesystem::path& path, const std::uint8_t* data, std::size_t len) {
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) return false;
-    out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(len));
-    return out.good();
+    // Write atomically via a unique temp file so simultaneous Host + Client instances never truncate each other
+    const auto uniq = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto tmp = std::filesystem::path(path.string() + ".tmp." + std::to_string(uniq));
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) return false;
+        out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(len));
+        if (!out.good()) {
+            out.close();
+            std::filesystem::remove(tmp, ec);
+            return false;
+        }
+    }
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(tmp, ec);
+        return false;
+    }
+    return true;
 }
 
 // Computes raw mipmap payload size for Psychonauts TPAK bitmap formats.
 inline std::size_t compute_mip_chain_bytes(std::uint32_t fmt, std::uint32_t w, std::uint32_t h, std::uint32_t mips) {
-    if (w == 0 || h == 0 || mips == 0 || mips > 16) return 0;
+    if (w == 0 || h == 0 || w > 8192 || h > 8192 || mips == 0 || mips > 16) return 0;
     std::size_t total = 0;
     std::uint32_t cw = w;
     std::uint32_t ch = h;
@@ -378,19 +394,21 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    // Probe write permission without leaving junk behind on read-only installs (e.g., Steam Flatpak :ro)
+    // Probe write permission with a unique temp filename (multi-instance safe)
     std::filesystem::create_directories(work_resource_dir / "characters", ec);
     if (ec) {
         return stats;
     }
+    const auto probe_path = std::filesystem::path(
+        marker.string() + ".probe." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     {
-        std::ofstream probe(marker.string() + ".tmp", std::ios::binary | std::ios::trunc);
+        std::ofstream probe(probe_path, std::ios::binary | std::ios::trunc);
         if (!probe.is_open()) {
             return stats;
         }
         probe << "probe";
     }
-    std::filesystem::remove(marker.string() + ".tmp", ec);
+    std::filesystem::remove(probe_path, ec);
     stats.writable = true;
 
     struct MeshSource {
@@ -597,8 +615,12 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         }
     }
 
-    // Write marker only once we successfully verified/extracted the core character meshes
-    if (stats.meshes_written > 0 || std::filesystem::is_regular_file(work_resource_dir / "characters" / "sasha.plb", ec)) {
+    // Write marker only once both core character meshes AND key native animations are verified on disk
+    const bool has_meshes = stats.meshes_written > 0 ||
+                            std::filesystem::is_regular_file(work_resource_dir / "characters" / "sasha.plb", ec);
+    const bool has_anims = stats.anims_written > 0 ||
+                           std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "punch.jan", ec);
+    if (has_meshes && has_anims) {
         const std::string tag = "psycoopdx-character-cache-v3\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }

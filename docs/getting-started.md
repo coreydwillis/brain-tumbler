@@ -4,7 +4,7 @@ This guide walks you through installing `psycoopdx` and starting your first mult
 
 ## 1. Install `psycoopdx`
 
-### Linux (Flatpak — Recommended for Bazzite / SteamOS / Nebula GOG)
+### Linux (Flatpak - Recommended for Bazzite / SteamOS / Nebula GOG)
 1. Download `PsyCoopDX_<version>_Linux.flatpak` from [Releases](https://github.com/coreydwillis/psycoopdx/releases).
 2. Install it:
    ```bash
@@ -40,7 +40,7 @@ Your lobby automatically broadcasts on your local Wi-Fi/LAN (`UDP 27778`) so fri
 
 ## 3. How to Join a Game
 
-- **Same Wi-Fi / LAN:** Open the **Join Game** tab. The host's lobby appears automatically under **Live LAN Lobbies** — click **Join**.
+- **Same Wi-Fi / LAN:** Open the **Join Game** tab. The host's lobby appears automatically under **Live LAN Lobbies** - click **Join**.
 - **Online (Tailscale / ZeroTier / Port Forward):** Paste the host's `PSY-...` Invite Code (or `IP:Port`) into **Join by Invite Code or IP**, choose your character, and click **Join & Launch Psychonauts**.
 
 ---

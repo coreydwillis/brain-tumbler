@@ -31,7 +31,7 @@ class PsychonautsLauncherSettings:
 
     # Linux-specific fixes
     linux_use_system_openal: bool = False
-    linux_audio_driver: str = "pulseaudio"  # "auto" | "pulseaudio" | "pipewire" | "alsa"
+    linux_audio_driver: str = "auto"  # SDL 1.2 drivers: "auto" | "pulse" | "alsa"
 
 
 def candidate_launcher_config_paths() -> list[Path]:
@@ -91,9 +91,14 @@ def load_psychonauts_launcher_settings(
         video = str(data.get("video_driver", "auto")).strip().lower()
         if video not in ("auto", "x11", "wayland"):
             video = "auto"
-        audio = str(fixes.get("linux_audio_driver", "pulseaudio")).strip().lower()
-        if audio not in ("auto", "pulseaudio", "pipewire", "alsa"):
-            audio = "pulseaudio"
+        audio = str(fixes.get("linux_audio_driver", "auto")).strip().lower()
+        # Native Linux Psychonauts uses SDL 1.2 ("pulse" or "alsa"); map SDL2 names safely
+        if audio == "pulseaudio":
+            audio = "pulse"
+        elif audio == "pipewire":
+            audio = "auto"
+        elif audio not in ("auto", "pulse", "alsa"):
+            audio = "auto"
         return PsychonautsLauncherSettings(
             found=True,
             source_path=path,
@@ -139,8 +144,10 @@ def patch_profile_ini(ini_path: Path, settings: PsychonautsLauncherSettings) -> 
     """Applies Psychonauts Launcher's profile .ini camera/controller fixes non-destructively."""
     global_updates: dict[str, str] = {}
     if settings.uninvert_camera:
-        global_updates["InvertCamVert"] = "false"
-        global_updates["InvertCamHoriz"] = "false"
+        # In Psychonauts (2005), true = modern uninverted 3rd-person camera; InvertFPCam=false = normal 1st-person
+        global_updates["InvertCamVert"] = "true"
+        global_updates["InvertCamHoriz"] = "true"
+        global_updates["InvertFPCam"] = "false"
     if settings.disable_smart_camera:
         global_updates["SmartCamera"] = "false"
 
@@ -261,7 +268,7 @@ def build_inherited_linux_env(
     if not settings.found:
         return env
 
-    if settings.linux_audio_driver in ("pulseaudio", "pipewire", "alsa"):
+    if settings.linux_audio_driver in ("pulse", "alsa"):
         env["SDL_AUDIODRIVER"] = settings.linux_audio_driver
 
     if settings.linux_use_system_openal:

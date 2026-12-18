@@ -135,7 +135,8 @@ public:
         if (buf_.size() < 7) {
             return;
         }
-        const std::uint16_t payload = static_cast<std::uint16_t>(buf_.size() - 7);
+        const std::size_t raw_payload = buf_.size() - 7;
+        const std::uint16_t payload = (raw_payload > 65535u) ? 65535u : static_cast<std::uint16_t>(raw_payload);
         buf_[5] = static_cast<std::uint8_t>(payload & 0xFFu);
         buf_[6] = static_cast<std::uint8_t>((payload >> 8) & 0xFFu);
     }
@@ -232,6 +233,8 @@ public:
         h.payload_size = read_u16();
         if (h.magic != 0x5043 || h.protocol_version != 1 || h.payload_size > remaining()) {
             ok_ = false;
+        } else {
+            size_ = pos_ + h.payload_size;
         }
         return h;
     }

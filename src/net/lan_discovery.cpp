@@ -190,10 +190,11 @@ std::vector<std::string> LanDiscovery::get_interface_broadcast_addresses() {
 #ifdef _WIN32
     SOCKET tmp = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (tmp != INVALID_SOCKET) {
-        INTERFACE_INFO ifaces[32] = {};
+        std::vector<INTERFACE_INFO> ifaces(128);
         DWORD bytes_returned = 0;
         if (::WSAIoctl(tmp, SIO_GET_INTERFACE_LIST, nullptr, 0,
-                       ifaces, sizeof(ifaces), &bytes_returned, nullptr, nullptr) == 0) {
+                       ifaces.data(), static_cast<DWORD>(ifaces.size() * sizeof(INTERFACE_INFO)),
+                       &bytes_returned, nullptr, nullptr) == 0) {
             const std::size_t count = bytes_returned / sizeof(INTERFACE_INFO);
             for (std::size_t i = 0; i < count; ++i) {
                 if ((ifaces[i].iiFlags & IFF_UP) == 0 || (ifaces[i].iiFlags & IFF_LOOPBACK) != 0) {
@@ -279,22 +280,27 @@ bool LanDiscovery::broadcast_lobby(const DiscoveredLobby& info,
 bool LanDiscovery::poll_lobby(DiscoveredLobby& out) {
     if (sock_ < 0) return false;
     char buf[512];
-    sockaddr_in src{};
+    for (int attempts = 0; attempts < 32; ++attempts) {
+        sockaddr_in src{};
 #ifdef _WIN32
-    int src_len = sizeof(src);
-    int n = ::recvfrom(static_cast<SOCKET>(sock_), buf, static_cast<int>(sizeof(buf) - 1), 0,
-                       reinterpret_cast<sockaddr*>(&src), &src_len);
-#else
-    socklen_t src_len = sizeof(src);
-    ssize_t n = ::recvfrom(static_cast<int>(sock_), buf, sizeof(buf) - 1, 0,
+        int src_len = sizeof(src);
+        int n = ::recvfrom(static_cast<SOCKET>(sock_), buf, static_cast<int>(sizeof(buf) - 1), 0,
                            reinterpret_cast<sockaddr*>(&src), &src_len);
+#else
+        socklen_t src_len = sizeof(src);
+        ssize_t n = ::recvfrom(static_cast<int>(sock_), buf, sizeof(buf) - 1, 0,
+                               reinterpret_cast<sockaddr*>(&src), &src_len);
 #endif
-    if (n <= 0) return false;
-    buf[n] = '\0';
+        if (n <= 0) return false;
+        buf[n] = '\0';
 
-    char ip_str[INET_ADDRSTRLEN] = {};
-    ::inet_ntop(AF_INET, &src.sin_addr, ip_str, sizeof(ip_str));
-    return parse_beacon(std::string(buf, static_cast<std::size_t>(n)), ip_str, out);
+        char ip_str[INET_ADDRSTRLEN] = {};
+        ::inet_ntop(AF_INET, &src.sin_addr, ip_str, sizeof(ip_str));
+        if (parse_beacon(std::string(buf, static_cast<std::size_t>(n)), ip_str, out)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace psycoop

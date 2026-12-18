@@ -179,6 +179,14 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self._refresh_game_install_status()
             self._refresh_hero_badges()
             self._select_character_by_id(prefs.get("character", "raz"), silent=True)
+            join_cid = prefs.get("join_character", "lili")
+            cids = [c[0] for c in CHARACTERS]
+            if join_cid in cids:
+                self._syncing_char = True
+                try:
+                    self.join_char_row.set_selected(cids.index(join_cid))
+                finally:
+                    self._syncing_char = False
 
             GLib.timeout_add(1000, self._poll_lan_lobbies)
             self._check_updates_async(silent=True)
@@ -388,7 +396,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             )
             hero_title = Gtk.Label(label="Psychonauts Multiplayer", xalign=0, css_classes=["title-2"])
             hero_sub = Gtk.Label(
-                label="Host a LAN or online co-op lobby — Linux, macOS, and Windows play together.",
+                label="Host a LAN or online co-op lobby. Linux, macOS, and Windows play together.",
                 xalign=0,
                 wrap=True,
                 css_classes=["dim-label"],
@@ -488,9 +496,9 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             rules_group.add(self.keep_cutscenes_row)
             body.append(rules_group)
 
-            # Online Play (PsyNet Open-Source Relay — sm64coopdx CoopNet style)
+            # Online Play (PsyNet Open-Source Relay, sm64coopdx CoopNet style)
             online_group = Adw.PreferencesGroup(
-                title=esc("Online Play — PsyNet Relay (Optional)"),
+                title=esc("Online Play - PsyNet Relay (Optional)"),
                 description=esc("Leave blank for LAN / Direct IP. Enter a self-hosted psycoop_relay server (host:27779) and Room Code to play online without port forwarding."),
             )
             self.host_relay_row = Adw.EntryRow(
@@ -605,7 +613,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 title="PsyNet Relay Server (host:port)",
                 text=self.prefs.get("relay_server", ""),
             )
-            self.join_relay_row.connect("changed", self._save_prefs_from_ui)
+            self.join_relay_row.connect("changed", self._on_join_relay_changed)
             refresh_online_btn = make_button(
                 "Refresh",
                 self._on_refresh_online_lobbies,
@@ -671,7 +679,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             itext.append(Gtk.Label(label="Choose Your Psychonaut", xalign=0, css_classes=["title-3"]))
             itext.append(
                 Gtk.Label(
-                    label="Select any of the 11 verified playable characters below — you can also cycle characters live in-game with F6.",
+                    label="Select any of the 11 verified playable characters below. You can also cycle characters live in-game with F6.",
                     xalign=0,
                     wrap=True,
                     css_classes=["dim-label"],
@@ -766,7 +774,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 ),
                 (
                     "2. Online With Friends (No Port Forwarding)",
-                    "Use Tailscale on both devices (Linux, macOS, or Windows) and share your Invite Code — or run the included psycoop_relay UDP server.",
+                    "Use Tailscale on both devices (Linux, macOS, or Windows) and share your Invite Code, or run the included psycoop_relay UDP server.",
                 ),
                 (
                     "3. Crossplay: Linux ↔ macOS ↔ Windows",
@@ -800,6 +808,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.prefs["join_name"] = self.join_name_row.get_text().strip() or "Lili"
             self.prefs["port"] = self._current_host_port()
             self.prefs["character"] = CHARACTERS[self.host_char_row.get_selected()][0]
+            self.prefs["join_character"] = CHARACTERS[self.join_char_row.get_selected()][0]
             self.prefs["gamemode"] = GAMEMODES[self.host_mode_row.get_selected()][0]
             self.prefs["start_level"] = START_LEVELS[self.start_level_row.get_selected()][0]
             self.prefs["skip_intro"] = self.skip_intro_row.get_active()
@@ -877,6 +886,18 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
         def _on_join_char_changed(self, *_args) -> None:
             if self._syncing_char:
                 return
+            self._save_prefs_from_ui()
+
+        def _on_join_relay_changed(self, *_args) -> None:
+            if getattr(self, "_syncing_relay", False):
+                return
+            val = self.join_relay_row.get_text().strip()
+            self._syncing_relay = True
+            try:
+                if hasattr(self, "host_relay_row") and self.host_relay_row.get_text().strip() != val:
+                    self.host_relay_row.set_text(val)
+            finally:
+                self._syncing_relay = False
             self._save_prefs_from_ui()
 
         def _refresh_game_install_status(self) -> None:
@@ -1000,7 +1021,12 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                     )
                     GLib.idle_add(self._on_update_installed_relaunch, tag)
                 except Exception as exc:
-                    GLib.idle_add(self.show_toast, f"Update failed: {exc}", 6)
+                    def on_err(msg=str(exc)):
+                        self.update_banner.set_revealed(True)
+                        self.show_toast(f"Update failed: {msg}", 6)
+                        return False
+
+                    GLib.idle_add(on_err)
 
             threading.Thread(target=worker, daemon=True).start()
 
@@ -1296,9 +1322,9 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             try:
                 launch_psychonauts(game_dir, cfg)
                 if cfg.mode == "host":
-                    self.show_toast(f"Hosting on UDP {cfg.port} — Psychonauts launched!", timeout=4)
+                    self.show_toast(f"Hosting on UDP {cfg.port} - Psychonauts launched!", timeout=4)
                 else:
-                    self.show_toast(f"Joining {cfg.host}:{cfg.port} — Psychonauts launched!", timeout=4)
+                    self.show_toast(f"Joining {cfg.host}:{cfg.port} - Psychonauts launched!", timeout=4)
             except Exception as exc:
                 self.show_toast(f"Launch failed: {exc}", timeout=6)
 

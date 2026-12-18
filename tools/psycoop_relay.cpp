@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
         } else if ((arg == "--blocklist" || arg == "-b") && i + 1 < argc) {
             blocklist_path = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
-            std::cout << "psycoop-relay — MIT UDP Matchmaking & NAT Hole-Punching Server\n"
+            std::cout << "psycoop-relay - MIT UDP Matchmaking & NAT Hole-Punching Server\n"
                       << "Usage: psycoop_relay [--port 27779] [--blocklist /path/to/external_wordlist.txt]\n";
             return 0;
         }

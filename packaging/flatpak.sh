@@ -49,11 +49,26 @@ if command -v appstreamcli >/dev/null 2>&1; then
         --result-root="$files" --data-dir="$files/share/app-info/xmls" \
         --icons-dir="$files/share/app-info/icons/flatpak" "$files" || true
 fi
+# Fallback AppStream catalog XML when appstreamcli-compose plugin isn't installed on CI
+if [ ! -f "$files/share/app-info/xmls/$id.xml.gz" ] && [ ! -f "$files/share/app-info/xmls/flatpak.xml.gz" ]; then
+    mkdir -p "$files/share/app-info/xmls"
+    python3 - "$files/share/metainfo/$id.metainfo.xml" "$files/share/app-info/xmls/$id.xml.gz" <<'PYEOF'
+import gzip, sys, xml.etree.ElementTree as ET
+src, dst = sys.argv[1], sys.argv[2]
+comp = ET.parse(src).getroot()
+root = ET.Element("components", {"version": "0.14", "origin": "flatpak"})
+root.append(comp)
+with gzip.open(dst, "wb") as f:
+    f.write(b'<?xml version="1.0" encoding="UTF-8"?>\n')
+    f.write(ET.tostring(root, encoding="utf-8"))
+PYEOF
+fi
 
 flatpak build-finish "$app" --command=psycoopdx-launcher \
     --socket=wayland --socket=fallback-x11 --share=ipc --share=network \
     --talk-name=org.freedesktop.Flatpak \
-    --filesystem=~/Games:create --filesystem=~/.local/share/Psychonauts:create \
+    --filesystem=~/Games:create --filesystem="~/GOG Games:rw" --filesystem=/run/media:rw \
+    --filesystem=~/.local/share/Psychonauts:create \
     --filesystem=~/.local/share/psycoopdx:create \
     --filesystem=~/.config/psychonauts-launcher:ro \
     --filesystem=~/.var/app/io.github.coreydwillis.PsychonautsLauncher/config/psychonauts-launcher:ro \

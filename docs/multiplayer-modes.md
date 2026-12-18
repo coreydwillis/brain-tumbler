@@ -49,9 +49,9 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **Psychic Waypoint Pings (`F5` / `⌥5`) & Quick Emotes (`F4` / `⌥4`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker, and quick co-op callouts with cyan sparkle aura.
 
 ## Chat Commands Reference
-- `/char <name>` — Switch playable character
-- `/mode <coop|hide_and_seek|tag|figment_hunt>` — Change lobby gamemode (Host)
-- `/hidestart [LEVEL]` / `/tagstart [LEVEL]` / `/huntstart [LEVEL]` — Start competitive rounds (Host)
-- `/scores` / `/resetscores` — Display or reset scoreboard
-- `/warp <LEVEL>` — Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)
-- `/cutscenes <on|off>` — Toggle Story Co-op vs Open-World cutscene skipping (Host)
+- `/char <name>` - Switch playable character
+- `/mode <coop|hide_and_seek|tag|figment_hunt>` - Change lobby gamemode (Host)
+- `/hidestart [LEVEL]` / `/tagstart [LEVEL]` / `/huntstart [LEVEL]` - Start competitive rounds (Host)
+- `/scores` / `/resetscores` - Display or reset scoreboard
+- `/warp <LEVEL>` - Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)
+- `/cutscenes <on|off>` - Toggle Story Co-op vs Open-World cutscene skipping (Host)

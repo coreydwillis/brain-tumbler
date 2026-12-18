@@ -86,12 +86,15 @@ public enum Updates {
         guard let list = try JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] else {
             return nil
         }
+        var bestRel: ReleaseUpdate? = nil
+        var bestVer = semverTuple(currentTag)
         for rel in list {
             if (rel["draft"] as? Bool) == true { continue }
             let isPre = (rel["prerelease"] as? Bool) == true
             if isPre && !includePrereleases { continue }
             guard let tag = rel["tag_name"] as? String, !tag.isEmpty else { continue }
-            guard isOutdated(current: currentTag, latest: tag) else { return nil }
+            let ver = semverTuple(tag)
+            guard ver > bestVer else { continue }
 
             let title = (rel["name"] as? String) ?? "psycoopdx \(tag)"
             let fallbackHTML = URL(string: "https://github.com/\(repo)/releases")!
@@ -116,25 +119,32 @@ public enum Updates {
                     }
                 }
             }
-            return ReleaseUpdate(tag: tag, title: title, htmlURL: htmlURL,
-                                 assetName: assetName, assetURL: assetURL, prerelease: isPre)
+            bestVer = ver
+            bestRel = ReleaseUpdate(tag: tag, title: title, htmlURL: htmlURL,
+                                    assetName: assetName, assetURL: assetURL, prerelease: isPre)
         }
-        return nil
+        return bestRel
     }
 
     public static func check(currentTag: String) async throws -> ReleaseUpdate? {
         var req = URLRequest(url: releasesURL, timeoutInterval: 15)
         req.setValue("psycoopdx", forHTTPHeaderField: "User-Agent")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        let (data, _) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await URLSession.shared.data(for: req)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            throw NSError(domain: "psycoopdx", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: "GitHub Releases returned HTTP \(http.statusCode)"])
+        }
         return try parseLatestRelease(from: data, currentTag: currentTag)
     }
 
     /// Downloads the .dmg, mounts it silently, replaces the running .app bundle, and relaunches.
-    public static func downloadAndInstallDMG(_ update: ReleaseUpdate) async throws {
+    /// Returns true if installing and relaunching; false if falling back to opening the release page in browser.
+    @discardableResult
+    public static func downloadAndInstallDMG(_ update: ReleaseUpdate) async throws -> Bool {
         guard let assetURL = update.assetURL, isTrustedGitHubURL(assetURL) else {
             await MainActor.run { _ = NSWorkspace.shared.open(update.htmlURL) }
-            return
+            return false
         }
 
         let appURL = Bundle.main.bundleURL
@@ -142,15 +152,26 @@ public enum Updates {
         guard FileManager.default.isWritableFile(atPath: parent.path),
               !appURL.path.contains("/AppTranslocation/") else {
             await MainActor.run { _ = NSWorkspace.shared.open(update.htmlURL) }
-            return
+            return false
         }
 
         var req = URLRequest(url: assetURL, timeoutInterval: 120)
         req.setValue("psycoopdx", forHTTPHeaderField: "User-Agent")
         let (tmpFile, response) = try await URLSession.shared.download(for: req)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            try? FileManager.default.removeItem(at: tmpFile)
+            throw NSError(domain: "psycoopdx", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: "Update download returned HTTP \(http.statusCode)."])
+        }
         if let finalURL = response.url, !isTrustedGitHubURL(finalURL) {
             try? FileManager.default.removeItem(at: tmpFile)
             throw NSError(domain: "psycoopdx", code: 5, userInfo: [NSLocalizedDescriptionKey: "Blocked untrusted update redirect."])
+        }
+        let maxUpdateBytes: Int64 = 256 * 1024 * 1024
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: tmpFile.path),
+           let sz = (attrs[.size] as? NSNumber)?.int64Value, sz > maxUpdateBytes {
+            try? FileManager.default.removeItem(at: tmpFile)
+            throw NSError(domain: "psycoopdx", code: 6, userInfo: [NSLocalizedDescriptionKey: "Update download exceeded maximum allowed size."])
         }
 
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("psycoopdx-upd-\(UUID().uuidString)")
@@ -162,6 +183,20 @@ public enum Updates {
         let mountPoint = work.appendingPathComponent("mnt")
         try FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)
 
+        var mounted = false
+        let cleanup: () -> Void = {
+            if mounted {
+                mounted = false
+                let detach = Process()
+                detach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+                detach.arguments = ["detach", mountPoint.path, "-quiet"]
+                try? detach.run()
+                detach.waitUntilExit()
+            }
+            try? FileManager.default.removeItem(at: work)
+        }
+        defer { cleanup() }
+
         let attach = Process()
         attach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
         attach.arguments = ["attach", dmgURL.path, "-nobrowse", "-mountpoint", mountPoint.path]
@@ -170,28 +205,22 @@ public enum Updates {
         guard attach.terminationStatus == 0 else {
             throw NSError(domain: "psycoopdx", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to mount update DMG."])
         }
-
-        defer {
-            let detach = Process()
-            detach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-            detach.arguments = ["detach", mountPoint.path, "-quiet"]
-            try? detach.run()
-            detach.waitUntilExit()
-            try? FileManager.default.removeItem(at: work)
-        }
+        mounted = true
 
         let newApp = mountPoint.appendingPathComponent("psycoopdx.app")
         guard FileManager.default.fileExists(atPath: newApp.path) else {
             throw NSError(domain: "psycoopdx", code: 3, userInfo: [NSLocalizedDescriptionKey: "psycoopdx.app missing from update DMG."])
         }
 
-        let staged = work.appendingPathComponent("psycoopdx.app")
+        // Stage inside `parent` so rename into `appURL` is atomic on the same volume
+        let staged = parent.appendingPathComponent(".psycoopdx-new-\(UUID().uuidString).app")
         let ditto = Process()
         ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         ditto.arguments = [newApp.path, staged.path]
         try ditto.run()
         ditto.waitUntilExit()
         guard ditto.terminationStatus == 0 else {
+            try? FileManager.default.removeItem(at: staged)
             throw NSError(domain: "psycoopdx", code: 4, userInfo: [NSLocalizedDescriptionKey: "Failed to copy updated app."])
         }
 
@@ -202,21 +231,25 @@ public enum Updates {
         try? xattr.run()
         xattr.waitUntilExit()
 
-        // Swap in-place and relaunch after this process exits
+        // Swap in-place, detach DMG & clean temp files BEFORE calling NSApplication.terminate(nil)!
         let backup = parent.appendingPathComponent(".psycoopdx-old-\(UUID().uuidString).app")
         try FileManager.default.moveItem(at: appURL, to: backup)
         do {
             try FileManager.default.moveItem(at: staged, to: appURL)
             try? FileManager.default.removeItem(at: backup)
         } catch {
+            try? FileManager.default.removeItem(at: staged)
             try? FileManager.default.moveItem(at: backup, to: appURL)
             throw error
         }
+
+        cleanup()
 
         let relaunch = Process()
         relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
         relaunch.arguments = ["-c", "sleep 1; /usr/bin/open -- \"$1\"", "relaunch", appURL.path]
         try relaunch.run()
         await MainActor.run { NSApplication.shared.terminate(nil) }
+        return true
     }
 }

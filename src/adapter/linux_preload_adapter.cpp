@@ -20,6 +20,7 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -67,22 +68,62 @@ using LuaTypeFn        = int (*)(lua_State*, int);
 constexpr int kLuaTNumber = 2;
 constexpr int kLuaTString = 3;
 
-static GlHudOverlay g_hud;
-static std::string g_log_role = "standby";
+static GlHudOverlay& g_hud() {
+    static GlHudOverlay* hud = new GlHudOverlay();
+    return *hud;
+}
+static std::string& g_log_role() {
+    static std::string* role = new std::string("standby");
+    return *role;
+}
 static std::atomic<bool> g_mp_active{false};
 static std::atomic<bool> g_skip_intro{false};
 static std::atomic<bool> g_keep_cutscenes{true};
 
+std::filesystem::path resolve_linux_exe_path() {
+    char buf[4096] = {};
+    const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (n > 0) {
+        buf[n] = '\0';
+        return std::filesystem::path(buf);
+    }
+    return {};
+}
+
+bool is_psychonauts_linux_exe() {
+    const auto exe = resolve_linux_exe_path();
+    if (exe.empty()) return false;
+    std::string fname = exe.filename().string();
+    for (char& c : fname) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return fname.find("psychonauts") != std::string::npos;
+}
+
+std::string resolve_linux_ini_path() {
+    const auto exe = resolve_linux_exe_path();
+    std::error_code ec;
+    if (!exe.empty()) {
+        const auto next_to_exe = exe.parent_path() / "psycoopdx.ini";
+        if (std::filesystem::is_regular_file(next_to_exe, ec)) {
+            return next_to_exe.string();
+        }
+    }
+    return "psycoopdx.ini";
+}
+
 void init_linux_log_files(const std::string& role) {
-    g_log_role = (role == "host" || role == "client") ? role : "standby";
+    g_log_role() = (role == "host" || role == "client") ? role : "standby";
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/.local/share/psycoopdx/";
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
         {
-            std::ofstream clear_role(dir + "psycoopdx-" + g_log_role + ".log", std::ios::trunc);
+            std::ofstream clear_role(dir + "psycoopdx-" + g_log_role() + ".log", std::ios::trunc);
         }
         std::ofstream combined(dir + "psycoopdx.log", std::ios::app);
         if (combined.is_open()) {
-            combined << "\n--- psycoopdx session (" << g_log_role << ") ---\n";
+            combined << "\n--- psycoopdx session (" << g_log_role() << ") ---\n";
         }
     }
 }
@@ -91,8 +132,10 @@ void write_linux_log(const std::string& msg) {
     std::fprintf(stderr, "%s\n", msg.c_str());
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/.local/share/psycoopdx/";
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
         {
-            std::ofstream out(dir + "psycoopdx-" + g_log_role + ".log", std::ios::app);
+            std::ofstream out(dir + "psycoopdx-" + g_log_role() + ".log", std::ios::app);
             if (out.is_open()) {
                 out << msg << "\n";
             }
@@ -100,7 +143,7 @@ void write_linux_log(const std::string& msg) {
         {
             std::ofstream out(dir + "psycoopdx.log", std::ios::app);
             if (out.is_open()) {
-                out << "[" << g_log_role << "] " << msg << "\n";
+                out << "[" << g_log_role() << "] " << msg << "\n";
             }
         }
     }
@@ -137,7 +180,6 @@ public:
         if (!L) return state;
 
         ensure_helpers(L);
-        do_string(L, "__psycoop_poll_local()");
 
         state.position.x = read_global_float(L, "__psycoop_px");
         state.position.y = read_global_float(L, "__psycoop_py");
@@ -146,7 +188,8 @@ public:
         state.rotation_deg.y = read_global_float(L, "__psycoop_ry");
         state.rotation_deg.z = read_global_float(L, "__psycoop_rz");
         state.anim_name = read_global_string(L, "__psycoop_anim");
-        state.health = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_hp"));
+        const float hp = read_global_float(L, "__psycoop_hp");
+        state.health = static_cast<std::uint16_t>(std::clamp(hp, 0.0f, 65535.0f));
 
         if (EScriptVM* vm = active_script_vm()) {
             auto in_cutscene = reinterpret_cast<InCutsceneFn>(gog_linux_addr::kInCutscene);
@@ -195,12 +238,16 @@ public:
         if (!L) return;
         ensure_helpers(L);
         const std::string anim = normalize_raz_anim_path(state.anim_name);
-        char prefix[192];
+        char prefix[256];
         std::snprintf(prefix, sizeof(prefix),
                       "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, '",
                       static_cast<unsigned>(global_index),
-                      state.position.x, state.position.y, state.position.z,
-                      state.rotation_deg.x, state.rotation_deg.y, state.rotation_deg.z);
+                      sanitize_net_float(state.position.x),
+                      sanitize_net_float(state.position.y),
+                      sanitize_net_float(state.position.z),
+                      sanitize_net_float(state.rotation_deg.x),
+                      sanitize_net_float(state.rotation_deg.y),
+                      sanitize_net_float(state.rotation_deg.z));
         const std::string cmd = std::string(prefix) + anim + "')";
         do_string(L, cmd.c_str());
         if (read_global_float(L, "__psycoop_puppet_missing") == 1.0f) {
@@ -301,7 +348,7 @@ public:
 
     void show_hud_message(const std::string& message) override {
         write_linux_log(message);
-        g_hud.push_message(message);
+        g_hud().push_message(message);
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
@@ -395,6 +442,7 @@ public:
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
+        ensure_helpers(L);
         return do_string(L, lua_chunk.c_str()) == 0;
     }
 
@@ -477,28 +525,37 @@ private:
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
 
-static LinuxPreloadAdapter g_adapter;
-static CoopNetworkManager g_net;
-static GameModeManager g_gamemode;
-static std::string g_configured_gamemode = "coop";
-static bool g_gamemode_auto_started = false;
-static GameModeFxState g_gamemode_fx;
-static CoopHotkeyState g_hotkeys;
-static bool g_initialized = false;
-static std::chrono::steady_clock::time_point g_last_frame;
+struct LinuxRuntime {
+    LinuxPreloadAdapter adapter;
+    CoopNetworkManager net;
+    GameModeManager gamemode;
+    std::string configured_gamemode = "coop";
+    bool gamemode_auto_started = false;
+    GameModeFxState gamemode_fx;
+    CoopHotkeyState hotkeys;
+    bool initialized = false;
+    std::chrono::steady_clock::time_point last_frame{};
+};
+
+static LinuxRuntime& linux_rt() {
+    static LinuxRuntime* rt = new LinuxRuntime();
+    return *rt;
+}
 
 static void init_from_config() {
-    const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    auto& s = linux_rt();
+    const CoopConfig cfg = load_coop_config(resolve_linux_ini_path());
     const bool mp_active = (cfg.mode == "host" || cfg.mode == "client");
     g_mp_active.store(mp_active, std::memory_order_relaxed);
     g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
     g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
-    if (mp_active && cfg.skip_intro) {
+    if (mp_active && cfg.skip_intro && is_psychonauts_linux_exe()) {
         *reinterpret_cast<volatile std::uint8_t*>(gog_linux_addr::kMainPageSeenLogos) = 1;
     }
     init_linux_log_files(cfg.mode);
     {
-        const auto wr = find_work_resource_dir();
+        const auto exe = resolve_linux_exe_path();
+        const auto wr = find_work_resource_dir(exe.empty() ? std::filesystem::path{} : exe.parent_path());
         const auto cstats = ensure_character_assets_cached(wr);
         write_linux_log("[psycoopdx] WorkResource='" + wr.string() +
                         "' writable=" + (cstats.writable ? "1" : "0") +
@@ -507,38 +564,38 @@ static void init_from_config() {
                         std::to_string(cstats.textures_written) + "t/" +
                         std::to_string(cstats.anims_written) + "a");
     }
-    g_adapter.initialize();
-    g_last_frame = std::chrono::steady_clock::now();
+    s.adapter.initialize();
+    s.last_frame = std::chrono::steady_clock::now();
 
-    g_configured_gamemode = cfg.gamemode;
-    g_adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
-    g_net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
-    g_net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
-    g_net.set_gamemode(cfg.gamemode);
+    s.configured_gamemode = cfg.gamemode;
+    s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
+    s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
+    s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
+    s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
-        g_net.set_local_character(cdef->id, nullptr);
+        s.net.set_local_character(cdef->id, nullptr);
     }
 
     if (cfg.mode == "host") {
         if (!cfg.relay_host.empty() && !cfg.room_code.empty()) {
-            g_net.configure_relay(cfg.relay_host, cfg.relay_port, cfg.room_code);
+            s.net.configure_relay(cfg.relay_host, cfg.relay_port, cfg.room_code);
         }
-        if (g_net.start_host(cfg.port, cfg.player_name)) {
-            g_gamemode.set_mode(g_net, parse_gamemode_name(cfg.gamemode));
+        if (s.net.start_host(cfg.port, cfg.player_name)) {
+            s.gamemode.set_mode(s.net, parse_gamemode_name(cfg.gamemode));
             const std::string msg = "[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name;
             write_linux_log(msg);
-            g_hud.push_message(msg);
+            g_hud().push_message(msg);
         }
     } else if (cfg.mode == "client") {
         const bool started = (!cfg.relay_host.empty() && !cfg.room_code.empty())
-            ? g_net.start_client_via_relay(cfg.relay_host, cfg.relay_port, cfg.room_code, cfg.player_name)
-            : g_net.start_client(cfg.host_ip, cfg.port, cfg.player_name);
+            ? s.net.start_client_via_relay(cfg.relay_host, cfg.relay_port, cfg.room_code, cfg.player_name)
+            : s.net.start_client(cfg.host_ip, cfg.port, cfg.player_name);
         if (started) {
             const std::string msg = (!cfg.relay_host.empty() && !cfg.room_code.empty())
                 ? ("[psycoopdx] Joining PsyNet room " + cfg.room_code + " via " + cfg.relay_host + ":" + std::to_string(cfg.relay_port))
                 : ("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name);
             write_linux_log(msg);
-            g_hud.push_message(msg);
+            g_hud().push_message(msg);
         }
     } else {
         write_linux_log("[psycoopdx] Loaded in standby mode (configure psycoopdx.ini or PSYCOOP_MODE)");
@@ -551,47 +608,53 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     using SwapFn = void (*)(void);
     static SwapFn real_swap = reinterpret_cast<SwapFn>(dlsym(RTLD_NEXT, "SDL_GL_SwapBuffers"));
 
-    if (!psycoop::g_initialized) {
-        psycoop::g_initialized = true;
+    if (!psycoop::is_psychonauts_linux_exe()) {
+        if (real_swap) real_swap();
+        return;
+    }
+
+    auto& s = psycoop::linux_rt();
+    if (!s.initialized) {
+        s.initialized = true;
         psycoop::init_from_config();
     }
 
     const auto now = std::chrono::steady_clock::now();
-    const float dt = std::chrono::duration<float>(now - psycoop::g_last_frame).count();
-    psycoop::g_last_frame = now;
+    const float dt = std::chrono::duration<float>(now - s.last_frame).count();
+    s.last_frame = now;
 
-    psycoop::g_net.tick(psycoop::g_adapter, dt);
-    psycoop::tick_host_gamemode_automation(psycoop::g_net, psycoop::g_gamemode, psycoop::g_adapter,
-                                           psycoop::g_configured_gamemode, psycoop::g_gamemode_auto_started);
-    psycoop::g_gamemode.tick(psycoop::g_net, dt);
-    psycoop::tick_gamemode_effects(psycoop::g_net, psycoop::g_gamemode, psycoop::g_adapter, psycoop::g_gamemode_fx);
+    s.net.tick(s.adapter, dt);
+    psycoop::tick_host_gamemode_automation(s.net, s.gamemode, s.adapter,
+                                           s.configured_gamemode, s.gamemode_auto_started);
+    s.gamemode.tick(s.net, dt);
+    psycoop::tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx);
 
     using SdlGetKeyStateFn = std::uint8_t* (*)(int*);
     static SdlGetKeyStateFn sdl_key_state = reinterpret_cast<SdlGetKeyStateFn>(dlsym(RTLD_DEFAULT, "SDL_GetKeyState"));
-    bool show_roster = psycoop::g_hotkeys.roster_pinned;
+    bool show_roster = s.hotkeys.roster_pinned;
     if (sdl_key_state) {
         int numkeys = 0;
         const std::uint8_t* keys = sdl_key_state(&numkeys);
         if (keys && numkeys > 293) {
             // SDL1 keycodes: F4=285, F5=286, F6=287, F7=288, F8=289, F9=290, F10=291, F11=292, F12=293, Tab=9
-            show_roster = psycoop::g_hotkeys.process(
+            show_roster = s.hotkeys.process(
                 keys[287] != 0, keys[288] != 0, keys[289] != 0, keys[290] != 0, keys[9] != 0,
-                psycoop::g_net, psycoop::g_adapter, keys[291] != 0, &psycoop::g_gamemode,
+                s.net, s.adapter, keys[291] != 0, &s.gamemode,
                 keys[293] != 0, dt,
                 keys[285] != 0, keys[286] != 0, keys[292] != 0);
         }
     }
-    psycoop::ModeHudPanel panel = psycoop::build_mode_hud_panel(psycoop::g_net, psycoop::g_gamemode);
-    if (psycoop::g_hotkeys.leave_confirm_sec > 0.0f) {
+    psycoop::ModeHudPanel panel = psycoop::build_mode_hud_panel(s.net, s.gamemode);
+    if (s.hotkeys.leave_confirm_sec > 0.0f) {
         panel.visible = true;
         panel.accent = psycoop::ModeHudAccent::Red;
         panel.center_alert = "PRESS F12 AGAIN TO LEAVE MULTIPLAYER -> MAIN MENU";
     }
-    psycoop::g_hud.set_status_line(psycoop::build_coop_status_line(psycoop::g_net, psycoop::g_gamemode));
-    psycoop::g_hud.set_mode_panel(panel);
-    psycoop::g_hud.set_roster_lines(psycoop::build_coop_roster_lines(psycoop::g_net, psycoop::g_gamemode), show_roster);
-    psycoop::g_hud.render_if_available();
-    if (const std::string diag = psycoop::g_hud.take_first_render_diagnostic(); !diag.empty()) {
+    psycoop::g_hud().set_status_line(psycoop::build_coop_status_line(s.net, s.gamemode));
+    psycoop::g_hud().set_mode_panel(panel);
+    psycoop::g_hud().set_roster_lines(psycoop::build_coop_roster_lines(s.net, s.gamemode), show_roster);
+    psycoop::g_hud().render_if_available();
+    if (const std::string diag = psycoop::g_hud().take_first_render_diagnostic(); !diag.empty()) {
         psycoop::write_linux_log(diag);
     }
 
@@ -602,7 +665,10 @@ extern "C" void SDL_GL_SwapBuffers(void) {
 
 __attribute__((constructor))
 static void psycoop_linux_on_load() {
-    const psycoop::CoopConfig cfg = psycoop::load_coop_config("psycoopdx.ini");
+    if (!psycoop::is_psychonauts_linux_exe()) {
+        return;
+    }
+    const psycoop::CoopConfig cfg = psycoop::load_coop_config(psycoop::resolve_linux_ini_path());
     const bool mp_active = (cfg.mode == "host" || cfg.mode == "client");
     psycoop::g_mp_active.store(mp_active, std::memory_order_relaxed);
     psycoop::g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
@@ -654,9 +720,10 @@ extern "C" int open(const char* pathname, int flags, ...) {
 
 __attribute__((destructor))
 static void psycoop_linux_on_unload() {
-    if (psycoop::g_initialized) {
-        psycoop::g_net.stop();
-        psycoop::g_adapter.shutdown();
+    auto& s = psycoop::linux_rt();
+    if (s.initialized) {
+        s.net.stop();
+        s.adapter.shutdown();
     }
 }
 

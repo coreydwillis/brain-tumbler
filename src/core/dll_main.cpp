@@ -119,7 +119,6 @@ D3D9PresentFn g_real_d3d9_present = nullptr;
 std::atomic<bool> g_d3d9_iat_hooked{false};
 std::atomic<bool> g_d3d9_present_hooked{false};
 std::atomic<bool> g_d3d9_present_seen{false};
-std::once_flag g_iat_hooks_once;
 std::once_flag g_config_flags_once;
 
 void tick_win32_game_frame();
@@ -174,30 +173,29 @@ HRESULT WINAPI hooked_d3d9_create_device(
                                     behavior_flags, presentation_params, returned_device)
         : E_FAIL;
     if (SUCCEEDED(hr) && returned_device && *returned_device) {
-        void* orig_present = nullptr;
         // IDirect3DDevice9::Present is vtable slot 17 (Microsoft D3D9 COM ABI)
+        // Store original function pointer BEFORE overwriting the vtable slot!
         if (patch_com_vtable_slot(*returned_device, 17,
-                                  reinterpret_cast<void*>(&hooked_d3d9_present), &orig_present)) {
-            if (orig_present && !g_real_d3d9_present) {
-                g_real_d3d9_present = reinterpret_cast<D3D9PresentFn>(orig_present);
-            }
+                                  reinterpret_cast<void*>(&hooked_d3d9_present),
+                                  reinterpret_cast<void**>(&g_real_d3d9_present))) {
             g_d3d9_present_hooked.store(true, std::memory_order_release);
         }
     }
     return hr;
 }
 
+void ensure_win_video_skip_hooks();
+void ensure_worker_started();
+
 void* WINAPI hooked_direct3d_create9(UINT sdk_version) {
+    ensure_win_video_skip_hooks();
+    ensure_worker_started();
     void* d3d9 = g_real_d3d9_create ? g_real_d3d9_create(sdk_version) : nullptr;
     if (d3d9) {
-        void* orig_create_dev = nullptr;
         // IDirect3D9::CreateDevice is vtable slot 16 (Microsoft D3D9 COM ABI)
-        if (patch_com_vtable_slot(d3d9, 16,
-                                  reinterpret_cast<void*>(&hooked_d3d9_create_device), &orig_create_dev)) {
-            if (orig_create_dev && !g_real_d3d9_create_device) {
-                g_real_d3d9_create_device = reinterpret_cast<D3D9CreateDeviceFn>(orig_create_dev);
-            }
-        }
+        patch_com_vtable_slot(d3d9, 16,
+                              reinterpret_cast<void*>(&hooked_d3d9_create_device),
+                              reinterpret_cast<void**>(&g_real_d3d9_create_device));
     }
     return d3d9;
 }
@@ -247,7 +245,11 @@ bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, 
         for (; orig_thunk->u1.AddressOfData != 0; ++orig_thunk, ++iat_thunk) {
             if (IMAGE_SNAP_BY_ORDINAL(orig_thunk->u1.Ordinal)) continue;
             const auto* imp = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + orig_thunk->u1.AddressOfData);
-            if (!std::strstr(reinterpret_cast<const char*>(imp->Name), target_func_substr)) continue;
+            const char* imp_name = reinterpret_cast<const char*>(imp->Name);
+            const bool exact_match = (_stricmp(imp_name, target_func_substr) == 0);
+            const bool bink_match = (_stricmp(target_func_substr, "BinkOpen") == 0 &&
+                                     (_stricmp(imp_name, "_BinkOpen@8") == 0 || _stricmp(imp_name, "BinkOpen") == 0));
+            if (!exact_match && !bink_match) continue;
 
             DWORD old_prot = 0;
             if (VirtualProtect(&iat_thunk->u1.Function, sizeof(ULONG_PTR), PAGE_READWRITE, &old_prot)) {
@@ -267,24 +269,19 @@ bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, 
 // Safe inside DllMain (no DLL loading, no CRT I/O, no locks): patches the main
 // executable's PE Import Address Table before WinMain -> InitRender() runs.
 void install_main_exe_iat_hooks() {
-    std::call_once(g_iat_hooks_once, []() {
-        void* orig_attr = nullptr;
-        if (patch_main_exe_iat("KERNEL32.dll", "GetFileAttributesA",
-                               reinterpret_cast<void*>(&hooked_get_file_attributes_a), &orig_attr)) {
-            g_real_get_file_attributes_a = reinterpret_cast<GetFileAttributesAFn>(orig_attr);
-        }
-        void* orig_bink = nullptr;
-        if (patch_main_exe_iat("binkw32.dll", "BinkOpen",
-                               reinterpret_cast<void*>(&hooked_bink_open), &orig_bink)) {
-            g_real_bink_open = reinterpret_cast<BinkOpenFn>(orig_bink);
-        }
-        void* orig_d3d9 = nullptr;
-        if (patch_main_exe_iat("d3d9.dll", "Direct3DCreate9",
-                               reinterpret_cast<void*>(&hooked_direct3d_create9), &orig_d3d9)) {
-            g_real_d3d9_create = reinterpret_cast<Direct3DCreate9Fn>(orig_d3d9);
-            g_d3d9_iat_hooked.store(true, std::memory_order_release);
-        }
-    });
+    static std::atomic<bool> iat_done{false};
+    if (iat_done.exchange(true, std::memory_order_acq_rel)) return;
+    patch_main_exe_iat("KERNEL32.dll", "GetFileAttributesA",
+                       reinterpret_cast<void*>(&hooked_get_file_attributes_a),
+                       reinterpret_cast<void**>(&g_real_get_file_attributes_a));
+    patch_main_exe_iat("binkw32.dll", "BinkOpen",
+                       reinterpret_cast<void*>(&hooked_bink_open),
+                       reinterpret_cast<void**>(&g_real_bink_open));
+    if (patch_main_exe_iat("d3d9.dll", "Direct3DCreate9",
+                           reinterpret_cast<void*>(&hooked_direct3d_create9),
+                           reinterpret_cast<void**>(&g_real_d3d9_create))) {
+        g_d3d9_iat_hooked.store(true, std::memory_order_release);
+    }
 }
 
 void ensure_win_video_skip_hooks() {
@@ -361,7 +358,6 @@ public:
         if (!L) return state;
 
         ensure_helpers(L);
-        do_string(L, "__psycoop_poll_local()");
 
         state.position.x = read_global_float(L, "__psycoop_px");
         state.position.y = read_global_float(L, "__psycoop_py");
@@ -370,7 +366,9 @@ public:
         state.rotation_deg.y = read_global_float(L, "__psycoop_ry");
         state.rotation_deg.z = read_global_float(L, "__psycoop_rz");
         state.anim_name = read_global_string(L, "__psycoop_anim");
-        state.health = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_hp"));
+        const float hp = read_global_float(L, "__psycoop_hp");
+        state.health = static_cast<std::uint16_t>(std::clamp(hp, 0.0f, 65535.0f));
+        state.in_cutscene = read_global_float(L, "__psycoop_in_cutscene") == 1.0f;
         return state;
     }
 
@@ -414,12 +412,16 @@ public:
         if (!L) return;
         ensure_helpers(L);
         const std::string anim = normalize_raz_anim_path(state.anim_name);
-        char prefix[192];
+        char prefix[256];
         std::snprintf(prefix, sizeof(prefix),
                       "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, '",
                       static_cast<unsigned>(global_index),
-                      state.position.x, state.position.y, state.position.z,
-                      state.rotation_deg.x, state.rotation_deg.y, state.rotation_deg.z);
+                      sanitize_net_float(state.position.x),
+                      sanitize_net_float(state.position.y),
+                      sanitize_net_float(state.position.z),
+                      sanitize_net_float(state.rotation_deg.x),
+                      sanitize_net_float(state.rotation_deg.y),
+                      sanitize_net_float(state.rotation_deg.z));
         const std::string cmd = std::string(prefix) + anim + "')";
         do_string(L, cmd.c_str());
         if (read_global_float(L, "__psycoop_puppet_missing") == 1.0f) {
@@ -621,6 +623,7 @@ public:
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
+        ensure_helpers(L);
         return do_string(L, lua_chunk.c_str()) == 0;
     }
 
@@ -832,18 +835,15 @@ void tick_win32_game_frame() {
 
 void worker_loop() {
     ensure_win_runtime_initialized();
-    const auto start_tp = std::chrono::steady_clock::now();
 
     while (g_running.load()) {
         // When D3D9 Present is hooked, all Lua & netcode ticks run on Psychonauts.exe's
         // main render thread inside hooked_d3d9_present() to prevent Lua 4.0 thread races.
-        // Only fall back to worker-thread ticking if D3D9 Present never activated after 5s.
+        // Only run from the worker thread if D3D9 IAT/Present hooking failed completely.
         const bool present_active = g_d3d9_present_seen.load(std::memory_order_acquire);
         const bool d3d9_expected = g_d3d9_iat_hooked.load(std::memory_order_acquire) ||
                                    g_d3d9_present_hooked.load(std::memory_order_acquire);
-        const float uptime_sec = std::chrono::duration<float>(
-            std::chrono::steady_clock::now() - start_tp).count();
-        if (!present_active && (!d3d9_expected || uptime_sec > 5.0f)) {
+        if (!present_active && !d3d9_expected) {
             tick_win32_game_frame();
         }
         // Always pump the Win32 layered HUD overlay window on the thread that created its HWND.
@@ -857,6 +857,14 @@ void worker_loop() {
         std::lock_guard<std::mutex> lock(s.tick_mutex);
         s.net.stop();
         s.adapter.shutdown();
+    }
+}
+
+void ensure_worker_started() {
+    static std::atomic<bool> started{false};
+    if (!started.exchange(true, std::memory_order_acq_rel)) {
+        g_running.store(true, std::memory_order_release);
+        g_worker_thread = std::thread(worker_loop);
     }
 }
 
@@ -880,6 +888,7 @@ extern "C" HRESULT WINAPI PsyCoop_DirectInput8Create(
     LPVOID* ppvOut,
     void* punkOuter) {
     psycoop::ensure_win_video_skip_hooks();
+    psycoop::ensure_worker_started();
     psycoop::ensure_real_dinput8();
     if (!psycoop::g_real_dinput8) {
         return E_FAIL;
@@ -894,22 +903,23 @@ extern "C" HRESULT WINAPI PsyCoop_DirectInput8Create(
     return real_fn(hinst, dwVersion, riidltf, ppvOut, punkOuter);
 }
 
-BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID /*lpReserved*/) {
+BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved) {
     if (ul_reason_for_call == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(hModule);
         psycoop::g_self_module = hModule;
-        // Patch Psychonauts.exe PE IAT before WinMain -> InitRender() calls Direct3DCreate9.
+        // Only patch PE IAT under loader lock (no thread spawn / DLL load / std::call_once here).
         psycoop::install_main_exe_iat_hooks();
-        psycoop::g_running.store(true);
-        psycoop::g_worker_thread = std::thread(psycoop::worker_loop);
     } else if (ul_reason_for_call == DLL_PROCESS_DETACH) {
-        psycoop::g_running.store(false);
-        if (psycoop::g_worker_thread.joinable()) {
-            psycoop::g_worker_thread.join();
-        }
-        if (psycoop::g_real_dinput8) {
-            FreeLibrary(psycoop::g_real_dinput8);
-            psycoop::g_real_dinput8 = nullptr;
+        psycoop::g_running.store(false, std::memory_order_release);
+        // Per Windows loader-lock rules, never join threads or call FreeLibrary during ExitProcess (lpReserved != nullptr).
+        if (lpReserved == nullptr) {
+            if (psycoop::g_worker_thread.joinable()) {
+                psycoop::g_worker_thread.join();
+            }
+            if (psycoop::g_real_dinput8) {
+                FreeLibrary(psycoop::g_real_dinput8);
+                psycoop::g_real_dinput8 = nullptr;
+            }
         }
     }
     return TRUE;

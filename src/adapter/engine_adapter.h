@@ -58,7 +58,7 @@ public:
     virtual void set_local_controls_paused(bool /*paused*/) {}
     virtual void set_remote_puppet_seeker(std::uint8_t /*global_index*/, bool /*is_seeker*/) {}
 
-    // Plays a native Psychonauts CommonFX.icb sound cue via Lua LoadSound/PlaySound
+    // Plays a native Psychonauts sound cue via Lua LoadSound/PlaySound
     virtual void play_sound_cue(const std::string& cue_name) {
         if (cue_name.empty() || cue_name.size() > 64) return;
         for (unsigned char c : cue_name) {
@@ -67,6 +67,17 @@ public:
             if (!ok) return;
         }
         execute_game_lua("if __psycoop_play_sfx then __psycoop_play_sfx('" + cue_name + "') end");
+    }
+
+    // Plays a random available cue from a pipe-delimited list (e.g. "GLAA004RA|GLRA030RA|GLRA067RA")
+    virtual void play_random_sound_cue(const std::string& pipe_cues) {
+        if (pipe_cues.empty() || pipe_cues.size() > 256) return;
+        for (unsigned char c : pipe_cues) {
+            const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                            (c >= '0' && c <= '9') || c == '_' || c == '|';
+            if (!ok) return;
+        }
+        execute_game_lua("if __psycoop_play_random_sfx then __psycoop_play_random_sfx('" + pipe_cues + "') end");
     }
 
     // Lua 4.0 bridge for game-side helpers

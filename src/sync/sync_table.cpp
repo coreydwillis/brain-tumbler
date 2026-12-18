@@ -63,6 +63,11 @@ bool SyncTable::apply_remote(const SyncChange& change) {
     return true;
 }
 
+void SyncTable::clear() {
+    entries_.clear();
+    revision_ = 0;
+}
+
 void SyncTable::on_change(ChangeCallback cb) {
     callbacks_.push_back(std::move(cb));
 }

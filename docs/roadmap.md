@@ -11,8 +11,8 @@
 ---
 
 ## Remaining Open Milestones
-1. **[#1](https://github.com/coreydwillis/psycoopdx/issues/1) — Windows Real-Hardware Verification:** Live two-machine verification of `dinput8.dll` + D3D9 Present hook + `bRequirePreload` scanner on Windows Steam & GOG `Psychonauts.exe`.
-2. **[#2](https://github.com/coreydwillis/psycoopdx/issues/2) — Interactive In-Game Chat Box & Dear ImGui Menu:** Add free-text typing for `/char`, `/warp`, and chat messages directly inside the game overlay plus an interactive Dear ImGui settings menu.
-3. **[#3](https://github.com/coreydwillis/psycoopdx/issues/3) — Embedded Lua 5.4 Mod API:** Run `sm64coopdx`-style community `mods/*.lua` scripts dynamically inside `psycoopdx_core`.
-4. **[#6](https://github.com/coreydwillis/psycoopdx/issues/6) — Phase 2 Native `DecompEngineAdapter`:** Port `EngineAdapter` onto `DrDecki/psychonauts-decomp` for native 64-bit Linux & Apple Silicon macOS without runtime injection.
-5. **[#9](https://github.com/coreydwillis/psycoopdx/issues/9) — Flatpak Sandbox Hardening:** Investigate replacing `org.freedesktop.Flatpak` (`flatpak-spawn --host`) once host-launched game/update portals allow it cleanly.
+1. **[#1](https://github.com/coreydwillis/psycoopdx/issues/1) - Windows Real-Hardware Verification:** Live two-machine verification of `dinput8.dll` + D3D9 Present hook + `bRequirePreload` scanner on Windows Steam & GOG `Psychonauts.exe`.
+2. **[#2](https://github.com/coreydwillis/psycoopdx/issues/2) - Interactive In-Game Chat Box & Dear ImGui Menu:** Add free-text typing for `/char`, `/warp`, and chat messages directly inside the game overlay plus an interactive Dear ImGui settings menu.
+3. **[#3](https://github.com/coreydwillis/psycoopdx/issues/3) - Embedded Lua 5.4 Mod API:** Run `sm64coopdx`-style community `mods/*.lua` scripts dynamically inside `psycoopdx_core`.
+4. **[#6](https://github.com/coreydwillis/psycoopdx/issues/6) - Phase 2 Native `DecompEngineAdapter`:** Port `EngineAdapter` onto `DrDecki/psychonauts-decomp` for native 64-bit Linux & Apple Silicon macOS without runtime injection.
+5. **[#9](https://github.com/coreydwillis/psycoopdx/issues/9) - Flatpak Sandbox Hardening:** Investigate replacing `org.freedesktop.Flatpak` (`flatpak-spawn --host`) once host-launched game/update portals allow it cleanly.

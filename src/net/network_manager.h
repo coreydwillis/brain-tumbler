@@ -67,7 +67,10 @@ public:
         return out;
     }
     void set_local_character(CharacterId character, EngineAdapter* adapter = nullptr);
+    bool try_switch_local_character(CharacterId character, EngineAdapter& adapter);
     CharacterId cycle_local_character(EngineAdapter& adapter);
+    float character_switch_cooldown_remaining() const { return char_switch_cooldown_sec_; }
+    void set_character_switch_cooldown_sec(float seconds) { char_switch_cooldown_duration_sec_ = seconds; }
     bool teleport_to_teammate(EngineAdapter& adapter);
     bool summon_all_to_local_level(EngineAdapter& adapter);
     void broadcast_warp(const std::string& level_code, EngineAdapter* adapter = nullptr);
@@ -118,6 +121,7 @@ public:
 
 private:
     void handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter, bool from_relay = false);
+    void cleanup_to_main_menu(EngineAdapter& adapter, const std::string& hud_message, const std::string& sound_cue);
     void handle_relay_control(const std::string& text, EngineAdapter& adapter);
     void send_relay_register();
     void send_relay_join();
@@ -194,6 +198,8 @@ private:
     std::uint8_t quick_emote_cursor_ = 0;
 
     float elapsed_sec_ = 0.0f;
+    float char_switch_cooldown_sec_ = 0.0f;
+    float char_switch_cooldown_duration_sec_ = 2.5f;
     float peer_timeout_sec_ = 8.0f;
     float snapshot_accum_ = 0.0f;
     float npc_sync_accum_ = 0.0f;
@@ -211,6 +217,7 @@ private:
     std::vector<std::string> pending_local_hud_;
     std::vector<CollectedRecord> pending_collected_records_;
     std::unordered_map<std::string, WorldEvent> world_events_;
+    std::vector<std::string> world_event_order_;
 };
 
 } // namespace psycoop

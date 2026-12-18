@@ -302,6 +302,9 @@ public enum NetworkUtils {
             let n = recv(s, &buf, buf.count, 0)
             if n <= 0 {
                 if !found.isEmpty { break }
+                if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR {
+                    continue
+                }
                 break
             }
             if let line = String(bytes: buf[0..<n], encoding: .utf8) {
@@ -429,7 +432,8 @@ public enum GameLauncher {
         let fm = FileManager.default
         let pl = PsychonautsLauncherBridge.load()
         if pl.found && !pl.gameDir.isEmpty {
-            let candidate = URL(fileURLWithPath: pl.gameDir)
+            let expanded = (pl.gameDir as NSString).expandingTildeInPath
+            let candidate = URL(fileURLWithPath: expanded)
             if fm.isExecutableFile(atPath: candidate.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
                 return candidate
             }
@@ -471,11 +475,12 @@ public enum GameLauncher {
         proc.standardOutput = pipe
         do {
             try proc.run()
-            proc.waitUntilExit()
         } catch {
             return (-1, error.localizedDescription)
         }
+        // Drain pipe BEFORE waitUntilExit() so >64 KiB output from codesign/ditto never deadlocks!
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        proc.waitUntilExit()
         return (proc.terminationStatus, String(data: data, encoding: .utf8) ?? "")
     }
 
@@ -486,17 +491,18 @@ public enum GameLauncher {
             .appendingPathComponent("psycoopdx", isDirectory: true)
         try fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
         let staged = supportDir.appendingPathComponent("libpsycoopdx.dylib")
-        if fm.fileExists(atPath: staged.path) {
-            try fm.removeItem(at: staged)
-        }
-        try fm.copyItem(at: bundled, to: staged)
-        _ = runTool("/usr/bin/xattr", ["-cr", staged.path])
-        let sign = runTool("/usr/bin/codesign", ["--force", "--sign", "-", staged.path])
+        // Stage and sign in a unique temp file, then atomically replace so concurrent launches never race
+        let tmp = supportDir.appendingPathComponent(".libpsycoopdx.\(UUID().uuidString).dylib")
+        try fm.copyItem(at: bundled, to: tmp)
+        _ = runTool("/usr/bin/xattr", ["-cr", tmp.path])
+        let sign = runTool("/usr/bin/codesign", ["--force", "--sign", "-", tmp.path])
         if sign.status != 0 {
+            try? fm.removeItem(at: tmp)
             throw NSError(domain: "psycoopdx", code: 2, userInfo: [
                 NSLocalizedDescriptionKey: "Failed to ad-hoc sign libpsycoopdx.dylib: \(sign.output)"
             ])
         }
+        _ = try fm.replaceItemAt(staged, withItemAt: tmp)
         return staged
     }
 
@@ -521,8 +527,15 @@ public enum GameLauncher {
             .appendingPathComponent("psycoopdx", isDirectory: true)
         try fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
         let cloneURL = supportDir.appendingPathComponent("Psychonauts.app", isDirectory: true)
+        let stampURL = supportDir.appendingPathComponent(".clone-source-stamp")
+        let srcBinPath = appURL.appendingPathComponent("Contents/MacOS/Psychonauts").path
+        let srcAttrs = (try? fm.attributesOfItem(atPath: srcBinPath)) ?? [:]
+        let srcSize = (srcAttrs[.size] as? NSNumber)?.int64Value ?? 0
+        let srcMtime = (srcAttrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let expectedStamp = "\(appURL.path)|\(srcSize)|\(Int64(srcMtime))"
+        let existingStamp = (try? String(contentsOf: stampURL, encoding: .utf8)) ?? ""
 
-        if !fm.fileExists(atPath: cloneURL.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
+        if existingStamp != expectedStamp || !fm.fileExists(atPath: cloneURL.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
             try? fm.removeItem(at: cloneURL)
             // Use APFS copy-on-write clone (-cR) when possible, falling back to ditto
             let cp = runTool("/bin/cp", ["-cR", appURL.path, cloneURL.path])
@@ -534,6 +547,7 @@ public enum GameLauncher {
                     ])
                 }
             }
+            try? expectedStamp.write(to: stampURL, atomically: true, encoding: .utf8)
         }
 
         // If the clone is already ad-hoc signed without Hardened Runtime, reuse it immediately!
@@ -591,8 +605,14 @@ public enum GameLauncher {
         appendLauncherLog("Launching mode=\(config.mode) host=\(config.hostIP):\(config.port) start_level=\(config.startLevel) app=\(appURL.path)")
         let targetApp = try prepareInjectableAppURL(from: appURL)
         let binaryURL = targetApp.appendingPathComponent("Contents/MacOS/Psychonauts")
-        let dylibURL = try stageInjectableDylib()
-        appendLauncherLog("targetApp=\(targetApp.path) dylib=\(dylibURL?.path ?? "nil")")
+        guard let dylibURL = try stageInjectableDylib() else {
+            throw NSError(
+                domain: "psycoopdx",
+                code: 5,
+                userInfo: [NSLocalizedDescriptionKey: "Missing bundled libpsycoopdx.dylib inside psycoopdx.app. Please reinstall psycoopdx."]
+            )
+        }
+        appendLauncherLog("targetApp=\(targetApp.path) dylib=\(dylibURL.path)")
 
         let fm = FileManager.default
         let plSettings = PsychonautsLauncherBridge.load()
@@ -651,9 +671,11 @@ public enum GameLauncher {
         env["PSYCOOP_SERVER_NAME"] = cleanEnv(config.serverName, maxLen: 48).replacingOccurrences(of: "|", with: "-")
         env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
         env["PSYCOOP_PUBLIC"] = config.publicListing ? "1" : "0"
-        if let dylib = dylibURL {
-            env["DYLD_INSERT_LIBRARIES"] = dylib.path
+        if appURL.path.lowercased().contains("steamapps") {
+            env["SteamAppId"] = "3830"
+            env["SteamGameId"] = "3830"
         }
+        env["DYLD_INSERT_LIBRARIES"] = dylibURL.path
         proc.environment = env
         try proc.run()
     }
@@ -814,7 +836,41 @@ public enum PsychonautsLauncherBridge {
     public static func parseExtraArgs(_ raw: String) -> [String] {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        return trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
+        var args: [String] = []
+        var cur = ""
+        var inQuote: Character? = nil
+        var escaped = false
+        for ch in trimmed {
+            if escaped {
+                cur.append(ch)
+                escaped = false
+                continue
+            }
+            if ch == "\\" && inQuote != "'" {
+                escaped = true
+                continue
+            }
+            if let q = inQuote {
+                if ch == q {
+                    inQuote = nil
+                } else {
+                    cur.append(ch)
+                }
+            } else if ch == "\"" || ch == "'" {
+                inQuote = ch
+            } else if ch.isWhitespace {
+                if !cur.isEmpty {
+                    args.append(cur)
+                    cur = ""
+                }
+            } else {
+                cur.append(ch)
+            }
+        }
+        if !cur.isEmpty {
+            args.append(cur)
+        }
+        return args
     }
 
     public static func applyProfileFixes(_ settings: PsychonautsLauncherSettings) {
@@ -830,11 +886,20 @@ public enum PsychonautsLauncherBridge {
     }
 
     private static func patchProfileINI(at url: URL, settings: PsychonautsLauncherSettings) {
-        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return }
+        let raw: String
+        if let utf8 = try? String(contentsOf: url, encoding: .utf8) {
+            raw = utf8
+        } else if let latin1 = try? String(contentsOf: url, encoding: .isoLatin1) {
+            raw = latin1
+        } else {
+            return
+        }
         var globalUpdates: [String: String] = [:]
         if settings.uninvertCamera {
-            globalUpdates["InvertCamVert"] = "false"
-            globalUpdates["InvertCamHoriz"] = "false"
+            // In Psychonauts (2005), true = modern uninverted 3rd-person camera; InvertFPCam=false = normal 1st-person
+            globalUpdates["InvertCamVert"] = "true"
+            globalUpdates["InvertCamHoriz"] = "true"
+            globalUpdates["InvertFPCam"] = "false"
         }
         if settings.disableSmartCamera {
             globalUpdates["SmartCamera"] = "false"

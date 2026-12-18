@@ -23,6 +23,7 @@ from psycoopdx_launcher.launcher_sync import (
     parse_safe_extra_args,
     patch_profile_ini,
 )
+from psycoopdx_launcher.network_helpers import parse_host_port
 from psycoopdx_launcher.updater import (
     is_trusted_github_url,
     parse_latest_release,
@@ -173,7 +174,7 @@ class LauncherSecurityTests(unittest.TestCase):
                             "disable_smart_camera": True,
                             "fix_controller_spin": True,
                             "linux_use_system_openal": True,
-                            "linux_audio_driver": "pipewire",
+                            "linux_audio_driver": "pulseaudio",
                         },
                     }
                 ),
@@ -193,7 +194,8 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertTrue(settings.use_gamescope)
             self.assertTrue(settings.disable_smart_camera)
             self.assertTrue(settings.linux_use_system_openal)
-            self.assertEqual(settings.linux_audio_driver, "pipewire")
+            # SDL 1.2 migration: "pulseaudio" -> "pulse"
+            self.assertEqual(settings.linux_audio_driver, "pulse")
             self.assertEqual(parse_safe_extra_args(settings.extra_args), ["--windowed", "test arg"])
             self.assertEqual(parse_safe_extra_args('"unterminated'), [])
 
@@ -206,7 +208,7 @@ class LauncherSecurityTests(unittest.TestCase):
             ini.write_text(
                 "; User profile\r\n"
                 "[Global]\r\n"
-                "InvertCamVert=true\r\n"
+                "InvertCamVert=false\r\n"
                 "MusicVolume=0.8\r\n"
                 "\r\n"
                 "[Input]\r\n"
@@ -221,7 +223,7 @@ class LauncherSecurityTests(unittest.TestCase):
                 disable_smart_camera=True,
                 fix_controller_spin=True,
                 linux_use_system_openal=False,
-                linux_audio_driver="pipewire",
+                linux_audio_driver="pulse",
             )
             self.assertTrue(patch_profile_ini(ini, settings))
             # Second application must be idempotent
@@ -231,19 +233,59 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("; User profile", body)
             self.assertIn("MusicVolume=0.8", body)
             self.assertIn("Jump=Space", body)
-            self.assertIn("InvertCamVert=false", body)
-            self.assertIn("InvertCamHoriz=false", body)
+            # Psychonauts (2005): true = uninverted 3rd-person, InvertFPCam=false = normal 1st-person
+            self.assertIn("InvertCamVert=true", body)
+            self.assertIn("InvertCamHoriz=true", body)
+            self.assertIn("InvertFPCam=false", body)
             self.assertIn("SmartCamera=false", body)
             self.assertIn("LookUp_Alt=JoyRotY", body)
             self.assertIn("LookRight_Alt=JoyRotX", body)
 
             env_gs = build_inherited_linux_env(settings, using_gamescope=True)
             self.assertEqual(env_gs["SDL_VIDEODRIVER"], "x11")
-            self.assertEqual(env_gs["SDL_AUDIODRIVER"], "pipewire")
+            self.assertEqual(env_gs["SDL_AUDIODRIVER"], "pulse")
 
             env_direct = build_inherited_linux_env(settings, using_gamescope=False)
             self.assertEqual(env_direct["SDL_VIDEODRIVER"], "wayland")
-            self.assertEqual(env_direct["SDL_AUDIODRIVER"], "pipewire")
+            self.assertEqual(env_direct["SDL_AUDIODRIVER"], "pulse")
+
+    def test_parse_host_port_and_out_of_order_releases(self):
+        self.assertIsNone(parse_host_port(":27779"))
+        self.assertIsNone(parse_host_port("   :27779"))
+        self.assertEqual(parse_host_port("relay.example.com:27779"), ("relay.example.com", 27779))
+        releases = [
+            {"tag_name": "v0.8.0", "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.8.0", "assets": []},
+            {"tag_name": "v0.9.99", "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.9.99", "assets": []},
+        ]
+        upd = parse_latest_release(releases, "v0.9.26")
+        self.assertIsNotNone(upd)
+        self.assertEqual(upd.tag, "v0.9.99")
+
+    def test_zero_em_dashes_in_app_and_docs(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        scan_roots = [
+            repo_root / "src",
+            repo_root / "launcher",
+            repo_root / "platforms",
+            repo_root / "packaging",
+            repo_root / "docs",
+            repo_root / "tools",
+            repo_root / "scripts",
+            repo_root / "README.md",
+        ]
+        offenders: list[str] = []
+        text_exts = {".h", ".cpp", ".py", ".swift", ".ps1", ".bat", ".sh", ".md", ".xml", ".css", ".in", ".example"}
+        for target in scan_roots:
+            paths = [target] if target.is_file() else list(target.rglob("*"))
+            for p in paths:
+                if not p.is_file() or "__pycache__" in p.parts:
+                    continue
+                if p.suffix.lower() not in text_exts and p.name != "psycoopdx-launcher":
+                    continue
+                txt = p.read_text(encoding="utf-8", errors="ignore")
+                if "\u2014" in txt:
+                    offenders.append(str(p.relative_to(repo_root)))
+        self.assertEqual(offenders, [], f"Em dashes found in: {offenders}")
 
 
 if __name__ == "__main__":

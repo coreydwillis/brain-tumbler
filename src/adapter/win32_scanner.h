@@ -131,6 +131,7 @@ inline Win32LuaOffsets load_win32_offsets(const std::string& ini_path = "psycoop
         else if (key == "lua_tonumber") out.lua_tonumber = addr;
         else if (key == "lua_tostring") out.lua_tostring = addr;
         else if (key == "lua_type") out.lua_type = addr;
+        else if (key == "game_app_preload_flag_offset") out.game_app_preload_flag_offset = addr;
     }
     return out;
 }
@@ -215,8 +216,8 @@ inline Win32LuaOffsets detect_steam_win32_offsets_in_image(const std::uint8_t* i
     out.lua_dostring = kLuaDoString;
 
     // Locate GameApp::m_prefs.bRequirePreload offset near "Mesh preload error" reference
-    const char* kPreloadMsg = "Mesh preload error: '%s' <%s>";
-    const std::size_t msg_len = 31;
+    constexpr const char kPreloadMsg[] = "Mesh preload error: '%s' <%s>";
+    constexpr std::size_t msg_len = sizeof(kPreloadMsg) - 1;
     std::uintptr_t msg_va = 0;
     for (std::size_t i = 0; i + msg_len < image_size; ++i) {
         if (std::memcmp(image_bytes + i, kPreloadMsg, msg_len) == 0) {
@@ -238,19 +239,23 @@ inline Win32LuaOffsets detect_steam_win32_offsets_in_image(const std::uint8_t* i
                     // Case 1: Inlined GetPrefs: cmp byte ptr [reg+disp32], 0 (80 B8..BF <disp32> 00)
                     // or movzx r32, byte ptr [reg+disp32] (0F B6 80..BF <disp32>)
                     // or test byte ptr [reg+disp32], 1 (F6 80..87 <disp32> 01)
+                    // Skip (modrm & 7) == 4 (SIB byte present) so disp32 is never misaligned.
                     std::uint32_t disp = 0;
-                    if (image_bytes[j] == 0x80 && image_bytes[j + 1] >= 0xB8 && image_bytes[j + 1] <= 0xBF && image_bytes[j + 6] == 0x00) {
+                    if (image_bytes[j] == 0x80 && image_bytes[j + 1] >= 0xB8 && image_bytes[j + 1] <= 0xBF &&
+                        (image_bytes[j + 1] & 7u) != 4u && image_bytes[j + 6] == 0x00) {
                         disp = static_cast<std::uint32_t>(image_bytes[j + 2]) |
                                (static_cast<std::uint32_t>(image_bytes[j + 3]) << 8) |
                                (static_cast<std::uint32_t>(image_bytes[j + 4]) << 16) |
                                (static_cast<std::uint32_t>(image_bytes[j + 5]) << 24);
-                    } else if (image_bytes[j] == 0xF6 && image_bytes[j + 1] >= 0x80 && image_bytes[j + 1] <= 0x87 && image_bytes[j + 6] == 0x01) {
+                    } else if (image_bytes[j] == 0xF6 && image_bytes[j + 1] >= 0x80 && image_bytes[j + 1] <= 0x87 &&
+                               (image_bytes[j + 1] & 7u) != 4u && image_bytes[j + 6] == 0x01) {
                         disp = static_cast<std::uint32_t>(image_bytes[j + 2]) |
                                (static_cast<std::uint32_t>(image_bytes[j + 3]) << 8) |
                                (static_cast<std::uint32_t>(image_bytes[j + 4]) << 16) |
                                (static_cast<std::uint32_t>(image_bytes[j + 5]) << 24);
                     } else if (image_bytes[j] == 0x0F && image_bytes[j + 1] == 0xB6 &&
-                               image_bytes[j + 2] >= 0x80 && image_bytes[j + 2] <= 0xBF) {
+                               image_bytes[j + 2] >= 0x80 && image_bytes[j + 2] <= 0xBF &&
+                               (image_bytes[j + 2] & 7u) != 4u) {
                         disp = static_cast<std::uint32_t>(image_bytes[j + 3]) |
                                (static_cast<std::uint32_t>(image_bytes[j + 4]) << 8) |
                                (static_cast<std::uint32_t>(image_bytes[j + 5]) << 16) |
@@ -278,7 +283,8 @@ inline Win32LuaOffsets detect_steam_win32_offsets_in_image(const std::uint8_t* i
                             // or add eax, disp32 (05 <disp32>) or add reg, disp32 (81 C0..C7 <disp32>)
                             for (std::size_t t = static_cast<std::size_t>(target); t + 6 <= static_cast<std::size_t>(target) + 24; ++t) {
                                 std::uint32_t base_disp = 0;
-                                if (image_bytes[t] == 0x8D && image_bytes[t + 1] >= 0x80 && image_bytes[t + 1] <= 0x87) {
+                                if (image_bytes[t] == 0x8D && image_bytes[t + 1] >= 0x80 && image_bytes[t + 1] <= 0x87 &&
+                                    (image_bytes[t + 1] & 7u) != 4u) {
                                     base_disp = static_cast<std::uint32_t>(image_bytes[t + 2]) |
                                                 (static_cast<std::uint32_t>(image_bytes[t + 3]) << 8) |
                                                 (static_cast<std::uint32_t>(image_bytes[t + 4]) << 16) |

@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.27" date="2026-12-18">
+      <description>
+        <p>Comprehensive cross-platform bug fix, audio polish, and stability release: randomized character spawn voice lines across all 11 characters (supporting both level voicebanks and CommonVoice/CommonFX), action-matched jump/melee/PSI power sound effects, a 2.5s character-switch cooldown, zero em dashes across app and docs, Psychonauts Launcher sync fixes (proper InvertCamVert/Horiz=true + InvertFPCam=false uninvert, SDL 1.2 pulse/alsa audio driver names, UTF-8 without BOM on Windows), networking &amp; gamemode fixes (clean Host-quit/kick return to Main Menu with control unfreeze, DNS hostname resolution, fresh SyncTable/EntityStore reset on reconnect, Hide &amp; Seek/Tag/F11 fixes, relay client TTL eviction), engine adapter/Lua 4.0/OpenGL HUD hardening (Windows exact BinkOpen IAT &amp; DllMain loader-lock safety, Linux /proc/self/exe &amp; destructor safety, macOS foreground-only hotkeys &amp; main-thread locking, missing 5x7 HUD glyphs, IsDead reload checks, prepareNewGame preservation on F7/F8 warps), and macOS/Windows/Linux launcher &amp; updater fixes.</p>
+      </description>
+    </release>
     <release version="0.9.26" date="2026-12-18">
       <description>
         <p>Automatic Psychonauts Launcher settings &amp; modernization fix inheritance across Linux, macOS, and Windows: detects Psychonauts Launcher's config.json (preferring the most recently modified native or Flatpak config on Linux, with read-only Flatpak mounts) and preserves game directory, extra CLI args, DisplaySettings.ini fullscreen/resolution, gamescope toggle, SDL video/audio drivers, OpenAL-Soft 1024-source config, camera uninvert/smart-camera/controller-spin profile .ini fixes, macOS Retina HiDPI &amp; Steam overlay flags, and Windows DPI/XP-SP3 compatibility layers &amp; 2-core CPU affinity during multiplayer sessions.</p>
@@ -95,7 +100,7 @@
     </release>
     <release version="0.9.17" date="2026-12-18">
       <description>
-        <p>New unified Razputin welding-goggles app icon across the entire repository and all three platforms: deep violet-to-teal squircle with luminous psychic-lime double-rimmed welding goggles, thick strap buckles, tinted glass lenses, and subtle 3-arm psychic swirl glint — rendered from a single canonical SVG source into Linux Flatpak scalable/256px icons, macOS AppIcon.icns and in-app SwiftUI hero icon, Windows multi-resolution .ico and WinForms header, and README branding.</p>
+        <p>New unified Razputin welding-goggles app icon across the entire repository and all three platforms: deep violet-to-teal squircle with luminous psychic-lime double-rimmed welding goggles, thick strap buckles, tinted glass lenses, and subtle 3-arm psychic swirl glint - rendered from a single canonical SVG source into Linux Flatpak scalable/256px icons, macOS AppIcon.icns and in-app SwiftUI hero icon, Windows multi-resolution .ico and WinForms header, and README branding.</p>
       </description>
     </release>
     <release version="0.9.16" date="2026-12-18">

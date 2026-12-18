@@ -294,19 +294,26 @@ def _read_display_settings(game_dir: Path | None = None) -> tuple[int, int, bool
 
 def _gamescope_available() -> bool:
     if is_flatpak():
-        res = subprocess.run(
-            ["flatpak-spawn", "--host", "which", "gamescope"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-        return res.returncode == 0
+        try:
+            res = subprocess.run(
+                ["flatpak-spawn", "--host", "sh", "-c", "command -v gamescope >/dev/null 2>&1"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            return res.returncode == 0
+        except OSError:
+            return False
     return shutil.which("gamescope") is not None
 
 
 def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     write_ini(game_dir, cfg)
     staged_so = stage_so_for_host()
+    if not staged_so:
+        raise FileNotFoundError(
+            "Could not find libpsycoopdx.so to inject multiplayer. Please reinstall or rebuild psycoopdx."
+        )
 
     binary = game_dir / "Psychonauts"
     if not binary.is_file():
@@ -393,7 +400,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         if is_fullscreen:
             gs_cmd.append("-f")
         else:
-            gs_cmd.extend(["-W", str(min(game_w, 1280)), "-H", str(min(game_h, 720))])
+            gs_cmd.extend(["-W", str(game_w), "-H", str(game_h)])
         gs_cmd.append("--")
         raw_cmd = [*gs_cmd, *raw_cmd]
 

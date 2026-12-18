@@ -502,6 +502,62 @@ int main() {
         assert(!rcli.is_connected()); // Second tap cleanly disconnects!
         assert(rcli_ad.level_code == "STMU"); // Returned cleanly to Main Menu!
 
+        // Test character-switch cooldown, randomized spawn cues, and action-matched SFX
+        for (const auto& cdef : CharacterRegistry::builtins()) {
+            assert(!cdef.sfx_spawn_lines.empty());
+            assert(cdef.sfx_spawn_lines.size() >= 5);
+            assert(cdef.sfx_attack != "Bacon");
+            assert(cdef.sfx_jump != "ConfusionGrenadePin");
+            assert(cdef.sfx_jump != "ShieldReady");
+        }
+        {
+            MockAdapter cd_ad;
+            CoopNetworkManager cd_host;
+            assert(cd_host.start_host(0, "CooldownTester"));
+            const CharacterId first = cd_host.cycle_local_character(cd_ad);
+            assert(first == CharacterId::Lili);
+            assert(cd_host.character_switch_cooldown_remaining() > 2.0f);
+            // Immediate second switch must be blocked by cooldown
+            const CharacterId blocked = cd_host.cycle_local_character(cd_ad);
+            assert(blocked == CharacterId::Lili);
+            // Advance past 2.5s cooldown -> switch succeeds
+            cd_host.tick(cd_ad, 3.0f);
+            assert(cd_host.character_switch_cooldown_remaining() == 0.0f);
+            const CharacterId second = cd_host.cycle_local_character(cd_ad);
+            assert(second == CharacterId::Dogen);
+            cd_host.stop();
+        }
+
+        // Test Host-quit cleanup unfreezes controls, resets to Raz, and does NOT re-warp out of STMU
+        {
+            MockAdapter hq_host_ad;
+            MockAdapter hq_cli_ad;
+            hq_host_ad.level_code = "CAMA";
+            hq_cli_ad.level_code = "CAMA";
+            CoopNetworkManager hq_host;
+            CoopNetworkManager hq_cli;
+            hq_cli.configure_world_entry(true, false, "CAMA");
+            assert(hq_host.start_host(0, "QuitHost"));
+            assert(hq_cli.start_client("localhost", hq_host.local_port(), "QuitClient"));
+            for (int i = 0; i < 10; ++i) {
+                hq_host.tick(hq_host_ad, 0.04f);
+                hq_cli.tick(hq_cli_ad, 0.04f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+            assert(hq_cli.is_connected());
+            hq_cli_ad.controls_paused = true;
+            hq_cli_ad.local_char = CharacterId::FordCruller;
+            hq_host.stop(); // Broadcasts PeerDisconnect(0)
+            for (int i = 0; i < 6; ++i) {
+                hq_cli.tick(hq_cli_ad, 0.04f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+            assert(!hq_cli.is_connected());
+            assert(!hq_cli_ad.controls_paused);
+            assert(hq_cli_ad.local_char == CharacterId::Raz);
+            assert(hq_cli_ad.level_code == "STMU"); // Must remain in Main Menu, NOT re-warp to CAMA!
+        }
+
         rhost.stop();
         relay.stop();
     }
