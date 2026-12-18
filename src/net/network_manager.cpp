@@ -1027,11 +1027,18 @@ void CoopNetworkManager::broadcast_warp(const std::string& level_code, EngineAda
     broadcast_from_host(w.bytes());
 }
 
-void CoopNetworkManager::send_chat(const std::string& text) {
-    if (!connected_ || text.empty()) {
+void CoopNetworkManager::send_chat(const std::string& raw_text) {
+    if (!connected_ || raw_text.empty()) {
+        return;
+    }
+    const std::string text = sanitize_printable_text(raw_text, 256);
+    if (text.empty()) {
         return;
     }
 
+    if (chat_log_.size() >= kMaxChatLogEntries) {
+        chat_log_.erase(chat_log_.begin());
+    }
     chat_log_.push_back(ChatEntry{local_global_index_, local_name_, text});
     pending_local_hud_.push_back("[" + local_name_ + "] " + text);
 
@@ -2102,30 +2109,34 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 chat_log_.erase(chat_log_.begin());
             }
             chat_log_.push_back(ChatEntry{hdr.sender_global_index, sender_name, text});
-            if (players[hdr.sender_global_index].level_code == last_local_level_) {
-                const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
-                adapter.play_random_sound_cue(sender_cdef.joined_spawn_cues());
-                if (is_quick_emote_text(text)) {
+            const bool is_emote = is_quick_emote_text(text);
+            if (is_emote) {
+                if (players[hdr.sender_global_index].level_code == last_local_level_) {
+                    const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
+                    adapter.play_random_sound_cue(sender_cdef.joined_spawn_cues());
                     // Animate remote teammate's puppet (dance/taunt/scold/gesture + cyan sparkle aura)
                     adapter.execute_game_lua("if __psycoop_remote_emote_fx then __psycoop_remote_emote_fx(" +
                                              std::to_string(hdr.sender_global_index) + ") end");
+                    // Co-op Psychic Rally: nearby teammate's quick-emote heals local player (+2 Mental Health)
+                    std::string active_mode;
+                    if (auto mv = session_.global_sync_table().get("gamemode");
+                        mv && std::holds_alternative<std::string>(*mv)) {
+                        active_mode = std::get<std::string>(*mv);
+                    }
+                    const bool is_coop = active_mode.empty() || active_mode == "coop";
+                    if (is_coop && coop_rally_cooldown_sec_ <= 0.0f &&
+                        vec3_dist(latest_states_[local_global_index_].position,
+                                  latest_states_[hdr.sender_global_index].position) <= 400.0f) {
+                        coop_rally_cooldown_sec_ = 5.0f;
+                        adapter.play_sound_cue("RankUpPsi");
+                        adapter.execute_game_lua("if __psycoop_coop_rally_heal then __psycoop_coop_rally_heal() end");
+                        adapter.show_hud_message("[psycoopdx] " + sender_name +
+                                                 "'s Psychic Rally restored +2 Mental Health!");
+                    }
                 }
-                // Co-op Psychic Rally: nearby teammate's quick-emote heals local player (+2 Mental Health)
-                std::string active_mode;
-                if (auto mv = session_.global_sync_table().get("gamemode");
-                    mv && std::holds_alternative<std::string>(*mv)) {
-                    active_mode = std::get<std::string>(*mv);
-                }
-                const bool is_coop = active_mode.empty() || active_mode == "coop";
-                if (is_coop && is_quick_emote_text(text) && coop_rally_cooldown_sec_ <= 0.0f &&
-                    vec3_dist(latest_states_[local_global_index_].position,
-                              latest_states_[hdr.sender_global_index].position) <= 400.0f) {
-                    coop_rally_cooldown_sec_ = 5.0f;
-                    adapter.play_sound_cue("RankUpPsi");
-                    adapter.execute_game_lua("if __psycoop_coop_rally_heal then __psycoop_coop_rally_heal() end");
-                    adapter.show_hud_message("[psycoopdx] " + sender_name +
-                                             "'s Psychic Rally restored +2 Mental Health!");
-                }
+            } else {
+                // Crisp subtle UI chime for player chat messages across all levels
+                adapter.play_sound_cue("MenuLetterToggle");
             }
             adapter.show_hud_message("[" + sender_name + "] " + text);
             if (role_ == NetworkRole::Host) {

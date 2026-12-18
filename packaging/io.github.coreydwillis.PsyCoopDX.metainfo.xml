@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.33" date="2026-12-18">
+      <description>
+        <p>Polish pass across interactive overlays, chat audio, and cross-platform launchers: upgraded In-Game Chat &amp; Slash Console with repeating TAB completion cycling across all 11 characters (/char), 7 gamemodes (/mode), 15 iconic Psychonauts levels (/warp), cutscenes (/cutscenes), and slash commands, plus live contextual completion hints; upgraded the F2 / Option+2 Quick-Action Menu with a live session context subtitle bar, numbered 1-9 instant execution shortcuts, and right-aligned pill keybind badges in both OpenGL and Win32 HUDs; refined incoming chat audio so quick-emotes play character voice lines while normal chat plays a crisp subtle chime across all levels, and bounded/sanitized local send_chat entries; aligned macOS launcher hotkey descriptions and added an in-game hotkey quick-reference strip to the Windows GUI launcher.</p>
+      </description>
+    </release>
     <release version="0.9.32" date="2026-12-18">
       <description>
         <p>Interactive In-Game Chat Box, Slash-Command Console, and Quick-Action Menu across Linux, macOS, and Windows (Roadmap #2): press F3 (or Option+3 on macOS) or '/' to open the framed in-game Chat &amp; Slash Console with live message history, TAB autocomplete for slash commands, character names, and gamemodes, Up/Down command history, Shift symbol typing, Backspace hold-repeat, and automatic movement-control locking while typing; press F2 (or Option+2 on macOS) to open the centered Quick-Action Menu for one-click character switching, chat, waypoint pings, Psychic Rally/Emotes, teammate warps, invite/room code display, Host gamemode cycling, round start/restart, summon all, Story/Open-World cutscene toggle, score reset, and two-step Leave Multiplayer; added /help, /invite, and /leave slash commands plus helpful usage lists for /char and /mode.</p>

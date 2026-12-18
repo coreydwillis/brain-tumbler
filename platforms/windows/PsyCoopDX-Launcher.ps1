@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.32"
+$AppVersion = "0.9.33"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -548,7 +548,7 @@ $fgMuted  = [System.Drawing.Color]::FromArgb(165, 170, 185)
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "PsyCoopDX v$AppVersion - Psychonauts Multiplayer"
-$form.Size = New-Object System.Drawing.Size(600, 690)
+$form.Size = New-Object System.Drawing.Size(600, 714)
 $form.StartPosition = "CenterScreen"
 $form.BackColor = $bgMain
 $form.ForeColor = $fgText
@@ -1130,5 +1130,13 @@ $btnRemove.Add_Click({
     }
 })
 $form.Controls.Add($btnRemove)
+
+$lblHotkeys = New-Object System.Windows.Forms.Label
+$lblHotkeys.Text = "In-Game: F2 Menu  |  F3 or / Chat  |  F4 Rally  |  F5 Ping  |  F6 Char  |  F7 Warp  |  TAB Roster  |  F11 Mode  |  F12 Leave"
+$lblHotkeys.Font = New-Object System.Drawing.Font("Segoe UI", 8.0)
+$lblHotkeys.ForeColor = $fgMuted
+$lblHotkeys.Location = New-Object System.Drawing.Point(20, 646)
+$lblHotkeys.Size = New-Object System.Drawing.Size(552, 22)
+$form.Controls.Add($lblHotkeys)
 
 [void]$form.ShowDialog()

@@ -777,8 +777,8 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 description="Works live in-world across Linux, macOS, and Windows.",
             )
             for key_text, title, sub in [
-                ("F2", "Interactive Quick-Action Menu", "Open the in-game multiplayer menu (character, chat, ping, rally, warp, invite code, host controls, leave)."),
-                ("F3 / /", "In-Game Chat & Slash-Command Console", "Type live chat messages or slash commands (/char, /warp, /mode, /scores, /invite, /help) with Tab autocomplete."),
+                ("F2", "Interactive Quick-Action Menu", "Open the in-game menu with 1-9 instant shortcuts, live session info, and keybind badges."),
+                ("F3 / /", "In-Game Chat & Slash-Command Console", "Type live chat or commands (/char, /warp, /mode, /invite, /help) with TAB cycling autocomplete."),
                 ("F4", "Quick-Chat, Emote & Co-op Psychic Rally", "Play your character's emote/dance/taunt + callout (restores +2 health to nearby teammates in Co-op)."),
                 ("F5", "Drop Psychic Waypoint Ping", "Place a floating 3D Thought Bubble beacon + pulsing radar marker for teammates."),
                 ("F6", "Cycle Playable Character (2.5s Cooldown)", "Swap seamlessly between all 11 characters with randomized spawn voice lines."),

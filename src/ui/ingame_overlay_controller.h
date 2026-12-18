@@ -67,6 +67,7 @@ public:
             menu_open_ = false;
             leave_confirm_armed_ = false;
             input_.clear();
+            reset_tab_cycle();
             history_cursor_ = -1;
             backspace_hold_sec_ = 0.0f;
             backspace_repeat_accum_ = 0.0f;
@@ -90,11 +91,13 @@ public:
             if (esc_pressed || f3_pressed) {
                 chat_open_ = false;
                 input_.clear();
+                reset_tab_cycle();
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuCancel");
             } else if (f2_pressed) {
                 chat_open_ = false;
                 input_.clear();
+                reset_tab_cycle();
                 history_cursor_ = -1;
                 menu_open_ = true;
                 menu_selected_ = 0;
@@ -104,6 +107,7 @@ public:
                 submit_chat_input(net, gm, adapter);
                 chat_open_ = false;
                 input_.clear();
+                reset_tab_cycle();
                 history_cursor_ = -1;
             } else {
                 handle_chat_typing(keys, dt_seconds, tab_pressed, up_pressed, down_pressed, adapter);
@@ -115,6 +119,17 @@ public:
                     menu_selected_ = 0;
                 }
             }
+            // Allow instant 1..9 number-key shortcuts while the Quick Menu is open
+            int digit_pick = -1;
+            for (int d = 1; d <= 9; ++d) {
+                const auto idx = static_cast<std::size_t>(d);
+                if (keys.digits[idx] && !prev_.digits[idx]) {
+                    if (d - 1 < static_cast<int>(actions.size())) {
+                        digit_pick = d - 1;
+                    }
+                    break;
+                }
+            }
             if (esc_pressed || f2_pressed) {
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
@@ -124,8 +139,12 @@ public:
                 leave_confirm_armed_ = false;
                 chat_open_ = true;
                 input_.clear();
+                reset_tab_cycle();
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuPopup");
+            } else if (digit_pick >= 0) {
+                menu_selected_ = digit_pick;
+                execute_menu_action(actions[static_cast<std::size_t>(digit_pick)].id, net, gm, adapter);
             } else if (up_pressed && !actions.empty()) {
                 menu_selected_ = (menu_selected_ + static_cast<int>(actions.size()) - 1) %
                                  static_cast<int>(actions.size());
@@ -147,11 +166,13 @@ public:
             } else if (f3_pressed) {
                 chat_open_ = true;
                 input_.clear();
+                reset_tab_cycle();
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuPopup");
             } else if (slash_pressed && !keys.shift) {
                 chat_open_ = true;
                 input_ = "/";
+                reset_tab_cycle();
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuPopup");
             }
@@ -181,7 +202,14 @@ private:
     struct MenuAction {
         MenuActionId id;
         std::string label;
+        std::string shortcut;
     };
+
+    void reset_tab_cycle() {
+        tab_active_ = false;
+        tab_candidates_.clear();
+        tab_index_ = 0;
+    }
 
     static std::string trim_spaces(const std::string& s) {
         const auto start = s.find_first_not_of(" \t\r\n");
@@ -226,43 +254,68 @@ private:
         const auto& cdef = CharacterRegistry::find_by_id(net.local_character());
         const GameMode mode = gm.current_mode(net);
         const bool is_host = (net.role() == NetworkRole::Host);
+#ifdef __APPLE__
+        const char* kChatKey   = "OPT+3";
+        const char* kEmoteKey  = "OPT+4";
+        const char* kPingKey   = "OPT+5";
+        const char* kCharKey   = "OPT+6";
+        const char* kWarpKey   = "OPT+7";
+        const char* kSummonKey = "OPT+8";
+        const char* kRoundKey  = "OPT+0";
+        const char* kModeKey   = "OPT+-";
+        const char* kLeaveKey  = "OPT+DEL";
+#else
+        const char* kChatKey   = "F3";
+        const char* kEmoteKey  = "F4";
+        const char* kPingKey   = "F5";
+        const char* kCharKey   = "F6";
+        const char* kWarpKey   = "F7";
+        const char* kSummonKey = "F8";
+        const char* kRoundKey  = "F10";
+        const char* kModeKey   = "F11";
+        const char* kLeaveKey  = "F12";
+#endif
 
         items.push_back({MenuActionId::SwitchCharacter,
-                         "Switch Character (" + cdef.display_name + ")"});
-        items.push_back({MenuActionId::OpenChat, "Open In-Game Chat & Commands"});
-        items.push_back({MenuActionId::DropPing, "Drop Psychic Waypoint Ping"});
+                         "Switch Character (" + cdef.display_name + ")", kCharKey});
+        items.push_back({MenuActionId::OpenChat, "Open In-Game Chat & Commands", kChatKey});
+        items.push_back({MenuActionId::DropPing, "Drop Psychic Waypoint Ping", kPingKey});
         items.push_back({MenuActionId::QuickEmote,
                          mode == GameMode::Coop ? "Psychic Rally (+2 HP & Emote)"
-                                                : "Quick Emote & Taunt"});
-        items.push_back({MenuActionId::WarpToTeammate, "Warp to Teammate"});
+                                                : "Quick Emote & Taunt",
+                         kEmoteKey});
+        items.push_back({MenuActionId::WarpToTeammate, "Warp to Teammate", kWarpKey});
         if (net.relay_enabled() && !net.room_code().empty()) {
             items.push_back({MenuActionId::ShowInvite,
-                             "Show Room Code (" + net.room_code() + ")"});
+                             "Show Room Code (" + net.room_code() + ")", "/invite"});
         } else {
             items.push_back({MenuActionId::ShowInvite,
-                             "Show Session Info (UDP:" + std::to_string(net.local_port()) + ")"});
+                             "Show Session Info (UDP:" + std::to_string(net.local_port()) + ")",
+                             "/invite"});
         }
 
         if (is_host) {
             items.push_back({MenuActionId::CycleMode,
-                             "Cycle Gamemode (" + mode_display_name(mode) + ")"});
+                             "Cycle Gamemode (" + mode_display_name(mode) + ")", kModeKey});
             if (mode != GameMode::Coop) {
-                items.push_back({MenuActionId::StartRound, "Start / Restart Round"});
+                items.push_back({MenuActionId::StartRound, "Start / Restart Round", kRoundKey});
             }
-            items.push_back({MenuActionId::SummonAll, "Summon All Players Here"});
+            items.push_back({MenuActionId::SummonAll, "Summon All Players Here", kSummonKey});
             const bool keep_cs = read_keep_cutscenes(net);
             items.push_back({MenuActionId::ToggleCutscenes,
                              keep_cs ? "Cutscenes: Story Co-op (Toggle Open-World)"
-                                     : "Cutscenes: Open-World (Toggle Story Co-op)"});
+                                     : "Cutscenes: Open-World (Toggle Story Co-op)",
+                             "/cutscenes"});
             if (mode != GameMode::Coop) {
-                items.push_back({MenuActionId::ResetScores, "Reset Competitive Scores"});
+                items.push_back({MenuActionId::ResetScores, "Reset Competitive Scores", "/resetscores"});
             }
         }
 
         items.push_back({MenuActionId::LeaveMultiplayer,
                          leave_confirm_armed_
                              ? "CONFIRM: Leave Multiplayer -> Main Menu"
-                             : "Leave Multiplayer -> Main Menu"});
+                             : "Leave Multiplayer -> Main Menu",
+                         kLeaveKey});
         return items;
     }
 
@@ -279,6 +332,7 @@ private:
                 leave_confirm_armed_ = false;
                 chat_open_ = true;
                 input_.clear();
+                reset_tab_cycle();
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuPopup");
                 break;
@@ -360,25 +414,23 @@ private:
         }
     }
 
-    bool try_autocomplete() {
-        if (input_.empty() || input_[0] != '/') {
-            return false;
+    static std::vector<std::string> gather_completions(const std::string& raw_input) {
+        std::vector<std::string> matches;
+        if (raw_input.empty() || raw_input[0] != '/') {
+            return matches;
         }
-        const std::string low = to_lower_copy(input_);
+        const std::string low = to_lower_copy(raw_input);
 
-        // Sub-argument completion for /char <name>
         if (low.rfind("/char ", 0) == 0) {
             const std::string prefix = low.substr(6);
             for (const auto& c : CharacterRegistry::builtins()) {
-                if (c.short_name.rfind(prefix, 0) == 0 && c.short_name != prefix) {
-                    input_ = "/char " + c.short_name;
-                    return true;
+                if (c.short_name.rfind(prefix, 0) == 0) {
+                    matches.push_back("/char " + c.short_name);
                 }
             }
-            return false;
+            return matches;
         }
 
-        // Sub-argument completion for /mode <name>
         if (low.rfind("/mode ", 0) == 0) {
             static const std::array<const char*, 7> kModes = {
                 "coop", "hide_and_seek", "tag", "figment_hunt",
@@ -387,29 +439,40 @@ private:
             const std::string prefix = low.substr(6);
             for (const char* m : kModes) {
                 const std::string ms(m);
-                if (ms.rfind(prefix, 0) == 0 && ms != prefix) {
-                    input_ = "/mode " + ms;
-                    return true;
+                if (ms.rfind(prefix, 0) == 0) {
+                    matches.push_back("/mode " + ms);
                 }
             }
-            return false;
+            return matches;
         }
 
-        // Sub-argument completion for /cutscenes <on|off>
+        if (low.rfind("/warp ", 0) == 0) {
+            static const std::array<const char*, 15> kLevels = {
+                "CAMA", "CAGP", "CAKC", "CASA", "CABH",
+                "BBLT", "SAMA", "MIFL", "LOMA", "MMI1",
+                "THMS", "WWMA", "BVES", "ASGR", "MCTC"
+            };
+            const std::string prefix = low.substr(6);
+            for (const char* lvl : kLevels) {
+                const std::string ls(lvl);
+                if (to_lower_copy(ls).rfind(prefix, 0) == 0) {
+                    matches.push_back("/warp " + ls);
+                }
+            }
+            return matches;
+        }
+
         if (low.rfind("/cutscenes ", 0) == 0) {
             const std::string prefix = low.substr(11);
-            if (std::string("on").rfind(prefix, 0) == 0 && prefix != "on") {
-                input_ = "/cutscenes on";
-                return true;
+            for (const char* opt : {"on", "off"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/cutscenes " + os);
+                }
             }
-            if (std::string("off").rfind(prefix, 0) == 0 && prefix != "off") {
-                input_ = "/cutscenes off";
-                return true;
-            }
-            return false;
+            return matches;
         }
 
-        // Top-level slash command completion
         static const std::array<const char*, 15> kCommands = {
             "/char ", "/warp ", "/mode ", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart",
@@ -417,12 +480,34 @@ private:
         };
         for (const char* cmd : kCommands) {
             const std::string cs(cmd);
-            if (cs.rfind(low, 0) == 0 && cs != input_) {
-                input_ = cs;
-                return true;
+            if (cs.rfind(low, 0) == 0) {
+                matches.push_back(cs);
             }
         }
-        return false;
+        return matches;
+    }
+
+    bool try_autocomplete() {
+        if (input_.empty() || input_[0] != '/') {
+            return false;
+        }
+        if (tab_active_ && !tab_candidates_.empty()) {
+            tab_index_ = (tab_index_ + 1) % tab_candidates_.size();
+            input_ = tab_candidates_[tab_index_];
+            return true;
+        }
+        auto matches = gather_completions(input_);
+        if (matches.empty()) {
+            return false;
+        }
+        tab_candidates_ = std::move(matches);
+        tab_active_ = true;
+        tab_index_ = 0;
+        if (tab_candidates_[0] == input_ && tab_candidates_.size() > 1) {
+            tab_index_ = 1;
+        }
+        input_ = tab_candidates_[tab_index_];
+        return true;
     }
 
     void handle_chat_typing(const OverlayKeySnapshot& keys,
@@ -446,6 +531,7 @@ private:
                 --history_cursor_;
             }
             input_ = history_[static_cast<std::size_t>(history_cursor_)];
+            reset_tab_cycle();
             return;
         }
         if (down_pressed && history_cursor_ >= 0) {
@@ -456,13 +542,17 @@ private:
                 history_cursor_ = -1;
                 input_.clear();
             }
+            reset_tab_cycle();
             return;
         }
 
         // Backspace with initial press + smooth key-repeat when held
         if (keys.backspace) {
             if (!prev_.backspace) {
-                if (!input_.empty()) input_.pop_back();
+                if (!input_.empty()) {
+                    input_.pop_back();
+                    reset_tab_cycle();
+                }
                 backspace_hold_sec_ = 0.0f;
                 backspace_repeat_accum_ = 0.0f;
             } else {
@@ -471,7 +561,10 @@ private:
                     backspace_repeat_accum_ += std::max(0.0f, dt_seconds);
                     while (backspace_repeat_accum_ >= 0.05f) {
                         backspace_repeat_accum_ -= 0.05f;
-                        if (!input_.empty()) input_.pop_back();
+                        if (!input_.empty()) {
+                            input_.pop_back();
+                            reset_tab_cycle();
+                        }
                     }
                 }
             }
@@ -484,6 +577,7 @@ private:
             if (input_.size() < kMaxInputLen) {
                 input_.push_back(c);
                 history_cursor_ = -1;
+                reset_tab_cycle();
             }
         };
 
@@ -516,7 +610,21 @@ private:
         }
         st.input_text = input_;
         if (!input_.empty() && input_[0] == '/') {
-            st.hint_line = "TAB AUTOCOMPLETE | ENTER RUN COMMAND | /help FOR LIST | ESC CLOSE";
+            if (tab_active_ && !tab_candidates_.empty()) {
+                st.hint_line = "TAB CYCLE (" + std::to_string(tab_index_ + 1) + "/" +
+                               std::to_string(tab_candidates_.size()) + ") | ENTER RUN | ESC CLOSE";
+            } else {
+                const auto matches = gather_completions(input_);
+                if (!matches.empty()) {
+                    st.hint_line = "TAB -> " + matches[0];
+                    if (matches.size() > 1) {
+                        st.hint_line += " (+" + std::to_string(matches.size() - 1) + " MORE)";
+                    }
+                    st.hint_line += " | ENTER RUN | ESC CLOSE";
+                } else {
+                    st.hint_line = "ENTER RUN COMMAND | /help FOR LIST | ESC CLOSE";
+                }
+            }
         } else {
 #ifdef __APPLE__
             st.hint_line = "ENTER SEND | TYPE / FOR COMMANDS | UP/DN HISTORY | ESC OR OPT+3 CLOSE";
@@ -540,18 +648,32 @@ private:
             return st;
         }
         st.title = "PSYCOOPDX QUICK MENU";
+
+        int player_count = 0;
+        for (const auto& p : net.session().network_players()) {
+            if (p.connected) ++player_count;
+        }
+        const auto& me = net.session().network_players()[net.local_global_index()];
+        const auto& cdef = CharacterRegistry::find_by_id(net.local_character());
+        const std::string role_tag = (net.role() == NetworkRole::Host) ? "HOST" : "CLIENT";
+        const std::string lvl_tag = me.level_code.empty() ? "MENU" : me.level_code;
+        st.subtitle = role_tag + " | " + cdef.display_name + " | " + lvl_tag + " | " +
+                      std::to_string(player_count) + "/16 | " + mode_display_name(gm.current_mode(net));
+
 #ifdef __APPLE__
-        st.footer_hint = "UP/DOWN SELECT | ENTER RUN | ESC OR OPT+2 CLOSE";
+        st.footer_hint = "UP/DOWN OR 1-9 SELECT | ENTER RUN | ESC OR OPT+2 CLOSE";
 #else
-        st.footer_hint = "UP/DOWN SELECT | ENTER RUN | ESC OR F2 CLOSE";
+        st.footer_hint = "UP/DOWN OR 1-9 SELECT | ENTER RUN | ESC OR F2 CLOSE";
 #endif
         const auto actions = build_menu_actions(net, gm);
         st.selected_index = actions.empty()
                                 ? 0
                                 : std::clamp(menu_selected_, 0, static_cast<int>(actions.size()) - 1);
         st.items.reserve(actions.size());
+        st.shortcuts.reserve(actions.size());
         for (const auto& a : actions) {
             st.items.push_back(a.label);
+            st.shortcuts.push_back(a.shortcut);
         }
         return st;
     }
@@ -561,6 +683,9 @@ private:
     int menu_selected_ = 0;
     bool leave_confirm_armed_ = false;
     std::string input_;
+    bool tab_active_ = false;
+    std::vector<std::string> tab_candidates_;
+    std::size_t tab_index_ = 0;
     std::vector<std::string> history_;
     int history_cursor_ = -1;
     OverlayKeySnapshot prev_{};

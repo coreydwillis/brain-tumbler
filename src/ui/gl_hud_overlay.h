@@ -600,31 +600,45 @@ public:
 
         // 5. Centered Interactive Quick-Action Menu Modal (F2 / OPT+2)
         if (quick_menu.open && !quick_menu.items.empty()) {
-            std::size_t qchars = std::max<std::size_t>(38, quick_menu.title.size() + 4);
+            const bool has_sub = !quick_menu.subtitle.empty();
+            std::size_t qchars = std::max<std::size_t>(42, quick_menu.title.size() + 4);
+            qchars = std::max(qchars, quick_menu.subtitle.size() + 2);
             qchars = std::max(qchars, quick_menu.footer_hint.size());
-            for (const auto& item : quick_menu.items) {
-                qchars = std::max(qchars, item.size() + 4);
+            for (std::size_t idx = 0; idx < quick_menu.items.size(); ++idx) {
+                std::size_t row_len = quick_menu.items[idx].size() + 7; // "> 1. "
+                if (idx < quick_menu.shortcuts.size() && !quick_menu.shortcuts[idx].empty()) {
+                    row_len += quick_menu.shortcuts[idx].size() + 5;
+                }
+                qchars = std::max(qchars, row_len);
             }
-            const float qpx = std::max(2.0f, std::min(3.2f, px * 0.94f));
+            const float qpx = std::max(2.0f, std::min(3.1f, px * 0.92f));
             const float qcw = 6.0f * qpx;
             const float qlh = 10.5f * qpx;
             const float qpad = pad * 1.15f;
             const float qw = std::min(static_cast<float>(vp[2]) - 28.0f,
                                       static_cast<float>(qchars) * qcw + qpad * 2.2f);
-            const float header_h = qlh + qpad * 0.85f;
+            const float spx = std::max(1.5f, qpx * 0.78f);
+            const float header_h = qlh + (has_sub ? (8.5f * spx + 4.0f) : 0.0f) + qpad * 0.85f;
             const float footer_h = qlh + qpad * 0.5f;
             const float qh = header_h + static_cast<float>(quick_menu.items.size()) * qlh + footer_h + qpad * 1.1f;
             const float qx = std::max(14.0f, (static_cast<float>(vp[2]) - qw) * 0.5f);
             const float qy = std::max(24.0f, (static_cast<float>(vp[3]) - qh) * 0.5f);
 
-            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.36f);
+            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.38f);
             draw_panel(qx, qy, qw, qh, ar, ag, ab, 0.98f);
             draw_rect(qx + 3.0f, qy + 1.0f, qw - 4.0f, header_h, ar, ag, ab, 0.18f);
             draw_rect(qx + 3.0f, qy + header_h, qw - 4.0f, 1.0f, ar, ag, ab, 0.45f);
-            draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.55f, qpx, quick_menu.title, ar, ag, ab, 1.0f);
+            draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.50f, qpx, quick_menu.title, ar, ag, ab, 1.0f);
+            const float row_max_w = qw - qpad * 2.0f - 8.0f;
+            if (has_sub) {
+                draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.50f + qlh * 0.95f, spx,
+                                   fit_text(quick_menu.subtitle, row_max_w, 6.0f * spx),
+                                   0.78f, 0.90f, 1.0f, 0.94f);
+            }
 
             float cy = qy + header_h + qpad * 0.45f;
-            const float row_max_w = qw - qpad * 2.0f - 8.0f;
+            const float bpx = std::max(1.45f, qpx * 0.76f);
+            const float bcw = 6.0f * bpx;
             for (std::size_t idx = 0; idx < quick_menu.items.size(); ++idx) {
                 const bool sel = (static_cast<int>(idx) == quick_menu.selected_index);
                 const bool is_confirm = (quick_menu.items[idx].rfind("CONFIRM:", 0) == 0);
@@ -637,14 +651,31 @@ public:
                 } else if (idx % 2 == 1) {
                     draw_rect(qx + 5.0f, cy - 2.0f, qw - 10.0f, qlh - 1.0f, 1.0f, 1.0f, 1.0f, 0.03f);
                 }
-                const std::string row_text = (sel ? "> " : "  ") + quick_menu.items[idx];
+                std::string badge;
+                float badge_reserve = 0.0f;
+                if (idx < quick_menu.shortcuts.size() && !quick_menu.shortcuts[idx].empty()) {
+                    badge = "[" + quick_menu.shortcuts[idx] + "]";
+                    const float bw = static_cast<float>(badge.size()) * bcw + 10.0f;
+                    const float bh = 7.0f * bpx + 5.0f;
+                    const float bx = qx + qw - qpad - bw;
+                    const float by = cy + (qlh - bh) * 0.35f - 1.5f;
+                    draw_rect(bx, by, bw, bh, 0.08f, 0.12f, 0.20f, sel ? 0.92f : 0.72f);
+                    draw_border_rect(bx, by, bw, bh, ar, ag, ab, sel ? 0.65f : 0.30f);
+                    draw_string_shadow(bx + 5.0f, by + 2.5f, bpx, badge,
+                                       sel ? ar : 0.76f, sel ? ag : 0.86f, sel ? ab : 0.96f, 0.96f);
+                    badge_reserve = bw + 12.0f;
+                }
+                const std::string num_pfx = (idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
+                const std::string row_text = (sel ? "> " : "  ") + num_pfx + quick_menu.items[idx];
                 float tr = 0.88f, tg = 0.93f, tb = 1.0f;
                 if (is_confirm) {
                     tr = 1.0f; tg = 0.38f; tb = 0.38f;
                 } else if (sel) {
                     tr = 1.0f; tg = 1.0f; tb = 1.0f;
                 }
-                draw_string_shadow(qx + qpad, cy, qpx, fit_text(row_text, row_max_w, qcw), tr, tg, tb, 1.0f);
+                draw_string_shadow(qx + qpad, cy, qpx,
+                                   fit_text(row_text, std::max(80.0f, row_max_w - badge_reserve), qcw),
+                                   tr, tg, tb, 1.0f);
                 cy += qlh;
             }
 
