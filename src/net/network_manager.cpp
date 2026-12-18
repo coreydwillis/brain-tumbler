@@ -3,6 +3,7 @@
 #include "net/serializer.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace psycoop {
 
@@ -13,6 +14,32 @@ constexpr float kKeepAlivePeriodSec = 1.0f;
 constexpr float kLanBeaconPeriodSec = 1.5f;
 constexpr float kHandshakeRetrySec = 0.5f;
 constexpr std::uint8_t kGlobalSyncTableId = 0xFF;
+constexpr std::size_t kMaxChatLogEntries = 200;
+
+std::string sanitize_printable_text(const std::string& in, std::size_t max_len) {
+    std::string out;
+    out.reserve(std::min(in.size(), max_len));
+    for (unsigned char c : in) {
+        if (out.size() >= max_len) break;
+        if (c < 0x20 || c == 0x7F) continue;
+        out.push_back(static_cast<char>(c));
+    }
+    return out;
+}
+
+bool is_safe_level_name(const std::string& level) {
+    if (level.empty() || level.size() > 16) return false;
+    for (unsigned char c : level) {
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                        (c >= '0' && c <= '9') || c == '_';
+        if (!ok) return false;
+    }
+    return true;
+}
+
+bool is_finite_vec3(const Vec3& v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
 
 bool is_intro_or_menu_level(const std::string& level_code) {
     if (level_code.empty()) return false; // Wait until MainMenu/level is actually active (never interrupt boot/loading)
@@ -721,11 +748,29 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         return;
     }
 
+    // Strict source-endpoint authentication:
+    // - Clients ONLY accept packets from the configured host_endpoint_.
+    // - Hosts ONLY accept non-HandshakeHello packets from the connected peer whose
+    //   peer_endpoints_[sender_global_index] matches dgram.from.
     auto& players = session_.network_players();
-    if (role_ == NetworkRole::Host && hdr.sender_global_index > 0 && hdr.sender_global_index < kMaxPlayers) {
-        peer_last_heard_sec_[hdr.sender_global_index] = elapsed_sec_;
-    } else if (role_ == NetworkRole::Client) {
+    if (role_ == NetworkRole::Client) {
+        if (!(dgram.from == host_endpoint_)) {
+            return;
+        }
         peer_last_heard_sec_[0] = elapsed_sec_;
+    } else if (role_ == NetworkRole::Host) {
+        if (hdr.type != PacketType::HandshakeHello) {
+            if (hdr.sender_global_index == 0 || hdr.sender_global_index >= kMaxPlayers) {
+                return;
+            }
+            if (!players[hdr.sender_global_index].connected ||
+                !(peer_endpoints_[hdr.sender_global_index] == dgram.from)) {
+                return;
+            }
+            peer_last_heard_sec_[hdr.sender_global_index] = elapsed_sec_;
+        }
+    } else {
+        return;
     }
 
     switch (hdr.type) {
@@ -734,17 +779,26 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
 
         case PacketType::PeerDisconnect: {
             const std::uint8_t peer_idx = r.read_u8();
-            if (!r.ok() || peer_idx >= kMaxPlayers) return;
+            if (!r.ok() || peer_idx == 0 || peer_idx >= kMaxPlayers) return;
+            if (role_ == NetworkRole::Host) {
+                // Clients may only disconnect themselves (never Host or another peer)
+                if (peer_idx != hdr.sender_global_index) return;
+            } else if (hdr.sender_global_index != 0) {
+                return;
+            }
             disconnect_peer(peer_idx, adapter, role_ == NetworkRole::Host);
             break;
         }
 
         case PacketType::HandshakeHello: {
             if (role_ != NetworkRole::Host) return;
-            const std::string name = r.read_string();
-            const std::string level = r.read_string();
+            const std::string raw_name = r.read_string();
+            const std::string raw_level = r.read_string();
             const CharacterId character = static_cast<CharacterId>(r.read_u16());
             if (!r.ok()) return;
+            const std::string name = sanitize_printable_text(raw_name, 32);
+            const std::string safe_name = name.empty() ? "Player" : name;
+            const std::string level = is_safe_level_name(raw_level) ? raw_level : std::string{};
 
             std::uint8_t assigned = 0xFF;
             for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
@@ -766,7 +820,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const bool is_new_join = !players[assigned].connected;
             players[assigned].connected = true;
             players[assigned].global_index = assigned;
-            players[assigned].display_name = name;
+            players[assigned].display_name = safe_name;
             players[assigned].level_code = level;
             players[assigned].character = character;
             players[assigned].is_server_host = false;
@@ -774,7 +828,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             peer_last_heard_sec_[assigned] = elapsed_sec_;
             session_.recompute_area_hosts();
             if (is_new_join) {
-                adapter.show_hud_message("[psycoopdx] " + name + " joined the game!");
+                adapter.show_hud_message("[psycoopdx] " + safe_name + " joined the game!");
             }
 
             for (std::uint8_t target = 1; target < kMaxPlayers; ++target) {
@@ -875,8 +929,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         }
 
         case PacketType::PlayerLevelChange: {
-            const std::string level = r.read_string();
+            const std::string raw_level = r.read_string();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
+            if (!raw_level.empty() && !is_safe_level_name(raw_level)) return;
+            const std::string& level = raw_level;
             const bool changed = (players[hdr.sender_global_index].level_code != level);
             players[hdr.sender_global_index].level_code = level;
             session_.recompute_area_hosts();
@@ -926,6 +982,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         case PacketType::PlayerSnapshot: {
             const PlayerState state = r.read_player_state();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
+            if (!is_finite_vec3(state.position) || !is_finite_vec3(state.velocity) ||
+                !is_finite_vec3(state.rotation_deg) || !std::isfinite(state.anim_frame)) {
+                return;
+            }
             if (hdr.sender_global_index != local_global_index_) {
                 interpolators_[hdr.sender_global_index].push_snapshot(state);
                 latest_states_[hdr.sender_global_index] = state;
@@ -972,6 +1032,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const SyncChange change = r.read_sync_change();
             if (!r.ok()) return;
 
+            if (role_ == NetworkRole::Host) {
+                // Enforce Host authority: clients may only mutate their own player sync table
+                if (table_id != hdr.sender_global_index) return;
+            }
+
             if (table_id == kGlobalSyncTableId) {
                 session_.global_sync_table().apply_remote(change);
             } else if (table_id < kMaxPlayers) {
@@ -985,9 +1050,14 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         }
 
         case PacketType::ChatMessage: {
-            const std::string text = r.read_string();
+            const std::string raw_text = r.read_string();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
+            const std::string text = sanitize_printable_text(raw_text, 256);
+            if (text.empty()) return;
             const std::string sender_name = players[hdr.sender_global_index].display_name;
+            if (chat_log_.size() >= kMaxChatLogEntries) {
+                chat_log_.erase(chat_log_.begin());
+            }
             chat_log_.push_back(ChatEntry{hdr.sender_global_index, sender_name, text});
             adapter.show_hud_message("[" + sender_name + "] " + text);
             if (role_ == NetworkRole::Host) {
@@ -997,8 +1067,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         }
 
         case PacketType::WarpCommand: {
+            // Only the authoritative Host (index 0) may issue WarpCommand to Clients
+            if (role_ != NetworkRole::Client || hdr.sender_global_index != 0) return;
             const std::string level = r.read_string();
-            if (!r.ok() || level.empty()) return;
+            if (!r.ok() || !is_safe_level_name(level)) return;
             adapter.warp_to_level(level);
             break;
         }

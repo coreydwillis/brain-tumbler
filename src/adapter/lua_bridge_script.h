@@ -8,29 +8,62 @@
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
 namespace psycoop {
 
-inline std::string escape_lua_single_quoted_str(const std::string& s) {
+inline std::string escape_lua_single_quoted_str(const std::string& s, std::size_t max_len = 200) {
     std::string out;
-    out.reserve(s.size() + 8);
-    for (char c : s) {
+    out.reserve(std::min(s.size(), max_len) + 8);
+    std::size_t count = 0;
+    for (unsigned char uc : s) {
+        if (count >= max_len) break;
+        if (uc == '\0') continue;
+        if (uc == '\n' || uc == '\r' || uc == '\t') {
+            out.push_back(' ');
+            ++count;
+            continue;
+        }
+        if (uc < 0x20 || uc == 0x7F) continue; // Strip ASCII control characters
+        const char c = static_cast<char>(uc);
         if (c == '\\' || c == '\'') out.push_back('\\');
-        out.push_back((c == '\n' || c == '\r') ? ' ' : c);
+        out.push_back(c);
+        ++count;
     }
     return out;
 }
 
+inline bool is_valid_level_code(const std::string& code) {
+    if (code.empty() || code.size() > 16) return false;
+    for (unsigned char c : code) {
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                        (c >= '0' && c <= '9') || c == '_';
+        if (!ok) return false;
+    }
+    return true;
+}
+
 // GetCurrentAnimName(Global.player) returns bare filenames like "listen.jan" or "run.jan",
 // whereas LoadAnim() requires the full packfile path ("anims/dartnew/listen.jan").
+// Strictly validates characters and rejects path traversal ("..").
 inline std::string normalize_raz_anim_path(const std::string& raw_anim) {
-    if (raw_anim.empty()) return {};
-    if (raw_anim.find('/') != std::string::npos || raw_anim.find('\\') != std::string::npos) {
-        return escape_lua_single_quoted_str(raw_anim);
+    if (raw_anim.empty() || raw_anim.size() > 128) return {};
+    if (raw_anim.find("..") != std::string::npos) return {};
+    std::string clean;
+    clean.reserve(raw_anim.size());
+    for (unsigned char c : raw_anim) {
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                        (c >= '0' && c <= '9') || c == '_' || c == '-' ||
+                        c == '.' || c == '/' || c == '\\';
+        if (!ok) return {};
+        clean.push_back(static_cast<char>(c));
     }
-    return escape_lua_single_quoted_str("anims/dartnew/" + raw_anim);
+    if (clean.find('/') != std::string::npos || clean.find('\\') != std::string::npos) {
+        return escape_lua_single_quoted_str(clean, 144);
+    }
+    return escape_lua_single_quoted_str("anims/dartnew/" + clean, 144);
 }
 
 inline GameMode parse_gamemode_name(const std::string& name) {

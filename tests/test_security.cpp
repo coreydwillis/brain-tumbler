@@ -1,0 +1,223 @@
+#include "adapter/engine_adapter.h"
+#include "adapter/lua_bridge_script.h"
+#include "net/network_manager.h"
+#include "net/relay_server.h"
+#include "net/serializer.h"
+#include "net/udp_transport.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+#include <string>
+#include <thread>
+#include <vector>
+
+#define PSY_CHECK(cond)                                                                      \
+    do {                                                                                     \
+        if (!(cond)) {                                                                       \
+            std::cerr << "SECURITY CHECK FAILED (" << __FILE__ << ":" << __LINE__ << "): " #cond "\n"; \
+            std::exit(1);                                                                    \
+        }                                                                                    \
+    } while (0)
+
+namespace {
+
+using namespace psycoop;
+
+class SecAdapter final : public EngineAdapter {
+public:
+    std::string level = "CAMA";
+    PlayerState state{};
+    int warp_count = 0;
+    Vec3 last_puppet_pos{};
+    int puppet_updates = 0;
+
+    bool initialize() override { return true; }
+    void shutdown() override {}
+    std::string get_current_level_code() const override { return level; }
+    PlayerState read_local_player_state() const override { return state; }
+    bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+    void update_remote_puppet(std::uint8_t, const PlayerState& s) override {
+        last_puppet_pos = s.position;
+        ++puppet_updates;
+    }
+    void despawn_remote_puppet(std::uint8_t) override {}
+    void apply_saved_progression(const SavedProgression&) override {}
+    void warp_to_level(const std::string& l) override {
+        level = l;
+        ++warp_count;
+    }
+    void show_hud_message(const std::string&) override {}
+    bool execute_game_lua(const std::string&) override { return true; }
+};
+
+void send_str(UdpTransport& tx, const Endpoint& to, const std::string& s) {
+    tx.send_to(to, std::vector<std::uint8_t>(s.begin(), s.end()));
+}
+
+std::string recv_str(UdpTransport& rx, PsyCoopRelayServer& srv) {
+    ReceivedDatagram d;
+    for (int i = 0; i < 20; ++i) {
+        srv.poll_once();
+        if (rx.poll_receive(d)) {
+            return std::string(reinterpret_cast<const char*>(d.payload.data()), d.payload.size());
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return {};
+}
+
+} // namespace
+
+int main() {
+    using namespace psycoop;
+
+    // 1. Lua string escaping, level code validation, and anim path traversal checks
+    {
+        const std::string payload = std::string("a'\\b\n\r\t\x01\x7F") + std::string(1, '\0') + "c";
+        const std::string escaped = escape_lua_single_quoted_str(payload, 32);
+        PSY_CHECK(escaped.find('\'') != std::string::npos);
+        PSY_CHECK(escaped.find("\\'") != std::string::npos);
+        PSY_CHECK(escaped.find("\\\\") != std::string::npos);
+        PSY_CHECK(escaped.find('\0') == std::string::npos);
+        PSY_CHECK(escaped.find('\x01') == std::string::npos);
+        PSY_CHECK(escaped.find('\n') == std::string::npos);
+
+        PSY_CHECK(is_valid_level_code("CAMA"));
+        PSY_CHECK(is_valid_level_code("MMI1"));
+        PSY_CHECK(!is_valid_level_code(""));
+        PSY_CHECK(!is_valid_level_code("CAMA'); os.execute('id') --"));
+        PSY_CHECK(!is_valid_level_code("CAMA/../evil"));
+        PSY_CHECK(!is_valid_level_code("TOO_LONG_LEVEL_CODE_12345"));
+
+        PSY_CHECK(normalize_raz_anim_path("listen.jan") == "anims/dartnew/listen.jan");
+        PSY_CHECK(normalize_raz_anim_path("../../etc/passwd").empty());
+        PSY_CHECK(normalize_raz_anim_path("listen.jan'); bad() --").empty());
+        PSY_CHECK(normalize_raz_anim_path(std::string(200, 'a')).empty());
+    }
+
+    // 2. PacketReader rejects truncated/oversized payload_size & >1024 strings
+    {
+        PacketWriter w;
+        w.write_header(PacketHeader{0x5043, 1, PacketType::ChatMessage, 0, 500});
+        w.write_u8(1);
+        PacketReader r(w.bytes().data(), w.bytes().size());
+        (void)r.read_header();
+        PSY_CHECK(!r.ok());
+    }
+
+    // 3. UDP endpoint spoofing, Host-only WarpCommand, self-only PeerDisconnect & SyncTableDelta, NaN rejection
+    {
+        SecAdapter host_ad;
+        SecAdapter c1_ad;
+        SecAdapter c2_ad;
+        CoopNetworkManager host;
+        CoopNetworkManager c1;
+        CoopNetworkManager c2;
+
+        PSY_CHECK(host.start_host(0, "HostRaz"));
+        const std::uint16_t host_port = host.local_port();
+        PSY_CHECK(c1.start_client("127.0.0.1", host_port, "ClientOne"));
+        PSY_CHECK(c2.start_client("127.0.0.1", host_port, "ClientTwo"));
+
+        for (int i = 0; i < 15; ++i) {
+            host.tick(host_ad, 0.04f);
+            c1.tick(c1_ad, 0.04f);
+            c2.tick(c2_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+        PSY_CHECK(c1.is_connected() && c2.is_connected());
+
+        // Rogue third-party socket tries to warp Client 1 by impersonating Host (index 0)
+        UdpTransport rogue;
+        PSY_CHECK(rogue.bind(0));
+        const Endpoint c1_ep{"127.0.0.1", c1.local_port()};
+        const Endpoint host_ep{"127.0.0.1", host_port};
+
+        {
+            PacketWriter w;
+            w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, 0, 0});
+            w.write_string("MMI1");
+            w.finalize_header();
+            rogue.send_to(c1_ep, w.bytes());
+            // Also try warping Host directly!
+            rogue.send_to(host_ep, w.bytes());
+        }
+
+        // Rogue socket spoofs sender_global_index = 1 to try disconnecting Client 2 on Host
+        {
+            PacketWriter w;
+            w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, c1.local_global_index(), 0});
+            w.write_u8(c2.local_global_index());
+            w.finalize_header();
+            rogue.send_to(host_ep, w.bytes());
+        }
+
+        // Rogue socket tries to mutate GlobalSyncTable on Host
+        {
+            PacketWriter w;
+            w.write_header(PacketHeader{0x5043, 1, PacketType::SyncTableDelta, c1.local_global_index(), 0});
+            w.write_u8(0xFF); // kGlobalSyncTableId
+            SyncChange ch;
+            ch.key = "gamemode";
+            ch.revision = 999;
+            ch.value = std::string("hijacked");
+            w.write_sync_change(ch);
+            w.finalize_header();
+            rogue.send_to(host_ep, w.bytes());
+        }
+
+        // Client 1 itself tries to send NaN coordinates via its own state (should be rejected on Host)
+        const int before_updates = host_ad.puppet_updates;
+        c1_ad.state.position = Vec3{std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f};
+
+        for (int i = 0; i < 8; ++i) {
+            host.tick(host_ad, 0.04f);
+            c1.tick(c1_ad, 0.04f);
+            c2.tick(c2_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+
+        // Neither Client 1 nor Host should have been warped by rogue packet
+        PSY_CHECK(c1_ad.level == "CAMA");
+        PSY_CHECK(host_ad.level == "CAMA");
+        // Client 2 must still be connected on Host
+        PSY_CHECK(host.session().network_players()[c2.local_global_index()].connected);
+        // GlobalSyncTable must not be hijacked
+        auto gm_val = host.session().global_sync_table().get("gamemode");
+        PSY_CHECK(!gm_val.has_value() || std::get<std::string>(*gm_val) != "hijacked");
+        // Host puppet position must remain finite (not NaN)
+        if (host_ad.puppet_updates > before_updates) {
+            PSY_CHECK(std::isfinite(host_ad.last_puppet_pos.x));
+        }
+    }
+
+    // 4. Relay server: room hijack protection & room code validation
+    {
+        PsyCoopRelayServer relay;
+        PSY_CHECK(relay.start(0));
+        const Endpoint relay_ep{"127.0.0.1", relay.local_port()};
+
+        UdpTransport owner;
+        UdpTransport attacker;
+        PSY_CHECK(owner.bind(0));
+        PSY_CHECK(attacker.bind(0));
+
+        send_str(owner, relay_ep, "PSYRELAY1|REGISTER|SAFE-ROOM|1|16|coop|CAMA|RealHost");
+        PSY_CHECK(recv_str(owner, relay).rfind("PSYRELAY1|REGISTERED|SAFE-ROOM|", 0) == 0);
+
+        // Attacker attempts to overwrite SAFE-ROOM from a different UDP endpoint
+        send_str(attacker, relay_ep, "PSYRELAY1|REGISTER|SAFE-ROOM|1|16|coop|CAMA|EvilHost");
+        PSY_CHECK(recv_str(attacker, relay) == "PSYRELAY1|TAKEN|SAFE-ROOM");
+
+        // Invalid room code (path traversal / spaces) is silently ignored
+        send_str(attacker, relay_ep, "PSYRELAY1|REGISTER|../bad room|1|16|coop|CAMA|Evil");
+        relay.poll_once();
+        PSY_CHECK(relay.active_room_count() == 1);
+    }
+
+    std::cout << "test_security passed\n";
+    return 0;
+}

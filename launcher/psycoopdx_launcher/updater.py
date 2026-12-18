@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import tempfile
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +17,47 @@ from .core import is_flatpak
 PSYCOOP_REPO = "coreydwillis/psycoopdx"
 RELEASES_URL = f"https://api.github.com/repos/{PSYCOOP_REPO}/releases?per_page=10"
 USER_AGENT = f"psycoopdx/{VERSION} (Linux)"
+MAX_UPDATE_BYTES = 256 * 1024 * 1024  # 256 MiB hard cap against disk-exhaustion DoS
+
+ALLOWED_UPDATE_HOSTS = frozenset(
+    {
+        "github.com",
+        "api.github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com",
+    }
+)
+
+
+def is_trusted_github_url(url: str) -> bool:
+    """Only permits https:// URLs pointing to official GitHub release hosts."""
+    if not url:
+        return False
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and host in ALLOWED_UPDATE_HOSTS
+
+
+def safe_asset_filename(name: str, fallback: str) -> str:
+    """Rejects path separators, traversal sequences, dotfiles, and non-safe characters."""
+    raw = (name or "").strip()
+    if not raw or "/" in raw or "\\" in raw or ".." in raw or raw.startswith("."):
+        return fallback
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", raw):
+        return fallback
+    return raw
+
+
+class _TrustedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not is_trusted_github_url(newurl):
+            raise RuntimeError(f"Blocked untrusted redirect host: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _trusted_opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_TrustedRedirectHandler())
 
 
 @dataclass
@@ -56,6 +98,7 @@ def parse_latest_release(
     asset_suffix: str = ".flatpak",
 ) -> ReleaseUpdate | None:
     want_suffix = asset_suffix.lower()
+    fallback_html = f"https://github.com/{PSYCOOP_REPO}/releases"
     for rel in releases:
         if not isinstance(rel, dict) or rel.get("draft"):
             continue
@@ -66,14 +109,17 @@ def parse_latest_release(
         if not tag or not is_version_outdated(current_tag, tag):
             return None
 
+        raw_html = str(rel.get("html_url") or "")
+        html_url = raw_html if is_trusted_github_url(raw_html) else fallback_html
+
         asset_name = ""
         asset_url = ""
         for asset in rel.get("assets") or []:
             if not isinstance(asset, dict):
                 continue
-            name = str(asset.get("name") or "")
+            name = safe_asset_filename(str(asset.get("name") or ""), "")
             dl = str(asset.get("browser_download_url") or "")
-            if name.lower().endswith(want_suffix) and dl:
+            if name and name.lower().endswith(want_suffix) and is_trusted_github_url(dl):
                 asset_name = name
                 asset_url = dl
                 break
@@ -82,7 +128,7 @@ def parse_latest_release(
             tag=tag,
             title=str(rel.get("name") or f"psycoopdx {tag}"),
             notes=str(rel.get("body") or "").strip(),
-            html_url=str(rel.get("html_url") or f"https://github.com/{PSYCOOP_REPO}/releases"),
+            html_url=html_url,
             asset_name=asset_name,
             asset_url=asset_url,
             prerelease=is_pre,
@@ -95,8 +141,8 @@ def check_for_update(current_tag: str = f"v{VERSION}", include_prereleases: bool
         RELEASES_URL,
         headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"},
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        releases = json.loads(resp.read().decode("utf-8"))
+    with _trusted_opener().open(req, timeout=15) as resp:
+        releases = json.loads(resp.read(2 * 1024 * 1024).decode("utf-8"))
     if not isinstance(releases, list):
         return None
     suffix = ".flatpak" if is_flatpak() else ".tar.gz"
@@ -107,25 +153,32 @@ def download_and_install_flatpak_update(
     update: ReleaseUpdate,
     on_progress: Callable[[str], None] | None = None,
 ) -> str:
-    if not update.asset_url:
-        raise RuntimeError(f"No downloadable Flatpak asset found for {update.tag}.")
+    if not update.asset_url or not is_trusted_github_url(update.asset_url):
+        raise RuntimeError(f"No trusted downloadable Flatpak asset found for {update.tag}.")
 
     # Stage inside ~/.local/share/psycoopdx which is mounted :create on the host
     # in packaging/flatpak.sh so flatpak-spawn --host can read the downloaded bundle.
     stage_dir = Path.home() / ".local" / "share" / "psycoopdx"
     stage_dir.mkdir(parents=True, exist_ok=True)
 
+    safe_tag = re.sub(r"[^A-Za-z0-9._-]", "", update.tag) or "latest"
+    fname = safe_asset_filename(update.asset_name, f"PsyCoopDX_{safe_tag}.flatpak")
+
     with tempfile.TemporaryDirectory(prefix=".psycoopdx-update-", dir=str(stage_dir)) as tmp:
-        bundle_path = Path(tmp) / (update.asset_name or f"PsyCoopDX_{update.tag}.flatpak")
+        bundle_path = Path(tmp) / fname
         if on_progress:
             on_progress(f"Downloading {update.tag}…")
 
         req = urllib.request.Request(update.asset_url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=60) as resp, open(bundle_path, "wb") as out:
+        total = 0
+        with _trusted_opener().open(req, timeout=60) as resp, open(bundle_path, "wb") as out:
             while True:
                 chunk = resp.read(128 * 1024)
                 if not chunk:
                     break
+                total += len(chunk)
+                if total > MAX_UPDATE_BYTES:
+                    raise RuntimeError("Update download exceeded maximum allowed size.")
                 out.write(chunk)
 
         if on_progress:

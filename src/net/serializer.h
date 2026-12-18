@@ -196,7 +196,10 @@ public:
 
     std::string read_string() {
         const std::uint16_t len = read_u16();
-        if (!ok_ || !ensure(len)) return {};
+        if (!ok_ || len > 1024 || !ensure(len)) {
+            ok_ = false;
+            return {};
+        }
         std::string s(reinterpret_cast<const char*>(data_ + pos_), len);
         pos_ += len;
         return s;
@@ -217,7 +220,7 @@ public:
         h.type = static_cast<PacketType>(read_u8());
         h.sender_global_index = read_u8();
         h.payload_size = read_u16();
-        if (h.magic != 0x5043 || h.protocol_version != 1) {
+        if (h.magic != 0x5043 || h.protocol_version != 1 || h.payload_size > remaining()) {
             ok_ = false;
         }
         return h;

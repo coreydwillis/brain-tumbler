@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.9.6 LANGUAGES CXX)
+project(psycoopdx VERSION 0.9.7 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -99,4 +99,8 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_relay_server tests/test_relay_server.cpp)
     target_link_libraries(test_relay_server PRIVATE psycoopdx_core)
     add_test(NAME test_relay_server COMMAND test_relay_server)
+
+    add_executable(test_security tests/test_security.cpp)
+    target_link_libraries(test_security PRIVATE psycoopdx_core)
+    add_test(NAME test_security COMMAND test_security)
 endif()

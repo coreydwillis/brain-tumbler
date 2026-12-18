@@ -18,6 +18,7 @@
 
 #include "net/udp_transport.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -43,6 +44,8 @@ struct RelayRoom {
 class PsyCoopRelayServer {
 public:
     static constexpr std::uint16_t kDefaultPort = 27779;
+    static constexpr std::size_t kMaxRooms = 256;
+    static constexpr std::size_t kMaxListResults = 32;
 
     bool start(std::uint16_t port = kDefaultPort) {
         return transport_.bind(port);
@@ -91,6 +94,27 @@ private:
         return out;
     }
 
+    static bool is_valid_room_code(const std::string& code) {
+        if (code.empty() || code.size() > 32) return false;
+        for (unsigned char c : code) {
+            const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                            (c >= '0' && c <= '9') || c == '-' || c == '_';
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    static std::string sanitize_field(const std::string& in, std::size_t max_len) {
+        std::string out;
+        out.reserve(std::min(in.size(), max_len));
+        for (unsigned char c : in) {
+            if (out.size() >= max_len) break;
+            if (c < 0x20 || c == 0x7F || c == '|') continue;
+            out.push_back(static_cast<char>(c));
+        }
+        return out;
+    }
+
     void handle_datagram(const ReceivedDatagram& dgram) {
         // Check UTF-8 control messages ("PSYRELAY1|...") BEFORE binary 'P','S','Y','R' packets
         // so "PSYRELAY1|" never collides with the 4-byte 'P','S','Y','R' binary prefix.
@@ -98,12 +122,12 @@ private:
             dgram.payload.size() >= 10 &&
             std::memcmp(dgram.payload.data(), "PSYRELAY1|", 10) == 0;
 
-        // Binary symmetric-NAT fallback packet: 'P','S','Y','R' | u8 code_len (<=64) | code | payload
+        // Binary symmetric-NAT fallback packet: 'P','S','Y','R' | u8 code_len (<=32) | code | payload
         if (!is_control && dgram.payload.size() >= 6 &&
             dgram.payload[0] == 'P' && dgram.payload[1] == 'S' &&
             dgram.payload[2] == 'Y' && dgram.payload[3] == 'R') {
             const std::size_t code_len = dgram.payload[4];
-            if (code_len == 0 || code_len > 64 || dgram.payload.size() < 5 + code_len) return;
+            if (code_len == 0 || code_len > 32 || dgram.payload.size() < 5 + code_len) return;
             const std::string code(reinterpret_cast<const char*>(dgram.payload.data() + 5), code_len);
             auto it = rooms_.find(code);
             if (it == rooms_.end()) return;
@@ -132,15 +156,30 @@ private:
         const std::string& cmd = parts[1];
         if (cmd == "REGISTER" && parts.size() >= 8) {
             const std::string& code = parts[2];
-            if (code.empty() || code.size() > 64) return;
+            if (!is_valid_room_code(code)) return;
+
+            auto existing = rooms_.find(code);
+            if (existing != rooms_.end()) {
+                // Prevent room hijacking: only the active room owner can refresh this room code
+                if (!(existing->second.host_endpoint == dgram.from)) {
+                    send_text(transport_, dgram.from, "PSYRELAY1|TAKEN|" + code);
+                    return;
+                }
+            } else if (rooms_.size() >= kMaxRooms) {
+                send_text(transport_, dgram.from, "PSYRELAY1|FULL");
+                return;
+            }
+
             RelayRoom& room = rooms_[code];
             room.room_code = code;
             room.host_endpoint = dgram.from;
-            room.player_count = static_cast<std::uint8_t>(std::atoi(parts[3].c_str()));
-            room.max_players = static_cast<std::uint8_t>(std::atoi(parts[4].c_str()));
-            room.gamemode = parts[5];
-            room.host_level = parts[6];
-            room.host_name = parts[7];
+            const int pcount = std::atoi(parts[3].c_str());
+            const int maxp = std::atoi(parts[4].c_str());
+            room.player_count = static_cast<std::uint8_t>(std::max(0, std::min(16, pcount)));
+            room.max_players = static_cast<std::uint8_t>(std::max(1, std::min(16, maxp)));
+            room.gamemode = sanitize_field(parts[5], 24);
+            room.host_level = sanitize_field(parts[6], 16);
+            room.host_name = sanitize_field(parts[7], 32);
             room.last_heartbeat = std::chrono::steady_clock::now();
 
             send_text(transport_, dgram.from,
@@ -157,7 +196,9 @@ private:
         }
 
         if (cmd == "LIST") {
+            std::size_t sent = 0;
             for (const auto& [_, room] : rooms_) {
+                if (sent >= kMaxListResults) break;
                 std::ostringstream oss;
                 oss << "PSYRELAY1|LOBBY|" << room.room_code << "|"
                     << room.host_endpoint.ip << "|" << room.host_endpoint.port << "|"
@@ -165,6 +206,7 @@ private:
                     << static_cast<unsigned>(room.max_players) << "|"
                     << room.gamemode << "|" << room.host_level << "|" << room.host_name;
                 send_text(transport_, dgram.from, oss.str());
+                ++sent;
             }
             return;
         }

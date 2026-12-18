@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.7" date="2026-12-18">
+      <description>
+        <p>Security hardening release across Linux, macOS, and Windows: fixed macOS self-updater shell quoting (positional argument passing), enforced HTTPS GitHub host allowlisting and redirect validation with filename traversal protection and download size caps in Linux and macOS updaters, enforced strict UDP endpoint-to-sender authentication and Host-only authority for WarpCommand/SyncTable/PeerDisconnect packets with NaN/Inf filtering, hardened Lua string escaping and animation path validation against control-char and buffer-truncation issues, added room-hijacking and amplification caps in psycoop_relay, and sanitized INI/environment fields against newline injection.</p>
+      </description>
+    </release>
     <release version="0.9.6" date="2026-12-18">
       <description>
         <p>Nebula-aligned UI redesign across Linux (GTK4/libadwaita) and macOS (SwiftUI): replaced cramped header tabs with a responsive NavigationSplitView sidebar, added Nebula-style hero cards, Invite Code highlight card, interactive 11-character card gallery, live LAN lobby count badges, native folder picker, persistent launcher preferences, System/Light/Dark appearance switcher, floating toast notifications, and native About dialog.</p>

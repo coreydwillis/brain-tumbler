@@ -206,20 +206,20 @@ public:
         if (!L) return;
         ensure_helpers(L);
         const std::string anim = normalize_raz_anim_path(state.anim_name);
-        char cmd[384];
-        std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, '%s')",
+        char prefix[192];
+        std::snprintf(prefix, sizeof(prefix),
+                      "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, '",
                       static_cast<unsigned>(global_index),
                       state.position.x, state.position.y, state.position.z,
-                      state.rotation_deg.x, state.rotation_deg.y, state.rotation_deg.z,
-                      anim.c_str());
-        do_string(L, cmd);
+                      state.rotation_deg.x, state.rotation_deg.y, state.rotation_deg.z);
+        const std::string cmd = std::string(prefix) + anim + "')";
+        do_string(L, cmd.c_str());
         if (read_global_float(L, "__psycoop_puppet_missing") == 1.0f) {
             if (ensure_remote_puppet(global_index, state.character)) {
                 if (global_index < kMaxPlayers && !cached_names_[global_index].empty()) {
                     set_remote_puppet_name(global_index, cached_names_[global_index]);
                 }
-                do_string(L, cmd);
+                do_string(L, cmd.c_str());
             }
         }
     }
@@ -265,10 +265,10 @@ public:
 
     void warp_to_level(const std::string& level_code) override {
         lua_State* L = active_lua_state();
-        if (!L || level_code.empty()) return;
+        if (!L || !is_valid_level_code(level_code)) return;
         ensure_helpers(L);
         write_win_log("[psycoopdx] Warping to level " + level_code);
-        const std::string cmd = "__psycoop_warp_to_level('" + escape_lua_single_quoted_str(level_code) + "')";
+        const std::string cmd = "__psycoop_warp_to_level('" + escape_lua_single_quoted_str(level_code, 16) + "')";
         do_string(L, cmd.c_str());
     }
 
@@ -309,12 +309,7 @@ public:
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        std::string escaped;
-        for (char c : message) {
-            if (c == '\\' || c == '\'') escaped.push_back('\\');
-            escaped.push_back((c == '\n' || c == '\r') ? ' ' : c);
-        }
-        const std::string cmd = "__psycoop_hud_msg('" + escaped + "')";
+        const std::string cmd = "__psycoop_hud_msg('" + escape_lua_single_quoted_str(message) + "')";
         do_string(L, cmd.c_str());
     }
 

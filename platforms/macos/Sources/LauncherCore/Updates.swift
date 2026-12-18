@@ -23,6 +23,36 @@ public enum Updates {
     public static let repo = "coreydwillis/psycoopdx"
     public static let releasesURL = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=10")!
 
+    private static let trustedHosts: Set<String> = [
+        "github.com",
+        "api.github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com",
+    ]
+
+    public static func isTrustedGitHubURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased() else {
+            return false
+        }
+        return trustedHosts.contains(host)
+    }
+
+    public static func safeAssetFilename(_ raw: String?, fallback: String) -> String {
+        guard let raw else { return fallback }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("."),
+              !trimmed.contains(".."), !trimmed.contains("/"), !trimmed.contains("\\") else {
+            return fallback
+        }
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
+        guard trimmed.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
+            return fallback
+        }
+        return trimmed
+    }
+
     public static func semverTuple(_ tag: String) -> (Int, Int, Int, Int, Int) {
         var clean = tag.trimmingCharacters(in: .whitespacesAndNewlines)
         if clean.hasPrefix("v") || clean.hasPrefix("V") {
@@ -64,20 +94,25 @@ public enum Updates {
             guard isOutdated(current: currentTag, latest: tag) else { return nil }
 
             let title = (rel["name"] as? String) ?? "psycoopdx \(tag)"
-            let htmlStr = (rel["html_url"] as? String) ?? "https://github.com/\(repo)/releases"
-            let htmlURL = URL(string: htmlStr) ?? URL(string: "https://github.com/\(repo)/releases")!
+            let fallbackHTML = URL(string: "https://github.com/\(repo)/releases")!
+            let htmlStr = (rel["html_url"] as? String) ?? ""
+            let parsedHTML = URL(string: htmlStr)
+            let htmlURL = (parsedHTML != nil && isTrustedGitHubURL(parsedHTML!)) ? parsedHTML! : fallbackHTML
 
             var assetName: String?
             var assetURL: URL?
             if let assets = rel["assets"] as? [[String: Any]] {
                 for a in assets {
-                    if let name = a["name"] as? String,
+                    if let rawName = a["name"] as? String,
                        let dl = a["browser_download_url"] as? String,
-                       name.lowercased().hasSuffix(".dmg"),
-                       let u = URL(string: dl) {
-                        assetName = name
-                        assetURL = u
-                        break
+                       let u = URL(string: dl),
+                       isTrustedGitHubURL(u) {
+                        let safeName = safeAssetFilename(rawName, fallback: "")
+                        if !safeName.isEmpty && safeName.lowercased().hasSuffix(".dmg") {
+                            assetName = safeName
+                            assetURL = u
+                            break
+                        }
                     }
                 }
             }
@@ -97,7 +132,7 @@ public enum Updates {
 
     /// Downloads the .dmg, mounts it silently, replaces the running .app bundle, and relaunches.
     public static func downloadAndInstallDMG(_ update: ReleaseUpdate) async throws {
-        guard let assetURL = update.assetURL else {
+        guard let assetURL = update.assetURL, isTrustedGitHubURL(assetURL) else {
             await MainActor.run { _ = NSWorkspace.shared.open(update.htmlURL) }
             return
         }
@@ -112,11 +147,16 @@ public enum Updates {
 
         var req = URLRequest(url: assetURL, timeoutInterval: 120)
         req.setValue("psycoopdx", forHTTPHeaderField: "User-Agent")
-        let (tmpFile, _) = try await URLSession.shared.download(for: req)
+        let (tmpFile, response) = try await URLSession.shared.download(for: req)
+        if let finalURL = response.url, !isTrustedGitHubURL(finalURL) {
+            try? FileManager.default.removeItem(at: tmpFile)
+            throw NSError(domain: "psycoopdx", code: 5, userInfo: [NSLocalizedDescriptionKey: "Blocked untrusted update redirect."])
+        }
 
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("psycoopdx-upd-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-        let dmgURL = work.appendingPathComponent(update.assetName ?? "psycoopdx.dmg")
+        let dmgName = safeAssetFilename(update.assetName, fallback: "psycoopdx.dmg")
+        let dmgURL = work.appendingPathComponent(dmgName)
         try FileManager.default.moveItem(at: tmpFile, to: dmgURL)
 
         let mountPoint = work.appendingPathComponent("mnt")
@@ -124,7 +164,7 @@ public enum Updates {
 
         let attach = Process()
         attach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-        attach.arguments = ["attach", dmgURL.path, "-nobrowse", "-noverify", "-mountpoint", mountPoint.path]
+        attach.arguments = ["attach", dmgURL.path, "-nobrowse", "-mountpoint", mountPoint.path]
         try attach.run()
         attach.waitUntilExit()
         guard attach.terminationStatus == 0 else {
@@ -175,7 +215,7 @@ public enum Updates {
 
         let relaunch = Process()
         relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
-        relaunch.arguments = ["-c", "sleep 1; open '\(appURL.path)'"]
+        relaunch.arguments = ["-c", "sleep 1; /usr/bin/open -- \"$1\"", "relaunch", appURL.path]
         try relaunch.run()
         await MainActor.run { NSApplication.shared.terminate(nil) }
     }

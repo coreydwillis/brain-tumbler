@@ -457,16 +457,20 @@ public enum GameLauncher {
             proc.standardError = gameLogHandle
         }
 
+        func cleanEnv(_ raw: String, maxLen: Int) -> String {
+            let filtered = raw.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }
+            return String(String.UnicodeScalarView(filtered)).trimmingCharacters(in: .whitespaces).prefix(maxLen).description
+        }
         var env = ProcessInfo.processInfo.environment
-        env["PSYCOOP_MODE"] = config.mode
-        env["PSYCOOP_HOST"] = config.hostIP
+        env["PSYCOOP_MODE"] = (config.mode == "host" || config.mode == "client") ? config.mode : "standby"
+        env["PSYCOOP_HOST"] = cleanEnv(config.hostIP, maxLen: 64)
         env["PSYCOOP_PORT"] = String(config.port)
-        env["PSYCOOP_NAME"] = config.playerName
-        env["PSYCOOP_CHAR"] = config.character
-        env["PSYCOOP_GAMEMODE"] = config.gamemode
+        env["PSYCOOP_NAME"] = cleanEnv(config.playerName, maxLen: 32)
+        env["PSYCOOP_CHAR"] = cleanEnv(config.character, maxLen: 24)
+        env["PSYCOOP_GAMEMODE"] = cleanEnv(config.gamemode, maxLen: 24)
         env["PSYCOOP_SKIP_INTRO"] = config.skipIntro ? "1" : "0"
         env["PSYCOOP_KEEP_CUTSCENES"] = config.keepCutscenes ? "1" : "0"
-        env["PSYCOOP_START_LEVEL"] = config.startLevel
+        env["PSYCOOP_START_LEVEL"] = cleanEnv(config.startLevel, maxLen: 16)
         if let dylib = dylibURL {
             env["DYLD_INSERT_LIBRARIES"] = dylib.path
         }
