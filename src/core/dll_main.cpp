@@ -747,6 +747,7 @@ void ensure_win_runtime_initialized() {
 
         s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
         s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
+        s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
         s.net.set_gamemode(cfg.gamemode);
         if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
             s.net.set_local_character(cdef->id, nullptr);

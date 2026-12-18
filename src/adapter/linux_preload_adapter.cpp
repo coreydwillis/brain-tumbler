@@ -496,12 +496,12 @@ static void init_from_config() {
     {
         const auto wr = find_work_resource_dir();
         const auto cstats = ensure_character_assets_cached(wr);
-        if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
-            write_linux_log("[psycoopdx] Cached cross-level characters from local packfiles: " +
-                            std::to_string(cstats.meshes_written) + " meshes, " +
-                            std::to_string(cstats.textures_written) + " textures, " +
-                            std::to_string(cstats.anims_written) + " anims");
-        }
+        write_linux_log("[psycoopdx] WorkResource='" + wr.string() +
+                        "' writable=" + (cstats.writable ? "1" : "0") +
+                        " cached=" + (cstats.skipped_cached ? "1" : "0") +
+                        " wrote=" + std::to_string(cstats.meshes_written) + "m/" +
+                        std::to_string(cstats.textures_written) + "t/" +
+                        std::to_string(cstats.anims_written) + "a");
     }
     g_adapter.initialize();
     g_last_frame = std::chrono::steady_clock::now();
@@ -509,6 +509,7 @@ static void init_from_config() {
     g_configured_gamemode = cfg.gamemode;
     g_adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
     g_net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
+    g_net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
     g_net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
         g_net.set_local_character(cdef->id, nullptr);

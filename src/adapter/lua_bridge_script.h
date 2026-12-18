@@ -282,6 +282,15 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
 
 inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const GameModeManager& gm) {
     ModeHudPanel panel{};
+    if (net.is_reconnecting_to_host()) {
+        panel.visible = true;
+        panel.accent = ModeHudAccent::Red;
+        panel.title = "HOST CONNECTION LOST";
+        const int secs = static_cast<int>(net.host_reconnect_seconds_left() + 0.9f);
+        panel.subtitle = "RECONNECTING... (" + std::to_string(secs) + "s BEFORE MAIN MENU)";
+        panel.center_alert = "HOST DISCONNECTED - RECONNECTING (" + std::to_string(secs) + "s)";
+        return panel;
+    }
     if (!net.is_connected()) {
         return panel;
     }
@@ -509,11 +518,19 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         }
         lines.push_back(row);
     }
+#ifdef __APPLE__
+    if (net.role() == NetworkRole::Host) {
+        lines.push_back("OPT+4=EMOTE OPT+5=PING OPT+6=CHAR OPT+7=TP OPT+8=SUMMON TAB/OPT+9=ROSTER OPT+0=ROUND OPT+-=MODE OPT+DEL=LEAVE");
+    } else {
+        lines.push_back("OPT+4=EMOTE OPT+5=PING OPT+6=CHAR OPT+7=TP TAB/OPT+9=ROSTER OPT+DEL=LEAVE MP");
+    }
+#else
     if (net.role() == NetworkRole::Host) {
         lines.push_back("F4=EMOTE F5=PING F6=CHAR F7=TP F8=SUMMON F9/TAB=ROSTER F10=ROUND F11=MODE F12=LEAVE");
     } else {
         lines.push_back("F4=EMOTE F5=PING F6=CHAR F7=TP F9/TAB=ROSTER F12=LEAVE MP");
     }
+#endif
     return lines;
 }
 
@@ -1675,11 +1692,13 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         if strfind(a, "chop", 1, 1) or strfind(a, "jab", 1, 1) or strfind(a, "crane", 1, 1)
            or strfind(a, "uppercut", 1, 1) or strfind(a, "palmbomb", 1, 1) or strfind(a, "bubblebomb", 1, 1)
            or strfind(a, "melee", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "psiblast", 1, 1)
-           or strfind(a, "firestart", 1, 1) or strfind(a, "confusion", 1, 1) or strfind(a, "shield", 1, 1)
-           or strfind(a, "invisibility", 1, 1) or strfind(a, "throw", 1, 1) or strfind(a, "tk", 1, 1)
-           or strfind(a, "dustershoot", 1, 1) or strfind(a, "eagleattack", 1, 1) or strfind(a, "damage", 1, 1)
+           or strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) or strfind(a, "confusion", 1, 1)
+           or strfind(a, "shield", 1, 1) or strfind(a, "invisibility", 1, 1) or strfind(a, "invis", 1, 1)
+           or strfind(a, "clairvoyance", 1, 1) or strfind(a, "clair", 1, 1) or strfind(a, "throw", 1, 1)
+           or strfind(a, "tk", 1, 1) or strfind(a, "dustershoot", 1, 1) or strfind(a, "eagleattack", 1, 1)
+           or strfind(a, "slam", 1, 1) or strfind(a, "swipe", 1, 1) or strfind(a, "damage", 1, 1)
            or strfind(a, "doublejump", 1, 1) or strfind(a, "longjump", 1, 1) or strfind(a, "bubblejump", 1, 1)
-           or strfind(a, "balloondoublejump", 1, 1) then
+           or strfind(a, "balloondoublejump", 1, 1) or strfind(a, "psifloat", 1, 1) then
             return 1
         end
         return 0
@@ -1693,9 +1712,10 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         if strfind(a, "chop", 1, 1) or strfind(a, "jab", 1, 1) or strfind(a, "crane", 1, 1)
            or strfind(a, "uppercut", 1, 1) or strfind(a, "palmbomb", 1, 1) or strfind(a, "bubblebomb", 1, 1)
            or strfind(a, "melee", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "psiblast", 1, 1)
-           or strfind(a, "firestart", 1, 1) or strfind(a, "confusion", 1, 1) or strfind(a, "shield", 1, 1)
+           or strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) or strfind(a, "confusion", 1, 1)
+           or strfind(a, "shield", 1, 1) or strfind(a, "clairvoyance", 1, 1) or strfind(a, "clair", 1, 1)
            or strfind(a, "throw", 1, 1) or strfind(a, "tk", 1, 1) or strfind(a, "dustershoot", 1, 1)
-           or strfind(a, "eagleattack", 1, 1) then
+           or strfind(a, "slam", 1, 1) or strfind(a, "swipe", 1, 1) or strfind(a, "eagleattack", 1, 1) then
             return 1
         end
         return 0
@@ -1761,13 +1781,13 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         local a = strlower(animName or "")
         local seq = __psycoop_anim_seq_tag(animName)
 
-        -- 1. Giant Psychic Punching Fist (Melee combos & Palm Bomb)
+        -- 1. Giant Psychic Punching Fist (Melee combos, Slams & Palm Bomb)
         local fist_anim = nil
-        if strfind(a, "chop1", 1, 1) or strfind(a, "jab1", 1, 1) or strfind(a, "punch", 1, 1) then
+        if strfind(a, "chop1", 1, 1) or strfind(a, "jab1", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "swipe", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_chop1.jan"
         elseif strfind(a, "chop2", 1, 1) or strfind(a, "jab2", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_chop2.jan"
-        elseif strfind(a, "crane", 1, 1) or strfind(a, "uppercut", 1, 1) or strfind(a, "melee", 1, 1) then
+        elseif strfind(a, "crane", 1, 1) or strfind(a, "chop3", 1, 1) or strfind(a, "uppercut", 1, 1) or strfind(a, "melee", 1, 1) or strfind(a, "slam", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_crane.jan"
         elseif strfind(a, "palmbomb_start", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_palmbomb_start.jan"
@@ -1809,11 +1829,11 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         local by_off = 0
         local bloop = 1
         local bdur = 14
-        if strfind(a, "shield", 1, 1) then
+        if strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1) then
             bmode = "shield"
             banim = "anims/thought_bubble/shieldloop.jan"
             by_off = 55
-        elseif strfind(a, "psifloat", 1, 1) or strfind(a, "balloon", 1, 1) then
+        elseif strfind(a, "psifloat", 1, 1) or strfind(a, "balloon", 1, 1) or strfind(a, "glide", 1, 1) then
             bmode = "float"
             banim = "anims/thought_bubble/psifloatbubbleidle.jan"
             by_off = 115
@@ -1823,7 +1843,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             by_off = 10
             bloop = 0
             bdur = 18
-        elseif strfind(a, "ball", 1, 1) and not strfind(a, "balloondouble", 1, 1) then
+        elseif (strfind(a, "ball", 1, 1) or strfind(a, "lev", 1, 1)) and not strfind(a, "balloondouble", 1, 1) then
             bmode = "ball"
             banim = "anims/thought_bubble/ballstatic.jan"
             by_off = 15
@@ -1886,9 +1906,9 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             end
         end
 
-        -- 4. Invisibility transparency + Pyrokinesis / Confusion casting aura
+        -- 4. Invisibility transparency + Pyrokinesis / Confusion / TK / Clairvoyance / PSI Blast casting auras
         local want_invis = 0
-        if strfind(a, "invisibility", 1, 1) then want_invis = 1 end
+        if strfind(a, "invisibility", 1, 1) or strfind(a, "invis", 1, 1) then want_invis = 1 end
         if (__psycoop_fx_invis[key] or 0) ~= want_invis then
             __psycoop_fx_invis[key] = want_invis
             if SetEntityAlpha then
@@ -1896,14 +1916,26 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             end
         end
         if isSeeker ~= 1 and SetEntityAuraColor then
-            if strfind(a, "firestart", 1, 1) then
+            if strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) then
                 if EnableAuras then EnableAuras(1) end
-                SetEntityAuraColor(actor, 1.0, 0.45, 0.08, 1.0)
-                __psycoop_fx_aura_ticks[key] = 18
-            elseif strfind(a, "confusion", 1, 1) then
+                SetEntityAuraColor(actor, 1.0, 0.42, 0.08, 1.0)
+                __psycoop_fx_aura_ticks[key] = 20
+            elseif strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 0.78, 0.22, 1.0, 1.0)
+                __psycoop_fx_aura_ticks[key] = 20
+            elseif strfind(a, "tk", 1, 1) or strfind(a, "telekinesis", 1, 1) or strfind(a, "throw", 1, 1) then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(actor, 0.18, 0.95, 0.72, 1.0)
                 __psycoop_fx_aura_ticks[key] = 18
+            elseif strfind(a, "clairvoyance", 1, 1) or strfind(a, "clair", 1, 1) then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(actor, 0.25, 0.45, 1.0, 1.0)
+                __psycoop_fx_aura_ticks[key] = 20
+            elseif strfind(a, "psiblast", 1, 1) then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(actor, 1.0, 0.85, 0.20, 1.0)
+                __psycoop_fx_aura_ticks[key] = 12
             else
                 local at = __psycoop_fx_aura_ticks[key] or 0
                 if at > 0 then
@@ -2082,8 +2114,16 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             blend = 0.04
             loopFlag = 0
         end
+        -- When GetCurrentAnimName() returns a bare filename (e.g. "standstill.jan"), prefix anims/dartnew/ first!
+        if strfind and not strfind(base, "/", 1, 1) then
+            if LoadAnim(ent, 'anims/dartnew/' .. base, blend, loopFlag) then return 1 end
+            if LoadAnim(ent, 'anims/dartnew/melee/' .. base, blend, loopFlag) then return 1 end
+            if LoadAnim(ent, 'anims/dartnew/meleearms/' .. base, blend, loopFlag) then return 1 end
+            if LoadAnim(ent, 'anims/dartnew/psi_powers/' .. base, blend, loopFlag) then return 1 end
+            return nil
+        end
         if LoadAnim(ent, base, blend, loopFlag) then return 1 end
-        -- Fallback: GetCurrentAnimName() strips subdirectories like Melee/, so try anims/dartnew/melee/<file>
+        -- Fallback: try stripped basename under dartnew subdirectories
         local bare = base
         if strfind and strsub then
             local p = strfind(bare, "/", 1, 1)
@@ -2095,6 +2135,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         if bare ~= "" and bare ~= base then
             if LoadAnim(ent, 'anims/dartnew/melee/' .. bare, blend, loopFlag) then return 1 end
             if LoadAnim(ent, 'anims/dartnew/meleearms/' .. bare, blend, loopFlag) then return 1 end
+            if LoadAnim(ent, 'anims/dartnew/psi_powers/' .. bare, blend, loopFlag) then return 1 end
             if LoadAnim(ent, 'anims/dartnew/' .. bare, blend, loopFlag) then return 1 end
         end
         return nil
@@ -2256,10 +2297,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             end
         elseif jumping then
             if __psycoop_local_avatar_jump_anim ~= "" then target_anim = __psycoop_local_avatar_jump_anim
-            else target_anim = "anims/bobby/jumpontorail.jan" end
+            elseif __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim end
         elseif moving then
-            if __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim
-            else target_anim = "anims/bobby/run.jan" end
+            if __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim end
         end
         if target_anim == "__raz_action__" then
             if __psycoop_anim ~= __psycoop_local_avatar_anim then
@@ -2488,9 +2528,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                         target_anim = "__raz_action__"
                     end
                 elseif jumping then
-                    if jump_anim ~= "" then target_anim = jump_anim else target_anim = "anims/bobby/jumpontorail.jan" end
+                    if jump_anim ~= "" then target_anim = jump_anim
+                    elseif move_anim ~= "" then target_anim = move_anim end
                 elseif moving then
-                    if move_anim ~= "" then target_anim = move_anim else target_anim = "anims/bobby/run.jan" end
+                    if move_anim ~= "" then target_anim = move_anim end
                 end
                 if target_anim == "__raz_action__" then
                     if animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] then

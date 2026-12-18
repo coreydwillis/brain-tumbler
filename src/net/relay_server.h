@@ -16,6 +16,7 @@
 // Symmetric-NAT fallback forwarding:
 //   Peer -> Relay: 'P','S','Y','R' | u8 code_len | code | <raw game packet>
 
+#include "net/content_filter.h"
 #include "net/udp_transport.h"
 
 #include <algorithm>
@@ -37,6 +38,9 @@ struct RelayRoom {
     std::string gamemode = "coop";
     std::string host_level = "CAMA";
     std::string host_name = "Host";
+    std::string server_name;
+    bool is_public = true;
+    bool has_password = false;
     std::vector<Endpoint> clients;
     std::chrono::steady_clock::time_point last_heartbeat{};
 };
@@ -45,6 +49,7 @@ class PsyCoopRelayServer {
 public:
     static constexpr std::uint16_t kDefaultPort = 27779;
     static constexpr std::size_t kMaxRooms = 256;
+    static constexpr std::size_t kMaxRoomsPerIp = 8;
     static constexpr std::size_t kMaxListResults = 32;
 
     bool start(std::uint16_t port = kDefaultPort) {
@@ -60,6 +65,9 @@ public:
     std::size_t active_room_count() const { return rooms_.size(); }
 
     void set_room_ttl_seconds(float ttl_sec) { room_ttl_sec_ = ttl_sec; }
+    bool load_blocklist_file(const std::string& path) { return content_filter_.load_from_file(path); }
+    void load_blocklist_text(const std::string& text) { content_filter_.load_from_text(text); }
+    std::size_t blocklist_size() const { return content_filter_.size(); }
 
     // Processes all queued UDP datagrams and evicts expired rooms.
     std::size_t poll_once() {
@@ -158,6 +166,18 @@ private:
             const std::string& code = parts[2];
             if (!is_valid_room_code(code)) return;
 
+            const std::string host_name = sanitize_field(parts[7], 32);
+            const bool is_public = (parts.size() >= 9) ? (parts[8] != "0") : true;
+            const bool has_password = (parts.size() >= 10) ? (parts[9] == "1") : false;
+            const std::string server_name = (parts.size() >= 11) ? sanitize_field(parts[10], 48) : std::string{};
+
+            if (content_filter_.contains_blocked(code) ||
+                content_filter_.contains_blocked(host_name) ||
+                content_filter_.contains_blocked(server_name)) {
+                send_text(transport_, dgram.from, "PSYRELAY1|BLOCKED_NAME|" + code);
+                return;
+            }
+
             auto existing = rooms_.find(code);
             if (existing != rooms_.end()) {
                 // Prevent room hijacking: only the active room owner can refresh this room code
@@ -165,9 +185,19 @@ private:
                     send_text(transport_, dgram.from, "PSYRELAY1|TAKEN|" + code);
                     return;
                 }
-            } else if (rooms_.size() >= kMaxRooms) {
-                send_text(transport_, dgram.from, "PSYRELAY1|FULL");
-                return;
+            } else {
+                if (rooms_.size() >= kMaxRooms) {
+                    send_text(transport_, dgram.from, "PSYRELAY1|FULL");
+                    return;
+                }
+                std::size_t ip_rooms = 0;
+                for (const auto& [_, r] : rooms_) {
+                    if (r.host_endpoint.ip == dgram.from.ip) ++ip_rooms;
+                }
+                if (ip_rooms >= kMaxRoomsPerIp) {
+                    send_text(transport_, dgram.from, "PSYRELAY1|RATE_LIMIT");
+                    return;
+                }
             }
 
             RelayRoom& room = rooms_[code];
@@ -179,7 +209,10 @@ private:
             room.max_players = static_cast<std::uint8_t>(std::max(1, std::min(16, maxp)));
             room.gamemode = sanitize_field(parts[5], 24);
             room.host_level = sanitize_field(parts[6], 16);
-            room.host_name = sanitize_field(parts[7], 32);
+            room.host_name = host_name.empty() ? "Host" : host_name;
+            room.is_public = is_public;
+            room.has_password = has_password;
+            room.server_name = server_name.empty() ? (room.host_name + "'s Lobby") : server_name;
             room.last_heartbeat = std::chrono::steady_clock::now();
 
             send_text(transport_, dgram.from,
@@ -198,13 +231,15 @@ private:
         if (cmd == "LIST") {
             std::size_t sent = 0;
             for (const auto& [_, room] : rooms_) {
+                if (!room.is_public) continue;
                 if (sent >= kMaxListResults) break;
                 std::ostringstream oss;
                 oss << "PSYRELAY1|LOBBY|" << room.room_code << "|"
                     << room.host_endpoint.ip << "|" << room.host_endpoint.port << "|"
                     << static_cast<unsigned>(room.player_count) << "|"
                     << static_cast<unsigned>(room.max_players) << "|"
-                    << room.gamemode << "|" << room.host_level << "|" << room.host_name;
+                    << room.gamemode << "|" << room.host_level << "|" << room.host_name << "|"
+                    << (room.has_password ? "1" : "0") << "|" << room.server_name;
                 send_text(transport_, dgram.from, oss.str());
                 ++sent;
             }
@@ -252,6 +287,7 @@ private:
 
     UdpTransport transport_;
     std::unordered_map<std::string, RelayRoom> rooms_;
+    ContentWordFilter content_filter_;
     float room_ttl_sec_ = 30.0f;
 };
 

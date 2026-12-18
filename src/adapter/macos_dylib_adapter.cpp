@@ -647,22 +647,36 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     tick_from_macos_loop();
 
     using CgKeyStateFn = bool (*)(int, std::uint16_t);
+    using CgFlagsStateFn = std::uint64_t (*)(int);
     static CgKeyStateFn cg_key_state = reinterpret_cast<CgKeyStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceKeyState"));
+    static CgFlagsStateFn cg_flags_state = reinterpret_cast<CgFlagsStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceFlagsState"));
     bool show_roster = s.hotkeys.roster_pinned;
     if (cg_key_state) {
-        // macOS HID virtual keycodes: F4=0x76, F5=0x60, F6=0x61, F7=0x62, F8=0x64, F9=0x65, F10=0x6D, F11=0x67, F12=0x6F, Tab=0x30
+        // macOS-friendly Option (Alt) + number/key shortcuts so MacBook users never fight Fn/F-keys,
+        // while still keeping F4-F12 active for external keyboards!
+        // HID keycodes: 4=0x15, 5=0x17, 6=0x16, 7=0x1A, 8=0x1C, 9=0x19, 0=0x1D, Minus=0x1B, Delete=0x33, Tab=0x30
+        //               F4=0x76, F5=0x60, F6=0x61, F7=0x62, F8=0x64, F9=0x65, F10=0x6D, F11=0x67, F12=0x6F
+        const bool opt_held = cg_flags_state && ((cg_flags_state(1) & 0x00080000ULL) != 0);
+        const bool k_f4  = cg_key_state(1, 0x76) || (opt_held && cg_key_state(1, 0x15)); // Opt+4
+        const bool k_f5  = cg_key_state(1, 0x60) || (opt_held && cg_key_state(1, 0x17)); // Opt+5
+        const bool k_f6  = cg_key_state(1, 0x61) || (opt_held && cg_key_state(1, 0x16)); // Opt+6
+        const bool k_f7  = cg_key_state(1, 0x62) || (opt_held && cg_key_state(1, 0x1A)); // Opt+7
+        const bool k_f8  = cg_key_state(1, 0x64) || (opt_held && cg_key_state(1, 0x1C)); // Opt+8
+        const bool k_f9  = cg_key_state(1, 0x65) || (opt_held && cg_key_state(1, 0x19)); // Opt+9
+        const bool k_f10 = cg_key_state(1, 0x6D) || (opt_held && cg_key_state(1, 0x1D)); // Opt+0
+        const bool k_f11 = cg_key_state(1, 0x67) || (opt_held && cg_key_state(1, 0x1B)); // Opt+-
+        const bool k_f12 = cg_key_state(1, 0x6F) || (opt_held && cg_key_state(1, 0x33)); // Opt+Delete
         show_roster = s.hotkeys.process(
-            cg_key_state(1, 0x61), cg_key_state(1, 0x62), cg_key_state(1, 0x64),
-            cg_key_state(1, 0x65), cg_key_state(1, 0x30),
-            s.net, s.adapter, cg_key_state(1, 0x6D), &s.gamemode,
-            cg_key_state(1, 0x6F), 0.016f,
-            cg_key_state(1, 0x76), cg_key_state(1, 0x60), cg_key_state(1, 0x67));
+            k_f6, k_f7, k_f8, k_f9, cg_key_state(1, 0x30),
+            s.net, s.adapter, k_f10, &s.gamemode,
+            k_f12, 0.016f,
+            k_f4, k_f5, k_f11);
     }
     ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {
         panel.visible = true;
         panel.accent = ModeHudAccent::Red;
-        panel.center_alert = "PRESS F12 AGAIN TO LEAVE MULTIPLAYER -> MAIN MENU";
+        panel.center_alert = "PRESS OPT+DELETE (OR F12) AGAIN TO LEAVE -> MAIN MENU";
     }
     g_hud().set_status_line(build_coop_status_line(s.net, s.gamemode));
     g_hud().set_mode_panel(panel);
@@ -727,12 +741,12 @@ static void psycoop_macos_on_load() {
         }
         const auto wr = find_work_resource_dir(base_dir);
         const auto cstats = ensure_character_assets_cached(wr);
-        if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
-            write_log_line("[psycoopdx] Cached cross-level characters from local packfiles: " +
-                           std::to_string(cstats.meshes_written) + " meshes, " +
-                           std::to_string(cstats.textures_written) + " textures, " +
-                           std::to_string(cstats.anims_written) + " anims");
-        }
+        write_log_line("[psycoopdx] WorkResource='" + wr.string() +
+                       "' writable=" + (cstats.writable ? "1" : "0") +
+                       " cached=" + (cstats.skipped_cached ? "1" : "0") +
+                       " wrote=" + std::to_string(cstats.meshes_written) + "m/" +
+                       std::to_string(cstats.textures_written) + "t/" +
+                       std::to_string(cstats.anims_written) + "a");
     }
     if (mp_active && cfg.skip_intro) {
         if (void* seen_logos = find_main_macho_symbol("__ZZN9EMainPage10RenderMenuEvE10bSeenLogos")) {
@@ -747,6 +761,7 @@ static void psycoop_macos_on_load() {
     s.configured_gamemode = cfg.gamemode;
     s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
     s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
+    s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
     s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
         s.net.set_local_character(cdef->id, nullptr);

@@ -65,9 +65,12 @@ public struct RelayLobby: Identifiable, Hashable, Sendable {
     public let gamemode: String
     public let hostLevel: String
     public let hostName: String
+    public let hasPassword: Bool
+    public let serverName: String
 
     public init(roomCode: String, hostIP: String, gamePort: UInt16, playerCount: Int, maxPlayers: Int,
-                gamemode: String, hostLevel: String, hostName: String) {
+                gamemode: String, hostLevel: String, hostName: String,
+                hasPassword: Bool = false, serverName: String = "") {
         self.roomCode = roomCode
         self.hostIP = hostIP
         self.gamePort = gamePort
@@ -76,6 +79,8 @@ public struct RelayLobby: Identifiable, Hashable, Sendable {
         self.gamemode = gamemode
         self.hostLevel = hostLevel
         self.hostName = hostName
+        self.hasPassword = hasPassword
+        self.serverName = serverName.isEmpty ? "\(hostName)'s Lobby" : serverName
     }
 }
 
@@ -92,11 +97,15 @@ public struct CoopLaunchConfig: Sendable {
     public var relayHost: String
     public var relayPort: UInt16
     public var roomCode: String
+    public var serverName: String
+    public var lobbyPassword: String
+    public var publicListing: Bool
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
                 skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CAMA",
-                relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "") {
+                relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "",
+                serverName: String = "", lobbyPassword: String = "", publicListing: Bool = true) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -109,6 +118,9 @@ public struct CoopLaunchConfig: Sendable {
         self.relayHost = relayHost
         self.relayPort = relayPort
         self.roomCode = roomCode
+        self.serverName = serverName
+        self.lobbyPassword = lobbyPassword
+        self.publicListing = publicListing
     }
 }
 
@@ -296,10 +308,14 @@ public enum NetworkUtils {
                 let parts = line.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|")
                 if parts.count >= 10, parts[0] == "PSYRELAY1", parts[1] == "LOBBY",
                    let port = UInt16(parts[4]), let cnt = Int(parts[5]), let maxP = Int(parts[6]) {
+                    let hasPw = parts.count >= 11 ? (parts[10] == "1") : false
+                    let sName = (parts.count >= 12 && !parts[11].trimmingCharacters(in: .whitespaces).isEmpty)
+                        ? parts[11] : "\(parts[9])'s Lobby"
                     found[parts[2]] = RelayLobby(
                         roomCode: parts[2], hostIP: parts[3], gamePort: port,
                         playerCount: cnt, maxPlayers: maxP,
-                        gamemode: parts[7], hostLevel: parts[8], hostName: parts[9]
+                        gamemode: parts[7], hostLevel: parts[8], hostName: parts[9],
+                        hasPassword: hasPw, serverName: sName
                     )
                 }
             }
@@ -589,10 +605,124 @@ public enum GameLauncher {
         env["PSYCOOP_RELAY_HOST"] = cleanEnv(config.relayHost, maxLen: 64)
         env["PSYCOOP_RELAY_PORT"] = String(config.relayPort)
         env["PSYCOOP_ROOM_CODE"] = cleanEnv(config.roomCode, maxLen: 32)
+        env["PSYCOOP_SERVER_NAME"] = cleanEnv(config.serverName, maxLen: 48).replacingOccurrences(of: "|", with: "-")
+        env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
+        env["PSYCOOP_PUBLIC"] = config.publicListing ? "1" : "0"
         if let dylib = dylibURL {
             env["DYLD_INSERT_LIBRARIES"] = dylib.path
         }
         proc.environment = env
         try proc.run()
+    }
+}
+
+/// External community offensive-word / phrase filter backed by LDNOOBW on GitHub (zero words in repo).
+public final class CommunityWordFilter: @unchecked Sendable {
+    public static let defaultWordlistURL = URL(
+        string: "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/master/en"
+    )!
+    private static let cacheTTL: TimeInterval = 7 * 24 * 3600
+    private static let maxBytes = 512 * 1024
+
+    private let lock = NSLock()
+    private var singleWords: Set<String> = []
+    private var phrases: [String] = []
+    private let cacheURL: URL
+
+    public init() {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("psycoopdx", isDirectory: true)
+        self.cacheURL = support.appendingPathComponent("word_filter_cache.txt")
+        loadCached()
+    }
+
+    public static func normalize(_ raw: String) -> String {
+        let map: [Character: Character] = [
+            "@": "a", "4": "a", "3": "e", "1": "i",
+            "0": "o", "$": "s", "5": "s", "7": "t",
+        ]
+        var out = ""
+        var prevSpace = true
+        for ch in raw.lowercased() {
+            let m = map[ch] ?? ch
+            if (m >= "a" && m <= "z") || (m >= "0" && m <= "9") {
+                out.append(m)
+                prevSpace = false
+            } else if !prevSpace {
+                out.append(" ")
+                prevSpace = true
+            }
+        }
+        return out.trimmingCharacters(in: .whitespaces)
+    }
+
+    @discardableResult
+    public func loadFromText(_ text: String) -> Int {
+        var words: Set<String> = []
+        var phr: [String] = []
+        for rawLine in text.split(whereSeparator: \.isNewline) {
+            if words.count + phr.count >= 20_000 { break }
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
+            let norm = Self.normalize(trimmed)
+            if norm.count < 2 { continue }
+            if norm.contains(" ") { phr.append(norm) } else { words.insert(norm) }
+        }
+        lock.lock()
+        singleWords = words
+        phrases = phr
+        let total = words.count + phr.count
+        lock.unlock()
+        return total
+    }
+
+    public func loadCached() {
+        if let text = try? String(contentsOf: cacheURL, encoding: .utf8) {
+            _ = loadFromText(text)
+        }
+    }
+
+    public func refreshInBackground() {
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: cacheURL.path),
+           let mdate = attrs[.modificationDate] as? Date,
+           Date().timeIntervalSince(mdate) < Self.cacheTTL {
+            return
+        }
+        let url = Self.defaultWordlistURL
+        guard url.scheme == "https", url.host?.lowercased() == "raw.githubusercontent.com" else { return }
+        Task.detached { [weak self] in
+            guard let self else { return }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 8
+            if let (data, resp) = try? await URLSession.shared.data(for: req),
+               let http = resp as? HTTPURLResponse, http.statusCode == 200,
+               data.count <= Self.maxBytes,
+               let text = String(data: data, encoding: .utf8),
+               self.loadFromText(text) > 0 {
+                try? FileManager.default.createDirectory(at: self.cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: self.cacheURL, options: .atomic)
+            }
+        }
+    }
+
+    public func containsBlocked(_ candidate: String) -> Bool {
+        let norm = Self.normalize(candidate)
+        guard !norm.isEmpty else { return false }
+        lock.lock()
+        let words = singleWords
+        let phr = phrases
+        lock.unlock()
+        guard !words.isEmpty || !phr.isEmpty else { return false }
+
+        let padded = " \(norm) "
+        for p in phr {
+            if padded.contains(" \(p) ") { return true }
+        }
+        for tok in norm.split(separator: " ") {
+            if words.contains(String(tok)) { return true }
+        }
+        let compact = norm.replacingOccurrences(of: " ", with: "")
+        if compact.count >= 4 && words.contains(compact) { return true }
+        return false
     }
 }

@@ -85,6 +85,17 @@ final class LauncherModel: ObservableObject {
     @Published var roomCode: String = UserDefaults.standard.string(forKey: "psycoop.roomCode") ?? "" {
         didSet { UserDefaults.standard.set(roomCode, forKey: "psycoop.roomCode") }
     }
+    @Published var serverName: String = UserDefaults.standard.string(forKey: "psycoop.serverName") ?? "" {
+        didSet { UserDefaults.standard.set(serverName, forKey: "psycoop.serverName") }
+    }
+    @Published var hostPassword: String = ""
+    @Published var publicListing: Bool = (UserDefaults.standard.object(forKey: "psycoop.publicListing") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(publicListing, forKey: "psycoop.publicListing") }
+    }
+    @Published var joinPassword: String = ""
+    @Published var onlineSearch: String = ""
+    @Published var passwordPromptRoom: RelayLobby? = nil
+    @Published var passwordPromptText: String = ""
     @Published var onlineLobbies: [RelayLobby] = []
     @Published var isQueryingOnline = false
     @Published var lanLobbies: [LanLobby] = []
@@ -94,7 +105,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.24"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.25"
         return "v\(ver)"
     }()
 
@@ -107,11 +118,13 @@ final class LauncherModel: ObservableObject {
     }
 
     private let scanner = LanLobbyScanner()
+    let wordFilter = CommunityWordFilter()
     private var timer: Timer?
     private var toastWorkItem: DispatchWorkItem?
 
     init() {
         scanner.start()
+        wordFilter.refreshInBackground()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.lanLobbies = self.scanner.poll()
@@ -254,18 +267,45 @@ final class LauncherModel: ObservableObject {
         NSWorkspace.shared.open(logURL)
     }
 
+    private func validatePublicText(_ label: String, _ value: String) -> Bool {
+        if !value.isEmpty && wordFilter.containsBlocked(value) {
+            showToast("\(label) contains blocked language. Please choose a different name.")
+            return false
+        }
+        return true
+    }
+
+    var filteredOnlineLobbies: [RelayLobby] {
+        let q = onlineSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return onlineLobbies.filter { room in
+            if wordFilter.containsBlocked(room.serverName) || wordFilter.containsBlocked(room.hostName) {
+                return false
+            }
+            if q.isEmpty { return true }
+            let hay = "\(room.serverName) \(room.hostName) \(room.roomCode) \(room.hostLevel) \(room.gamemode)".lowercased()
+            return hay.contains(q)
+        }
+    }
+
     func hostAndLaunch() {
+        let playerName = hostName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Raz" : hostName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanServer = serverName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedRoom = roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard validatePublicText("Player Name", playerName),
+              validatePublicText("Server Name", cleanServer),
+              validatePublicText("Room Code", trimmedRoom) else {
+            return
+        }
         let port = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
         let parsedRelay = NetworkUtils.parseHostPort(relayServer, defaultPort: 27779)
         let rhost = parsedRelay?.host ?? ""
         let rport = parsedRelay?.port ?? 27779
-        let trimmedRoom = roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalRoom = (!rhost.isEmpty && trimmedRoom.isEmpty) ? "PSY-\(port)" : trimmedRoom
         let cfg = CoopLaunchConfig(
             mode: "host",
             hostIP: "127.0.0.1",
             port: port,
-            playerName: hostName.isEmpty ? "Raz" : hostName,
+            playerName: playerName,
             character: hostCharacter,
             gamemode: hostGamemode,
             skipIntro: skipIntro,
@@ -273,7 +313,10 @@ final class LauncherModel: ObservableObject {
             startLevel: startLevel,
             relayHost: rhost,
             relayPort: rport,
-            roomCode: finalRoom
+            roomCode: finalRoom,
+            serverName: cleanServer.isEmpty ? "\(playerName)'s Lobby" : cleanServer,
+            lobbyPassword: hostPassword.trimmingCharacters(in: .whitespacesAndNewlines),
+            publicListing: publicListing
         )
         launch(cfg)
     }
@@ -298,18 +341,21 @@ final class LauncherModel: ObservableObject {
 
     func joinByCode() {
         let trimmed = joinCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pw = joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
         if let decoded = RoomCode.decode(trimmed) {
-            join(ip: decoded.ip, port: decoded.port, level: nil)
+            join(ip: decoded.ip, port: decoded.port, level: nil, password: pw)
             return
         }
         if let parsed = NetworkUtils.parseHostPort(relayServer, defaultPort: 27779), !trimmed.isEmpty {
-            join(ip: parsed.host, port: parsed.port, level: nil, relayHost: parsed.host, relayPort: parsed.port, roomCode: trimmed)
+            join(ip: parsed.host, port: parsed.port, level: nil, relayHost: parsed.host, relayPort: parsed.port, roomCode: trimmed, password: pw)
             return
         }
         showToast("Enter a valid Invite Code (PSY-…), IP:Port, or PsyNet Room Code.")
     }
 
-    func join(ip: String, port: UInt16, level: String? = nil, relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "") {
+    func join(ip: String, port: UInt16, level: String? = nil, relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "", password: String = "") {
+        let cleanJoinName = joinName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Lili" : joinName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard validatePublicText("Player Name", cleanJoinName) else { return }
         let targetLevel: String
         if let lvl = level, !lvl.isEmpty, lvl.uppercased() != "MENU", !lvl.uppercased().hasPrefix("ST") {
             targetLevel = lvl
@@ -321,7 +367,7 @@ final class LauncherModel: ObservableObject {
             mode: "client",
             hostIP: ip,
             port: port,
-            playerName: joinName.isEmpty ? "Lili" : joinName,
+            playerName: cleanJoinName,
             character: joinCharacter,
             gamemode: "coop",
             skipIntro: skipIntro,
@@ -329,7 +375,8 @@ final class LauncherModel: ObservableObject {
             startLevel: targetLevel,
             relayHost: relayHost,
             relayPort: relayPort,
-            roomCode: roomCode
+            roomCode: roomCode,
+            lobbyPassword: password
         )
         launch(cfg)
     }
@@ -614,6 +661,9 @@ struct ContentView: View {
                     Section("Online Play — PsyNet Relay (Optional)") {
                         TextField("PsyNet Relay Server (host:27779)", text: $model.relayServer)
                         TextField("Online Room Code (e.g. CAMP-101)", text: $model.roomCode)
+                        TextField("Public Server Name (Optional)", text: $model.serverName)
+                        SecureField("Lobby Password (Optional)", text: $model.hostPassword)
+                        Toggle("List Publicly in Online Server Browser", isOn: $model.publicListing)
                     }
 
                     Section("Psychonauts Installation") {
@@ -643,6 +693,37 @@ struct ContentView: View {
             .padding(20)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
+        }
+        .sheet(item: $model.passwordPromptRoom) { room in
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Password Required").font(.title3.bold())
+                Text("Enter the password for \(room.serverName).")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                SecureField("Lobby Password", text: $model.passwordPromptText)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Cancel") {
+                        model.passwordPromptRoom = nil
+                    }
+                    Button("Join Server") {
+                        let pw = model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if pw.isEmpty {
+                            model.showToast("Please enter a password to join.")
+                            return
+                        }
+                        if let parsed = NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
+                            model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
+                                       relayHost: parsed.host, relayPort: parsed.port, roomCode: room.roomCode, password: pw)
+                        }
+                        model.passwordPromptRoom = nil
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(20)
+            .frame(width: 360)
         }
     }
 
@@ -716,7 +797,7 @@ struct ContentView: View {
                         }
                     }
 
-                    Section("Online Lobbies (PsyNet Relay)") {
+                    Section("Online Server Browser (PsyNet)") {
                         HStack {
                             TextField("PsyNet Relay Server (host:27779)", text: $model.relayServer)
                             Button(model.isQueryingOnline ? "Scanning…" : "Refresh") {
@@ -724,25 +805,39 @@ struct ContentView: View {
                             }
                             .disabled(model.isQueryingOnline)
                         }
-                        if model.onlineLobbies.isEmpty {
-                            Text("Enter a self-hosted psycoop_relay server above and click Refresh to browse online rooms.")
+                        TextField("Filter Servers (name, host, world, mode)", text: $model.onlineSearch)
+                        if model.filteredOnlineLobbies.isEmpty {
+                            Text("Enter a psycoop_relay server above and click Refresh to browse public online servers.")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         } else {
-                            ForEach(model.onlineLobbies) { room in
+                            ForEach(model.filteredOnlineLobbies) { room in
                                 HStack(spacing: 10) {
                                     Circle().fill(Color.green).frame(width: 8, height: 8)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("\(room.hostName)'s Room (\(room.roomCode))").font(.headline)
-                                        Text("World: \(room.hostLevel)")
+                                        HStack(spacing: 6) {
+                                            if room.hasPassword {
+                                                Image(systemName: "lock.fill")
+                                                    .font(.caption)
+                                                    .foregroundColor(.orange)
+                                            }
+                                            Text(room.serverName).font(.headline)
+                                        }
+                                        Text("Host: \(room.hostName) • Code: \(room.roomCode) • World: \(room.hostLevel)")
                                             .font(.caption)
                                             .foregroundColor(.secondary)
                                     }
                                     Spacer()
+                                    if room.hasPassword {
+                                        PillBadge(text: "Password", tint: .orange)
+                                    }
                                     PillBadge(text: room.gamemode.replacingOccurrences(of: "_", with: " ").capitalized, tint: .accentColor)
                                     PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
                                     Button("Join") {
-                                        if let parsed = NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
+                                        if room.hasPassword {
+                                            model.passwordPromptText = ""
+                                            model.passwordPromptRoom = room
+                                        } else if let parsed = NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
                                             model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
                                                        relayHost: parsed.host, relayPort: parsed.port, roomCode: room.roomCode)
                                         }
@@ -769,6 +864,7 @@ struct ContentView: View {
                                 Text(c.displayName).tag(c.id)
                             }
                         }
+                        SecureField("Lobby Password (if required)", text: $model.joinPassword)
                     }
                 }
                 .formStyle(.grouped)
@@ -777,6 +873,37 @@ struct ContentView: View {
             .padding(20)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
+        }
+        .sheet(item: $model.passwordPromptRoom) { room in
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Password Required").font(.title3.bold())
+                Text("Enter the password for \(room.serverName).")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                SecureField("Lobby Password", text: $model.passwordPromptText)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Cancel") {
+                        model.passwordPromptRoom = nil
+                    }
+                    Button("Join Server") {
+                        let pw = model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if pw.isEmpty {
+                            model.showToast("Please enter a password to join.")
+                            return
+                        }
+                        if let parsed = NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
+                            model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
+                                       relayHost: parsed.host, relayPort: parsed.port, roomCode: room.roomCode, password: pw)
+                        }
+                        model.passwordPromptRoom = nil
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(20)
+            .frame(width: 360)
         }
     }
 
@@ -846,14 +973,14 @@ struct ContentView: View {
 
     private var guideView: some View {
         Form {
-            Section("In-Game Multiplayer Hotkeys") {
+            Section("In-Game Multiplayer Hotkeys (macOS Option Shortcuts + Optional F4–F12)") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Quick-Chat & Psychic Emote").font(.headline)
                         Text("Cycle friendly co-op callouts with a glowing psychic sparkle aura.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
-                    KbdBadge(text: "F4")
+                    KbdBadge(text: "⌥4 / F4")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -861,7 +988,7 @@ struct ContentView: View {
                         Text("Place an 8-second 3D Thought Bubble beacon and radar marker for teammates.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
-                    KbdBadge(text: "F5")
+                    KbdBadge(text: "⌥5 / F5")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -869,7 +996,7 @@ struct ContentView: View {
                         Text("Swap live between all 11 verified characters and sync to teammates.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
-                    KbdBadge(text: "F6")
+                    KbdBadge(text: "⌥6 / F6")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -877,7 +1004,7 @@ struct ContentView: View {
                         Text("Cycle through connected teammates, warping to their level or beside them.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
-                    KbdBadge(text: "F7")
+                    KbdBadge(text: "⌥7 / F7")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -885,15 +1012,15 @@ struct ContentView: View {
                         Text("Bring every connected teammate into your current level.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
-                    KbdBadge(text: "F8")
+                    KbdBadge(text: "⌥8 / F8")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Player Roster, Ping & Scores").font(.headline)
-                        Text("Hold TAB or press F9 to pin the live player list, RTT ping (ms), scores, and roles.").font(.caption).foregroundColor(.secondary)
+                        Text("Hold TAB or press ⌥9 to pin the live player list, RTT ping (ms), scores, and roles.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
-                    KbdBadge(text: "TAB / F9")
+                    KbdBadge(text: "TAB / ⌥9")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -901,7 +1028,7 @@ struct ContentView: View {
                         Text("Start or restart the active Hide & Seek, Psychic Tag, or Figment Hunt round.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
-                    KbdBadge(text: "F10")
+                    KbdBadge(text: "⌥0 / F10")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -909,15 +1036,15 @@ struct ContentView: View {
                         Text("Cycle Co-op, Hide & Seek, Psychic Tag, and Figment Hunt without restarting.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
-                    KbdBadge(text: "F11")
+                    KbdBadge(text: "⌥- / F11")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Leave Multiplayer (2x Press)").font(.headline)
-                        Text("Press F12 twice within 5s to cleanly disconnect and return to Main Menu.").font(.caption).foregroundColor(.secondary)
+                        Text("Press ⌥⌫ (or F12) twice within 5s to cleanly disconnect and return to Main Menu.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
-                    KbdBadge(text: "F12")
+                    KbdBadge(text: "⌥⌫ / F12")
                 }
             }
 

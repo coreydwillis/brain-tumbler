@@ -20,13 +20,16 @@ void handle_signal(int) {
 
 int main(int argc, char** argv) {
     std::uint16_t port = psycoop::PsyCoopRelayServer::kDefaultPort;
+    std::string blocklist_path;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if ((arg == "--port" || arg == "-p") && i + 1 < argc) {
             port = static_cast<std::uint16_t>(std::atoi(argv[++i]));
+        } else if ((arg == "--blocklist" || arg == "-b") && i + 1 < argc) {
+            blocklist_path = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
             std::cout << "psycoop-relay — MIT UDP Matchmaking & NAT Hole-Punching Server\n"
-                      << "Usage: psycoop_relay [--port 27779]\n";
+                      << "Usage: psycoop_relay [--port 27779] [--blocklist /path/to/external_wordlist.txt]\n";
             return 0;
         }
     }
@@ -35,6 +38,14 @@ int main(int argc, char** argv) {
     std::signal(SIGTERM, handle_signal);
 
     psycoop::PsyCoopRelayServer server;
+    if (!blocklist_path.empty()) {
+        if (server.load_blocklist_file(blocklist_path)) {
+            std::cout << "[psycoop-relay] Loaded " << server.blocklist_size()
+                      << " external word-filter entries from " << blocklist_path << "\n";
+        } else {
+            std::cerr << "[psycoop-relay] Warning: could not open blocklist file " << blocklist_path << "\n";
+        }
+    }
     if (!server.start(port)) {
         std::cerr << "[psycoop-relay] Failed to bind UDP port " << port << "\n";
         return 1;

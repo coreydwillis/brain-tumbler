@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.25" date="2026-12-18">
+      <description>
+        <p>Fixed graceful Host-quit handling on joiners (instant PeerDisconnect broadcast + 8s crash-reconnect countdown to Main Menu), fixed macOS Contents/WorkResource &amp; Psychonautsdata2.pkg character caching and Windows non-inlined GetPrefs bRequirePreload detection so all 11 playable characters load with real models and zero joint-mismatch warnings, added macOS Option+4..Option+Delete hotkeys, added Linux Flatpak automatic close &amp; relaunch after updates, expanded melee &amp; PSI power FX syncing, added an Online Public Server Browser with SHA-256 password protection across all 3 launchers and psycoop_relay, added an external community offensive-word filter (LDNOOBW fetched at runtime; zero words in repo), updated docs, and expanded the security test suite.</p>
+      </description>
+    </release>
     <release version="0.9.24" date="2026-12-18">
       <description>
         <p>Added Psychic Waypoint Pings (F5) with 3D Thought Bubble beacons and golden radar blips, Quick-Chat Psychic Emotes (F4) with cyan psychic sparkle aura, Live In-Game Gamemode Switching (F11 for Host), real UDP RTT ping latency (ms) in the TAB/F9 roster, a yaw-rotated Psychic Teammate Radar overlay (auto-hiding opposing teams during Hide &amp; Seek), low-HP teammate alerts, and smooth multi-teammate F7 teleport cycling across Linux, macOS, and Windows.</p>

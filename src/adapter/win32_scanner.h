@@ -235,9 +235,16 @@ inline Win32LuaOffsets detect_steam_win32_offsets_in_image(const std::uint8_t* i
         for (std::size_t i = 96; i + 5 < image_size; ++i) {
             if (std::memcmp(image_bytes + i, push_pat, 5) == 0) {
                 for (std::size_t j = i - 96; j + 7 <= i; ++j) {
-                    // cmp byte ptr [reg+disp32], 0 (80 B8..BF <disp32> 00) or movzx r32, byte ptr [reg+disp32] (0F B6 80..BF <disp32>)
+                    // Case 1: Inlined GetPrefs: cmp byte ptr [reg+disp32], 0 (80 B8..BF <disp32> 00)
+                    // or movzx r32, byte ptr [reg+disp32] (0F B6 80..BF <disp32>)
+                    // or test byte ptr [reg+disp32], 1 (F6 80..87 <disp32> 01)
                     std::uint32_t disp = 0;
                     if (image_bytes[j] == 0x80 && image_bytes[j + 1] >= 0xB8 && image_bytes[j + 1] <= 0xBF && image_bytes[j + 6] == 0x00) {
+                        disp = static_cast<std::uint32_t>(image_bytes[j + 2]) |
+                               (static_cast<std::uint32_t>(image_bytes[j + 3]) << 8) |
+                               (static_cast<std::uint32_t>(image_bytes[j + 4]) << 16) |
+                               (static_cast<std::uint32_t>(image_bytes[j + 5]) << 24);
+                    } else if (image_bytes[j] == 0xF6 && image_bytes[j + 1] >= 0x80 && image_bytes[j + 1] <= 0x87 && image_bytes[j + 6] == 0x01) {
                         disp = static_cast<std::uint32_t>(image_bytes[j + 2]) |
                                (static_cast<std::uint32_t>(image_bytes[j + 3]) << 8) |
                                (static_cast<std::uint32_t>(image_bytes[j + 4]) << 16) |
@@ -248,8 +255,53 @@ inline Win32LuaOffsets detect_steam_win32_offsets_in_image(const std::uint8_t* i
                                (static_cast<std::uint32_t>(image_bytes[j + 4]) << 8) |
                                (static_cast<std::uint32_t>(image_bytes[j + 5]) << 16) |
                                (static_cast<std::uint32_t>(image_bytes[j + 6]) << 24);
+                    } else if (image_bytes[j] == 0xE8 && j + 12 <= i) {
+                        // Case 2: Non-inlined call GameApp::GetPrefs() followed by [eax+0x10] test/cmp
+                        const std::int32_t rel = static_cast<std::int32_t>(
+                            static_cast<std::uint32_t>(image_bytes[j + 1]) |
+                            (static_cast<std::uint32_t>(image_bytes[j + 2]) << 8) |
+                            (static_cast<std::uint32_t>(image_bytes[j + 3]) << 16) |
+                            (static_cast<std::uint32_t>(image_bytes[j + 4]) << 24));
+                        const std::ptrdiff_t target = static_cast<std::ptrdiff_t>(j + 5) + rel;
+                        bool tests_off_10 = false;
+                        for (std::size_t k = j + 5; k + 3 <= i && k <= j + 20; ++k) {
+                            if ((image_bytes[k] == 0x80 && image_bytes[k + 1] == 0x78 && image_bytes[k + 2] == 0x10) ||
+                                (image_bytes[k] == 0xF6 && image_bytes[k + 1] == 0x40 && image_bytes[k + 2] == 0x10) ||
+                                (image_bytes[k] == 0x0F && image_bytes[k + 1] == 0xB6 && image_bytes[k + 2] == 0x40 &&
+                                 k + 3 < i && image_bytes[k + 3] == 0x10)) {
+                                tests_off_10 = true;
+                                break;
+                            }
+                        }
+                        if (tests_off_10 && target > 0 && static_cast<std::size_t>(target) + 24 < image_size) {
+                            // Inspect GameApp::GetPrefs() body for lea eax, [reg+disp32] (8D 80..87 <disp32>)
+                            // or add eax, disp32 (05 <disp32>) or add reg, disp32 (81 C0..C7 <disp32>)
+                            for (std::size_t t = static_cast<std::size_t>(target); t + 6 <= static_cast<std::size_t>(target) + 24; ++t) {
+                                std::uint32_t base_disp = 0;
+                                if (image_bytes[t] == 0x8D && image_bytes[t + 1] >= 0x80 && image_bytes[t + 1] <= 0x87) {
+                                    base_disp = static_cast<std::uint32_t>(image_bytes[t + 2]) |
+                                                (static_cast<std::uint32_t>(image_bytes[t + 3]) << 8) |
+                                                (static_cast<std::uint32_t>(image_bytes[t + 4]) << 16) |
+                                                (static_cast<std::uint32_t>(image_bytes[t + 5]) << 24);
+                                } else if (image_bytes[t] == 0x05) {
+                                    base_disp = static_cast<std::uint32_t>(image_bytes[t + 1]) |
+                                                (static_cast<std::uint32_t>(image_bytes[t + 2]) << 8) |
+                                                (static_cast<std::uint32_t>(image_bytes[t + 3]) << 16) |
+                                                (static_cast<std::uint32_t>(image_bytes[t + 4]) << 24);
+                                } else if (image_bytes[t] == 0x81 && image_bytes[t + 1] >= 0xC0 && image_bytes[t + 1] <= 0xC7) {
+                                    base_disp = static_cast<std::uint32_t>(image_bytes[t + 2]) |
+                                                (static_cast<std::uint32_t>(image_bytes[t + 3]) << 8) |
+                                                (static_cast<std::uint32_t>(image_bytes[t + 4]) << 16) |
+                                                (static_cast<std::uint32_t>(image_bytes[t + 5]) << 24);
+                                }
+                                if (base_disp >= 0x6000u && base_disp <= 0xD000u) {
+                                    disp = base_disp + 0x10u;
+                                    break;
+                                }
+                            }
+                        }
                     }
-                    if (disp >= 0x7000u && disp <= 0xC000u) {
+                    if (disp >= 0x6000u && disp <= 0xD000u) {
                         out.game_app_preload_flag_offset = static_cast<std::uintptr_t>(disp);
                         break;
                     }

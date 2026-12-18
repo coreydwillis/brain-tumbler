@@ -47,6 +47,9 @@ public:
     void configure_relay(const std::string& relay_host,
                          std::uint16_t relay_port,
                          const std::string& room_code);
+    void configure_lobby_options(const std::string& server_name,
+                                 const std::string& password,
+                                 bool public_listing = true);
     void leave_multiplayer(EngineAdapter& adapter);
     void stop();
 
@@ -74,7 +77,16 @@ public:
     const std::vector<ActivePing>& active_pings() const { return active_pings_; }
 
     void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
+    void set_host_reconnect_timeout_sec(float seconds) { host_reconnect_timeout_sec_ = seconds; }
     void set_lan_broadcast_enabled(bool enabled) { lan_broadcast_enabled_ = enabled; }
+    bool is_reconnecting_to_host() const { return host_reconnecting_; }
+    float host_reconnect_seconds_left() const {
+        if (!host_reconnecting_) return 0.0f;
+        const float rem = host_reconnect_timeout_sec_ - host_reconnect_elapsed_sec_;
+        return rem > 0.0f ? rem : 0.0f;
+    }
+    const std::string& last_disconnect_reason() const { return last_disconnect_reason_; }
+    bool has_password() const { return !password_hash_.empty(); }
     void set_gamemode(const std::string& gamemode) {
         gamemode_ = gamemode.empty() ? "coop" : gamemode;
         if (role_ == NetworkRole::Host) {
@@ -155,6 +167,13 @@ private:
     bool client_via_relay_ = false;
     Endpoint relay_endpoint_{};
     std::string relay_room_code_;
+    std::string server_name_;
+    std::string password_hash_;
+    bool public_listing_ = true;
+    bool host_reconnecting_ = false;
+    float host_reconnect_elapsed_sec_ = 0.0f;
+    float host_reconnect_timeout_sec_ = 8.0f;
+    std::string last_disconnect_reason_;
     float relay_heartbeat_accum_ = 0.0f;
     float relay_direct_wait_sec_ = 0.0f;
     std::uint8_t local_global_index_ = 0;
@@ -175,13 +194,18 @@ private:
     std::uint8_t quick_emote_cursor_ = 0;
 
     float elapsed_sec_ = 0.0f;
-    float peer_timeout_sec_ = 20.0f;
+    float peer_timeout_sec_ = 8.0f;
     float snapshot_accum_ = 0.0f;
     float npc_sync_accum_ = 0.0f;
     float progression_poll_accum_ = 0.0f;
     float keepalive_accum_ = 0.0f;
     float lan_beacon_accum_ = 0.0f;
     float handshake_retry_accum_ = 0.0f;
+    struct AuthFailureWindow {
+        int count = 0;
+        float window_start_sec = 0.0f;
+    };
+    std::unordered_map<std::string, AuthFailureWindow> auth_failures_;
     std::vector<ChatEntry> chat_log_;
     std::vector<ActivePing> active_pings_;
     std::vector<std::string> pending_local_hud_;

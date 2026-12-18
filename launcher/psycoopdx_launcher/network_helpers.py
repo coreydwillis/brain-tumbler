@@ -93,6 +93,8 @@ class RelayLobby:
     gamemode: str
     host_level: str
     host_name: str
+    has_password: bool = False
+    server_name: str = ""
 
 
 def parse_host_port(raw: str, default_port: int = 27779) -> tuple[str, int] | None:
@@ -132,6 +134,8 @@ def query_relay_lobbies(relay_host: str, relay_port: int = 27779, timeout_sec: f
                 parts = line.split("|")
                 if len(parts) >= 10 and parts[0] == "PSYRELAY1" and parts[1] == "LOBBY":
                     try:
+                        has_pw = (parts[10] == "1") if len(parts) >= 11 else False
+                        sname = parts[11] if len(parts) >= 12 and parts[11].strip() else f"{parts[9]}'s Lobby"
                         found[parts[2]] = RelayLobby(
                             room_code=parts[2],
                             host_ip=parts[3],
@@ -141,6 +145,8 @@ def query_relay_lobbies(relay_host: str, relay_port: int = 27779, timeout_sec: f
                             gamemode=parts[7],
                             host_level=parts[8],
                             host_name=parts[9],
+                            has_password=has_pw,
+                            server_name=sname,
                         )
                     except ValueError:
                         pass

@@ -1,5 +1,6 @@
 #include "net/network_manager.h"
 #include "mods/character_registry.h"
+#include "net/security_utils.h"
 #include "net/serializer.h"
 
 #include <algorithm>
@@ -88,6 +89,17 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     return true;
 }
 
+void CoopNetworkManager::configure_lobby_options(const std::string& server_name,
+                                                 const std::string& password,
+                                                 bool public_listing) {
+    server_name_ = sanitize_printable_text(server_name, 48);
+    for (char& c : server_name_) {
+        if (c == '|') c = '-';
+    }
+    password_hash_ = hash_lobby_password(password);
+    public_listing_ = public_listing;
+}
+
 void CoopNetworkManager::configure_relay(const std::string& relay_host,
                                          std::uint16_t relay_port,
                                          const std::string& room_code) {
@@ -167,7 +179,16 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
 }
 
 void CoopNetworkManager::stop() {
-    if (connected_ && role_ == NetworkRole::Client) {
+    if (connected_ && role_ == NetworkRole::Host) {
+        PacketWriter w;
+        w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, 0, 0});
+        w.write_u8(0); // peer_idx 0 = Host shutting down lobby
+        w.finalize_header();
+        // Send 3 copies for UDP delivery reliability so joiners react instantly
+        for (int rep = 0; rep < 3; ++rep) {
+            broadcast_from_host(w.bytes());
+        }
+    } else if (connected_ && role_ == NetworkRole::Client) {
         PacketWriter w;
         w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, local_global_index_, 0});
         w.write_u8(local_global_index_);
@@ -185,6 +206,8 @@ void CoopNetworkManager::stop() {
     world_events_.clear();
     role_ = NetworkRole::Disconnected;
     connected_ = false;
+    host_reconnecting_ = false;
+    host_reconnect_elapsed_sec_ = 0.0f;
     intro_warp_sent_ = false;
     client_joined_host_level_ = false;
     status_announced_ = false;
@@ -203,6 +226,8 @@ void CoopNetworkManager::stop() {
     keepalive_accum_ = 0.0f;
     lan_beacon_accum_ = 0.0f;
     pending_local_hud_.clear();
+    active_pings_.clear();
+    auth_failures_.clear();
     spawned_puppets_.fill(false);
     peer_via_relay_.fill(false);
     peer_last_heard_sec_.fill(0.0f);
@@ -313,6 +338,19 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     // 2. Retry handshake (and PsyNet relay resolution / symmetric-NAT fallback) if client isn't connected yet
     if (role_ == NetworkRole::Client && !connected_) {
+        if (host_reconnecting_) {
+            host_reconnect_elapsed_sec_ += std::max(0.0f, dt_seconds);
+            if (host_reconnect_elapsed_sec_ >= host_reconnect_timeout_sec_) {
+                last_disconnect_reason_ = "Host disconnected";
+                adapter.play_sound_cue("AlertDefault");
+                adapter.show_hud_message("[psycoopdx] Host disconnected - returning to Main Menu");
+                stop();
+                if (adapter.is_lua_ready()) {
+                    adapter.warp_to_level("STMU");
+                }
+                return;
+            }
+        }
         handshake_retry_accum_ += dt_seconds;
         if (relay_enabled_) {
             relay_direct_wait_sec_ += std::max(0.0f, dt_seconds);
@@ -374,8 +412,12 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 p.is_area_host = false;
             }
             connected_ = false;
+            host_reconnecting_ = true;
+            host_reconnect_elapsed_sec_ = 0.0f;
             handshake_retry_accum_ = 0.0f;
-            adapter.show_hud_message("[psycoopdx] Lost connection to host - reconnecting...");
+            adapter.play_sound_cue("AlertDefault");
+            adapter.show_hud_message("[psycoopdx] Lost connection to host - reconnecting (returning to menu in " +
+                                     std::to_string(static_cast<int>(host_reconnect_timeout_sec_)) + "s)...");
             send_handshake_hello();
             return;
         }
@@ -862,6 +904,7 @@ void CoopNetworkManager::send_handshake_hello() {
     w.write_string(local_name_);
     w.write_string(last_local_level_);
     w.write_u16(static_cast<std::uint16_t>(local_character_));
+    w.write_string(password_hash_);
     w.finalize_header();
     send_packet_to_host(w.bytes());
 }
@@ -1186,9 +1229,11 @@ void CoopNetworkManager::send_relay_register() {
         mode = std::get<std::string>(*gm);
     }
     const std::string lvl = last_local_level_.empty() ? (start_level_.empty() ? "CAMA" : start_level_) : last_local_level_;
+    const std::string sname = server_name_.empty() ? (local_name_ + "'s Lobby") : server_name_;
     std::ostringstream oss;
     oss << "PSYRELAY1|REGISTER|" << relay_room_code_ << "|" << std::max(1, count) << "|"
-        << static_cast<int>(kMaxPlayers) << "|" << mode << "|" << lvl << "|" << local_name_;
+        << static_cast<int>(kMaxPlayers) << "|" << mode << "|" << lvl << "|" << local_name_ << "|"
+        << (public_listing_ ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname;
     const std::string msg = oss.str();
     transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(msg.begin(), msg.end()));
 }
@@ -1355,7 +1400,25 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
 
         case PacketType::PeerDisconnect: {
             const std::uint8_t peer_idx = r.read_u8();
-            if (!r.ok() || peer_idx == 0 || peer_idx >= kMaxPlayers) return;
+            if (!r.ok() || peer_idx >= kMaxPlayers) return;
+            if (role_ == NetworkRole::Client && hdr.sender_global_index == 0 && peer_idx == 0) {
+                // Host cleanly ended or left the multiplayer session -> immediate graceful client cleanup!
+                for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+                    if (spawned_puppets_[i]) {
+                        adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
+                        spawned_puppets_[i] = false;
+                    }
+                }
+                last_disconnect_reason_ = "Host ended the multiplayer session";
+                adapter.play_sound_cue("AlertDefault");
+                adapter.show_hud_message("[psycoopdx] Host ended the multiplayer session - returning to Main Menu");
+                stop();
+                if (adapter.is_lua_ready()) {
+                    adapter.warp_to_level("STMU");
+                }
+                return;
+            }
+            if (peer_idx == 0) return;
             if (role_ == NetworkRole::Host) {
                 // Clients may only disconnect themselves (never Host or another peer)
                 if (peer_idx != hdr.sender_global_index) return;
@@ -1366,12 +1429,66 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             break;
         }
 
+        case PacketType::HandshakeReject: {
+            if (role_ != NetworkRole::Client) return;
+            const std::string reason = sanitize_printable_text(r.read_string(), 96);
+            const std::string msg = reason.empty() ? "Connection rejected by host" : reason;
+            last_disconnect_reason_ = msg;
+            for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+                if (spawned_puppets_[i]) {
+                    adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
+                    spawned_puppets_[i] = false;
+                }
+            }
+            adapter.play_sound_cue("AlertDefault");
+            adapter.show_hud_message("[psycoopdx] Join rejected: " + msg);
+            stop();
+            if (adapter.is_lua_ready()) {
+                adapter.warp_to_level("STMU");
+            }
+            return;
+        }
+
         case PacketType::HandshakeHello: {
             if (role_ != NetworkRole::Host) return;
             const std::string raw_name = r.read_string();
             const std::string raw_level = r.read_string();
             const CharacterId character = static_cast<CharacterId>(r.read_u16());
             if (!r.ok()) return;
+            // Optional password hash field (backward-compatible with older clients when unlocked)
+            std::string supplied_pw_hash;
+            if (r.remaining() >= 2) {
+                supplied_pw_hash = r.read_string();
+            }
+            if (!password_hash_.empty()) {
+                const std::string src_key = from_relay ? ("relay:" + sanitize_printable_text(raw_name, 32)) : dgram.from.ip;
+                auto& win = auth_failures_[src_key];
+                if ((elapsed_sec_ - win.window_start_sec) > 30.0f) {
+                    win.count = 0;
+                    win.window_start_sec = elapsed_sec_;
+                }
+                auto send_reject = [&](const std::string& reason) {
+                    PacketWriter rw;
+                    rw.write_header(PacketHeader{0x5043, 1, PacketType::HandshakeReject, 0, 0});
+                    rw.write_string(reason);
+                    rw.finalize_header();
+                    if (from_relay && relay_enabled_) {
+                        transport_.send_to(relay_endpoint_, wrap_relay_payload(rw.bytes()));
+                    } else {
+                        transport_.send_to(dgram.from, rw.bytes());
+                    }
+                };
+                if (win.count >= 5) {
+                    send_reject("Too many failed password attempts - wait 30s");
+                    return;
+                }
+                if (!constant_time_equals(password_hash_, supplied_pw_hash)) {
+                    ++win.count;
+                    send_reject("Incorrect lobby password");
+                    return;
+                }
+                win.count = 0;
+            }
             const std::string name = sanitize_printable_text(raw_name, 32);
             const std::string safe_name = name.empty() ? "Player" : name;
             const std::string level = is_safe_level_name(raw_level) ? raw_level : std::string{};
@@ -1461,6 +1578,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
 
             local_global_index_ = assigned;
             connected_ = true;
+            host_reconnecting_ = false;
+            host_reconnect_elapsed_sec_ = 0.0f;
+            last_disconnect_reason_.clear();
             peer_last_heard_sec_[0] = elapsed_sec_;
             merge_saved(saved_, host_saved);
             adapter.apply_saved_progression(saved_);
@@ -1585,7 +1705,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 players[hdr.sender_global_index].character = state.character;
                 interpolators_[hdr.sender_global_index].push_snapshot(state);
                 latest_states_[hdr.sender_global_index] = state;
-                if (state.health > 0 && state.health <= 25 &&
+                if (state.health > 0 && state.health <= 3 &&
                     low_hp_alert_cooldown_[hdr.sender_global_index] <= 0.0f &&
                     players[hdr.sender_global_index].level_code == last_local_level_) {
                     low_hp_alert_cooldown_[hdr.sender_global_index] = 20.0f;

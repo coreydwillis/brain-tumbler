@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.24"
+$AppVersion = "0.9.25"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -157,6 +157,113 @@ function Scan-LanLobbies([int]$timeoutMs = 1800) {
     return @($found.Values)
 }
 
+function Test-WordBlocked([string]$candidate) {
+    if (-not $candidate) { return $false }
+    if (-not $script:WordFilterLoaded) {
+        $script:WordFilterLoaded = $true
+        $script:BlockedWords = New-Object 'System.Collections.Generic.HashSet[string]'
+        $script:BlockedPhrases = New-Object 'System.Collections.Generic.List[string]'
+        $cacheDir = Join-Path $env:LOCALAPPDATA "PsyCoopDX"
+        $cacheFile = Join-Path $cacheDir "word_filter_cache.txt"
+        $needFetch = $true
+        if (Test-Path -LiteralPath $cacheFile) {
+            try {
+                if (((Get-Date) - (Get-Item -LiteralPath $cacheFile).LastWriteTime).TotalDays -lt 7) { $needFetch = $false }
+            } catch {}
+        }
+        if ($needFetch) {
+            try {
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                $url = "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/master/en"
+                $txt = Invoke-RestMethod -Uri $url -Headers @{ "User-Agent" = "PsyCoopDX-WinLauncher/$AppVersion" } -TimeoutSec 6
+                if ($txt -and $txt.Length -le 524288) {
+                    New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
+                    Set-Content -LiteralPath $cacheFile -Value $txt -Encoding UTF8
+                }
+            } catch {}
+        }
+        if (Test-Path -LiteralPath $cacheFile) {
+            foreach ($line in (Get-Content -LiteralPath $cacheFile -Encoding UTF8)) {
+                $t = $line.Trim()
+                if (-not $t -or $t.StartsWith("#")) { continue }
+                $norm = Normalize-FilterText $t
+                if ($norm.Length -lt 2) { continue }
+                if ($norm.Contains(" ")) { [void]$script:BlockedPhrases.Add($norm) }
+                else { [void]$script:BlockedWords.Add($norm) }
+            }
+        }
+    }
+    $n = Normalize-FilterText $candidate
+    if (-not $n) { return $false }
+    $padded = " $n "
+    foreach ($ph in $script:BlockedPhrases) {
+        if ($padded.Contains(" $ph ")) { return $true }
+    }
+    foreach ($tok in $n.Split(' ')) {
+        if ($script:BlockedWords.Contains($tok)) { return $true }
+    }
+    $compact = $n.Replace(" ", "")
+    if ($compact.Length -ge 4 -and $script:BlockedWords.Contains($compact)) { return $true }
+    return $false
+}
+
+function Normalize-FilterText([string]$raw) {
+    if (-not $raw) { return "" }
+    $s = $raw.ToLowerInvariant().Replace('@','a').Replace('4','a').Replace('3','e').Replace('1','i').Replace('0','o').Replace('$','s').Replace('5','s').Replace('7','t')
+    $s = [Regex]::Replace($s, '[^a-z0-9]+', ' ').Trim()
+    return $s
+}
+
+function Query-RelayLobbies([string]$relaySpec) {
+    $spec = $relaySpec.Trim()
+    if (-not $spec) { return @() }
+    $rHost = $spec; $rPort = 27779
+    if ($spec -match '^([^:]+):(\d+)$') {
+        $rHost = $Matches[1].Trim()
+        $rPort = [int]$Matches[2]
+    }
+    $found = @{}
+    $udp = $null
+    try {
+        $udp = New-Object System.Net.Sockets.UdpClient
+        $udp.Client.ReceiveTimeout = 350
+        $req = [System.Text.Encoding]::UTF8.GetBytes("PSYRELAY1|LIST")
+        [void]$udp.Send($req, $req.Length, $rHost, $rPort)
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($sw.ElapsedMilliseconds -lt 1200) {
+            try {
+                $ep = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
+                $bytes = $udp.Receive([ref]$ep)
+                $line = [System.Text.Encoding]::UTF8.GetString($bytes).Trim()
+                $parts = $line.Split('|')
+                if ($parts.Length -ge 10 -and $parts[0] -eq "PSYRELAY1" -and $parts[1] -eq "LOBBY") {
+                    $hasPw = ($parts.Length -ge 11 -and $parts[10] -eq "1")
+                    $sName = if ($parts.Length -ge 12 -and $parts[11].Trim()) { $parts[11].Trim() } else { "$($parts[9])'s Lobby" }
+                    if ((Test-WordBlocked $sName) -or (Test-WordBlocked $parts[9])) { continue }
+                    $found[$parts[2]] = @{
+                        RoomCode    = $parts[2]
+                        Ip          = $parts[3]
+                        Port        = [int]$parts[4]
+                        Players     = "$($parts[5])/$($parts[6])"
+                        Mode        = $parts[7]
+                        Level       = $parts[8]
+                        Host        = $parts[9]
+                        HasPassword = $hasPw
+                        ServerName  = $sName
+                        RelayHost   = $rHost
+                        RelayPort   = $rPort
+                    }
+                }
+            } catch [System.Net.Sockets.SocketException] {
+                if ($found.Count -gt 0) { break }
+            }
+        }
+    } catch {} finally {
+        if ($udp) { $udp.Close() }
+    }
+    return @($found.Values)
+}
+
 function Launch-PsyCoop([hashtable]$opts) {
     $gameDir = $opts.GameDir.Trim()
     if (-not $gameDir -or -not (Test-Path -LiteralPath (Join-Path $gameDir "Psychonauts.exe"))) {
@@ -190,6 +297,20 @@ function Launch-PsyCoop([hashtable]$opts) {
     $portVal = [Math]::Max(1024, [Math]::Min(65535, [int]$opts.Port))
     $pName   = Sanitize-IniValue $opts.PlayerName
     if (-not $pName) { $pName = "Raz" }
+    $sName   = if ($opts.ServerName) { (Sanitize-IniValue $opts.ServerName).Replace('|', '-') } else { "" }
+    $rHost   = if ($opts.RelayHost) { Sanitize-IniValue $opts.RelayHost } else { "" }
+    $rPort   = if ($opts.RelayPort) { [Math]::Max(1, [Math]::Min(65535, [int]$opts.RelayPort)) } else { 27779 }
+    $rCode   = if ($opts.RoomCode) { [Regex]::Replace("$($opts.RoomCode)", '[^A-Za-z0-9_-]', '') } else { "" }
+    $pubVal  = if ($null -ne $opts.PublicListing -and -not $opts.PublicListing) { "false" } else { "true" }
+    $pwVal   = if ($opts.Password) { Sanitize-IniValue $opts.Password } else { "" }
+
+    if ((Test-WordBlocked $pName) -or (Test-WordBlocked $sName) -or (Test-WordBlocked $rCode)) {
+        [System.Windows.Forms.MessageBox]::Show(
+            "Player Name, Server Name, or Room Code contains blocked language. Please choose a different name.",
+            "PsyCoopDX", "OK", "Warning") | Out-Null
+        return
+    }
+
     $charId  = Sanitize-IniValue $opts.Character
     $gMode   = Sanitize-IniValue $opts.Gamemode
     $level   = Sanitize-IniValue $opts.StartLevel
@@ -207,6 +328,11 @@ function Launch-PsyCoop([hashtable]$opts) {
         "skip_intro = $skipVal"
         "keep_cutscenes = $keepVal"
         "start_level = $level"
+        "relay_host = $rHost"
+        "relay_port = $rPort"
+        "room_code = $rCode"
+        "server_name = $sName"
+        "public_listing = $pubVal"
     )
     Set-Content -LiteralPath $iniPath -Value $iniLines -Encoding ASCII
 
@@ -214,6 +340,8 @@ function Launch-PsyCoop([hashtable]$opts) {
     $psi.FileName = Join-Path $gameDir "Psychonauts.exe"
     $psi.WorkingDirectory = $gameDir
     $psi.UseShellExecute = $false
+    # Pass password via process env var so plaintext passwords are never saved to psycoopdx.ini
+    $psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = $pwVal
     [System.Diagnostics.Process]::Start($psi) | Out-Null
 }
 
@@ -227,7 +355,7 @@ $fgMuted  = [System.Drawing.Color]::FromArgb(165, 170, 185)
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "PsyCoopDX v$AppVersion — Psychonauts Multiplayer"
-$form.Size = New-Object System.Drawing.Size(600, 620)
+$form.Size = New-Object System.Drawing.Size(600, 690)
 $form.StartPosition = "CenterScreen"
 $form.BackColor = $bgMain
 $form.ForeColor = $fgText
@@ -306,7 +434,7 @@ $form.Controls.Add($btnBrowse)
 # Tabs
 $tabs = New-Object System.Windows.Forms.TabControl
 $tabs.Location = New-Object System.Drawing.Point(20, 142)
-$tabs.Size = New-Object System.Drawing.Size(544, 385)
+$tabs.Size = New-Object System.Drawing.Size(544, 455)
 $form.Controls.Add($tabs)
 
 $tabHost = New-Object System.Windows.Forms.TabPage
@@ -316,10 +444,16 @@ $tabHost.ForeColor = $fgText
 $tabs.TabPages.Add($tabHost)
 
 $tabJoin = New-Object System.Windows.Forms.TabPage
-$tabJoin.Text = "  Join Game  "
+$tabJoin.Text = "  Join LAN / IP  "
 $tabJoin.BackColor = $bgCard
 $tabJoin.ForeColor = $fgText
 $tabs.TabPages.Add($tabJoin)
+
+$tabOnline = New-Object System.Windows.Forms.TabPage
+$tabOnline.Text = "  Online Browser  "
+$tabOnline.BackColor = $bgCard
+$tabOnline.ForeColor = $fgText
+$tabs.TabPages.Add($tabOnline)
 
 # --- HOST TAB ---
 $lanIp = Get-LocalLanIp
@@ -411,13 +545,52 @@ $tabHost.Controls.Add($chkSkipIntro)
 $chkKeepCutscenes = New-Object System.Windows.Forms.CheckBox
 $chkKeepCutscenes.Text = "Story Co-op (keep story cutscenes; leave unchecked for Open-World)"
 $chkKeepCutscenes.Checked = $false
-$chkKeepCutscenes.Location = New-Object System.Drawing.Point(16, 238)
+$chkKeepCutscenes.Location = New-Object System.Drawing.Point(16, 232)
 $chkKeepCutscenes.AutoSize = $true
 $tabHost.Controls.Add($chkKeepCutscenes)
 
+Add-FieldLabel $tabHost "Server Name (Opt):" 16 264 | Out-Null
+$txtServerName = New-Object System.Windows.Forms.TextBox
+$txtServerName.Text = ""
+$txtServerName.Location = New-Object System.Drawing.Point(150, 261)
+$txtServerName.Size = New-Object System.Drawing.Size(170, 25)
+$txtServerName.BackColor = $bgInput; $txtServerName.ForeColor = $fgText; $txtServerName.BorderStyle = "FixedSingle"
+$tabHost.Controls.Add($txtServerName)
+
+Add-FieldLabel $tabHost "Password:" 332 264 | Out-Null
+$txtHostPass = New-Object System.Windows.Forms.TextBox
+$txtHostPass.UseSystemPasswordChar = $true
+$txtHostPass.Location = New-Object System.Drawing.Point(404, 261)
+$txtHostPass.Size = New-Object System.Drawing.Size(116, 25)
+$txtHostPass.BackColor = $bgInput; $txtHostPass.ForeColor = $fgText; $txtHostPass.BorderStyle = "FixedSingle"
+$tabHost.Controls.Add($txtHostPass)
+
+Add-FieldLabel $tabHost "PsyNet Relay (Opt):" 16 298 | Out-Null
+$txtHostRelay = New-Object System.Windows.Forms.TextBox
+$txtHostRelay.Text = ""
+$txtHostRelay.Location = New-Object System.Drawing.Point(150, 295)
+$txtHostRelay.Size = New-Object System.Drawing.Size(170, 25)
+$txtHostRelay.BackColor = $bgInput; $txtHostRelay.ForeColor = $fgText; $txtHostRelay.BorderStyle = "FixedSingle"
+$tabHost.Controls.Add($txtHostRelay)
+
+Add-FieldLabel $tabHost "Room Code:" 326 298 | Out-Null
+$txtHostRoom = New-Object System.Windows.Forms.TextBox
+$txtHostRoom.Text = ""
+$txtHostRoom.Location = New-Object System.Drawing.Point(404, 295)
+$txtHostRoom.Size = New-Object System.Drawing.Size(116, 25)
+$txtHostRoom.BackColor = $bgInput; $txtHostRoom.ForeColor = $fgText; $txtHostRoom.BorderStyle = "FixedSingle"
+$tabHost.Controls.Add($txtHostRoom)
+
+$chkPublicListing = New-Object System.Windows.Forms.CheckBox
+$chkPublicListing.Text = "List Publicly in Online Server Browser (uncheck for unlisted Room Code)"
+$chkPublicListing.Checked = $true
+$chkPublicListing.Location = New-Object System.Drawing.Point(16, 330)
+$chkPublicListing.AutoSize = $true
+$tabHost.Controls.Add($chkPublicListing)
+
 $btnHostLaunch = New-Object System.Windows.Forms.Button
 $btnHostLaunch.Text = "Host && Launch Psychonauts"
-$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 290)
+$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 366)
 $btnHostLaunch.Size = New-Object System.Drawing.Size(504, 42)
 $btnHostLaunch.BackColor = $accent
 $btnHostLaunch.ForeColor = [System.Drawing.Color]::White
@@ -425,6 +598,14 @@ $btnHostLaunch.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Dra
 $btnHostLaunch.FlatStyle = "Flat"
 $btnHostLaunch.Add_Click({
     $p = 27777; [void][int]::TryParse($txtHostPort.Text, [ref]$p)
+    $rHost = ""; $rPort = 27779
+    $rawRelay = $txtHostRelay.Text.Trim()
+    if ($rawRelay) {
+        if ($rawRelay -match '^([^:]+):(\d+)$') { $rHost = $Matches[1].Trim(); $rPort = [int]$Matches[2] }
+        else { $rHost = $rawRelay }
+    }
+    $rCode = $txtHostRoom.Text.Trim()
+    if ($rHost -and -not $rCode) { $rCode = "PSY-$p" }
     Launch-PsyCoop @{
         GameDir       = $txtDir.Text
         Mode          = "host"
@@ -436,6 +617,12 @@ $btnHostLaunch.Add_Click({
         StartLevel    = $Worlds[$cmbHostWorld.SelectedIndex].Code
         SkipIntro     = $chkSkipIntro.Checked
         KeepCutscenes = $chkKeepCutscenes.Checked
+        RelayHost     = $rHost
+        RelayPort     = $rPort
+        RoomCode      = $rCode
+        ServerName    = $txtServerName.Text
+        Password      = $txtHostPass.Text
+        PublicListing = $chkPublicListing.Checked
     }
 })
 $tabHost.Controls.Add($btnHostLaunch)
@@ -464,6 +651,14 @@ $txtJoinName.Location = New-Object System.Drawing.Point(170, 51)
 $txtJoinName.Size = New-Object System.Drawing.Size(150, 25)
 $txtJoinName.BackColor = $bgInput; $txtJoinName.ForeColor = $fgText; $txtJoinName.BorderStyle = "FixedSingle"
 $tabJoin.Controls.Add($txtJoinName)
+
+Add-FieldLabel $tabJoin "Password:" 332 54 | Out-Null
+$txtJoinPass = New-Object System.Windows.Forms.TextBox
+$txtJoinPass.UseSystemPasswordChar = $true
+$txtJoinPass.Location = New-Object System.Drawing.Point(404, 51)
+$txtJoinPass.Size = New-Object System.Drawing.Size(116, 25)
+$txtJoinPass.BackColor = $bgInput; $txtJoinPass.ForeColor = $fgText; $txtJoinPass.BorderStyle = "FixedSingle"
+$tabJoin.Controls.Add($txtJoinPass)
 
 Add-FieldLabel $tabJoin "Character:" 16 90 | Out-Null
 $cmbJoinChar = New-Object System.Windows.Forms.ComboBox
@@ -517,7 +712,7 @@ $lstLan.Add_SelectedIndexChanged({
 
 $btnJoinLaunch = New-Object System.Windows.Forms.Button
 $btnJoinLaunch.Text = "Join && Launch Psychonauts"
-$btnJoinLaunch.Location = New-Object System.Drawing.Point(16, 290)
+$btnJoinLaunch.Location = New-Object System.Drawing.Point(16, 366)
 $btnJoinLaunch.Size = New-Object System.Drawing.Size(504, 42)
 $btnJoinLaunch.BackColor = $accent
 $btnJoinLaunch.ForeColor = [System.Drawing.Color]::White
@@ -544,14 +739,102 @@ $btnJoinLaunch.Add_Click({
         StartLevel    = ""
         SkipIntro     = $true
         KeepCutscenes = $false
+        Password      = $txtJoinPass.Text
     }
 })
 $tabJoin.Controls.Add($btnJoinLaunch)
 
+# --- ONLINE SERVER BROWSER TAB ---
+Add-FieldLabel $tabOnline "PsyNet Relay Server:" 16 18 | Out-Null
+$txtOnlineRelay = New-Object System.Windows.Forms.TextBox
+$txtOnlineRelay.Text = ""
+$txtOnlineRelay.Location = New-Object System.Drawing.Point(155, 15)
+$txtOnlineRelay.Size = New-Object System.Drawing.Size(260, 25)
+$txtOnlineRelay.BackColor = $bgInput; $txtOnlineRelay.ForeColor = $fgText; $txtOnlineRelay.BorderStyle = "FixedSingle"
+$tabOnline.Controls.Add($txtOnlineRelay)
+
+$btnRefreshOnline = New-Object System.Windows.Forms.Button
+$btnRefreshOnline.Text = "Refresh"
+$btnRefreshOnline.Location = New-Object System.Drawing.Point(424, 14)
+$btnRefreshOnline.Size = New-Object System.Drawing.Size(96, 26)
+$btnRefreshOnline.BackColor = $bgInput; $btnRefreshOnline.ForeColor = $fgText; $btnRefreshOnline.FlatStyle = "Flat"
+$tabOnline.Controls.Add($btnRefreshOnline)
+
+$lstOnline = New-Object System.Windows.Forms.ListBox
+$lstOnline.Location = New-Object System.Drawing.Point(16, 52)
+$lstOnline.Size = New-Object System.Drawing.Size(504, 255)
+$lstOnline.BackColor = $bgInput; $lstOnline.ForeColor = $fgText; $lstOnline.BorderStyle = "FixedSingle"
+[void]$lstOnline.Items.Add("Enter a psycoop_relay server (host:27779) above and click Refresh.")
+$tabOnline.Controls.Add($lstOnline)
+
+Add-FieldLabel $tabOnline "Password (if locked):" 16 322 | Out-Null
+$txtOnlinePass = New-Object System.Windows.Forms.TextBox
+$txtOnlinePass.UseSystemPasswordChar = $true
+$txtOnlinePass.Location = New-Object System.Drawing.Point(155, 319)
+$txtOnlinePass.Size = New-Object System.Drawing.Size(365, 25)
+$txtOnlinePass.BackColor = $bgInput; $txtOnlinePass.ForeColor = $fgText; $txtOnlinePass.BorderStyle = "FixedSingle"
+$tabOnline.Controls.Add($txtOnlinePass)
+
+$script:OnlineResults = @()
+$btnRefreshOnline.Add_Click({
+    $btnRefreshOnline.Enabled = $false
+    $btnRefreshOnline.Text = "Scanning..."
+    $form.Refresh()
+    $lstOnline.Items.Clear()
+    $script:OnlineResults = Query-RelayLobbies $txtOnlineRelay.Text
+    if ($script:OnlineResults.Count -eq 0) {
+        [void]$lstOnline.Items.Add("No public online servers found on $($txtOnlineRelay.Text.Trim()).")
+    } else {
+        foreach ($r in $script:OnlineResults) {
+            $lockTag = if ($r.HasPassword) { "[LOCKED] " } else { "" }
+            [void]$lstOnline.Items.Add("$lockTag$($r.ServerName) — Host: $($r.Host) ($($r.Players), $($r.Mode), $($r.Level)) [$($r.RoomCode)]")
+        }
+    }
+    $btnRefreshOnline.Text = "Refresh"
+    $btnRefreshOnline.Enabled = $true
+})
+
+$btnJoinOnline = New-Object System.Windows.Forms.Button
+$btnJoinOnline.Text = "Join Selected Online Server"
+$btnJoinOnline.Location = New-Object System.Drawing.Point(16, 366)
+$btnJoinOnline.Size = New-Object System.Drawing.Size(504, 42)
+$btnJoinOnline.BackColor = $accent
+$btnJoinOnline.ForeColor = [System.Drawing.Color]::White
+$btnJoinOnline.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
+$btnJoinOnline.FlatStyle = "Flat"
+$btnJoinOnline.Add_Click({
+    if ($lstOnline.SelectedIndex -lt 0 -or $lstOnline.SelectedIndex -ge $script:OnlineResults.Count) {
+        [System.Windows.Forms.MessageBox]::Show("Select a public server from the list first.", "PsyCoopDX", "OK", "Information") | Out-Null
+        return
+    }
+    $sel = $script:OnlineResults[$lstOnline.SelectedIndex]
+    if ($sel.HasPassword -and -not $txtOnlinePass.Text.Trim()) {
+        [System.Windows.Forms.MessageBox]::Show("This server is password-protected. Enter the password above and try again.", "Password Required", "OK", "Warning") | Out-Null
+        return
+    }
+    Launch-PsyCoop @{
+        GameDir       = $txtDir.Text
+        Mode          = "client"
+        HostIp        = $sel.Ip
+        Port          = $sel.Port
+        PlayerName    = $txtJoinName.Text
+        Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
+        Gamemode      = "coop"
+        StartLevel    = ""
+        SkipIntro     = $true
+        KeepCutscenes = $false
+        RelayHost     = $sel.RelayHost
+        RelayPort     = $sel.RelayPort
+        RoomCode      = $sel.RoomCode
+        Password      = $txtOnlinePass.Text.Trim()
+    }
+})
+$tabOnline.Controls.Add($btnJoinOnline)
+
 # Footer Controls (Open Logs, Check Updates, Uninstall Mod)
 $btnLogs = New-Object System.Windows.Forms.Button
 $btnLogs.Text = "Open Game / Logs Folder"
-$btnLogs.Location = New-Object System.Drawing.Point(20, 538)
+$btnLogs.Location = New-Object System.Drawing.Point(20, 608)
 $btnLogs.Size = New-Object System.Drawing.Size(175, 30)
 $btnLogs.BackColor = $bgCard; $btnLogs.ForeColor = $fgText; $btnLogs.FlatStyle = "Flat"
 $btnLogs.Add_Click({
@@ -562,7 +845,7 @@ $form.Controls.Add($btnLogs)
 
 $btnUpdate = New-Object System.Windows.Forms.Button
 $btnUpdate.Text = "Check for Updates"
-$btnUpdate.Location = New-Object System.Drawing.Point(205, 538)
+$btnUpdate.Location = New-Object System.Drawing.Point(205, 608)
 $btnUpdate.Size = New-Object System.Drawing.Size(155, 30)
 $btnUpdate.BackColor = $bgCard; $btnUpdate.ForeColor = $fgText; $btnUpdate.FlatStyle = "Flat"
 $btnUpdate.Add_Click({
@@ -589,7 +872,7 @@ $form.Controls.Add($btnUpdate)
 
 $btnRemove = New-Object System.Windows.Forms.Button
 $btnRemove.Text = "Remove Mod from Game"
-$btnRemove.Location = New-Object System.Drawing.Point(370, 538)
+$btnRemove.Location = New-Object System.Drawing.Point(370, 608)
 $btnRemove.Size = New-Object System.Drawing.Size(194, 30)
 $btnRemove.BackColor = $bgCard; $btnRemove.ForeColor = $fgText; $btnRemove.FlatStyle = "Flat"
 $btnRemove.Add_Click({
