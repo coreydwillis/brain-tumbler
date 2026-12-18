@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.35" date="2026-12-18">
+      <description>
+        <p>Fixed multiplayer ignoring user mouse controls, camera inversion, sensitivity, keybinds, and Psychonauts Launcher settings: automatically invokes Psychonauts' native ELoadSaveGame::initProfileInfo(true) and GameApp::RefreshAllSettings() before auto-warping past the STMU profile selector (loading all [Global] camera/mouse/deadzone/rumble settings and all [Input] mouse, keyboard, and controller bindings including the right-stick spin fix), plus cross-platform Profile .ini + PSYCOOP_UNINVERT_CAMERA / PSYCOOP_DISABLE_SMART_CAMERA Lua and DFDInput_SetMouseSensitivity synchronization across Linux, macOS, and Windows; added OpenAL fix parity and fixes-aware config selection on Linux, and DisplaySettings.ini -width/-height/-fullscreen launch argument inheritance on macOS.</p>
+      </description>
+    </release>
     <release version="0.9.34" date="2026-12-18">
       <description>
         <p>Sandboxed Embedded Lua 5.4 Mod API Runtime (Roadmap #3): embedded MIT-licensed Lua 5.4.7 inside psycoopdx_core with hidden symbol visibility (zero symbol overlap with Psychonauts' legacy Lua 4.0) across Linux, macOS, and Windows; exposes sm64coopdx-style gGlobalSyncTable, gPlayerSyncTable, gNetworkPlayers, HOOK_UPDATE, HOOK_ON_PLAYER_CONNECTED, HOOK_ON_PLAYER_DISCONNECTED, HOOK_ON_LEVEL_INIT, HOOK_ON_CHAT_MESSAGE, HOOK_ON_PLAYER_TOUCH, hook_event, hook_chat_command, and helper functions (network_is_server, psy_chat_local, psy_chat_broadcast, psy_play_sound, psy_warp_level, psy_set_character, psy_get_gamemode); enforces strict sandboxing (no io/os/package/debug, text-only chunks, 200k VM instruction budget per call, 256 KB max mod size); auto-registers custom mod commands into F3/Option+3 Chat TAB autocomplete; adds /mods and /reloadmods live hot-reloading, a new psychic-greeter example mod, and full Modding API documentation.</p>

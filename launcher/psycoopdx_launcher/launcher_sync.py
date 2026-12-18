@@ -10,6 +10,7 @@ audio, gamescope, camera, and controller fixes.
 import json
 import os
 import shlex
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -78,15 +79,20 @@ def load_psychonauts_launcher_settings(
     if not existing:
         return PsychonautsLauncherSettings(found=False)
 
-    # Prefer the most recently modified valid config (e.g. Flatpak vs native)
-    existing.sort(key=lambda item: item[0], reverse=True)
-    for _mtime, path in existing:
+    # Prefer configs that explicitly store a "fixes" dict, breaking ties by newest mtime
+    parsed_candidates: list[tuple[int, float, Path, dict[str, Any]]] = []
+    for mtime, path in existing:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if not isinstance(data, dict):
             continue
+        has_fixes = 1 if isinstance(data.get("fixes"), dict) else 0
+        parsed_candidates.append((has_fixes, mtime, path, data))
+
+    parsed_candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    for _has_fixes, _mtime, path, data in parsed_candidates:
         fixes: dict[str, Any] = data.get("fixes") if isinstance(data.get("fixes"), dict) else {}
         video = str(data.get("video_driver", "auto")).strip().lower()
         if video not in ("auto", "x11", "wayland"):
@@ -251,6 +257,55 @@ def apply_inherited_profile_fixes(
     return modified
 
 
+def _system_openal_32bit_available() -> bool:
+    for p in (
+        Path("/lib/libopenal.so.1"),
+        Path("/usr/lib/libopenal.so.1"),
+        Path("/usr/lib32/libopenal.so.1"),
+        Path("/usr/lib/i386-linux-gnu/libopenal.so.1"),
+    ):
+        if p.exists():
+            return True
+    cmd = ["ldconfig", "-p"]
+    if Path("/.flatpak-info").exists():
+        cmd = ["flatpak-spawn", "--host", *cmd]
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        for line in res.stdout.splitlines():
+            if "libopenal.so.1" in line and "(libc6)" in line and "x86-64" not in line:
+                return True
+    except OSError:
+        pass
+    return False
+
+
+def apply_inherited_linux_openal_fix(game_dir: Path, prefer_system: bool) -> bool:
+    """Applies or reverts Psychonauts Launcher's bundled libopenal.so.1 workaround safely."""
+    target = None
+    for cand in (game_dir / "libopenal.so.1", game_dir / "game" / "libopenal.so.1"):
+        if cand.exists() or cand.with_name(cand.name + ".bak").exists():
+            target = cand
+            break
+    if target is None:
+        return False
+    backup = target.with_name(target.name + ".bak")
+    if prefer_system:
+        if target.exists() and not backup.exists() and _system_openal_32bit_available():
+            try:
+                target.rename(backup)
+                return True
+            except OSError:
+                return False
+    else:
+        if backup.exists() and not target.exists():
+            try:
+                backup.rename(target)
+                return True
+            except OSError:
+                return False
+    return False
+
+
 def build_inherited_linux_env(
     settings: PsychonautsLauncherSettings,
     *,
@@ -267,6 +322,9 @@ def build_inherited_linux_env(
 
     if not settings.found:
         return env
+
+    env["PSYCOOP_UNINVERT_CAMERA"] = "1" if settings.uninvert_camera else "0"
+    env["PSYCOOP_DISABLE_SMART_CAMERA"] = "1" if settings.disable_smart_camera else "0"
 
     if settings.linux_audio_driver in ("pulse", "alsa"):
         env["SDL_AUDIODRIVER"] = settings.linux_audio_driver

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .launcher_sync import (
     PsychonautsLauncherSettings,
+    apply_inherited_linux_openal_fix,
     apply_inherited_profile_fixes,
     build_inherited_linux_env,
     load_psychonauts_launcher_settings,
@@ -388,6 +389,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
             data_dir=Path.home() / ".local" / "share" / "Psychonauts",
             game_dir=game_dir,
         )
+        apply_inherited_linux_openal_fix(game_dir, pl_settings.linux_use_system_openal)
 
     want_gamescope = (pl_settings.use_gamescope if pl_settings.found else True) and _gamescope_available()
     inherited_env = build_inherited_linux_env(pl_settings, using_gamescope=want_gamescope)

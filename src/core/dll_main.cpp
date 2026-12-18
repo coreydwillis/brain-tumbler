@@ -14,6 +14,7 @@
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
 #include "core/config.h"
+#include "core/profile_settings_sync.h"
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
@@ -682,6 +683,10 @@ struct WinRuntimeState {
     CoopHotkeyState hotkeys;
     InGameOverlayController overlay;
     LuaModHost mods;
+    bool profile_loaded = false;
+    bool gameplay_profile_reapplied = false;
+    LoadedProfileSettings profile_settings{};
+    std::filesystem::path game_dir;
     std::string configured_gamemode = "coop";
     bool gamemode_auto_started = false;
     GameModeFxState gamemode_fx;
@@ -723,6 +728,12 @@ void ensure_win_runtime_initialized() {
                       ", file_attr=" + (g_real_get_file_attributes_a ? "1" : "0"));
 
         auto& s = win_rt();
+        {
+            char mod_path[MAX_PATH] = {};
+            if (GetModuleFileNameA(nullptr, mod_path, MAX_PATH) > 0) {
+                s.game_dir = std::filesystem::path(mod_path).parent_path();
+            }
+        }
         s.adapter.initialize();
         s.configured_gamemode = cfg.gamemode;
         s.last_frame = std::chrono::steady_clock::now();
@@ -792,6 +803,26 @@ void tick_win32_game_frame() {
         return;
     }
     s.last_frame = now;
+
+    if (!s.profile_loaded) {
+        const std::string lvl = s.adapter.get_current_level_code();
+        if (!lvl.empty()) {
+            s.profile_loaded = true;
+            s.profile_settings = load_user_profile_settings(s.game_dir);
+            if (s.profile_settings.should_apply()) {
+                s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+                write_win_log("[psycoopdx] Applied user Psychonauts profile & launcher camera settings (invert_h=" +
+                              std::string(s.profile_settings.invert_cam_horiz ? "1" : "0") +
+                              ", invert_v=" + (s.profile_settings.invert_cam_vert ? "1" : "0") + ")");
+            }
+        }
+    } else if (!s.gameplay_profile_reapplied && s.profile_settings.should_apply()) {
+        const std::string lvl = s.adapter.get_current_level_code();
+        if (!lvl.empty() && lvl != "STMU" && lvl != "MENU" && lvl != "INIT" && lvl != "ST00") {
+            s.gameplay_profile_reapplied = true;
+            s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+        }
+    }
 
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);

@@ -674,11 +674,13 @@ public enum GameLauncher {
         let proc = Process()
         proc.executableURL = binaryURL
         proc.currentDirectoryURL = binaryURL.deletingLastPathComponent()
+        var launchArgs = PsychonautsLauncherBridge.readDisplayArgs()
         if plSettings.found {
             let extra = PsychonautsLauncherBridge.parseExtraArgs(plSettings.extraArgs)
-            if !extra.isEmpty {
-                proc.arguments = extra
-            }
+            launchArgs.append(contentsOf: extra)
+        }
+        if !launchArgs.isEmpty {
+            proc.arguments = launchArgs
         }
         if let gameLogHandle {
             proc.standardOutput = gameLogHandle
@@ -691,6 +693,8 @@ public enum GameLauncher {
         }
         var env = ProcessInfo.processInfo.environment
         if plSettings.found {
+            env["PSYCOOP_UNINVERT_CAMERA"] = plSettings.uninvertCamera ? "1" : "0"
+            env["PSYCOOP_DISABLE_SMART_CAMERA"] = plSettings.disableSmartCamera ? "1" : "0"
             if plSettings.macosDisableRetinaHiDPI {
                 env["SDL_VIDEO_HIGHDPI_DISABLED"] = "1"
             }
@@ -911,6 +915,35 @@ public enum PsychonautsLauncherBridge {
         }
         if !cur.isEmpty {
             args.append(cur)
+        }
+        return args
+    }
+
+    public static func readDisplayArgs() -> [String] {
+        let iniURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Psychonauts/DisplaySettings.ini")
+        guard let raw = try? String(contentsOf: iniURL, encoding: .utf8) else {
+            return []
+        }
+        var width: Int? = nil
+        var height: Int? = nil
+        var fullscreen = false
+        for line in raw.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty, !trimmed.hasPrefix(";"), !trimmed.hasPrefix("#"),
+                  let eq = trimmed.firstIndex(of: "=") else { continue }
+            let k = trimmed[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
+            let v = trimmed[trimmed.index(after: eq)...].trimmingCharacters(in: .whitespaces).lowercased()
+            if k == "screenwidth", let n = Int(v), n >= 640 { width = n }
+            else if k == "screenheight", let n = Int(v), n >= 480 { height = n }
+            else if k == "fullscreen" { fullscreen = (v == "true" || v == "1" || v == "yes") }
+        }
+        var args: [String] = []
+        if let w = width, let h = height {
+            args.append(contentsOf: ["-width", String(w), "-height", String(h)])
+        }
+        if fullscreen {
+            args.append("-fullscreen")
         }
         return args
     }

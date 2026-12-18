@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.34"
+$AppVersion = "0.9.35"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -504,6 +504,9 @@ function Launch-PsyCoop([hashtable]$opts) {
         Apply-InheritedProfileFixes $gameDir $plCfg
         if ($plCfg.extra_args) { $psi.Arguments = "$($plCfg.extra_args)".Trim() }
         if ($plCfg.fixes) {
+            $uninv = ($null -eq $plCfg.fixes.uninvert_camera -or $plCfg.fixes.uninvert_camera)
+            $psi.EnvironmentVariables["PSYCOOP_UNINVERT_CAMERA"] = if ($uninv) { "1" } else { "0" }
+            $psi.EnvironmentVariables["PSYCOOP_DISABLE_SMART_CAMERA"] = if ($plCfg.fixes.disable_smart_camera) { "1" } else { "0" }
             $layers = New-Object 'System.Collections.Generic.List[string]'
             $existingLayer = $psi.EnvironmentVariables["__COMPAT_LAYER"]
             if ($existingLayer) { foreach ($tok in ($existingLayer -split '\s+')) { if ($tok) { [void]$layers.Add($tok) } } }

@@ -4,6 +4,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
 #include "core/config.h"
+#include "core/profile_settings_sync.h"
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
@@ -587,6 +588,10 @@ struct MacRuntimeState {
     CoopHotkeyState hotkeys;
     InGameOverlayController overlay;
     LuaModHost mods;
+    bool profile_loaded = false;
+    bool gameplay_profile_reapplied = false;
+    LoadedProfileSettings profile_settings{};
+    std::filesystem::path game_dir;
     dispatch_source_t tick_timer = nullptr;
     CFRunLoopTimerRef runloop_timer = nullptr;
     std::chrono::steady_clock::time_point last_frame{};
@@ -597,6 +602,66 @@ struct MacRuntimeState {
 static MacRuntimeState& rt() {
     static auto* instance = new MacRuntimeState();
     return *instance;
+}
+
+static void sync_macos_user_profile(MacRuntimeState& s) {
+    if (!s.adapter.is_lua_ready()) {
+        return;
+    }
+    using InitProfileFn  = void (*)(void*, bool);
+    using SetMouseSensFn = void (*)(float);
+    if (!s.profile_loaded) {
+        s.profile_loaded = true;
+        // Dynamically call ELoadSaveGame::initProfileInfo(true) if we can resolve its pointer safely
+        bool native_init_called = false;
+        const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
+        auto* app = *reinterpret_cast<GameApp**>(gog_macos_addr::kGameAppSingleton + static_cast<std::uintptr_t>(slide));
+        auto init_fn = reinterpret_cast<InitProfileFn>(find_main_macho_symbol("__ZN13ELoadSaveGame15initProfileInfoEb"));
+        auto refresh_global = reinterpret_cast<const std::uint8_t*>(find_main_macho_symbol("__ZN7GameApp21RefreshGlobalSettingsEv"));
+        if (app && init_fn && refresh_global) {
+            // Scan prologue of GameApp::RefreshGlobalSettings() for "mov rax, [rdi + disp32]" (48 8b 87 XX XX XX XX)
+            for (std::size_t i = 0; i < 64; ++i) {
+                if (refresh_global[i] == 0x48 && refresh_global[i + 1] == 0x8B &&
+                    (refresh_global[i + 2] == 0x87 || refresh_global[i + 2] == 0x80)) {
+                    std::uint32_t disp = 0;
+                    std::memcpy(&disp, refresh_global + i + 3, 4);
+                    if (disp >= 0x4000u && disp <= 0x20000u) {
+                        void* lsg = *reinterpret_cast<void**>(reinterpret_cast<std::uint8_t*>(app) + disp);
+                        if (lsg) {
+                            init_fn(lsg, true);
+                            native_init_called = true;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        s.profile_settings = load_user_profile_settings(s.game_dir);
+        if (s.profile_settings.should_apply()) {
+            s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+            if (auto set_sens = reinterpret_cast<SetMouseSensFn>(find_main_macho_symbol("__Z28DFDInput_SetMouseSensitivityf"))) {
+                set_sens(s.profile_settings.mouse_sensitivity);
+            }
+        }
+        write_log_line("[psycoopdx] Loaded user Psychonauts profile & launcher settings (native_init=" +
+                       std::string(native_init_called ? "1" : "0") +
+                       ", found_ini=" + (s.profile_settings.found_profile ? "1" : "0") +
+                       ", invert_h=" + (s.profile_settings.invert_cam_horiz ? "1" : "0") +
+                       ", invert_v=" + (s.profile_settings.invert_cam_vert ? "1" : "0") +
+                       ", mouse_sens=" + std::to_string(s.profile_settings.mouse_sensitivity) + ")");
+        return;
+    }
+
+    if (!s.gameplay_profile_reapplied && s.profile_settings.should_apply()) {
+        const std::string lvl = s.adapter.get_current_level_code();
+        if (!lvl.empty() && lvl != "STMU" && lvl != "MENU" && lvl != "INIT" && lvl != "ST00") {
+            s.gameplay_profile_reapplied = true;
+            s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+            if (auto set_sens = reinterpret_cast<SetMouseSensFn>(find_main_macho_symbol("__Z28DFDInput_SetMouseSensitivityf"))) {
+                set_sens(s.profile_settings.mouse_sensitivity);
+            }
+        }
+    }
 }
 
 static void tick_from_macos_loop() {
@@ -619,6 +684,7 @@ static void tick_from_macos_loop() {
         s_logged_first_tick = true;
         write_log_line("[psycoopdx] First main-thread tick running");
     }
+    sync_macos_user_profile(s);
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);
@@ -810,6 +876,7 @@ static void psycoop_macos_on_load() {
         }
     }
     auto& s = rt();
+    s.game_dir = base_dir;
     s.adapter.initialize();
     s.last_frame = std::chrono::steady_clock::now();
 
