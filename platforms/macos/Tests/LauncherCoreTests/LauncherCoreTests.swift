@@ -49,7 +49,7 @@ final class LauncherCoreTests: XCTestCase {
             "assets": [
               {
                 "name": "PsyCoopDX_0.7.0_macOS.dmg",
-                "browser_download_url": "https://example.com/PsyCoopDX_0.7.0_macOS.dmg"
+                "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v0.7.0-alpha.1/PsyCoopDX_0.7.0_macOS.dmg"
               }
             ]
           }
@@ -60,5 +60,36 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertNotNil(upd)
         XCTAssertEqual(upd?.tag, "v0.7.0-alpha.1")
         XCTAssertEqual(upd?.assetName, "PsyCoopDX_0.7.0_macOS.dmg")
+    }
+
+    func testUpdatesSecurityRejectsUntrustedHostsAndTraversal() throws {
+        XCTAssertTrue(Updates.isTrustedGitHubURL(URL(string: "https://github.com/coreydwillis/psycoopdx")!))
+        XCTAssertFalse(Updates.isTrustedGitHubURL(URL(string: "http://github.com/coreydwillis/psycoopdx")!))
+        XCTAssertFalse(Updates.isTrustedGitHubURL(URL(string: "https://example.com/evil.dmg")!))
+        XCTAssertFalse(Updates.isTrustedGitHubURL(URL(string: "file:///etc/passwd")!))
+
+        XCTAssertEqual(Updates.safeAssetFilename("../../evil.dmg", fallback: "fb.dmg"), "fb.dmg")
+        XCTAssertEqual(Updates.safeAssetFilename(".hidden.dmg", fallback: "fb.dmg"), "fb.dmg")
+        XCTAssertEqual(Updates.safeAssetFilename("PsyCoopDX_0.9.7_macOS.dmg", fallback: "fb.dmg"), "PsyCoopDX_0.9.7_macOS.dmg")
+
+        let spoofed = """
+        [
+          {
+            "tag_name": "v9.9.9",
+            "html_url": "https://evil.example/phish",
+            "assets": [
+              {
+                "name": "../../evil.dmg",
+                "browser_download_url": "https://evil.example/evil.dmg"
+              }
+            ]
+          }
+        ]
+        """.data(using: .utf8)!
+        let upd = try Updates.parseLatestRelease(from: spoofed, currentTag: "v0.9.6")
+        XCTAssertNotNil(upd)
+        XCTAssertEqual(upd?.htmlURL.absoluteString, "https://github.com/coreydwillis/psycoopdx/releases")
+        XCTAssertNil(upd?.assetURL)
+        XCTAssertNil(upd?.assetName)
     }
 }
