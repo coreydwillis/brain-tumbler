@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.18"
+$AppVersion = "0.9.19"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -109,6 +109,8 @@ function Decode-InviteCode([string]$code) {
 
 function Scan-LanLobbies([int]$timeoutMs = 1800) {
     $found = @{}
+    $localLan = Get-LocalLanIp
+    $localSub = if ($localLan -match '^(\d+\.\d+\.\d+)\.') { $Matches[1] } else { "" }
     $udp = $null
     try {
         $udp = New-Object System.Net.Sockets.UdpClient
@@ -124,9 +126,17 @@ function Scan-LanLobbies([int]$timeoutMs = 1800) {
                 if ($text.StartsWith("PSYCOOP1|")) {
                     $parts = $text.Split('|')
                     if ($parts.Length -ge 7) {
-                        $key = "$($ep.Address):$($parts[1])"
+                        $senderIp = $ep.Address.ToString()
+                        # Deduplicate multi-NIC hosts (Ethernet + Wi-Fi) by hostName + port
+                        $key = "$($parts[6].Trim().ToLower()):$($parts[1])"
+                        $chosenIp = $senderIp
+                        if ($found.ContainsKey($key) -and $found[$key].Ip -ne $senderIp) {
+                            $exSame = $localSub -and $found[$key].Ip.StartsWith("$localSub.")
+                            $newSame = $localSub -and $senderIp.StartsWith("$localSub.")
+                            if ($exSame -and -not $newSame) { $chosenIp = $found[$key].Ip }
+                        }
                         $found[$key] = @{
-                            Ip = $ep.Address.ToString()
+                            Ip = $chosenIp
                             Port = [int]$parts[1]
                             Players = "$($parts[2])/$($parts[3])"
                             Mode = $parts[4]
@@ -191,7 +201,7 @@ function Launch-PsyCoop([hashtable]$opts) {
         "mode = $modeStr"
         "host = $hostIp"
         "port = $portVal"
-        "player_name = $pName"
+        "name = $pName"
         "character = $charId"
         "gamemode = $gMode"
         "skip_intro = $skipVal"
@@ -531,7 +541,7 @@ $btnJoinLaunch.Add_Click({
         PlayerName    = $txtJoinName.Text
         Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
         Gamemode      = "coop"
-        StartLevel    = "CAMA"
+        StartLevel    = ""
         SkipIntro     = $true
         KeepCutscenes = $false
     }

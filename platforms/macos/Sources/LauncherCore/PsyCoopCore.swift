@@ -55,6 +55,30 @@ public struct StartLevelOption: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct RelayLobby: Identifiable, Hashable, Sendable {
+    public var id: String { roomCode }
+    public let roomCode: String
+    public let hostIP: String
+    public let gamePort: UInt16
+    public let playerCount: Int
+    public let maxPlayers: Int
+    public let gamemode: String
+    public let hostLevel: String
+    public let hostName: String
+
+    public init(roomCode: String, hostIP: String, gamePort: UInt16, playerCount: Int, maxPlayers: Int,
+                gamemode: String, hostLevel: String, hostName: String) {
+        self.roomCode = roomCode
+        self.hostIP = hostIP
+        self.gamePort = gamePort
+        self.playerCount = playerCount
+        self.maxPlayers = maxPlayers
+        self.gamemode = gamemode
+        self.hostLevel = hostLevel
+        self.hostName = hostName
+    }
+}
+
 public struct CoopLaunchConfig: Sendable {
     public var mode: String
     public var hostIP: String
@@ -65,10 +89,14 @@ public struct CoopLaunchConfig: Sendable {
     public var skipIntro: Bool
     public var keepCutscenes: Bool
     public var startLevel: String
+    public var relayHost: String
+    public var relayPort: UInt16
+    public var roomCode: String
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
-                skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CAMA") {
+                skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CAMA",
+                relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "") {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -78,6 +106,9 @@ public struct CoopLaunchConfig: Sendable {
         self.skipIntro = skipIntro
         self.keepCutscenes = keepCutscenes
         self.startLevel = startLevel
+        self.relayHost = relayHost
+        self.relayPort = relayPort
+        self.roomCode = roomCode
     }
 }
 
@@ -219,11 +250,73 @@ public enum NetworkUtils {
             lastSeen: now
         )
     }
+    public static func parseHostPort(_ raw: String, defaultPort: UInt16 = 27779) -> (host: String, port: UInt16)? {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return nil }
+        if let colon = s.lastIndex(of: ":") {
+            let h = String(s[..<colon]).trimmingCharacters(in: .whitespaces)
+            let pStr = String(s[s.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+            guard !h.isEmpty, let p = UInt16(pStr), p > 0 else { return nil }
+            return (h, p)
+        }
+        return (s, defaultPort)
+    }
+
+    public static func queryRelayLobbies(relayHost: String, relayPort: UInt16 = 27779) -> [RelayLobby] {
+        guard !relayHost.isEmpty, relayPort > 0 else { return [] }
+        let s = socket(AF_INET, SOCK_DGRAM, 0)
+        guard s >= 0 else { return [] }
+        defer { close(s) }
+
+        var tv = timeval(tv_sec: 0, tv_usec: 350_000)
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
+        var hints = addrinfo()
+        hints.ai_family = AF_INET
+        hints.ai_socktype = SOCK_DGRAM
+        var res: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(relayHost, String(relayPort), &hints, &res) == 0, let first = res else {
+            return []
+        }
+        defer { freeaddrinfo(res) }
+
+        let req = Array("PSYRELAY1|LIST".utf8)
+        _ = sendto(s, req, req.count, 0, first.pointee.ai_addr, first.pointee.ai_addrlen)
+
+        var found: [String: RelayLobby] = [:]
+        var buf = [UInt8](repeating: 0, count: 1024)
+        let deadline = Date().addingTimeInterval(1.1)
+        while Date() < deadline {
+            let n = recv(s, &buf, buf.count, 0)
+            if n <= 0 {
+                if !found.isEmpty { break }
+                break
+            }
+            if let line = String(bytes: buf[0..<n], encoding: .utf8) {
+                let parts = line.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|")
+                if parts.count >= 10, parts[0] == "PSYRELAY1", parts[1] == "LOBBY",
+                   let port = UInt16(parts[4]), let cnt = Int(parts[5]), let maxP = Int(parts[6]) {
+                    found[parts[2]] = RelayLobby(
+                        roomCode: parts[2], hostIP: parts[3], gamePort: port,
+                        playerCount: cnt, maxPlayers: maxP,
+                        gamemode: parts[7], hostLevel: parts[8], hostName: parts[9]
+                    )
+                }
+            }
+        }
+        return found.values.sorted { ($0.hostName.lowercased(), $0.roomCode) < ($1.hostName.lowercased(), $1.roomCode) }
+    }
+
+    public static func subnet24(_ ip: String) -> String {
+        let p = ip.split(separator: ".")
+        return p.count == 4 ? "\(p[0]).\(p[1]).\(p[2])" : ""
+    }
 }
 
 public final class LanLobbyScanner {
     private var sock: Int32 = -1
     private var lobbies: [String: LanLobby] = [:]
+    private let localSub24: String = NetworkUtils.subnet24(NetworkUtils.detectLanIP())
 
     public init() {}
     deinit { stop() }
@@ -284,8 +377,29 @@ public final class LanLobbyScanner {
                 inet_ntop(AF_INET, &sinAddr, &ipBuf, socklen_t(INET_ADDRSTRLEN))
                 let senderIP = String(cString: ipBuf)
                 if let text = String(bytes: buf[0..<n], encoding: .utf8),
-                   let lobby = NetworkUtils.parseBeacon(text, senderIP: senderIP, now: now) {
-                    lobbies[lobby.id] = lobby
+                   let incoming = NetworkUtils.parseBeacon(text, senderIP: senderIP, now: now) {
+                    // Deduplicate multi-NIC hosts (e.g. Ethernet + Wi-Fi on same LAN) by hostName + port
+                    let dedupKey = "\(incoming.hostName.trimmingCharacters(in: .whitespaces).lowercased()):\(incoming.gamePort)"
+                    var chosenIP = incoming.hostIP
+                    if let existing = lobbies[dedupKey], existing.hostIP != incoming.hostIP {
+                        let exSame = !localSub24.isEmpty && NetworkUtils.subnet24(existing.hostIP) == localSub24
+                        let newSame = !localSub24.isEmpty && NetworkUtils.subnet24(incoming.hostIP) == localSub24
+                        if exSame && !newSame {
+                            chosenIP = existing.hostIP
+                        } else if !newSame && now.timeIntervalSince(existing.lastSeen) < 3.0 {
+                            chosenIP = existing.hostIP
+                        }
+                    }
+                    lobbies[dedupKey] = LanLobby(
+                        hostIP: chosenIP,
+                        gamePort: incoming.gamePort,
+                        playerCount: incoming.playerCount,
+                        maxPlayers: incoming.maxPlayers,
+                        gamemode: incoming.gamemode,
+                        hostLevel: incoming.hostLevel,
+                        hostName: incoming.hostName,
+                        lastSeen: now
+                    )
                 }
             }
         }
@@ -472,6 +586,9 @@ public enum GameLauncher {
         env["PSYCOOP_SKIP_INTRO"] = config.skipIntro ? "1" : "0"
         env["PSYCOOP_KEEP_CUTSCENES"] = config.keepCutscenes ? "1" : "0"
         env["PSYCOOP_START_LEVEL"] = cleanEnv(config.startLevel, maxLen: 16)
+        env["PSYCOOP_RELAY_HOST"] = cleanEnv(config.relayHost, maxLen: 64)
+        env["PSYCOOP_RELAY_PORT"] = String(config.relayPort)
+        env["PSYCOOP_ROOM_CODE"] = cleanEnv(config.roomCode, maxLen: 32)
         if let dylib = dylibURL {
             env["DYLD_INSERT_LIBRARIES"] = dylib.path
         }

@@ -3,6 +3,7 @@
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
+#include "net/relay_server.h"
 #include "sync/interpolator.h"
 
 #include <cassert>
@@ -122,24 +123,33 @@ int main() {
     }
     assert(!c1_ad.cutscenes_enabled);
 
-    // WorldEvent synchronization: Client 1 opens a door & saves a puzzle flag + Host activates a goal
+    // WorldEvent synchronization: Client 1 opens a door, saves a puzzle flag, breaks a crate,
+    // picks up a shared Co-op inventory tool + Host activates a goal
     c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::SavedVar, "CA", "bGateOpened", "1", true});
     c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::EntityMessage, "CAMA", "CampGate01", "Open", false});
+    c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::EntityDestroy, "CASA", "BreakableCrate07", "", false});
+    c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::InventoryItem, "CASA", "CobwebDuster", "Global.Props.CobwebDuster", false});
     host_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::GoalActivate, "", "BoydsMind", "", false});
     for (int i = 0; i < 8; ++i) {
         host.tick(host_ad, 0.04f);
         c1.tick(c1_ad, 0.04f);
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
-    assert(host.world_event_count() == 3);
+    assert(host.world_event_count() == 5);
     bool host_got_gate_flag = false;
     bool host_got_door_msg = false;
+    bool host_got_broken_crate = false;
+    bool host_got_shared_duster = false;
     for (const auto& ev : host_ad.applied_world_events) {
         if (ev.kind == WorldEventKind::SavedVar && ev.key == "bGateOpened" && ev.value == "1") host_got_gate_flag = true;
         if (ev.kind == WorldEventKind::EntityMessage && ev.key == "CampGate01" && ev.value == "Open") host_got_door_msg = true;
+        if (ev.kind == WorldEventKind::EntityDestroy && ev.key == "BreakableCrate07") host_got_broken_crate = true;
+        if (ev.kind == WorldEventKind::InventoryItem && ev.key == "CobwebDuster") host_got_shared_duster = true;
     }
     assert(host_got_gate_flag);
     assert(host_got_door_msg);
+    assert(host_got_broken_crate);
+    assert(host_got_shared_duster);
     bool c1_got_goal = false;
     for (const auto& ev : c1_ad.applied_world_events) {
         if (ev.kind == WorldEventKind::GoalActivate && ev.key == "BoydsMind") c1_got_goal = true;
@@ -380,6 +390,56 @@ int main() {
 
     c1.stop();
     c2.stop();
+
+    // --- Test animation path normalization with #seq punch retriggering & backslash cleanup ---
+    assert(normalize_raz_anim_path("Anims\\DartNew\\Melee\\Chop1.jan#14") == "Anims/DartNew/Melee/Chop1.jan#14");
+    assert(normalize_raz_anim_path("run.jan") == "anims/dartnew/run.jan");
+    assert(normalize_raz_anim_path("..\\evil.jan").empty());
+
+    // --- Test PsyNet Open-Source Relay (Host <-> Relay <-> Client by Room Code) + Client Join Host Level + F12 Exit ---
+    {
+        PsyCoopRelayServer relay;
+        assert(relay.start(0));
+        const std::uint16_t rport = relay.local_port();
+
+        MockAdapter rhost_ad;
+        MockAdapter rcli_ad;
+        rhost_ad.level_code = "BVES";
+        rcli_ad.level_code = "STMU"; // Client boots on Main Menu with stale local start_level="MMI1"
+
+        CoopNetworkManager rhost;
+        CoopNetworkManager rcli;
+        rhost.set_lan_broadcast_enabled(false);
+        rhost.configure_world_entry(true, false, "BVES");
+        rhost.configure_relay("127.0.0.1", rport, "CAMP-99");
+        assert(rhost.start_host(0, "RelayHost"));
+
+        rcli.configure_world_entry(true, false, "MMI1"); // Must be ignored in favor of Host's BVES!
+        assert(rcli.start_client_via_relay("127.0.0.1", rport, "CAMP-99", "RelayClient"));
+
+        for (int i = 0; i < 25; ++i) {
+            relay.poll_once();
+            rhost.tick(rhost_ad, 0.05f);
+            relay.poll_once();
+            rcli.tick(rcli_ad, 0.05f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+        assert(rcli.is_connected());
+        assert(rcli_ad.level_code == "BVES"); // Client joined Host's level, NOT stale MMI1!
+
+        // Test F12 2-tap Leave Multiplayer -> disconnects cleanly & returns to STMU Main Menu
+        CoopHotkeyState hk{};
+        hk.process(false, false, false, false, false, rcli, rcli_ad, false, nullptr, true, 0.05f);
+        assert(rcli.is_connected()); // First tap asks for confirmation
+        assert(hk.leave_confirm_sec > 4.0f);
+        hk.process(false, false, false, false, false, rcli, rcli_ad, false, nullptr, false, 0.05f);
+        hk.process(false, false, false, false, false, rcli, rcli_ad, false, nullptr, true, 0.05f);
+        assert(!rcli.is_connected()); // Second tap cleanly disconnects!
+        assert(rcli_ad.level_code == "STMU"); // Returned cleanly to Main Menu!
+
+        rhost.stop();
+        relay.stop();
+    }
 
     std::cout << "All test_gamemode_and_resilience assertions passed!\n";
     return 0;

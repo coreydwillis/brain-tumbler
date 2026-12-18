@@ -79,6 +79,14 @@ final class LauncherModel: ObservableObject {
     @Published var joinCharacter: String = UserDefaults.standard.string(forKey: "psycoop.joinChar") ?? "lili" {
         didSet { UserDefaults.standard.set(joinCharacter, forKey: "psycoop.joinChar") }
     }
+    @Published var relayServer: String = UserDefaults.standard.string(forKey: "psycoop.relayServer") ?? "" {
+        didSet { UserDefaults.standard.set(relayServer, forKey: "psycoop.relayServer") }
+    }
+    @Published var roomCode: String = UserDefaults.standard.string(forKey: "psycoop.roomCode") ?? "" {
+        didSet { UserDefaults.standard.set(roomCode, forKey: "psycoop.roomCode") }
+    }
+    @Published var onlineLobbies: [RelayLobby] = []
+    @Published var isQueryingOnline = false
     @Published var lanLobbies: [LanLobby] = []
 
     @Published var toastMessage: String? = nil
@@ -86,7 +94,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.18"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.19"
         return "v\(ver)"
     }()
 
@@ -248,6 +256,11 @@ final class LauncherModel: ObservableObject {
 
     func hostAndLaunch() {
         let port = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
+        let parsedRelay = NetworkUtils.parseHostPort(relayServer, defaultPort: 27779)
+        let rhost = parsedRelay?.host ?? ""
+        let rport = parsedRelay?.port ?? 27779
+        let trimmedRoom = roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalRoom = (!rhost.isEmpty && trimmedRoom.isEmpty) ? "PSY-\(port)" : trimmedRoom
         let cfg = CoopLaunchConfig(
             mode: "host",
             hostIP: "127.0.0.1",
@@ -257,25 +270,52 @@ final class LauncherModel: ObservableObject {
             gamemode: hostGamemode,
             skipIntro: skipIntro,
             keepCutscenes: keepCutscenes,
-            startLevel: startLevel
+            startLevel: startLevel,
+            relayHost: rhost,
+            relayPort: rport,
+            roomCode: finalRoom
         )
         launch(cfg)
     }
 
-    func joinByCode() {
-        guard let decoded = RoomCode.decode(joinCode) else {
-            showToast("Enter a valid Invite Code (PSY-…) or IP:Port.")
+    func refreshOnlineLobbies() {
+        guard let parsed = NetworkUtils.parseHostPort(relayServer, defaultPort: 27779) else {
+            showToast("Enter a PsyNet relay server (e.g. relay.example.com:27779).")
             return
         }
-        join(ip: decoded.ip, port: decoded.port)
+        isQueryingOnline = true
+        Task.detached {
+            let rooms = NetworkUtils.queryRelayLobbies(relayHost: parsed.host, relayPort: parsed.port)
+            await MainActor.run {
+                self.onlineLobbies = rooms
+                self.isQueryingOnline = false
+                if rooms.isEmpty {
+                    self.showToast("No online rooms found on \(parsed.host):\(parsed.port).")
+                }
+            }
+        }
     }
 
-    func join(ip: String, port: UInt16, level: String? = nil) {
+    func joinByCode() {
+        let trimmed = joinCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let decoded = RoomCode.decode(trimmed) {
+            join(ip: decoded.ip, port: decoded.port, level: nil)
+            return
+        }
+        if let parsed = NetworkUtils.parseHostPort(relayServer, defaultPort: 27779), !trimmed.isEmpty {
+            join(ip: parsed.host, port: parsed.port, level: nil, relayHost: parsed.host, relayPort: parsed.port, roomCode: trimmed)
+            return
+        }
+        showToast("Enter a valid Invite Code (PSY-…), IP:Port, or PsyNet Room Code.")
+    }
+
+    func join(ip: String, port: UInt16, level: String? = nil, relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "") {
         let targetLevel: String
         if let lvl = level, !lvl.isEmpty, lvl.uppercased() != "MENU", !lvl.uppercased().hasPrefix("ST") {
             targetLevel = lvl
         } else {
-            targetLevel = startLevel
+            // Leave empty so the joining Client waits for and loads directly into the Host's active level
+            targetLevel = ""
         }
         let cfg = CoopLaunchConfig(
             mode: "client",
@@ -286,7 +326,10 @@ final class LauncherModel: ObservableObject {
             gamemode: "coop",
             skipIntro: skipIntro,
             keepCutscenes: keepCutscenes,
-            startLevel: targetLevel
+            startLevel: targetLevel,
+            relayHost: relayHost,
+            relayPort: relayPort,
+            roomCode: roomCode
         )
         launch(cfg)
     }
@@ -568,6 +611,11 @@ struct ContentView: View {
                         Toggle("Story Co-op (Keep All Cutscenes)", isOn: $model.keepCutscenes)
                     }
 
+                    Section("Online Play — PsyNet Relay (Optional)") {
+                        TextField("PsyNet Relay Server (host:27779)", text: $model.relayServer)
+                        TextField("Online Room Code (e.g. CAMP-101)", text: $model.roomCode)
+                    }
+
                     Section("Psychonauts Installation") {
                         HStack {
                             Image(systemName: model.isGameInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -651,7 +699,7 @@ struct ContentView: View {
                                     Circle().fill(Color.green).frame(width: 8, height: 8)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("\(lobby.hostName)'s Lobby").font(.headline)
-                                        Text("\(lobby.hostIP):\(lobby.gamePort) • World: \(lobby.hostLevel)")
+                                        Text("\(lobby.hostIP):\(String(lobby.gamePort)) • World: \(lobby.hostLevel)")
                                             .font(.caption)
                                             .foregroundColor(.secondary)
                                     }
@@ -660,6 +708,44 @@ struct ContentView: View {
                                     PillBadge(text: "\(lobby.playerCount)/\(lobby.maxPlayers)")
                                     Button("Join") {
                                         model.join(ip: lobby.hostIP, port: lobby.gamePort, level: lobby.hostLevel)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                }
+                            }
+                        }
+                    }
+
+                    Section("Online Lobbies (PsyNet Relay)") {
+                        HStack {
+                            TextField("PsyNet Relay Server (host:27779)", text: $model.relayServer)
+                            Button(model.isQueryingOnline ? "Scanning…" : "Refresh") {
+                                model.refreshOnlineLobbies()
+                            }
+                            .disabled(model.isQueryingOnline)
+                        }
+                        if model.onlineLobbies.isEmpty {
+                            Text("Enter a self-hosted psycoop_relay server above and click Refresh to browse online rooms.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        } else {
+                            ForEach(model.onlineLobbies) { room in
+                                HStack(spacing: 10) {
+                                    Circle().fill(Color.green).frame(width: 8, height: 8)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(room.hostName)'s Room (\(room.roomCode))").font(.headline)
+                                        Text("World: \(room.hostLevel)")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                    PillBadge(text: room.gamemode.replacingOccurrences(of: "_", with: " ").capitalized, tint: .accentColor)
+                                    PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
+                                    Button("Join") {
+                                        if let parsed = NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
+                                            model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
+                                                       relayHost: parsed.host, relayPort: parsed.port, roomCode: room.roomCode)
+                                        }
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .controlSize(.small)
@@ -800,6 +886,14 @@ struct ContentView: View {
                     }
                     Spacer()
                     KbdBadge(text: "F10")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Leave Multiplayer (2x Press)").font(.headline)
+                        Text("Press F12 twice within 5s to cleanly disconnect and return to Main Menu.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "F12")
                 }
             }
 

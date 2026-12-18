@@ -76,17 +76,22 @@ struct SavedProgression {
     std::uint32_t unlocked_powers = kPsiNone;
     std::uint16_t psi_rank = 1;
     std::uint16_t arrowheads = 0;
+    std::uint16_t psi_cards = 0;
+    std::uint16_t psi_cores = 0;
+    std::uint16_t cobwebs = 0;
     std::uint32_t unlocked_minds_mask = 0;
     std::uint32_t collected_brains_mask = 0;  // 19 camper brains
     std::uint32_t scavenger_items_mask = 0;   // 16 scavenger hunt items
 };
 
-// Replicated game-world events (puzzles, doors, switches, goals, saved flags, destructibles)
+// Replicated game-world events (puzzles, doors, switches, goals, saved flags, destructibles, shared inventory)
 enum class WorldEventKind : std::uint8_t {
     SavedVar       = 1, // Global:save(key, val, scope) / Global:saveGlobal(key, val)
     GoalActivate   = 2, // Global.goalManager:activate(key)
     GoalDeactivate = 3, // Global.goalManager:deactivate(key)
     EntityMessage  = 4, // SendMessage(sender, target, value) for doors/switches/enemies/destructibles
+    EntityDestroy  = 5, // KillScript / destructible prop broken in scope (level_code)
+    InventoryItem  = 6, // Global.player:addToInventory(item) shared tool/quest item in Co-op
 };
 
 struct WorldEvent {

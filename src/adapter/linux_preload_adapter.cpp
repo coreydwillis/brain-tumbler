@@ -155,9 +155,9 @@ public:
         if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
-        char cmd[768];
+        char cmd[896];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_ensure_puppet(%u, '%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s')",
+                      "__psycoop_ensure_puppet(%u, '%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s')",
                       static_cast<unsigned>(global_index),
                       def.mesh_path.c_str(),
                       def.fallback_mesh_path.c_str(),
@@ -165,7 +165,8 @@ public:
                       def.tint_r, def.tint_g, def.tint_b,
                       def.npc_idle_anim.c_str(),
                       def.npc_move_anim.c_str(),
-                      def.fallback_idle_anim.c_str());
+                      def.fallback_idle_anim.c_str(),
+                      def.npc_action_anim.c_str());
         do_string(L, cmd);
         return read_global_float(L, "__psycoop_puppet_ready") == 1.0f;
     }
@@ -219,7 +220,10 @@ public:
         if (!L) return prog;
         ensure_helpers(L);
         prog.psi_rank = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_rank"));
-        prog.arrowheads = static_cast<std::uint32_t>(read_global_float(L, "__psycoop_arrowheads"));
+        prog.arrowheads = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_arrowheads"));
+        prog.psi_cards = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_cards"));
+        prog.psi_cores = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_cores"));
+        prog.cobwebs = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_webs"));
         prog.unlocked_powers = static_cast<std::uint32_t>(read_global_float(L, "__psycoop_powers"));
         return prog;
     }
@@ -229,10 +233,13 @@ public:
         if (!L) return;
         std::ostringstream oss;
         oss << "if Global and Global.player and Global.player.stats then "
-            << "if Global.player.stats.rank and Global.player.stats.rank < " << progression.psi_rank
-            << " then Global.player.stats.rank = " << progression.psi_rank << " end "
-            << "if Global.player.stats.arrowheads and Global.player.stats.arrowheads < " << progression.arrowheads
-            << " then Global.player.stats.arrowheads = " << progression.arrowheads << " end end ";
+            << "local st = Global.player.stats "
+            << "if st.rank and st.rank < " << progression.psi_rank << " then st.rank = " << progression.psi_rank << " end "
+            << "if st.arrowheads and st.arrowheads < " << progression.arrowheads << " then st.arrowheads = " << progression.arrowheads << " end "
+            << "if st.cardsInInv and st.cardsInInv < " << progression.psi_cards << " then st.cardsInInv = " << progression.psi_cards << " end "
+            << "if st.coresInInv and st.coresInInv < " << progression.psi_cores << " then st.coresInInv = " << progression.psi_cores << " end "
+            << "if st.websInInv and st.websInInv < " << progression.cobwebs << " then st.websInInv = " << progression.cobwebs << " end "
+            << "end ";
         // Enable unlocked PSI powers via native EnablePower()
         if (progression.unlocked_powers != kPsiNone) {
             for (int bit = 0; bit < 8; ++bit) {
@@ -266,16 +273,17 @@ public:
         if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
-        char cmd[768];
+        char cmd[896];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_set_local_char('%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s')",
+                      "__psycoop_set_local_char('%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s')",
                       def.mesh_path.c_str(),
                       def.fallback_mesh_path.c_str(),
                       def.uses_raz_rig ? 1 : 0,
                       def.tint_r, def.tint_g, def.tint_b,
                       def.npc_idle_anim.c_str(),
                       def.npc_move_anim.c_str(),
-                      def.fallback_idle_anim.c_str());
+                      def.fallback_idle_anim.c_str(),
+                      def.npc_action_anim.c_str());
         do_string(L, cmd);
         return read_global_float(L, "__psycoop_local_char_applied") == 1.0f;
     }
@@ -457,6 +465,9 @@ static void init_from_config() {
     }
 
     if (cfg.mode == "host") {
+        if (!cfg.relay_host.empty() && !cfg.room_code.empty()) {
+            g_net.configure_relay(cfg.relay_host, cfg.relay_port, cfg.room_code);
+        }
         if (g_net.start_host(cfg.port, cfg.player_name)) {
             g_gamemode.set_mode(g_net, parse_gamemode_name(cfg.gamemode));
             const std::string msg = "[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name;
@@ -464,8 +475,13 @@ static void init_from_config() {
             g_hud.push_message(msg);
         }
     } else if (cfg.mode == "client") {
-        if (g_net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
-            const std::string msg = "[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name;
+        const bool started = (!cfg.relay_host.empty() && !cfg.room_code.empty())
+            ? g_net.start_client_via_relay(cfg.relay_host, cfg.relay_port, cfg.room_code, cfg.player_name)
+            : g_net.start_client(cfg.host_ip, cfg.port, cfg.player_name);
+        if (started) {
+            const std::string msg = (!cfg.relay_host.empty() && !cfg.room_code.empty())
+                ? ("[psycoopdx] Joining PsyNet room " + cfg.room_code + " via " + cfg.relay_host + ":" + std::to_string(cfg.relay_port))
+                : ("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name);
             write_linux_log(msg);
             g_hud.push_message(msg);
         }
@@ -501,14 +517,21 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     if (sdl_key_state) {
         int numkeys = 0;
         const std::uint8_t* keys = sdl_key_state(&numkeys);
-        if (keys && numkeys > 291) {
+        if (keys && numkeys > 293) {
             show_roster = psycoop::g_hotkeys.process(
                 keys[287] != 0, keys[288] != 0, keys[289] != 0, keys[290] != 0, keys[9] != 0,
-                psycoop::g_net, psycoop::g_adapter, keys[291] != 0, &psycoop::g_gamemode);
+                psycoop::g_net, psycoop::g_adapter, keys[291] != 0, &psycoop::g_gamemode,
+                keys[293] != 0, dt);
         }
     }
+    psycoop::ModeHudPanel panel = psycoop::build_mode_hud_panel(psycoop::g_net, psycoop::g_gamemode);
+    if (psycoop::g_hotkeys.leave_confirm_sec > 0.0f) {
+        panel.visible = true;
+        panel.accent = psycoop::ModeHudAccent::Red;
+        panel.center_alert = "PRESS F12 AGAIN TO LEAVE MULTIPLAYER -> MAIN MENU";
+    }
     psycoop::g_hud.set_status_line(psycoop::build_coop_status_line(psycoop::g_net, psycoop::g_gamemode));
-    psycoop::g_hud.set_mode_panel(psycoop::build_mode_hud_panel(psycoop::g_net, psycoop::g_gamemode));
+    psycoop::g_hud.set_mode_panel(panel);
     psycoop::g_hud.set_roster_lines(psycoop::build_coop_roster_lines(psycoop::g_net, psycoop::g_gamemode), show_roster);
     psycoop::g_hud.render_if_available();
     if (const std::string diag = psycoop::g_hud.take_first_render_diagnostic(); !diag.empty()) {

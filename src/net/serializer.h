@@ -89,6 +89,9 @@ public:
         write_u32(p.unlocked_powers);
         write_u16(p.psi_rank);
         write_u16(p.arrowheads);
+        write_u16(p.psi_cards);
+        write_u16(p.psi_cores);
+        write_u16(p.cobwebs);
         write_u32(p.unlocked_minds_mask);
         write_u32(p.collected_brains_mask);
         write_u32(p.scavenger_items_mask);
@@ -247,6 +250,9 @@ public:
         p.unlocked_powers = read_u32();
         p.psi_rank = read_u16();
         p.arrowheads = read_u16();
+        p.psi_cards = read_u16();
+        p.psi_cores = read_u16();
+        p.cobwebs = read_u16();
         p.unlocked_minds_mask = read_u32();
         p.collected_brains_mask = read_u32();
         p.scavenger_items_mask = read_u32();

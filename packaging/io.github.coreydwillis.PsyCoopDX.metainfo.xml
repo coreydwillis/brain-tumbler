@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.19" date="2026-12-18">
+      <description>
+        <p>Major multiplayer stability, sync, and online play release: fixed multi-NIC LAN connection failure (clients now adopt a multi-homed host's primary reply IP on HandshakeWelcome and deduplicate multi-NIC LAN lobbies so the same host never appears twice, plus fixed macOS port comma formatting), fixed client join-level mismatch so joining players always load into the host's active world instead of their own host-tab setting, fixed player action/combat animation sync (hooking LoadAnim/LoadBlendAnim/LoadPriorityAnim to capture full Melee/PSI paths with sequence retriggering + native NPC action animations), added destructible/breakable object sync (KillScript hook), added shared Co-op inventory &amp; resource sync (addToInventory tools/props + PSI cards/cores/cobwebs/arrowheads/powers), added F12 2-tap Leave Multiplayer hotkey returning cleanly to Main Menu, and wired the open-source PsyNet online relay &amp; lobby browser across all three platforms.</p>
+      </description>
+    </release>
     <release version="0.9.18" date="2026-12-18">
       <description>
         <p>Full rule-driven gamemodes, live score tracking, dedicated in-game Mode &amp; Scoreboard HUD, and native Psychonauts sound effects across Linux, macOS, and Windows: upgraded Co-op Campaign, Hide &amp; Seek (20s Seeker freeze, +100/tag, +250 hider win, +150 seeker win, auto Seeker rotation), Psychic Tag (120s match, +10/2s survival, +25 tag escape, 3s immunity shield, timed winner), and new Figment Hunt (collectible race to 200 pts: Figments +10, Cards/Vaults/Baggage/Brains +25, First Find +15). Added color-coded top-right Mode/Scoreboard HUD + top-center alert banners, F10 Host round-start hotkey, fixed Windows Hide &amp; Seek mode ID, and wired native CommonFX.icb sound cues (PopUpWindow, GoalAppear, MenuLetterToggle, AlertDefault, PsiBlast, CensorAlert, ItemPickUp, PsiCard, YouWin, CensorPortalSwoosh, Find_PSI).</p>

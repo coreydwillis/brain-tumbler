@@ -40,6 +40,14 @@ public:
 
     bool start_host(std::uint16_t port, const std::string& display_name);
     bool start_client(const std::string& host_ip, std::uint16_t host_port, const std::string& display_name);
+    bool start_client_via_relay(const std::string& relay_host,
+                                std::uint16_t relay_port,
+                                const std::string& room_code,
+                                const std::string& display_name);
+    void configure_relay(const std::string& relay_host,
+                         std::uint16_t relay_port,
+                         const std::string& room_code);
+    void leave_multiplayer(EngineAdapter& adapter);
     void stop();
 
     void tick(EngineAdapter& adapter, float dt_seconds);
@@ -73,8 +81,10 @@ public:
     void configure_world_entry(bool skip_intro, bool keep_cutscenes, const std::string& start_level) {
         skip_intro_ = skip_intro;
         keep_cutscenes_ = keep_cutscenes;
-        start_level_ = start_level.empty() ? "CAMA" : start_level;
+        start_level_ = start_level;
     }
+    bool relay_enabled() const { return relay_enabled_; }
+    const std::string& room_code() const { return relay_room_code_; }
 
     NetworkRole role() const { return role_; }
     bool is_connected() const { return connected_; }
@@ -92,7 +102,13 @@ public:
     }
 
 private:
-    void handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter);
+    void handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter, bool from_relay = false);
+    void handle_relay_control(const std::string& text, EngineAdapter& adapter);
+    void send_relay_register();
+    void send_relay_join();
+    void send_packet_to_host(const std::vector<std::uint8_t>& bytes);
+    void send_packet_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes);
+    std::vector<std::uint8_t> wrap_relay_payload(const std::vector<std::uint8_t>& inner) const;
     void send_handshake_hello();
     void send_keepalive();
     void send_level_change(const std::string& level_code);
@@ -123,12 +139,21 @@ private:
     bool skip_intro_ = false;
     bool keep_cutscenes_ = true;
     bool intro_warp_sent_ = false;
+    bool client_joined_host_level_ = false;
     bool status_announced_ = false;
     bool local_character_applied_ = false;
     float intro_retry_accum_ = 0.0f;
     float client_join_wait_sec_ = 0.0f;
     std::string start_level_ = "CAMA";
     std::string gamemode_ = "coop";
+    bool relay_enabled_ = false;
+    bool relay_registered_ = false;
+    bool relay_peer_resolved_ = false;
+    bool client_via_relay_ = false;
+    Endpoint relay_endpoint_{};
+    std::string relay_room_code_;
+    float relay_heartbeat_accum_ = 0.0f;
+    float relay_direct_wait_sec_ = 0.0f;
     std::uint8_t local_global_index_ = 0;
     CharacterId local_character_ = CharacterId::Raz;
     std::string local_name_;
@@ -136,6 +161,7 @@ private:
 
     Endpoint host_endpoint_{};
     std::array<Endpoint, kMaxPlayers> peer_endpoints_{};
+    std::array<bool, kMaxPlayers> peer_via_relay_{};
     std::array<PuppetInterpolator, kMaxPlayers> interpolators_{};
     std::array<PlayerState, kMaxPlayers> latest_states_{};
     std::array<bool, kMaxPlayers> spawned_puppets_{};

@@ -19,6 +19,9 @@ struct CoopConfig {
     bool skip_intro = true;        // Skip opening logos/menus and warp directly into start_level
     bool keep_cutscenes = false;   // true = Story Co-op (keep cutscenes); false = Free-Roam Co-op
     std::string start_level = "CAMA"; // Default starting world (Whispering Rock Campground)
+    std::string relay_host;           // Optional PsyNet open-source online relay hostname/IP
+    std::uint16_t relay_port = 27779; // Default PsyCoopRelayServer UDP port
+    std::string room_code;            // Online room code registered with/joined via PsyNet relay
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
@@ -54,12 +57,15 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             if (key == "mode") cfg.mode = val;
             else if (key == "host") cfg.host_ip = val;
             else if (key == "port") cfg.port = static_cast<std::uint16_t>(std::atoi(val.c_str()));
-            else if (key == "name") cfg.player_name = val;
+            else if (key == "name" || key == "player_name") cfg.player_name = val;
             else if (key == "character") cfg.character = val;
             else if (key == "gamemode") cfg.gamemode = val;
             else if (key == "skip_intro") cfg.skip_intro = parse_bool_str(val, cfg.skip_intro);
             else if (key == "keep_cutscenes") cfg.keep_cutscenes = parse_bool_str(val, cfg.keep_cutscenes);
-            else if (key == "start_level" && !val.empty()) cfg.start_level = val;
+            else if (key == "start_level") cfg.start_level = val;
+            else if (key == "relay_host") cfg.relay_host = val;
+            else if (key == "relay_port") cfg.relay_port = static_cast<std::uint16_t>(std::atoi(val.c_str()));
+            else if (key == "room_code") cfg.room_code = val;
         }
     }
 
@@ -72,6 +78,9 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_SKIP_INTRO")) cfg.skip_intro = parse_bool_str(v, cfg.skip_intro);
     if (const char* v = std::getenv("PSYCOOP_KEEP_CUTSCENES")) cfg.keep_cutscenes = parse_bool_str(v, cfg.keep_cutscenes);
     if (const char* v = std::getenv("PSYCOOP_START_LEVEL")) cfg.start_level = v;
+    if (const char* v = std::getenv("PSYCOOP_RELAY_HOST")) cfg.relay_host = v;
+    if (const char* v = std::getenv("PSYCOOP_RELAY_PORT")) cfg.relay_port = static_cast<std::uint16_t>(std::atoi(v));
+    if (const char* v = std::getenv("PSYCOOP_ROOM_CODE")) cfg.room_code = v;
 
     return cfg;
 }
