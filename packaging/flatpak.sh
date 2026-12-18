@@ -55,7 +55,10 @@ flatpak build-finish "$app" --command=psycoopdx-launcher \
     --talk-name=org.freedesktop.Flatpak \
     --filesystem=~/Games:create --filesystem=~/.local/share/Psychonauts:create \
     --filesystem=~/.local/share/psycoopdx:create \
-    --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:ro
+    --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw \
+    --filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro \
+    --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw \
+    --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/libraryfolders.vdf:ro
 
 flatpak build-export "$work/repo" "$app" stable
 flatpak build-bundle "$work/repo" "out/PsyCoopDX_${version}_Linux.flatpak" "$id" stable \

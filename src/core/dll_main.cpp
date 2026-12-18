@@ -381,7 +381,7 @@ public:
         const auto& def = CharacterRegistry::find_by_id(character);
         char cmd[1024];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_ensure_puppet(%u, '%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s')",
+                      "__psycoop_ensure_puppet(%u, '%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s', '%s', '%s')",
                       static_cast<unsigned>(global_index),
                       def.mesh_path.c_str(),
                       def.fallback_mesh_path.c_str(),
@@ -391,7 +391,9 @@ public:
                       def.npc_move_anim.c_str(),
                       def.npc_jump_anim.c_str(),
                       def.fallback_idle_anim.c_str(),
-                      def.npc_action_anim.c_str());
+                      def.npc_action_anim.c_str(),
+                      def.sfx_jump.c_str(),
+                      def.sfx_attack.c_str());
         do_string(L, cmd);
         return read_global_float(L, "__psycoop_puppet_ready") == 1.0f;
     }
@@ -500,7 +502,7 @@ public:
         const auto& def = CharacterRegistry::find_by_id(character);
         char cmd[1024];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_set_local_char('%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s')",
+                      "__psycoop_set_local_char('%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s', '%s', '%s')",
                       def.mesh_path.c_str(),
                       def.fallback_mesh_path.c_str(),
                       def.uses_raz_rig ? 1 : 0,
@@ -509,7 +511,9 @@ public:
                       def.npc_move_anim.c_str(),
                       def.npc_jump_anim.c_str(),
                       def.fallback_idle_anim.c_str(),
-                      def.npc_action_anim.c_str());
+                      def.npc_action_anim.c_str(),
+                      def.sfx_jump.c_str(),
+                      def.sfx_attack.c_str());
         do_string(L, cmd);
         return read_global_float(L, "__psycoop_local_char_applied") == 1.0f;
     }
@@ -747,6 +751,7 @@ void ensure_win_runtime_initialized() {
 
         s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
         s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
+        s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
         s.net.set_gamemode(cfg.gamemode);
         if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
             s.net.set_local_character(cdef->id, nullptr);

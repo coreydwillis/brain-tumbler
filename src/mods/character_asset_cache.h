@@ -342,9 +342,13 @@ inline std::filesystem::path find_work_resource_dir(const std::filesystem::path&
     std::vector<std::filesystem::path> candidates;
     if (!base_dir.empty()) {
         candidates.push_back(base_dir / "WorkResource");
+        // Native macOS Psychonauts.app bundle places WorkResource at Contents/WorkResource
+        // alongside Contents/MacOS/Psychonauts (and Contents/Psychonautsdata2.pkg).
+        candidates.push_back(base_dir / ".." / "WorkResource");
         candidates.push_back(base_dir / ".." / "Resources" / "WorkResource");
     }
     candidates.push_back(std::filesystem::path("WorkResource"));
+    candidates.push_back(std::filesystem::path("../WorkResource"));
     candidates.push_back(std::filesystem::path("../Resources/WorkResource"));
     std::error_code ec;
     for (const auto& c : candidates) {
@@ -367,7 +371,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v2";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v3";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -469,8 +473,12 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
     }
 
     // Extract native character locomotion, jump, and action .jan animations from PsychonautsData2.pkg
-    // using the tiny .apf stub offset tables so every character's anims load in ALL 50 levels.
-    const auto pkg_path = work_resource_dir.parent_path() / "PsychonautsData2.pkg";
+    // (or Psychonautsdata2.pkg on macOS GOG bundles) using the tiny .apf stub offset tables so every
+    // character's exact skeleton-matched anims load in ALL 50 levels with zero joint-count mismatches.
+    std::filesystem::path pkg_path = work_resource_dir.parent_path() / "PsychonautsData2.pkg";
+    if (!std::filesystem::is_regular_file(pkg_path, ec)) {
+        pkg_path = work_resource_dir.parent_path() / "Psychonautsdata2.pkg";
+    }
     std::ifstream pkg_in(pkg_path, std::ios::binary);
     if (pkg_in.is_open()) {
         struct AnimSource {
@@ -478,45 +486,55 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             const char* anim_path;
         };
         static constexpr AnimSource kAnims[] = {
-            {"CAMA.apf", "anims/lili/lili_waitcycle.jan"},
-            {"CAMA.apf", "anims/lili/punch.jan"},
-            {"CAMA.apf", "anims/lili/tk.jan"},
-            {"CAMA.apf", "anims/campkids/run01.jan"},
-            {"CAMA.apf", "anims/campkids/walk01.jan"},
-            {"CAMA.apf", "anims/campkids/jumpjoy01.jan"},
-            {"CAMA.apf", "anims/campkids/idle01.jan"},
+            // Lili (native lili skeleton)
+            {"CABH.apf", "anims/lili/lili_waitcycle.jan"},
+            {"CABH.apf", "anims/lili/tk.jan"},
+            {"CABH.apf", "anims/lili/flinch.jan"},
+            {"CABH.apf", "anims/lili/punch.jan"},
+            // Dogen (native dogen skeleton)
             {"CABH.apf", "anims/dogen/breathe_posea.jan"},
-            {"CABH.apf", "anims/dogen/runpanic.jan"},
+            {"BBA1.apf", "anims/dogen/runpanic.jan"},
             {"CABH.apf", "anims/dogen/fall_loop.jan"},
             {"CABH.apf", "anims/dogen/punch_priority.jan"},
-            {"CASA.apf", "anims/sasha/sasha_idle1.jan"},
+            // Sasha Nein (native sasha skeleton)
+            {"CABU.apf", "anims/sasha/sasha_idle1.jan"},
             {"CASA.apf", "anims/sasha/sashatk.jan"},
+            {"CASA.apf", "anims/sasha/jumpon_reaction.jan"},
             {"ASLB.apf", "anims/sasha/sashapsiblast.jan"},
+            // Milla Vodello (native milla skeleton)
             {"CABH.apf", "anims/milla/meditate.jan"},
             {"CABH.apf", "anims/milla/milla_psi_move_loop.jan"},
+            {"CABH.apf", "anims/milla/millatk.jan"},
             {"ASLB.apf", "anims/milla/milla_psiblast.jan"},
             {"MIFL.apf", "anims/milla/idle01.jan"},
             {"MIFL.apf", "anims/milla/milla_danceloop01.jan"},
-            {"CAMA.apf", "anims/janitor/idle1_janitor.jan"},
-            {"CAMA.apf", "anims/janitor/walk_janitor.jan"},
-            {"CAMA.apf", "anims/janitor/fordtk.jan"},
-            {"CAKC.apf", "anims/coach/coach_radioidle1.jan"},
-            {"CAKC.apf", "anims/coach/coach_talk.jan"},
-            {"CAKC.apf", "anims/coach/coachtk.jan"},
-            {"BVWC.apf", "anims/luchalibre/luchalibrerun.jan"},
-            {"BVWC.apf", "anims/luchalibre/tk_fall.jan"},
-            {"MMI1.apf", "anims/boyd/idle1.jan"},
-            {"MMI1.apf", "anims/boyd/boydchalk_walk.jan"},
-            {"MMI1.apf", "anims/boyd/tk.jan"},
-            {"CAMA.apf", "anims/bobby/talk_loop.jan"},
-            {"CAMA.apf", "anims/bobby/run.jan"},
-            {"CAMA.apf", "anims/bobby/walk.jan"},
-            {"CAMA.apf", "anims/bobby/punch.jan"},
+            // Ford Cruller (native janitor skeleton)
+            {"CABH.apf", "anims/janitor/idle1_janitor.jan"},
+            {"CABH.apf", "anims/janitor/walk_janitor.jan"},
+            {"CABH.apf", "anims/janitor/jumpon_reaction.jan"},
+            {"CABH.apf", "anims/janitor/fordtk.jan"},
+            {"CABH.apf", "anims/janitor/ninja_slap.jan"},
+            // Coach Oleander (native coach skeleton)
+            {"CABU.apf", "anims/coach/coach_radioidle1.jan"},
+            {"CABU.apf", "anims/coach/coachtk.jan"},
+            {"CABU.apf", "anims/coach/coach_psiblast_reaction.jan"},
+            {"CABU.apf", "anims/coach/yourlatesoldier.jan"},
+            // Boyd Cooper (native boyd skeleton)
+            {"MMDM.apf", "anims/boyd/idle1.jan"},
+            {"ASGR.apf", "anims/boyd/boydchalk_walk.jan"},
+            {"ASGR.apf", "anims/boyd/tk.jan"},
+            {"ASGR.apf", "anims/boyd/firestarting.jan"},
+            // Bobby Zilch (native bobby skeleton)
+            {"CABH.apf", "anims/bobby/talk_loop.jan"},
+            {"CABH.apf", "anims/bobby/run.jan"},
+            {"CABH.apf", "anims/bobby/walk.jan"},
+            {"CABH.apf", "anims/bobby/punch.jan"},
             {"BBA1.apf", "anims/bobby/jumpontorail.jan"},
+            // Censor (native censor1l skeleton)
             {"BVRB.apf", "anims/censor1l/idle1.jan"},
             {"BVRB.apf", "anims/censor1l/run3.jan"},
             {"BVRB.apf", "anims/censor1l/jump_loop.jan"},
-            {"BVRB.apf", "anims/censor1l/attackhopback.jan"},
+            {"BVRB.apf", "anims/censor1l/melee1_scaled.jan"},
         };
 
         std::unordered_map<std::string, std::vector<std::string>> anims_by_apf;
@@ -525,15 +543,20 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         }
 
         std::vector<std::uint8_t> buf;
+        std::unordered_set<std::string> missing_anims;
         for (const auto& kv : anims_by_apf) {
             std::vector<std::uint8_t> apf;
-            if (!detail::read_file_bytes(pack_dir / kv.first, apf)) continue;
-            const auto idx = detail::index_apf_anims(apf);
+            const bool loaded_apf = detail::read_file_bytes(pack_dir / kv.first, apf);
+            const auto idx = loaded_apf ? detail::index_apf_anims(apf)
+                                        : std::unordered_map<std::string, detail::ApfAnimEntry>{};
             for (const auto& anim_rel : kv.second) {
                 const auto out_anim = work_resource_dir / anim_rel;
                 if (std::filesystem::is_regular_file(out_anim, ec)) continue;
                 auto ait = idx.find(anim_rel);
-                if (ait == idx.end()) continue;
+                if (ait == idx.end()) {
+                    missing_anims.insert(anim_rel);
+                    continue;
+                }
                 buf.resize(ait->second.pkg_size);
                 pkg_in.clear();
                 pkg_in.seekg(static_cast<std::streamoff>(ait->second.pkg_offset), std::ios::beg);
@@ -545,11 +568,38 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
                 }
             }
         }
+        // Fallback scan across all .apf files if any anim wasn't in its primary .apf (handles regional/port variants)
+        if (!missing_anims.empty()) {
+            for (const auto& entry : std::filesystem::directory_iterator(pack_dir, ec)) {
+                if (missing_anims.empty()) break;
+                if (!entry.is_regular_file() || entry.path().extension() != ".apf") continue;
+                std::vector<std::uint8_t> apf;
+                if (!detail::read_file_bytes(entry.path(), apf)) continue;
+                const auto idx = detail::index_apf_anims(apf);
+                for (auto it = missing_anims.begin(); it != missing_anims.end();) {
+                    auto ait = idx.find(*it);
+                    if (ait != idx.end()) {
+                        buf.resize(ait->second.pkg_size);
+                        pkg_in.clear();
+                        pkg_in.seekg(static_cast<std::streamoff>(ait->second.pkg_offset), std::ios::beg);
+                        if (pkg_in.read(reinterpret_cast<char*>(buf.data()),
+                                        static_cast<std::streamsize>(ait->second.pkg_size))) {
+                            if (detail::write_file_bytes(work_resource_dir / *it, buf.data(), buf.size())) {
+                                ++stats.anims_written;
+                            }
+                        }
+                        it = missing_anims.erase(it);
+                    } else {
+                        ++it;
+                    }
+                }
+            }
+        }
     }
 
     // Write marker only once we successfully verified/extracted the core character meshes
     if (stats.meshes_written > 0 || std::filesystem::is_regular_file(work_resource_dir / "characters" / "sasha.plb", ec)) {
-        const std::string tag = "psycoopdx-character-cache-v2\n";
+        const std::string tag = "psycoopdx-character-cache-v3\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

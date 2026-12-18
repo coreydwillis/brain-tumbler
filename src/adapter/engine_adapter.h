@@ -66,7 +66,7 @@ public:
                             (c >= '0' && c <= '9') || c == '_';
             if (!ok) return;
         }
-        execute_game_lua("__psycoop_play_sfx('" + cue_name + "')");
+        execute_game_lua("if __psycoop_play_sfx then __psycoop_play_sfx('" + cue_name + "') end");
     }
 
     // Lua 4.0 bridge for game-side helpers

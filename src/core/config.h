@@ -22,6 +22,9 @@ struct CoopConfig {
     std::string relay_host;           // Optional PsyNet open-source online relay hostname/IP
     std::uint16_t relay_port = 27779; // Default PsyCoopRelayServer UDP port
     std::string room_code;            // Online room code registered with/joined via PsyNet relay
+    std::string server_name;          // Optional public lobby display name in Online Server Browser
+    std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
+    bool public_listing = true;       // Show room in PsyNet public server browser when using relay
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
@@ -66,6 +69,9 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "relay_host") cfg.relay_host = val;
             else if (key == "relay_port") cfg.relay_port = static_cast<std::uint16_t>(std::atoi(val.c_str()));
             else if (key == "room_code") cfg.room_code = val;
+            else if (key == "server_name") cfg.server_name = val;
+            else if (key == "password" || key == "lobby_password") cfg.lobby_password = val;
+            else if (key == "public_listing" || key == "public") cfg.public_listing = parse_bool_str(val, cfg.public_listing);
         }
     }
 
@@ -74,6 +80,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_PORT")) cfg.port = static_cast<std::uint16_t>(std::atoi(v));
     if (const char* v = std::getenv("PSYCOOP_NAME")) cfg.player_name = v;
     if (const char* v = std::getenv("PSYCOOP_CHAR")) cfg.character = v;
+    if (const char* v = std::getenv("PSYCOOP_CHARACTER")) cfg.character = v;
     if (const char* v = std::getenv("PSYCOOP_GAMEMODE")) cfg.gamemode = v;
     if (const char* v = std::getenv("PSYCOOP_SKIP_INTRO")) cfg.skip_intro = parse_bool_str(v, cfg.skip_intro);
     if (const char* v = std::getenv("PSYCOOP_KEEP_CUTSCENES")) cfg.keep_cutscenes = parse_bool_str(v, cfg.keep_cutscenes);
@@ -81,6 +88,9 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_RELAY_HOST")) cfg.relay_host = v;
     if (const char* v = std::getenv("PSYCOOP_RELAY_PORT")) cfg.relay_port = static_cast<std::uint16_t>(std::atoi(v));
     if (const char* v = std::getenv("PSYCOOP_ROOM_CODE")) cfg.room_code = v;
+    if (const char* v = std::getenv("PSYCOOP_SERVER_NAME")) cfg.server_name = v;
+    if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
+    if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
 
     return cfg;
 }

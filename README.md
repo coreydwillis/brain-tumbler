@@ -21,23 +21,38 @@
 
 ## Features
 
-- **Independent Levels & Open World** - Players do not have to stay in the same level. One player can explore Whispering Rock while others complete different Mental Worlds simultaneously.
-- **Shared Progression** - Synchronizes PSI powers, PSI rank, arrowheads, unlocked minds, camper brains, and scavenger hunt items across the lobby.
-- **Area-Host Entity Sync** - The first player to enter a level automatically becomes its authoritative Area Host for collectibles, doors, and world entities, migrating seamlessly if they leave.
-- **Zero-Config LAN & Invite Codes** - Lobbies on the same Wi-Fi/LAN appear automatically in the launcher's Live LAN Browser. Share a short `PSY-XXXX-XXXX-XXXX` Invite Code to play online over Tailscale or port-forwarded UDP.
-- **Game Modes** - Built-in **Co-op Campaign**, **Hide & Seek** (with arena warp, hiding countdown, and proximity tagging), and **Tag**, plus a `sm64coopdx`-style `gGlobalSyncTable` / `gPlayerSyncTable` Lua modding architecture.
-- **Playable Characters** - Switch between Raz, Lili, Dogen, Sasha Nein, Milla Vodello, Ford Cruller, Coach Oleander, and Boyd Cooper in the launcher or via `/char`.
-- **Crossplay** - Native Linux, Windows, and macOS (via Whisky/CrossOver/Wine) all speak the same platform-independent UDP protocol and play together in the same lobby.
-- **Nebula GOG Companion** - Ships as a GTK4/libadwaita Flatpak (`io.github.coreydwillis.PsyCoopDX`) designed to install and launch as an optional add-on from [nebula-gog](https://github.com/coreydwillis/nebula-gog).
+- **Independent Levels & Open World** — Players do not have to stay in the same level. Explore Whispering Rock together or split across different Mental Worlds simultaneously, with Story Co-op (keep all cutscenes) or Open-World (skip cutscenes & opening logos) modes.
+- **Shared Co-op World, Progression & Inventory** — Synchronizes PSI powers, PSI rank, arrowheads, PSI cards/cores, cobwebs, collectibles, broken crates/props, doors/switches, quest objectives, and shared inventory items across the lobby.
+- **Area-Host Entity & NPC Sync** — The first player in a level automatically acts as its Area Host for collectibles, breakables, and 10 Hz NPC/enemy movement & animations, migrating seamlessly if they leave.
+- **All 11 Playable Characters in Every World** — Play as Raz, Lili, Dogen, Sasha Nein, Milla Vodello, Ford Cruller, Coach Oleander, Boyd Cooper, Straitjacket Raz, Bobby Zilch, or Censor in any of the 50 levels (automatically cached from your own installed game packfiles at runtime; no copyrighted files bundled), with native animations and synced PSI/melee visual FX (giant PSI fist, Thought Bubble, PSI Blast beam, Pyrokinesis/TK/Confusion/Clairvoyance auras, Invisibility).
+- **4 Built-In Game Modes & Live Mode Switching** — **Co-op Campaign**, **Hide & Seek** (Seeker freeze countdown, proximity tagging, radar opponent-hiding, scores), **Psychic Tag** (hot-potato survival points & shield), and **Figment Hunt** (collectible point race to 200 pts), switchable live in-game (`F11` / `⌥-`) with native Psychonauts sound cues.
+- **Psychic HUD, Teammate Radar, Pings & Emotes** — OpenGL HUD overlay (Linux & macOS) and Win32 HUD overlay (Windows) with yaw-rotated teammate radar, `F5`/`⌥5` 3D Thought Bubble waypoint pings, `F4`/`⌥4` quick-chat emotes, real UDP RTT ping (`ms`) in the `TAB` roster, low-HP teammate alerts, and graceful host-quit handling.
+- **Online Public Server Browser, Password Protection & Word Filter** — Includes the MIT UDP `psycoop_relay` server with public/unlisted server browsing, SHA-256 salted password protection (zero plaintext over UDP or in `.ini`), brute-force rate limiting, and runtime external community offensive-word filtering (LDNOOBW fetched & cached at runtime; zero words stored in repo).
+- **Native Crossplay (Linux ↔ macOS ↔ Windows)** — Native Linux (Flatpak with automatic update + auto-relaunch), native 64-bit macOS (`.dmg` with `⌥+4`..`⌥+⌫` Option shortcuts), and Windows (`dinput8.dll` + PowerShell GUI launcher) all join the exact same UDP lobby.
+- **Nebula GOG Companion** — Ships as a GTK4/libadwaita Flatpak (`io.github.coreydwillis.PsyCoopDX`) designed to install and launch as an optional add-on from [nebula-gog](https://github.com/coreydwillis/nebula-gog).
 
 See [Using the Launcher](docs/launcher.md) and [Multiplayer Guide](docs/multiplayer.md) for every setting and command.
 
 ## Requirements
 
-- A legitimate PC copy of *Psychonauts* (2005) from **GOG** or **Steam**
-- **Linux:** Native GOG/Steam 32-bit Linux install (or Windows version via Proton/Wine)
-- **Windows:** Windows 10 or 11 with the GOG or Steam PC version
-- **macOS:** Intel or Apple Silicon Mac running the Windows PC version inside **Whisky**, **CrossOver**, or **Wine** *(Apple dropped 32-bit support in macOS 10.15, so the legacy 32-bit macOS binary cannot run natively)*
+- A legitimate PC copy of *Psychonauts* (2005) from **GOG** or **Steam** (App ID `3830`)
+- **Linux:** Native GOG or **Steam** 32-bit Linux install (auto-detected across `~/.local/share/Steam`, Flatpak Steam, and secondary `libraryfolders.vdf` drives/SD cards; Proton installs are also supported via `WINEDLLOVERRIDES="dinput8=n,b" %command%`)
+- **Windows:** Windows 10 or 11 with the **Steam** (auto-detected via Registry + `libraryfolders.vdf` with `SteamAppId=3830`) or **GOG** PC version
+- **macOS:** Native 64-bit GOG macOS install (`Psychonauts.app`, runs natively on Intel Macs and via Rosetta 2 on Apple Silicon M1–M4), or Windows Steam via CrossOver/Whisky (`dinput8=n,b`)
+
+## In-Game Multiplayer Controls
+
+| Action | Linux / Windows | macOS (No Fn Needed!) |
+| :--- | :--- | :--- |
+| Quick-Chat & Psychic Emote | `F4` | `⌥4` (or `F4`) |
+| Drop 3D Psychic Waypoint Ping | `F5` | `⌥5` (or `F5`) |
+| Cycle Playable Character (all 11) | `F6` | `⌥6` (or `F6`) |
+| Teleport / Warp to Teammate (cycles peers) | `F7` | `⌥7` (or `F7`) |
+| Summon All Players to Your Level (Host) | `F8` | `⌥8` (or `F8`) |
+| Player Roster, Ping (ms) & Scores | Hold `TAB` / Toggle `F9` | Hold `TAB` / Toggle `⌥9` |
+| Start / Restart Match Round (Host) | `F10` | `⌥0` (or `F10`) |
+| Switch Gamemode Live (Host) | `F11` | `⌥-` (or `F11`) |
+| Leave Multiplayer -> Main Menu (2x press) | `F12` (2x) | `⌥⌫` (2x) (or `F12`) |
 
 ## Install on Linux (Recommended — Flatpak / Nebula GOG)
 
@@ -52,9 +67,9 @@ For non-Flatpak Linux setups, download `psycoopdx-linux-x86.tar.gz` and run `./l
 
 ## Install on Windows
 
-1. Download `psycoopdx-win32-x86.zip` from [Releases](https://github.com/coreydwillis/psycoopdx/releases).
-2. Extract `dinput8.dll` and `psycoopdx.ini.example` (renamed to `psycoopdx.ini`) into the same folder as `Psychonauts.exe`.
-3. Edit `psycoopdx.ini` to set `mode = host` or `mode = client` and launch *Psychonauts*.
+1. Download `psycoopdx-win32-x86.zip` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and extract it.
+2. Double-click **`PsyCoopDX-Launcher.bat`** to open the GUI launcher (Host, Join LAN/IP, and Online Server Browser tabs).
+3. Select your Psychonauts folder (containing `Psychonauts.exe`), pick your character and mode, and click **Host & Launch** or **Join & Launch** — `dinput8.dll` is installed automatically.
 
 ## Install on macOS (Native App `.dmg` — No Wine Needed!)
 

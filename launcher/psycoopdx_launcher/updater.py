@@ -192,3 +192,32 @@ def download_and_install_flatpak_update(
             raise RuntimeError(lines[-1] if lines else f"flatpak exited {proc.returncode}")
 
     return update.tag
+
+
+def relaunch_after_update(app_id: str = "io.github.coreydwillis.PsyCoopDX") -> None:
+    """Spawns a detached relaunch of the updated Linux launcher so the old window can exit cleanly."""
+    if is_flatpak():
+        # Wait 1s for the current Flatpak instance to quit, then launch the newly installed Flatpak on host
+        subprocess.Popen(
+            [
+                "flatpak-spawn",
+                "--host",
+                "sh",
+                "-c",
+                f'sleep 1 && exec flatpak run "{app_id}"',
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    else:
+        import sys
+
+        subprocess.Popen(
+            [sys.executable, "-m", "psycoopdx_launcher"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )

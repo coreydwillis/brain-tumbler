@@ -1,8 +1,10 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
+#include "net/content_filter.h"
 #include "net/network_manager.h"
 #include "net/relay_server.h"
+#include "net/security_utils.h"
 #include "net/serializer.h"
 #include "net/udp_transport.h"
 
@@ -232,6 +234,7 @@ int main() {
             if (!c.npc_idle_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.npc_idle_anim).empty());
             if (!c.npc_move_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.npc_move_anim).empty());
             if (!c.fallback_idle_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.fallback_idle_anim).empty());
+            PSY_CHECK(!c.sfx_select.empty() && !c.sfx_jump.empty() && !c.sfx_attack.empty() && !c.sfx_ping.empty());
         }
     }
 
@@ -281,6 +284,120 @@ int main() {
         PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/CAIO.bik", true, true, false));
         PSY_CHECK(!should_skip_bink_video("WorkResource/cutscenes/prerendered/INTRO.bik", true, true, true));
         PSY_CHECK(!should_skip_bink_video("WorkResource/cutscenes/prerendered/CAIO.bik", true, true, true));
+    }
+
+    // 8. SHA-256, salted password hashing, constant-time compare, password-protected lobby & brute-force limit
+    {
+        PSY_CHECK(sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        const std::string pw_hash = hash_lobby_password("WhisperingRock!99");
+        PSY_CHECK(pw_hash.size() == 64);
+        PSY_CHECK(pw_hash != "WhisperingRock!99");
+        PSY_CHECK(constant_time_equals(pw_hash, hash_lobby_password("WhisperingRock!99")));
+        PSY_CHECK(!constant_time_equals(pw_hash, hash_lobby_password("WrongPassword")));
+
+        SecAdapter host_ad;
+        SecAdapter bad_ad;
+        SecAdapter good_ad;
+        CoopNetworkManager host;
+        CoopNetworkManager bad_cli;
+        CoopNetworkManager good_cli;
+        host.set_lan_broadcast_enabled(false);
+        host.configure_lobby_options("Secret Camp", "WhisperingRock!99", true);
+        PSY_CHECK(host.start_host(0, "HostRaz"));
+        const std::uint16_t hport = host.local_port();
+
+        // Client with WRONG password must be rejected cleanly via HandshakeReject and returned to STMU
+        bad_cli.configure_lobby_options("", "WrongPassword", true);
+        PSY_CHECK(bad_cli.start_client("127.0.0.1", hport, "Intruder"));
+        for (int i = 0; i < 12; ++i) {
+            host.tick(host_ad, 0.04f);
+            bad_cli.tick(bad_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(!bad_cli.is_connected());
+        PSY_CHECK(bad_cli.last_disconnect_reason().find("password") != std::string::npos);
+        PSY_CHECK(bad_ad.level == "STMU");
+
+        // Client with CORRECT password connects cleanly
+        good_cli.configure_lobby_options("", "WhisperingRock!99", true);
+        PSY_CHECK(good_cli.start_client("127.0.0.1", hport, "LiliFriend"));
+        for (int i = 0; i < 15; ++i) {
+            host.tick(host_ad, 0.04f);
+            good_cli.tick(good_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(good_cli.is_connected());
+
+        // Rogue third-party socket spoofing PeerDisconnect(0) must NOT kick good_cli!
+        UdpTransport rogue;
+        PSY_CHECK(rogue.bind(0));
+        {
+            PacketWriter w;
+            w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, 0, 0});
+            w.write_u8(0);
+            w.finalize_header();
+            rogue.send_to(Endpoint{"127.0.0.1", good_cli.local_port()}, w.bytes());
+        }
+        for (int i = 0; i < 5; ++i) {
+            host.tick(host_ad, 0.04f);
+            good_cli.tick(good_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(good_cli.is_connected()); // Spoofed host disconnect ignored!
+
+        // Real Host clean quit -> broadcasts PeerDisconnect(0) -> Client exits gracefully to STMU!
+        host.stop();
+        for (int i = 0; i < 10; ++i) {
+            good_cli.tick(good_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(!good_cli.is_connected());
+        PSY_CHECK(good_ad.level == "STMU");
+        PSY_CHECK(good_cli.last_disconnect_reason().find("Host ended") != std::string::npos);
+    }
+
+    // 9. Relay Server Browser: public vs unlisted privacy, non-leak of passwords, per-IP rate limit, external word filter
+    {
+        PsyCoopRelayServer relay;
+        relay.load_blocklist_text("# synthetic test blocklist (zero offensive words in repo)\ngriefword\nspam phrase\n");
+        PSY_CHECK(relay.blocklist_size() == 2);
+        PSY_CHECK(relay.start(0));
+        const Endpoint relay_ep{"127.0.0.1", relay.local_port()};
+
+        UdpTransport h1;
+        UdpTransport h2;
+        UdpTransport browser;
+        PSY_CHECK(h1.bind(0));
+        PSY_CHECK(h2.bind(0));
+        PSY_CHECK(browser.bind(0));
+
+        // Blocked server/player names (including leetspeak & phrase obfuscation) rejected with BLOCKED_NAME
+        send_str(h1, relay_ep, "PSYRELAY1|REGISTER|BAD1|1|16|coop|CAMA|Host|1|0|gr1efw0rd camp");
+        PSY_CHECK(recv_str(h1, relay) == "PSYRELAY1|BLOCKED_NAME|BAD1");
+        send_str(h1, relay_ep, "PSYRELAY1|REGISTER|BAD2|1|16|coop|CAMA|Host|1|0|Total Spam Phrase Lobby");
+        PSY_CHECK(recv_str(h1, relay) == "PSYRELAY1|BLOCKED_NAME|BAD2");
+
+        // Benign word containing partial letters must NOT false-positive
+        send_str(h1, relay_ep, "PSYRELAY1|REGISTER|PUB-1|2|16|coop|CAMA|Raz|1|1|Campground Chill");
+        PSY_CHECK(recv_str(h1, relay).rfind("PSYRELAY1|REGISTERED|PUB-1|", 0) == 0);
+
+        // Private (unlisted: public=0) room registers cleanly but MUST NOT appear in LIST
+        send_str(h2, relay_ep, "PSYRELAY1|REGISTER|PRIV-1|1|16|coop|MMI1|Lili|0|1|Friends Only");
+        PSY_CHECK(recv_str(h2, relay).rfind("PSYRELAY1|REGISTERED|PRIV-1|", 0) == 0);
+
+        send_str(browser, relay_ep, "PSYRELAY1|LIST");
+        const std::string listed = recv_str(browser, relay);
+        PSY_CHECK(listed.find("|PUB-1|") != std::string::npos);
+        PSY_CHECK(listed.find("|1|Campground Chill") != std::string::npos); // has_password=1, server_name shown
+        PSY_CHECK(listed.find("PRIV-1") == std::string::npos);             // Private room hidden!
+
+        // Per-IP room exhaustion limit (kMaxRoomsPerIp = 8)
+        for (int i = 0; i < 6; ++i) {
+            send_str(h1, relay_ep, "PSYRELAY1|REGISTER|RM-" + std::to_string(i) + "|1|16|coop|CAMA|Raz|1|0|Room");
+            (void)recv_str(h1, relay);
+        }
+        send_str(h1, relay_ep, "PSYRELAY1|REGISTER|RM-OVERFLOW|1|16|coop|CAMA|Raz|1|0|Room");
+        PSY_CHECK(recv_str(h1, relay) == "PSYRELAY1|RATE_LIMIT");
     }
 
     std::cout << "test_security passed\n";

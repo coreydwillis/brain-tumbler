@@ -359,7 +359,7 @@ int main() {
     assert(host_ad.puppet_chars.find(c2.local_global_index()) == host_ad.puppet_chars.end());
     assert(!c1.session().network_players()[c2.local_global_index()].connected);
 
-    // Test client-side host timeout & automatic puppet despawn when Host goes silent
+    // Test clean Host quit -> immediate Client disconnect, puppet despawn, and return to Main Menu!
     c1.set_peer_timeout_sec(0.5f);
     host.stop();
     for (int i = 0; i < 15; ++i) {
@@ -368,6 +368,7 @@ int main() {
     }
     assert(!c1.is_connected());
     assert(c1_ad.puppet_chars.empty());
+    assert(c1_ad.level_code == "STMU");
 
     // Verify real Psychonauts character mesh paths & rig flags
     assert(CharacterRegistry::find_by_id(CharacterId::Raz).mesh_path == "characters/dartnew.plb");
@@ -435,7 +436,7 @@ int main() {
         // Test Psychic Waypoint Ping (F5), Quick Emote (F4), Live Gamemode Cycle (F11),
         // Real UDP RTT Ping (KeepAlive pong), Co-op Radar, and Low-HP Teammate Alert
         rhost_ad.local_state.position = Vec3{100.0f, 0.0f, 200.0f};
-        rhost_ad.local_state.health = 20; // Low HP -> triggers teammate alert on rcli!
+        rhost_ad.local_state.health = 2; // Low HP (<= 3 out of 12) -> triggers teammate alert on rcli!
         rcli_ad.local_state.position = Vec3{400.0f, 0.0f, 200.0f};
         GameModeManager rgm;
         CoopHotkeyState hk_host{};

@@ -13,6 +13,7 @@ from .core import (
     GAMEMODES,
     START_LEVELS,
     LauncherConfig,
+    detect_install_edition,
     is_flatpak,
     launch_psychonauts,
     load_launcher_prefs,
@@ -29,7 +30,13 @@ from .network_helpers import (
     parse_host_port,
     query_relay_lobbies,
 )
-from .updater import ReleaseUpdate, check_for_update, download_and_install_flatpak_update
+from .content_filter import CommunityWordFilter
+from .updater import (
+    ReleaseUpdate,
+    check_for_update,
+    download_and_install_flatpak_update,
+    relaunch_after_update,
+)
 
 APP_NAME = "PsyCoopDX"
 
@@ -135,7 +142,12 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.lan_ip = detect_lan_ip()
             self.scanner = LanLobbyScanner()
             self.scanner.start()
+            self.word_filter = CommunityWordFilter()
+            self.word_filter.load_cached()
+            threading.Thread(target=self.word_filter.refresh_async_safe, daemon=True).start()
             self._lan_rows: list[Gtk.Widget] = []
+            self._online_rooms_cache: list[RelayLobby] = []
+            self._online_relay_target: tuple[str, int] = ("", 27779)
             self._char_buttons: dict[str, Gtk.Button] = {}
             self._pending_update: ReleaseUpdate | None = None
             self._syncing_char = False
@@ -493,6 +505,26 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             )
             self.host_room_row.connect("changed", self._save_prefs_from_ui)
             online_group.add(self.host_room_row)
+
+            self.host_server_name_row = Adw.EntryRow(
+                title="Public Server Name (Optional)",
+                text=self.prefs.get("server_name", ""),
+            )
+            self.host_server_name_row.connect("changed", self._save_prefs_from_ui)
+            online_group.add(self.host_server_name_row)
+
+            self.host_password_row = Adw.PasswordEntryRow(
+                title="Lobby Password (Optional)",
+            )
+            online_group.add(self.host_password_row)
+
+            self.host_public_row = Adw.SwitchRow(
+                title="List Publicly in Online Server Browser",
+                subtitle="Turn off for an unlisted private room (friends join by Room Code only)",
+            )
+            self.host_public_row.set_active(bool(self.prefs.get("public_listing", True)))
+            self.host_public_row.connect("notify::active", lambda *_: self._save_prefs_from_ui())
+            online_group.add(self.host_public_row)
             body.append(online_group)
 
             # Installation path with native folder picker
@@ -562,11 +594,11 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.lan_group.add(self.lan_empty_row)
             body.append(self.lan_group)
 
-            # Online Lobbies (PsyNet Relay Browser)
+            # Online Server Browser (PsyNet Relay)
             self._online_rows: list[Gtk.Widget] = []
             self.online_group = Adw.PreferencesGroup(
-                title=esc("Online Lobbies (PsyNet Relay)"),
-                description=esc("Query an open-source psycoop_relay server (host:27779) to browse or join online rooms without port forwarding."),
+                title=esc("Online Server Browser (PsyNet)"),
+                description=esc("Browse public online servers on a psycoop_relay server (host:27779). Locked lobbies prompt for a password."),
             )
             self.join_relay_row = Adw.EntryRow(
                 title="PsyNet Relay Server (host:port)",
@@ -583,8 +615,12 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.join_relay_row.add_suffix(refresh_online_btn)
             self.online_group.add(self.join_relay_row)
 
+            self.online_search_row = Adw.EntryRow(title="Filter Servers (name, host, world, mode)")
+            self.online_search_row.connect("changed", lambda *_: self._render_filtered_online_lobbies())
+            self.online_group.add(self.online_search_row)
+
             self.online_empty_row = Adw.ActionRow(
-                title=esc("No online rooms loaded yet"),
+                title=esc("No online servers loaded yet"),
                 subtitle=esc("Enter a PsyNet relay server above and click Refresh."),
             )
             self.online_group.add(self.online_empty_row)
@@ -617,6 +653,9 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.join_char_row.set_selected(1)
             self.join_char_row.connect("notify::selected", self._on_join_char_changed)
             direct_group.add(self.join_char_row)
+
+            self.join_password_row = Adw.PasswordEntryRow(title="Lobby Password (if required)")
+            direct_group.add(self.join_password_row)
             body.append(direct_group)
 
             return self._wrap_clamped_page(body)
@@ -769,6 +808,10 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 self.prefs["relay_server"] = self.host_relay_row.get_text().strip()
             if hasattr(self, "host_room_row"):
                 self.prefs["room_code"] = self.host_room_row.get_text().strip()
+            if hasattr(self, "host_server_name_row"):
+                self.prefs["server_name"] = self.host_server_name_row.get_text().strip()
+            if hasattr(self, "host_public_row"):
+                self.prefs["public_listing"] = self.host_public_row.get_active()
             save_launcher_prefs(self.prefs)
 
         def _on_lobby_setting_changed(self) -> None:
@@ -835,11 +878,11 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
 
         def _refresh_game_install_status(self) -> None:
             d = resolve_game_dir(self.dir_row.get_text().strip())
-            installed = (d / "Psychonauts").is_file() or (d / "Psychonauts.exe").is_file()
+            edition = detect_install_edition(d)
             self.sidebar_install_pill.remove_css_class("psy-pill-ready")
             self.sidebar_install_pill.remove_css_class("psy-pill-warn")
-            if installed:
-                self.sidebar_install_pill.set_label("Game Ready")
+            if edition:
+                self.sidebar_install_pill.set_label(edition)
                 self.sidebar_install_pill.add_css_class("psy-pill-ready")
             else:
                 self.sidebar_install_pill.set_label("Game Not Found")
@@ -952,15 +995,32 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                         upd,
                         on_progress=lambda msg: GLib.idle_add(self.show_toast, msg),
                     )
-                    GLib.idle_add(
-                        self.show_toast,
-                        f"Updated to {tag}! Restart {APP_NAME} to use the new version.",
-                        6,
-                    )
+                    GLib.idle_add(self._on_update_installed_relaunch, tag)
                 except Exception as exc:
                     GLib.idle_add(self.show_toast, f"Update failed: {exc}", 6)
 
             threading.Thread(target=worker, daemon=True).start()
+
+        def _on_update_installed_relaunch(self, tag: str) -> bool:
+            self.show_toast(f"Updated to {tag}! Relaunching {APP_NAME}…", timeout=4)
+            try:
+                relaunch_after_update(APP_ID)
+                GLib.timeout_add(450, self._quit_after_update)
+            except Exception as exc:
+                self.show_toast(
+                    f"Updated to {tag}! Please restart {APP_NAME} manually ({exc}).",
+                    timeout=6,
+                )
+            return False
+
+        def _quit_after_update(self) -> bool:
+            self.scanner.stop()
+            app = self.get_application()
+            if app is not None:
+                app.quit()
+            else:
+                self.close()
+            return False
 
         def _on_close(self, *_args) -> bool:
             self.scanner.stop()
@@ -1044,22 +1104,43 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             threading.Thread(target=worker, daemon=True).start()
 
         def _apply_online_lobbies(self, rhost: str, rport: int, rooms: list[RelayLobby]) -> bool:
+            self._online_rooms_cache = list(rooms)
+            self._online_relay_target = (rhost, rport)
+            self._render_filtered_online_lobbies()
+            return False
+
+        def _render_filtered_online_lobbies(self) -> None:
             for row in self._online_rows:
                 self.online_group.remove(row)
             self._online_rows.clear()
+            rhost, rport = self._online_relay_target
+            query = self.online_search_row.get_text().strip().lower() if hasattr(self, "online_search_row") else ""
+            rooms = []
+            for room in self._online_rooms_cache:
+                if self.word_filter.contains_blocked(room.server_name) or self.word_filter.contains_blocked(room.host_name):
+                    continue
+                hay = f"{room.server_name} {room.host_name} {room.room_code} {room.host_level} {room.gamemode}".lower()
+                if not query or query in hay:
+                    rooms.append(room)
             if not rooms:
                 self.online_empty_row.set_visible(True)
-                self.online_empty_row.set_title(esc(f"No public rooms on {rhost}:{rport}"))
-                return False
+                if rhost:
+                    self.online_empty_row.set_title(esc(f"No matching public servers on {rhost}:{rport}"))
+                return
             self.online_empty_row.set_visible(False)
             for room in rooms:
+                title_text = room.server_name or f"{room.host_name}'s Online Room"
+                if room.has_password:
+                    title_text = f"🔒 {title_text}"
                 row = Adw.ActionRow(
-                    title=esc(f"{room.host_name}'s Online Room ({room.room_code})"),
-                    subtitle=esc(f"World: {room.host_level} • via {rhost}:{rport}"),
+                    title=esc(title_text),
+                    subtitle=esc(f"Host: {room.host_name} • Code: {room.room_code} • World: {room.host_level}"),
                 )
                 dot = Gtk.Box(valign=Gtk.Align.CENTER, css_classes=["psy-live-dot"])
                 row.add_prefix(dot)
                 badges = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
+                if room.has_password:
+                    badges.append(make_pill("Password", "psy-pill-warn"))
                 badges.append(make_pill(room.gamemode.replace("_", " ").title(), "psy-pill-accent"))
                 badges.append(make_pill(f"{room.player_count}/{room.max_players}"))
                 row.add_suffix(badges)
@@ -1072,13 +1153,40 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 row.add_suffix(btn)
                 self.online_group.add(row)
                 self._online_rows.append(row)
-            return False
+
+        def _prompt_password_and_join(self, room: RelayLobby, rhost: str, rport: int, target_level: str) -> None:
+            dlg = Adw.AlertDialog(
+                heading=f"Password Required",
+                body=f"Enter the password for '{room.server_name or room.room_code}'.",
+            )
+            pw_entry = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text="Lobby password")
+            dlg.set_extra_child(pw_entry)
+            dlg.add_response("cancel", "Cancel")
+            dlg.add_response("join", "Join Server")
+            dlg.set_response_appearance("join", Adw.ResponseAppearance.SUGGESTED)
+            dlg.set_default_response("join")
+
+            def on_resp(_d, resp):
+                if resp == "join":
+                    pw = pw_entry.get_text().strip()
+                    if not pw:
+                        self.show_toast("Please enter a password to join this server.")
+                        return
+                    self._launch_client(
+                        room.host_ip, room.game_port, target_level, rhost, rport, room.room_code, password=pw
+                    )
+
+            dlg.connect("response", on_resp)
+            dlg.present(self)
 
         def _on_join_online_room(self, room: RelayLobby, rhost: str, rport: int) -> None:
             lvl = room.host_level.strip()
             target_level = (
                 lvl if (lvl and lvl.upper() != "MENU" and not lvl.upper().startswith("ST")) else ""
             )
+            if room.has_password:
+                self._prompt_password_and_join(room, rhost, rport, target_level)
+                return
             self._launch_client(room.host_ip, room.game_port, target_level, rhost, rport, room.room_code)
 
         def _on_join_lan_lobby(self, lobby: LanLobby) -> None:
@@ -1086,20 +1194,39 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             target_level = (
                 lvl if (lvl and lvl.upper() != "MENU" and not lvl.upper().startswith("ST")) else ""
             )
-            self._launch_client(lobby.host_ip, lobby.game_port, target_level)
+            self._launch_client(
+                lobby.host_ip,
+                lobby.game_port,
+                target_level,
+                password=self.join_password_row.get_text().strip(),
+            )
+
+        def _validate_public_text(self, label: str, value: str) -> bool:
+            if value and self.word_filter.contains_blocked(value):
+                self.show_toast(f"{label} contains blocked language. Please choose a different name.", timeout=5)
+                return False
+            return True
 
         def _on_host_launch(self, *_args) -> None:
             self._save_prefs_from_ui()
+            player_name = self.host_name_row.get_text().strip() or "Raz"
+            server_name = self.host_server_name_row.get_text().strip()
+            rcode = self.host_room_row.get_text().strip()
+            if not (
+                self._validate_public_text("Player Name", player_name)
+                and self._validate_public_text("Server Name", server_name)
+                and self._validate_public_text("Room Code", rcode)
+            ):
+                return
             parsed_relay = parse_host_port(self.host_relay_row.get_text().strip(), 27779)
             rhost, rport = parsed_relay if parsed_relay else ("", 27779)
-            rcode = self.host_room_row.get_text().strip()
             if rhost and not rcode:
                 rcode = f"PSY-{self._current_host_port()}"
             cfg = LauncherConfig(
                 mode="host",
                 host="127.0.0.1",
                 port=self._current_host_port(),
-                name=self.host_name_row.get_text().strip() or "Raz",
+                name=player_name,
                 character=CHARACTERS[self.host_char_row.get_selected()][0],
                 gamemode=GAMEMODES[self.host_mode_row.get_selected()][0],
                 skip_intro=self.skip_intro_row.get_active(),
@@ -1108,19 +1235,25 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 relay_host=rhost,
                 relay_port=rport,
                 room_code=rcode,
+                server_name=server_name or f"{player_name}'s Lobby",
+                lobby_password=self.host_password_row.get_text().strip(),
+                public_listing=self.host_public_row.get_active(),
             )
             self._do_launch(cfg)
 
         def _on_join_launch(self, *_args) -> None:
             raw = self.join_code_row.get_text().strip()
+            pw = self.join_password_row.get_text().strip()
             decoded = decode_room_code(raw)
             if decoded:
-                self._launch_client(decoded[0], decoded[1], "")
+                self._launch_client(decoded[0], decoded[1], "", password=pw)
                 return
             # Allow joining a PsyNet room code directly when Relay Server is configured
             parsed_relay = parse_host_port(self.join_relay_row.get_text().strip(), 27779)
             if parsed_relay and raw:
-                self._launch_client(parsed_relay[0], parsed_relay[1], "", parsed_relay[0], parsed_relay[1], raw)
+                self._launch_client(
+                    parsed_relay[0], parsed_relay[1], "", parsed_relay[0], parsed_relay[1], raw, password=pw
+                )
                 return
             self.show_toast("Enter a valid Invite Code (PSY-…), IP:Port, or PsyNet Room Code.")
 
@@ -1132,13 +1265,17 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             relay_host: str = "",
             relay_port: int = 27779,
             room_code: str = "",
+            password: str = "",
         ) -> None:
             self._save_prefs_from_ui()
+            join_name = self.join_name_row.get_text().strip() or "Lili"
+            if not self._validate_public_text("Player Name", join_name):
+                return
             cfg = LauncherConfig(
                 mode="client",
                 host=ip,
                 port=port,
-                name=self.join_name_row.get_text().strip() or "Lili",
+                name=join_name,
                 character=CHARACTERS[self.join_char_row.get_selected()][0],
                 gamemode="coop",
                 skip_intro=self.skip_intro_row.get_active(),
@@ -1147,6 +1284,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 relay_host=relay_host,
                 relay_port=relay_port,
                 room_code=room_code,
+                lobby_password=password,
             )
             self._do_launch(cfg)
 

@@ -9,6 +9,7 @@ enum class PacketType : std::uint8_t {
     HandshakeWelcome    = 0x02,
     KeepAlive           = 0x03, // Periodic heartbeat to detect dropped peers
     PeerDisconnect      = 0x04, // Clean or timeout peer disconnect notification
+    HandshakeReject     = 0x05, // Host -> Client: join rejected (e.g. wrong password or lobby full)
     PlayerSnapshot      = 0x10, // Unreliable 30 Hz transform/anim/PSI state
     PlayerLevelChange   = 0x11, // Reliable level transition (e.g., CASA -> MMI1)
     PlayerCharacter     = 0x12, // Reliable character/model selection
