@@ -14,6 +14,7 @@
 #include "core/config.h"
 #include "mods/character_registry.h"
 #include "net/network_manager.h"
+#include "ui/win32_hud_overlay.h"
 
 #include <atomic>
 #include <chrono>
@@ -42,9 +43,27 @@ using LuaTypeFn      = int (__cdecl*)(lua_State*, int);
 constexpr int kLuaTNumber = 2;
 constexpr int kLuaTString = 3;
 
+HMODULE g_self_module = nullptr;
+
+std::string resolve_module_dir() {
+    char path[MAX_PATH] = {};
+    DWORD len = GetModuleFileNameA(g_self_module, path, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) {
+        return {};
+    }
+    std::string full(path, len);
+    const std::size_t slash = full.find_last_of("\\/");
+    return (slash == std::string::npos) ? std::string{} : full.substr(0, slash + 1);
+}
+
+std::string resolve_win_path(const char* filename) {
+    const std::string dir = resolve_module_dir();
+    return dir.empty() ? std::string(filename) : (dir + filename);
+}
+
 void write_win_log(const std::string& msg) {
     OutputDebugStringA((msg + "\n").c_str());
-    std::ofstream out("psycoopdx.log", std::ios::app);
+    std::ofstream out(resolve_win_path("psycoopdx.log"), std::ios::app);
     if (out.is_open()) {
         out << msg << "\n";
     }
@@ -204,17 +223,41 @@ end
 HMODULE g_real_dinput8 = nullptr;
 std::atomic<bool> g_running{false};
 std::thread g_worker_thread;
+Win32HudOverlay g_win_hud;
+
+std::string build_win_status_line(const CoopNetworkManager& net) {
+    if (net.role() == NetworkRole::Disconnected) {
+        return "PSYCOOPDX | STANDBY";
+    }
+    int count = 0;
+    for (const auto& p : net.session().network_players()) {
+        if (p.connected) ++count;
+    }
+    const auto& me = net.session().network_players()[net.local_global_index()];
+    const std::string lvl = me.level_code.empty() ? "MENU" : me.level_code;
+    if (net.role() == NetworkRole::Host) {
+        return "PSYCOOPDX | HOST UDP:" + std::to_string(net.local_port()) +
+               " | " + std::to_string(count) + "/16 | " + lvl;
+    }
+    if (!net.is_connected()) {
+        return "PSYCOOPDX | CONNECTING... | " + lvl;
+    }
+    return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl;
+}
 
 // Phase 1 Windows x86 EngineAdapter (targets Windows Steam/GOG Psychonauts.exe
 // natively on Windows and under CrossOver/Whisky/Wine on macOS & Proton on Linux).
 class Win32Adapter final : public EngineAdapter {
 public:
     bool initialize() override {
-        offsets_ = load_win32_offsets("psycoopdx.ini");
+        {
+            std::ofstream clear(resolve_win_path("psycoopdx.log"), std::ios::trunc);
+        }
+        offsets_ = load_win32_offsets(resolve_win_path("psycoopdx.ini"));
         if (offsets_.is_complete()) {
             write_win_log("[psycoopdx] Win32Adapter initialized with Lua 4.0 VM bridge active");
         } else {
-            write_win_log("[psycoopdx] Win32Adapter initialized (UDP netcode active; configure [win32_offsets] for in-game Lua 4.0 bridge)");
+            write_win_log("[psycoopdx] Win32Adapter initialized (UDP netcode + 2D HUD active; configure [win32_offsets] for in-game Lua 4.0 bridge)");
         }
         return true;
     }
@@ -224,7 +267,13 @@ public:
     }
 
     bool is_lua_ready() const override {
-        return active_lua_state() != nullptr;
+        const bool ready = active_lua_state() != nullptr;
+        static bool logged_ready = false;
+        if (ready && !logged_ready) {
+            logged_ready = true;
+            write_win_log("[psycoopdx] Lua VM is ready!");
+        }
+        return ready;
     }
 
     std::string get_current_level_code() const override {
@@ -232,7 +281,13 @@ public:
         if (!L) return {};
         ensure_helpers(L);
         do_string(L, "__psycoop_poll_local()");
-        return read_global_string(L, "__psycoop_level");
+        const std::string lvl = read_global_string(L, "__psycoop_level");
+        static std::string last_logged_lvl;
+        if (lvl != last_logged_lvl) {
+            last_logged_lvl = lvl;
+            write_win_log("[psycoopdx] Observed level='" + lvl + "'");
+        }
+        return lvl;
     }
 
     PlayerState read_local_player_state() const override {
@@ -338,6 +393,7 @@ public:
     void warp_to_level(const std::string& level_code) override {
         lua_State* L = active_lua_state();
         if (!L || level_code.empty()) return;
+        write_win_log("[psycoopdx] Warping to level " + level_code);
         char cmd[320];
         std::snprintf(cmd, sizeof(cmd),
                       "if Global and LoadNewLevel then "
@@ -360,11 +416,12 @@ public:
 
     void show_hud_message(const std::string& message) override {
         write_win_log(message);
+        g_win_hud.push_message(message);
         if (HWND hwnd = GetForegroundWindow()) {
             DWORD pid = 0;
             GetWindowThreadProcessId(hwnd, &pid);
             if (pid == GetCurrentProcessId()) {
-                SetWindowTextA(hwnd, ("Psychonauts — " + message).c_str());
+                SetWindowTextA(hwnd, ("Psychonauts - " + message).c_str());
             }
         }
         lua_State* L = active_lua_state();
@@ -456,7 +513,7 @@ void worker_loop() {
     CoopNetworkManager net;
     adapter.initialize();
 
-    const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
     net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
     net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
@@ -465,14 +522,16 @@ void worker_loop() {
 
     if (cfg.mode == "host") {
         if (net.start_host(cfg.port, cfg.player_name)) {
-            adapter.show_hud_message("[psycoopdx] Hosting on UDP " + std::to_string(cfg.port) + " as '" + cfg.player_name + "'");
+            adapter.show_hud_message("[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
         }
     } else if (cfg.mode == "client") {
         if (net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
-            adapter.show_hud_message("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as '" + cfg.player_name + "'");
+            adapter.show_hud_message("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name);
         }
     } else {
-        write_win_log("[psycoopdx] Standby mode (edit psycoopdx.ini to set mode = host or client)");
+        const std::string msg = "[psycoopdx] Standby mode (edit psycoopdx.ini to set mode = host or client)";
+        write_win_log(msg);
+        g_win_hud.push_message(msg);
     }
 
     auto last = std::chrono::steady_clock::now();
@@ -482,9 +541,12 @@ void worker_loop() {
         last = now;
 
         net.tick(adapter, dt);
+        g_win_hud.set_status_line(build_win_status_line(net));
+        g_win_hud.tick();
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 
+    g_win_hud.shutdown();
     net.stop();
     adapter.shutdown();
 }
@@ -525,6 +587,7 @@ extern "C" HRESULT WINAPI PsyCoop_DirectInput8Create(
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID /*lpReserved*/) {
     if (ul_reason_for_call == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(hModule);
+        psycoop::g_self_module = hModule;
         psycoop::g_running.store(true);
         psycoop::g_worker_thread = std::thread(psycoop::worker_loop);
     } else if (ul_reason_for_call == DLL_PROCESS_DETACH) {

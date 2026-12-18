@@ -64,6 +64,12 @@ bool UdpTransport::bind(std::uint16_t port) {
         ::closesocket(s);
         return false;
     }
+    // Prevent Windows ICMP Port Unreachable errors from tripping WSAECONNRESET on recvfrom()
+    constexpr DWORD kSioUdpConnReset = _WSAIOW(IOC_VENDOR, 12);
+    BOOL conn_reset = FALSE;
+    DWORD bytes_returned = 0;
+    ::WSAIoctl(s, kSioUdpConnReset, &conn_reset, sizeof(conn_reset),
+               nullptr, 0, &bytes_returned, nullptr, nullptr);
 #else
     int s = ::socket(AF_INET, SOCK_DGRAM, 0);
     if (s < 0) {

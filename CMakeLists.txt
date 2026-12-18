@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.8.13 LANGUAGES CXX)
+project(psycoopdx VERSION 0.8.14 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,7 +46,7 @@ if (PSYCOOPDX_BUILD_DLL)
         src/core/dinput8.def
     )
     set_target_properties(psycoopdx PROPERTIES OUTPUT_NAME "dinput8")
-    target_link_libraries(psycoopdx PRIVATE psycoopdx_core)
+    target_link_libraries(psycoopdx PRIVATE psycoopdx_core user32 gdi32)
 endif()
 
 # Phase 1 Native Linux 32-bit LD_PRELOAD adapter (targets unstripped GOG/Steam ELF binary)

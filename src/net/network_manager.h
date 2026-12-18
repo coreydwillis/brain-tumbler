@@ -55,7 +55,7 @@ public:
     void configure_world_entry(bool skip_intro, bool keep_cutscenes, const std::string& start_level) {
         skip_intro_ = skip_intro;
         keep_cutscenes_ = keep_cutscenes;
-        start_level_ = start_level.empty() ? "CASA" : start_level;
+        start_level_ = start_level.empty() ? "CAMA" : start_level;
     }
 
     NetworkRole role() const { return role_; }
@@ -104,7 +104,7 @@ private:
     bool status_announced_ = false;
     bool local_character_applied_ = false;
     float intro_retry_accum_ = 0.0f;
-    std::string start_level_ = "CASA";
+    std::string start_level_ = "CAMA";
     std::string gamemode_ = "coop";
     std::uint8_t local_global_index_ = 0;
     CharacterId local_character_ = CharacterId::Raz;
