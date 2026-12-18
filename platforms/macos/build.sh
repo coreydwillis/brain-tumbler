@@ -35,43 +35,27 @@ cp "$root/LICENSE" "$root/CREDITS.md" "$root/THIRD_PARTY_NOTICES.md" "$app/Conte
 
 sed -e "s/@NAME@/$name/g" -e "s/@VERSION@/$version/g" -e "s/@APPID@/$appid/g" Info.plist.in > "$app/Contents/Info.plist"
 
-echo "== Generating macOS AppIcon.icns"
+echo "== Generating macOS AppIcon.icns from canonical Raz welding goggles icon"
 iconset="out/AppIcon.iconset"
 mkdir -p "$iconset"
-# Render a crisp 1024x1024 PNG icon via native CoreGraphics/AppKit Swift snippet (zero extra deps)
-swift - "$iconset/icon_512x512@2x.png" <<'SWIFT'
+# Copy full-bleed 256px PNG into app resources so SwiftUI uses the exact same icon everywhere
+cp "$root/packaging/psycoopdx-256.png" "$app/Contents/Resources/AppIcon.png"
+# Pad the canonical 1024x1024 squircle to Apple's macOS HIG Dock optical margin (832x832 centered in 1024x1024)
+swift - "$root/packaging/io.github.coreydwillis.PsyCoopDX.png" "$iconset/icon_512x512@2x.png" <<'SWIFT'
 import AppKit
-let outPath = CommandLine.arguments[1]
+let srcPath = CommandLine.arguments[1]
+let outPath = CommandLine.arguments[2]
+guard let src = NSImage(contentsOfFile: srcPath) else {
+    fputs("Failed to load canonical icon: \(srcPath)\n", stderr)
+    exit(1)
+}
 let size = NSSize(width: 1024, height: 1024)
 let img = NSImage(size: size)
 img.lockFocus()
-let rect = NSRect(origin: .zero, size: size)
-let bgPath = NSBezierPath(roundedRect: rect.insetBy(dx: 48, dy: 48), xRadius: 210, yRadius: 210)
-let grad = NSGradient(starting: NSColor(calibratedRed: 0.17, green: 0.08, blue: 0.30, alpha: 1),
-                      ending: NSColor(calibratedRed: 0.06, green: 0.42, blue: 0.36, alpha: 1))!
-grad.draw(in: bgPath, angle: -45)
-let leftGoggle = NSBezierPath(ovalIn: NSRect(x: 208, y: 400, width: 280, height: 280))
-leftGoggle.lineWidth = 52
-NSColor(calibratedRed: 0.65, green: 1.0, blue: 0.30, alpha: 1).setStroke()
-leftGoggle.stroke()
-let rightGoggle = NSBezierPath(ovalIn: NSRect(x: 536, y: 400, width: 280, height: 280))
-rightGoggle.lineWidth = 52
-NSColor(calibratedRed: 1.0, green: 0.62, blue: 0.11, alpha: 1).setStroke()
-rightGoggle.stroke()
-let bridge = NSBezierPath()
-bridge.move(to: NSPoint(x: 488, y: 540))
-bridge.line(to: NSPoint(x: 536, y: 540))
-bridge.lineWidth = 44
-bridge.lineCapStyle = .round
-NSColor.white.setStroke()
-bridge.stroke()
-let smile = NSBezierPath()
-smile.move(to: NSPoint(x: 290, y: 290))
-smile.curve(to: NSPoint(x: 734, y: 290), controlPoint1: NSPoint(x: 420, y: 190), controlPoint2: NSPoint(x: 604, y: 190))
-smile.lineWidth = 44
-smile.lineCapStyle = .round
-NSColor(calibratedRed: 0.65, green: 1.0, blue: 0.30, alpha: 1).setStroke()
-smile.stroke()
+NSGraphicsContext.current?.imageInterpolation = .high
+let inset: CGFloat = 96
+let destRect = NSRect(x: inset, y: inset, width: size.width - inset * 2, height: size.height - inset * 2)
+src.draw(in: destRect, from: .zero, operation: .sourceOver, fraction: 1.0)
 img.unlockFocus()
 if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
    let png = rep.representation(using: .png, properties: [:]) {

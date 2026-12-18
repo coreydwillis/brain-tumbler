@@ -106,6 +106,17 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
         img.set_pixel_size(size)
         return img
 
+    # Ensure the canonical repo SVG/PNG is discoverable by GTK IconTheme even when running outside Flatpak
+    try:
+        disp = Gdk.Display.get_default()
+        if disp is not None:
+            icon_path = _find_app_icon_path()
+            if icon_path:
+                Gtk.IconTheme.get_for_display(disp).add_search_path(str(icon_path.parent))
+            Gtk.Window.set_default_icon_name(APP_ID)
+    except Exception:
+        pass
+
     class PsyCoopWindow(Adw.ApplicationWindow):
         def __init__(self, app: Adw.Application, game_dir: Path, prefs: dict):
             super().__init__(
@@ -216,6 +227,9 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             side_header = Adw.HeaderBar(
                 title_widget=Adw.WindowTitle(title=APP_NAME, subtitle=TAG_VERSION)
             )
+            brand_icon = make_app_logo(24)
+            brand_icon.set_margin_start(4)
+            side_header.pack_start(brand_icon)
             self.menu_btn = Gtk.MenuButton(
                 icon_name="open-menu-symbolic",
                 menu_model=self._build_main_menu_model(),

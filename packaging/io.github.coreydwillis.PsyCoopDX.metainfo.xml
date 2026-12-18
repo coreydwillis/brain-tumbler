@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.17" date="2026-12-18">
+      <description>
+        <p>New unified Razputin welding-goggles app icon across the entire repository and all three platforms: deep violet-to-teal squircle with luminous psychic-lime double-rimmed welding goggles, thick strap buckles, tinted glass lenses, and subtle 3-arm psychic swirl glint — rendered from a single canonical SVG source into Linux Flatpak scalable/256px icons, macOS AppIcon.icns and in-app SwiftUI hero icon, Windows multi-resolution .ico and WinForms header, and README branding.</p>
+      </description>
+    </release>
     <release version="0.9.16" date="2026-12-18">
       <description>
         <p>Hardened live world-event synchronization after on-device two-player testing: preserved exact Lua 4.0 argument counts (including nil msgData) in SendMessage, Global:save, Global:saveGlobal, and goalManager hooks to eliminate Psychonauts' 4-5 arg C-API mismatch, fixed Lua 4.0 closure lookup on goalManager, filtered personal player stats and level-exit counters out of SavedVar sync so joining players never overwrite host health/ammo/rank, and added Host-authoritative initial level saved-var snapshotting (synchronizing randomized level state such as Milkman Conspiracy's KeypadCombo).</p>

@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.16"
+$AppVersion = "0.9.17"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -224,18 +224,41 @@ $form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
 
-# Header
+$icoPath = Join-Path $ScriptDir "psycoopdx.ico"
+$pngPath = Join-Path $ScriptDir "psycoopdx-256.png"
+if (Test-Path -LiteralPath $icoPath) {
+    try { $form.Icon = New-Object System.Drawing.Icon($icoPath) } catch {}
+}
+
+# Header with canonical Raz welding goggles app icon
+$titleX = 20
+if ((Test-Path -LiteralPath $pngPath) -or (Test-Path -LiteralPath $icoPath)) {
+    try {
+        $picLogo = New-Object System.Windows.Forms.PictureBox
+        $picLogo.Location = New-Object System.Drawing.Point(20, 14)
+        $picLogo.Size = New-Object System.Drawing.Size(52, 52)
+        $picLogo.SizeMode = [System.Windows.Forms.PictureBoxSizeMode]::Zoom
+        if (Test-Path -LiteralPath $pngPath) {
+            $picLogo.Image = [System.Drawing.Image]::FromFile($pngPath)
+        } else {
+            $picLogo.Image = (New-Object System.Drawing.Icon($icoPath, 64, 64)).ToBitmap()
+        }
+        $form.Controls.Add($picLogo)
+        $titleX = 82
+    } catch {}
+}
+
 $lblTitle = New-Object System.Windows.Forms.Label
 $lblTitle.Text = "PsyCoopDX"
 $lblTitle.Font = New-Object System.Drawing.Font("Segoe UI", 18, [System.Drawing.FontStyle]::Bold)
-$lblTitle.Location = New-Object System.Drawing.Point(20, 14)
+$lblTitle.Location = New-Object System.Drawing.Point($titleX, 14)
 $lblTitle.AutoSize = $true
 $form.Controls.Add($lblTitle)
 
 $lblSub = New-Object System.Windows.Forms.Label
 $lblSub.Text = "Cross-Platform Psychonauts Multiplayer (Windows / Linux / macOS)  •  v$AppVersion"
 $lblSub.ForeColor = $fgMuted
-$lblSub.Location = New-Object System.Drawing.Point(22, 48)
+$lblSub.Location = New-Object System.Drawing.Point(($titleX + 2), 48)
 $lblSub.AutoSize = $true
 $form.Controls.Add($lblSub)
 

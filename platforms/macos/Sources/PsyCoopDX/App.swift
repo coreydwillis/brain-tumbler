@@ -86,7 +86,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.16"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.17"
         return "v\(ver)"
     }()
 
@@ -319,6 +319,36 @@ struct PillBadge: View {
     }
 }
 
+struct AppBrandIcon: View {
+    let size: CGFloat
+
+    private static let loadedImage: NSImage? = {
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "png"),
+           let img = NSImage(contentsOf: url) {
+            return img
+        }
+        return NSApp.applicationIconImage
+    }()
+
+    var body: some View {
+        if let nsImg = Self.loadedImage {
+            Image(nsImage: nsImg)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+        } else {
+            RoundedRectangle(cornerRadius: size * 0.22)
+                .fill(LinearGradient(
+                    colors: [Color(red: 0.17, green: 0.09, blue: 0.30), Color(red: 0.08, green: 0.33, blue: 0.30)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+                .frame(width: size, height: size)
+        }
+    }
+}
+
 struct KbdBadge: View {
     let text: String
 
@@ -458,14 +488,7 @@ struct ContentView: View {
             VStack(spacing: 16) {
                 // Hero card
                 HStack(spacing: 16) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(LinearGradient(colors: [Color(red: 0.17, green: 0.08, blue: 0.30), Color(red: 0.06, green: 0.42, blue: 0.36)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 56, height: 56)
-                        Image(systemName: "eyeglasses")
-                            .font(.title.bold())
-                            .foregroundColor(Color(red: 0.65, green: 1.0, blue: 0.30))
-                    }
+                    AppBrandIcon(size: 58)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Psychonauts Multiplayer")
                             .font(.title2.bold())

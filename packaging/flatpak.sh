@@ -19,7 +19,9 @@ printf '[Application]\nname=%s\nruntime=org.gnome.Platform/x86_64/%s\nsdk=org.gn
 
 lib=$files/share/psycoopdx
 mkdir -p "$lib" "$files/bin" "$files/share/applications" "$files/share/metainfo" \
-    "$files/share/icons/hicolor/scalable/apps" "$files/share/licenses/$id"
+    "$files/share/icons/hicolor/scalable/apps" \
+    "$files/share/icons/hicolor/256x256/apps" \
+    "$files/share/licenses/$id"
 
 cp -R launcher/psycoopdx_launcher launcher/psycoopdx-launcher "$lib/"
 chmod +x "$lib/psycoopdx-launcher"
@@ -33,6 +35,9 @@ cp LICENSE CREDITS.md THIRD_PARTY_NOTICES.md "$files/share/licenses/$id/"
 cp "packaging/$id.desktop" "$files/share/applications/"
 cp "packaging/$id.metainfo.xml" "$files/share/metainfo/"
 cp "packaging/$id.svg" "$files/share/icons/hicolor/scalable/apps/"
+if [ -f "packaging/psycoopdx-256.png" ]; then
+    cp "packaging/psycoopdx-256.png" "$files/share/icons/hicolor/256x256/apps/$id.png"
+fi
 if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate "$files/share/applications/$id.desktop"
 fi
