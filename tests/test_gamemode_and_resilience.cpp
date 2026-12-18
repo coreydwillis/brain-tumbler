@@ -233,6 +233,7 @@ int main() {
     assert(gm.round_state(host) == RoundState::Active);
 
     // Verify Hide & Seek ModeHudPanel shows distinct role accents (Red for Seeker, Cyan for Hider)
+    // and that the Psychic Radar hides opposing teams during active Hide & Seek!
     {
         const ModeHudPanel hp = build_mode_hud_panel(host, gm);
         const ModeHudPanel cp = build_mode_hud_panel(c1, gm);
@@ -240,6 +241,10 @@ int main() {
         assert(cp.accent == ModeHudAccent::Cyan);
         assert(hp.title.find("HIDE & SEEK") != std::string::npos);
         assert(!hp.scoreboard_lines.empty());
+        assert(!hp.show_radar); // Seeker must NOT see Hiders on radar!
+        assert(cp.show_radar);  // Hider c1 sees fellow Hider c2, NOT Seeker host!
+        assert(cp.radar_blips.size() == 1);
+        assert(cp.radar_blips[0].label == "DogenPlayer");
     }
 
     // Host Seeker tags both hiders -> earns +100 each + +150 Seeker win bonus = 350 pts, 1 win!
@@ -427,8 +432,67 @@ int main() {
         assert(rcli.is_connected());
         assert(rcli_ad.level_code == "BVES"); // Client joined Host's level, NOT stale MMI1!
 
-        // Test F12 2-tap Leave Multiplayer -> disconnects cleanly & returns to STMU Main Menu
+        // Test Psychic Waypoint Ping (F5), Quick Emote (F4), Live Gamemode Cycle (F11),
+        // Real UDP RTT Ping (KeepAlive pong), Co-op Radar, and Low-HP Teammate Alert
+        rhost_ad.local_state.position = Vec3{100.0f, 0.0f, 200.0f};
+        rhost_ad.local_state.health = 20; // Low HP -> triggers teammate alert on rcli!
+        rcli_ad.local_state.position = Vec3{400.0f, 0.0f, 200.0f};
+        GameModeManager rgm;
+        CoopHotkeyState hk_host{};
         CoopHotkeyState hk{};
+
+        // Host presses F5 (Ping) and F4 (Quick Emote) and F11 (Cycle Mode)
+        hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
+                        true, true, true);
+        assert(rgm.current_mode(rhost) == GameMode::HideAndSeek);
+        // Cycle all the way back to Co-op (HideAndSeek -> Tag -> FigmentHunt -> Coop)
+        for (int c = 0; c < 3; ++c) {
+            hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
+                            false, false, false);
+            hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
+                            false, false, true);
+        }
+        assert(rgm.current_mode(rhost) == GameMode::Coop);
+
+        // Advance > 2.5s so KeepAlive ping/pong RTT completes and pings/emotes/low-HP propagate
+        for (int i = 0; i < 35; ++i) {
+            relay.poll_once();
+            rhost.tick(rhost_ad, 0.1f);
+            relay.poll_once();
+            rcli.tick(rcli_ad, 0.1f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        assert(!rcli.active_pings().empty());
+        assert(rcli.active_pings()[0].sender_name == "RelayHost");
+        assert(rcli.session().network_players()[0].ping_ms > 0);
+        {
+            const ModeHudPanel rpanel = build_mode_hud_panel(rcli, rgm);
+            assert(rpanel.show_radar);
+            bool saw_teammate_blip = false;
+            bool saw_ping_blip = false;
+            for (const auto& b : rpanel.radar_blips) {
+                if (b.is_ping) saw_ping_blip = true;
+                else if (b.label == "RelayHost") saw_teammate_blip = true;
+            }
+            assert(saw_teammate_blip);
+            assert(saw_ping_blip);
+            const auto roster = build_coop_roster_lines(rcli, rgm);
+            bool saw_ms = false;
+            for (const auto& line : roster) {
+                if (line.find("ms") != std::string::npos) saw_ms = true;
+            }
+            assert(saw_ms);
+            bool saw_low_hp = false;
+            bool saw_emote = false;
+            for (const auto& m : rcli_ad.hud_messages) {
+                if (m.find("low on mental health") != std::string::npos) saw_low_hp = true;
+                if (m.find("RelayHost:") != std::string::npos) saw_emote = true;
+            }
+            assert(saw_low_hp);
+            assert(saw_emote);
+        }
+
+        // Test F12 2-tap Leave Multiplayer -> disconnects cleanly & returns to STMU Main Menu
         hk.process(false, false, false, false, false, rcli, rcli_ad, false, nullptr, true, 0.05f);
         assert(rcli.is_connected()); // First tap asks for confirmation
         assert(hk.leave_confirm_sec > 4.0f);

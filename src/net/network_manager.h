@@ -69,6 +69,9 @@ public:
     bool summon_all_to_local_level(EngineAdapter& adapter);
     void broadcast_warp(const std::string& level_code, EngineAdapter* adapter = nullptr);
     void send_chat(const std::string& text);
+    bool send_ping(EngineAdapter& adapter);
+    void send_quick_emote(EngineAdapter& adapter);
+    const std::vector<ActivePing>& active_pings() const { return active_pings_; }
 
     void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
     void set_lan_broadcast_enabled(bool enabled) { lan_broadcast_enabled_ = enabled; }
@@ -167,6 +170,9 @@ private:
     std::array<bool, kMaxPlayers> spawned_puppets_{};
     std::array<CharacterId, kMaxPlayers> spawned_puppet_chars_{};
     std::array<float, kMaxPlayers> peer_last_heard_sec_{};
+    std::array<float, kMaxPlayers> low_hp_alert_cooldown_{};
+    std::uint8_t last_teleport_target_ = 0xFF;
+    std::uint8_t quick_emote_cursor_ = 0;
 
     float elapsed_sec_ = 0.0f;
     float peer_timeout_sec_ = 20.0f;
@@ -177,6 +183,7 @@ private:
     float lan_beacon_accum_ = 0.0f;
     float handshake_retry_accum_ = 0.0f;
     std::vector<ChatEntry> chat_log_;
+    std::vector<ActivePing> active_pings_;
     std::vector<std::string> pending_local_hud_;
     std::vector<CollectedRecord> pending_collected_records_;
     std::unordered_map<std::string, WorldEvent> world_events_;

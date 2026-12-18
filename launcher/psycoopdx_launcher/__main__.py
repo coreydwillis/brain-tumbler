@@ -702,11 +702,14 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 description="Works live in-world across Linux, macOS, and Windows.",
             )
             for key_text, title, sub in [
+                ("F4", "Quick-Chat & Psychic Emote", "Cycle friendly co-op callouts with a glowing psychic sparkle aura."),
+                ("F5", "Drop Psychic Waypoint Ping", "Place an 8-second 3D Thought Bubble beacon + radar marker for teammates."),
                 ("F6", "Cycle Playable Character", "Swap seamlessly between all 11 characters and sync to teammates."),
-                ("F7", "Teleport / Warp to Teammate", "Warp directly to the Host's level or teleport next to them in the same world."),
+                ("F7", "Teleport / Warp to Teammate", "Cycle through connected teammates, warping to their level or beside them."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
-                ("TAB / F9", "Player Roster & Scores", "Hold TAB or press F9 to pin the live player list, levels, scores, and roles."),
+                ("TAB / F9", "Player Roster, Ping & Scores", "Hold TAB or press F9 to pin the live player list, RTT ping (ms), scores, and roles."),
                 ("F10", "Start / Restart Round (Host)", "Start or restart the active Hide & Seek, Psychic Tag, or Figment Hunt match."),
+                ("F11", "Switch Gamemode Live (Host)", "Cycle Co-op, Hide & Seek, Psychic Tag, and Figment Hunt without restarting."),
                 ("F12", "Leave Multiplayer (2x Press)", "Press F12 twice within 5s to cleanly disconnect and return to Main Menu."),
             ]:
                 row = Adw.ActionRow(title=esc(title), subtitle=esc(sub))

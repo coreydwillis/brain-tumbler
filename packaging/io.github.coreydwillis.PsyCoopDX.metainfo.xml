@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.24" date="2026-12-18">
+      <description>
+        <p>Added Psychic Waypoint Pings (F5) with 3D Thought Bubble beacons and golden radar blips, Quick-Chat Psychic Emotes (F4) with cyan psychic sparkle aura, Live In-Game Gamemode Switching (F11 for Host), real UDP RTT ping latency (ms) in the TAB/F9 roster, a yaw-rotated Psychic Teammate Radar overlay (auto-hiding opposing teams during Hide &amp; Seek), low-HP teammate alerts, and smooth multi-teammate F7 teleport cycling across Linux, macOS, and Windows.</p>
+      </description>
+    </release>
     <release version="0.9.23" date="2026-12-18">
       <description>
         <p>Enabled runtime loading of cached cross-level character meshes and animations from WorkResource/ by clearing GameApp::GetPrefs() bRequirePreload in multiplayer across Linux, macOS, and Windows, and matched every non-Raz character's walk/run/jump animations to its exact skeleton root bone (giving Lili, Sasha, Milla, Ford, Boyd, Bobby, and Dogen rootJ_1/ROOTJ_1 locomotion and jump animations with zero engine warnings).</p>

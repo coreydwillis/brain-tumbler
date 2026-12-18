@@ -94,7 +94,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.23"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.24"
         return "v\(ver)"
     }()
 
@@ -849,6 +849,22 @@ struct ContentView: View {
             Section("In-Game Multiplayer Hotkeys") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
+                        Text("Quick-Chat & Psychic Emote").font(.headline)
+                        Text("Cycle friendly co-op callouts with a glowing psychic sparkle aura.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "F4")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Drop Psychic Waypoint Ping").font(.headline)
+                        Text("Place an 8-second 3D Thought Bubble beacon and radar marker for teammates.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "F5")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("Cycle Playable Character").font(.headline)
                         Text("Swap live between all 11 verified characters and sync to teammates.").font(.caption).foregroundColor(.secondary)
                     }
@@ -858,7 +874,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Teleport / Warp to Teammate").font(.headline)
-                        Text("Warp directly to the Host's level or teleport beside them in the same world.").font(.caption).foregroundColor(.secondary)
+                        Text("Cycle through connected teammates, warping to their level or beside them.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "F7")
@@ -873,8 +889,8 @@ struct ContentView: View {
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Player Roster & Scores").font(.headline)
-                        Text("Hold TAB or press F9 to pin the live player list, levels, scores, and roles.").font(.caption).foregroundColor(.secondary)
+                        Text("Player Roster, Ping & Scores").font(.headline)
+                        Text("Hold TAB or press F9 to pin the live player list, RTT ping (ms), scores, and roles.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "TAB / F9")
@@ -886,6 +902,14 @@ struct ContentView: View {
                     }
                     Spacer()
                     KbdBadge(text: "F10")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Switch Gamemode Live (Host)").font(.headline)
+                        Text("Cycle Co-op, Hide & Seek, Psychic Tag, and Figment Hunt without restarting.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "F11")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

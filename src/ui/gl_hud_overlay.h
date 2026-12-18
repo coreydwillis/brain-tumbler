@@ -258,6 +258,45 @@ public:
                 draw_rect(ax, ay, aw, 2.5f * apx / 2.0f, ar, ag, ab, 0.98f);
                 draw_string(ax + apad, ay + apad + 2.0f, apx, mode_panel.center_alert, ar, ag, ab, 1.0f);
             }
+
+            // Bottom-Right Psychic Teammate Radar & Ping Compass (rotates with local yaw; up = forward)
+            if (mode_panel.show_radar && !mode_panel.radar_blips.empty()) {
+                const float r_size = std::max(108.0f, std::min(196.0f, static_cast<float>(vp[3]) * 0.15f));
+                const float r_pad = pad;
+                const float footer_h = line_h + 4.0f;
+                const float rx0 = static_cast<float>(vp[2]) - r_size - 16.0f;
+                const float ry0 = static_cast<float>(vp[3]) - r_size - footer_h - 16.0f;
+                const float rcx = rx0 + r_size * 0.5f;
+                const float rcy = ry0 + r_size * 0.5f;
+                const float rad = r_size * 0.44f;
+
+                // Dark psychic radar box + border + inner crosshairs
+                draw_rect(rx0, ry0, r_size, r_size + footer_h, 0.04f, 0.06f, 0.11f, 0.80f);
+                draw_rect(rx0, ry0, r_size, 2.5f, ar, ag, ab, 0.92f);
+                draw_rect(rx0 + 4.0f, rcy - 0.75f, r_size - 8.0f, 1.5f, 0.35f, 0.50f, 0.62f, 0.35f);
+                draw_rect(rcx - 0.75f, ry0 + 4.0f, 1.5f, r_size - 8.0f, 0.35f, 0.50f, 0.62f, 0.35f);
+
+                // Local player center marker (upward pointer)
+                const float lp = std::max(3.0f, px * 1.6f);
+                draw_rect(rcx - lp * 0.5f, rcy - lp * 0.5f, lp, lp, 0.65f, 1.0f, 0.30f, 1.0f);
+                draw_rect(rcx - lp * 0.25f, rcy - lp * 1.15f, lp * 0.5f, lp * 0.65f, 0.95f, 1.0f, 0.75f, 0.95f);
+
+                // Teammate & Ping blips
+                for (const auto& blip : mode_panel.radar_blips) {
+                    const float bx = rcx + blip.rel_x * rad;
+                    const float by = rcy - blip.rel_y * rad; // positive rel_y = forward = UP on screen
+                    const float bs = blip.is_ping ? (lp * 1.45f) : (blip.is_seeker ? (lp * 1.35f) : (lp * 1.15f));
+                    if (blip.is_ping || blip.is_seeker) {
+                        draw_rect(bx - bs * 0.85f, by - bs * 0.85f, bs * 1.7f, bs * 1.7f, blip.r, blip.g, blip.b, 0.35f);
+                    }
+                    draw_rect(bx - bs * 0.5f, by - bs * 0.5f, bs, bs, blip.r, blip.g, blip.b, 1.0f);
+                }
+
+                // Footer showing nearest teammate distance or active ping
+                const std::string& foot = mode_panel.radar_footer.empty() ? "RADAR" : mode_panel.radar_footer;
+                const float fpx = std::max(1.5f, px * 0.85f);
+                draw_string(rx0 + r_pad * 0.6f, ry0 + r_size + 2.0f, fpx, foot, ar, ag, ab, 0.98f);
+            }
         }
 
         glMatrixMode_(kGlModelview);
