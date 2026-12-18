@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.28" date="2026-12-18">
+      <description>
+        <p>Expanded multiplayer gameplay modes and co-op features across Linux, macOS, and Windows: added 3 new Host-authoritative competitive modes (King of the Mind with rotating golden 3D Thought Bubble beacons and contested zone scoring, Mental Race 5-checkpoint circuit with per-player 3D/radar beacons, and Censor Infection with live Censor character morphing, survival scoring, and Last Survivor alerts), bringing the total to 7 live-switchable modes via F11/Option+Minus; added Co-op Discovery Feed celebrations for team PSI Rank-ups and PSI Power unlocks, F4/Option+4 Co-op Psychic Rally (+2 Mental Health heal for nearby teammates), match streak callouts (DOUBLE TAG, UNSTOPPABLE, NEW KING), and bare-port DNS rejection in UdpTransport::resolve_ipv4.</p>
+      </description>
+    </release>
     <release version="0.9.27" date="2026-12-18">
       <description>
         <p>Comprehensive cross-platform bug fix, audio polish, and stability release: randomized character spawn voice lines across all 11 characters (supporting both level voicebanks and CommonVoice/CommonFX), action-matched jump/melee/PSI power sound effects, a 2.5s character-switch cooldown, zero em dashes across app and docs, Psychonauts Launcher sync fixes (proper InvertCamVert/Horiz=true + InvertFPCam=false uninvert, SDL 1.2 pulse/alsa audio driver names, UTF-8 without BOM on Windows), networking &amp; gamemode fixes (clean Host-quit/kick return to Main Menu with control unfreeze, DNS hostname resolution, fresh SyncTable/EntityStore reset on reconnect, Hide &amp; Seek/Tag/F11 fixes, relay client TTL eviction), engine adapter/Lua 4.0/OpenGL HUD hardening (Windows exact BinkOpen IAT &amp; DllMain loader-lock safety, Linux /proc/self/exe &amp; destructor safety, macOS foreground-only hotkeys &amp; main-thread locking, missing 5x7 HUD glyphs, IsDead reload checks, prepareNewGame preservation on F7/F8 warps), and macOS/Windows/Linux launcher &amp; updater fixes.</p>

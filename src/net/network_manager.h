@@ -107,6 +107,7 @@ public:
     NetworkRole role() const { return role_; }
     bool is_connected() const { return connected_; }
     std::uint8_t local_global_index() const { return local_global_index_; }
+    CharacterId local_character() const { return local_character_; }
     std::uint16_t local_port() const { return transport_.local_port(); }
 
     CoopSession& session() { return session_; }
@@ -200,6 +201,7 @@ private:
     float elapsed_sec_ = 0.0f;
     float char_switch_cooldown_sec_ = 0.0f;
     float char_switch_cooldown_duration_sec_ = 2.5f;
+    float coop_rally_cooldown_sec_ = 0.0f;
     float peer_timeout_sec_ = 8.0f;
     float snapshot_accum_ = 0.0f;
     float npc_sync_accum_ = 0.0f;

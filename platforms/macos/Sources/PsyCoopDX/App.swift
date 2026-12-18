@@ -113,7 +113,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.27"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.28"
         return "v\(ver)"
     }()
 
@@ -1002,7 +1002,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Start / Restart Match Round (Host)").font(.headline)
-                        Text("Start or restart the active Hide & Seek, Psychic Tag, or Figment Hunt round.").font(.caption).foregroundColor(.secondary)
+                        Text("Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection).").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥0 / F10")
@@ -1010,7 +1010,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Switch Gamemode Live (Host)").font(.headline)
-                        Text("Cycle Co-op, Hide & Seek, Psychic Tag, and Figment Hunt without restarting.").font(.caption).foregroundColor(.secondary)
+                        Text("Cycle across all 7 gameplay modes live without restarting the game.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥- / F11")
@@ -1043,7 +1043,7 @@ struct ContentView: View {
                         .font(.caption.monospaced())
                 }
                 LabeledContent("/mode <mode>") {
-                    Text("coop | hide_and_seek | tag | figment_hunt").font(.caption.monospaced())
+                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection").font(.caption.monospaced())
                 }
                 LabeledContent("/hidestart [LEVEL]") {
                     Text("Hide & Seek: 20s freeze, +100/tag, +250 hider survival win").font(.caption)
@@ -1053,6 +1053,15 @@ struct ContentView: View {
                 }
                 LabeledContent("/huntstart [LEVEL]") {
                     Text("Figment Hunt: race to 200 pts (Figments +10, Cards/Vaults +25)").font(.caption)
+                }
+                LabeledContent("/kothstart [LEVEL]") {
+                    Text("King of the Mind: hold rotating golden beacon (+10 pts/s, first to 150)").font(.caption)
+                }
+                LabeledContent("/racestart [LEVEL]") {
+                    Text("Mental Race: 5-checkpoint circuit (+25/CP, +100 finish bonus)").font(.caption)
+                }
+                LabeledContent("/infectstart [LEVEL]") {
+                    Text("Censor Infection: Alpha Censor hunts survivors for 90s").font(.caption)
                 }
                 LabeledContent("/scores | /resetscores") {
                     Text("Show or reset session scores and wins").font(.caption)

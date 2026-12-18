@@ -56,6 +56,52 @@ bool is_intro_or_menu_level(const std::string& level_code) {
            u == "START" || u == "MENU" || u == "DEMO" || u.rfind("ST", 0) == 0;
 }
 
+float vec3_dist(const Vec3& a, const Vec3& b) {
+    const float dx = a.x - b.x;
+    const float dy = a.y - b.y;
+    const float dz = a.z - b.z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+bool is_quick_emote_text(const std::string& text) {
+    return text == "Over here! Come check this out!" ||
+           text == "Follow me!" ||
+           text == "Nice job!" ||
+           text == "Watch out! Enemy ahead!" ||
+           text == "Ready for the next world!";
+}
+
+void announce_progression_milestones(const SavedProgression& before,
+                                     const SavedProgression& after,
+                                     const std::string& who,
+                                     EngineAdapter& adapter) {
+    if (after.psi_rank > before.psi_rank && before.psi_rank >= 1) {
+        adapter.play_sound_cue("RankUpPsi");
+        adapter.show_hud_message("[psycoopdx] " + who + " reached PSI Rank " +
+                                 std::to_string(after.psi_rank) + "!");
+    }
+    const std::uint32_t newly_unlocked = after.unlocked_powers & ~before.unlocked_powers;
+    if (newly_unlocked != 0) {
+        struct PowerEntry { std::uint32_t flag; const char* name; };
+        static constexpr PowerEntry kPowers[] = {
+            {kPsiMarksmanship, "PSI Blast (Marksmanship)"},
+            {kPsiPyrokinesis,  "Pyrokinesis"},
+            {kPsiTelekinesis,  "Telekinesis"},
+            {kPsiInvisibility, "Invisibility"},
+            {kPsiClairvoyance, "Clairvoyance"},
+            {kPsiLevitation,   "Levitation"},
+            {kPsiShield,       "PSI Shield"},
+            {kPsiConfusion,    "Confusion"},
+        };
+        for (const auto& p : kPowers) {
+            if ((newly_unlocked & p.flag) != 0) {
+                adapter.play_sound_cue("Find_PSI");
+                adapter.show_hud_message("[psycoopdx] " + who + " unlocked " + p.name + "!");
+            }
+        }
+    }
+}
+
 } // namespace
 
 bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& display_name) {
@@ -256,6 +302,7 @@ void CoopNetworkManager::stop() {
     last_local_level_.clear();
     elapsed_sec_ = 0.0f;
     char_switch_cooldown_sec_ = 0.0f;
+    coop_rally_cooldown_sec_ = 0.0f;
     snapshot_accum_ = 0.0f;
     npc_sync_accum_ = 0.0f;
     progression_poll_accum_ = 0.0f;
@@ -289,6 +336,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     elapsed_sec_ += dt;
     if (char_switch_cooldown_sec_ > 0.0f) {
         char_switch_cooldown_sec_ = std::max(0.0f, char_switch_cooldown_sec_ - dt);
+    }
+    if (coop_rally_cooldown_sec_ > 0.0f) {
+        coop_rally_cooldown_sec_ = std::max(0.0f, coop_rally_cooldown_sec_ - dt);
     }
 
     // 1. Drain all incoming UDP datagrams and flush local queued HUD chat announcements
@@ -592,7 +642,11 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 (local_prog.psi_cores > saved_.psi_cores) ||
                 (local_prog.cobwebs > saved_.cobwebs);
             if (has_new) {
+                const SavedProgression before = saved_;
                 publish_saved_progression(local_prog);
+                announce_progression_milestones(before, saved_,
+                                                local_name_.empty() ? std::string("Team") : local_name_,
+                                                adapter);
             }
         }
     }
@@ -911,6 +965,32 @@ void CoopNetworkManager::send_quick_emote(EngineAdapter& adapter) {
     const auto& cdef = CharacterRegistry::find_by_id(local_character_);
     adapter.play_random_sound_cue(cdef.joined_spawn_cues());
     adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx() end");
+
+    // Co-op Psychic Rally: cheering near teammates in Co-op restores +2 Mental Health (5s cooldown)
+    std::string active_mode;
+    if (auto mv = session_.global_sync_table().get("gamemode"); mv && std::holds_alternative<std::string>(*mv)) {
+        active_mode = std::get<std::string>(*mv);
+    }
+    const bool is_coop = active_mode.empty() || active_mode == "coop";
+    if (is_coop && coop_rally_cooldown_sec_ <= 0.0f && !last_local_level_.empty()) {
+        const auto& players = session_.network_players();
+        const Vec3 my_pos = latest_states_[local_global_index_].position;
+        bool teammate_near = false;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (i == local_global_index_ || !players[i].connected) continue;
+            if (players[i].level_code != last_local_level_) continue;
+            if (vec3_dist(my_pos, latest_states_[i].position) <= 400.0f) {
+                teammate_near = true;
+                break;
+            }
+        }
+        if (teammate_near) {
+            coop_rally_cooldown_sec_ = 5.0f;
+            adapter.play_sound_cue("RankUpPsi");
+            adapter.execute_game_lua("if __psycoop_coop_rally_heal then __psycoop_coop_rally_heal() end");
+            adapter.show_hud_message("[psycoopdx] Psychic Rally! Encouraged nearby teammates (+2 Mental Health)!");
+        }
+    }
     send_chat(msg);
 }
 
@@ -1853,8 +1933,17 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         case PacketType::SavedDelta: {
             const SavedProgression incoming = r.read_saved();
             if (!r.ok()) return;
+            const SavedProgression before = saved_;
             merge_saved(saved_, incoming);
             adapter.apply_saved_progression(saved_);
+            if (hdr.sender_global_index < kMaxPlayers &&
+                hdr.sender_global_index != local_global_index_ &&
+                !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+                const std::string& who = players[hdr.sender_global_index].display_name.empty()
+                                             ? std::string("Teammate")
+                                             : players[hdr.sender_global_index].display_name;
+                announce_progression_milestones(before, saved_, who, adapter);
+            }
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
             }
@@ -1984,7 +2073,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 // Enforce Host authority: clients may only mutate their own non-gamemode player sync keys
                 if (table_id != hdr.sender_global_index) return;
                 if (change.key == "isSeeker" || change.key == "score" ||
-                    change.key == "wins" || change.key == "tags" || change.key == "items") {
+                    change.key == "wins" || change.key == "tags" || change.key == "items" ||
+                    change.key == "checkpoint" || change.key == "streak") {
                     return;
                 }
             }
@@ -2015,6 +2105,22 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (players[hdr.sender_global_index].level_code == last_local_level_) {
                 const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
                 adapter.play_random_sound_cue(sender_cdef.joined_spawn_cues());
+                // Co-op Psychic Rally: nearby teammate's quick-emote heals local player (+2 Mental Health)
+                std::string active_mode;
+                if (auto mv = session_.global_sync_table().get("gamemode");
+                    mv && std::holds_alternative<std::string>(*mv)) {
+                    active_mode = std::get<std::string>(*mv);
+                }
+                const bool is_coop = active_mode.empty() || active_mode == "coop";
+                if (is_coop && is_quick_emote_text(text) && coop_rally_cooldown_sec_ <= 0.0f &&
+                    vec3_dist(latest_states_[local_global_index_].position,
+                              latest_states_[hdr.sender_global_index].position) <= 400.0f) {
+                    coop_rally_cooldown_sec_ = 5.0f;
+                    adapter.play_sound_cue("RankUpPsi");
+                    adapter.execute_game_lua("if __psycoop_coop_rally_heal then __psycoop_coop_rally_heal() end");
+                    adapter.show_hud_message("[psycoopdx] " + sender_name +
+                                             "'s Psychic Rally restored +2 Mental Health!");
+                }
             }
             adapter.show_hud_message("[" + sender_name + "] " + text);
             if (role_ == NetworkRole::Host) {

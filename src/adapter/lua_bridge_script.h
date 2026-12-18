@@ -97,6 +97,9 @@ inline GameMode parse_gamemode_name(const std::string& name) {
     if (name == "hide_and_seek" || name == "hideseek") return GameMode::HideAndSeek;
     if (name == "tag") return GameMode::Tag;
     if (name == "figment_hunt" || name == "hunt") return GameMode::FigmentHunt;
+    if (name == "king_of_the_mind" || name == "koth") return GameMode::KingOfTheMind;
+    if (name == "mental_race" || name == "race") return GameMode::MentalRace;
+    if (name == "infection" || name == "censor_infection" || name == "infect") return GameMode::Infection;
     return GameMode::Coop;
 }
 
@@ -129,6 +132,14 @@ inline bool read_sync_bool(const SyncTable& tbl, const std::string& key) {
         return std::get<bool>(*v);
     }
     return false;
+}
+
+inline double read_sync_double(const SyncTable& tbl, const std::string& key, double fallback = 0.0) {
+    if (auto v = tbl.get(key)) {
+        if (std::holds_alternative<double>(*v)) return std::get<double>(*v);
+        if (std::holds_alternative<std::int64_t>(*v)) return static_cast<double>(std::get<std::int64_t>(*v));
+    }
+    return fallback;
 }
 
 inline std::string build_coop_status_line(const CoopNetworkManager& net, const GameModeManager& gm) {
@@ -177,6 +188,36 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
             mode_suffix = " | HUNT:OVER";
         } else {
             mode_suffix = " | HUNT:WAIT";
+        }
+    } else if (mode == "king_of_the_mind" || mode == "koth") {
+        const RoundState rs = gm.round_state(net);
+        if (rs == RoundState::Active) {
+            mode_suffix = " | KOTH " + format_mmss(read_sync_int(gst, "timer"));
+        } else if (rs == RoundState::Ended) {
+            mode_suffix = " | KOTH:OVER";
+        } else {
+            mode_suffix = " | KOTH:WAIT";
+        }
+    } else if (mode == "mental_race" || mode == "race") {
+        const RoundState rs = gm.round_state(net);
+        const std::int64_t my_cp = read_sync_int(net.session().player_sync_table(net.local_global_index()), "checkpoint");
+        const std::int64_t total_cp = read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount);
+        if (rs == RoundState::Active) {
+            mode_suffix = " | RACE " + format_mmss(read_sync_int(gst, "timer")) +
+                          " CP:" + std::to_string(my_cp) + "/" + std::to_string(total_cp);
+        } else if (rs == RoundState::Ended) {
+            mode_suffix = " | RACE:OVER";
+        } else {
+            mode_suffix = " | RACE:WAIT";
+        }
+    } else if (mode == "infection" || mode == "censor_infection" || mode == "infect") {
+        const RoundState rs = gm.round_state(net);
+        if (rs == RoundState::Active) {
+            mode_suffix = " | INFECT " + format_mmss(read_sync_int(gst, "timer"));
+        } else if (rs == RoundState::Ended) {
+            mode_suffix = " | INFECT:OVER";
+        } else {
+            mode_suffix = " | INFECT:WAIT";
         }
     } else {
         mode_suffix = " | CO-OP";
@@ -254,7 +295,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         const auto& cdef = CharacterRegistry::find_by_id(players[i].character);
         RadarBlip blip{};
         project_point(ps.position, blip.rel_x, blip.rel_y, blip.dist_meters);
-        blip.is_seeker = (mode == GameMode::HideAndSeek || mode == GameMode::Tag) && p_seeker;
+        blip.is_seeker = (mode == GameMode::HideAndSeek || mode == GameMode::Tag || mode == GameMode::Infection) && p_seeker;
         if (blip.is_seeker) {
             blip.r = 1.0f; blip.g = 0.22f; blip.b = 0.22f;
         } else {
@@ -266,6 +307,47 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             nearest_name = blip.label;
         }
         panel.radar_blips.push_back(std::move(blip));
+    }
+
+    std::string objective_footer;
+    const auto& gst = net.session().global_sync_table();
+    if (mode == GameMode::KingOfTheMind && rs == RoundState::Active) {
+        Vec3 beacon{
+            static_cast<float>(read_sync_double(gst, "kothX")),
+            static_cast<float>(read_sync_double(gst, "kothY")),
+            static_cast<float>(read_sync_double(gst, "kothZ")),
+        };
+        RadarBlip blip{};
+        project_point(beacon, blip.rel_x, blip.rel_y, blip.dist_meters);
+        blip.is_ping = true;
+        blip.r = 1.0f; blip.g = 0.85f; blip.b = 0.15f;
+        blip.label = "KING";
+        char obuf[64];
+        std::snprintf(obuf, sizeof(obuf), "BEACON %.0fm", blip.dist_meters);
+        objective_footer = obuf;
+        panel.radar_blips.push_back(std::move(blip));
+    } else if (mode == GameMode::MentalRace && rs == RoundState::Active) {
+        const std::int64_t cp = read_sync_int(net.session().player_sync_table(me_idx), "checkpoint");
+        const std::int64_t total_cp = read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount);
+        if (cp >= 0 && cp < total_cp) {
+            const std::string pfx = "raceCp" + std::to_string(cp);
+            Vec3 cp_pos{
+                static_cast<float>(read_sync_double(gst, pfx + "X")),
+                static_cast<float>(read_sync_double(gst, pfx + "Y")),
+                static_cast<float>(read_sync_double(gst, pfx + "Z")),
+            };
+            RadarBlip blip{};
+            project_point(cp_pos, blip.rel_x, blip.rel_y, blip.dist_meters);
+            blip.is_ping = true;
+            blip.r = 0.25f; blip.g = 0.95f; blip.b = 1.0f;
+            blip.label = "CP" + std::to_string(cp + 1);
+            char obuf[64];
+            std::snprintf(obuf, sizeof(obuf), "CP %lld/%lld %.0fm",
+                          static_cast<long long>(cp + 1), static_cast<long long>(total_cp),
+                          blip.dist_meters);
+            objective_footer = obuf;
+            panel.radar_blips.push_back(std::move(blip));
+        }
     }
 
     for (const auto& ping : net.active_pings()) {
@@ -280,7 +362,9 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
 
     if (!panel.radar_blips.empty()) {
         panel.show_radar = true;
-        if (!nearest_name.empty()) {
+        if (!objective_footer.empty()) {
+            panel.radar_footer = objective_footer;
+        } else if (!nearest_name.empty()) {
             char fbuf[64];
             std::snprintf(fbuf, sizeof(fbuf), "%s %.0fm", nearest_name.c_str(), nearest_m);
             panel.radar_footer = fbuf;
@@ -321,6 +405,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         std::int64_t wins = 0;
         std::int64_t items = 0;
         std::int64_t tags = 0;
+        std::int64_t checkpoint = 0;
         bool seeker = false;
         std::string level;
     };
@@ -335,6 +420,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             read_sync_int(pst, "wins"),
             read_sync_int(pst, "items"),
             read_sync_int(pst, "tags"),
+            read_sync_int(pst, "checkpoint"),
             read_sync_bool(pst, "isSeeker"),
             players[i].level_code.empty() ? "MENU" : players[i].level_code
         });
@@ -469,30 +555,158 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         return panel;
     }
 
-    // Figment Hunt
-    const std::int64_t goal = read_sync_int(gst, "scoreGoal", 200);
-    panel.title = "FIGMENT HUNT" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
-    panel.accent = ModeHudAccent::Gold;
+    if (mode == GameMode::FigmentHunt) {
+        const std::int64_t goal = read_sync_int(gst, "scoreGoal", 200);
+        panel.title = "FIGMENT HUNT" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
+        panel.accent = ModeHudAccent::Gold;
+        if (rs == RoundState::Waiting) {
+            panel.subtitle = "WAITING FOR 2+ PLAYERS IN LEVEL";
+            panel.role_banner = (net.role() == NetworkRole::Host)
+                                    ? "PRESS F10 TO START HUNT"
+                                    : "WAIT FOR HOST TO START";
+        } else if (rs == RoundState::Active) {
+            panel.subtitle = "TIME: " + format_mmss(timer) + "  |  GOAL: " + std::to_string(goal) + " PTS";
+            panel.role_banner = "FIGMENT +10 | CARD/VAULT/BAGGAGE +25";
+        } else {
+            panel.subtitle = "RACE OVER  |  NEXT IN " + std::to_string(timer) + "s";
+            panel.role_banner = "CHAMPION: " + (winner.empty() ? "DONE" : winner);
+            panel.center_alert = "FIGMENT HUNT WINNER: " + (winner.empty() ? "DONE" : winner) +
+                                 " (" + std::to_string(timer) + "s)";
+        }
+        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
+        for (std::size_t k = 0; k < limit; ++k) {
+            const auto& r = rows[k];
+            std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
+                               std::to_string(r.score) + "/" + std::to_string(goal) +
+                               "PTS (" + std::to_string(r.items) + ") " + std::to_string(r.wins) + "W";
+            panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
+    if (mode == GameMode::KingOfTheMind) {
+        const std::int64_t goal = read_sync_int(gst, "scoreGoal", 150);
+        const std::int64_t rot_in = read_sync_int(gst, "kothRotateIn", 30);
+        const bool contested = read_sync_bool(gst, "kothContested");
+        const std::string holder = read_sync_str(gst, "kothHolder");
+        panel.title = "KING OF THE MIND" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
+        if (rs == RoundState::Waiting) {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "HOLD THE GOLDEN BEACON (+10/s)";
+            panel.role_banner = (net.role() == NetworkRole::Host)
+                                    ? "PRESS F10 TO START KOTH"
+                                    : "WAIT FOR HOST TO START";
+        } else if (rs == RoundState::Active) {
+            panel.accent = contested ? ModeHudAccent::Red : ModeHudAccent::Gold;
+            panel.subtitle = "TIME: " + format_mmss(timer) + "  |  GOAL: " + std::to_string(goal) +
+                             "  |  SHIFT: " + std::to_string(rot_in) + "s";
+            if (contested) {
+                panel.role_banner = "ZONE CONTESTED! (+5 PTS/s EACH)";
+                panel.center_alert = "BEACON CONTESTED! PUSH RIVALS OUT!";
+            } else if (!holder.empty()) {
+                panel.role_banner = "KING IN ZONE: " + holder + " (+10 PTS/s)";
+            } else {
+                panel.role_banner = "FOLLOW GOLDEN RADAR BEACON (+10/s)";
+            }
+        } else {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "MATCH OVER  |  NEXT IN " + std::to_string(timer) + "s";
+            panel.role_banner = "KING: " + (winner.empty() ? "DONE" : winner);
+            panel.center_alert = "KING OF THE MIND: " + (winner.empty() ? "DONE" : winner) +
+                                 " (" + std::to_string(timer) + "s)";
+        }
+        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
+        for (std::size_t k = 0; k < limit; ++k) {
+            const auto& r = rows[k];
+            std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
+                               std::to_string(r.score) + "/" + std::to_string(goal) +
+                               "PTS " + std::to_string(r.wins) + "W";
+            if (!contested && !holder.empty() && holder == r.name) line += " [KING]";
+            panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
+    if (mode == GameMode::MentalRace) {
+        const std::int64_t total_cp = read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount);
+        const std::int64_t my_cp = read_sync_int(net.session().player_sync_table(me_idx), "checkpoint");
+        panel.title = "MENTAL RACE" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
+        panel.accent = (rs == RoundState::Ended) ? ModeHudAccent::Gold : ModeHudAccent::Cyan;
+        if (rs == RoundState::Waiting) {
+            panel.subtitle = "5-CHECKPOINT CIRCUIT RACE";
+            panel.role_banner = (net.role() == NetworkRole::Host)
+                                    ? "PRESS F10 TO START RACE"
+                                    : "WAIT FOR HOST TO START";
+        } else if (rs == RoundState::Active) {
+            panel.subtitle = "TIME: " + format_mmss(timer) + "  |  CP: " +
+                             std::to_string(my_cp) + "/" + std::to_string(total_cp);
+            panel.role_banner = "HIT NEXT CYAN BEACON (+25 | FINISH +100)";
+        } else {
+            panel.subtitle = "RACE OVER  |  NEXT IN " + std::to_string(timer) + "s";
+            panel.role_banner = "WINNER: " + (winner.empty() ? "DONE" : winner);
+            panel.center_alert = "RACE WINNER: " + (winner.empty() ? "DONE" : winner) +
+                                 " (" + std::to_string(timer) + "s)";
+        }
+        std::sort(rows.begin(), rows.end(), [](const ScoreRow& a, const ScoreRow& b) {
+            if (a.checkpoint != b.checkpoint) return a.checkpoint > b.checkpoint;
+            if (a.score != b.score) return a.score > b.score;
+            return a.idx < b.idx;
+        });
+        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
+        for (std::size_t k = 0; k < limit; ++k) {
+            const auto& r = rows[k];
+            std::string line = std::to_string(k + 1) + ". " + r.name + "  CP " +
+                               std::to_string(r.checkpoint) + "/" + std::to_string(total_cp) +
+                               "  " + std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
+            panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
+    // Censor Infection
+    panel.title = "CENSOR INFECTION" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
+    int survivors_left = 0;
+    for (const auto& r : rows) {
+        if (!r.seeker) ++survivors_left;
+    }
+    const std::int64_t cd = read_sync_int(gst, "tagCooldown");
     if (rs == RoundState::Waiting) {
-        panel.subtitle = "WAITING FOR 2+ PLAYERS IN LEVEL";
+        panel.accent = ModeHudAccent::Red;
+        panel.subtitle = "WAITING FOR 2+ PLAYERS";
         panel.role_banner = (net.role() == NetworkRole::Host)
-                                ? "PRESS F10 TO START HUNT"
+                                ? "PRESS F10 TO START INFECTION"
                                 : "WAIT FOR HOST TO START";
     } else if (rs == RoundState::Active) {
-        panel.subtitle = "TIME: " + format_mmss(timer) + "  |  GOAL: " + std::to_string(goal) + " PTS";
-        panel.role_banner = "FIGMENT +10 | CARD/VAULT/BAGGAGE +25";
+        panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Cyan;
+        panel.subtitle = "TIME: " + format_mmss(timer) + "  |  SURVIVORS: " + std::to_string(survivors_left);
+        if (cd > 0) {
+            panel.subtitle += " (SHIELD " + std::to_string(cd) + "s)";
+        }
+        panel.role_banner = me_seeker
+                                ? "ROLE: CENSOR - INFECT SURVIVORS (+100)"
+                                : "ROLE: SURVIVOR - EVADE CENSORS (+15/3s)";
+        if (survivors_left == 1 && rows.size() >= 3) {
+            panel.center_alert = me_seeker ? "ONE SURVIVOR LEFT! HUNT THEM DOWN!"
+                                           : "YOU ARE THE LAST SURVIVOR! HOLD OUT!";
+        } else if (me_seeker && cd > 0) {
+            panel.center_alert = "ALPHA CENSOR! INFECTION ARMED IN " + std::to_string(cd) + "s";
+        }
     } else {
-        panel.subtitle = "RACE OVER  |  NEXT IN " + std::to_string(timer) + "s";
-        panel.role_banner = "CHAMPION: " + (winner.empty() ? "DONE" : winner);
-        panel.center_alert = "FIGMENT HUNT WINNER: " + (winner.empty() ? "DONE" : winner) +
-                             " (" + std::to_string(timer) + "s)";
+        panel.accent = ModeHudAccent::Gold;
+        panel.subtitle = "OUTBREAK OVER  |  NEXT IN " + std::to_string(timer) + "s";
+        panel.role_banner = "WINNERS: " + (winner.empty() ? "DONE" : winner);
+        panel.center_alert = (winner.empty() ? "OUTBREAK OVER" : (winner + " WIN!")) +
+                             "  NEXT IN " + std::to_string(timer) + "s";
     }
     const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
     for (std::size_t k = 0; k < limit; ++k) {
         const auto& r = rows[k];
         std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
-                           std::to_string(r.score) + "/" + std::to_string(goal) +
-                           "PTS (" + std::to_string(r.items) + ") " + std::to_string(r.wins) + "W";
+                           std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
+        line += r.seeker ? " [CENSOR]" : " [ALIVE]";
         panel.scoreboard_lines.push_back(line);
     }
     populate_teammate_radar(panel, net, gm);
@@ -524,7 +738,18 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         if (p.is_server_host) row += " [HOST]";
         else if (p.is_area_host) row += " [AREA]";
         if (read_sync_bool(pst, "isSeeker")) {
-            row += (mode == GameMode::Tag) ? " [IT]" : " [SEEKER]";
+            if (mode == GameMode::Tag) row += " [IT]";
+            else if (mode == GameMode::Infection) row += " [CENSOR]";
+            else row += " [SEEKER]";
+        }
+        if (mode == GameMode::MentalRace) {
+            const std::int64_t cp = read_sync_int(pst, "checkpoint");
+            const std::int64_t total_cp = read_sync_int(net.session().global_sync_table(), "raceCount",
+                                                        GameModeManager::kRaceCheckpointCount);
+            row += " [CP " + std::to_string(cp) + "/" + std::to_string(total_cp) + "]";
+        } else if (mode == GameMode::KingOfTheMind) {
+            const std::string holder = read_sync_str(net.session().global_sync_table(), "kothHolder");
+            if (!holder.empty() && holder == p.display_name) row += " [KING]";
         }
         lines.push_back(row);
     }
@@ -754,18 +979,22 @@ inline std::string format_apply_npc_state_lua(const NpcSyncEntry& e) {
 struct GameModeFxState {
     bool initialized = false;
     bool controls_paused = false;
+    bool censor_morph_active = false;
+    bool objective_beacon_active = false;
     RoundState last_round_state = RoundState::Waiting;
     std::int64_t last_round_number = 0;
     std::int64_t last_timer = -1;
     std::int64_t last_local_score = 0;
     std::int64_t last_local_tags = 0;
     std::int64_t last_local_wins = 0;
+    std::int64_t last_local_checkpoint = 0;
+    std::int64_t last_koth_zone = -1;
     bool last_local_seeker = false;
 };
 
-// Applies Hide & Seek seeker freeze (PausePlayerControls), Seeker/IT red psychic aura,
-// and triggers native Psychonauts CommonFX.icb sound effects on BOTH Host and Clients
-// for round start, countdown ticks, tagging, scoring, and victory/loss.
+// Applies Hide & Seek seeker freeze (PausePlayerControls), Seeker/IT/Censor red psychic aura,
+// 3D Thought Bubble objective beacons for King of the Mind & Mental Race, Infection Censor morph,
+// and triggers native Psychonauts CommonFX.icb sound effects on BOTH Host and Clients.
 inline void tick_gamemode_effects(const CoopNetworkManager& net,
                                   const GameModeManager& gm,
                                   EngineAdapter& adapter,
@@ -774,6 +1003,14 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         if (fx.controls_paused) {
             fx.controls_paused = false;
             adapter.set_local_controls_paused(false);
+        }
+        if (fx.censor_morph_active) {
+            fx.censor_morph_active = false;
+            adapter.set_local_character(net.local_character());
+        }
+        if (fx.objective_beacon_active) {
+            fx.objective_beacon_active = false;
+            adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90) __psycoop_hide_ping(91) end");
         }
         fx.initialized = false;
         return;
@@ -791,6 +1028,8 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     const std::int64_t score = read_sync_int(me_pst, "score");
     const std::int64_t tags = read_sync_int(me_pst, "tags");
     const std::int64_t wins = read_sync_int(me_pst, "wins");
+    const std::int64_t checkpoint = read_sync_int(me_pst, "checkpoint");
+    const std::int64_t koth_zone = read_sync_int(gst, "kothZoneIdx", -1);
 
     // 1. Freeze Seeker during Hide & Seek Hiding phase
     const bool should_freeze = (mode == GameMode::HideAndSeek) &&
@@ -801,11 +1040,57 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         adapter.set_local_controls_paused(should_freeze);
     }
 
-    // 2. Apply/clear red psychic aura on remote puppets for Seeker / IT
+    // 1b. Infection Censor morph: transform infected local player into Censor, restore when round ends/mode changes
+    const bool should_censor = (mode == GameMode::Infection) &&
+                               (rs == RoundState::Active) &&
+                               me_seeker;
+    if (should_censor != fx.censor_morph_active) {
+        fx.censor_morph_active = should_censor;
+        adapter.set_local_character(should_censor ? CharacterId::Censor : net.local_character());
+    }
+
+    // 1c. 3D Thought Bubble in-world objective beacons for King of the Mind (slot 90) & Mental Race (slot 91)
+    const bool want_koth_beacon = (mode == GameMode::KingOfTheMind && rs == RoundState::Active);
+    const bool want_race_beacon = (mode == GameMode::MentalRace && rs == RoundState::Active &&
+                                   checkpoint >= 0 &&
+                                   checkpoint < read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount));
+    if (want_koth_beacon) {
+        if (!fx.objective_beacon_active || timer != fx.last_timer || koth_zone != fx.last_koth_zone) {
+            char lua_buf[256];
+            std::snprintf(lua_buf, sizeof(lua_buf),
+                          "if __psycoop_show_ping then __psycoop_show_ping(90, %.2f, %.2f, %.2f, 'KING BEACON') end",
+                          read_sync_double(gst, "kothX"),
+                          read_sync_double(gst, "kothY"),
+                          read_sync_double(gst, "kothZ"));
+            adapter.execute_game_lua(lua_buf);
+            fx.objective_beacon_active = true;
+        }
+    } else if (want_race_beacon) {
+        if (!fx.objective_beacon_active || timer != fx.last_timer || checkpoint != fx.last_local_checkpoint) {
+            const std::string pfx = "raceCp" + std::to_string(checkpoint);
+            const std::int64_t total_cp = read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount);
+            char lua_buf[256];
+            std::snprintf(lua_buf, sizeof(lua_buf),
+                          "if __psycoop_show_ping then __psycoop_show_ping(91, %.2f, %.2f, %.2f, 'CP %lld/%lld') end",
+                          read_sync_double(gst, pfx + "X"),
+                          read_sync_double(gst, pfx + "Y"),
+                          read_sync_double(gst, pfx + "Z"),
+                          static_cast<long long>(checkpoint + 1),
+                          static_cast<long long>(total_cp));
+            adapter.execute_game_lua(lua_buf);
+            fx.objective_beacon_active = true;
+        }
+    } else if (fx.objective_beacon_active) {
+        fx.objective_beacon_active = false;
+        adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90) __psycoop_hide_ping(91) end");
+    }
+
+    // 2. Apply/clear red psychic aura on remote puppets for Seeker / IT / Censor
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (i == me_idx || !players[i].connected) continue;
-        const bool show_aura = (mode == GameMode::HideAndSeek || mode == GameMode::Tag) &&
+        const bool show_aura = (mode == GameMode::HideAndSeek || mode == GameMode::Tag ||
+                                mode == GameMode::Infection) &&
                                read_sync_bool(net.session().player_sync_table(i), "isSeeker");
         adapter.set_remote_puppet_seeker(i, show_aura);
     }
@@ -819,6 +1104,8 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.last_local_score = score;
         fx.last_local_tags = tags;
         fx.last_local_wins = wins;
+        fx.last_local_checkpoint = checkpoint;
+        fx.last_koth_zone = koth_zone;
         fx.last_local_seeker = me_seeker;
         return;
     }
@@ -833,22 +1120,28 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         } else if (rs == RoundState::Hiding && timer != fx.last_timer && timer >= 1 && timer <= 3) {
             // Final 3-2-1 hide countdown ticks
             adapter.play_sound_cue("MenuLetterToggle");
+        } else if (mode == GameMode::KingOfTheMind && rs == RoundState::Active &&
+                   koth_zone >= 0 && fx.last_koth_zone >= 0 && koth_zone != fx.last_koth_zone) {
+            // King of the Mind beacon rotated to a new zone
+            adapter.play_sound_cue("CensorPortalSwoosh");
         }
 
         // Round ended: victory fanfare if we won, fail buzz otherwise
         if (fx.last_round_state != RoundState::Ended && rs == RoundState::Ended) {
             const std::string winner = read_sync_str(gst, "winner");
             const bool won = (wins > fx.last_local_wins) ||
-                             (winner == "HIDERS" && !me_seeker) ||
-                             (winner == "SEEKERS" && me_seeker);
+                             ((winner == "HIDERS" || winner == "SURVIVORS") && !me_seeker) ||
+                             ((winner == "SEEKERS" || winner == "CENSORS") && me_seeker);
             adapter.play_sound_cue(won ? "YouWin" : "Negative_no_beep");
         }
 
-        // Role / tag / score SFX
+        // Role / tag / checkpoint / score SFX
         if (!fx.last_local_seeker && me_seeker && rs == RoundState::Active) {
-            adapter.play_sound_cue("CensorAlert"); // Caught / became IT!
+            adapter.play_sound_cue(mode == GameMode::Infection ? "CensorScream" : "CensorAlert");
         } else if (tags > fx.last_local_tags) {
-            adapter.play_sound_cue("PsiBlast"); // Tagged another player!
+            adapter.play_sound_cue("PsiBlast"); // Tagged/infected another player!
+        } else if (mode == GameMode::MentalRace && checkpoint > fx.last_local_checkpoint) {
+            adapter.play_sound_cue("PsiCard"); // Cleared race checkpoint!
         } else if (score > fx.last_local_score) {
             const std::int64_t delta = score - fx.last_local_score;
             adapter.play_sound_cue(delta >= 25 ? "PsiCard" : "ItemPickUp");
@@ -861,10 +1154,12 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     fx.last_local_score = score;
     fx.last_local_tags = tags;
     fx.last_local_wins = wins;
+    fx.last_local_checkpoint = checkpoint;
+    fx.last_koth_zone = koth_zone;
     fx.last_local_seeker = me_seeker;
 }
 
-// Host-side auto-bootstrap for Hide & Seek / Tag / Figment Hunt rounds once 2+ players enter a gameplay level
+// Host-side auto-bootstrap for competitive rounds once 2+ players enter a gameplay level
 inline void tick_host_gamemode_automation(CoopNetworkManager& net,
                                           GameModeManager& gm,
                                           EngineAdapter& adapter,
@@ -901,6 +1196,12 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
         gm.start_tag(net, &adapter, host_lvl, 120.0f);
     } else if (parsed == GameMode::FigmentHunt) {
         gm.start_figment_hunt(net, &adapter, host_lvl, 180.0f, 200);
+    } else if (parsed == GameMode::KingOfTheMind) {
+        gm.start_king_of_the_mind(net, &adapter, host_lvl, 120.0f, 150);
+    } else if (parsed == GameMode::MentalRace) {
+        gm.start_mental_race(net, &adapter, host_lvl, 120.0f);
+    } else if (parsed == GameMode::Infection) {
+        gm.start_infection(net, &adapter, host_lvl, 90.0f);
     }
 }
 
@@ -1658,12 +1959,32 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         __psycoop_ping_ticks[id] = 240
     end
 
+    function __psycoop_hide_ping(id)
+        __psycoop_ping_ticks[id] = 0
+        local ent = __psycoop_ping_ents[id]
+        if ent then __psycoop_set_ent_visible(ent, 0) end
+    end
+
     function __psycoop_local_emote_fx()
         local tgt = __psycoop_local_avatar or (Global and Global.player)
         if tgt and SetEntityAuraColor then
             if EnableAuras then EnableAuras(1) end
             SetEntityAuraColor(tgt, 0.30, 0.95, 1.0, 1.0)
             __psycoop_emote_aura_ticks = 36
+        end
+    end
+
+    function __psycoop_coop_rally_heal()
+        __psycoop_local_emote_fx()
+        if Global and Global.player then
+            local p = Global.player
+            if p.addHealth then
+                p:addHealth(2)
+            elseif p.stats and p.stats.psiHealth and p.stats.maxHealth then
+                local nh = p.stats.psiHealth + 2
+                if nh > p.stats.maxHealth then nh = p.stats.maxHealth end
+                p.stats.psiHealth = nh
+            end
         end
     end
 

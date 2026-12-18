@@ -229,6 +229,19 @@ std::string UdpTransport::resolve_ipv4(const std::string& host_or_ip) {
         return host_or_ip;
     }
 
+    // Reject bare numeric strings (such as a port number accidentally entered as a host)
+    // because POSIX getaddrinfo interprets integer strings as 32-bit IPv4 addresses (e.g. "27779" -> 0.0.108.131).
+    bool all_digits = true;
+    for (unsigned char ch : host_or_ip) {
+        if (ch < '0' || ch > '9') {
+            all_digits = false;
+            break;
+        }
+    }
+    if (all_digits) {
+        return {};
+    }
+
     addrinfo hints{};
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_DGRAM;

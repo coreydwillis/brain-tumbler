@@ -73,6 +73,9 @@ GAMEMODES: tuple[tuple[str, str], ...] = (
     ("hide_and_seek", "Hide & Seek (Seeker Freeze, Tags & Scores)"),
     ("tag", "Psychic Tag (Timed Hot-Potato & Survival Points)"),
     ("figment_hunt", "Figment Hunt (Collectible Race to 200 Pts)"),
+    ("king_of_the_mind", "King of the Mind (Hold Rotating Psychic Beacon)"),
+    ("mental_race", "Mental Race (5-Checkpoint Circuit Race)"),
+    ("infection", "Censor Infection (Survive the Growing Censor Swarm)"),
 )
 
 START_LEVELS: tuple[tuple[str, str], ...] = (

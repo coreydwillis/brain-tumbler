@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.27"
+$AppVersion = "0.9.28"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -42,10 +42,13 @@ $Worlds = @(
 )
 
 $Modes = @(
-    @{ Id = "coop";          Name = "Co-op Campaign (Shared World & Progression)" },
-    @{ Id = "hide_and_seek"; Name = "Hide & Seek (Seeker Freeze, Tags & Scores)" },
-    @{ Id = "tag";           Name = "Psychic Tag (Timed Hot-Potato & Survival Points)" },
-    @{ Id = "figment_hunt";  Name = "Figment Hunt (Collectible Race to 200 Pts)" }
+    @{ Id = "coop";             Name = "Co-op Campaign (Shared World & Progression)" },
+    @{ Id = "hide_and_seek";    Name = "Hide & Seek (Seeker Freeze, Tags & Scores)" },
+    @{ Id = "tag";              Name = "Psychic Tag (Timed Hot-Potato & Survival Points)" },
+    @{ Id = "figment_hunt";     Name = "Figment Hunt (Collectible Race to 200 Pts)" },
+    @{ Id = "king_of_the_mind"; Name = "King of the Mind (Hold Rotating Psychic Beacon)" },
+    @{ Id = "mental_race";      Name = "Mental Race (5-Checkpoint Circuit Race)" },
+    @{ Id = "infection";        Name = "Censor Infection (Survive the Growing Censor Swarm)" }
 )
 
 function Sanitize-IniValue([string]$val, [int]$maxLen = 64) {

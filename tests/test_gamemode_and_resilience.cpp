@@ -21,6 +21,7 @@ class MockAdapter final : public EngineAdapter {
 public:
     std::string level_code = "CASA";
     PlayerState local_state{};
+    SavedProgression saved_prog{};
     CharacterId local_char = CharacterId::Raz;
     bool cutscenes_enabled = true;
     std::vector<WorldEvent> queued_world_events;
@@ -36,6 +37,7 @@ public:
     void shutdown() override {}
     std::string get_current_level_code() const override { return level_code; }
     PlayerState read_local_player_state() const override { return local_state; }
+    SavedProgression read_local_saved_progression() const override { return saved_prog; }
     bool ensure_remote_puppet(std::uint8_t id, CharacterId c) override { puppet_chars[id] = c; return true; }
     void set_remote_puppet_name(std::uint8_t id, const std::string& n) override { puppet_names[id] = n; }
     void update_remote_puppet(std::uint8_t id, const PlayerState& s) override { puppet_chars[id] = s.character; }
@@ -446,8 +448,8 @@ int main() {
         hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
                         true, true, true);
         assert(rgm.current_mode(rhost) == GameMode::HideAndSeek);
-        // Cycle all the way back to Co-op (HideAndSeek -> Tag -> FigmentHunt -> Coop)
-        for (int c = 0; c < 3; ++c) {
+        // Cycle all the way back to Co-op (HideAndSeek -> Tag -> FigmentHunt -> KingOfTheMind -> MentalRace -> Infection -> Coop)
+        for (int c = 0; c < 6; ++c) {
             hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
                             false, false, false);
             hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
@@ -556,6 +558,162 @@ int main() {
             assert(!hq_cli_ad.controls_paused);
             assert(hq_cli_ad.local_char == CharacterId::Raz);
             assert(hq_cli_ad.level_code == "STMU"); // Must remain in Main Menu, NOT re-warp to CAMA!
+        }
+
+        // --- Test bare port-string rejection in UdpTransport::resolve_ipv4 ---
+        assert(UdpTransport::resolve_ipv4("27779").empty());
+        assert(UdpTransport::resolve_ipv4("127.0.0.1") == "127.0.0.1");
+
+        // --- Test 3 New Competitive Modes (King of the Mind, Mental Race, Censor Infection) + Co-op Features ---
+        {
+            MockAdapter mhost_ad;
+            MockAdapter mcli_ad;
+            mhost_ad.level_code = "CAMA";
+            mcli_ad.level_code = "CAMA";
+            mhost_ad.local_state.position = Vec3{0.0f, 0.0f, 0.0f};
+            mcli_ad.local_state.position = Vec3{120.0f, 0.0f, 0.0f};
+
+            CoopNetworkManager mhost;
+            CoopNetworkManager mcli;
+            mhost.set_lan_broadcast_enabled(false);
+            assert(mhost.start_host(0, "ModeHost"));
+            assert(mcli.start_client("127.0.0.1", mhost.local_port(), "ModeClient"));
+
+            auto pump_both = [&](int steps, float dt = 0.04f) {
+                for (int i = 0; i < steps; ++i) {
+                    mhost.tick(mhost_ad, dt);
+                    mcli.tick(mcli_ad, dt);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+            };
+            pump_both(15);
+            assert(mcli.is_connected());
+
+            // 1. Co-op Discovery Feed (PSI Rank + Power unlock announcements) & Psychic Rally (F4)
+            mhost_ad.saved_prog.psi_rank = 3;
+            mhost_ad.saved_prog.unlocked_powers = kPsiPyrokinesis;
+            pump_both(16, 0.05f); // >= 0.5s so progression poll fires & replicates SavedDelta
+            bool saw_rank_msg = false;
+            bool saw_pyro_msg = false;
+            for (const auto& m : mcli_ad.hud_messages) {
+                if (m.find("reached PSI Rank 3") != std::string::npos) saw_rank_msg = true;
+                if (m.find("unlocked Pyrokinesis") != std::string::npos) saw_pyro_msg = true;
+            }
+            assert(saw_rank_msg);
+            assert(saw_pyro_msg);
+
+            mhost.send_quick_emote(mhost_ad);
+            pump_both(8, 0.04f);
+            bool saw_rally_host = false;
+            bool saw_rally_cli = false;
+            for (const auto& m : mhost_ad.hud_messages) {
+                if (m.find("Psychic Rally") != std::string::npos) saw_rally_host = true;
+            }
+            for (const auto& m : mcli_ad.hud_messages) {
+                if (m.find("Psychic Rally") != std::string::npos) saw_rally_cli = true;
+            }
+            assert(saw_rally_host);
+            assert(saw_rally_cli);
+
+            // 2. King of the Mind: beacon radar blip, contested (+5/s), solo (+10/s), score-goal victory
+            GameModeManager mgm;
+            mgm.start_king_of_the_mind(mhost, &mhost_ad, "CAMA", 60.0f, 30);
+            pump_both(6);
+            assert(mgm.current_mode(mcli) == GameMode::KingOfTheMind);
+            assert(mgm.round_state(mcli) == RoundState::Active);
+            {
+                const ModeHudPanel kpanel = build_mode_hud_panel(mcli, mgm);
+                assert(kpanel.title.find("KING OF THE MIND") != std::string::npos);
+                bool saw_koth_blip = false;
+                for (const auto& b : kpanel.radar_blips) {
+                    if (b.is_ping && b.label == "KING") saw_koth_blip = true;
+                }
+                assert(saw_koth_blip);
+            }
+            // Both players stand inside zone 0 (0,0,0) -> contested (+5 pts each per sec)
+            mgm.tick(mhost, 1.1f);
+            pump_both(5);
+            assert(read_sync_bool(mcli.session().global_sync_table(), "kothContested"));
+            assert(read_sync_int(mcli.session().player_sync_table(0), "score") == 5);
+            assert(read_sync_int(mcli.session().player_sync_table(1), "score") == 5);
+            // Client leaves zone -> Host scores +10/s solo until reaching goal (30 pts)
+            mcli_ad.local_state.position = Vec3{900.0f, 0.0f, 0.0f};
+            pump_both(4);
+            for (int s = 0; s < 3; ++s) {
+                mgm.tick(mhost, 1.05f);
+            }
+            pump_both(6);
+            assert(mgm.round_state(mcli) == RoundState::Ended);
+            assert(read_sync_str(mcli.session().global_sync_table(), "winner") == "ModeHost");
+            assert(read_sync_int(mcli.session().player_sync_table(0), "wins") >= 1);
+
+            // 3. Mental Race: 5-checkpoint circuit + cyan CP radar blip + +100 finish bonus
+            mhost_ad.local_state.position = Vec3{0.0f, 0.0f, 0.0f};
+            mcli_ad.local_state.position = Vec3{0.0f, 0.0f, 0.0f};
+            pump_both(4);
+            mgm.start_mental_race(mhost, &mhost_ad, "CAMA", 120.0f);
+            pump_both(6);
+            assert(mgm.current_mode(mcli) == GameMode::MentalRace);
+            assert(mgm.round_state(mcli) == RoundState::Active);
+            {
+                const ModeHudPanel rmpanel = build_mode_hud_panel(mcli, mgm);
+                bool saw_cp_blip = false;
+                for (const auto& b : rmpanel.radar_blips) {
+                    if (b.is_ping && b.label == "CP1") saw_cp_blip = true;
+                }
+                assert(saw_cp_blip);
+            }
+            // Client visits all 5 checkpoints sequentially
+            for (int cp = 0; cp < GameModeManager::kRaceCheckpointCount; ++cp) {
+                const std::string pfx = "raceCp" + std::to_string(cp);
+                const auto& gst = mcli.session().global_sync_table();
+                mcli_ad.local_state.position = Vec3{
+                    static_cast<float>(read_sync_double(gst, pfx + "X")),
+                    static_cast<float>(read_sync_double(gst, pfx + "Y")),
+                    static_cast<float>(read_sync_double(gst, pfx + "Z")),
+                };
+                pump_both(4);
+                mgm.tick(mhost, 0.1f);
+                pump_both(4);
+            }
+            assert(mgm.round_state(mcli) == RoundState::Ended);
+            assert(read_sync_str(mcli.session().global_sync_table(), "winner") == "ModeClient");
+            assert(read_sync_int(mcli.session().player_sync_table(1), "checkpoint") == 5);
+            assert(read_sync_int(mcli.session().player_sync_table(1), "score") == 225);
+
+            // 4. Censor Infection: Alpha Censor morph, proximity infection, Censors win, restore character
+            mcli.set_local_character(CharacterId::Lili, &mcli_ad);
+            mhost_ad.local_state.position = Vec3{10.0f, 0.0f, 10.0f};
+            mcli_ad.local_state.position = Vec3{50.0f, 0.0f, 10.0f};
+            pump_both(4);
+            mgm.start_infection(mhost, &mhost_ad, "CAMA", 90.0f);
+            pump_both(6);
+            assert(mgm.current_mode(mcli) == GameMode::Infection);
+            assert(mgm.round_state(mcli) == RoundState::Active);
+            GameModeFxState fx_host{};
+            GameModeFxState fx_cli{};
+            tick_gamemode_effects(mhost, mgm, mhost_ad, fx_host);
+            tick_gamemode_effects(mcli, mgm, mcli_ad, fx_cli);
+            const bool host_alpha = read_sync_bool(mhost.session().player_sync_table(0), "isSeeker");
+            const bool cli_alpha = read_sync_bool(mcli.session().player_sync_table(1), "isSeeker");
+            assert(host_alpha != cli_alpha); // Exactly 1 Alpha Censor
+            if (cli_alpha) {
+                assert(mcli_ad.local_char == CharacterId::Censor);
+            } else {
+                assert(mhost_ad.local_char == CharacterId::Censor);
+            }
+            // Wait out 2s grace shield -> Alpha Censor infects Survivor -> Censors win!
+            mgm.tick(mhost, 2.2f);
+            mgm.tick(mhost, 0.1f);
+            pump_both(6);
+            assert(mgm.round_state(mcli) == RoundState::Ended);
+            assert(read_sync_str(mcli.session().global_sync_table(), "winner") == "CENSORS");
+            // Round end restores infected player's chosen character!
+            tick_gamemode_effects(mcli, mgm, mcli_ad, fx_cli);
+            assert(mcli_ad.local_char == CharacterId::Lili);
+
+            mcli.stop();
+            mhost.stop();
         }
 
         rhost.stop();

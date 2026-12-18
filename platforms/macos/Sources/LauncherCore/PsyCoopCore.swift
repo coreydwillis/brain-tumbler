@@ -144,6 +144,9 @@ public enum PsyCoopCatalog {
         .init(id: "hide_and_seek", displayName: "Hide & Seek (Seeker Freeze, Tags & Scores)"),
         .init(id: "tag", displayName: "Psychic Tag (Timed Hot-Potato & Survival Points)"),
         .init(id: "figment_hunt", displayName: "Figment Hunt (Collectible Race to 200 Pts)"),
+        .init(id: "king_of_the_mind", displayName: "King of the Mind (Hold Rotating Psychic Beacon)"),
+        .init(id: "mental_race", displayName: "Mental Race (5-Checkpoint Circuit Race)"),
+        .init(id: "infection", displayName: "Censor Infection (Survive the Growing Censor Swarm)"),
     ]
 
     public static let startLevels: [StartLevelOption] = [
