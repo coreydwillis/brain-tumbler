@@ -56,6 +56,10 @@ def load_launcher_prefs() -> dict:
         if LAUNCHER_PREFS_PATH.is_file():
             data = json.loads(LAUNCHER_PREFS_PATH.read_text(encoding="utf-8"))
             if isinstance(data, dict):
+                # Auto-clean invalid legacy bare-port relay values (e.g. "27779")
+                raw_relay = str(data.get("relay_server", "") or "").strip()
+                if raw_relay and raw_relay.isdigit():
+                    data["relay_server"] = ""
                 return data
     except (OSError, ValueError):
         pass

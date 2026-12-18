@@ -23,7 +23,14 @@ from psycoopdx_launcher.launcher_sync import (
     parse_safe_extra_args,
     patch_profile_ini,
 )
-from psycoopdx_launcher.network_helpers import parse_host_port
+from psycoopdx_launcher.network_helpers import (
+    classify_join_target,
+    explain_relay_error,
+    generate_room_code,
+    parse_host_port,
+    ping_relay_server,
+    query_relay_lobbies_ex,
+)
 from psycoopdx_launcher.updater import (
     is_trusted_github_url,
     parse_latest_release,
@@ -255,7 +262,76 @@ class LauncherSecurityTests(unittest.TestCase):
     def test_parse_host_port_and_out_of_order_releases(self):
         self.assertIsNone(parse_host_port(":27779"))
         self.assertIsNone(parse_host_port("   :27779"))
+        # Bare numeric port numbers like "27779" must be rejected with clear guidance
+        self.assertIsNone(parse_host_port("27779"))
+        self.assertIsNone(parse_host_port("http://relay.example.com:27779"))
         self.assertEqual(parse_host_port("relay.example.com:27779"), ("relay.example.com", 27779))
+        self.assertEqual(parse_host_port("udp://100.64.1.2"), ("100.64.1.2", 27779))
+        self.assertIn("port number", explain_relay_error("27779").lower())
+
+        code = generate_room_code()
+        self.assertRegex(code, r"^[A-Z]+-\d{3}$")
+
+        inv = classify_join_target("PSY-7F00-0001-6C81")
+        self.assertEqual(inv.kind, "invite_code")
+        self.assertTrue(inv.ready)
+        self.assertEqual((inv.host, inv.port), ("127.0.0.1", 27777))
+
+        bad_inv = classify_join_target("PSY-1234")
+        self.assertEqual(bad_inv.kind, "invalid_invite")
+        self.assertFalse(bad_inv.ready)
+
+        direct = classify_join_target("192.168.1.42:27778")
+        self.assertEqual(direct.kind, "direct_ip")
+        self.assertTrue(direct.ready)
+        self.assertEqual((direct.host, direct.port), ("192.168.1.42", 27778))
+
+        room_missing_relay = classify_join_target("CAMP-482", "")
+        self.assertEqual(room_missing_relay.kind, "room_code")
+        self.assertFalse(room_missing_relay.ready)
+
+        room_ready = classify_join_target("CAMP-482", "relay.example.com:27779")
+        self.assertEqual(room_ready.kind, "room_code")
+        self.assertTrue(room_ready.ready)
+        self.assertEqual((room_ready.host, room_ready.port, room_ready.room_code), ("relay.example.com", 27779, "CAMP-482"))
+
+        # Live loopback UDP mock for PING/PONG and LIST/LIST_END
+        import socket
+        import threading
+
+        srv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        srv.bind(("127.0.0.1", 0))
+        srv_port = srv.getsockname()[1]
+        srv.settimeout(2.0)
+
+        def mock_relay():
+            for _ in range(2):
+                try:
+                    data, addr = srv.recvfrom(512)
+                except OSError:
+                    break
+                msg = data.decode("utf-8", errors="ignore")
+                if msg == "PSYRELAY1|PING":
+                    srv.sendto(b"PSYRELAY1|PONG|1|2", addr)
+                elif msg == "PSYRELAY1|LIST":
+                    srv.sendto(
+                        b"PSYRELAY1|LOBBY|CAMP-482|127.0.0.1|27777|2|16|coop|CAMA|RazHost|0|Camp Fun",
+                        addr,
+                    )
+                    srv.sendto(b"PSYRELAY1|LIST_END|1", addr)
+            srv.close()
+
+        t = threading.Thread(target=mock_relay, daemon=True)
+        t.start()
+        ping_res = ping_relay_server("127.0.0.1", srv_port, timeout_sec=1.0)
+        self.assertTrue(ping_res.reachable)
+        self.assertEqual((ping_res.public_rooms, ping_res.total_rooms), (1, 2))
+        list_res = query_relay_lobbies_ex("127.0.0.1", srv_port, timeout_sec=1.0)
+        self.assertTrue(list_res.reachable)
+        self.assertEqual(len(list_res.lobbies), 1)
+        self.assertEqual(list_res.lobbies[0].room_code, "CAMP-482")
+        t.join(timeout=1.0)
+
         releases = [
             {"tag_name": "v0.8.0", "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.8.0", "assets": []},
             {"tag_name": "v0.9.99", "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.9.99", "assets": []},
