@@ -13,6 +13,7 @@ from .core import (
     GAMEMODES,
     START_LEVELS,
     LauncherConfig,
+    detect_install_edition,
     is_flatpak,
     launch_psychonauts,
     load_launcher_prefs,
@@ -877,11 +878,11 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
 
         def _refresh_game_install_status(self) -> None:
             d = resolve_game_dir(self.dir_row.get_text().strip())
-            installed = (d / "Psychonauts").is_file() or (d / "Psychonauts.exe").is_file()
+            edition = detect_install_edition(d)
             self.sidebar_install_pill.remove_css_class("psy-pill-ready")
             self.sidebar_install_pill.remove_css_class("psy-pill-warn")
-            if installed:
-                self.sidebar_install_pill.set_label("Game Ready")
+            if edition:
+                self.sidebar_install_pill.set_label(edition)
                 self.sidebar_install_pill.add_css_class("psy-pill-ready")
             else:
                 self.sidebar_install_pill.set_label("Game Not Found")

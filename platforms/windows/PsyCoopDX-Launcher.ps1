@@ -54,17 +54,46 @@ function Sanitize-IniValue([string]$val) {
 }
 
 function Find-PsychonautsDir {
-    $candidates = @(
-        (Join-Path $ScriptDir "Psychonauts.exe"),
-        "C:\Program Files (x86)\Steam\steamapps\common\Psychonauts\Psychonauts.exe",
-        "C:\Program Files\Steam\steamapps\common\Psychonauts\Psychonauts.exe",
+    $candidates = New-Object 'System.Collections.Generic.List[string]'
+    [void]$candidates.Add((Join-Path $ScriptDir "Psychonauts.exe"))
+
+    # Auto-detect Steam installation & all secondary Steam library folders from libraryfolders.vdf
+    $steamRoots = New-Object 'System.Collections.Generic.List[string]'
+    try {
+        $regPath = (Get-ItemProperty -Path "HKCU:\Software\Valve\Steam" -Name "SteamPath" -ErrorAction SilentlyContinue).SteamPath
+        if ($regPath) { [void]$steamRoots.Add(($regPath -replace '/', '\')) }
+    } catch {}
+    foreach ($defRoot in @("C:\Program Files (x86)\Steam", "C:\Program Files\Steam", "D:\Steam")) {
+        if (-not $steamRoots.Contains($defRoot)) { [void]$steamRoots.Add($defRoot) }
+    }
+    foreach ($root in $steamRoots) {
+        [void]$candidates.Add((Join-Path $root "steamapps\common\Psychonauts\Psychonauts.exe"))
+        $vdf = Join-Path $root "steamapps\libraryfolders.vdf"
+        if (Test-Path -LiteralPath $vdf) {
+            try {
+                $vdfText = Get-Content -LiteralPath $vdf -Raw -Encoding UTF8
+                foreach ($m in [Regex]::Matches($vdfText, '"path"\s+"([^"]+)"')) {
+                    $libPath = $m.Groups[1].Value.Replace('\\', '\').Trim()
+                    if ($libPath) {
+                        [void]$candidates.Add((Join-Path $libPath "steamapps\common\Psychonauts\Psychonauts.exe"))
+                    }
+                }
+            } catch {}
+        }
+    }
+
+    foreach ($extra in @(
         "D:\SteamLibrary\steamapps\common\Psychonauts\Psychonauts.exe",
+        "E:\SteamLibrary\steamapps\common\Psychonauts\Psychonauts.exe",
         "C:\GOG Games\Psychonauts\Psychonauts.exe",
         "C:\Program Files (x86)\GOG Galaxy\Games\Psychonauts\Psychonauts.exe",
         "D:\GOG Games\Psychonauts\Psychonauts.exe"
-    )
+    )) {
+        [void]$candidates.Add($extra)
+    }
+
     foreach ($exe in $candidates) {
-        if (Test-Path -LiteralPath $exe) {
+        if ($exe -and (Test-Path -LiteralPath $exe)) {
             return Split-Path -Parent $exe
         }
     }
@@ -342,6 +371,14 @@ function Launch-PsyCoop([hashtable]$opts) {
     $psi.UseShellExecute = $false
     # Pass password via process env var so plaintext passwords are never saved to psycoopdx.ini
     $psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = $pwVal
+    # Set SteamAppId=3830 automatically when launching a Steam Psychonauts installation
+    $isSteam = ($gameDir.ToLowerInvariant().Contains("steamapps")) -or
+               (Test-Path -LiteralPath (Join-Path $gameDir "steam_api.dll")) -or
+               (Test-Path -LiteralPath (Join-Path $gameDir "steam_appid.txt"))
+    if ($isSteam) {
+        $psi.EnvironmentVariables["SteamAppId"] = "3830"
+        $psi.EnvironmentVariables["SteamGameId"] = "3830"
+    }
     [System.Diagnostics.Process]::Start($psi) | Out-Null
 }
 

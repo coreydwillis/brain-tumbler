@@ -35,10 +35,10 @@ See [Using the Launcher](docs/launcher.md) and [Multiplayer Guide](docs/multipla
 
 ## Requirements
 
-- A legitimate PC copy of *Psychonauts* (2005) from **GOG** or **Steam**
-- **Linux:** Native GOG/Steam 32-bit Linux install (or Windows version via Proton/Wine)
-- **macOS:** Native 64-bit GOG macOS install (`Psychonauts.app`, runs natively on Intel Macs and via Rosetta 2 on Apple Silicon M1–M4)
-- **Windows:** Windows 10 or 11 with the GOG or Steam PC version
+- A legitimate PC copy of *Psychonauts* (2005) from **GOG** or **Steam** (App ID `3830`)
+- **Linux:** Native GOG or **Steam** 32-bit Linux install (auto-detected across `~/.local/share/Steam`, Flatpak Steam, and secondary `libraryfolders.vdf` drives/SD cards; Proton installs are also supported via `WINEDLLOVERRIDES="dinput8=n,b" %command%`)
+- **Windows:** Windows 10 or 11 with the **Steam** (auto-detected via Registry + `libraryfolders.vdf` with `SteamAppId=3830`) or **GOG** PC version
+- **macOS:** Native 64-bit GOG macOS install (`Psychonauts.app`, runs natively on Intel Macs and via Rosetta 2 on Apple Silicon M1–M4), or Windows Steam via CrossOver/Whisky (`dinput8=n,b`)
 
 ## In-Game Multiplayer Controls
 

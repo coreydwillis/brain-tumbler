@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+STEAM_APP_ID = "3830"
 
 CHARACTERS: tuple[tuple[str, str], ...] = (
     ("raz", "Razputin Aquato"),
@@ -95,8 +98,68 @@ class LauncherConfig:
     public_listing: bool = True
 
 
+def parse_steam_library_folders(vdf_path: Path) -> list[Path]:
+    """Parses Steam's libraryfolders.vdf to locate Psychonauts across secondary drives / SD cards."""
+    libraries: list[Path] = []
+    try:
+        if not vdf_path.is_file():
+            return libraries
+        text = vdf_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return libraries
+    for m in re.finditer(r'"path"\s+"([^"]+)"', text):
+        raw = m.group(1).replace("\\\\", "\\").strip()
+        if raw:
+            p = Path(raw)
+            if p not in libraries:
+                libraries.append(p)
+    return libraries
+
+
+def discover_steam_psychonauts_dirs() -> list[Path]:
+    """Finds all candidate Steam Psychonauts install directories (native Steam, Flatpak Steam, extra libraries)."""
+    steam_roots = [
+        Path.home() / ".local" / "share" / "Steam",
+        Path.home() / ".steam" / "steam",
+        Path.home() / ".steam" / "root",
+        Path.home() / ".var" / "app" / "com.valvesoftware.Steam" / ".local" / "share" / "Steam",
+    ]
+    out: list[Path] = []
+    seen: set[str] = set()
+
+    def add_candidate(d: Path) -> None:
+        key = str(d)
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+
+    for root in steam_roots:
+        add_candidate(root / "steamapps" / "common" / "Psychonauts")
+        for lib in parse_steam_library_folders(root / "steamapps" / "libraryfolders.vdf"):
+            add_candidate(lib / "steamapps" / "common" / "Psychonauts")
+    return out
+
+
+def detect_install_edition(game_dir: Path) -> str:
+    """Identifies whether a detected Psychonauts directory is GOG, Native Steam, or Proton Steam."""
+    has_linux = (game_dir / "Psychonauts").is_file()
+    has_win = (game_dir / "Psychonauts.exe").is_file()
+    if not has_linux and not has_win:
+        return ""
+    low = str(game_dir).lower()
+    is_steam = (
+        "steamapps" in low
+        or (game_dir / "steam_api.dll").is_file()
+        or (game_dir / "libsteam_api.so").is_file()
+        or (game_dir / "steam_appid.txt").is_file()
+    )
+    if is_steam:
+        return "Steam Ready" if has_linux else "Steam (Proton)"
+    return "GOG Ready" if has_linux else "Windows Ready"
+
+
 def resolve_game_dir(candidate: str | Path | None) -> Path:
-    """Finds the Psychonauts game directory containing the Psychonauts binary."""
+    """Finds the Psychonauts game directory (GOG or Steam, including secondary Steam libraries)."""
     search: list[Path] = []
     if candidate:
         p = Path(candidate).expanduser()
@@ -105,7 +168,7 @@ def resolve_game_dir(candidate: str | Path | None) -> Path:
         [
             Path.home() / "Games" / "GOG" / "Psychonauts" / "game",
             Path.home() / "GOG Games" / "Psychonauts" / "game",
-            Path.home() / ".local" / "share" / "Steam" / "steamapps" / "common" / "Psychonauts",
+            *discover_steam_psychonauts_dirs(),
         ]
     )
     for d in search:
@@ -228,7 +291,20 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
 
     binary = game_dir / "Psychonauts"
     if not binary.is_file():
+        if (game_dir / "Psychonauts.exe").is_file():
+            raise FileNotFoundError(
+                "Detected a Windows/Proton Steam install (Psychonauts.exe) without the native Linux binary. "
+                "In Steam -> Psychonauts -> Properties -> Compatibility, uncheck 'Force Steam Play' to use the "
+                "native Linux build (recommended), OR copy dinput8.dll into the folder and set Steam Launch Options "
+                "to: WINEDLLOVERRIDES=\"dinput8=n,b\" %command%"
+            )
         raise FileNotFoundError(f"Could not find native Psychonauts binary at {binary}")
+
+    is_steam_install = (
+        "steamapps" in str(game_dir).lower()
+        or (game_dir / "libsteam_api.so").is_file()
+        or (game_dir / "steam_appid.txt").is_file()
+    )
 
     safe_mode = cfg.mode if cfg.mode in ("host", "client", "standby") else "standby"
     safe_port = cfg.port if 1 <= int(cfg.port) <= 65535 else 27777
@@ -264,6 +340,8 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_PASSWORD={safe_password}",
         f"PSYCOOP_PUBLIC={'1' if cfg.public_listing else '0'}",
     ]
+    if is_steam_install:
+        env_prefix.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])
     if staged_so:
         existing = os.environ.get("LD_PRELOAD", "")
         preload = f"{staged_so}:{existing}" if existing else str(staged_so)

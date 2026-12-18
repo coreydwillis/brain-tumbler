@@ -10,7 +10,12 @@ from psycoopdx_launcher.content_filter import (
     is_trusted_wordlist_url,
     normalize_for_filter,
 )
-from psycoopdx_launcher.core import LauncherConfig, write_ini
+from psycoopdx_launcher.core import (
+    LauncherConfig,
+    detect_install_edition,
+    parse_steam_library_folders,
+    write_ini,
+)
 from psycoopdx_launcher.updater import (
     is_trusted_github_url,
     parse_latest_release,
@@ -112,6 +117,29 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertFalse(wf.contains_blocked("Whispering Rock Campground"))
         self.assertFalse(wf.contains_blocked("Classic Raz Lobby"))
         self.assertEqual(normalize_for_filter("H3ll0_W0rld!"), "hello world")
+
+    def test_steam_library_vdf_parser_and_edition_detection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vdf = Path(tmp) / "libraryfolders.vdf"
+            vdf.write_text(
+                '"libraryfolders"\n{\n  "0"\n  {\n    "path"\t\t"/home/user/.local/share/Steam"\n  }\n'
+                '  "1"\n  {\n    "path"\t\t"/run/media/deck/SDCard/SteamLibrary"\n  }\n}\n',
+                encoding="utf-8",
+            )
+            libs = parse_steam_library_folders(vdf)
+            self.assertEqual(
+                libs,
+                [Path("/home/user/.local/share/Steam"), Path("/run/media/deck/SDCard/SteamLibrary")],
+            )
+            steam_dir = Path(tmp) / "steamapps" / "common" / "Psychonauts"
+            steam_dir.mkdir(parents=True)
+            (steam_dir / "Psychonauts").write_bytes(b"elf")
+            self.assertEqual(detect_install_edition(steam_dir), "Steam Ready")
+
+            proton_dir = Path(tmp) / "steamapps" / "common" / "PsychonautsProton"
+            proton_dir.mkdir(parents=True)
+            (proton_dir / "Psychonauts.exe").write_bytes(b"mz")
+            self.assertEqual(detect_install_edition(proton_dir), "Steam (Proton)")
 
 
 if __name__ == "__main__":
