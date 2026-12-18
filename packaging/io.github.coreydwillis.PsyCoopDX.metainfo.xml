@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.8" date="2026-12-18">
+      <description>
+        <p>Non-Raz playable character locomotion animation retargeting (#4): added verified native walk/run/locomotion animation fallback tables in CharacterRegistry for Lili, Dogen, Sasha, Milla, Ford, Coach Oleander, Boyd, and Bobby Zilch, with automatic live idle-to-movement switching on both local avatars and remote puppets across Linux, macOS, and Windows.</p>
+      </description>
+    </release>
     <release version="0.9.7" date="2026-12-18">
       <description>
         <p>Security hardening release across Linux, macOS, and Windows: fixed macOS self-updater shell quoting (positional argument passing), enforced HTTPS GitHub host allowlisting and redirect validation with filename traversal protection and download size caps in Linux and macOS updaters, enforced strict UDP endpoint-to-sender authentication and Host-only authority for WarpCommand/SyncTable/PeerDisconnect packets with NaN/Inf filtering, hardened Lua string escaping and animation path validation against control-char and buffer-truncation issues, added room-hijacking and amplification caps in psycoop_relay, and sanitized INI/environment fields against newline injection.</p>

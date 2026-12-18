@@ -277,10 +277,18 @@ if not __psycoop_helpers_loaded then
     __psycoop_puppet_anims = {}
     __psycoop_puppet_names = {}
     __psycoop_puppet_raz_rig = {}
+    __psycoop_puppet_idle_anim = {}
+    __psycoop_puppet_move_anim = {}
+    __psycoop_puppet_last_x = {}
+    __psycoop_puppet_last_z = {}
     __psycoop_puppet_seeker = {}
     __psycoop_local_avatar = nil
     __psycoop_local_avatar_raz_rig = 0
     __psycoop_local_avatar_anim = ""
+    __psycoop_local_avatar_idle_anim = ""
+    __psycoop_local_avatar_move_anim = ""
+    __psycoop_prev_px = 0
+    __psycoop_prev_pz = 0
     __psycoop_pending_spawn_slot = 0
     __psycoop_spawn_delay = 0
     __psycoop_collected_csv = ""
@@ -445,18 +453,34 @@ if not __psycoop_helpers_loaded then
         end
     end
 
+    -- Classifies Raz's live animation name into locomotion (1) vs idle (0) for NPC retargeting.
+    -- Uses Lua 4.0 strfind() (string library wasn't namespaced under string.* until Lua 5.0).
+    function __psycoop_is_moving_anim(animName)
+        if not animName or animName == "" or not strfind or not strlower then return 0 end
+        local a = strlower(animName)
+        if strfind(a, "walk", 1, 1) or strfind(a, "run", 1, 1) or strfind(a, "jump", 1, 1)
+           or strfind(a, "fall", 1, 1) or strfind(a, "creep", 1, 1) or strfind(a, "climb", 1, 1)
+           or strfind(a, "grind", 1, 1) or strfind(a, "swim", 1, 1) or strfind(a, "balloon", 1, 1)
+           or strfind(a, "cartwheel", 1, 1) or strfind(a, "roll", 1, 1) then
+            return 1
+        end
+        return 0
+    end
+
     -- Safe local playable character swap:
     -- Never calls LoadNewPlayerMesh() on NPC meshes (EPlayerEntity::SetupMesh requires
     -- DartNew hatRoot_1 / PackRootJ_1 skeletons and crashes on NPCs). Instead, spawns a
     -- physics-disabled visual avatar carrying the real character .plb (when packed in the
     -- current level) and hides Raz's mesh, or falls back to a signature color tint on Raz.
-    function __psycoop_set_local_char(meshPath, usesRazRig, r, g, b, idleAnim)
+    function __psycoop_set_local_char(meshPath, usesRazRig, r, g, b, idleAnim, moveAnim)
         if not Global or not Global.player then return end
         if __psycoop_local_avatar then
             if KillScript then KillScript(__psycoop_local_avatar) end
             __psycoop_local_avatar = nil
             __psycoop_local_avatar_raz_rig = 0
             __psycoop_local_avatar_anim = ""
+            __psycoop_local_avatar_idle_anim = ""
+            __psycoop_local_avatar_move_anim = ""
         end
 
         if usesRazRig == 1 and meshPath == 'characters/dartnew.plb' then
@@ -477,11 +501,15 @@ if not __psycoop_helpers_loaded then
                     __psycoop_make_visual_only(avatar)
                     __psycoop_local_avatar_raz_rig = usesRazRig
                     __psycoop_local_avatar_anim = ""
+                    __psycoop_local_avatar_idle_anim = idleAnim or ""
+                    __psycoop_local_avatar_move_anim = moveAnim or ""
                     if usesRazRig == 1 then
                         if AttachKnapsackToPlayer then AttachKnapsackToPlayer(avatar) end
                         if LoadAnim then LoadAnim(avatar, 'anims/dartnew/standstill.jan', 0.0, 1) end
                     elseif idleAnim and idleAnim ~= "" and LoadAnim then
-                        LoadAnim(avatar, idleAnim, 0.1, 1)
+                        if LoadAnim(avatar, idleAnim, 0.1, 1) then
+                            __psycoop_local_avatar_anim = idleAnim
+                        end
                     end
                     __psycoop_set_ent_visible(Global.player, 0)
                     __psycoop_local_avatar = avatar
@@ -587,11 +615,33 @@ if not __psycoop_helpers_loaded then
             end
             if GetCurrentAnimName then
                 __psycoop_anim = GetCurrentAnimName(p) or ""
-                if __psycoop_local_avatar and __psycoop_local_avatar_raz_rig == 1 and __psycoop_anim ~= "" and __psycoop_anim ~= __psycoop_local_avatar_anim and LoadAnim then
-                    LoadAnim(__psycoop_local_avatar, 'anims/dartnew/' .. __psycoop_anim, 0.1, 1)
-                    __psycoop_local_avatar_anim = __psycoop_anim
+                if __psycoop_local_avatar and LoadAnim then
+                    if __psycoop_local_avatar_raz_rig == 1 then
+                        if __psycoop_anim ~= "" and __psycoop_anim ~= __psycoop_local_avatar_anim then
+                            LoadAnim(__psycoop_local_avatar, 'anims/dartnew/' .. __psycoop_anim, 0.1, 1)
+                            __psycoop_local_avatar_anim = __psycoop_anim
+                        end
+                    else
+                        local dx = __psycoop_px - __psycoop_prev_px
+                        local dz = __psycoop_pz - __psycoop_prev_pz
+                        local moving = (__psycoop_is_moving_anim(__psycoop_anim) == 1) or ((dx * dx + dz * dz) > 4.0)
+                        local target_anim = __psycoop_local_avatar_idle_anim
+                        if moving and __psycoop_local_avatar_move_anim ~= "" then
+                            target_anim = __psycoop_local_avatar_move_anim
+                        end
+                        if target_anim ~= "" and target_anim ~= __psycoop_local_avatar_anim then
+                            if LoadAnim(__psycoop_local_avatar, target_anim, 0.15, 1) then
+                                __psycoop_local_avatar_anim = target_anim
+                            elseif target_anim == __psycoop_local_avatar_move_anim then
+                                -- Move anim not packed in this level's .ppf: disable move retry for this level
+                                __psycoop_local_avatar_move_anim = ""
+                            end
+                        end
+                    end
                 end
             end
+            __psycoop_prev_px = __psycoop_px
+            __psycoop_prev_pz = __psycoop_pz
             if p.stats then
                 if p.stats.psiHealth then __psycoop_hp = p.stats.psiHealth end
                 if p.stats.rank then __psycoop_rank = p.stats.rank end
@@ -616,7 +666,7 @@ if not __psycoop_helpers_loaded then
         end
     end
 
-    function __psycoop_ensure_puppet(id, meshPath, usesRazRig, r, g, b, idleAnim)
+    function __psycoop_ensure_puppet(id, meshPath, usesRazRig, r, g, b, idleAnim, moveAnim)
         __psycoop_puppet_ready = 0
         if __psycoop_puppets[id] then
             __psycoop_puppet_ready = 1
@@ -636,14 +686,19 @@ if not __psycoop_helpers_loaded then
                     loaded_target = LoadMesh(puppet, meshPath)
                 end
 
+                __psycoop_puppet_anims[id] = ""
                 if loaded_target then
                     __psycoop_make_visual_only(puppet)
                     __psycoop_puppet_raz_rig[id] = usesRazRig
+                    __psycoop_puppet_idle_anim[id] = idleAnim or ""
+                    __psycoop_puppet_move_anim[id] = moveAnim or ""
                     if usesRazRig == 1 then
                         if AttachKnapsackToPlayer then AttachKnapsackToPlayer(puppet) end
                         if LoadAnim then LoadAnim(puppet, 'anims/dartnew/standstill.jan', 0.0, 1) end
                     elseif idleAnim and idleAnim ~= "" and LoadAnim then
-                        LoadAnim(puppet, idleAnim, 0.1, 1)
+                        if LoadAnim(puppet, idleAnim, 0.1, 1) then
+                            __psycoop_puppet_anims[id] = idleAnim
+                        end
                     end
                     if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with ' .. meshPath) end
                 else
@@ -658,11 +713,12 @@ if not __psycoop_helpers_loaded then
                         SetEntityColor(puppet, r, g, b)
                     end
                     __psycoop_puppet_raz_rig[id] = 1
+                    __psycoop_puppet_idle_anim[id] = ""
+                    __psycoop_puppet_move_anim[id] = ""
                     if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with tinted Raz fallback for ' .. meshPath) end
                 end
 
                 __psycoop_puppets[id] = puppet
-                __psycoop_puppet_anims[id] = ""
                 __psycoop_puppet_ready = 1
             end
         end
@@ -682,10 +738,34 @@ if not __psycoop_helpers_loaded then
         if SetPosition then SetPosition(puppet, x, y, z) end
         if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
         if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
-        if __psycoop_puppet_raz_rig[id] == 1 and animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] and LoadAnim then
-            LoadAnim(puppet, animName, 0.1, 1)
-            __psycoop_puppet_anims[id] = animName
+        if LoadAnim then
+            if __psycoop_puppet_raz_rig[id] == 1 then
+                if animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] then
+                    LoadAnim(puppet, animName, 0.1, 1)
+                    __psycoop_puppet_anims[id] = animName
+                end
+            else
+                local lx = __psycoop_puppet_last_x[id] or x
+                local lz = __psycoop_puppet_last_z[id] or z
+                local dx = x - lx
+                local dz = z - lz
+                local moving = (__psycoop_is_moving_anim(animName) == 1) or ((dx * dx + dz * dz) > 4.0)
+                local target_anim = __psycoop_puppet_idle_anim[id] or ""
+                local move_anim = __psycoop_puppet_move_anim[id] or ""
+                if moving and move_anim ~= "" then
+                    target_anim = move_anim
+                end
+                if target_anim ~= "" and target_anim ~= __psycoop_puppet_anims[id] then
+                    if LoadAnim(puppet, target_anim, 0.15, 1) then
+                        __psycoop_puppet_anims[id] = target_anim
+                    elseif target_anim == move_anim then
+                        __psycoop_puppet_move_anim[id] = ""
+                    end
+                end
+            end
         end
+        __psycoop_puppet_last_x[id] = x
+        __psycoop_puppet_last_z[id] = z
         local pname = __psycoop_puppet_names[id]
         if DrawText and pname and pname ~= "" then
             DrawText(x, y + 185, z, pname, 1.0)
@@ -701,6 +781,10 @@ if not __psycoop_helpers_loaded then
         __psycoop_puppet_anims[id] = nil
         __psycoop_puppet_names[id] = nil
         __psycoop_puppet_raz_rig[id] = nil
+        __psycoop_puppet_idle_anim[id] = nil
+        __psycoop_puppet_move_anim[id] = nil
+        __psycoop_puppet_last_x[id] = nil
+        __psycoop_puppet_last_z[id] = nil
         __psycoop_puppet_seeker[id] = nil
     end
 end

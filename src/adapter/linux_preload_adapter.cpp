@@ -147,12 +147,13 @@ public:
         const auto& def = CharacterRegistry::find_by_id(character);
         char cmd[512];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_ensure_puppet(%u, '%s', %d, %.3f, %.3f, %.3f, '%s')",
+                      "__psycoop_ensure_puppet(%u, '%s', %d, %.3f, %.3f, %.3f, '%s', '%s')",
                       static_cast<unsigned>(global_index),
                       def.mesh_path.c_str(),
                       def.uses_raz_rig ? 1 : 0,
                       def.tint_r, def.tint_g, def.tint_b,
-                      def.npc_idle_anim.c_str());
+                      def.npc_idle_anim.c_str(),
+                      def.npc_move_anim.c_str());
         do_string(L, cmd);
         return read_global_float(L, "__psycoop_puppet_ready") == 1.0f;
     }
@@ -255,11 +256,12 @@ public:
         const auto& def = CharacterRegistry::find_by_id(character);
         char cmd[512];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_set_local_char('%s', %d, %.3f, %.3f, %.3f, '%s')",
+                      "__psycoop_set_local_char('%s', %d, %.3f, %.3f, %.3f, '%s', '%s')",
                       def.mesh_path.c_str(),
                       def.uses_raz_rig ? 1 : 0,
                       def.tint_r, def.tint_g, def.tint_b,
-                      def.npc_idle_anim.c_str());
+                      def.npc_idle_anim.c_str(),
+                      def.npc_move_anim.c_str());
         do_string(L, cmd);
     }
 
