@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.34" date="2026-12-18">
+      <description>
+        <p>Sandboxed Embedded Lua 5.4 Mod API Runtime (Roadmap #3): embedded MIT-licensed Lua 5.4.7 inside psycoopdx_core with hidden symbol visibility (zero symbol overlap with Psychonauts' legacy Lua 4.0) across Linux, macOS, and Windows; exposes sm64coopdx-style gGlobalSyncTable, gPlayerSyncTable, gNetworkPlayers, HOOK_UPDATE, HOOK_ON_PLAYER_CONNECTED, HOOK_ON_PLAYER_DISCONNECTED, HOOK_ON_LEVEL_INIT, HOOK_ON_CHAT_MESSAGE, HOOK_ON_PLAYER_TOUCH, hook_event, hook_chat_command, and helper functions (network_is_server, psy_chat_local, psy_chat_broadcast, psy_play_sound, psy_warp_level, psy_set_character, psy_get_gamemode); enforces strict sandboxing (no io/os/package/debug, text-only chunks, 200k VM instruction budget per call, 256 KB max mod size); auto-registers custom mod commands into F3/Option+3 Chat TAB autocomplete; adds /mods and /reloadmods live hot-reloading, a new psychic-greeter example mod, and full Modding API documentation.</p>
+      </description>
+    </release>
     <release version="0.9.33" date="2026-12-18">
       <description>
         <p>Polish pass across interactive overlays, chat audio, and cross-platform launchers: upgraded In-Game Chat &amp; Slash Console with repeating TAB completion cycling across all 11 characters (/char), 7 gamemodes (/mode), 15 iconic Psychonauts levels (/warp), cutscenes (/cutscenes), and slash commands, plus live contextual completion hints; upgraded the F2 / Option+2 Quick-Action Menu with a live session context subtitle bar, numbered 1-9 instant execution shortcuts, and right-aligned pill keybind badges in both OpenGL and Win32 HUDs; refined incoming chat audio so quick-emotes play character voice lines while normal chat plays a crisp subtle chime across all levels, and bounded/sanitized local send_chat entries; aligned macOS launcher hotkey descriptions and added an in-game hotkey quick-reference strip to the Windows GUI launcher.</p>

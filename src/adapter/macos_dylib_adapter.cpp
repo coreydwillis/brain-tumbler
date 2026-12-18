@@ -7,6 +7,7 @@
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
+#include "mods/lua_mod_host.h"
 #include "net/network_manager.h"
 #include "ui/gl_hud_overlay.h"
 #include "ui/ingame_overlay_controller.h"
@@ -585,6 +586,7 @@ struct MacRuntimeState {
     GameModeFxState gamemode_fx;
     CoopHotkeyState hotkeys;
     InGameOverlayController overlay;
+    LuaModHost mods;
     dispatch_source_t tick_timer = nullptr;
     CFRunLoopTimerRef runloop_timer = nullptr;
     std::chrono::steady_clock::time_point last_frame{};
@@ -620,6 +622,7 @@ static void tick_from_macos_loop() {
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);
+    s.mods.tick(s.net, s.adapter, dt);
     tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
 }
 
@@ -693,7 +696,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                     for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = cg_key_state(1, kMacLetters[i]);
                     for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = cg_key_state(1, kMacDigits[i]);
                 }
-                s.overlay.tick(snap, 0.016f, s.net, s.gamemode, s.adapter, chat_state, menu_state);
+                s.overlay.tick(snap, 0.016f, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
                 tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
 
                 if (!s.overlay.locks_controls()) {
@@ -817,6 +820,21 @@ static void psycoop_macos_on_load() {
     s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
         s.net.set_local_character(cdef->id, nullptr);
+    }
+
+    if (cfg.mode == "host" || cfg.mode == "client") {
+        std::filesystem::path mods_dir;
+        if (const char* env_mods = std::getenv("PSYCOOP_MODS_DIR"); env_mods && env_mods[0] != '\0') {
+            mods_dir = env_mods;
+        } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
+            mods_dir = std::filesystem::path(home) / "Library/Application Support/PsyCoopDX/mods";
+        }
+        s.mods.initialize();
+        const std::size_t loaded_mods = s.mods.load_mods_from_directory(mods_dir, &s.net, &s.adapter);
+        if (loaded_mods > 0) {
+            write_log_line("[psycoopdx] Loaded " + std::to_string(loaded_mods) +
+                           " Lua 5.4 mod(s) from '" + mods_dir.string() + "'");
+        }
     }
 
     if (cfg.mode == "host") {

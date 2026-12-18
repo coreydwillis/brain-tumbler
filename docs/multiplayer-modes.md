@@ -75,5 +75,6 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/warp <LEVEL>` - Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)
 - `/cutscenes [on|off]` - Toggle Story Co-op vs Open-World cutscene skipping (Host)
 - `/invite` - Display your active Online Room Code or LAN UDP port and player count
+- `/mods` / `/reloadmods` - List or live hot-reload sandboxed Lua 5.4 community mods
 - `/leave` - Cleanly leave the multiplayer session and return to Main Menu
 - `/help` - Display available slash commands in the HUD
