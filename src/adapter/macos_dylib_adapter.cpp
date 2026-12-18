@@ -5,6 +5,7 @@
 #include "mods/character_registry.h"
 #include "net/network_manager.h"
 
+#include <OpenGL/OpenGL.h>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -14,6 +15,7 @@
 #include <dlfcn.h>
 #include <fstream>
 #include <mach-o/dyld.h>
+#include <mutex>
 #include <sstream>
 #include <string>
 
@@ -136,20 +138,22 @@ if not __psycoop_helpers_loaded then
             i = i - 1
         end
         __psycoop_hud_msgs[1] = text
-        __psycoop_hud_ticks[1] = 180
-        if PrintMessage then
-            PrintMessage(text)
+        __psycoop_hud_ticks[1] = 240
+        if GamePrint then
+            GamePrint(text)
         end
     end
 
     function __psycoop_draw_hud()
-        if not DisplayText then return end
+        if not DrawText or not Global or not Global.player or not GetPosition then return end
+        local px, py, pz = GetPosition(Global.player)
+        if not px then return end
         local i = 1
         while i <= 4 do
             local t = __psycoop_hud_ticks[i]
             local m = __psycoop_hud_msgs[i]
             if t and t > 0 and m then
-                DisplayText(m, 0.03, 0.03 + (i - 1) * 0.04)
+                DrawText(px, py + 220 - (i - 1) * 28, pz, m, 1.0)
                 __psycoop_hud_ticks[i] = t - 1
             end
             i = i + 1
@@ -408,9 +412,38 @@ static MacOSDylibAdapter g_adapter;
 static CoopNetworkManager g_net;
 static dispatch_source_t g_tick_timer = nullptr;
 static std::chrono::steady_clock::time_point g_last_frame;
+static std::mutex g_tick_mutex;
+
+static void tick_from_macos_loop() {
+    std::lock_guard<std::mutex> lock(g_tick_mutex);
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = std::chrono::duration<float>(now - g_last_frame).count();
+    if (dt < 0.005f) {
+        return;
+    }
+    g_last_frame = now;
+    g_net.tick(g_adapter, dt);
+}
+
+static CGLError psycoop_CGLFlushDrawable(CGLContextObj ctx) {
+    tick_from_macos_loop();
+    return CGLFlushDrawable(ctx);
+}
+
+#define PSYCOOP_DYLD_INTERPOSE(_replacement, _replacee) \
+    __attribute__((used)) static struct { \
+        const void* replacement; \
+        const void* replacee; \
+    } _interpose_##_replacee __attribute__((section("__DATA,__interpose"))) = { \
+        reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(&(_replacement))), \
+        reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(&(_replacee))) \
+    }
+
+PSYCOOP_DYLD_INTERPOSE(psycoop_CGLFlushDrawable, CGLFlushDrawable);
 
 __attribute__((constructor))
 static void psycoop_macos_on_load() {
+    write_log_line("[psycoopdx] libpsycoopdx.dylib constructor entered");
     g_adapter.initialize();
     g_last_frame = std::chrono::steady_clock::now();
 
@@ -440,18 +473,14 @@ static void psycoop_macos_on_load() {
         write_log_line("[psycoopdx] Loaded in standby mode (configure psycoopdx.ini or PSYCOOP_MODE)");
     }
 
-    // Schedule 30 Hz tick directly on macOS main queue (thread-safe with Cocoa/SDL & Lua 4.0,
-    // works identically whether Psychonauts renders via Metal or OpenGL).
+    // Schedule 30 Hz fallback timer on main queue; CGLFlushDrawable interpose also drives every frame.
     g_tick_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
     dispatch_source_set_timer(g_tick_timer,
                               dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC),
                               33 * NSEC_PER_MSEC,
                               5 * NSEC_PER_MSEC);
     dispatch_source_set_event_handler(g_tick_timer, ^{
-        const auto now = std::chrono::steady_clock::now();
-        const float dt = std::chrono::duration<float>(now - g_last_frame).count();
-        g_last_frame = now;
-        g_net.tick(g_adapter, dt);
+        tick_from_macos_loop();
     });
     dispatch_resume(g_tick_timer);
 }

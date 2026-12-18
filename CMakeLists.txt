@@ -62,7 +62,7 @@ if (PSYCOOPDX_BUILD_MACOS_DYLIB AND APPLE)
     add_library(psycoopdx SHARED
         src/adapter/macos_dylib_adapter.cpp
     )
-    target_link_libraries(psycoopdx PRIVATE psycoopdx_core)
+    target_link_libraries(psycoopdx PRIVATE psycoopdx_core "-framework OpenGL")
 endif()
 
 if (PSYCOOPDX_BUILD_TESTS)

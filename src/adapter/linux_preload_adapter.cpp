@@ -79,20 +79,22 @@ if not __psycoop_helpers_loaded then
             i = i - 1
         end
         __psycoop_hud_msgs[1] = text
-        __psycoop_hud_ticks[1] = 180
-        if PrintMessage then
-            PrintMessage(text)
+        __psycoop_hud_ticks[1] = 240
+        if GamePrint then
+            GamePrint(text)
         end
     end
 
     function __psycoop_draw_hud()
-        if not DisplayText then return end
+        if not DrawText or not Global or not Global.player or not GetPosition then return end
+        local px, py, pz = GetPosition(Global.player)
+        if not px then return end
         local i = 1
         while i <= 4 do
             local t = __psycoop_hud_ticks[i]
             local m = __psycoop_hud_msgs[i]
             if t and t > 0 and m then
-                DisplayText(m, 0.03, 0.03 + (i - 1) * 0.04)
+                DrawText(px, py + 220 - (i - 1) * 28, pz, m, 1.0)
                 __psycoop_hud_ticks[i] = t - 1
             end
             i = i + 1

@@ -114,6 +114,26 @@ def is_flatpak() -> bool:
     return Path("/.flatpak-info").is_file()
 
 
+def _read_display_size() -> tuple[int, int]:
+    """Reads ScreenWidth/ScreenHeight from Psychonauts DisplaySettings.ini so gamescope exposes a matching mode."""
+    ini = Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini"
+    width, height = 1280, 720
+    if ini.is_file():
+        try:
+            for line in ini.read_text(encoding="utf-8", errors="ignore").splitlines():
+                key, sep, val = line.partition("=")
+                if not sep:
+                    continue
+                k = key.strip().lower()
+                if k == "screenwidth":
+                    width = max(640, int(val.strip()))
+                elif k == "screenheight":
+                    height = max(480, int(val.strip()))
+        except (OSError, ValueError):
+            pass
+    return width, height
+
+
 def _gamescope_available() -> bool:
     if is_flatpak():
         res = subprocess.run(
@@ -155,7 +175,21 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
 
     raw_cmd = [*env_prefix, "./Psychonauts"]
     if _gamescope_available():
-        raw_cmd = ["gamescope", "-w", "1280", "-h", "720", "--force-grab-cursor", "--", *raw_cmd]
+        game_w, game_h = _read_display_size()
+        raw_cmd = [
+            "gamescope",
+            "-w",
+            str(game_w),
+            "-h",
+            str(game_h),
+            "-W",
+            "1280",
+            "-H",
+            "720",
+            "--force-grab-cursor",
+            "--",
+            *raw_cmd,
+        ]
 
     if is_flatpak():
         cmd = ["flatpak-spawn", "--host", f"--directory={game_dir}", *raw_cmd]

@@ -304,54 +304,84 @@ public enum GameLauncher {
         return nil
     }
 
+    private static func runTool(_ executable: String, _ arguments: [String]) -> (status: Int32, output: String) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: executable)
+        proc.arguments = arguments
+        let pipe = Pipe()
+        proc.standardError = pipe
+        proc.standardOutput = pipe
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+        } catch {
+            return (-1, error.localizedDescription)
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        return (proc.terminationStatus, String(data: data, encoding: .utf8) ?? "")
+    }
+
+    private static func stageInjectableDylib() throws -> URL? {
+        guard let bundled = bundledDylibURL() else { return nil }
+        let fm = FileManager.default
+        let supportDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("psycoopdx", isDirectory: true)
+        try fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
+        let staged = supportDir.appendingPathComponent("libpsycoopdx.dylib")
+        if fm.fileExists(atPath: staged.path) {
+            try fm.removeItem(at: staged)
+        }
+        try fm.copyItem(at: bundled, to: staged)
+        _ = runTool("/usr/bin/xattr", ["-cr", staged.path])
+        let sign = runTool("/usr/bin/codesign", ["--force", "--sign", "-", staged.path])
+        if sign.status != 0 {
+            throw NSError(domain: "psycoopdx", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Failed to ad-hoc sign libpsycoopdx.dylib: \(sign.output)"
+            ])
+        }
+        return staged
+    }
+
     /// Returns a launchable .app URL whose binary allows DYLD_INSERT_LIBRARIES.
     /// If the original .app has Hardened Runtime (which blocks DYLD_INSERT_LIBRARIES),
-    /// creates/reuses an APFS clone in ~/Library/Application Support/psycoopdx/Psychonauts.app
-    /// and ad-hoc signs it so the user's /Applications/Psychonauts.app is never modified.
-    private static func prepareInjectableAppURL(from appURL: URL) -> URL {
+    /// creates/reuses an APFS clone in ~/Library/Application Support/psycoopdx/Psychonauts.app,
+    /// strips quarantine/Finder xattrs, and ad-hoc signs it so /Applications/Psychonauts.app is untouched.
+    private static func prepareInjectableAppURL(from appURL: URL) throws -> URL {
         let fm = FileManager.default
-        let check = Process()
-        check.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-        check.arguments = ["-dv", appURL.path]
-        let pipe = Pipe()
-        check.standardError = pipe
-        check.standardOutput = pipe
-        try? check.run()
-        check.waitUntilExit()
-        let info = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let check = runTool("/usr/bin/codesign", ["-dv", appURL.path])
 
-        let needsResign = info.contains("flags=0x10000(runtime)") || info.contains("runtime)")
+        let needsResign = check.output.contains("flags=0x10000(runtime)") || check.output.contains("runtime)")
         if !needsResign {
             return appURL
         }
 
         let supportDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("psycoopdx", isDirectory: true)
-        try? fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
         let cloneURL = supportDir.appendingPathComponent("Psychonauts.app", isDirectory: true)
 
         if !fm.fileExists(atPath: cloneURL.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
             try? fm.removeItem(at: cloneURL)
             // Use APFS copy-on-write clone (-cR) when possible, falling back to ditto
-            let cp = Process()
-            cp.executableURL = URL(fileURLWithPath: "/bin/cp")
-            cp.arguments = ["-cR", appURL.path, cloneURL.path]
-            try? cp.run()
-            cp.waitUntilExit()
-            if cp.terminationStatus != 0 {
-                let ditto = Process()
-                ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-                ditto.arguments = [appURL.path, cloneURL.path]
-                try? ditto.run()
-                ditto.waitUntilExit()
+            let cp = runTool("/bin/cp", ["-cR", appURL.path, cloneURL.path])
+            if cp.status != 0 {
+                let ditto = runTool("/usr/bin/ditto", [appURL.path, cloneURL.path])
+                if ditto.status != 0 {
+                    throw NSError(domain: "psycoopdx", code: 3, userInfo: [
+                        NSLocalizedDescriptionKey: "Failed to clone Psychonauts.app for mod injection: \(ditto.output)"
+                    ])
+                }
             }
         }
 
-        let sign = Process()
-        sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-        sign.arguments = ["--force", "--deep", "--sign", "-", cloneURL.path]
-        try? sign.run()
-        sign.waitUntilExit()
+        // Strip Finder/quarantine xattrs before signing so codesign never fails with resource-fork detritus
+        _ = runTool("/usr/bin/xattr", ["-cr", cloneURL.path])
+        let sign = runTool("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", cloneURL.path])
+        if sign.status != 0 {
+            throw NSError(domain: "psycoopdx", code: 4, userInfo: [
+                NSLocalizedDescriptionKey: "Failed to ad-hoc sign Psychonauts.app clone: \(sign.output)"
+            ])
+        }
         return cloneURL
     }
 
@@ -365,8 +395,9 @@ public enum GameLauncher {
             )
         }
 
-        let targetApp = prepareInjectableAppURL(from: appURL)
+        let targetApp = try prepareInjectableAppURL(from: appURL)
         let binaryURL = targetApp.appendingPathComponent("Contents/MacOS/Psychonauts")
+        let dylibURL = try stageInjectableDylib()
 
         let proc = Process()
         proc.executableURL = binaryURL
@@ -382,7 +413,7 @@ public enum GameLauncher {
         env["PSYCOOP_SKIP_INTRO"] = config.skipIntro ? "1" : "0"
         env["PSYCOOP_KEEP_CUTSCENES"] = config.keepCutscenes ? "1" : "0"
         env["PSYCOOP_START_LEVEL"] = config.startLevel
-        if let dylib = bundledDylibURL() {
+        if let dylib = dylibURL {
             env["DYLD_INSERT_LIBRARIES"] = dylib.path
         }
         proc.environment = env

@@ -123,8 +123,12 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
-    // 1c. Skip main menu and drop straight into the shared world ONCE (never loop during load)
-    if (skip_intro_ && !intro_warp_sent_ && lua_ready && is_intro_or_menu_level(current_level)) {
+    // 1c. Skip main menu and drop straight into the shared world ONCE (never loop during load).
+    // On native GOG builds GetCurrentLevelName() returns "" during boot/intro/MainMenu until a level loads,
+    // so after 2.5s of elapsed runtime with an active Lua VM and no loaded level we also trigger the warp once.
+    const bool at_intro_or_menu = is_intro_or_menu_level(current_level) ||
+                                  (current_level.empty() && elapsed_sec_ >= 2.5f);
+    if (skip_intro_ && !intro_warp_sent_ && lua_ready && at_intro_or_menu) {
         intro_warp_sent_ = true;
         adapter.show_hud_message("[psycoopdx] Loading " + start_level_ + "...");
         adapter.warp_to_level(start_level_);
