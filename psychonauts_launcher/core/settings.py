@@ -391,17 +391,25 @@ def launch_psychonauts(
     if os_name == "macos":
         app_bundle = game_dir if game_dir.suffix.lower() == ".app" else (game_dir / "Psychonauts.app")
         if app_bundle.is_dir():
+            active_settings = settings or load_display_settings(display_settings_path(game_dir))
             env = dict(os.environ)
             for k in os_env_unset:
                 env.pop(k, None)
             env.update(os_env_set)
+            game_args: list[str] = [
+                "-width",
+                str(int(active_settings.screen_width)),
+                "-height",
+                str(int(active_settings.screen_height)),
+            ]
+            if active_settings.fullscreen:
+                game_args.append("-fullscreen")
+            if extra_args.strip():
+                game_args.extend(shlex.split(extra_args.strip()))
             mac_exe = resolve_macos_bundle_executable(app_bundle)
             if mac_exe is not None:
-                cmd = [str(mac_exe)]
-                if extra_args.strip():
-                    cmd.extend(shlex.split(extra_args.strip()))
                 return subprocess.Popen(
-                    cmd,
+                    [str(mac_exe), *game_args],
                     cwd=str(mac_exe.parent),
                     env=env,
                     stdin=subprocess.DEVNULL,
@@ -409,9 +417,7 @@ def launch_psychonauts(
                     stderr=subprocess.DEVNULL,
                     start_new_session=True,
                 )
-            cmd = ["open", "-a", str(app_bundle)]
-            if extra_args.strip():
-                cmd.extend(["--args", *shlex.split(extra_args.strip())])
+            cmd = ["open", "-a", str(app_bundle), "--args", *game_args]
             return subprocess.Popen(
                 cmd,
                 env=env,

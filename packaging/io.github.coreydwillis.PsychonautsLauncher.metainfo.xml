@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.3" date="2026-12-18">
+      <description>
+        <p>Fixed macOS fullscreen by passing Psychonauts's native -fullscreen, -width, and -height flags, activating the launched Psychonauts process to the foreground on macOS, and making Retina HiDPI disable opt-in.</p>
+      </description>
+    </release>
     <release version="0.4.2" date="2026-12-18">
       <description>
         <p>Detached child game stdio on macOS and Windows launches so the native UI never blocks on Play or has its JSON bridge output polluted by game logs, and included all low-resolution macOS display modes in the fullscreen resolution picker.</p>

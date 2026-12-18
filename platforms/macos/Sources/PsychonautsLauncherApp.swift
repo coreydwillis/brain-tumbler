@@ -18,7 +18,7 @@ struct ModernizationFixesData: Codable, Equatable {
     var uninvert_camera: Bool = true
     var disable_smart_camera: Bool = false
     var fix_controller_spin: Bool = true
-    var macos_disable_retina_hidpi: Bool = true
+    var macos_disable_retina_hidpi: Bool = false
     var macos_disable_steam_overlay: Bool = true
 }
 
@@ -405,7 +405,7 @@ struct ContentView: View {
                 }
 
                 Section("macOS Compatibility") {
-                    Toggle("Disable Retina HiDPI Scaling (Fixes Fullscreen & Mouse Offset)", isOn: $fixes.macos_disable_retina_hidpi)
+                    Toggle("Disable Retina HiDPI Scaling (Optional, enable if cursor is offset)", isOn: $fixes.macos_disable_retina_hidpi)
                     Toggle("Disable Steam Overlay Injection (Prevents Startup Crashes)", isOn: $fixes.macos_disable_steam_overlay)
                 }
 
@@ -594,8 +594,19 @@ struct ContentView: View {
 
     private func play() {
         do {
-            _ = try Bridge.shared.run(["play"], as: [String: Int].self)
+            let res = try Bridge.shared.run(["play"], as: [String: Int].self)
             showToast("Launching Psychonauts…")
+            if let pid = res["pid"] {
+                let targetPid = pid_t(pid)
+                let activateGame = {
+                    if let running = NSRunningApplication(processIdentifier: targetPid) {
+                        running.activate(options: [.activateIgnoringOtherApps])
+                    }
+                }
+                activateGame()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: activateGame)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: activateGame)
+            }
         } catch {
             showToast(error.localizedDescription)
         }

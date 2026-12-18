@@ -27,7 +27,7 @@ class ModernizationFixes:
     windows_limit_cpu_cores: bool = False
 
     # macOS-specific
-    macos_disable_retina_hidpi: bool = True
+    macos_disable_retina_hidpi: bool = False
     macos_disable_steam_overlay: bool = True
 
     @classmethod
