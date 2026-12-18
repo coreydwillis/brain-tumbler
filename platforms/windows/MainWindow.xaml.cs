@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -194,6 +195,48 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(ex.Message, "Could Not Launch", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void BrowseGameDir_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "Choose Psychonauts Install Folder" };
+        if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.FolderName))
+        {
+            GameDirBox.Text = dlg.FolderName;
+        }
+    }
+
+    private async void DefaultsButton_Click(object sender, RoutedEventArgs e)
+    {
+        _loading = true;
+        ResolutionCombo.SelectedIndex = 2; // 1920x1080
+        CustomResolutionPanel.Visibility = Visibility.Collapsed;
+        WidthBox.Text = "1920";
+        HeightBox.Text = "1080";
+        FullscreenCheck.IsChecked = true;
+        VSyncCheck.IsChecked = false;
+        ShadowsCheck.IsChecked = true;
+        FsaaCheck.IsChecked = true;
+        FsfxCheck.IsChecked = true;
+        ShadingCheck.IsChecked = true;
+        GammaSlider.Value = 1.0;
+        GammaValueText.Text = "1.00";
+        UninvertCamCheck.IsChecked = true;
+        ControllerSpinCheck.IsChecked = true;
+        SmartCamCheck.IsChecked = false;
+        WinHighDpiCheck.IsChecked = true;
+        WinCompatCheck.IsChecked = false;
+        WinCpuLimitCheck.IsChecked = false;
+        _loading = false;
+        try
+        {
+            await SaveAsync();
+            StatusText.Text = "Restored recommended defaults.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
         }
     }
 

@@ -443,8 +443,16 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["fixes"] = self.fixes.to_dict()
         save_launcher_config(self.cfg)
         save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
+        gdir = self.cfg.get("game_dir") or None
+        apply_profile_fixes(
+            self.fixes,
+            data_dir=display_settings_path().parent,
+            game_dir=gdir,
+        )
+        if gdir and is_valid_game_dir(gdir) and self.has_system_openal:
+            apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
         self._populate_ui()
-        self.toast_overlay.add_toast(Adw.Toast.new("Restored recommended display &amp; modernization defaults"))
+        self.toast_overlay.add_toast(Adw.Toast.new("Restored recommended display and modernization defaults"))
 
     def _open_config_folder(self) -> None:
         folder = display_settings_path().parent

@@ -270,6 +270,7 @@ struct ContentView: View {
         }
         .formStyle(.grouped)
         .toolbar {
+            Button("Defaults") { restoreDefaults() }
             Button("Check Updates") { checkUpdates(manual: true) }
             Button("Play") { saveImmediate(); play() }.buttonStyle(.borderedProminent)
         }
@@ -294,7 +295,6 @@ struct ContentView: View {
 
     private func load() {
         isLoading = true
-        defer { isLoading = false }
         do {
             let res = try Bridge.shared.run(["load"], as: LoadPayload.self)
             s = res.settings
@@ -311,6 +311,21 @@ struct ContentView: View {
             status = ""
         } catch {
             status = "Could not load settings: \(error.localizedDescription)"
+        }
+        DispatchQueue.main.async { isLoading = false }
+    }
+
+    private func restoreDefaults() {
+        isLoading = true
+        s = DisplaySettingsData()
+        fixes = ModernizationFixesData()
+        resolutionPreset = .p1080
+        customWidthText = "1920"
+        customHeightText = "1080"
+        DispatchQueue.main.async {
+            isLoading = false
+            saveImmediate()
+            status = "Restored recommended defaults."
         }
     }
 
