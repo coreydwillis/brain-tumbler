@@ -96,6 +96,7 @@ private:
     bool keep_cutscenes_ = true;
     bool intro_warp_sent_ = false;
     bool status_announced_ = false;
+    float intro_retry_accum_ = 0.0f;
     std::string start_level_ = "CASA";
     std::uint8_t local_global_index_ = 0;
     CharacterId local_character_ = CharacterId::Raz;

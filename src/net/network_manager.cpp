@@ -14,7 +14,7 @@ constexpr float kHandshakeRetrySec = 0.5f;
 constexpr std::uint8_t kGlobalSyncTableId = 0xFF;
 
 bool is_intro_or_menu_level(const std::string& level_code) {
-    if (level_code.empty()) return false;
+    if (level_code.empty()) return true; // Empty during Bink logos / main menu
     std::string u = level_code;
     for (char& c : u) {
         if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
@@ -83,6 +83,7 @@ void CoopNetworkManager::stop() {
     connected_ = false;
     intro_warp_sent_ = false;
     status_announced_ = false;
+    intro_retry_accum_ = 0.0f;
     last_local_level_.clear();
     elapsed_sec_ = 0.0f;
     snapshot_accum_ = 0.0f;
@@ -110,8 +111,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
 
     // 1b. Announce local networking status once the game's Lua VM / HUD is active
-    const std::string current_level = adapter.get_current_level_code();
-    if (!status_announced_ && !current_level.empty()) {
+    const bool lua_ready = adapter.is_lua_ready();
+    const std::string current_level = lua_ready ? adapter.get_current_level_code() : std::string{};
+    if (!status_announced_ && lua_ready) {
         status_announced_ = true;
         adapter.set_cutscenes_enabled(keep_cutscenes_);
         if (role_ == NetworkRole::Host) {
@@ -122,10 +124,14 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
 
     // 1c. Skip opening title/menu screens and drop straight into the shared world (like sm64coopdx)
-    if (skip_intro_ && !intro_warp_sent_ && is_intro_or_menu_level(current_level)) {
-        intro_warp_sent_ = true;
-        adapter.show_hud_message("[psycoopdx] Skipping intro -> loading " + start_level_ + "...");
-        adapter.warp_to_level(start_level_);
+    if (skip_intro_ && lua_ready && is_intro_or_menu_level(current_level)) {
+        intro_retry_accum_ += dt_seconds;
+        if (!intro_warp_sent_ || intro_retry_accum_ >= 1.5f) {
+            intro_warp_sent_ = true;
+            intro_retry_accum_ = 0.0f;
+            adapter.show_hud_message("[psycoopdx] Loading " + start_level_ + "...");
+            adapter.warp_to_level(start_level_);
+        }
     }
 
     // 2. Retry handshake if client hasn't received welcome yet

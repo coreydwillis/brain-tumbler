@@ -15,6 +15,9 @@ public:
     virtual bool initialize() = 0;
     virtual void shutdown() = 0;
 
+    // Returns true once the game's Lua 4.0 VM is active and ready for scripts
+    virtual bool is_lua_ready() const { return true; }
+
     // Local player inspection & control
     virtual std::string get_current_level_code() const = 0;
     virtual PlayerState read_local_player_state() const = 0;

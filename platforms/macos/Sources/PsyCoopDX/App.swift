@@ -28,7 +28,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     private let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.0"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.7.0"
         return "v\(ver)-alpha.1"
     }()
 

@@ -63,16 +63,39 @@ if not __psycoop_helpers_loaded then
     __psycoop_rz = 0
     __psycoop_hp = 100
     __psycoop_keep_cutscenes = 0
+    __psycoop_hud_msgs = {}
+    __psycoop_hud_ticks = {}
 
     function __psycoop_hud_msg(text)
+        local i = 4
+        while i > 1 do
+            __psycoop_hud_msgs[i] = __psycoop_hud_msgs[i - 1]
+            __psycoop_hud_ticks[i] = __psycoop_hud_ticks[i - 1]
+            i = i - 1
+        end
+        __psycoop_hud_msgs[1] = text
+        __psycoop_hud_ticks[1] = 180
         if PrintMessage then
             PrintMessage(text)
-        elseif DisplayText then
-            DisplayText(text, 0.05, 0.08, 4.0)
+        end
+    end
+
+    function __psycoop_draw_hud()
+        if not DisplayText then return end
+        local i = 1
+        while i <= 4 do
+            local t = __psycoop_hud_ticks[i]
+            local m = __psycoop_hud_msgs[i]
+            if t and t > 0 and m then
+                DisplayText(m, 0.03, 0.03 + (i - 1) * 0.04)
+                __psycoop_hud_ticks[i] = t - 1
+            end
+            i = i + 1
         end
     end
 
     function __psycoop_poll_local()
+        __psycoop_draw_hud()
         if GetCurrentLevelName then
             __psycoop_level = GetCurrentLevelName() or ""
         end
@@ -145,6 +168,10 @@ public:
 
     void shutdown() override {
         write_win_log("[psycoopdx] Win32Adapter shutting down");
+    }
+
+    bool is_lua_ready() const override {
+        return active_lua_state() != nullptr;
     }
 
     std::string get_current_level_code() const override {
@@ -227,8 +254,8 @@ public:
     void warp_to_level(const std::string& level_code) override {
         lua_State* L = active_lua_state();
         if (!L || level_code.empty()) return;
-        char cmd[128];
-        std::snprintf(cmd, sizeof(cmd), "if LoadNewLevel then LoadNewLevel('%s') end", level_code.c_str());
+        char cmd[160];
+        std::snprintf(cmd, sizeof(cmd), "if Global and LoadNewLevel then LoadNewLevel('%s') end", level_code.c_str());
         do_string(L, cmd);
     }
 
@@ -244,6 +271,13 @@ public:
 
     void show_hud_message(const std::string& message) override {
         write_win_log(message);
+        if (HWND hwnd = GetForegroundWindow()) {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(hwnd, &pid);
+            if (pid == GetCurrentProcessId()) {
+                SetWindowTextA(hwnd, ("Psychonauts — " + message).c_str());
+            }
+        }
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
@@ -341,11 +375,11 @@ void worker_loop() {
 
     if (cfg.mode == "host") {
         if (net.start_host(cfg.port, cfg.player_name)) {
-            write_win_log("[psycoopdx] Hosting on UDP " + std::to_string(cfg.port) + " as '" + cfg.player_name + "'");
+            adapter.show_hud_message("[psycoopdx] Hosting on UDP " + std::to_string(cfg.port) + " as '" + cfg.player_name + "'");
         }
     } else if (cfg.mode == "client") {
         if (net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
-            write_win_log("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as '" + cfg.player_name + "'");
+            adapter.show_hud_message("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as '" + cfg.player_name + "'");
         }
     } else {
         write_win_log("[psycoopdx] Standby mode (edit psycoopdx.ini to set mode = host or client)");

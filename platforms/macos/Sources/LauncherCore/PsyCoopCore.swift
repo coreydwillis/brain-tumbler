@@ -304,15 +304,69 @@ public enum GameLauncher {
         return nil
     }
 
+    /// Returns a launchable .app URL whose binary allows DYLD_INSERT_LIBRARIES.
+    /// If the original .app has Hardened Runtime (which blocks DYLD_INSERT_LIBRARIES),
+    /// creates/reuses an APFS clone in ~/Library/Application Support/psycoopdx/Psychonauts.app
+    /// and ad-hoc signs it so the user's /Applications/Psychonauts.app is never modified.
+    private static func prepareInjectableAppURL(from appURL: URL) -> URL {
+        let fm = FileManager.default
+        let check = Process()
+        check.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        check.arguments = ["-dv", appURL.path]
+        let pipe = Pipe()
+        check.standardError = pipe
+        check.standardOutput = pipe
+        try? check.run()
+        check.waitUntilExit()
+        let info = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+
+        let needsResign = info.contains("flags=0x10000(runtime)") || info.contains("runtime)")
+        if !needsResign {
+            return appURL
+        }
+
+        let supportDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("psycoopdx", isDirectory: true)
+        try? fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
+        let cloneURL = supportDir.appendingPathComponent("Psychonauts.app", isDirectory: true)
+
+        if !fm.fileExists(atPath: cloneURL.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
+            try? fm.removeItem(at: cloneURL)
+            // Use APFS copy-on-write clone (-cR) when possible, falling back to ditto
+            let cp = Process()
+            cp.executableURL = URL(fileURLWithPath: "/bin/cp")
+            cp.arguments = ["-cR", appURL.path, cloneURL.path]
+            try? cp.run()
+            cp.waitUntilExit()
+            if cp.terminationStatus != 0 {
+                let ditto = Process()
+                ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                ditto.arguments = [appURL.path, cloneURL.path]
+                try? ditto.run()
+                ditto.waitUntilExit()
+            }
+        }
+
+        let sign = Process()
+        sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        sign.arguments = ["--force", "--deep", "--sign", "-", cloneURL.path]
+        try? sign.run()
+        sign.waitUntilExit()
+        return cloneURL
+    }
+
     public static func launch(appURL: URL, config: CoopLaunchConfig) throws {
-        let binaryURL = appURL.appendingPathComponent("Contents/MacOS/Psychonauts")
-        guard FileManager.default.isExecutableFile(atPath: binaryURL.path) else {
+        let origBinary = appURL.appendingPathComponent("Contents/MacOS/Psychonauts")
+        guard FileManager.default.isExecutableFile(atPath: origBinary.path) else {
             throw NSError(
                 domain: "psycoopdx",
                 code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Could not find Psychonauts binary at \(binaryURL.path). Install your GOG macOS Psychonauts.app first."]
+                userInfo: [NSLocalizedDescriptionKey: "Could not find Psychonauts binary at \(origBinary.path). Install your GOG macOS Psychonauts.app first."]
             )
         }
+
+        let targetApp = prepareInjectableAppURL(from: appURL)
+        let binaryURL = targetApp.appendingPathComponent("Contents/MacOS/Psychonauts")
 
         let proc = Process()
         proc.executableURL = binaryURL
