@@ -10,9 +10,11 @@
 #include <objbase.h>
 
 #include "adapter/engine_adapter.h"
+#include "adapter/lua_bridge_script.h"
 #include "adapter/win32_scanner.h"
 #include "core/config.h"
 #include "mods/character_registry.h"
+#include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 #include "ui/win32_hud_overlay.h"
 
@@ -69,181 +71,10 @@ void write_win_log(const std::string& msg) {
     }
 }
 
-constexpr const char* kLuaHelperBootstrap = R"lua(
-if not __psycoop_helpers_loaded then
-    __psycoop_helpers_loaded = 1
-    __psycoop_puppets = {}
-    __psycoop_puppet_anims = {}
-    __psycoop_puppet_names = {}
-    __psycoop_level = ""
-    __psycoop_anim = ""
-    __psycoop_px = 0
-    __psycoop_py = 0
-    __psycoop_pz = 0
-    __psycoop_rx = 0
-    __psycoop_ry = 0
-    __psycoop_rz = 0
-    __psycoop_hp = 100
-    __psycoop_rank = 0
-    __psycoop_arrowheads = 0
-    __psycoop_powers = 0
-    __psycoop_keep_cutscenes = 0
-    __psycoop_hud_msgs = {}
-    __psycoop_hud_ticks = {}
-
-    function __psycoop_hud_msg(text)
-        local i = 4
-        while i > 1 do
-            __psycoop_hud_msgs[i] = __psycoop_hud_msgs[i - 1]
-            __psycoop_hud_ticks[i] = __psycoop_hud_ticks[i - 1]
-            i = i - 1
-        end
-        __psycoop_hud_msgs[1] = text
-        __psycoop_hud_ticks[1] = 240
-        if GamePrint then
-            GamePrint(text)
-        end
-    end
-
-    function __psycoop_draw_hud()
-        if not DrawText or not Global or not Global.player or not GetPosition then return end
-        local px, py, pz = GetPosition(Global.player)
-        if not px then return end
-        local i = 1
-        while i <= 4 do
-            local t = __psycoop_hud_ticks[i]
-            local m = __psycoop_hud_msgs[i]
-            if t and t > 0 and m then
-                DrawText(px, py + 220 - (i - 1) * 28, pz, m, 1.0)
-                __psycoop_hud_ticks[i] = t - 1
-            end
-            i = i + 1
-        end
-    end
-
-    function __psycoop_poll_local()
-        __psycoop_draw_hud()
-        if GetCurrentLevelName then
-            __psycoop_level = GetCurrentLevelName() or ""
-        end
-        if __psycoop_level == "" and saved and saved.ST and saved.ST.lastSubLevel then
-            __psycoop_level = saved.ST.lastSubLevel
-        end
-        if Global and Global.player then
-            local p = Global.player
-            if GetPosition then
-                local x, y, z = GetPosition(p)
-                if x then __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z end
-            end
-            if GetOrientation then
-                local rx, ry, rz = GetOrientation(p)
-                if rx then __psycoop_rx, __psycoop_ry, __psycoop_rz = rx, ry, rz end
-            end
-            if GetCurrentAnimName then
-                __psycoop_anim = GetCurrentAnimName(p) or ""
-            end
-            if p.stats then
-                if p.stats.psiHealth then __psycoop_hp = p.stats.psiHealth end
-                if p.stats.rank then __psycoop_rank = p.stats.rank end
-                if p.stats.arrowheads then __psycoop_arrowheads = p.stats.arrowheads end
-            end
-            if IsPowerEnabled then
-                local mask = 0
-                local bitval = 1
-                local b = 0
-                while b < 8 do
-                    if IsPowerEnabled(b) == 1 then
-                        mask = mask + bitval
-                    end
-                    bitval = bitval * 2
-                    b = b + 1
-                end
-                __psycoop_powers = mask
-            end
-        end
-    end
-
-    function __psycoop_ensure_puppet(id, meshPath)
-        __psycoop_puppet_ready = 0
-        if __psycoop_puppets[id] then
-            __psycoop_puppet_ready = 1
-            return
-        end
-        if not Global or not Global.player then return end
-        if SpawnScript then
-            local puppet = SpawnScript('Global.Characters.GenericMover', 'PsyCoopPuppet_' .. id)
-            if not puppet then
-                puppet = SpawnScript('Global.Characters.Dart', 'PsyCoopPuppet_' .. id)
-            end
-            if puppet then
-                if SetPhysics then SetPhysics(puppet, 0) end
-                if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
-                if LoadMesh and meshPath and meshPath ~= "" then
-                    LoadMesh(puppet, meshPath)
-                end
-                __psycoop_puppets[id] = puppet
-                __psycoop_puppet_anims[id] = ""
-                __psycoop_puppet_ready = 1
-            end
-        end
-    end
-
-    function __psycoop_set_puppet_name(id, name)
-        __psycoop_puppet_names[id] = name
-    end
-
-    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName)
-        local puppet = __psycoop_puppets[id]
-        if not puppet then return end
-        if SetPosition then SetPosition(puppet, x, y, z) end
-        if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
-        if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
-        if animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] and LoadAnim then
-            LoadAnim(puppet, animName, 0.1, 1)
-            __psycoop_puppet_anims[id] = animName
-        end
-        local pname = __psycoop_puppet_names[id]
-        if DrawText and pname and pname ~= "" then
-            DrawText(x, y + 185, z, pname, 1.0)
-        end
-    end
-
-    function __psycoop_despawn_puppet(id)
-        local puppet = __psycoop_puppets[id]
-        if puppet and KillScript then
-            KillScript(puppet)
-        end
-        __psycoop_puppets[id] = nil
-        __psycoop_puppet_anims[id] = nil
-        __psycoop_puppet_names[id] = nil
-    end
-end
-)lua";
-
 HMODULE g_real_dinput8 = nullptr;
 std::atomic<bool> g_running{false};
 std::thread g_worker_thread;
 Win32HudOverlay g_win_hud;
-
-std::string build_win_status_line(const CoopNetworkManager& net) {
-    if (net.role() == NetworkRole::Disconnected) {
-        return "PSYCOOPDX | STANDBY";
-    }
-    int count = 0;
-    for (const auto& p : net.session().network_players()) {
-        if (p.connected) ++count;
-    }
-    const auto& me = net.session().network_players()[net.local_global_index()];
-    const std::string lvl = me.level_code.empty() ? "MENU" : me.level_code;
-    if (net.role() == NetworkRole::Host) {
-        return "PSYCOOPDX | HOST UDP:" + std::to_string(net.local_port()) +
-               " | " + std::to_string(count) + "/16 | " + lvl;
-    }
-    if (!net.is_connected()) {
-        return "PSYCOOPDX | CONNECTING... | " + lvl;
-    }
-    return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl;
-}
 
 // Phase 1 Windows x86 EngineAdapter (targets Windows Steam/GOG Psychonauts.exe
 // natively on Windows and under CrossOver/Whisky/Wine on macOS & Proton on Linux).
@@ -314,9 +145,14 @@ public:
         if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
-        char cmd[256];
-        std::snprintf(cmd, sizeof(cmd), "__psycoop_ensure_puppet(%u, '%s')",
-                      static_cast<unsigned>(global_index), def.mesh_path.c_str());
+        char cmd[512];
+        std::snprintf(cmd, sizeof(cmd),
+                      "__psycoop_ensure_puppet(%u, '%s', %d, %.3f, %.3f, %.3f, '%s')",
+                      static_cast<unsigned>(global_index),
+                      def.mesh_path.c_str(),
+                      def.uses_raz_rig ? 1 : 0,
+                      def.tint_r, def.tint_g, def.tint_b,
+                      def.npc_idle_anim.c_str());
         do_string(L, cmd);
         return read_global_float(L, "__psycoop_puppet_ready") == 1.0f;
     }
@@ -379,7 +215,9 @@ public:
         std::ostringstream oss;
         oss << "if Global and Global.player and Global.player.stats then "
             << "if Global.player.stats.rank and Global.player.stats.rank < " << progression.psi_rank
-            << " then Global.player.stats.rank = " << progression.psi_rank << " end end ";
+            << " then Global.player.stats.rank = " << progression.psi_rank << " end "
+            << "if Global.player.stats.arrowheads and Global.player.stats.arrowheads < " << progression.arrowheads
+            << " then Global.player.stats.arrowheads = " << progression.arrowheads << " end end ";
         if (progression.unlocked_powers != kPsiNone) {
             for (int bit = 0; bit < 8; ++bit) {
                 if (progression.unlocked_powers & (1u << bit)) {
@@ -407,10 +245,15 @@ public:
     void set_local_character(CharacterId character) override {
         lua_State* L = active_lua_state();
         if (!L) return;
+        ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
-        char cmd[256];
-        std::snprintf(cmd, sizeof(cmd), "if LoadNewPlayerMesh then LoadNewPlayerMesh('%s') end",
-                      def.mesh_path.c_str());
+        char cmd[512];
+        std::snprintf(cmd, sizeof(cmd),
+                      "__psycoop_set_local_char('%s', %d, %.3f, %.3f, %.3f, '%s')",
+                      def.mesh_path.c_str(),
+                      def.uses_raz_rig ? 1 : 0,
+                      def.tint_r, def.tint_g, def.tint_b,
+                      def.npc_idle_anim.c_str());
         do_string(L, cmd);
     }
 
@@ -466,7 +309,7 @@ private:
 
     void ensure_helpers(lua_State* L) const {
         if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
-            do_string(L, kLuaHelperBootstrap);
+            do_string(L, kSharedLuaHelperBootstrap);
         }
     }
 
@@ -511,6 +354,8 @@ private:
 void worker_loop() {
     Win32Adapter adapter;
     CoopNetworkManager net;
+    GameModeManager gamemode;
+    bool gamemode_auto_started = false;
     adapter.initialize();
 
     const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
@@ -522,6 +367,7 @@ void worker_loop() {
 
     if (cfg.mode == "host") {
         if (net.start_host(cfg.port, cfg.player_name)) {
+            gamemode.set_mode(net, parse_gamemode_name(cfg.gamemode));
             adapter.show_hud_message("[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
         }
     } else if (cfg.mode == "client") {
@@ -541,7 +387,9 @@ void worker_loop() {
         last = now;
 
         net.tick(adapter, dt);
-        g_win_hud.set_status_line(build_win_status_line(net));
+        tick_host_gamemode_automation(net, gamemode, adapter, cfg.gamemode, gamemode_auto_started);
+        gamemode.tick(net, dt);
+        g_win_hud.set_status_line(build_coop_status_line(net, gamemode));
         g_win_hud.tick();
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }

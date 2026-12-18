@@ -1,9 +1,12 @@
 #include "adapter/engine_adapter.h"
+#include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
+#include "sync/interpolator.h"
 
 #include <cassert>
 #include <chrono>
+#include <cmath>
 #include <iostream>
 #include <thread>
 #include <unordered_map>
@@ -20,14 +23,16 @@ public:
     bool cutscenes_enabled = true;
     std::vector<std::string> hud_messages;
     std::unordered_map<std::uint8_t, CharacterId> puppet_chars;
+    std::unordered_map<std::uint8_t, std::string> puppet_names;
 
     bool initialize() override { return true; }
     void shutdown() override {}
     std::string get_current_level_code() const override { return level_code; }
     PlayerState read_local_player_state() const override { return local_state; }
     bool ensure_remote_puppet(std::uint8_t id, CharacterId c) override { puppet_chars[id] = c; return true; }
+    void set_remote_puppet_name(std::uint8_t id, const std::string& n) override { puppet_names[id] = n; }
     void update_remote_puppet(std::uint8_t id, const PlayerState& s) override { puppet_chars[id] = s.character; }
-    void despawn_remote_puppet(std::uint8_t id) override { puppet_chars.erase(id); }
+    void despawn_remote_puppet(std::uint8_t id) override { puppet_chars.erase(id); puppet_names.erase(id); }
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string& level) override { level_code = level; }
     void set_local_character(CharacterId c) override { local_char = c; }
@@ -90,6 +95,17 @@ int main() {
     }
     assert(c2.is_connected());
     assert(host_ad.puppet_chars[c1.local_global_index()] == CharacterId::SashaNein);
+    assert(host_ad.puppet_names[c1.local_global_index()] == "LiliPlayer"); // Nametag preserved after /char swap!
+
+    // Existing client (c1) MUST have received a HUD notification when c2 joined
+    bool c1_saw_c2_join = false;
+    for (const auto& m : c1_ad.hud_messages) {
+        if (m.find("DogenPlayer joined") != std::string::npos) {
+            c1_saw_c2_join = true;
+            break;
+        }
+    }
+    assert(c1_saw_c2_join);
 
     // Start Hide & Seek in CASA with 0.2s hide timer -> warps c2 from MMI1 to CASA!
     gm.set_tag_radius(50.0f);
@@ -134,7 +150,40 @@ int main() {
     assert(host_ad.puppet_chars.find(c2.local_global_index()) == host_ad.puppet_chars.end());
     assert(!c1.session().network_players()[c2.local_global_index()].connected);
 
+    // Test client-side host timeout & automatic puppet despawn when Host goes silent
+    c1.set_peer_timeout_sec(0.5f);
     host.stop();
+    for (int i = 0; i < 15; ++i) {
+        c1.tick(c1_ad, 0.05f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    assert(!c1.is_connected());
+    assert(c1_ad.puppet_chars.empty());
+
+    // Verify real Psychonauts character mesh paths & rig flags
+    assert(CharacterRegistry::find_by_id(CharacterId::Raz).mesh_path == "characters/dartnew.plb");
+    assert(CharacterRegistry::find_by_id(CharacterId::Raz).uses_raz_rig);
+    assert(CharacterRegistry::find_by_id(CharacterId::SashaNein).mesh_path == "characters/sasha.plb");
+    assert(CharacterRegistry::find_by_id(CharacterId::MillaVodello).mesh_path == "characters/milla.plb");
+    assert(CharacterRegistry::find_by_id(CharacterId::FordCruller).mesh_path == "characters/janitor.plb");
+    assert(CharacterRegistry::find_by_id(CharacterId::CoachOleander).mesh_path == "characters/coach.plb");
+    assert(CharacterRegistry::find_by_id(CharacterId::BoydCooper).mesh_path == "characters/boyd.plb");
+    assert(!CharacterRegistry::find_by_id(CharacterId::Lili).uses_raz_rig);
+
+    // Verify angle wrapping (including negative deltas) and teleport snap in PuppetInterpolator
+    assert(std::fabs(PuppetInterpolator::lerp_angle_deg(350.0f, 10.0f, 0.5f) - 360.0f) < 0.01f);
+    assert(std::fabs(PuppetInterpolator::lerp_angle_deg(10.0f, 350.0f, 0.5f) - 0.0f) < 0.01f);
+    assert(std::fabs(PuppetInterpolator::lerp_angle_deg(-170.0f, 170.0f, 0.5f) - (-180.0f)) < 0.01f);
+    PuppetInterpolator interp;
+    PlayerState s1{};
+    s1.position = Vec3{0.0f, 0.0f, 0.0f};
+    PlayerState s2{};
+    s2.position = Vec3{5000.0f, 0.0f, 0.0f}; // > 1500 cm teleport -> must snap immediately!
+    interp.push_snapshot(s1);
+    interp.push_snapshot(s2);
+    const PlayerState snapped = interp.sample(0.001f);
+    assert(std::fabs(snapped.position.x - 5000.0f) < 0.01f);
+
     c1.stop();
     c2.stop();
 

@@ -1,4 +1,5 @@
 #include "net/network_manager.h"
+#include "mods/character_registry.h"
 #include "net/serializer.h"
 
 #include <algorithm>
@@ -86,6 +87,7 @@ void CoopNetworkManager::stop() {
     status_announced_ = false;
     local_character_applied_ = false;
     intro_retry_accum_ = 0.0f;
+    client_join_wait_sec_ = 0.0f;
     last_local_level_.clear();
     elapsed_sec_ = 0.0f;
     snapshot_accum_ = 0.0f;
@@ -130,8 +132,13 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     // Wait until Psychonauts actually finishes StartUp() and loads the menu level (e.g. STMU)
     // before calling Global:prepareNewGame() + LoadNewLevel(start_level_), so the engine's own
     // boot transition into STMU never overwrites our warp.
+    // Clients wait briefly (up to 2.5s) for HandshakeWelcome so they warp straight into Host's active level.
     if (skip_intro_ && lua_ready && is_intro_or_menu_level(current_level)) {
-        if (!intro_warp_sent_) {
+        const bool waiting_for_host_level =
+            (role_ == NetworkRole::Client && !connected_ && client_join_wait_sec_ < 2.5f);
+        if (waiting_for_host_level) {
+            client_join_wait_sec_ += std::max(0.0f, dt_seconds);
+        } else if (!intro_warp_sent_) {
             intro_warp_sent_ = true;
             intro_retry_accum_ = 0.0f;
             adapter.show_hud_message("[psycoopdx] Loading " + start_level_ + "...");
@@ -155,11 +162,31 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         return;
     }
 
-    // 3. Periodic heartbeat + host-side peer timeout eviction
+    // 3. Periodic heartbeat + host-side peer timeout eviction + client-side host loss detection
     keepalive_accum_ += dt_seconds;
     if (keepalive_accum_ >= kKeepAlivePeriodSec) {
         keepalive_accum_ = 0.0f;
         send_keepalive();
+    }
+    if (role_ == NetworkRole::Client && connected_) {
+        if ((elapsed_sec_ - peer_last_heard_sec_[0]) >= peer_timeout_sec_) {
+            for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+                if (spawned_puppets_[i]) {
+                    adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
+                    spawned_puppets_[i] = false;
+                }
+                interpolators_[i].reset();
+            }
+            for (auto& p : session_.network_players()) {
+                p.connected = false;
+                p.is_area_host = false;
+            }
+            connected_ = false;
+            handshake_retry_accum_ = 0.0f;
+            adapter.show_hud_message("[psycoopdx] Lost connection to host - reconnecting...");
+            send_handshake_hello();
+            return;
+        }
     }
     if (role_ == NetworkRole::Host) {
         check_peer_timeouts(adapter);
@@ -550,6 +577,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
     auto& players = session_.network_players();
     if (role_ == NetworkRole::Host && hdr.sender_global_index > 0 && hdr.sender_global_index < kMaxPlayers) {
         peer_last_heard_sec_[hdr.sender_global_index] = elapsed_sec_;
+    } else if (role_ == NetworkRole::Client) {
+        peer_last_heard_sec_[0] = elapsed_sec_;
     }
 
     switch (hdr.type) {
@@ -637,8 +666,14 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (!r.ok() || assigned >= kMaxPlayers) return;
 
             const bool was_connected = connected_;
+            std::array<bool, kMaxPlayers> prev_connected{};
+            for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+                prev_connected[i] = players[i].connected;
+            }
+
             local_global_index_ = assigned;
             connected_ = true;
+            peer_last_heard_sec_[0] = elapsed_sec_;
             merge_saved(saved_, host_saved);
             adapter.apply_saved_progression(saved_);
 
@@ -660,8 +695,28 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 players[idx].level_code = level;
             }
             session_.recompute_area_hosts();
+
+            if (was_connected) {
+                for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                    if (i == local_global_index_) continue;
+                    if (players[i].connected && !prev_connected[i]) {
+                        adapter.show_hud_message("[psycoopdx] " + players[i].display_name + " joined the game!");
+                    } else if (!players[i].connected && prev_connected[i] && spawned_puppets_[i]) {
+                        adapter.despawn_remote_puppet(i);
+                        spawned_puppets_[i] = false;
+                        interpolators_[i].reset();
+                    }
+                }
+            }
+
             if (!players[0].level_code.empty() && !is_intro_or_menu_level(players[0].level_code)) {
                 start_level_ = players[0].level_code;
+                if (!was_connected && skip_intro_ && adapter.is_lua_ready() &&
+                    !last_local_level_.empty() && last_local_level_ != start_level_) {
+                    intro_warp_sent_ = true;
+                    adapter.show_hud_message("[psycoopdx] Joining " + players[0].display_name + " in " + start_level_ + "...");
+                    adapter.warp_to_level(start_level_);
+                }
             }
             if (!was_connected) {
                 adapter.show_hud_message("[psycoopdx] Connected to lobby! (" + std::to_string(count) + " players)");
@@ -688,10 +743,21 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         case PacketType::PlayerCharacter: {
             const CharacterId character = static_cast<CharacterId>(r.read_u16());
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
+            const bool changed = (players[hdr.sender_global_index].character != character);
             players[hdr.sender_global_index].character = character;
             if (spawned_puppets_[hdr.sender_global_index]) {
                 adapter.despawn_remote_puppet(hdr.sender_global_index);
-                adapter.ensure_remote_puppet(hdr.sender_global_index, character);
+                spawned_puppets_[hdr.sender_global_index] =
+                    adapter.ensure_remote_puppet(hdr.sender_global_index, character);
+                if (spawned_puppets_[hdr.sender_global_index]) {
+                    adapter.set_remote_puppet_name(hdr.sender_global_index,
+                                                   players[hdr.sender_global_index].display_name);
+                }
+            }
+            if (changed && hdr.sender_global_index != local_global_index_) {
+                const auto& cdef = CharacterRegistry::find_by_id(character);
+                adapter.show_hud_message("[psycoopdx] " + players[hdr.sender_global_index].display_name +
+                                         " switched to " + cdef.display_name);
             }
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);

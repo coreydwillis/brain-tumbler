@@ -18,6 +18,17 @@ public:
             elapsed_ = 0.0f;
             return;
         }
+        // Snap immediately on large teleports (> 1500 cm = 15 m) to avoid dragging puppets through geometry
+        const float dx = state.position.x - current_.position.x;
+        const float dy = state.position.y - current_.position.y;
+        const float dz = state.position.z - current_.position.z;
+        if ((dx * dx + dy * dy + dz * dz) > (1500.0f * 1500.0f)) {
+            prev_ = state;
+            target_ = state;
+            current_ = state;
+            elapsed_ = 0.0f;
+            return;
+        }
         prev_ = current_;
         target_ = state;
         elapsed_ = 0.0f;
@@ -50,6 +61,13 @@ public:
         return current_;
     }
 
+    static float lerp_angle_deg(float a, float b, float t) {
+        float diff = std::fmod(b - a, 360.0f);
+        if (diff > 180.0f) diff -= 360.0f;
+        if (diff < -180.0f) diff += 360.0f;
+        return a + diff * t;
+    }
+
 private:
     static Vec3 lerp_vec3(const Vec3& a, const Vec3& b, float t) {
         return Vec3{
@@ -57,11 +75,6 @@ private:
             a.y + (b.y - a.y) * t,
             a.z + (b.z - a.z) * t,
         };
-    }
-
-    static float lerp_angle_deg(float a, float b, float t) {
-        float diff = std::fmod(b - a + 540.0f, 360.0f) - 180.0f;
-        return a + diff * t;
     }
 
     bool has_state_ = false;

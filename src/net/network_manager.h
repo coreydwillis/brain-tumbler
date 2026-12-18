@@ -104,6 +104,7 @@ private:
     bool status_announced_ = false;
     bool local_character_applied_ = false;
     float intro_retry_accum_ = 0.0f;
+    float client_join_wait_sec_ = 0.0f;
     std::string start_level_ = "CAMA";
     std::string gamemode_ = "coop";
     std::uint8_t local_global_index_ = 0;

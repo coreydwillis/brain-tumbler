@@ -13,22 +13,26 @@ struct CharacterDefinition {
     CharacterId id = CharacterId::Raz;
     std::string short_name;
     std::string display_name;
-    std::string mesh_path;       // Relative Psychonauts .plb path
-    bool uses_raz_rig = false;   // True if directly compatible with DartNew skeleton
+    std::string mesh_path;       // Verified Psychonauts .plb path inside level/common .ppf
+    std::string npc_idle_anim;   // Optional native NPC idle .jan (used when NPC .plb loads)
+    bool uses_raz_rig = false;   // True only if skeleton matches DartNew (hatRoot_1 / PackRootJ_1)
+    float tint_r = 1.0f;         // Fallback SetEntityColor tint when NPC .plb isn't in current level .ppf
+    float tint_g = 1.0f;
+    float tint_b = 1.0f;
 };
 
 class CharacterRegistry {
 public:
     static const std::vector<CharacterDefinition>& builtins() {
         static const std::vector<CharacterDefinition> kBuiltins = {
-            {CharacterId::Raz,           "raz",      "Razputin Aquato", "characters/dartnew.plb",          true},
-            {CharacterId::Lili,          "lili",     "Lili Zanotto",    "characters/lili.plb",             false},
-            {CharacterId::Dogen,         "dogen",    "Dogen Boole",     "characters/dogen.plb",            false},
-            {CharacterId::SashaNein,     "sasha",    "Sasha Nein",      "characters/sashanein.plb",        false},
-            {CharacterId::MillaVodello,  "milla",    "Milla Vodello",   "characters/millavodello.plb",     false},
-            {CharacterId::FordCruller,   "ford",     "Ford Cruller",    "characters/fordcruller.plb",      false},
-            {CharacterId::CoachOleander, "oleander", "Coach Oleander",  "characters/coacholeander.plb",    false},
-            {CharacterId::BoydCooper,    "boyd",     "Boyd Cooper",     "characters/boydcooper.plb",       false},
+            {CharacterId::Raz,           "raz",      "Razputin Aquato", "characters/dartnew.plb",  "",                                  true,  1.00f, 1.00f, 1.00f},
+            {CharacterId::Lili,          "lili",     "Lili Zanotto",    "characters/lili.plb",     "anims/lili/lili_waitcycle.jan",     false, 0.45f, 0.95f, 0.55f},
+            {CharacterId::Dogen,         "dogen",    "Dogen Boole",     "characters/dogen.plb",    "",                                  false, 0.78f, 0.55f, 1.00f},
+            {CharacterId::SashaNein,     "sasha",    "Sasha Nein",      "characters/sasha.plb",    "anims/sasha/sasha_idle1.jan",       false, 0.45f, 0.72f, 1.00f},
+            {CharacterId::MillaVodello,  "milla",    "Milla Vodello",   "characters/milla.plb",    "anims/milla/meditate.jan",          false, 1.00f, 0.48f, 0.82f},
+            {CharacterId::FordCruller,   "ford",     "Ford Cruller",    "characters/janitor.plb",  "anims/janitor/rake_loop_janitor.jan", false, 0.40f, 0.90f, 0.85f},
+            {CharacterId::CoachOleander, "oleander", "Coach Oleander",  "characters/coach.plb",    "anims/coach/coach_radioidle1.jan",  false, 1.00f, 0.58f, 0.35f},
+            {CharacterId::BoydCooper,    "boyd",     "Boyd Cooper",     "characters/boyd.plb",     "anims/boyd/idle1.jan",              false, 0.88f, 0.94f, 1.00f},
         };
         return kBuiltins;
     }

@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.15" date="2026-12-17">
+      <description>
+        <p>Major playable-character &amp; netcode overhaul across Linux, macOS, and Windows: fixed all 8 CharacterRegistry .plb paths, replaced crashing LoadNewPlayerMesh NPC swaps with safe attached visual avatars + level-pack fallback Raz tinting, gated DartNew animations by rig, fixed client host-loss auto-reconnect, roster join notices, /char nametag preservation, angle wrapping/teleport snapping, arrowhead sync, and wired GameModeManager (Hide &amp; Seek / Tag) live into all three native adapters.</p>
+      </description>
+    </release>
     <release version="0.8.14" date="2026-12-17">
       <description>
         <p>Full Windows parity release: added zero-dependency Win32 2D layered HUD overlay anchored to Psychonauts.exe, module-relative psycoopdx.ini/psycoopdx.log resolution with fresh per-launch trace logging, SIO_UDP_CONNRESET protection on Winsock2 UDP sockets, and unified CAMA starting-hub defaults.</p>

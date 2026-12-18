@@ -84,7 +84,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     }
 
     if (cmd == "/hidestart") {
-        std::string arena = "CASA";
+        std::string arena = "CAMA";
         if (iss >> arena) {
             // use requested arena
         }

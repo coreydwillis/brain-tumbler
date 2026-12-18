@@ -1,0 +1,353 @@
+#pragma once
+
+// Shared Lua 4.0 helper script, HUD status-line formatter, and gamemode hook
+// used identically by Linux (LD_PRELOAD), macOS (DYLD_INSERT_LIBRARIES), and
+// Windows (dinput8.dll) adapters.
+
+#include "mods/gamemode_manager.h"
+#include "net/network_manager.h"
+
+#include <string>
+
+namespace psycoop {
+
+inline std::string escape_lua_single_quoted_str(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 8);
+    for (char c : s) {
+        if (c == '\\' || c == '\'') out.push_back('\\');
+        out.push_back((c == '\n' || c == '\r') ? ' ' : c);
+    }
+    return out;
+}
+
+inline GameMode parse_gamemode_name(const std::string& name) {
+    if (name == "hide_and_seek") return GameMode::HideAndSeek;
+    if (name == "tag") return GameMode::Tag;
+    return GameMode::Coop;
+}
+
+inline std::string build_coop_status_line(const CoopNetworkManager& net, const GameModeManager& gm) {
+    if (net.role() == NetworkRole::Disconnected) {
+        return "PSYCOOPDX | STANDBY";
+    }
+    int count = 0;
+    for (const auto& p : net.session().network_players()) {
+        if (p.connected) ++count;
+    }
+    const auto& me = net.session().network_players()[net.local_global_index()];
+    const std::string lvl = me.level_code.empty() ? "MENU" : me.level_code;
+
+    std::string mode_suffix;
+    if (auto gm_val = net.session().global_sync_table().get("gamemode");
+        gm_val && std::holds_alternative<std::string>(*gm_val)) {
+        const std::string& mode = std::get<std::string>(*gm_val);
+        if (mode == "hide_and_seek") {
+            const RoundState rs = gm.round_state(net);
+            if (rs == RoundState::Hiding) mode_suffix = " | H&S:HIDING";
+            else if (rs == RoundState::Active) mode_suffix = " | H&S:SEEK";
+            else if (rs == RoundState::Ended) mode_suffix = " | H&S:OVER";
+            else mode_suffix = " | H&S:WAIT";
+        } else if (mode == "tag") {
+            std::string it_name = "?";
+            const auto& players = net.session().network_players();
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (!players[i].connected) continue;
+                auto v = net.session().player_sync_table(i).get("isSeeker");
+                if (v && std::holds_alternative<bool>(*v) && std::get<bool>(*v)) {
+                    it_name = players[i].display_name;
+                    break;
+                }
+            }
+            mode_suffix = " | TAG IT:" + it_name;
+        }
+    }
+
+    if (net.role() == NetworkRole::Host) {
+        return "PSYCOOPDX | HOST UDP:" + std::to_string(net.local_port()) +
+               " | " + std::to_string(count) + "/16 | " + lvl + mode_suffix;
+    }
+    if (!net.is_connected()) {
+        return "PSYCOOPDX | CONNECTING... | " + lvl;
+    }
+    return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl + mode_suffix;
+}
+
+// Host-side auto-bootstrap for Hide & Seek / Tag rounds once 2+ players join
+inline void tick_host_gamemode_automation(CoopNetworkManager& net,
+                                          GameModeManager& gm,
+                                          EngineAdapter& adapter,
+                                          const std::string& configured_mode,
+                                          bool& auto_started) {
+    if (net.role() != NetworkRole::Host || auto_started) {
+        return;
+    }
+    if (configured_mode != "hide_and_seek" && configured_mode != "tag") {
+        return;
+    }
+
+    const auto& players = net.session().network_players();
+    const std::string& host_lvl = players[0].level_code;
+    if (host_lvl.empty()) return;
+
+    int connected_count = 0;
+    int same_level_count = 0;
+    for (const auto& p : players) {
+        if (!p.connected) continue;
+        ++connected_count;
+        if (p.level_code == host_lvl) ++same_level_count;
+    }
+
+    if (configured_mode == "tag" && connected_count >= 2) {
+        auto_started = true;
+        gm.set_mode(net, GameMode::Tag);
+        net.session().player_sync_table(0).set("isSeeker", true);
+        net.send_chat("Tag started! " + players[0].display_name + " is IT!");
+    } else if (configured_mode == "hide_and_seek" && same_level_count >= 2) {
+        auto_started = true;
+        gm.start_hide_and_seek(net, &adapter, host_lvl, 15.0f, 180.0f);
+    }
+}
+
+// Lua 4.0 helper script shared by Linux, macOS, and Windows adapters.
+// Uses only Lua 4.0 syntax (no # length operator, while loops, verified Psychonauts C-API).
+constexpr const char* kSharedLuaHelperBootstrap = R"lua(
+if not __psycoop_helpers_loaded then
+    __psycoop_helpers_loaded = 1
+    __psycoop_puppets = {}
+    __psycoop_puppet_anims = {}
+    __psycoop_puppet_names = {}
+    __psycoop_puppet_raz_rig = {}
+    __psycoop_local_avatar = nil
+    __psycoop_level = ""
+    __psycoop_anim = ""
+    __psycoop_px = 0
+    __psycoop_py = 0
+    __psycoop_pz = 0
+    __psycoop_rx = 0
+    __psycoop_ry = 0
+    __psycoop_rz = 0
+    __psycoop_hp = 100
+    __psycoop_rank = 0
+    __psycoop_arrowheads = 0
+    __psycoop_powers = 0
+    __psycoop_keep_cutscenes = 0
+    __psycoop_hud_msgs = {}
+    __psycoop_hud_ticks = {}
+
+    function __psycoop_hud_msg(text)
+        local i = 4
+        while i > 1 do
+            __psycoop_hud_msgs[i] = __psycoop_hud_msgs[i - 1]
+            __psycoop_hud_ticks[i] = __psycoop_hud_ticks[i - 1]
+            i = i - 1
+        end
+        __psycoop_hud_msgs[1] = text
+        __psycoop_hud_ticks[1] = 240
+        if GamePrint then
+            GamePrint(text)
+        end
+    end
+
+    function __psycoop_draw_hud()
+        if not DrawText or not Global or not Global.player or not GetPosition then return end
+        local px, py, pz = GetPosition(Global.player)
+        if not px then return end
+        local i = 1
+        while i <= 4 do
+            local t = __psycoop_hud_ticks[i]
+            local m = __psycoop_hud_msgs[i]
+            if t and t > 0 and m then
+                DrawText(px, py + 220 - (i - 1) * 28, pz, m, 1.0)
+                __psycoop_hud_ticks[i] = t - 1
+            end
+            i = i + 1
+        end
+    end
+
+    -- Safe local playable character swap:
+    -- Never calls LoadNewPlayerMesh() on NPC meshes (EPlayerEntity::SetupMesh requires
+    -- DartNew hatRoot_1 / PackRootJ_1 skeletons and crashes on NPCs). Instead, spawns a
+    -- physics-disabled visual avatar carrying the real NPC .plb (when packed in the
+    -- current level) and hides Raz's mesh, or falls back to a signature color tint on Raz.
+    function __psycoop_set_local_char(meshPath, usesRazRig, r, g, b, idleAnim)
+        if not Global or not Global.player then return end
+        if __psycoop_local_avatar then
+            if KillScript then KillScript(__psycoop_local_avatar) end
+            __psycoop_local_avatar = nil
+        end
+
+        if usesRazRig == 1 then
+            if SetEntityVisible then SetEntityVisible(Global.player, 1) end
+            if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
+            return
+        end
+
+        if SpawnScript and LoadMesh and meshPath and meshPath ~= "" then
+            local avatar = SpawnScript('Global.Characters.GenericMover', 'PsyCoopLocalAvatar')
+            if avatar then
+                if SetPhysics then SetPhysics(avatar, 0) end
+                if SetVelocity then SetVelocity(avatar, 0, 0, 0) end
+                if SetEntityCollideIgnoreEntity then
+                    SetEntityCollideIgnoreEntity(avatar, Global.player, 1)
+                    SetEntityCollideIgnoreEntity(Global.player, avatar, 1)
+                end
+                local ok = LoadMesh(avatar, meshPath)
+                if ok then
+                    if idleAnim and idleAnim ~= "" and LoadAnim then
+                        LoadAnim(avatar, idleAnim, 0.1, 1)
+                    end
+                    if SetEntityVisible then SetEntityVisible(Global.player, 0) end
+                    __psycoop_local_avatar = avatar
+                    return
+                else
+                    if KillScript then KillScript(avatar) end
+                end
+            end
+        end
+
+        -- Fallback when NPC .plb isn't in this level's .ppf pack: keep full animated Raz with signature tint
+        if SetEntityVisible then SetEntityVisible(Global.player, 1) end
+        if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
+    end
+
+    function __psycoop_poll_local()
+        __psycoop_draw_hud()
+        if GetCurrentLevelName then
+            __psycoop_level = GetCurrentLevelName() or ""
+        end
+        if __psycoop_level == "" and saved and saved.ST and saved.ST.lastSubLevel then
+            __psycoop_level = saved.ST.lastSubLevel
+        end
+        if Global and Global.player then
+            local p = Global.player
+            if GetPosition then
+                local x, y, z = GetPosition(p)
+                if x then
+                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
+                    if __psycoop_local_avatar and SetPosition then
+                        SetPosition(__psycoop_local_avatar, x, y, z)
+                    end
+                end
+            end
+            if GetOrientation then
+                local rx, ry, rz = GetOrientation(p)
+                if rx then
+                    __psycoop_rx, __psycoop_ry, __psycoop_rz = rx, ry, rz
+                    if __psycoop_local_avatar and SetOrientation then
+                        SetOrientation(__psycoop_local_avatar, rx, ry, rz)
+                    end
+                end
+            end
+            if __psycoop_local_avatar and SetVelocity then
+                SetVelocity(__psycoop_local_avatar, 0, 0, 0)
+            end
+            if GetCurrentAnimName then
+                __psycoop_anim = GetCurrentAnimName(p) or ""
+            end
+            if p.stats then
+                if p.stats.psiHealth then __psycoop_hp = p.stats.psiHealth end
+                if p.stats.rank then __psycoop_rank = p.stats.rank end
+                if p.stats.arrowheads then __psycoop_arrowheads = p.stats.arrowheads end
+            end
+            if IsPowerEnabled then
+                local mask = 0
+                local bitval = 1
+                local b = 0
+                while b < 8 do
+                    if IsPowerEnabled(b) == 1 then
+                        mask = mask + bitval
+                    end
+                    bitval = bitval * 2
+                    b = b + 1
+                end
+                __psycoop_powers = mask
+            end
+        end
+        if __psycoop_keep_cutscenes == 0 and Global and Global.cutsceneScript and Global.cutsceneScript.skipCutscene then
+            Global.cutsceneScript:skipCutscene()
+        end
+    end
+
+    function __psycoop_ensure_puppet(id, meshPath, usesRazRig, r, g, b, idleAnim)
+        __psycoop_puppet_ready = 0
+        if __psycoop_puppets[id] then
+            __psycoop_puppet_ready = 1
+            return
+        end
+        if not Global or not Global.player then return end
+        if SpawnScript then
+            local puppet = SpawnScript('Global.Characters.GenericMover', 'PsyCoopPuppet_' .. id)
+            if not puppet then
+                puppet = SpawnScript('Global.Characters.Dart', 'PsyCoopPuppet_' .. id)
+            end
+            if puppet then
+                if SetPhysics then SetPhysics(puppet, 0) end
+                if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
+                if SetEntityCollideIgnoreEntity then
+                    SetEntityCollideIgnoreEntity(puppet, Global.player, 1)
+                    SetEntityCollideIgnoreEntity(Global.player, puppet, 1)
+                end
+
+                local loaded_target = nil
+                if LoadMesh and meshPath and meshPath ~= "" then
+                    loaded_target = LoadMesh(puppet, meshPath)
+                end
+
+                if loaded_target then
+                    __psycoop_puppet_raz_rig[id] = usesRazRig
+                    if usesRazRig == 0 and idleAnim and idleAnim ~= "" and LoadAnim then
+                        LoadAnim(puppet, idleAnim, 0.1, 1)
+                    end
+                else
+                    -- NPC mesh not packed in this level's .ppf -> fall back to common.ppf Raz + signature color tint
+                    if LoadMesh then
+                        LoadMesh(puppet, 'characters/dartnew.plb')
+                    end
+                    if SetEntityColor then
+                        SetEntityColor(puppet, r, g, b)
+                    end
+                    __psycoop_puppet_raz_rig[id] = 1
+                end
+
+                __psycoop_puppets[id] = puppet
+                __psycoop_puppet_anims[id] = ""
+                __psycoop_puppet_ready = 1
+            end
+        end
+    end
+
+    function __psycoop_set_puppet_name(id, name)
+        __psycoop_puppet_names[id] = name
+    end
+
+    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName)
+        local puppet = __psycoop_puppets[id]
+        if not puppet then return end
+        if SetPosition then SetPosition(puppet, x, y, z) end
+        if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
+        if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
+        if __psycoop_puppet_raz_rig[id] == 1 and animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] and LoadAnim then
+            LoadAnim(puppet, animName, 0.1, 1)
+            __psycoop_puppet_anims[id] = animName
+        end
+        local pname = __psycoop_puppet_names[id]
+        if DrawText and pname and pname ~= "" then
+            DrawText(x, y + 185, z, pname, 1.0)
+        end
+    end
+
+    function __psycoop_despawn_puppet(id)
+        local puppet = __psycoop_puppets[id]
+        if puppet and KillScript then
+            KillScript(puppet)
+        end
+        __psycoop_puppets[id] = nil
+        __psycoop_puppet_anims[id] = nil
+        __psycoop_puppet_names[id] = nil
+        __psycoop_puppet_raz_rig[id] = nil
+    end
+end
+)lua";
+
+} // namespace psycoop
