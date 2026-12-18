@@ -1009,8 +1009,8 @@ def run_gui(
                     "Host clicks 'Host & Launch'. Friends open 'Join Lobby' and click the lobby that appears automatically.",
                 ),
                 (
-                    "2. Online With Friends (No Port Forwarding)",
-                    "Use Tailscale on both devices (Linux, macOS, or Windows) and share your Invite Code, or run the included psycoop_relay UDP server.",
+                    "2. Seamless Online (Dedicated PsyNet Relay - No Tailscale Needed)",
+                    "Pick 'Online (PsyNet Relay)' in Host Lobby, enter a psycoop_relay server (Docker, Fly.io, or VPS), and copy your 1-step invite (CAMP-482@host:27779 or psycoop:// link) or browse the Online Server Browser.",
                 ),
                 (
                     "3. Crossplay: Linux ↔ macOS ↔ Windows",
@@ -1023,18 +1023,16 @@ def run_gui(
             cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
             for cmd, desc in [
                 ("/char <name>", "Switch to raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, or censor"),
-                ("/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection>", "Switch active gamemode (Host)"),
-                ("/hidestart [LEVEL]", "Start Hide & Seek (20s freeze countdown, +100/tag, +250 hider win)"),
-                ("/tagstart [LEVEL]", "Start Psychic Tag (120s match, +10/2s survival, +25 tag escape, 3s shield)"),
-                ("/huntstart [LEVEL]", "Start Figment Hunt (race to 200 pts: Figments +10, Cards/Vaults +25)"),
-                ("/kothstart [LEVEL]", "Start King of the Mind (hold rotating beacon +10 pts/s, first to 150)"),
-                ("/racestart [LEVEL]", "Start Mental Race (5-checkpoint circuit, +25/CP, +100 finish bonus)"),
-                ("/infectstart [LEVEL]", "Start Censor Infection (Alpha Censor hunts survivors for 90s)"),
-                ("/scores  |  /resetscores", "Show or reset session points and round wins"),
-                ("/warp <LEVEL>", "Warp everyone to CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL, etc."),
-                ("/cutscenes <on|off>", "Toggle Story Co-op cutscenes vs Open-World cutscene skipping (Host)"),
-                ("/allpowers <on|off>", "Unlock or toggle all 8 PSI powers for everyone in the server (Host)"),
-                ("/rules", "Show current server rules (Mode, Cutscenes, PSI Powers, Players)"),
+                ("/goto <world>  |  /worlds", "Travel independently to any world (camp, milkman, velvetopia, milla, meat, etc.) or list all 16"),
+                ("/tp [player]  |  /unstuck", "Teleport/warp beside a teammate (with auto-arrival) or safely unstuck from geometry"),
+                ("/w <player> <msg>  |  /ready  |  /players", "Private whisper, toggle match Ready check ([RDY]), or list connected players and ping"),
+                ("/mode <coop|hideseek|tag|hunt|koth|race|infection>", "Switch active gamemode live with synced briefings and chimes (Host)"),
+                ("/hidestart  |  /tagstart  |  /huntstart  |  /kothstart  |  /racestart  |  /infectstart [world]", "Start a competitive round in any named world or code with Top-3 Podium (Host)"),
+                ("/stopround  |  /scores  |  /resetscores", "Cancel an active round cleanly back to Waiting, or view/reset session scores"),
+                ("/warp <world>  |  /bring <player>", "Warp everyone to a world (friendly name or code) or summon one player beside Host"),
+                ("/allpowers <on|off>  |  /cutscenes <on|off>  |  /rules", "Toggle All 8 PSI Powers, Story Co-op vs Open-World cutscenes, or inspect server rules"),
+                ("/lock <on|off>  |  /kick  |  /ban  |  /unban", "Lock/unlock lobby access or moderate disruptive players (Host)"),
+                ("/mods  |  /reloadmods  |  /invite  |  /leave", "Manage Lua 5.4 community mods, view session invite, or return to Main Menu"),
             ]:
                 row = Adw.ActionRow(title=esc(cmd), subtitle=esc(desc))
                 cmd_group.add(row)

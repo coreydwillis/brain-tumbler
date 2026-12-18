@@ -180,7 +180,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.41"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.42"
         return "v\(ver)"
     }()
 
@@ -1493,8 +1493,8 @@ struct ContentView: View {
                 LabeledContent("1. Same Wi-Fi / LAN") {
                     Text("Host clicks Host & Launch. Friends open Join Lobby and click the lobby that appears.")
                 }
-                LabeledContent("2. Online With Friends") {
-                    Text("Use Tailscale on both Macs/PCs and share your Invite Code, or run the included psycoop_relay server.")
+                LabeledContent("2. Seamless Online (No Tailscale Needed)") {
+                    Text("Pick 'Online (PsyNet Relay)' in Host Lobby, enter a psycoop_relay server (Docker, Fly.io, or VPS), and copy your 1-step invite (CAMP-482@host:27779 or psycoop:// link).")
                 }
                 LabeledContent("3. Crossplay") {
                     Text("Native macOS plays directly with Native Linux (Flatpak / Nebula) and Windows.")
@@ -1506,35 +1506,35 @@ struct ContentView: View {
                     Text("raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, censor")
                         .font(.caption.monospaced())
                 }
+                LabeledContent("/goto <world> | /worlds") {
+                    Text("Travel independently (camp, milkman, velvetopia, milla, meat, etc.) or list all 16 worlds").font(.caption)
+                }
+                LabeledContent("/tp [player] | /unstuck") {
+                    Text("Warp beside a teammate (with auto-arrival) or safely unstuck from geometry").font(.caption)
+                }
+                LabeledContent("/w <p> <msg> | /ready | /players") {
+                    Text("Private whisper, toggle match Ready check ([RDY]), or list connected players").font(.caption)
+                }
                 LabeledContent("/mode <mode>") {
                     Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection").font(.caption.monospaced())
                 }
-                LabeledContent("/hidestart [LEVEL]") {
-                    Text("Hide & Seek: 20s freeze, +100/tag, +250 hider survival win").font(.caption)
+                LabeledContent("/hidestart .. /infectstart [world]") {
+                    Text("Start any competitive round in a named world or code with Top-3 Podium (Host)").font(.caption)
                 }
-                LabeledContent("/tagstart [LEVEL]") {
-                    Text("Psychic Tag: 120s timer, +10/2s survival, +25 escape + 3s shield").font(.caption)
+                LabeledContent("/stopround | /scores | /resetscores") {
+                    Text("Cancel an active round back to Waiting, or show/reset session scores").font(.caption)
                 }
-                LabeledContent("/huntstart [LEVEL]") {
-                    Text("Figment Hunt: race to 200 pts (Figments +10, Cards/Vaults +25)").font(.caption)
+                LabeledContent("/warp <world> | /bring <player>") {
+                    Text("Warp everyone to a named world or summon one player beside Host").font(.caption)
                 }
-                LabeledContent("/kothstart [LEVEL]") {
-                    Text("King of the Mind: hold rotating golden beacon (+10 pts/s, first to 150)").font(.caption)
+                LabeledContent("/allpowers | /cutscenes | /rules") {
+                    Text("Toggle All 8 PSI Powers, Story Co-op cutscenes, or print active server rules").font(.caption)
                 }
-                LabeledContent("/racestart [LEVEL]") {
-                    Text("Mental Race: 5-checkpoint circuit (+25/CP, +100 finish bonus)").font(.caption)
+                LabeledContent("/lock | /kick | /ban | /unban") {
+                    Text("Lock/unlock lobby access or moderate disruptive joiners (Host)").font(.caption)
                 }
-                LabeledContent("/infectstart [LEVEL]") {
-                    Text("Censor Infection: Alpha Censor hunts survivors for 90s").font(.caption)
-                }
-                LabeledContent("/scores | /resetscores") {
-                    Text("Show or reset session scores and wins").font(.caption)
-                }
-                LabeledContent("/warp <LEVEL>") {
-                    Text("CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL").font(.caption.monospaced())
-                }
-                LabeledContent("/cutscenes <on|off>") {
-                    Text("Toggle Story Co-op cutscenes vs Open-World cutscene skipping (Host)").font(.caption)
+                LabeledContent("/mods | /reloadmods | /invite | /leave") {
+                    Text("Manage Lua 5.4 community mods, view invite, or leave to Main Menu").font(.caption)
                 }
             }
         }
