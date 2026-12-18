@@ -152,9 +152,11 @@ int main() {
         PSY_CHECK(!ch.sfx_emote.empty());
         PSY_CHECK(!ch.sfx_spawn_lines.empty());
         if (!ch.uses_raz_rig) {
-            const std::string all_cues = ch.sfx_jump + "|" + ch.sfx_djump + "|" + ch.sfx_attack + "|" +
-                                         ch.sfx_hurt + "|" + ch.sfx_ping + "|" + ch.sfx_emote + "|" +
-                                         ch.sfx_spawn_lines;
+            std::string all_cues = ch.sfx_jump + "|" + ch.sfx_djump + "|" + ch.sfx_attack + "|" +
+                                   ch.sfx_hurt + "|" + ch.sfx_ping + "|" + ch.sfx_emote;
+            for (const auto& sl : ch.sfx_spawn_lines) {
+                all_cues += "|" + sl;
+            }
             PSY_CHECK(all_cues.find("RazJumpVocals") == std::string::npos);
             PSY_CHECK(all_cues.find("raz_melee") == std::string::npos);
             PSY_CHECK(all_cues.find("GLRA") == std::string::npos);
@@ -218,14 +220,20 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
     PSY_CHECK(host.unlock_all_powers());
-    PSY_CHECK((host.shared_progression().unlocked_powers & kPsiAll) == kPsiAll);
+    PSY_CHECK((host.saved_progression().unlocked_powers & kPsiAll) == kPsiAll);
     PSY_CHECK(client.unlock_all_powers());
-    PSY_CHECK((client.shared_progression().unlocked_powers & kPsiAll) == kPsiAll);
-    PSY_CHECK(client.global_sync_table().get("unlock_all_powers") == "1");
+    PSY_CHECK((client.saved_progression().unlocked_powers & kPsiAll) == kPsiAll);
+    {
+        const auto v = client.session().global_sync_table().get("unlock_all_powers");
+        PSY_CHECK(v.has_value() && std::holds_alternative<bool>(*v) && std::get<bool>(*v));
+    }
 
     // Mode change publishes synced modeBrief into GlobalSyncTable
-    gm.set_mode(GameMode::KingOfTheMind, host, host_ad);
-    PSY_CHECK(!host.global_sync_table().get("modeBrief").empty());
+    gm.set_mode(host, GameMode::KingOfTheMind);
+    {
+        const auto b = host.session().global_sync_table().get("modeBrief");
+        PSY_CHECK(b.has_value() && std::holds_alternative<std::string>(*b) && !std::get<std::string>(*b).empty());
+    }
 
     host.stop();
     client.stop();
