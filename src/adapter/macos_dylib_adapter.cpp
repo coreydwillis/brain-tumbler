@@ -74,8 +74,16 @@ using LuaTypeFn        = int (*)(lua_State*, int);
 constexpr int kLuaTNumber = 2;
 constexpr int kLuaTString = 3;
 
-static GlHudOverlay g_hud;
-static std::string g_log_role = "standby";
+GlHudOverlay& g_hud() {
+    static auto* instance = new GlHudOverlay();
+    return *instance;
+}
+
+std::string& g_log_role() {
+    static auto* instance = new std::string("standby");
+    return *instance;
+}
+
 static std::atomic<bool> g_mp_active{false};
 static std::atomic<bool> g_skip_intro{false};
 static std::atomic<bool> g_keep_cutscenes{true};
@@ -121,15 +129,15 @@ void* find_main_macho_symbol(const char* sym_name) {
 }
 
 void init_macos_log_files(const std::string& role) {
-    g_log_role = (role == "host" || role == "client") ? role : "standby";
+    g_log_role() = (role == "host" || role == "client") ? role : "standby";
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/Library/Logs/";
         {
-            std::ofstream clear_role(dir + "psycoopdx-" + g_log_role + ".log", std::ios::trunc);
+            std::ofstream clear_role(dir + "psycoopdx-" + g_log_role() + ".log", std::ios::trunc);
         }
         std::ofstream combined(dir + "psycoopdx.log", std::ios::app);
         if (combined.is_open()) {
-            combined << "\n--- psycoopdx session (" << g_log_role << ") ---\n";
+            combined << "\n--- psycoopdx session (" << g_log_role() << ") ---\n";
         }
     }
 }
@@ -139,7 +147,7 @@ void write_log_line(const std::string& msg) {
     if (const char* home = std::getenv("HOME")) {
         const std::string dir = std::string(home) + "/Library/Logs/";
         {
-            std::ofstream out(dir + "psycoopdx-" + g_log_role + ".log", std::ios::app);
+            std::ofstream out(dir + "psycoopdx-" + g_log_role() + ".log", std::ios::app);
             if (out.is_open()) {
                 out << msg << "\n";
             }
@@ -147,7 +155,7 @@ void write_log_line(const std::string& msg) {
         {
             std::ofstream out(dir + "psycoopdx.log", std::ios::app);
             if (out.is_open()) {
-                out << "[" << g_log_role << "] " << msg << "\n";
+                out << "[" << g_log_role() << "] " << msg << "\n";
             }
         }
     }
@@ -400,7 +408,7 @@ public:
 
     void show_hud_message(const std::string& message) override {
         write_log_line(message);
-        g_hud.push_message(message);
+        g_hud().push_message(message);
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
@@ -510,18 +518,29 @@ private:
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
 
-static MacOSDylibAdapter g_adapter;
-static CoopNetworkManager g_net;
-static GameModeManager g_gamemode;
-static std::string g_configured_gamemode = "coop";
-static bool g_gamemode_auto_started = false;
-static bool g_controls_paused = false;
-static CoopHotkeyState g_hotkeys;
-static dispatch_source_t g_tick_timer = nullptr;
-static CFRunLoopTimerRef g_runloop_timer = nullptr;
-static std::chrono::steady_clock::time_point g_last_frame;
-static std::mutex g_tick_mutex;
-static IMP g_orig_flush_buffer = nullptr;
+// Construct-on-first-use runtime container: eliminates C++ static initialization
+// order fiasco between __attribute__((constructor)) psycoop_macos_on_load() and
+// file-scope C++ constructors (__GLOBAL__sub_I_macos_dylib_adapter.cpp) in Mach-O
+// __TEXT,__init_offsets (which previously left std::mutex zero-initialized -> EINVAL SIGABRT).
+struct MacRuntimeState {
+    MacOSDylibAdapter adapter;
+    CoopNetworkManager net;
+    GameModeManager gamemode;
+    std::string configured_gamemode = "coop";
+    bool gamemode_auto_started = false;
+    bool controls_paused = false;
+    CoopHotkeyState hotkeys;
+    dispatch_source_t tick_timer = nullptr;
+    CFRunLoopTimerRef runloop_timer = nullptr;
+    std::chrono::steady_clock::time_point last_frame{};
+    std::mutex tick_mutex;
+    IMP orig_flush_buffer = nullptr;
+};
+
+static MacRuntimeState& rt() {
+    static auto* instance = new MacRuntimeState();
+    return *instance;
+}
 
 static void tick_from_macos_loop() {
     if (!pthread_main_np()) {
@@ -530,53 +549,55 @@ static void tick_from_macos_loop() {
         });
         return;
     }
-    std::lock_guard<std::mutex> lock(g_tick_mutex);
+    auto& s = rt();
+    std::lock_guard<std::mutex> lock(s.tick_mutex);
     const auto now = std::chrono::steady_clock::now();
-    const float dt = std::chrono::duration<float>(now - g_last_frame).count();
+    const float dt = std::chrono::duration<float>(now - s.last_frame).count();
     if (dt < 0.005f) {
         return;
     }
-    g_last_frame = now;
+    s.last_frame = now;
     static bool s_logged_first_tick = false;
     if (!s_logged_first_tick) {
         s_logged_first_tick = true;
         write_log_line("[psycoopdx] First main-thread tick running");
     }
-    g_net.tick(g_adapter, dt);
-    tick_host_gamemode_automation(g_net, g_gamemode, g_adapter, g_configured_gamemode, g_gamemode_auto_started);
-    g_gamemode.tick(g_net, dt);
-    tick_gamemode_effects(g_net, g_gamemode, g_adapter, g_controls_paused);
+    s.net.tick(s.adapter, dt);
+    tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
+    s.gamemode.tick(s.net, dt);
+    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.controls_paused);
 }
 
 static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
+    auto& s = rt();
     static int s_flush_count = 0;
     ++s_flush_count;
     if (s_flush_count == 1 || s_flush_count == 120) {
         char buf[160];
         std::snprintf(buf, sizeof(buf), "[psycoopdx] flushBuffer #%d (main=%d lua_ready=%d)",
-                      s_flush_count, pthread_main_np() ? 1 : 0, g_adapter.is_lua_ready() ? 1 : 0);
+                      s_flush_count, pthread_main_np() ? 1 : 0, s.adapter.is_lua_ready() ? 1 : 0);
         write_log_line(buf);
     }
     tick_from_macos_loop();
 
     using CgKeyStateFn = bool (*)(int, std::uint16_t);
     static CgKeyStateFn cg_key_state = reinterpret_cast<CgKeyStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceKeyState"));
-    bool show_roster = g_hotkeys.roster_pinned;
+    bool show_roster = s.hotkeys.roster_pinned;
     if (cg_key_state) {
         // macOS HID virtual keycodes: F6=0x61, F7=0x62, F8=0x64, F9=0x65, Tab=0x30
-        show_roster = g_hotkeys.process(
+        show_roster = s.hotkeys.process(
             cg_key_state(1, 0x61), cg_key_state(1, 0x62), cg_key_state(1, 0x64),
             cg_key_state(1, 0x65), cg_key_state(1, 0x30),
-            g_net, g_adapter);
+            s.net, s.adapter);
     }
-    g_hud.set_status_line(build_coop_status_line(g_net, g_gamemode));
-    g_hud.set_roster_lines(build_coop_roster_lines(g_net, g_gamemode), show_roster);
-    g_hud.render_if_available();
-    if (const std::string diag = g_hud.take_first_render_diagnostic(); !diag.empty()) {
+    g_hud().set_status_line(build_coop_status_line(s.net, s.gamemode));
+    g_hud().set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
+    g_hud().render_if_available();
+    if (const std::string diag = g_hud().take_first_render_diagnostic(); !diag.empty()) {
         write_log_line(diag);
     }
-    if (g_orig_flush_buffer) {
-        reinterpret_cast<void (*)(id, SEL)>(g_orig_flush_buffer)(self, _cmd);
+    if (s.orig_flush_buffer) {
+        reinterpret_cast<void (*)(id, SEL)>(s.orig_flush_buffer)(self, _cmd);
     }
 }
 
@@ -602,12 +623,12 @@ static void install_nsopengl_flush_hook() {
         write_log_line("[psycoopdx] WARN: flushBuffer method not found");
         return;
     }
-    g_orig_flush_buffer = method_setImplementation(method, reinterpret_cast<IMP>(psycoop_nsopengl_flush_buffer));
+    rt().orig_flush_buffer = method_setImplementation(method, reinterpret_cast<IMP>(psycoop_nsopengl_flush_buffer));
     write_log_line(std::string("[psycoopdx] Swizzled -[") + class_getName(target_cls) + " flushBuffer] for per-frame ticking");
 }
 
 static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/) {
-    if (!g_orig_flush_buffer) {
+    if (!rt().orig_flush_buffer) {
         install_nsopengl_flush_hook();
     }
     tick_from_macos_loop();
@@ -628,33 +649,34 @@ static void psycoop_macos_on_load() {
             write_log_line("[psycoopdx] Marked EMainPage::RenderMenu()::bSeenLogos=1 to skip opening logos");
         }
     }
-    g_adapter.initialize();
-    g_last_frame = std::chrono::steady_clock::now();
+    auto& s = rt();
+    s.adapter.initialize();
+    s.last_frame = std::chrono::steady_clock::now();
 
-    g_configured_gamemode = cfg.gamemode;
-    g_adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
-    g_net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
-    g_net.set_gamemode(cfg.gamemode);
+    s.configured_gamemode = cfg.gamemode;
+    s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
+    s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
+    s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
-        g_net.set_local_character(cdef->id, nullptr);
+        s.net.set_local_character(cdef->id, nullptr);
     }
 
     if (cfg.mode == "host") {
-        if (g_net.start_host(cfg.port, cfg.player_name)) {
-            g_gamemode.set_mode(g_net, parse_gamemode_name(cfg.gamemode));
+        if (s.net.start_host(cfg.port, cfg.player_name)) {
+            s.gamemode.set_mode(s.net, parse_gamemode_name(cfg.gamemode));
             const std::string msg = "[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name;
             write_log_line(msg + " (skip_intro=" + (cfg.skip_intro ? "1" : "0") +
                            ", keep_cutscenes=" + (cfg.keep_cutscenes ? "1" : "0") +
                            ", start_level=" + cfg.start_level + ")");
-            g_hud.push_message(msg);
+            g_hud().push_message(msg);
         } else {
             write_log_line("[psycoopdx] ERROR: Failed to bind UDP port " + std::to_string(cfg.port));
         }
     } else if (cfg.mode == "client") {
-        if (g_net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
+        if (s.net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
             const std::string msg = "[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name;
             write_log_line(msg);
-            g_hud.push_message(msg);
+            g_hud().push_message(msg);
         } else {
             write_log_line("[psycoopdx] ERROR: Failed to open UDP client socket");
         }
@@ -667,7 +689,7 @@ static void psycoop_macos_on_load() {
 
     // 2. Attach a 30 Hz CFRunLoopTimer to CFRunLoopGetMain() in kCFRunLoopCommonModes
     //    so ticks also fire whenever SDL2 Cocoa_PumpEvents polls NSApp events.
-    g_runloop_timer = CFRunLoopTimerCreate(
+    s.runloop_timer = CFRunLoopTimerCreate(
         kCFAllocatorDefault,
         CFAbsoluteTimeGetCurrent() + 0.1,
         0.033,
@@ -675,35 +697,36 @@ static void psycoop_macos_on_load() {
         0,
         psycoop_runloop_timer_cb,
         nullptr);
-    if (g_runloop_timer) {
-        CFRunLoopAddTimer(CFRunLoopGetMain(), g_runloop_timer, kCFRunLoopCommonModes);
+    if (s.runloop_timer) {
+        CFRunLoopAddTimer(CFRunLoopGetMain(), s.runloop_timer, kCFRunLoopCommonModes);
     }
 
     // 3. Fallback main-queue GCD timer.
-    g_tick_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(g_tick_timer,
+    s.tick_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(s.tick_timer,
                               dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC),
                               33 * NSEC_PER_MSEC,
                               5 * NSEC_PER_MSEC);
-    dispatch_source_set_event_handler(g_tick_timer, ^{
+    dispatch_source_set_event_handler(s.tick_timer, ^{
         tick_from_macos_loop();
     });
-    dispatch_resume(g_tick_timer);
+    dispatch_resume(s.tick_timer);
 }
 
 __attribute__((destructor))
 static void psycoop_macos_on_unload() {
-    if (g_runloop_timer) {
-        CFRunLoopTimerInvalidate(g_runloop_timer);
-        CFRelease(g_runloop_timer);
-        g_runloop_timer = nullptr;
+    auto& s = rt();
+    if (s.runloop_timer) {
+        CFRunLoopTimerInvalidate(s.runloop_timer);
+        CFRelease(s.runloop_timer);
+        s.runloop_timer = nullptr;
     }
-    if (g_tick_timer) {
-        dispatch_source_cancel(g_tick_timer);
-        g_tick_timer = nullptr;
+    if (s.tick_timer) {
+        dispatch_source_cancel(s.tick_timer);
+        s.tick_timer = nullptr;
     }
-    g_net.stop();
-    g_adapter.shutdown();
+    s.net.stop();
+    s.adapter.shutdown();
 }
 
 } // namespace psycoop

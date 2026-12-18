@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.12" date="2026-12-18">
+      <description>
+        <p>Fixed an immediate startup crash (SIGABRT / EINVAL in dyld4::LibSystemHelpers::callInitializer) on macOS caused by a C++ static initialization order fiasco where __attribute__((constructor)) psycoop_macos_on_load() ran before __GLOBAL__sub_I_macos_dylib_adapter.cpp constructed g_hud's std::mutex and runtime globals. Refactored macOS dylib runtime state to construct-on-first-use so all globals are guaranteed initialized before first access.</p>
+      </description>
+    </release>
     <release version="0.9.11" date="2026-12-18">
       <description>
         <p>Skip C++ opening logo videos (DFLogo.bik, Majesco.bik, etc.) before the main menu on Linux, macOS, and Windows whenever Start Directly in World (skip_intro) is enabled, in both Open-World and Story Co-op modes. Linux sets EMainPage::RenderMenu()::bSeenLogos=1 at constructor load and interposes access/open for .bik paths; macOS resolves bSeenLogos via Mach-O LC_SYMTAB and installs Apple DYLD_INTERPOSE hooks for access/open (Intel &amp; Apple Silicon Rosetta 2 compatible); Windows patches Psychonauts.exe IAT entries for GetFileAttributesA and binkw32.dll BinkOpen.</p>
