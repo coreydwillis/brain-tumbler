@@ -1,6 +1,6 @@
 # Roadmap & Cross-Platform Multiplayer Status
 
-## Shipped (`v0.9.36`)
+## Shipped (`v0.9.37`)
 - **Cross-Platform Core Netcode & Security:** Fixed-width little-endian UDP binary protocol (POSIX + Winsock2), 30 Hz puppet interpolation with damped dead-reckoning, real UDP RTT ping (`ms`), DNS hostname resolution with bare-port protection, SHA-256 salted lobby passwords with brute-force rate limiting, clean Host-quit handling (`PeerDisconnect(0)` + 8s crash reconnect fallback), and automated security tests (`test_security`, `test_launcher_security.py`).
 - **All 11 Playable Characters in Every Level (Cache v4):** Clean-room runtime extraction from the user's own local packfiles (`WorkResource/PCLevelPackFiles` + `PsychonautsData2.pkg` / `Psychonautsdata2.pkg`) + `GameApp::GetPrefs()::bRequirePreload` clearing across Linux, macOS, and Windows, with 67 verified native skeleton-matched animations (idle, walk/run, jump, landing, attack, hurt/flinch, `F4` emotes/dance/taunt/scold), randomized character spawn voice lines, 2.5s switch cooldown, action-matched `CommonFX.icb` SFX, and synced melee/PSI visual FX.
 - **Shared Co-op World & 7 Live-Switchable Gamemodes:** Collectibles, breakable objects, doors/switches, objectives, shared inventory, 10 Hz Area-Host NPC/enemy movement sync, Co-op Discovery Feed (rank-ups & PSI power unlocks), `F4` Co-op Psychic Rally (+2 health), plus **Co-op Campaign**, **Hide & Seek**, **Psychic Tag**, **Figment Hunt**, **King of the Mind**, **Mental Race**, and **Censor Infection** switchable live via `F11`/`⌥-`.

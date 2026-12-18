@@ -728,17 +728,69 @@ public enum GameLauncher {
         return staged
     }
 
+    /// Removes any stray files or folders directly in `<App>.app/` other than `Contents/`
+    /// (such as `.DS_Store`, `Icon\r`, or GOG/Steam root files) that cause `codesign --deep`
+    /// to fail with "unsealed contents present in the bundle root".
+    @discardableResult
+    public static func cleanUnsealedBundleRoot(at bundleURL: URL) -> [String] {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(
+            at: bundleURL,
+            includingPropertiesForKeys: nil,
+            options: []
+        ) else {
+            return []
+        }
+        var removed: [String] = []
+        for item in items where item.lastPathComponent != "Contents" {
+            do {
+                try fm.removeItem(at: item)
+                removed.append(item.lastPathComponent)
+            } catch {
+                // Best effort; fallback binary signing below still handles any remaining unsealed root files.
+            }
+        }
+        return removed
+    }
+
+    private static func signExecutableAndNestedLibraries(in bundleURL: URL) -> (status: Int32, output: String) {
+        let fm = FileManager.default
+        let contentsURL = bundleURL.appendingPathComponent("Contents", isDirectory: true)
+        let codeSigURL = contentsURL.appendingPathComponent("_CodeSignature", isDirectory: true)
+        try? fm.removeItem(at: codeSigURL)
+
+        if let enumerator = fm.enumerator(
+            at: contentsURL,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: []
+        ) {
+            for case let fileURL as URL in enumerator {
+                let ext = fileURL.pathExtension.lowercased()
+                guard ext == "dylib" || ext == "so" else { continue }
+                let vals = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                if vals?.isSymbolicLink == true || vals?.isRegularFile != true { continue }
+                _ = runTool("/usr/bin/codesign", ["--force", "--sign", "-", fileURL.path])
+            }
+        }
+
+        let binURL = contentsURL.appendingPathComponent("MacOS/Psychonauts")
+        return runTool("/usr/bin/codesign", ["--force", "--sign", "-", binURL.path])
+    }
+
     /// Returns a launchable .app URL whose binary allows DYLD_INSERT_LIBRARIES and is NOT sandboxed.
     /// GOG's macOS Psychonauts.app ships with Hardened Runtime (flags=0x10000) AND com.apple.security.app-sandbox,
     /// both of which block DYLD_INSERT_LIBRARIES and ~/Library/Logs writes.
     /// Creates/reuses an APFS clone in ~/Library/Application Support/psycoopdx/Psychonauts.app,
-    /// strips quarantine/Finder xattrs, and ad-hoc signs from the inside out (stripping sandbox & runtime).
+    /// removes unsealed bundle-root detritus, strips quarantine/Finder xattrs, and ad-hoc signs
+    /// (with automatic fallback to direct binary + dylib signing if the bundle has non-standard layout).
     private static func prepareInjectableAppURL(from appURL: URL) throws -> URL {
         let fm = FileManager.default
-        let check = runTool("/usr/bin/codesign", ["-dv", appURL.path])
+        let origBinPath = appURL.appendingPathComponent("Contents/MacOS/Psychonauts").path
+        let check = runTool("/usr/bin/codesign", ["-dv", origBinPath])
         appendLauncherLog("orig codesign: \(check.output.replacingOccurrences(of: "\n", with: " | "))")
 
-        let alreadyAdhocClean = check.output.contains("Signature=adhoc") &&
+        let alreadyAdhocClean = check.status == 0 &&
+            check.output.contains("Signature=adhoc") &&
             !check.output.contains("runtime") &&
             !check.output.contains("0x10000")
         if alreadyAdhocClean {
@@ -749,15 +801,15 @@ public enum GameLauncher {
             .appendingPathComponent("psycoopdx", isDirectory: true)
         try fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
         let cloneURL = supportDir.appendingPathComponent("Psychonauts.app", isDirectory: true)
+        let cloneBinURL = cloneURL.appendingPathComponent("Contents/MacOS/Psychonauts")
         let stampURL = supportDir.appendingPathComponent(".clone-source-stamp")
-        let srcBinPath = appURL.appendingPathComponent("Contents/MacOS/Psychonauts").path
-        let srcAttrs = (try? fm.attributesOfItem(atPath: srcBinPath)) ?? [:]
+        let srcAttrs = (try? fm.attributesOfItem(atPath: origBinPath)) ?? [:]
         let srcSize = (srcAttrs[.size] as? NSNumber)?.int64Value ?? 0
         let srcMtime = (srcAttrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         let expectedStamp = "\(appURL.path)|\(srcSize)|\(Int64(srcMtime))"
         let existingStamp = (try? String(contentsOf: stampURL, encoding: .utf8)) ?? ""
 
-        if existingStamp != expectedStamp || !fm.fileExists(atPath: cloneURL.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
+        if existingStamp != expectedStamp || !fm.fileExists(atPath: cloneBinURL.path) {
             try? fm.removeItem(at: cloneURL)
             // Use APFS copy-on-write clone (-cR) when possible, falling back to ditto
             let cp = runTool("/bin/cp", ["-cR", appURL.path, cloneURL.path])
@@ -772,8 +824,8 @@ public enum GameLauncher {
             try? expectedStamp.write(to: stampURL, atomically: true, encoding: .utf8)
         }
 
-        // If the clone is already ad-hoc signed without Hardened Runtime, reuse it immediately!
-        let cloneCheck = runTool("/usr/bin/codesign", ["-dv", cloneURL.path])
+        // If the clone binary is already ad-hoc signed without Hardened Runtime, reuse it immediately!
+        let cloneCheck = runTool("/usr/bin/codesign", ["-dv", cloneBinURL.path])
         let cloneReady = cloneCheck.status == 0 &&
             cloneCheck.output.contains("Signature=adhoc") &&
             !cloneCheck.output.contains("runtime") &&
@@ -783,16 +835,26 @@ public enum GameLauncher {
             return cloneURL
         }
 
+        // Clean any stray files/folders in bundle root (e.g. .DS_Store, Icon, game files) that break codesign --deep
+        let removedRoot = cleanUnsealedBundleRoot(at: cloneURL)
+        if !removedRoot.isEmpty {
+            appendLauncherLog("cleaned unsealed bundle-root items from clone: \(removedRoot.joined(separator: ", "))")
+        }
+
         // Strip Finder/quarantine xattrs before signing so codesign never fails with resource-fork detritus
         _ = runTool("/usr/bin/xattr", ["-cr", cloneURL.path])
         let sign = runTool("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", cloneURL.path])
         if sign.status != 0 {
-            appendLauncherLog("ERROR codesign --deep failed (\(sign.status)): \(sign.output)")
-            throw NSError(domain: "psycoopdx", code: 4, userInfo: [
-                NSLocalizedDescriptionKey: "Failed to ad-hoc sign Psychonauts.app clone: \(sign.output)"
-            ])
+            appendLauncherLog("WARN codesign --deep failed (\(sign.status)): \(sign.output.replacingOccurrences(of: "\n", with: " | ")); falling back to direct binary signing")
+            let fallback = signExecutableAndNestedLibraries(in: cloneURL)
+            if fallback.status != 0 {
+                appendLauncherLog("ERROR direct binary codesign failed (\(fallback.status)): \(fallback.output)")
+                throw NSError(domain: "psycoopdx", code: 4, userInfo: [
+                    NSLocalizedDescriptionKey: "Failed to ad-hoc sign Psychonauts.app clone: \(fallback.output)"
+                ])
+            }
         }
-        let verify = runTool("/usr/bin/codesign", ["-dv", cloneURL.path])
+        let verify = runTool("/usr/bin/codesign", ["-dv", cloneBinURL.path])
         appendLauncherLog("clone codesign: \(verify.output.replacingOccurrences(of: "\n", with: " | "))")
         return cloneURL
     }
