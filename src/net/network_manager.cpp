@@ -125,15 +125,26 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
-    // 1c. Skip main menu and drop straight into the shared world ONCE (never loop during load).
-    // On native GOG builds GetCurrentLevelName() returns "" during boot/intro/MainMenu until a level loads,
-    // so after 2.5s of elapsed runtime with an active Lua VM and no loaded level we also trigger the warp once.
+    // 1c. Skip main menu and drop straight into the shared world.
+    // On native GOG builds GameApp::StartUp() takes ~3-6s while GetCurrentLevelName() returns "".
+    // Wait until >= 7.0s (or a known menu level name) before calling prepareNewGame + LoadNewLevel,
+    // and retry once at 11.0s if we're still on the menu.
     const bool at_intro_or_menu = is_intro_or_menu_level(current_level) ||
-                                  (current_level.empty() && elapsed_sec_ >= 2.5f);
-    if (skip_intro_ && !intro_warp_sent_ && lua_ready && at_intro_or_menu) {
-        intro_warp_sent_ = true;
-        adapter.show_hud_message("[psycoopdx] Loading " + start_level_ + "...");
-        adapter.warp_to_level(start_level_);
+                                  (current_level.empty() && elapsed_sec_ >= 7.0f);
+    if (skip_intro_ && lua_ready && at_intro_or_menu) {
+        if (!intro_warp_sent_) {
+            intro_warp_sent_ = true;
+            intro_retry_accum_ = 0.0f;
+            adapter.show_hud_message("[psycoopdx] Loading " + start_level_ + "...");
+            adapter.warp_to_level(start_level_);
+        } else if (current_level.empty()) {
+            intro_retry_accum_ += dt_seconds;
+            if (intro_retry_accum_ >= 4.0f) {
+                intro_retry_accum_ = -1000.0f; // Only retry once
+                adapter.show_hud_message("[psycoopdx] Retrying warp to " + start_level_ + "...");
+                adapter.warp_to_level(start_level_);
+            }
+        }
     }
 
     // 2. Retry handshake if client hasn't received welcome yet

@@ -330,9 +330,10 @@ public:
         lua_State* L = active_lua_state();
         if (!L || level_code.empty()) return;
         write_log_line("[psycoopdx] Warping to level " + level_code);
-        char cmd[256];
+        char cmd[320];
         std::snprintf(cmd, sizeof(cmd),
                       "if Global and LoadNewLevel then "
+                      "if Global.prepareNewGame then Global:prepareNewGame() end "
                       "if saved and saved.Global then saved.Global.bLoadedFromMainMenu = 1 end "
                       "LoadNewLevel('%s') end",
                       level_code.c_str());

@@ -1,5 +1,5 @@
 """psycoopdx GTK4/libadwaita Lobby Launcher (nebula-gog companion compatible)."""
 
-VERSION = "0.8.1"
-TAG_VERSION = "v0.8.1"
+VERSION = "0.8.2"
+TAG_VERSION = "v0.8.2"
 APP_ID = "io.github.coreydwillis.PsyCoopDX"
