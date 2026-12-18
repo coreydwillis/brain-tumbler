@@ -1,6 +1,7 @@
 #include "mods/lua_mod_host.h"
 
 #include "mods/character_registry.h"
+#include "mods/world_registry.h"
 
 #include <algorithm>
 #include <cctype>
@@ -261,7 +262,7 @@ int l_hook_event(lua_State* L) {
     luaL_checktype(L, 2, LUA_TFUNCTION);
     if (!host) return 0;
     if (ev_id < static_cast<lua_Integer>(LuaHookEvent::Update) ||
-        ev_id > static_cast<lua_Integer>(LuaHookEvent::OnPlayerTouch)) {
+        ev_id > static_cast<lua_Integer>(LuaHookEvent::OnRoundEnd)) {
         return luaL_argerror(L, 1, "unknown HOOK_* event id");
     }
     lua_pushvalue(L, 2);
@@ -415,6 +416,38 @@ int l_psy_get_gamemode(lua_State* L) {
     return 1;
 }
 
+int l_psy_get_world_name(lua_State* L) {
+    const char* raw = luaL_checkstring(L, 1);
+    const std::string name = WorldRegistry::friendly_name(raw ? std::string(raw) : std::string{});
+    lua_pushlstring(L, name.data(), name.size());
+    return 1;
+}
+
+int l_psy_is_all_powers(lua_State* L) {
+    auto* host = get_host(L);
+    const bool enabled = (host && host->active_net_ && host->active_net_->unlock_all_powers());
+    lua_pushboolean(L, enabled ? 1 : 0);
+    return 1;
+}
+
+int l_psy_teleport(lua_State* L) {
+    auto* host = get_host(L);
+    const double x = luaL_checknumber(L, 1);
+    const double y = luaL_checknumber(L, 2);
+    const double z = luaL_checknumber(L, 3);
+    if (!host || !host->active_net_ || !host->active_adapter_ ||
+        !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) ||
+        host->active_net_->is_teleport_blocked_by_mode()) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    host->active_adapter_->teleport_local_player(Vec3{
+        static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)
+    });
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 int l_sandbox_print(lua_State* L) {
     auto* host = get_host(L);
     if (!host || !host->active_adapter_) return 0;
@@ -534,6 +567,8 @@ void LuaModHost::initialize() {
     lua_setglobal(L, "HOOK_ON_CHAT_MESSAGE");
     lua_pushinteger(L, static_cast<lua_Integer>(LuaHookEvent::OnPlayerTouch));
     lua_setglobal(L, "HOOK_ON_PLAYER_TOUCH");
+    lua_pushinteger(L, static_cast<lua_Integer>(LuaHookEvent::OnRoundEnd));
+    lua_setglobal(L, "HOOK_ON_ROUND_END");
 
     // Register Mod API functions
     lua_register(L, "hook_event", l_hook_event);
@@ -547,6 +582,9 @@ void LuaModHost::initialize() {
     lua_register(L, "psy_warp_level", l_psy_warp_level);
     lua_register(L, "psy_set_character", l_psy_set_character);
     lua_register(L, "psy_get_gamemode", l_psy_get_gamemode);
+    lua_register(L, "psy_get_world_name", l_psy_get_world_name);
+    lua_register(L, "psy_is_all_powers", l_psy_is_all_powers);
+    lua_register(L, "psy_teleport", l_psy_teleport);
     lua_register(L, "print", l_sandbox_print);
 }
 
@@ -562,6 +600,7 @@ void LuaModHost::shutdown() {
     tracking_initialized_ = false;
     prev_connected_.fill(false);
     prev_level_.clear();
+    prev_round_state_ = 0;
     last_chat_seen_ = 0;
     update_accum_ = 0.0f;
     for (auto& row : touch_cooldowns_) {
@@ -829,6 +868,10 @@ void LuaModHost::tick(CoopNetworkManager& net, EngineAdapter& adapter, float dt_
             prev_connected_[i] = players[i].connected;
         }
         prev_level_ = players[me_idx].level_code;
+        if (auto rv = net.session().global_sync_table().get("roundState");
+            rv && std::holds_alternative<std::int64_t>(*rv)) {
+            prev_round_state_ = std::get<std::int64_t>(*rv);
+        }
         last_chat_seen_ = net.chat_log().size();
     } else {
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -844,6 +887,19 @@ void LuaModHost::tick(CoopNetworkManager& net, EngineAdapter& adapter, float dt_
         if (!cur_level.empty() && cur_level != prev_level_) {
             prev_level_ = cur_level;
             fire_event_string(LuaHookEvent::OnLevelInit, cur_level);
+        }
+        if (auto rv = net.session().global_sync_table().get("roundState");
+            rv && std::holds_alternative<std::int64_t>(*rv)) {
+            const std::int64_t rs = std::get<std::int64_t>(*rv);
+            if (rs == 3 && prev_round_state_ != 3) {
+                std::string winner;
+                if (auto wv = net.session().global_sync_table().get("winner");
+                    wv && std::holds_alternative<std::string>(*wv)) {
+                    winner = std::get<std::string>(*wv);
+                }
+                fire_event_string(LuaHookEvent::OnRoundEnd, winner);
+            }
+            prev_round_state_ = rs;
         }
         const auto& chat = net.chat_log();
         if (chat.size() < last_chat_seen_) {

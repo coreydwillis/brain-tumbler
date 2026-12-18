@@ -1,5 +1,6 @@
 #include "mods/gamemode_manager.h"
 #include "mods/character_registry.h"
+#include "mods/world_registry.h"
 
 #include <algorithm>
 #include <cctype>
@@ -194,6 +195,7 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode) {
     g.set("podiumSummary", std::string(""));
     all_ready_announced_ = false;
     last_observed_round_state_ = RoundState::Waiting;
+    pending_arena_reanchor_level_.clear();
     g.set("tagCooldown", static_cast<std::int64_t>(0));
     g.set("kothHolder", std::string(""));
     g.set("kothContested", false);
@@ -511,6 +513,10 @@ void GameModeManager::start_king_of_the_mind(CoopNetworkManager& net,
             }
         }
         if (any_other_level) {
+            if (players[0].level_code != arena_level) {
+                pending_arena_reanchor_level_ = arena_level;
+                pending_arena_reanchor_mode_ = GameMode::KingOfTheMind;
+            }
             net.broadcast_warp(arena_level, players[0].level_code != arena_level ? adapter : nullptr);
         }
     }
@@ -579,6 +585,10 @@ void GameModeManager::start_mental_race(CoopNetworkManager& net,
             }
         }
         if (any_other_level) {
+            if (players[0].level_code != arena_level) {
+                pending_arena_reanchor_level_ = arena_level;
+                pending_arena_reanchor_mode_ = GameMode::MentalRace;
+            }
             net.broadcast_warp(arena_level, players[0].level_code != arena_level ? adapter : nullptr);
         }
     }
@@ -670,6 +680,52 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
     return false;
 }
 
+bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter) {
+    if (net.role() != NetworkRole::Host) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can stop the current round.");
+        return false;
+    }
+    if (current_mode(net) == GameMode::Coop) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] No competitive round is running in Co-op mode.");
+        return false;
+    }
+    timer_sec_ = 0.0f;
+    tag_cooldown_sec_ = 0.0f;
+    survival_tick_accum_ = 0.0f;
+    last_published_timer_ = 0;
+    last_published_cooldown_ = 0;
+    all_ready_announced_ = false;
+    pending_arena_reanchor_level_.clear();
+    last_observed_round_state_ = RoundState::Waiting;
+
+    auto& g = net.session().global_sync_table();
+    g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+    g.set("timer", static_cast<std::int64_t>(0));
+    g.set("winner", std::string(""));
+    g.set("podiumSummary", std::string(""));
+    g.set("tagCooldown", static_cast<std::int64_t>(0));
+    g.set("kothHolder", std::string(""));
+    g.set("kothContested", false);
+    g.set("kothZoneIdx", static_cast<std::int64_t>(-1));
+    g.set("raceCount", static_cast<std::int64_t>(0));
+
+    const auto& players = net.session().network_players();
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        auto& pst = net.session().player_sync_table(i);
+        pst.set("isSeeker", false);
+        pst.set("streak", static_cast<std::int64_t>(0));
+        pst.set("checkpoint", static_cast<std::int64_t>(0));
+    }
+    if (adapter) {
+        adapter->set_local_controls_paused(false);
+        adapter->play_sound_cue("MenuCancel");
+        adapter->show_hud_message("[psycoopdx] Current round stopped - returned to Waiting.");
+    }
+    net.send_chat("Host ended the current round.");
+    return true;
+}
+
 bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& text) {
     if (text.empty() || text[0] != '/') {
         return false;
@@ -704,7 +760,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/hidestart") {
         std::string arena = "CAMA";
         if (iss >> arena) {
-            // use requested arena
+            if (auto r = WorldRegistry::resolve_level_code(arena)) arena = *r;
         }
         start_hide_and_seek(net, adapter, arena);
         return true;
@@ -712,43 +768,99 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/tagstart") {
         std::string arena;
-        iss >> arena;
+        if (iss >> arena) {
+            if (auto r = WorldRegistry::resolve_level_code(arena)) arena = *r;
+        }
         start_tag(net, adapter, arena);
         return true;
     }
 
     if (cmd == "/huntstart") {
         std::string arena;
-        iss >> arena;
+        if (iss >> arena) {
+            if (auto r = WorldRegistry::resolve_level_code(arena)) arena = *r;
+        }
         start_figment_hunt(net, adapter, arena);
         return true;
     }
 
     if (cmd == "/kothstart") {
         std::string arena;
-        iss >> arena;
+        if (iss >> arena) {
+            if (auto r = WorldRegistry::resolve_level_code(arena)) arena = *r;
+        }
         start_king_of_the_mind(net, adapter, arena);
         return true;
     }
 
     if (cmd == "/racestart") {
         std::string arena;
-        iss >> arena;
+        if (iss >> arena) {
+            if (auto r = WorldRegistry::resolve_level_code(arena)) arena = *r;
+        }
         start_mental_race(net, adapter, arena);
         return true;
     }
 
     if (cmd == "/infectstart") {
         std::string arena;
-        iss >> arena;
+        if (iss >> arena) {
+            if (auto r = WorldRegistry::resolve_level_code(arena)) arena = *r;
+        }
         start_infection(net, adapter, arena);
         return true;
     }
 
+    if (cmd == "/stopround") {
+        stop_round(net, adapter);
+        return true;
+    }
+
     if (cmd == "/warp") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can warp everyone (use /goto <world> for yourself).");
+            return true;
+        }
         std::string level;
         if (iss >> level) {
-            net.broadcast_warp(level, adapter);
+            if (auto resolved = WorldRegistry::resolve_level_code(level)) {
+                net.broadcast_warp(*resolved, adapter);
+                net.send_chat("Host warping everyone to " + WorldRegistry::short_label(*resolved) + "!");
+            } else if (adapter) {
+                adapter->show_hud_message("[psycoopdx] Unknown world '" + level + "'. Type /worlds to list destinations.");
+            }
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Usage: /warp <world> (e.g. camp, milkman, velvetopia, MMI1; see /worlds)");
+        }
+        return true;
+    }
+
+    if (cmd == "/goto") {
+        std::string world;
+        if (adapter) {
+            if (iss >> world) {
+                net.goto_world(world, *adapter);
+            } else {
+                adapter->show_hud_message("[psycoopdx] Usage: /goto <world> (e.g. camp, milkman, milla, velvetopia; see /worlds)");
+            }
+        }
+        return true;
+    }
+
+    if (cmd == "/worlds") {
+        if (adapter) {
+            std::string list = "[psycoopdx] Worlds:";
+            for (const auto& w : WorldRegistry::builtins()) {
+                list += " " + w.short_alias + "(" + w.code + ")";
+            }
+            adapter->show_hud_message(list);
+        }
+        return true;
+    }
+
+    if (cmd == "/unstuck") {
+        if (adapter) {
+            net.unstuck_local_player(*adapter);
         }
         return true;
     }
@@ -1008,9 +1120,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/help") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /tp <player> | /w <player> <msg> | /ready | /players | /scores | /rules | /invite | /leave");
+            adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /goto <world> | /worlds | /tp <p> | /unstuck | /w <p> <msg> | /ready | /players | /rules");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /allpowers <on|off> | /lock <on|off> | /bring <p> | /kick <p> | /ban <p> | /unban | /cutscenes");
+                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /warp <world> | /stopround | /allpowers | /lock | /bring | /kick | /ban | /cutscenes");
             }
         }
         return true;
@@ -1045,6 +1157,52 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
 void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds) {
     if (net.role() != NetworkRole::Host) return;
     mode_ = current_mode(net);
+
+    // If Host warped to a new arena for King of the Mind or Mental Race, re-anchor beacons once Host arrives!
+    if (!pending_arena_reanchor_level_.empty() &&
+        net.session().network_players()[0].level_code == pending_arena_reanchor_level_) {
+        const Vec3 anchor = net.latest_player_state(0).position;
+        auto& g = net.session().global_sync_table();
+        if (pending_arena_reanchor_mode_ == GameMode::KingOfTheMind && mode_ == GameMode::KingOfTheMind) {
+            static constexpr std::array<Vec3, kKothZoneCount> kKothOffsets = {{
+                Vec3{0.0f, 0.0f, 0.0f},
+                Vec3{360.0f, 0.0f, 140.0f},
+                Vec3{-340.0f, 0.0f, 220.0f},
+                Vec3{220.0f, 0.0f, -340.0f},
+                Vec3{-280.0f, 0.0f, -240.0f},
+            }};
+            for (int i = 0; i < kKothZoneCount; ++i) {
+                koth_zones_[static_cast<std::size_t>(i)] = Vec3{
+                    anchor.x + kKothOffsets[static_cast<std::size_t>(i)].x,
+                    anchor.y + kKothOffsets[static_cast<std::size_t>(i)].y,
+                    anchor.z + kKothOffsets[static_cast<std::size_t>(i)].z,
+                };
+            }
+            publish_koth_zone(net, 0);
+        } else if (pending_arena_reanchor_mode_ == GameMode::MentalRace && mode_ == GameMode::MentalRace) {
+            static constexpr std::array<Vec3, kRaceCheckpointCount> kRaceOffsets = {{
+                Vec3{350.0f, 0.0f, 100.0f},
+                Vec3{250.0f, 0.0f, 450.0f},
+                Vec3{-250.0f, 0.0f, 420.0f},
+                Vec3{-380.0f, 0.0f, -120.0f},
+                Vec3{0.0f, 0.0f, -320.0f},
+            }};
+            for (int i = 0; i < kRaceCheckpointCount; ++i) {
+                const Vec3 cp{
+                    anchor.x + kRaceOffsets[static_cast<std::size_t>(i)].x,
+                    anchor.y + kRaceOffsets[static_cast<std::size_t>(i)].y,
+                    anchor.z + kRaceOffsets[static_cast<std::size_t>(i)].z,
+                };
+                race_checkpoints_[static_cast<std::size_t>(i)] = cp;
+                const std::string prefix = "raceCp" + std::to_string(i);
+                g.set(prefix + "X", static_cast<double>(cp.x));
+                g.set(prefix + "Y", static_cast<double>(cp.y));
+                g.set(prefix + "Z", static_cast<double>(cp.z));
+            }
+        }
+        pending_arena_reanchor_level_.clear();
+    }
+
     const RoundState prev_rs = last_observed_round_state_;
     if (mode_ == GameMode::Coop) {
         tick_coop(net);

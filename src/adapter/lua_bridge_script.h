@@ -6,6 +6,7 @@
 
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
+#include "mods/world_registry.h"
 #include "net/network_manager.h"
 #include "ui/mode_hud_types.h"
 
@@ -785,7 +786,7 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         const auto& pst = net.session().player_sync_table(i);
         const auto& cdef = CharacterRegistry::find_by_id(p.character);
         std::string row = "#" + std::to_string(i + 1) + " " + p.display_name +
-                          " [" + cdef.short_name + "] @ " + (p.level_code.empty() ? "MENU" : p.level_code);
+                          " [" + cdef.short_name + "] @ " + WorldRegistry::short_label(p.level_code);
         if (mode == GameMode::Coop) {
             const std::int64_t items = read_sync_int(pst, "items");
             if (items > 0) row += " (" + std::to_string(items) + " ITEMS)";

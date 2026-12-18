@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.41" date="2026-12-18">
+      <description>
+        <p>World Registry, friendly travel, match polish, and expanded Lua 5.4 Mod API: added human-friendly world aliases across all 16 Psychonauts areas (/worlds, /goto for independent client travel, friendly names in /warp, competitive arena commands, roster, and TAB autocomplete); added /unstuck safe reposition (plus Quick Menu entry), Host /stopround clean round cancellation, smart cross-level arena beacon re-anchoring for King of the Mind and Mental Race, and mid-round join briefings; expanded Lua 5.4 Mod API with psy_get_world_name, psy_is_all_powers, psy_teleport, and HOOK_ON_ROUND_END (upgrading bundled /where and adding /gg).</p>
+      </description>
+    </release>
     <release version="0.9.40" date="2026-12-18">
       <description>
         <p>Saved/recent dedicated relay servers, 1-click psycoop:// URI invite links, and 3D puppet world callouts: persisted recent PsyNet relay quick-pick chips/dropdown and --join / psycoop:// URI scheme handling across Linux (desktop x-scheme-handler/psycoop), macOS (CFBundleURLTypes + onOpenURL), and Windows launchers; added floating 3D puppet speech/emote callouts, [LOW HP] badges above low-health teammates in-world, and smooth automatic arrival spacing beside teammates after cross-level F7 or /tp warps.</p>

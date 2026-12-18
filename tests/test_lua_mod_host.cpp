@@ -241,6 +241,24 @@ int main() {
         assert(dir_mods.dispatch_chat_command(host, host_ad, "/hi"));
         std::filesystem::remove_all(tmp_mods, ec);
 
+        // Verify new v0.9.41 Mod API helpers (psy_get_world_name, psy_is_all_powers, psy_teleport, HOOK_ON_ROUND_END)
+        assert(host_mods.load_mod_string("round-end-check", R"lua(
+            assert(psy_get_world_name("MMI1") == "Milkman Conspiracy", "friendly world name")
+            assert(psy_is_all_powers() == false, "default all powers false")
+            assert(psy_teleport(123, 45, 678) == true, "psy_teleport allowed in coop")
+            hook_event(HOOK_ON_ROUND_END, function(winner)
+                gGlobalSyncTable.modLastWinner = winner
+            end)
+        )lua", &host, &host_ad));
+        host.session().global_sync_table().set("winner", std::string("ModHost"));
+        host.session().global_sync_table().set("roundState", static_cast<std::int64_t>(3));
+        host_mods.tick(host, host_ad, 0.04f);
+        {
+            auto rw = host.session().global_sync_table().get("modLastWinner");
+            assert(rw.has_value() && std::holds_alternative<std::string>(*rw));
+            assert(std::get<std::string>(*rw) == "ModHost");
+        }
+
         // Verify bundled mods/ scripts parse and execute cleanly if repo mods/ is adjacent
         for (const char* rel : {"mods/psychic-greeter/main.lua", "mods/hide-and-seek/main.lua", "mods/character-select/main.lua"}) {
             std::filesystem::path candidate = rel;

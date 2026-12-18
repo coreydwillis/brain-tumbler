@@ -9,6 +9,7 @@
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "mods/lua_mod_host.h"
+#include "mods/world_registry.h"
 #include "net/network_manager.h"
 #include "ui/mode_hud_types.h"
 
@@ -192,10 +193,12 @@ private:
         DropPing,
         QuickEmote,
         WarpToTeammate,
+        Unstuck,
         ToggleReady,
         ShowInvite,
         CycleMode,
         StartRound,
+        StopRound,
         SummonAll,
         ToggleCutscenes,
         ToggleAllPowers,
@@ -290,6 +293,7 @@ private:
                                                 : "Quick Emote & Taunt",
                          kEmoteKey});
         items.push_back({MenuActionId::WarpToTeammate, "Warp to Teammate", kWarpKey});
+        items.push_back({MenuActionId::Unstuck, "Unstuck / Safe Reposition", "/unstuck"});
         items.push_back({MenuActionId::ToggleReady,
                          net.local_ready() ? "Ready Check: READY (Click to Cancel)"
                                            : "Ready Check: Mark Ready",
@@ -308,6 +312,10 @@ private:
                              "Cycle Gamemode (" + mode_display_name(mode) + ")", kModeKey});
             if (mode != GameMode::Coop) {
                 items.push_back({MenuActionId::StartRound, "Start / Restart Round", kRoundKey});
+                const RoundState rs = gm.round_state(net);
+                if (rs == RoundState::Hiding || rs == RoundState::Active) {
+                    items.push_back({MenuActionId::StopRound, "Stop Current Round", "/stopround"});
+                }
             }
             items.push_back({MenuActionId::SummonAll, "Summon All Players Here", kSummonKey});
             const bool keep_cs = read_keep_cutscenes(net);
@@ -367,6 +375,10 @@ private:
                 net.teleport_to_teammate(adapter);
                 menu_open_ = false;
                 break;
+            case MenuActionId::Unstuck:
+                net.unstuck_local_player(adapter);
+                menu_open_ = false;
+                break;
             case MenuActionId::ToggleReady:
                 net.toggle_local_ready(adapter);
                 break;
@@ -380,6 +392,10 @@ private:
                 break;
             case MenuActionId::StartRound:
                 gm.start_active_mode_round(net, &adapter);
+                menu_open_ = false;
+                break;
+            case MenuActionId::StopRound:
+                gm.stop_round(net, &adapter);
                 menu_open_ = false;
                 break;
             case MenuActionId::SummonAll:
@@ -534,17 +550,14 @@ private:
             return matches;
         }
 
-        if (low.rfind("/warp ", 0) == 0) {
-            static const std::array<const char*, 15> kLevels = {
-                "CAMA", "CAGP", "CAKC", "CASA", "CABH",
-                "BBLT", "SAMA", "MIFL", "LOMA", "MMI1",
-                "THMS", "WWMA", "BVES", "ASGR", "MCTC"
-            };
-            const std::string prefix = low.substr(6);
-            for (const char* lvl : kLevels) {
-                const std::string ls(lvl);
-                if (to_lower_copy(ls).rfind(prefix, 0) == 0) {
-                    matches.push_back("/warp " + ls);
+        if (low.rfind("/warp ", 0) == 0 || low.rfind("/goto ", 0) == 0) {
+            const std::string base = (low.rfind("/goto ", 0) == 0) ? "/goto " : "/warp ";
+            const std::string prefix = low.substr(base.size());
+            for (const auto& w : WorldRegistry::builtins()) {
+                if (w.short_alias.rfind(prefix, 0) == 0) {
+                    matches.push_back(base + w.short_alias);
+                } else if (to_lower_copy(w.code).rfind(prefix, 0) == 0) {
+                    matches.push_back(base + w.code);
                 }
             }
             return matches;
@@ -583,9 +596,10 @@ private:
             return matches;
         }
 
-        static const std::array<const char*, 28> kCommands = {
-            "/char ", "/warp ", "/tp ", "/bring ", "/w ", "/ready", "/players",
-            "/mode ", "/hidestart", "/tagstart",
+        static const std::array<const char*, 32> kCommands = {
+            "/char ", "/goto ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
+            "/w ", "/ready", "/players",
+            "/mode ", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ",
             "/lock ", "/kick ", "/ban ", "/unban",

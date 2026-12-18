@@ -69,17 +69,21 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 
 ## Chat Commands Reference
 - `/char <name>` - Switch playable character (type `/char` alone to list all 11 short names)
+- `/goto <world>` - Travel independently to any Mental World or Campgrounds area using friendly names (`camp`, `milkman`, `velvetopia`, `milla`, `lungfish`, `meat`, etc.) or codes (`MMI1`, `BVES`); blocked during active competitive rounds
+- `/worlds` - List all 16 Psychonauts world aliases and codes
+- `/unstuck` - Safely reposition upward (or beside a nearby Co-op teammate) if stuck in geometry (10s cooldown; also in `F2`/`⌥2` Quick Menu)
 - `/tp [player]` - Teleport or warp to a specific teammate (automatically disabled during active Hide & Seek, Tag, and Censor Infection rounds)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
 - `/ready` - Toggle Ready status (`[RDY]` in roster and waiting HUD; notifies Host when all players are ready)
 - `/players` (alias `/who`) - Print connected players with slot, character, world, ping, and role flags
 - `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection>` - Change lobby gamemode (Host; broadcasts a synced objective briefing and chime to all players)
+- `/stopround` - Cancel an active competitive round cleanly back to Waiting without switching modes (Host; also in Quick Menu during active rounds)
 - `/allpowers <on|off>` - Toggle server-wide Unlock All PSI Powers for every player in the lobby (Host)
 - `/bring <player>` - Summon one specific player directly to the Host's level and position (Host)
 - `/lock [on|off]` - Lock or unlock the lobby against new joiners (Host)
 - `/kick <player> [reason]` / `/ban <player> [reason]` / `/unban` - Kick or session-ban a player, or clear session bans (Host)
 - `/rules` - Print current gamemode, lobby lock status, All PSI Powers status, and cutscene setting
-- `/hidestart [LEVEL]` / `/tagstart [LEVEL]` / `/huntstart [LEVEL]` / `/kothstart [LEVEL]` / `/racestart [LEVEL]` / `/infectstart [LEVEL]` - Start competitive rounds (Host; competitive rounds end with a Top-3 Podium summary)
+- `/hidestart [world]` / `/tagstart [world]` / `/huntstart [world]` / `/kothstart [world]` / `/racestart [world]` / `/infectstart [world]` - Start competitive rounds using friendly names or codes (Host; auto-reanchors beacons on arena change and ends with a Top-3 Podium summary)
 - `/scores` / `/resetscores` - Display or reset scoreboard
 - `/warp <LEVEL>` - Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)
 - `/cutscenes [on|off]` - Toggle Story Co-op vs Open-World cutscene skipping (Host)
