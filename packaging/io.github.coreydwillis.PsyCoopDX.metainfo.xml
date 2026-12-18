@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.4" date="2026-12-17">
+      <description>
+        <p>Detect active STMU main menu via saved.ST.lastSubLevel so Psychonauts reliably warps straight into the starting world.</p>
+      </description>
+    </release>
     <release version="0.8.3" date="2026-12-17">
       <description>
         <p>Fixed STMU menu-level warp so Psychonauts loads directly into the chosen starting world instead of being overwritten by boot-time STMU load.</p>

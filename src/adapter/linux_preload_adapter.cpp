@@ -106,6 +106,9 @@ if not __psycoop_helpers_loaded then
         if GetCurrentLevelName then
             __psycoop_level = GetCurrentLevelName() or ""
         end
+        if __psycoop_level == "" and saved and saved.ST and saved.ST.lastSubLevel then
+            __psycoop_level = saved.ST.lastSubLevel
+        end
         if Global and Global.player then
             local p = Global.player
             if GetPosition then
