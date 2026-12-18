@@ -10,6 +10,7 @@
 #include "ui/mode_hud_types.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -188,6 +189,97 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
     return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl + mode_suffix + " | F12=LEAVE MP";
 }
 
+inline void populate_teammate_radar(ModeHudPanel& panel,
+                                    const CoopNetworkManager& net,
+                                    const GameModeManager& gm) {
+    const auto& players = net.session().network_players();
+    const std::uint8_t me_idx = net.local_global_index();
+    const std::string& my_lvl = players[me_idx].level_code;
+    if (my_lvl.empty() || my_lvl == "STMU" || my_lvl == "MENU" || my_lvl == "INIT") {
+        return;
+    }
+
+    const GameMode mode = gm.current_mode(net);
+    const RoundState rs = gm.round_state(net);
+    const bool hide_opponents = (mode == GameMode::HideAndSeek) &&
+                                (rs == RoundState::Hiding || rs == RoundState::Active);
+    const bool me_seeker = read_sync_bool(net.session().player_sync_table(me_idx), "isSeeker");
+
+    const PlayerState& my_state = net.latest_player_state(me_idx);
+    // Psychonauts yaw is in degrees around Y; rotate world (dx, dz) into local forward/right radar space
+    constexpr float kDegToRad = 0.0174532925f;
+    const float yaw_rad = my_state.rotation_deg.y * kDegToRad;
+    const float sin_y = std::sin(yaw_rad);
+    const float cos_y = std::cos(yaw_rad);
+    constexpr float kRadarRange = 2400.0f; // ~24m radius before clamping to edge
+
+    auto project_point = [&](const Vec3& pos, float& out_rx, float& out_ry, float& out_dist_m) {
+        const float dx = pos.x - my_state.position.x;
+        const float dz = pos.z - my_state.position.z;
+        const float dist = std::sqrt(dx * dx + dz * dz);
+        out_dist_m = dist / 100.0f;
+        // Forward vector in Psychonauts: (sin(yaw), cos(yaw)), Right: (cos(yaw), -sin(yaw))
+        const float fwd = dx * sin_y + dz * cos_y;
+        const float right = dx * cos_y - dz * sin_y;
+        float nx = right / kRadarRange;
+        float ny = fwd / kRadarRange;
+        const float mag = std::sqrt(nx * nx + ny * ny);
+        if (mag > 0.92f) {
+            nx = (nx / mag) * 0.92f;
+            ny = (ny / mag) * 0.92f;
+        }
+        out_rx = nx;
+        out_ry = ny;
+    };
+
+    float nearest_m = 9999.0f;
+    std::string nearest_name;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (i == me_idx || !players[i].connected) continue;
+        if (players[i].level_code != my_lvl) continue;
+        const bool p_seeker = read_sync_bool(net.session().player_sync_table(i), "isSeeker");
+        if (hide_opponents && (p_seeker != me_seeker)) continue;
+
+        const PlayerState& ps = net.latest_player_state(i);
+        const auto& cdef = CharacterRegistry::find_by_id(players[i].character);
+        RadarBlip blip{};
+        project_point(ps.position, blip.rel_x, blip.rel_y, blip.dist_meters);
+        blip.is_seeker = (mode == GameMode::HideAndSeek || mode == GameMode::Tag) && p_seeker;
+        if (blip.is_seeker) {
+            blip.r = 1.0f; blip.g = 0.22f; blip.b = 0.22f;
+        } else {
+            blip.r = cdef.tint_r; blip.g = cdef.tint_g; blip.b = cdef.tint_b;
+        }
+        blip.label = players[i].display_name;
+        if (blip.dist_meters < nearest_m) {
+            nearest_m = blip.dist_meters;
+            nearest_name = blip.label;
+        }
+        panel.radar_blips.push_back(std::move(blip));
+    }
+
+    for (const auto& ping : net.active_pings()) {
+        if (ping.level_code != my_lvl) continue;
+        RadarBlip blip{};
+        project_point(ping.position, blip.rel_x, blip.rel_y, blip.dist_meters);
+        blip.is_ping = true;
+        blip.r = 1.0f; blip.g = 0.85f; blip.b = 0.20f;
+        blip.label = "!" + ping.sender_name;
+        panel.radar_blips.push_back(std::move(blip));
+    }
+
+    if (!panel.radar_blips.empty()) {
+        panel.show_radar = true;
+        if (!nearest_name.empty()) {
+            char fbuf[64];
+            std::snprintf(fbuf, sizeof(fbuf), "%s %.0fm", nearest_name.c_str(), nearest_m);
+            panel.radar_footer = fbuf;
+        } else {
+            panel.radar_footer = "PING ACTIVE";
+        }
+    }
+}
+
 inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const GameModeManager& gm) {
     ModeHudPanel panel{};
     if (!net.is_connected()) {
@@ -254,6 +346,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             if (r.idx == me_idx) line += " *";
             panel.scoreboard_lines.push_back(line);
         }
+        populate_teammate_radar(panel, net, gm);
         return panel;
     }
 
@@ -304,6 +397,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             line += r.seeker ? " [SEEK]" : " [HIDE]";
             panel.scoreboard_lines.push_back(line);
         }
+        populate_teammate_radar(panel, net, gm);
         return panel;
     }
 
@@ -352,6 +446,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             if (r.seeker) line += " [IT]";
             panel.scoreboard_lines.push_back(line);
         }
+        populate_teammate_radar(panel, net, gm);
         return panel;
     }
 
@@ -381,6 +476,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
                            "PTS (" + std::to_string(r.items) + ") " + std::to_string(r.wins) + "W";
         panel.scoreboard_lines.push_back(line);
     }
+    populate_teammate_radar(panel, net, gm);
     return panel;
 }
 
@@ -403,6 +499,9 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
             row += " | " + std::to_string(read_sync_int(pst, "score")) + "PTS " +
                    std::to_string(read_sync_int(pst, "wins")) + "W";
         }
+        if (p.ping_ms > 0) {
+            row += " | " + std::to_string(p.ping_ms) + "ms";
+        }
         if (p.is_server_host) row += " [HOST]";
         else if (p.is_area_host) row += " [AREA]";
         if (read_sync_bool(pst, "isSeeker")) {
@@ -410,20 +509,23 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         }
         lines.push_back(row);
     }
-    if (net.role() == NetworkRole::Host && mode != GameMode::Coop) {
-        lines.push_back("HOTKEYS: F6=CHAR F7=TP F8=SUMMON F9/TAB=ROSTER F10=ROUND F12=LEAVE MP");
+    if (net.role() == NetworkRole::Host) {
+        lines.push_back("F4=EMOTE F5=PING F6=CHAR F7=TP F8=SUMMON F9/TAB=ROSTER F10=ROUND F11=MODE F12=LEAVE");
     } else {
-        lines.push_back("HOTKEYS: F6=CHAR  F7=TP  F8=SUMMON(HOST)  F9/TAB=ROSTER  F12=LEAVE MP");
+        lines.push_back("F4=EMOTE F5=PING F6=CHAR F7=TP F9/TAB=ROSTER F12=LEAVE MP");
     }
     return lines;
 }
 
 struct CoopHotkeyState {
+    bool prev_f4 = false;
+    bool prev_f5 = false;
     bool prev_f6 = false;
     bool prev_f7 = false;
     bool prev_f8 = false;
     bool prev_f9 = false;
     bool prev_f10 = false;
+    bool prev_f11 = false;
     bool prev_f12 = false;
     bool roster_pinned = false;
     float leave_confirm_sec = 0.0f;
@@ -432,9 +534,16 @@ struct CoopHotkeyState {
     bool process(bool f6_down, bool f7_down, bool f8_down, bool f9_down, bool tab_down,
                  CoopNetworkManager& net, EngineAdapter& adapter,
                  bool f10_down = false, GameModeManager* gm = nullptr,
-                 bool f12_down = false, float dt_seconds = 0.016f) {
+                 bool f12_down = false, float dt_seconds = 0.016f,
+                 bool f4_down = false, bool f5_down = false, bool f11_down = false) {
         if (leave_confirm_sec > 0.0f) {
             leave_confirm_sec = std::max(0.0f, leave_confirm_sec - std::max(0.0f, dt_seconds));
+        }
+        if (f4_down && !prev_f4) {
+            net.send_quick_emote(adapter);
+        }
+        if (f5_down && !prev_f5) {
+            net.send_ping(adapter);
         }
         if (f6_down && !prev_f6) {
             net.cycle_local_character(adapter);
@@ -451,6 +560,9 @@ struct CoopHotkeyState {
         if (f10_down && !prev_f10 && gm && net.role() == NetworkRole::Host) {
             gm->start_active_mode_round(net, &adapter);
         }
+        if (f11_down && !prev_f11 && gm && net.role() == NetworkRole::Host) {
+            gm->cycle_mode(net, &adapter);
+        }
         if (f12_down && !prev_f12 && net.role() != NetworkRole::Disconnected) {
             if (leave_confirm_sec > 0.0f) {
                 leave_confirm_sec = 0.0f;
@@ -461,11 +573,14 @@ struct CoopHotkeyState {
                 adapter.show_hud_message("[psycoopdx] Press F12 again within 5s to Leave Multiplayer -> Main Menu");
             }
         }
+        prev_f4 = f4_down;
+        prev_f5 = f5_down;
         prev_f6 = f6_down;
         prev_f7 = f7_down;
         prev_f8 = f8_down;
         prev_f9 = f9_down;
         prev_f10 = f10_down;
+        prev_f11 = f11_down;
         prev_f12 = f12_down;
         return roster_pinned || tab_down;
     }
@@ -825,6 +940,11 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_skipped_cs_log = {}
     __psycoop_hud_msgs = {}
     __psycoop_hud_ticks = {}
+    __psycoop_ping_ents = {}
+    __psycoop_ping_pos = {}
+    __psycoop_ping_labels = {}
+    __psycoop_ping_ticks = {}
+    __psycoop_emote_aura_ticks = 0
 
     -- Returns 1 for essential gameplay transitions (doors, teleporters, respawns, deaths)
     -- that must NEVER be blocked even in Open-World Free-Roam mode.
@@ -1390,7 +1510,61 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
+    function __psycoop_show_ping(id, x, y, z, label)
+        local ent = __psycoop_ping_ents[id]
+        if (not ent) or (IsDead and IsDead(ent) == 1) then
+            ent = __psycoop_spawn_fx_prop('PsyCoopPing_' .. id, 'characters/thoughtbubble.plb')
+            __psycoop_ping_ents[id] = ent
+        end
+        if ent then
+            if SetPosition then SetPosition(ent, x, y + 145, z) end
+            if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1) end
+            if EnableAuras then EnableAuras(1) end
+            if SetEntityAuraColor then SetEntityAuraColor(ent, 1.0, 0.85, 0.15, 1.0) end
+            __psycoop_set_ent_visible(ent, 1)
+        end
+        __psycoop_ping_pos[id] = {x = x, y = y + 215, z = z}
+        __psycoop_ping_labels[id] = "! " .. (label or "PING") .. " !"
+        __psycoop_ping_ticks[id] = 240
+    end
+
+    function __psycoop_local_emote_fx()
+        local tgt = __psycoop_local_avatar or (Global and Global.player)
+        if tgt and SetEntityAuraColor then
+            if EnableAuras then EnableAuras(1) end
+            SetEntityAuraColor(tgt, 0.30, 0.95, 1.0, 1.0)
+            __psycoop_emote_aura_ticks = 36
+        end
+    end
+
+    function __psycoop_tick_pings()
+        if __psycoop_emote_aura_ticks and __psycoop_emote_aura_ticks > 0 then
+            __psycoop_emote_aura_ticks = __psycoop_emote_aura_ticks - 1
+            if __psycoop_emote_aura_ticks == 0 then
+                local tgt = __psycoop_local_avatar or (Global and Global.player)
+                if tgt and SetEntityAuraColor then SetEntityAuraColor(tgt, 0.0, 0.0, 0.0, 0.0) end
+            end
+        end
+        local k, t = next(__psycoop_ping_ticks, nil)
+        while k ~= nil do
+            if t and t > 0 then
+                __psycoop_ping_ticks[k] = t - 1
+                local pp = __psycoop_ping_pos[k]
+                local lbl = __psycoop_ping_labels[k]
+                if DrawText and pp and lbl then
+                    DrawText(pp.x, pp.y, pp.z, lbl, 1.0)
+                end
+                if t == 1 then
+                    local ent = __psycoop_ping_ents[k]
+                    if ent then __psycoop_set_ent_visible(ent, 0) end
+                end
+            end
+            k, t = next(__psycoop_ping_ticks, k)
+        end
+    end
+
     function __psycoop_draw_hud()
+        __psycoop_tick_pings()
         if not DrawText or not Global or not Global.player or not GetPosition then return end
         local px, py, pz = GetPosition(Global.player)
         if not px then return end

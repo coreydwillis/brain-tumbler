@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <sstream>
 
@@ -342,11 +343,22 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
-    // 3. Periodic heartbeat + host-side peer timeout eviction + client-side host loss detection
+    // 3. Periodic heartbeat & RTT ping measurement + timeout eviction + ping/alert TTL decay
     keepalive_accum_ += dt_seconds;
     if (keepalive_accum_ >= kKeepAlivePeriodSec) {
         keepalive_accum_ = 0.0f;
         send_keepalive();
+    }
+    for (auto it = active_pings_.begin(); it != active_pings_.end();) {
+        it->remaining_sec -= dt_seconds;
+        if (it->remaining_sec <= 0.0f) {
+            it = active_pings_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    for (float& cd : low_hp_alert_cooldown_) {
+        if (cd > 0.0f) cd = std::max(0.0f, cd - dt_seconds);
     }
     if (role_ == NetworkRole::Client && connected_) {
         if ((elapsed_sec_ - peer_last_heard_sec_[0]) >= peer_timeout_sec_) {
@@ -687,21 +699,25 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
         return false;
     }
     const auto& players = session_.network_players();
-    std::uint8_t target = 0xFF;
-    if (local_global_index_ != 0 && players[0].connected) {
-        target = 0;
-    } else {
-        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (i != local_global_index_ && players[i].connected) {
-                target = i;
-                break;
-            }
+    std::vector<std::uint8_t> candidates;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (i != local_global_index_ && players[i].connected) {
+            candidates.push_back(i);
         }
     }
-    if (target == 0xFF) {
+    if (candidates.empty()) {
         adapter.show_hud_message("[psycoopdx] No teammates connected to teleport to.");
         return false;
     }
+    // Cycle smoothly through connected teammates on repeated F7 presses
+    std::uint8_t target = candidates.front();
+    for (std::size_t k = 0; k < candidates.size(); ++k) {
+        if (candidates[k] == last_teleport_target_) {
+            target = candidates[(k + 1) % candidates.size()];
+            break;
+        }
+    }
+    last_teleport_target_ = target;
 
     const auto& tp = players[target];
     if (!tp.level_code.empty() && tp.level_code != last_local_level_ && !is_intro_or_menu_level(tp.level_code)) {
@@ -723,6 +739,68 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
 
     adapter.show_hud_message("[psycoopdx] Waiting for " + tp.display_name + "'s position...");
     return false;
+}
+
+bool CoopNetworkManager::send_ping(EngineAdapter& adapter) {
+    if (!connected_ || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
+        adapter.show_hud_message("[psycoopdx] Join a world before dropping a psychic ping (F5).");
+        return false;
+    }
+    const PlayerState st = adapter.read_local_player_state();
+    ActivePing ping{};
+    ping.sender_index = local_global_index_;
+    ping.sender_name = local_name_.empty() ? "Player" : local_name_;
+    ping.level_code = last_local_level_;
+    ping.position = st.position;
+    ping.remaining_sec = 8.0f;
+
+    active_pings_.erase(
+        std::remove_if(active_pings_.begin(), active_pings_.end(),
+                       [&](const ActivePing& p) { return p.sender_index == ping.sender_index; }),
+        active_pings_.end());
+    active_pings_.push_back(ping);
+
+    std::string safe_label;
+    for (char c : sanitize_printable_text(ping.sender_name, 24)) {
+        if (c == '\'' || c == '\\') safe_label.push_back('\\');
+        safe_label.push_back(c);
+    }
+    char lua_buf[256];
+    std::snprintf(lua_buf, sizeof(lua_buf),
+                  "if __psycoop_show_ping then __psycoop_show_ping(%u, %.2f, %.2f, %.2f, '%s') end",
+                  static_cast<unsigned>(ping.sender_index),
+                  ping.position.x, ping.position.y, ping.position.z,
+                  safe_label.c_str());
+    adapter.execute_game_lua(lua_buf);
+    adapter.play_sound_cue("Find_PSI");
+    adapter.show_hud_message("[psycoopdx] Dropped psychic ping beacon! (F5)");
+
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, 1, PacketType::PlayerPing, local_global_index_, 0});
+    w.write_string(ping.level_code);
+    w.write_vec3(ping.position);
+    w.finalize_header();
+    if (role_ == NetworkRole::Host) {
+        broadcast_same_level_from_host(w.bytes(), ping.level_code, local_global_index_);
+    } else if (role_ == NetworkRole::Client) {
+        send_packet_to_host(w.bytes());
+    }
+    return true;
+}
+
+void CoopNetworkManager::send_quick_emote(EngineAdapter& adapter) {
+    static constexpr const char* kEmotes[] = {
+        "Over here! Come check this out!",
+        "Follow me!",
+        "Nice job!",
+        "Watch out! Enemy ahead!",
+        "Ready for the next world!",
+    };
+    const char* msg = kEmotes[quick_emote_cursor_ % 5];
+    quick_emote_cursor_ = static_cast<std::uint8_t>((quick_emote_cursor_ + 1) % 5);
+    adapter.play_sound_cue("PopUpWindow");
+    adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx() end");
+    send_chat(msg);
 }
 
 bool CoopNetworkManager::summon_all_to_local_level(EngineAdapter& adapter) {
@@ -789,8 +867,11 @@ void CoopNetworkManager::send_handshake_hello() {
 }
 
 void CoopNetworkManager::send_keepalive() {
+    const std::uint32_t now_ms = static_cast<std::uint32_t>(elapsed_sec_ * 1000.0f);
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, 1, PacketType::KeepAlive, local_global_index_, 0});
+    w.write_u8(0); // ping request
+    w.write_u32(now_ms);
     w.finalize_header();
 
     if (role_ == NetworkRole::Host) {
@@ -1240,8 +1321,37 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
     }
 
     switch (hdr.type) {
-        case PacketType::KeepAlive:
+        case PacketType::KeepAlive: {
+            if (r.remaining() >= 5 && hdr.sender_global_index < kMaxPlayers) {
+                const std::uint8_t is_pong = r.read_u8();
+                const std::uint32_t ts_ms = r.read_u32();
+                if (!r.ok()) return;
+                if (is_pong == 0) {
+                    PacketWriter w;
+                    w.write_header(PacketHeader{0x5043, 1, PacketType::KeepAlive, local_global_index_, 0});
+                    w.write_u8(1); // pong reply
+                    w.write_u32(ts_ms);
+                    w.finalize_header();
+                    if (role_ == NetworkRole::Host) {
+                        send_packet_to_peer(hdr.sender_global_index, w.bytes());
+                    } else if (role_ == NetworkRole::Client) {
+                        send_packet_to_host(w.bytes());
+                    }
+                } else {
+                    const std::uint32_t now_ms = static_cast<std::uint32_t>(elapsed_sec_ * 1000.0f);
+                    if (now_ms >= ts_ms) {
+                        const std::uint32_t rtt = std::min<std::uint32_t>(9999u, std::max<std::uint32_t>(1u, now_ms - ts_ms));
+                        auto& prev = players[hdr.sender_global_index].ping_ms;
+                        prev = (prev == 0) ? static_cast<std::uint16_t>(rtt)
+                                           : static_cast<std::uint16_t>((prev * 3u + rtt) / 4u);
+                        if (role_ == NetworkRole::Client) {
+                            players[local_global_index_].ping_ms = prev;
+                        }
+                    }
+                }
+            }
             break;
+        }
 
         case PacketType::PeerDisconnect: {
             const std::uint8_t peer_idx = r.read_u8();
@@ -1475,6 +1585,14 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 players[hdr.sender_global_index].character = state.character;
                 interpolators_[hdr.sender_global_index].push_snapshot(state);
                 latest_states_[hdr.sender_global_index] = state;
+                if (state.health > 0 && state.health <= 25 &&
+                    low_hp_alert_cooldown_[hdr.sender_global_index] <= 0.0f &&
+                    players[hdr.sender_global_index].level_code == last_local_level_) {
+                    low_hp_alert_cooldown_[hdr.sender_global_index] = 20.0f;
+                    adapter.play_sound_cue("AlertDefault");
+                    adapter.show_hud_message("[psycoopdx] " + players[hdr.sender_global_index].display_name +
+                                             " is low on mental health (" + std::to_string(state.health) + " HP)! (F7 to teleport)");
+                }
             }
             if (role_ == NetworkRole::Host) {
                 const std::string& sender_level = players[hdr.sender_global_index].level_code;
@@ -1647,6 +1765,44 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (!r.ok() || !is_safe_level_name(level)) return;
             adapter.play_sound_cue("CensorPortalSwoosh");
             adapter.warp_to_level(level);
+            break;
+        }
+
+        case PacketType::PlayerPing: {
+            const std::string level = r.read_string();
+            const Vec3 pos = r.read_vec3();
+            if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
+            if (!is_safe_level_name(level) || !is_finite_vec3(pos)) return;
+            if (!players[hdr.sender_global_index].connected) return;
+            ActivePing ping{};
+            ping.sender_index = hdr.sender_global_index;
+            ping.sender_name = players[hdr.sender_global_index].display_name;
+            ping.level_code = level;
+            ping.position = pos;
+            ping.remaining_sec = 8.0f;
+            active_pings_.erase(
+                std::remove_if(active_pings_.begin(), active_pings_.end(),
+                               [&](const ActivePing& p) { return p.sender_index == ping.sender_index; }),
+                active_pings_.end());
+            active_pings_.push_back(ping);
+            if (level == last_local_level_ && hdr.sender_global_index != local_global_index_) {
+                std::string safe_label;
+                for (char c : sanitize_printable_text(ping.sender_name, 24)) {
+                    if (c == '\'' || c == '\\') safe_label.push_back('\\');
+                    safe_label.push_back(c);
+                }
+                char lua_buf[256];
+                std::snprintf(lua_buf, sizeof(lua_buf),
+                              "if __psycoop_show_ping then __psycoop_show_ping(%u, %.2f, %.2f, %.2f, '%s') end",
+                              static_cast<unsigned>(ping.sender_index),
+                              pos.x, pos.y, pos.z, safe_label.c_str());
+                adapter.execute_game_lua(lua_buf);
+                adapter.play_sound_cue("Find_PSI");
+                adapter.show_hud_message("[psycoopdx] " + ping.sender_name + " pinged a location! (Check radar)");
+            }
+            if (role_ == NetworkRole::Host) {
+                broadcast_same_level_from_host(dgram.payload, level, hdr.sender_global_index);
+            }
             break;
         }
 

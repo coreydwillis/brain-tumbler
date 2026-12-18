@@ -141,6 +141,37 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode) {
     }
 }
 
+GameMode GameModeManager::cycle_mode(CoopNetworkManager& net, EngineAdapter* adapter) {
+    if (net.role() != NetworkRole::Host) {
+        if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Only the Host can switch gamemodes (F11).");
+        }
+        return current_mode(net);
+    }
+    const GameMode cur = current_mode(net);
+    GameMode next = GameMode::Coop;
+    const char* label = "Co-op Campaign";
+    if (cur == GameMode::Coop) {
+        next = GameMode::HideAndSeek;
+        label = "Hide & Seek (F10 to start round)";
+    } else if (cur == GameMode::HideAndSeek) {
+        next = GameMode::Tag;
+        label = "Psychic Tag (F10 to start round)";
+    } else if (cur == GameMode::Tag) {
+        next = GameMode::FigmentHunt;
+        label = "Figment Hunt (F10 to start round)";
+    } else {
+        next = GameMode::Coop;
+        label = "Co-op Campaign";
+    }
+    set_mode(net, next);
+    if (adapter) {
+        adapter->play_sound_cue("MenuPopup");
+    }
+    net.send_chat(std::string("Gamemode switched to ") + label);
+    return next;
+}
+
 void GameModeManager::reset_scores(CoopNetworkManager& net) {
     if (net.role() != NetworkRole::Host) return;
     const auto& players = net.session().network_players();

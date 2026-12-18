@@ -110,4 +110,13 @@ struct NpcSyncEntry {
     std::string anim_name;   // Optional current .jan animation
 };
 
+// Active 3D psychic waypoint ping dropped by a player (F5)
+struct ActivePing {
+    std::uint8_t sender_index = 0;
+    std::string sender_name;
+    std::string level_code;
+    Vec3 position{};
+    float remaining_sec = 8.0f;
+};
+
 } // namespace psycoop

@@ -568,10 +568,12 @@ extern "C" void SDL_GL_SwapBuffers(void) {
         int numkeys = 0;
         const std::uint8_t* keys = sdl_key_state(&numkeys);
         if (keys && numkeys > 293) {
+            // SDL1 keycodes: F4=285, F5=286, F6=287, F7=288, F8=289, F9=290, F10=291, F11=292, F12=293, Tab=9
             show_roster = psycoop::g_hotkeys.process(
                 keys[287] != 0, keys[288] != 0, keys[289] != 0, keys[290] != 0, keys[9] != 0,
                 psycoop::g_net, psycoop::g_adapter, keys[291] != 0, &psycoop::g_gamemode,
-                keys[293] != 0, dt);
+                keys[293] != 0, dt,
+                keys[285] != 0, keys[286] != 0, keys[292] != 0);
         }
     }
     psycoop::ModeHudPanel panel = psycoop::build_mode_hud_panel(psycoop::g_net, psycoop::g_gamemode);

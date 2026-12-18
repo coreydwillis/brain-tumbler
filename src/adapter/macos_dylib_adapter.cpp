@@ -650,12 +650,13 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     static CgKeyStateFn cg_key_state = reinterpret_cast<CgKeyStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceKeyState"));
     bool show_roster = s.hotkeys.roster_pinned;
     if (cg_key_state) {
-        // macOS HID virtual keycodes: F6=0x61, F7=0x62, F8=0x64, F9=0x65, F10=0x6D, F12=0x6F, Tab=0x30
+        // macOS HID virtual keycodes: F4=0x76, F5=0x60, F6=0x61, F7=0x62, F8=0x64, F9=0x65, F10=0x6D, F11=0x67, F12=0x6F, Tab=0x30
         show_roster = s.hotkeys.process(
             cg_key_state(1, 0x61), cg_key_state(1, 0x62), cg_key_state(1, 0x64),
             cg_key_state(1, 0x65), cg_key_state(1, 0x30),
             s.net, s.adapter, cg_key_state(1, 0x6D), &s.gamemode,
-            cg_key_state(1, 0x6F), 0.016f);
+            cg_key_state(1, 0x6F), 0.016f,
+            cg_key_state(1, 0x76), cg_key_state(1, 0x60), cg_key_state(1, 0x67));
     }
     ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {

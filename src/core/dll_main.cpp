@@ -809,7 +809,10 @@ void tick_win32_game_frame() {
             (GetAsyncKeyState(VK_TAB) & 0x8000) != 0,
             s.net, s.adapter,
             (GetAsyncKeyState(VK_F10) & 0x8000) != 0, &s.gamemode,
-            (GetAsyncKeyState(VK_F12) & 0x8000) != 0, dt);
+            (GetAsyncKeyState(VK_F12) & 0x8000) != 0, dt,
+            (GetAsyncKeyState(VK_F4) & 0x8000) != 0,
+            (GetAsyncKeyState(VK_F5) & 0x8000) != 0,
+            (GetAsyncKeyState(VK_F11) & 0x8000) != 0);
     }
     ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {

@@ -19,6 +19,7 @@ enum class PacketType : std::uint8_t {
     SyncTableDelta      = 0x30, // gGlobalSyncTable / gPlayerSyncTable delta
     ChatMessage         = 0x40, // Lobby chat / command
     WarpCommand         = 0x41, // Host-initiated arena warp (e.g., Hide & Seek start)
+    PlayerPing          = 0x42, // Psychic waypoint ping beacon (3D world marker + radar blip)
     ModCustomPacket     = 0x50, // Lua Mod API custom RPC packet
 };
 

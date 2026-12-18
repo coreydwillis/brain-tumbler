@@ -44,6 +44,8 @@ public:
 
     // Starts or restarts a round for the currently active competitive mode (Host F10 shortcut)
     bool start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter);
+    // Cycles live between Co-op -> Hide & Seek -> Psychic Tag -> Figment Hunt (Host F11 shortcut)
+    GameMode cycle_mode(CoopNetworkManager& net, EngineAdapter* adapter);
     void reset_scores(CoopNetworkManager& net);
 
     // Processes chat commands like "/char sasha", "/hidestart CASA", "/tagstart", "/huntstart", "/scores"

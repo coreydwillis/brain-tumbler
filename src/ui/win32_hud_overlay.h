@@ -117,6 +117,7 @@ public:
                 mode_lines = 1 + (mode_panel_.subtitle.empty() ? 0 : 1) +
                              (mode_panel_.role_banner.empty() ? 0 : 1) +
                              (mode_panel_.center_alert.empty() ? 0 : 1) +
+                             ((mode_panel_.show_radar && !mode_panel_.radar_footer.empty()) ? 1 : 0) +
                              static_cast<int>(mode_panel_.scoreboard_lines.size());
             }
             const int total_lines = (status_line_.empty() ? 0 : 1) + mode_lines +
@@ -128,6 +129,9 @@ public:
                 max_chars = std::max(max_chars, mode_panel_.subtitle.size());
                 max_chars = std::max(max_chars, mode_panel_.role_banner.size());
                 max_chars = std::max(max_chars, mode_panel_.center_alert.size());
+                if (mode_panel_.show_radar && !mode_panel_.radar_footer.empty()) {
+                    max_chars = std::max(max_chars, mode_panel_.radar_footer.size() + 7);
+                }
                 for (const auto& s : mode_panel_.scoreboard_lines) {
                     max_chars = std::max(max_chars, s.size());
                 }
@@ -332,6 +336,12 @@ private:
             SetTextColor(hdc, RGB(218, 236, 255));
             for (const auto& s : mp.scoreboard_lines) {
                 TextOutA(hdc, kPad + 4, y, s.c_str(), static_cast<int>(s.size()));
+                y += kLineHeight;
+            }
+            if (mp.show_radar && !mp.radar_footer.empty()) {
+                const std::string radar_line = "RADAR: " + mp.radar_footer;
+                SetTextColor(hdc, RGB(120, 240, 255));
+                TextOutA(hdc, kPad + 4, y, radar_line.c_str(), static_cast<int>(radar_line.size()));
                 y += kLineHeight;
             }
         }

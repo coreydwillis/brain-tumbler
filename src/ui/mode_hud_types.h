@@ -13,6 +13,24 @@ enum class ModeHudAccent : std::uint8_t {
     Gold = 3, // Figment Hunt / Round Over / Winner
 };
 
+struct RadarBlip {
+    float rel_x = 0.0f;     // Normalized [-1, 1] right of local facing
+    float rel_y = 0.0f;     // Normalized [-1, 1] ahead of local facing (positive = forward)
+    float dist_meters = 0.0f;
+    float r = 0.45f;
+    float g = 0.95f;
+    float b = 0.55f;
+    bool is_ping = false;   // Golden waypoint beacon
+    bool is_seeker = false; // Pulsing red Seeker / IT blip
+    std::string label;
+
+    bool operator==(const RadarBlip& o) const {
+        return label == o.label && is_ping == o.is_ping && is_seeker == o.is_seeker &&
+               static_cast<int>(rel_x * 20.0f) == static_cast<int>(o.rel_x * 20.0f) &&
+               static_cast<int>(rel_y * 20.0f) == static_cast<int>(o.rel_y * 20.0f);
+    }
+};
+
 struct ModeHudPanel {
     bool visible = false;
     ModeHudAccent accent = ModeHudAccent::Lime;
@@ -21,11 +39,16 @@ struct ModeHudPanel {
     std::string role_banner;
     std::string center_alert;
     std::vector<std::string> scoreboard_lines;
+    bool show_radar = false;
+    std::string radar_footer;
+    std::vector<RadarBlip> radar_blips;
 
     bool operator==(const ModeHudPanel& o) const {
         return visible == o.visible && accent == o.accent && title == o.title &&
                subtitle == o.subtitle && role_banner == o.role_banner &&
-               center_alert == o.center_alert && scoreboard_lines == o.scoreboard_lines;
+               center_alert == o.center_alert && scoreboard_lines == o.scoreboard_lines &&
+               show_radar == o.show_radar && radar_footer == o.radar_footer &&
+               radar_blips == o.radar_blips;
     }
     bool operator!=(const ModeHudPanel& o) const { return !(*this == o); }
 };
