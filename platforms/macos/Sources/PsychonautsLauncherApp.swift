@@ -1,6 +1,7 @@
+import AppKit
 import SwiftUI
 
-struct DisplaySettingsData: Codable {
+struct DisplaySettingsData: Codable, Equatable {
     var screen_width: Int = 1920
     var screen_height: Int = 1080
     var fullscreen: Bool = true
@@ -12,12 +13,43 @@ struct DisplaySettingsData: Codable {
     var gamma_correction: Double = 1.0
 }
 
-struct ModernizationFixesData: Codable {
+struct ModernizationFixesData: Codable, Equatable {
     var uninvert_camera: Bool = true
     var disable_smart_camera: Bool = false
     var fix_controller_spin: Bool = true
     var macos_disable_retina_hidpi: Bool = true
     var macos_disable_steam_overlay: Bool = true
+}
+
+enum ResolutionPreset: String, CaseIterable, Identifiable {
+    case p720 = "1280 × 720 (720p)"
+    case p800 = "1280 × 800 (16:10 / Handheld)"
+    case p1080 = "1920 × 1080 (1080p)"
+    case p1440 = "2560 × 1440 (1440p)"
+    case p4k = "3840 × 2160 (4K)"
+    case custom = "Custom"
+
+    var id: String { rawValue }
+
+    var dimensions: (Int, Int)? {
+        switch self {
+        case .p720: return (1280, 720)
+        case .p800: return (1280, 800)
+        case .p1080: return (1920, 1080)
+        case .p1440: return (2560, 1440)
+        case .p4k: return (3840, 2160)
+        case .custom: return nil
+        }
+    }
+
+    static func matching(width: Int, height: Int) -> ResolutionPreset {
+        for preset in Self.allCases {
+            if let dims = preset.dimensions, dims.0 == width, dims.1 == height {
+                return preset
+            }
+        }
+        return .custom
+    }
 }
 
 struct LauncherConfigData: Decodable {
@@ -76,32 +108,69 @@ final class Bridge {
             .deletingLastPathComponent().deletingLastPathComponent().path
     }
 
+    private func resolvePython() -> (URL, [String]) {
+        let candidates = [
+            "/opt/homebrew/bin/python3",
+            "/usr/local/bin/python3",
+            "/Library/Frameworks/Python.framework/Versions/Current/bin/python3",
+            "/usr/bin/python3",
+        ]
+        for path in candidates {
+            if FileManager.default.isExecutableFile(atPath: path) {
+                return (URL(fileURLWithPath: path), [])
+            }
+        }
+        return (URL(fileURLWithPath: "/usr/bin/env"), ["python3"])
+    }
+
     func run<T: Decodable>(_ args: [String], as type: T.Type) throws -> T {
+        let (execURL, prefixArgs) = resolvePython()
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        proc.arguments = ["python3", "-m", "psychonauts_launcher.core.cli_bridge"] + args
+        proc.executableURL = execURL
+        proc.arguments = prefixArgs + ["-m", "psychonauts_launcher.core.cli_bridge"] + args
         var env = ProcessInfo.processInfo.environment
+        let extraPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        env["PATH"] = env["PATH"].map { "\($0):\(extraPath)" } ?? extraPath
         env["PYTHONPATH"] = corePath
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         if Bundle.main.bundlePath.hasSuffix(".app") {
             env["PSYCHONAUTS_LAUNCHER_APP_BUNDLE"] = Bundle.main.bundlePath
         }
         proc.environment = env
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = pipe
+
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        proc.standardOutput = outPipe
+        proc.standardError = errPipe
         try proc.run()
+        let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
         proc.waitUntilExit()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let decoded = try JSONDecoder().decode(Envelope<T>.self, from: data)
+
+        guard !outData.isEmpty else {
+            let errMsg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            throw NSError(
+                domain: "PsychonautsBridge",
+                code: Int(proc.terminationStatus),
+                userInfo: [NSLocalizedDescriptionKey: errMsg.isEmpty ? "Python bridge returned no output." : errMsg]
+            )
+        }
+        let decoded = try JSONDecoder().decode(Envelope<T>.self, from: outData)
         if decoded.ok, let val = decoded.data { return val }
-        throw NSError(domain: "PsychonautsBridge", code: 1, userInfo: [NSLocalizedDescriptionKey: decoded.error ?? "Bridge error"])
+        throw NSError(
+            domain: "PsychonautsBridge",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: decoded.error ?? "Bridge error"]
+        )
     }
 }
 
 struct ContentView: View {
     @State private var s = DisplaySettingsData()
     @State private var fixes = ModernizationFixesData()
+    @State private var resolutionPreset: ResolutionPreset = .p1080
+    @State private var customWidthText = "1920"
+    @State private var customHeightText = "1080"
     @State private var gameDir = ""
     @State private var extraArgs = ""
     @State private var iniPath = ""
@@ -109,6 +178,8 @@ struct ContentView: View {
     @State private var status = ""
     @State private var availableUpdate: UpdateInfo?
     @State private var isUpdating = false
+    @State private var isLoading = true
+    @State private var pendingSave: DispatchWorkItem?
 
     var body: some View {
         Form {
@@ -129,12 +200,26 @@ struct ContentView: View {
                     }
                 }
             }
+
             Section("Display") {
-                HStack {
-                    Text("Width")
-                    TextField("Width", value: $s.screen_width, format: .number).frame(width: 90)
-                    Text("Height")
-                    TextField("Height", value: $s.screen_height, format: .number).frame(width: 90)
+                Picker("Resolution", selection: $resolutionPreset) {
+                    ForEach(ResolutionPreset.allCases) { preset in
+                        Text(preset.rawValue).tag(preset)
+                    }
+                }
+                if resolutionPreset == .custom {
+                    TextField("Custom Width", text: $customWidthText)
+                        .onChange(of: customWidthText) { _, val in
+                            if let w = Int(val), w >= 640 {
+                                s.screen_width = w
+                            }
+                        }
+                    TextField("Custom Height", text: $customHeightText)
+                        .onChange(of: customHeightText) { _, val in
+                            if let h = Int(val), h >= 480 {
+                                s.screen_height = h
+                            }
+                        }
                 }
                 Toggle("Fullscreen", isOn: $s.fullscreen)
                 Toggle("Vertical Sync (VSync — disable to fix mouse lag)", isOn: $s.vsync)
@@ -142,32 +227,43 @@ struct ContentView: View {
                     Text(String(format: "Gamma (%.2f)", s.gamma_correction))
                 }
             }
+
             Section("Graphics Quality") {
                 Toggle("Shadows", isOn: $s.shadows)
                 Toggle("Anti-Aliasing (FSAA)", isOn: $s.fsaa)
                 Toggle("Full-Screen Effects (FSFX)", isOn: $s.fsfx)
                 Toggle("Advanced Shading", isOn: $s.advanced_shading)
             }
+
             Section("Modernization Fixes") {
                 Toggle("Modern Camera Controls (Disable Inverted Camera)", isOn: $fixes.uninvert_camera)
                 Toggle("Fix Modern Controller Camera Spin", isOn: $fixes.fix_controller_spin)
                 Toggle("Disable Auto-Centering Smart Camera", isOn: $fixes.disable_smart_camera)
-                if profilesFound > 0 {
-                    Text("Detected \(profilesFound) saved profile(s) — fixes apply on Save & Play.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                Text(
+                    profilesFound > 0
+                        ? "Synced automatically with \(profilesFound) saved profile(s)."
+                        : "Fixes apply automatically to player profiles when you change settings or launch."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
+
             Section("macOS Compatibility") {
                 Toggle("Disable Retina HiDPI Scaling (Fixes Fullscreen & Mouse Offset)", isOn: $fixes.macos_disable_retina_hidpi)
                 Toggle("Disable Steam Overlay Injection (Prevents Startup Crashes)", isOn: $fixes.macos_disable_steam_overlay)
             }
+
             Section("Game") {
-                TextField("Psychonauts Folder or .app", text: $gameDir)
+                HStack {
+                    TextField("Psychonauts Folder or .app", text: $gameDir)
+                    Button("Choose…") { chooseGameDir() }
+                }
                 TextField("Extra Launch Arguments", text: $extraArgs)
                 if !iniPath.isEmpty {
                     Text("Settings: \(iniPath)").font(.caption).foregroundStyle(.secondary)
                 }
             }
+
             if !status.isEmpty {
                 Text(status).foregroundStyle(.secondary)
             }
@@ -175,18 +271,36 @@ struct ContentView: View {
         .formStyle(.grouped)
         .toolbar {
             Button("Check Updates") { checkUpdates(manual: true) }
-            Button("Save") { save() }
-            Button("Play") { save(); play() }.buttonStyle(.borderedProminent)
+            Button("Play") { saveImmediate(); play() }.buttonStyle(.borderedProminent)
         }
         .onAppear {
             load()
             checkUpdates(manual: false)
         }
+        .onChange(of: resolutionPreset) { _, preset in
+            guard !isLoading else { return }
+            if let dims = preset.dimensions {
+                s.screen_width = dims.0
+                s.screen_height = dims.1
+                customWidthText = "\(dims.0)"
+                customHeightText = "\(dims.1)"
+            }
+        }
+        .onChange(of: s) { _, _ in scheduleAutoSave() }
+        .onChange(of: fixes) { _, _ in scheduleAutoSave() }
+        .onChange(of: gameDir) { _, _ in scheduleAutoSave() }
+        .onChange(of: extraArgs) { _, _ in scheduleAutoSave() }
     }
 
     private func load() {
-        if let res = try? Bridge.shared.run(["load"], as: LoadPayload.self) {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let res = try Bridge.shared.run(["load"], as: LoadPayload.self)
             s = res.settings
+            resolutionPreset = ResolutionPreset.matching(width: s.screen_width, height: s.screen_height)
+            customWidthText = "\(s.screen_width)"
+            customHeightText = "\(s.screen_height)"
             if let loadedFixes = res.fixes {
                 fixes = loadedFixes
             }
@@ -194,10 +308,23 @@ struct ContentView: View {
             extraArgs = res.config.extra_args ?? ""
             iniPath = res.ini_path
             profilesFound = res.profiles_found ?? 0
+            status = ""
+        } catch {
+            status = "Could not load settings: \(error.localizedDescription)"
         }
     }
 
-    private func save() {
+    private func scheduleAutoSave() {
+        guard !isLoading else { return }
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { saveImmediate() }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
+
+    private func saveImmediate() {
+        pendingSave?.cancel()
+        pendingSave = nil
         let dict: [String: Any] = [
             "screen_width": s.screen_width, "screen_height": s.screen_height,
             "fullscreen": s.fullscreen, "vsync": s.vsync, "fsaa": s.fsaa,
@@ -212,16 +339,26 @@ struct ContentView: View {
                 "macos_disable_steam_overlay": fixes.macos_disable_steam_overlay,
             ],
         ]
-        if let json = try? JSONSerialization.data(withJSONObject: dict),
-           let str = String(data: json, encoding: .utf8) {
-            if let res = try? Bridge.shared.run(["save", str], as: SaveResult.self) {
-                profilesFound = res.profiles_found ?? profilesFound
-                if let patched = res.profiles_patched, patched > 0 {
-                    status = "Settings saved & patched \(patched) profile(s)."
-                } else {
-                    status = "Settings saved."
-                }
-            }
+        do {
+            let json = try JSONSerialization.data(withJSONObject: dict)
+            let str = String(data: json, encoding: .utf8) ?? "{}"
+            let res = try Bridge.shared.run(["save", str], as: SaveResult.self)
+            iniPath = res.ini_path
+            profilesFound = res.profiles_found ?? profilesFound
+            status = ""
+        } catch {
+            status = "Could not apply settings: \(error.localizedDescription)"
+        }
+    }
+
+    private func chooseGameDir() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Psychonauts Folder or .app"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            gameDir = url.path
         }
     }
 

@@ -2,11 +2,22 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace PsychonautsLauncher;
 
 public partial class MainWindow : Window
 {
+    private static readonly (int Width, int Height)[] Presets =
+    [
+        (1280, 720),
+        (1280, 800),
+        (1920, 1080),
+        (2560, 1440),
+        (3840, 2160),
+    ];
+
+    private bool _loading = true;
     private string? _pendingUpdateJson;
     private bool _canSelfInstallUpdate;
     private string? _pendingUpdateUrl;
@@ -56,12 +67,28 @@ public partial class MainWindow : Window
 
     private async Task LoadAsync()
     {
+        _loading = true;
         try
         {
             var data = await RunBridgeAsync("load");
             var s = data.GetProperty("settings");
-            WidthBox.Text = s.GetProperty("screen_width").GetInt32().ToString();
-            HeightBox.Text = s.GetProperty("screen_height").GetInt32().ToString();
+            var w = s.GetProperty("screen_width").GetInt32();
+            var h = s.GetProperty("screen_height").GetInt32();
+            WidthBox.Text = w.ToString();
+            HeightBox.Text = h.ToString();
+
+            var presetIdx = Presets.Length;
+            for (var i = 0; i < Presets.Length; i++)
+            {
+                if (Presets[i].Width == w && Presets[i].Height == h)
+                {
+                    presetIdx = i;
+                    break;
+                }
+            }
+            ResolutionCombo.SelectedIndex = presetIdx;
+            CustomResolutionPanel.Visibility = presetIdx == Presets.Length ? Visibility.Visible : Visibility.Collapsed;
+
             FullscreenCheck.IsChecked = s.GetProperty("fullscreen").GetBoolean();
             VSyncCheck.IsChecked = s.GetProperty("vsync").GetBoolean();
             FsaaCheck.IsChecked = s.GetProperty("fsaa").GetBoolean();
@@ -69,6 +96,7 @@ public partial class MainWindow : Window
             ShadingCheck.IsChecked = s.GetProperty("advanced_shading").GetBoolean();
             ShadowsCheck.IsChecked = s.GetProperty("shadows").GetBoolean();
             GammaSlider.Value = s.GetProperty("gamma_correction").GetDouble();
+            GammaValueText.Text = $"{GammaSlider.Value:0.00}";
 
             if (data.TryGetProperty("fixes", out var f))
             {
@@ -87,6 +115,10 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             StatusText.Text = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
         }
     }
 
@@ -115,13 +147,38 @@ public partial class MainWindow : Window
                 windows_limit_cpu_cores = WinCpuLimitCheck.IsChecked == true,
             },
         };
-        var res = await RunBridgeAsync("save", JsonSerializer.Serialize(payload));
-        var patched = res.TryGetProperty("profiles_patched", out var p) ? p.GetInt32() : 0;
-        StatusText.Text = patched > 0 ? $"Settings saved & patched {patched} profile(s)." : "Settings saved.";
+        await RunBridgeAsync("save", JsonSerializer.Serialize(payload));
+        StatusText.Text = "";
     }
 
-    private async void SaveButton_Click(object sender, RoutedEventArgs e)
+    private async void ResolutionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_loading) return;
+        var idx = ResolutionCombo.SelectedIndex;
+        var isCustom = idx < 0 || idx >= Presets.Length;
+        CustomResolutionPanel.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+        if (!isCustom)
+        {
+            _loading = true;
+            WidthBox.Text = Presets[idx].Width.ToString();
+            HeightBox.Text = Presets[idx].Height.ToString();
+            _loading = false;
+        }
+        try { await SaveAsync(); }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
+
+    private async void SettingChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        try { await SaveAsync(); }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
+
+    private async void GammaSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (GammaValueText != null) GammaValueText.Text = $"{GammaSlider.Value:0.00}";
+        if (_loading) return;
         try { await SaveAsync(); }
         catch (Exception ex) { StatusText.Text = ex.Message; }
     }

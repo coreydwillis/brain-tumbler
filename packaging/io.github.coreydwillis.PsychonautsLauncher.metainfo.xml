@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.3" date="2026-12-18">
+      <description>
+        <p>Fixed Linux startup crash caused by invalid SDL 2 audio driver name (SDL_AUDIODRIVER=pulseaudio) with Psychonauts's bundled SDL 1.2; fixed macOS Python bridge and added native resolution preset pickers on macOS and Windows; removed manual Save/Apply buttons so all changes apply automatically across DisplaySettings.ini and player profiles.</p>
+      </description>
+    </release>
     <release version="0.3.2" date="2026-12-18">
       <description>
         <p>Fixed Linux crash on loading a saved game caused by system OpenAL-Soft's default 256-source limit (CAudioDrv AL_OUT_OF_MEMORY): Prefer System OpenAL is now opt-in and raises sources=1024 via ALSOFT_CONF when enabled.</p>

@@ -19,7 +19,7 @@ class ModernizationFixes:
 
     # Linux-specific
     linux_use_system_openal: bool = False
-    linux_audio_driver: str = "pulseaudio"  # "auto" | "pulseaudio" | "pipewire" | "alsa"
+    linux_audio_driver: str = "auto"  # "auto" | "pulse" | "alsa" (SDL 1.2 driver names)
 
     # Windows-specific
     windows_high_dpi_fix: bool = True
@@ -36,7 +36,8 @@ class ModernizationFixes:
         if not isinstance(data, dict):
             return defaults
         audio = str(data.get("linux_audio_driver", defaults.linux_audio_driver)).strip().lower()
-        if audio not in ("auto", "pulseaudio", "pipewire", "alsa"):
+        # Migrate invalid SDL 2 names from earlier configs back to safe "auto"
+        if audio not in ("auto", "pulse", "alsa"):
             audio = defaults.linux_audio_driver
         return cls(
             uninvert_camera=bool(data.get("uninvert_camera", defaults.uninvert_camera)),
@@ -297,7 +298,7 @@ def build_os_env_overrides(
     env_unset: list[str] = []
 
     if os_name == "linux":
-        if fixes.linux_audio_driver in ("pulseaudio", "pipewire", "alsa"):
+        if fixes.linux_audio_driver in ("pulse", "alsa"):
             env_set["SDL_AUDIODRIVER"] = fixes.linux_audio_driver
         if fixes.linux_use_system_openal:
             # Psychonauts's CAudioDrv allocates >256 sources on level load;

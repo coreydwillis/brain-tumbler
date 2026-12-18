@@ -184,7 +184,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # ---- Modernization Fixes group (Universal) ----
         fixes_group = Adw.PreferencesGroup(
             title="Modernization Fixes",
-            description="Applied automatically to Psychonauts player profiles when you launch the game.",
+            description="Applied automatically to Psychonauts player profiles whenever you change a setting.",
         )
 
         self.uninvert_cam_row = Adw.SwitchRow(
@@ -208,10 +208,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.smart_cam_row.connect("notify::active", lambda *_: self._save_fixes())
         fixes_group.add(self.smart_cam_row)
 
-        apply_profiles_btn = Gtk.Button(label="Apply Now", valign=Gtk.Align.CENTER)
-        apply_profiles_btn.connect("clicked", lambda *_: self._apply_profile_fixes_now())
         self.profiles_row = Adw.ActionRow(title="Player Profiles")
-        self.profiles_row.add_suffix(apply_profiles_btn)
         fixes_group.add(self.profiles_row)
         page.add(fixes_group)
 
@@ -250,8 +247,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         self.audio_driver_row = Adw.ComboRow(
             title="SDL Audio Driver",
-            subtitle="PulseAudio works cleanly on both PipeWire and PulseAudio systems.",
-            model=Gtk.StringList.new(["Auto (Default)", "PulseAudio (Recommended)", "PipeWire", "ALSA"]),
+            subtitle="Leave on Auto unless you have audio issues (uses SDL 1.2 driver names).",
+            model=Gtk.StringList.new(["Auto (Default)", "PulseAudio (pulse)", "ALSA (alsa)"]),
         )
         self.audio_driver_row.connect("notify::selected", lambda *_: self._save_fixes())
         game_group.add(self.audio_driver_row)
@@ -328,15 +325,15 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.controller_spin_row.set_active(f.fix_controller_spin)
             self.smart_cam_row.set_active(f.disable_smart_camera)
             self.openal_row.set_active(f.linux_use_system_openal and self.has_system_openal)
-            audio_idx = {"auto": 0, "pulseaudio": 1, "pipewire": 2, "alsa": 3}.get(f.linux_audio_driver, 1)
+            audio_idx = {"auto": 0, "pulse": 1, "alsa": 2}.get(f.linux_audio_driver, 0)
             self.audio_driver_row.set_selected(audio_idx)
 
             profiles = find_profile_inis(data_dir=display_settings_path().parent, game_dir=gdir or None)
             if profiles:
                 noun = "profile" if len(profiles) == 1 else "profiles"
-                self.profiles_row.set_subtitle(f"Found {len(profiles)} saved {noun} ready to patch.")
+                self.profiles_row.set_subtitle(f"Synced automatically with {len(profiles)} saved {noun}.")
             else:
-                self.profiles_row.set_subtitle("No saved profiles yet — fixes will apply after you create one in-game.")
+                self.profiles_row.set_subtitle("No saved profiles yet — fixes will apply automatically after you create one in-game.")
         finally:
             self._loading = False
 
@@ -392,28 +389,19 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.fixes.fix_controller_spin = self.controller_spin_row.get_active()
         self.fixes.disable_smart_camera = self.smart_cam_row.get_active()
         self.fixes.linux_use_system_openal = self.openal_row.get_active()
-        self.fixes.linux_audio_driver = ("auto", "pulseaudio", "pipewire", "alsa")[
+        self.fixes.linux_audio_driver = ("auto", "pulse", "alsa")[
             self.audio_driver_row.get_selected()
         ]
         self.cfg["fixes"] = self.fixes.to_dict()
         save_launcher_config(self.cfg)
-
-    def _apply_profile_fixes_now(self) -> None:
-        self._save_fixes()
         gdir = self.cfg.get("game_dir") or None
-        modified, total = apply_profile_fixes(
+        apply_profile_fixes(
             self.fixes,
             data_dir=display_settings_path().parent,
             game_dir=gdir,
         )
         if gdir and is_valid_game_dir(gdir) and self.has_system_openal:
             apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
-        if total == 0:
-            self.toast_overlay.add_toast(Adw.Toast.new("No saved profiles found yet."))
-        elif modified == 0:
-            self.toast_overlay.add_toast(Adw.Toast.new(f"All {total} profile(s) already up to date."))
-        else:
-            self.toast_overlay.add_toast(Adw.Toast.new(f"Applied modernization fixes to {modified} of {total} profile(s)."))
 
     @staticmethod
     def _detect_monitor_size() -> tuple[int, int] | None:

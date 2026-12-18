@@ -129,7 +129,7 @@ class TestModernizationFixes(unittest.TestCase):
 
     def test_os_specific_env_overrides(self) -> None:
         fixes = ModernizationFixes(
-            linux_audio_driver="pulseaudio",
+            linux_audio_driver="pulse",
             windows_high_dpi_fix=True,
             windows_compat_mode=True,
             macos_disable_retina_hidpi=True,
@@ -137,8 +137,14 @@ class TestModernizationFixes(unittest.TestCase):
         )
 
         lin_set, lin_unset = build_os_env_overrides(fixes, "linux")
-        self.assertEqual(lin_set.get("SDL_AUDIODRIVER"), "pulseaudio")
+        self.assertEqual(lin_set.get("SDL_AUDIODRIVER"), "pulse")
         self.assertEqual(lin_unset, [])
+
+        # Invalid SDL 2 audio driver names should migrate safely back to "auto"
+        migrated = ModernizationFixes.from_dict({"linux_audio_driver": "pulseaudio"})
+        self.assertEqual(migrated.linux_audio_driver, "auto")
+        auto_set, _ = build_os_env_overrides(migrated, "linux")
+        self.assertNotIn("SDL_AUDIODRIVER", auto_set)
 
         win_set, win_unset = build_os_env_overrides(
             fixes, "windows", existing_compat_layer="RunAsInvoker"
@@ -153,7 +159,7 @@ class TestModernizationFixes(unittest.TestCase):
 
     def test_build_launch_command_includes_linux_audio_driver(self) -> None:
         s = DisplaySettings(screen_width=1920, screen_height=1080, fullscreen=True)
-        fixes = ModernizationFixes(linux_audio_driver="pipewire")
+        fixes = ModernizationFixes(linux_audio_driver="pulse")
         _, env = build_launch_command(
             Path("/games/Psychonauts/start.sh"),
             s,
@@ -162,7 +168,7 @@ class TestModernizationFixes(unittest.TestCase):
             os_name="linux",
         )
         self.assertEqual(env.get("SDL_VIDEODRIVER"), "x11")
-        self.assertEqual(env.get("SDL_AUDIODRIVER"), "pipewire")
+        self.assertEqual(env.get("SDL_AUDIODRIVER"), "pulse")
 
     def test_cli_bridge_persists_and_applies_fixes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

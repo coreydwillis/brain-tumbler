@@ -194,12 +194,12 @@ def save_display_settings(
     )
     ini_path.write_text(content, encoding="utf-8")
 
-    # Also mirror into <game_dir>/game/DisplaySettings.ini if writable (helps some installs)
-    if path is None and game_dir:
+    # Also mirror into <game_dir>/game/DisplaySettings.ini (or <game_dir>/DisplaySettings.ini) if writable
+    if game_dir:
         g = Path(game_dir)
         mirror = (g / "game" / "DisplaySettings.ini") if (g / "game").is_dir() else (g / "DisplaySettings.ini")
         try:
-            if mirror.parent.is_dir():
+            if mirror.parent.is_dir() and mirror.resolve() != ini_path.resolve():
                 mirror.write_text(content, encoding="utf-8")
         except OSError:
             pass
