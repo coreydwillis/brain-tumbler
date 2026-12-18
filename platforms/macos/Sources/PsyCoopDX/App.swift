@@ -113,7 +113,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.31"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.32"
         return "v\(ver)"
     }()
 
@@ -966,7 +966,23 @@ struct ContentView: View {
 
     private var guideView: some View {
         Form {
-            Section("In-Game Multiplayer Hotkeys (macOS Option Shortcuts + Optional F4–F12)") {
+            Section("In-Game Multiplayer Hotkeys (macOS Option Shortcuts + Optional F2–F12)") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Interactive Quick-Action Menu").font(.headline)
+                        Text("Open the in-game multiplayer menu (character, chat, ping, warp, invite code, host controls, leave).").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "⌥2 / F2")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("In-Game Chat & Slash Console").font(.headline)
+                        Text("Type live chat messages or slash commands (/char, /warp, /mode, /invite, /help) with Tab autocomplete.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "⌥3 / F3 / /")
+                }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Quick-Chat & Psychic Emote").font(.headline)

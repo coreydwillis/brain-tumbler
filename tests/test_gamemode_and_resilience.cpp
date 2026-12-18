@@ -5,6 +5,7 @@
 #include "net/network_manager.h"
 #include "net/relay_server.h"
 #include "sync/interpolator.h"
+#include "ui/ingame_overlay_controller.h"
 
 #include <cassert>
 #include <chrono>
@@ -778,6 +779,110 @@ int main() {
             // Round end restores infected player's chosen character!
             tick_gamemode_effects(mcli, mgm, mcli_ad, fx_cli);
             assert(mcli_ad.local_char == CharacterId::Lili);
+
+            // 5. Interactive In-Game Chat Box, Slash Console (F3 / '/'), Autocomplete & Quick-Action Menu (F2)
+            {
+                InGameOverlayController ov;
+                ChatOverlayState chat_st{};
+                QuickMenuOverlayState menu_st{};
+                auto press_and_release = [&](auto set_key_fn) {
+                    OverlayKeySnapshot down{};
+                    set_key_fn(down);
+                    ov.tick(down, 0.016f, mhost, mgm, mhost_ad, chat_st, menu_st);
+                    OverlayKeySnapshot up{};
+                    ov.tick(up, 0.016f, mhost, mgm, mhost_ad, chat_st, menu_st);
+                };
+                auto type_text = [&](const std::string& s) {
+                    for (char c : s) {
+                        press_and_release([&](OverlayKeySnapshot& k) {
+                            if (c >= 'a' && c <= 'z') k.letters[static_cast<std::size_t>(c - 'a')] = true;
+                            else if (c >= 'A' && c <= 'Z') { k.shift = true; k.letters[static_cast<std::size_t>(c - 'A')] = true; }
+                            else if (c >= '0' && c <= '9') k.digits[static_cast<std::size_t>(c - '0')] = true;
+                            else if (c == ' ') k.space = true;
+                            else if (c == '/') k.slash = true;
+                            else if (c == '!') { k.shift = true; k.digits[1] = true; }
+                        });
+                    }
+                };
+
+                // Open Chat via '/' -> pre-filled with "/" and locks local controls!
+                press_and_release([](OverlayKeySnapshot& k) { k.slash = true; });
+                assert(ov.is_chat_open());
+                assert(ov.locks_controls());
+                assert(ov.current_input() == "/");
+                tick_gamemode_effects(mhost, mgm, mhost_ad, fx_host, ov.locks_controls());
+                assert(mhost_ad.controls_paused);
+
+                // Tab autocomplete "/ch" -> "/char ", then "sa" + Tab -> "/char sasha", Enter -> switches character!
+                mhost.set_character_switch_cooldown_sec(0.0f);
+                type_text("ch");
+                press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
+                assert(ov.current_input() == "/char ");
+                type_text("sa");
+                press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
+                assert(ov.current_input() == "/char sasha");
+                press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
+                assert(!ov.is_chat_open());
+                assert(!ov.locks_controls());
+                assert(mhost.local_character() == CharacterId::Sasha);
+                tick_gamemode_effects(mhost, mgm, mhost_ad, fx_host, ov.locks_controls());
+                assert(!mhost_ad.controls_paused);
+
+                // Open Chat via F3, send regular chat message -> arrives in client's chat_log()!
+                press_and_release([](OverlayKeySnapshot& k) { k.f3 = true; });
+                assert(ov.is_chat_open());
+                type_text("Hi!");
+                assert(ov.current_input() == "Hi!");
+                press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
+                pump_both(6);
+                bool saw_chat = false;
+                for (const auto& entry : mcli.chat_log()) {
+                    if (entry.text == "Hi!") saw_chat = true;
+                }
+                assert(saw_chat);
+
+                // History recall (Up arrow recalls "Hi!") + /help & /invite slash commands
+                press_and_release([](OverlayKeySnapshot& k) { k.f3 = true; });
+                press_and_release([](OverlayKeySnapshot& k) { k.up = true; });
+                assert(ov.current_input() == "Hi!");
+                press_and_release([](OverlayKeySnapshot& k) { k.escape = true; });
+                assert(!ov.is_chat_open());
+
+                mhost_ad.hud_messages.clear();
+                assert(mgm.handle_chat_command(mhost, &mhost_ad, "/help"));
+                assert(mgm.handle_chat_command(mhost, &mhost_ad, "/invite"));
+                bool saw_help = false, saw_invite = false;
+                for (const auto& hm : mhost_ad.hud_messages) {
+                    if (hm.find("Commands: /char") != std::string::npos) saw_help = true;
+                    if (hm.find("Hosting LAN on UDP:") != std::string::npos) saw_invite = true;
+                }
+                assert(saw_help && saw_invite);
+
+                // Open Quick-Action Menu via F2 -> navigate & execute Cutscenes toggle + close via F2
+                press_and_release([](OverlayKeySnapshot& k) { k.f2 = true; });
+                assert(ov.is_menu_open());
+                assert(ov.locks_controls());
+                assert(!menu_st.items.empty());
+                // Find the Cycle Gamemode item and execute it via Enter
+                int cycle_idx = -1;
+                for (std::size_t idx = 0; idx < menu_st.items.size(); ++idx) {
+                    if (menu_st.items[idx].find("Cycle Gamemode") != std::string::npos) {
+                        cycle_idx = static_cast<int>(idx);
+                        break;
+                    }
+                }
+                assert(cycle_idx > 0);
+                for (int step = 0; step < cycle_idx; ++step) {
+                    press_and_release([](OverlayKeySnapshot& k) { k.down = true; });
+                }
+                assert(ov.selected_menu_index() == cycle_idx);
+                const GameMode before_mode = mgm.current_mode(mhost);
+                press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
+                assert(mgm.current_mode(mhost) != before_mode);
+                press_and_release([](OverlayKeySnapshot& k) { k.f2 = true; });
+                assert(!ov.is_menu_open());
+                assert(!ov.locks_controls());
+            }
 
             mcli.stop();
             mhost.stop();

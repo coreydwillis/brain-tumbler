@@ -635,6 +635,12 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 net.set_local_character(cdef->id, nullptr);
                 net.send_chat("Switched character to " + cdef->display_name + "!");
             }
+        } else if (adapter) {
+            std::string list = "[psycoopdx] Characters:";
+            for (const auto& c : CharacterRegistry::all()) {
+                list += " " + c.short_name;
+            }
+            adapter->show_hud_message(list);
         }
         return true;
     }
@@ -719,7 +725,11 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else if (m == "infection" || m == "censor_infection" || m == "infect") {
                 set_mode(net, GameMode::Infection);
                 net.send_chat("Mode switched to Censor Infection! (Press F10 or /infectstart to start)");
+            } else if (adapter) {
+                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect");
             }
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect>");
         }
         return true;
     }
@@ -744,13 +754,61 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/cutscenes") {
         std::string flag;
-        if (net.role() == NetworkRole::Host && (iss >> flag)) {
-            const bool keep = (flag == "on" || flag == "1" || flag == "true" || flag == "story");
+        if (net.role() == NetworkRole::Host) {
+            bool keep = true;
+            if (iss >> flag) {
+                keep = (flag == "on" || flag == "1" || flag == "true" || flag == "story");
+            } else {
+                auto cur = net.session().global_sync_table().get("keep_cutscenes");
+                const bool cur_keep = (cur.has_value() && std::holds_alternative<bool>(*cur))
+                                          ? std::get<bool>(*cur)
+                                          : true;
+                keep = !cur_keep;
+            }
             net.session().global_sync_table().set("keep_cutscenes", keep);
             if (adapter) {
                 adapter->set_cutscenes_enabled(keep);
             }
             net.send_chat(keep ? "Story Co-op cutscenes enabled." : "Open-World cutscene skipping enabled.");
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Only the Host can toggle cutscenes.");
+        }
+        return true;
+    }
+
+    if (cmd == "/invite") {
+        if (adapter) {
+            int count = 0;
+            for (const auto& p : net.session().network_players()) {
+                if (p.connected) ++count;
+            }
+            if (net.relay_enabled() && !net.room_code().empty()) {
+                adapter->show_hud_message("[psycoopdx] Online Room Code: " + net.room_code() +
+                                          " (UDP:" + std::to_string(net.local_port()) + ", " +
+                                          std::to_string(count) + "/16 players)");
+            } else if (net.role() == NetworkRole::Host) {
+                adapter->show_hud_message("[psycoopdx] Hosting LAN on UDP:" + std::to_string(net.local_port()) +
+                                          " (" + std::to_string(count) + "/16 players; visible on Join tab)");
+            } else {
+                adapter->show_hud_message("[psycoopdx] Connected to session (" + std::to_string(count) + "/16 players)");
+            }
+        }
+        return true;
+    }
+
+    if (cmd == "/leave") {
+        if (adapter && net.role() != NetworkRole::Disconnected) {
+            net.leave_multiplayer(*adapter);
+        }
+        return true;
+    }
+
+    if (cmd == "/help") {
+        if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /warp <lvl> | /scores | /invite | /leave | /help");
+            if (net.role() == NetworkRole::Host) {
+                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /hidestart /tagstart /huntstart /kothstart /racestart /infectstart | /cutscenes | /resetscores");
+            }
         }
         return true;
     }

@@ -62,4 +62,31 @@ struct ModeHudPanel {
     bool operator!=(const ModeHudPanel& o) const { return !(*this == o); }
 };
 
+struct ChatOverlayState {
+    bool open = false;
+    std::string input_text;
+    std::string hint_line;
+    std::vector<std::string> recent_lines;
+
+    bool operator==(const ChatOverlayState& o) const {
+        return open == o.open && input_text == o.input_text &&
+               hint_line == o.hint_line && recent_lines == o.recent_lines;
+    }
+    bool operator!=(const ChatOverlayState& o) const { return !(*this == o); }
+};
+
+struct QuickMenuOverlayState {
+    bool open = false;
+    std::string title;
+    std::string footer_hint;
+    int selected_index = 0;
+    std::vector<std::string> items;
+
+    bool operator==(const QuickMenuOverlayState& o) const {
+        return open == o.open && title == o.title && footer_hint == o.footer_hint &&
+               selected_index == o.selected_index && items == o.items;
+    }
+    bool operator!=(const QuickMenuOverlayState& o) const { return !(*this == o); }
+};
+
 } // namespace psycoop

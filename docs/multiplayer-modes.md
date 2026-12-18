@@ -63,10 +63,17 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **PSI Powers:** PSI Blast beam (`psirail.plb`) + golden cast flash, Invisibility transparency fade, Pyrokinesis fiery aura, Confusion violet aura, Telekinesis cyan-green aura, and Clairvoyance indigo aura.
 - **Psychic Waypoint Pings (`F5` / `⌥5`) & Quick Emotes (`F4` / `⌥4`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker, and quick co-op callouts with cyan sparkle aura.
 
+## Interactive In-Game Chat & Quick Menu
+- **Quick-Action Menu (`F2` / `⌥2`):** Navigate with `Up`/`Down` and press `Enter` to switch characters, open chat, drop a waypoint ping, trigger Psychic Rally/Emote, warp to a teammate, inspect your invite/room code, toggle Story Co-op vs Open-World cutscenes (Host), cycle gamemodes (Host), start rounds (Host), summon all players (Host), or leave multiplayer cleanly.
+- **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), and modes (`/mode `), use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
+
 ## Chat Commands Reference
-- `/char <name>` - Switch playable character
+- `/char <name>` - Switch playable character (type `/char` alone to list all 11 short names)
 - `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection>` - Change lobby gamemode (Host)
 - `/hidestart [LEVEL]` / `/tagstart [LEVEL]` / `/huntstart [LEVEL]` / `/kothstart [LEVEL]` / `/racestart [LEVEL]` / `/infectstart [LEVEL]` - Start competitive rounds (Host)
 - `/scores` / `/resetscores` - Display or reset scoreboard
 - `/warp <LEVEL>` - Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)
-- `/cutscenes <on|off>` - Toggle Story Co-op vs Open-World cutscene skipping (Host)
+- `/cutscenes [on|off]` - Toggle Story Co-op vs Open-World cutscene skipping (Host)
+- `/invite` - Display your active Online Room Code or LAN UDP port and player count
+- `/leave` - Cleanly leave the multiplayer session and return to Main Menu
+- `/help` - Display available slash commands in the HUD

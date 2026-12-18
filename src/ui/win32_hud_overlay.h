@@ -56,6 +56,22 @@ public:
         }
     }
 
+    void set_chat_overlay(const ChatOverlayState& chat) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (chat_overlay_ != chat) {
+            chat_overlay_ = chat;
+            dirty_ = true;
+        }
+    }
+
+    void set_quick_menu(const QuickMenuOverlayState& menu) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (quick_menu_ != menu) {
+            quick_menu_ = menu;
+            dirty_ = true;
+        }
+    }
+
     void push_message(const std::string& msg, float duration_sec = 10.0f) {
         std::lock_guard<std::mutex> lock(mutex_);
         messages_.push_front(HudMessage{msg, std::chrono::steady_clock::now(), duration_sec});
@@ -115,7 +131,14 @@ public:
             const int roster_count = show_roster_ ? static_cast<int>(roster_lines_.size()) : 0;
             const bool has_bar = mode_panel_.visible && mode_panel_.progress_fraction >= 0.0f;
             const bool has_radar = mode_panel_.visible && mode_panel_.show_radar && !mode_panel_.radar_blips.empty();
-            const bool has_hotkeys = mode_panel_.visible && !show_roster_ && !mode_panel_.hotkey_strip.empty();
+            const bool has_hotkeys = mode_panel_.visible && !show_roster_ && !chat_overlay_.open &&
+                                     !quick_menu_.open && !mode_panel_.hotkey_strip.empty();
+            const int chat_lines = chat_overlay_.open
+                                       ? (3 + static_cast<int>(chat_overlay_.recent_lines.size()))
+                                       : 0;
+            const int menu_lines = (quick_menu_.open && !quick_menu_.items.empty())
+                                       ? (2 + static_cast<int>(quick_menu_.items.size()))
+                                       : 0;
             int mode_lines = 0;
             if (mode_panel_.visible) {
                 mode_lines = (mode_panel_.title.empty() ? 0 : 1) +
@@ -127,7 +150,7 @@ public:
             }
             const int total_lines = (status_line_.empty() ? 0 : 1) + mode_lines +
                                     static_cast<int>(messages_.size()) + roster_count +
-                                    (has_hotkeys ? 1 : 0);
+                                    chat_lines + menu_lines + (has_hotkeys ? 1 : 0);
             has_content = total_lines > 0 || has_radar;
             std::size_t max_chars = status_line_.size();
             if (mode_panel_.visible) {
@@ -148,6 +171,20 @@ public:
             if (show_roster_) {
                 for (const auto& r : roster_lines_) {
                     max_chars = std::max(max_chars, r.size());
+                }
+            }
+            if (chat_overlay_.open) {
+                max_chars = std::max(max_chars, chat_overlay_.input_text.size() + 4);
+                max_chars = std::max(max_chars, chat_overlay_.hint_line.size());
+                for (const auto& cl : chat_overlay_.recent_lines) {
+                    max_chars = std::max(max_chars, cl.size());
+                }
+            }
+            if (quick_menu_.open) {
+                max_chars = std::max(max_chars, quick_menu_.title.size() + 4);
+                max_chars = std::max(max_chars, quick_menu_.footer_hint.size());
+                for (const auto& qi : quick_menu_.items) {
+                    max_chars = std::max(max_chars, qi.size() + 4);
                 }
             }
             const int radar_extra_w = has_radar ? (kRadarSize + 24) : 0;
@@ -341,10 +378,14 @@ private:
         std::vector<std::string> lines;
         std::vector<std::string> roster;
         ModeHudPanel mp;
+        ChatOverlayState chat;
+        QuickMenuOverlayState qmenu;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             status = status_line_;
             mp = mode_panel_;
+            chat = chat_overlay_;
+            qmenu = quick_menu_;
             for (const auto& m : messages_) {
                 lines.push_back(m.text);
             }
@@ -484,7 +525,59 @@ private:
             draw_shadow_text(target_dc, kPad + 4, y, r, RGB(184, 235, 255));
             y += kLineHeight;
         }
-        if (mp.visible && roster.empty() && !mp.hotkey_strip.empty()) {
+        if (chat.open) {
+            const bool is_cmd = !chat.input_text.empty() && chat.input_text[0] == '/';
+            const COLORREF chat_col = is_cmd ? RGB(98, 240, 255) : accent_rgb;
+            RECT cband{4, y - 1, content_right, y + kLineHeight + 1};
+            HBRUSH cbr = CreateSolidBrush(header_tint);
+            FillRect(target_dc, &cband, cbr);
+            DeleteObject(cbr);
+            draw_shadow_text(target_dc, kPad + 4, y,
+                             is_cmd ? "SLASH COMMAND CONSOLE" : "IN-GAME CHAT & COMMANDS", chat_col);
+            y += kLineHeight + 2;
+            for (const auto& cl : chat.recent_lines) {
+                draw_shadow_text(target_dc, kPad + 4, y, cl, classify_feed_rgb(cl));
+                y += kLineHeight;
+            }
+            RECT ibox{kPad, y - 1, content_right, y + kLineHeight + 1};
+            HBRUSH ibr = CreateSolidBrush(RGB(20, 28, 48));
+            FillRect(target_dc, &ibox, ibr);
+            DeleteObject(ibr);
+            draw_shadow_text(target_dc, kPad + 6, y, "> " + chat.input_text + "_",
+                             is_cmd ? RGB(140, 248, 255) : RGB(255, 255, 255));
+            y += kLineHeight + 2;
+            if (small_font_) SelectObject(target_dc, small_font_);
+            draw_shadow_text(target_dc, kPad + 4, y, chat.hint_line, RGB(176, 212, 240));
+            if (font_) SelectObject(target_dc, font_);
+            y += kLineHeight;
+        }
+        if (qmenu.open && !qmenu.items.empty()) {
+            RECT mband{4, y - 1, content_right, y + kLineHeight + 1};
+            HBRUSH mbr = CreateSolidBrush(header_tint);
+            FillRect(target_dc, &mband, mbr);
+            DeleteObject(mbr);
+            draw_shadow_text(target_dc, kPad + 4, y, qmenu.title, accent_rgb);
+            y += kLineHeight + 2;
+            for (std::size_t idx = 0; idx < qmenu.items.size(); ++idx) {
+                const bool sel = (static_cast<int>(idx) == qmenu.selected_index);
+                const bool is_confirm = (qmenu.items[idx].rfind("CONFIRM:", 0) == 0);
+                if (sel) {
+                    RECT hl{kPad, y - 1, content_right, y + kLineHeight - 1};
+                    HBRUSH hlbr = CreateSolidBrush(is_confirm ? RGB(74, 24, 28) : RGB(28, 44, 62));
+                    FillRect(target_dc, &hl, hlbr);
+                    DeleteObject(hlbr);
+                }
+                const COLORREF col = is_confirm ? RGB(255, 96, 96)
+                                                : (sel ? RGB(255, 255, 255) : RGB(214, 228, 244));
+                draw_shadow_text(target_dc, kPad + 4, y, (sel ? "> " : "  ") + qmenu.items[idx], col);
+                y += kLineHeight;
+            }
+            if (small_font_) SelectObject(target_dc, small_font_);
+            draw_shadow_text(target_dc, kPad + 4, y + 2, qmenu.footer_hint, RGB(176, 212, 240));
+            if (font_) SelectObject(target_dc, font_);
+            y += kLineHeight;
+        }
+        if (mp.visible && roster.empty() && !chat.open && !qmenu.open && !mp.hotkey_strip.empty()) {
             if (small_font_) SelectObject(target_dc, small_font_);
             draw_shadow_text(target_dc, kPad + 4, y + 2, mp.hotkey_strip, RGB(176, 200, 224));
             if (font_) SelectObject(target_dc, font_);
@@ -566,6 +659,8 @@ private:
     std::vector<std::string> roster_lines_;
     bool show_roster_ = false;
     ModeHudPanel mode_panel_;
+    ChatOverlayState chat_overlay_;
+    QuickMenuOverlayState quick_menu_;
     bool dirty_ = true;
     HWND overlay_hwnd_ = nullptr;
     HWND game_hwnd_ = nullptr;

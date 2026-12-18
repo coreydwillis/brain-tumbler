@@ -9,6 +9,7 @@
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 #include "ui/gl_hud_overlay.h"
+#include "ui/ingame_overlay_controller.h"
 
 #include <atomic>
 #include <cerrno>
@@ -504,6 +505,7 @@ struct LinuxRuntime {
     bool gamemode_auto_started = false;
     GameModeFxState gamemode_fx;
     CoopHotkeyState hotkeys;
+    InGameOverlayController overlay;
     bool initialized = false;
     std::chrono::steady_clock::time_point last_frame{};
 };
@@ -598,23 +600,52 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     psycoop::tick_host_gamemode_automation(s.net, s.gamemode, s.adapter,
                                            s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);
-    psycoop::tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx);
 
     using SdlGetKeyStateFn = std::uint8_t* (*)(int*);
     static SdlGetKeyStateFn sdl_key_state = reinterpret_cast<SdlGetKeyStateFn>(dlsym(RTLD_DEFAULT, "SDL_GetKeyState"));
     bool show_roster = s.hotkeys.roster_pinned;
+    psycoop::ChatOverlayState chat_state{};
+    psycoop::QuickMenuOverlayState menu_state{};
     if (sdl_key_state) {
         int numkeys = 0;
         const std::uint8_t* keys = sdl_key_state(&numkeys);
-        if (keys && numkeys > 293) {
-            // SDL1 keycodes: F4=285, F5=286, F6=287, F7=288, F8=289, F9=290, F10=291, F11=292, F12=293, Tab=9
-            show_roster = s.hotkeys.process(
-                keys[287] != 0, keys[288] != 0, keys[289] != 0, keys[290] != 0, keys[9] != 0,
-                s.net, s.adapter, keys[291] != 0, &s.gamemode,
-                keys[293] != 0, dt,
-                keys[285] != 0, keys[286] != 0, keys[292] != 0);
+        if (keys && numkeys > 304) {
+            psycoop::OverlayKeySnapshot snap{};
+            snap.f2        = keys[283] != 0;
+            snap.f3        = keys[284] != 0;
+            snap.slash     = keys[47] != 0;
+            snap.enter     = (keys[13] != 0) || (keys[271] != 0);
+            snap.escape    = keys[27] != 0;
+            snap.backspace = keys[8] != 0;
+            snap.tab       = keys[9] != 0;
+            snap.up        = keys[273] != 0;
+            snap.down      = keys[274] != 0;
+            snap.right     = keys[275] != 0;
+            snap.left      = keys[276] != 0;
+            snap.shift     = (keys[303] != 0) || (keys[304] != 0);
+            snap.space     = keys[32] != 0;
+            snap.minus     = keys[45] != 0;
+            snap.period    = keys[46] != 0;
+            snap.comma     = keys[44] != 0;
+            snap.quote     = keys[39] != 0;
+            snap.semicolon = keys[59] != 0;
+            for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = keys[97 + i] != 0;
+            for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = keys[48 + i] != 0;
+            s.overlay.tick(snap, dt, s.net, s.gamemode, s.adapter, chat_state, menu_state);
+
+            if (!s.overlay.locks_controls()) {
+                // SDL1 keycodes: F4=285, F5=286, F6=287, F7=288, F8=289, F9=290, F10=291, F11=292, F12=293, Tab=9
+                show_roster = s.hotkeys.process(
+                    keys[287] != 0, keys[288] != 0, keys[289] != 0, keys[290] != 0, keys[9] != 0,
+                    s.net, s.adapter, keys[291] != 0, &s.gamemode,
+                    keys[293] != 0, dt,
+                    keys[285] != 0, keys[286] != 0, keys[292] != 0);
+            } else {
+                show_roster = false;
+            }
         }
     }
+    psycoop::tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
     psycoop::ModeHudPanel panel = psycoop::build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {
         panel.visible = true;
@@ -624,6 +655,8 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     psycoop::g_hud().set_status_line(psycoop::build_coop_status_line(s.net, s.gamemode));
     psycoop::g_hud().set_mode_panel(panel);
     psycoop::g_hud().set_roster_lines(psycoop::build_coop_roster_lines(s.net, s.gamemode), show_roster);
+    psycoop::g_hud().set_chat_overlay(chat_state);
+    psycoop::g_hud().set_quick_menu(menu_state);
     psycoop::g_hud().render_if_available();
     if (const std::string diag = psycoop::g_hud().take_first_render_diagnostic(); !diag.empty()) {
         psycoop::write_linux_log(diag);

@@ -26,6 +26,7 @@
 - **Area-Host Entity & NPC Sync** - The first player in a level automatically acts as its Area Host for collectibles, breakables, and 10 Hz NPC/enemy movement & animations, migrating seamlessly if they leave.
 - **All 11 Playable Characters in Every World** - Play as Raz, Lili, Dogen, Sasha Nein, Milla Vodello, Ford Cruller, Coach Oleander, Boyd Cooper, Straitjacket Raz, Bobby Zilch, or Censor in any of the 50 levels (automatically cached from your own installed game packfiles at runtime; no copyrighted files bundled), with native animations and synced PSI/melee visual FX (giant PSI fist, Thought Bubble, PSI Blast beam, Pyrokinesis/TK/Confusion/Clairvoyance auras, Invisibility).
 - **7 Built-In Game Modes & Live Mode Switching** - **Co-op Campaign** (with Discovery Feed rank/power callouts and `F4`/`⌥4` Psychic Rally group heal), **Hide & Seek** (Seeker freeze countdown, proximity tagging, radar opponent-hiding, streak callouts), **Psychic Tag** (hot-potato survival points & shield), **Figment Hunt** (collectible point race to 200 pts), **King of the Mind** (rotating golden 3D Thought Bubble beacon + contested zone scoring), **Mental Race** (5-checkpoint circuit with per-player 3D & radar beacons), and **Censor Infection** (Alpha Censor morph, survivor survival points, Last Survivor alert), all switchable live in-game (`F11` / `⌥-`) with native Psychonauts sound cues.
+- **Interactive In-Game Chat, Slash Console & Quick Menu (`F2` / `F3` / `/`)** - Open the framed in-game **Quick-Action Menu** (`F2` / `⌥2`) or type live chat messages and slash commands (`F3` / `⌥3` / `/`) with `TAB` autocomplete, command history, and automatic movement-control locking across Linux, macOS, and Windows.
 - **Psychic HUD, Teammate Radar, Pings & Psychic Rally** - OpenGL HUD overlay (Linux & macOS) and Win32 HUD overlay (Windows) with yaw-rotated teammate & objective radar, `F5`/`⌥5` 3D Thought Bubble waypoint pings, `F4`/`⌥4` quick-chat emotes (which heal nearby teammates +2 Mental Health in Co-op), real UDP RTT ping (`ms`) in the `TAB` roster, low-HP teammate alerts, and graceful host-quit handling.
 - **Online Public Server Browser, Password Protection & Word Filter** - Includes the MIT UDP `psycoop_relay` server with public/unlisted server browsing, SHA-256 salted password protection (zero plaintext over UDP or in `.ini`), brute-force rate limiting, and runtime external community offensive-word filtering (LDNOOBW fetched & cached at runtime; zero words stored in repo).
 - **Native Crossplay (Linux ↔ macOS ↔ Windows)** - Native Linux (Flatpak with automatic update + auto-relaunch), native 64-bit macOS (`.dmg` with `⌥+4`..`⌥+⌫` Option shortcuts), and Windows (`dinput8.dll` + PowerShell GUI launcher) all join the exact same UDP lobby.
@@ -44,6 +45,8 @@ See [Using the Launcher](docs/launcher.md) and [Multiplayer Guide](docs/multipla
 
 | Action | Linux / Windows | macOS (No Fn Needed!) |
 | :--- | :--- | :--- |
+| Interactive Quick-Action Menu | `F2` | `⌥2` (or `F2`) |
+| In-Game Chat & Slash-Command Console | `F3` or `/` | `⌥3` or `/` (or `F3`) |
 | Quick-Chat & Psychic Emote | `F4` | `⌥4` (or `F4`) |
 | Drop 3D Psychic Waypoint Ping | `F5` | `⌥5` (or `F5`) |
 | Cycle Playable Character (all 11) | `F6` | `⌥6` (or `F6`) |
