@@ -214,8 +214,8 @@ int main() {
     assert(lua_cmd.find("__psycoop_apply_npc_state('Censor1'") == 0);
 
     const auto& lili = CharacterRegistry::find_by_id(CharacterId::Lili);
-    assert(lili.npc_move_anim == "anims/campkids/run01.jan");
-    assert(lili.npc_jump_anim == "anims/campkids/jumpjoy01.jan");
+    assert(lili.npc_move_anim == "anims/bobby/run.jan");
+    assert(lili.npc_jump_anim == "anims/bobby/jumpontorail.jan");
     assert(lili.npc_action_anim == "anims/lili/punch.jan");
     for (const auto& c : CharacterRegistry::builtins()) {
         if (!c.uses_raz_rig) {

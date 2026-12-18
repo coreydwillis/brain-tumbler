@@ -636,6 +636,17 @@ private:
     }
 
     void ensure_helpers(lua_State* L) const {
+        if (g_mp_active.load(std::memory_order_relaxed) &&
+            offsets_.script_vm_singleton != 0 &&
+            offsets_.game_app_preload_flag_offset != 0) {
+            auto* game_app = *reinterpret_cast<std::uint8_t**>(offsets_.script_vm_singleton);
+            if (game_app) {
+                std::uint8_t* flag = game_app + offsets_.game_app_preload_flag_offset;
+                if (*flag != 0) {
+                    *flag = 0; // Allow loading cached cross-level character .plb/.jan from WorkResource/
+                }
+            }
+        }
         if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
             for (const char* chunk : kSharedLuaHelperChunks) {
                 do_string(L, chunk);

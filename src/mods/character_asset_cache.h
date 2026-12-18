@@ -367,7 +367,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v1";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v2";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -503,6 +503,8 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"CAKC.apf", "anims/coach/coach_radioidle1.jan"},
             {"CAKC.apf", "anims/coach/coach_talk.jan"},
             {"CAKC.apf", "anims/coach/coachtk.jan"},
+            {"BVWC.apf", "anims/luchalibre/luchalibrerun.jan"},
+            {"BVWC.apf", "anims/luchalibre/tk_fall.jan"},
             {"MMI1.apf", "anims/boyd/idle1.jan"},
             {"MMI1.apf", "anims/boyd/boydchalk_walk.jan"},
             {"MMI1.apf", "anims/boyd/tk.jan"},
@@ -547,7 +549,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
 
     // Write marker only once we successfully verified/extracted the core character meshes
     if (stats.meshes_written > 0 || std::filesystem::is_regular_file(work_resource_dir / "characters" / "sasha.plb", ec)) {
-        const std::string tag = "psycoopdx-character-cache-v1\n";
+        const std::string tag = "psycoopdx-character-cache-v2\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

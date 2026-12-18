@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <optional>
 #include <sstream>
@@ -60,6 +61,7 @@ inline std::optional<std::size_t> find_byte_pattern(const std::uint8_t* data,
 struct Win32LuaOffsets {
     std::uintptr_t script_vm_singleton = 0;
     std::uintptr_t lua_state_member_offset = 0x218;
+    std::uintptr_t game_app_preload_flag_offset = 0; // Optional GameApp + m_prefs + bRequirePreload offset
     std::uintptr_t lua_dostring = 0;
     std::uintptr_t lua_getglobal = 0;
     std::uintptr_t lua_gettop = 0;
@@ -211,6 +213,51 @@ inline Win32LuaOffsets detect_steam_win32_offsets_in_image(const std::uint8_t* i
     out.lua_tostring = kLuaToString;
     out.lua_getglobal = kLuaGetGlobal;
     out.lua_dostring = kLuaDoString;
+
+    // Locate GameApp::m_prefs.bRequirePreload offset near "Mesh preload error" reference
+    const char* kPreloadMsg = "Mesh preload error: '%s' <%s>";
+    const std::size_t msg_len = 31;
+    std::uintptr_t msg_va = 0;
+    for (std::size_t i = 0; i + msg_len < image_size; ++i) {
+        if (std::memcmp(image_bytes + i, kPreloadMsg, msg_len) == 0) {
+            msg_va = image_base + i;
+            break;
+        }
+    }
+    if (msg_va != 0) {
+        const std::uint8_t push_pat[5] = {
+            0x68,
+            static_cast<std::uint8_t>(msg_va & 0xFFu),
+            static_cast<std::uint8_t>((msg_va >> 8) & 0xFFu),
+            static_cast<std::uint8_t>((msg_va >> 16) & 0xFFu),
+            static_cast<std::uint8_t>((msg_va >> 24) & 0xFFu),
+        };
+        for (std::size_t i = 96; i + 5 < image_size; ++i) {
+            if (std::memcmp(image_bytes + i, push_pat, 5) == 0) {
+                for (std::size_t j = i - 96; j + 7 <= i; ++j) {
+                    // cmp byte ptr [reg+disp32], 0 (80 B8..BF <disp32> 00) or movzx r32, byte ptr [reg+disp32] (0F B6 80..BF <disp32>)
+                    std::uint32_t disp = 0;
+                    if (image_bytes[j] == 0x80 && image_bytes[j + 1] >= 0xB8 && image_bytes[j + 1] <= 0xBF && image_bytes[j + 6] == 0x00) {
+                        disp = static_cast<std::uint32_t>(image_bytes[j + 2]) |
+                               (static_cast<std::uint32_t>(image_bytes[j + 3]) << 8) |
+                               (static_cast<std::uint32_t>(image_bytes[j + 4]) << 16) |
+                               (static_cast<std::uint32_t>(image_bytes[j + 5]) << 24);
+                    } else if (image_bytes[j] == 0x0F && image_bytes[j + 1] == 0xB6 &&
+                               image_bytes[j + 2] >= 0x80 && image_bytes[j + 2] <= 0xBF) {
+                        disp = static_cast<std::uint32_t>(image_bytes[j + 3]) |
+                               (static_cast<std::uint32_t>(image_bytes[j + 4]) << 8) |
+                               (static_cast<std::uint32_t>(image_bytes[j + 5]) << 16) |
+                               (static_cast<std::uint32_t>(image_bytes[j + 6]) << 24);
+                    }
+                    if (disp >= 0x7000u && disp <= 0xC000u) {
+                        out.game_app_preload_flag_offset = static_cast<std::uintptr_t>(disp);
+                        break;
+                    }
+                }
+                if (out.game_app_preload_flag_offset != 0) break;
+            }
+        }
+    }
     return out;
 }
 
