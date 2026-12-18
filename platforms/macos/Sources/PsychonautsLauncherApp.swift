@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import CoreGraphics
 import SwiftUI
 
@@ -591,6 +592,7 @@ struct ContentView: View {
             showToast("Launching Psychonauts…")
             if let pid = res["pid"] {
                 let targetPid = pid_t(pid)
+                let wantFullscreen = s.fullscreen
                 let activateGame = {
                     if let running = NSRunningApplication(processIdentifier: targetPid) {
                         running.activate(options: [.activateIgnoringOtherApps])
@@ -599,9 +601,59 @@ struct ContentView: View {
                 activateGame()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: activateGame)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: activateGame)
+                if wantFullscreen {
+                    requestMacFullscreen(for: targetPid)
+                }
             }
         } catch {
             showToast(error.localizedDescription)
+        }
+    }
+
+    private func requestMacFullscreen(for pid: pid_t) {
+        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        if !AXIsProcessTrusted() {
+            let opts = [promptKey: true] as CFDictionary
+            _ = AXIsProcessTrustedWithOptions(opts)
+            showToast("Grant Accessibility permission in System Settings to auto-fullscreen on macOS.")
+            return
+        }
+
+        let appEl = AXUIElementCreateApplication(pid)
+        let attempts = 24
+        func tryFullscreen(_ remaining: Int) {
+            guard remaining > 0 else { return }
+            guard NSRunningApplication(processIdentifier: pid) != nil else { return }
+
+            var windowsObj: CFTypeRef?
+            let err = AXUIElementCopyAttributeValue(appEl, "AXWindows" as CFString, &windowsObj)
+            if err == .success, let windows = windowsObj as? [AXUIElement], let win = windows.first {
+                var fsObj: CFTypeRef?
+                if AXUIElementCopyAttributeValue(win, "AXFullScreen" as CFString, &fsObj) == .success,
+                   let isFS = fsObj as? Bool, isFS {
+                    return
+                }
+                if AXUIElementSetAttributeValue(win, "AXFullScreen" as CFString, kCFBooleanTrue) == .success {
+                    return
+                }
+                var btnObj: CFTypeRef?
+                if AXUIElementCopyAttributeValue(win, "AXFullScreenButton" as CFString, &btnObj) == .success,
+                   let btn = btnObj {
+                    // CFTypeRef to AXUIElement is guaranteed for AXFullScreenButton
+                    let btnEl = btn as! AXUIElement
+                    if AXUIElementPerformAction(btnEl, "AXPress" as CFString) == .success {
+                        return
+                    }
+                }
+            }
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                tryFullscreen(remaining - 1)
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            tryFullscreen(attempts)
         }
     }
 
