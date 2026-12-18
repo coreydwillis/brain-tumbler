@@ -24,6 +24,9 @@ enum class CharacterId : std::uint16_t {
     FordCruller = 5,
     CoachOleander = 6,
     BoydCooper = 7,
+    StraitjacketRaz = 8,
+    BobbyZilch = 9,
+    Censor = 10,
     CustomBase = 1000,
 };
 

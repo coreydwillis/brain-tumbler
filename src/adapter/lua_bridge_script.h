@@ -4,10 +4,12 @@
 // used identically by Linux (LD_PRELOAD), macOS (DYLD_INSERT_LIBRARIES), and
 // Windows (dinput8.dll) adapters.
 
+#include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 
 #include <string>
+#include <vector>
 
 namespace psycoop {
 
@@ -87,6 +89,58 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
     }
     return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl + mode_suffix;
 }
+
+inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager& net, const GameModeManager& gm) {
+    std::vector<std::string> lines;
+    lines.push_back("--- PLAYERS (HOLD TAB / F9 TO TOGGLE) ---");
+    const auto& players = net.session().network_players();
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        const auto& p = players[i];
+        const auto& cdef = CharacterRegistry::find_by_id(p.character);
+        std::string row = "#" + std::to_string(i + 1) + " " + p.display_name +
+                          " [" + cdef.short_name + "] @ " + (p.level_code.empty() ? "MENU" : p.level_code);
+        if (p.is_server_host) row += " [HOST]";
+        else if (p.is_area_host) row += " [AREA]";
+        auto seeker = net.session().player_sync_table(i).get("isSeeker");
+        if (seeker && std::holds_alternative<bool>(*seeker) && std::get<bool>(*seeker)) {
+            row += (gm.round_state(net) != RoundState::Waiting) ? " [SEEKER]" : " [IT]";
+        }
+        lines.push_back(row);
+    }
+    lines.push_back("HOTKEYS: F6=CHAR  F7=TP TO HOST  F8=SUMMON(HOST)  F9/TAB=ROSTER");
+    return lines;
+}
+
+struct CoopHotkeyState {
+    bool prev_f6 = false;
+    bool prev_f7 = false;
+    bool prev_f8 = false;
+    bool prev_f9 = false;
+    bool roster_pinned = false;
+
+    // Returns true if the roster overlay should currently be displayed (TAB held or F9 toggled)
+    bool process(bool f6_down, bool f7_down, bool f8_down, bool f9_down, bool tab_down,
+                 CoopNetworkManager& net, EngineAdapter& adapter) {
+        if (f6_down && !prev_f6) {
+            net.cycle_local_character(adapter);
+        }
+        if (f7_down && !prev_f7) {
+            net.teleport_to_teammate(adapter);
+        }
+        if (f8_down && !prev_f8) {
+            net.summon_all_to_local_level(adapter);
+        }
+        if (f9_down && !prev_f9) {
+            roster_pinned = !roster_pinned;
+        }
+        prev_f6 = f6_down;
+        prev_f7 = f7_down;
+        prev_f8 = f8_down;
+        prev_f9 = f9_down;
+        return roster_pinned || tab_down;
+    }
+};
 
 inline std::vector<std::string> split_pipe_delimited(const std::string& csv) {
     std::vector<std::string> out;
@@ -192,6 +246,8 @@ if not __psycoop_helpers_loaded then
     __psycoop_puppet_raz_rig = {}
     __psycoop_puppet_seeker = {}
     __psycoop_local_avatar = nil
+    __psycoop_local_avatar_raz_rig = 0
+    __psycoop_local_avatar_anim = ""
     __psycoop_collected_csv = ""
     __psycoop_remote_collecting = 0
     __psycoop_level = ""
@@ -291,19 +347,28 @@ if not __psycoop_helpers_loaded then
         end
     end
 
+    function __psycoop_teleport_local(x, y, z)
+        if Global and Global.player and SetPosition then
+            SetPosition(Global.player, x, y, z)
+            if SetVelocity then SetVelocity(Global.player, 0, 0, 0) end
+        end
+    end
+
     -- Safe local playable character swap:
     -- Never calls LoadNewPlayerMesh() on NPC meshes (EPlayerEntity::SetupMesh requires
     -- DartNew hatRoot_1 / PackRootJ_1 skeletons and crashes on NPCs). Instead, spawns a
-    -- physics-disabled visual avatar carrying the real NPC .plb (when packed in the
+    -- physics-disabled visual avatar carrying the real character .plb (when packed in the
     -- current level) and hides Raz's mesh, or falls back to a signature color tint on Raz.
     function __psycoop_set_local_char(meshPath, usesRazRig, r, g, b, idleAnim)
         if not Global or not Global.player then return end
         if __psycoop_local_avatar then
             if KillScript then KillScript(__psycoop_local_avatar) end
             __psycoop_local_avatar = nil
+            __psycoop_local_avatar_raz_rig = 0
+            __psycoop_local_avatar_anim = ""
         end
 
-        if usesRazRig == 1 then
+        if usesRazRig == 1 and meshPath == 'characters/dartnew.plb' then
             if SetEntityVisible then SetEntityVisible(Global.player, 1) end
             if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
             return
@@ -323,7 +388,9 @@ if not __psycoop_helpers_loaded then
                 end
                 local ok = LoadMesh(avatar, meshPath)
                 if ok then
-                    if idleAnim and idleAnim ~= "" and LoadAnim then
+                    __psycoop_local_avatar_raz_rig = usesRazRig
+                    __psycoop_local_avatar_anim = ""
+                    if usesRazRig == 0 and idleAnim and idleAnim ~= "" and LoadAnim then
                         LoadAnim(avatar, idleAnim, 0.1, 1)
                     end
                     if SetEntityVisible then SetEntityVisible(Global.player, 0) end
@@ -336,7 +403,7 @@ if not __psycoop_helpers_loaded then
             end
         end
 
-        -- Fallback when NPC .plb isn't in this level's .ppf pack: keep full animated Raz with signature tint
+        -- Fallback when .plb isn't in this level's .ppf pack: keep full animated Raz with signature tint
         if SetEntityVisible then SetEntityVisible(Global.player, 1) end
         if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
         if GamePrint then GamePrint('[psycoopdx] Local character using tinted Raz fallback for ' .. meshPath) end
@@ -387,6 +454,10 @@ if not __psycoop_helpers_loaded then
             end
             if GetCurrentAnimName then
                 __psycoop_anim = GetCurrentAnimName(p) or ""
+                if __psycoop_local_avatar and __psycoop_local_avatar_raz_rig == 1 and __psycoop_anim ~= "" and __psycoop_anim ~= __psycoop_local_avatar_anim and LoadAnim then
+                    LoadAnim(__psycoop_local_avatar, 'anims/dartnew/' .. __psycoop_anim, 0.1, 1)
+                    __psycoop_local_avatar_anim = __psycoop_anim
+                end
             end
             if p.stats then
                 if p.stats.psiHealth then __psycoop_hp = p.stats.psiHealth end

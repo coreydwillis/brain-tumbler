@@ -91,6 +91,9 @@ public enum PsyCoopCatalog {
         .init(id: "ford", displayName: "Ford Cruller"),
         .init(id: "oleander", displayName: "Coach Oleander"),
         .init(id: "boyd", displayName: "Boyd Cooper"),
+        .init(id: "straitjacket", displayName: "Straitjacket Raz"),
+        .init(id: "bobby", displayName: "Bobby Zilch"),
+        .init(id: "censor", displayName: "Censor"),
     ]
 
     public static let gamemodes: [GameModeOption] = [

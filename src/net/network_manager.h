@@ -42,6 +42,9 @@ public:
     bool publish_entity_state(const EntityState& state);
     bool publish_collected_entity(const std::string& level_code, const std::string& entity_name);
     void set_local_character(CharacterId character, EngineAdapter* adapter = nullptr);
+    CharacterId cycle_local_character(EngineAdapter& adapter);
+    bool teleport_to_teammate(EngineAdapter& adapter);
+    bool summon_all_to_local_level(EngineAdapter& adapter);
     void broadcast_warp(const std::string& level_code, EngineAdapter* adapter = nullptr);
     void send_chat(const std::string& text);
 

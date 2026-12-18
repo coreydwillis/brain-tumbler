@@ -15,6 +15,9 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
     ("ford", "Ford Cruller"),
     ("oleander", "Coach Oleander"),
     ("boyd", "Boyd Cooper"),
+    ("straitjacket", "Straitjacket Raz"),
+    ("bobby", "Bobby Zilch"),
+    ("censor", "Censor"),
 )
 
 GAMEMODES: tuple[tuple[str, str], ...] = (

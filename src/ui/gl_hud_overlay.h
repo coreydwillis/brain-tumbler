@@ -26,6 +26,12 @@ public:
         status_line_ = line;
     }
 
+    void set_roster_lines(const std::vector<std::string>& lines, bool visible) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        roster_lines_ = lines;
+        show_roster_ = visible;
+    }
+
     void push_message(const std::string& msg, float duration_sec = 10.0f) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto now = std::chrono::steady_clock::now();
@@ -42,9 +48,13 @@ public:
 
         std::string status;
         std::vector<std::pair<std::string, float>> active_msgs;
+        std::vector<std::string> roster;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             status = status_line_;
+            if (show_roster_) {
+                roster = roster_lines_;
+            }
             const auto now = std::chrono::steady_clock::now();
             while (!messages_.empty()) {
                 const float age = std::chrono::duration<float>(now - messages_.back().created).count();
@@ -64,7 +74,7 @@ public:
             }
         }
 
-        if (status.empty() && active_msgs.empty()) {
+        if (status.empty() && active_msgs.empty() && roster.empty()) {
             return;
         }
 
@@ -119,7 +129,10 @@ public:
         for (const auto& [txt, _] : active_msgs) {
             max_chars = std::max(max_chars, txt.size());
         }
-        const std::size_t line_count = (status.empty() ? 0 : 1) + active_msgs.size();
+        for (const auto& rline : roster) {
+            max_chars = std::max(max_chars, rline.size());
+        }
+        const std::size_t line_count = (status.empty() ? 0 : 1) + active_msgs.size() + roster.size();
         const float box_w = static_cast<float>(max_chars) * char_w + pad * 2.0f;
         const float box_h = static_cast<float>(line_count) * line_h + pad * 2.0f;
 
@@ -134,6 +147,10 @@ public:
         }
         for (const auto& [txt, alpha] : active_msgs) {
             draw_string(x0 + pad, cy, px, txt, 0.95f, 0.97f, 1.0f, alpha);
+            cy += line_h;
+        }
+        for (const auto& rline : roster) {
+            draw_string(x0 + pad, cy, px, rline, 0.72f, 0.92f, 1.0f, 1.0f);
             cy += line_h;
         }
 
@@ -350,6 +367,8 @@ private:
     std::mutex mutex_;
     std::string status_line_;
     std::deque<HudMessage> messages_;
+    std::vector<std::string> roster_lines_;
+    bool show_roster_ = false;
 
     bool gl_checked_ = false;
     bool gl_ready_ = false;

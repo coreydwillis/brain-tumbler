@@ -34,8 +34,9 @@ public:
     virtual SavedProgression read_local_saved_progression() const { return SavedProgression{}; }
     virtual void apply_saved_progression(const SavedProgression& progression) = 0;
 
-    // Optional level warp, character mesh swap, and on-screen HUD notification hooks
+    // Optional level warp, local teleport, character mesh swap, and on-screen HUD notification hooks
     virtual void warp_to_level(const std::string& /*level_code*/) {}
+    virtual void teleport_local_player(const Vec3& /*position*/) {}
     virtual void set_local_character(CharacterId /*character*/) {}
     virtual void show_hud_message(const std::string& /*message*/) {}
     virtual void set_cutscenes_enabled(bool /*enabled*/) {}

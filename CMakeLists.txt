@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.8.20 LANGUAGES CXX)
+project(psycoopdx VERSION 0.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,6 +65,10 @@ if (PSYCOOPDX_BUILD_MACOS_DYLIB AND APPLE)
     target_link_libraries(psycoopdx PRIVATE psycoopdx_core "-framework CoreFoundation" "-framework AppKit" objc)
 endif()
 
+# Standalone MIT UDP Matchmaking & NAT Hole-Punching Relay Server (#5)
+add_executable(psycoop_relay tools/psycoop_relay.cpp)
+target_link_libraries(psycoop_relay PRIVATE psycoopdx_core)
+
 if (PSYCOOPDX_BUILD_TESTS)
     enable_testing()
 
@@ -91,4 +95,8 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_win32_scanner tests/test_win32_scanner.cpp)
     target_link_libraries(test_win32_scanner PRIVATE psycoopdx_core)
     add_test(NAME test_win32_scanner COMMAND test_win32_scanner)
+
+    add_executable(test_relay_server tests/test_relay_server.cpp)
+    target_link_libraries(test_relay_server PRIVATE psycoopdx_core)
+    add_test(NAME test_relay_server COMMAND test_relay_server)
 endif()

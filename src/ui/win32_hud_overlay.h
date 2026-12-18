@@ -36,6 +36,15 @@ public:
         }
     }
 
+    void set_roster_lines(const std::vector<std::string>& lines, bool visible) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (show_roster_ != visible || (visible && roster_lines_ != lines)) {
+            show_roster_ = visible;
+            roster_lines_ = lines;
+            dirty_ = true;
+        }
+    }
+
     void push_message(const std::string& msg, float duration_sec = 10.0f) {
         std::lock_guard<std::mutex> lock(mutex_);
         messages_.push_front(HudMessage{msg, std::chrono::steady_clock::now(), duration_sec});
@@ -92,13 +101,19 @@ public:
                 }
             }
 
-            const int total_lines = (status_line_.empty() ? 0 : 1) + static_cast<int>(messages_.size());
+            const int roster_count = show_roster_ ? static_cast<int>(roster_lines_.size()) : 0;
+            const int total_lines = (status_line_.empty() ? 0 : 1) + static_cast<int>(messages_.size()) + roster_count;
             has_content = total_lines > 0;
             std::size_t max_chars = status_line_.size();
             for (const auto& m : messages_) {
                 max_chars = std::max(max_chars, m.text.size());
             }
-            desired_w = std::max(320, std::min(760, static_cast<int>(max_chars) * 9 + kPad * 2 + 12));
+            if (show_roster_) {
+                for (const auto& r : roster_lines_) {
+                    max_chars = std::max(max_chars, r.size());
+                }
+            }
+            desired_w = std::max(320, std::min(820, static_cast<int>(max_chars) * 9 + kPad * 2 + 12));
             desired_h = std::max(36, total_lines * kLineHeight + kPad * 2);
 
             need_redraw = dirty_;
@@ -227,11 +242,15 @@ private:
 
         std::string status;
         std::vector<std::string> lines;
+        std::vector<std::string> roster;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             status = status_line_;
             for (const auto& m : messages_) {
                 lines.push_back(m.text);
+            }
+            if (show_roster_) {
+                roster = roster_lines_;
             }
         }
 
@@ -260,6 +279,11 @@ private:
             TextOutA(hdc, kPad + 4, y, l.c_str(), static_cast<int>(l.size()));
             y += kLineHeight;
         }
+        SetTextColor(hdc, RGB(184, 235, 255));
+        for (const auto& r : roster) {
+            TextOutA(hdc, kPad + 4, y, r.c_str(), static_cast<int>(r.size()));
+            y += kLineHeight;
+        }
 
         if (old_font) SelectObject(hdc, old_font);
         EndPaint(hwnd, &ps);
@@ -268,6 +292,8 @@ private:
     std::mutex mutex_;
     std::string status_line_;
     std::deque<HudMessage> messages_;
+    std::vector<std::string> roster_lines_;
+    bool show_roster_ = false;
     bool dirty_ = true;
     HWND overlay_hwnd_ = nullptr;
     HFONT font_ = nullptr;

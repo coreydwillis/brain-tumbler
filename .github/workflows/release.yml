@@ -32,6 +32,7 @@ jobs:
         run: |
           mkdir -p dist/psycoopdx-linux-x86
           cp build-linux32/libpsycoopdx.so dist/psycoopdx-linux-x86/
+          cp build-linux32/psycoop_relay dist/psycoopdx-linux-x86/
           cp scripts/launch_linux_gog.sh dist/psycoopdx-linux-x86/
           cp psycoopdx.ini.example dist/psycoopdx-linux-x86/
           cp -r mods dist/psycoopdx-linux-x86/
@@ -67,6 +68,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist/psycoopdx-win32-x86 | Out-Null
           Copy-Item build-win32/Release/dinput8.dll dist/psycoopdx-win32-x86/
+          Copy-Item build-win32/Release/psycoop_relay.exe dist/psycoopdx-win32-x86/
           Copy-Item psycoopdx.ini.example dist/psycoopdx-win32-x86/
           Copy-Item docs/macos-guide.md dist/psycoopdx-win32-x86/
           Copy-Item -Recurse mods dist/psycoopdx-win32-x86/
@@ -93,6 +95,7 @@ jobs:
         run: |
           mkdir -p dist/psycoopdx-macos-x86_64
           cp build-macos/libpsycoopdx.dylib dist/psycoopdx-macos-x86_64/
+          cp build-macos/psycoop_relay dist/psycoopdx-macos-x86_64/
           cp scripts/launch_macos_gog.sh dist/psycoopdx-macos-x86_64/
           chmod +x dist/psycoopdx-macos-x86_64/launch_macos_gog.sh
           cp psycoopdx.ini.example dist/psycoopdx-macos-x86_64/

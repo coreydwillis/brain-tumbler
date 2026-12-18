@@ -303,6 +303,15 @@ public:
         syms_.lua_dostring(L, cmd);
     }
 
+    void teleport_local_player(const Vec3& pos) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        char cmd[128];
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_teleport_local(%.3f, %.3f, %.3f)", pos.x, pos.y, pos.z);
+        syms_.lua_dostring(L, cmd);
+    }
+
     void set_local_character(CharacterId character) override {
         lua_State* L = active_lua_state();
         if (!L) return;
@@ -432,6 +441,7 @@ static GameModeManager g_gamemode;
 static std::string g_configured_gamemode = "coop";
 static bool g_gamemode_auto_started = false;
 static bool g_controls_paused = false;
+static CoopHotkeyState g_hotkeys;
 static dispatch_source_t g_tick_timer = nullptr;
 static CFRunLoopTimerRef g_runloop_timer = nullptr;
 static std::chrono::steady_clock::time_point g_last_frame;
@@ -473,7 +483,19 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
         write_log_line(buf);
     }
     tick_from_macos_loop();
+
+    using CgKeyStateFn = bool (*)(int, std::uint16_t);
+    static CgKeyStateFn cg_key_state = reinterpret_cast<CgKeyStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceKeyState"));
+    bool show_roster = g_hotkeys.roster_pinned;
+    if (cg_key_state) {
+        // macOS HID virtual keycodes: F6=0x61, F7=0x62, F8=0x64, F9=0x65, Tab=0x30
+        show_roster = g_hotkeys.process(
+            cg_key_state(1, 0x61), cg_key_state(1, 0x62), cg_key_state(1, 0x64),
+            cg_key_state(1, 0x65), cg_key_state(1, 0x30),
+            g_net, g_adapter);
+    }
     g_hud.set_status_line(build_coop_status_line(g_net, g_gamemode));
+    g_hud.set_roster_lines(build_coop_roster_lines(g_net, g_gamemode), show_roster);
     g_hud.render_if_available();
     if (g_orig_flush_buffer) {
         reinterpret_cast<void (*)(id, SEL)>(g_orig_flush_buffer)(self, _cmd);

@@ -259,6 +259,15 @@ public:
         do_string(L, cmd);
     }
 
+    void teleport_local_player(const Vec3& pos) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        char cmd[128];
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_teleport_local(%.3f, %.3f, %.3f)", pos.x, pos.y, pos.z);
+        do_string(L, cmd);
+    }
+
     void set_local_character(CharacterId character) override {
         lua_State* L = active_lua_state();
         if (!L) return;
@@ -408,6 +417,7 @@ void worker_loop() {
     Win32Adapter adapter;
     CoopNetworkManager net;
     GameModeManager gamemode;
+    CoopHotkeyState hotkeys;
     bool gamemode_auto_started = false;
     bool controls_paused = false;
     adapter.initialize();
@@ -444,7 +454,23 @@ void worker_loop() {
         tick_host_gamemode_automation(net, gamemode, adapter, cfg.gamemode, gamemode_auto_started);
         gamemode.tick(net, dt);
         tick_gamemode_effects(net, gamemode, adapter, controls_paused);
+
+        DWORD fg_pid = 0;
+        if (HWND fg = GetForegroundWindow()) {
+            GetWindowThreadProcessId(fg, &fg_pid);
+        }
+        bool show_roster = hotkeys.roster_pinned;
+        if (fg_pid == GetCurrentProcessId()) {
+            show_roster = hotkeys.process(
+                (GetAsyncKeyState(VK_F6) & 0x8000) != 0,
+                (GetAsyncKeyState(VK_F7) & 0x8000) != 0,
+                (GetAsyncKeyState(VK_F8) & 0x8000) != 0,
+                (GetAsyncKeyState(VK_F9) & 0x8000) != 0,
+                (GetAsyncKeyState(VK_TAB) & 0x8000) != 0,
+                net, adapter);
+        }
         g_win_hud.set_status_line(build_coop_status_line(net, gamemode));
+        g_win_hud.set_roster_lines(build_coop_roster_lines(net, gamemode), show_roster);
         g_win_hud.tick();
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }

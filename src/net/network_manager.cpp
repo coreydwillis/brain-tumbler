@@ -422,6 +422,80 @@ void CoopNetworkManager::set_local_character(CharacterId character, EngineAdapte
     }
 }
 
+CharacterId CoopNetworkManager::cycle_local_character(EngineAdapter& adapter) {
+    const auto& all = CharacterRegistry::builtins();
+    std::size_t idx = 0;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (all[i].id == local_character_) {
+            idx = (i + 1) % all.size();
+            break;
+        }
+    }
+    const auto& next = all[idx];
+    set_local_character(next.id, &adapter);
+    adapter.show_hud_message("[psycoopdx] Character: " + next.display_name + " (F6 to cycle)");
+    return next.id;
+}
+
+bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
+    if (!connected_) {
+        adapter.show_hud_message("[psycoopdx] Not connected to a lobby yet.");
+        return false;
+    }
+    const auto& players = session_.network_players();
+    std::uint8_t target = 0xFF;
+    if (local_global_index_ != 0 && players[0].connected) {
+        target = 0;
+    } else {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (i != local_global_index_ && players[i].connected) {
+                target = i;
+                break;
+            }
+        }
+    }
+    if (target == 0xFF) {
+        adapter.show_hud_message("[psycoopdx] No teammates connected to teleport to.");
+        return false;
+    }
+
+    const auto& tp = players[target];
+    if (!tp.level_code.empty() && tp.level_code != last_local_level_ && !is_intro_or_menu_level(tp.level_code)) {
+        adapter.show_hud_message("[psycoopdx] Warping to " + tp.display_name + " in " + tp.level_code + "...");
+        adapter.warp_to_level(tp.level_code);
+        return true;
+    }
+
+    if (interpolators_[target].has_state()) {
+        Vec3 dest = latest_states_[target].position;
+        dest.x += 110.0f;
+        dest.y += 25.0f;
+        adapter.teleport_local_player(dest);
+        adapter.show_hud_message("[psycoopdx] Teleported to " + tp.display_name + "!");
+        return true;
+    }
+
+    adapter.show_hud_message("[psycoopdx] Waiting for " + tp.display_name + "'s position...");
+    return false;
+}
+
+bool CoopNetworkManager::summon_all_to_local_level(EngineAdapter& adapter) {
+    if (role_ != NetworkRole::Host) {
+        adapter.show_hud_message("[psycoopdx] Only the Host can summon everyone (use F7 to warp to Host).");
+        return false;
+    }
+    if (last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
+        return false;
+    }
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, local_global_index_, 0});
+    w.write_string(last_local_level_);
+    w.finalize_header();
+    broadcast_from_host(w.bytes());
+    adapter.show_hud_message("[psycoopdx] Summoning all players to " + last_local_level_ + "!");
+    return true;
+}
+
 void CoopNetworkManager::broadcast_warp(const std::string& level_code, EngineAdapter* adapter) {
     if (role_ != NetworkRole::Host || level_code.empty()) {
         return;

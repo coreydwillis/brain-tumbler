@@ -31,8 +31,11 @@ public:
             {CharacterId::SashaNein,     "sasha",    "Sasha Nein",      "characters/sasha.plb",    "anims/sasha/sasha_idle1.jan",       false, 0.45f, 0.72f, 1.00f},
             {CharacterId::MillaVodello,  "milla",    "Milla Vodello",   "characters/milla.plb",    "anims/milla/meditate.jan",          false, 1.00f, 0.48f, 0.82f},
             {CharacterId::FordCruller,   "ford",     "Ford Cruller",    "characters/janitor.plb",  "anims/janitor/rake_loop_janitor.jan", false, 0.40f, 0.90f, 0.85f},
-            {CharacterId::CoachOleander, "oleander", "Coach Oleander",  "characters/coach.plb",    "anims/coach/coach_radioidle1.jan",  false, 1.00f, 0.58f, 0.35f},
-            {CharacterId::BoydCooper,    "boyd",     "Boyd Cooper",     "characters/boyd.plb",     "anims/boyd/idle1.jan",              false, 0.88f, 0.94f, 1.00f},
+            {CharacterId::CoachOleander,   "oleander",     "Coach Oleander",   "characters/coach.plb",               "anims/coach/coach_radioidle1.jan",    false, 1.00f, 0.58f, 0.35f},
+            {CharacterId::BoydCooper,      "boyd",         "Boyd Cooper",      "characters/boyd.plb",                "anims/boyd/idle1.jan",                false, 0.88f, 0.94f, 1.00f},
+            {CharacterId::StraitjacketRaz, "straitjacket", "Straitjacket Raz", "characters/dart_straightjacket.plb", "",                                    true,  0.95f, 0.92f, 0.85f},
+            {CharacterId::BobbyZilch,      "bobby",        "Bobby Zilch",      "characters/bobbyziltch.plb",         "anims/bobby/talk_loop.jan",           false, 0.95f, 0.45f, 0.30f},
+            {CharacterId::Censor,          "censor",       "Censor",           "characters/censorlevel1.plb",        "",                                    false, 0.65f, 0.68f, 0.78f},
         };
         return kBuiltins;
     }
