@@ -39,38 +39,32 @@ struct ResolutionOption: Identifiable, Hashable {
 }
 
 enum MacDisplayModes {
-    /// Returns deduplicated logical display modes supported by the main macOS display
-    /// (sorted largest first), plus the current main screen's logical native size.
-    static func detect() -> (native: (Int, Int)?, supported: [(Int, Int)]) {
-        var native: (Int, Int)? = nil
+    /// Returns deduplicated hardware display modes supported by the main macOS display
+    /// (sorted largest first), plus a recommended fullscreen mode (preferring a mode matching
+    /// NSScreen.main if it is in CGDisplayCopyAllDisplayModes, otherwise 1280x800 or the largest).
+    static func detect() -> (recommended: (Int, Int)?, supported: [(Int, Int)]) {
+        var screenSize: (Int, Int)? = nil
         if let screen = NSScreen.main {
             let w = Int(round(screen.frame.width))
             let h = Int(round(screen.frame.height))
             if w >= 640 && h >= 480 {
-                native = (w, h)
+                screenSize = (w, h)
             }
         }
 
         var seen = Set<String>()
         var modes: [(Int, Int)] = []
 
-        func add(_ w: Int, _ h: Int) {
-            guard w >= 800 && h >= 600 else { return }
-            let key = "\(w)x\(h)"
-            if seen.insert(key).inserted {
-                modes.append((w, h))
-            }
-        }
-
-        if let n = native {
-            add(n.0, n.1)
-        }
-
         let modeOpts: CFDictionary = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
         if let rawModes = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), modeOpts) as? [CGDisplayMode] {
             for mode in rawModes {
-                // SDL 1.2 on macOS matches point (logical) mode dimensions
-                add(mode.width, mode.height)
+                let w = mode.width
+                let h = mode.height
+                guard w >= 800 && h >= 600 else { continue }
+                let key = "\(w)x\(h)"
+                if seen.insert(key).inserted {
+                    modes.append((w, h))
+                }
             }
         }
 
@@ -78,10 +72,19 @@ enum MacDisplayModes {
             if a.0 != b.0 { return a.0 > b.0 }
             return a.1 > b.1
         }
-        return (native, modes)
+
+        var recommended: (Int, Int)? = nil
+        if let s = screenSize, seen.contains("\(s.0)x\(s.1)") {
+            recommended = s
+        } else if seen.contains("1280x800") {
+            recommended = (1280, 800)
+        } else {
+            recommended = modes.first
+        }
+        return (recommended, modes)
     }
 
-    static func buildOptions() -> (native: (Int, Int)?, supportedSet: Set<String>, options: [ResolutionOption]) {
+    static func buildOptions() -> (recommended: (Int, Int)?, supportedSet: Set<String>, options: [ResolutionOption]) {
         let info = detect()
         var supportedSet = Set<String>()
         var options: [ResolutionOption] = []
@@ -91,8 +94,8 @@ enum MacDisplayModes {
             let key = "\(w)x\(h)"
             supportedSet.insert(key)
             addedKeys.insert(key)
-            let isNative = (info.native?.0 == w && info.native?.1 == h)
-            let suffix = isNative ? " (Native Display ★)" : " (Fullscreen ★)"
+            let isRec = (info.recommended?.0 == w && info.recommended?.1 == h)
+            let suffix = isRec ? " (Recommended ★)" : " (Fullscreen ★)"
             options.append(ResolutionOption(
                 id: key,
                 label: "\(w) × \(h)\(suffix)",
@@ -123,7 +126,7 @@ enum MacDisplayModes {
         }
 
         options.append(.custom)
-        return (info.native, supportedSet, options)
+        return (info.recommended, supportedSet, options)
     }
 }
 
@@ -331,9 +334,9 @@ struct ContentView: View {
                                         : "Auto-Sync Ready",
                                     tint: .accentColor
                                 )
-                                if let native = displayInfo.native {
+                                if let rec = displayInfo.recommended {
                                     StatusPill(
-                                        text: "Display \(native.0)×\(native.1)",
+                                        text: "Display \(rec.0)×\(rec.1)",
                                         tint: .secondary
                                     )
                                 }
@@ -370,9 +373,9 @@ struct ContentView: View {
                             Text("macOS fullscreen requires a display-supported mode (marked ★) or Psychonauts falls back to 800×600 windowed.")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
-                            if let native = displayInfo.native {
-                                Button("Use \(native.0)×\(native.1)") {
-                                    applyNativeDisplayResolution(native)
+                            if let rec = displayInfo.recommended {
+                                Button("Use \(rec.0)×\(rec.1)") {
+                                    applyNativeDisplayResolution(rec)
                                 }
                                 .controlSize(.small)
                             }
@@ -457,9 +460,9 @@ struct ContentView: View {
         }
         .onChange(of: s.fullscreen) { _, isFS in
             guard !isLoading else { return }
-            if isFS && !isSelectedResFullscreenSupported, let native = displayInfo.native {
-                applyNativeDisplayResolution(native)
-                showToast("Adjusted resolution to \(native.0)×\(native.1) for macOS fullscreen.")
+            if isFS && !isSelectedResFullscreenSupported, let rec = displayInfo.recommended {
+                applyNativeDisplayResolution(rec)
+                showToast("Adjusted resolution to \(rec.0)×\(rec.1) for macOS fullscreen.")
             }
         }
         .onChange(of: s) { _, _ in scheduleAutoSave() }
@@ -511,16 +514,6 @@ struct ContentView: View {
             extraArgs = res.config.extra_args ?? ""
             iniPath = res.ini_path
             profilesFound = res.profiles_found ?? 0
-
-            // If fullscreen is active on macOS with an unsupported mode, snap to native display mode
-            if s.fullscreen && !isSelectedResFullscreenSupported, let native = displayInfo.native {
-                applyNativeDisplayResolution(native)
-                DispatchQueue.main.async {
-                    isLoading = false
-                    saveImmediate()
-                }
-                return
-            }
             syncResolutionSelection()
         } catch {
             showToast("Could not load settings: \(error.localizedDescription)")
@@ -531,9 +524,9 @@ struct ContentView: View {
     private func restoreDefaults() {
         isLoading = true
         s = DisplaySettingsData()
-        if let native = displayInfo.native {
-            s.screen_width = native.0
-            s.screen_height = native.1
+        if let rec = displayInfo.recommended {
+            s.screen_width = rec.0
+            s.screen_height = rec.1
         }
         fixes = ModernizationFixesData()
         syncResolutionSelection()

@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.4" date="2026-12-18">
+      <description>
+        <p>Fixed macOS fullscreen mode detection to only treat real CGDisplayCopyAllDisplayModes hardware modes as fullscreen-supported (instead of forcing non-hardware desktop point sizes on MacBook Air/Pro displays) and stopped load() from silently overwriting saved resolutions.</p>
+      </description>
+    </release>
     <release version="0.4.3" date="2026-12-18">
       <description>
         <p>Fixed macOS fullscreen by passing Psychonauts's native -fullscreen, -width, and -height flags, activating the launched Psychonauts process to the foreground on macOS, and making Retina HiDPI disable opt-in.</p>
