@@ -4,6 +4,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -16,23 +17,55 @@ void handle_signal(int) {
     g_keep_running.store(false);
 }
 
+std::string trim_str(const std::string& s) {
+    const auto a = s.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return {};
+    const auto b = s.find_last_not_of(" \t\r\n");
+    return s.substr(a, b - a + 1);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     std::uint16_t port = psycoop::PsyCoopRelayServer::kDefaultPort;
     std::string blocklist_path;
+    std::string server_name;
+    std::string config_path;
+    std::size_t max_rooms = psycoop::PsyCoopRelayServer::kMaxRooms;
+
+    // Optional environment defaults (ideal for Docker / systemd / Fly.io)
+    if (const char* v = std::getenv("PSYCOOP_RELAY_PORT")) {
+        const int parsed = std::atoi(v);
+        if (parsed >= 1 && parsed <= 65535) port = static_cast<std::uint16_t>(parsed);
+    }
+    if (const char* v = std::getenv("PSYCOOP_RELAY_NAME")) server_name = v;
+    if (const char* v = std::getenv("PSYCOOP_RELAY_BLOCKLIST")) blocklist_path = v;
+    if (const char* v = std::getenv("PSYCOOP_RELAY_MAX_ROOMS")) {
+        const int parsed = std::atoi(v);
+        if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
+    }
+
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        if ((arg == "--port" || arg == "-p") && i + 1 < argc) {
+        if ((arg == "--config" || arg == "-c") && i + 1 < argc) {
+            config_path = argv[++i];
+        } else if ((arg == "--port" || arg == "-p") && i + 1 < argc) {
             const int parsed = std::atoi(argv[++i]);
             if (parsed >= 1 && parsed <= 65535) {
                 port = static_cast<std::uint16_t>(parsed);
             }
+        } else if ((arg == "--name" || arg == "-n") && i + 1 < argc) {
+            server_name = argv[++i];
+        } else if (arg == "--max-rooms" && i + 1 < argc) {
+            const int parsed = std::atoi(argv[++i]);
+            if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
         } else if ((arg == "--blocklist" || arg == "-b") && i + 1 < argc) {
             blocklist_path = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
-            std::cout << "psycoop-relay - MIT UDP Matchmaking & NAT Hole-Punching Server\n"
-                      << "Usage: psycoop_relay [port] [--port 27779] [--blocklist /path/to/external_wordlist.txt]\n";
+            std::cout << "psycoop-relay - MIT Dedicated UDP Matchmaking & NAT Hole-Punching Server\n"
+                      << "Usage: psycoop_relay [port] [--port 27779] [--name \"My Relay\"]\n"
+                      << "                     [--max-rooms 256] [--blocklist /path/wordlist.txt]\n"
+                      << "                     [--config /etc/psycoop-relay.ini]\n";
             return 0;
         } else if (!arg.empty() && arg[0] >= '0' && arg[0] <= '9') {
             const int parsed = std::atoi(arg.c_str());
@@ -42,10 +75,38 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (!config_path.empty()) {
+        std::ifstream cfg(config_path);
+        std::string line;
+        while (std::getline(cfg, line)) {
+            line = trim_str(line);
+            if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
+            const auto eq = line.find('=');
+            if (eq == std::string::npos) continue;
+            const std::string k = trim_str(line.substr(0, eq));
+            const std::string v = trim_str(line.substr(eq + 1));
+            if (k == "port") {
+                const int parsed = std::atoi(v.c_str());
+                if (parsed >= 1 && parsed <= 65535) port = static_cast<std::uint16_t>(parsed);
+            } else if (k == "name" || k == "server_name") {
+                server_name = v;
+            } else if (k == "blocklist") {
+                blocklist_path = v;
+            } else if (k == "max_rooms") {
+                const int parsed = std::atoi(v.c_str());
+                if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
+            }
+        }
+    }
+
     std::signal(SIGINT, handle_signal);
     std::signal(SIGTERM, handle_signal);
 
     psycoop::PsyCoopRelayServer server;
+    server.set_max_rooms(max_rooms);
+    if (!server_name.empty()) {
+        server.set_server_label(server_name);
+    }
     if (!blocklist_path.empty()) {
         if (server.load_blocklist_file(blocklist_path)) {
             std::cout << "[psycoop-relay] Loaded " << server.blocklist_size()
@@ -59,8 +120,12 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    std::cout << "[psycoop-relay] Listening on UDP " << server.local_port()
-              << " (Ctrl+C to stop)\n";
+    std::cout << "[psycoop-relay] Listening on UDP " << server.local_port();
+    if (!server.server_label().empty()) {
+        std::cout << " | Name: " << server.server_label();
+    }
+    std::cout << " | Max rooms: " << max_rooms << " (Ctrl+C to stop)\n";
+    std::cout.flush();
 
     std::size_t last_rooms = 0;
     while (g_keep_running.load()) {
@@ -69,6 +134,7 @@ int main(int argc, char** argv) {
         if (rooms != last_rooms) {
             last_rooms = rooms;
             std::cout << "[psycoop-relay] Active rooms: " << rooms << "\n";
+            std::cout.flush();
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }

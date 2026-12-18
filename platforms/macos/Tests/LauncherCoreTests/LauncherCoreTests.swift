@@ -131,6 +131,25 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertTrue(roomWithRelay.ready)
         XCTAssertEqual(roomWithRelay.host, "relay.example.com")
         XCTAssertEqual(roomWithRelay.roomCode, "CAMP-482")
+
+        // 1-step Online Invites (ROOM@host:port and psycoop://host:port/ROOM)
+        XCTAssertEqual(NetworkUtils.formatOnlineInvite(roomCode: "CAMP-482", relaySpec: "relay.example.com:27779"), "CAMP-482@relay.example.com:27779")
+        let onlineAt = NetworkUtils.parseOnlineInvite("CAMP-482@relay.example.com:27779")
+        XCTAssertEqual(onlineAt?.roomCode, "CAMP-482")
+        XCTAssertEqual(onlineAt?.host, "relay.example.com")
+        XCTAssertEqual(onlineAt?.port, 27779)
+
+        let onlineURI = NetworkUtils.parseOnlineInvite("psycoop://relay.example.com:27779/CAMP-482")
+        XCTAssertEqual(onlineURI?.roomCode, "CAMP-482")
+        XCTAssertEqual(onlineURI?.host, "relay.example.com")
+        XCTAssertEqual(onlineURI?.port, 27779)
+
+        let classifiedOnline = NetworkUtils.classifyJoinTarget("CAMP-482@relay.example.com:27779", relaySpec: "")
+        XCTAssertEqual(classifiedOnline.kind, .roomCode)
+        XCTAssertTrue(classifiedOnline.ready)
+        XCTAssertEqual(classifiedOnline.host, "relay.example.com")
+        XCTAssertEqual(classifiedOnline.port, 27779)
+        XCTAssertEqual(classifiedOnline.roomCode, "CAMP-482")
     }
 
     func testCleanUnsealedBundleRootPreservesContentsOnly() throws {

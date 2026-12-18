@@ -295,7 +295,25 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(room_ready.ready)
         self.assertEqual((room_ready.host, room_ready.port, room_ready.room_code), ("relay.example.com", 27779, "CAMP-482"))
 
-        # Live loopback UDP mock for PING/PONG and LIST/LIST_END
+        # 1-step Online Invites (ROOM@host:port and psycoop://host:port/ROOM)
+        from psycoopdx_launcher.network_helpers import format_online_invite, parse_online_invite
+
+        self.assertEqual(format_online_invite("CAMP-482", "relay.example.com:27779"), "CAMP-482@relay.example.com:27779")
+        self.assertEqual(parse_online_invite("CAMP-482@relay.example.com:27779"), ("CAMP-482", "relay.example.com", 27779))
+        self.assertEqual(parse_online_invite("psycoop://relay.example.com:27779/CAMP-482"), ("CAMP-482", "relay.example.com", 27779))
+        self.assertIsNone(parse_online_invite("CAMP-482@27779"))
+
+        online_inv = classify_join_target("CAMP-482@relay.example.com:27779", "")
+        self.assertEqual(online_inv.kind, "room_code")
+        self.assertTrue(online_inv.ready)
+        self.assertEqual((online_inv.host, online_inv.port, online_inv.room_code), ("relay.example.com", 27779, "CAMP-482"))
+
+        uri_inv = classify_join_target("psycoop://relay.example.com/CAMP-482", "")
+        self.assertEqual(uri_inv.kind, "room_code")
+        self.assertTrue(uri_inv.ready)
+        self.assertEqual((uri_inv.host, uri_inv.port, uri_inv.room_code), ("relay.example.com", 27779, "CAMP-482"))
+
+        # Live loopback UDP mock for PING/PONG (with dedicated relay label) and LIST/LIST_END
         import socket
         import threading
 
@@ -312,7 +330,7 @@ class LauncherSecurityTests(unittest.TestCase):
                     break
                 msg = data.decode("utf-8", errors="ignore")
                 if msg == "PSYRELAY1|PING":
-                    srv.sendto(b"PSYRELAY1|PONG|1|2", addr)
+                    srv.sendto(b"PSYRELAY1|PONG|1|2|Camp Dedicated Relay", addr)
                 elif msg == "PSYRELAY1|LIST":
                     srv.sendto(
                         b"PSYRELAY1|LOBBY|CAMP-482|127.0.0.1|27777|2|16|coop|CAMA|RazHost|0|Camp Fun",
@@ -326,11 +344,18 @@ class LauncherSecurityTests(unittest.TestCase):
         ping_res = ping_relay_server("127.0.0.1", srv_port, timeout_sec=1.0)
         self.assertTrue(ping_res.reachable)
         self.assertEqual((ping_res.public_rooms, ping_res.total_rooms), (1, 2))
+        self.assertIn("Camp Dedicated Relay", ping_res.message)
         list_res = query_relay_lobbies_ex("127.0.0.1", srv_port, timeout_sec=1.0)
         self.assertTrue(list_res.reachable)
         self.assertEqual(len(list_res.lobbies), 1)
         self.assertEqual(list_res.lobbies[0].room_code, "CAMP-482")
         t.join(timeout=1.0)
+
+        # Verify unlock_all_powers serializes into psycoopdx.ini
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = LauncherConfig(mode="host", unlock_all_powers=True)
+            ini_path = write_ini(Path(tmp), cfg)
+            self.assertIn("unlock_all_powers = true", ini_path.read_text(encoding="utf-8"))
 
         releases = [
             {"tag_name": "v0.8.0", "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.8.0", "assets": []},
@@ -350,10 +375,12 @@ class LauncherSecurityTests(unittest.TestCase):
             repo_root / "docs",
             repo_root / "tools",
             repo_root / "scripts",
+            repo_root / "docker",
+            repo_root / "deploy",
             repo_root / "README.md",
         ]
         offenders: list[str] = []
-        text_exts = {".h", ".cpp", ".py", ".swift", ".ps1", ".bat", ".sh", ".md", ".xml", ".css", ".in", ".example"}
+        text_exts = {".h", ".cpp", ".py", ".swift", ".ps1", ".bat", ".sh", ".md", ".xml", ".css", ".in", ".example", ".yml", ".yaml", ".toml", ".service", ".relay"}
         for target in scan_roots:
             paths = [target] if target.is_file() else list(target.rglob("*"))
             for p in paths:

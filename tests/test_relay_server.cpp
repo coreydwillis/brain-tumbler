@@ -71,8 +71,9 @@ public:
 int main() {
     using namespace psycoop;
 
-    // 1. Test PsyCoopRelayServer: REGISTER, LIST, JOIN (NAT hole-punch), PSYR relay, UNREGISTER
+    // 1. Test PsyCoopRelayServer: REGISTER, LIST, JOIN (NAT hole-punch), PSYR relay, UNREGISTER, server_label
     PsyCoopRelayServer relay;
+    relay.set_server_label("Camp Dedicated Relay");
     PSY_CHECK(relay.start(0));
     const Endpoint relay_ep{"127.0.0.1", relay.local_port()};
 
@@ -83,7 +84,7 @@ int main() {
 
     send_str(client_sock, relay_ep, "PSYRELAY1|PING");
     const std::string pong0 = recv_str(client_sock, relay);
-    PSY_CHECK(pong0 == "PSYRELAY1|PONG|0|0");
+    PSY_CHECK(pong0 == "PSYRELAY1|PONG|0|0|Camp Dedicated Relay");
 
     send_str(client_sock, relay_ep, "PSYRELAY1|LIST");
     const std::string empty_end = recv_str(client_sock, relay);
@@ -96,7 +97,7 @@ int main() {
 
     send_str(client_sock, relay_ep, "PSYRELAY1|PING");
     const std::string pong1 = recv_str(client_sock, relay);
-    PSY_CHECK(pong1 == "PSYRELAY1|PONG|1|1");
+    PSY_CHECK(pong1 == "PSYRELAY1|PONG|1|1|Camp Dedicated Relay");
 
     send_str(client_sock, relay_ep, "PSYRELAY1|LIST");
     const std::string lobby_reply = recv_str(client_sock, relay);
@@ -135,11 +136,32 @@ int main() {
     PSY_CHECK(relay.active_room_count() == 0);
     relay.stop();
 
-    // 2. Test expanded 11-character roster, F6 cycle, F7 teleport/warp, F8 summon, and TAB/F9 roster lines
+    // 2. Test expanded 11-character roster, authentic per-character SFX (no Raz vocals on non-Raz chars),
+    // F6 cycle, F7 teleport/warp, F8 summon, Unlock All PSI Powers sync, and TAB/F9 roster lines
     PSY_CHECK(CharacterRegistry::builtins().size() == 11);
     PSY_CHECK(CharacterRegistry::find_by_short_name("straitjacket")->uses_raz_rig);
     PSY_CHECK(CharacterRegistry::find_by_short_name("bobby")->mesh_path == "characters/bobbyziltch.plb");
     PSY_CHECK(CharacterRegistry::find_by_short_name("censor")->mesh_path == "characters/censorlevel1.plb");
+    for (const auto& ch : CharacterRegistry::builtins()) {
+        PSY_CHECK(!ch.sfx_jump.empty());
+        PSY_CHECK(!ch.sfx_djump.empty());
+        PSY_CHECK(!ch.sfx_attack.empty());
+        PSY_CHECK(!ch.sfx_hurt.empty());
+        PSY_CHECK(!ch.sfx_land.empty());
+        PSY_CHECK(!ch.sfx_ping.empty());
+        PSY_CHECK(!ch.sfx_emote.empty());
+        PSY_CHECK(!ch.sfx_spawn_lines.empty());
+        if (!ch.uses_raz_rig) {
+            std::string all_cues = ch.sfx_jump + "|" + ch.sfx_djump + "|" + ch.sfx_attack + "|" +
+                                   ch.sfx_hurt + "|" + ch.sfx_ping + "|" + ch.sfx_emote;
+            for (const auto& sl : ch.sfx_spawn_lines) {
+                all_cues += "|" + sl;
+            }
+            PSY_CHECK(all_cues.find("RazJumpVocals") == std::string::npos);
+            PSY_CHECK(all_cues.find("raz_melee") == std::string::npos);
+            PSY_CHECK(all_cues.find("GLRA") == std::string::npos);
+        }
+    }
 
     ExpansionAdapter host_ad;
     ExpansionAdapter client_ad;
@@ -189,6 +211,29 @@ int main() {
     PSY_CHECK(hotkeys.process(false, false, false, true, false, host, host_ad));
     const auto roster = build_coop_roster_lines(host, gm);
     PSY_CHECK(roster.size() >= 4);
+
+    // Unlock All PSI Powers syncs kPsiAll to both host and connected client via GlobalSyncTable
+    host.set_unlock_all_powers(true, &host_ad);
+    for (int i = 0; i < 12; ++i) {
+        host.tick(host_ad, 0.04f);
+        client.tick(client_ad, 0.04f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    PSY_CHECK(host.unlock_all_powers());
+    PSY_CHECK((host.saved_progression().unlocked_powers & kPsiAll) == kPsiAll);
+    PSY_CHECK(client.unlock_all_powers());
+    PSY_CHECK((client.saved_progression().unlocked_powers & kPsiAll) == kPsiAll);
+    {
+        const auto v = client.session().global_sync_table().get("unlock_all_powers");
+        PSY_CHECK(v.has_value() && std::holds_alternative<bool>(*v) && std::get<bool>(*v));
+    }
+
+    // Mode change publishes synced modeBrief into GlobalSyncTable
+    gm.set_mode(host, GameMode::KingOfTheMind);
+    {
+        const auto b = host.session().global_sync_table().get("modeBrief");
+        PSY_CHECK(b.has_value() && std::holds_alternative<std::string>(*b) && !std::get<std::string>(*b).empty());
+    }
 
     host.stop();
     client.stop();

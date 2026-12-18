@@ -143,6 +143,7 @@ class LauncherConfig:
     server_name: str = ""
     lobby_password: str = ""
     public_listing: bool = True
+    unlock_all_powers: bool = False
 
 
 def parse_steam_library_folders(vdf_path: Path) -> list[Path]:
@@ -268,6 +269,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"room_code = {room_code}\n"
         f"server_name = {server_name}\n"
         f"public_listing = {'true' if cfg.public_listing else 'false'}\n"
+        f"unlock_all_powers = {'true' if cfg.unlock_all_powers else 'false'}\n"
     )
     ini_path.write_text(content, encoding="utf-8")
     return ini_path
@@ -417,6 +419,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_SERVER_NAME={safe_server_name}",
         f"PSYCOOP_PASSWORD={safe_password}",
         f"PSYCOOP_PUBLIC={'1' if cfg.public_listing else '0'}",
+        f"PSYCOOP_UNLOCK_ALL_POWERS={'1' if cfg.unlock_all_powers else '0'}",
     ]
     if is_steam_install:
         env_prefix.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])

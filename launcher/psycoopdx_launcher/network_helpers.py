@@ -192,13 +192,57 @@ def parse_host_port(raw: str, default_port: int = 27779) -> tuple[str, int] | No
     return s, default_port
 
 
+def format_online_invite(room_code: str, relay_spec: str) -> str:
+    """Formats a single-string online invite (e.g. CAMP-482@relay.example.com:27779)."""
+    code = (room_code or "").strip() or "CAMP-101"
+    parsed = parse_host_port(relay_spec, 27779)
+    if not parsed:
+        return code
+    return f"{code}@{parsed[0]}:{parsed[1]}"
+
+
+def parse_online_invite(raw_input: str) -> tuple[str, str, int] | None:
+    """Parses ROOM@host[:port] or psycoop://host[:port]/ROOM into (room_code, relay_host, relay_port)."""
+    s = (raw_input or "").strip()
+    if not s:
+        return None
+    low = s.lower()
+    if low.startswith("psycoop://"):
+        rest = s[10:].strip()
+        if "/" in rest:
+            host_part, room_part = rest.split("/", 1)
+            room_part = room_part.strip().strip("/")
+            parsed = parse_host_port(host_part, 27779)
+            if parsed and _ROOM_CODE_RE.match(room_part) and not room_part.isdigit():
+                return room_part, parsed[0], parsed[1]
+        return None
+    if "@" in s:
+        room_part, host_part = s.split("@", 1)
+        room_part = room_part.strip()
+        parsed = parse_host_port(host_part, 27779)
+        if parsed and _ROOM_CODE_RE.match(room_part) and not room_part.isdigit():
+            return room_part, parsed[0], parsed[1]
+    return None
+
+
 def classify_join_target(raw_input: str, relay_spec: str = "") -> JoinTargetInfo:
     s = (raw_input or "").strip()
     if not s:
         return JoinTargetInfo(
             kind="empty",
-            summary="Paste an Invite Code (PSY-...), Host IP:Port, or Online Room Code.",
+            summary="Paste an Online Invite (CAMP-482@host:27779), Invite Code (PSY-...), IP:Port, or Room Code.",
             ready=False,
+        )
+    online_bundle = parse_online_invite(s)
+    if online_bundle:
+        rcode, rhost, rport = online_bundle
+        return JoinTargetInfo(
+            kind="room_code",
+            summary=f"Online Invite -> Room '{rcode}' on {rhost}:{rport}",
+            ready=True,
+            host=rhost,
+            port=rport,
+            room_code=rcode,
         )
     upper = s.upper()
     if upper.startswith("PSY-"):
@@ -271,8 +315,10 @@ def ping_relay_server(relay_host: str, relay_port: int = 27779, timeout_sec: flo
             if len(parts) >= 2 and parts[0] == "PSYRELAY1" and parts[1] == "PONG":
                 pub = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
                 tot = int(parts[3]) if len(parts) >= 4 and parts[3].isdigit() else pub
+                label = parts[4].strip() if len(parts) >= 5 and parts[4].strip() else ""
                 noun = "public server" if pub == 1 else "public servers"
-                return RelayPingResult(True, latency_ms, pub, tot, f"Online ({latency_ms} ms) - {pub} {noun}")
+                prefix = f"{label} - " if label else ""
+                return RelayPingResult(True, latency_ms, pub, tot, f"{prefix}Online ({latency_ms} ms) - {pub} {noun}")
     except socket.gaierror:
         return RelayPingResult(False, 0, 0, 0, f"Could not resolve hostname '{host}'.")
     except socket.timeout:

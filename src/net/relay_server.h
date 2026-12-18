@@ -8,7 +8,7 @@
 //   Relay  -> Host : PSYRELAY1|REGISTERED|<room_code>|<public_ip>|<public_port>
 //   Host   -> Relay: PSYRELAY1|UNREGISTER|<room_code>
 //   Client -> Relay: PSYRELAY1|PING
-//   Relay  -> Client: PSYRELAY1|PONG|<public_rooms>|<total_rooms>
+//   Relay  -> Client: PSYRELAY1|PONG|<public_rooms>|<total_rooms>|<server_label>
 //   Client -> Relay: PSYRELAY1|LIST
 //   Relay  -> Client: PSYRELAY1|LOBBY|<room_code>|<ip>|<port>|<players>|<max>|<gamemode>|<level>|<host_name>|<has_pw>|<server_name>
 //   Relay  -> Client: PSYRELAY1|LIST_END|<sent_count>
@@ -73,6 +73,13 @@ public:
     std::size_t active_room_count() const { return rooms_.size(); }
 
     void set_room_ttl_seconds(float ttl_sec) { room_ttl_sec_ = ttl_sec; }
+    void set_server_label(const std::string& label) {
+        server_label_ = sanitize_field(label, 48);
+    }
+    const std::string& server_label() const { return server_label_; }
+    void set_max_rooms(std::size_t max_rooms) {
+        max_rooms_ = std::max<std::size_t>(1, std::min<std::size_t>(1024, max_rooms));
+    }
     bool load_blocklist_file(const std::string& path) { return content_filter_.load_from_file(path); }
     void load_blocklist_text(const std::string& text) { content_filter_.load_from_text(text); }
     std::size_t blocklist_size() const { return content_filter_.size(); }
@@ -194,7 +201,7 @@ private:
                     return;
                 }
             } else {
-                if (rooms_.size() >= kMaxRooms) {
+                if (rooms_.size() >= max_rooms_) {
                     send_text(transport_, dgram.from, "PSYRELAY1|FULL");
                     return;
                 }
@@ -241,8 +248,11 @@ private:
             for (const auto& [_, room] : rooms_) {
                 if (room.is_public) ++public_count;
             }
-            send_text(transport_, dgram.from,
-                      "PSYRELAY1|PONG|" + std::to_string(public_count) + "|" + std::to_string(rooms_.size()));
+            std::string pong = "PSYRELAY1|PONG|" + std::to_string(public_count) + "|" + std::to_string(rooms_.size());
+            if (!server_label_.empty()) {
+                pong += "|" + server_label_;
+            }
+            send_text(transport_, dgram.from, pong);
             return;
         }
 
@@ -325,6 +335,8 @@ private:
     UdpTransport transport_;
     std::unordered_map<std::string, RelayRoom> rooms_;
     ContentWordFilter content_filter_;
+    std::string server_label_;
+    std::size_t max_rooms_ = kMaxRooms;
     float room_ttl_sec_ = 30.0f;
 };
 

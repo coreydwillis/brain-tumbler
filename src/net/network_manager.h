@@ -96,11 +96,17 @@ public:
             session_.global_sync_table().set("gamemode", gamemode_);
         }
     }
-    void configure_world_entry(bool skip_intro, bool keep_cutscenes, const std::string& start_level) {
+    void configure_world_entry(bool skip_intro,
+                               bool keep_cutscenes,
+                               const std::string& start_level,
+                               bool unlock_all_powers = false) {
         skip_intro_ = skip_intro;
         keep_cutscenes_ = keep_cutscenes;
         start_level_ = start_level;
+        unlock_all_powers_ = unlock_all_powers;
     }
+    bool unlock_all_powers() const { return unlock_all_powers_; }
+    void set_unlock_all_powers(bool enabled, EngineAdapter* adapter = nullptr);
     bool relay_enabled() const { return relay_enabled_; }
     const std::string& room_code() const { return relay_room_code_; }
 
@@ -158,6 +164,7 @@ private:
     bool lan_broadcast_enabled_ = true;
     bool skip_intro_ = false;
     bool keep_cutscenes_ = true;
+    bool unlock_all_powers_ = false;
     bool intro_warp_sent_ = false;
     bool client_joined_host_level_ = false;
     bool status_announced_ = false;

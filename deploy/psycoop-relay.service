@@ -1,0 +1,30 @@
+# Hardened systemd unit for running psycoop_relay as a dedicated Linux server
+# Install:
+#   sudo install -m 755 psycoop_relay /usr/local/bin/psycoop_relay
+#   sudo cp deploy/psycoop-relay.service /etc/systemd/system/psycoop-relay.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now psycoop-relay
+# Open UDP 27779 in your firewall (e.g. sudo ufw allow 27779/udp).
+
+[Unit]
+Description=PsyCoopDX PsyNet Dedicated UDP Matchmaking & NAT Relay Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+Environment="PSYCOOP_RELAY_PORT=27779"
+Environment="PSYCOOP_RELAY_NAME=Dedicated PsyNet Relay"
+Environment="PSYCOOP_RELAY_MAX_ROOMS=256"
+ExecStart=/usr/local/bin/psycoop_relay
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET
+
+[Install]
+WantedBy=multi-user.target

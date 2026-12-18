@@ -104,12 +104,14 @@ public struct CoopLaunchConfig: Sendable {
     public var serverName: String
     public var lobbyPassword: String
     public var publicListing: Bool
+    public var unlockAllPowers: Bool
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
                 skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CAMA",
                 relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "",
-                serverName: String = "", lobbyPassword: String = "", publicListing: Bool = true) {
+                serverName: String = "", lobbyPassword: String = "", publicListing: Bool = true,
+                unlockAllPowers: Bool = false) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -125,6 +127,7 @@ public struct CoopLaunchConfig: Sendable {
         self.serverName = serverName
         self.lobbyPassword = lobbyPassword
         self.publicListing = publicListing
+        self.unlockAllPowers = unlockAllPowers
     }
 }
 
@@ -379,13 +382,54 @@ public enum NetworkUtils {
         return (s, defaultPort)
     }
 
+    public static func formatOnlineInvite(roomCode: String, relaySpec: String) -> String {
+        let code = roomCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "CAMP-101" : roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parsed = parseHostPort(relaySpec, defaultPort: 27779) else { return code }
+        return "\(code)@\(parsed.host):\(parsed.port)"
+    }
+
+    public static func parseOnlineInvite(_ rawInput: String) -> (roomCode: String, host: String, port: UInt16)? {
+        let s = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return nil }
+        let codeAllowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+        func isValidCode(_ c: String) -> Bool {
+            c.count >= 2 && c.count <= 32 && !c.allSatisfy(\.isNumber) && c.unicodeScalars.allSatisfy { codeAllowed.contains($0) }
+        }
+        if s.lowercased().hasPrefix("psycoop://") {
+            let rest = String(s.dropFirst(10)).trimmingCharacters(in: .whitespaces)
+            if let slash = rest.firstIndex(of: "/") {
+                let hostPart = String(rest[..<slash])
+                let roomPart = String(rest[rest.index(after: slash)...]).trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+                if let parsed = parseHostPort(hostPart, defaultPort: 27779), isValidCode(roomPart) {
+                    return (roomPart, parsed.host, parsed.port)
+                }
+            }
+            return nil
+        }
+        if let at = s.firstIndex(of: "@") {
+            let roomPart = String(s[..<at]).trimmingCharacters(in: .whitespaces)
+            let hostPart = String(s[s.index(after: at)...]).trimmingCharacters(in: .whitespaces)
+            if let parsed = parseHostPort(hostPart, defaultPort: 27779), isValidCode(roomPart) {
+                return (roomPart, parsed.host, parsed.port)
+            }
+        }
+        return nil
+    }
+
     public static func classifyJoinTarget(_ rawInput: String, relaySpec: String = "") -> JoinTargetInfo {
         let s = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty {
             return JoinTargetInfo(
                 kind: .empty,
-                summary: "Paste an Invite Code (PSY-...), Host IP:Port, or Online Room Code.",
+                summary: "Paste an Online Invite (CAMP-482@host:27779), Invite Code (PSY-...), IP:Port, or Room Code.",
                 ready: false, host: "", port: 27777, roomCode: ""
+            )
+        }
+        if let bundled = parseOnlineInvite(s) {
+            return JoinTargetInfo(
+                kind: .roomCode,
+                summary: "Online Invite -> Room '\(bundled.roomCode)' on \(bundled.host):\(bundled.port)",
+                ready: true, host: bundled.host, port: bundled.port, roomCode: bundled.roomCode
             )
         }
         if s.uppercased().hasPrefix("PSY-") {
@@ -465,8 +509,10 @@ public enum NetworkUtils {
             if parts.count >= 2, parts[0] == "PSYRELAY1", parts[1] == "PONG" {
                 let pub = parts.count >= 3 ? (Int(parts[2]) ?? 0) : 0
                 let tot = parts.count >= 4 ? (Int(parts[3]) ?? pub) : pub
+                let label = parts.count >= 5 ? parts[4].trimmingCharacters(in: .whitespaces) : ""
+                let prefix = label.isEmpty ? "" : "\(label) - "
                 let noun = pub == 1 ? "public server" : "public servers"
-                return RelayPingResult(reachable: true, latencyMs: ms, publicRooms: pub, totalRooms: tot, message: "Online (\(ms) ms) - \(pub) \(noun)")
+                return RelayPingResult(reachable: true, latencyMs: ms, publicRooms: pub, totalRooms: tot, message: "\(prefix)Online (\(ms) ms) - \(pub) \(noun)")
             }
         }
         return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: "No response from \(relayHost):\(relayPort) (is psycoop_relay running on UDP \(relayPort)?).")
@@ -959,6 +1005,7 @@ public enum GameLauncher {
         env["PSYCOOP_SERVER_NAME"] = cleanEnv(config.serverName, maxLen: 48).replacingOccurrences(of: "|", with: "-")
         env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
         env["PSYCOOP_PUBLIC"] = config.publicListing ? "1" : "0"
+        env["PSYCOOP_UNLOCK_ALL_POWERS"] = config.unlockAllPowers ? "1" : "0"
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"

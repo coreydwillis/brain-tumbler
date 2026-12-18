@@ -197,6 +197,7 @@ private:
         StartRound,
         SummonAll,
         ToggleCutscenes,
+        ToggleAllPowers,
         ResetScores,
         LeaveMultiplayer,
     };
@@ -308,6 +309,11 @@ private:
                              keep_cs ? "Cutscenes: Story Co-op (Toggle Open-World)"
                                      : "Cutscenes: Open-World (Toggle Story Co-op)",
                              "/cutscenes"});
+            items.push_back({MenuActionId::ToggleAllPowers,
+                             net.unlock_all_powers()
+                                 ? "PSI Powers: All 8 Unlocked (Toggle)"
+                                 : "PSI Powers: Progression (Unlock All)",
+                             "/allpowers"});
             if (mode != GameMode::Coop) {
                 items.push_back({MenuActionId::ResetScores, "Reset Competitive Scores", "/resetscores"});
             }
@@ -370,6 +376,10 @@ private:
                 const bool keep_cs = read_keep_cutscenes(net);
                 gm.handle_chat_command(net, &adapter, keep_cs ? "/cutscenes off" : "/cutscenes on");
                 adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::ToggleAllPowers: {
+                net.set_unlock_all_powers(!net.unlock_all_powers(), &adapter);
                 break;
             }
             case MenuActionId::ResetScores:
@@ -508,11 +518,22 @@ private:
             return matches;
         }
 
-        static const std::array<const char*, 17> kCommands = {
+        if (low.rfind("/allpowers ", 0) == 0) {
+            const std::string prefix = low.substr(11);
+            for (const char* opt : {"on", "off"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/allpowers " + os);
+                }
+            }
+            return matches;
+        }
+
+        static const std::array<const char*, 19> kCommands = {
             "/char ", "/warp ", "/mode ", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart",
-            "/scores", "/resetscores", "/cutscenes ", "/invite", "/leave",
-            "/mods", "/reloadmods", "/help"
+            "/scores", "/resetscores", "/cutscenes ", "/allpowers ",
+            "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"
         };
         for (const char* cmd : kCommands) {
             const std::string cs(cmd);

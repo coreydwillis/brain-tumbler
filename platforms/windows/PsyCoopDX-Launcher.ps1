@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.37"
+$AppVersion = "0.9.38"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -390,6 +390,30 @@ function Get-RelayError([string]$raw) {
     return "Invalid relay address. Use hostname:port or IP:port (e.g. relay.example.com:27779)."
 }
 
+function Parse-OnlineInvite([string]$raw) {
+    $s = if ($raw) { $raw.Trim() } else { "" }
+    if (-not $s) { return $null }
+    if ($s.ToLowerInvariant().StartsWith("psycoop://")) {
+        $rest = $s.Substring(10).Trim()
+        if ($rest -match '^([^/]+)/([A-Za-z0-9_-]{2,32})/?$') {
+            $parsed = Parse-RelayHostPort $Matches[1] 27779
+            $rc = $Matches[2]
+            if ($parsed -and $rc -notmatch '^\d+$') {
+                return @{ RoomCode = $rc; Host = $parsed.Host; Port = $parsed.Port }
+            }
+        }
+        return $null
+    }
+    if ($s -match '^([A-Za-z0-9_-]{2,32})@(.+)$') {
+        $rc = $Matches[1]
+        $parsed = Parse-RelayHostPort $Matches[2] 27779
+        if ($parsed -and $rc -notmatch '^\d+$') {
+            return @{ RoomCode = $rc; Host = $parsed.Host; Port = $parsed.Port }
+        }
+    }
+    return $null
+}
+
 function Test-RelayServer([string]$relaySpec) {
     $parsed = Parse-RelayHostPort $relaySpec 27779
     if (-not $parsed) {
@@ -410,8 +434,9 @@ function Test-RelayServer([string]$relaySpec) {
         if ($parts.Length -ge 2 -and $parts[0] -eq "PSYRELAY1" -and $parts[1] -eq "PONG") {
             $pub = 0
             if ($parts.Length -ge 3) { [void][int]::TryParse($parts[2], [ref]$pub) }
+            $label = if ($parts.Length -ge 5 -and $parts[4].Trim()) { "$($parts[4].Trim()) - " } else { "" }
             $noun = if ($pub -eq 1) { "public server" } else { "public servers" }
-            return @{ Reachable = $true; LatencyMs = $ms; PublicRooms = $pub; Message = "Online ($ms ms) - $pub $noun" }
+            return @{ Reachable = $true; LatencyMs = $ms; PublicRooms = $pub; Message = "${label}Online ($ms ms) - $pub $noun" }
         }
         return @{ Reachable = $false; LatencyMs = 0; PublicRooms = 0; Message = "Unexpected response from $($parsed.Host):$($parsed.Port)." }
     } catch {
@@ -550,6 +575,7 @@ function Launch-PsyCoop([hashtable]$opts) {
     $level   = Sanitize-IniValue $opts.StartLevel
     $skipVal = if ($opts.SkipIntro) { "true" } else { "false" }
     $keepVal = if ($opts.KeepCutscenes) { "true" } else { "false" }
+    $allPowVal = if ($opts.UnlockAllPowers) { "true" } else { "false" }
 
     $iniLines = @(
         "[psycoopdx]"
@@ -567,6 +593,7 @@ function Launch-PsyCoop([hashtable]$opts) {
         "room_code = $rCode"
         "server_name = $sName"
         "public_listing = $pubVal"
+        "unlock_all_powers = $allPowVal"
     )
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($iniPath, ($iniLines -join "`r`n") + "`r`n", $utf8NoBom)
@@ -824,6 +851,13 @@ $txtHostPass.Size = New-Object System.Drawing.Size(170, 25)
 $txtHostPass.BackColor = $bgInput; $txtHostPass.ForeColor = $fgText; $txtHostPass.BorderStyle = "FixedSingle"
 $tabHost.Controls.Add($txtHostPass)
 
+$chkUnlockPowers = New-Object System.Windows.Forms.CheckBox
+$chkUnlockPowers.Text = "Unlock All 8 PSI Powers"
+$chkUnlockPowers.Checked = $false
+$chkUnlockPowers.Location = New-Object System.Drawing.Point(332, 215)
+$chkUnlockPowers.AutoSize = $true
+$tabHost.Controls.Add($chkUnlockPowers)
+
 $chkSkipIntro = New-Object System.Windows.Forms.CheckBox
 $chkSkipIntro.Text = "Start Directly in World (skip opening logos & title menus)"
 $chkSkipIntro.Checked = $true
@@ -942,11 +976,11 @@ function Update-HostConnUI {
         $rc = if ($txtHostRoom.Text.Trim()) { $txtHostRoom.Text.Trim() } else { "CAMP-101" }
         $parsed = Parse-RelayHostPort $txtHostRelay.Text 27779
         if ($parsed) {
-            $lblInvite.Text = "Online Room Code:  $rc   (Relay: $($parsed.Host):$($parsed.Port))"
+            $lblInvite.Text = "Online Invite:  $rc@$($parsed.Host):$($parsed.Port)"
         } else {
             $lblInvite.Text = "Online Room Code:  $rc   (Enter Relay Server below)"
         }
-        $btnCopyInvite.Text = "Copy Room"
+        $btnCopyInvite.Text = "Copy Invite"
     } elseif ($idx -eq 1) {
         $pnlHostRelay.Visible = $false
         $pnlHostHint.Visible = $true
@@ -991,8 +1025,10 @@ $btnTestHostRelay.Add_Click({
 $btnCopyInvite.Add_Click({
     if ($cmbHostConn.SelectedIndex -eq 2) {
         $rc = if ($txtHostRoom.Text.Trim()) { $txtHostRoom.Text.Trim() } else { "CAMP-101" }
-        [System.Windows.Forms.Clipboard]::SetText($rc)
-        $lblInvite.Text = "Copied Room Code:  $rc"
+        $parsed = Parse-RelayHostPort $txtHostRelay.Text 27779
+        $shareVal = if ($parsed) { "$rc@$($parsed.Host):$($parsed.Port)" } else { $rc }
+        [System.Windows.Forms.Clipboard]::SetText($shareVal)
+        $lblInvite.Text = "Copied Online Invite:  $shareVal"
     } else {
         $p = 27777; [void][int]::TryParse($txtHostPort.Text, [ref]$p)
         $code = Encode-InviteCode $lanIp $p
@@ -1047,8 +1083,9 @@ $btnHostLaunch.Add_Click({
         RelayPort     = $rPort
         RoomCode      = $rCode
         ServerName    = $txtServerName.Text
-        Password      = $txtHostPass.Text
-        PublicListing = $isPublic
+        Password        = $txtHostPass.Text
+        PublicListing   = $isPublic
+        UnlockAllPowers = $chkUnlockPowers.Checked
     }
 })
 $tabHost.Controls.Add($btnHostLaunch)
@@ -1107,9 +1144,13 @@ $tabJoin.Controls.Add($lblJoinDetect)
 
 $txtJoinTarget.Add_TextChanged({
     $raw = $txtJoinTarget.Text.Trim()
+    $bundled = Parse-OnlineInvite $raw
     if (-not $raw) {
-        $lblJoinDetect.Text = "Click Scan LAN below, or paste a PSY-... Invite Code, Host IP, or Online Room Code."
+        $lblJoinDetect.Text = "Click Scan LAN below, or paste an Online Invite (CAMP-482@host:27779), PSY-... Code, or IP."
         $lblJoinDetect.ForeColor = $fgMuted
+    } elseif ($bundled) {
+        $lblJoinDetect.Text = "Detected: 1-Step Online Invite -> Room '$($bundled.RoomCode)' on $($bundled.Host):$($bundled.Port)"
+        $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(110, 225, 130)
     } elseif ($raw.ToUpper().StartsWith("PSY-")) {
         $dec = Decode-InviteCode $raw
         if ($dec) {
@@ -1189,7 +1230,27 @@ $btnJoinLaunch.Add_Click({
     $target = $txtJoinTarget.Text.Trim()
     $p = 27777; [void][int]::TryParse($txtJoinPort.Text, [ref]$p)
     if (-not $target) {
-        [System.Windows.Forms.MessageBox]::Show("Select a LAN lobby or enter an Invite Code (PSY-...), Host IP:Port, or Online Room Code.", "PsyCoopDX", "OK", "Warning") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Select a LAN lobby or enter an Online Invite (CAMP-482@host:27779), PSY-... Code, Host IP, or Room Code.", "PsyCoopDX", "OK", "Warning") | Out-Null
+        return
+    }
+    $bundledInvite = Parse-OnlineInvite $target
+    if ($bundledInvite) {
+        Launch-PsyCoop @{
+            GameDir       = $txtDir.Text
+            Mode          = "client"
+            HostIp        = $bundledInvite.Host
+            Port          = $bundledInvite.Port
+            PlayerName    = $txtJoinName.Text
+            Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
+            Gamemode      = "coop"
+            StartLevel    = ""
+            SkipIntro     = $chkSkipIntro.Checked
+            KeepCutscenes = $chkKeepCutscenes.Checked
+            RelayHost     = $bundledInvite.Host
+            RelayPort     = $bundledInvite.Port
+            RoomCode      = $bundledInvite.RoomCode
+            Password      = $txtJoinPass.Text
+        }
         return
     }
     if ($target.ToUpper().StartsWith("PSY-")) {

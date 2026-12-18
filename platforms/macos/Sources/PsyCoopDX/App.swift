@@ -114,6 +114,9 @@ final class LauncherModel: ObservableObject {
     @Published var keepCutscenes: Bool = (UserDefaults.standard.object(forKey: "psycoop.keepCutscenes") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(keepCutscenes, forKey: "psycoop.keepCutscenes") }
     }
+    @Published var unlockAllPowers: Bool = (UserDefaults.standard.object(forKey: "psycoop.unlockAllPowers") as? Bool) ?? false {
+        didSet { UserDefaults.standard.set(unlockAllPowers, forKey: "psycoop.unlockAllPowers") }
+    }
     @Published var startLevel: String = UserDefaults.standard.string(forKey: "psycoop.startLevel") ?? "CAMA" {
         didSet { UserDefaults.standard.set(startLevel, forKey: "psycoop.startLevel") }
     }
@@ -174,7 +177,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.37"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.38"
         return "v\(ver)"
     }()
 
@@ -307,9 +310,9 @@ final class LauncherModel: ObservableObject {
     func copyInviteCode() {
         NSPasteboard.general.clearContents()
         if hostConnectionMode == .relay {
-            let code = roomCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "CAMP-101" : roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
-            NSPasteboard.general.setString(code, forType: .string)
-            showToast("Copied Room Code '\(code)' to clipboard")
+            let invite = NetworkUtils.formatOnlineInvite(roomCode: roomCode, relaySpec: relayServer)
+            NSPasteboard.general.setString(invite, forType: .string)
+            showToast("Copied Online Invite '\(invite)' to clipboard")
         } else {
             NSPasteboard.general.setString(currentInviteCode, forType: .string)
             showToast("Copied \(currentInviteCode) to clipboard")
@@ -475,7 +478,8 @@ final class LauncherModel: ObservableObject {
             roomCode: finalRoom,
             serverName: cleanServer.isEmpty ? "\(playerName)'s Lobby" : cleanServer,
             lobbyPassword: hostPassword.trimmingCharacters(in: .whitespacesAndNewlines),
-            publicListing: isPublic
+            publicListing: isPublic,
+            unlockAllPowers: unlockAllPowers
         )
         launch(cfg)
     }
@@ -799,6 +803,9 @@ struct ContentView: View {
                             PillBadge(text: model.activeModeShortName)
                             PillBadge(text: model.startLevel)
                             PillBadge(text: "Up to 16 Players")
+                            if model.unlockAllPowers {
+                                PillBadge(text: "All PSI Powers", tint: .green)
+                            }
                             if model.launcherFixesSynced {
                                 PillBadge(text: "Launcher Fixes Synced", tint: .green)
                             }
@@ -842,15 +849,15 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         if model.hostConnectionMode == .relay {
-                            let displayRoom = model.roomCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "CAMP-101" : model.roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
-                            Text("ONLINE ROOM CODE (PSYNET RELAY)")
+                            let bundledInvite = NetworkUtils.formatOnlineInvite(roomCode: model.roomCode, relaySpec: model.relayServer)
+                            Text("1-STEP ONLINE INVITE (PSYNET RELAY)")
                                 .font(.caption2.weight(.bold))
                                 .foregroundColor(.secondary)
-                            Text(displayRoom)
+                            Text(bundledInvite)
                                 .font(.system(.title3, design: .monospaced).bold())
                                 .textSelection(.enabled)
-                            if let parsed = NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
-                                Text("Relay: \(parsed.host):\(parsed.port)  |  \(model.publicListing ? "Public Online Browser" : "Private (Room Code Only)")")
+                            if NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) != nil {
+                                Text("Friends paste this 1-step invite under Join -> Invite / Room Code  |  \(model.publicListing ? "Public Online Browser" : "Private (Invite Only)")")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             } else {
@@ -928,8 +935,8 @@ struct ContentView: View {
                             TextField("Server Name (Optional)", text: $model.serverName)
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Need a Relay Server?").font(.subheadline)
-                                    Text("Run './psycoop_relay 27779' on any VPS or home server (open UDP 27779).")
+                                    Text("Dedicated Relay Server (No Tailscale Needed)").font(.subheadline)
+                                    Text("Self-host with Docker (docker compose -f docker/docker-compose.relay.yml up -d), Fly.io, or './psycoop_relay 27779'.")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
@@ -980,9 +987,10 @@ struct ContentView: View {
                         }
                     }
 
-                    Section("World & Cutscene Rules") {
+                    Section("World & Server Rules") {
                         Toggle("Start Directly in World (Skip Opening Menus)", isOn: $model.skipIntro)
                         Toggle("Story Co-op (Keep All Cutscenes)", isOn: $model.keepCutscenes)
+                        Toggle("Unlock All PSI Powers for Everyone", isOn: $model.unlockAllPowers)
                     }
 
                     Section("Psychonauts Installation") {
@@ -1191,9 +1199,9 @@ struct ContentView: View {
                     }
 
                     if model.joinViewMode == .code {
-                        Section("Join by Invite Code, Direct IP, or Online Room Code") {
+                        Section("Join by Online Invite, Invite Code, Direct IP, or Room Code") {
                             HStack {
-                                TextField("Invite Code (PSY-…), IP:Port, or Room Code", text: $model.joinCode)
+                                TextField("Online Invite (CAMP-482@host:27779), PSY-… Code, IP:Port, or Room", text: $model.joinCode)
                                 Button { model.pasteJoinCode() } label: {
                                     Image(systemName: "doc.on.clipboard")
                                 }
@@ -1201,6 +1209,7 @@ struct ContentView: View {
                                 .help("Paste from Clipboard")
                             }
                             let target = model.joinTargetInfo
+                            let hasBundledRelay = NetworkUtils.parseOnlineInvite(model.joinCode) != nil
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Connection Target").font(.subheadline)
@@ -1215,14 +1224,14 @@ struct ContentView: View {
                                 case .directIP:
                                     PillBadge(text: "Direct IP", tint: .green)
                                 case .roomCode:
-                                    PillBadge(text: target.ready ? "Online Room" : "Needs Relay", tint: target.ready ? .green : .orange)
+                                    PillBadge(text: target.ready ? (hasBundledRelay ? "Online Invite" : "Online Room") : "Needs Relay", tint: target.ready ? .green : .orange)
                                 case .invalidInvite, .invalid:
                                     PillBadge(text: "Invalid", tint: .red)
                                 case .empty:
                                     PillBadge(text: "Waiting")
                                 }
                             }
-                            if target.kind == .roomCode {
+                            if target.kind == .roomCode && !hasBundledRelay {
                                 TextField("PsyNet Relay Server (hostname:27779)", text: $model.relayServer)
                             }
                             SecureField("Lobby Password (if required)", text: $model.joinPassword)
