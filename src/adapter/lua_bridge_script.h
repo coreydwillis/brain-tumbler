@@ -21,6 +21,16 @@ inline std::string escape_lua_single_quoted_str(const std::string& s) {
     return out;
 }
 
+// GetCurrentAnimName(Global.player) returns bare filenames like "listen.jan" or "run.jan",
+// whereas LoadAnim() requires the full packfile path ("anims/dartnew/listen.jan").
+inline std::string normalize_raz_anim_path(const std::string& raw_anim) {
+    if (raw_anim.empty()) return {};
+    if (raw_anim.find('/') != std::string::npos || raw_anim.find('\\') != std::string::npos) {
+        return escape_lua_single_quoted_str(raw_anim);
+    }
+    return escape_lua_single_quoted_str("anims/dartnew/" + raw_anim);
+}
+
 inline GameMode parse_gamemode_name(const std::string& name) {
     if (name == "hide_and_seek") return GameMode::HideAndSeek;
     if (name == "tag") return GameMode::Tag;

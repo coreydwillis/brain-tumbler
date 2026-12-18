@@ -154,11 +154,7 @@ public:
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        std::string anim;
-        for (char c : state.anim_name) {
-            if (c == '\\' || c == '\'') anim.push_back('\\');
-            else if (c != '\n' && c != '\r') anim.push_back(c);
-        }
+        const std::string anim = normalize_raz_anim_path(state.anim_name);
         char cmd[384];
         std::snprintf(cmd, sizeof(cmd),
                       "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, '%s')",

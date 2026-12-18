@@ -228,7 +228,7 @@ public:
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        const std::string anim = escape_lua_single_quoted(state.anim_name);
+        const std::string anim = normalize_raz_anim_path(state.anim_name);
         char cmd[384];
         std::snprintf(cmd, sizeof(cmd),
                       "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, '%s')",

@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.18" date="2026-12-17">
+      <description>
+        <p>Fixed remote Raz puppet animation path resolution: GetCurrentAnimName() returns bare filenames (e.g. listen.jan), now normalized to anims/dartnew/&lt;file&gt; across Linux, macOS, and Windows so live remote animations play with zero preload warnings (#8/#11).</p>
+      </description>
+    </release>
     <release version="0.8.17" date="2026-12-17">
       <description>
         <p>Reverted unsafe GameApp+0xd9 boot-video memory write on Linux (fixing TeleKinesisEntity startup assert) while keeping verified Global.OtherEntities.Mover puppet/avatar spawning and Client Host-level matching.</p>
