@@ -11,6 +11,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace psycoop {
@@ -41,6 +42,8 @@ public:
     void publish_saved_progression(const SavedProgression& delta);
     bool publish_entity_state(const EntityState& state);
     bool publish_collected_entity(const std::string& level_code, const std::string& entity_name);
+    bool publish_world_event(const WorldEvent& ev);
+    std::size_t world_event_count() const { return world_events_.size(); }
     void set_local_character(CharacterId character, EngineAdapter* adapter = nullptr);
     CharacterId cycle_local_character(EngineAdapter& adapter);
     bool teleport_to_teammate(EngineAdapter& adapter);
@@ -85,6 +88,9 @@ private:
     void send_local_snapshot(const PlayerState& state);
     void send_sync_snapshot_to_peer(std::uint8_t target_index);
     void send_level_entities_to_peer(std::uint8_t target_index, const std::string& level_code);
+    void send_world_events_to_peer(std::uint8_t target_index);
+    static std::string world_event_dedup_key(const WorldEvent& ev);
+    static bool sanitize_world_event(WorldEvent& ev);
     void flush_dirty_sync_tables();
     void check_peer_timeouts(EngineAdapter& adapter);
     void disconnect_peer(std::uint8_t peer_index, EngineAdapter& adapter, bool notify_others);
@@ -134,6 +140,7 @@ private:
     float handshake_retry_accum_ = 0.0f;
     std::vector<ChatEntry> chat_log_;
     std::vector<std::string> pending_local_hud_;
+    std::unordered_map<std::string, WorldEvent> world_events_;
 };
 
 } // namespace psycoop

@@ -317,6 +317,24 @@ public:
         do_string(L, cmd.c_str());
     }
 
+    std::vector<WorldEvent> drain_local_world_events() override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        ensure_helpers(L);
+        const std::string wire = read_global_string(L, "__psycoop_world_events_csv");
+        if (wire.empty()) return {};
+        do_string(L, "__psycoop_world_events_csv = ''");
+        return parse_world_events_wire(wire);
+    }
+
+    void apply_remote_world_event(const WorldEvent& ev) override {
+        lua_State* L = active_lua_state();
+        if (!L || ev.key.empty()) return;
+        ensure_helpers(L);
+        const std::string cmd = format_apply_world_event_lua(ev);
+        do_string(L, cmd.c_str());
+    }
+
     void set_local_controls_paused(bool paused) override {
         lua_State* L = active_lua_state();
         if (!L) return;

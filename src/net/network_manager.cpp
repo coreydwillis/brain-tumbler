@@ -109,6 +109,7 @@ void CoopNetworkManager::stop() {
     transport_.close();
     lan_discovery_.close();
     entity_store_.clear();
+    world_events_.clear();
     role_ = NetworkRole::Disconnected;
     connected_ = false;
     intro_warp_sent_ = false;
@@ -284,20 +285,29 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         session_.recompute_area_hosts();
         send_level_change(current_level);
 
-        // Apply any collectibles already collected in this level by teammates
+        // Apply any collectibles & world events already recorded for this session/level
         if (lua_ready && !current_level.empty() && !is_intro_or_menu_level(current_level)) {
             for (const auto& ent : entity_store_.list_for_level(current_level)) {
                 if ((ent.flags & kEntityCollected) && !ent.entity_name.empty()) {
                     adapter.mark_remote_entity_collected(ent.entity_name);
                 }
             }
+            for (const auto& kv : world_events_) {
+                const WorldEvent& ev = kv.second;
+                if (ev.kind != WorldEventKind::EntityMessage || ev.scope == current_level) {
+                    adapter.apply_remote_world_event(ev);
+                }
+            }
         }
     }
 
-    // 4b. Drain any collectibles picked up locally (Figments, PSI Cards, Cobwebs, Vaults, Baggage)
+    // 4b. Drain any collectibles & world events (Global:save, goals, doors/switches/enemies)
     if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
         for (const auto& name : adapter.drain_local_collected_entities()) {
             publish_collected_entity(last_local_level_, name);
+        }
+        for (const auto& ev : adapter.drain_local_world_events()) {
+            publish_world_event(ev);
         }
     }
 
@@ -661,6 +671,95 @@ void CoopNetworkManager::send_sync_snapshot_to_peer(std::uint8_t target_index) {
     }
 }
 
+std::string CoopNetworkManager::world_event_dedup_key(const WorldEvent& ev) {
+    switch (ev.kind) {
+        case WorldEventKind::SavedVar:
+            return "S:" + ev.scope + ":" + ev.key;
+        case WorldEventKind::GoalActivate:
+        case WorldEventKind::GoalDeactivate:
+            return "G:" + ev.key;
+        case WorldEventKind::EntityMessage:
+            return "M:" + ev.scope + ":" + ev.key + ":" + ev.value;
+    }
+    return "U:" + ev.scope + ":" + ev.key;
+}
+
+bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
+    const std::uint8_t k = static_cast<std::uint8_t>(ev.kind);
+    if (k < static_cast<std::uint8_t>(WorldEventKind::SavedVar) ||
+        k > static_cast<std::uint8_t>(WorldEventKind::EntityMessage)) {
+        return false;
+    }
+    ev.scope = sanitize_printable_text(ev.scope, 32);
+    ev.key = sanitize_printable_text(ev.key, 96);
+    ev.value = sanitize_printable_text(ev.value, 128);
+    if (ev.key.empty()) return false;
+    if (ev.kind == WorldEventKind::EntityMessage && (ev.scope.empty() || ev.value.empty())) {
+        return false;
+    }
+    return true;
+}
+
+bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
+    constexpr std::size_t kMaxWorldEvents = 1024;
+    WorldEvent ev = raw_ev;
+    if (!sanitize_world_event(ev)) {
+        return false;
+    }
+    const std::string dkey = world_event_dedup_key(ev);
+    auto it = world_events_.find(dkey);
+    if (it != world_events_.end() &&
+        it->second.kind == ev.kind &&
+        it->second.scope == ev.scope &&
+        it->second.key == ev.key &&
+        it->second.value == ev.value &&
+        it->second.is_number == ev.is_number) {
+        return false;
+    }
+    if (it == world_events_.end() && world_events_.size() >= kMaxWorldEvents) {
+        return false;
+    }
+    world_events_[dkey] = ev;
+
+    if (!connected_) {
+        return true;
+    }
+
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, 1, PacketType::WorldEvent, local_global_index_, 0});
+    w.write_u8(static_cast<std::uint8_t>(ev.kind));
+    w.write_string(ev.scope);
+    w.write_string(ev.key);
+    w.write_string(ev.value);
+    w.write_bool(ev.is_number);
+    w.finalize_header();
+
+    if (role_ == NetworkRole::Host) {
+        broadcast_from_host(w.bytes());
+    } else if (role_ == NetworkRole::Client) {
+        transport_.send_to(host_endpoint_, w.bytes());
+    }
+    return true;
+}
+
+void CoopNetworkManager::send_world_events_to_peer(std::uint8_t target_index) {
+    if (role_ != NetworkRole::Host || target_index == 0 || target_index >= kMaxPlayers) {
+        return;
+    }
+    for (const auto& kv : world_events_) {
+        const WorldEvent& ev = kv.second;
+        PacketWriter w;
+        w.write_header(PacketHeader{0x5043, 1, PacketType::WorldEvent, 0, 0});
+        w.write_u8(static_cast<std::uint8_t>(ev.kind));
+        w.write_string(ev.scope);
+        w.write_string(ev.key);
+        w.write_string(ev.value);
+        w.write_bool(ev.is_number);
+        w.finalize_header();
+        transport_.send_to(peer_endpoints_[target_index], w.bytes());
+    }
+}
+
 void CoopNetworkManager::send_level_entities_to_peer(std::uint8_t target_index, const std::string& level_code) {
     if (role_ != NetworkRole::Host || target_index == 0 || target_index >= kMaxPlayers || level_code.empty()) {
         return;
@@ -881,8 +980,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 transport_.send_to(peer_endpoints_[target], w.bytes());
             }
 
-            // Catch up late-joining client with full SyncTable state and collected level entities
+            // Catch up late-joining client with full SyncTable state, world events, and collected level entities
             send_sync_snapshot_to_peer(assigned);
+            send_world_events_to_peer(assigned);
             if (!level.empty()) {
                 send_level_entities_to_peer(assigned, level);
             }
@@ -1052,6 +1152,41 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (role_ == NetworkRole::Host) {
                 broadcast_same_level_from_host(dgram.payload, entity.level_code, hdr.sender_global_index);
+            }
+            break;
+        }
+
+        case PacketType::WorldEvent: {
+            constexpr std::size_t kMaxWorldEvents = 1024;
+            WorldEvent ev{};
+            ev.kind = static_cast<WorldEventKind>(r.read_u8());
+            ev.scope = r.read_string();
+            ev.key = r.read_string();
+            ev.value = r.read_string();
+            ev.is_number = r.read_bool();
+            if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
+            if (!sanitize_world_event(ev)) return;
+
+            const std::string dkey = world_event_dedup_key(ev);
+            auto it = world_events_.find(dkey);
+            const bool is_dup = (it != world_events_.end() &&
+                                 it->second.kind == ev.kind &&
+                                 it->second.scope == ev.scope &&
+                                 it->second.key == ev.key &&
+                                 it->second.value == ev.value &&
+                                 it->second.is_number == ev.is_number);
+            if (is_dup) return;
+            if (it == world_events_.end() && world_events_.size() >= kMaxWorldEvents) return;
+            world_events_[dkey] = ev;
+
+            if (ev.kind != WorldEventKind::EntityMessage || ev.scope == last_local_level_) {
+                adapter.apply_remote_world_event(ev);
+            }
+            if (ev.kind == WorldEventKind::GoalActivate && hdr.sender_global_index != local_global_index_) {
+                adapter.show_hud_message("[psycoopdx] Objective: " + ev.key);
+            }
+            if (role_ == NetworkRole::Host) {
+                broadcast_from_host(dgram.payload, hdr.sender_global_index);
             }
             break;
         }

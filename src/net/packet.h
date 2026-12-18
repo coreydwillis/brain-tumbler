@@ -14,6 +14,7 @@ enum class PacketType : std::uint8_t {
     PlayerCharacter     = 0x12, // Reliable character/model selection
     SavedDelta          = 0x20, // Reliable shared progression flag update
     EntitySnapshot      = 0x21, // Area-host entity/enemy state update
+    WorldEvent          = 0x22, // Replicated world event (Global:save, goals, doors/switches/kills)
     SyncTableDelta      = 0x30, // gGlobalSyncTable / gPlayerSyncTable delta
     ChatMessage         = 0x40, // Lobby chat / command
     WarpCommand         = 0x41, // Host-initiated arena warp (e.g., Hide & Seek start)

@@ -242,6 +242,16 @@ int main() {
         PSY_CHECK(lua_src.find("local function ") == std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_is_gameplay_transition_cs") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_install_cutscene_hooks") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_install_world_event_hooks") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_apply_world_event") != std::string::npos);
+
+        const auto parsed = parse_world_events_wire("S|CA|bDoorOpen|1|1\nGA||BoydsMind||0\nSM|CAMA|Gate01|Open|0\nBAD|line");
+        PSY_CHECK(parsed.size() == 3);
+        PSY_CHECK(parsed[0].kind == WorldEventKind::SavedVar && parsed[0].scope == "CA" && parsed[0].key == "bDoorOpen" && parsed[0].is_number);
+        PSY_CHECK(parsed[1].kind == WorldEventKind::GoalActivate && parsed[1].key == "BoydsMind");
+        PSY_CHECK(parsed[2].kind == WorldEventKind::EntityMessage && parsed[2].scope == "CAMA" && parsed[2].key == "Gate01" && parsed[2].value == "Open");
+        const std::string lua_cmd = format_apply_world_event_lua(parsed[2]);
+        PSY_CHECK(lua_cmd.find("__psycoop_apply_world_event('SM', 'CAMA', 'Gate01', 'Open', 0)") != std::string::npos);
     }
 
     // 7. Native opening logo & .bik video skip filter invariants

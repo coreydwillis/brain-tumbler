@@ -81,4 +81,20 @@ struct SavedProgression {
     std::uint32_t scavenger_items_mask = 0;   // 16 scavenger hunt items
 };
 
+// Replicated game-world events (puzzles, doors, switches, goals, saved flags, destructibles)
+enum class WorldEventKind : std::uint8_t {
+    SavedVar       = 1, // Global:save(key, val, scope) / Global:saveGlobal(key, val)
+    GoalActivate   = 2, // Global.goalManager:activate(key)
+    GoalDeactivate = 3, // Global.goalManager:deactivate(key)
+    EntityMessage  = 4, // SendMessage(sender, target, value) for doors/switches/enemies/destructibles
+};
+
+struct WorldEvent {
+    WorldEventKind kind = WorldEventKind::SavedVar;
+    std::string scope;      // Domain/level code (e.g. "Global", "CA", "MM", "CAMA", "MMI1")
+    std::string key;        // Saved var name, Goal name, or Target entity Name
+    std::string value;      // Saved scalar value or SendMessage name
+    bool is_number = false; // True when SavedVar value should be applied as a Lua number
+};
+
 } // namespace psycoop

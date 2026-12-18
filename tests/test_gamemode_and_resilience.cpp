@@ -21,6 +21,8 @@ public:
     PlayerState local_state{};
     CharacterId local_char = CharacterId::Raz;
     bool cutscenes_enabled = true;
+    std::vector<WorldEvent> queued_world_events;
+    std::vector<WorldEvent> applied_world_events;
     std::vector<std::string> hud_messages;
     std::unordered_map<std::uint8_t, CharacterId> puppet_chars;
     std::unordered_map<std::uint8_t, std::string> puppet_names;
@@ -38,6 +40,14 @@ public:
     bool set_local_character(CharacterId c) override { local_char = c; return true; }
     void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
     void set_cutscenes_enabled(bool enabled) override { cutscenes_enabled = enabled; }
+    std::vector<WorldEvent> drain_local_world_events() override {
+        auto out = queued_world_events;
+        queued_world_events.clear();
+        return out;
+    }
+    void apply_remote_world_event(const WorldEvent& ev) override {
+        applied_world_events.push_back(ev);
+    }
     bool execute_game_lua(const std::string&) override { return true; }
 };
 
@@ -101,6 +111,30 @@ int main() {
     }
     assert(!c1_ad.cutscenes_enabled);
 
+    // WorldEvent synchronization: Client 1 opens a door & saves a puzzle flag + Host activates a goal
+    c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::SavedVar, "CA", "bGateOpened", "1", true});
+    c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::EntityMessage, "CAMA", "CampGate01", "Open", false});
+    host_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::GoalActivate, "", "BoydsMind", "", false});
+    for (int i = 0; i < 8; ++i) {
+        host.tick(host_ad, 0.04f);
+        c1.tick(c1_ad, 0.04f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    assert(host.world_event_count() == 3);
+    bool host_got_gate_flag = false;
+    bool host_got_door_msg = false;
+    for (const auto& ev : host_ad.applied_world_events) {
+        if (ev.kind == WorldEventKind::SavedVar && ev.key == "bGateOpened" && ev.value == "1") host_got_gate_flag = true;
+        if (ev.kind == WorldEventKind::EntityMessage && ev.key == "CampGate01" && ev.value == "Open") host_got_door_msg = true;
+    }
+    assert(host_got_gate_flag);
+    assert(host_got_door_msg);
+    bool c1_got_goal = false;
+    for (const auto& ev : c1_ad.applied_world_events) {
+        if (ev.kind == WorldEventKind::GoalActivate && ev.key == "BoydsMind") c1_got_goal = true;
+    }
+    assert(c1_got_goal);
+
     // Test Character Select chat command (/char sasha)
     assert(gm.handle_chat_command(c1, &c1_ad, "/char sasha"));
     assert(c1_ad.local_char == CharacterId::SashaNein);
@@ -114,6 +148,15 @@ int main() {
         c2.tick(c2_ad, 0.04f);
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
+    // Late-joining Client 2 MUST receive pre-existing SavedVar & GoalActivate world events!
+    bool c2_got_gate_flag = false;
+    bool c2_got_goal = false;
+    for (const auto& ev : c2_ad.applied_world_events) {
+        if (ev.kind == WorldEventKind::SavedVar && ev.key == "bGateOpened") c2_got_gate_flag = true;
+        if (ev.kind == WorldEventKind::GoalActivate && ev.key == "BoydsMind") c2_got_goal = true;
+    }
+    assert(c2_got_gate_flag);
+    assert(c2_got_goal);
     assert(c2.is_connected());
     assert(host_ad.puppet_chars[c1.local_global_index()] == CharacterId::SashaNein);
     assert(host_ad.puppet_names[c1.local_global_index()] == "LiliPlayer"); // Nametag preserved after /char swap!

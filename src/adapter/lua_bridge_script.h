@@ -190,6 +190,63 @@ inline std::vector<std::string> split_pipe_delimited(const std::string& csv) {
     return out;
 }
 
+// Parses newline-delimited world event records produced by Lua:
+//   "<kind>|<scope>|<key>|<value>|<is_num>"
+// where kind is "S" (SavedVar), "GA" (GoalActivate), "GD" (GoalDeactivate), or "SM" (EntityMessage).
+inline std::vector<WorldEvent> parse_world_events_wire(const std::string& wire) {
+    std::vector<WorldEvent> out;
+    std::size_t pos = 0;
+    while (pos < wire.size()) {
+        const std::size_t nl = wire.find('\n', pos);
+        const std::string line = (nl == std::string::npos) ? wire.substr(pos) : wire.substr(pos, nl - pos);
+        if (!line.empty()) {
+            std::vector<std::string> parts;
+            std::size_t s = 0;
+            for (int field = 0; field < 4; ++field) {
+                const std::size_t bar = line.find('|', s);
+                if (bar == std::string::npos) break;
+                parts.push_back(line.substr(s, bar - s));
+                s = bar + 1;
+            }
+            if (parts.size() == 4) {
+                parts.push_back(line.substr(s));
+                WorldEvent ev{};
+                if (parts[0] == "S") ev.kind = WorldEventKind::SavedVar;
+                else if (parts[0] == "GA") ev.kind = WorldEventKind::GoalActivate;
+                else if (parts[0] == "GD") ev.kind = WorldEventKind::GoalDeactivate;
+                else if (parts[0] == "SM") ev.kind = WorldEventKind::EntityMessage;
+                else {
+                    if (nl == std::string::npos) break;
+                    pos = nl + 1;
+                    continue;
+                }
+                ev.scope = parts[1];
+                ev.key = parts[2];
+                ev.value = parts[3];
+                ev.is_number = (parts[4] == "1");
+                if (!ev.key.empty()) {
+                    out.push_back(std::move(ev));
+                }
+            }
+        }
+        if (nl == std::string::npos) break;
+        pos = nl + 1;
+    }
+    return out;
+}
+
+inline std::string format_apply_world_event_lua(const WorldEvent& ev) {
+    const char* kind_code = "S";
+    if (ev.kind == WorldEventKind::GoalActivate) kind_code = "GA";
+    else if (ev.kind == WorldEventKind::GoalDeactivate) kind_code = "GD";
+    else if (ev.kind == WorldEventKind::EntityMessage) kind_code = "SM";
+    return std::string("__psycoop_apply_world_event('") + kind_code + "', '" +
+           escape_lua_single_quoted_str(ev.scope, 32) + "', '" +
+           escape_lua_single_quoted_str(ev.key, 96) + "', '" +
+           escape_lua_single_quoted_str(ev.value, 128) + "', " +
+           (ev.is_number ? "1" : "0") + ")";
+}
+
 // Applies Hide & Seek seeker freeze (PausePlayerControls) and Seeker/IT red psychic aura
 // across Linux, macOS, and Windows.
 inline void tick_gamemode_effects(const CoopNetworkManager& net,
@@ -293,6 +350,9 @@ if not __psycoop_helpers_loaded then
     __psycoop_spawn_delay = 0
     __psycoop_collected_csv = ""
     __psycoop_remote_collecting = 0
+    __psycoop_world_events_csv = ""
+    __psycoop_remote_event = 0
+    __psycoop_sent_world_events = {}
     __psycoop_level = ""
     __psycoop_anim = ""
     __psycoop_px = 0
@@ -424,6 +484,213 @@ if not __psycoop_helpers_loaded then
             end
             return __psycoop_orig_collectible(ent)
         end
+    end
+
+    function __psycoop_clean_field(s)
+        if not s then return "" end
+        local t = tostring(s)
+        if gsub then
+            t = gsub(t, "|", " ")
+            t = gsub(t, "\n", " ")
+            t = gsub(t, "\r", " ")
+        end
+        return t
+    end
+
+    function __psycoop_queue_world_event(kind, scope, key, val, isNum)
+        if not key or key == "" then return end
+        local cs = __psycoop_clean_field(scope)
+        local ck = __psycoop_clean_field(key)
+        local cv = __psycoop_clean_field(val)
+        local numStr = "0"
+        if isNum == 1 then numStr = "1" end
+        local line = kind .. "|" .. cs .. "|" .. ck .. "|" .. cv .. "|" .. numStr
+        if __psycoop_sent_world_events[line] then return end
+        __psycoop_sent_world_events[line] = 1
+        if __psycoop_world_events_csv == "" then
+            __psycoop_world_events_csv = line
+        else
+            __psycoop_world_events_csv = __psycoop_world_events_csv .. "\n" .. line
+        end
+    end
+
+    function __psycoop_is_local_only_save_key(k)
+        if type(k) ~= "string" or k == "" then return 1 end
+        if k == "lastSubLevel" or k == "playerRespawnPointName" or k == "bLoadedFromMainMenu"
+           or k == "bLoadedFromSavedGame" or k == "bFord2ScavengerProxPlayed"
+           or k == "bPlayedCrazyFordIntro" then
+            return 1
+        end
+        if strfind and (strfind(k, "InstaHintFord", 1, 1) or strfind(k, "Respawn", 1, 1)) then
+            return 1
+        end
+        return 0
+    end
+
+    function __psycoop_is_synced_world_msg(msg)
+        if type(msg) ~= "string" then return 0 end
+        if msg == "Open" or msg == "OpenDoor" or msg == "Close" or msg == "Unlock"
+           or msg == "Activate" or msg == "Deactivate" or msg == "Switch" or msg == "Toggle"
+           or msg == "LowerBridge" or msg == "RaiseBridge" or msg == "Die" or msg == "Death"
+           or msg == "Kill" or msg == "Shatter" or msg == "Explode" or msg == "Break"
+           or msg == "Destroyed" or msg == "Collected" or msg == "VaultOpened" then
+            return 1
+        end
+        return 0
+    end
+
+    function __psycoop_install_world_event_hooks()
+        if Global then
+            if Global.save and not Global.__psycoop_orig_save then
+                Global.__psycoop_orig_save = Global.save
+                Global.save = function(self, varName, val, domain)
+                    local res = nil
+                    if domain ~= nil then
+                        res = self:__psycoop_orig_save(varName, val, domain)
+                    else
+                        res = self:__psycoop_orig_save(varName, val)
+                    end
+                    if __psycoop_remote_event == 0 and __psycoop_is_local_only_save_key(varName) == 0 then
+                        local vt = type(val)
+                        if vt == "number" or (vt == "string" and strlen and strlen(val) <= 96) then
+                            local sc = domain
+                            if not sc or sc == "" then
+                                sc = __psycoop_level or ""
+                                if strsub and strlen and strlen(sc) >= 2 then
+                                    sc = strsub(sc, 1, 2)
+                                end
+                            end
+                            local isN = 0
+                            if vt == "number" then isN = 1 end
+                            __psycoop_queue_world_event("S", sc, varName, val, isN)
+                        end
+                    end
+                    return res
+                end
+            end
+            if Global.saveGlobal and not Global.__psycoop_orig_saveGlobal then
+                Global.__psycoop_orig_saveGlobal = Global.saveGlobal
+                Global.saveGlobal = function(self, varName, val)
+                    local res = self:__psycoop_orig_saveGlobal(varName, val)
+                    if __psycoop_remote_event == 0 and __psycoop_is_local_only_save_key(varName) == 0 then
+                        local vt = type(val)
+                        if vt == "number" or (vt == "string" and strlen and strlen(val) <= 96) then
+                            local isN = 0
+                            if vt == "number" then isN = 1 end
+                            __psycoop_queue_world_event("S", "Global", varName, val, isN)
+                        end
+                    end
+                    return res
+                end
+            end
+            if Global.goalManager then
+                local gm = Global.goalManager
+                if gm.activate and not gm.__psycoop_orig_activate then
+                    gm.__psycoop_orig_activate = gm.activate
+                    gm.activate = function(self, goalName, a1, a2)
+                        local res = nil
+                        if a2 ~= nil then
+                            res = self:__psycoop_orig_activate(goalName, a1, a2)
+                        elseif a1 ~= nil then
+                            res = self:__psycoop_orig_activate(goalName, a1)
+                        else
+                            res = self:__psycoop_orig_activate(goalName)
+                        end
+                        if __psycoop_remote_event == 0 and type(goalName) == "string" and goalName ~= "" then
+                            __psycoop_queue_world_event("GA", "", goalName, "", 0)
+                        end
+                        return res
+                    end
+                end
+                if gm.deactivate and not gm.__psycoop_orig_deactivate then
+                    gm.__psycoop_orig_deactivate = gm.deactivate
+                    gm.deactivate = function(self, goalName, a1, a2)
+                        local res = nil
+                        if a2 ~= nil then
+                            res = self:__psycoop_orig_deactivate(goalName, a1, a2)
+                        elseif a1 ~= nil then
+                            res = self:__psycoop_orig_deactivate(goalName, a1)
+                        else
+                            res = self:__psycoop_orig_deactivate(goalName)
+                        end
+                        if __psycoop_remote_event == 0 and type(goalName) == "string" and goalName ~= "" then
+                            __psycoop_queue_world_event("GD", "", goalName, "", 0)
+                        end
+                        return res
+                    end
+                end
+            end
+        end
+        if SendMessage and not __psycoop_orig_send_message then
+            __psycoop_orig_send_message = SendMessage
+            SendMessage = function(sender, target, msg, a1, a2, a3)
+                if __psycoop_remote_event == 0 and __psycoop_is_synced_world_msg(msg) == 1 then
+                    local tname = nil
+                    if target and target ~= (Global and Global.player) then
+                        if type(target) == "table" and type(target.Name) == "string" then
+                            tname = target.Name
+                        elseif type(target) == "string" then
+                            tname = target
+                        end
+                    end
+                    if tname and tname ~= "" and tname ~= "Dart" and tname ~= "Global" then
+                        if not (strfind and strfind(tname, "PsyCoop", 1, 1)) then
+                            local lvl = __psycoop_level or ""
+                            if lvl ~= "" then
+                                __psycoop_queue_world_event("SM", lvl, tname, msg, 0)
+                            end
+                        end
+                    end
+                end
+                if a3 ~= nil then
+                    return __psycoop_orig_send_message(sender, target, msg, a1, a2, a3)
+                elseif a2 ~= nil then
+                    return __psycoop_orig_send_message(sender, target, msg, a1, a2)
+                elseif a1 ~= nil then
+                    return __psycoop_orig_send_message(sender, target, msg, a1)
+                else
+                    return __psycoop_orig_send_message(sender, target, msg)
+                end
+            end
+        end
+    end
+
+    function __psycoop_apply_world_event(kind, scope, key, val, isNum)
+        if not key or key == "" then return end
+        __psycoop_remote_event = 1
+        if kind == "S" then
+            local v = val
+            if isNum == 1 and tonumber then
+                local nv = tonumber(val)
+                if nv ~= nil then v = nv end
+            end
+            if Global then
+                if scope == "Global" then
+                    if Global.saveGlobal then Global:saveGlobal(key, v) end
+                elseif scope ~= "" then
+                    if Global.save then Global:save(key, v, scope) end
+                else
+                    if Global.save then Global:save(key, v) end
+                end
+            end
+        elseif kind == "GA" then
+            if Global and Global.goalManager and Global.goalManager.activate then
+                Global.goalManager:activate(key)
+            end
+        elseif kind == "GD" then
+            if Global and Global.goalManager and Global.goalManager.deactivate then
+                Global.goalManager:deactivate(key)
+            end
+        elseif kind == "SM" then
+            if FindScriptObject and SendMessage and val ~= "" then
+                local tgt = FindScriptObject(key)
+                if tgt then
+                    local sender = (Global and Global.player) or tgt
+                    SendMessage(sender, tgt, val)
+                end
+            end
+        end
+        __psycoop_remote_event = 0
     end
 
     function __psycoop_mark_collected(name)
@@ -642,6 +909,7 @@ if not __psycoop_helpers_loaded then
 
     function __psycoop_poll_local()
         __psycoop_install_cutscene_hooks()
+        __psycoop_install_world_event_hooks()
         __psycoop_draw_hud()
         if GetCurrentLevelName then
             __psycoop_level = GetCurrentLevelName() or ""
