@@ -586,6 +586,37 @@ int main() {
         assert(UdpTransport::resolve_ipv4("27779").empty());
         assert(UdpTransport::resolve_ipv4("127.0.0.1") == "127.0.0.1");
 
+        // --- Test PuppetInterpolator shortest-angle wrap, teleport snap, and damped jitter extrapolation ---
+        {
+            PuppetInterpolator interp;
+            PlayerState s0{};
+            s0.position = Vec3{0.0f, 0.0f, 0.0f};
+            s0.velocity = Vec3{300.0f, 0.0f, 0.0f};
+            s0.rotation_deg = Vec3{0.0f, 350.0f, 0.0f};
+            interp.push_snapshot(s0);
+
+            PlayerState s1 = s0;
+            s1.position = Vec3{10.0f, 0.0f, 0.0f};
+            s1.rotation_deg = Vec3{0.0f, 10.0f, 0.0f};
+            interp.push_snapshot(s1);
+
+            const PlayerState mid = interp.sample(1.0f / 60.0f);
+            assert(mid.position.x > 4.5f && mid.position.x < 5.5f);
+            // Shortest angle from 350 -> 10 wraps forward through 360/0 (mid = 360)
+            assert(std::fabs(mid.rotation_deg.y - 360.0f) < 0.5f);
+
+            // Brief 40ms jitter past snapshot interval gently dead-reckons with damped velocity (never freezes)
+            const PlayerState extrap = interp.sample(0.05f);
+            assert(extrap.position.x > 10.5f && extrap.position.x < 25.0f);
+
+            // Large teleport (> 1500 cm) snaps immediately
+            PlayerState warp = s1;
+            warp.position = Vec3{5000.0f, 0.0f, 0.0f};
+            interp.push_snapshot(warp);
+            const PlayerState snapped = interp.sample(0.0f);
+            assert(std::fabs(snapped.position.x - 5000.0f) < 0.1f);
+        }
+
         // --- Test 3 New Competitive Modes (King of the Mind, Mental Race, Censor Infection) + Co-op Features ---
         {
             MockAdapter mhost_ad;

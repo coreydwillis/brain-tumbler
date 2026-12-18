@@ -18,38 +18,36 @@ This guide walks you through installing `psycoopdx` and starting your first mult
 3. Launch with `./launch_linux_gog.sh`.
 
 ### Windows
-1. Download `psycoopdx-win32-x86.zip`.
-2. Copy `dinput8.dll` and `psycoopdx.ini.example` (rename to `psycoopdx.ini`) next to `Psychonauts.exe`.
-3. Edit `psycoopdx.ini` and launch *Psychonauts*.
+1. Download `psycoopdx-win32-x86.zip` and extract it.
+2. Double-click `PsyCoopDX-Launcher.bat` (automatically detects both Steam and GOG installs, stages `dinput8.dll`, and inherits Psychonauts Launcher fixes if installed).
 
 ### macOS
-See the dedicated [macOS Crossplay Guide](macos-guide.md) for Whisky, CrossOver, and Wine setup.
+1. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and drag `PsyCoopDX.app` into `/Applications`.
+2. Launch `PsyCoopDX.app` (supports native 64-bit GOG `Psychonauts.app` on Intel & Apple Silicon Macs; see [macOS Guide](macos-guide.md) for Wine/CrossOver details).
 
 ---
 
 ## 2. How to Host a Game
 
-1. Open **psycoopdx** and select the **Host Game** tab.
-2. Choose your **Player Name**, **Playable Character**, and **Gamemode** (`Co-op Campaign`, `Hide & Seek`, or `Tag`).
-3. Click **Copy Code** to copy your Invite Code (e.g., `PSY-C0A8-012A-6C81`) and send it to friends.
-4. Click **Host & Launch Psychonauts**.
+1. Open **PsyCoopDX** and select **Host Lobby**.
+2. Choose your **Player Name**, **Playable Character** (11 characters), and **Gamemode** (`Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, or `Censor Infection`).
+3. Click **Copy Code** to copy your Invite Code (e.g., `PSY-C0A8-012A-6C81`) and send it to friends, or configure a `psycoop_relay` server for online public/password-protected lobbies.
+4. Click **Host & Launch**.
 
-Your lobby automatically broadcasts on your local Wi-Fi/LAN (`UDP 27778`) so friends on the same network don't even need the code.
+Your lobby automatically broadcasts on your local Wi-Fi/LAN (`UDP 27778`) so friends on the same network can click **Join** directly.
 
 ---
 
 ## 3. How to Join a Game
 
-- **Same Wi-Fi / LAN:** Open the **Join Game** tab. The host's lobby appears automatically under **Live LAN Lobbies** - click **Join**.
-- **Online (Tailscale / ZeroTier / Port Forward):** Paste the host's `PSY-...` Invite Code (or `IP:Port`) into **Join by Invite Code or IP**, choose your character, and click **Join & Launch Psychonauts**.
+- **Same Wi-Fi / LAN:** Open **Join Lobby**. The host's lobby appears automatically under **Live LAN Lobbies** - click **Join**.
+- **Online Server Browser (PsyNet):** Enter a `psycoop_relay` address (`host:27779`), click **Refresh**, and join any public or password-protected lobby.
+- **Direct IP / Invite Code (Tailscale / ZeroTier / Port Forward):** Paste the host's `PSY-...` Invite Code, `IP:Port`, or PsyNet Room Code, choose your character, and click **Join & Launch**.
 
 ---
 
 ## 4. Playing Online Without Port Forwarding
 
-The easiest way to play across different networks (Linux ↔ macOS ↔ Windows) is **Tailscale**:
-1. Both players install [Tailscale](https://tailscale.com) and join the same tailnet (or share the host machine).
-2. The host shares their Tailscale IP (e.g., `100.x.y.z:27777`) or Invite Code.
-3. Friends paste it into **Join Game** and play!
-
-A dedicated public relay server (`PsyNet`, modeled on `sm64coopdx`'s CoopNet) is planned in Milestone 6.
+You have two built-in options for cross-platform internet play (Linux ↔ macOS ↔ Windows):
+1. **PsyNet Relay (`psycoop_relay`):** Included in `psycoopdx`, supports public server browsing, unlisted private room codes, and SHA-256 salted lobby passwords.
+2. **Tailscale:** Install [Tailscale](https://tailscale.com) on both devices, share your Tailscale Invite Code (`PSY-...`), and join directly over UDP `27777`.

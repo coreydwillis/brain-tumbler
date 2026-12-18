@@ -113,7 +113,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.30"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.31"
         return "v\(ver)"
     }()
 
@@ -1009,8 +1009,8 @@ struct ContentView: View {
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Player Roster, Ping & Scores").font(.headline)
-                        Text("Hold TAB or press ⌥9 to pin the live player list, RTT ping (ms), scores, and roles.").font(.caption).foregroundColor(.secondary)
+                        Text("Centered Roster, Ping & Scores Modal").font(.headline)
+                        Text("Hold TAB or press ⌥9 to open the centered live player list, RTT ping (ms), scores, and roles.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "TAB / ⌥9")
