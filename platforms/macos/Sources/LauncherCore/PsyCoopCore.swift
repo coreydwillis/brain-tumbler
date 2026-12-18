@@ -443,7 +443,8 @@ public enum GameLauncher {
         let fm = FileManager.default
         let logsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
         try? fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
-        let gameLogURL = logsDir.appendingPathComponent("psycoopdx-game.log")
+        let logRole = (config.mode == "host" || config.mode == "client") ? config.mode : "standby"
+        let gameLogURL = logsDir.appendingPathComponent("psycoopdx-game-\(logRole).log")
         fm.createFile(atPath: gameLogURL.path, contents: nil)
         let gameLogHandle = try? FileHandle(forWritingTo: gameLogURL)
         defer { try? gameLogHandle?.close() }

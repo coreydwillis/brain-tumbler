@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.1" date="2026-12-18">
+      <description>
+        <p>On-device two-session stability and OpenGL HUD isolation release: added MojoShader ARB vertex/fragment program and multi-texture unit isolation to the OpenGL 2D HUD overlay (Linux &amp; macOS) with first-frame GL error diagnostics, added Linux library destructor for immediate disconnect notifications on game exit, and separated host/client log files across Linux, macOS, and Windows so simultaneous local sessions never clobber each other's logs.</p>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-12-17">
       <description>
         <p>Major multiplayer feature expansion: added in-game hotkeys (F6 live character cycle, F7 teleport/warp to Host, F8 Host summon all to level, TAB/F9 toggleable player roster &amp; controls overlay) across Linux, macOS, and Windows; expanded the playable roster to 11 verified characters (adding Straitjacket Raz with full 309 animations, Bobby Zilch, and Censor); and built the standalone MIT psycoop_relay UDP matchmaking &amp; NAT hole-punching server (#5).</p>

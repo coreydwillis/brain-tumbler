@@ -67,14 +67,37 @@ constexpr int kLuaTNumber = 2;
 constexpr int kLuaTString = 3;
 
 static GlHudOverlay g_hud;
+static std::string g_log_role = "standby";
+
+void init_macos_log_files(const std::string& role) {
+    g_log_role = (role == "host" || role == "client") ? role : "standby";
+    if (const char* home = std::getenv("HOME")) {
+        const std::string dir = std::string(home) + "/Library/Logs/";
+        {
+            std::ofstream clear_role(dir + "psycoopdx-" + g_log_role + ".log", std::ios::trunc);
+        }
+        std::ofstream combined(dir + "psycoopdx.log", std::ios::app);
+        if (combined.is_open()) {
+            combined << "\n--- psycoopdx session (" << g_log_role << ") ---\n";
+        }
+    }
+}
 
 void write_log_line(const std::string& msg) {
     std::fprintf(stderr, "%s\n", msg.c_str());
     if (const char* home = std::getenv("HOME")) {
-        std::string path = std::string(home) + "/Library/Logs/psycoopdx.log";
-        std::ofstream out(path, std::ios::app);
-        if (out.is_open()) {
-            out << msg << "\n";
+        const std::string dir = std::string(home) + "/Library/Logs/";
+        {
+            std::ofstream out(dir + "psycoopdx-" + g_log_role + ".log", std::ios::app);
+            if (out.is_open()) {
+                out << msg << "\n";
+            }
+        }
+        {
+            std::ofstream out(dir + "psycoopdx.log", std::ios::app);
+            if (out.is_open()) {
+                out << "[" << g_log_role << "] " << msg << "\n";
+            }
         }
     }
 }
@@ -497,6 +520,9 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     g_hud.set_status_line(build_coop_status_line(g_net, g_gamemode));
     g_hud.set_roster_lines(build_coop_roster_lines(g_net, g_gamemode), show_roster);
     g_hud.render_if_available();
+    if (const std::string diag = g_hud.take_first_render_diagnostic(); !diag.empty()) {
+        write_log_line(diag);
+    }
     if (g_orig_flush_buffer) {
         reinterpret_cast<void (*)(id, SEL)>(g_orig_flush_buffer)(self, _cmd);
     }
@@ -537,14 +563,12 @@ static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/
 
 __attribute__((constructor))
 static void psycoop_macos_on_load() {
-    if (const char* home = std::getenv("HOME")) {
-        std::ofstream clear_log(std::string(home) + "/Library/Logs/psycoopdx.log", std::ios::trunc);
-    }
+    const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    init_macos_log_files(cfg.mode);
     write_log_line("[psycoopdx] libpsycoopdx.dylib constructor entered");
     g_adapter.initialize();
     g_last_frame = std::chrono::steady_clock::now();
 
-    const CoopConfig cfg = load_coop_config("psycoopdx.ini");
     g_configured_gamemode = cfg.gamemode;
     g_net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
     g_net.set_gamemode(cfg.gamemode);

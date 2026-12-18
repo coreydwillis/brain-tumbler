@@ -56,14 +56,37 @@ constexpr int kLuaTNumber = 2;
 constexpr int kLuaTString = 3;
 
 static GlHudOverlay g_hud;
+static std::string g_log_role = "standby";
+
+void init_linux_log_files(const std::string& role) {
+    g_log_role = (role == "host" || role == "client") ? role : "standby";
+    if (const char* home = std::getenv("HOME")) {
+        const std::string dir = std::string(home) + "/.local/share/psycoopdx/";
+        {
+            std::ofstream clear_role(dir + "psycoopdx-" + g_log_role + ".log", std::ios::trunc);
+        }
+        std::ofstream combined(dir + "psycoopdx.log", std::ios::app);
+        if (combined.is_open()) {
+            combined << "\n--- psycoopdx session (" << g_log_role << ") ---\n";
+        }
+    }
+}
 
 void write_linux_log(const std::string& msg) {
     std::fprintf(stderr, "%s\n", msg.c_str());
     if (const char* home = std::getenv("HOME")) {
-        std::string path = std::string(home) + "/.local/share/psycoopdx/psycoopdx.log";
-        std::ofstream out(path, std::ios::app);
-        if (out.is_open()) {
-            out << msg << "\n";
+        const std::string dir = std::string(home) + "/.local/share/psycoopdx/";
+        {
+            std::ofstream out(dir + "psycoopdx-" + g_log_role + ".log", std::ios::app);
+            if (out.is_open()) {
+                out << msg << "\n";
+            }
+        }
+        {
+            std::ofstream out(dir + "psycoopdx.log", std::ios::app);
+            if (out.is_open()) {
+                out << "[" << g_log_role << "] " << msg << "\n";
+            }
         }
     }
 }
@@ -73,9 +96,6 @@ void write_linux_log(const std::string& msg) {
 class LinuxPreloadAdapter final : public EngineAdapter {
 public:
     bool initialize() override {
-        if (const char* home = std::getenv("HOME")) {
-            std::ofstream clear_log(std::string(home) + "/.local/share/psycoopdx/psycoopdx.log", std::ios::trunc);
-        }
         write_linux_log("[psycoopdx] LinuxPreloadAdapter initialized (32-bit GOG/Steam ELF)");
         return true;
     }
@@ -385,10 +405,11 @@ static bool g_initialized = false;
 static std::chrono::steady_clock::time_point g_last_frame;
 
 static void init_from_config() {
+    const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    init_linux_log_files(cfg.mode);
     g_adapter.initialize();
     g_last_frame = std::chrono::steady_clock::now();
 
-    const CoopConfig cfg = load_coop_config("psycoopdx.ini");
     g_configured_gamemode = cfg.gamemode;
     g_net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
     g_net.set_gamemode(cfg.gamemode);
@@ -450,9 +471,20 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     psycoop::g_hud.set_status_line(psycoop::build_coop_status_line(psycoop::g_net, psycoop::g_gamemode));
     psycoop::g_hud.set_roster_lines(psycoop::build_coop_roster_lines(psycoop::g_net, psycoop::g_gamemode), show_roster);
     psycoop::g_hud.render_if_available();
+    if (const std::string diag = psycoop::g_hud.take_first_render_diagnostic(); !diag.empty()) {
+        psycoop::write_linux_log(diag);
+    }
 
     if (real_swap) {
         real_swap();
+    }
+}
+
+__attribute__((destructor))
+static void psycoop_linux_on_unload() {
+    if (psycoop::g_initialized) {
+        psycoop::g_net.stop();
+        psycoop::g_adapter.shutdown();
     }
 }
 

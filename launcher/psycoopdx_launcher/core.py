@@ -199,7 +199,8 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
 
     log_dir = Path.home() / ".local" / "share" / "psycoopdx"
     log_dir.mkdir(parents=True, exist_ok=True)
-    with open(log_dir / "game.log", "w", encoding="utf-8", errors="replace") as game_log:
+    log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
+    with open(log_dir / f"game-{log_role}.log", "w", encoding="utf-8", errors="replace") as game_log:
         if is_flatpak():
             cmd = ["flatpak-spawn", "--host", f"--directory={game_dir}", *raw_cmd]
             return subprocess.Popen(cmd, stdout=game_log, stderr=subprocess.STDOUT)

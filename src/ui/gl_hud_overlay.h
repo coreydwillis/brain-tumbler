@@ -92,9 +92,39 @@ public:
             }
         }
 
+        bool prev_arb_vp = false;
+        bool prev_arb_fp = false;
+        if (has_arb_vp_ && glIsEnabled_ && glIsEnabled_(kGlVertexProgramArb)) {
+            prev_arb_vp = true;
+            glDisable_(kGlVertexProgramArb);
+        }
+        if (has_arb_fp_ && glIsEnabled_ && glIsEnabled_(kGlFragmentProgramArb)) {
+            prev_arb_fp = true;
+            glDisable_(kGlFragmentProgramArb);
+        }
+
+        int prev_active_tex = static_cast<int>(kGlTexture0);
+        if (glActiveTexture_) {
+            glGetIntegerv_(kGlActiveTexture, &prev_active_tex);
+        }
+
         glPushAttrib_(kGlAllAttribBits);
         if (glPushClientAttrib_) {
             glPushClientAttrib_(kGlClientAllAttribBits);
+        }
+
+        if (glActiveTexture_) {
+            for (unsigned unit = 0; unit < 8; ++unit) {
+                glActiveTexture_(kGlTexture0 + unit);
+                glDisable_(kGlTexture2D);
+                glDisable_(kGlTextureCubeMap);
+                if (has_tex_rect_) {
+                    glDisable_(kGlTextureRectArb);
+                }
+            }
+            glActiveTexture_(kGlTexture0);
+        } else {
+            glDisable_(kGlTexture2D);
         }
 
         glDisable_(kGlDepthTest);
@@ -102,11 +132,16 @@ public:
         glDisable_(kGlScissorTest);
         glDisable_(kGlLighting);
         glDisable_(kGlFog);
-        glDisable_(kGlTexture2D);
         glDisable_(kGlStencilTest);
         glDisable_(kGlAlphaTest);
         glEnable_(kGlBlend);
         glBlendFunc_(kGlSrcAlpha, kGlOneMinusSrcAlpha);
+        if (glColorMask_) {
+            glColorMask_(1, 1, 1, 1);
+        }
+        if (glPolygonMode_) {
+            glPolygonMode_(kGlFrontAndBack, kGlFill);
+        }
 
         glMatrixMode_(kGlProjection);
         glPushMatrix_();
@@ -164,9 +199,35 @@ public:
         }
         glPopAttrib_();
 
+        if (glActiveTexture_) {
+            glActiveTexture_(static_cast<unsigned>(prev_active_tex));
+        }
+        if (prev_arb_vp) {
+            glEnable_(kGlVertexProgramArb);
+        }
+        if (prev_arb_fp) {
+            glEnable_(kGlFragmentProgramArb);
+        }
         if (glUseProgram_ && prev_prog != 0) {
             glUseProgram_(prev_prog);
         }
+
+        if (!first_render_recorded_) {
+            first_render_recorded_ = true;
+            const unsigned err = glGetError_ ? glGetError_() : 0;
+            first_render_diag_ =
+                "[psycoopdx] GlHudOverlay active (viewport=" + std::to_string(vp[2]) + "x" +
+                std::to_string(vp[3]) + ", prev_glsl=" + std::to_string(prev_prog) +
+                ", arb_vp=" + (prev_arb_vp ? "1" : "0") +
+                ", arb_fp=" + (prev_arb_fp ? "1" : "0") +
+                ", gl_err=" + std::to_string(err) + ")";
+        }
+    }
+
+    std::string take_first_render_diagnostic() {
+        std::string out;
+        out.swap(first_render_diag_);
+        return out;
     }
 
 private:
@@ -177,8 +238,17 @@ private:
     };
 
     // GL constants (identical across Linux & macOS OpenGL 2.1)
+    static constexpr unsigned kGlExtensions = 0x1F03;
     static constexpr unsigned kGlViewport = 0x0BA2;
     static constexpr unsigned kGlCurrentProgram = 0x8B8D;
+    static constexpr unsigned kGlActiveTexture = 0x84E0;
+    static constexpr unsigned kGlTexture0 = 0x84C0;
+    static constexpr unsigned kGlVertexProgramArb = 0x8620;
+    static constexpr unsigned kGlFragmentProgramArb = 0x8804;
+    static constexpr unsigned kGlTextureCubeMap = 0x8513;
+    static constexpr unsigned kGlTextureRectArb = 0x84F5;
+    static constexpr unsigned kGlFrontAndBack = 0x0408;
+    static constexpr unsigned kGlFill = 0x1B02;
     static constexpr unsigned kGlAllAttribBits = 0x000FFFFF;
     static constexpr unsigned kGlClientAllAttribBits = 0xFFFFFFFF;
     static constexpr unsigned kGlDepthTest = 0x0B71;
@@ -196,6 +266,12 @@ private:
     static constexpr unsigned kGlModelview = 0x1700;
     static constexpr unsigned kGlQuads = 0x0007;
 
+    using GlGetStringFn = const unsigned char* (*)(unsigned);
+    using GlGetErrorFn = unsigned (*)();
+    using GlIsEnabledFn = unsigned char (*)(unsigned);
+    using GlActiveTextureFn = void (*)(unsigned);
+    using GlColorMaskFn = void (*)(unsigned char, unsigned char, unsigned char, unsigned char);
+    using GlPolygonModeFn = void (*)(unsigned, unsigned);
     using GlGetIntegervFn = void (*)(unsigned, int*);
     using GlUseProgramFn = void (*)(unsigned);
     using GlPushAttribFn = void (*)(unsigned);
@@ -236,6 +312,15 @@ private:
 #else
         handle = dlopen("libGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
 #endif
+        glGetString_        = load_gl_sym<GlGetStringFn>(handle, "glGetString");
+        glGetError_         = load_gl_sym<GlGetErrorFn>(handle, "glGetError");
+        glIsEnabled_        = load_gl_sym<GlIsEnabledFn>(handle, "glIsEnabled");
+        glActiveTexture_    = load_gl_sym<GlActiveTextureFn>(handle, "glActiveTexture");
+        if (!glActiveTexture_) {
+            glActiveTexture_ = load_gl_sym<GlActiveTextureFn>(handle, "glActiveTextureARB");
+        }
+        glColorMask_        = load_gl_sym<GlColorMaskFn>(handle, "glColorMask");
+        glPolygonMode_      = load_gl_sym<GlPolygonModeFn>(handle, "glPolygonMode");
         glGetIntegerv_      = load_gl_sym<GlGetIntegervFn>(handle, "glGetIntegerv");
         glUseProgram_       = load_gl_sym<GlUseProgramFn>(handle, "glUseProgram");
         glPushAttrib_       = load_gl_sym<GlPushAttribFn>(handle, "glPushAttrib");
@@ -254,6 +339,15 @@ private:
         glBegin_            = load_gl_sym<GlBeginFn>(handle, "glBegin");
         glEnd_              = load_gl_sym<GlEndFn>(handle, "glEnd");
         glVertex2f_         = load_gl_sym<GlVertex2fFn>(handle, "glVertex2f");
+
+        if (glGetString_) {
+            if (const char* exts = reinterpret_cast<const char*>(glGetString_(kGlExtensions))) {
+                has_arb_vp_ = std::strstr(exts, "GL_ARB_vertex_program") != nullptr;
+                has_arb_fp_ = std::strstr(exts, "GL_ARB_fragment_program") != nullptr;
+                has_tex_rect_ = std::strstr(exts, "GL_ARB_texture_rectangle") != nullptr ||
+                                std::strstr(exts, "GL_EXT_texture_rectangle") != nullptr;
+            }
+        }
 
         gl_ready_ = glGetIntegerv_ && glPushAttrib_ && glPopAttrib_ &&
                     glEnable_ && glDisable_ && glBlendFunc_ &&
@@ -372,6 +466,17 @@ private:
 
     bool gl_checked_ = false;
     bool gl_ready_ = false;
+    bool has_arb_vp_ = false;
+    bool has_arb_fp_ = false;
+    bool has_tex_rect_ = false;
+    bool first_render_recorded_ = false;
+    std::string first_render_diag_;
+    GlGetStringFn glGetString_ = nullptr;
+    GlGetErrorFn glGetError_ = nullptr;
+    GlIsEnabledFn glIsEnabled_ = nullptr;
+    GlActiveTextureFn glActiveTexture_ = nullptr;
+    GlColorMaskFn glColorMask_ = nullptr;
+    GlPolygonModeFn glPolygonMode_ = nullptr;
     GlGetIntegervFn glGetIntegerv_ = nullptr;
     GlUseProgramFn glUseProgram_ = nullptr;
     GlPushAttribFn glPushAttrib_ = nullptr;

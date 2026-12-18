@@ -63,11 +63,32 @@ std::string resolve_win_path(const char* filename) {
     return dir.empty() ? std::string(filename) : (dir + filename);
 }
 
+std::string g_win_log_role = "standby";
+
+void init_win_log_files(const std::string& role) {
+    g_win_log_role = (role == "host" || role == "client") ? role : "standby";
+    {
+        std::ofstream clear_role(resolve_win_path(("psycoopdx-" + g_win_log_role + ".log").c_str()), std::ios::trunc);
+    }
+    std::ofstream combined(resolve_win_path("psycoopdx.log"), std::ios::app);
+    if (combined.is_open()) {
+        combined << "\n--- psycoopdx session (" << g_win_log_role << ") ---\n";
+    }
+}
+
 void write_win_log(const std::string& msg) {
     OutputDebugStringA((msg + "\n").c_str());
-    std::ofstream out(resolve_win_path("psycoopdx.log"), std::ios::app);
-    if (out.is_open()) {
-        out << msg << "\n";
+    {
+        std::ofstream out(resolve_win_path(("psycoopdx-" + g_win_log_role + ".log").c_str()), std::ios::app);
+        if (out.is_open()) {
+            out << msg << "\n";
+        }
+    }
+    {
+        std::ofstream out(resolve_win_path("psycoopdx.log"), std::ios::app);
+        if (out.is_open()) {
+            out << "[" << g_win_log_role << "] " << msg << "\n";
+        }
     }
 }
 
@@ -81,9 +102,6 @@ Win32HudOverlay g_win_hud;
 class Win32Adapter final : public EngineAdapter {
 public:
     bool initialize() override {
-        {
-            std::ofstream clear(resolve_win_path("psycoopdx.log"), std::ios::trunc);
-        }
         offsets_ = load_win32_offsets(resolve_win_path("psycoopdx.ini"));
         if (!offsets_.is_complete()) {
             if (HMODULE exe = GetModuleHandleA(nullptr)) {
@@ -420,9 +438,10 @@ void worker_loop() {
     CoopHotkeyState hotkeys;
     bool gamemode_auto_started = false;
     bool controls_paused = false;
+    const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
+    init_win_log_files(cfg.mode);
     adapter.initialize();
 
-    const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
     net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
     net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
