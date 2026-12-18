@@ -237,9 +237,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         game_group.add(self.gamescope_row)
 
         self.openal_row = Adw.SwitchRow(
-            title="Prefer System OpenAL (Fixes Crackling/Silent Audio)",
+            title="Prefer System OpenAL (Optional Audio Workaround)",
             subtitle=(
-                "Backs up the outdated 2013 libopenal.so.1 so Psychonauts uses modern system OpenAL-Soft on PipeWire/PulseAudio."
+                "Only enable if you hear silent or crackling audio. Backs up bundled libopenal.so.1 and raises OpenAL-Soft's source limit."
                 if self.has_system_openal
                 else "32-bit system libopenal.so.1 not detected; keeping bundled audio library."
             ),

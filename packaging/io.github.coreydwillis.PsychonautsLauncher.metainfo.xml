@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.2" date="2026-12-18">
+      <description>
+        <p>Fixed Linux crash on loading a saved game caused by system OpenAL-Soft's default 256-source limit (CAudioDrv AL_OUT_OF_MEMORY): Prefer System OpenAL is now opt-in and raises sources=1024 via ALSOFT_CONF when enabled.</p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-18">
       <description>
         <p>Composed AppStream catalog into the Flatpak bundle so GNOME Software and Bazaar recognize the GPL-3.0-or-later license, removed unnecessary PulseAudio/microphone and DRI device permissions, and added Flatpak Steam path support.</p>

@@ -18,7 +18,7 @@ class ModernizationFixes:
     fix_controller_spin: bool = True
 
     # Linux-specific
-    linux_use_system_openal: bool = True
+    linux_use_system_openal: bool = False
     linux_audio_driver: str = "pulseaudio"  # "auto" | "pulseaudio" | "pipewire" | "alsa"
 
     # Windows-specific
@@ -299,6 +299,17 @@ def build_os_env_overrides(
     if os_name == "linux":
         if fixes.linux_audio_driver in ("pulseaudio", "pipewire", "alsa"):
             env_set["SDL_AUDIODRIVER"] = fixes.linux_audio_driver
+        if fixes.linux_use_system_openal:
+            # Psychonauts's CAudioDrv allocates >256 sources on level load;
+            # raise OpenAL-Soft's cap when system OpenAL is opted into.
+            alsoft_dir = Path.home() / ".local" / "share" / "psychonauts-launcher"
+            try:
+                alsoft_dir.mkdir(parents=True, exist_ok=True)
+                alsoft_conf = alsoft_dir / "alsoft.conf"
+                alsoft_conf.write_text("[general]\nsources = 1024\n", encoding="utf-8")
+                env_set["ALSOFT_CONF"] = str(alsoft_conf)
+            except OSError:
+                pass
 
     elif os_name == "windows":
         layers = [tok for tok in existing_compat_layer.split() if tok]
