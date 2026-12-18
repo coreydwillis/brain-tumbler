@@ -22,8 +22,9 @@ public:
     virtual std::string get_current_level_code() const = 0;
     virtual PlayerState read_local_player_state() const = 0;
 
-    // Remote puppet management (only active when remote player shares local level_code)
-    virtual void ensure_remote_puppet(std::uint8_t global_index, CharacterId character) = 0;
+    // Remote puppet management (only active when remote player shares local level_code).
+    // Returns true if the remote puppet exists / was spawned in the engine.
+    virtual bool ensure_remote_puppet(std::uint8_t global_index, CharacterId character) = 0;
     virtual void update_remote_puppet(std::uint8_t global_index, const PlayerState& state) = 0;
     virtual void despawn_remote_puppet(std::uint8_t global_index) = 0;
 

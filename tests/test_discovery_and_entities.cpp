@@ -20,7 +20,7 @@ public:
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
     PlayerState read_local_player_state() const override { return PlayerState{}; }
-    void ensure_remote_puppet(std::uint8_t, CharacterId) override {}
+    bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
     void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}

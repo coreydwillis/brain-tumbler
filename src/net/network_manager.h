@@ -46,6 +46,12 @@ public:
 
     void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
     void set_lan_broadcast_enabled(bool enabled) { lan_broadcast_enabled_ = enabled; }
+    void set_gamemode(const std::string& gamemode) {
+        gamemode_ = gamemode.empty() ? "coop" : gamemode;
+        if (role_ == NetworkRole::Host) {
+            session_.global_sync_table().set("gamemode", gamemode_);
+        }
+    }
     void configure_world_entry(bool skip_intro, bool keep_cutscenes, const std::string& start_level) {
         skip_intro_ = skip_intro;
         keep_cutscenes_ = keep_cutscenes;
@@ -96,8 +102,10 @@ private:
     bool keep_cutscenes_ = true;
     bool intro_warp_sent_ = false;
     bool status_announced_ = false;
+    bool local_character_applied_ = false;
     float intro_retry_accum_ = 0.0f;
     std::string start_level_ = "CASA";
+    std::string gamemode_ = "coop";
     std::uint8_t local_global_index_ = 0;
     CharacterId local_character_ = CharacterId::Raz;
     std::string local_name_;

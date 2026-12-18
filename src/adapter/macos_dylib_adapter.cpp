@@ -188,7 +188,11 @@ if not __psycoop_helpers_loaded then
     end
 
     function __psycoop_ensure_puppet(id, meshPath)
-        if __psycoop_puppets[id] then return end
+        __psycoop_puppet_ready = 0
+        if __psycoop_puppets[id] then
+            __psycoop_puppet_ready = 1
+            return
+        end
         if not Global or not Global.player then return end
         if SpawnScript then
             local puppet = SpawnScript('Global.Characters.GenericMover', 'PsyCoopPuppet_' .. id)
@@ -200,6 +204,7 @@ if not __psycoop_helpers_loaded then
                     LoadMesh(puppet, meshPath)
                 end
                 __psycoop_puppets[id] = puppet
+                __psycoop_puppet_ready = 1
             end
         end
     end
@@ -270,15 +275,16 @@ public:
         return state;
     }
 
-    void ensure_remote_puppet(std::uint8_t global_index, CharacterId character) override {
+    bool ensure_remote_puppet(std::uint8_t global_index, CharacterId character) override {
         lua_State* L = active_lua_state();
-        if (!L) return;
+        if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
         char cmd[256];
         std::snprintf(cmd, sizeof(cmd), "__psycoop_ensure_puppet(%u, '%s')",
                       static_cast<unsigned>(global_index), def.mesh_path.c_str());
         syms_.lua_dostring(L, cmd);
+        return read_global_float(L, "__psycoop_puppet_ready") == 1.0f;
     }
 
     void update_remote_puppet(std::uint8_t global_index, const PlayerState& state) override {
@@ -449,6 +455,7 @@ static void psycoop_macos_on_load() {
 
     const CoopConfig cfg = load_coop_config("psycoopdx.ini");
     g_net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
+    g_net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
         g_net.set_local_character(cdef->id, nullptr);
     }

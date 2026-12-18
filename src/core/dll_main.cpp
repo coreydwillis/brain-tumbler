@@ -74,20 +74,22 @@ if not __psycoop_helpers_loaded then
             i = i - 1
         end
         __psycoop_hud_msgs[1] = text
-        __psycoop_hud_ticks[1] = 180
-        if PrintMessage then
-            PrintMessage(text)
+        __psycoop_hud_ticks[1] = 240
+        if GamePrint then
+            GamePrint(text)
         end
     end
 
     function __psycoop_draw_hud()
-        if not DisplayText then return end
+        if not DrawText or not Global or not Global.player or not GetPosition then return end
+        local px, py, pz = GetPosition(Global.player)
+        if not px then return end
         local i = 1
         while i <= 4 do
             local t = __psycoop_hud_ticks[i]
             local m = __psycoop_hud_msgs[i]
             if t and t > 0 and m then
-                DisplayText(m, 0.03, 0.03 + (i - 1) * 0.04)
+                DrawText(px, py + 220 - (i - 1) * 28, pz, m, 1.0)
                 __psycoop_hud_ticks[i] = t - 1
             end
             i = i + 1
@@ -119,7 +121,11 @@ if not __psycoop_helpers_loaded then
     end
 
     function __psycoop_ensure_puppet(id, meshPath)
-        if __psycoop_puppets[id] then return end
+        __psycoop_puppet_ready = 0
+        if __psycoop_puppets[id] then
+            __psycoop_puppet_ready = 1
+            return
+        end
         if not Global or not Global.player then return end
         if SpawnScript then
             local puppet = SpawnScript('Global.Characters.GenericMover', 'PsyCoopPuppet_' .. id)
@@ -131,6 +137,7 @@ if not __psycoop_helpers_loaded then
                     LoadMesh(puppet, meshPath)
                 end
                 __psycoop_puppets[id] = puppet
+                __psycoop_puppet_ready = 1
             end
         end
     end
@@ -205,15 +212,16 @@ public:
         return state;
     }
 
-    void ensure_remote_puppet(std::uint8_t global_index, CharacterId character) override {
+    bool ensure_remote_puppet(std::uint8_t global_index, CharacterId character) override {
         lua_State* L = active_lua_state();
-        if (!L) return;
+        if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
         char cmd[256];
         std::snprintf(cmd, sizeof(cmd), "__psycoop_ensure_puppet(%u, '%s')",
                       static_cast<unsigned>(global_index), def.mesh_path.c_str());
         do_string(L, cmd);
+        return read_global_float(L, "__psycoop_puppet_ready") == 1.0f;
     }
 
     void update_remote_puppet(std::uint8_t global_index, const PlayerState& state) override {
@@ -377,6 +385,7 @@ void worker_loop() {
 
     const CoopConfig cfg = load_coop_config("psycoopdx.ini");
     net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
+    net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
         net.set_local_character(cdef->id, nullptr);
     }

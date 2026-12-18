@@ -43,6 +43,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     np.character = local_character_;
     np.is_server_host = true;
     session_.recompute_area_hosts();
+    session_.global_sync_table().set("gamemode", gamemode_);
     if (lan_broadcast_enabled_) {
         lan_discovery_.open_broadcaster();
         lan_beacon_accum_ = kLanBeaconPeriodSec; // Broadcast immediately on first tick
@@ -83,6 +84,7 @@ void CoopNetworkManager::stop() {
     connected_ = false;
     intro_warp_sent_ = false;
     status_announced_ = false;
+    local_character_applied_ = false;
     intro_retry_accum_ = 0.0f;
     last_local_level_.clear();
     elapsed_sec_ = 0.0f;
@@ -188,9 +190,17 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             }
         }
         last_local_level_ = current_level;
+        local_character_applied_ = false;
         session_.network_players()[local_global_index_].level_code = current_level;
         session_.recompute_area_hosts();
         send_level_change(current_level);
+    }
+
+    if (lua_ready && !last_local_level_.empty() && !local_character_applied_) {
+        local_character_applied_ = true;
+        if (local_character_ != CharacterId::Raz) {
+            adapter.set_local_character(local_character_);
+        }
     }
 
     // 5. Send local 30 Hz PlayerState snapshot
@@ -223,10 +233,11 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             sampled.character = players[i].character;
             latest_states_[i] = sampled;
             if (!spawned_puppets_[i]) {
-                adapter.ensure_remote_puppet(static_cast<std::uint8_t>(i), sampled.character);
-                spawned_puppets_[i] = true;
+                spawned_puppets_[i] = adapter.ensure_remote_puppet(static_cast<std::uint8_t>(i), sampled.character);
             }
-            adapter.update_remote_puppet(static_cast<std::uint8_t>(i), sampled);
+            if (spawned_puppets_[i]) {
+                adapter.update_remote_puppet(static_cast<std::uint8_t>(i), sampled);
+            }
         } else if (spawned_puppets_[i]) {
             adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
             spawned_puppets_[i] = false;

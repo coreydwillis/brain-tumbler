@@ -25,8 +25,9 @@ public:
     std::string get_current_level_code() const override { return level_code; }
     PlayerState read_local_player_state() const override { return local_state; }
 
-    void ensure_remote_puppet(std::uint8_t global_index, CharacterId character) override {
+    bool ensure_remote_puppet(std::uint8_t global_index, CharacterId character) override {
         puppets[global_index].character = character;
+        return true;
     }
 
     void update_remote_puppet(std::uint8_t global_index, const PlayerState& state) override {
