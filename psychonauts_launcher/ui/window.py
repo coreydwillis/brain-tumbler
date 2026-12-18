@@ -350,7 +350,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.shading_row.set_active(s.advanced_shading)
 
             gdir = self.cfg.get("game_dir", "")
-            self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found — choose your Psychonauts folder")
+            self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
             self.play_btn.set_sensitive(is_valid_game_dir(gdir))
 
             driver_idx = {"auto": 0, "x11": 1, "wayland": 2}.get(self.cfg.get("video_driver", "auto"), 0)
@@ -373,7 +373,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 self.profiles_pill.set_label(f"{len(profiles)} {noun.title()} Synced")
                 self.profiles_pill.set_visible(True)
             else:
-                self.profiles_row.set_subtitle("No saved profiles yet — fixes will apply automatically after you create one in-game.")
+                self.profiles_row.set_subtitle("No saved profiles yet. Fixes will apply automatically after you create one in-game.")
                 self.profiles_pill.set_label("Auto-Sync Ready")
                 self.profiles_pill.set_visible(True)
 

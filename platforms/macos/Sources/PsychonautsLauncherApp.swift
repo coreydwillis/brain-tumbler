@@ -378,7 +378,7 @@ struct ContentView: View {
                             }
                         }
                     }
-                    Toggle("Vertical Sync (VSync — disable to fix mouse lag)", isOn: $s.vsync)
+                    Toggle("Vertical Sync (VSync, disable to fix mouse lag)", isOn: $s.vsync)
                     Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {
                         Text(String(format: "Gamma (%.2f)", s.gamma_correction))
                     }

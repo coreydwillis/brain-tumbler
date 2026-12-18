@@ -20,7 +20,7 @@ Psychonauts Launcher lets you configure resolution, fullscreen, graphics quality
 
 ## Features
 
-- **Display Settings** - Choose resolution presets (720p, 1280x800, 1080p, 1440p, 4K) or custom dimensions, toggle **Fullscreen** and **Vertical Sync (VSync — off by default to eliminate mouse lag)**, and adjust **Gamma Correction**.
+- **Display Settings** - Choose resolution presets (720p, 1280x800, 1080p, 1440p, 4K) or custom dimensions, toggle **Fullscreen** and **Vertical Sync (VSync, off by default to eliminate mouse lag)**, and adjust **Gamma Correction**.
 - **Graphics Quality** - Toggle **Shadows**, **Anti-Aliasing (FSAA)**, **Full-Screen Effects (FSFX)**, and **Advanced Shading**.
 - **Universal Modernization Fixes (Linux, macOS, Windows)** - Automatically patches saved Psychonauts player profiles to disable inverted camera defaults (`InvertCamHoriz` / `InvertCamVert`), fix the modern controller infinite camera spin bug (`JoyRotX` / `JoyRotY`), and optionally disable auto-centering Smart Camera.
 - **Linux Compatibility Fixes** - Automatically detects `gamescope` on Bazzite and SteamOS for clean Wayland/HiDPI fullscreen and cursor grab, supports SDL 1.2 audio driver overrides (`auto` / `pulse` / `alsa`), and includes an opt-in System OpenAL workaround (with reversible `.bak` backup and raised `sources = 1024` config) for crackling or silent audio.

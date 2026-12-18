@@ -12,7 +12,7 @@ from typing import Any
 class ModernizationFixes:
     """User-configurable modernization & compatibility fixes."""
 
-    # Universal (Linux, macOS, Windows) — applied to Psychonauts profile .ini files
+    # Universal (Linux, macOS, Windows): applied to Psychonauts profile .ini files
     uninvert_camera: bool = True
     disable_smart_camera: bool = False
     fix_controller_spin: bool = True
