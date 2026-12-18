@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.2" date="2026-12-18">
+      <description>
+        <p>Fixed a protocol prefix collision in psycoop_relay where UTF-8 PSYRELAY1| control packets matched the 4-byte PSYR symmetric-NAT binary magic, and hardened relay unit tests against Release NDEBUG stripping.</p>
+      </description>
+    </release>
     <release version="0.9.1" date="2026-12-18">
       <description>
         <p>On-device two-session stability and OpenGL HUD isolation release: added MojoShader ARB vertex/fragment program and multi-texture unit isolation to the OpenGL 2D HUD overlay (Linux &amp; macOS) with first-frame GL error diagnostics, added Linux library destructor for immediate disconnect notifications on game exit, and separated host/client log files across Linux, macOS, and Windows so simultaneous local sessions never clobber each other's logs.</p>

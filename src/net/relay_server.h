@@ -20,6 +20,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -91,12 +92,18 @@ private:
     }
 
     void handle_datagram(const ReceivedDatagram& dgram) {
-        // Binary symmetric-NAT fallback packet: 'P','S','Y','R' | u8 code_len | code | payload
-        if (dgram.payload.size() >= 6 &&
+        // Check UTF-8 control messages ("PSYRELAY1|...") BEFORE binary 'P','S','Y','R' packets
+        // so "PSYRELAY1|" never collides with the 4-byte 'P','S','Y','R' binary prefix.
+        const bool is_control =
+            dgram.payload.size() >= 10 &&
+            std::memcmp(dgram.payload.data(), "PSYRELAY1|", 10) == 0;
+
+        // Binary symmetric-NAT fallback packet: 'P','S','Y','R' | u8 code_len (<=64) | code | payload
+        if (!is_control && dgram.payload.size() >= 6 &&
             dgram.payload[0] == 'P' && dgram.payload[1] == 'S' &&
             dgram.payload[2] == 'Y' && dgram.payload[3] == 'R') {
             const std::size_t code_len = dgram.payload[4];
-            if (code_len == 0 || dgram.payload.size() < 5 + code_len) return;
+            if (code_len == 0 || code_len > 64 || dgram.payload.size() < 5 + code_len) return;
             const std::string code(reinterpret_cast<const char*>(dgram.payload.data() + 5), code_len);
             auto it = rooms_.find(code);
             if (it == rooms_.end()) return;
@@ -109,6 +116,10 @@ private:
                 add_client_unique(room, dgram.from);
                 transport_.send_to(room.host_endpoint, dgram.payload);
             }
+            return;
+        }
+
+        if (!is_control) {
             return;
         }
 
