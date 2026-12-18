@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.19" date="2026-12-17">
+      <description>
+        <p>Deep engine integration release: wired live co-op collectible synchronization via native CollectiblePickedUp hook with late-join/level-entry replay, added Hide &amp; Seek seeker freeze (PausePlayerControls) and glowing red Seeker/IT psychic auras (SetEntityAuraColor), added automatic Steam Windows Psychonauts.exe Lua 4.0 VM detection from psychonauts-decomp symbol maps, and added docs/game-internals.md.</p>
+      </description>
+    </release>
     <release version="0.8.18" date="2026-12-17">
       <description>
         <p>Fixed remote Raz puppet animation path resolution: GetCurrentAnimName() returns bare filenames (e.g. listen.jan), now normalized to anims/dartnew/&lt;file&gt; across Linux, macOS, and Windows so live remote animations play with zero preload warnings (#8/#11).</p>

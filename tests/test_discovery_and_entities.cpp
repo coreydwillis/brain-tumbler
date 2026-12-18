@@ -16,6 +16,8 @@ class MinimalAdapter final : public EngineAdapter {
 public:
     explicit MinimalAdapter(std::string lvl) : level(std::move(lvl)) {}
     std::string level = "CASA";
+    std::vector<std::string> pending_local_collectibles;
+    std::vector<std::string> remote_collected_applied;
     bool initialize() override { return true; }
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
@@ -25,6 +27,14 @@ public:
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
     bool execute_game_lua(const std::string&) override { return true; }
+    std::vector<std::string> drain_local_collected_entities() override {
+        auto out = pending_local_collectibles;
+        pending_local_collectibles.clear();
+        return out;
+    }
+    void mark_remote_entity_collected(const std::string& name) override {
+        remote_collected_applied.push_back(name);
+    }
 };
 
 } // namespace
@@ -127,6 +137,35 @@ int main() {
     const EntityState* c1_fig = c1.entity_store().find("CASA", figment_id);
     assert(c1_fig != nullptr && (c1_fig->flags & kEntityCollected) != 0);
     assert(c2.entity_store().find("CASA", figment_id) == nullptr);
+
+    // 4. Live co-op collectible hook: non-host c1 collects a PSI Card -> Host receives + removes it,
+    //    AND when c2 later enters CASA, Host replays that collected card to c2!
+    c1_ad.pending_local_collectibles.push_back("PSIChallengeCard07");
+    for (int i = 0; i < 10; ++i) {
+        host.tick(host_ad, 0.04f);
+        c1.tick(c1_ad, 0.04f);
+        c2.tick(c2_ad, 0.04f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    bool host_removed_card = false;
+    for (const auto& n : host_ad.remote_collected_applied) {
+        if (n == "PSIChallengeCard07") host_removed_card = true;
+    }
+    assert(host_removed_card);
+
+    // Now c2 enters CASA from MMI1 -> must receive replayed PSIChallengeCard07!
+    c2_ad.level = "CASA";
+    for (int i = 0; i < 12; ++i) {
+        host.tick(host_ad, 0.04f);
+        c1.tick(c1_ad, 0.04f);
+        c2.tick(c2_ad, 0.04f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    bool c2_replayed_card = false;
+    for (const auto& n : c2_ad.remote_collected_applied) {
+        if (n == "PSIChallengeCard07") c2_replayed_card = true;
+    }
+    assert(c2_replayed_card);
 
     host.stop();
     c1.stop();

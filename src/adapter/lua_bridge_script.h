@@ -83,6 +83,63 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
     return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl + mode_suffix;
 }
 
+inline std::vector<std::string> split_pipe_delimited(const std::string& csv) {
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    while (start < csv.size()) {
+        const std::size_t bar = csv.find('|', start);
+        const std::string item = (bar == std::string::npos) ? csv.substr(start) : csv.substr(start, bar - start);
+        if (!item.empty()) {
+            out.push_back(item);
+        }
+        if (bar == std::string::npos) break;
+        start = bar + 1;
+    }
+    return out;
+}
+
+// Applies Hide & Seek seeker freeze (PausePlayerControls) and Seeker/IT red psychic aura
+// across Linux, macOS, and Windows.
+inline void tick_gamemode_effects(const CoopNetworkManager& net,
+                                  const GameModeManager& gm,
+                                  EngineAdapter& adapter,
+                                  bool& controls_paused_state) {
+    if (!net.is_connected()) {
+        if (controls_paused_state) {
+            controls_paused_state = false;
+            adapter.set_local_controls_paused(false);
+        }
+        return;
+    }
+
+    std::string mode = "coop";
+    if (auto v = net.session().global_sync_table().get("gamemode");
+        v && std::holds_alternative<std::string>(*v)) {
+        mode = std::get<std::string>(*v);
+    }
+
+    auto is_seeker = [&net](std::uint8_t idx) {
+        auto v = net.session().player_sync_table(idx).get("isSeeker");
+        return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+    };
+
+    const bool should_freeze = (mode == "hide_and_seek") &&
+                               (gm.round_state(net) == RoundState::Hiding) &&
+                               is_seeker(net.local_global_index());
+    if (should_freeze != controls_paused_state) {
+        controls_paused_state = should_freeze;
+        adapter.set_local_controls_paused(should_freeze);
+    }
+
+    if (mode == "hide_and_seek" || mode == "tag") {
+        const auto& players = net.session().network_players();
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (i == net.local_global_index() || !players[i].connected) continue;
+            adapter.set_remote_puppet_seeker(i, is_seeker(i));
+        }
+    }
+}
+
 // Host-side auto-bootstrap for Hide & Seek / Tag rounds once 2+ players join
 inline void tick_host_gamemode_automation(CoopNetworkManager& net,
                                           GameModeManager& gm,
@@ -128,7 +185,10 @@ if not __psycoop_helpers_loaded then
     __psycoop_puppet_anims = {}
     __psycoop_puppet_names = {}
     __psycoop_puppet_raz_rig = {}
+    __psycoop_puppet_seeker = {}
     __psycoop_local_avatar = nil
+    __psycoop_collected_csv = ""
+    __psycoop_remote_collecting = 0
     __psycoop_level = ""
     __psycoop_anim = ""
     __psycoop_px = 0
@@ -144,6 +204,57 @@ if not __psycoop_helpers_loaded then
     __psycoop_keep_cutscenes = 0
     __psycoop_hud_msgs = {}
     __psycoop_hud_ticks = {}
+
+    -- Hook native CollectiblePickedUp(entity) to capture Figments, PSI Cards, PSI Markers,
+    -- Scavenger Hunt items, Emotional Baggage, Vaults, and Cobwebs for real-time co-op sync.
+    if CollectiblePickedUp and not __psycoop_orig_collectible then
+        __psycoop_orig_collectible = CollectiblePickedUp
+        function CollectiblePickedUp(ent)
+            if __psycoop_remote_collecting == 0 and ent and ent.Name and ent.Name ~= "" then
+                if __psycoop_collected_csv == "" then
+                    __psycoop_collected_csv = ent.Name
+                else
+                    __psycoop_collected_csv = __psycoop_collected_csv .. "|" .. ent.Name
+                end
+            end
+            return __psycoop_orig_collectible(ent)
+        end
+    end
+
+    function __psycoop_mark_collected(name)
+        if not name or name == "" or not FindScriptObject then return end
+        local obj = FindScriptObject(name)
+        if not obj then return end
+        __psycoop_remote_collecting = 1
+        if CollectiblePickedUp then
+            CollectiblePickedUp(obj)
+        end
+        if obj.killSelf then
+            obj:killSelf()
+        elseif KillScript then
+            KillScript(obj)
+        end
+        __psycoop_remote_collecting = 0
+    end
+
+    function __psycoop_set_controls_paused(paused)
+        if PausePlayerControls then
+            PausePlayerControls(paused)
+        end
+    end
+
+    function __psycoop_set_puppet_seeker(id, isSeeker)
+        local puppet = __psycoop_puppets[id]
+        if not puppet then return end
+        if __psycoop_puppet_seeker[id] == isSeeker then return end
+        __psycoop_puppet_seeker[id] = isSeeker
+        if isSeeker == 1 then
+            if EnableAuras then EnableAuras(1) end
+            if SetEntityAuraColor then SetEntityAuraColor(puppet, 1.0, 0.12, 0.12, 1.0) end
+        else
+            if SetEntityAuraColor then SetEntityAuraColor(puppet, 0.0, 0.0, 0.0, 0.0) end
+        end
+    end
 
     function __psycoop_hud_msg(text)
         local i = 4
@@ -363,6 +474,7 @@ if not __psycoop_helpers_loaded then
         __psycoop_puppet_anims[id] = nil
         __psycoop_puppet_names[id] = nil
         __psycoop_puppet_raz_rig[id] = nil
+        __psycoop_puppet_seeker[id] = nil
     end
 end
 )lua";

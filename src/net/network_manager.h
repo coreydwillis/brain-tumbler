@@ -40,6 +40,7 @@ public:
     // Progression, entity, character, warp, and chat helpers
     void publish_saved_progression(const SavedProgression& delta);
     bool publish_entity_state(const EntityState& state);
+    bool publish_collected_entity(const std::string& level_code, const std::string& entity_name);
     void set_local_character(CharacterId character, EngineAdapter* adapter = nullptr);
     void broadcast_warp(const std::string& level_code, EngineAdapter* adapter = nullptr);
     void send_chat(const std::string& text);
@@ -80,6 +81,7 @@ private:
     void send_level_change(const std::string& level_code);
     void send_local_snapshot(const PlayerState& state);
     void send_sync_snapshot_to_peer(std::uint8_t target_index);
+    void send_level_entities_to_peer(std::uint8_t target_index, const std::string& level_code);
     void flush_dirty_sync_tables();
     void check_peer_timeouts(EngineAdapter& adapter);
     void disconnect_peer(std::uint8_t peer_index, EngineAdapter& adapter, bool notify_others);

@@ -255,6 +255,41 @@ public:
         do_string(L, enabled ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
     }
 
+    std::vector<std::string> drain_local_collected_entities() override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        ensure_helpers(L);
+        const std::string csv = read_global_string(L, "__psycoop_collected_csv");
+        if (csv.empty()) return {};
+        do_string(L, "__psycoop_collected_csv = ''");
+        return split_pipe_delimited(csv);
+    }
+
+    void mark_remote_entity_collected(const std::string& entity_name) override {
+        lua_State* L = active_lua_state();
+        if (!L || entity_name.empty()) return;
+        ensure_helpers(L);
+        const std::string cmd = "__psycoop_mark_collected('" + escape_lua_single_quoted_str(entity_name) + "')";
+        do_string(L, cmd.c_str());
+    }
+
+    void set_local_controls_paused(bool paused) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        do_string(L, paused ? "__psycoop_set_controls_paused(1)" : "__psycoop_set_controls_paused(0)");
+    }
+
+    void set_remote_puppet_seeker(std::uint8_t global_index, bool is_seeker) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        char cmd[96];
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_set_puppet_seeker(%u, %d)",
+                      static_cast<unsigned>(global_index), is_seeker ? 1 : 0);
+        do_string(L, cmd);
+    }
+
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -327,6 +362,7 @@ static CoopNetworkManager g_net;
 static GameModeManager g_gamemode;
 static std::string g_configured_gamemode = "coop";
 static bool g_gamemode_auto_started = false;
+static bool g_controls_paused = false;
 static bool g_initialized = false;
 static std::chrono::steady_clock::time_point g_last_frame;
 
@@ -379,6 +415,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     psycoop::tick_host_gamemode_automation(psycoop::g_net, psycoop::g_gamemode, psycoop::g_adapter,
                                            psycoop::g_configured_gamemode, psycoop::g_gamemode_auto_started);
     psycoop::g_gamemode.tick(psycoop::g_net, dt);
+    psycoop::tick_gamemode_effects(psycoop::g_net, psycoop::g_gamemode, psycoop::g_adapter, psycoop::g_controls_paused);
     psycoop::g_hud.set_status_line(psycoop::build_coop_status_line(psycoop::g_net, psycoop::g_gamemode));
     psycoop::g_hud.render_if_available();
 

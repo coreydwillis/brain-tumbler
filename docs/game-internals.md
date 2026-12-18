@@ -1,0 +1,68 @@
+# Psychonauts (2005) Engine & Script Internals Reference
+
+This clean-room technical reference documents verified engine interfaces, Lua 4.0 conventions, packfile layouts, and cross-platform binary hooks used by `psycoopdx`. Research incorporates public progress and factual symbol maps from [DrDecki/psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) (GPL-3.0; no source code is copied into `psycoopdx`).
+
+---
+
+## 1. Lua 4.0 Runtime & Modified Double Fine C-API
+
+Psychonauts embeds a customized **Lua 4.0** interpreter (`lua_Number = float`):
+
+- **Type constants (`lua_type`):** `LUA_TNIL = 0`, `LUA_TUSERDATA = 1`, `LUA_TNUMBER = 2`, `LUA_TSTRING = 3`, `LUA_TTABLE = 4`, `LUA_TFUNCTION = 5`. (Lua 5.x constants `3`/`4` will silently fail type checks.)
+- **Language constraints:** No `#` length operator, no `string.find` module table (use `while` loops and global `strfind` if needed, or normalize strings in C++).
+- **Script packfiles:**
+  - `WorkResource/Scripts/packfile/common.lpf` holds 32 core compiled Lua 4.0 chunks (`\x1bLua@`), including `ScriptBase`, `Actor`, `Dart`, `global.GlobalClass`, `global.otherentities.RankPowerManager`, `global.otherentities.GoalManager`, `global.props.Geometry`, `PsiBlast`, `TKClaw`, and `scripts/dbgcommands.lua`.
+  - Each level's `.ppf` (`WorkResource/PCLevelPackFiles/<LEVEL>.ppf`) packs level-specific compiled Lua chunks, `.plb` meshes, and `.jan` animations.
+
+---
+
+## 2. Packfile Mesh & Skeleton Rules (Playable Characters)
+
+In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, datatype)` only loads `.plb` meshes preloaded in `common.ppf` or the active `<LEVEL>.ppf`. Calling `LoadMesh` for a mesh not present in the active pack logs a `HardBreak` warning and returns `nil`.
+
+- **Always loaded in all 50 levels (`common.ppf`):**
+  - `characters/dartnew.plb` (Raz, `DartNew` skeleton, 309 preloaded `anims/dartnew/*.jan` animations)
+  - `characters/genericmover.plb` (empty mover mesh used by `Global.OtherEntities.Mover`)
+- **Verified NPC `.plb` paths & packfile availability:**
+  - `characters/lili.plb` — `CAMA`, `CAKC`, `CABH`, `BBA1`, `ASLB` (+ night variants); idle `anims/lili/lili_waitcycle.jan`
+  - `characters/dogen.plb` — `CABH`, `CABU`, `CAGP`, `CAKC`, `BBA1`
+  - `characters/janitor.plb` (Ford Cruller) — `CAMA`, `CABH`, `CABU`, `CAGP`, `CAJA`, `CAKC`; idle `anims/janitor/rake_loop_janitor.jan`
+  - `characters/sasha.plb` — `CASA`, `SACU`, `NIMP`, `ASLB`; idle `anims/sasha/sasha_idle1.jan`
+  - `characters/milla.plb` — `CABH`, `MIFL`, `MILL`, `MIMM`, `ASLB`; idle `anims/milla/meditate.jan`
+  - `characters/coach.plb` — `CAKC`, `CABU`; idle `anims/coach/coach_radioidle1.jan`
+  - `characters/boyd.plb` — `MMI1`, `ASGR`; idle `anims/boyd/idle1.jan`
+- **Critical `EPlayerEntity::SetupMesh` constraint:**
+  - `LoadNewPlayerMesh(path)` calls `EPlayerEntity::SetupMesh`, which unconditionally looks up `hatRoot_1`, `headJEnd_1`, `PackRootJ_1`, and `spineJC_1` and calls `pHatSkel->Constrain(...)` without a null check. Calling `LoadNewPlayerMesh` on an NPC mesh crashes with a null dereference.
+  - `psycoopdx` instead spawns a physics-disabled visual avatar (`Global.OtherEntities.Mover`, fallback `Global.Props.Geometry`), ignores collisions with `Global.player`, loads the NPC `.plb`, and hides Raz via `SetEntityVisible(Global.player, 0)`. If the NPC `.plb` is not packed in the current level, `psycoopdx` cleanly falls back to `characters/dartnew.plb` tinted with `SetEntityColor(ent, r, g, b)`.
+
+---
+
+## 3. Verified Lua C-API Functions Used by `psycoopdx`
+
+| Function | Verified Signature | Purpose in `psycoopdx` |
+|---|---|---|
+| `SpawnScript` | `(className, instanceName)` | Spawns `Global.OtherEntities.Mover` / `Global.Props.Geometry` puppets & avatars (`common.lpf`) |
+| `KillScript` | `(entity)` | Despawns puppets/avatars cleanly on disconnect or level transition |
+| `LoadMesh` | `(entity, path [, isCommon]) -> 1\|nil` | Loads `.plb` onto puppets/avatars; returns `nil` safely when mesh is absent from current `.ppf` |
+| `LoadAnim` | `(entity, fullPath, blendSec, loop)` | Plays `anims/dartnew/<file>` on Raz-rigged puppets and native idle `.jan` on NPC puppets |
+| `GetCurrentAnimName` | `(entity) -> string` | Returns bare filename (e.g. `listen.jan`); normalized to `anims/dartnew/<file>` in C++ |
+| `SetPhysics` | `(entity, 0\|1)` | Disables gravity/physics on remote puppets & local visual avatars |
+| `SetEntityCollideIgnoreEntity` | `(entA, entB, 0\|1)` | Prevents remote puppets & local avatars from colliding with `Global.player` |
+| `SetEntityVisible` | `(entity, 0\|1)` | Hides Raz's mesh when wearing a local NPC visual avatar |
+| `SetEntityColor` | `(entity, r, g, b [, time])` | Tints fallback Raz puppets/avatars (`0.0..1.0` RGB) |
+| `EnableAuras` / `SetEntityAuraColor` | `(0\|1)` / `(ent, r, g, b, a)` | Highlights Seekers & IT players with a red psychic aura in Hide & Seek and Tag |
+| `PausePlayerControls` | `(0\|1 [, arg2])` | Freezes Seekers during the Hide & Seek hiding countdown |
+| `CollectiblePickedUp` | `(entity)` | Native engine hook that updates `saved.<LEVEL>.Collectibles` / `GIOCollectibles` & figment textures; wrapped in Lua for real-time co-op collectible sync |
+| `EnablePower` / `IsPowerEnabled` | `(0..7, bQuiet)` / `(0..7)` | Reads and quietly enables the 8 PSI powers (`8` = `kPOWER_ALL`) |
+| `LoadNewLevel` | `(levelCode)` | Direct-to-world warping (preceded by `Global:prepareNewGame()` and `saved.Global.bLoadedFromMainMenu = 1`) |
+| `DrawText` | `(x, y, z, text, scale)` | Floating 3D nametags above remote players |
+
+---
+
+## 4. Cross-Platform Binary Hook Map
+
+| Platform | Target Binary | Entry / Frame Hook | Lua VM Resolution |
+|---|---|---|---|
+| **Linux (32-bit x86)** | GOG/Steam ELF (`ET_EXEC`) | `LD_PRELOAD` intercepting `SDL_GL_SwapBuffers` | `EScriptVM::m_spScriptVM` (`0x086b17ac`) + `GetGlobalState` (`0x082e212c`) |
+| **macOS (64-bit x86_64)** | GOG `Psychonauts.app` (Mach-O PIE) | `DYLD_INSERT_LIBRARIES` swizzling `-[NSOpenGLContext flushBuffer]` + `CFRunLoopTimer` | `dlsym` + ASLR slide fallback (`EScriptVM::m_spScriptVM` `0x1006c0210` & `GameApp` `0x1006bf068`) |
+| **Windows (32-bit x86)** | Steam `Psychonauts.exe` (`sha1 21e9b89c...`) / GOG | Drop-in `dinput8.dll` proxy + Win32 layered HUD overlay | Auto-detected from PE image (`lua_gettop` `0x006aef20` .. `lua_dostring` `0x006b0ca0`, `GameApp::m_scripts.m_L` at `+0x9a3c`) or `[win32_offsets]` in `psycoopdx.ini` |

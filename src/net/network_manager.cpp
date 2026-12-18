@@ -230,6 +230,22 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         session_.network_players()[local_global_index_].level_code = current_level;
         session_.recompute_area_hosts();
         send_level_change(current_level);
+
+        // Apply any collectibles already collected in this level by teammates
+        if (lua_ready && !current_level.empty() && !is_intro_or_menu_level(current_level)) {
+            for (const auto& ent : entity_store_.list_for_level(current_level)) {
+                if ((ent.flags & kEntityCollected) && !ent.entity_name.empty()) {
+                    adapter.mark_remote_entity_collected(ent.entity_name);
+                }
+            }
+        }
+    }
+
+    // 4b. Drain any collectibles picked up locally (Figments, PSI Cards, Cobwebs, Vaults, Baggage)
+    if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+        for (const auto& name : adapter.drain_local_collected_entities()) {
+            publish_collected_entity(last_local_level_, name);
+        }
     }
 
     if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_) && !local_character_applied_) {
@@ -338,6 +354,39 @@ bool CoopNetworkManager::publish_entity_state(const EntityState& state) {
 
     if (role_ == NetworkRole::Host) {
         broadcast_same_level_from_host(w.bytes(), state.level_code, local_global_index_);
+    } else if (role_ == NetworkRole::Client) {
+        transport_.send_to(host_endpoint_, w.bytes());
+    }
+    return true;
+}
+
+bool CoopNetworkManager::publish_collected_entity(const std::string& level_code, const std::string& entity_name) {
+    if (!connected_ || level_code.empty() || entity_name.empty()) return false;
+
+    const std::uint32_t eid = hash_entity_name(entity_name);
+    const EntityState* existing = entity_store_.find(level_code, eid);
+    if (existing && (existing->flags & kEntityCollected)) {
+        return false; // Already collected and synced
+    }
+
+    EntityState state{};
+    state.entity_id = eid;
+    state.level_code = level_code;
+    state.flags = kEntityCollected;
+    state.revision = existing ? (existing->revision + 1) : 1;
+    state.entity_name = entity_name;
+
+    if (!entity_store_.apply(state)) {
+        return false;
+    }
+
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, 1, PacketType::EntitySnapshot, local_global_index_, 0});
+    w.write_entity_state(state);
+    w.finalize_header();
+
+    if (role_ == NetworkRole::Host) {
+        broadcast_same_level_from_host(w.bytes(), level_code, local_global_index_);
     } else if (role_ == NetworkRole::Client) {
         transport_.send_to(host_endpoint_, w.bytes());
     }
@@ -470,6 +519,19 @@ void CoopNetworkManager::send_sync_snapshot_to_peer(std::uint8_t target_index) {
         if (players[i].connected) {
             send_table(i, session_.player_sync_table(i));
         }
+    }
+}
+
+void CoopNetworkManager::send_level_entities_to_peer(std::uint8_t target_index, const std::string& level_code) {
+    if (role_ != NetworkRole::Host || target_index == 0 || target_index >= kMaxPlayers || level_code.empty()) {
+        return;
+    }
+    for (const auto& ent : entity_store_.list_for_level(level_code)) {
+        PacketWriter w;
+        w.write_header(PacketHeader{0x5043, 1, PacketType::EntitySnapshot, 0, 0});
+        w.write_entity_state(ent);
+        w.finalize_header();
+        transport_.send_to(peer_endpoints_[target_index], w.bytes());
     }
 }
 
@@ -653,8 +715,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 transport_.send_to(peer_endpoints_[target], w.bytes());
             }
 
-            // Catch up late-joining client with full SyncTable state
+            // Catch up late-joining client with full SyncTable state and collected level entities
             send_sync_snapshot_to_peer(assigned);
+            if (!level.empty()) {
+                send_level_entities_to_peer(assigned, level);
+            }
             break;
         }
 
@@ -741,6 +806,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                if (changed && !level.empty()) {
+                    send_level_entities_to_peer(hdr.sender_global_index, level);
+                }
             }
             break;
         }
@@ -766,6 +834,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                if (changed && !level.empty()) {
+                    send_level_entities_to_peer(hdr.sender_global_index, level);
+                }
             }
             break;
         }
@@ -793,6 +864,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             adapter.apply_saved_progression(saved_);
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                if (changed && !level.empty()) {
+                    send_level_entities_to_peer(hdr.sender_global_index, level);
+                }
             }
             break;
         }
@@ -800,9 +874,14 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         case PacketType::EntitySnapshot: {
             const EntityState entity = r.read_entity_state();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
-            // Accept updates only if sender is currently in that level
-            if (players[hdr.sender_global_index].level_code != entity.level_code) return;
-            entity_store_.apply(entity);
+            // Accept updates if sender is in that level, OR if Host is replaying cached level collectibles
+            const bool from_host_replay = (role_ == NetworkRole::Client && hdr.sender_global_index == 0);
+            if (!from_host_replay && players[hdr.sender_global_index].level_code != entity.level_code) return;
+            const bool applied = entity_store_.apply(entity);
+            if (applied && (entity.flags & kEntityCollected) && !entity.entity_name.empty() &&
+                entity.level_code == last_local_level_) {
+                adapter.mark_remote_entity_collected(entity.entity_name);
+            }
             if (role_ == NetworkRole::Host) {
                 broadcast_same_level_from_host(dgram.payload, entity.level_code, hdr.sender_global_index);
             }
@@ -822,6 +901,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
 
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                if (changed && !level.empty()) {
+                    send_level_entities_to_peer(hdr.sender_global_index, level);
+                }
             }
             break;
         }
@@ -834,6 +916,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             adapter.show_hud_message("[" + sender_name + "] " + text);
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                if (changed && !level.empty()) {
+                    send_level_entities_to_peer(hdr.sender_global_index, level);
+                }
             }
             break;
         }

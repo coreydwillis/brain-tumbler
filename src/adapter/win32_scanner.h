@@ -133,4 +133,85 @@ inline Win32LuaOffsets load_win32_offsets(const std::string& ini_path = "psycoop
     return out;
 }
 
+// Verified Steam Windows Psychonauts.exe (sha1 21e9b89c80347c8360a8ce4b17ce45e7cd1d4a07)
+// factual addresses documented by DrDecki/psychonauts-decomp (engine/functions.csv & engine.h).
+// Validates x86 function prologues and extracts g_game from LoadNewLevel_impl safely so
+// non-Steam builds are never misidentified.
+inline Win32LuaOffsets detect_steam_win32_offsets_in_image(const std::uint8_t* image_bytes,
+                                                           std::uintptr_t image_base,
+                                                           std::size_t image_size) {
+    Win32LuaOffsets out{};
+    if (!image_bytes || image_base != 0x00400000u || image_size < 0x00300000u) {
+        return out;
+    }
+
+    constexpr std::uintptr_t kLoadNewLevelImpl = 0x005bbaf0u;
+    constexpr std::uintptr_t kLuaGetTop        = 0x006aef20u;
+    constexpr std::uintptr_t kLuaSetTop        = 0x006aef40u;
+    constexpr std::uintptr_t kLuaType          = 0x006af080u;
+    constexpr std::uintptr_t kLuaToNumber      = 0x006af380u;
+    constexpr std::uintptr_t kLuaToString      = 0x006af410u;
+    constexpr std::uintptr_t kLuaGetGlobal     = 0x006af8c0u;
+    constexpr std::uintptr_t kLuaDoString      = 0x006b0ca0u;
+    // GameApp::m_scripts (0x9a34) + EScriptManager::m_L (0x08)
+    constexpr std::uintptr_t kGameAppLuaStateOffset = 0x9a3cu;
+
+    auto looks_like_fn = [&](std::uintptr_t va) -> bool {
+        if (va < image_base || (va - image_base) + 8 > image_size) return false;
+        const std::uint8_t* p = image_bytes + (va - image_base);
+        // VC++ 2008 (/Od /Oy): push ebp/mov ebp,esp OR sub esp,imm8 OR mov eax,[esp+4] OR push esi/edi/ebx
+        return (p[0] == 0x55 && p[1] == 0x8B && p[2] == 0xEC) ||
+               (p[0] == 0x83 && p[1] == 0xEC) ||
+               (p[0] == 0x81 && p[1] == 0xEC) ||
+               (p[0] == 0x8B && p[1] == 0x44 && p[2] == 0x24) ||
+               (p[0] == 0x53 || p[0] == 0x56 || p[0] == 0x57);
+    };
+
+    if (!looks_like_fn(kLoadNewLevelImpl) || !looks_like_fn(kLuaGetTop) ||
+        !looks_like_fn(kLuaSetTop) || !looks_like_fn(kLuaType) ||
+        !looks_like_fn(kLuaToNumber) || !looks_like_fn(kLuaToString) ||
+        !looks_like_fn(kLuaGetGlobal) || !looks_like_fn(kLuaDoString)) {
+        return out;
+    }
+
+    // Extract g_game global pointer from LoadNewLevel_impl (mov eax/ecx/edx, [g_game])
+    const std::size_t fn_off = kLoadNewLevelImpl - image_base;
+    const std::size_t scan_end = (fn_off + 256 < image_size - 6) ? (fn_off + 256) : (image_size - 6);
+    std::uintptr_t found_g_game = 0;
+    for (std::size_t i = fn_off; i < scan_end; ++i) {
+        std::uint32_t candidate = 0;
+        if (image_bytes[i] == 0xA1) { // mov eax, [imm32]
+            candidate = static_cast<std::uint32_t>(image_bytes[i + 1]) |
+                        (static_cast<std::uint32_t>(image_bytes[i + 2]) << 8) |
+                        (static_cast<std::uint32_t>(image_bytes[i + 3]) << 16) |
+                        (static_cast<std::uint32_t>(image_bytes[i + 4]) << 24);
+        } else if (image_bytes[i] == 0x8B && (image_bytes[i + 1] == 0x0D || image_bytes[i + 1] == 0x15)) {
+            // mov ecx/edx, [imm32]
+            candidate = static_cast<std::uint32_t>(image_bytes[i + 2]) |
+                        (static_cast<std::uint32_t>(image_bytes[i + 3]) << 8) |
+                        (static_cast<std::uint32_t>(image_bytes[i + 4]) << 16) |
+                        (static_cast<std::uint32_t>(image_bytes[i + 5]) << 24);
+        }
+        if (candidate >= 0x00700000u && candidate < (image_base + image_size)) {
+            found_g_game = static_cast<std::uintptr_t>(candidate);
+            break;
+        }
+    }
+
+    if (found_g_game == 0) {
+        return out;
+    }
+
+    out.script_vm_singleton = found_g_game;
+    out.lua_state_member_offset = kGameAppLuaStateOffset;
+    out.lua_gettop = kLuaGetTop;
+    out.lua_settop = kLuaSetTop;
+    out.lua_type = kLuaType;
+    out.lua_tonumber = kLuaToNumber;
+    out.lua_tostring = kLuaToString;
+    out.lua_getglobal = kLuaGetGlobal;
+    out.lua_dostring = kLuaDoString;
+    return out;
+}
+
 } // namespace psycoop

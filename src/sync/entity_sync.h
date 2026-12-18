@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace psycoop {
 
@@ -22,6 +23,7 @@ struct EntityState {
     std::uint16_t health = 0;
     std::uint32_t flags = kEntityActive;
     std::uint32_t revision = 0;
+    std::string entity_name; // Optional Psychonauts Lua script object name (for FindScriptObject)
 };
 
 // Stable 32-bit FNV-1a hash for mapping Psychonauts Lua entity names -> compact entity_id
@@ -49,6 +51,16 @@ public:
     const EntityState* find(const std::string& level_code, std::uint32_t entity_id) const {
         auto it = states_.find(make_key(level_code, entity_id));
         return (it != states_.end()) ? &it->second : nullptr;
+    }
+
+    std::vector<EntityState> list_for_level(const std::string& level_code) const {
+        std::vector<EntityState> out;
+        for (const auto& [_, st] : states_) {
+            if (st.level_code == level_code) {
+                out.push_back(st);
+            }
+        }
+        return out;
     }
 
     void clear() { states_.clear(); }

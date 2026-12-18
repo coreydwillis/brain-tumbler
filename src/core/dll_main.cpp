@@ -85,10 +85,25 @@ public:
             std::ofstream clear(resolve_win_path("psycoopdx.log"), std::ios::trunc);
         }
         offsets_ = load_win32_offsets(resolve_win_path("psycoopdx.ini"));
+        if (!offsets_.is_complete()) {
+            if (HMODULE exe = GetModuleHandleA(nullptr)) {
+                const auto* base = reinterpret_cast<const std::uint8_t*>(exe);
+                const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+                if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
+                    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+                    if (nt->Signature == IMAGE_NT_SIGNATURE) {
+                        offsets_ = detect_steam_win32_offsets_in_image(
+                            base,
+                            reinterpret_cast<std::uintptr_t>(exe),
+                            static_cast<std::size_t>(nt->OptionalHeader.SizeOfImage));
+                    }
+                }
+            }
+        }
         if (offsets_.is_complete()) {
             write_win_log("[psycoopdx] Win32Adapter initialized with Lua 4.0 VM bridge active");
         } else {
-            write_win_log("[psycoopdx] Win32Adapter initialized (UDP netcode + 2D HUD active; configure [win32_offsets] for in-game Lua 4.0 bridge)");
+            write_win_log("[psycoopdx] Win32Adapter initialized (UDP netcode + 2D HUD active; configure [win32_offsets] for non-Steam builds)");
         }
         return true;
     }
@@ -282,6 +297,41 @@ public:
         do_string(L, enabled ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
     }
 
+    std::vector<std::string> drain_local_collected_entities() override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        ensure_helpers(L);
+        const std::string csv = read_global_string(L, "__psycoop_collected_csv");
+        if (csv.empty()) return {};
+        do_string(L, "__psycoop_collected_csv = ''");
+        return split_pipe_delimited(csv);
+    }
+
+    void mark_remote_entity_collected(const std::string& entity_name) override {
+        lua_State* L = active_lua_state();
+        if (!L || entity_name.empty()) return;
+        ensure_helpers(L);
+        const std::string cmd = "__psycoop_mark_collected('" + escape_lua_single_quoted_str(entity_name) + "')";
+        do_string(L, cmd.c_str());
+    }
+
+    void set_local_controls_paused(bool paused) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        do_string(L, paused ? "__psycoop_set_controls_paused(1)" : "__psycoop_set_controls_paused(0)");
+    }
+
+    void set_remote_puppet_seeker(std::uint8_t global_index, bool is_seeker) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        char cmd[96];
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_set_puppet_seeker(%u, %d)",
+                      static_cast<unsigned>(global_index), is_seeker ? 1 : 0);
+        do_string(L, cmd);
+    }
+
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -352,6 +402,7 @@ void worker_loop() {
     CoopNetworkManager net;
     GameModeManager gamemode;
     bool gamemode_auto_started = false;
+    bool controls_paused = false;
     adapter.initialize();
 
     const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
@@ -385,6 +436,7 @@ void worker_loop() {
         net.tick(adapter, dt);
         tick_host_gamemode_automation(net, gamemode, adapter, cfg.gamemode, gamemode_auto_started);
         gamemode.tick(net, dt);
+        tick_gamemode_effects(net, gamemode, adapter, controls_paused);
         g_win_hud.set_status_line(build_coop_status_line(net, gamemode));
         g_win_hud.tick();
         std::this_thread::sleep_for(std::chrono::milliseconds(16));

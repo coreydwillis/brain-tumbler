@@ -324,6 +324,41 @@ public:
         syms_.lua_dostring(L, enabled ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
     }
 
+    std::vector<std::string> drain_local_collected_entities() override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        ensure_helpers(L);
+        const std::string csv = read_global_string(L, "__psycoop_collected_csv");
+        if (csv.empty()) return {};
+        syms_.lua_dostring(L, "__psycoop_collected_csv = ''");
+        return split_pipe_delimited(csv);
+    }
+
+    void mark_remote_entity_collected(const std::string& entity_name) override {
+        lua_State* L = active_lua_state();
+        if (!L || entity_name.empty()) return;
+        ensure_helpers(L);
+        const std::string cmd = "__psycoop_mark_collected('" + escape_lua_single_quoted_str(entity_name) + "')";
+        syms_.lua_dostring(L, cmd.c_str());
+    }
+
+    void set_local_controls_paused(bool paused) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        syms_.lua_dostring(L, paused ? "__psycoop_set_controls_paused(1)" : "__psycoop_set_controls_paused(0)");
+    }
+
+    void set_remote_puppet_seeker(std::uint8_t global_index, bool is_seeker) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        char cmd[96];
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_set_puppet_seeker(%u, %d)",
+                      static_cast<unsigned>(global_index), is_seeker ? 1 : 0);
+        syms_.lua_dostring(L, cmd);
+    }
+
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -384,6 +419,7 @@ static CoopNetworkManager g_net;
 static GameModeManager g_gamemode;
 static std::string g_configured_gamemode = "coop";
 static bool g_gamemode_auto_started = false;
+static bool g_controls_paused = false;
 static dispatch_source_t g_tick_timer = nullptr;
 static CFRunLoopTimerRef g_runloop_timer = nullptr;
 static std::chrono::steady_clock::time_point g_last_frame;
@@ -412,6 +448,7 @@ static void tick_from_macos_loop() {
     g_net.tick(g_adapter, dt);
     tick_host_gamemode_automation(g_net, g_gamemode, g_adapter, g_configured_gamemode, g_gamemode_auto_started);
     g_gamemode.tick(g_net, dt);
+    tick_gamemode_effects(g_net, g_gamemode, g_adapter, g_controls_paused);
 }
 
 static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {

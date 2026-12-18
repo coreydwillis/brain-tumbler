@@ -102,6 +102,7 @@ public:
         write_u16(e.health);
         write_u32(e.flags);
         write_u32(e.revision);
+        write_string(e.entity_name);
     }
 
     void write_sync_change(const SyncChange& c) {
@@ -258,6 +259,9 @@ public:
         e.health = read_u16();
         e.flags = read_u32();
         e.revision = read_u32();
+        if (remaining() >= 2) {
+            e.entity_name = read_string();
+        }
         return e;
     }
 

@@ -2,6 +2,7 @@
 
 #include "sync/sync_types.h"
 #include <string>
+#include <vector>
 
 namespace psycoop {
 
@@ -38,6 +39,14 @@ public:
     virtual void set_local_character(CharacterId /*character*/) {}
     virtual void show_hud_message(const std::string& /*message*/) {}
     virtual void set_cutscenes_enabled(bool /*enabled*/) {}
+
+    // Live co-op collectible synchronization (CollectiblePickedUp hook)
+    virtual std::vector<std::string> drain_local_collected_entities() { return {}; }
+    virtual void mark_remote_entity_collected(const std::string& /*entity_name*/) {}
+
+    // Live Hide & Seek / Tag gameplay feedback (PausePlayerControls + SetEntityAuraColor)
+    virtual void set_local_controls_paused(bool /*paused*/) {}
+    virtual void set_remote_puppet_seeker(std::uint8_t /*global_index*/, bool /*is_seeker*/) {}
 
     // Lua 4.0 bridge for game-side helpers
     virtual bool execute_game_lua(const std::string& lua_chunk) = 0;
