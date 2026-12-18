@@ -2,6 +2,7 @@
 
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/video_skip_filter.h"
 #include "core/config.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
@@ -9,21 +10,28 @@
 #include "ui/gl_hud_overlay.h"
 
 #include <CoreFoundation/CoreFoundation.h>
+#include <atomic>
+#include <cerrno>
 #include <chrono>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dispatch/dispatch.h>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <fstream>
 #include <mach-o/dyld.h>
+#include <mach-o/loader.h>
+#include <mach-o/nlist.h>
 #include <mutex>
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <pthread.h>
 #include <sstream>
 #include <string>
+#include <unistd.h>
 
 namespace psycoop {
 
@@ -68,6 +76,49 @@ constexpr int kLuaTString = 3;
 
 static GlHudOverlay g_hud;
 static std::string g_log_role = "standby";
+static std::atomic<bool> g_mp_active{false};
+static std::atomic<bool> g_skip_intro{false};
+static std::atomic<bool> g_keep_cutscenes{true};
+
+void* find_main_macho_symbol(const char* sym_name) {
+    const auto* mh = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(0));
+    if (!mh || mh->magic != MH_MAGIC_64 || !sym_name) {
+        return nullptr;
+    }
+    const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
+    const symtab_command* symtab = nullptr;
+    const segment_command_64* linkedit = nullptr;
+    const auto* cmd = reinterpret_cast<const load_command*>(mh + 1);
+    for (std::uint32_t i = 0; i < mh->ncmds; ++i) {
+        if (cmd->cmd == LC_SYMTAB) {
+            symtab = reinterpret_cast<const symtab_command*>(cmd);
+        } else if (cmd->cmd == LC_SEGMENT_64) {
+            const auto* seg = reinterpret_cast<const segment_command_64*>(cmd);
+            if (std::strcmp(seg->segname, "__LINKEDIT") == 0) {
+                linkedit = seg;
+            }
+        }
+        cmd = reinterpret_cast<const load_command*>(reinterpret_cast<const std::uint8_t*>(cmd) + cmd->cmdsize);
+    }
+    if (!symtab || !linkedit || symtab->nsyms == 0 || symtab->strsize == 0) {
+        return nullptr;
+    }
+    const std::uintptr_t linkedit_base = static_cast<std::uintptr_t>(
+        static_cast<std::intptr_t>(linkedit->vmaddr) - static_cast<std::intptr_t>(linkedit->fileoff) + slide);
+    const auto* syms = reinterpret_cast<const nlist_64*>(linkedit_base + symtab->symoff);
+    const char* strtab = reinterpret_cast<const char*>(linkedit_base + symtab->stroff);
+    for (std::uint32_t i = 0; i < symtab->nsyms; ++i) {
+        if ((syms[i].n_type & N_STAB) != 0) continue;
+        if ((syms[i].n_type & N_TYPE) != N_SECT) continue;
+        const std::uint32_t strx = syms[i].n_un.n_strx;
+        if (strx == 0 || strx >= symtab->strsize) continue;
+        if (std::strcmp(strtab + strx, sym_name) == 0) {
+            return reinterpret_cast<void*>(static_cast<std::uintptr_t>(
+                static_cast<std::intptr_t>(syms[i].n_value) + slide));
+        }
+    }
+    return nullptr;
+}
 
 void init_macos_log_files(const std::string& role) {
     g_log_role = (role == "host" || role == "client") ? role : "standby";
@@ -359,6 +410,7 @@ public:
 
     void set_cutscenes_enabled(bool enabled) override {
         keep_cutscenes_ = enabled;
+        g_keep_cutscenes.store(enabled, std::memory_order_relaxed);
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
@@ -564,8 +616,18 @@ static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/
 __attribute__((constructor))
 static void psycoop_macos_on_load() {
     const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    const bool mp_active = (cfg.mode == "host" || cfg.mode == "client");
+    g_mp_active.store(mp_active, std::memory_order_relaxed);
+    g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
+    g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
     init_macos_log_files(cfg.mode);
     write_log_line("[psycoopdx] libpsycoopdx.dylib constructor entered");
+    if (mp_active && cfg.skip_intro) {
+        if (void* seen_logos = find_main_macho_symbol("__ZZN9EMainPage10RenderMenuEvE10bSeenLogos")) {
+            *reinterpret_cast<volatile std::uint8_t*>(seen_logos) = 1;
+            write_log_line("[psycoopdx] Marked EMainPage::RenderMenu()::bSeenLogos=1 to skip opening logos");
+        }
+    }
     g_adapter.initialize();
     g_last_frame = std::chrono::steady_clock::now();
 
@@ -645,5 +707,55 @@ static void psycoop_macos_on_unload() {
 }
 
 } // namespace psycoop
+
+// Apple-sanctioned DYLD_INTERPOSE hooks for skipping opening logo & open-world .bik videos
+// cleanly across Intel and Apple Silicon (Rosetta 2) macOS without code-patching.
+static int psycoop_macos_access(const char* path, int mode) {
+    if (psycoop::should_skip_bink_video(
+            path,
+            psycoop::g_mp_active.load(std::memory_order_relaxed),
+            psycoop::g_skip_intro.load(std::memory_order_relaxed),
+            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed))) {
+        errno = ENOENT;
+        return -1;
+    }
+    return ::access(path, mode);
+}
+
+static int psycoop_macos_open(const char* path, int flags, ...) {
+    if (psycoop::should_skip_bink_video(
+            path,
+            psycoop::g_mp_active.load(std::memory_order_relaxed),
+            psycoop::g_skip_intro.load(std::memory_order_relaxed),
+            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed))) {
+        errno = ENOENT;
+        return -1;
+    }
+    if (flags & O_CREAT) {
+        va_list ap;
+        va_start(ap, flags);
+        const mode_t mode = static_cast<mode_t>(va_arg(ap, int));
+        va_end(ap);
+        return ::open(path, flags, mode);
+    }
+    return ::open(path, flags);
+}
+
+struct PsyCoopDyldInterposePair {
+    const void* replacement;
+    const void* replacee;
+};
+
+__attribute__((used, section("__DATA,__interpose")))
+static const PsyCoopDyldInterposePair kPsyCoopInterposeAccess = {
+    reinterpret_cast<const void*>(&psycoop_macos_access),
+    reinterpret_cast<const void*>(&::access)
+};
+
+__attribute__((used, section("__DATA,__interpose")))
+static const PsyCoopDyldInterposePair kPsyCoopInterposeOpen = {
+    reinterpret_cast<const void*>(&psycoop_macos_open),
+    reinterpret_cast<const void*>(&::open)
+};
 
 #endif // __APPLE__

@@ -1,5 +1,6 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/video_skip_filter.h"
 #include "net/network_manager.h"
 #include "net/relay_server.h"
 #include "net/serializer.h"
@@ -238,6 +239,27 @@ int main() {
         PSY_CHECK(lua_src.find("local function ") == std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_is_gameplay_transition_cs") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_install_cutscene_hooks") != std::string::npos);
+    }
+
+    // 7. Native opening logo & .bik video skip filter invariants
+    {
+        // Standby mode (not host/client) must NEVER block any video
+        PSY_CHECK(!should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", false, true, false));
+        // Non-.bik assets must NEVER be blocked
+        PSY_CHECK(!should_skip_bink_video("WorkResource/Textures/UI/DFStartupLogo.tga", true, true, false));
+        PSY_CHECK(!should_skip_bink_video("WorkResource/Levels/CAMA.ppf", true, true, false));
+        PSY_CHECK(!should_skip_bink_video("psycoopdx.ini", true, true, false));
+        // Opening logos MUST be skipped when skip_intro=true in BOTH Open-World AND Story Co-op
+        PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", true, true, false));
+        PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", true, true, true));
+        PSY_CHECK(should_skip_bink_video("workresource\\cutScenes\\prerendered\\dflogo.bik", true, true, true));
+        PSY_CHECK(should_skip_bink_video("WorkResource\\cutscenes\\prerendered\\Majesco.bik", true, true, true));
+        PSY_CHECK(should_skip_bink_video("Bink.bik", true, true, true));
+        // Story .bik cutscenes: skipped in Open-World (keep_cutscenes=false), preserved in Story Co-op (keep_cutscenes=true)
+        PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/INTRO.bik", true, true, false));
+        PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/CAIO.bik", true, true, false));
+        PSY_CHECK(!should_skip_bink_video("WorkResource/cutscenes/prerendered/INTRO.bik", true, true, true));
+        PSY_CHECK(!should_skip_bink_video("WorkResource/cutscenes/prerendered/CAIO.bik", true, true, true));
     }
 
     std::cout << "test_security passed\n";

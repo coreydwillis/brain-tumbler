@@ -2,21 +2,27 @@
 
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/video_skip_filter.h"
 #include "core/config.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 #include "ui/gl_hud_overlay.h"
 
+#include <atomic>
+#include <cerrno>
 #include <chrono>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <unistd.h>
 
 namespace psycoop {
 
@@ -30,6 +36,7 @@ namespace gog_linux_addr {
 constexpr std::uintptr_t kScriptVMSingleton = 0x086b17ac; // EScriptVM::m_spScriptVM
 constexpr std::uintptr_t kGetGlobalState    = 0x082e212c; // lua_State* EScriptVM::GetGlobalState()
 constexpr std::uintptr_t kInCutscene        = 0x084c31f4; // bool EScriptVM::InCutscene()
+constexpr std::uintptr_t kMainPageSeenLogos = 0x086aec4b; // static bool EMainPage::RenderMenu()::bSeenLogos
 
 // Double Fine modified Lua 4.0 C API (lua_Number = float)
 constexpr std::uintptr_t kLuaDoString       = 0x081e8505;
@@ -57,6 +64,9 @@ constexpr int kLuaTString = 3;
 
 static GlHudOverlay g_hud;
 static std::string g_log_role = "standby";
+static std::atomic<bool> g_mp_active{false};
+static std::atomic<bool> g_skip_intro{false};
+static std::atomic<bool> g_keep_cutscenes{true};
 
 void init_linux_log_files(const std::string& role) {
     g_log_role = (role == "host" || role == "client") ? role : "standby";
@@ -277,6 +287,7 @@ public:
 
     void set_cutscenes_enabled(bool enabled) override {
         keep_cutscenes_ = enabled;
+        g_keep_cutscenes.store(enabled, std::memory_order_relaxed);
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
@@ -403,6 +414,13 @@ static std::chrono::steady_clock::time_point g_last_frame;
 
 static void init_from_config() {
     const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    const bool mp_active = (cfg.mode == "host" || cfg.mode == "client");
+    g_mp_active.store(mp_active, std::memory_order_relaxed);
+    g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
+    g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+    if (mp_active && cfg.skip_intro) {
+        *reinterpret_cast<volatile std::uint8_t*>(gog_linux_addr::kMainPageSeenLogos) = 1;
+    }
     init_linux_log_files(cfg.mode);
     g_adapter.initialize();
     g_last_frame = std::chrono::steady_clock::now();
@@ -476,6 +494,58 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     if (real_swap) {
         real_swap();
     }
+}
+
+__attribute__((constructor))
+static void psycoop_linux_on_load() {
+    const psycoop::CoopConfig cfg = psycoop::load_coop_config("psycoopdx.ini");
+    const bool mp_active = (cfg.mode == "host" || cfg.mode == "client");
+    psycoop::g_mp_active.store(mp_active, std::memory_order_relaxed);
+    psycoop::g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
+    psycoop::g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+    // Skip C++ EMainPage::RenderMenu() opening Double Fine logo (dflogo.bik) BEFORE main() runs.
+    if (mp_active && cfg.skip_intro) {
+        *reinterpret_cast<volatile std::uint8_t*>(psycoop::gog_linux_addr::kMainPageSeenLogos) = 1;
+    }
+}
+
+extern "C" int access(const char* pathname, int mode) noexcept {
+    using AccessFn = int (*)(const char*, int);
+    static AccessFn real_access = reinterpret_cast<AccessFn>(dlsym(RTLD_NEXT, "access"));
+    if (psycoop::should_skip_bink_video(
+            pathname,
+            psycoop::g_mp_active.load(std::memory_order_relaxed),
+            psycoop::g_skip_intro.load(std::memory_order_relaxed),
+            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed))) {
+        errno = ENOENT;
+        return -1;
+    }
+    return real_access ? real_access(pathname, mode) : -1;
+}
+
+extern "C" int open(const char* pathname, int flags, ...) {
+    using OpenFn = int (*)(const char*, int, ...);
+    static OpenFn real_open = reinterpret_cast<OpenFn>(dlsym(RTLD_NEXT, "open"));
+    if (psycoop::should_skip_bink_video(
+            pathname,
+            psycoop::g_mp_active.load(std::memory_order_relaxed),
+            psycoop::g_skip_intro.load(std::memory_order_relaxed),
+            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed))) {
+        errno = ENOENT;
+        return -1;
+    }
+    if (!real_open) {
+        errno = ENOSYS;
+        return -1;
+    }
+    if (flags & O_CREAT) {
+        va_list ap;
+        va_start(ap, flags);
+        const mode_t mode = static_cast<mode_t>(va_arg(ap, int));
+        va_end(ap);
+        return real_open(pathname, flags, mode);
+    }
+    return real_open(pathname, flags);
 }
 
 __attribute__((destructor))

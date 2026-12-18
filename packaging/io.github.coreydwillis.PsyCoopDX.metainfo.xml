@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.11" date="2026-12-18">
+      <description>
+        <p>Skip C++ opening logo videos (DFLogo.bik, Majesco.bik, etc.) before the main menu on Linux, macOS, and Windows whenever Start Directly in World (skip_intro) is enabled, in both Open-World and Story Co-op modes. Linux sets EMainPage::RenderMenu()::bSeenLogos=1 at constructor load and interposes access/open for .bik paths; macOS resolves bSeenLogos via Mach-O LC_SYMTAB and installs Apple DYLD_INTERPOSE hooks for access/open (Intel &amp; Apple Silicon Rosetta 2 compatible); Windows patches Psychonauts.exe IAT entries for GetFileAttributesA and binkw32.dll BinkOpen.</p>
+      </description>
+    </release>
     <release version="0.9.10" date="2026-12-18">
       <description>
         <p>Fixed a Lua VM level-load race condition across Linux, macOS, and Windows where LoadNewLevel resetting Lua globals temporarily defaulted __psycoop_keep_cutscenes to 0 before the level transition handler ran, causing Story Co-op (keep_cutscenes = true) to end level intro cutscenes on frame 0. All three platform adapters now cache keep_cutscenes_ and re-apply it immediately inside ensure_helpers(), and the Lua bridge fail-opens to keeping cutscenes until Open-World mode explicitly disables them.</p>

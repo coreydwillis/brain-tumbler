@@ -11,6 +11,7 @@
 
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
 #include "core/config.h"
 #include "mods/character_registry.h"
@@ -21,7 +22,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -96,6 +99,99 @@ HMODULE g_real_dinput8 = nullptr;
 std::atomic<bool> g_running{false};
 std::thread g_worker_thread;
 Win32HudOverlay g_win_hud;
+std::atomic<bool> g_mp_active{false};
+std::atomic<bool> g_skip_intro{false};
+std::atomic<bool> g_keep_cutscenes{true};
+
+using BinkOpenFn = void* (WINAPI*)(const char*, std::uint32_t);
+using GetFileAttributesAFn = DWORD (WINAPI*)(LPCSTR);
+BinkOpenFn g_real_bink_open = nullptr;
+GetFileAttributesAFn g_real_get_file_attributes_a = nullptr;
+std::once_flag g_video_hooks_once;
+
+void* WINAPI hooked_bink_open(const char* name, std::uint32_t flags) {
+    constexpr std::uint32_t kBinkFromMemory = 0x00800000u;
+    if ((flags & kBinkFromMemory) == 0 &&
+        should_skip_bink_video(name,
+                               g_mp_active.load(std::memory_order_relaxed),
+                               g_skip_intro.load(std::memory_order_relaxed),
+                               g_keep_cutscenes.load(std::memory_order_relaxed))) {
+        return nullptr;
+    }
+    return g_real_bink_open ? g_real_bink_open(name, flags) : nullptr;
+}
+
+DWORD WINAPI hooked_get_file_attributes_a(LPCSTR lpFileName) {
+    if (should_skip_bink_video(lpFileName,
+                               g_mp_active.load(std::memory_order_relaxed),
+                               g_skip_intro.load(std::memory_order_relaxed),
+                               g_keep_cutscenes.load(std::memory_order_relaxed))) {
+        SetLastError(ERROR_FILE_NOT_FOUND);
+        return INVALID_FILE_ATTRIBUTES;
+    }
+    return g_real_get_file_attributes_a ? g_real_get_file_attributes_a(lpFileName) : INVALID_FILE_ATTRIBUTES;
+}
+
+bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, void* hook_fn, void** orig_out) {
+    HMODULE exe = GetModuleHandleA(nullptr);
+    if (!exe) return false;
+    auto* base = reinterpret_cast<std::uint8_t*>(exe);
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
+    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (dir.VirtualAddress == 0 || dir.Size == 0) return false;
+
+    for (auto* desc = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress);
+         desc->Name != 0; ++desc) {
+        const char* dll_name = reinterpret_cast<const char*>(base + desc->Name);
+        if (_stricmp(dll_name, target_dll) != 0) continue;
+
+        auto* orig_thunk = reinterpret_cast<IMAGE_THUNK_DATA*>(
+            base + (desc->OriginalFirstThunk ? desc->OriginalFirstThunk : desc->FirstThunk));
+        auto* iat_thunk = reinterpret_cast<IMAGE_THUNK_DATA*>(base + desc->FirstThunk);
+        for (; orig_thunk->u1.AddressOfData != 0; ++orig_thunk, ++iat_thunk) {
+            if (IMAGE_SNAP_BY_ORDINAL(orig_thunk->u1.Ordinal)) continue;
+            const auto* imp = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + orig_thunk->u1.AddressOfData);
+            if (!std::strstr(reinterpret_cast<const char*>(imp->Name), target_func_substr)) continue;
+
+            DWORD old_prot = 0;
+            if (VirtualProtect(&iat_thunk->u1.Function, sizeof(ULONG_PTR), PAGE_READWRITE, &old_prot)) {
+                if (orig_out && !*orig_out) {
+                    *orig_out = reinterpret_cast<void*>(iat_thunk->u1.Function);
+                }
+                iat_thunk->u1.Function = reinterpret_cast<ULONG_PTR>(hook_fn);
+                DWORD unused = 0;
+                VirtualProtect(&iat_thunk->u1.Function, sizeof(ULONG_PTR), old_prot, &unused);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void ensure_win_video_skip_hooks() {
+    std::call_once(g_video_hooks_once, []() {
+        const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
+        const bool mp_active = (cfg.mode == "host" || cfg.mode == "client");
+        g_mp_active.store(mp_active, std::memory_order_relaxed);
+        g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
+        g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+        if (mp_active) {
+            void* orig_attr = nullptr;
+            if (patch_main_exe_iat("KERNEL32.dll", "GetFileAttributesA",
+                                   reinterpret_cast<void*>(&hooked_get_file_attributes_a), &orig_attr)) {
+                g_real_get_file_attributes_a = reinterpret_cast<GetFileAttributesAFn>(orig_attr);
+            }
+            void* orig_bink = nullptr;
+            if (patch_main_exe_iat("binkw32.dll", "BinkOpen",
+                                   reinterpret_cast<void*>(&hooked_bink_open), &orig_bink)) {
+                g_real_bink_open = reinterpret_cast<BinkOpenFn>(orig_bink);
+            }
+        }
+    });
+}
 
 // Phase 1 Windows x86 EngineAdapter (targets Windows Steam/GOG Psychonauts.exe
 // natively on Windows and under CrossOver/Whisky/Wine on macOS & Proton on Linux).
@@ -317,6 +413,7 @@ public:
 
     void set_cutscenes_enabled(bool enabled) override {
         keep_cutscenes_ = enabled;
+        g_keep_cutscenes.store(enabled, std::memory_order_relaxed);
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
@@ -434,6 +531,10 @@ void worker_loop() {
     bool gamemode_auto_started = false;
     bool controls_paused = false;
     const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
+    ensure_win_video_skip_hooks();
+    g_mp_active.store(cfg.mode == "host" || cfg.mode == "client", std::memory_order_relaxed);
+    g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
+    g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
     init_win_log_files(cfg.mode);
     adapter.initialize();
 
@@ -514,6 +615,7 @@ extern "C" HRESULT WINAPI PsyCoop_DirectInput8Create(
     REFIID riidltf,
     LPVOID* ppvOut,
     void* punkOuter) {
+    psycoop::ensure_win_video_skip_hooks();
     psycoop::ensure_real_dinput8();
     if (!psycoop::g_real_dinput8) {
         return E_FAIL;
