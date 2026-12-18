@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.17" date="2026-12-17">
+      <description>
+        <p>Reverted unsafe GameApp+0xd9 boot-video memory write on Linux (fixing TeleKinesisEntity startup assert) while keeping verified Global.OtherEntities.Mover puppet/avatar spawning and Client Host-level matching.</p>
+      </description>
+    </release>
     <release version="0.8.16" date="2026-12-17">
       <description>
         <p>Live-tested fixes: switched puppet/avatar spawning to verified universal Global.OtherEntities.Mover (fixing missing GenericMover script error), updated Client target start_level on Host PlayerLevelChange so joining players always land in Host's exact level, and added instant DFLogo.bik/INTRO.bik boot-movie skipping on Linux.</p>

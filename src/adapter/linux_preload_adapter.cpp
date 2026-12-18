@@ -27,8 +27,6 @@ struct lua_State;
 
 // Verified fixed virtual addresses from unstripped GOG Linux 2.0.0.4 (32-bit i386, ET_EXEC)
 namespace gog_linux_addr {
-constexpr std::uintptr_t kGameAppSingleton  = 0x086acee0; // GameApp* g_pApp
-constexpr std::uintptr_t kDisableVideosOff  = 0x000000d9; // bool GameApp::m_bDisableVideos (checked in GameApp::PlayVideo)
 constexpr std::uintptr_t kScriptVMSingleton = 0x086b17ac; // EScriptVM::m_spScriptVM
 constexpr std::uintptr_t kGetGlobalState    = 0x082e212c; // lua_State* EScriptVM::GetGlobalState()
 constexpr std::uintptr_t kInCutscene        = 0x084c31f4; // bool EScriptVM::InCutscene()
@@ -95,11 +93,7 @@ public:
         if (!L) return {};
         ensure_helpers(L);
         do_string(L, "__psycoop_poll_local()");
-        const std::string lvl = read_global_string(L, "__psycoop_level");
-        if (keep_cutscenes_ && !lvl.empty() && lvl.rfind("ST", 0) != 0 && lvl.rfind("st", 0) != 0) {
-            set_videos_disabled(false);
-        }
-        return lvl;
+        return read_global_string(L, "__psycoop_level");
     }
 
     PlayerState read_local_player_state() const override {
@@ -259,21 +253,10 @@ public:
     }
 
     void set_cutscenes_enabled(bool enabled) override {
-        keep_cutscenes_ = enabled;
-        if (!enabled) {
-            set_videos_disabled(true);
-        }
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
         do_string(L, enabled ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
-    }
-
-    static void set_videos_disabled(bool disabled) {
-        auto** app_slot = reinterpret_cast<std::uint8_t**>(gog_linux_addr::kGameAppSingleton);
-        if (app_slot && *app_slot) {
-            (*app_slot)[gog_linux_addr::kDisableVideosOff] = disabled ? 1 : 0;
-        }
     }
 
     bool execute_game_lua(const std::string& lua_chunk) override {
@@ -341,8 +324,6 @@ private:
         set_top(L, top);
         return result;
     }
-
-    bool keep_cutscenes_ = false;
 };
 
 static LinuxPreloadAdapter g_adapter;
@@ -359,10 +340,6 @@ static void init_from_config() {
 
     const CoopConfig cfg = load_coop_config("psycoopdx.ini");
     g_configured_gamemode = cfg.gamemode;
-    if (cfg.skip_intro) {
-        // Skip opening DFLogo.bik and INTRO.bik immediately (restored by set_cutscenes_enabled if Story Co-op is on)
-        LinuxPreloadAdapter::set_videos_disabled(true);
-    }
     g_net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
     g_net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
