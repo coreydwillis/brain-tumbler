@@ -100,14 +100,16 @@ def find_bundled_so() -> Path | None:
 
 
 def stage_so_for_host() -> Path | None:
-    """Copies libpsycoopdx.so into ~/.local/share/psycoopdx so flatpak-spawn --host can LD_PRELOAD it."""
+    """Atomically stages libpsycoopdx.so into ~/.local/share/psycoopdx (avoids SIGBUS on live instances)."""
     src = find_bundled_so()
     if not src:
         return None
     dst_dir = Path.home() / ".local" / "share" / "psycoopdx"
     dst_dir.mkdir(parents=True, exist_ok=True)
     dst = dst_dir / "libpsycoopdx.so"
-    shutil.copy2(src, dst)
+    tmp = dst_dir / f".libpsycoopdx.so.{os.getpid()}.tmp"
+    shutil.copy2(src, tmp)
+    os.replace(tmp, dst)
     return dst
 
 
@@ -157,7 +159,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
 
     env_prefix = [
         "env",
-        f"LD_LIBRARY_PATH=.:{os.environ.get('LD_LIBRARY_PATH', '')}",
+        "LD_LIBRARY_PATH=.",
         "SDL_VIDEODRIVER=x11",
         f"PSYCOOP_MODE={cfg.mode}",
         f"PSYCOOP_HOST={cfg.host}",
@@ -194,10 +196,9 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
 
     log_dir = Path.home() / ".local" / "share" / "psycoopdx"
     log_dir.mkdir(parents=True, exist_ok=True)
-    game_log = open(log_dir / "game.log", "w", encoding="utf-8", errors="replace")
+    with open(log_dir / "game.log", "w", encoding="utf-8", errors="replace") as game_log:
+        if is_flatpak():
+            cmd = ["flatpak-spawn", "--host", f"--directory={game_dir}", *raw_cmd]
+            return subprocess.Popen(cmd, stdout=game_log, stderr=subprocess.STDOUT)
 
-    if is_flatpak():
-        cmd = ["flatpak-spawn", "--host", f"--directory={game_dir}", *raw_cmd]
-        return subprocess.Popen(cmd, stdout=game_log, stderr=subprocess.STDOUT)
-
-    return subprocess.Popen(raw_cmd, cwd=str(game_dir), stdout=game_log, stderr=subprocess.STDOUT)
+        return subprocess.Popen(raw_cmd, cwd=str(game_dir), stdout=game_log, stderr=subprocess.STDOUT)

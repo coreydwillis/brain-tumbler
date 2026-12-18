@@ -28,7 +28,7 @@ public:
     void set_mode(CoopNetworkManager& net, GameMode mode);
     void start_hide_and_seek(CoopNetworkManager& net,
                              EngineAdapter* adapter,
-                             const std::string& arena_level = "CASA",
+                             const std::string& arena_level = "CAMA",
                              float hide_seconds = 30.0f,
                              float round_seconds = 240.0f);
 
@@ -50,8 +50,11 @@ private:
     GameMode mode_ = GameMode::Coop;
     float timer_sec_ = 0.0f;
     float round_duration_sec_ = 240.0f;
+    float hide_duration_sec_ = 15.0f;
     float tag_radius_ = 120.0f;
     float tag_cooldown_sec_ = 0.0f;
+    std::int64_t last_published_timer_ = -1;
+    std::uint8_t last_seeker_index_ = 0;
 };
 
 } // namespace psycoop

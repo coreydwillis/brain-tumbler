@@ -54,8 +54,13 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         const std::string& mode = std::get<std::string>(*gm_val);
         if (mode == "hide_and_seek") {
             const RoundState rs = gm.round_state(net);
-            if (rs == RoundState::Hiding) mode_suffix = " | H&S:HIDING";
-            else if (rs == RoundState::Active) mode_suffix = " | H&S:SEEK";
+            std::string timer_str;
+            if (auto tv = net.session().global_sync_table().get("timer");
+                tv && std::holds_alternative<std::int64_t>(*tv)) {
+                timer_str = " " + std::to_string(std::get<std::int64_t>(*tv)) + "s";
+            }
+            if (rs == RoundState::Hiding) mode_suffix = " | H&S:HIDING" + timer_str;
+            else if (rs == RoundState::Active) mode_suffix = " | H&S:SEEK" + timer_str;
             else if (rs == RoundState::Ended) mode_suffix = " | H&S:OVER";
             else mode_suffix = " | H&S:WAIT";
         } else if (mode == "tag") {
@@ -365,8 +370,20 @@ if not __psycoop_helpers_loaded then
                     end
                 end
             end
-            if __psycoop_local_avatar and SetVelocity then
-                SetVelocity(__psycoop_local_avatar, 0, 0, 0)
+            if __psycoop_local_avatar then
+                local in_cs = (Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1)
+                if SetEntityVisible then
+                    if in_cs then
+                        SetEntityVisible(__psycoop_local_avatar, 0)
+                        SetEntityVisible(p, 1)
+                    else
+                        SetEntityVisible(__psycoop_local_avatar, 1)
+                        SetEntityVisible(p, 0)
+                    end
+                end
+                if SetVelocity then
+                    SetVelocity(__psycoop_local_avatar, 0, 0, 0)
+                end
             end
             if GetCurrentAnimName then
                 __psycoop_anim = GetCurrentAnimName(p) or ""
@@ -451,7 +468,11 @@ if not __psycoop_helpers_loaded then
 
     function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName)
         local puppet = __psycoop_puppets[id]
-        if not puppet then return end
+        if not puppet then
+            __psycoop_puppet_missing = 1
+            return
+        end
+        __psycoop_puppet_missing = 0
         if SetPosition then SetPosition(puppet, x, y, z) end
         if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
         if SetVelocity then SetVelocity(puppet, 0, 0, 0) end

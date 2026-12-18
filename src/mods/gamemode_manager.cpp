@@ -1,8 +1,10 @@
 #include "mods/gamemode_manager.h"
 #include "mods/character_registry.h"
 
+#include <algorithm>
 #include <cmath>
 #include <sstream>
+#include <vector>
 
 namespace psycoop {
 
@@ -43,16 +45,19 @@ void GameModeManager::start_hide_and_seek(CoopNetworkManager& net,
 
     mode_ = GameMode::HideAndSeek;
     timer_sec_ = hide_seconds;
+    hide_duration_sec_ = hide_seconds;
     round_duration_sec_ = round_seconds;
+    last_published_timer_ = static_cast<std::int64_t>(std::ceil(hide_seconds));
 
     auto& g = net.session().global_sync_table();
     g.set("gamemode", std::string("hide_and_seek"));
     g.set("arenaLevel", arena_level);
     g.set("roundState", static_cast<std::int64_t>(RoundState::Hiding));
-    g.set("timer", static_cast<std::int64_t>(hide_seconds));
+    g.set("timer", last_published_timer_);
 
     // Host starts as initial Seeker; all other connected players start as Hiders
     const auto& players = net.session().network_players();
+    last_seeker_index_ = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!players[i].connected) continue;
         net.session().player_sync_table(i).set("isSeeker", i == 0);
@@ -136,11 +141,50 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
 
     if (state == RoundState::Hiding) {
         timer_sec_ -= dt_seconds;
+        const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+        if (sec_left != last_published_timer_) {
+            last_published_timer_ = sec_left;
+            g.set("timer", sec_left);
+        }
         if (timer_sec_ <= 0.0f) {
             timer_sec_ = round_duration_sec_;
+            last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
             g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
-            g.set("timer", static_cast<std::int64_t>(timer_sec_));
+            g.set("timer", last_published_timer_);
             net.send_chat("Seekers released! Ready or not, here they come!");
+        }
+        return;
+    }
+
+    if (state == RoundState::Ended) {
+        timer_sec_ -= dt_seconds;
+        if (timer_sec_ <= 0.0f) {
+            // Auto-start a fresh Hide & Seek round rotating Seeker if 2+ players are still connected
+            const auto& players = net.session().network_players();
+            std::vector<std::uint8_t> connected_ids;
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (players[i].connected) connected_ids.push_back(i);
+            }
+            if (connected_ids.size() >= 2) {
+                std::uint8_t next_seeker = connected_ids.front();
+                for (std::uint8_t id : connected_ids) {
+                    if (id > last_seeker_index_) {
+                        next_seeker = id;
+                        break;
+                    }
+                }
+                last_seeker_index_ = next_seeker;
+                timer_sec_ = hide_duration_sec_;
+                last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
+                g.set("roundState", static_cast<std::int64_t>(RoundState::Hiding));
+                g.set("timer", last_published_timer_);
+                for (std::uint8_t id : connected_ids) {
+                    net.session().player_sync_table(id).set("isSeeker", id == next_seeker);
+                }
+                net.send_chat("New Hide & Seek round! " + players[next_seeker].display_name + " is the Seeker!");
+            } else {
+                g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+            }
         }
         return;
     }
@@ -150,7 +194,13 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
     }
 
     timer_sec_ -= dt_seconds;
+    const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+    if (sec_left != last_published_timer_) {
+        last_published_timer_ = sec_left;
+        g.set("timer", sec_left);
+    }
     if (timer_sec_ <= 0.0f) {
+        timer_sec_ = 10.0f; // 10s intermission before next round
         g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
         g.set("winner", std::string("hiders"));
         net.send_chat("Time's up! Hiders win!");
@@ -158,6 +208,15 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
     }
 
     const auto& players = net.session().network_players();
+    int connected_count = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (players[i].connected) ++connected_count;
+    }
+    if (connected_count < 2) {
+        g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+        return;
+    }
+
     int remaining_hiders = 0;
 
     for (std::uint8_t seeker = 0; seeker < kMaxPlayers; ++seeker) {
@@ -184,6 +243,7 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
     }
 
     if (remaining_hiders == 0) {
+        timer_sec_ = 10.0f; // 10s intermission before next round
         g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
         g.set("winner", std::string("seekers"));
         net.send_chat("All hiders found! Seekers win!");

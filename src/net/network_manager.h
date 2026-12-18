@@ -129,6 +129,7 @@ private:
     float lan_beacon_accum_ = 0.0f;
     float handshake_retry_accum_ = 0.0f;
     std::vector<ChatEntry> chat_log_;
+    std::vector<std::string> pending_local_hud_;
 };
 
 } // namespace psycoop

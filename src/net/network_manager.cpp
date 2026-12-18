@@ -94,6 +94,7 @@ void CoopNetworkManager::stop() {
     progression_poll_accum_ = 0.0f;
     keepalive_accum_ = 0.0f;
     lan_beacon_accum_ = 0.0f;
+    pending_local_hud_.clear();
     spawned_puppets_.fill(false);
     peer_last_heard_sec_.fill(0.0f);
     for (auto& interp : interpolators_) {
@@ -109,7 +110,13 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     elapsed_sec_ += std::max(0.0f, dt_seconds);
 
-    // 1. Drain all incoming UDP datagrams
+    // 1. Drain all incoming UDP datagrams and flush local queued HUD chat announcements
+    if (!pending_local_hud_.empty()) {
+        for (const auto& msg : pending_local_hud_) {
+            adapter.show_hud_message(msg);
+        }
+        pending_local_hud_.clear();
+    }
     ReceivedDatagram dgram;
     while (transport_.poll_receive(dgram)) {
         handle_datagram(dgram, adapter);
@@ -436,6 +443,7 @@ void CoopNetworkManager::send_chat(const std::string& text) {
     }
 
     chat_log_.push_back(ChatEntry{local_global_index_, local_name_, text});
+    pending_local_hud_.push_back("[" + local_name_ + "] " + text);
 
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, 1, PacketType::ChatMessage, local_global_index_, 0});

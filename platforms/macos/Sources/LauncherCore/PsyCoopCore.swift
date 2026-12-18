@@ -443,6 +443,7 @@ public enum GameLauncher {
         let gameLogURL = logsDir.appendingPathComponent("psycoopdx-game.log")
         fm.createFile(atPath: gameLogURL.path, contents: nil)
         let gameLogHandle = try? FileHandle(forWritingTo: gameLogURL)
+        defer { try? gameLogHandle?.close() }
 
         let proc = Process()
         proc.executableURL = binaryURL

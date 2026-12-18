@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.20" date="2026-12-17">
+      <description>
+        <p>Bug-fix sweep across Linux, macOS, and Windows: Host now displays its own chat/Hide &amp; Seek/Tag banners on HUD, remote puppets auto-recover after same-level reloads/resets, Hide &amp; Seek shows a live per-second HUD countdown and auto-rotates Seeker into the next round after intermission, local NPC avatars hide cleanly during Story Co-op cutscenes, Linux stages libpsycoopdx.so atomically (preventing SIGBUS on multi-instance launches) with clean LD_LIBRARY_PATH, and both Linux/macOS launchers close game log descriptors cleanly.</p>
+      </description>
+    </release>
     <release version="0.8.19" date="2026-12-17">
       <description>
         <p>Deep engine integration release: wired live co-op collectible synchronization via native CollectiblePickedUp hook with late-join/level-entry replay, added Hide &amp; Seek seeker freeze (PausePlayerControls) and glowing red Seeker/IT psychic auras (SetEntityAuraColor), added automatic Steam Windows Psychonauts.exe Lua 4.0 VM detection from psychonauts-decomp symbol maps, and added docs/game-internals.md.</p>

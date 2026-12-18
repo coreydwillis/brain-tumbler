@@ -217,10 +217,13 @@ public:
     }
 
     void set_remote_puppet_name(std::uint8_t global_index, const std::string& display_name) override {
+        if (global_index < kMaxPlayers) {
+            cached_names_[global_index] = display_name;
+        }
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        const std::string cmd = "__psycoop_set_puppet_name(" + std::to_string(global_index) + ", '" + escape_lua_single_quoted(display_name) + "')";
+        const std::string cmd = "__psycoop_set_puppet_name(" + std::to_string(global_index) + ", '" + escape_lua_single_quoted_str(display_name) + "')";
         syms_.lua_dostring(L, cmd.c_str());
     }
 
@@ -237,6 +240,14 @@ public:
                       state.rotation_deg.x, state.rotation_deg.y, state.rotation_deg.z,
                       anim.c_str());
         syms_.lua_dostring(L, cmd);
+        if (read_global_float(L, "__psycoop_puppet_missing") == 1.0f) {
+            if (ensure_remote_puppet(global_index, state.character)) {
+                if (global_index < kMaxPlayers && !cached_names_[global_index].empty()) {
+                    set_remote_puppet_name(global_index, cached_names_[global_index]);
+                }
+                syms_.lua_dostring(L, cmd);
+            }
+        }
     }
 
     void despawn_remote_puppet(std::uint8_t global_index) override {
@@ -412,6 +423,7 @@ private:
     }
 
     MacSymbols syms_{};
+    std::array<std::string, kMaxPlayers> cached_names_{};
 };
 
 static MacOSDylibAdapter g_adapter;

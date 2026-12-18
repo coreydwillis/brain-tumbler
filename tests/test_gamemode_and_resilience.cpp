@@ -139,6 +139,16 @@ int main() {
     assert(gm.round_state(host) == RoundState::Ended);
     assert(std::get<std::string>(*c1.session().global_sync_table().get("winner")) == "seekers");
 
+    // Host MUST also receive its own Hide & Seek chat announcements on its local HUD
+    bool host_saw_hs_banner = false;
+    for (const auto& m : host_ad.hud_messages) {
+        if (m.find("Seekers win!") != std::string::npos) {
+            host_saw_hs_banner = true;
+            break;
+        }
+    }
+    assert(host_saw_hs_banner);
+
     // Test peer timeout & automatic puppet despawn when Client 2 goes silent
     for (int i = 0; i < 20; ++i) {
         host.tick(host_ad, 0.05f);
