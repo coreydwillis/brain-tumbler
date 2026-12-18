@@ -893,6 +893,10 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_puppet_jump_anim = {}
     __psycoop_puppet_action_anim = {}
     __psycoop_puppet_action_seq = {}
+    __psycoop_puppet_sfx_jump = {}
+    __psycoop_puppet_sfx_attack = {}
+    __psycoop_puppet_sfx_cd = {}
+    __psycoop_puppet_was_jumping = {}
     __psycoop_puppet_last_x = {}
     __psycoop_puppet_last_y = {}
     __psycoop_puppet_last_z = {}
@@ -923,6 +927,10 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_local_avatar_jump_anim = ""
     __psycoop_local_avatar_action_anim = ""
     __psycoop_local_avatar_action_seq = ""
+    __psycoop_local_sfx_jump = ""
+    __psycoop_local_sfx_attack = ""
+    __psycoop_local_sfx_cd = 0
+    __psycoop_local_was_jumping = 0
     __psycoop_last_action_anim = ""
     __psycoop_last_action_ticks = 0
     __psycoop_action_seq = 0
@@ -2146,9 +2154,13 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
     -- DartNew hatRoot_1 / PackRootJ_1 skeletons and crashes on NPCs). Instead, spawns a
     -- physics-disabled visual avatar carrying the real character .plb (when packed in the
     -- current level) and hides Raz's mesh, or falls back to a signature color tint on Raz.
-    function __psycoop_set_local_char(meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim)
+    function __psycoop_set_local_char(meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim, jumpSfx, attackSfx)
         __psycoop_local_char_applied = 0
         if not Global or not Global.player then return end
+        __psycoop_local_sfx_jump = jumpSfx or ""
+        __psycoop_local_sfx_attack = attackSfx or ""
+        __psycoop_local_sfx_cd = 0
+        __psycoop_local_was_jumping = 0
         __psycoop_cleanup_actor_fx("local")
         if __psycoop_local_avatar then
             if KillScript then KillScript(__psycoop_local_avatar) end
@@ -2283,7 +2295,14 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         local target_anim = __psycoop_local_avatar_idle_anim
         local target_loop = 1
         local want_retrigger = 0
+        if __psycoop_local_sfx_cd > 0 then
+            __psycoop_local_sfx_cd = __psycoop_local_sfx_cd - 1
+        end
         if acting then
+            if __psycoop_local_sfx_cd == 0 and __psycoop_local_sfx_attack ~= "" and (aseq == "" or aseq ~= __psycoop_local_avatar_action_seq) then
+                __psycoop_play_sfx(__psycoop_local_sfx_attack)
+                __psycoop_local_sfx_cd = 14
+            end
             if __psycoop_local_avatar_action_anim ~= "" then
                 target_anim = __psycoop_local_avatar_action_anim
                 target_loop = 0
@@ -2296,11 +2315,16 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                 want_retrigger = 1
             end
         elseif jumping then
+            if __psycoop_local_was_jumping == 0 and __psycoop_local_sfx_cd == 0 and __psycoop_local_sfx_jump ~= "" then
+                __psycoop_play_sfx(__psycoop_local_sfx_jump)
+                __psycoop_local_sfx_cd = 16
+            end
             if __psycoop_local_avatar_jump_anim ~= "" then target_anim = __psycoop_local_avatar_jump_anim
             elseif __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim end
         elseif moving then
             if __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim end
         end
+        if jumping then __psycoop_local_was_jumping = 1 else __psycoop_local_was_jumping = 0 end
         if target_anim == "__raz_action__" then
             if __psycoop_anim ~= __psycoop_local_avatar_anim then
                 __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
@@ -2410,8 +2434,12 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         end
     end
 
-    function __psycoop_ensure_puppet(id, meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim)
+    function __psycoop_ensure_puppet(id, meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim, jumpSfx, attackSfx)
         __psycoop_puppet_ready = 0
+        __psycoop_puppet_sfx_jump[id] = jumpSfx or ""
+        __psycoop_puppet_sfx_attack[id] = attackSfx or ""
+        __psycoop_puppet_sfx_cd[id] = 0
+        __psycoop_puppet_was_jumping[id] = 0
         if __psycoop_puppets[id] then
             __psycoop_puppet_ready = 1
             return
@@ -2552,6 +2580,31 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             end
         end
         __psycoop_sync_actor_fx("p" .. id, puppet, x, y, z, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0)
+        -- Play character-specific jump & attack SFX for nearby remote puppets (within 1800 cm)
+        local pcd = __psycoop_puppet_sfx_cd[id] or 0
+        if pcd > 0 then __psycoop_puppet_sfx_cd[id] = pcd - 1 end
+        local p_act = (__psycoop_is_combat_or_psi_anim(animName) == 1)
+        local p_jmp = (__psycoop_is_jump_anim(animName) == 1)
+        local near = 0
+        if Global and Global.player and GetPosition then
+            local lx, ly, lz = GetPosition(Global.player)
+            if lx then
+                local ddx = x - lx
+                local ddy = y - ly
+                local ddz = z - lz
+                if (ddx * ddx + ddy * ddy + ddz * ddz) < 3240000 then near = 1 end
+            end
+        end
+        if near == 1 and (__psycoop_puppet_sfx_cd[id] or 0) == 0 then
+            if p_act and (__psycoop_puppet_sfx_attack[id] or "") ~= "" then
+                __psycoop_play_sfx(__psycoop_puppet_sfx_attack[id])
+                __psycoop_puppet_sfx_cd[id] = 18
+            elseif p_jmp and (__psycoop_puppet_was_jumping[id] or 0) == 0 and (__psycoop_puppet_sfx_jump[id] or "") ~= "" then
+                __psycoop_play_sfx(__psycoop_puppet_sfx_jump[id])
+                __psycoop_puppet_sfx_cd[id] = 20
+            end
+        end
+        if p_jmp then __psycoop_puppet_was_jumping[id] = 1 else __psycoop_puppet_was_jumping[id] = 0 end
         __psycoop_puppet_last_x[id] = x
         __psycoop_puppet_last_y[id] = y
         __psycoop_puppet_last_z[id] = z

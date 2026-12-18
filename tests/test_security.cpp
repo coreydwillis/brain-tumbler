@@ -234,6 +234,7 @@ int main() {
             if (!c.npc_idle_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.npc_idle_anim).empty());
             if (!c.npc_move_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.npc_move_anim).empty());
             if (!c.fallback_idle_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.fallback_idle_anim).empty());
+            PSY_CHECK(!c.sfx_select.empty() && !c.sfx_jump.empty() && !c.sfx_attack.empty() && !c.sfx_ping.empty());
         }
     }
 

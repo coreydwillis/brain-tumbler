@@ -730,7 +730,7 @@ CharacterId CoopNetworkManager::cycle_local_character(EngineAdapter& adapter) {
     }
     const auto& next = all[idx];
     set_local_character(next.id, &adapter);
-    adapter.play_sound_cue("MenuPopup");
+    adapter.play_sound_cue(next.sfx_select.empty() ? "MenuPopup" : next.sfx_select);
     adapter.show_hud_message("[psycoopdx] Character: " + next.display_name + " (F6 to cycle)");
     return next.id;
 }
@@ -814,7 +814,8 @@ bool CoopNetworkManager::send_ping(EngineAdapter& adapter) {
                   ping.position.x, ping.position.y, ping.position.z,
                   safe_label.c_str());
     adapter.execute_game_lua(lua_buf);
-    adapter.play_sound_cue("Find_PSI");
+    const auto& cdef = CharacterRegistry::find_by_id(local_character_);
+    adapter.play_sound_cue(cdef.sfx_ping.empty() ? "Find_PSI" : cdef.sfx_ping);
     adapter.show_hud_message("[psycoopdx] Dropped psychic ping beacon! (F5)");
 
     PacketWriter w;
@@ -840,7 +841,8 @@ void CoopNetworkManager::send_quick_emote(EngineAdapter& adapter) {
     };
     const char* msg = kEmotes[quick_emote_cursor_ % 5];
     quick_emote_cursor_ = static_cast<std::uint8_t>((quick_emote_cursor_ + 1) % 5);
-    adapter.play_sound_cue("PopUpWindow");
+    const auto& cdef = CharacterRegistry::find_by_id(local_character_);
+    adapter.play_sound_cue(cdef.sfx_select.empty() ? "PopUpWindow" : cdef.sfx_select);
     adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx() end");
     send_chat(msg);
 }
@@ -1685,6 +1687,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (changed && hdr.sender_global_index != local_global_index_) {
                 const auto& cdef = CharacterRegistry::find_by_id(character);
+                adapter.play_sound_cue(cdef.sfx_select.empty() ? "MenuPopup" : cdef.sfx_select);
                 adapter.show_hud_message("[psycoopdx] " + players[hdr.sender_global_index].display_name +
                                          " switched to " + cdef.display_name);
             }
@@ -1871,6 +1874,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 chat_log_.erase(chat_log_.begin());
             }
             chat_log_.push_back(ChatEntry{hdr.sender_global_index, sender_name, text});
+            if (hdr.sender_global_index != local_global_index_ &&
+                players[hdr.sender_global_index].level_code == last_local_level_) {
+                const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
+                adapter.play_sound_cue(sender_cdef.sfx_select.empty() ? "PopUpWindow" : sender_cdef.sfx_select);
+            }
             adapter.show_hud_message("[" + sender_name + "] " + text);
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
@@ -1917,7 +1925,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                               static_cast<unsigned>(ping.sender_index),
                               pos.x, pos.y, pos.z, safe_label.c_str());
                 adapter.execute_game_lua(lua_buf);
-                adapter.play_sound_cue("Find_PSI");
+                const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
+                adapter.play_sound_cue(sender_cdef.sfx_ping.empty() ? "Find_PSI" : sender_cdef.sfx_ping);
                 adapter.show_hud_message("[psycoopdx] " + ping.sender_name + " pinged a location! (Check radar)");
             }
             if (role_ == NetworkRole::Host) {
