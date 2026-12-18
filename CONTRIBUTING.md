@@ -22,6 +22,15 @@ For the Python GTK4 launcher:
 python3 -m py_compile launcher/psycoopdx_launcher/*.py
 ```
 
+For the native macOS SwiftUI launcher (`macOS` only):
+```bash
+cd platforms/macos && swift test
+```
+
+## Bug Reports & Logs
+
+When reporting an issue, use the **Open Logs** button in the launcher (or attach `~/.local/share/psycoopdx/{psycoopdx.log,game.log}` on Linux, `~/Library/Logs/psycoopdx*.log` on macOS, or `psycoopdx.log` on Windows).
+
 ## Pull Requests
 
 - Keep PRs focused on a single feature, fix, or documentation improvement.
