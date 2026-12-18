@@ -12,15 +12,16 @@
     <p>Psychonauts Launcher lets you configure resolution, fullscreen, VSync, anti-aliasing, shadows, full-screen effects, gamma, and Gamescope scaling before launching Psychonauts.</p>
     <ul>
       <li>Writes DisplaySettings.ini cleanly before launching the game</li>
-      <li>Uses Gamescope automatically on Wayland and Bazzite to prevent HiDPI zoom and crop issues</li>
-      <li>Auto-detects GOG and Steam installs with no network access required</li>
+      <li>Applies universal modernization fixes (un-inverted camera controls, modern controller right-stick fix, optional Smart Camera toggle)</li>
+      <li>Uses Gamescope, system OpenAL, and SDL audio fixes on Linux, plus native compatibility fixes on macOS and Windows</li>
+      <li>Supports automatic updates from official GitHub Releases</li>
     </ul>
     <p>You need your own copy of Psychonauts. No game files are included.</p>
   </description>
   <launchable type="desktop-id">io.github.coreydwillis.PsychonautsLauncher.desktop</launchable>
   <branding>
-    <color type="primary" scheme_preference="light">#d6f5e6</color>
-    <color type="primary" scheme_preference="dark">#1b5e43</color>
+    <color type="primary" scheme_preference="light">#dce9f7</color>
+    <color type="primary" scheme_preference="dark">#1a3b6e</color>
   </branding>
   <url type="homepage">https://github.com/coreydwillis/psychonauts-launcher</url>
   <url type="bugtracker">https://github.com/coreydwillis/psychonauts-launcher/issues</url>
@@ -44,6 +45,16 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-18">
+      <description>
+        <p>Redesigned app icon with Razputin's welding goggles, added universal and OS-specific modernization fixes (un-inverted camera defaults, controller spin fix, Smart Camera toggle, Linux system OpenAL and SDL audio, Windows High-DPI/compat/affinity, macOS Retina HiDPI/overlay), and added GitHub Releases auto-update support.</p>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-12-17">
+      <description>
+        <p>Added native macOS (SwiftUI) and Windows (WPF) builds sharing the Python core bridge.</p>
+      </description>
+    </release>
     <release version="0.1.2" date="2026-12-17">
       <description>
         <p>Added automatic Gamescope integration to fix Wayland HiDPI zoom/crop and fullscreen issues on Bazzite and SteamOS.</p>

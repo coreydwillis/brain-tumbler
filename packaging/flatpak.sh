@@ -34,12 +34,14 @@ if command -v appstreamcli >/dev/null 2>&1; then
     appstreamcli validate --no-net --explain "$files/share/metainfo/$id.metainfo.xml"
 fi
 
-# No network access; scoped strictly to Psychonauts config and game folders.
+# Network access is used strictly for GitHub Releases update checks and downloads;
+# filesystem access is scoped to Psychonauts config, game folders, and update staging.
 flatpak build-finish "$app" --command=psychonauts-launcher \
-    --socket=wayland --socket=fallback-x11 --share=ipc --socket=pulseaudio \
+    --socket=wayland --socket=fallback-x11 --share=ipc --share=network --socket=pulseaudio \
     --device=dri --talk-name=org.freedesktop.Flatpak \
     --filesystem=~/Games:rw --filesystem=~/.local/share/Psychonauts:create \
-    --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:ro
+    --filesystem=~/.local/share/psychonauts-launcher:create \
+    --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw
 
 flatpak build-export "$work/repo" "$app" stable
 flatpak build-bundle "$work/repo" "out/Psychonauts_Launcher_${version}_Linux.flatpak" "$id" stable \

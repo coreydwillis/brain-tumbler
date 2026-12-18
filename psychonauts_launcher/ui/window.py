@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
 
 import gi
 
@@ -9,7 +10,14 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from .. import APP_NAME, VERSION  # noqa: E402
+from .. import APP_ID, APP_NAME, VERSION  # noqa: E402
+from ..core.fixes import (  # noqa: E402
+    ModernizationFixes,
+    apply_linux_openal_fix,
+    apply_profile_fixes,
+    find_profile_inis,
+    system_openal_32bit_available,
+)
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
@@ -20,8 +28,16 @@ from ..core.settings import (  # noqa: E402
     launch_psychonauts,
     load_display_settings,
     load_launcher_config,
+    load_modernization_fixes,
     save_display_settings,
     save_launcher_config,
+)
+from ..core.updater import (  # noqa: E402
+    ReleaseUpdate,
+    can_self_install,
+    check_for_update,
+    install_update,
+    relaunch_after_update,
 )
 
 
@@ -46,8 +62,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 save_launcher_config(self.cfg)
 
         self.has_gamescope = gamescope_available()
+        self.has_system_openal = system_openal_32bit_available()
         self.monitor_size = self._detect_monitor_size()
         self.settings = load_display_settings()
+        self.fixes = load_modernization_fixes(self.cfg)
+        self._pending_update: ReleaseUpdate | None = None
+        self._updating = False
         self._loading = False
         self._register_actions()
 
@@ -66,11 +86,16 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         header.pack_end(play_btn)
 
         menu = Gio.Menu()
+        menu.append("Check for Updates", "win.check-updates")
         menu.append("Restore Recommended Defaults", "win.defaults")
         menu.append("Open Settings Folder", "win.open-config")
         menu.append(f"About {APP_NAME}", "win.about")
         header.pack_start(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
         toolbar.add_top_bar(header)
+
+        self.update_banner = Adw.Banner(title="", button_label="Update", revealed=False)
+        self.update_banner.connect("button-clicked", lambda *_: self._on_update_clicked())
+        toolbar.add_top_bar(self.update_banner)
 
         # Main preferences page
         page = Adw.PreferencesPage()
@@ -156,8 +181,42 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         gfx_group.add(self.shading_row)
         page.add(gfx_group)
 
-        # ---- Game & Compatibility group ----
-        game_group = Adw.PreferencesGroup(title="Game &amp; Launch Options")
+        # ---- Modernization Fixes group (Universal) ----
+        fixes_group = Adw.PreferencesGroup(
+            title="Modernization Fixes",
+            description="Applied automatically to Psychonauts player profiles when you launch the game.",
+        )
+
+        self.uninvert_cam_row = Adw.SwitchRow(
+            title="Modern Camera Controls",
+            subtitle="Disables inverted horizontal and vertical camera defaults (InvertCamHoriz &amp; InvertCamVert).",
+        )
+        self.uninvert_cam_row.connect("notify::active", lambda *_: self._save_fixes())
+        fixes_group.add(self.uninvert_cam_row)
+
+        self.controller_spin_row = Adw.SwitchRow(
+            title="Fix Modern Controller Camera Spin",
+            subtitle="Remaps right-stick look axes so triggers on Xbox/PlayStation/Steam Deck controllers don't spin the camera.",
+        )
+        self.controller_spin_row.connect("notify::active", lambda *_: self._save_fixes())
+        fixes_group.add(self.controller_spin_row)
+
+        self.smart_cam_row = Adw.SwitchRow(
+            title="Disable Auto-Centering Smart Camera",
+            subtitle="Stops the camera from swinging behind Raz automatically and fighting mouse look.",
+        )
+        self.smart_cam_row.connect("notify::active", lambda *_: self._save_fixes())
+        fixes_group.add(self.smart_cam_row)
+
+        apply_profiles_btn = Gtk.Button(label="Apply Now", valign=Gtk.Align.CENTER)
+        apply_profiles_btn.connect("clicked", lambda *_: self._apply_profile_fixes_now())
+        self.profiles_row = Adw.ActionRow(title="Player Profiles")
+        self.profiles_row.add_suffix(apply_profiles_btn)
+        fixes_group.add(self.profiles_row)
+        page.add(fixes_group)
+
+        # ---- Game & Linux Compatibility group ----
+        game_group = Adw.PreferencesGroup(title="Game &amp; Linux Compatibility")
 
         choose_btn = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
         choose_btn.connect("clicked", lambda *_: self._choose_game_dir())
@@ -176,6 +235,26 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self.gamescope_row.connect("notify::active", lambda *_: self._save_launcher_opts())
         game_group.add(self.gamescope_row)
+
+        self.openal_row = Adw.SwitchRow(
+            title="Prefer System OpenAL (Fixes Crackling/Silent Audio)",
+            subtitle=(
+                "Backs up the outdated 2013 libopenal.so.1 so Psychonauts uses modern system OpenAL-Soft on PipeWire/PulseAudio."
+                if self.has_system_openal
+                else "32-bit system libopenal.so.1 not detected; keeping bundled audio library."
+            ),
+            sensitive=self.has_system_openal,
+        )
+        self.openal_row.connect("notify::active", lambda *_: self._save_fixes())
+        game_group.add(self.openal_row)
+
+        self.audio_driver_row = Adw.ComboRow(
+            title="SDL Audio Driver",
+            subtitle="PulseAudio works cleanly on both PipeWire and PulseAudio systems.",
+            model=Gtk.StringList.new(["Auto (Default)", "PulseAudio (Recommended)", "PipeWire", "ALSA"]),
+        )
+        self.audio_driver_row.connect("notify::selected", lambda *_: self._save_fixes())
+        game_group.add(self.audio_driver_row)
 
         self.driver_row = Adw.ComboRow(
             title="SDL Video Driver (without Gamescope)",
@@ -197,9 +276,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         page.add(game_group)
 
         self._populate_ui()
+        self._check_updates_async(manual=False)
 
     def _register_actions(self) -> None:
         for name, cb in (
+            ("check-updates", lambda *_: self._check_updates_async(manual=True)),
             ("defaults", lambda *_: self._restore_defaults()),
             ("open-config", lambda *_: self._open_config_folder()),
             ("about", lambda *_: self._open_about()),
@@ -241,6 +322,21 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.driver_row.set_selected(driver_idx)
             self.gamescope_row.set_active(bool(self.cfg.get("use_gamescope", True)) and self.has_gamescope)
             self.args_row.set_text(self.cfg.get("extra_args", ""))
+
+            f = self.fixes
+            self.uninvert_cam_row.set_active(f.uninvert_camera)
+            self.controller_spin_row.set_active(f.fix_controller_spin)
+            self.smart_cam_row.set_active(f.disable_smart_camera)
+            self.openal_row.set_active(f.linux_use_system_openal and self.has_system_openal)
+            audio_idx = {"auto": 0, "pulseaudio": 1, "pipewire": 2, "alsa": 3}.get(f.linux_audio_driver, 1)
+            self.audio_driver_row.set_selected(audio_idx)
+
+            profiles = find_profile_inis(data_dir=display_settings_path().parent, game_dir=gdir or None)
+            if profiles:
+                noun = "profile" if len(profiles) == 1 else "profiles"
+                self.profiles_row.set_subtitle(f"Found {len(profiles)} saved {noun} ready to patch.")
+            else:
+                self.profiles_row.set_subtitle("No saved profiles yet — fixes will apply after you create one in-game.")
         finally:
             self._loading = False
 
@@ -289,6 +385,36 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["extra_args"] = self.args_row.get_text()
         save_launcher_config(self.cfg)
 
+    def _save_fixes(self) -> None:
+        if self._loading:
+            return
+        self.fixes.uninvert_camera = self.uninvert_cam_row.get_active()
+        self.fixes.fix_controller_spin = self.controller_spin_row.get_active()
+        self.fixes.disable_smart_camera = self.smart_cam_row.get_active()
+        self.fixes.linux_use_system_openal = self.openal_row.get_active()
+        self.fixes.linux_audio_driver = ("auto", "pulseaudio", "pipewire", "alsa")[
+            self.audio_driver_row.get_selected()
+        ]
+        self.cfg["fixes"] = self.fixes.to_dict()
+        save_launcher_config(self.cfg)
+
+    def _apply_profile_fixes_now(self) -> None:
+        self._save_fixes()
+        gdir = self.cfg.get("game_dir") or None
+        modified, total = apply_profile_fixes(
+            self.fixes,
+            data_dir=display_settings_path().parent,
+            game_dir=gdir,
+        )
+        if gdir and is_valid_game_dir(gdir) and self.has_system_openal:
+            apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
+        if total == 0:
+            self.toast_overlay.add_toast(Adw.Toast.new("No saved profiles found yet."))
+        elif modified == 0:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"All {total} profile(s) already up to date."))
+        else:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Applied modernization fixes to {modified} of {total} profile(s)."))
+
     @staticmethod
     def _detect_monitor_size() -> tuple[int, int] | None:
         try:
@@ -325,9 +451,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _restore_defaults(self) -> None:
         self.settings = DisplaySettings()
+        self.fixes = ModernizationFixes()
+        self.cfg["fixes"] = self.fixes.to_dict()
+        save_launcher_config(self.cfg)
         save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
         self._populate_ui()
-        self.toast_overlay.add_toast(Adw.Toast.new("Restored recommended display settings"))
+        self.toast_overlay.add_toast(Adw.Toast.new("Restored recommended display &amp; modernization defaults"))
 
     def _open_config_folder(self) -> None:
         folder = display_settings_path().parent
@@ -337,6 +466,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_play(self) -> None:
         self._save_from_ui()
         self._save_launcher_opts()
+        self._save_fixes()
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
@@ -349,18 +479,90 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 use_gamescope=bool(self.cfg.get("use_gamescope", True)),
                 output_size=None,
                 extra_args=self.cfg.get("extra_args", ""),
+                fixes=self.fixes,
             )
             self.toast_overlay.add_toast(Adw.Toast.new("Launching Psychonauts…"))
         except Exception as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
 
+    def _check_updates_async(self, *, manual: bool) -> None:
+        if self._updating:
+            return
+
+        def worker() -> None:
+            try:
+                upd = check_for_update()
+            except Exception as exc:
+                if manual:
+                    GLib.idle_add(
+                        self.toast_overlay.add_toast,
+                        Adw.Toast.new(f"Update check failed: {exc}"),
+                    )
+                return
+            GLib.idle_add(self._on_update_check_result, upd, manual)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_update_check_result(self, upd: ReleaseUpdate | None, manual: bool) -> bool:
+        self._pending_update = upd
+        if upd is None:
+            self.update_banner.set_revealed(False)
+            if manual:
+                self.toast_overlay.add_toast(Adw.Toast.new(f"{APP_NAME} {VERSION} is up to date."))
+            return False
+        self.update_banner.set_title(f"{APP_NAME} {upd.tag} is available")
+        self.update_banner.set_button_label("Update" if can_self_install(upd) else "View Release")
+        self.update_banner.set_revealed(True)
+        return False
+
+    def _on_update_clicked(self) -> None:
+        upd = self._pending_update
+        if not upd or self._updating:
+            return
+        if not can_self_install(upd):
+            Gtk.UriLauncher.new(upd.html_url).launch(self, None, None, None)
+            return
+
+        self._updating = True
+        self.update_banner.set_button_label("Updating…")
+        self.update_banner.set_title(f"Downloading {APP_NAME} {upd.tag}…")
+
+        def worker() -> None:
+            try:
+                install_update(
+                    upd,
+                    on_progress=lambda msg: GLib.idle_add(self.update_banner.set_title, msg),
+                )
+            except Exception as exc:
+                GLib.idle_add(self._on_update_failed, str(exc))
+                return
+            GLib.idle_add(self._on_update_installed, upd.tag)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_update_failed(self, err: str) -> bool:
+        self._updating = False
+        self.update_banner.set_button_label("Retry")
+        self.update_banner.set_title(f"Update failed: {err}")
+        self.toast_overlay.add_toast(Adw.Toast.new(f"Update failed: {err}"))
+        return False
+
+    def _on_update_installed(self, tag: str) -> bool:
+        self._updating = False
+        self.toast_overlay.add_toast(Adw.Toast.new(f"Updated to {tag}. Restarting…"))
+        relaunch_after_update(APP_ID)
+        app = self.get_application()
+        if app:
+            GLib.timeout_add(300, lambda: (app.quit(), False)[1])
+        return False
+
     def _open_about(self) -> None:
         about = Adw.AboutDialog(
             application_name=APP_NAME,
-            application_icon="applications-games-symbolic",
+            application_icon=APP_ID,
             version=VERSION,
             developer_name="Corey Willis",
-            comments="Pre-launch graphics, display, and compatibility configurator for Psychonauts.",
+            comments="Pre-launch graphics, display, and modernization configurator for Psychonauts.",
             license_type=Gtk.License.GPL_3_0,
             website="https://github.com/coreydwillis/psychonauts-launcher",
         )

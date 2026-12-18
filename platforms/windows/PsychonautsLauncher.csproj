@@ -6,7 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PsychonautsLauncher</AssemblyName>
-    <Version>0.2.0</Version>
+    <ApplicationIcon>AppIcon.ico</ApplicationIcon>
+    <Version>0.3.0</Version>
     <Product>Psychonauts Launcher</Product>
     <Authors>Corey Willis</Authors>
   </PropertyGroup>

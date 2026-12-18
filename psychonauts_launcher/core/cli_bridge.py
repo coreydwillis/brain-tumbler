@@ -7,17 +7,26 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from .fixes import (
+    ModernizationFixes,
+    apply_linux_openal_fix,
+    apply_profile_fixes,
+    find_profile_inis,
+)
 from .settings import (
     DisplaySettings,
+    current_os,
     display_settings_path,
     find_game_dir,
     is_valid_game_dir,
     launch_psychonauts,
     load_display_settings,
     load_launcher_config,
+    load_modernization_fixes,
     save_display_settings,
     save_launcher_config,
 )
+from .updater import ReleaseUpdate, can_self_install, check_for_update, install_update
 
 
 def _emit(ok: bool, data: Any = None, error: str = "") -> int:
@@ -35,11 +44,16 @@ def _cmd_load(_args: argparse.Namespace) -> Any:
     gdir = cfg.get("game_dir") or None
     ini = display_settings_path(gdir)
     s = load_display_settings(ini)
+    fixes = load_modernization_fixes(cfg)
+    profiles = find_profile_inis(data_dir=ini.parent, game_dir=gdir)
     return {
         "settings": asdict(s),
+        "fixes": fixes.to_dict(),
         "config": cfg,
+        "os": current_os(),
         "ini_path": str(ini),
         "valid_game": is_valid_game_dir(gdir),
+        "profiles_found": len(profiles),
     }
 
 
@@ -50,13 +64,17 @@ def _cmd_save(args: argparse.Namespace) -> Any:
         cfg["game_dir"] = str(payload["game_dir"] or "")
     if "extra_args" in payload:
         cfg["extra_args"] = str(payload["extra_args"] or "")
+    if isinstance(payload.get("fixes"), dict):
+        merged = dict(cfg.get("fixes") or {})
+        merged.update(payload["fixes"])
+        cfg["fixes"] = ModernizationFixes.from_dict(merged).to_dict()
     save_launcher_config(cfg)
 
     s = DisplaySettings(
         screen_width=int(payload.get("screen_width", 1920)),
         screen_height=int(payload.get("screen_height", 1080)),
         fullscreen=bool(payload.get("fullscreen", True)),
-        vsync=bool(payload.get("vsync", True)),
+        vsync=bool(payload.get("vsync", False)),
         fsaa=bool(payload.get("fsaa", True)),
         fsfx=bool(payload.get("fsfx", True)),
         advanced_shading=bool(payload.get("advanced_shading", True)),
@@ -65,7 +83,26 @@ def _cmd_save(args: argparse.Namespace) -> Any:
     )
     gdir = cfg.get("game_dir") or None
     ini = save_display_settings(s, path=display_settings_path(gdir), game_dir=gdir)
-    return {"ini_path": str(ini), "valid_game": is_valid_game_dir(gdir)}
+    fixes = load_modernization_fixes(cfg)
+    modified, total = apply_profile_fixes(fixes, data_dir=ini.parent, game_dir=gdir)
+    return {
+        "ini_path": str(ini),
+        "valid_game": is_valid_game_dir(gdir),
+        "profiles_patched": modified,
+        "profiles_found": total,
+    }
+
+
+def _cmd_apply_fixes(_args: argparse.Namespace) -> Any:
+    cfg = load_launcher_config()
+    gdir = cfg.get("game_dir") or None
+    ini = display_settings_path(gdir)
+    fixes = load_modernization_fixes(cfg)
+    modified, total = apply_profile_fixes(fixes, data_dir=ini.parent, game_dir=gdir)
+    openal_msg = ""
+    if current_os() == "linux" and gdir and is_valid_game_dir(gdir):
+        _, openal_msg = apply_linux_openal_fix(gdir, fixes.linux_use_system_openal)
+    return {"modified": modified, "total": total, "openal": openal_msg}
 
 
 def _cmd_play(_args: argparse.Namespace) -> Any:
@@ -75,8 +112,34 @@ def _cmd_play(_args: argparse.Namespace) -> Any:
         raise RuntimeError("Choose your Psychonauts install folder first.")
     ini = display_settings_path(gdir)
     s = load_display_settings(ini)
-    proc = launch_psychonauts(Path(gdir), settings=s, extra_args=cfg.get("extra_args", ""))
+    fixes = load_modernization_fixes(cfg)
+    proc = launch_psychonauts(Path(gdir), settings=s, extra_args=cfg.get("extra_args", ""), fixes=fixes)
     return {"pid": proc.pid}
+
+
+def _cmd_check_update(_args: argparse.Namespace) -> Any:
+    upd = check_for_update()
+    if upd is None:
+        return {"available": False}
+    data = upd.to_dict()
+    data["available"] = True
+    data["can_self_install"] = can_self_install(upd)
+    return data
+
+
+def _cmd_install_update(args: argparse.Namespace) -> Any:
+    payload = json.loads(args.json_payload)
+    upd = ReleaseUpdate(
+        tag=str(payload.get("tag") or ""),
+        title=str(payload.get("title") or ""),
+        notes=str(payload.get("notes") or ""),
+        html_url=str(payload.get("html_url") or ""),
+        asset_name=str(payload.get("asset_name") or ""),
+        asset_url=str(payload.get("asset_url") or ""),
+        prerelease=bool(payload.get("prerelease", False)),
+    )
+    msg = install_update(upd)
+    return {"message": msg, "tag": upd.tag}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -86,7 +149,12 @@ def main(argv: list[str] | None = None) -> int:
     p_save = sub.add_parser("save")
     p_save.add_argument("json_payload")
     p_save.set_defaults(fn=_cmd_save)
+    sub.add_parser("apply-fixes").set_defaults(fn=_cmd_apply_fixes)
     sub.add_parser("play").set_defaults(fn=_cmd_play)
+    sub.add_parser("check-update").set_defaults(fn=_cmd_check_update)
+    p_upd = sub.add_parser("install-update")
+    p_upd.add_argument("json_payload")
+    p_upd.set_defaults(fn=_cmd_install_update)
 
     args = parser.parse_args(argv)
     try:

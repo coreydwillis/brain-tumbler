@@ -7,10 +7,18 @@ namespace PsychonautsLauncher;
 
 public partial class MainWindow : Window
 {
+    private string? _pendingUpdateJson;
+    private bool _canSelfInstallUpdate;
+    private string? _pendingUpdateUrl;
+
     public MainWindow()
     {
         InitializeComponent();
-        Loaded += async (_, _) => await LoadAsync();
+        Loaded += async (_, _) =>
+        {
+            await LoadAsync();
+            _ = CheckUpdatesAsync(manual: false);
+        };
     }
 
     private static string ResolveCorePath()
@@ -34,6 +42,7 @@ public partial class MainWindow : Window
         psi.ArgumentList.Add("psychonauts_launcher.core.cli_bridge");
         foreach (var a in args) psi.ArgumentList.Add(a);
         psi.Environment["PYTHONPATH"] = ResolveCorePath();
+        psi.Environment["PSYCHONAUTS_LAUNCHER_APP_DIR"] = AppContext.BaseDirectory;
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Python not found.");
         var stdout = await proc.StandardOutput.ReadToEndAsync();
@@ -61,6 +70,16 @@ public partial class MainWindow : Window
             ShadowsCheck.IsChecked = s.GetProperty("shadows").GetBoolean();
             GammaSlider.Value = s.GetProperty("gamma_correction").GetDouble();
 
+            if (data.TryGetProperty("fixes", out var f))
+            {
+                if (f.TryGetProperty("uninvert_camera", out var uc)) UninvertCamCheck.IsChecked = uc.GetBoolean();
+                if (f.TryGetProperty("fix_controller_spin", out var cs)) ControllerSpinCheck.IsChecked = cs.GetBoolean();
+                if (f.TryGetProperty("disable_smart_camera", out var sc)) SmartCamCheck.IsChecked = sc.GetBoolean();
+                if (f.TryGetProperty("windows_high_dpi_fix", out var hd)) WinHighDpiCheck.IsChecked = hd.GetBoolean();
+                if (f.TryGetProperty("windows_compat_mode", out var cm)) WinCompatCheck.IsChecked = cm.GetBoolean();
+                if (f.TryGetProperty("windows_limit_cpu_cores", out var cc)) WinCpuLimitCheck.IsChecked = cc.GetBoolean();
+            }
+
             var cfg = data.GetProperty("config");
             if (cfg.TryGetProperty("game_dir", out var gd)) GameDirBox.Text = gd.GetString() ?? "";
             if (cfg.TryGetProperty("extra_args", out var ea)) ArgsBox.Text = ea.GetString() ?? "";
@@ -86,9 +105,19 @@ public partial class MainWindow : Window
             gamma_correction = GammaSlider.Value,
             game_dir = GameDirBox.Text,
             extra_args = ArgsBox.Text,
+            fixes = new
+            {
+                uninvert_camera = UninvertCamCheck.IsChecked == true,
+                fix_controller_spin = ControllerSpinCheck.IsChecked == true,
+                disable_smart_camera = SmartCamCheck.IsChecked == true,
+                windows_high_dpi_fix = WinHighDpiCheck.IsChecked == true,
+                windows_compat_mode = WinCompatCheck.IsChecked == true,
+                windows_limit_cpu_cores = WinCpuLimitCheck.IsChecked == true,
+            },
         };
-        await RunBridgeAsync("save", JsonSerializer.Serialize(payload));
-        StatusText.Text = "Settings saved.";
+        var res = await RunBridgeAsync("save", JsonSerializer.Serialize(payload));
+        var patched = res.TryGetProperty("profiles_patched", out var p) ? p.GetInt32() : 0;
+        StatusText.Text = patched > 0 ? $"Settings saved & patched {patched} profile(s)." : "Settings saved.";
     }
 
     private async void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -108,6 +137,64 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(ex.Message, "Could Not Launch", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task CheckUpdatesAsync(bool manual)
+    {
+        try
+        {
+            var data = await RunBridgeAsync("check-update");
+            if (data.TryGetProperty("available", out var avail) && avail.GetBoolean())
+            {
+                var tag = data.TryGetProperty("tag", out var t) ? t.GetString() ?? "" : "";
+                _pendingUpdateJson = data.GetRawText();
+                _canSelfInstallUpdate = data.TryGetProperty("can_self_install", out var c) && c.GetBoolean();
+                _pendingUpdateUrl = data.TryGetProperty("html_url", out var u) ? u.GetString() : null;
+                UpdateBannerText.Text = $"Psychonauts Launcher {tag} is available.";
+                UpdateButton.Content = _canSelfInstallUpdate ? "Update Now" : "View Release";
+                UpdateBanner.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                UpdateBanner.Visibility = Visibility.Collapsed;
+                if (manual) StatusText.Text = "Psychonauts Launcher is up to date.";
+            }
+        }
+        catch (Exception ex)
+        {
+            if (manual) StatusText.Text = $"Update check failed: {ex.Message}";
+        }
+    }
+
+    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        await CheckUpdatesAsync(manual: true);
+    }
+
+    private async void UpdateButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_pendingUpdateJson)) return;
+        if (!_canSelfInstallUpdate)
+        {
+            if (!string.IsNullOrEmpty(_pendingUpdateUrl))
+                Process.Start(new ProcessStartInfo(_pendingUpdateUrl) { UseShellExecute = true });
+            return;
+        }
+        try
+        {
+            UpdateButton.IsEnabled = false;
+            UpdateButton.Content = "Updating…";
+            StatusText.Text = "Downloading and installing update…";
+            var res = await RunBridgeAsync("install-update", _pendingUpdateJson);
+            StatusText.Text = res.TryGetProperty("message", out var m) ? m.GetString() ?? "Updated." : "Updated.";
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            UpdateButton.IsEnabled = true;
+            UpdateButton.Content = "Retry";
+            StatusText.Text = $"Update failed: {ex.Message}";
         }
     }
 }

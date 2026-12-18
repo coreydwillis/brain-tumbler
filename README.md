@@ -20,10 +20,14 @@ Psychonauts Launcher lets you configure resolution, fullscreen, graphics quality
 
 ## Features
 
-- **Display Settings** - Choose resolution presets (720p, 1280x800, 1080p, 1440p, 4K) or custom dimensions, toggle **Fullscreen** and **Vertical Sync (VSync)**, and adjust **Gamma Correction**.
+- **Display Settings** - Choose resolution presets (720p, 1280x800, 1080p, 1440p, 4K) or custom dimensions, toggle **Fullscreen** and **Vertical Sync (VSync — off by default to eliminate mouse lag)**, and adjust **Gamma Correction**.
 - **Graphics Quality** - Toggle **Shadows**, **Anti-Aliasing (FSAA)**, **Full-Screen Effects (FSFX)**, and **Advanced Shading**.
-- **Gamescope HiDPI Fix** - Automatically detects `gamescope` on Bazzite and SteamOS and launches the game with clean fullscreen scaling and cursor grab.
-- **Auto-Detection and Privacy** - Automatically finds GOG and Steam installs, requires no network access, and writes directly to `~/.local/share/Psychonauts/DisplaySettings.ini`.
+- **Universal Modernization Fixes (Linux, macOS, Windows)** - Automatically patches saved Psychonauts player profiles to disable inverted camera defaults (`InvertCamHoriz` / `InvertCamVert`), fix the modern controller infinite camera spin bug (`JoyRotX` / `JoyRotY`), and optionally disable auto-centering Smart Camera.
+- **Linux Compatibility Fixes** - Automatically detects `gamescope` on Bazzite and SteamOS for clean Wayland/HiDPI fullscreen and cursor grab, configures `SDL_AUDIODRIVER` (PulseAudio/PipeWire/ALSA), and safely switches from the outdated 2013 bundled `libopenal.so.1` to 32-bit system OpenAL-Soft (with reversible `.bak` backup) to fix crackling or silent audio.
+- **Windows Compatibility Fixes** - Applies `HIGHDPIAWARE` scaling override to prevent zoomed/cropped windows and cursor offset on 125%–200% displays, plus optional Windows XP SP3 compatibility mode and 2-core CPU affinity limit for cutscene/startup stability.
+- **macOS Compatibility Fixes** - Disables Retina HiDPI backing-scale mismatches (`SDL_VIDEO_HIGHDPI_DISABLED=1`) and strips Steam Overlay injection (`DYLD_INSERT_LIBRARIES`) to prevent startup and fullscreen crashes.
+- **Automatic Updates** - Checks official GitHub Releases in the background (with strict GitHub host & redirect verification) and supports one-click self-updates for Linux Flatpak, macOS `.dmg`, and Windows `.zip` installs.
+- **Auto-Detection and Privacy** - Automatically finds GOG and Steam installs, uses network access only for GitHub Releases update checks, and writes directly to Psychonauts's native settings and profile files.
 - **Nebula Integration** - Recommended and updated automatically inside [Nebula](https://github.com/coreydwillis/nebula-gog).
 
 ## Install on Linux (Bazzite, SteamOS, and Flatpak)

@@ -12,6 +12,15 @@ from pathlib import Path
 from typing import Any
 
 
+from .fixes import (
+    ModernizationFixes,
+    apply_linux_openal_fix,
+    apply_profile_fixes,
+    apply_windows_cpu_affinity,
+    build_os_env_overrides,
+)
+
+
 def current_os() -> str:
     if sys.platform.startswith("win"):
         return "windows"
@@ -33,7 +42,7 @@ class DisplaySettings:
     screen_width: int = 1920
     screen_height: int = 1080
     fullscreen: bool = True
-    vsync: bool = True
+    vsync: bool = False
     fsaa: bool = True
     fsfx: bool = True
     advanced_shading: bool = True
@@ -56,21 +65,32 @@ def launcher_config_path() -> Path:
 
 
 def load_launcher_config() -> dict[str, Any]:
-    defaults = {
+    defaults: dict[str, Any] = {
         "game_dir": "",
         "video_driver": "auto",  # "auto" | "x11" | "wayland"
         "use_gamescope": True,   # Fixes Wayland HiDPI zoom/crop & fullscreen on Bazzite/SteamOS
         "extra_args": "",
+        "fixes": ModernizationFixes().to_dict(),
     }
     p = launcher_config_path()
     if p.is_file():
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
             if isinstance(data, dict):
+                raw_fixes = data.get("fixes")
                 defaults.update(data)
+                defaults["fixes"] = ModernizationFixes.from_dict(
+                    raw_fixes if isinstance(raw_fixes, dict) else None
+                ).to_dict()
         except (OSError, ValueError):
             pass
     return defaults
+
+
+def load_modernization_fixes(cfg: dict[str, Any] | None = None) -> ModernizationFixes:
+    source = cfg if cfg is not None else load_launcher_config()
+    raw = source.get("fixes") if isinstance(source, dict) else None
+    return ModernizationFixes.from_dict(raw if isinstance(raw, dict) else None)
 
 
 def save_launcher_config(cfg: dict[str, Any]) -> None:
@@ -254,6 +274,8 @@ def build_launch_command(
     use_gamescope: bool = False,
     output_size: tuple[int, int] | None = None,
     extra_args: str = "",
+    fixes: ModernizationFixes | None = None,
+    os_name: str | None = None,
 ) -> tuple[list[str], dict[str, str]]:
     """Builds (argv, env_overrides) for launching Psychonauts."""
     raw_cmd = [str(exe)]
@@ -261,6 +283,14 @@ def build_launch_command(
         raw_cmd.extend(shlex.split(extra_args.strip()))
 
     env_overrides: dict[str, str] = {}
+    if fixes is not None:
+        os_env, _ = build_os_env_overrides(
+            fixes,
+            os_name or current_os(),
+            existing_compat_layer=os.environ.get("__COMPAT_LAYER", ""),
+        )
+        env_overrides.update(os_env)
+
     if use_gamescope:
         gs_cmd = [
             "gamescope",
@@ -290,9 +320,24 @@ def launch_psychonauts(
     use_gamescope: bool = True,
     output_size: tuple[int, int] | None = None,
     extra_args: str = "",
+    fixes: ModernizationFixes | None = None,
 ) -> subprocess.Popen:
     game_dir = Path(game_dir)
     os_name = current_os()
+    active_fixes = fixes if fixes is not None else load_modernization_fixes()
+
+    # Apply universal profile .ini modernization fixes before launching
+    apply_profile_fixes(
+        active_fixes,
+        data_dir=display_settings_path(game_dir).parent,
+        game_dir=game_dir,
+    )
+
+    os_env_set, os_env_unset = build_os_env_overrides(
+        active_fixes,
+        os_name,
+        existing_compat_layer=os.environ.get("__COMPAT_LAYER", ""),
+    )
 
     if os_name == "windows":
         exe = game_dir / "Psychonauts.exe"
@@ -301,7 +346,14 @@ def launch_psychonauts(
         cmd = [str(exe)]
         if extra_args.strip():
             cmd.extend(shlex.split(extra_args.strip()))
-        return subprocess.Popen(cmd, cwd=str(game_dir))
+        env = dict(os.environ)
+        for k in os_env_unset:
+            env.pop(k, None)
+        env.update(os_env_set)
+        proc = subprocess.Popen(cmd, cwd=str(game_dir), env=env)
+        if active_fixes.windows_limit_cpu_cores:
+            apply_windows_cpu_affinity(proc)
+        return proc
 
     if os_name == "macos":
         app_bundle = game_dir if game_dir.suffix.lower() == ".app" else (game_dir / "Psychonauts.app")
@@ -309,7 +361,15 @@ def launch_psychonauts(
             cmd = ["open", "-a", str(app_bundle)]
             if extra_args.strip():
                 cmd.extend(["--args", *shlex.split(extra_args.strip())])
-            return subprocess.Popen(cmd)
+            env = dict(os.environ)
+            for k in os_env_unset:
+                env.pop(k, None)
+            env.update(os_env_set)
+            return subprocess.Popen(cmd, env=env)
+
+    # Linux-specific OpenAL fix (only touches bundled libopenal.so.1 if 32-bit system OpenAL exists)
+    if os_name == "linux":
+        apply_linux_openal_fix(game_dir, active_fixes.linux_use_system_openal)
 
     if (game_dir / "start.sh").is_file():
         exe = game_dir / "start.sh"
@@ -333,6 +393,8 @@ def launch_psychonauts(
         use_gamescope=enable_gs,
         output_size=output_size,
         extra_args=extra_args,
+        fixes=active_fixes,
+        os_name=os_name,
     )
 
     if Path("/.flatpak-info").exists():
@@ -342,5 +404,8 @@ def launch_psychonauts(
         cmd.extend(raw_cmd)
         return subprocess.Popen(cmd, cwd=str(cwd))
 
-    env = dict(os.environ, **env_overrides)
+    env = dict(os.environ)
+    for k in os_env_unset:
+        env.pop(k, None)
+    env.update(env_overrides)
     return subprocess.Popen(raw_cmd, cwd=str(cwd), env=env)
