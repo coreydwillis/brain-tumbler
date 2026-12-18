@@ -56,7 +56,12 @@ public:
         }
 
         std::string status;
-        std::vector<std::pair<std::string, float>> active_msgs;
+        struct ActiveToast {
+            std::string text;
+            float alpha = 1.0f;
+            float slide_x = 0.0f;
+        };
+        std::vector<ActiveToast> active_msgs;
         std::vector<std::string> roster;
         ModeHudPanel mode_panel;
         {
@@ -76,11 +81,14 @@ public:
                 }
             }
             for (const auto& m : messages_) {
-                const float age = std::chrono::duration<float>(now - m.created).count();
+                const float age = std::max(0.0f, std::chrono::duration<float>(now - m.created).count());
                 const float remaining = m.duration_sec - age;
                 if (remaining > 0.0f) {
-                    const float alpha = std::min(1.0f, remaining / 1.5f);
-                    active_msgs.emplace_back(m.text, alpha);
+                    const float in_t = std::min(1.0f, age / 0.22f);
+                    const float out_t = std::min(1.0f, remaining / 1.5f);
+                    const float alpha = std::min(in_t, out_t);
+                    const float slide_x = (1.0f - in_t) * -12.0f;
+                    active_msgs.push_back(ActiveToast{m.text, alpha, slide_x});
                 }
             }
         }
@@ -202,11 +210,37 @@ public:
             }
         }
 
+        // Pre-compute top-right Gamemode Card width so top-left pills & toasts NEVER collide on 720p..4K
+        float right_card_w = 0.0f;
+        if (mode_panel.visible && !mode_panel.title.empty()) {
+            std::size_t mchars = mode_panel.title.size();
+            mchars = std::max(mchars, mode_panel.subtitle.size());
+            mchars = std::max(mchars, mode_panel.role_banner.size());
+            if (mode_panel.progress_fraction >= 0.0f) {
+                mchars = std::max(mchars, mode_panel.progress_label.size() + 4);
+            }
+            for (const auto& sline : mode_panel.scoreboard_lines) {
+                mchars = std::max(mchars, sline.size());
+            }
+            right_card_w = std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.2f + 6.0f);
+        }
+        const float left_max_w = (right_card_w > 0.0f)
+                                     ? std::max(220.0f, static_cast<float>(vp[2]) - right_card_w - 42.0f)
+                                     : std::max(260.0f, static_cast<float>(vp[2]) - 28.0f);
+
+        auto fit_text = [](const std::string& s, float max_px_w, float cw) -> std::string {
+            if (cw <= 0.0f) return s;
+            const std::size_t max_c = static_cast<std::size_t>(std::max(8.0f, max_px_w / cw));
+            if (s.size() <= max_c) return s;
+            return s.substr(0, max_c > 3 ? (max_c - 3) : max_c) + "...";
+        };
+
         // 1. Top-Left Session Status Pill + Color-Coded Event Toast Feed
         float feed_y = y0;
         if (!status.empty()) {
             const float dot_space = px * 4.5f;
-            const float sbox_w = static_cast<float>(status.size()) * char_w + pad * 2.0f + dot_space;
+            const std::string fitted_status = fit_text(status, left_max_w - pad * 2.0f - dot_space, char_w);
+            const float sbox_w = static_cast<float>(fitted_status.size()) * char_w + pad * 2.0f + dot_space;
             const float sbox_h = line_h + pad * 1.6f;
 
             // Live status indicator dot color (lime = active, gold = connecting, gray = standby)
@@ -223,24 +257,26 @@ public:
             const float dot_cy = y0 + sbox_h * 0.5f;
             draw_filled_circle(dot_cx, dot_cy, dot_r * 1.45f, dr, dg, db, 0.25f * pulse, 14);
             draw_filled_circle(dot_cx, dot_cy, dot_r, dr, dg, db, 0.98f, 14);
-            draw_string_shadow(x0 + pad + dot_space, y0 + pad * 0.8f, px, status, dr, dg, db, 1.0f);
+            draw_string_shadow(x0 + pad + dot_space, y0 + pad * 0.8f, px, fitted_status, dr, dg, db, 1.0f);
             feed_y = y0 + sbox_h + 6.0f;
         }
 
-        for (const auto& [txt, alpha] : active_msgs) {
+        for (const auto& toast : active_msgs) {
             float mr = 0.95f, mg = 0.97f, mb = 1.0f;
-            classify_feed_color(txt, mr, mg, mb);
+            classify_feed_color(toast.text, mr, mg, mb);
             const float fpx = std::max(1.75f, px * 0.92f);
             const float fcw = 6.0f * fpx;
             const float flh = 9.0f * fpx;
             const float fpad = pad * 0.72f;
-            const float fw = static_cast<float>(txt.size()) * fcw + fpad * 2.0f + 4.0f;
+            const std::string fitted_msg = fit_text(toast.text, left_max_w - fpad * 2.0f - 4.0f, fcw);
+            const float fw = static_cast<float>(fitted_msg.size()) * fcw + fpad * 2.0f + 4.0f;
             const float fh = flh + fpad * 1.25f;
+            const float tx = x0 + toast.slide_x;
 
-            draw_rect(x0, feed_y, fw, fh, 0.04f, 0.05f, 0.10f, 0.76f * alpha);
-            draw_rect(x0, feed_y, 2.5f * px / 2.0f, fh, mr, mg, mb, 0.95f * alpha);
-            draw_rect(x0, feed_y + fh - 1.0f, fw, 1.0f, mr, mg, mb, 0.18f * alpha);
-            draw_string_shadow(x0 + fpad + 3.0f, feed_y + fpad * 0.65f, fpx, txt, mr, mg, mb, alpha);
+            draw_rect(tx, feed_y, fw, fh, 0.04f, 0.05f, 0.10f, 0.76f * toast.alpha);
+            draw_rect(tx, feed_y, 2.5f * px / 2.0f, fh, mr, mg, mb, 0.95f * toast.alpha);
+            draw_rect(tx, feed_y + fh - 1.0f, fw, 1.0f, mr, mg, mb, 0.18f * toast.alpha);
+            draw_string_shadow(tx + fpad + 3.0f, feed_y + fpad * 0.65f, fpx, fitted_msg, mr, mg, mb, toast.alpha);
             feed_y += fh + 3.0f;
         }
 

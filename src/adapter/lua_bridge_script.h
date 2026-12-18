@@ -1156,8 +1156,9 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         } else if (fx.last_round_state == RoundState::Hiding && rs == RoundState::Active) {
             // Seekers released!
             adapter.play_sound_cue("AlertDefault");
-        } else if (rs == RoundState::Hiding && timer != fx.last_timer && timer >= 1 && timer <= 3) {
-            // Final 3-2-1 hide countdown ticks
+        } else if ((rs == RoundState::Hiding || rs == RoundState::Active) &&
+                   timer != fx.last_timer && timer >= 1 && timer <= 3) {
+            // Final 3-2-1 countdown ticks for hiding phase and round end
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (mode == GameMode::KingOfTheMind && rs == RoundState::Active &&
                    koth_zone >= 0 && fx.last_koth_zone >= 0 && koth_zone != fx.last_koth_zone) {
@@ -2143,11 +2144,20 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 __psycoop_ping_ticks[k] = t - 1
                 local pp = __psycoop_ping_pos[k]
                 local lbl = __psycoop_ping_labels[k]
+                -- Gentle vertical bobbing triangle wave (+-18 cm) for 3D Thought Bubble beacons
+                local cyc = t
+                while cyc >= 40 do cyc = cyc - 40 end
+                local bob = cyc
+                if bob > 20 then bob = 40 - bob end
+                bob = (bob - 10) * 1.8
+                local ent = __psycoop_ping_ents[k]
+                if ent and pp and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
+                    SetPosition(ent, pp.x, pp.y - 70 + bob, pp.z)
+                end
                 if DrawText and pp and lbl then
-                    DrawText(pp.x, pp.y, pp.z, lbl, 1.0)
+                    DrawText(pp.x, pp.y + bob, pp.z, lbl, 1.0)
                 end
                 if t == 1 then
-                    local ent = __psycoop_ping_ents[k]
                     if ent then __psycoop_set_ent_visible(ent, 0) end
                 end
             end
@@ -3384,7 +3394,24 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         __psycoop_puppet_last_z[id] = z
         local pname = __psycoop_puppet_names[id]
         if DrawText and pname and pname ~= "" then
-            DrawText(x, y + 185, z, pname, 1.0)
+            local disp = pname
+            if (__psycoop_puppet_seeker[id] or 0) == 1 then
+                disp = "[!] " .. disp
+            end
+            if Global and Global.player and GetPosition then
+                local lx, ly, lz = GetPosition(Global.player)
+                if lx then
+                    local ddx = x - lx
+                    local ddy = y - ly
+                    local ddz = z - lz
+                    local d2 = ddx * ddx + ddy * ddy + ddz * ddz
+                    if d2 >= 640000 and sqrt then
+                        local dm = floor and floor(sqrt(d2) / 100) or 0
+                        if dm > 0 then disp = disp .. " (" .. dm .. "m)" end
+                    end
+                end
+            end
+            DrawText(x, y + 185, z, disp, 1.0)
         end
     end
 

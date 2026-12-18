@@ -47,17 +47,29 @@ public:
         }
 
         constexpr float kSnapshotInterval = 1.0f / 30.0f;
+        constexpr float kMaxExtrapSec = 0.065f; // Gentle damped dead-reckoning for brief Wi-Fi/relay jitter
         elapsed_ += std::max(0.0f, dt_seconds);
-        const float alpha = std::clamp(elapsed_ / kSnapshotInterval, 0.0f, 1.0f);
 
         current_ = target_;
-        current_.position = lerp_vec3(prev_.position, target_.position, alpha);
-        current_.velocity = lerp_vec3(prev_.velocity, target_.velocity, alpha);
-        current_.rotation_deg = Vec3{
-            lerp_angle_deg(prev_.rotation_deg.x, target_.rotation_deg.x, alpha),
-            lerp_angle_deg(prev_.rotation_deg.y, target_.rotation_deg.y, alpha),
-            lerp_angle_deg(prev_.rotation_deg.z, target_.rotation_deg.z, alpha),
-        };
+        if (elapsed_ <= kSnapshotInterval) {
+            const float alpha = std::clamp(elapsed_ / kSnapshotInterval, 0.0f, 1.0f);
+            current_.position = lerp_vec3(prev_.position, target_.position, alpha);
+            current_.velocity = lerp_vec3(prev_.velocity, target_.velocity, alpha);
+            current_.rotation_deg = Vec3{
+                lerp_angle_deg(prev_.rotation_deg.x, target_.rotation_deg.x, alpha),
+                lerp_angle_deg(prev_.rotation_deg.y, target_.rotation_deg.y, alpha),
+                lerp_angle_deg(prev_.rotation_deg.z, target_.rotation_deg.z, alpha),
+            };
+        } else {
+            const float over = std::min(elapsed_ - kSnapshotInterval, kMaxExtrapSec);
+            // Damped velocity extrapolation (0.5x) so puppets glide smoothly without overshooting walls
+            const float damp = over * 0.5f;
+            current_.position = Vec3{
+                target_.position.x + target_.velocity.x * damp,
+                target_.position.y + target_.velocity.y * damp,
+                target_.position.z + target_.velocity.z * damp,
+            };
+        }
         return current_;
     }
 

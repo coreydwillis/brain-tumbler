@@ -777,12 +777,12 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 description="Works live in-world across Linux, macOS, and Windows.",
             )
             for key_text, title, sub in [
-                ("F4", "Quick-Chat & Co-op Psychic Rally", "Cycle co-op callouts with sparkle aura (restores +2 health to nearby teammates in Co-op)."),
-                ("F5", "Drop Psychic Waypoint Ping", "Place an 8-second 3D Thought Bubble beacon + radar marker for teammates."),
-                ("F6", "Cycle Playable Character", "Swap seamlessly between all 11 characters and sync to teammates."),
+                ("F4", "Quick-Chat, Emote & Co-op Psychic Rally", "Play your character's emote/dance/taunt + callout (restores +2 health to nearby teammates in Co-op)."),
+                ("F5", "Drop Psychic Waypoint Ping", "Place a floating 3D Thought Bubble beacon + pulsing radar marker for teammates."),
+                ("F6", "Cycle Playable Character (2.5s Cooldown)", "Swap seamlessly between all 11 characters with randomized spawn voice lines."),
                 ("F7", "Teleport / Warp to Teammate", "Cycle through connected teammates, warping to their level or beside them."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
-                ("TAB / F9", "Player Roster, Ping & Scores", "Hold TAB or press F9 to pin the live player list, RTT ping (ms), scores, and roles."),
+                ("TAB / F9", "Centered Roster, Ping & Scores Modal", "Hold TAB or press F9 to open the centered live player list, RTT ping (ms), scores, and roles."),
                 ("F10", "Start / Restart Round (Host)", "Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection)."),
                 ("F11", "Switch Gamemode Live (Host)", "Cycle across all 7 gameplay modes live without restarting the game."),
                 ("F12", "Leave Multiplayer (2x Press)", "Press F12 twice within 5s to cleanly disconnect and return to Main Menu."),
