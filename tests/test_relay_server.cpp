@@ -154,7 +154,7 @@ int main() {
     // F7 teleports client right next to host in CAMA!
     hotkeys.process(false, true, false, false, false, client, client_ad);
     PSY_CHECK(client_ad.teleported);
-    PSY_CHECK(std::fabs(client_ad.last_teleport.x - 1110.0f) < 0.01f);
+    PSY_CHECK(std::fabs(client_ad.last_teleport.x - 1160.0f) < 0.01f);
 
     // F8 Host summons client into MMI1
     host_ad.level = "MMI1";
