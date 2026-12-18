@@ -1344,6 +1344,9 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_puppets = {}
     __psycoop_puppet_anims = {}
     __psycoop_puppet_names = {}
+    __psycoop_puppet_low_hp = {}
+    __psycoop_puppet_callout = {}
+    __psycoop_puppet_callout_ticks = {}
     __psycoop_puppet_raz_rig = {}
     __psycoop_puppet_idle_anim = {}
     __psycoop_puppet_move_anim = {}
@@ -3407,6 +3410,15 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         __psycoop_puppet_names[id] = name
     end
 
+    function __psycoop_set_puppet_low_hp(id, isLow)
+        __psycoop_puppet_low_hp[id] = (isLow == 1) and 1 or 0
+    end
+
+    function __psycoop_set_puppet_callout(id, text, ticks)
+        __psycoop_puppet_callout[id] = text or ""
+        __psycoop_puppet_callout_ticks[id] = ticks or 150
+    end
+
     function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName)
         local puppet = __psycoop_puppets[id]
         if (not puppet) or (IsDead and IsDead(puppet) == 1) then
@@ -3566,6 +3578,9 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             if (__psycoop_puppet_seeker[id] or 0) == 1 then
                 disp = "[!] " .. disp
             end
+            if (__psycoop_puppet_low_hp[id] or 0) == 1 then
+                disp = disp .. " [LOW HP]"
+            end
             if Global and Global.player and GetPosition then
                 local lx, ly, lz = GetPosition(Global.player)
                 if lx then
@@ -3580,6 +3595,17 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 end
             end
             DrawText(x, y + 185, z, disp, 1.0)
+            local cticks = __psycoop_puppet_callout_ticks[id] or 0
+            if cticks > 0 then
+                __psycoop_puppet_callout_ticks[id] = cticks - 1
+                local cmsg = __psycoop_puppet_callout[id]
+                if cmsg and cmsg ~= "" then
+                    DrawText(x, y + 218, z, "\"" .. cmsg .. "\"", 1.0)
+                end
+                if cticks <= 1 then
+                    __psycoop_puppet_callout[id] = nil
+                end
+            end
         end
     end
 
@@ -3592,6 +3618,9 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         __psycoop_puppets[id] = nil
         __psycoop_puppet_anims[id] = nil
         __psycoop_puppet_names[id] = nil
+        __psycoop_puppet_low_hp[id] = nil
+        __psycoop_puppet_callout[id] = nil
+        __psycoop_puppet_callout_ticks[id] = nil
         __psycoop_puppet_raz_rig[id] = nil
         __psycoop_puppet_idle_anim[id] = nil
         __psycoop_puppet_move_anim[id] = nil

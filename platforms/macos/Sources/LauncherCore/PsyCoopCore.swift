@@ -388,6 +388,30 @@ public enum NetworkUtils {
         return "\(code)@\(parsed.host):\(parsed.port)"
     }
 
+    public static func recordRecentRelay(_ existing: [String], relaySpec: String, limit: Int = 6) -> [String] {
+        var validExisting: [String] = []
+        for item in existing {
+            if let p = parseHostPort(item, defaultPort: 27779) {
+                validExisting.append("\(p.host):\(p.port)")
+            }
+        }
+        guard let parsed = parseHostPort(relaySpec, defaultPort: 27779) else {
+            return Array(validExisting.prefix(limit))
+        }
+        let norm = "\(parsed.host):\(parsed.port)"
+        var out = [norm]
+        var seen: Set<String> = [norm.lowercased()]
+        for item in validExisting {
+            let key = item.lowercased()
+            if !seen.contains(key) {
+                seen.insert(key)
+                out.append(item)
+                if out.count >= limit { break }
+            }
+        }
+        return out
+    }
+
     public static func parseOnlineInvite(_ rawInput: String) -> (roomCode: String, host: String, port: UInt16)? {
         let s = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return nil }

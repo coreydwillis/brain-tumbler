@@ -214,10 +214,14 @@ private:
     std::array<PuppetInterpolator, kMaxPlayers> interpolators_{};
     std::array<PlayerState, kMaxPlayers> latest_states_{};
     std::array<bool, kMaxPlayers> spawned_puppets_{};
+    std::array<bool, kMaxPlayers> puppet_low_hp_{};
     std::array<CharacterId, kMaxPlayers> spawned_puppet_chars_{};
     std::array<float, kMaxPlayers> peer_last_heard_sec_{};
     std::array<float, kMaxPlayers> low_hp_alert_cooldown_{};
     std::uint8_t last_teleport_target_ = 0xFF;
+    std::uint8_t pending_arrival_target_ = 0xFF;
+    std::string pending_arrival_level_;
+    float pending_arrival_timeout_sec_ = 0.0f;
     std::uint8_t quick_emote_cursor_ = 0;
 
     float elapsed_sec_ = 0.0f;

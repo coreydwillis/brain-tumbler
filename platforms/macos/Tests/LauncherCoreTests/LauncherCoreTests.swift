@@ -150,6 +150,9 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(classifiedOnline.host, "relay.example.com")
         XCTAssertEqual(classifiedOnline.port, 27779)
         XCTAssertEqual(classifiedOnline.roomCode, "CAMP-482")
+
+        let recents = NetworkUtils.recordRecentRelay(["old.example.com:27779", "27779"], relaySpec: "relay.example.com")
+        XCTAssertEqual(recents, ["relay.example.com:27779", "old.example.com:27779"])
     }
 
     func testCleanUnsealedBundleRootPreservesContentsOnly() throws {

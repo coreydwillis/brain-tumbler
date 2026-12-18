@@ -147,6 +147,9 @@ final class LauncherModel: ObservableObject {
     }() {
         didSet { UserDefaults.standard.set(relayServer, forKey: "psycoop.relayServer") }
     }
+    @Published var recentRelays: [String] = (UserDefaults.standard.stringArray(forKey: "psycoop.recentRelays") ?? []) {
+        didSet { UserDefaults.standard.set(recentRelays, forKey: "psycoop.recentRelays") }
+    }
     @Published var roomCode: String = {
         let saved = (UserDefaults.standard.string(forKey: "psycoop.roomCode") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return saved.isEmpty ? NetworkUtils.generateRoomCode() : saved
@@ -177,7 +180,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.39"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.40"
         return "v\(ver)"
     }()
 
@@ -319,6 +322,42 @@ final class LauncherModel: ObservableObject {
         }
     }
 
+    func recordRecentRelay(_ spec: String) {
+        let updated = NetworkUtils.recordRecentRelay(recentRelays, relaySpec: spec)
+        if updated != recentRelays {
+            recentRelays = updated
+        }
+    }
+
+    func handleIncomingInvite(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        selectedTab = .join
+        joinViewMode = .code
+        joinCode = trimmed
+        if let bundled = NetworkUtils.parseOnlineInvite(trimmed) {
+            let spec = "\(bundled.host):\(bundled.port)"
+            relayServer = spec
+            recordRecentRelay(spec)
+        }
+        showToast("Loaded invite: \(joinTargetInfo.summary)")
+    }
+
+    func handleCommandLineArgs() {
+        let args = CommandLine.arguments
+        for idx in 1..<args.count {
+            let a = args[idx]
+            if a == "--join", idx + 1 < args.count {
+                handleIncomingInvite(args[idx + 1])
+                return
+            }
+            if a.lowercased().hasPrefix("psycoop://") {
+                handleIncomingInvite(a)
+                return
+            }
+        }
+    }
+
     func testRelayConnection() {
         let raw = relayServer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let parsed = NetworkUtils.parseHostPort(raw, defaultPort: 27779) else {
@@ -337,6 +376,9 @@ final class LauncherModel: ObservableObject {
                 self.isTestingRelay = false
                 self.relayTestStatus = res.message
                 self.relayTestOnline = res.reachable
+                if res.reachable {
+                    self.recordRecentRelay("\(parsed.host):\(parsed.port)")
+                }
                 self.showToast(res.reachable ? "Relay connected! \(res.message)" : res.message)
             }
         }
@@ -456,6 +498,7 @@ final class LauncherModel: ObservableObject {
             }
             rhost = parsedRelay.host
             rport = parsedRelay.port
+            recordRecentRelay("\(rhost):\(rport)")
             if trimmedRoom.isEmpty {
                 trimmedRoom = NetworkUtils.generateRoomCode()
                 roomCode = trimmedRoom
@@ -779,6 +822,12 @@ struct ContentView: View {
         }
         .frame(minWidth: 760, minHeight: 580)
         .preferredColorScheme(model.preferredColorScheme)
+        .onAppear {
+            model.handleCommandLineArgs()
+        }
+        .onOpenURL { url in
+            model.handleIncomingInvite(url.absoluteString)
+        }
     }
 
     private var hostView: some View {
@@ -913,6 +962,24 @@ struct ContentView: View {
                                     model.testRelayConnection()
                                 }
                                 .disabled(model.isTestingRelay)
+                            }
+                            if !model.recentRelays.isEmpty {
+                                HStack(spacing: 6) {
+                                    Text("Recent:")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 6) {
+                                            ForEach(model.recentRelays, id: \.self) { spec in
+                                                Button(spec) {
+                                                    model.relayServer = spec
+                                                }
+                                                .buttonStyle(.bordered)
+                                                .controlSize(.mini)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             let relayStatus = model.hostRelayValidationHint
                             HStack {
@@ -1135,6 +1202,24 @@ struct ContentView: View {
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(model.isQueryingOnline)
+                            }
+                            if !model.recentRelays.isEmpty {
+                                HStack(spacing: 6) {
+                                    Text("Recent:")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 6) {
+                                            ForEach(model.recentRelays, id: \.self) { spec in
+                                                Button(spec) {
+                                                    model.relayServer = spec
+                                                }
+                                                .buttonStyle(.bordered)
+                                                .controlSize(.mini)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             let relayStatus = model.hostRelayValidationHint
                             HStack {

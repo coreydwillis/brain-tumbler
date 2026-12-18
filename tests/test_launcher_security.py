@@ -295,8 +295,17 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(room_ready.ready)
         self.assertEqual((room_ready.host, room_ready.port, room_ready.room_code), ("relay.example.com", 27779, "CAMP-482"))
 
-        # 1-step Online Invites (ROOM@host:port and psycoop://host:port/ROOM)
-        from psycoopdx_launcher.network_helpers import format_online_invite, parse_online_invite
+        # 1-step Online Invites (ROOM@host:port and psycoop://host:port/ROOM) and recent relays
+        from psycoopdx_launcher.network_helpers import format_online_invite, parse_online_invite, record_recent_relay
+
+        self.assertEqual(
+            record_recent_relay(["old.example.com:27779", "bad:99999"], "relay.example.com"),
+            ["relay.example.com:27779", "old.example.com:27779"],
+        )
+        self.assertEqual(
+            record_recent_relay(["relay.example.com:27779", "b.example.com:27779"], "RELAY.EXAMPLE.COM:27779"),
+            ["RELAY.EXAMPLE.COM:27779", "b.example.com:27779"],
+        )
 
         self.assertEqual(format_online_invite("CAMP-482", "relay.example.com:27779"), "CAMP-482@relay.example.com:27779")
         self.assertEqual(parse_online_invite("CAMP-482@relay.example.com:27779"), ("CAMP-482", "relay.example.com", 27779))

@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.40" date="2026-12-18">
+      <description>
+        <p>Saved/recent dedicated relay servers, 1-click psycoop:// URI invite links, and 3D puppet world callouts: persisted recent PsyNet relay quick-pick chips/dropdown and --join / psycoop:// URI scheme handling across Linux (desktop x-scheme-handler/psycoop), macOS (CFBundleURLTypes + onOpenURL), and Windows launchers; added floating 3D puppet speech/emote callouts, [LOW HP] badges above low-health teammates in-world, and smooth automatic arrival spacing beside teammates after cross-level F7 or /tp warps.</p>
+      </description>
+    </release>
     <release version="0.9.39" date="2026-12-18">
       <description>
         <p>Host moderation, fair-play competitive guards, match coordination, and hardened dedicated relay servers: added Host /kick, /ban, /unban, /lock (also in Quick-Action Menu), /bring, /tp (automatically blocked during active Hide &amp; Seek, Psychic Tag, and Censor Infection rounds), and /players; added /ready match coordination with [RDY] roster/HUD badges and all-ready announcements, /w private player-to-player whispers, live connected-player TAB autocomplete, and automatic Top-3 Post-Round Podium summaries across all competitive modes; hardened psycoop_relay with per-IP UDP control flood rate limiting, PSYRELAY1|STATS operator metrics, --health-check CLI probe, and Docker HEALTHCHECK.</p>
