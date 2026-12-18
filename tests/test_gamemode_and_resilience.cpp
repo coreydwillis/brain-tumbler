@@ -824,7 +824,7 @@ int main() {
                 press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
                 assert(!ov.is_chat_open());
                 assert(!ov.locks_controls());
-                assert(mhost.local_character() == CharacterId::Sasha);
+                assert(mhost.local_character() == CharacterId::SashaNein);
                 tick_gamemode_effects(mhost, mgm, mhost_ad, fx_host, ov.locks_controls());
                 assert(!mhost_ad.controls_paused);
 

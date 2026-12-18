@@ -369,7 +369,7 @@ private:
         // Sub-argument completion for /char <name>
         if (low.rfind("/char ", 0) == 0) {
             const std::string prefix = low.substr(6);
-            for (const auto& c : CharacterRegistry::all()) {
+            for (const auto& c : CharacterRegistry::builtins()) {
                 if (c.short_name.rfind(prefix, 0) == 0 && c.short_name != prefix) {
                     input_ = "/char " + c.short_name;
                     return true;

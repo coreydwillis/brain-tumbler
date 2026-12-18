@@ -637,7 +637,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
         } else if (adapter) {
             std::string list = "[psycoopdx] Characters:";
-            for (const auto& c : CharacterRegistry::all()) {
+            for (const auto& c : CharacterRegistry::builtins()) {
                 list += " " + c.short_name;
             }
             adapter->show_hud_message(list);
