@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace psycoop {
@@ -72,9 +73,21 @@ public:
     float character_switch_cooldown_remaining() const { return char_switch_cooldown_sec_; }
     void set_character_switch_cooldown_sec(float seconds) { char_switch_cooldown_duration_sec_ = seconds; }
     bool teleport_to_teammate(EngineAdapter& adapter);
+    bool teleport_to_player(const std::string& query, EngineAdapter& adapter);
+    bool bring_player_to_host(const std::string& query, EngineAdapter& adapter);
+    bool is_teleport_blocked_by_mode(std::string* out_mode_label = nullptr) const;
+    std::uint8_t find_connected_player_by_name(const std::string& query, bool exclude_self = true) const;
+    bool kick_player(const std::string& query, const std::string& reason, EngineAdapter& adapter, bool ban = false);
+    std::size_t clear_bans(EngineAdapter* adapter = nullptr);
+    std::size_t ban_count() const { return banned_peers_.size(); }
+    bool lobby_locked() const { return lobby_locked_; }
+    void set_lobby_locked(bool locked, EngineAdapter* adapter = nullptr);
+    bool local_ready() const;
+    bool toggle_local_ready(EngineAdapter& adapter);
     bool summon_all_to_local_level(EngineAdapter& adapter);
     void broadcast_warp(const std::string& level_code, EngineAdapter* adapter = nullptr);
     void send_chat(const std::string& text);
+    bool send_whisper(const std::string& target_query, const std::string& text, EngineAdapter& adapter);
     bool send_ping(EngineAdapter& adapter);
     void send_quick_emote(EngineAdapter& adapter);
     const std::vector<ActivePing>& active_pings() const { return active_pings_; }
@@ -182,6 +195,8 @@ private:
     std::string server_name_;
     std::string password_hash_;
     bool public_listing_ = true;
+    bool lobby_locked_ = false;
+    std::unordered_set<std::string> banned_peers_;
     bool host_reconnecting_ = false;
     float host_reconnect_elapsed_sec_ = 0.0f;
     float host_reconnect_timeout_sec_ = 8.0f;

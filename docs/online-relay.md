@@ -42,7 +42,13 @@ sudo ufw allow 27779/udp
 ./psycoop_relay --port 27779 --name "My Community Relay" --max-rooms 256 --blocklist /path/to/external_wordlist.txt
 # Or load settings from an INI file:
 ./psycoop_relay --config /etc/psycoop-relay.ini
+# Query live server uptime, room counts, peers, and relayed packets (used by Docker HEALTHCHECK):
+./psycoop_relay --health-check 127.0.0.1:27779
 ```
+
+## Built-In Flood Protection & Operator Metrics
+- **Per-IP Control Rate Limiting:** Automatically caps control commands (`REGISTER`, `LIST`, `PING`, `JOIN`, `STATS`) per source IP (40/sec sliding window) and replies `PSYRELAY1|RATE_LIMIT` on flood attempts while leaving active gameplay packets unaffected.
+- **Live Health & Stats (`PSYRELAY1|STATS`):** Returns `PSYRELAY1|STATS|<uptime_sec>|<public_rooms>|<total_rooms>|<connected_clients>|<relayed_packets>|<max_rooms>|<server_label>`, wired directly into `docker/Dockerfile.relay` via `HEALTHCHECK`.
 
 ## Environment / INI Configuration
 You can also configure PsyNet directly via `psycoopdx.ini` or environment variables:

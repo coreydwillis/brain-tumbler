@@ -23,4 +23,6 @@ ENV PSYCOOP_RELAY_PORT=27779
 ENV PSYCOOP_RELAY_NAME="PsyNet Dedicated Relay"
 ENV PSYCOOP_RELAY_MAX_ROOMS=256
 EXPOSE 27779/udp
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD ["/usr/local/bin/psycoop_relay", "--health-check", "127.0.0.1:27779"]
 ENTRYPOINT ["/usr/local/bin/psycoop_relay"]

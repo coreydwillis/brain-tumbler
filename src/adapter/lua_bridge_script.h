@@ -245,13 +245,33 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
                                     const GameModeManager& gm) {
     const auto& players = net.session().network_players();
     const std::uint8_t me_idx = net.local_global_index();
+    const GameMode mode = gm.current_mode(net);
+    const RoundState rs = gm.round_state(net);
+    if (mode != GameMode::Coop) {
+        const auto& gst = net.session().global_sync_table();
+        if (rs == RoundState::Ended) {
+            const std::string podium = read_sync_str(gst, "podiumSummary");
+            if (!podium.empty()) {
+                panel.role_banner = podium;
+            }
+        } else if (rs == RoundState::Waiting) {
+            int rdy = 0;
+            int tot = 0;
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (!players[i].connected) continue;
+                ++tot;
+                if (read_sync_bool(net.session().player_sync_table(i), "ready")) ++rdy;
+            }
+            if (tot >= 2 && rdy > 0) {
+                panel.subtitle += "  |  READY " + std::to_string(rdy) + "/" + std::to_string(tot);
+            }
+        }
+    }
     const std::string& my_lvl = players[me_idx].level_code;
     if (my_lvl.empty() || my_lvl == "STMU" || my_lvl == "MENU" || my_lvl == "INIT") {
         return;
     }
 
-    const GameMode mode = gm.current_mode(net);
-    const RoundState rs = gm.round_state(net);
     const bool hide_opponents = (mode == GameMode::HideAndSeek) &&
                                 (rs == RoundState::Hiding || rs == RoundState::Active);
     const bool me_seeker = read_sync_bool(net.session().player_sync_table(me_idx), "isSeeker");
@@ -754,7 +774,9 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
 
 inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager& net, const GameModeManager& gm) {
     std::vector<std::string> lines;
-    lines.push_back("--- PLAYERS & SCORES (HOLD TAB / F9 TO TOGGLE) ---");
+    const bool locked = read_sync_bool(net.session().global_sync_table(), "lobby_locked") || net.lobby_locked();
+    lines.push_back(locked ? "--- PLAYERS & SCORES [LOBBY LOCKED] (TAB / F9) ---"
+                           : "--- PLAYERS & SCORES (HOLD TAB / F9 TO TOGGLE) ---");
     const auto& players = net.session().network_players();
     const GameMode mode = gm.current_mode(net);
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -776,6 +798,7 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         }
         if (p.is_server_host) row += " [HOST]";
         else if (p.is_area_host) row += " [AREA]";
+        if (read_sync_bool(pst, "ready")) row += " [RDY]";
         if (read_sync_bool(pst, "isSeeker")) {
             if (mode == GameMode::Tag) row += " [IT]";
             else if (mode == GameMode::Infection) row += " [CENSOR]";

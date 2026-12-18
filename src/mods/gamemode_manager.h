@@ -90,6 +90,7 @@ private:
     static void add_player_int(CoopNetworkManager& net, std::uint8_t idx, const std::string& key, std::int64_t delta);
     std::uint8_t pick_next_rotated_player(const CoopNetworkManager& net) const;
     std::string find_top_scorer_and_award_win(CoopNetworkManager& net, std::int64_t& out_score) const;
+    static std::string build_podium_summary(const CoopNetworkManager& net);
     void publish_koth_zone(CoopNetworkManager& net, int zone_idx);
 
     void tick_coop(CoopNetworkManager& net);
@@ -129,6 +130,8 @@ private:
     int koth_zone_index_ = 0;
     bool first_find_awarded_ = false;
     bool last_survivor_announced_ = false;
+    bool all_ready_announced_ = false;
+    RoundState last_observed_round_state_ = RoundState::Waiting;
     std::array<Vec3, kKothZoneCount> koth_zones_{};
     std::array<Vec3, kRaceCheckpointCount> race_checkpoints_{};
 };
