@@ -747,11 +747,11 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
     }
 }
 
-// Lua 4.0 helper script shared by Linux, macOS, and Windows adapters.
-// Uses only Lua 4.0 syntax (no # length operator, while loops, verified Psychonauts C-API).
-constexpr const char* kSharedLuaHelperBootstrap = R"lua(
-if not __psycoop_helpers_loaded then
-    __psycoop_helpers_loaded = 1
+// Lua 4.0 helper script split into compact chunks so no single chunk or control structure
+// can ever exceed Lua 4.0's 16-bit bytecode jump / constant-table limits.
+// Uses strictly Lua 4.0 syntax (no # length operator, while loops, verified Psychonauts C-API).
+constexpr const char* kSharedLuaHelperChunk0 = R"lua(
+if __psycoop_helpers_loaded == 1 then return end
     __psycoop_puppets = {}
     __psycoop_puppet_anims = {}
     __psycoop_puppet_names = {}
@@ -1344,7 +1344,9 @@ if not __psycoop_helpers_loaded then
             PausePlayerControls(paused)
         end
     end
+)lua";
 
+constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_play_sfx(cue)
         if not cue or cue == "" or not LoadSound or not PlaySound then return end
         local snd = __psycoop_sfx_cache[cue]
@@ -1889,7 +1891,9 @@ if not __psycoop_helpers_loaded then
             end
         end
     end
+)lua";
 
+constexpr const char* kSharedLuaHelperChunk2 = R"lua(
     function __psycoop_load_raz_anim_smart(ent, animSpec)
         if not ent or not animSpec or animSpec == "" or not LoadAnim then return nil end
         local base = animSpec
@@ -2380,7 +2384,13 @@ if not __psycoop_helpers_loaded then
         __psycoop_puppet_last_z[id] = nil
         __psycoop_puppet_seeker[id] = nil
     end
-end
+    __psycoop_helpers_loaded = 1
 )lua";
+
+constexpr const char* kSharedLuaHelperChunks[] = {
+    kSharedLuaHelperChunk0,
+    kSharedLuaHelperChunk1,
+    kSharedLuaHelperChunk2,
+};
 
 } // namespace psycoop

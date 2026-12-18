@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.21" date="2026-12-18">
+      <description>
+        <p>Hotfix caught during live two-player on-device verification: split the shared Lua 4.0 helper bootstrap into three compact chunks with an early-return guard so Psychonauts' Lua 4.0 VM never hits 'control structure too long' across Linux, macOS, and Windows.</p>
+      </description>
+    </release>
     <release version="0.9.20" date="2026-12-18">
       <description>
         <p>Cross-level character models, full animations, synchronized visual FX, and live NPC/enemy movement sync across Linux, macOS, and Windows: added runtime packfile asset caching so all 11 playable characters (Sasha, Milla, Dogen, Ford, Coach, Boyd, Lili, Bobby, Censor, Straitjacket Raz, Raz) load their real textured 3D models and animations in every level; added real walk, run, and jump animations for Lili and all NPC characters; added synchronized remote/local visual FX (giant PSI melee fist, double-jump/levitation/shield thought bubble, PSI Blast beam, invisibility fade, and Pyrokinesis/Confusion aura); and added Area-Host authoritative 10 Hz NPC and enemy position/facing/animation sync.</p>

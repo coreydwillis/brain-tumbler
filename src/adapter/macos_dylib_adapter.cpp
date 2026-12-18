@@ -540,7 +540,9 @@ private:
 
     void ensure_helpers(lua_State* L) const {
         if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
-            syms_.lua_dostring(L, kSharedLuaHelperBootstrap);
+            for (const char* chunk : kSharedLuaHelperChunks) {
+                syms_.lua_dostring(L, chunk);
+            }
             syms_.lua_dostring(L, keep_cutscenes_ ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
         }
     }

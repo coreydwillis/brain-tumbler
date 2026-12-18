@@ -413,7 +413,9 @@ private:
     // BEFORE __psycoop_poll_local() can inspect __psycoop_keep_cutscenes.
     void ensure_helpers(lua_State* L) const {
         if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
-            do_string(L, kSharedLuaHelperBootstrap);
+            for (const char* chunk : kSharedLuaHelperChunks) {
+                do_string(L, chunk);
+            }
             do_string(L, keep_cutscenes_ ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
         }
     }
