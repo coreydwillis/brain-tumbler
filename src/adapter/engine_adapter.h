@@ -37,7 +37,8 @@ public:
     // Optional level warp, local teleport, character mesh swap, and on-screen HUD notification hooks
     virtual void warp_to_level(const std::string& /*level_code*/) {}
     virtual void teleport_local_player(const Vec3& /*position*/) {}
-    virtual void set_local_character(CharacterId /*character*/) {}
+    // Returns true once applied to Global.player (false if Global.player isn't spawned yet so caller retries)
+    virtual bool set_local_character(CharacterId /*character*/) { return true; }
     virtual void show_hud_message(const std::string& /*message*/) {}
     virtual void set_cutscenes_enabled(bool /*enabled*/) {}
 

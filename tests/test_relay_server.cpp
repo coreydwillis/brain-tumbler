@@ -61,7 +61,7 @@ public:
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string& l) override { level = l; }
     void teleport_local_player(const Vec3& p) override { last_teleport = p; teleported = true; }
-    void set_local_character(CharacterId c) override { local_char = c; }
+    bool set_local_character(CharacterId c) override { local_char = c; return true; }
     void show_hud_message(const std::string& m) override { hud.push_back(m); }
     bool execute_game_lua(const std::string&) override { return true; }
 };

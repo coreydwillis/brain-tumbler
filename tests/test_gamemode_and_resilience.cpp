@@ -35,7 +35,7 @@ public:
     void despawn_remote_puppet(std::uint8_t id) override { puppet_chars.erase(id); puppet_names.erase(id); }
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string& level) override { level_code = level; }
-    void set_local_character(CharacterId c) override { local_char = c; }
+    bool set_local_character(CharacterId c) override { local_char = c; return true; }
     void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
     void set_cutscenes_enabled(bool enabled) override { cutscenes_enabled = enabled; }
     bool execute_game_lua(const std::string&) override { return true; }

@@ -226,9 +226,12 @@ int main() {
         PSY_CHECK(bobby.npc_move_anim == "anims/bobby/run.jan");
         const auto& ford = CharacterRegistry::find_by_id(CharacterId::FordCruller);
         PSY_CHECK(ford.npc_move_anim == "anims/janitor/walk_janitor.jan");
+        PSY_CHECK(ford.fallback_mesh_path == "characters/janitorhintsystem.plb");
+        PSY_CHECK(ford.fallback_idle_anim == "anims/janitor/hint_loop.jan");
         for (const auto& c : CharacterRegistry::builtins()) {
             if (!c.npc_idle_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.npc_idle_anim).empty());
             if (!c.npc_move_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.npc_move_anim).empty());
+            if (!c.fallback_idle_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.fallback_idle_anim).empty());
         }
     }
 

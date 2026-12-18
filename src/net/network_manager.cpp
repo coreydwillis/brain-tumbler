@@ -302,12 +302,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
 
     if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_) && !local_character_applied_) {
-        local_character_applied_ = true;
+        bool applied = true;
         if (local_character_ != CharacterId::Raz) {
-            adapter.set_local_character(local_character_);
+            applied = adapter.set_local_character(local_character_);
         }
-        if (local_global_index_ > 0) {
-            adapter.execute_game_lua("__psycoop_apply_spawn_offset(" + std::to_string(local_global_index_) + ")");
+        if (applied) {
+            local_character_applied_ = true;
+            if (local_global_index_ > 0) {
+                adapter.execute_game_lua("__psycoop_apply_spawn_offset(" + std::to_string(local_global_index_) + ")");
+            }
         }
     }
 
@@ -356,9 +359,14 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             PlayerState sampled = interpolators_[i].sample(dt_seconds);
             sampled.character = players[i].character;
             latest_states_[i] = sampled;
+            if (spawned_puppets_[i] && spawned_puppet_chars_[i] != sampled.character) {
+                adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
+                spawned_puppets_[i] = false;
+            }
             if (!spawned_puppets_[i]) {
                 spawned_puppets_[i] = adapter.ensure_remote_puppet(static_cast<std::uint8_t>(i), sampled.character);
                 if (spawned_puppets_[i]) {
+                    spawned_puppet_chars_[i] = sampled.character;
                     adapter.set_remote_puppet_name(static_cast<std::uint8_t>(i), players[i].display_name);
                 }
             }
@@ -983,6 +991,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 spawned_puppets_[hdr.sender_global_index] =
                     adapter.ensure_remote_puppet(hdr.sender_global_index, character);
                 if (spawned_puppets_[hdr.sender_global_index]) {
+                    spawned_puppet_chars_[hdr.sender_global_index] = character;
                     adapter.set_remote_puppet_name(hdr.sender_global_index,
                                                    players[hdr.sender_global_index].display_name);
                 }
@@ -1006,6 +1015,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 return;
             }
             if (hdr.sender_global_index != local_global_index_) {
+                players[hdr.sender_global_index].character = state.character;
                 interpolators_[hdr.sender_global_index].push_snapshot(state);
                 latest_states_[hdr.sender_global_index] = state;
             }

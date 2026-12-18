@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.14" date="2026-12-18">
+      <description>
+        <p>Improved playable character loading and cross-level reliability across Linux, macOS, and Windows: added verified secondary fallback meshes (Ford Cruller now falls back from characters/janitor.plb to characters/janitorhintsystem.plb + common.apf hint_loop.jan, making Ford playable in 49/50 levels including CASA and all mental worlds; plus fallbacks for Coach Oleander, Milla, Censor, and Straitjacket Raz), fixed a frame-0 Global.player == nil race where local character selection silently gave up instead of retrying, added self-healing remote puppet character sync from PlayerSnapshot packets, fixed two character IDs in the Windows launcher, and labeled each character's native level availability across all three launchers.</p>
+      </description>
+    </release>
     <release version="0.9.13" date="2026-12-18">
       <description>
         <p>Brought Windows (dinput8.dll) up to full main-thread runtime and launcher parity with Linux and macOS: hooked Direct3DCreate9 via Psychonauts.exe's PE IAT (chaining IDirect3D9::CreateDevice vtable[16] to IDirect3DDevice9::Present vtable[17]) so Lua 4.0 calls run safely on Psychonauts.exe's main render thread instead of a background worker thread, and bundled a zero-dependency dark-themed Windows GUI launcher (PsyCoopDX-Launcher.bat / .ps1) with Steam/GOG auto-detect, LAN lobby discovery, Invite Codes, all 11 characters, Open-World/Story Co-op toggles, and GitHub update checks.</p>

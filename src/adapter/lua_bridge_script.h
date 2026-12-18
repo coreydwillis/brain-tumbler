@@ -573,7 +573,8 @@ if not __psycoop_helpers_loaded then
     -- DartNew hatRoot_1 / PackRootJ_1 skeletons and crashes on NPCs). Instead, spawns a
     -- physics-disabled visual avatar carrying the real character .plb (when packed in the
     -- current level) and hides Raz's mesh, or falls back to a signature color tint on Raz.
-    function __psycoop_set_local_char(meshPath, usesRazRig, r, g, b, idleAnim, moveAnim)
+    function __psycoop_set_local_char(meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, fallbackIdleAnim)
+        __psycoop_local_char_applied = 0
         if not Global or not Global.player then return end
         if __psycoop_local_avatar then
             if KillScript then KillScript(__psycoop_local_avatar) end
@@ -587,6 +588,7 @@ if not __psycoop_helpers_loaded then
         if usesRazRig == 1 and meshPath == 'characters/dartnew.plb' then
             __psycoop_set_ent_visible(Global.player, 1)
             if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
+            __psycoop_local_char_applied = 1
             return
         end
 
@@ -597,8 +599,13 @@ if not __psycoop_helpers_loaded then
             end
             if avatar then
                 __psycoop_make_visual_only(avatar)
-                local ok = LoadMesh(avatar, meshPath)
-                if ok then
+                local loaded_path = nil
+                if LoadMesh(avatar, meshPath) then
+                    loaded_path = meshPath
+                elseif fallbackMeshPath and fallbackMeshPath ~= "" and LoadMesh(avatar, fallbackMeshPath) then
+                    loaded_path = fallbackMeshPath
+                end
+                if loaded_path then
                     __psycoop_make_visual_only(avatar)
                     __psycoop_local_avatar_raz_rig = usesRazRig
                     __psycoop_local_avatar_anim = ""
@@ -607,14 +614,18 @@ if not __psycoop_helpers_loaded then
                     if usesRazRig == 1 then
                         if AttachKnapsackToPlayer then AttachKnapsackToPlayer(avatar) end
                         if LoadAnim then LoadAnim(avatar, 'anims/dartnew/standstill.jan', 0.0, 1) end
-                    elseif idleAnim and idleAnim ~= "" and LoadAnim then
-                        if LoadAnim(avatar, idleAnim, 0.1, 1) then
+                    elseif LoadAnim then
+                        if idleAnim and idleAnim ~= "" and LoadAnim(avatar, idleAnim, 0.1, 1) then
                             __psycoop_local_avatar_anim = idleAnim
+                        elseif fallbackIdleAnim and fallbackIdleAnim ~= "" and LoadAnim(avatar, fallbackIdleAnim, 0.1, 1) then
+                            __psycoop_local_avatar_anim = fallbackIdleAnim
+                            __psycoop_local_avatar_idle_anim = fallbackIdleAnim
                         end
                     end
                     __psycoop_set_ent_visible(Global.player, 0)
                     __psycoop_local_avatar = avatar
-                    if GamePrint then GamePrint('[psycoopdx] Local avatar loaded: ' .. meshPath) end
+                    __psycoop_local_char_applied = 1
+                    if GamePrint then GamePrint('[psycoopdx] Local avatar loaded: ' .. loaded_path) end
                     return
                 else
                     if KillScript then KillScript(avatar) end
@@ -625,6 +636,7 @@ if not __psycoop_helpers_loaded then
         -- Fallback when .plb isn't in this level's .ppf pack: keep full animated Raz with signature tint
         __psycoop_set_ent_visible(Global.player, 1)
         if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
+        __psycoop_local_char_applied = 1
         if GamePrint then GamePrint('[psycoopdx] Local character using tinted Raz fallback for ' .. meshPath) end
     end
 
@@ -782,7 +794,7 @@ if not __psycoop_helpers_loaded then
         end
     end
 
-    function __psycoop_ensure_puppet(id, meshPath, usesRazRig, r, g, b, idleAnim, moveAnim)
+    function __psycoop_ensure_puppet(id, meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, fallbackIdleAnim)
         __psycoop_puppet_ready = 0
         if __psycoop_puppets[id] then
             __psycoop_puppet_ready = 1
@@ -797,13 +809,17 @@ if not __psycoop_helpers_loaded then
             if puppet then
                 __psycoop_make_visual_only(puppet)
 
-                local loaded_target = nil
+                local loaded_path = nil
                 if LoadMesh and meshPath and meshPath ~= "" then
-                    loaded_target = LoadMesh(puppet, meshPath)
+                    if LoadMesh(puppet, meshPath) then
+                        loaded_path = meshPath
+                    elseif fallbackMeshPath and fallbackMeshPath ~= "" and LoadMesh(puppet, fallbackMeshPath) then
+                        loaded_path = fallbackMeshPath
+                    end
                 end
 
                 __psycoop_puppet_anims[id] = ""
-                if loaded_target then
+                if loaded_path then
                     __psycoop_make_visual_only(puppet)
                     __psycoop_puppet_raz_rig[id] = usesRazRig
                     __psycoop_puppet_idle_anim[id] = idleAnim or ""
@@ -811,12 +827,15 @@ if not __psycoop_helpers_loaded then
                     if usesRazRig == 1 then
                         if AttachKnapsackToPlayer then AttachKnapsackToPlayer(puppet) end
                         if LoadAnim then LoadAnim(puppet, 'anims/dartnew/standstill.jan', 0.0, 1) end
-                    elseif idleAnim and idleAnim ~= "" and LoadAnim then
-                        if LoadAnim(puppet, idleAnim, 0.1, 1) then
+                    elseif LoadAnim then
+                        if idleAnim and idleAnim ~= "" and LoadAnim(puppet, idleAnim, 0.1, 1) then
                             __psycoop_puppet_anims[id] = idleAnim
+                        elseif fallbackIdleAnim and fallbackIdleAnim ~= "" and LoadAnim(puppet, fallbackIdleAnim, 0.1, 1) then
+                            __psycoop_puppet_anims[id] = fallbackIdleAnim
+                            __psycoop_puppet_idle_anim[id] = fallbackIdleAnim
                         end
                     end
-                    if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with ' .. meshPath) end
+                    if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with ' .. loaded_path) end
                 else
                     -- NPC mesh not packed in this level's .ppf -> fall back to common.ppf Raz + signature color tint
                     if LoadMesh then

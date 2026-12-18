@@ -9,22 +9,22 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.13"
+$AppVersion = "0.9.14"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
 $Characters = @(
-    @{ Id = "raz";         Name = "Razputin Aquato" },
-    @{ Id = "lili";        Name = "Lili Zanotto" },
-    @{ Id = "dogen";       Name = "Dogen Boole" },
-    @{ Id = "sasha";       Name = "Agent Sasha Nein" },
-    @{ Id = "milla";       Name = "Agent Milla Vodello" },
-    @{ Id = "ford";        Name = "Ford Cruller" },
-    @{ Id = "oleander";    Name = "Coach Oleander" },
-    @{ Id = "boyd";        Name = "Boyd Cooper (Milkman)" },
-    @{ Id = "bobby";       Name = "Bobby Zilch" },
-    @{ Id = "raz_goggles"; Name = "Raz (Goggles Outfit)" },
-    @{ Id = "raz_swim";    Name = "Raz (Bathing Suit)" }
+    @{ Id = "raz";          Name = "Razputin Aquato (All Levels)" },
+    @{ Id = "ford";         Name = "Ford Cruller (All Levels)" },
+    @{ Id = "lili";         Name = "Lili Zanotto (CAMA / CABH / CAKC)" },
+    @{ Id = "bobby";        Name = "Bobby Zilch (Campgrounds)" },
+    @{ Id = "straitjacket"; Name = "Straitjacket Raz (Campgrounds / Asylum)" },
+    @{ Id = "censor";       Name = "Censor (Campgrounds / Minds)" },
+    @{ Id = "dogen";        Name = "Dogen Boole (CAGP / CAKC / CABH)" },
+    @{ Id = "sasha";        Name = "Sasha Nein (CASA / SACU / ASLB)" },
+    @{ Id = "milla";        Name = "Milla Vodello (CABH / MILL / ASLB)" },
+    @{ Id = "oleander";     Name = "Coach Oleander (CAKC / CABU / BBA1)" },
+    @{ Id = "boyd";         Name = "Boyd Cooper (MMI1 / ASGR)" }
 )
 
 $Worlds = @(

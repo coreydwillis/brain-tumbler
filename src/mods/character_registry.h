@@ -13,11 +13,13 @@ struct CharacterDefinition {
     CharacterId id = CharacterId::Raz;
     std::string short_name;
     std::string display_name;
-    std::string mesh_path;       // Verified Psychonauts .plb path inside level/common .ppf
-    std::string npc_idle_anim;   // Optional native NPC idle .jan (used when NPC .plb loads)
-    std::string npc_move_anim;   // Optional native NPC walk/run/locomotion .jan (fallback to npc_idle_anim)
-    bool uses_raz_rig = false;   // True only if skeleton matches DartNew (hatRoot_1 / PackRootJ_1)
-    float tint_r = 1.0f;         // Fallback SetEntityColor tint when NPC .plb isn't in current level .ppf
+    std::string mesh_path;           // Primary verified Psychonauts .plb path inside level/common .ppf
+    std::string fallback_mesh_path;  // Secondary verified .plb path (e.g., janitorhintsystem.plb in 49/50 levels)
+    std::string npc_idle_anim;       // Optional native NPC idle .jan (used when NPC .plb loads)
+    std::string npc_move_anim;       // Optional native NPC walk/run/locomotion .jan (fallback to npc_idle_anim)
+    std::string fallback_idle_anim;  // Optional common.apf fallback idle .jan when primary idle isn't in level .apf
+    bool uses_raz_rig = false;       // True only if skeleton matches DartNew (hatRoot_1 / PackRootJ_1)
+    float tint_r = 1.0f;             // Fallback SetEntityColor tint when NPC .plb isn't in current level .ppf
     float tint_g = 1.0f;
     float tint_b = 1.0f;
 };
@@ -26,17 +28,17 @@ class CharacterRegistry {
 public:
     static const std::vector<CharacterDefinition>& builtins() {
         static const std::vector<CharacterDefinition> kBuiltins = {
-            {CharacterId::Raz,             "raz",          "Razputin Aquato",  "characters/dartnew.plb",             "",                                    "",                                   true,  1.00f, 1.00f, 1.00f},
-            {CharacterId::Lili,            "lili",         "Lili Zanotto",     "characters/lili.plb",                "anims/lili/lili_waitcycle.jan",       "anims/lili/lilia_breathe.jan",       false, 0.45f, 0.95f, 0.55f},
-            {CharacterId::Dogen,           "dogen",        "Dogen Boole",      "characters/dogen.plb",               "anims/dogen/breathe_posea.jan",       "anims/dogen/creep.jan",              false, 0.78f, 0.55f, 1.00f},
-            {CharacterId::SashaNein,       "sasha",        "Sasha Nein",       "characters/sasha.plb",               "anims/sasha/sasha_idle1.jan",         "anims/sasha/sashagesture1.jan",      false, 0.45f, 0.72f, 1.00f},
-            {CharacterId::MillaVodello,    "milla",        "Milla Vodello",    "characters/milla.plb",               "anims/milla/meditate.jan",            "anims/milla/milla_danceloop01.jan",  false, 1.00f, 0.48f, 0.82f},
-            {CharacterId::FordCruller,     "ford",         "Ford Cruller",     "characters/janitor.plb",             "anims/janitor/rake_loop_janitor.jan", "anims/janitor/walk_janitor.jan",     false, 0.40f, 0.90f, 0.85f},
-            {CharacterId::CoachOleander,   "oleander",     "Coach Oleander",   "characters/coach.plb",               "anims/coach/coach_radioidle1.jan",    "anims/coach/coach_talk.jan",         false, 1.00f, 0.58f, 0.35f},
-            {CharacterId::BoydCooper,      "boyd",         "Boyd Cooper",      "characters/boyd.plb",                "anims/boyd/idle1.jan",                "anims/boyd/boydchalk_rant01.jan",    false, 0.88f, 0.94f, 1.00f},
-            {CharacterId::StraitjacketRaz, "straitjacket", "Straitjacket Raz", "characters/dart_straightjacket.plb", "",                                    "",                                   true,  0.95f, 0.92f, 0.85f},
-            {CharacterId::BobbyZilch,      "bobby",        "Bobby Zilch",      "characters/bobbyziltch.plb",         "anims/bobby/talk_loop.jan",           "anims/bobby/run.jan",                false, 0.95f, 0.45f, 0.30f},
-            {CharacterId::Censor,          "censor",       "Censor",           "characters/censorlevel1.plb",        "",                                    "",                                   false, 0.65f, 0.68f, 0.78f},
+            {CharacterId::Raz,             "raz",          "Razputin Aquato",  "characters/dartnew.plb",             "",                                   "",                                    "",                                   "",                           true,  1.00f, 1.00f, 1.00f},
+            {CharacterId::Lili,            "lili",         "Lili Zanotto",     "characters/lili.plb",                "",                                   "anims/lili/lili_waitcycle.jan",       "anims/lili/lilia_breathe.jan",       "",                           false, 0.45f, 0.95f, 0.55f},
+            {CharacterId::Dogen,           "dogen",        "Dogen Boole",      "characters/dogen.plb",               "",                                   "anims/dogen/breathe_posea.jan",       "anims/dogen/creep.jan",              "",                           false, 0.78f, 0.55f, 1.00f},
+            {CharacterId::SashaNein,       "sasha",        "Sasha Nein",       "characters/sasha.plb",               "",                                   "anims/sasha/sasha_idle1.jan",         "anims/sasha/sashagesture1.jan",      "",                           false, 0.45f, 0.72f, 1.00f},
+            {CharacterId::MillaVodello,    "milla",        "Milla Vodello",    "characters/milla.plb",               "characters/milla_projection.plb",    "anims/milla/meditate.jan",            "anims/milla/milla_danceloop01.jan",  "",                           false, 1.00f, 0.48f, 0.82f},
+            {CharacterId::FordCruller,     "ford",         "Ford Cruller",     "characters/janitor.plb",             "characters/janitorhintsystem.plb",   "anims/janitor/idle1_janitor.jan",     "anims/janitor/walk_janitor.jan",     "anims/janitor/hint_loop.jan",false, 0.40f, 0.90f, 0.85f},
+            {CharacterId::CoachOleander,   "oleander",     "Coach Oleander",   "characters/coach.plb",               "characters/coach_projection.plb",    "anims/coach/coach_radioidle1.jan",    "anims/coach/coach_talk.jan",         "",                           false, 1.00f, 0.58f, 0.35f},
+            {CharacterId::BoydCooper,      "boyd",         "Boyd Cooper",      "characters/boyd.plb",                "",                                   "anims/boyd/idle1.jan",                "anims/boyd/boydchalk_rant01.jan",    "",                           false, 0.88f, 0.94f, 1.00f},
+            {CharacterId::StraitjacketRaz, "straitjacket", "Straitjacket Raz", "characters/dart_straightjacket.plb", "characters/bv_raz.plb",              "",                                    "",                                   "",                           true,  0.95f, 0.92f, 0.85f},
+            {CharacterId::BobbyZilch,      "bobby",        "Bobby Zilch",      "characters/bobbyziltch.plb",         "",                                   "anims/bobby/talk_loop.jan",           "anims/bobby/run.jan",                "",                           false, 0.95f, 0.45f, 0.30f},
+            {CharacterId::Censor,          "censor",       "Censor",           "characters/censorlevel1.plb",        "characters/bv_censorlevel1.plb",      "",                                    "",                                   "",                           false, 0.65f, 0.68f, 0.78f},
         };
         return kBuiltins;
     }

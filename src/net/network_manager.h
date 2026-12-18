@@ -122,6 +122,7 @@ private:
     std::array<PuppetInterpolator, kMaxPlayers> interpolators_{};
     std::array<PlayerState, kMaxPlayers> latest_states_{};
     std::array<bool, kMaxPlayers> spawned_puppets_{};
+    std::array<CharacterId, kMaxPlayers> spawned_puppet_chars_{};
     std::array<float, kMaxPlayers> peer_last_heard_sec_{};
 
     float elapsed_sec_ = 0.0f;
