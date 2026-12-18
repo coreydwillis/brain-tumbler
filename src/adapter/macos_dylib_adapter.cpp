@@ -32,6 +32,8 @@ struct lua_State;
 
 // Verified unstripped Mach-O x86_64 addresses from GOG macOS psychonauts_enUS_gog_3_46977.pkg
 namespace gog_macos_addr {
+constexpr std::uintptr_t kGameAppSingleton  = 0x1006bf068ULL; // GameApp* global singleton (used by Lua_GetCurrentLevelName)
+constexpr std::uintptr_t kGetScriptVM       = 0x1001964a0ULL; // __ZN7GameApp11GetScriptVMEv
 constexpr std::uintptr_t kScriptVMSingleton = 0x1006c0210ULL; // __ZN9EScriptVM12m_spScriptVME
 constexpr std::uintptr_t kGetGlobalState    = 0x1001964c0ULL; // __ZN9EScriptVM14GetGlobalStateEv
 constexpr std::uintptr_t kInCutscene        = 0x10049d470ULL; // __ZN9EScriptVM10InCutsceneEv
@@ -46,6 +48,8 @@ constexpr std::uintptr_t kLuaToString       = 0x100082c00ULL;
 constexpr std::uintptr_t kLuaType           = 0x100082700ULL;
 } // namespace gog_macos_addr
 
+struct GameApp;
+using GetScriptVMFn    = EScriptVM* (*)(GameApp*);
 using GetGlobalStateFn = lua_State* (*)(EScriptVM*);
 using InCutsceneFn     = bool (*)(EScriptVM*);
 using LuaDoStringFn    = int (*)(lua_State*, const char*);
@@ -100,6 +104,8 @@ T resolve_main_symbol(const char* sym_name, std::uintptr_t unslid_addr) {
 }
 
 struct MacSymbols {
+    GameApp** game_app_slot = nullptr;
+    GetScriptVMFn get_script_vm = nullptr;
     EScriptVM** script_vm_slot = nullptr;
     GetGlobalStateFn get_global_state = nullptr;
     InCutsceneFn in_cutscene = nullptr;
@@ -114,6 +120,9 @@ struct MacSymbols {
     void resolve() {
         // Mach-O symtab stores C++ symbols with two leading underscores (__ZN9...),
         // and dlsym() prepends one underscore, so pass a single leading underscore here.
+        const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
+        game_app_slot    = reinterpret_cast<GameApp**>(static_cast<std::uintptr_t>(static_cast<std::intptr_t>(gog_macos_addr::kGameAppSingleton) + slide));
+        get_script_vm    = resolve_main_symbol<GetScriptVMFn>("_ZN7GameApp11GetScriptVMEv", gog_macos_addr::kGetScriptVM);
         script_vm_slot   = resolve_main_symbol<EScriptVM**>("_ZN9EScriptVM12m_spScriptVME", gog_macos_addr::kScriptVMSingleton);
         get_global_state = resolve_main_symbol<GetGlobalStateFn>("_ZN9EScriptVM14GetGlobalStateEv", gog_macos_addr::kGetGlobalState);
         in_cutscene      = resolve_main_symbol<InCutsceneFn>("_ZN9EScriptVM10InCutsceneEv", gog_macos_addr::kInCutscene);
@@ -464,7 +473,13 @@ public:
 
 private:
     EScriptVM* active_script_vm() const {
-        return syms_.script_vm_slot ? *syms_.script_vm_slot : nullptr;
+        if (syms_.script_vm_slot && *syms_.script_vm_slot) {
+            return *syms_.script_vm_slot;
+        }
+        if (syms_.game_app_slot && *syms_.game_app_slot && syms_.get_script_vm) {
+            return syms_.get_script_vm(*syms_.game_app_slot);
+        }
+        return nullptr;
     }
 
     lua_State* active_lua_state() const {
@@ -556,6 +571,14 @@ static std::string build_macos_status_line(const CoopNetworkManager& net) {
 }
 
 static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
+    static int s_flush_count = 0;
+    ++s_flush_count;
+    if (s_flush_count == 1 || s_flush_count == 120) {
+        char buf[160];
+        std::snprintf(buf, sizeof(buf), "[psycoopdx] flushBuffer #%d (main=%d lua_ready=%d)",
+                      s_flush_count, pthread_main_np() ? 1 : 0, g_adapter.is_lua_ready() ? 1 : 0);
+        write_log_line(buf);
+    }
     tick_from_macos_loop();
     g_hud.set_status_line(build_macos_status_line(g_net));
     g_hud.render_if_available();
@@ -565,19 +588,29 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
 }
 
 static void install_nsopengl_flush_hook() {
-    Class cls = objc_getClass("NSOpenGLContext");
-    if (!cls) {
+    SEL sel = sel_registerName("flushBuffer");
+    // Swizzle SDLOpenGLContext if it defines its own flushBuffer, otherwise NSOpenGLContext
+    Class sdl_cls = objc_getClass("SDLOpenGLContext");
+    Class base_cls = objc_getClass("NSOpenGLContext");
+    Class target_cls = base_cls;
+    if (sdl_cls) {
+        Method sdl_m = class_getInstanceMethod(sdl_cls, sel);
+        Method base_m = base_cls ? class_getInstanceMethod(base_cls, sel) : nullptr;
+        if (sdl_m && sdl_m != base_m) {
+            target_cls = sdl_cls;
+        }
+    }
+    if (!target_cls) {
         write_log_line("[psycoopdx] WARN: NSOpenGLContext class not found for swizzling");
         return;
     }
-    SEL sel = sel_registerName("flushBuffer");
-    Method method = class_getInstanceMethod(cls, sel);
+    Method method = class_getInstanceMethod(target_cls, sel);
     if (!method) {
-        write_log_line("[psycoopdx] WARN: -[NSOpenGLContext flushBuffer] method not found");
+        write_log_line("[psycoopdx] WARN: flushBuffer method not found");
         return;
     }
     g_orig_flush_buffer = method_setImplementation(method, reinterpret_cast<IMP>(psycoop_nsopengl_flush_buffer));
-    write_log_line("[psycoopdx] Swizzled -[NSOpenGLContext flushBuffer] for per-frame ticking");
+    write_log_line(std::string("[psycoopdx] Swizzled -[") + class_getName(target_cls) + " flushBuffer] for per-frame ticking");
 }
 
 static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/) {

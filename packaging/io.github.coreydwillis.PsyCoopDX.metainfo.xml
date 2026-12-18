@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.13" date="2026-12-17">
+      <description>
+        <p>Added macOS GameApp::GetScriptVM fallback (0x1006bf068), SDLOpenGLContext flushBuffer swizzle check, and per-frame flushBuffer diagnostics alongside the 2D OpenGL HUD overlay.</p>
+      </description>
+    </release>
     <release version="0.8.12" date="2026-12-17">
       <description>
         <p>Added cross-platform 2D OpenGL HUD overlay (Linux &amp; macOS) showing live server/client status, player count, level, and fading join/leave/warp notifications on every screen including STMU Main Menu (#7).</p>
