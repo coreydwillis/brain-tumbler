@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -546,6 +547,53 @@ inline std::string format_apply_world_event_lua(const WorldEvent& ev) {
            (ev.is_number ? "1" : "0") + ")";
 }
 
+// Parses newline-delimited NPC/enemy state lines produced by __psycoop_poll_npcs():
+//   "<entity_name>|<x>|<y>|<z>|<ry>|<anim>"
+inline std::vector<NpcSyncEntry> parse_npc_states_wire(const std::string& wire) {
+    std::vector<NpcSyncEntry> out;
+    std::size_t pos = 0;
+    while (pos < wire.size() && out.size() < 24) {
+        const std::size_t nl = wire.find('\n', pos);
+        const std::string line = (nl == std::string::npos) ? wire.substr(pos) : wire.substr(pos, nl - pos);
+        if (!line.empty()) {
+            std::vector<std::string> parts;
+            std::size_t s = 0;
+            for (int field = 0; field < 5; ++field) {
+                const std::size_t bar = line.find('|', s);
+                if (bar == std::string::npos) break;
+                parts.push_back(line.substr(s, bar - s));
+                s = bar + 1;
+            }
+            if (parts.size() == 5) {
+                parts.push_back(line.substr(s));
+                if (!parts[0].empty() && parts[0].size() <= 80) {
+                    NpcSyncEntry e{};
+                    e.entity_name = parts[0];
+                    e.position.x = std::strtof(parts[1].c_str(), nullptr);
+                    e.position.y = std::strtof(parts[2].c_str(), nullptr);
+                    e.position.z = std::strtof(parts[3].c_str(), nullptr);
+                    e.yaw = std::strtof(parts[4].c_str(), nullptr);
+                    e.anim_name = parts[5].substr(0, 120);
+                    out.push_back(std::move(e));
+                }
+            }
+        }
+        if (nl == std::string::npos) break;
+        pos = nl + 1;
+    }
+    return out;
+}
+
+inline std::string format_apply_npc_state_lua(const NpcSyncEntry& e) {
+    char buf[384];
+    std::snprintf(buf, sizeof(buf),
+                  "__psycoop_apply_npc_state('%s', %.2f, %.2f, %.2f, %.2f, '%s')",
+                  escape_lua_single_quoted_str(e.entity_name, 80).c_str(),
+                  e.position.x, e.position.y, e.position.z, e.yaw,
+                  escape_lua_single_quoted_str(e.anim_name, 120).c_str());
+    return std::string(buf);
+}
+
 struct GameModeFxState {
     bool initialized = false;
     bool controls_paused = false;
@@ -710,21 +758,45 @@ if not __psycoop_helpers_loaded then
     __psycoop_puppet_raz_rig = {}
     __psycoop_puppet_idle_anim = {}
     __psycoop_puppet_move_anim = {}
+    __psycoop_puppet_jump_anim = {}
     __psycoop_puppet_action_anim = {}
+    __psycoop_puppet_action_seq = {}
     __psycoop_puppet_last_x = {}
+    __psycoop_puppet_last_y = {}
     __psycoop_puppet_last_z = {}
     __psycoop_puppet_seeker = {}
+    __psycoop_fx_fist = {}
+    __psycoop_fx_fist_ticks = {}
+    __psycoop_fx_fist_seq = {}
+    __psycoop_fx_bubble = {}
+    __psycoop_fx_bubble_ticks = {}
+    __psycoop_fx_bubble_mode = {}
+    __psycoop_fx_beam = {}
+    __psycoop_fx_beam_ticks = {}
+    __psycoop_fx_beam_seq = {}
+    __psycoop_fx_invis = {}
+    __psycoop_fx_aura_ticks = {}
+    __psycoop_npc_tracked = {}
+    __psycoop_npc_last = {}
+    __psycoop_npc_cache = {}
+    __psycoop_npc_cache_lvl = ""
+    __psycoop_npc_scan_ticks = 0
+    __psycoop_npc_resync_ticks = 0
+    __psycoop_npc_states_csv = ""
     __psycoop_local_avatar = nil
     __psycoop_local_avatar_raz_rig = 0
     __psycoop_local_avatar_anim = ""
     __psycoop_local_avatar_idle_anim = ""
     __psycoop_local_avatar_move_anim = ""
+    __psycoop_local_avatar_jump_anim = ""
     __psycoop_local_avatar_action_anim = ""
+    __psycoop_local_avatar_action_seq = ""
     __psycoop_last_action_anim = ""
     __psycoop_last_action_ticks = 0
     __psycoop_action_seq = 0
     __psycoop_level_age = 0
     __psycoop_prev_px = 0
+    __psycoop_prev_py = 0
     __psycoop_prev_pz = 0
     __psycoop_pending_spawn_slot = 0
     __psycoop_spawn_delay = 0
@@ -1409,6 +1481,16 @@ if not __psycoop_helpers_loaded then
         return 0
     end
 
+    function __psycoop_is_jump_anim(animName)
+        if not animName or animName == "" or not strfind or not strlower then return 0 end
+        local a = strlower(animName)
+        if strfind(a, "jump", 1, 1) or strfind(a, "fall", 1, 1) or strfind(a, "balloon", 1, 1)
+           or strfind(a, "psifloat", 1, 1) or strfind(a, "air", 1, 1) then
+            return 1
+        end
+        return 0
+    end
+
     -- Classifies combat, punching, PSI abilities, throwing, and aerial attacks so LoadAnim hooks
     -- capture full packfile paths and remote puppets play punch/PSI actions cleanly.
     function __psycoop_is_action_anim(animName)
@@ -1420,10 +1502,34 @@ if not __psycoop_helpers_loaded then
            or strfind(a, "firestart", 1, 1) or strfind(a, "confusion", 1, 1) or strfind(a, "shield", 1, 1)
            or strfind(a, "invisibility", 1, 1) or strfind(a, "throw", 1, 1) or strfind(a, "tk", 1, 1)
            or strfind(a, "dustershoot", 1, 1) or strfind(a, "eagleattack", 1, 1) or strfind(a, "damage", 1, 1)
-           or strfind(a, "doublejump", 1, 1) or strfind(a, "longjump", 1, 1) or strfind(a, "bubblejump", 1, 1) then
+           or strfind(a, "doublejump", 1, 1) or strfind(a, "longjump", 1, 1) or strfind(a, "bubblejump", 1, 1)
+           or strfind(a, "balloondoublejump", 1, 1) then
             return 1
         end
         return 0
+    end
+
+    -- Distinguishes combat/PSI attacks from jump-only actions so non-Raz characters play
+    -- their jump animation on doublejump instead of their punch animation.
+    function __psycoop_is_combat_or_psi_anim(animName)
+        if not animName or animName == "" or not strfind or not strlower then return 0 end
+        local a = strlower(animName)
+        if strfind(a, "chop", 1, 1) or strfind(a, "jab", 1, 1) or strfind(a, "crane", 1, 1)
+           or strfind(a, "uppercut", 1, 1) or strfind(a, "palmbomb", 1, 1) or strfind(a, "bubblebomb", 1, 1)
+           or strfind(a, "melee", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "psiblast", 1, 1)
+           or strfind(a, "firestart", 1, 1) or strfind(a, "confusion", 1, 1) or strfind(a, "shield", 1, 1)
+           or strfind(a, "throw", 1, 1) or strfind(a, "tk", 1, 1) or strfind(a, "dustershoot", 1, 1)
+           or strfind(a, "eagleattack", 1, 1) then
+            return 1
+        end
+        return 0
+    end
+
+    function __psycoop_anim_seq_tag(animSpec)
+        if not animSpec or animSpec == "" or not strfind or not strsub then return "" end
+        local hp = strfind(animSpec, "#", 1, 1)
+        if hp then return strsub(animSpec, hp) end
+        return ""
     end
 
     function __psycoop_is_oneshot_anim(animName)
@@ -1431,6 +1537,357 @@ if not __psycoop_helpers_loaded then
         local a = strlower(animName)
         if strfind(a, "loop", 1, 1) or strfind(a, "cycle", 1, 1) or strfind(a, "idle", 1, 1) then return 0 end
         return __psycoop_is_action_anim(animName)
+    end
+
+    -- Visual FX synchronization for remote puppets and local non-Raz avatars:
+    -- Giant PSI melee fist (raz_meleearmrt_2.plb), double-jump/levitation/shield thought bubble
+    -- (thoughtbubble.plb), PSI Blast beam (psirail.plb), invisibility fade, and Pyro/Confusion aura.
+    -- All meshes & animations are verified common.ppf/common.apf assets available in all 50 levels.
+    function __psycoop_spawn_fx_prop(tagName, meshPath)
+        if not SpawnScript or not LoadMesh then return nil end
+        local ent = SpawnScript('Global.Props.Geometry', tagName)
+        if not ent then return nil end
+        __psycoop_make_visual_only(ent)
+        if not LoadMesh(ent, meshPath) then
+            if KillScript then KillScript(ent) end
+            return nil
+        end
+        __psycoop_make_visual_only(ent)
+        __psycoop_set_ent_visible(ent, 0)
+        return ent
+    end
+
+    function __psycoop_cleanup_actor_fx(key)
+        if __psycoop_fx_fist[key] then
+            if KillScript then KillScript(__psycoop_fx_fist[key]) end
+            __psycoop_fx_fist[key] = nil
+        end
+        if __psycoop_fx_bubble[key] then
+            if KillScript then KillScript(__psycoop_fx_bubble[key]) end
+            __psycoop_fx_bubble[key] = nil
+        end
+        if __psycoop_fx_beam[key] then
+            if KillScript then KillScript(__psycoop_fx_beam[key]) end
+            __psycoop_fx_beam[key] = nil
+        end
+        __psycoop_fx_fist_ticks[key] = nil
+        __psycoop_fx_fist_seq[key] = nil
+        __psycoop_fx_bubble_ticks[key] = nil
+        __psycoop_fx_bubble_mode[key] = nil
+        __psycoop_fx_beam_ticks[key] = nil
+        __psycoop_fx_beam_seq[key] = nil
+        __psycoop_fx_invis[key] = nil
+        __psycoop_fx_aura_ticks[key] = nil
+    end
+
+    function __psycoop_sync_actor_fx(key, actor, x, y, z, rx, ry, rz, animName, isSeeker)
+        if not actor or not strlower or not strfind then return end
+        local a = strlower(animName or "")
+        local seq = __psycoop_anim_seq_tag(animName)
+
+        -- 1. Giant Psychic Punching Fist (Melee combos & Palm Bomb)
+        local fist_anim = nil
+        if strfind(a, "chop1", 1, 1) or strfind(a, "jab1", 1, 1) or strfind(a, "punch", 1, 1) then
+            fist_anim = "anims/dartnew/meleearms/arm_chop1.jan"
+        elseif strfind(a, "chop2", 1, 1) or strfind(a, "jab2", 1, 1) then
+            fist_anim = "anims/dartnew/meleearms/arm_chop2.jan"
+        elseif strfind(a, "crane", 1, 1) or strfind(a, "uppercut", 1, 1) or strfind(a, "melee", 1, 1) then
+            fist_anim = "anims/dartnew/meleearms/arm_crane.jan"
+        elseif strfind(a, "palmbomb_start", 1, 1) then
+            fist_anim = "anims/dartnew/meleearms/arm_palmbomb_start.jan"
+        elseif strfind(a, "palmbomb_loop", 1, 1) then
+            fist_anim = "anims/dartnew/meleearms/arm_palmbomb_loop.jan"
+        elseif strfind(a, "palmbomb", 1, 1) then
+            fist_anim = "anims/dartnew/meleearms/arm_palmbomb_end.jan"
+        end
+        if fist_anim then
+            local fist = __psycoop_fx_fist[key]
+            if not fist then
+                fist = __psycoop_spawn_fx_prop('PsyCoopFxFist_' .. key, 'characters/characterprops/raz_meleearmrt_2.plb')
+                __psycoop_fx_fist[key] = fist
+            end
+            if fist then
+                local sig = fist_anim .. seq
+                if __psycoop_fx_fist_seq[key] ~= sig then
+                    __psycoop_fx_fist_seq[key] = sig
+                    if LoadAnim then LoadAnim(fist, fist_anim, 0.02, 0) end
+                end
+                __psycoop_fx_fist_ticks[key] = 16
+            end
+        end
+        local ft = __psycoop_fx_fist_ticks[key] or 0
+        if __psycoop_fx_fist[key] then
+            if ft > 0 then
+                __psycoop_fx_fist_ticks[key] = ft - 1
+                if SetPosition then SetPosition(__psycoop_fx_fist[key], x, y, z) end
+                if SetOrientation then SetOrientation(__psycoop_fx_fist[key], rx, ry, rz) end
+                __psycoop_set_ent_visible(__psycoop_fx_fist[key], 1)
+            else
+                __psycoop_set_ent_visible(__psycoop_fx_fist[key], 0)
+            end
+        end
+
+        -- 2. Double Jump / Levitation Ball / Float Balloon / PSI Shield Thought Bubble
+        local bmode = nil
+        local banim = nil
+        local by_off = 0
+        local bloop = 1
+        local bdur = 14
+        if strfind(a, "shield", 1, 1) then
+            bmode = "shield"
+            banim = "anims/thought_bubble/shieldloop.jan"
+            by_off = 55
+        elseif strfind(a, "psifloat", 1, 1) or strfind(a, "balloon", 1, 1) then
+            bmode = "float"
+            banim = "anims/thought_bubble/psifloatbubbleidle.jan"
+            by_off = 115
+        elseif strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1) or strfind(a, "bubblebomb", 1, 1) then
+            bmode = "djump" .. seq
+            banim = "anims/thought_bubble/bubbledoublejump.jan"
+            by_off = 10
+            bloop = 0
+            bdur = 18
+        elseif strfind(a, "ball", 1, 1) and not strfind(a, "balloondouble", 1, 1) then
+            bmode = "ball"
+            banim = "anims/thought_bubble/ballstatic.jan"
+            by_off = 15
+        end
+        if bmode then
+            local bub = __psycoop_fx_bubble[key]
+            if not bub then
+                bub = __psycoop_spawn_fx_prop('PsyCoopFxBubble_' .. key, 'characters/thoughtbubble.plb')
+                __psycoop_fx_bubble[key] = bub
+            end
+            if bub then
+                if __psycoop_fx_bubble_mode[key] ~= bmode then
+                    __psycoop_fx_bubble_mode[key] = bmode
+                    if LoadAnim then
+                        if not LoadAnim(bub, banim, 0.04, bloop) then
+                            LoadAnim(bub, "anims/thought_bubble/ballstatic.jan", 0.04, 1)
+                        end
+                    end
+                end
+                __psycoop_fx_bubble_ticks[key] = bdur
+            end
+        end
+        local bt = __psycoop_fx_bubble_ticks[key] or 0
+        if __psycoop_fx_bubble[key] then
+            if bt > 0 then
+                __psycoop_fx_bubble_ticks[key] = bt - 1
+                if SetPosition then SetPosition(__psycoop_fx_bubble[key], x, y + by_off, z) end
+                if SetOrientation then SetOrientation(__psycoop_fx_bubble[key], 0, ry, 0) end
+                __psycoop_set_ent_visible(__psycoop_fx_bubble[key], 1)
+            else
+                __psycoop_set_ent_visible(__psycoop_fx_bubble[key], 0)
+                __psycoop_fx_bubble_mode[key] = nil
+            end
+        end
+
+        -- 3. PSI Blast Beam (psirail.plb)
+        if strfind(a, "psiblast", 1, 1) then
+            local beam = __psycoop_fx_beam[key]
+            if not beam then
+                beam = __psycoop_spawn_fx_prop('PsyCoopFxBeam_' .. key, 'globalmodels/fx_models/psiblast/psirail.plb')
+                __psycoop_fx_beam[key] = beam
+            end
+            if beam then
+                local bsig = "blast" .. seq
+                if __psycoop_fx_beam_seq[key] ~= bsig then
+                    __psycoop_fx_beam_seq[key] = bsig
+                    __psycoop_fx_beam_ticks[key] = 10
+                end
+            end
+        end
+        local rt = __psycoop_fx_beam_ticks[key] or 0
+        if __psycoop_fx_beam[key] then
+            if rt > 0 then
+                __psycoop_fx_beam_ticks[key] = rt - 1
+                if SetPosition then SetPosition(__psycoop_fx_beam[key], x, y + 75, z) end
+                if SetOrientation then SetOrientation(__psycoop_fx_beam[key], rx, ry, rz) end
+                __psycoop_set_ent_visible(__psycoop_fx_beam[key], 1)
+            else
+                __psycoop_set_ent_visible(__psycoop_fx_beam[key], 0)
+            end
+        end
+
+        -- 4. Invisibility transparency + Pyrokinesis / Confusion casting aura
+        local want_invis = 0
+        if strfind(a, "invisibility", 1, 1) then want_invis = 1 end
+        if (__psycoop_fx_invis[key] or 0) ~= want_invis then
+            __psycoop_fx_invis[key] = want_invis
+            if SetEntityAlpha then
+                if want_invis == 1 then SetEntityAlpha(actor, 0.25) else SetEntityAlpha(actor, 1.0) end
+            end
+        end
+        if isSeeker ~= 1 and SetEntityAuraColor then
+            if strfind(a, "firestart", 1, 1) then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(actor, 1.0, 0.45, 0.08, 1.0)
+                __psycoop_fx_aura_ticks[key] = 18
+            elseif strfind(a, "confusion", 1, 1) then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(actor, 0.78, 0.22, 1.0, 1.0)
+                __psycoop_fx_aura_ticks[key] = 18
+            else
+                local at = __psycoop_fx_aura_ticks[key] or 0
+                if at > 0 then
+                    __psycoop_fx_aura_ticks[key] = at - 1
+                    if at == 1 then
+                        SetEntityAuraColor(actor, 0.0, 0.0, 0.0, 0.0)
+                    end
+                end
+            end
+        end
+    end
+
+    -- Host / Area-Host NPC & Enemy Movement + Animation Sync
+    function __psycoop_is_syncable_npc(ent)
+        if not ent or type(ent) ~= "table" then return 0 end
+        if ent == (Global and Global.player) or ent == __psycoop_local_avatar then return 0 end
+        local ename = ent.Name
+        if type(ename) ~= "string" or ename == "" then return 0 end
+        if not strlower or not strfind then return 0 end
+        local n = strlower(ename)
+        if n == "dart" or n == "global" or strfind(n, "psycoop", 1, 1)
+           or strfind(n, "thoughtbubble", 1, 1) or strfind(n, "meleearm", 1, 1)
+           or strfind(n, "knapsack", 1, 1) or strfind(n, "figment", 1, 1)
+           or strfind(n, "cobweb", 1, 1) or strfind(n, "arrowhead", 1, 1)
+           or strfind(n, "psicard", 1, 1) or strfind(n, "baggage", 1, 1)
+           or strfind(n, "vault", 1, 1) or strfind(n, "fx", 1, 1)
+           or strfind(n, "camera", 1, 1) or strfind(n, "trigger", 1, 1)
+           or strfind(n, "emitter", 1, 1) or strfind(n, "spline", 1, 1) then
+            return 0
+        end
+        local et = strlower(ent.Type or "")
+        if strfind(et, "collectibles.", 1, 1) or strfind(et, "effects.", 1, 1)
+           or strfind(et, "triggers.", 1, 1) or strfind(et, "ui.", 1, 1)
+           or strfind(et, "props.", 1, 1) or strfind(et, "cutscenes.", 1, 1) then
+            return 0
+        end
+        if EntityHasSkeleton and EntityHasSkeleton(ent) ~= 1 then return 0 end
+        if IsDead and IsDead(ent) == 1 then return 0 end
+        return 1
+    end
+
+    function __psycoop_npc_collect_cb(ent)
+        if __psycoop_is_syncable_npc(ent) == 1 then
+            __psycoop_npc_tracked[ent.Name] = ent
+        end
+    end
+
+    function __psycoop_poll_npcs()
+        __psycoop_npc_states_csv = ""
+        if not Global or not Global.player or not GetPosition or not GetOrientation then return end
+        if Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1 then return end
+        local lvl = __psycoop_level or ""
+        if lvl == "" then return end
+        if __psycoop_npc_cache_lvl ~= lvl then
+            __psycoop_npc_cache_lvl = lvl
+            __psycoop_npc_tracked = {}
+            __psycoop_npc_last = {}
+            __psycoop_npc_cache = {}
+            __psycoop_npc_scan_ticks = 0
+        end
+        __psycoop_npc_scan_ticks = __psycoop_npc_scan_ticks + 1
+        if ForEachEntityInRadius and (__psycoop_npc_scan_ticks == 1 or __psycoop_npc_scan_ticks >= 6) then
+            __psycoop_npc_scan_ticks = 1
+            __psycoop_npc_tracked = {}
+            local px, py, pz = GetPosition(Global.player)
+            if px then
+                ForEachEntityInRadius(px, py, pz, 4500, __psycoop_npc_collect_cb)
+            end
+        end
+        __psycoop_npc_resync_ticks = __psycoop_npc_resync_ticks + 1
+        local force_all = 0
+        if __psycoop_npc_resync_ticks >= 20 then
+            __psycoop_npc_resync_ticks = 0
+            force_all = 1
+        end
+        local emitted = 0
+        local k, ent = next(__psycoop_npc_tracked, nil)
+        while k ~= nil and emitted < 20 do
+            if ent and (not IsDead or IsDead(ent) ~= 1) then
+                local x, y, z = GetPosition(ent)
+                local rx, ry, rz = GetOrientation(ent)
+                if x and ry then
+                    local anim = ""
+                    if GetCurrentAnimName then anim = GetCurrentAnimName(ent) or "" end
+                    local prev = __psycoop_npc_last[k]
+                    local changed = force_all
+                    if not prev then
+                        changed = 1
+                    else
+                        local dx = x - prev.x
+                        local dy = y - prev.y
+                        local dz = z - prev.z
+                        local dry = ry - prev.ry
+                        if dry < 0 then dry = -dry end
+                        if (dx * dx + dy * dy + dz * dz) > 4.0 or dry > 4.0 or prev.anim ~= anim then
+                            changed = 1
+                        end
+                    end
+                    if changed == 1 then
+                        __psycoop_npc_last[k] = {x = x, y = y, z = z, ry = ry, anim = anim}
+                        local line = __psycoop_clean_field(k) .. "|" .. x .. "|" .. y .. "|" .. z .. "|" .. ry .. "|" .. __psycoop_clean_field(anim)
+                        if __psycoop_npc_states_csv == "" then
+                            __psycoop_npc_states_csv = line
+                        else
+                            __psycoop_npc_states_csv = __psycoop_npc_states_csv .. "\n" .. line
+                        end
+                        emitted = emitted + 1
+                    end
+                end
+            end
+            k, ent = next(__psycoop_npc_tracked, k)
+        end
+    end
+
+    function __psycoop_apply_npc_state(name, x, y, z, ry, anim)
+        if not name or name == "" or not FindScriptObject then return end
+        if Global and Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1 then return end
+        local lvl = __psycoop_level or ""
+        if __psycoop_npc_cache_lvl ~= lvl then
+            __psycoop_npc_cache_lvl = lvl
+            __psycoop_npc_cache = {}
+            __psycoop_npc_last = {}
+        end
+        local ent = __psycoop_npc_cache[name]
+        if not ent or (IsDead and IsDead(ent) == 1) then
+            ent = FindScriptObject(name)
+            if not ent then return end
+            if ent == (Global and Global.player) or ent == __psycoop_local_avatar then return end
+            __psycoop_npc_cache[name] = ent
+        end
+        if GetPosition and SetPosition then
+            local cx, cy, cz = GetPosition(ent)
+            if cx then
+                local dx = x - cx
+                local dy = y - cy
+                local dz = z - cz
+                local dist2 = dx * dx + dy * dy + dz * dz
+                if dist2 > 78400.0 then
+                    SetPosition(ent, x, y, z)
+                elseif dist2 > 1.0 then
+                    SetPosition(ent, cx + dx * 0.45, cy + dy * 0.45, cz + dz * 0.45)
+                end
+            else
+                SetPosition(ent, x, y, z)
+            end
+        elseif SetPosition then
+            SetPosition(ent, x, y, z)
+        end
+        if SetOrientation then SetOrientation(ent, 0, ry, 0) end
+        if SetVelocity then SetVelocity(ent, 0, 0, 0) end
+        if anim and anim ~= "" and LoadAnim then
+            local prev = __psycoop_npc_last[name]
+            if not prev or prev ~= anim then
+                if strfind and strfind(anim, "/", 1, 1) then
+                    if LoadAnim(ent, anim, 0.1, 1) then
+                        __psycoop_npc_last[name] = anim
+                    end
+                end
+            end
+        end
     end
 
     function __psycoop_load_raz_anim_smart(ent, animSpec)
@@ -1470,9 +1927,10 @@ if not __psycoop_helpers_loaded then
     -- DartNew hatRoot_1 / PackRootJ_1 skeletons and crashes on NPCs). Instead, spawns a
     -- physics-disabled visual avatar carrying the real character .plb (when packed in the
     -- current level) and hides Raz's mesh, or falls back to a signature color tint on Raz.
-    function __psycoop_set_local_char(meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, fallbackIdleAnim, actionAnim)
+    function __psycoop_set_local_char(meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim)
         __psycoop_local_char_applied = 0
         if not Global or not Global.player then return end
+        __psycoop_cleanup_actor_fx("local")
         if __psycoop_local_avatar then
             if KillScript then KillScript(__psycoop_local_avatar) end
             __psycoop_local_avatar = nil
@@ -1480,7 +1938,9 @@ if not __psycoop_helpers_loaded then
             __psycoop_local_avatar_anim = ""
             __psycoop_local_avatar_idle_anim = ""
             __psycoop_local_avatar_move_anim = ""
+            __psycoop_local_avatar_jump_anim = ""
             __psycoop_local_avatar_action_anim = ""
+            __psycoop_local_avatar_action_seq = ""
         end
 
         if usesRazRig == 1 and meshPath == 'characters/dartnew.plb' then
@@ -1509,7 +1969,9 @@ if not __psycoop_helpers_loaded then
                     __psycoop_local_avatar_anim = ""
                     __psycoop_local_avatar_idle_anim = idleAnim or ""
                     __psycoop_local_avatar_move_anim = moveAnim or ""
+                    __psycoop_local_avatar_jump_anim = jumpAnim or ""
                     __psycoop_local_avatar_action_anim = actionAnim or ""
+                    __psycoop_local_avatar_action_seq = ""
                     if usesRazRig == 1 then
                         if AttachKnapsackToPlayer then AttachKnapsackToPlayer(avatar) end
                         if LoadAnim then LoadAnim(avatar, 'anims/dartnew/standstill.jan', 0.0, 1) end
@@ -1532,7 +1994,7 @@ if not __psycoop_helpers_loaded then
             end
         end
 
-        -- Fallback when .plb isn't in this level's .ppf pack: keep full animated Raz with signature tint
+        -- Fallback when .plb isn't available: keep full animated Raz with signature tint
         __psycoop_set_ent_visible(Global.player, 1)
         if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
         __psycoop_local_char_applied = 1
@@ -1644,28 +2106,65 @@ if not __psycoop_helpers_loaded then
                         end
                     else
                         local dx = __psycoop_px - __psycoop_prev_px
+                        local dy = __psycoop_py - __psycoop_prev_py
                         local dz = __psycoop_pz - __psycoop_prev_pz
-                        local acting = (__psycoop_is_action_anim(__psycoop_anim) == 1)
+                        local acting = (__psycoop_is_combat_or_psi_anim(__psycoop_anim) == 1)
+                        local jumping = (__psycoop_is_jump_anim(__psycoop_anim) == 1) or (dy > 3.5) or (dy < -5.5)
                         local moving = (__psycoop_is_moving_anim(__psycoop_anim) == 1) or ((dx * dx + dz * dz) > 4.0)
+                        local aseq = __psycoop_anim_seq_tag(__psycoop_anim)
                         local target_anim = __psycoop_local_avatar_idle_anim
-                        if acting and __psycoop_local_avatar_action_anim ~= "" then
-                            target_anim = __psycoop_local_avatar_action_anim
-                        elseif moving and __psycoop_local_avatar_move_anim ~= "" then
-                            target_anim = __psycoop_local_avatar_move_anim
+                        local target_loop = 1
+                        local want_retrigger = 0
+                        if acting then
+                            if __psycoop_local_avatar_action_anim ~= "" then
+                                target_anim = __psycoop_local_avatar_action_anim
+                                target_loop = 0
+                                if aseq ~= "" and aseq ~= __psycoop_local_avatar_action_seq then
+                                    want_retrigger = 1
+                                    __psycoop_local_avatar_action_seq = aseq
+                                end
+                            else
+                                target_anim = "__raz_action__"
+                                want_retrigger = 1
+                            end
+                        elseif jumping then
+                            if __psycoop_local_avatar_jump_anim ~= "" then
+                                target_anim = __psycoop_local_avatar_jump_anim
+                            else
+                                target_anim = "anims/dartnew/jump.jan"
+                            end
+                        elseif moving then
+                            if __psycoop_local_avatar_move_anim ~= "" then
+                                target_anim = __psycoop_local_avatar_move_anim
+                            else
+                                target_anim = "anims/dartnew/run.jan"
+                            end
                         end
-                        if target_anim ~= "" and target_anim ~= __psycoop_local_avatar_anim then
-                            if LoadAnim(__psycoop_local_avatar, target_anim, 0.12, 1) then
+                        if target_anim == "__raz_action__" then
+                            if __psycoop_anim ~= __psycoop_local_avatar_anim then
+                                __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
+                                __psycoop_local_avatar_anim = __psycoop_anim
+                            end
+                        elseif target_anim ~= "" and (target_anim ~= __psycoop_local_avatar_anim or want_retrigger == 1) then
+                            if LoadAnim(__psycoop_local_avatar, target_anim, 0.08, target_loop) then
                                 __psycoop_local_avatar_anim = target_anim
                             elseif target_anim == __psycoop_local_avatar_action_anim then
                                 __psycoop_local_avatar_action_anim = ""
+                                __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
+                            elseif target_anim == __psycoop_local_avatar_jump_anim then
+                                __psycoop_local_avatar_jump_anim = "anims/dartnew/jump.jan"
+                                LoadAnim(__psycoop_local_avatar, "anims/dartnew/jump.jan", 0.08, 1)
                             elseif target_anim == __psycoop_local_avatar_move_anim then
-                                __psycoop_local_avatar_move_anim = ""
+                                __psycoop_local_avatar_move_anim = "anims/dartnew/run.jan"
+                                LoadAnim(__psycoop_local_avatar, "anims/dartnew/run.jan", 0.1, 1)
                             end
                         end
                     end
+                    __psycoop_sync_actor_fx("local", __psycoop_local_avatar, __psycoop_px, __psycoop_py, __psycoop_pz, __psycoop_rx, __psycoop_ry, __psycoop_rz, __psycoop_anim, 0)
                 end
             end
             __psycoop_prev_px = __psycoop_px
+            __psycoop_prev_py = __psycoop_py
             __psycoop_prev_pz = __psycoop_pz
             if p.stats then
                 if p.stats.psiHealth then __psycoop_hp = p.stats.psiHealth end
@@ -1708,7 +2207,7 @@ if not __psycoop_helpers_loaded then
         end
     end
 
-    function __psycoop_ensure_puppet(id, meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, fallbackIdleAnim, actionAnim)
+    function __psycoop_ensure_puppet(id, meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim)
         __psycoop_puppet_ready = 0
         if __psycoop_puppets[id] then
             __psycoop_puppet_ready = 1
@@ -1733,11 +2232,13 @@ if not __psycoop_helpers_loaded then
                 end
 
                 __psycoop_puppet_anims[id] = ""
+                __psycoop_puppet_action_seq[id] = ""
                 if loaded_path then
                     __psycoop_make_visual_only(puppet)
                     __psycoop_puppet_raz_rig[id] = usesRazRig
                     __psycoop_puppet_idle_anim[id] = idleAnim or ""
                     __psycoop_puppet_move_anim[id] = moveAnim or ""
+                    __psycoop_puppet_jump_anim[id] = jumpAnim or ""
                     __psycoop_puppet_action_anim[id] = actionAnim or ""
                     if usesRazRig == 1 then
                         if AttachKnapsackToPlayer then AttachKnapsackToPlayer(puppet) end
@@ -1752,7 +2253,7 @@ if not __psycoop_helpers_loaded then
                     end
                     if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with ' .. loaded_path) end
                 else
-                    -- NPC mesh not packed in this level's .ppf -> fall back to common.ppf Raz + signature color tint
+                    -- Fallback when .plb isn't available: common.ppf Raz + signature color tint
                     if LoadMesh then
                         LoadMesh(puppet, 'characters/dartnew.plb')
                     end
@@ -1765,6 +2266,7 @@ if not __psycoop_helpers_loaded then
                     __psycoop_puppet_raz_rig[id] = 1
                     __psycoop_puppet_idle_anim[id] = ""
                     __psycoop_puppet_move_anim[id] = ""
+                    __psycoop_puppet_jump_anim[id] = ""
                     if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with tinted Raz fallback for ' .. meshPath) end
                 end
 
@@ -1796,31 +2298,61 @@ if not __psycoop_helpers_loaded then
                 end
             else
                 local lx = __psycoop_puppet_last_x[id] or x
+                local ly = __psycoop_puppet_last_y[id] or y
                 local lz = __psycoop_puppet_last_z[id] or z
                 local dx = x - lx
+                local dy = y - ly
                 local dz = z - lz
-                local acting = (__psycoop_is_action_anim(animName) == 1)
+                local acting = (__psycoop_is_combat_or_psi_anim(animName) == 1)
+                local jumping = (__psycoop_is_jump_anim(animName) == 1) or (dy > 3.5) or (dy < -5.5)
                 local moving = (__psycoop_is_moving_anim(animName) == 1) or ((dx * dx + dz * dz) > 4.0)
+                local aseq = __psycoop_anim_seq_tag(animName)
                 local target_anim = __psycoop_puppet_idle_anim[id] or ""
                 local move_anim = __psycoop_puppet_move_anim[id] or ""
+                local jump_anim = __psycoop_puppet_jump_anim[id] or ""
                 local action_anim = __psycoop_puppet_action_anim[id] or ""
-                if acting and action_anim ~= "" then
-                    target_anim = action_anim
-                elseif moving and move_anim ~= "" then
-                    target_anim = move_anim
+                local target_loop = 1
+                local want_retrigger = 0
+                if acting then
+                    if action_anim ~= "" then
+                        target_anim = action_anim
+                        target_loop = 0
+                        if aseq ~= "" and aseq ~= (__psycoop_puppet_action_seq[id] or "") then
+                            want_retrigger = 1
+                            __psycoop_puppet_action_seq[id] = aseq
+                        end
+                    else
+                        target_anim = "__raz_action__"
+                    end
+                elseif jumping then
+                    if jump_anim ~= "" then target_anim = jump_anim else target_anim = "anims/dartnew/jump.jan" end
+                elseif moving then
+                    if move_anim ~= "" then target_anim = move_anim else target_anim = "anims/dartnew/run.jan" end
                 end
-                if target_anim ~= "" and target_anim ~= __psycoop_puppet_anims[id] then
-                    if LoadAnim(puppet, target_anim, 0.12, 1) then
+                if target_anim == "__raz_action__" then
+                    if animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] then
+                        __psycoop_load_raz_anim_smart(puppet, animName)
+                        __psycoop_puppet_anims[id] = animName
+                    end
+                elseif target_anim ~= "" and (target_anim ~= __psycoop_puppet_anims[id] or want_retrigger == 1) then
+                    if LoadAnim(puppet, target_anim, 0.08, target_loop) then
                         __psycoop_puppet_anims[id] = target_anim
                     elseif target_anim == action_anim then
                         __psycoop_puppet_action_anim[id] = ""
+                        __psycoop_load_raz_anim_smart(puppet, animName)
+                    elseif target_anim == jump_anim then
+                        __psycoop_puppet_jump_anim[id] = "anims/dartnew/jump.jan"
+                        LoadAnim(puppet, "anims/dartnew/jump.jan", 0.08, 1)
                     elseif target_anim == move_anim then
-                        __psycoop_puppet_move_anim[id] = ""
+                        __psycoop_puppet_move_anim[id] = "anims/dartnew/run.jan"
+                        LoadAnim(puppet, "anims/dartnew/run.jan", 0.1, 1)
                     end
                 end
             end
         end
+        __psycoop_sync_actor_fx("p" .. id, puppet, x, y, z, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0)
         __psycoop_puppet_last_x[id] = x
+        __psycoop_puppet_last_y[id] = y
         __psycoop_puppet_last_z[id] = z
         local pname = __psycoop_puppet_names[id]
         if DrawText and pname and pname ~= "" then
@@ -1829,6 +2361,7 @@ if not __psycoop_helpers_loaded then
     end
 
     function __psycoop_despawn_puppet(id)
+        __psycoop_cleanup_actor_fx("p" .. id)
         local puppet = __psycoop_puppets[id]
         if puppet and KillScript then
             KillScript(puppet)
@@ -1839,7 +2372,11 @@ if not __psycoop_helpers_loaded then
         __psycoop_puppet_raz_rig[id] = nil
         __psycoop_puppet_idle_anim[id] = nil
         __psycoop_puppet_move_anim[id] = nil
+        __psycoop_puppet_jump_anim[id] = nil
+        __psycoop_puppet_action_anim[id] = nil
+        __psycoop_puppet_action_seq[id] = nil
         __psycoop_puppet_last_x[id] = nil
+        __psycoop_puppet_last_y[id] = nil
         __psycoop_puppet_last_z[id] = nil
         __psycoop_puppet_seeker[id] = nil
     end

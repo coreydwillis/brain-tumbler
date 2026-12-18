@@ -27,17 +27,17 @@ struct CharacterVisualInfo {
 
     static func info(for id: String) -> CharacterVisualInfo {
         switch id {
-        case "raz": return .init(role: "All Levels · Full Anims", usesRazRig: true, color: Color(red: 0.37, green: 0.88, blue: 0.42))
-        case "lili": return .init(role: "CAMA · CABH · CAKC", usesRazRig: false, color: Color(red: 0.91, green: 0.34, blue: 0.60))
-        case "dogen": return .init(role: "CAGP · CAKC · CABH", usesRazRig: false, color: Color(red: 0.36, green: 0.64, blue: 0.96))
-        case "sasha": return .init(role: "CASA · SACU · ASLB", usesRazRig: false, color: Color(red: 0.56, green: 0.64, blue: 0.72))
-        case "milla": return .init(role: "CABH · MILL · ASLB", usesRazRig: false, color: Color(red: 0.23, green: 0.83, blue: 0.64))
-        case "ford": return .init(role: "All Levels (49/50)", usesRazRig: false, color: Color(red: 0.85, green: 0.60, blue: 0.31))
-        case "oleander": return .init(role: "CAKC · CABU · BBA1", usesRazRig: false, color: Color(red: 0.49, green: 0.66, blue: 0.35))
-        case "boyd": return .init(role: "MMI1 · ASGR", usesRazRig: false, color: Color(red: 0.71, green: 0.49, blue: 0.88))
-        case "straitjacket": return .init(role: "Campgrounds · Asylum", usesRazRig: true, color: Color(red: 0.78, green: 0.81, blue: 0.88))
-        case "bobby": return .init(role: "Campgrounds · BBA", usesRazRig: false, color: Color(red: 0.95, green: 0.49, blue: 0.22))
-        case "censor": return .init(role: "Campgrounds · Minds", usesRazRig: false, color: Color(red: 0.90, green: 0.28, blue: 0.33))
+        case "raz": return .init(role: "All Levels · Full Anims & FX", usesRazRig: true, color: Color(red: 0.37, green: 0.88, blue: 0.42))
+        case "lili": return .init(role: "All Levels · Walk, Jump & Punch", usesRazRig: false, color: Color(red: 0.91, green: 0.34, blue: 0.60))
+        case "dogen": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.36, green: 0.64, blue: 0.96))
+        case "sasha": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.56, green: 0.64, blue: 0.72))
+        case "milla": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.23, green: 0.83, blue: 0.64))
+        case "ford": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.85, green: 0.60, blue: 0.31))
+        case "oleander": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.49, green: 0.66, blue: 0.35))
+        case "boyd": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.71, green: 0.49, blue: 0.88))
+        case "straitjacket": return .init(role: "All Levels · Full Raz Rig", usesRazRig: true, color: Color(red: 0.78, green: 0.81, blue: 0.88))
+        case "bobby": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.95, green: 0.49, blue: 0.22))
+        case "censor": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.90, green: 0.28, blue: 0.33))
         default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
         }
     }
@@ -94,7 +94,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.19"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.20"
         return "v\(ver)"
     }()
 

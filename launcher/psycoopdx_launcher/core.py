@@ -23,17 +23,17 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
 
 # (id, display_name, role_subtitle, uses_raz_rig, accent_hex)
 CHARACTER_DETAILS: tuple[tuple[str, str, str, bool, str], ...] = (
-    ("raz", "Razputin Aquato", "All Levels · Full Anims", True, "#5ee06a"),
-    ("lili", "Lili Zanotto", "CAMA · CABH · CAKC", False, "#e85698"),
-    ("dogen", "Dogen Boole", "CAGP · CAKC · CABH", False, "#5ca4f6"),
-    ("sasha", "Sasha Nein", "CASA · SACU · ASLB", False, "#8fa3b8"),
-    ("milla", "Milla Vodello", "CABH · MILL · ASLB", False, "#3ad4a2"),
-    ("ford", "Ford Cruller", "All Levels (49/50)", False, "#d99a4e"),
-    ("oleander", "Coach Oleander", "CAKC · CABU · BBA1", False, "#7ea85a"),
-    ("boyd", "Boyd Cooper", "MMI1 · ASGR", False, "#b57ee0"),
-    ("straitjacket", "Straitjacket Raz", "Campgrounds · Asylum", True, "#c8cee0"),
-    ("bobby", "Bobby Zilch", "Campgrounds · BBA", False, "#f27c38"),
-    ("censor", "Censor", "Campgrounds · Minds", False, "#e64855"),
+    ("raz", "Razputin Aquato", "All Levels · Full Anims & FX", True, "#5ee06a"),
+    ("lili", "Lili Zanotto", "All Levels · Walk, Jump & Punch", False, "#e85698"),
+    ("dogen", "Dogen Boole", "All Levels · Auto-Cached", False, "#5ca4f6"),
+    ("sasha", "Sasha Nein", "All Levels · Auto-Cached", False, "#8fa3b8"),
+    ("milla", "Milla Vodello", "All Levels · Auto-Cached", False, "#3ad4a2"),
+    ("ford", "Ford Cruller", "All Levels · Auto-Cached", False, "#d99a4e"),
+    ("oleander", "Coach Oleander", "All Levels · Auto-Cached", False, "#7ea85a"),
+    ("boyd", "Boyd Cooper", "All Levels · Auto-Cached", False, "#b57ee0"),
+    ("straitjacket", "Straitjacket Raz", "All Levels · Full Raz Rig", True, "#c8cee0"),
+    ("bobby", "Bobby Zilch", "All Levels · Auto-Cached", False, "#f27c38"),
+    ("censor", "Censor", "All Levels · Auto-Cached", False, "#e64855"),
 )
 
 LAUNCHER_PREFS_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "launcher.json"

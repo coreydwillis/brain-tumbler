@@ -488,6 +488,44 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
+    // 5c. Area-Host authoritative 10 Hz NPC & enemy movement/animation sync
+    if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+        const auto& me = session_.network_players()[local_global_index_];
+        bool has_same_level_peer = false;
+        if (me.is_area_host) {
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (i != local_global_index_ && session_.network_players()[i].connected &&
+                    session_.network_players()[i].level_code == last_local_level_) {
+                    has_same_level_peer = true;
+                    break;
+                }
+            }
+        }
+        if (has_same_level_peer) {
+            npc_sync_accum_ += dt_seconds;
+            if (npc_sync_accum_ >= 0.10f) {
+                npc_sync_accum_ = 0.0f;
+                const auto npcs = adapter.read_local_npc_states();
+                if (!npcs.empty()) {
+                    const std::size_t count = std::min<std::size_t>(npcs.size(), 20);
+                    PacketWriter w;
+                    w.write_header(PacketHeader{0x5043, 1, PacketType::NpcStateBatch, local_global_index_, 0});
+                    w.write_string(last_local_level_);
+                    w.write_u8(static_cast<std::uint8_t>(count));
+                    for (std::size_t k = 0; k < count; ++k) {
+                        w.write_npc_sync_entry(npcs[k]);
+                    }
+                    w.finalize_header();
+                    if (role_ == NetworkRole::Host) {
+                        broadcast_same_level_from_host(w.bytes(), last_local_level_, local_global_index_);
+                    } else if (role_ == NetworkRole::Client) {
+                        send_packet_to_host(w.bytes());
+                    }
+                }
+            }
+        }
+    }
+
     // 6. Replicate dirty SyncTable keys
     flush_dirty_sync_tables();
 
@@ -1529,6 +1567,36 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ == NetworkRole::Host) {
                 session_.global_sync_table().set("coopEvents", static_cast<std::int64_t>(world_events_.size()));
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
+            }
+            break;
+        }
+
+        case PacketType::NpcStateBatch: {
+            const std::string level_code = r.read_string();
+            const std::uint8_t count = r.read_u8();
+            if (!r.ok() || hdr.sender_global_index >= kMaxPlayers || count == 0 || count > 24) return;
+            if (!is_safe_level_name(level_code)) return;
+            if (!players[hdr.sender_global_index].connected ||
+                !players[hdr.sender_global_index].is_area_host ||
+                players[hdr.sender_global_index].level_code != level_code) {
+                return;
+            }
+            std::vector<NpcSyncEntry> batch;
+            batch.reserve(count);
+            for (std::uint8_t k = 0; k < count; ++k) {
+                NpcSyncEntry entry = r.read_npc_sync_entry();
+                if (!r.ok()) return;
+                if (entry.entity_name.empty() || entry.entity_name.size() > 80) continue;
+                if (!is_finite_vec3(entry.position) || !std::isfinite(entry.yaw)) continue;
+                if (entry.anim_name.size() > 128) entry.anim_name.resize(128);
+                batch.push_back(std::move(entry));
+            }
+            if (!batch.empty() && hdr.sender_global_index != local_global_index_ &&
+                level_code == last_local_level_ && !players[local_global_index_].is_area_host) {
+                adapter.apply_remote_npc_states(batch);
+            }
+            if (role_ == NetworkRole::Host) {
+                broadcast_same_level_from_host(dgram.payload, level_code, hdr.sender_global_index);
             }
             break;
         }

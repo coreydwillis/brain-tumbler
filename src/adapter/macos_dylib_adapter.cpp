@@ -4,6 +4,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
 #include "core/config.h"
+#include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
@@ -286,9 +287,9 @@ public:
         if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
-        char cmd[896];
+        char cmd[1024];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_ensure_puppet(%u, '%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s')",
+                      "__psycoop_ensure_puppet(%u, '%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s')",
                       static_cast<unsigned>(global_index),
                       def.mesh_path.c_str(),
                       def.fallback_mesh_path.c_str(),
@@ -296,6 +297,7 @@ public:
                       def.tint_r, def.tint_g, def.tint_b,
                       def.npc_idle_anim.c_str(),
                       def.npc_move_anim.c_str(),
+                      def.npc_jump_anim.c_str(),
                       def.fallback_idle_anim.c_str(),
                       def.npc_action_anim.c_str());
         syms_.lua_dostring(L, cmd);
@@ -404,15 +406,16 @@ public:
         if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
-        char cmd[896];
+        char cmd[1024];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_set_local_char('%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s')",
+                      "__psycoop_set_local_char('%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s')",
                       def.mesh_path.c_str(),
                       def.fallback_mesh_path.c_str(),
                       def.uses_raz_rig ? 1 : 0,
                       def.tint_r, def.tint_g, def.tint_b,
                       def.npc_idle_anim.c_str(),
                       def.npc_move_anim.c_str(),
+                      def.npc_jump_anim.c_str(),
                       def.fallback_idle_anim.c_str(),
                       def.npc_action_anim.c_str());
         syms_.lua_dostring(L, cmd);
@@ -472,6 +475,27 @@ public:
         ensure_helpers(L);
         const std::string cmd = format_apply_world_event_lua(ev);
         syms_.lua_dostring(L, cmd.c_str());
+    }
+
+    std::vector<NpcSyncEntry> read_local_npc_states() override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        ensure_helpers(L);
+        syms_.lua_dostring(L, "__psycoop_poll_npcs()");
+        const std::string wire = read_global_string(L, "__psycoop_npc_states_csv");
+        if (wire.empty()) return {};
+        syms_.lua_dostring(L, "__psycoop_npc_states_csv = ''");
+        return parse_npc_states_wire(wire);
+    }
+
+    void apply_remote_npc_states(const std::vector<NpcSyncEntry>& npcs) override {
+        lua_State* L = active_lua_state();
+        if (!L || npcs.empty()) return;
+        ensure_helpers(L);
+        for (const auto& e : npcs) {
+            const std::string cmd = format_apply_npc_state_lua(e);
+            syms_.lua_dostring(L, cmd.c_str());
+        }
     }
 
     void set_local_controls_paused(bool paused) override {
@@ -682,6 +706,22 @@ static void psycoop_macos_on_load() {
     g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
     init_macos_log_files(cfg.mode);
     write_log_line("[psycoopdx] libpsycoopdx.dylib constructor entered");
+    {
+        char exe_buf[4096] = {};
+        uint32_t exe_sz = sizeof(exe_buf);
+        std::filesystem::path base_dir;
+        if (_NSGetExecutablePath(exe_buf, &exe_sz) == 0) {
+            base_dir = std::filesystem::path(exe_buf).parent_path();
+        }
+        const auto wr = find_work_resource_dir(base_dir);
+        const auto cstats = ensure_character_assets_cached(wr);
+        if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
+            write_log_line("[psycoopdx] Cached cross-level characters from local packfiles: " +
+                           std::to_string(cstats.meshes_written) + " meshes, " +
+                           std::to_string(cstats.textures_written) + " textures, " +
+                           std::to_string(cstats.anims_written) + " anims");
+        }
+    }
     if (mp_active && cfg.skip_intro) {
         if (void* seen_logos = find_main_macho_symbol("__ZZN9EMainPage10RenderMenuEvE10bSeenLogos")) {
             *reinterpret_cast<volatile std::uint8_t*>(seen_logos) = 1;

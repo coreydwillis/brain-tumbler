@@ -9,22 +9,22 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.19"
+$AppVersion = "0.9.20"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
 $Characters = @(
     @{ Id = "raz";          Name = "Razputin Aquato (All Levels)" },
+    @{ Id = "lili";         Name = "Lili Zanotto (All Levels)" },
+    @{ Id = "dogen";        Name = "Dogen Boole (All Levels)" },
+    @{ Id = "sasha";        Name = "Sasha Nein (All Levels)" },
+    @{ Id = "milla";        Name = "Milla Vodello (All Levels)" },
     @{ Id = "ford";         Name = "Ford Cruller (All Levels)" },
-    @{ Id = "lili";         Name = "Lili Zanotto (CAMA / CABH / CAKC)" },
-    @{ Id = "bobby";        Name = "Bobby Zilch (Campgrounds)" },
-    @{ Id = "straitjacket"; Name = "Straitjacket Raz (Campgrounds / Asylum)" },
-    @{ Id = "censor";       Name = "Censor (Campgrounds / Minds)" },
-    @{ Id = "dogen";        Name = "Dogen Boole (CAGP / CAKC / CABH)" },
-    @{ Id = "sasha";        Name = "Sasha Nein (CASA / SACU / ASLB)" },
-    @{ Id = "milla";        Name = "Milla Vodello (CABH / MILL / ASLB)" },
-    @{ Id = "oleander";     Name = "Coach Oleander (CAKC / CABU / BBA1)" },
-    @{ Id = "boyd";         Name = "Boyd Cooper (MMI1 / ASGR)" }
+    @{ Id = "oleander";     Name = "Coach Oleander (All Levels)" },
+    @{ Id = "boyd";         Name = "Boyd Cooper (All Levels)" },
+    @{ Id = "straitjacket"; Name = "Straitjacket Raz (All Levels)" },
+    @{ Id = "bobby";        Name = "Bobby Zilch (All Levels)" },
+    @{ Id = "censor";       Name = "Censor (All Levels)" }
 )
 
 $Worlds = @(

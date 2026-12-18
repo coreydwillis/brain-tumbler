@@ -108,6 +108,13 @@ public:
         write_string(e.entity_name);
     }
 
+    void write_npc_sync_entry(const NpcSyncEntry& n) {
+        write_string(n.entity_name);
+        write_vec3(n.position);
+        write_f32(n.yaw);
+        write_string(n.anim_name);
+    }
+
     void write_sync_change(const SyncChange& c) {
         write_string(c.key);
         write_u64(c.revision);
@@ -272,6 +279,15 @@ public:
             e.entity_name = read_string();
         }
         return e;
+    }
+
+    NpcSyncEntry read_npc_sync_entry() {
+        NpcSyncEntry n;
+        n.entity_name = read_string();
+        n.position = read_vec3();
+        n.yaw = read_f32();
+        n.anim_name = read_string();
+        return n;
     }
 
     SyncChange read_sync_change() {
