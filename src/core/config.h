@@ -16,7 +16,16 @@ struct CoopConfig {
     std::string player_name = "Raz";
     std::string character = "raz";
     std::string gamemode = "coop"; // "coop", "hide_and_seek", "tag"
+    bool skip_intro = true;        // Skip opening logos/menus and warp directly into start_level
+    bool keep_cutscenes = false;   // true = Story Co-op (keep cutscenes); false = Free-Roam Co-op
+    std::string start_level = "CASA"; // Default starting world (Whispering Rock Campground)
 };
+
+inline bool parse_bool_str(const std::string& val, bool fallback) {
+    if (val == "1" || val == "true" || val == "yes" || val == "on") return true;
+    if (val == "0" || val == "false" || val == "no" || val == "off") return false;
+    return fallback;
+}
 
 inline std::string trim_copy(const std::string& s) {
     const std::size_t start = s.find_first_not_of(" \t\r\n");
@@ -48,6 +57,9 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "name") cfg.player_name = val;
             else if (key == "character") cfg.character = val;
             else if (key == "gamemode") cfg.gamemode = val;
+            else if (key == "skip_intro") cfg.skip_intro = parse_bool_str(val, cfg.skip_intro);
+            else if (key == "keep_cutscenes") cfg.keep_cutscenes = parse_bool_str(val, cfg.keep_cutscenes);
+            else if (key == "start_level" && !val.empty()) cfg.start_level = val;
         }
     }
 
@@ -57,6 +69,9 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_NAME")) cfg.player_name = v;
     if (const char* v = std::getenv("PSYCOOP_CHAR")) cfg.character = v;
     if (const char* v = std::getenv("PSYCOOP_GAMEMODE")) cfg.gamemode = v;
+    if (const char* v = std::getenv("PSYCOOP_SKIP_INTRO")) cfg.skip_intro = parse_bool_str(v, cfg.skip_intro);
+    if (const char* v = std::getenv("PSYCOOP_KEEP_CUTSCENES")) cfg.keep_cutscenes = parse_bool_str(v, cfg.keep_cutscenes);
+    if (const char* v = std::getenv("PSYCOOP_START_LEVEL")) cfg.start_level = v;
 
     return cfg;
 }

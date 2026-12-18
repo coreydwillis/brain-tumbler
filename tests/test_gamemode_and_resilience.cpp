@@ -17,6 +17,8 @@ public:
     std::string level_code = "CASA";
     PlayerState local_state{};
     CharacterId local_char = CharacterId::Raz;
+    bool cutscenes_enabled = true;
+    std::vector<std::string> hud_messages;
     std::unordered_map<std::uint8_t, CharacterId> puppet_chars;
 
     bool initialize() override { return true; }
@@ -29,6 +31,8 @@ public:
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string& level) override { level_code = level; }
     void set_local_character(CharacterId c) override { local_char = c; }
+    void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
+    void set_cutscenes_enabled(bool enabled) override { cutscenes_enabled = enabled; }
     bool execute_game_lua(const std::string&) override { return true; }
 };
 
@@ -47,13 +51,18 @@ int main() {
     GameModeManager gm;
 
     host.set_peer_timeout_sec(0.5f);
+    host.configure_world_entry(true, false, "CASA");
+    host_ad.level_code = "ST00"; // Simulates starting on opening title/menu screen
 
     assert(host.start_host(0, "HostRaz"));
     const std::uint16_t port = host.local_port();
 
     // Set global sync table BEFORE Client 1 joins to verify late-join snapshot!
     host.session().global_sync_table().set("welcome_banner", std::string("Whispering Rock Lobby"));
-    host.tick(host_ad, 0.05f); // Drains dirty keys before anyone joins
+    host.tick(host_ad, 0.05f); // Drains dirty keys + auto-skips ST00 -> CASA!
+    assert(host_ad.level_code == "CASA");
+    assert(!host_ad.cutscenes_enabled);
+    assert(!host_ad.hud_messages.empty());
 
     assert(c1.start_client("127.0.0.1", port, "LiliPlayer"));
     for (int i = 0; i < 12; ++i) {

@@ -13,6 +13,16 @@ constexpr float kLanBeaconPeriodSec = 1.5f;
 constexpr float kHandshakeRetrySec = 0.5f;
 constexpr std::uint8_t kGlobalSyncTableId = 0xFF;
 
+bool is_intro_or_menu_level(const std::string& level_code) {
+    if (level_code.empty()) return false;
+    std::string u = level_code;
+    for (char& c : u) {
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    }
+    return u == "ST00" || u == "ST01" || u == "MAINMENU" || u == "TITLE" ||
+           u == "START" || u == "MENU" || u == "DEMO" || u.rfind("ST", 0) == 0;
+}
+
 } // namespace
 
 bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& display_name) {
@@ -70,6 +80,8 @@ void CoopNetworkManager::stop() {
     entity_store_.clear();
     role_ = NetworkRole::Disconnected;
     connected_ = false;
+    intro_warp_sent_ = false;
+    status_announced_ = false;
     last_local_level_.clear();
     elapsed_sec_ = 0.0f;
     snapshot_accum_ = 0.0f;
@@ -94,6 +106,25 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     ReceivedDatagram dgram;
     while (transport_.poll_receive(dgram)) {
         handle_datagram(dgram, adapter);
+    }
+
+    // 1b. Announce local networking status once the game's Lua VM / HUD is active
+    const std::string current_level = adapter.get_current_level_code();
+    if (!status_announced_ && !current_level.empty()) {
+        status_announced_ = true;
+        adapter.set_cutscenes_enabled(keep_cutscenes_);
+        if (role_ == NetworkRole::Host) {
+            adapter.show_hud_message("[psycoopdx] Hosting on UDP " + std::to_string(transport_.local_port()) + " as " + local_name_);
+        } else if (role_ == NetworkRole::Client && !connected_) {
+            adapter.show_hud_message("[psycoopdx] Connecting to " + host_endpoint_.ip + ":" + std::to_string(host_endpoint_.port) + "...");
+        }
+    }
+
+    // 1c. Skip opening title/menu screens and drop straight into the shared world (like sm64coopdx)
+    if (skip_intro_ && !intro_warp_sent_ && is_intro_or_menu_level(current_level)) {
+        intro_warp_sent_ = true;
+        adapter.show_hud_message("[psycoopdx] Skipping intro -> loading " + start_level_ + "...");
+        adapter.warp_to_level(start_level_);
     }
 
     // 2. Retry handshake if client hasn't received welcome yet
@@ -140,7 +171,6 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
 
     // 4. Check local level transitions
-    const std::string current_level = adapter.get_current_level_code();
     if (current_level != last_local_level_) {
         last_local_level_ = current_level;
         session_.network_players()[local_global_index_].level_code = current_level;
@@ -404,6 +434,7 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     auto& np = session_.network_players()[peer_index];
     if (!np.connected) return;
 
+    const std::string departing_name = np.display_name.empty() ? ("Player " + std::to_string(peer_index)) : np.display_name;
     np.connected = false;
     np.level_code.clear();
     np.is_area_host = false;
@@ -415,6 +446,7 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     }
 
     session_.recompute_area_hosts();
+    adapter.show_hud_message("[psycoopdx] " + departing_name + " disconnected.");
 
     if (notify_others && role_ == NetworkRole::Host) {
         PacketWriter w;
@@ -501,6 +533,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (assigned == 0xFF) return;
 
+            const bool is_new_join = !players[assigned].connected;
             players[assigned].connected = true;
             players[assigned].global_index = assigned;
             players[assigned].display_name = name;
@@ -510,6 +543,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             peer_endpoints_[assigned] = dgram.from;
             peer_last_heard_sec_[assigned] = elapsed_sec_;
             session_.recompute_area_hosts();
+            if (is_new_join) {
+                adapter.show_hud_message("[psycoopdx] " + name + " joined the game!");
+            }
 
             for (std::uint8_t target = 1; target < kMaxPlayers; ++target) {
                 if (!players[target].connected) continue;
@@ -546,6 +582,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::uint8_t count = r.read_u8();
             if (!r.ok() || assigned >= kMaxPlayers) return;
 
+            const bool was_connected = connected_;
             local_global_index_ = assigned;
             connected_ = true;
             merge_saved(saved_, host_saved);
@@ -569,15 +606,22 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 players[idx].level_code = level;
             }
             session_.recompute_area_hosts();
+            if (!was_connected) {
+                adapter.show_hud_message("[psycoopdx] Connected to lobby! (" + std::to_string(count) + " players)");
+            }
             break;
         }
 
         case PacketType::PlayerLevelChange: {
             const std::string level = r.read_string();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
+            const bool changed = (players[hdr.sender_global_index].level_code != level);
             players[hdr.sender_global_index].level_code = level;
             session_.recompute_area_hosts();
 
+            if (changed && hdr.sender_global_index != local_global_index_ && !level.empty()) {
+                adapter.show_hud_message("[psycoopdx] " + players[hdr.sender_global_index].display_name + " entered " + level);
+            }
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
             }
@@ -659,6 +703,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             const std::string sender_name = players[hdr.sender_global_index].display_name;
             chat_log_.push_back(ChatEntry{hdr.sender_global_index, sender_name, text});
+            adapter.show_hud_message("[" + sender_name + "] " + text);
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
             }

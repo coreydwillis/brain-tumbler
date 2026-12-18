@@ -13,6 +13,9 @@ final class LauncherModel: ObservableObject {
     @Published var hostPort: String = "27777"
     @Published var hostCharacter: String = "raz"
     @Published var hostGamemode: String = "coop"
+    @Published var skipIntro: Bool = true
+    @Published var keepCutscenes: Bool = false
+    @Published var startLevel: String = "CASA"
 
     // Join tab
     @Published var joinCode: String = ""
@@ -80,6 +83,16 @@ final class LauncherModel: ObservableObject {
         statusMessage = "Copied invite code \(currentInviteCode) to clipboard!"
     }
 
+    func openNetworkLog() {
+        let logURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/psycoopdx.log")
+        if !FileManager.default.fileExists(atPath: logURL.path) {
+            try? "[psycoopdx] Log initialized. Launch Psychonauts to see live network events.\n"
+                .write(to: logURL, atomically: true, encoding: .utf8)
+        }
+        NSWorkspace.shared.open(logURL)
+    }
+
     func hostAndLaunch() {
         let port = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
         let cfg = CoopLaunchConfig(
@@ -88,7 +101,10 @@ final class LauncherModel: ObservableObject {
             port: port,
             playerName: hostName.isEmpty ? "Raz" : hostName,
             character: hostCharacter,
-            gamemode: hostGamemode
+            gamemode: hostGamemode,
+            skipIntro: skipIntro,
+            keepCutscenes: keepCutscenes,
+            startLevel: startLevel
         )
         launch(cfg)
     }
@@ -108,7 +124,10 @@ final class LauncherModel: ObservableObject {
             port: port,
             playerName: joinName.isEmpty ? "Lili" : joinName,
             character: joinCharacter,
-            gamemode: "coop"
+            gamemode: "coop",
+            skipIntro: skipIntro,
+            keepCutscenes: keepCutscenes,
+            startLevel: startLevel
         )
         launch(cfg)
     }
@@ -181,6 +200,15 @@ struct ContentView: View {
                         Text(m.displayName).tag(m.id)
                     }
                 }
+                Toggle("Start Directly in World (Skip Opening Menus)", isOn: $model.skipIntro)
+                Toggle("Story Co-op (Keep All Cutscenes)", isOn: $model.keepCutscenes)
+                if model.skipIntro {
+                    Picker("Starting World", selection: $model.startLevel) {
+                        ForEach(PsyCoopCatalog.startLevels) { lvl in
+                            Text(lvl.displayName).tag(lvl.id)
+                        }
+                    }
+                }
             }
 
             Section("Psychonauts Installation") {
@@ -203,9 +231,13 @@ struct ContentView: View {
             }
 
             Section {
-                Button("Host & Launch Psychonauts") { model.hostAndLaunch() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                HStack {
+                    Button("Host & Launch Psychonauts") { model.hostAndLaunch() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                    Spacer()
+                    Button("Open Network Log") { model.openNetworkLog() }
+                }
             }
         }
         .formStyle(.grouped)

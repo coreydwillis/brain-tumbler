@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from . import APP_ID, VERSION
-from .core import CHARACTERS, GAMEMODES, LauncherConfig, launch_psychonauts, resolve_game_dir
+from .core import CHARACTERS, GAMEMODES, START_LEVELS, LauncherConfig, launch_psychonauts, resolve_game_dir
 from .network_helpers import (
     LanLobby,
     LanLobbyScanner,
@@ -74,6 +74,24 @@ def run_gui(initial_game_dir: str | None) -> int:
             self.host_mode_row = Adw.ComboRow(title="Gamemode")
             self.host_mode_row.set_model(Gtk.StringList.new([label for _, label in GAMEMODES]))
             host_cfg_group.add(self.host_mode_row)
+
+            self.skip_intro_row = Adw.SwitchRow(
+                title="Start Directly in World",
+                subtitle="Skip opening logos and title/save-slot menus (like sm64coopdx)",
+                active=True,
+            )
+            host_cfg_group.add(self.skip_intro_row)
+
+            self.keep_cutscenes_row = Adw.SwitchRow(
+                title="Story Co-op (Keep Cutscenes)",
+                subtitle="Leave off for instant open-world co-op; turn on to watch all story cutscenes",
+                active=False,
+            )
+            host_cfg_group.add(self.keep_cutscenes_row)
+
+            self.start_level_row = Adw.ComboRow(title="Starting World")
+            self.start_level_row.set_model(Gtk.StringList.new([label for _, label in START_LEVELS]))
+            host_cfg_group.add(self.start_level_row)
 
             self.dir_row = Adw.EntryRow(title="Psychonauts Game Directory", text=str(self.game_dir))
             host_cfg_group.add(self.dir_row)
@@ -225,6 +243,9 @@ def run_gui(initial_game_dir: str | None) -> int:
                 name=self.host_name_row.get_text().strip() or "Raz",
                 character=CHARACTERS[self.host_char_row.get_selected()][0],
                 gamemode=GAMEMODES[self.host_mode_row.get_selected()][0],
+                skip_intro=self.skip_intro_row.get_active(),
+                keep_cutscenes=self.keep_cutscenes_row.get_active(),
+                start_level=START_LEVELS[self.start_level_row.get_selected()][0],
             )
             self._do_launch(cfg)
 
@@ -244,6 +265,9 @@ def run_gui(initial_game_dir: str | None) -> int:
                 name=self.join_name_row.get_text().strip() or "Lili",
                 character=CHARACTERS[self.join_char_row.get_selected()][0],
                 gamemode="coop",
+                skip_intro=self.skip_intro_row.get_active(),
+                keep_cutscenes=self.keep_cutscenes_row.get_active(),
+                start_level=START_LEVELS[self.start_level_row.get_selected()][0],
             )
             self._do_launch(cfg)
 

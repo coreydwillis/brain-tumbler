@@ -46,6 +46,11 @@ public:
 
     void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
     void set_lan_broadcast_enabled(bool enabled) { lan_broadcast_enabled_ = enabled; }
+    void configure_world_entry(bool skip_intro, bool keep_cutscenes, const std::string& start_level) {
+        skip_intro_ = skip_intro;
+        keep_cutscenes_ = keep_cutscenes;
+        start_level_ = start_level.empty() ? "CASA" : start_level;
+    }
 
     NetworkRole role() const { return role_; }
     bool is_connected() const { return connected_; }
@@ -87,6 +92,11 @@ private:
     NetworkRole role_ = NetworkRole::Disconnected;
     bool connected_ = false;
     bool lan_broadcast_enabled_ = true;
+    bool skip_intro_ = false;
+    bool keep_cutscenes_ = true;
+    bool intro_warp_sent_ = false;
+    bool status_announced_ = false;
+    std::string start_level_ = "CASA";
     std::uint8_t local_global_index_ = 0;
     CharacterId local_character_ = CharacterId::Raz;
     std::string local_name_;

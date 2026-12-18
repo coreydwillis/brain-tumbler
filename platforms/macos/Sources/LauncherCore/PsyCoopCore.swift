@@ -45,6 +45,16 @@ public struct LanLobby: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct StartLevelOption: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let displayName: String
+
+    public init(id: String, displayName: String) {
+        self.id = id
+        self.displayName = displayName
+    }
+}
+
 public struct CoopLaunchConfig: Sendable {
     public var mode: String
     public var hostIP: String
@@ -52,15 +62,22 @@ public struct CoopLaunchConfig: Sendable {
     public var playerName: String
     public var character: String
     public var gamemode: String
+    public var skipIntro: Bool
+    public var keepCutscenes: Bool
+    public var startLevel: String
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
-                playerName: String = "Raz", character: String = "raz", gamemode: String = "coop") {
+                playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
+                skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CASA") {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
         self.playerName = playerName
         self.character = character
         self.gamemode = gamemode
+        self.skipIntro = skipIntro
+        self.keepCutscenes = keepCutscenes
+        self.startLevel = startLevel
     }
 }
 
@@ -80,6 +97,16 @@ public enum PsyCoopCatalog {
         .init(id: "coop", displayName: "Co-op Campaign (Open World)"),
         .init(id: "hide_and_seek", displayName: "Hide & Seek"),
         .init(id: "tag", displayName: "Tag"),
+    ]
+
+    public static let startLevels: [StartLevelOption] = [
+        .init(id: "CASA", displayName: "Whispering Rock Campground (CASA)"),
+        .init(id: "CAMA", displayName: "Main Lodge (CAMA)"),
+        .init(id: "CAGP", displayName: "GPC & Wilderness (CAGP)"),
+        .init(id: "MMI1", displayName: "The Milkman Conspiracy (MMI1)"),
+        .init(id: "BVES", displayName: "Black Velvetopia (BVES)"),
+        .init(id: "NIMP", displayName: "Sasha's Shooting Gallery (NIMP)"),
+        .init(id: "MIFL", displayName: "Milla's Dance Party (MIFL)"),
     ]
 }
 
@@ -298,6 +325,9 @@ public enum GameLauncher {
         env["PSYCOOP_NAME"] = config.playerName
         env["PSYCOOP_CHAR"] = config.character
         env["PSYCOOP_GAMEMODE"] = config.gamemode
+        env["PSYCOOP_SKIP_INTRO"] = config.skipIntro ? "1" : "0"
+        env["PSYCOOP_KEEP_CUTSCENES"] = config.keepCutscenes ? "1" : "0"
+        env["PSYCOOP_START_LEVEL"] = config.startLevel
         if let dylib = bundledDylibURL() {
             env["DYLD_INSERT_LIBRARIES"] = dylib.path
         }

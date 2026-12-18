@@ -62,8 +62,7 @@ if (PSYCOOPDX_BUILD_MACOS_DYLIB AND APPLE)
     add_library(psycoopdx SHARED
         src/adapter/macos_dylib_adapter.cpp
     )
-    target_compile_definitions(psycoopdx PRIVATE GL_SILENCE_DEPRECATION)
-    target_link_libraries(psycoopdx PRIVATE psycoopdx_core "-framework OpenGL")
+    target_link_libraries(psycoopdx PRIVATE psycoopdx_core)
 endif()
 
 if (PSYCOOPDX_BUILD_TESTS)

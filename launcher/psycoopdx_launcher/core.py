@@ -23,6 +23,16 @@ GAMEMODES: tuple[tuple[str, str], ...] = (
     ("tag", "Tag"),
 )
 
+START_LEVELS: tuple[tuple[str, str], ...] = (
+    ("CASA", "Whispering Rock Campground (CASA)"),
+    ("CAMA", "Main Lodge (CAMA)"),
+    ("CAGP", "GPC & Wilderness (CAGP)"),
+    ("MMI1", "The Milkman Conspiracy (MMI1)"),
+    ("BVES", "Black Velvetopia (BVES)"),
+    ("NIMP", "Sasha's Shooting Gallery (NIMP)"),
+    ("MIFL", "Milla's Dance Party (MIFL)"),
+)
+
 
 @dataclass
 class LauncherConfig:
@@ -32,6 +42,9 @@ class LauncherConfig:
     name: str = "Raz"
     character: str = "raz"
     gamemode: str = "coop"
+    skip_intro: bool = True
+    keep_cutscenes: bool = False
+    start_level: str = "CASA"
 
 
 def resolve_game_dir(candidate: str | Path | None) -> Path:
@@ -64,6 +77,9 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"name = {cfg.name}\n"
         f"character = {cfg.character}\n"
         f"gamemode = {cfg.gamemode}\n"
+        f"skip_intro = {'true' if cfg.skip_intro else 'false'}\n"
+        f"keep_cutscenes = {'true' if cfg.keep_cutscenes else 'false'}\n"
+        f"start_level = {cfg.start_level}\n"
     )
     ini_path.write_text(content, encoding="utf-8")
     return ini_path
@@ -115,6 +131,9 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_NAME={cfg.name}",
         f"PSYCOOP_CHAR={cfg.character}",
         f"PSYCOOP_GAMEMODE={cfg.gamemode}",
+        f"PSYCOOP_SKIP_INTRO={'1' if cfg.skip_intro else '0'}",
+        f"PSYCOOP_KEEP_CUTSCENES={'1' if cfg.keep_cutscenes else '0'}",
+        f"PSYCOOP_START_LEVEL={cfg.start_level}",
     ]
     if staged_so:
         existing = os.environ.get("LD_PRELOAD", "")

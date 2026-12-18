@@ -19,3 +19,12 @@ character = raz
 
 ; Default gamemode (host only): coop | hide_and_seek | tag
 gamemode = coop
+
+; Skip opening logos/title menus and drop directly into start_level (like sm64coopdx)
+skip_intro = true
+
+; false = Free-Roam Co-op (skip cutscenes); true = Story Co-op (keep all story cutscenes)
+keep_cutscenes = false
+
+; Starting level when skip_intro = true (CASA = Whispering Rock, CAMA = Main Lodge, MMI1 = Milkman, BVES = Black Velvetopia)
+start_level = CASA

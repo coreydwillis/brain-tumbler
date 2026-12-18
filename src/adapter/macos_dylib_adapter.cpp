@@ -5,26 +5,17 @@
 #include "mods/character_registry.h"
 #include "net/network_manager.h"
 
-#include <OpenGL/OpenGL.h>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <dispatch/dispatch.h>
 #include <dlfcn.h>
+#include <fstream>
 #include <mach-o/dyld.h>
 #include <sstream>
 #include <string>
-
-// Official macOS dyld symbol interposition macro for DYLD_INSERT_LIBRARIES
-#define PSYCOOP_DYLD_INTERPOSE(_replacement, _replacee)                        \
-    __attribute__((used)) static struct {                                      \
-        const void* replacement;                                               \
-        const void* replacee;                                                  \
-    } _interpose_##_replacee __attribute__((section("__DATA,__interpose"))) = { \
-        (const void*)(unsigned long)&_replacement,                             \
-        (const void*)(unsigned long)&_replacee                                 \
-    };
 
 namespace psycoop {
 
@@ -34,7 +25,6 @@ struct EScriptVM;
 struct lua_State;
 
 // Verified unstripped Mach-O x86_64 addresses from GOG macOS psychonauts_enUS_gog_3_46977.pkg
-// Used as ASLR-slid fallback if dlsym(RTLD_MAIN_ONLY, ...) returns null.
 namespace gog_macos_addr {
 constexpr std::uintptr_t kScriptVMSingleton = 0x1006c0210ULL; // __ZN9EScriptVM12m_spScriptVME
 constexpr std::uintptr_t kGetGlobalState    = 0x1001964c0ULL; // __ZN9EScriptVM14GetGlobalStateEv
@@ -62,6 +52,28 @@ using LuaTypeFn        = int (*)(lua_State*, int);
 
 constexpr int kLuaTNumber = 3;
 constexpr int kLuaTString = 4;
+
+void write_log_line(const std::string& msg) {
+    std::fprintf(stderr, "%s\n", msg.c_str());
+    if (const char* home = std::getenv("HOME")) {
+        std::string path = std::string(home) + "/Library/Logs/psycoopdx.log";
+        std::ofstream out(path, std::ios::app);
+        if (out.is_open()) {
+            out << msg << "\n";
+        }
+    }
+}
+
+std::string escape_lua_single_quoted(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 8);
+    for (char c : s) {
+        if (c == '\\' || c == '\'') out.push_back('\\');
+        if (c == '\n' || c == '\r') out.push_back(' ');
+        else out.push_back(c);
+    }
+    return out;
+}
 
 template <typename T>
 T resolve_main_symbol(const char* sym_name, std::uintptr_t unslid_addr) {
@@ -111,6 +123,15 @@ if not __psycoop_helpers_loaded then
     __psycoop_ry = 0
     __psycoop_rz = 0
     __psycoop_hp = 100
+    __psycoop_keep_cutscenes = 0
+
+    function __psycoop_hud_msg(text)
+        if PrintMessage then
+            PrintMessage(text)
+        elseif DisplayText then
+            DisplayText(text, 0.05, 0.08, 4.0)
+        end
+    end
 
     function __psycoop_poll_local()
         if GetCurrentLevelName then
@@ -132,6 +153,9 @@ if not __psycoop_helpers_loaded then
             if p.stats and p.stats.psiHealth then
                 __psycoop_hp = p.stats.psiHealth
             end
+        end
+        if __psycoop_keep_cutscenes == 0 and Global and Global.cutsceneScript and Global.cutsceneScript.skipCutscene then
+            Global.cutsceneScript:skipCutscene()
         end
     end
 
@@ -171,12 +195,12 @@ class MacOSDylibAdapter final : public EngineAdapter {
 public:
     bool initialize() override {
         syms_.resolve();
-        std::fprintf(stderr, "[psycoopdx] MacOSDylibAdapter initialized (native 64-bit x86_64 Mach-O)\n");
+        write_log_line("[psycoopdx] MacOSDylibAdapter initialized (native 64-bit x86_64 Mach-O, main-queue timer)");
         return true;
     }
 
     void shutdown() override {
-        std::fprintf(stderr, "[psycoopdx] MacOSDylibAdapter shutting down\n");
+        write_log_line("[psycoopdx] MacOSDylibAdapter shutting down");
     }
 
     std::string get_current_level_code() const override {
@@ -263,6 +287,7 @@ public:
     void warp_to_level(const std::string& level_code) override {
         lua_State* L = active_lua_state();
         if (!L || level_code.empty()) return;
+        write_log_line("[psycoopdx] Warping to level " + level_code);
         char cmd[128];
         std::snprintf(cmd, sizeof(cmd), "if LoadNewLevel then LoadNewLevel('%s') end", level_code.c_str());
         syms_.lua_dostring(L, cmd);
@@ -276,6 +301,22 @@ public:
         std::snprintf(cmd, sizeof(cmd), "if LoadNewPlayerMesh then LoadNewPlayerMesh('%s') end",
                       def.mesh_path.c_str());
         syms_.lua_dostring(L, cmd);
+    }
+
+    void show_hud_message(const std::string& message) override {
+        write_log_line(message);
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        const std::string cmd = "__psycoop_hud_msg('" + escape_lua_single_quoted(message) + "')";
+        syms_.lua_dostring(L, cmd.c_str());
+    }
+
+    void set_cutscenes_enabled(bool enabled) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        syms_.lua_dostring(L, enabled ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
     }
 
     bool execute_game_lua(const std::string& lua_chunk) override {
@@ -329,49 +370,66 @@ private:
 
 static MacOSDylibAdapter g_adapter;
 static CoopNetworkManager g_net;
-static bool g_initialized = false;
+static dispatch_source_t g_tick_timer = nullptr;
 static std::chrono::steady_clock::time_point g_last_frame;
 
-static void init_from_config() {
+__attribute__((constructor))
+static void psycoop_macos_on_load() {
     g_adapter.initialize();
     g_last_frame = std::chrono::steady_clock::now();
 
     const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    g_net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
         g_net.set_local_character(cdef->id, nullptr);
     }
 
     if (cfg.mode == "host") {
         if (g_net.start_host(cfg.port, cfg.player_name)) {
-            std::fprintf(stderr, "[psycoopdx] Hosting lobby on UDP port %u as '%s'\n",
-                         static_cast<unsigned>(cfg.port), cfg.player_name.c_str());
+            write_log_line("[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) +
+                           " as '" + cfg.player_name + "' (skip_intro=" + (cfg.skip_intro ? "1" : "0") +
+                           ", keep_cutscenes=" + (cfg.keep_cutscenes ? "1" : "0") +
+                           ", start_level=" + cfg.start_level + ")");
+        } else {
+            write_log_line("[psycoopdx] ERROR: Failed to bind UDP port " + std::to_string(cfg.port));
         }
     } else if (cfg.mode == "client") {
         if (g_net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
-            std::fprintf(stderr, "[psycoopdx] Connecting to %s:%u as '%s'\n",
-                         cfg.host_ip.c_str(), static_cast<unsigned>(cfg.port), cfg.player_name.c_str());
+            write_log_line("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) +
+                           " as '" + cfg.player_name + "'");
+        } else {
+            write_log_line("[psycoopdx] ERROR: Failed to open UDP client socket");
         }
     } else {
-        std::fprintf(stderr, "[psycoopdx] Loaded in standby mode (configure psycoopdx.ini or PSYCOOP_MODE)\n");
+        write_log_line("[psycoopdx] Loaded in standby mode (configure psycoopdx.ini or PSYCOOP_MODE)");
     }
+
+    // Schedule 30 Hz tick directly on macOS main queue (thread-safe with Cocoa/SDL & Lua 4.0,
+    // works identically whether Psychonauts renders via Metal or OpenGL).
+    g_tick_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(g_tick_timer,
+                              dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC),
+                              33 * NSEC_PER_MSEC,
+                              5 * NSEC_PER_MSEC);
+    dispatch_source_set_event_handler(g_tick_timer, ^{
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::chrono::duration<float>(now - g_last_frame).count();
+        g_last_frame = now;
+        g_net.tick(g_adapter, dt);
+    });
+    dispatch_resume(g_tick_timer);
+}
+
+__attribute__((destructor))
+static void psycoop_macos_on_unload() {
+    if (g_tick_timer) {
+        dispatch_source_cancel(g_tick_timer);
+        g_tick_timer = nullptr;
+    }
+    g_net.stop();
+    g_adapter.shutdown();
 }
 
 } // namespace psycoop
-
-static CGLError psycoop_CGLFlushDrawable(CGLContextObj ctx) {
-    if (!psycoop::g_initialized) {
-        psycoop::g_initialized = true;
-        psycoop::init_from_config();
-    }
-
-    const auto now = std::chrono::steady_clock::now();
-    const float dt = std::chrono::duration<float>(now - psycoop::g_last_frame).count();
-    psycoop::g_last_frame = now;
-
-    psycoop::g_net.tick(psycoop::g_adapter, dt);
-    return CGLFlushDrawable(ctx);
-}
-
-PSYCOOP_DYLD_INTERPOSE(psycoop_CGLFlushDrawable, CGLFlushDrawable)
 
 #endif // __APPLE__

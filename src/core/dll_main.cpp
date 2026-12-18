@@ -18,6 +18,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -40,6 +41,14 @@ using LuaTypeFn      = int (__cdecl*)(lua_State*, int);
 constexpr int kLuaTNumber = 3;
 constexpr int kLuaTString = 4;
 
+void write_win_log(const std::string& msg) {
+    OutputDebugStringA((msg + "\n").c_str());
+    std::ofstream out("psycoopdx.log", std::ios::app);
+    if (out.is_open()) {
+        out << msg << "\n";
+    }
+}
+
 constexpr const char* kLuaHelperBootstrap = R"lua(
 if not __psycoop_helpers_loaded then
     __psycoop_helpers_loaded = 1
@@ -53,6 +62,15 @@ if not __psycoop_helpers_loaded then
     __psycoop_ry = 0
     __psycoop_rz = 0
     __psycoop_hp = 100
+    __psycoop_keep_cutscenes = 0
+
+    function __psycoop_hud_msg(text)
+        if PrintMessage then
+            PrintMessage(text)
+        elseif DisplayText then
+            DisplayText(text, 0.05, 0.08, 4.0)
+        end
+    end
 
     function __psycoop_poll_local()
         if GetCurrentLevelName then
@@ -118,15 +136,15 @@ public:
     bool initialize() override {
         offsets_ = load_win32_offsets("psycoopdx.ini");
         if (offsets_.is_complete()) {
-            OutputDebugStringA("[psycoopdx] Win32Adapter initialized with Lua 4.0 VM bridge active\n");
+            write_win_log("[psycoopdx] Win32Adapter initialized with Lua 4.0 VM bridge active");
         } else {
-            OutputDebugStringA("[psycoopdx] Win32Adapter initialized (netcode active; configure [win32_offsets] for Lua 4.0 bridge)\n");
+            write_win_log("[psycoopdx] Win32Adapter initialized (UDP netcode active; configure [win32_offsets] for in-game Lua 4.0 bridge)");
         }
         return true;
     }
 
     void shutdown() override {
-        OutputDebugStringA("[psycoopdx] Win32Adapter shutting down\n");
+        write_win_log("[psycoopdx] Win32Adapter shutting down");
     }
 
     std::string get_current_level_code() const override {
@@ -224,6 +242,27 @@ public:
         do_string(L, cmd);
     }
 
+    void show_hud_message(const std::string& message) override {
+        write_win_log(message);
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        std::string escaped;
+        for (char c : message) {
+            if (c == '\\' || c == '\'') escaped.push_back('\\');
+            escaped.push_back((c == '\n' || c == '\r') ? ' ' : c);
+        }
+        const std::string cmd = "__psycoop_hud_msg('" + escaped + "')";
+        do_string(L, cmd.c_str());
+    }
+
+    void set_cutscenes_enabled(bool enabled) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        do_string(L, enabled ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
+    }
+
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -295,14 +334,21 @@ void worker_loop() {
     adapter.initialize();
 
     const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
         net.set_local_character(cdef->id, nullptr);
     }
 
     if (cfg.mode == "host") {
-        net.start_host(cfg.port, cfg.player_name);
+        if (net.start_host(cfg.port, cfg.player_name)) {
+            write_win_log("[psycoopdx] Hosting on UDP " + std::to_string(cfg.port) + " as '" + cfg.player_name + "'");
+        }
     } else if (cfg.mode == "client") {
-        net.start_client(cfg.host_ip, cfg.port, cfg.player_name);
+        if (net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
+            write_win_log("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as '" + cfg.player_name + "'");
+        }
+    } else {
+        write_win_log("[psycoopdx] Standby mode (edit psycoopdx.ini to set mode = host or client)");
     }
 
     auto last = std::chrono::steady_clock::now();

@@ -67,6 +67,15 @@ if not __psycoop_helpers_loaded then
     __psycoop_ry = 0
     __psycoop_rz = 0
     __psycoop_hp = 100
+    __psycoop_keep_cutscenes = 0
+
+    function __psycoop_hud_msg(text)
+        if PrintMessage then
+            PrintMessage(text)
+        elseif DisplayText then
+            DisplayText(text, 0.05, 0.08, 4.0)
+        end
+    end
 
     function __psycoop_poll_local()
         if GetCurrentLevelName then
@@ -88,6 +97,9 @@ if not __psycoop_helpers_loaded then
             if p.stats and p.stats.psiHealth then
                 __psycoop_hp = p.stats.psiHealth
             end
+        end
+        if __psycoop_keep_cutscenes == 0 and Global and Global.cutsceneScript and Global.cutsceneScript.skipCutscene then
+            Global.cutsceneScript:skipCutscene()
         end
     end
 
@@ -235,6 +247,27 @@ public:
         do_string(L, cmd);
     }
 
+    void show_hud_message(const std::string& message) override {
+        std::fprintf(stderr, "%s\n", message.c_str());
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        std::string escaped;
+        for (char c : message) {
+            if (c == '\\' || c == '\'') escaped.push_back('\\');
+            escaped.push_back((c == '\n' || c == '\r') ? ' ' : c);
+        }
+        const std::string cmd = "__psycoop_hud_msg('" + escaped + "')";
+        do_string(L, cmd.c_str());
+    }
+
+    void set_cutscenes_enabled(bool enabled) override {
+        lua_State* L = active_lua_state();
+        if (!L) return;
+        ensure_helpers(L);
+        do_string(L, enabled ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
+    }
+
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -312,6 +345,7 @@ static void init_from_config() {
     g_last_frame = std::chrono::steady_clock::now();
 
     const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    g_net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
         g_net.set_local_character(cdef->id, nullptr);
     }
