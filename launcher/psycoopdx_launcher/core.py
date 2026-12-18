@@ -114,6 +114,18 @@ def is_flatpak() -> bool:
     return Path("/.flatpak-info").is_file()
 
 
+def _gamescope_available() -> bool:
+    if is_flatpak():
+        res = subprocess.run(
+            ["flatpak-spawn", "--host", "which", "gamescope"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        return res.returncode == 0
+    return shutil.which("gamescope") is not None
+
+
 def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     write_ini(game_dir, cfg)
     staged_so = stage_so_for_host()
@@ -125,6 +137,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     env_prefix = [
         "env",
         f"LD_LIBRARY_PATH=.:{os.environ.get('LD_LIBRARY_PATH', '')}",
+        "SDL_VIDEODRIVER=x11",
         f"PSYCOOP_MODE={cfg.mode}",
         f"PSYCOOP_HOST={cfg.host}",
         f"PSYCOOP_PORT={cfg.port}",
@@ -140,8 +153,12 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         preload = f"{staged_so}:{existing}" if existing else str(staged_so)
         env_prefix.append(f"LD_PRELOAD={preload}")
 
+    raw_cmd = [*env_prefix, "./Psychonauts"]
+    if _gamescope_available():
+        raw_cmd = ["gamescope", "-w", "1280", "-h", "720", "--force-grab-cursor", "--", *raw_cmd]
+
     if is_flatpak():
-        cmd = ["flatpak-spawn", "--host", f"--directory={game_dir}", *env_prefix, "./Psychonauts"]
+        cmd = ["flatpak-spawn", "--host", f"--directory={game_dir}", *raw_cmd]
         return subprocess.Popen(cmd)
 
-    return subprocess.Popen([*env_prefix, "./Psychonauts"], cwd=str(game_dir))
+    return subprocess.Popen(raw_cmd, cwd=str(game_dir))

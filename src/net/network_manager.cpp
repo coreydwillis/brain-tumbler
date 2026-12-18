@@ -14,12 +14,12 @@ constexpr float kHandshakeRetrySec = 0.5f;
 constexpr std::uint8_t kGlobalSyncTableId = 0xFF;
 
 bool is_intro_or_menu_level(const std::string& level_code) {
-    if (level_code.empty()) return true; // Empty during Bink logos / main menu
+    if (level_code.empty()) return false; // Wait until MainMenu/level is actually active (never interrupt boot/loading)
     std::string u = level_code;
     for (char& c : u) {
         if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
     }
-    return u == "ST00" || u == "ST01" || u == "MAINMENU" || u == "TITLE" ||
+    return u == "MAINMENU" || u == "ST00" || u == "ST01" || u == "TITLE" ||
            u == "START" || u == "MENU" || u == "DEMO" || u.rfind("ST", 0) == 0;
 }
 
@@ -123,15 +123,11 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
-    // 1c. Skip opening title/menu screens and drop straight into the shared world (like sm64coopdx)
-    if (skip_intro_ && lua_ready && is_intro_or_menu_level(current_level)) {
-        intro_retry_accum_ += dt_seconds;
-        if (!intro_warp_sent_ || intro_retry_accum_ >= 1.5f) {
-            intro_warp_sent_ = true;
-            intro_retry_accum_ = 0.0f;
-            adapter.show_hud_message("[psycoopdx] Loading " + start_level_ + "...");
-            adapter.warp_to_level(start_level_);
-        }
+    // 1c. Skip main menu and drop straight into the shared world ONCE (never loop during load)
+    if (skip_intro_ && !intro_warp_sent_ && lua_ready && is_intro_or_menu_level(current_level)) {
+        intro_warp_sent_ = true;
+        adapter.show_hud_message("[psycoopdx] Loading " + start_level_ + "...");
+        adapter.warp_to_level(start_level_);
     }
 
     // 2. Retry handshake if client hasn't received welcome yet

@@ -254,8 +254,12 @@ public:
     void warp_to_level(const std::string& level_code) override {
         lua_State* L = active_lua_state();
         if (!L || level_code.empty()) return;
-        char cmd[160];
-        std::snprintf(cmd, sizeof(cmd), "if Global and LoadNewLevel then LoadNewLevel('%s') end", level_code.c_str());
+        char cmd[256];
+        std::snprintf(cmd, sizeof(cmd),
+                      "if Global and LoadNewLevel then "
+                      "if saved and saved.Global then saved.Global.bLoadedFromMainMenu = 1 end "
+                      "LoadNewLevel('%s') end",
+                      level_code.c_str());
         do_string(L, cmd);
     }
 
