@@ -68,7 +68,7 @@ public struct CoopLaunchConfig: Sendable {
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
-                skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CASA") {
+                skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CAMA") {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -100,9 +100,10 @@ public enum PsyCoopCatalog {
     ]
 
     public static let startLevels: [StartLevelOption] = [
-        .init(id: "CASA", displayName: "Whispering Rock Campground (CASA)"),
-        .init(id: "CAMA", displayName: "Main Lodge (CAMA)"),
+        .init(id: "CAMA", displayName: "Whispering Rock Campground (CAMA)"),
         .init(id: "CAGP", displayName: "GPC & Wilderness (CAGP)"),
+        .init(id: "CAKC", displayName: "Kids' Cabins (CAKC)"),
+        .init(id: "CASA", displayName: "Sasha's Underground Lab (CASA)"),
         .init(id: "MMI1", displayName: "The Milkman Conspiracy (MMI1)"),
         .init(id: "BVES", displayName: "Black Velvetopia (BVES)"),
         .init(id: "NIMP", displayName: "Sasha's Shooting Gallery (NIMP)"),
@@ -378,29 +379,27 @@ public enum GameLauncher {
             }
         }
 
-        // Strip Finder/quarantine xattrs and remove legacy CodeResources symlink if present
-        _ = runTool("/usr/bin/xattr", ["-cr", cloneURL.path])
+        // If the clone is already ad-hoc signed without Hardened Runtime, reuse it immediately!
+        let cloneCheck = runTool("/usr/bin/codesign", ["-dv", cloneURL.path])
+        let cloneReady = cloneCheck.status == 0 &&
+            cloneCheck.output.contains("Signature=adhoc") &&
+            !cloneCheck.output.contains("runtime") &&
+            !cloneCheck.output.contains("0x10000")
+        if cloneReady {
+            appendLauncherLog("clone already clean ad-hoc signed; skipping re-sign")
+            return cloneURL
+        }
 
-        // Sign nested dylibs, main executable, and app bundle from the inside out (no --entitlements, no --options runtime)
-        let macosDir = cloneURL.appendingPathComponent("Contents/MacOS", isDirectory: true)
-        if let items = try? fm.contentsOfDirectory(at: macosDir, includingPropertiesForKeys: nil) {
-            for item in items where item.pathExtension == "dylib" {
-                _ = runTool("/usr/bin/codesign", ["--force", "--sign", "-", item.path])
-            }
-        }
-        let binSign = runTool("/usr/bin/codesign", ["--force", "--sign", "-", macosDir.appendingPathComponent("Psychonauts").path])
-        if binSign.status != 0 {
+        // Strip Finder/quarantine xattrs before signing so codesign never fails with resource-fork detritus
+        _ = runTool("/usr/bin/xattr", ["-cr", cloneURL.path])
+        let sign = runTool("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", cloneURL.path])
+        if sign.status != 0 {
+            appendLauncherLog("ERROR codesign --deep failed (\(sign.status)): \(sign.output)")
             throw NSError(domain: "psycoopdx", code: 4, userInfo: [
-                NSLocalizedDescriptionKey: "Failed to ad-hoc sign Psychonauts binary: \(binSign.output)"
+                NSLocalizedDescriptionKey: "Failed to ad-hoc sign Psychonauts.app clone: \(sign.output)"
             ])
         }
-        let appSign = runTool("/usr/bin/codesign", ["--force", "--sign", "-", cloneURL.path])
-        if appSign.status != 0 {
-            throw NSError(domain: "psycoopdx", code: 5, userInfo: [
-                NSLocalizedDescriptionKey: "Failed to ad-hoc sign Psychonauts.app clone: \(appSign.output)"
-            ])
-        }
-        let verify = runTool("/usr/bin/codesign", ["-dv", macosDir.appendingPathComponent("Psychonauts").path])
+        let verify = runTool("/usr/bin/codesign", ["-dv", cloneURL.path])
         appendLauncherLog("clone codesign: \(verify.output.replacingOccurrences(of: "\n", with: " | "))")
         return cloneURL
     }

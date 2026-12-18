@@ -15,7 +15,7 @@ final class LauncherModel: ObservableObject {
     @Published var hostGamemode: String = "coop"
     @Published var skipIntro: Bool = true
     @Published var keepCutscenes: Bool = false
-    @Published var startLevel: String = "CASA"
+    @Published var startLevel: String = "CAMA"
 
     // Join tab
     @Published var joinCode: String = ""
@@ -28,7 +28,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.9"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.10"
         return "v\(ver)"
     }()
 

@@ -24,9 +24,10 @@ GAMEMODES: tuple[tuple[str, str], ...] = (
 )
 
 START_LEVELS: tuple[tuple[str, str], ...] = (
-    ("CASA", "Whispering Rock Campground (CASA)"),
-    ("CAMA", "Main Lodge (CAMA)"),
+    ("CAMA", "Whispering Rock Campground (CAMA)"),
     ("CAGP", "GPC & Wilderness (CAGP)"),
+    ("CAKC", "Kids' Cabins (CAKC)"),
+    ("CASA", "Sasha's Underground Lab (CASA)"),
     ("MMI1", "The Milkman Conspiracy (MMI1)"),
     ("BVES", "Black Velvetopia (BVES)"),
     ("NIMP", "Sasha's Shooting Gallery (NIMP)"),
@@ -44,7 +45,7 @@ class LauncherConfig:
     gamemode: str = "coop"
     skip_intro: bool = True
     keep_cutscenes: bool = False
-    start_level: str = "CASA"
+    start_level: str = "CAMA"
 
 
 def resolve_game_dir(candidate: str | Path | None) -> Path:

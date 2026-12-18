@@ -18,7 +18,7 @@ struct CoopConfig {
     std::string gamemode = "coop"; // "coop", "hide_and_seek", "tag"
     bool skip_intro = true;        // Skip opening logos/menus and warp directly into start_level
     bool keep_cutscenes = false;   // true = Story Co-op (keep cutscenes); false = Free-Roam Co-op
-    std::string start_level = "CASA"; // Default starting world (Whispering Rock Campground)
+    std::string start_level = "CAMA"; // Default starting world (Whispering Rock Campground)
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
