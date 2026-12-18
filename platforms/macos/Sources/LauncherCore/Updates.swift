@@ -1,0 +1,175 @@
+import AppKit
+import Foundation
+
+public struct ReleaseUpdate: Sendable, Equatable {
+    public let tag: String
+    public let title: String
+    public let htmlURL: URL
+    public let assetName: String?
+    public let assetURL: URL?
+    public let prerelease: Bool
+
+    public init(tag: String, title: String, htmlURL: URL, assetName: String?, assetURL: URL?, prerelease: Bool) {
+        self.tag = tag
+        self.title = title
+        self.htmlURL = htmlURL
+        self.assetName = assetName
+        self.assetURL = assetURL
+        self.prerelease = prerelease
+    }
+}
+
+public enum Updates {
+    public static let repo = "coreydwillis/psycoopdx"
+    public static let releasesURL = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=10")!
+
+    public static func semverTuple(_ tag: String) -> (Int, Int, Int, Int, Int) {
+        var clean = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.hasPrefix("v") || clean.hasPrefix("V") {
+            clean.removeFirst()
+        }
+        let pattern = #"^(\d+)\.(\d+)\.(\d+)(?:[-.]?(alpha|beta|rc)\.?(\d+)?)?"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: clean, range: NSRange(clean.startIndex..., in: clean)) else {
+            return (0, 0, 0, 0, 0)
+        }
+        func intGroup(_ idx: Int) -> Int {
+            guard let r = Range(match.range(at: idx), in: clean) else { return 0 }
+            return Int(clean[r]) ?? 0
+        }
+        var kindRank = 3
+        if let r = Range(match.range(at: 4), in: clean) {
+            switch clean[r].lowercased() {
+            case "rc": kindRank = 2
+            case "beta": kindRank = 1
+            default: kindRank = 0
+            }
+        }
+        return (intGroup(1), intGroup(2), intGroup(3), kindRank, intGroup(5))
+    }
+
+    public static func isOutdated(current: String, latest: String) -> Bool {
+        semverTuple(latest) > semverTuple(current)
+    }
+
+    public static func parseLatestRelease(from jsonData: Data, currentTag: String, includePrereleases: Bool = true) throws -> ReleaseUpdate? {
+        guard let list = try JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] else {
+            return nil
+        }
+        for rel in list {
+            if (rel["draft"] as? Bool) == true { continue }
+            let isPre = (rel["prerelease"] as? Bool) == true
+            if isPre && !includePrereleases { continue }
+            guard let tag = rel["tag_name"] as? String, !tag.isEmpty else { continue }
+            guard isOutdated(current: currentTag, latest: tag) else { return nil }
+
+            let title = (rel["name"] as? String) ?? "psycoopdx \(tag)"
+            let htmlStr = (rel["html_url"] as? String) ?? "https://github.com/\(repo)/releases"
+            let htmlURL = URL(string: htmlStr) ?? URL(string: "https://github.com/\(repo)/releases")!
+
+            var assetName: String?
+            var assetURL: URL?
+            if let assets = rel["assets"] as? [[String: Any]] {
+                for a in assets {
+                    if let name = a["name"] as? String,
+                       let dl = a["browser_download_url"] as? String,
+                       name.lowercased().hasSuffix(".dmg"),
+                       let u = URL(string: dl) {
+                        assetName = name
+                        assetURL = u
+                        break
+                    }
+                }
+            }
+            return ReleaseUpdate(tag: tag, title: title, htmlURL: htmlURL,
+                                 assetName: assetName, assetURL: assetURL, prerelease: isPre)
+        }
+        return nil
+    }
+
+    public static func check(currentTag: String) async throws -> ReleaseUpdate? {
+        var req = URLRequest(url: releasesURL, timeoutInterval: 15)
+        req.setValue("psycoopdx", forHTTPHeaderField: "User-Agent")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        return try parseLatestRelease(from: data, currentTag: currentTag)
+    }
+
+    /// Downloads the .dmg, mounts it silently, replaces the running .app bundle, and relaunches.
+    public static func downloadAndInstallDMG(_ update: ReleaseUpdate) async throws {
+        guard let assetURL = update.assetURL else {
+            await MainActor.run { _ = NSWorkspace.shared.open(update.htmlURL) }
+            return
+        }
+
+        let appURL = Bundle.main.bundleURL
+        let parent = appURL.deletingLastPathComponent()
+        guard FileManager.default.isWritableFile(atPath: parent.path),
+              !appURL.path.contains("/AppTranslocation/") else {
+            await MainActor.run { _ = NSWorkspace.shared.open(update.htmlURL) }
+            return
+        }
+
+        var req = URLRequest(url: assetURL, timeoutInterval: 120)
+        req.setValue("psycoopdx", forHTTPHeaderField: "User-Agent")
+        let (tmpFile, _) = try await URLSession.shared.download(for: req)
+
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("psycoopdx-upd-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let dmgURL = work.appendingPathComponent(update.assetName ?? "psycoopdx.dmg")
+        try FileManager.default.moveItem(at: tmpFile, to: dmgURL)
+
+        let mountPoint = work.appendingPathComponent("mnt")
+        try FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)
+
+        let attach = Process()
+        attach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        attach.arguments = ["attach", dmgURL.path, "-nobrowse", "-noverify", "-mountpoint", mountPoint.path]
+        try attach.run()
+        attach.waitUntilExit()
+        guard attach.terminationStatus == 0 else {
+            throw NSError(domain: "psycoopdx", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to mount update DMG."])
+        }
+
+        defer {
+            let detach = Process()
+            detach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+            detach.arguments = ["detach", mountPoint.path, "-quiet"]
+            try? detach.run()
+            detach.waitUntilExit()
+            try? FileManager.default.removeItem(at: work)
+        }
+
+        let newApp = mountPoint.appendingPathComponent("psycoopdx.app")
+        guard FileManager.default.fileExists(atPath: newApp.path) else {
+            throw NSError(domain: "psycoopdx", code: 3, userInfo: [NSLocalizedDescriptionKey: "psycoopdx.app missing from update DMG."])
+        }
+
+        let staged = work.appendingPathComponent("psycoopdx.app")
+        let ditto = Process()
+        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        ditto.arguments = [newApp.path, staged.path]
+        try ditto.run()
+        ditto.waitUntilExit()
+        guard ditto.terminationStatus == 0 else {
+            throw NSError(domain: "psycoopdx", code: 4, userInfo: [NSLocalizedDescriptionKey: "Failed to copy updated app."])
+        }
+
+        // Swap in-place and relaunch after this process exits
+        let backup = parent.appendingPathComponent(".psycoopdx-old-\(UUID().uuidString).app")
+        try FileManager.default.moveItem(at: appURL, to: backup)
+        do {
+            try FileManager.default.moveItem(at: staged, to: appURL)
+            try? FileManager.default.removeItem(at: backup)
+        } catch {
+            try? FileManager.default.moveItem(at: backup, to: appURL)
+            throw error
+        }
+
+        let relaunch = Process()
+        relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
+        relaunch.arguments = ["-c", "sleep 1; open '\(appURL.path)'"]
+        try relaunch.run()
+        await MainActor.run { NSApplication.shared.terminate(nil) }
+    }
+}

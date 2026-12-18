@@ -24,6 +24,13 @@ final class LauncherModel: ObservableObject {
     @Published var lanLobbies: [LanLobby] = []
 
     @Published var statusMessage: String = ""
+    @Published var availableUpdate: ReleaseUpdate?
+    @Published var isUpdating: Bool = false
+
+    private let currentTag: String = {
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.0"
+        return "v\(ver)-alpha.1"
+    }()
 
     private let scanner = LanLobbyScanner()
     private var timer: Timer?
@@ -34,6 +41,7 @@ final class LauncherModel: ObservableObject {
             guard let self else { return }
             self.lanLobbies = self.scanner.poll()
         }
+        checkForUpdates(silent: true)
     }
 
     deinit {
@@ -81,6 +89,43 @@ final class LauncherModel: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(currentInviteCode, forType: .string)
         statusMessage = "Copied invite code \(currentInviteCode) to clipboard!"
+    }
+
+    func checkForUpdates(silent: Bool = false) {
+        if !silent { statusMessage = "Checking GitHub Releases for updates…" }
+        Task {
+            do {
+                let upd = try await Updates.check(currentTag: currentTag)
+                await MainActor.run {
+                    self.availableUpdate = upd
+                    if let upd {
+                        self.statusMessage = "Update available: \(upd.tag)"
+                    } else if !silent {
+                        self.statusMessage = "psycoopdx is up to date (\(currentTag))."
+                    }
+                }
+            } catch {
+                if !silent {
+                    await MainActor.run { self.statusMessage = "Update check failed: \(error.localizedDescription)" }
+                }
+            }
+        }
+    }
+
+    func installAvailableUpdate() {
+        guard let upd = availableUpdate, !isUpdating else { return }
+        isUpdating = true
+        statusMessage = "Downloading & installing \(upd.tag)…"
+        Task {
+            do {
+                try await Updates.downloadAndInstallDMG(upd)
+            } catch {
+                await MainActor.run {
+                    self.isUpdating = false
+                    self.statusMessage = "Update failed: \(error.localizedDescription)"
+                }
+            }
+        }
     }
 
     func openNetworkLog() {
@@ -149,6 +194,24 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let upd = model.availableUpdate {
+                HStack {
+                    Image(systemName: "arrow.down.circle.fill").foregroundColor(.accentColor)
+                    Text("Update available: \(upd.tag)")
+                        .font(.callout.bold())
+                    Spacer()
+                    Button(model.isUpdating ? "Updating…" : "Install Update") {
+                        model.installAvailableUpdate()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.isUpdating)
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(Color.accentColor.opacity(0.12))
+                Divider()
+            }
+
             TabView {
                 hostTab
                     .tabItem { Label("Host Game", systemImage: "server.rack") }
@@ -161,14 +224,30 @@ struct ContentView: View {
 
             if !model.statusMessage.isEmpty {
                 Divider()
-                Text(model.statusMessage)
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-                    .padding(.vertical, 8)
-                    .padding(.horizontal)
+                HStack {
+                    Text(model.statusMessage)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button("Check for Updates") { model.checkForUpdates(silent: false) }
+                        .buttonStyle(.link)
+                        .font(.footnote)
+                }
+                .padding(.vertical, 8)
+                .padding(.horizontal)
+            } else {
+                Divider()
+                HStack {
+                    Spacer()
+                    Button("Check for Updates") { model.checkForUpdates(silent: false) }
+                        .buttonStyle(.link)
+                        .font(.footnote)
+                }
+                .padding(.vertical, 6)
+                .padding(.horizontal)
             }
         }
-        .frame(minWidth: 520, minHeight: 500)
+        .frame(minWidth: 520, minHeight: 540)
     }
 
     private var hostTab: some View {

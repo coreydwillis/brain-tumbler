@@ -1,9 +1,12 @@
 [Desktop Entry]
 Name=psycoopdx
-Comment=Online cooperative & multiplayer launcher for Psychonauts (2005)
+GenericName=Psychonauts Multiplayer Launcher
+Comment=Online cooperative, Hide & Seek, and Tag multiplayer mod for Psychonauts (2005)
 Exec=psycoopdx-launcher
 Icon=io.github.coreydwillis.PsyCoopDX
 Terminal=false
 Type=Application
-Categories=Game;Utility;
-Keywords=Psychonauts;Coop;Multiplayer;GOG;
+Categories=Game;Network;
+Keywords=Psychonauts;Coop;Multiplayer;GOG;sm64coopdx;
+StartupWMClass=io.github.coreydwillis.PsyCoopDX
+StartupNotify=true

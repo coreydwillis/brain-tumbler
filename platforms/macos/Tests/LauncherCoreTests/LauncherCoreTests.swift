@@ -31,4 +31,34 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(lobby?.hostLevel, "CASA")
         XCTAssertEqual(lobby?.hostName, "HostRaz")
     }
+
+    func testUpdatesSemverAndParsing() throws {
+        XCTAssertTrue(Updates.isOutdated(current: "v0.5.0-alpha.3", latest: "v0.6.0-alpha.1"))
+        XCTAssertTrue(Updates.isOutdated(current: "v0.6.0-alpha.1", latest: "v0.6.0"))
+        XCTAssertFalse(Updates.isOutdated(current: "v0.6.0-alpha.1", latest: "v0.6.0-alpha.1"))
+        XCTAssertFalse(Updates.isOutdated(current: "v0.6.0", latest: "v0.6.0-alpha.1"))
+
+        let json = """
+        [
+          {
+            "tag_name": "v0.7.0-alpha.1",
+            "name": "psycoopdx v0.7.0-alpha.1",
+            "draft": false,
+            "prerelease": true,
+            "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.7.0-alpha.1",
+            "assets": [
+              {
+                "name": "PsyCoopDX_0.7.0_macOS.dmg",
+                "browser_download_url": "https://example.com/PsyCoopDX_0.7.0_macOS.dmg"
+              }
+            ]
+          }
+        ]
+        """.data(using: .utf8)!
+
+        let upd = try Updates.parseLatestRelease(from: json, currentTag: "v0.6.0-alpha.1")
+        XCTAssertNotNil(upd)
+        XCTAssertEqual(upd?.tag, "v0.7.0-alpha.1")
+        XCTAssertEqual(upd?.assetName, "PsyCoopDX_0.7.0_macOS.dmg")
+    }
 }

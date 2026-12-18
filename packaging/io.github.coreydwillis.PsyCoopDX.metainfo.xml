@@ -2,19 +2,67 @@
 <component type="desktop-application">
   <id>io.github.coreydwillis.PsyCoopDX</id>
   <name>psycoopdx</name>
-  <summary>Online cooperative &amp; multiplayer mod for Psychonauts (2005)</summary>
-  <metadata_license>MIT</metadata_license>
+  <summary>Online cooperative &amp; multiplayer launcher for Psychonauts (2005)</summary>
+  <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
+  <developer id="io.github.coreydwillis">
+    <name>Corey Willis</name>
+  </developer>
   <description>
     <p>
-      psycoopdx brings online cooperative and multiplayer gameplay to Psychonauts (2005),
-      inspired by sm64coopdx. Explore Whispering Rock and Mental Worlds independently with
-      shared progression, play Hide &amp; Seek or Tag, and swap between iconic characters.
+      psycoopdx brings drop-in online cooperative and multiplayer gameplay to the 2005 PC release
+      of Psychonauts, modeled after sm64coopdx.
     </p>
-    <p>
-      No copyrighted game files are included. Requires a legitimate PC copy of Psychonauts.
-    </p>
+    <ul>
+      <li>Explore Whispering Rock and different Mental Worlds independently while sharing PSI powers, rank, and campaign progress</li>
+      <li>Play Co-op Campaign, Hide &amp; Seek, and Tag with built-in playable Psychonauts characters</li>
+      <li>Discover LAN lobbies automatically or share short PSY invite codes across Linux, macOS, and Windows</li>
+      <li>Start directly in the game world or keep all story cutscenes for Story Co-op</li>
+    </ul>
+    <p>You need your own legitimate copy of Psychonauts. No copyrighted game files are included.</p>
   </description>
   <launchable type="desktop-id">io.github.coreydwillis.PsyCoopDX.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#d6f5e6</color>
+    <color type="primary" scheme_preference="dark">#2b144d</color>
+  </branding>
   <url type="homepage">https://github.com/coreydwillis/psycoopdx</url>
+  <url type="bugtracker">https://github.com/coreydwillis/psycoopdx/issues</url>
+  <url type="vcs-browser">https://github.com/coreydwillis/psycoopdx</url>
+  <categories>
+    <category>Game</category>
+    <category>Network</category>
+  </categories>
+  <keywords>
+    <keyword>Psychonauts</keyword>
+    <keyword>multiplayer</keyword>
+    <keyword>coop</keyword>
+    <keyword>sm64coopdx</keyword>
+  </keywords>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>gamepad</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.6.0" date="2026-12-17">
+      <description>
+        <p>Added built-in GitHub Release update checking and one-click self-updating for Flatpak and macOS, plus full AppStream Flatpak metadata.</p>
+      </description>
+    </release>
+    <release version="0.5.0" date="2026-12-17">
+      <description>
+        <p>Added multi-interface LAN discovery, macOS main-queue networking, on-screen HUD join/leave notifications, skip-intro world entry, and Story Co-op cutscene toggle.</p>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-12-17">
+      <description>
+        <p>Added native 64-bit macOS SwiftUI psycoopdx.app + .dmg and libpsycoopdx.dylib.</p>
+      </description>
+    </release>
+  </releases>
 </component>

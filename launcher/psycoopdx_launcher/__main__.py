@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import argparse
 import sys
+import threading
+import webbrowser
 from pathlib import Path
 
-from . import APP_ID, VERSION
-from .core import CHARACTERS, GAMEMODES, START_LEVELS, LauncherConfig, launch_psychonauts, resolve_game_dir
+from . import APP_ID, TAG_VERSION, VERSION
+from .core import CHARACTERS, GAMEMODES, START_LEVELS, LauncherConfig, is_flatpak, launch_psychonauts, resolve_game_dir
 from .network_helpers import (
     LanLobby,
     LanLobbyScanner,
@@ -13,6 +15,7 @@ from .network_helpers import (
     detect_lan_ip,
     encode_room_code,
 )
+from .updater import ReleaseUpdate, check_for_update, download_and_install_flatpak_update
 
 
 def run_gui(initial_game_dir: str | None) -> int:
@@ -43,7 +46,19 @@ def run_gui(initial_game_dir: str | None) -> int:
             stack = Adw.ViewStack()
             switcher = Adw.ViewSwitcher(stack=stack, policy=Adw.ViewSwitcherPolicy.WIDE)
             header.set_title_widget(switcher)
+
+            self.update_btn = Gtk.Button(
+                icon_name="software-update-available-symbolic",
+                tooltip_text=f"Check for Updates ({TAG_VERSION})",
+            )
+            self.update_btn.connect("clicked", self._on_check_updates_clicked)
+            header.pack_end(self.update_btn)
             toolbar.add_top_bar(header)
+
+            self._pending_update: ReleaseUpdate | None = None
+            self.update_banner = Adw.Banner(title="Update available", button_label="Update Now", revealed=False)
+            self.update_banner.connect("button-clicked", self._on_install_update_clicked)
+            toolbar.add_top_bar(self.update_banner)
 
             # ---- TAB 1: HOST GAME ----
             host_page = Adw.PreferencesPage()
@@ -184,6 +199,64 @@ def run_gui(initial_game_dir: str | None) -> int:
 
             self._refresh_invite_code()
             GLib.timeout_add(1000, self._poll_lan_lobbies)
+            self._check_updates_async(silent=True)
+
+        def _check_updates_async(self, silent: bool = False):
+            if not silent:
+                self.status_label.set_text("Checking GitHub Releases for updates…")
+
+            def worker():
+                try:
+                    upd = check_for_update(current_tag=TAG_VERSION, include_prereleases=True)
+                    GLib.idle_add(self._on_update_checked, upd, None, silent)
+                except Exception as exc:
+                    GLib.idle_add(self._on_update_checked, None, str(exc), silent)
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _on_update_checked(self, upd: ReleaseUpdate | None, err: str | None, silent: bool):
+            if err:
+                if not silent:
+                    self.status_label.set_text(f"Update check failed: {err}")
+                return False
+            if upd is None:
+                if not silent:
+                    self.status_label.set_text(f"psycoopdx is up to date ({TAG_VERSION}).")
+                return False
+
+            self._pending_update = upd
+            self.update_banner.set_title(f"Update available: {upd.tag}")
+            self.update_banner.set_button_label("Install Update" if is_flatpak() and upd.asset_url else "Open Release")
+            self.update_banner.set_revealed(True)
+            if not silent:
+                self.status_label.set_text(f"New version {upd.tag} available!")
+            return False
+
+        def _on_check_updates_clicked(self, *_args):
+            self._check_updates_async(silent=False)
+
+        def _on_install_update_clicked(self, *_args):
+            upd = self._pending_update
+            if not upd:
+                return
+            if not is_flatpak() or not upd.asset_url:
+                webbrowser.open(upd.html_url)
+                return
+
+            self.update_banner.set_revealed(False)
+            self.status_label.set_text(f"Downloading {upd.tag}…")
+
+            def worker():
+                try:
+                    tag = download_and_install_flatpak_update(
+                        upd,
+                        on_progress=lambda msg: GLib.idle_add(self.status_label.set_text, msg),
+                    )
+                    GLib.idle_add(self.status_label.set_text, f"Updated to {tag}! Restart psycoopdx to use the new version.")
+                except Exception as exc:
+                    GLib.idle_add(self.status_label.set_text, f"Update failed: {exc}")
+
+            threading.Thread(target=worker, daemon=True).start()
 
         def _on_close(self, *_args):
             self.scanner.stop()
