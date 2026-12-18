@@ -171,6 +171,7 @@ private:
     float elapsed_sec_ = 0.0f;
     float peer_timeout_sec_ = 20.0f;
     float snapshot_accum_ = 0.0f;
+    float npc_sync_accum_ = 0.0f;
     float progression_poll_accum_ = 0.0f;
     float keepalive_accum_ = 0.0f;
     float lan_beacon_accum_ = 0.0f;

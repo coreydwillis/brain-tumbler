@@ -14,6 +14,7 @@
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
 #include "core/config.h"
+#include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
@@ -378,9 +379,9 @@ public:
         if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
-        char cmd[896];
+        char cmd[1024];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_ensure_puppet(%u, '%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s')",
+                      "__psycoop_ensure_puppet(%u, '%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s')",
                       static_cast<unsigned>(global_index),
                       def.mesh_path.c_str(),
                       def.fallback_mesh_path.c_str(),
@@ -388,6 +389,7 @@ public:
                       def.tint_r, def.tint_g, def.tint_b,
                       def.npc_idle_anim.c_str(),
                       def.npc_move_anim.c_str(),
+                      def.npc_jump_anim.c_str(),
                       def.fallback_idle_anim.c_str(),
                       def.npc_action_anim.c_str());
         do_string(L, cmd);
@@ -496,15 +498,16 @@ public:
         if (!L) return false;
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
-        char cmd[896];
+        char cmd[1024];
         std::snprintf(cmd, sizeof(cmd),
-                      "__psycoop_set_local_char('%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s')",
+                      "__psycoop_set_local_char('%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s')",
                       def.mesh_path.c_str(),
                       def.fallback_mesh_path.c_str(),
                       def.uses_raz_rig ? 1 : 0,
                       def.tint_r, def.tint_g, def.tint_b,
                       def.npc_idle_anim.c_str(),
                       def.npc_move_anim.c_str(),
+                      def.npc_jump_anim.c_str(),
                       def.fallback_idle_anim.c_str(),
                       def.npc_action_anim.c_str());
         do_string(L, cmd);
@@ -571,6 +574,27 @@ public:
         ensure_helpers(L);
         const std::string cmd = format_apply_world_event_lua(ev);
         do_string(L, cmd.c_str());
+    }
+
+    std::vector<NpcSyncEntry> read_local_npc_states() override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        ensure_helpers(L);
+        do_string(L, "__psycoop_poll_npcs()");
+        const std::string wire = read_global_string(L, "__psycoop_npc_states_csv");
+        if (wire.empty()) return {};
+        do_string(L, "__psycoop_npc_states_csv = ''");
+        return parse_npc_states_wire(wire);
+    }
+
+    void apply_remote_npc_states(const std::vector<NpcSyncEntry>& npcs) override {
+        lua_State* L = active_lua_state();
+        if (!L || npcs.empty()) return;
+        ensure_helpers(L);
+        for (const auto& e : npcs) {
+            const std::string cmd = format_apply_npc_state_lua(e);
+            do_string(L, cmd.c_str());
+        }
     }
 
     void set_local_controls_paused(bool paused) override {
@@ -686,6 +710,17 @@ void ensure_win_runtime_initialized() {
         g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
         g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
         init_win_log_files(cfg.mode);
+        {
+            const auto base_dir = std::filesystem::path(resolve_win_path("WorkResource")).parent_path();
+            const auto wr = find_work_resource_dir(base_dir);
+            const auto cstats = ensure_character_assets_cached(wr);
+            if (cstats.meshes_written > 0 || cstats.textures_written > 0 || cstats.anims_written > 0) {
+                write_win_log("[psycoopdx] Cached cross-level characters from local packfiles: " +
+                              std::to_string(cstats.meshes_written) + " meshes, " +
+                              std::to_string(cstats.textures_written) + " textures, " +
+                              std::to_string(cstats.anims_written) + " anims");
+            }
+        }
 
         write_win_log(std::string("[psycoopdx] Win32 IAT hooks: d3d9=") +
                       (g_d3d9_iat_hooked.load() ? "1" : "0") +

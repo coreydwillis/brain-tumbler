@@ -1,10 +1,15 @@
 #include "adapter/engine_adapter.h"
+#include "adapter/lua_bridge_script.h"
+#include "mods/character_asset_cache.h"
+#include "mods/character_registry.h"
 #include "net/lan_discovery.h"
 #include "net/network_manager.h"
 #include "net/room_code.h"
 
 #include <cassert>
 #include <chrono>
+#include <cmath>
+#include <cstring>
 #include <iostream>
 #include <thread>
 
@@ -18,6 +23,8 @@ public:
     std::string level = "CASA";
     std::vector<std::string> pending_local_collectibles;
     std::vector<std::string> remote_collected_applied;
+    std::vector<NpcSyncEntry> local_npcs;
+    std::vector<NpcSyncEntry> remote_npcs_applied;
     bool initialize() override { return true; }
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
@@ -34,6 +41,10 @@ public:
     }
     void mark_remote_entity_collected(const std::string& name) override {
         remote_collected_applied.push_back(name);
+    }
+    std::vector<NpcSyncEntry> read_local_npc_states() override { return local_npcs; }
+    void apply_remote_npc_states(const std::vector<NpcSyncEntry>& npcs) override {
+        for (const auto& n : npcs) remote_npcs_applied.push_back(n);
     }
 };
 
@@ -166,6 +177,60 @@ int main() {
         if (n == "PSIChallengeCard07") c2_replayed_card = true;
     }
     assert(c2_replayed_card);
+
+    // 4. Area-Host authoritative NPC & enemy movement sync over UDP
+    host_ad.local_npcs.push_back(NpcSyncEntry{"Censor1", Vec3{125.5f, 10.0f, -44.25f}, 182.0f, "anims/censor1l/run3.jan"});
+    host_ad.local_npcs.push_back(NpcSyncEntry{"Bobby", Vec3{-20.0f, 5.0f, 90.0f}, 45.0f, "anims/bobby/run.jan"});
+    // Non-area-host client attempts to report NPCs -> must be ignored by Host!
+    c1_ad.local_npcs.push_back(NpcSyncEntry{"FakeNpc", Vec3{999.0f, 0.0f, 0.0f}, 0.0f, ""});
+    for (int i = 0; i < 15; ++i) {
+        host.tick(host_ad, 0.04f);
+        c1.tick(c1_ad, 0.04f);
+        c2.tick(c2_ad, 0.04f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+    bool c1_got_censor = false;
+    bool c2_got_bobby = false;
+    for (const auto& n : c1_ad.remote_npcs_applied) {
+        if (n.entity_name == "Censor1" && std::fabs(n.position.x - 125.5f) < 0.1f && n.anim_name == "anims/censor1l/run3.jan") {
+            c1_got_censor = true;
+        }
+    }
+    for (const auto& n : c2_ad.remote_npcs_applied) {
+        if (n.entity_name == "Bobby" && std::fabs(n.yaw - 45.0f) < 0.1f) {
+            c2_got_bobby = true;
+        }
+    }
+    assert(c1_got_censor);
+    assert(c2_got_bobby);
+    assert(host_ad.remote_npcs_applied.empty()); // Host is Area Host -> never overwritten by non-area-host Client
+
+    // 5. Wire parser, character jump/walk anims, and character_asset_cache DDS/pack helpers
+    const auto parsed_npcs = parse_npc_states_wire("Censor1|10.5|20.0|-30.25|90.0|anims/censor1l/run3.jan\nBobby|1|2|3|4|");
+    assert(parsed_npcs.size() == 2);
+    assert(parsed_npcs[0].entity_name == "Censor1" && parsed_npcs[0].anim_name == "anims/censor1l/run3.jan");
+    assert(parsed_npcs[1].entity_name == "Bobby" && parsed_npcs[1].anim_name.empty());
+    const std::string lua_cmd = format_apply_npc_state_lua(parsed_npcs[0]);
+    assert(lua_cmd.find("__psycoop_apply_npc_state('Censor1'") == 0);
+
+    const auto& lili = CharacterRegistry::find_by_id(CharacterId::Lili);
+    assert(lili.npc_move_anim == "anims/campkids/run01.jan");
+    assert(lili.npc_jump_anim == "anims/campkids/jumpjoy01.jan");
+    assert(lili.npc_action_anim == "anims/lili/punch.jan");
+    for (const auto& c : CharacterRegistry::builtins()) {
+        if (!c.uses_raz_rig) {
+            assert(!c.npc_idle_anim.empty());
+            assert(!c.npc_move_anim.empty());
+            assert(!c.npc_jump_anim.empty());
+            assert(!c.npc_action_anim.empty());
+        }
+    }
+
+    assert(detail::compute_mip_chain_bytes(9, 256, 256, 9) == 43704); // Verified DXT1 256x256 9-mip chain
+    std::uint8_t dds_hdr[128] = {};
+    assert(detail::build_dds_header(dds_hdr, 9, 256, 256, 9, false));
+    assert(dds_hdr[0] == 'D' && dds_hdr[1] == 'D' && dds_hdr[2] == 'S' && dds_hdr[3] == ' ');
+    assert(std::memcmp(dds_hdr + 84, "DXT1", 4) == 0);
 
     host.stop();
     c1.stop();

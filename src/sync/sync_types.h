@@ -102,4 +102,12 @@ struct WorldEvent {
     bool is_number = false; // True when SavedVar value should be applied as a Lua number
 };
 
+// Area-Host authoritative NPC / enemy transform & animation update
+struct NpcSyncEntry {
+    std::string entity_name; // Psychonauts script object name (e.g., "Censor1", "Bobby")
+    Vec3 position{};
+    float yaw = 0.0f;
+    std::string anim_name;   // Optional current .jan animation
+};
+
 } // namespace psycoop

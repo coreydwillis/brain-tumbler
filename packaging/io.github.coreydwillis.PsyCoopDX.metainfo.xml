@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.20" date="2026-12-18">
+      <description>
+        <p>Cross-level character models, full animations, synchronized visual FX, and live NPC/enemy movement sync across Linux, macOS, and Windows: added runtime packfile asset caching so all 11 playable characters (Sasha, Milla, Dogen, Ford, Coach, Boyd, Lili, Bobby, Censor, Straitjacket Raz, Raz) load their real textured 3D models and animations in every level; added real walk, run, and jump animations for Lili and all NPC characters; added synchronized remote/local visual FX (giant PSI melee fist, double-jump/levitation/shield thought bubble, PSI Blast beam, invisibility fade, and Pyrokinesis/Confusion aura); and added Area-Host authoritative 10 Hz NPC and enemy position/facing/animation sync.</p>
+      </description>
+    </release>
     <release version="0.9.19" date="2026-12-18">
       <description>
         <p>Major multiplayer stability, sync, and online play release: fixed multi-NIC LAN connection failure (clients now adopt a multi-homed host's primary reply IP on HandshakeWelcome and deduplicate multi-NIC LAN lobbies so the same host never appears twice, plus fixed macOS port comma formatting), fixed client join-level mismatch so joining players always load into the host's active world instead of their own host-tab setting, fixed player action/combat animation sync (hooking LoadAnim/LoadBlendAnim/LoadPriorityAnim to capture full Melee/PSI paths with sequence retriggering + native NPC action animations), added destructible/breakable object sync (KillScript hook), added shared Co-op inventory &amp; resource sync (addToInventory tools/props + PSI cards/cores/cobwebs/arrowheads/powers), added F12 2-tap Leave Multiplayer hotkey returning cleanly to Main Menu, and wired the open-source PsyNet online relay &amp; lobby browser across all three platforms.</p>

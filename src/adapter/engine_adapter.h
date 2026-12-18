@@ -50,6 +50,10 @@ public:
     virtual std::vector<WorldEvent> drain_local_world_events() { return {}; }
     virtual void apply_remote_world_event(const WorldEvent& /*ev*/) {}
 
+    // Area-Host authoritative NPC & enemy movement/animation sync
+    virtual std::vector<NpcSyncEntry> read_local_npc_states() { return {}; }
+    virtual void apply_remote_npc_states(const std::vector<NpcSyncEntry>& /*npcs*/) {}
+
     // Live Hide & Seek / Tag gameplay feedback (PausePlayerControls + SetEntityAuraColor)
     virtual void set_local_controls_paused(bool /*paused*/) {}
     virtual void set_remote_puppet_seeker(std::uint8_t /*global_index*/, bool /*is_seeker*/) {}
