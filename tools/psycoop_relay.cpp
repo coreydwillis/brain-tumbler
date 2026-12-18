@@ -120,7 +120,10 @@ int main(int argc, char** argv) {
     if (!config_path.empty()) {
         std::ifstream cfg(config_path);
         std::string line;
-        while (std::getline(cfg, line)) {
+        std::size_t lines_read = 0;
+        while (lines_read < 1024 && std::getline(cfg, line)) {
+            ++lines_read;
+            if (line.size() > 512) continue;
             line = trim_str(line);
             if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
             const auto eq = line.find('=');

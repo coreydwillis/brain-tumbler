@@ -417,8 +417,13 @@ int l_psy_get_gamemode(lua_State* L) {
 }
 
 int l_psy_get_world_name(lua_State* L) {
-    const char* raw = luaL_checkstring(L, 1);
-    const std::string name = WorldRegistry::friendly_name(raw ? std::string(raw) : std::string{});
+    size_t len = 0;
+    const char* raw = luaL_checklstring(L, 1, &len);
+    if (!raw || len == 0 || len > 64) {
+        lua_pushliteral(L, "");
+        return 1;
+    }
+    const std::string name = WorldRegistry::friendly_name(std::string(raw, len));
     lua_pushlstring(L, name.data(), name.size());
     return 1;
 }
@@ -435,8 +440,10 @@ int l_psy_teleport(lua_State* L) {
     const double x = luaL_checknumber(L, 1);
     const double y = luaL_checknumber(L, 2);
     const double z = luaL_checknumber(L, 3);
+    constexpr double kMaxWorldCoord = 500000.0;
     if (!host || !host->active_net_ || !host->active_adapter_ ||
         !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) ||
+        std::fabs(x) > kMaxWorldCoord || std::fabs(y) > kMaxWorldCoord || std::fabs(z) > kMaxWorldCoord ||
         host->active_net_->is_teleport_blocked_by_mode()) {
         lua_pushboolean(L, 0);
         return 1;

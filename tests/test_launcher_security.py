@@ -402,6 +402,23 @@ class LauncherSecurityTests(unittest.TestCase):
                     offenders.append(str(p.relative_to(repo_root)))
         self.assertEqual(offenders, [], f"Em dashes found in: {offenders}")
 
+    def test_uri_sanitization_and_windows_launcher_hardening(self):
+        from psycoopdx_launcher.network_helpers import parse_online_invite
+
+        # Crafted psycoop:// URIs with control chars, newlines, or excessive length must be rejected
+        self.assertIsNone(parse_online_invite("psycoop://relay.example.com:27779/CAMP-482\n&calc"))
+        self.assertIsNone(parse_online_invite("CAMP-482\x00@relay.example.com:27779"))
+        self.assertIsNone(parse_online_invite("psycoop://" + ("a" * 165) + "/CAMP-482"))
+
+        repo_root = Path(__file__).resolve().parent.parent
+        bat_text = (repo_root / "platforms" / "windows" / "PsyCoopDX-Launcher.bat").read_text(encoding="utf-8")
+        self.assertNotIn("%*", bat_text)
+        self.assertIn("DisableDelayedExpansion", bat_text)
+
+        ps1_text = (repo_root / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        self.assertIn("https://github.com/coreydwillis/psycoopdx/releases/", ps1_text)
+        self.assertIn("Sanitize-IniValue $invClean 160", ps1_text)
+
 
 if __name__ == "__main__":
     unittest.main()

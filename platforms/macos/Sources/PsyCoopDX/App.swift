@@ -180,7 +180,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.42"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.43"
         return "v\(ver)"
     }()
 
@@ -330,7 +330,9 @@ final class LauncherModel: ObservableObject {
     }
 
     func handleIncomingInvite(_ raw: String) {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = String(raw.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F })
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = String(cleaned.prefix(160))
         guard !trimmed.isEmpty else { return }
         selectedTab = .join
         joinViewMode = .code

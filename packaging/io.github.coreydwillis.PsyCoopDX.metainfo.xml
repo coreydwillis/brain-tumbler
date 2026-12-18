@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.43" date="2026-12-18">
+      <description>
+        <p>Security and safety hardening pass: eliminated raw %* argument expansion in the Windows batch launcher wrapper, restricted Windows update links strictly to the official psycoopdx GitHub releases path, sanitized incoming psycoop:// invite URIs across Linux, macOS, and Windows (stripping control characters and capping length), added Host-side per-peer chat and ping flood rate limiting plus bounded world coordinate validation, hardened psycoop_relay against oversized control/PSYR datagrams, binary PSYR packet floods, and invalid JOIN room code reflection, and bounded Lua 5.4 mod teleport coordinates and world name inputs.</p>
+      </description>
+    </release>
     <release version="0.9.42" date="2026-12-18">
       <description>
         <p>HUD and launcher polish pass: added distinct violet color coding for private whispers, gold highlights for Podium and All-Ready/All-PSI-Powers notices, red highlights for moderation/lock alerts, and cyan accents for travel, unstuck, and ready feedback across both OpenGL (Linux/macOS) and Win32 (Windows) HUDs; refreshed Controls &amp; Guide tabs on Linux and macOS launchers with complete command documentation and dedicated PsyNet relay guidance.</p>

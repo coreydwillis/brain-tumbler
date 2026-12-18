@@ -414,7 +414,10 @@ public enum NetworkUtils {
 
     public static func parseOnlineInvite(_ rawInput: String) -> (roomCode: String, host: String, port: UInt16)? {
         let s = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !s.isEmpty else { return nil }
+        guard !s.isEmpty, s.count <= 160,
+              !s.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
+            return nil
+        }
         let codeAllowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
         func isValidCode(_ c: String) -> Bool {
             c.count >= 2 && c.count <= 32 && !c.allSatisfy(\.isNumber) && c.unicodeScalars.allSatisfy { codeAllowed.contains($0) }

@@ -241,11 +241,13 @@ int main() {
         assert(dir_mods.dispatch_chat_command(host, host_ad, "/hi"));
         std::filesystem::remove_all(tmp_mods, ec);
 
-        // Verify new v0.9.41 Mod API helpers (psy_get_world_name, psy_is_all_powers, psy_teleport, HOOK_ON_ROUND_END)
+        // Verify new v0.9.41+ Mod API helpers (psy_get_world_name, psy_is_all_powers, psy_teleport, HOOK_ON_ROUND_END)
         assert(host_mods.load_mod_string("round-end-check", R"lua(
             assert(psy_get_world_name("MMI1") == "Milkman Conspiracy", "friendly world name")
+            assert(psy_get_world_name(string.rep("A", 128)) == "", "oversized world name capped")
             assert(psy_is_all_powers() == false, "default all powers false")
             assert(psy_teleport(123, 45, 678) == true, "psy_teleport allowed in coop")
+            assert(psy_teleport(1e30, 0, 0) == false, "extreme teleport coords rejected")
             hook_event(HOOK_ON_ROUND_END, function(winner)
                 gGlobalSyncTable.modLastWinner = winner
             end)

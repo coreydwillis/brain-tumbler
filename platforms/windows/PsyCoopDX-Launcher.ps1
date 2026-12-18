@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.42"
+$AppVersion = "0.9.43"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -1566,7 +1566,7 @@ $btnUpdate.Add_Click({
             $res = [System.Windows.Forms.MessageBox]::Show(
                 "PsyCoopDX v$tag is available (current: v$AppVersion). Open GitHub releases page?",
                 "Update Available", "YesNo", "Information")
-            if ($res -eq "Yes" -and $url.StartsWith("https://github.com/")) {
+            if ($res -eq "Yes" -and $url.StartsWith("https://github.com/coreydwillis/psycoopdx/releases/") -and $url -notmatch '[\x00-\x1F\x7F\s]') {
                 Start-Process $url
             }
         } else {
@@ -1610,8 +1610,11 @@ $form.Controls.Add($lblHotkeys)
 if ($JoinInvite -and $JoinInvite.Trim()) {
     $invClean = $JoinInvite.Trim()
     if ($invClean -eq "--join" -and $args.Count -gt 0) { $invClean = "$($args[0])".Trim() }
-    $tabs.SelectedTab = $tabJoin
-    $txtJoinTarget.Text = $invClean
+    $invClean = Sanitize-IniValue $invClean 160
+    if ($invClean) {
+        $tabs.SelectedTab = $tabJoin
+        $txtJoinTarget.Text = $invClean
+    }
 }
 
 [void]$form.ShowDialog()

@@ -138,6 +138,8 @@ public:
     const SavedProgression& saved_progression() const { return saved_; }
     const EntitySyncStore& entity_store() const { return entity_store_; }
     const std::vector<ChatEntry>& chat_log() const { return chat_log_; }
+    std::uint64_t chat_rate_limited_drop_count() const { return chat_rate_limited_drops_; }
+    std::uint64_t ping_rate_limited_drop_count() const { return ping_rate_limited_drops_; }
 
     const PlayerState& latest_player_state(std::uint8_t global_index) const {
         return latest_states_.at(global_index);
@@ -222,6 +224,12 @@ private:
     std::array<CharacterId, kMaxPlayers> spawned_puppet_chars_{};
     std::array<float, kMaxPlayers> peer_last_heard_sec_{};
     std::array<float, kMaxPlayers> low_hp_alert_cooldown_{};
+    std::array<float, kMaxPlayers> peer_chat_window_start_sec_{};
+    std::array<int, kMaxPlayers> peer_chat_window_count_{};
+    std::array<float, kMaxPlayers> peer_ping_window_start_sec_{};
+    std::array<int, kMaxPlayers> peer_ping_window_count_{};
+    std::uint64_t chat_rate_limited_drops_ = 0;
+    std::uint64_t ping_rate_limited_drops_ = 0;
     std::uint8_t last_teleport_target_ = 0xFF;
     std::uint8_t pending_arrival_target_ = 0xFF;
     std::string pending_arrival_level_;

@@ -36,6 +36,7 @@ public:
     int warp_count = 0;
     Vec3 last_puppet_pos{};
     int puppet_updates = 0;
+    int lua_calls = 0;
 
     bool initialize() override { return true; }
     void shutdown() override {}
@@ -53,7 +54,7 @@ public:
         ++warp_count;
     }
     void show_hud_message(const std::string&) override {}
-    bool execute_game_lua(const std::string&) override { return true; }
+    bool execute_game_lua(const std::string&) override { ++lua_calls; return true; }
 };
 
 void send_str(UdpTransport& tx, const Endpoint& to, const std::string& s) {
@@ -398,6 +399,83 @@ int main() {
         }
         send_str(h1, relay_ep, "PSYRELAY1|REGISTER|RM-OVERFLOW|1|16|coop|CAMA|Raz|1|0|Room");
         PSY_CHECK(recv_str(h1, relay) == "PSYRELAY1|RATE_LIMIT");
+    }
+
+    // 10. Fresh v0.9.43 hardening: cue injection guard, Host chat flood & world coord bounds, Relay PSYR flood/size & JOIN reflection
+    {
+        // EngineAdapter sound cue injection guard
+        SecAdapter cue_ad;
+        cue_ad.play_sound_cue("MenuPopup'); os.execute('id') --");
+        cue_ad.play_random_sound_cue("GoodCue|Bad'Cue");
+        PSY_CHECK(cue_ad.lua_calls == 0);
+        cue_ad.play_sound_cue("MenuPopup");
+        PSY_CHECK(cue_ad.lua_calls == 1);
+
+        // Host chat flood rate-limiting (>8 chats in 3s dropped) & extreme coordinate rejection
+        SecAdapter host_ad;
+        SecAdapter cli_ad;
+        CoopNetworkManager host;
+        CoopNetworkManager cli;
+        host.set_lan_broadcast_enabled(false);
+        PSY_CHECK(host.start_host(0, "HostRaz"));
+        PSY_CHECK(cli.start_client("127.0.0.1", host.local_port(), "Spammer"));
+        for (int i = 0; i < 15; ++i) {
+            host.tick(host_ad, 0.04f);
+            cli.tick(cli_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cli.is_connected());
+
+        for (int i = 0; i < 14; ++i) {
+            cli.send_chat("burst_" + std::to_string(i));
+        }
+        cli_ad.state.position = Vec3{1e30f, 0.0f, 0.0f};
+        for (int i = 0; i < 10; ++i) {
+            host.tick(host_ad, 0.04f);
+            cli.tick(cli_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(host.chat_rate_limited_drop_count() >= 4);
+        PSY_CHECK(std::fabs(host_ad.last_puppet_pos.x) <= 500000.0f);
+
+        // Relay oversized control/PSYR drop, PSYR flood rate limit, and invalid JOIN non-reflection
+        PsyCoopRelayServer relay;
+        relay.set_relay_rate_limit(5);
+        PSY_CHECK(relay.start(0));
+        const Endpoint relay_ep{"127.0.0.1", relay.local_port()};
+        UdpTransport host_sock;
+        UdpTransport flood_sock;
+        PSY_CHECK(host_sock.bind(0));
+        PSY_CHECK(flood_sock.bind(0));
+
+        send_str(host_sock, relay_ep, "PSYRELAY1|REGISTER|RLY-SEC|1|16|coop|CAMA|Host");
+        PSY_CHECK(recv_str(host_sock, relay).rfind("PSYRELAY1|REGISTERED|RLY-SEC|", 0) == 0);
+
+        // Invalid JOIN room code must NOT reflect arbitrary payload back via NOTFOUND
+        send_str(flood_sock, relay_ep, "PSYRELAY1|JOIN|../evil|payload");
+        PSY_CHECK(recv_str(flood_sock, relay).empty());
+
+        // Oversized control (>512) and oversized PSYR (>2048) packets must be dropped
+        send_str(flood_sock, relay_ep, "PSYRELAY1|PING|" + std::string(600, 'X'));
+        std::vector<std::uint8_t> huge_psyr = {'P', 'S', 'Y', 'R', 7, 'R', 'L', 'Y', '-', 'S', 'E', 'C'};
+        huge_psyr.resize(2200, 0x41);
+        flood_sock.send_to(relay_ep, huge_psyr);
+        for (int i = 0; i < 5; ++i) {
+            relay.poll_once();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(relay.oversized_drop_count() >= 2);
+
+        // PSYR flood beyond 5 pkt/s must trigger relay_rate_limited_drop_count
+        std::vector<std::uint8_t> ok_psyr = {'P', 'S', 'Y', 'R', 7, 'R', 'L', 'Y', '-', 'S', 'E', 'C', 1, 2, 3, 4};
+        for (int i = 0; i < 12; ++i) {
+            flood_sock.send_to(relay_ep, ok_psyr);
+        }
+        for (int i = 0; i < 5; ++i) {
+            relay.poll_once();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(relay.relay_rate_limited_drop_count() >= 5);
     }
 
     std::cout << "test_security passed\n";
