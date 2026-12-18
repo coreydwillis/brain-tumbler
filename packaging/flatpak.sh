@@ -43,7 +43,7 @@ fi
 flatpak build-finish "$app" --command=psycoopdx-launcher \
     --socket=wayland --socket=fallback-x11 --share=ipc --share=network --socket=pulseaudio \
     --device=dri --talk-name=org.freedesktop.Flatpak \
-    --filesystem=~/Games:rw --filesystem=~/.local/share/Psychonauts:create \
+    --filesystem=~/Games:create --filesystem=~/.local/share/Psychonauts:create \
     --filesystem=~/.local/share/psycoopdx:create \
     --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:ro
 
