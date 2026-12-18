@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import plistlib
 import shlex
 import subprocess
 import sys
@@ -194,15 +195,17 @@ def save_display_settings(
     )
     ini_path.write_text(content, encoding="utf-8")
 
-    # Also mirror into <game_dir>/game/DisplaySettings.ini (or <game_dir>/DisplaySettings.ini) if writable
+    # Also mirror into <game_dir>/game/DisplaySettings.ini (or <game_dir>/DisplaySettings.ini)
+    # if writable, but never write inside a macOS .app bundle (preserves code signatures).
     if game_dir:
         g = Path(game_dir)
-        mirror = (g / "game" / "DisplaySettings.ini") if (g / "game").is_dir() else (g / "DisplaySettings.ini")
-        try:
-            if mirror.parent.is_dir() and mirror.resolve() != ini_path.resolve():
-                mirror.write_text(content, encoding="utf-8")
-        except OSError:
-            pass
+        if g.suffix.lower() != ".app":
+            mirror = (g / "game" / "DisplaySettings.ini") if (g / "game").is_dir() else (g / "DisplaySettings.ini")
+            try:
+                if mirror.parent.is_dir() and mirror.resolve() != ini_path.resolve():
+                    mirror.write_text(content, encoding="utf-8")
+            except OSError:
+                pass
     return ini_path
 
 
@@ -252,6 +255,29 @@ def is_valid_game_dir(path: Path | str | None) -> bool:
         or (p / "Psychonauts.exe").is_file()
         or (p / "Psychonauts.app").is_dir()
     )
+
+
+def resolve_macos_bundle_executable(app_bundle: Path) -> Path | None:
+    """Resolve Contents/MacOS/<CFBundleExecutable> inside a macOS .app bundle."""
+    plist_path = app_bundle / "Contents" / "Info.plist"
+    macos_dir = app_bundle / "Contents" / "MacOS"
+    if plist_path.is_file():
+        try:
+            with open(plist_path, "rb") as fh:
+                info = plistlib.load(fh)
+            exe_name = str(info.get("CFBundleExecutable") or "").strip()
+            if exe_name:
+                cand = macos_dir / exe_name
+                if cand.is_file():
+                    return cand
+        except Exception:
+            pass
+    if macos_dir.is_dir():
+        for name in ("Psychonauts", "psychonauts"):
+            cand = macos_dir / name
+            if cand.is_file():
+                return cand
+    return None
 
 
 def gamescope_available() -> bool:
@@ -358,13 +384,19 @@ def launch_psychonauts(
     if os_name == "macos":
         app_bundle = game_dir if game_dir.suffix.lower() == ".app" else (game_dir / "Psychonauts.app")
         if app_bundle.is_dir():
-            cmd = ["open", "-a", str(app_bundle)]
-            if extra_args.strip():
-                cmd.extend(["--args", *shlex.split(extra_args.strip())])
             env = dict(os.environ)
             for k in os_env_unset:
                 env.pop(k, None)
             env.update(os_env_set)
+            mac_exe = resolve_macos_bundle_executable(app_bundle)
+            if mac_exe is not None:
+                cmd = [str(mac_exe)]
+                if extra_args.strip():
+                    cmd.extend(shlex.split(extra_args.strip()))
+                return subprocess.Popen(cmd, cwd=str(mac_exe.parent), env=env)
+            cmd = ["open", "-a", str(app_bundle)]
+            if extra_args.strip():
+                cmd.extend(["--args", *shlex.split(extra_args.strip())])
             return subprocess.Popen(cmd, env=env)
 
     # Linux-specific OpenAL fix (only touches bundled libopenal.so.1 if 32-bit system OpenAL exists)

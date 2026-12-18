@@ -14,6 +14,7 @@ from psychonauts_launcher.core.settings import (
     DisplaySettings,
     build_launch_command,
     load_display_settings,
+    resolve_macos_bundle_executable,
     save_display_settings,
 )
 
@@ -87,6 +88,28 @@ class TestSettings(unittest.TestCase):
             self.assertTrue(loaded.fsfx)
             self.assertFalse(loaded.shadows)
             self.assertAlmostEqual(loaded.gamma_correction, 1.25, places=3)
+
+    def test_save_display_settings_skips_macos_app_bundle_mirror(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ini = Path(tmp) / "DisplaySettings.ini"
+            bundle = Path(tmp) / "Psychonauts.app"
+            bundle.mkdir()
+            save_display_settings(DisplaySettings(), path=ini, game_dir=bundle)
+            self.assertTrue(ini.is_file())
+            self.assertFalse((bundle / "DisplaySettings.ini").exists())
+
+    def test_resolve_macos_bundle_executable(self) -> None:
+        import plistlib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "Psychonauts.app"
+            macos_dir = bundle / "Contents" / "MacOS"
+            macos_dir.mkdir(parents=True)
+            exe = macos_dir / "Psychonauts"
+            exe.write_text("#!/bin/sh\n", encoding="utf-8")
+            with open(bundle / "Contents" / "Info.plist", "wb") as fh:
+                plistlib.dump({"CFBundleExecutable": "Psychonauts"}, fh)
+            self.assertEqual(resolve_macos_bundle_executable(bundle), exe)
 
 
 if __name__ == "__main__":
