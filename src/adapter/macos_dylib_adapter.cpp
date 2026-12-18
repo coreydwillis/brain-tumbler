@@ -5,7 +5,7 @@
 #include "mods/character_registry.h"
 #include "net/network_manager.h"
 
-#include <OpenGL/OpenGL.h>
+#include <CoreFoundation/CoreFoundation.h>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -16,6 +16,8 @@
 #include <fstream>
 #include <mach-o/dyld.h>
 #include <mutex>
+#include <objc/message.h>
+#include <objc/runtime.h>
 #include <pthread.h>
 #include <sstream>
 #include <string>
@@ -107,10 +109,11 @@ struct MacSymbols {
     LuaTypeFn lua_type = nullptr;
 
     void resolve() {
-        // Note: macOS dlsym() automatically prepends '_', so pass C++ mangled names without leading '_'
-        script_vm_slot   = resolve_main_symbol<EScriptVM**>("ZN9EScriptVM12m_spScriptVME", gog_macos_addr::kScriptVMSingleton);
-        get_global_state = resolve_main_symbol<GetGlobalStateFn>("ZN9EScriptVM14GetGlobalStateEv", gog_macos_addr::kGetGlobalState);
-        in_cutscene      = resolve_main_symbol<InCutsceneFn>("ZN9EScriptVM10InCutsceneEv", gog_macos_addr::kInCutscene);
+        // Mach-O symtab stores C++ symbols with two leading underscores (__ZN9...),
+        // and dlsym() prepends one underscore, so pass a single leading underscore here.
+        script_vm_slot   = resolve_main_symbol<EScriptVM**>("_ZN9EScriptVM12m_spScriptVME", gog_macos_addr::kScriptVMSingleton);
+        get_global_state = resolve_main_symbol<GetGlobalStateFn>("_ZN9EScriptVM14GetGlobalStateEv", gog_macos_addr::kGetGlobalState);
+        in_cutscene      = resolve_main_symbol<InCutsceneFn>("_ZN9EScriptVM10InCutsceneEv", gog_macos_addr::kInCutscene);
         lua_dostring     = resolve_main_symbol<LuaDoStringFn>("lua_dostring", gog_macos_addr::kLuaDoString);
         lua_getglobal    = resolve_main_symbol<LuaGetGlobalFn>("lua_getglobal", gog_macos_addr::kLuaGetGlobal);
         lua_gettop       = resolve_main_symbol<LuaGetTopFn>("lua_gettop", gog_macos_addr::kLuaGetTop);
@@ -501,8 +504,10 @@ private:
 static MacOSDylibAdapter g_adapter;
 static CoopNetworkManager g_net;
 static dispatch_source_t g_tick_timer = nullptr;
+static CFRunLoopTimerRef g_runloop_timer = nullptr;
 static std::chrono::steady_clock::time_point g_last_frame;
 static std::mutex g_tick_mutex;
+static IMP g_orig_flush_buffer = nullptr;
 
 static void tick_from_macos_loop() {
     if (!pthread_main_np()) {
@@ -526,21 +531,32 @@ static void tick_from_macos_loop() {
     g_net.tick(g_adapter, dt);
 }
 
-static CGLError psycoop_CGLFlushDrawable(CGLContextObj ctx) {
+static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     tick_from_macos_loop();
-    return CGLFlushDrawable(ctx);
+    if (g_orig_flush_buffer) {
+        reinterpret_cast<void (*)(id, SEL)>(g_orig_flush_buffer)(self, _cmd);
+    }
 }
 
-#define PSYCOOP_DYLD_INTERPOSE(_replacement, _replacee) \
-    __attribute__((used)) static struct { \
-        const void* replacement; \
-        const void* replacee; \
-    } _interpose_##_replacee __attribute__((section("__DATA,__interpose"))) = { \
-        reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(&(_replacement))), \
-        reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(&(_replacee))) \
+static void install_nsopengl_flush_hook() {
+    Class cls = objc_getClass("NSOpenGLContext");
+    if (!cls) {
+        write_log_line("[psycoopdx] WARN: NSOpenGLContext class not found for swizzling");
+        return;
     }
+    SEL sel = sel_registerName("flushBuffer");
+    Method method = class_getInstanceMethod(cls, sel);
+    if (!method) {
+        write_log_line("[psycoopdx] WARN: -[NSOpenGLContext flushBuffer] method not found");
+        return;
+    }
+    g_orig_flush_buffer = method_setImplementation(method, reinterpret_cast<IMP>(psycoop_nsopengl_flush_buffer));
+    write_log_line("[psycoopdx] Swizzled -[NSOpenGLContext flushBuffer] for per-frame ticking");
+}
 
-PSYCOOP_DYLD_INTERPOSE(psycoop_CGLFlushDrawable, CGLFlushDrawable);
+static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/) {
+    tick_from_macos_loop();
+}
 
 __attribute__((constructor))
 static void psycoop_macos_on_load() {
@@ -578,7 +594,24 @@ static void psycoop_macos_on_load() {
         write_log_line("[psycoopdx] Loaded in standby mode (configure psycoopdx.ini or PSYCOOP_MODE)");
     }
 
-    // Schedule 30 Hz fallback timer on main queue; CGLFlushDrawable interpose also drives every frame.
+    // 1. Swizzle -[NSOpenGLContext flushBuffer], which statically linked SDL2 Cocoa_GL_SwapWindow calls every frame.
+    install_nsopengl_flush_hook();
+
+    // 2. Attach a 30 Hz CFRunLoopTimer to CFRunLoopGetMain() in kCFRunLoopCommonModes
+    //    so ticks also fire whenever SDL2 Cocoa_PumpEvents polls NSApp events.
+    g_runloop_timer = CFRunLoopTimerCreate(
+        kCFAllocatorDefault,
+        CFAbsoluteTimeGetCurrent() + 0.1,
+        0.033,
+        0,
+        0,
+        psycoop_runloop_timer_cb,
+        nullptr);
+    if (g_runloop_timer) {
+        CFRunLoopAddTimer(CFRunLoopGetMain(), g_runloop_timer, kCFRunLoopCommonModes);
+    }
+
+    // 3. Fallback main-queue GCD timer.
     g_tick_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
     dispatch_source_set_timer(g_tick_timer,
                               dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC),
@@ -592,6 +625,11 @@ static void psycoop_macos_on_load() {
 
 __attribute__((destructor))
 static void psycoop_macos_on_unload() {
+    if (g_runloop_timer) {
+        CFRunLoopTimerInvalidate(g_runloop_timer);
+        CFRelease(g_runloop_timer);
+        g_runloop_timer = nullptr;
+    }
     if (g_tick_timer) {
         dispatch_source_cancel(g_tick_timer);
         g_tick_timer = nullptr;

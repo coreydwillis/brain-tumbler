@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.9" date="2026-12-17">
+      <description>
+        <p>macOS Mach-O fix (#10): swizzled -[NSOpenGLContext flushBuffer] + CFRunLoopTimer, restored single-underscore dlsym for __ZN9... C++ symbols, and inside-out ad-hoc signing to strip app-sandbox and Hardened Runtime.</p>
+      </description>
+    </release>
     <release version="0.8.8" date="2026-12-17">
       <description>
         <p>Implemented remote puppet physics disable (SetPhysics), LoadAnim playback, floating DrawText nametags (#8/#11), and live 2 Hz Lua progression sync for PSI powers, rank, and arrowheads (#12).</p>

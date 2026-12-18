@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.8.8 LANGUAGES CXX)
+project(psycoopdx VERSION 0.8.9 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,7 +62,7 @@ if (PSYCOOPDX_BUILD_MACOS_DYLIB AND APPLE)
     add_library(psycoopdx SHARED
         src/adapter/macos_dylib_adapter.cpp
     )
-    target_link_libraries(psycoopdx PRIVATE psycoopdx_core "-framework OpenGL")
+    target_link_libraries(psycoopdx PRIVATE psycoopdx_core "-framework CoreFoundation" objc)
 endif()
 
 if (PSYCOOPDX_BUILD_TESTS)

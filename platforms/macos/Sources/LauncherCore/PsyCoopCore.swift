@@ -342,16 +342,20 @@ public enum GameLauncher {
         return staged
     }
 
-    /// Returns a launchable .app URL whose binary allows DYLD_INSERT_LIBRARIES.
-    /// If the original .app has Hardened Runtime (which blocks DYLD_INSERT_LIBRARIES),
-    /// creates/reuses an APFS clone in ~/Library/Application Support/psycoopdx/Psychonauts.app,
-    /// strips quarantine/Finder xattrs, and ad-hoc signs it so /Applications/Psychonauts.app is untouched.
+    /// Returns a launchable .app URL whose binary allows DYLD_INSERT_LIBRARIES and is NOT sandboxed.
+    /// GOG's macOS Psychonauts.app ships with Hardened Runtime (flags=0x10000) AND com.apple.security.app-sandbox,
+    /// both of which block DYLD_INSERT_LIBRARIES and ~/Library/Logs writes.
+    /// Creates/reuses an APFS clone in ~/Library/Application Support/psycoopdx/Psychonauts.app,
+    /// strips quarantine/Finder xattrs, and ad-hoc signs from the inside out (stripping sandbox & runtime).
     private static func prepareInjectableAppURL(from appURL: URL) throws -> URL {
         let fm = FileManager.default
         let check = runTool("/usr/bin/codesign", ["-dv", appURL.path])
+        appendLauncherLog("orig codesign: \(check.output.replacingOccurrences(of: "\n", with: " | "))")
 
-        let needsResign = check.output.contains("flags=0x10000(runtime)") || check.output.contains("runtime)")
-        if !needsResign {
+        let alreadyAdhocClean = check.output.contains("Signature=adhoc") &&
+            !check.output.contains("runtime") &&
+            !check.output.contains("0x10000")
+        if alreadyAdhocClean {
             return appURL
         }
 
@@ -374,14 +378,30 @@ public enum GameLauncher {
             }
         }
 
-        // Strip Finder/quarantine xattrs before signing so codesign never fails with resource-fork detritus
+        // Strip Finder/quarantine xattrs and remove legacy CodeResources symlink if present
         _ = runTool("/usr/bin/xattr", ["-cr", cloneURL.path])
-        let sign = runTool("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", cloneURL.path])
-        if sign.status != 0 {
+
+        // Sign nested dylibs, main executable, and app bundle from the inside out (no --entitlements, no --options runtime)
+        let macosDir = cloneURL.appendingPathComponent("Contents/MacOS", isDirectory: true)
+        if let items = try? fm.contentsOfDirectory(at: macosDir, includingPropertiesForKeys: nil) {
+            for item in items where item.pathExtension == "dylib" {
+                _ = runTool("/usr/bin/codesign", ["--force", "--sign", "-", item.path])
+            }
+        }
+        let binSign = runTool("/usr/bin/codesign", ["--force", "--sign", "-", macosDir.appendingPathComponent("Psychonauts").path])
+        if binSign.status != 0 {
             throw NSError(domain: "psycoopdx", code: 4, userInfo: [
-                NSLocalizedDescriptionKey: "Failed to ad-hoc sign Psychonauts.app clone: \(sign.output)"
+                NSLocalizedDescriptionKey: "Failed to ad-hoc sign Psychonauts binary: \(binSign.output)"
             ])
         }
+        let appSign = runTool("/usr/bin/codesign", ["--force", "--sign", "-", cloneURL.path])
+        if appSign.status != 0 {
+            throw NSError(domain: "psycoopdx", code: 5, userInfo: [
+                NSLocalizedDescriptionKey: "Failed to ad-hoc sign Psychonauts.app clone: \(appSign.output)"
+            ])
+        }
+        let verify = runTool("/usr/bin/codesign", ["-dv", macosDir.appendingPathComponent("Psychonauts").path])
+        appendLauncherLog("clone codesign: \(verify.output.replacingOccurrences(of: "\n", with: " | "))")
         return cloneURL
     }
 
