@@ -105,9 +105,101 @@ std::atomic<bool> g_keep_cutscenes{true};
 
 using BinkOpenFn = void* (WINAPI*)(const char*, std::uint32_t);
 using GetFileAttributesAFn = DWORD (WINAPI*)(LPCSTR);
+using Direct3DCreate9Fn = void* (WINAPI*)(UINT);
+using D3D9CreateDeviceFn = HRESULT (WINAPI*)(void*, UINT, UINT, HWND, DWORD, void*, void**);
+using D3D9PresentFn = HRESULT (WINAPI*)(void*, const RECT*, const RECT*, HWND, const RGNDATA*);
+
 BinkOpenFn g_real_bink_open = nullptr;
 GetFileAttributesAFn g_real_get_file_attributes_a = nullptr;
-std::once_flag g_video_hooks_once;
+Direct3DCreate9Fn g_real_d3d9_create = nullptr;
+D3D9CreateDeviceFn g_real_d3d9_create_device = nullptr;
+D3D9PresentFn g_real_d3d9_present = nullptr;
+
+std::atomic<bool> g_d3d9_iat_hooked{false};
+std::atomic<bool> g_d3d9_present_hooked{false};
+std::atomic<bool> g_d3d9_present_seen{false};
+std::once_flag g_iat_hooks_once;
+std::once_flag g_config_flags_once;
+
+void tick_win32_game_frame();
+
+bool patch_com_vtable_slot(void* com_obj, std::size_t slot_index, void* hook_fn, void** orig_out) {
+    if (!com_obj || !hook_fn) return false;
+    auto** vtable = *reinterpret_cast<void***>(com_obj);
+    if (!vtable) return false;
+    if (vtable[slot_index] == hook_fn) {
+        return true;
+    }
+    DWORD old_prot = 0;
+    if (!VirtualProtect(&vtable[slot_index], sizeof(void*), PAGE_READWRITE, &old_prot)) {
+        return false;
+    }
+    if (orig_out && !*orig_out) {
+        *orig_out = vtable[slot_index];
+    }
+    vtable[slot_index] = hook_fn;
+    DWORD unused = 0;
+    VirtualProtect(&vtable[slot_index], sizeof(void*), old_prot, &unused);
+    return true;
+}
+
+HRESULT WINAPI hooked_d3d9_present(
+    void* device,
+    const RECT* src_rect,
+    const RECT* dst_rect,
+    HWND dst_window,
+    const RGNDATA* dirty_region) {
+    if (!g_d3d9_present_seen.exchange(true, std::memory_order_acq_rel)) {
+        write_win_log("[psycoopdx] IDirect3DDevice9::Present active (main-thread Lua ticking enabled)");
+    }
+    if (g_running.load(std::memory_order_relaxed)) {
+        tick_win32_game_frame();
+    }
+    return g_real_d3d9_present
+        ? g_real_d3d9_present(device, src_rect, dst_rect, dst_window, dirty_region)
+        : S_OK;
+}
+
+HRESULT WINAPI hooked_d3d9_create_device(
+    void* d3d9,
+    UINT adapter,
+    UINT device_type,
+    HWND focus_window,
+    DWORD behavior_flags,
+    void* presentation_params,
+    void** returned_device) {
+    const HRESULT hr = g_real_d3d9_create_device
+        ? g_real_d3d9_create_device(d3d9, adapter, device_type, focus_window,
+                                    behavior_flags, presentation_params, returned_device)
+        : E_FAIL;
+    if (SUCCEEDED(hr) && returned_device && *returned_device) {
+        void* orig_present = nullptr;
+        // IDirect3DDevice9::Present is vtable slot 17 (Microsoft D3D9 COM ABI)
+        if (patch_com_vtable_slot(*returned_device, 17,
+                                  reinterpret_cast<void*>(&hooked_d3d9_present), &orig_present)) {
+            if (orig_present && !g_real_d3d9_present) {
+                g_real_d3d9_present = reinterpret_cast<D3D9PresentFn>(orig_present);
+            }
+            g_d3d9_present_hooked.store(true, std::memory_order_release);
+        }
+    }
+    return hr;
+}
+
+void* WINAPI hooked_direct3d_create9(UINT sdk_version) {
+    void* d3d9 = g_real_d3d9_create ? g_real_d3d9_create(sdk_version) : nullptr;
+    if (d3d9) {
+        void* orig_create_dev = nullptr;
+        // IDirect3D9::CreateDevice is vtable slot 16 (Microsoft D3D9 COM ABI)
+        if (patch_com_vtable_slot(d3d9, 16,
+                                  reinterpret_cast<void*>(&hooked_d3d9_create_device), &orig_create_dev)) {
+            if (orig_create_dev && !g_real_d3d9_create_device) {
+                g_real_d3d9_create_device = reinterpret_cast<D3D9CreateDeviceFn>(orig_create_dev);
+            }
+        }
+    }
+    return d3d9;
+}
 
 void* WINAPI hooked_bink_open(const char* name, std::uint32_t flags) {
     constexpr std::uint32_t kBinkFromMemory = 0x00800000u;
@@ -171,25 +263,37 @@ bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, 
     return false;
 }
 
+// Safe inside DllMain (no DLL loading, no CRT I/O, no locks): patches the main
+// executable's PE Import Address Table before WinMain -> InitRender() runs.
+void install_main_exe_iat_hooks() {
+    std::call_once(g_iat_hooks_once, []() {
+        void* orig_attr = nullptr;
+        if (patch_main_exe_iat("KERNEL32.dll", "GetFileAttributesA",
+                               reinterpret_cast<void*>(&hooked_get_file_attributes_a), &orig_attr)) {
+            g_real_get_file_attributes_a = reinterpret_cast<GetFileAttributesAFn>(orig_attr);
+        }
+        void* orig_bink = nullptr;
+        if (patch_main_exe_iat("binkw32.dll", "BinkOpen",
+                               reinterpret_cast<void*>(&hooked_bink_open), &orig_bink)) {
+            g_real_bink_open = reinterpret_cast<BinkOpenFn>(orig_bink);
+        }
+        void* orig_d3d9 = nullptr;
+        if (patch_main_exe_iat("d3d9.dll", "Direct3DCreate9",
+                               reinterpret_cast<void*>(&hooked_direct3d_create9), &orig_d3d9)) {
+            g_real_d3d9_create = reinterpret_cast<Direct3DCreate9Fn>(orig_d3d9);
+            g_d3d9_iat_hooked.store(true, std::memory_order_release);
+        }
+    });
+}
+
 void ensure_win_video_skip_hooks() {
-    std::call_once(g_video_hooks_once, []() {
+    install_main_exe_iat_hooks();
+    std::call_once(g_config_flags_once, []() {
         const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
         const bool mp_active = (cfg.mode == "host" || cfg.mode == "client");
         g_mp_active.store(mp_active, std::memory_order_relaxed);
         g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
         g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
-        if (mp_active) {
-            void* orig_attr = nullptr;
-            if (patch_main_exe_iat("KERNEL32.dll", "GetFileAttributesA",
-                                   reinterpret_cast<void*>(&hooked_get_file_attributes_a), &orig_attr)) {
-                g_real_get_file_attributes_a = reinterpret_cast<GetFileAttributesAFn>(orig_attr);
-            }
-            void* orig_bink = nullptr;
-            if (patch_main_exe_iat("binkw32.dll", "BinkOpen",
-                                   reinterpret_cast<void*>(&hooked_bink_open), &orig_bink)) {
-                g_real_bink_open = reinterpret_cast<BinkOpenFn>(orig_bink);
-            }
-        }
     });
 }
 
@@ -523,77 +627,132 @@ private:
     std::array<std::string, kMaxPlayers> cached_names_{};
 };
 
-void worker_loop() {
+struct WinRuntimeState {
     Win32Adapter adapter;
     CoopNetworkManager net;
     GameModeManager gamemode;
     CoopHotkeyState hotkeys;
+    std::string configured_gamemode = "coop";
     bool gamemode_auto_started = false;
     bool controls_paused = false;
-    const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
-    ensure_win_video_skip_hooks();
-    g_mp_active.store(cfg.mode == "host" || cfg.mode == "client", std::memory_order_relaxed);
-    g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
-    g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
-    init_win_log_files(cfg.mode);
-    adapter.initialize();
+    std::chrono::steady_clock::time_point last_frame{};
+    std::mutex tick_mutex;
+};
 
-    adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
-    net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
-    net.set_gamemode(cfg.gamemode);
-    if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
-        net.set_local_character(cdef->id, nullptr);
-    }
+WinRuntimeState& win_rt() {
+    static auto* instance = new WinRuntimeState();
+    return *instance;
+}
 
-    if (cfg.mode == "host") {
-        if (net.start_host(cfg.port, cfg.player_name)) {
-            gamemode.set_mode(net, parse_gamemode_name(cfg.gamemode));
-            adapter.show_hud_message("[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
+std::once_flag g_win_runtime_init_once;
+std::atomic<bool> g_win_runtime_ready{false};
+
+void ensure_win_runtime_initialized() {
+    std::call_once(g_win_runtime_init_once, []() {
+        const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
+        ensure_win_video_skip_hooks();
+        g_mp_active.store(cfg.mode == "host" || cfg.mode == "client", std::memory_order_relaxed);
+        g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
+        g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+        init_win_log_files(cfg.mode);
+
+        write_win_log(std::string("[psycoopdx] Win32 IAT hooks: d3d9=") +
+                      (g_d3d9_iat_hooked.load() ? "1" : "0") +
+                      ", bink=" + (g_real_bink_open ? "1" : "0") +
+                      ", file_attr=" + (g_real_get_file_attributes_a ? "1" : "0"));
+
+        auto& s = win_rt();
+        s.adapter.initialize();
+        s.configured_gamemode = cfg.gamemode;
+        s.last_frame = std::chrono::steady_clock::now();
+
+        s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
+        s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
+        s.net.set_gamemode(cfg.gamemode);
+        if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
+            s.net.set_local_character(cdef->id, nullptr);
         }
-    } else if (cfg.mode == "client") {
-        if (net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
-            adapter.show_hud_message("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name);
-        }
-    } else {
-        const std::string msg = "[psycoopdx] Standby mode (edit psycoopdx.ini to set mode = host or client)";
-        write_win_log(msg);
-        g_win_hud.push_message(msg);
-    }
 
-    auto last = std::chrono::steady_clock::now();
+        if (cfg.mode == "host") {
+            if (s.net.start_host(cfg.port, cfg.player_name)) {
+                s.gamemode.set_mode(s.net, parse_gamemode_name(cfg.gamemode));
+                s.adapter.show_hud_message("[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
+            }
+        } else if (cfg.mode == "client") {
+            if (s.net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
+                s.adapter.show_hud_message("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name);
+            }
+        } else {
+            const std::string msg = "[psycoopdx] Standby mode (edit psycoopdx.ini to set mode = host or client)";
+            write_win_log(msg);
+            g_win_hud.push_message(msg);
+        }
+        g_win_runtime_ready.store(true, std::memory_order_release);
+    });
+}
+
+void tick_win32_game_frame() {
+    ensure_win_runtime_initialized();
+    auto& s = win_rt();
+    std::lock_guard<std::mutex> lock(s.tick_mutex);
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = std::chrono::duration<float>(now - s.last_frame).count();
+    if (dt < 0.004f) {
+        return;
+    }
+    s.last_frame = now;
+
+    s.net.tick(s.adapter, dt);
+    tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
+    s.gamemode.tick(s.net, dt);
+    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.controls_paused);
+
+    DWORD fg_pid = 0;
+    if (HWND fg = GetForegroundWindow()) {
+        GetWindowThreadProcessId(fg, &fg_pid);
+    }
+    bool show_roster = s.hotkeys.roster_pinned;
+    if (fg_pid == GetCurrentProcessId()) {
+        show_roster = s.hotkeys.process(
+            (GetAsyncKeyState(VK_F6) & 0x8000) != 0,
+            (GetAsyncKeyState(VK_F7) & 0x8000) != 0,
+            (GetAsyncKeyState(VK_F8) & 0x8000) != 0,
+            (GetAsyncKeyState(VK_F9) & 0x8000) != 0,
+            (GetAsyncKeyState(VK_TAB) & 0x8000) != 0,
+            s.net, s.adapter);
+    }
+    g_win_hud.set_status_line(build_coop_status_line(s.net, s.gamemode));
+    g_win_hud.set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
+}
+
+void worker_loop() {
+    ensure_win_runtime_initialized();
+    const auto start_tp = std::chrono::steady_clock::now();
+
     while (g_running.load()) {
-        const auto now = std::chrono::steady_clock::now();
-        const float dt = std::chrono::duration<float>(now - last).count();
-        last = now;
-
-        net.tick(adapter, dt);
-        tick_host_gamemode_automation(net, gamemode, adapter, cfg.gamemode, gamemode_auto_started);
-        gamemode.tick(net, dt);
-        tick_gamemode_effects(net, gamemode, adapter, controls_paused);
-
-        DWORD fg_pid = 0;
-        if (HWND fg = GetForegroundWindow()) {
-            GetWindowThreadProcessId(fg, &fg_pid);
+        // When D3D9 Present is hooked, all Lua & netcode ticks run on Psychonauts.exe's
+        // main render thread inside hooked_d3d9_present() to prevent Lua 4.0 thread races.
+        // Only fall back to worker-thread ticking if D3D9 Present never activated after 5s.
+        const bool present_active = g_d3d9_present_seen.load(std::memory_order_acquire);
+        const bool d3d9_expected = g_d3d9_iat_hooked.load(std::memory_order_acquire) ||
+                                   g_d3d9_present_hooked.load(std::memory_order_acquire);
+        const float uptime_sec = std::chrono::duration<float>(
+            std::chrono::steady_clock::now() - start_tp).count();
+        if (!present_active && (!d3d9_expected || uptime_sec > 5.0f)) {
+            tick_win32_game_frame();
         }
-        bool show_roster = hotkeys.roster_pinned;
-        if (fg_pid == GetCurrentProcessId()) {
-            show_roster = hotkeys.process(
-                (GetAsyncKeyState(VK_F6) & 0x8000) != 0,
-                (GetAsyncKeyState(VK_F7) & 0x8000) != 0,
-                (GetAsyncKeyState(VK_F8) & 0x8000) != 0,
-                (GetAsyncKeyState(VK_F9) & 0x8000) != 0,
-                (GetAsyncKeyState(VK_TAB) & 0x8000) != 0,
-                net, adapter);
-        }
-        g_win_hud.set_status_line(build_coop_status_line(net, gamemode));
-        g_win_hud.set_roster_lines(build_coop_roster_lines(net, gamemode), show_roster);
+        // Always pump the Win32 layered HUD overlay window on the thread that created its HWND.
         g_win_hud.tick();
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 
     g_win_hud.shutdown();
-    net.stop();
-    adapter.shutdown();
+    if (g_win_runtime_ready.load(std::memory_order_acquire)) {
+        auto& s = win_rt();
+        std::lock_guard<std::mutex> lock(s.tick_mutex);
+        s.net.stop();
+        s.adapter.shutdown();
+    }
 }
 
 void ensure_real_dinput8() {
@@ -634,6 +793,8 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID /*lpRese
     if (ul_reason_for_call == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(hModule);
         psycoop::g_self_module = hModule;
+        // Patch Psychonauts.exe PE IAT before WinMain -> InitRender() calls Direct3DCreate9.
+        psycoop::install_main_exe_iat_hooks();
         psycoop::g_running.store(true);
         psycoop::g_worker_thread = std::thread(psycoop::worker_loop);
     } else if (ul_reason_for_call == DLL_PROCESS_DETACH) {

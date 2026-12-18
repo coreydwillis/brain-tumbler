@@ -1,0 +1,572 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+    PsyCoopDX Native Windows GUI Launcher (Zero Dependencies)
+    Host & Join cross-platform Psychonauts co-op sessions with Linux, macOS, and Windows.
+#>
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[System.Windows.Forms.Application]::EnableVisualStyles()
+
+$AppVersion = "0.9.13"
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$DiscoveryPort = 27778
+
+$Characters = @(
+    @{ Id = "raz";         Name = "Razputin Aquato" },
+    @{ Id = "lili";        Name = "Lili Zanotto" },
+    @{ Id = "dogen";       Name = "Dogen Boole" },
+    @{ Id = "sasha";       Name = "Agent Sasha Nein" },
+    @{ Id = "milla";       Name = "Agent Milla Vodello" },
+    @{ Id = "ford";        Name = "Ford Cruller" },
+    @{ Id = "oleander";    Name = "Coach Oleander" },
+    @{ Id = "boyd";        Name = "Boyd Cooper (Milkman)" },
+    @{ Id = "bobby";       Name = "Bobby Zilch" },
+    @{ Id = "raz_goggles"; Name = "Raz (Goggles Outfit)" },
+    @{ Id = "raz_swim";    Name = "Raz (Bathing Suit)" }
+)
+
+$Worlds = @(
+    @{ Code = "CAMA"; Name = "Whispering Rock Campgrounds (CAMA)" },
+    @{ Code = "CAGP"; Name = "Campgrounds Main / GPC (CAGP)" },
+    @{ Code = "CAKC"; Name = "Kids' Cabins (CAKC)" },
+    @{ Code = "CABH"; Name = "Bunkhouse / Reception (CABH)" },
+    @{ Code = "MMI1"; Name = "The Milkman Conspiracy (MMI1)" },
+    @{ Code = "BVES"; Name = "Black Velvetopia (BVES)" },
+    @{ Code = "THMS"; Name = "Gloria's Theater (THMS)" },
+    @{ Code = "WWMA"; Name = "Waterloo World (WWMA)" },
+    @{ Code = "LOBA"; Name = "Lungfishopolis (LOBA)" },
+    @{ Code = "ASGR"; Name = "Thorney Towers Asylum (ASGR)" },
+    @{ Code = "MCTC"; Name = "Meat Circus (MCTC)" }
+)
+
+$Modes = @(
+    @{ Id = "coop";     Name = "Co-op Campaign (Open World)" },
+    @{ Id = "hideseek"; Name = "Hide and Seek" },
+    @{ Id = "tag";      Name = "Tag" }
+)
+
+function Sanitize-IniValue([string]$val) {
+    if ($null -eq $val) { return "" }
+    return ($val -replace '[\r\n\0]', ' ').Trim()
+}
+
+function Find-PsychonautsDir {
+    $candidates = @(
+        (Join-Path $ScriptDir "Psychonauts.exe"),
+        "C:\Program Files (x86)\Steam\steamapps\common\Psychonauts\Psychonauts.exe",
+        "C:\Program Files\Steam\steamapps\common\Psychonauts\Psychonauts.exe",
+        "D:\SteamLibrary\steamapps\common\Psychonauts\Psychonauts.exe",
+        "C:\GOG Games\Psychonauts\Psychonauts.exe",
+        "C:\Program Files (x86)\GOG Galaxy\Games\Psychonauts\Psychonauts.exe",
+        "D:\GOG Games\Psychonauts\Psychonauts.exe"
+    )
+    foreach ($exe in $candidates) {
+        if (Test-Path -LiteralPath $exe) {
+            return Split-Path -Parent $exe
+        }
+    }
+    return ""
+}
+
+function Get-LocalLanIp {
+    try {
+        $sock = New-Object System.Net.Sockets.Socket([System.Net.Sockets.AddressFamily]::InterNetwork, [System.Net.Sockets.SocketType]::Dgram, [System.Net.Sockets.ProtocolType]::Udp)
+        $sock.Connect("8.8.8.8", 80)
+        $ip = ([System.Net.IPEndPoint]$sock.LocalEndPoint).Address.ToString()
+        $sock.Close()
+        return $ip
+    } catch {
+        return "127.0.0.1"
+    }
+}
+
+function Encode-InviteCode([string]$ip, [int]$port) {
+    try {
+        $addr = [System.Net.IPAddress]::Parse($ip)
+        $b = $addr.GetAddressBytes()
+        if ($b.Length -ne 4) { return "PSY-LOCAL" }
+        $pHi = [byte](($port -shr 8) -band 0xFF)
+        $pLo = [byte]($port -band 0xFF)
+        return ("PSY-{0:X2}{1:X2}-{2:X2}{3:X2}-{4:X2}{5:X2}" -f $b[0], $b[1], $b[2], $b[3], $pHi, $pLo)
+    } catch {
+        return "PSY-LOCAL"
+    }
+}
+
+function Decode-InviteCode([string]$code) {
+    $clean = ($code.Trim().ToUpper() -replace '^PSY-', '' -replace '-', '')
+    if ($clean -notmatch '^[0-9A-F]{12}$') { return $null }
+    $ip = "{0}.{1}.{2}.{3}" -f [Convert]::ToInt32($clean.Substring(0,2),16),
+                               [Convert]::ToInt32($clean.Substring(2,2),16),
+                               [Convert]::ToInt32($clean.Substring(4,2),16),
+                               [Convert]::ToInt32($clean.Substring(6,2),16)
+    $port = ([Convert]::ToInt32($clean.Substring(8,2),16) -shl 8) -bor [Convert]::ToInt32($clean.Substring(10,2),16)
+    return @{ Ip = $ip; Port = $port }
+}
+
+function Scan-LanLobbies([int]$timeoutMs = 1800) {
+    $found = @{}
+    $udp = $null
+    try {
+        $udp = New-Object System.Net.Sockets.UdpClient
+        $udp.Client.SetSocketOption([System.Net.Sockets.SocketOptionLevel]::Socket, [System.Net.Sockets.SocketOptionName]::ReuseAddress, $true)
+        $udp.Client.Bind((New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, $DiscoveryPort)))
+        $udp.Client.ReceiveTimeout = 200
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($sw.ElapsedMilliseconds -lt $timeoutMs) {
+            try {
+                $ep = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
+                $bytes = $udp.Receive([ref]$ep)
+                $text = [System.Text.Encoding]::UTF8.GetString($bytes)
+                if ($text.StartsWith("PSYCOOP1|")) {
+                    $parts = $text.Split('|')
+                    if ($parts.Length -ge 7) {
+                        $key = "$($ep.Address):$($parts[1])"
+                        $found[$key] = @{
+                            Ip = $ep.Address.ToString()
+                            Port = [int]$parts[1]
+                            Players = "$($parts[2])/$($parts[3])"
+                            Mode = $parts[4]
+                            Level = $parts[5]
+                            Host = $parts[6]
+                        }
+                    }
+                }
+            } catch [System.Net.Sockets.SocketException] {
+                # timeout slice
+            }
+        }
+    } catch {
+        # port busy or firewall
+    } finally {
+        if ($udp) { $udp.Close() }
+    }
+    return @($found.Values)
+}
+
+function Launch-PsyCoop([hashtable]$opts) {
+    $gameDir = $opts.GameDir.Trim()
+    if (-not $gameDir -or -not (Test-Path -LiteralPath (Join-Path $gameDir "Psychonauts.exe"))) {
+        [System.Windows.Forms.MessageBox]::Show(
+            "Please select a valid Psychonauts folder containing Psychonauts.exe.",
+            "PsyCoopDX", "OK", "Warning") | Out-Null
+        return
+    }
+
+    $srcDll = Join-Path $ScriptDir "dinput8.dll"
+    $dstDll = Join-Path $gameDir "dinput8.dll"
+    if ((Test-Path -LiteralPath $srcDll) -and ($srcDll -ne $dstDll)) {
+        try {
+            Copy-Item -LiteralPath $srcDll -Destination $dstDll -Force
+        } catch {
+            [System.Windows.Forms.MessageBox]::Show(
+                "Could not copy dinput8.dll into the game folder:`n$($_.Exception.Message)",
+                "PsyCoopDX", "OK", "Error") | Out-Null
+            return
+        }
+    } elseif (-not (Test-Path -LiteralPath $dstDll)) {
+        [System.Windows.Forms.MessageBox]::Show(
+            "dinput8.dll was not found next to this launcher or in the Psychonauts folder.",
+            "PsyCoopDX", "OK", "Error") | Out-Null
+        return
+    }
+
+    $iniPath = Join-Path $gameDir "psycoopdx.ini"
+    $modeStr = Sanitize-IniValue $opts.Mode
+    $hostIp  = Sanitize-IniValue $opts.HostIp
+    $portVal = [Math]::Max(1024, [Math]::Min(65535, [int]$opts.Port))
+    $pName   = Sanitize-IniValue $opts.PlayerName
+    if (-not $pName) { $pName = "Raz" }
+    $charId  = Sanitize-IniValue $opts.Character
+    $gMode   = Sanitize-IniValue $opts.Gamemode
+    $level   = Sanitize-IniValue $opts.StartLevel
+    $skipVal = if ($opts.SkipIntro) { "true" } else { "false" }
+    $keepVal = if ($opts.KeepCutscenes) { "true" } else { "false" }
+
+    $iniLines = @(
+        "[psycoopdx]"
+        "mode = $modeStr"
+        "host = $hostIp"
+        "port = $portVal"
+        "player_name = $pName"
+        "character = $charId"
+        "gamemode = $gMode"
+        "skip_intro = $skipVal"
+        "keep_cutscenes = $keepVal"
+        "start_level = $level"
+    )
+    Set-Content -LiteralPath $iniPath -Value $iniLines -Encoding ASCII
+
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $gameDir "Psychonauts.exe"
+    $psi.WorkingDirectory = $gameDir
+    $psi.UseShellExecute = $false
+    [System.Diagnostics.Process]::Start($psi) | Out-Null
+}
+
+# --- Dark Theme Colors ---
+$bgMain   = [System.Drawing.Color]::FromArgb(24, 24, 30)
+$bgCard   = [System.Drawing.Color]::FromArgb(34, 35, 44)
+$bgInput  = [System.Drawing.Color]::FromArgb(46, 48, 60)
+$accent   = [System.Drawing.Color]::FromArgb(53, 132, 228)
+$fgText   = [System.Drawing.Color]::FromArgb(240, 242, 248)
+$fgMuted  = [System.Drawing.Color]::FromArgb(165, 170, 185)
+
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "PsyCoopDX v$AppVersion — Psychonauts Multiplayer"
+$form.Size = New-Object System.Drawing.Size(600, 620)
+$form.StartPosition = "CenterScreen"
+$form.BackColor = $bgMain
+$form.ForeColor = $fgText
+$form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$form.FormBorderStyle = "FixedDialog"
+$form.MaximizeBox = $false
+
+# Header
+$lblTitle = New-Object System.Windows.Forms.Label
+$lblTitle.Text = "PsyCoopDX"
+$lblTitle.Font = New-Object System.Drawing.Font("Segoe UI", 18, [System.Drawing.FontStyle]::Bold)
+$lblTitle.Location = New-Object System.Drawing.Point(20, 14)
+$lblTitle.AutoSize = $true
+$form.Controls.Add($lblTitle)
+
+$lblSub = New-Object System.Windows.Forms.Label
+$lblSub.Text = "Cross-Platform Psychonauts Multiplayer (Windows / Linux / macOS)  •  v$AppVersion"
+$lblSub.ForeColor = $fgMuted
+$lblSub.Location = New-Object System.Drawing.Point(22, 48)
+$lblSub.AutoSize = $true
+$form.Controls.Add($lblSub)
+
+# Game Directory Row
+$lblDir = New-Object System.Windows.Forms.Label
+$lblDir.Text = "Psychonauts Folder:"
+$lblDir.Location = New-Object System.Drawing.Point(22, 80)
+$lblDir.AutoSize = $true
+$form.Controls.Add($lblDir)
+
+$txtDir = New-Object System.Windows.Forms.TextBox
+$txtDir.Location = New-Object System.Drawing.Point(22, 102)
+$txtDir.Size = New-Object System.Drawing.Size(445, 26)
+$txtDir.BackColor = $bgInput
+$txtDir.ForeColor = $fgText
+$txtDir.BorderStyle = "FixedSingle"
+$txtDir.Text = Find-PsychonautsDir
+$form.Controls.Add($txtDir)
+
+$btnBrowse = New-Object System.Windows.Forms.Button
+$btnBrowse.Text = "Browse..."
+$btnBrowse.Location = New-Object System.Drawing.Point(475, 101)
+$btnBrowse.Size = New-Object System.Drawing.Size(88, 28)
+$btnBrowse.BackColor = $bgCard
+$btnBrowse.ForeColor = $fgText
+$btnBrowse.FlatStyle = "Flat"
+$btnBrowse.Add_Click({
+    $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dlg.Description = "Select your Psychonauts install folder (containing Psychonauts.exe)"
+    if ($dlg.ShowDialog() -eq "OK") { $txtDir.Text = $dlg.SelectedPath }
+})
+$form.Controls.Add($btnBrowse)
+
+# Tabs
+$tabs = New-Object System.Windows.Forms.TabControl
+$tabs.Location = New-Object System.Drawing.Point(20, 142)
+$tabs.Size = New-Object System.Drawing.Size(544, 385)
+$form.Controls.Add($tabs)
+
+$tabHost = New-Object System.Windows.Forms.TabPage
+$tabHost.Text = "  Host Game  "
+$tabHost.BackColor = $bgCard
+$tabHost.ForeColor = $fgText
+$tabs.TabPages.Add($tabHost)
+
+$tabJoin = New-Object System.Windows.Forms.TabPage
+$tabJoin.Text = "  Join Game  "
+$tabJoin.BackColor = $bgCard
+$tabJoin.ForeColor = $fgText
+$tabs.TabPages.Add($tabJoin)
+
+# --- HOST TAB ---
+$lanIp = Get-LocalLanIp
+$lblInvite = New-Object System.Windows.Forms.Label
+$lblInvite.Text = "Shareable Invite Code:  $(Encode-InviteCode $lanIp 27777)   (LAN: ${lanIp}:27777)"
+$lblInvite.ForeColor = [System.Drawing.Color]::FromArgb(130, 195, 255)
+$lblInvite.Location = New-Object System.Drawing.Point(16, 16)
+$lblInvite.Size = New-Object System.Drawing.Size(400, 22)
+$tabHost.Controls.Add($lblInvite)
+
+$btnCopyInvite = New-Object System.Windows.Forms.Button
+$btnCopyInvite.Text = "Copy Code"
+$btnCopyInvite.Location = New-Object System.Drawing.Point(424, 12)
+$btnCopyInvite.Size = New-Object System.Drawing.Size(96, 26)
+$btnCopyInvite.BackColor = $bgInput
+$btnCopyInvite.ForeColor = $fgText
+$btnCopyInvite.FlatStyle = "Flat"
+$tabHost.Controls.Add($btnCopyInvite)
+
+function Add-FieldLabel($parent, [string]$text, [int]$x, [int]$y) {
+    $l = New-Object System.Windows.Forms.Label
+    $l.Text = $text
+    $l.Location = New-Object System.Drawing.Point($x, $y)
+    $l.AutoSize = $true
+    $parent.Controls.Add($l)
+    return $l
+}
+
+Add-FieldLabel $tabHost "Player Name:" 16 54 | Out-Null
+$txtHostName = New-Object System.Windows.Forms.TextBox
+$txtHostName.Text = "Raz"
+$txtHostName.Location = New-Object System.Drawing.Point(150, 51)
+$txtHostName.Size = New-Object System.Drawing.Size(170, 25)
+$txtHostName.BackColor = $bgInput; $txtHostName.ForeColor = $fgText; $txtHostName.BorderStyle = "FixedSingle"
+$tabHost.Controls.Add($txtHostName)
+
+Add-FieldLabel $tabHost "UDP Port:" 336 54 | Out-Null
+$txtHostPort = New-Object System.Windows.Forms.TextBox
+$txtHostPort.Text = "27777"
+$txtHostPort.Location = New-Object System.Drawing.Point(412, 51)
+$txtHostPort.Size = New-Object System.Drawing.Size(108, 25)
+$txtHostPort.BackColor = $bgInput; $txtHostPort.ForeColor = $fgText; $txtHostPort.BorderStyle = "FixedSingle"
+$tabHost.Controls.Add($txtHostPort)
+
+$btnCopyInvite.Add_Click({
+    $p = 27777; [void][int]::TryParse($txtHostPort.Text, [ref]$p)
+    $code = Encode-InviteCode $lanIp $p
+    [System.Windows.Forms.Clipboard]::SetText($code)
+    $lblInvite.Text = "Copied Invite Code:  $code   (LAN: ${lanIp}:${p})"
+})
+
+Add-FieldLabel $tabHost "Playable Character:" 16 92 | Out-Null
+$cmbHostChar = New-Object System.Windows.Forms.ComboBox
+$cmbHostChar.DropDownStyle = "DropDownList"
+$cmbHostChar.Location = New-Object System.Drawing.Point(150, 89)
+$cmbHostChar.Size = New-Object System.Drawing.Size(370, 25)
+$cmbHostChar.BackColor = $bgInput; $cmbHostChar.ForeColor = $fgText
+foreach ($c in $Characters) { [void]$cmbHostChar.Items.Add($c.Name) }
+$cmbHostChar.SelectedIndex = 0
+$tabHost.Controls.Add($cmbHostChar)
+
+Add-FieldLabel $tabHost "Gamemode:" 16 130 | Out-Null
+$cmbHostMode = New-Object System.Windows.Forms.ComboBox
+$cmbHostMode.DropDownStyle = "DropDownList"
+$cmbHostMode.Location = New-Object System.Drawing.Point(150, 127)
+$cmbHostMode.Size = New-Object System.Drawing.Size(370, 25)
+$cmbHostMode.BackColor = $bgInput; $cmbHostMode.ForeColor = $fgText
+foreach ($m in $Modes) { [void]$cmbHostMode.Items.Add($m.Name) }
+$cmbHostMode.SelectedIndex = 0
+$tabHost.Controls.Add($cmbHostMode)
+
+Add-FieldLabel $tabHost "Starting World:" 16 168 | Out-Null
+$cmbHostWorld = New-Object System.Windows.Forms.ComboBox
+$cmbHostWorld.DropDownStyle = "DropDownList"
+$cmbHostWorld.Location = New-Object System.Drawing.Point(150, 165)
+$cmbHostWorld.Size = New-Object System.Drawing.Size(370, 25)
+$cmbHostWorld.BackColor = $bgInput; $cmbHostWorld.ForeColor = $fgText
+foreach ($w in $Worlds) { [void]$cmbHostWorld.Items.Add($w.Name) }
+$cmbHostWorld.SelectedIndex = 0
+$tabHost.Controls.Add($cmbHostWorld)
+
+$chkSkipIntro = New-Object System.Windows.Forms.CheckBox
+$chkSkipIntro.Text = "Start Directly in World (skip opening logos & title menus)"
+$chkSkipIntro.Checked = $true
+$chkSkipIntro.Location = New-Object System.Drawing.Point(16, 208)
+$chkSkipIntro.AutoSize = $true
+$tabHost.Controls.Add($chkSkipIntro)
+
+$chkKeepCutscenes = New-Object System.Windows.Forms.CheckBox
+$chkKeepCutscenes.Text = "Story Co-op (keep story cutscenes; leave unchecked for Open-World)"
+$chkKeepCutscenes.Checked = $false
+$chkKeepCutscenes.Location = New-Object System.Drawing.Point(16, 238)
+$chkKeepCutscenes.AutoSize = $true
+$tabHost.Controls.Add($chkKeepCutscenes)
+
+$btnHostLaunch = New-Object System.Windows.Forms.Button
+$btnHostLaunch.Text = "Host && Launch Psychonauts"
+$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 290)
+$btnHostLaunch.Size = New-Object System.Drawing.Size(504, 42)
+$btnHostLaunch.BackColor = $accent
+$btnHostLaunch.ForeColor = [System.Drawing.Color]::White
+$btnHostLaunch.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
+$btnHostLaunch.FlatStyle = "Flat"
+$btnHostLaunch.Add_Click({
+    $p = 27777; [void][int]::TryParse($txtHostPort.Text, [ref]$p)
+    Launch-PsyCoop @{
+        GameDir       = $txtDir.Text
+        Mode          = "host"
+        HostIp        = "127.0.0.1"
+        Port          = $p
+        PlayerName    = $txtHostName.Text
+        Character     = $Characters[$cmbHostChar.SelectedIndex].Id
+        Gamemode      = $Modes[$cmbHostMode.SelectedIndex].Id
+        StartLevel    = $Worlds[$cmbHostWorld.SelectedIndex].Code
+        SkipIntro     = $chkSkipIntro.Checked
+        KeepCutscenes = $chkKeepCutscenes.Checked
+    }
+})
+$tabHost.Controls.Add($btnHostLaunch)
+
+# --- JOIN TAB ---
+Add-FieldLabel $tabJoin "Invite Code or Host IP:" 16 18 | Out-Null
+$txtJoinTarget = New-Object System.Windows.Forms.TextBox
+$txtJoinTarget.Text = "127.0.0.1"
+$txtJoinTarget.Location = New-Object System.Drawing.Point(170, 15)
+$txtJoinTarget.Size = New-Object System.Drawing.Size(220, 25)
+$txtJoinTarget.BackColor = $bgInput; $txtJoinTarget.ForeColor = $fgText; $txtJoinTarget.BorderStyle = "FixedSingle"
+$tabJoin.Controls.Add($txtJoinTarget)
+
+Add-FieldLabel $tabJoin "Port:" 400 18 | Out-Null
+$txtJoinPort = New-Object System.Windows.Forms.TextBox
+$txtJoinPort.Text = "27777"
+$txtJoinPort.Location = New-Object System.Drawing.Point(440, 15)
+$txtJoinPort.Size = New-Object System.Drawing.Size(80, 25)
+$txtJoinPort.BackColor = $bgInput; $txtJoinPort.ForeColor = $fgText; $txtJoinPort.BorderStyle = "FixedSingle"
+$tabJoin.Controls.Add($txtJoinPort)
+
+Add-FieldLabel $tabJoin "Player Name:" 16 54 | Out-Null
+$txtJoinName = New-Object System.Windows.Forms.TextBox
+$txtJoinName.Text = "Lili"
+$txtJoinName.Location = New-Object System.Drawing.Point(170, 51)
+$txtJoinName.Size = New-Object System.Drawing.Size(150, 25)
+$txtJoinName.BackColor = $bgInput; $txtJoinName.ForeColor = $fgText; $txtJoinName.BorderStyle = "FixedSingle"
+$tabJoin.Controls.Add($txtJoinName)
+
+Add-FieldLabel $tabJoin "Character:" 16 90 | Out-Null
+$cmbJoinChar = New-Object System.Windows.Forms.ComboBox
+$cmbJoinChar.DropDownStyle = "DropDownList"
+$cmbJoinChar.Location = New-Object System.Drawing.Point(170, 87)
+$cmbJoinChar.Size = New-Object System.Drawing.Size(350, 25)
+$cmbJoinChar.BackColor = $bgInput; $cmbJoinChar.ForeColor = $fgText
+foreach ($c in $Characters) { [void]$cmbJoinChar.Items.Add($c.Name) }
+$cmbJoinChar.SelectedIndex = 1
+$tabJoin.Controls.Add($cmbJoinChar)
+
+Add-FieldLabel $tabJoin "Local Network Lobbies:" 16 128 | Out-Null
+$btnScan = New-Object System.Windows.Forms.Button
+$btnScan.Text = "Scan LAN"
+$btnScan.Location = New-Object System.Drawing.Point(424, 123)
+$btnScan.Size = New-Object System.Drawing.Size(96, 26)
+$btnScan.BackColor = $bgInput; $btnScan.ForeColor = $fgText; $btnScan.FlatStyle = "Flat"
+$tabJoin.Controls.Add($btnScan)
+
+$lstLan = New-Object System.Windows.Forms.ListBox
+$lstLan.Location = New-Object System.Drawing.Point(16, 156)
+$lstLan.Size = New-Object System.Drawing.Size(504, 118)
+$lstLan.BackColor = $bgInput; $lstLan.ForeColor = $fgText; $lstLan.BorderStyle = "FixedSingle"
+$tabJoin.Controls.Add($lstLan)
+
+$script:LanResults = @()
+$btnScan.Add_Click({
+    $btnScan.Enabled = $false
+    $btnScan.Text = "Scanning..."
+    $form.Refresh()
+    $lstLan.Items.Clear()
+    $script:LanResults = Scan-LanLobbies 1800
+    if ($script:LanResults.Count -eq 0) {
+        [void]$lstLan.Items.Add("No LAN lobbies found — click Scan LAN again or enter Host IP / Invite Code above.")
+    } else {
+        foreach ($l in $script:LanResults) {
+            [void]$lstLan.Items.Add("$($l.Host)  —  $($l.Ip):$($l.Port)  ($($l.Players), $($l.Mode), $($l.Level))")
+        }
+    }
+    $btnScan.Text = "Scan LAN"
+    $btnScan.Enabled = $true
+})
+
+$lstLan.Add_SelectedIndexChanged({
+    if ($lstLan.SelectedIndex -ge 0 -and $lstLan.SelectedIndex -lt $script:LanResults.Count) {
+        $sel = $script:LanResults[$lstLan.SelectedIndex]
+        $txtJoinTarget.Text = $sel.Ip
+        $txtJoinPort.Text = "$($sel.Port)"
+    }
+})
+
+$btnJoinLaunch = New-Object System.Windows.Forms.Button
+$btnJoinLaunch.Text = "Join && Launch Psychonauts"
+$btnJoinLaunch.Location = New-Object System.Drawing.Point(16, 290)
+$btnJoinLaunch.Size = New-Object System.Drawing.Size(504, 42)
+$btnJoinLaunch.BackColor = $accent
+$btnJoinLaunch.ForeColor = [System.Drawing.Color]::White
+$btnJoinLaunch.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
+$btnJoinLaunch.FlatStyle = "Flat"
+$btnJoinLaunch.Add_Click({
+    $target = $txtJoinTarget.Text.Trim()
+    $p = 27777; [void][int]::TryParse($txtJoinPort.Text, [ref]$p)
+    if ($target.ToUpper().StartsWith("PSY-")) {
+        $decoded = Decode-InviteCode $target
+        if ($decoded) {
+            $target = $decoded.Ip
+            $p = $decoded.Port
+        }
+    }
+    Launch-PsyCoop @{
+        GameDir       = $txtDir.Text
+        Mode          = "client"
+        HostIp        = $target
+        Port          = $p
+        PlayerName    = $txtJoinName.Text
+        Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
+        Gamemode      = "coop"
+        StartLevel    = "CAMA"
+        SkipIntro     = $true
+        KeepCutscenes = $false
+    }
+})
+$tabJoin.Controls.Add($btnJoinLaunch)
+
+# Footer Controls (Open Logs, Check Updates, Uninstall Mod)
+$btnLogs = New-Object System.Windows.Forms.Button
+$btnLogs.Text = "Open Game / Logs Folder"
+$btnLogs.Location = New-Object System.Drawing.Point(20, 538)
+$btnLogs.Size = New-Object System.Drawing.Size(175, 30)
+$btnLogs.BackColor = $bgCard; $btnLogs.ForeColor = $fgText; $btnLogs.FlatStyle = "Flat"
+$btnLogs.Add_Click({
+    $dir = if (Test-Path -LiteralPath $txtDir.Text) { $txtDir.Text } else { $ScriptDir }
+    Start-Process explorer.exe -ArgumentList "`"$dir`""
+})
+$form.Controls.Add($btnLogs)
+
+$btnUpdate = New-Object System.Windows.Forms.Button
+$btnUpdate.Text = "Check for Updates"
+$btnUpdate.Location = New-Object System.Drawing.Point(205, 538)
+$btnUpdate.Size = New-Object System.Drawing.Size(155, 30)
+$btnUpdate.BackColor = $bgCard; $btnUpdate.ForeColor = $fgText; $btnUpdate.FlatStyle = "Flat"
+$btnUpdate.Add_Click({
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/coreydwillis/psycoopdx/releases/latest" -Headers @{ "User-Agent" = "PsyCoopDX-WinLauncher/$AppVersion" } -TimeoutSec 8
+        $tag = "$($rel.tag_name)".TrimStart('v')
+        $url = "$($rel.html_url)"
+        if ($tag -and $tag -ne $AppVersion) {
+            $res = [System.Windows.Forms.MessageBox]::Show(
+                "PsyCoopDX v$tag is available (current: v$AppVersion). Open GitHub releases page?",
+                "Update Available", "YesNo", "Information")
+            if ($res -eq "Yes" -and $url.StartsWith("https://github.com/")) {
+                Start-Process $url
+            }
+        } else {
+            [System.Windows.Forms.MessageBox]::Show("You are up to date (v$AppVersion).", "PsyCoopDX", "OK", "Information") | Out-Null
+        }
+    } catch {
+        [System.Windows.Forms.MessageBox]::Show("Update check failed: $($_.Exception.Message)", "PsyCoopDX", "OK", "Warning") | Out-Null
+    }
+})
+$form.Controls.Add($btnUpdate)
+
+$btnRemove = New-Object System.Windows.Forms.Button
+$btnRemove.Text = "Remove Mod from Game"
+$btnRemove.Location = New-Object System.Drawing.Point(370, 538)
+$btnRemove.Size = New-Object System.Drawing.Size(194, 30)
+$btnRemove.BackColor = $bgCard; $btnRemove.ForeColor = $fgText; $btnRemove.FlatStyle = "Flat"
+$btnRemove.Add_Click({
+    $dll = Join-Path $txtDir.Text "dinput8.dll"
+    if (Test-Path -LiteralPath $dll) {
+        Remove-Item -LiteralPath $dll -Force -ErrorAction SilentlyContinue
+        [System.Windows.Forms.MessageBox]::Show("Removed dinput8.dll from $($txtDir.Text). Psychonauts is back to stock singleplayer.", "PsyCoopDX", "OK", "Information") | Out-Null
+    } else {
+        [System.Windows.Forms.MessageBox]::Show("dinput8.dll is not currently installed in $($txtDir.Text).", "PsyCoopDX", "OK", "Information") | Out-Null
+    }
+})
+$form.Controls.Add($btnRemove)
+
+[void]$form.ShowDialog()

@@ -69,6 +69,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/psycoopdx-win32-x86 | Out-Null
           Copy-Item build-win32/Release/dinput8.dll dist/psycoopdx-win32-x86/
           Copy-Item build-win32/Release/psycoop_relay.exe dist/psycoopdx-win32-x86/
+          Copy-Item platforms/windows/PsyCoopDX-Launcher.bat dist/psycoopdx-win32-x86/
+          Copy-Item platforms/windows/PsyCoopDX-Launcher.ps1 dist/psycoopdx-win32-x86/
           Copy-Item psycoopdx.ini.example dist/psycoopdx-win32-x86/
           Copy-Item docs/macos-guide.md dist/psycoopdx-win32-x86/
           Copy-Item -Recurse mods dist/psycoopdx-win32-x86/
