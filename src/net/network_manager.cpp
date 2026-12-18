@@ -2105,6 +2105,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (players[hdr.sender_global_index].level_code == last_local_level_) {
                 const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
                 adapter.play_random_sound_cue(sender_cdef.joined_spawn_cues());
+                if (is_quick_emote_text(text)) {
+                    // Animate remote teammate's puppet (dance/taunt/scold/gesture + cyan sparkle aura)
+                    adapter.execute_game_lua("if __psycoop_remote_emote_fx then __psycoop_remote_emote_fx(" +
+                                             std::to_string(hdr.sender_global_index) + ") end");
+                }
                 // Co-op Psychic Rally: nearby teammate's quick-emote heals local player (+2 Mental Health)
                 std::string active_mode;
                 if (auto mv = session_.global_sync_table().get("gamemode");

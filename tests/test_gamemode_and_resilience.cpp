@@ -29,6 +29,7 @@ public:
     std::vector<std::string> queued_collectibles;
     std::vector<std::string> played_sounds;
     std::vector<std::string> hud_messages;
+    std::vector<std::string> executed_lua;
     bool controls_paused = false;
     std::unordered_map<std::uint8_t, CharacterId> puppet_chars;
     std::unordered_map<std::uint8_t, std::string> puppet_names;
@@ -62,7 +63,10 @@ public:
     void apply_remote_world_event(const WorldEvent& ev) override {
         applied_world_events.push_back(ev);
     }
-    bool execute_game_lua(const std::string&) override { return true; }
+    bool execute_game_lua(const std::string& code) override {
+        executed_lua.push_back(code);
+        return true;
+    }
 };
 
 } // namespace
@@ -504,13 +508,31 @@ int main() {
         assert(!rcli.is_connected()); // Second tap cleanly disconnects!
         assert(rcli_ad.level_code == "STMU"); // Returned cleanly to Main Menu!
 
-        // Test character-switch cooldown, randomized spawn cues, and action-matched SFX
+        // Test character-switch cooldown, randomized spawn cues, hurt/emote/land anims & action-matched SFX
         for (const auto& cdef : CharacterRegistry::builtins()) {
             assert(!cdef.sfx_spawn_lines.empty());
             assert(cdef.sfx_spawn_lines.size() >= 5);
+            assert(!cdef.sfx_jump.empty());
+            assert(!cdef.sfx_attack.empty());
+            assert(!cdef.sfx_land.empty());
+            assert(!cdef.sfx_hurt.empty());
             assert(cdef.sfx_attack != "Bacon");
             assert(cdef.sfx_jump != "ConfusionGrenadePin");
             assert(cdef.sfx_jump != "ShieldReady");
+            if (!cdef.uses_raz_rig) {
+                assert(!cdef.npc_idle_anim.empty());
+                assert(!cdef.npc_move_anim.empty());
+                assert(!cdef.npc_jump_anim.empty());
+                assert(!cdef.npc_action_anim.empty());
+                assert(!cdef.npc_hurt_anim.empty());
+                assert(!cdef.npc_emote_anim.empty());
+            }
+            const std::string lcmd = format_set_local_char_lua(cdef);
+            assert(lcmd.find("__psycoop_set_local_char(") != std::string::npos);
+            assert(lcmd.find("; __psycoop_set_local_char_extra(") != std::string::npos);
+            const std::string pcmd = format_ensure_puppet_lua(1, cdef);
+            assert(pcmd.find("__psycoop_ensure_puppet(1,") != std::string::npos);
+            assert(pcmd.find("; __psycoop_set_puppet_extra(1,") != std::string::npos);
         }
         {
             MockAdapter cd_ad;
@@ -614,6 +636,13 @@ int main() {
             }
             assert(saw_rally_host);
             assert(saw_rally_cli);
+            bool saw_remote_emote_lua = false;
+            for (const auto& lc : mcli_ad.executed_lua) {
+                if (lc.find("__psycoop_remote_emote_fx(0)") != std::string::npos) {
+                    saw_remote_emote_lua = true;
+                }
+            }
+            assert(saw_remote_emote_lua);
 
             // 2. King of the Mind: beacon radar blip, contested (+5/s), solo (+10/s), score-goal victory
             GameModeManager mgm;

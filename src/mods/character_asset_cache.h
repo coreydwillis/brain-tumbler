@@ -387,7 +387,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v3";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v4";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -509,21 +509,30 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"CABH.apf", "anims/lili/tk.jan"},
             {"CABH.apf", "anims/lili/flinch.jan"},
             {"CABH.apf", "anims/lili/punch.jan"},
+            {"BBA1.apf", "anims/lili/lili_psireact.jan"},
+            {"BBA1.apf", "anims/lili/smellflower.jan"},
             // Dogen (native dogen skeleton)
+            {"BBA1.apf", "anims/dogen/idle1.jan"},
             {"CABH.apf", "anims/dogen/breathe_posea.jan"},
             {"BBA1.apf", "anims/dogen/runpanic.jan"},
             {"CABH.apf", "anims/dogen/fall_loop.jan"},
+            {"CABH.apf", "anims/dogen/fall_end.jan"},
             {"CABH.apf", "anims/dogen/punch_priority.jan"},
+            {"BBA1.apf", "anims/dogen/punchreaction.jan"},
+            {"CABU.apf", "anims/dogen/talk_hand_rt.jan"},
             // Sasha Nein (native sasha skeleton)
             {"CABU.apf", "anims/sasha/sasha_idle1.jan"},
             {"CASA.apf", "anims/sasha/sashatk.jan"},
             {"CASA.apf", "anims/sasha/jumpon_reaction.jan"},
             {"ASLB.apf", "anims/sasha/sashapsiblast.jan"},
+            {"ASLB.apf", "anims/sasha/sasha_psiblast_reaction.jan"},
+            {"ASCO.apf", "anims/sasha/sashagesture1.jan"},
             // Milla Vodello (native milla skeleton)
             {"CABH.apf", "anims/milla/meditate.jan"},
             {"CABH.apf", "anims/milla/milla_psi_move_loop.jan"},
             {"CABH.apf", "anims/milla/millatk.jan"},
             {"ASLB.apf", "anims/milla/milla_psiblast.jan"},
+            {"ASLB.apf", "anims/milla/milla_psiblast_reaction.jan"},
             {"MIFL.apf", "anims/milla/idle01.jan"},
             {"MIFL.apf", "anims/milla/milla_danceloop01.jan"},
             // Ford Cruller (native janitor skeleton)
@@ -532,27 +541,38 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"CABH.apf", "anims/janitor/jumpon_reaction.jan"},
             {"CABH.apf", "anims/janitor/fordtk.jan"},
             {"CABH.apf", "anims/janitor/ninja_slap.jan"},
+            {"CABU.apf", "anims/janitor/pointup.jan"},
             // Coach Oleander (native coach skeleton)
+            {"BBA1.apf", "anims/coach/coach_breathe.jan"},
             {"CABU.apf", "anims/coach/coach_radioidle1.jan"},
             {"CABU.apf", "anims/coach/coachtk.jan"},
             {"CABU.apf", "anims/coach/coach_psiblast_reaction.jan"},
             {"CABU.apf", "anims/coach/yourlatesoldier.jan"},
             // Boyd Cooper (native boyd skeleton)
             {"MMDM.apf", "anims/boyd/idle1.jan"},
+            {"MMDM.apf", "anims/boyd/talk.jan"},
             {"ASGR.apf", "anims/boyd/boydchalk_walk.jan"},
             {"ASGR.apf", "anims/boyd/tk.jan"},
             {"ASGR.apf", "anims/boyd/firestarting.jan"},
+            {"MMI1.apf", "anims/boyd/flinch.jan"},
             // Bobby Zilch (native bobby skeleton)
+            {"CABH.apf", "anims/bobby/b_breathe.jan"},
             {"CABH.apf", "anims/bobby/talk_loop.jan"},
             {"CABH.apf", "anims/bobby/run.jan"},
             {"CABH.apf", "anims/bobby/walk.jan"},
             {"CABH.apf", "anims/bobby/punch.jan"},
+            {"CABH.apf", "anims/bobby/flinch.jan"},
             {"BBA1.apf", "anims/bobby/jumpontorail.jan"},
+            {"BBA1.apf", "anims/bobby/a_taunt01.jan"},
             // Censor (native censor1l skeleton)
             {"BVRB.apf", "anims/censor1l/idle1.jan"},
             {"BVRB.apf", "anims/censor1l/run3.jan"},
             {"BVRB.apf", "anims/censor1l/jump_loop.jan"},
+            {"BVRB.apf", "anims/censor1l/jump_end.jan"},
             {"BVRB.apf", "anims/censor1l/melee1_scaled.jan"},
+            {"BVRB.apf", "anims/censor1l/melee2_scaled.jan"},
+            {"BVRB.apf", "anims/censor1l/damagefront_med.jan"},
+            {"BVRB.apf", "anims/censor1l/scold.jan"},
         };
 
         std::unordered_map<std::string, std::vector<std::string>> anims_by_apf;
@@ -619,9 +639,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
     const bool has_meshes = stats.meshes_written > 0 ||
                             std::filesystem::is_regular_file(work_resource_dir / "characters" / "sasha.plb", ec);
     const bool has_anims = stats.anims_written > 0 ||
-                           std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "punch.jan", ec);
+                           std::filesystem::is_regular_file(work_resource_dir / "anims" / "bobby" / "a_taunt01.jan", ec);
     if (has_meshes && has_anims) {
-        const std::string tag = "psycoopdx-character-cache-v3\n";
+        const std::string tag = "psycoopdx-character-cache-v4\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;
