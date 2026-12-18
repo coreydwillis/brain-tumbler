@@ -33,6 +33,12 @@ cp LICENSE CREDITS.md THIRD_PARTY_NOTICES.md "$files/share/licenses/$id/"
 cp "packaging/$id.desktop" "$files/share/applications/"
 cp "packaging/$id.metainfo.xml" "$files/share/metainfo/"
 cp "packaging/$id.svg" "$files/share/icons/hicolor/scalable/apps/"
+if command -v desktop-file-validate >/dev/null 2>&1; then
+    desktop-file-validate "$files/share/applications/$id.desktop"
+fi
+if command -v appstreamcli >/dev/null 2>&1; then
+    appstreamcli validate --no-net --explain "$files/share/metainfo/$id.metainfo.xml"
+fi
 
 flatpak build-finish "$app" --command=psycoopdx-launcher \
     --socket=wayland --socket=fallback-x11 --share=ipc --share=network --socket=pulseaudio \
