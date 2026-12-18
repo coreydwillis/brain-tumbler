@@ -463,6 +463,13 @@ public:
                     oss << "if EnablePower then EnablePower(" << bit << ", 1) end ";
                 }
             }
+            if ((progression.unlocked_powers & kPsiAll) == kPsiAll) {
+                oss << "if Global and Global.player and Global.player.stats then "
+                    << "local st = Global.player.stats "
+                    << "if st.psiBlastAmmo and st.psiBlastAmmo < 30 then st.psiBlastAmmo = 30 end "
+                    << "if st.confusionAmmo and st.confusionAmmo < 10 then st.confusionAmmo = 10 end "
+                    << "end ";
+            }
         }
         do_string(L, oss.str().c_str());
     }
@@ -739,7 +746,7 @@ void ensure_win_runtime_initialized() {
         s.last_frame = std::chrono::steady_clock::now();
 
         s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
-        s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level);
+        s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers);
         s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
         s.net.set_gamemode(cfg.gamemode);
         if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {

@@ -25,6 +25,7 @@ struct CoopConfig {
     std::string server_name;          // Optional public lobby display name in Online Server Browser
     std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
     bool public_listing = true;       // Show room in PsyNet public server browser when using relay
+    bool unlock_all_powers = false;   // Server-wide option: unlock all 8 PSI abilities for everyone
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
@@ -72,6 +73,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "server_name") cfg.server_name = val;
             else if (key == "password" || key == "lobby_password") cfg.lobby_password = val;
             else if (key == "public_listing" || key == "public") cfg.public_listing = parse_bool_str(val, cfg.public_listing);
+            else if (key == "unlock_all_powers" || key == "all_powers") cfg.unlock_all_powers = parse_bool_str(val, cfg.unlock_all_powers);
         }
     }
 
@@ -91,6 +93,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_SERVER_NAME")) cfg.server_name = v;
     if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
     if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
+    if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
 
     return cfg;
 }

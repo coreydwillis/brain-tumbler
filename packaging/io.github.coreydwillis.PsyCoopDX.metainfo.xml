@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.38" date="2026-12-18">
+      <description>
+        <p>Authentic per-character voice and action sound effects for all 11 characters (lazy-loading each character's native voice bank and cleanly intercepting Raz's native jump/pain vocals on non-Raz characters), server-wide Unlock All PSI Powers for Everyone toggle (/allpowers on|off, Quick-Action Menu, and all 3 launchers), clean mode-change briefings and /rules command, plus seamless dedicated online relay servers (Docker Compose, systemd, Fly.io, 1-step Online Invites like CAMP-482@relay.example.com:27779, server labels in PONG, and 3-probe NAT hole-punching with instant relay fallback) so friends can play online without Tailscale.</p>
+      </description>
+    </release>
     <release version="0.9.37" date="2026-12-18">
       <description>
         <p>Fixed macOS launch failure ("unsealed contents present in the bundle root") when ad-hoc signing the Psychonauts.app clone: automatically strips stray non-Contents items (such as .DS_Store, Icon, or third-party root files) from the private clone bundle root before codesign --deep, verifies signatures directly on Contents/MacOS/Psychonauts, and falls back seamlessly to direct executable and nested dylib signing if a bundle has non-standard layout.</p>

@@ -33,8 +33,10 @@ from .network_helpers import (
     detect_lan_ip,
     encode_room_code,
     explain_relay_error,
+    format_online_invite,
     generate_room_code,
     parse_host_port,
+    parse_online_invite,
     ping_relay_server,
     query_relay_lobbies_ex,
 )
@@ -570,8 +572,8 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.host_online_group.add(self.host_server_name_row)
 
             self.host_relay_help_row = Adw.ActionRow(
-                title=esc("Need a Relay Server?"),
-                subtitle=esc("Run './psycoop_relay 27779' on any VPS or home server (open UDP 27779). Binary included in every release."),
+                title=esc("Dedicated Relay Server (No Tailscale Needed)"),
+                subtitle=esc("Self-host with Docker (docker compose -f docker/docker-compose.relay.yml up -d), Fly.io, or './psycoop_relay 27779'."),
             )
             copy_cmd_btn = make_button(
                 "Copy Command",
@@ -651,8 +653,8 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             mode_preview.append(self.mode_preview_desc)
             body.append(mode_preview)
 
-            # World & story rules
-            rules_group = Adw.PreferencesGroup(title=esc("World & Cutscene Rules"))
+            # World & server rules
+            rules_group = Adw.PreferencesGroup(title=esc("World & Server Rules"))
             self.skip_intro_row = Adw.SwitchRow(
                 title="Start Directly in World",
                 subtitle="Skip opening logos and title/save-slot menus (like sm64coopdx)",
@@ -668,6 +670,14 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             )
             self.keep_cutscenes_row.connect("notify::active", self._save_prefs_from_ui)
             rules_group.add(self.keep_cutscenes_row)
+
+            self.unlock_all_powers_row = Adw.SwitchRow(
+                title="Unlock All PSI Powers for Everyone",
+                subtitle="Give every player all 8 PSI abilities immediately (also toggleable live via /allpowers)",
+                active=bool(self.prefs.get("unlock_all_powers", False)),
+            )
+            self.unlock_all_powers_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            rules_group.add(self.unlock_all_powers_row)
             body.append(rules_group)
 
             # Installation path with native folder picker
@@ -823,10 +833,10 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
 
             # View C: Join by Invite Code, Direct IP, or Online Room Code
             self.direct_group = Adw.PreferencesGroup(
-                title="Join by Invite Code, Direct IP, or Online Room Code",
-                description="Paste a PSY-... Invite Code, Tailscale/LAN IP:Port, or a PsyNet Room Code (e.g. CAMP-482).",
+                title="Join by Online Invite, Invite Code, Direct IP, or Room Code",
+                description="Paste a 1-step Online Invite (CAMP-482@host:27779), PSY-... Invite Code, IP:Port, or Room Code.",
             )
-            self.join_code_row = Adw.EntryRow(title="Invite Code (PSY-…), IP:Port, or Room Code", text="")
+            self.join_code_row = Adw.EntryRow(title="Online Invite, PSY-… Code, IP:Port, or Room", text="")
             self.join_code_row.connect("changed", lambda *_: self._refresh_join_code_classification())
             paste_btn = Gtk.Button(
                 icon_name="edit-paste-symbolic",
@@ -991,6 +1001,8 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 ("/scores  |  /resetscores", "Show or reset session points and round wins"),
                 ("/warp <LEVEL>", "Warp everyone to CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL, etc."),
                 ("/cutscenes <on|off>", "Toggle Story Co-op cutscenes vs Open-World cutscene skipping (Host)"),
+                ("/allpowers <on|off>", "Unlock or toggle all 8 PSI powers for everyone in the server (Host)"),
+                ("/rules", "Show current server rules (Mode, Cutscenes, PSI Powers, Players)"),
             ]:
                 row = Adw.ActionRow(title=esc(cmd), subtitle=esc(desc))
                 cmd_group.add(row)
@@ -1176,14 +1188,19 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             relay_raw = self.code_relay_row.get_text().strip()
             info = classify_join_target(raw, relay_raw)
             self.join_detect_row.set_subtitle(esc(info.summary))
-            self.code_relay_row.set_visible(info.kind == "room_code")
+            has_bundled_relay = parse_online_invite(raw) is not None
+            self.code_relay_row.set_visible(info.kind == "room_code" and not has_bundled_relay)
             if info.kind == "invite_code":
                 self._set_pill_style(self.join_detect_pill, "Invite Code", "psy-pill-ready")
             elif info.kind == "direct_ip":
                 self._set_pill_style(self.join_detect_pill, "Direct IP", "psy-pill-ready")
             elif info.kind == "room_code":
                 if info.ready:
-                    self._set_pill_style(self.join_detect_pill, "Online Room", "psy-pill-ready")
+                    self._set_pill_style(
+                        self.join_detect_pill,
+                        "Online Invite" if has_bundled_relay else "Online Room",
+                        "psy-pill-ready",
+                    )
                 else:
                     self._set_pill_style(self.join_detect_pill, "Needs Relay", "psy-pill-warn")
             elif info.kind in ("invalid_invite", "invalid"):
@@ -1202,6 +1219,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.prefs["start_level"] = START_LEVELS[self.start_level_row.get_selected()][0]
             self.prefs["skip_intro"] = self.skip_intro_row.get_active()
             self.prefs["keep_cutscenes"] = self.keep_cutscenes_row.get_active()
+            self.prefs["unlock_all_powers"] = self.unlock_all_powers_row.get_active()
             self.prefs["game_dir"] = self.dir_row.get_text().strip()
             self.prefs["host_conn_mode"] = self._host_conn_mode
             if hasattr(self, "host_relay_row"):
@@ -1242,6 +1260,8 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.hero_badges_box.append(make_pill(mode_lbl))
             self.hero_badges_box.append(make_pill(lvl_code))
             self.hero_badges_box.append(make_pill("16 Players"))
+            if hasattr(self, "unlock_all_powers_row") and self.unlock_all_powers_row.get_active():
+                self.hero_badges_box.append(make_pill("All PSI Powers", "psy-pill-ready"))
             if load_psychonauts_launcher_settings().found:
                 self.hero_badges_box.append(make_pill("Fixes Synced", "psy-pill-ready"))
             if hasattr(self, "mode_preview_badge") and hasattr(self, "mode_preview_desc"):
@@ -1455,15 +1475,19 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             invite = encode_room_code(self.lan_ip, port) or f"{self.lan_ip}:{port}"
             if self._host_conn_mode == "relay":
                 rcode = self.host_room_row.get_text().strip() or "CAMP-101"
-                parsed = parse_host_port(self.host_relay_row.get_text().strip(), 27779)
-                self.invite_caption_lbl.set_label("ONLINE ROOM CODE (PSYNET RELAY)")
-                self.invite_code_lbl.set_label(rcode)
-                vis_str = "Public Online Browser" if self.host_public_row.get_active() else "Private (Room Code Only)"
+                raw_relay = self.host_relay_row.get_text().strip()
+                parsed = parse_host_port(raw_relay, 27779)
+                self.invite_caption_lbl.set_label("1-STEP ONLINE INVITE (PSYNET RELAY)")
+                vis_str = "Public Online Browser" if self.host_public_row.get_active() else "Private (Invite Only)"
                 if parsed:
-                    self.invite_addr_lbl.set_label(f"Relay: {parsed[0]}:{parsed[1]}  |  {vis_str}")
+                    bundled = format_online_invite(rcode, raw_relay)
+                    self.invite_code_lbl.set_label(bundled)
+                    self.invite_addr_lbl.set_label(f"Friends paste this 1-step invite under Join -> Invite / Room Code  |  {vis_str}")
+                    self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Invite"))
                 else:
+                    self.invite_code_lbl.set_label(rcode)
                     self.invite_addr_lbl.set_label("Enter a valid PsyNet Relay Server below (hostname:27779) before launching.")
-                self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Room Code"))
+                    self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Room Code"))
             elif self._host_conn_mode == "direct":
                 self.invite_caption_lbl.set_label("SHAREABLE INVITE CODE (TAILSCALE / DIRECT IP)")
                 self.invite_code_lbl.set_label(invite)
@@ -1479,8 +1503,10 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             port = self._current_host_port()
             if self._host_conn_mode == "relay":
                 rcode = self.host_room_row.get_text().strip() or "CAMP-101"
-                Gdk.Display.get_default().get_clipboard().set(rcode)
-                self.show_toast(f"Copied Room Code '{rcode}' to clipboard")
+                raw_relay = self.host_relay_row.get_text().strip()
+                to_copy = format_online_invite(rcode, raw_relay)
+                Gdk.Display.get_default().get_clipboard().set(to_copy)
+                self.show_toast(f"Copied Online Invite '{to_copy}' to clipboard")
             else:
                 code = encode_room_code(self.lan_ip, port) or f"{self.lan_ip}:{port}"
                 Gdk.Display.get_default().get_clipboard().set(code)
@@ -1715,6 +1741,7 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 server_name=server_name or f"{player_name}'s Lobby",
                 lobby_password=self.host_password_row.get_text().strip(),
                 public_listing=is_public,
+                unlock_all_powers=self.unlock_all_powers_row.get_active(),
             )
             self._do_launch(cfg)
 

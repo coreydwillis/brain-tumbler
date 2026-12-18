@@ -128,22 +128,40 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode) {
     if (net.role() != NetworkRole::Host) return;
 
     const char* mode_name = "coop";
-    if (mode == GameMode::HideAndSeek) mode_name = "hide_and_seek";
-    else if (mode == GameMode::Tag) mode_name = "tag";
-    else if (mode == GameMode::FigmentHunt) mode_name = "figment_hunt";
-    else if (mode == GameMode::KingOfTheMind) mode_name = "king_of_the_mind";
-    else if (mode == GameMode::MentalRace) mode_name = "mental_race";
-    else if (mode == GameMode::Infection) mode_name = "infection";
+    const char* mode_brief = "Co-op Campaign: Shared world, collectibles, PSI powers & F4 Psychic Rally!";
+    if (mode == GameMode::HideAndSeek) {
+        mode_name = "hide_and_seek";
+        mode_brief = "Hide & Seek: Seeker freezes 20s while Hiders scatter. Host presses F10 to start!";
+    } else if (mode == GameMode::Tag) {
+        mode_name = "tag";
+        mode_brief = "Psychic Tag: 120s hot-potato chase (+10 pts/2s safe). Host presses F10 to start!";
+    } else if (mode == GameMode::FigmentHunt) {
+        mode_name = "figment_hunt";
+        mode_brief = "Figment Hunt: Race to 200 pts collecting Figments & Cards. Host presses F10 to start!";
+    } else if (mode == GameMode::KingOfTheMind) {
+        mode_name = "king_of_the_mind";
+        mode_brief = "King of the Mind: Hold the rotating golden beacon to 150 pts. Host presses F10 to start!";
+    } else if (mode == GameMode::MentalRace) {
+        mode_name = "mental_race";
+        mode_brief = "Mental Race: Clear all 5 cyan checkpoints first. Host presses F10 to start!";
+    } else if (mode == GameMode::Infection) {
+        mode_name = "infection";
+        mode_brief = "Censor Infection: Outlast the growing Censor swarm for 90s. Host presses F10 to start!";
+    }
 
     auto& g = net.session().global_sync_table();
     g.set("gamemode", std::string(mode_name));
+    g.set("modeBrief", std::string(mode_brief));
     g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+    g.set("roundNumber", static_cast<std::int64_t>(0));
     g.set("timer", static_cast<std::int64_t>(0));
     g.set("winner", std::string(""));
     g.set("tagCooldown", static_cast<std::int64_t>(0));
     g.set("kothHolder", std::string(""));
     g.set("kothContested", false);
     g.set("kothRotateIn", static_cast<std::int64_t>(0));
+    g.set("kothZoneIdx", static_cast<std::int64_t>(-1));
+    g.set("raceCount", static_cast<std::int64_t>(0));
 
     // Clear round flags when switching modes (especially back to Co-op)
     const auto& players = net.session().network_players();
@@ -803,11 +821,52 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/allpowers") {
+        std::string flag;
+        if (net.role() == NetworkRole::Host) {
+            bool enable = !net.unlock_all_powers();
+            if (iss >> flag) {
+                const std::string low = to_lower_ascii(flag);
+                enable = (low == "on" || low == "1" || low == "true" || low == "all" || low == "yes");
+            }
+            net.set_unlock_all_powers(enable, adapter);
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Only the Host can toggle Unlock All PSI Powers.");
+        }
+        return true;
+    }
+
+    if (cmd == "/rules") {
+        if (adapter) {
+            const GameMode m = current_mode(net);
+            const char* mname = "Co-op Campaign";
+            if (m == GameMode::HideAndSeek) mname = "Hide & Seek";
+            else if (m == GameMode::Tag) mname = "Psychic Tag";
+            else if (m == GameMode::FigmentHunt) mname = "Figment Hunt";
+            else if (m == GameMode::KingOfTheMind) mname = "King of the Mind";
+            else if (m == GameMode::MentalRace) mname = "Mental Race";
+            else if (m == GameMode::Infection) mname = "Censor Infection";
+
+            auto kc = net.session().global_sync_table().get("keep_cutscenes");
+            const bool keep_cs = (kc.has_value() && std::holds_alternative<bool>(*kc)) ? std::get<bool>(*kc) : false;
+            int count = 0;
+            for (const auto& p : net.session().network_players()) {
+                if (p.connected) ++count;
+            }
+            adapter->show_hud_message(
+                std::string("[psycoopdx] Server Rules: Mode=") + mname +
+                " | Cutscenes=" + (keep_cs ? "Story Co-op" : "Open-World") +
+                " | PSI Powers=" + (net.unlock_all_powers() ? "All 8 Unlocked" : "Progression") +
+                " | Players=" + std::to_string(count) + "/16");
+        }
+        return true;
+    }
+
     if (cmd == "/help") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /warp <lvl> | /scores | /invite | /leave | /help");
+            adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /warp <lvl> | /scores | /rules | /invite | /leave | /help");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /hidestart /tagstart /huntstart /kothstart /racestart /infectstart | /cutscenes | /resetscores");
+                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /allpowers <on|off> | /cutscenes <on|off> | /resetscores | /hidestart..");
             }
         }
         return true;

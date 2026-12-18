@@ -39,7 +39,7 @@ Explore Whispering Rock and Mental Worlds together or independently while sharin
 
 ## All 11 Playable Characters (Available in Every Level)
 
-On first launch, `psycoopdx` extracts the 10 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native animations, and synced melee/PSI visual FX across all 50 levels on Linux, macOS, and Windows.
+On first launch, `psycoopdx` extracts the 10 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native animations, authentic character-specific voice & action sound effects (lazy-loading each character's native voice bank and intercepting Raz's native jump/pain vocals on non-Raz characters), and synced melee/PSI visual FX across all 50 levels on Linux, macOS, and Windows.
 
 Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS), or via `/char <name>`:
 
@@ -64,12 +64,14 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **Psychic Waypoint Pings (`F5` / `⌥5`) & Quick Emotes (`F4` / `⌥4`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker, and quick co-op callouts with cyan sparkle aura.
 
 ## Interactive In-Game Chat & Quick Menu
-- **Quick-Action Menu (`F2` / `⌥2`):** Navigate with `Up`/`Down` and press `Enter` to switch characters, open chat, drop a waypoint ping, trigger Psychic Rally/Emote, warp to a teammate, inspect your invite/room code, toggle Story Co-op vs Open-World cutscenes (Host), cycle gamemodes (Host), start rounds (Host), summon all players (Host), or leave multiplayer cleanly.
-- **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), and modes (`/mode `), use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
+- **Quick-Action Menu (`F2` / `⌥2`):** Navigate with `Up`/`Down` and press `Enter` to switch characters, open chat, drop a waypoint ping, trigger Psychic Rally/Emote, warp to a teammate, inspect your invite/room code, toggle **Unlock All PSI Powers for Everyone** (Host), toggle Story Co-op vs Open-World cutscenes (Host), cycle gamemodes (Host), start rounds (Host), summon all players (Host), or leave multiplayer cleanly.
+- **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), modes (`/mode `), and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
 
 ## Chat Commands Reference
 - `/char <name>` - Switch playable character (type `/char` alone to list all 11 short names)
-- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection>` - Change lobby gamemode (Host)
+- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection>` - Change lobby gamemode (Host; broadcasts a synced objective briefing and chime to all players)
+- `/allpowers <on|off>` - Toggle server-wide Unlock All PSI Powers for every player in the lobby (Host)
+- `/rules` - Print current gamemode, briefing, All PSI Powers status, and cutscene setting
 - `/hidestart [LEVEL]` / `/tagstart [LEVEL]` / `/huntstart [LEVEL]` / `/kothstart [LEVEL]` / `/racestart [LEVEL]` / `/infectstart [LEVEL]` - Start competitive rounds (Host)
 - `/scores` / `/resetscores` - Display or reset scoreboard
 - `/warp <LEVEL>` - Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)

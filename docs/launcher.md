@@ -11,10 +11,10 @@
 - **How Are You Playing? (3-Mode Connection Picker):** Pick your exact setup upfront so you only see the fields you need:
   1. **Same Wi-Fi / LAN (Default):** Zero setup. Friends on your local network see your lobby automatically under Join Lobby, and any old online relay settings are ignored.
   2. **Online - Tailscale / Direct IP:** Shows your shareable `PSY-XXXX-XXXX-XXXX` Invite Code and UDP port for private games over Tailscale, ZeroTier, or port-forwarded UDP.
-  3. **Online - PsyNet Relay:** Reveals the Online Play section with **PsyNet Relay Server (`hostname:27779`)**, a one-click **Test** button (measuring live ping & active room count), an auto-generated **Room Code** with a **Generate** button (e.g. `CAMP-482`), **Public / Private** browser toggle, **Server Name**, and a one-click **Copy Command** helper for `./psycoop_relay 27779`.
-- **Dynamic Share Card:** Automatically updates at the top of Host Lobby to show your LAN address, `PSY-...` Direct Invite Code, or `Online Room Code` + Relay server with 1-click Copy.
-- **Player Name & Playable Character:** Choose any of the **11 playable characters** (`Raz`, `Lili`, `Dogen`, `Sasha Nein`, `Milla Vodello`, `Ford Cruller`, `Coach Oleander`, `Boyd Cooper`, `Straitjacket Raz`, `Bobby Zilch`, `Censor`).
-- **Gamemode & Starting World:** Pick `Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, or `Censor Infection`, and choose whether to skip opening logos/menus (`Start Directly in World`) or keep story cutscenes (`Story Co-op`).
+  3. **Online Relay (PsyNet):** Reveals the Online Play section with **PsyNet Relay Server (`hostname:27779`)**, a one-click **Test** button (measuring live ping, dedicated server name & active room count), an auto-generated **Room Code** with a **Generate** button (e.g. `CAMP-482`), **Public / Private** browser toggle, **Server Name**, and a **Dedicated Relay Server** helper for Docker / Fly.io / `./psycoop_relay 27779`.
+- **Dynamic Share Card:** Automatically updates at the top of Host Lobby to show your LAN address, `PSY-...` Direct Invite Code, or a **1-Step Online Invite** (`CAMP-482@relay.example.com:27779`) with 1-click Copy.
+- **Player Name & Playable Character:** Choose any of the **11 playable characters** (`Raz`, `Lili`, `Dogen`, `Sasha Nein`, `Milla Vodello`, `Ford Cruller`, `Coach Oleander`, `Boyd Cooper`, `Straitjacket Raz`, `Bobby Zilch`, `Censor`), each with authentic character-specific jump, double-jump, attack, hurt, landing, ping, emote, and spawn voice lines (with Raz's native vocals cleanly suppressed on non-Raz characters).
+- **Gamemode, Starting World & Server Rules:** Pick `Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, or `Censor Infection`; toggle `Start Directly in World`, `Story Co-op (Keep Cutscenes)`, or **Unlock All PSI Powers for Everyone** (grants all 8 PSI abilities immediately to all players; also live-toggleable via `/allpowers` or the `F2`/`⌥2` Quick Menu).
 - **Lobby Password (Optional):** Protected with salted SHA-256 hashing before UDP transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
 
 ### Join Lobby & Online Server Browser
@@ -22,7 +22,7 @@
 - **3-Way Join Switcher:**
   1. **Same Wi-Fi / LAN:** Automatically discovers lobbies on your Wi-Fi / LAN over UDP `27778` (deduplicated across multi-NIC hosts) with one-click **Join**.
   2. **Online Server Browser (PsyNet):** Enter a `psycoop_relay` server (`hostname:27779`), click **Test** or **Refresh** (`PSYRELAY1|PING` / `PSYRELAY1|LIST`), and browse public servers with live latency status, search filtering, player counts, world codes, gamemodes, and password prompts for locked rooms.
-  3. **Invite / Room Code:** Single smart input with live target detection that automatically recognizes `PSY-XXXX-XXXX-XXXX` Invite Codes, `IP:Port`, bare IPv4 addresses, and PsyNet Room Codes (automatically prompting for a Relay Server only when a Room Code is entered).
+  3. **Invite / Room Code:** Single smart input with live target detection that automatically recognizes **1-Step Online Invites** (`CAMP-482@host:27779` or `psycoop://host:27779/CAMP-482`), `PSY-XXXX-XXXX-XXXX` Invite Codes, `IP:Port`, bare IPv4 addresses, and PsyNet Room Codes.
 
 ### Community Offensive-Word Filter
 To keep public lobbies family-friendly without storing offensive words in this repository, all launchers fetch and cache the community-maintained **LDNOOBW** list over HTTPS from `raw.githubusercontent.com` (refreshed weekly) and block offensive Player Names, Server Names, and Room Codes locally. Self-hosted `psycoop_relay` instances can also enforce any external newline-delimited word list via:
@@ -63,5 +63,6 @@ relay_host =             ; Optional PsyNet relay hostname/IP
 relay_port = 27779       ; PsyNet relay UDP port
 room_code =              ; Online room code
 server_name =            ; Optional public server browser title
-public_listing = true    ; true = listed in Online Server Browser | false = unlisted
+public_listing = true       ; true = listed in Online Server Browser | false = unlisted
+unlock_all_powers = false   ; true = unlock all 8 PSI abilities for everyone in the server
 ```

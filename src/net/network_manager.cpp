@@ -124,6 +124,10 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.recompute_area_hosts();
     session_.global_sync_table().set("gamemode", gamemode_);
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
+    session_.global_sync_table().set("unlock_all_powers", unlock_all_powers_);
+    if (unlock_all_powers_) {
+        saved_.unlocked_powers |= kPsiAll;
+    }
     if (lan_broadcast_enabled_) {
         lan_discovery_.open_broadcaster();
         lan_beacon_accum_ = kLanBeaconPeriodSec; // Broadcast immediately on first tick
@@ -133,6 +137,28 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
         send_relay_register();
     }
     return true;
+}
+
+void CoopNetworkManager::set_unlock_all_powers(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    unlock_all_powers_ = enabled;
+    session_.global_sync_table().set("unlock_all_powers", unlock_all_powers_);
+    if (unlock_all_powers_) {
+        saved_.unlocked_powers |= kPsiAll;
+        publish_saved_progression(saved_);
+        if (adapter) {
+            adapter->apply_saved_progression(saved_);
+            adapter->play_sound_cue("RankUpPsi");
+            adapter->show_hud_message("[psycoopdx] Server Rule: All 8 PSI Powers unlocked for everyone!");
+        }
+        send_chat("All 8 PSI Powers are now UNLOCKED for everyone in the server!");
+    } else {
+        if (adapter) {
+            adapter->play_sound_cue("MenuPopup");
+            adapter->show_hud_message("[psycoopdx] Server Rule: PSI Powers switched back to progression mode.");
+        }
+        send_chat("Server Rule: PSI Powers switched back to normal progression mode.");
+    }
 }
 
 void CoopNetworkManager::configure_lobby_options(const std::string& server_name,
@@ -369,7 +395,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             adapter.show_hud_message("[psycoopdx] Connecting to " + host_endpoint_.ip + ":" + std::to_string(host_endpoint_.port) + "...");
         }
     }
-    // Keep Client's cutscene rule synchronized with Host's GlobalSyncTable["keep_cutscenes"]
+    // Keep Client's server rules (cutscenes & unlock_all_powers) synchronized with Host's GlobalSyncTable
     if (role_ == NetworkRole::Client && connected_) {
         if (auto kc = session_.global_sync_table().get("keep_cutscenes");
             kc && std::holds_alternative<bool>(*kc)) {
@@ -380,6 +406,29 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     adapter.set_cutscenes_enabled(keep_cutscenes_);
                 }
             }
+        }
+        if (auto up = session_.global_sync_table().get("unlock_all_powers");
+            up && std::holds_alternative<bool>(*up)) {
+            const bool host_all_powers = std::get<bool>(*up);
+            if (host_all_powers != unlock_all_powers_) {
+                unlock_all_powers_ = host_all_powers;
+                if (unlock_all_powers_) {
+                    saved_.unlocked_powers |= kPsiAll;
+                    if (lua_ready) {
+                        adapter.apply_saved_progression(saved_);
+                        adapter.play_sound_cue("RankUpPsi");
+                    }
+                    adapter.show_hud_message("[psycoopdx] Server Rule: All 8 PSI Powers unlocked for everyone!");
+                } else {
+                    adapter.show_hud_message("[psycoopdx] Server Rule: PSI Powers set to normal progression.");
+                }
+            }
+        }
+    }
+    if (unlock_all_powers_ && (saved_.unlocked_powers & kPsiAll) != kPsiAll) {
+        saved_.unlocked_powers |= kPsiAll;
+        if (lua_ready) {
+            adapter.apply_saved_progression(saved_);
         }
     }
     const std::string current_level = lua_ready ? adapter.get_current_level_code() : std::string{};
@@ -460,7 +509,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             relay_direct_wait_sec_ += dt;
             if (!client_via_relay_ && relay_direct_wait_sec_ >= 1.5f) {
                 client_via_relay_ = true;
+                handshake_retry_accum_ = 0.0f;
                 adapter.show_hud_message("[psycoopdx] Using PsyNet relay tunnel for room " + relay_room_code_);
+                send_handshake_hello();
+                return;
             }
         }
         if (handshake_retry_accum_ >= kHandshakeRetrySec) {
@@ -936,7 +988,7 @@ bool CoopNetworkManager::send_ping(EngineAdapter& adapter) {
                   safe_label.c_str());
     adapter.execute_game_lua(lua_buf);
     const auto& cdef = CharacterRegistry::find_by_id(local_character_);
-    adapter.play_sound_cue(cdef.sfx_ping.empty() ? "Find_PSI" : cdef.sfx_ping);
+    adapter.play_random_sound_cue(cdef.sfx_ping.empty() ? "Find_PSI" : cdef.sfx_ping);
     adapter.show_hud_message("[psycoopdx] Dropped psychic ping beacon! (F5)");
 
     PacketWriter w;
@@ -963,7 +1015,7 @@ void CoopNetworkManager::send_quick_emote(EngineAdapter& adapter) {
     const char* msg = kEmotes[quick_emote_cursor_ % 5];
     quick_emote_cursor_ = static_cast<std::uint8_t>((quick_emote_cursor_ + 1) % 5);
     const auto& cdef = CharacterRegistry::find_by_id(local_character_);
-    adapter.play_random_sound_cue(cdef.joined_spawn_cues());
+    adapter.play_random_sound_cue(cdef.sfx_emote.empty() ? cdef.joined_spawn_cues() : cdef.sfx_emote);
     adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx() end");
 
     // Co-op Psychic Rally: cheering near teammates in Co-op restores +2 Mental Health (5s cooldown)
@@ -1438,11 +1490,13 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     } else if (cmd == "PUNCH" && role_ == NetworkRole::Host && parts.size() >= 5) {
         const Endpoint peer{parts[3], static_cast<std::uint16_t>(std::atoi(parts[4].c_str()))};
         if (peer.port > 0) {
-            // Send lightweight KeepAlive NAT hole-punch probe to the incoming client's public endpoint
+            // Send 3 lightweight KeepAlive NAT hole-punch probes to reliably open router UDP mappings
             PacketWriter w;
             w.write_header(PacketHeader{0x5043, 1, PacketType::KeepAlive, 0, 0});
             w.finalize_header();
-            transport_.send_to(peer, w.bytes());
+            for (int rep = 0; rep < 3; ++rep) {
+                transport_.send_to(peer, w.bytes());
+            }
         }
     } else if (cmd == "PEER" && role_ == NetworkRole::Client && parts.size() >= 5) {
         const std::string& hip = parts[3];
@@ -2113,7 +2167,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (is_emote) {
                 if (players[hdr.sender_global_index].level_code == last_local_level_) {
                     const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
-                    adapter.play_random_sound_cue(sender_cdef.joined_spawn_cues());
+                    adapter.play_random_sound_cue(sender_cdef.sfx_emote.empty() ? sender_cdef.joined_spawn_cues() : sender_cdef.sfx_emote);
                     // Animate remote teammate's puppet (dance/taunt/scold/gesture + cyan sparkle aura)
                     adapter.execute_game_lua("if __psycoop_remote_emote_fx then __psycoop_remote_emote_fx(" +
                                              std::to_string(hdr.sender_global_index) + ") end");
@@ -2185,7 +2239,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                               pos.x, pos.y, pos.z, safe_label.c_str());
                 adapter.execute_game_lua(lua_buf);
                 const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
-                adapter.play_sound_cue(sender_cdef.sfx_ping.empty() ? "Find_PSI" : sender_cdef.sfx_ping);
+                adapter.play_random_sound_cue(sender_cdef.sfx_ping.empty() ? "Find_PSI" : sender_cdef.sfx_ping);
                 adapter.show_hud_message("[psycoopdx] " + ping.sender_name + " pinged a location! (Check radar)");
             }
             if (role_ == NetworkRole::Host) {

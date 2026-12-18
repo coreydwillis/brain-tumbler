@@ -41,6 +41,7 @@ enum PsiPowerFlags : std::uint32_t {
     kPsiLevitation    = 1u << 5,
     kPsiShield        = 1u << 6,
     kPsiConfusion     = 1u << 7,
+    kPsiAll           = 0xFFu,
 };
 
 // Mirrors sm64coopdx gMarioStates[] - gameplay state for one player
