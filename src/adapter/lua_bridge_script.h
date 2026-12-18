@@ -394,13 +394,13 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
 #ifdef __APPLE__
     constexpr const char* kStartRoundHint = "PRESS OPT+0 TO START";
     panel.hotkey_strip = (net.role() == NetworkRole::Host)
-                             ? "[OPT+4] RALLY  [OPT+5] PING  [OPT+6] CHAR  [OPT+7] TP  [TAB] ROSTER  [OPT+0] ROUND  [OPT+-] MODE"
-                             : "[OPT+4] RALLY  [OPT+5] PING  [OPT+6] CHAR  [OPT+7] TP  [TAB] ROSTER  [OPT+DEL] LEAVE";
+                             ? "[OPT+2] MENU  [OPT+3] CHAT  [OPT+4] RALLY  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+0] ROUND  [OPT+-] MODE"
+                             : "[OPT+2] MENU  [OPT+3] CHAT  [OPT+4] RALLY  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+DEL] LEAVE";
 #else
     constexpr const char* kStartRoundHint = "PRESS F10 TO START";
     panel.hotkey_strip = (net.role() == NetworkRole::Host)
-                             ? "[F4] RALLY  [F5] PING  [F6] CHAR  [F7] TP  [TAB] ROSTER  [F10] ROUND  [F11] MODE"
-                             : "[F4] RALLY  [F5] PING  [F6] CHAR  [F7] TP  [TAB] ROSTER  [F12] LEAVE";
+                             ? "[F2] MENU  [F3] CHAT  [F4] RALLY  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F10] ROUND  [F11] MODE"
+                             : "[F2] MENU  [F3] CHAT  [F4] RALLY  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F12] LEAVE";
 #endif
 
     const auto& gst = net.session().global_sync_table();
@@ -794,15 +794,15 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
     }
 #ifdef __APPLE__
     if (net.role() == NetworkRole::Host) {
-        lines.push_back("OPT+4=EMOTE OPT+5=PING OPT+6=CHAR OPT+7=TP OPT+8=SUMMON TAB/OPT+9=ROSTER OPT+0=ROUND OPT+-=MODE OPT+DEL=LEAVE");
+        lines.push_back("OPT+2=MENU OPT+3=CHAT OPT+4=EMOTE OPT+5=PING OPT+6=CHAR OPT+7=TP OPT+8=SUMMON OPT+0=ROUND OPT+-=MODE OPT+DEL=LEAVE");
     } else {
-        lines.push_back("OPT+4=EMOTE OPT+5=PING OPT+6=CHAR OPT+7=TP TAB/OPT+9=ROSTER OPT+DEL=LEAVE MP");
+        lines.push_back("OPT+2=MENU OPT+3=CHAT OPT+4=EMOTE OPT+5=PING OPT+6=CHAR OPT+7=TP TAB/OPT+9=ROSTER OPT+DEL=LEAVE MP");
     }
 #else
     if (net.role() == NetworkRole::Host) {
-        lines.push_back("F4=EMOTE F5=PING F6=CHAR F7=TP F8=SUMMON F9/TAB=ROSTER F10=ROUND F11=MODE F12=LEAVE");
+        lines.push_back("F2=MENU F3=CHAT F4=EMOTE F5=PING F6=CHAR F7=TP F8=SUMMON F9/TAB=ROSTER F10=ROUND F11=MODE F12=LEAVE");
     } else {
-        lines.push_back("F4=EMOTE F5=PING F6=CHAR F7=TP F9/TAB=ROSTER F12=LEAVE MP");
+        lines.push_back("F2=MENU F3=CHAT F4=EMOTE F5=PING F6=CHAR F7=TP F9/TAB=ROSTER F12=LEAVE MP");
     }
 #endif
     return lines;
@@ -1037,11 +1037,12 @@ struct GameModeFxState {
 inline void tick_gamemode_effects(const CoopNetworkManager& net,
                                   const GameModeManager& gm,
                                   EngineAdapter& adapter,
-                                  GameModeFxState& fx) {
+                                  GameModeFxState& fx,
+                                  bool force_pause_controls = false) {
     if (!net.is_connected()) {
-        if (fx.controls_paused) {
-            fx.controls_paused = false;
-            adapter.set_local_controls_paused(false);
+        if (fx.controls_paused != force_pause_controls) {
+            fx.controls_paused = force_pause_controls;
+            adapter.set_local_controls_paused(force_pause_controls);
         }
         if (fx.censor_morph_active) {
             fx.censor_morph_active = false;
@@ -1070,10 +1071,11 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     const std::int64_t checkpoint = read_sync_int(me_pst, "checkpoint");
     const std::int64_t koth_zone = read_sync_int(gst, "kothZoneIdx", -1);
 
-    // 1. Freeze Seeker during Hide & Seek Hiding phase
-    const bool should_freeze = (mode == GameMode::HideAndSeek) &&
-                               (rs == RoundState::Hiding) &&
-                               me_seeker;
+    // 1. Freeze Seeker during Hide & Seek Hiding phase, or pause movement while In-Game Chat / Quick Menu is open
+    const bool should_freeze = force_pause_controls ||
+                               ((mode == GameMode::HideAndSeek) &&
+                                (rs == RoundState::Hiding) &&
+                                me_seeker);
     if (should_freeze != fx.controls_paused) {
         fx.controls_paused = should_freeze;
         adapter.set_local_controls_paused(should_freeze);

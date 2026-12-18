@@ -18,6 +18,7 @@
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
+#include "ui/ingame_overlay_controller.h"
 #include "ui/win32_hud_overlay.h"
 
 #include <atomic>
@@ -678,6 +679,7 @@ struct WinRuntimeState {
     CoopNetworkManager net;
     GameModeManager gamemode;
     CoopHotkeyState hotkeys;
+    InGameOverlayController overlay;
     std::string configured_gamemode = "coop";
     bool gamemode_auto_started = false;
     GameModeFxState gamemode_fx;
@@ -772,27 +774,51 @@ void tick_win32_game_frame() {
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);
-    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx);
 
     DWORD fg_pid = 0;
     if (HWND fg = GetForegroundWindow()) {
         GetWindowThreadProcessId(fg, &fg_pid);
     }
     bool show_roster = s.hotkeys.roster_pinned;
+    ChatOverlayState chat_state{};
+    QuickMenuOverlayState menu_state{};
     if (fg_pid == GetCurrentProcessId()) {
-        show_roster = s.hotkeys.process(
-            (GetAsyncKeyState(VK_F6) & 0x8000) != 0,
-            (GetAsyncKeyState(VK_F7) & 0x8000) != 0,
-            (GetAsyncKeyState(VK_F8) & 0x8000) != 0,
-            (GetAsyncKeyState(VK_F9) & 0x8000) != 0,
-            (GetAsyncKeyState(VK_TAB) & 0x8000) != 0,
-            s.net, s.adapter,
-            (GetAsyncKeyState(VK_F10) & 0x8000) != 0, &s.gamemode,
-            (GetAsyncKeyState(VK_F12) & 0x8000) != 0, dt,
-            (GetAsyncKeyState(VK_F4) & 0x8000) != 0,
-            (GetAsyncKeyState(VK_F5) & 0x8000) != 0,
-            (GetAsyncKeyState(VK_F11) & 0x8000) != 0);
+        auto kd = [](int vk) -> bool { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+        OverlayKeySnapshot snap{};
+        snap.f2        = kd(VK_F2);
+        snap.f3        = kd(VK_F3);
+        snap.slash     = kd(VK_OEM_2);
+        snap.enter     = kd(VK_RETURN);
+        snap.escape    = kd(VK_ESCAPE);
+        snap.backspace = kd(VK_BACK);
+        snap.tab       = kd(VK_TAB);
+        snap.up        = kd(VK_UP);
+        snap.down      = kd(VK_DOWN);
+        snap.left      = kd(VK_LEFT);
+        snap.right     = kd(VK_RIGHT);
+        snap.shift     = kd(VK_SHIFT);
+        snap.space     = kd(VK_SPACE);
+        snap.minus     = kd(VK_OEM_MINUS);
+        snap.period    = kd(VK_OEM_PERIOD);
+        snap.comma     = kd(VK_OEM_COMMA);
+        snap.quote     = kd(VK_OEM_7);
+        snap.semicolon = kd(VK_OEM_1);
+        for (int i = 0; i < 26; ++i) snap.letters[static_cast<std::size_t>(i)] = kd('A' + i);
+        for (int i = 0; i < 10; ++i) snap.digits[static_cast<std::size_t>(i)] = kd('0' + i);
+        s.overlay.tick(snap, dt, s.net, s.gamemode, s.adapter, chat_state, menu_state);
+
+        if (!s.overlay.locks_controls()) {
+            show_roster = s.hotkeys.process(
+                kd(VK_F6), kd(VK_F7), kd(VK_F8), kd(VK_F9), kd(VK_TAB),
+                s.net, s.adapter,
+                kd(VK_F10), &s.gamemode,
+                kd(VK_F12), dt,
+                kd(VK_F4), kd(VK_F5), kd(VK_F11));
+        } else {
+            show_roster = false;
+        }
     }
+    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
     ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {
         panel.visible = true;
@@ -802,6 +828,8 @@ void tick_win32_game_frame() {
     g_win_hud.set_status_line(build_coop_status_line(s.net, s.gamemode));
     g_win_hud.set_mode_panel(panel);
     g_win_hud.set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
+    g_win_hud.set_chat_overlay(chat_state);
+    g_win_hud.set_quick_menu(menu_state);
 }
 
 void worker_loop() {

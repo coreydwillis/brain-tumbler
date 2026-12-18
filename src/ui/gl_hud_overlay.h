@@ -41,6 +41,16 @@ public:
         mode_panel_ = panel;
     }
 
+    void set_chat_overlay(const ChatOverlayState& chat) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        chat_overlay_ = chat;
+    }
+
+    void set_quick_menu(const QuickMenuOverlayState& menu) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        quick_menu_ = menu;
+    }
+
     void push_message(const std::string& msg, float duration_sec = 10.0f) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto now = std::chrono::steady_clock::now();
@@ -64,10 +74,14 @@ public:
         std::vector<ActiveToast> active_msgs;
         std::vector<std::string> roster;
         ModeHudPanel mode_panel;
+        ChatOverlayState chat_overlay;
+        QuickMenuOverlayState quick_menu;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             status = status_line_;
             mode_panel = mode_panel_;
+            chat_overlay = chat_overlay_;
+            quick_menu = quick_menu_;
             if (show_roster_) {
                 roster = roster_lines_;
             }
@@ -93,7 +107,8 @@ public:
             }
         }
 
-        if (status.empty() && active_msgs.empty() && roster.empty() && !mode_panel.visible) {
+        if (status.empty() && active_msgs.empty() && roster.empty() && !mode_panel.visible &&
+            !chat_overlay.open && !quick_menu.open) {
             return;
         }
 
@@ -449,8 +464,8 @@ public:
                 draw_string_shadow(rx0 + r_pad * 0.7f, ry0 + r_size + 4.0f, fpx, foot, ar, ag, ab, 0.98f);
             }
 
-            // Bottom-Left Subtle Hotkey Strip (only when roster modal is closed)
-            if (roster.empty() && !mode_panel.hotkey_strip.empty()) {
+            // Bottom-Left Subtle Hotkey Strip (only when roster, chat, and quick menu are closed)
+            if (roster.empty() && !chat_overlay.open && !quick_menu.open && !mode_panel.hotkey_strip.empty()) {
                 const float hpx = std::max(1.5f, px * 0.76f);
                 const float hcw = 6.0f * hpx;
                 const float hlh = 8.0f * hpx;
@@ -511,6 +526,133 @@ public:
                 }
                 cy += rlh;
             }
+        }
+
+        // 4. Interactive Bottom-Left In-Game Chat & Slash-Command Console (F3 / OPT+3 / '/')
+        if (chat_overlay.open) {
+            const float cpx = std::max(1.75f, std::min(3.0f, px * 0.90f));
+            const float ccw = 6.0f * cpx;
+            const float clh = 9.5f * cpx;
+            const float cpad = pad * 0.95f;
+            const float radar_reserve = (mode_panel.visible && mode_panel.show_radar) ? 248.0f : 28.0f;
+            const float max_cw = std::max(320.0f, std::min(920.0f, static_cast<float>(vp[2]) - radar_reserve));
+            const float cw = max_cw;
+            const std::size_t log_rows = std::max<std::size_t>(1, chat_overlay.recent_lines.size());
+            const float header_h = clh + cpad * 0.9f;
+            const float input_h = clh + cpad * 1.1f;
+            const float hint_h = clh * 0.95f + 4.0f;
+            const float ch = header_h + static_cast<float>(log_rows) * clh + input_h + hint_h + cpad * 1.4f;
+            const float cx = 14.0f;
+            const float cy0 = std::max(14.0f, static_cast<float>(vp[3]) - ch - 14.0f);
+
+            const bool is_cmd = !chat_overlay.input_text.empty() && chat_overlay.input_text[0] == '/';
+            const float cr = is_cmd ? 0.30f : ar;
+            const float cg = is_cmd ? 0.92f : ag;
+            const float cb = is_cmd ? 1.0f : ab;
+
+            draw_panel(cx, cy0, cw, ch, cr, cg, cb, 0.98f);
+            draw_rect(cx + 3.0f, cy0 + 1.0f, cw - 4.0f, header_h, cr, cg, cb, 0.16f);
+            draw_rect(cx + 3.0f, cy0 + header_h, cw - 4.0f, 1.0f, cr, cg, cb, 0.42f);
+
+            const std::string title = is_cmd ? "SLASH COMMAND CONSOLE" : "IN-GAME CHAT & COMMANDS";
+            draw_string_shadow(cx + cpad + 4.0f, cy0 + cpad * 0.45f, cpx, title, cr, cg, cb, 1.0f);
+
+            float y = cy0 + header_h + cpad * 0.45f;
+            const float text_max_w = cw - cpad * 2.0f - 10.0f;
+            if (chat_overlay.recent_lines.empty()) {
+                draw_string_shadow(cx + cpad + 4.0f, y, cpx,
+                                   fit_text("No recent messages. Type to chat or /help for commands.", text_max_w, ccw),
+                                   0.66f, 0.74f, 0.84f, 0.88f);
+                y += clh;
+            } else {
+                for (const auto& line : chat_overlay.recent_lines) {
+                    float lr = 0.92f, lg = 0.96f, lb = 1.0f;
+                    classify_feed_color(line, lr, lg, lb);
+                    draw_string_shadow(cx + cpad + 4.0f, y, cpx, fit_text(line, text_max_w, ccw),
+                                       lr, lg, lb, 0.96f);
+                    y += clh;
+                }
+            }
+
+            // Highlighted input field with blinking caret
+            const float ibx = cx + cpad;
+            const float ibw = cw - cpad * 2.0f;
+            const float iby = y + 2.0f;
+            const float ibh = clh + cpad * 0.75f;
+            draw_rect(ibx, iby, ibw, ibh, 0.08f, 0.11f, 0.20f, 0.95f);
+            draw_border_rect(ibx, iby, ibw, ibh, cr, cg, cb, 0.72f);
+
+            const bool caret_on = (std::fmod(anim_t, 1.0f) < 0.55f);
+            std::string prompt = "> " + chat_overlay.input_text + (caret_on ? "_" : " ");
+            const std::size_t max_in_chars = static_cast<std::size_t>(std::max(10.0f, (ibw - 14.0f) / ccw));
+            if (prompt.size() > max_in_chars) {
+                prompt = "> " + prompt.substr(prompt.size() - (max_in_chars - 2));
+            }
+            draw_string_shadow(ibx + 6.0f, iby + cpad * 0.35f, cpx, prompt,
+                               is_cmd ? 0.55f : 1.0f, is_cmd ? 0.98f : 1.0f, 1.0f, 1.0f);
+
+            // Hint strip
+            const float hpx = std::max(1.45f, cpx * 0.78f);
+            draw_string_shadow(cx + cpad + 4.0f, iby + ibh + 5.0f, hpx,
+                               fit_text(chat_overlay.hint_line, text_max_w, 6.0f * hpx),
+                               0.72f, 0.86f, 0.96f, 0.90f);
+        }
+
+        // 5. Centered Interactive Quick-Action Menu Modal (F2 / OPT+2)
+        if (quick_menu.open && !quick_menu.items.empty()) {
+            std::size_t qchars = std::max<std::size_t>(38, quick_menu.title.size() + 4);
+            qchars = std::max(qchars, quick_menu.footer_hint.size());
+            for (const auto& item : quick_menu.items) {
+                qchars = std::max(qchars, item.size() + 4);
+            }
+            const float qpx = std::max(2.0f, std::min(3.2f, px * 0.94f));
+            const float qcw = 6.0f * qpx;
+            const float qlh = 10.5f * qpx;
+            const float qpad = pad * 1.15f;
+            const float qw = std::min(static_cast<float>(vp[2]) - 28.0f,
+                                      static_cast<float>(qchars) * qcw + qpad * 2.2f);
+            const float header_h = qlh + qpad * 0.85f;
+            const float footer_h = qlh + qpad * 0.5f;
+            const float qh = header_h + static_cast<float>(quick_menu.items.size()) * qlh + footer_h + qpad * 1.1f;
+            const float qx = std::max(14.0f, (static_cast<float>(vp[2]) - qw) * 0.5f);
+            const float qy = std::max(24.0f, (static_cast<float>(vp[3]) - qh) * 0.5f);
+
+            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.36f);
+            draw_panel(qx, qy, qw, qh, ar, ag, ab, 0.98f);
+            draw_rect(qx + 3.0f, qy + 1.0f, qw - 4.0f, header_h, ar, ag, ab, 0.18f);
+            draw_rect(qx + 3.0f, qy + header_h, qw - 4.0f, 1.0f, ar, ag, ab, 0.45f);
+            draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.55f, qpx, quick_menu.title, ar, ag, ab, 1.0f);
+
+            float cy = qy + header_h + qpad * 0.45f;
+            const float row_max_w = qw - qpad * 2.0f - 8.0f;
+            for (std::size_t idx = 0; idx < quick_menu.items.size(); ++idx) {
+                const bool sel = (static_cast<int>(idx) == quick_menu.selected_index);
+                const bool is_confirm = (quick_menu.items[idx].rfind("CONFIRM:", 0) == 0);
+                if (sel) {
+                    const float hr = is_confirm ? 1.0f : ar;
+                    const float hg = is_confirm ? 0.30f : ag;
+                    const float hb = is_confirm ? 0.30f : ab;
+                    draw_rect(qx + 5.0f, cy - 2.0f, qw - 10.0f, qlh - 1.0f, hr, hg, hb, 0.24f);
+                    draw_rect(qx + 5.0f, cy - 2.0f, 3.0f, qlh - 1.0f, hr, hg, hb, 0.98f);
+                } else if (idx % 2 == 1) {
+                    draw_rect(qx + 5.0f, cy - 2.0f, qw - 10.0f, qlh - 1.0f, 1.0f, 1.0f, 1.0f, 0.03f);
+                }
+                const std::string row_text = (sel ? "> " : "  ") + quick_menu.items[idx];
+                float tr = 0.88f, tg = 0.93f, tb = 1.0f;
+                if (is_confirm) {
+                    tr = 1.0f; tg = 0.38f; tb = 0.38f;
+                } else if (sel) {
+                    tr = 1.0f; tg = 1.0f; tb = 1.0f;
+                }
+                draw_string_shadow(qx + qpad, cy, qpx, fit_text(row_text, row_max_w, qcw), tr, tg, tb, 1.0f);
+                cy += qlh;
+            }
+
+            draw_rect(qx + qpad * 0.6f, cy + 2.0f, qw - qpad * 1.2f, 1.0f, 0.55f, 0.70f, 0.85f, 0.30f);
+            const float fpx = std::max(1.5f, qpx * 0.82f);
+            draw_string_shadow(qx + qpad, cy + 7.0f, fpx,
+                               fit_text(quick_menu.footer_hint, row_max_w, 6.0f * fpx),
+                               0.72f, 0.88f, 1.0f, 0.94f);
         }
 
         glMatrixMode_(kGlModelview);
@@ -872,6 +1014,9 @@ private:
             case '^': set(0x04, 0x0A, 0x11, 0x00, 0x00, 0x00, 0x00); break;
             case '%': set(0x18, 0x19, 0x02, 0x04, 0x08, 0x13, 0x03); break;
             case '*': set(0x00, 0x15, 0x0E, 0x1F, 0x0E, 0x15, 0x00); break;
+            case '"': set(0x0A, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00); break;
+            case ';': set(0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x08); break;
+            case '$': set(0x04, 0x0F, 0x14, 0x0E, 0x05, 0x1E, 0x04); break;
             default: std::memcpy(rows, kSpace, 7); break;
         }
     }
@@ -908,6 +1053,8 @@ private:
     std::vector<std::string> roster_lines_;
     bool show_roster_ = false;
     ModeHudPanel mode_panel_;
+    ChatOverlayState chat_overlay_;
+    QuickMenuOverlayState quick_menu_;
 
     bool gl_checked_ = false;
     bool exts_checked_ = false;

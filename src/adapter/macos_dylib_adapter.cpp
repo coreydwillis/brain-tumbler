@@ -9,6 +9,7 @@
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 #include "ui/gl_hud_overlay.h"
+#include "ui/ingame_overlay_controller.h"
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <atomic>
@@ -583,6 +584,7 @@ struct MacRuntimeState {
     bool gamemode_auto_started = false;
     GameModeFxState gamemode_fx;
     CoopHotkeyState hotkeys;
+    InGameOverlayController overlay;
     dispatch_source_t tick_timer = nullptr;
     CFRunLoopTimerRef runloop_timer = nullptr;
     std::chrono::steady_clock::time_point last_frame{};
@@ -618,7 +620,7 @@ static void tick_from_macos_loop() {
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);
-    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx);
+    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
 }
 
 static bool is_macos_app_active() {
@@ -651,25 +653,67 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
             static CgKeyStateFn cg_key_state = reinterpret_cast<CgKeyStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceKeyState"));
             static CgFlagsStateFn cg_flags_state = reinterpret_cast<CgFlagsStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceFlagsState"));
             bool show_roster = s.hotkeys.roster_pinned;
+            ChatOverlayState chat_state{};
+            QuickMenuOverlayState menu_state{};
             // Only process global macOS hotkeys while Psychonauts is the active foreground app!
             if (cg_key_state && is_macos_app_active()) {
-                // HID keycodes: 4=0x15, 5=0x17, 6=0x16, 7=0x1A, 8=0x1C, 9=0x19, 0=0x1D, Minus=0x1B, Delete=0x33, Tab=0x30
-                //               F4=0x76, F5=0x60, F6=0x61, F7=0x62, F8=0x64, F9=0x65, F10=0x6D, F11=0x67, F12=0x6F
-                const bool opt_held = cg_flags_state && ((cg_flags_state(1) & 0x00080000ULL) != 0);
-                const bool k_f4  = cg_key_state(1, 0x76) || (opt_held && cg_key_state(1, 0x15)); // Opt+4
-                const bool k_f5  = cg_key_state(1, 0x60) || (opt_held && cg_key_state(1, 0x17)); // Opt+5
-                const bool k_f6  = cg_key_state(1, 0x61) || (opt_held && cg_key_state(1, 0x16)); // Opt+6
-                const bool k_f7  = cg_key_state(1, 0x62) || (opt_held && cg_key_state(1, 0x1A)); // Opt+7
-                const bool k_f8  = cg_key_state(1, 0x64) || (opt_held && cg_key_state(1, 0x1C)); // Opt+8
-                const bool k_f9  = cg_key_state(1, 0x65) || (opt_held && cg_key_state(1, 0x19)); // Opt+9
-                const bool k_f10 = cg_key_state(1, 0x6D) || (opt_held && cg_key_state(1, 0x1D)); // Opt+0
-                const bool k_f11 = cg_key_state(1, 0x67) || (opt_held && cg_key_state(1, 0x1B)); // Opt+-
-                const bool k_f12 = cg_key_state(1, 0x6F) || (opt_held && cg_key_state(1, 0x33)); // Opt+Delete
-                show_roster = s.hotkeys.process(
-                    k_f6, k_f7, k_f8, k_f9, cg_key_state(1, 0x30),
-                    s.net, s.adapter, k_f10, &s.gamemode,
-                    k_f12, 0.016f,
-                    k_f4, k_f5, k_f11);
+                // HID keycodes: 2=0x13, 3=0x14, 4=0x15, 5=0x17, 6=0x16, 7=0x1A, 8=0x1C, 9=0x19, 0=0x1D, Minus=0x1B, Delete=0x33, Tab=0x30
+                //               F2=0x78, F3=0x63, F4=0x76, F5=0x60, F6=0x61, F7=0x62, F8=0x64, F9=0x65, F10=0x6D, F11=0x67, F12=0x6F
+                const std::uint64_t flags = cg_flags_state ? cg_flags_state(1) : 0;
+                const bool opt_held = (flags & 0x00080000ULL) != 0;
+                const bool shift_held = (flags & 0x00020000ULL) != 0;
+                static constexpr std::uint16_t kMacLetters[26] = {
+                    0x00, 0x0B, 0x08, 0x02, 0x0E, 0x03, 0x05, 0x04, 0x22, 0x26,
+                    0x28, 0x25, 0x2E, 0x2D, 0x1F, 0x23, 0x0C, 0x0F, 0x01, 0x11,
+                    0x20, 0x09, 0x0D, 0x07, 0x10, 0x06
+                };
+                static constexpr std::uint16_t kMacDigits[10] = {
+                    0x1D, 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19
+                };
+                OverlayKeySnapshot snap{};
+                snap.f2        = cg_key_state(1, 0x78) || (opt_held && cg_key_state(1, 0x13)); // F2 / Opt+2
+                snap.f3        = cg_key_state(1, 0x63) || (opt_held && cg_key_state(1, 0x14)); // F3 / Opt+3
+                snap.slash     = !opt_held && cg_key_state(1, 0x2C);
+                snap.enter     = cg_key_state(1, 0x24) || cg_key_state(1, 0x4C);
+                snap.escape    = cg_key_state(1, 0x35);
+                snap.backspace = !opt_held && cg_key_state(1, 0x33);
+                snap.tab       = cg_key_state(1, 0x30);
+                snap.up        = cg_key_state(1, 0x7E);
+                snap.down      = cg_key_state(1, 0x7D);
+                snap.left      = cg_key_state(1, 0x7B);
+                snap.right     = cg_key_state(1, 0x7C);
+                snap.shift     = shift_held;
+                snap.space     = !opt_held && cg_key_state(1, 0x31);
+                snap.minus     = !opt_held && cg_key_state(1, 0x1B);
+                snap.period    = !opt_held && cg_key_state(1, 0x2F);
+                snap.comma     = !opt_held && cg_key_state(1, 0x2B);
+                snap.quote     = !opt_held && cg_key_state(1, 0x27);
+                snap.semicolon = !opt_held && cg_key_state(1, 0x29);
+                if (!opt_held) {
+                    for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = cg_key_state(1, kMacLetters[i]);
+                    for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = cg_key_state(1, kMacDigits[i]);
+                }
+                s.overlay.tick(snap, 0.016f, s.net, s.gamemode, s.adapter, chat_state, menu_state);
+                tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
+
+                if (!s.overlay.locks_controls()) {
+                    const bool k_f4  = cg_key_state(1, 0x76) || (opt_held && cg_key_state(1, 0x15)); // Opt+4
+                    const bool k_f5  = cg_key_state(1, 0x60) || (opt_held && cg_key_state(1, 0x17)); // Opt+5
+                    const bool k_f6  = cg_key_state(1, 0x61) || (opt_held && cg_key_state(1, 0x16)); // Opt+6
+                    const bool k_f7  = cg_key_state(1, 0x62) || (opt_held && cg_key_state(1, 0x1A)); // Opt+7
+                    const bool k_f8  = cg_key_state(1, 0x64) || (opt_held && cg_key_state(1, 0x1C)); // Opt+8
+                    const bool k_f9  = cg_key_state(1, 0x65) || (opt_held && cg_key_state(1, 0x19)); // Opt+9
+                    const bool k_f10 = cg_key_state(1, 0x6D) || (opt_held && cg_key_state(1, 0x1D)); // Opt+0
+                    const bool k_f11 = cg_key_state(1, 0x67) || (opt_held && cg_key_state(1, 0x1B)); // Opt+-
+                    const bool k_f12 = cg_key_state(1, 0x6F) || (opt_held && cg_key_state(1, 0x33)); // Opt+Delete
+                    show_roster = s.hotkeys.process(
+                        k_f6, k_f7, k_f8, k_f9, cg_key_state(1, 0x30),
+                        s.net, s.adapter, k_f10, &s.gamemode,
+                        k_f12, 0.016f,
+                        k_f4, k_f5, k_f11);
+                } else {
+                    show_roster = false;
+                }
             }
             ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
             if (s.hotkeys.leave_confirm_sec > 0.0f) {
@@ -680,6 +724,8 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
             g_hud().set_status_line(build_coop_status_line(s.net, s.gamemode));
             g_hud().set_mode_panel(panel);
             g_hud().set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
+            g_hud().set_chat_overlay(chat_state);
+            g_hud().set_quick_menu(menu_state);
         }
     }
     g_hud().render_if_available();

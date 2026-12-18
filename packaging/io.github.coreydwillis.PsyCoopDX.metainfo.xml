@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.32" date="2026-12-18">
+      <description>
+        <p>Interactive In-Game Chat Box, Slash-Command Console, and Quick-Action Menu across Linux, macOS, and Windows (Roadmap #2): press F3 (or Option+3 on macOS) or '/' to open the framed in-game Chat &amp; Slash Console with live message history, TAB autocomplete for slash commands, character names, and gamemodes, Up/Down command history, Shift symbol typing, Backspace hold-repeat, and automatic movement-control locking while typing; press F2 (or Option+2 on macOS) to open the centered Quick-Action Menu for one-click character switching, chat, waypoint pings, Psychic Rally/Emotes, teammate warps, invite/room code display, Host gamemode cycling, round start/restart, summon all, Story/Open-World cutscene toggle, score reset, and two-step Leave Multiplayer; added /help, /invite, and /leave slash commands plus helpful usage lists for /char and /mode.</p>
+      </description>
+    </release>
     <release version="0.9.31" date="2026-12-18">
       <description>
         <p>Polish and refinement pass across netcode interpolation, 3D world indicators, HUD layout safety, audio cues, and documentation: added gentle damped velocity dead-reckoning (up to 65ms) to PuppetInterpolator for silky smooth remote puppet movement over Wi-Fi and PsyNet relay; added gentle vertical bobbing animation to 3D Thought Bubble waypoint pings, King of the Mind beacons, and Mental Race checkpoints; upgraded 3D remote puppet nameplates with Seeker/IT/Censor danger tags and distance indicators beyond 8m; added smooth 0.22s fade/slide-in transitions for event toasts and automatic resolution-safe width clamping so top-left HUD elements never overlap the top-right Gamemode Card at 720p through 4K; added final 3-2-1 round countdown ticks across all active competitive modes; and updated all documentation and launcher guide copy.</p>
