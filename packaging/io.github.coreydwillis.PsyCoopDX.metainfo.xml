@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.30" date="2026-12-18">
+      <description>
+        <p>Fleshed out character animations, action-matched sound effects, and multiplayer bug fixes across all 11 characters: added verified native hurt/flinch, landing, and F4 emote/dance/taunt/scold/gesture animations (caching 59 verified native .jan animations via character cache v4, including Milla dance, Bobby taunt, Censor scold, Sasha gesture, Ford point, and improved standing idles for Dogen, Coach, and Bobby); added remote puppet emote animations and red damage hit-flash auras; fixed airborne Double-Jump SFX (DoubleJumpBubble), landing SFX (FS_Dirt_Land / CensorFS_Land / MeleeAir_LandBoom), melee combo 2/3 &amp; Palm Bomb / TK Throw / Pyro Detonate / Levitation / Swim / Climb SFX, per-puppet despawn cleanup, and level-change stale Seeker aura &amp; ping resets.</p>
+      </description>
+    </release>
     <release version="0.9.29" date="2026-12-18">
       <description>
         <p>Polished multiplayer in-game HUD overlays and cross-platform launcher UI: upgraded the OpenGL 2.1 HUD (Linux &amp; macOS) with crisp drop-shadowed text, framed top-left session status pill with pulsing connection dot, color-coded event toast feed (gold celebrations, red alerts, cyan joins/pings), framed top-right gamemode card with live progress bar and Gold/Silver/Bronze rank colors + local player row highlight, pulsing urgent action banner, centered TAB/F9 Player Roster modal overlay, upgraded Psychic Compass Radar with circular range rings, directional player triangle, pulsing halo rings, and mini objective tags, plus a compact bottom-left hotkey strip; upgraded the Windows Win32 HUD with flicker-free offscreen double-buffering, graphical progress bar, color-coded event feed, and a live GDI mini-radar; added a live Gamemode Preview Card to the Host Lobby view across Linux, macOS, and Windows.</p>
