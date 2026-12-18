@@ -60,12 +60,18 @@ public:
     static constexpr std::size_t kMaxRoomsPerIp = 8;
     static constexpr std::size_t kMaxListResults = 32;
     static constexpr std::size_t kDefaultControlRatePerSec = 40;
+    static constexpr std::size_t kDefaultRelayRatePerSec = 400;
+    static constexpr std::size_t kMaxControlPacketBytes = 512;
+    static constexpr std::size_t kMaxRelayPacketBytes = 2048;
 
     bool start(std::uint16_t port = kDefaultPort) {
         started_at_ = std::chrono::steady_clock::now();
         relayed_packets_ = 0;
         rate_limited_drops_ = 0;
+        relay_rate_limited_drops_ = 0;
+        oversized_drops_ = 0;
         ip_rate_windows_.clear();
+        relay_rate_windows_.clear();
         return transport_.bind(port);
     }
 
@@ -73,16 +79,22 @@ public:
         transport_.close();
         rooms_.clear();
         ip_rate_windows_.clear();
+        relay_rate_windows_.clear();
     }
 
     std::uint16_t local_port() const { return transport_.local_port(); }
     std::size_t active_room_count() const { return rooms_.size(); }
     std::uint64_t relayed_packet_count() const { return relayed_packets_; }
     std::uint64_t rate_limited_drop_count() const { return rate_limited_drops_; }
+    std::uint64_t relay_rate_limited_drop_count() const { return relay_rate_limited_drops_; }
+    std::uint64_t oversized_drop_count() const { return oversized_drops_; }
 
     void set_room_ttl_seconds(float ttl_sec) { room_ttl_sec_ = ttl_sec; }
     void set_control_rate_limit(std::size_t max_per_sec) {
         max_control_per_sec_ = std::max<std::size_t>(1, max_per_sec);
+    }
+    void set_relay_rate_limit(std::size_t max_per_sec) {
+        max_relay_per_sec_ = std::max<std::size_t>(1, max_per_sec);
     }
     void set_server_label(const std::string& label) {
         server_label_ = sanitize_field(label, 48);
@@ -160,9 +172,17 @@ private:
         if (!is_control && dgram.payload.size() >= 6 &&
             dgram.payload[0] == 'P' && dgram.payload[1] == 'S' &&
             dgram.payload[2] == 'Y' && dgram.payload[3] == 'R') {
+            if (dgram.payload.size() > kMaxRelayPacketBytes) {
+                ++oversized_drops_;
+                return;
+            }
+            if (!check_relay_rate_limit(dgram.from)) {
+                return;
+            }
             const std::size_t code_len = dgram.payload[4];
             if (code_len == 0 || code_len > 32 || dgram.payload.size() < 5 + code_len) return;
             const std::string code(reinterpret_cast<const char*>(dgram.payload.data() + 5), code_len);
+            if (!is_valid_room_code(code)) return;
             auto it = rooms_.find(code);
             if (it == rooms_.end()) return;
             auto& room = it->second;
@@ -180,6 +200,11 @@ private:
         }
 
         if (!is_control) {
+            return;
+        }
+
+        if (dgram.payload.size() > kMaxControlPacketBytes) {
+            ++oversized_drops_;
             return;
         }
 
@@ -253,6 +278,7 @@ private:
         }
 
         if (cmd == "UNREGISTER" && parts.size() >= 3) {
+            if (!is_valid_room_code(parts[2])) return;
             auto it = rooms_.find(parts[2]);
             if (it != rooms_.end() && it->second.host_endpoint == dgram.from) {
                 rooms_.erase(it);
@@ -314,6 +340,7 @@ private:
         }
 
         if (cmd == "JOIN" && parts.size() >= 3) {
+            if (!is_valid_room_code(parts[2])) return;
             auto it = rooms_.find(parts[2]);
             if (it == rooms_.end()) {
                 send_text(transport_, dgram.from, "PSYRELAY1|NOTFOUND|" + parts[2]);
@@ -405,17 +432,46 @@ private:
         return true;
     }
 
+    bool check_relay_rate_limit(const Endpoint& from) {
+        const auto now = std::chrono::steady_clock::now();
+        if (relay_rate_windows_.size() > 2048 && relay_rate_windows_.find(from.ip) == relay_rate_windows_.end()) {
+            relay_rate_windows_.clear();
+        }
+        auto it = relay_rate_windows_.find(from.ip);
+        if (it == relay_rate_windows_.end()) {
+            relay_rate_windows_[from.ip] = IpRateWindow{now, 1, false};
+            return true;
+        }
+        const float elapsed = std::chrono::duration<float>(now - it->second.window_start).count();
+        if (elapsed >= 1.0f) {
+            it->second.window_start = now;
+            it->second.count = 1;
+            it->second.warned = false;
+            return true;
+        }
+        ++it->second.count;
+        if (it->second.count > max_relay_per_sec_) {
+            ++relay_rate_limited_drops_;
+            return false;
+        }
+        return true;
+    }
+
     UdpTransport transport_;
     std::unordered_map<std::string, RelayRoom> rooms_;
     std::unordered_map<std::string, IpRateWindow> ip_rate_windows_;
+    std::unordered_map<std::string, IpRateWindow> relay_rate_windows_;
     ContentWordFilter content_filter_;
     std::string server_label_;
     std::size_t max_rooms_ = kMaxRooms;
     std::size_t max_control_per_sec_ = kDefaultControlRatePerSec;
+    std::size_t max_relay_per_sec_ = kDefaultRelayRatePerSec;
     float room_ttl_sec_ = 30.0f;
     std::chrono::steady_clock::time_point started_at_{std::chrono::steady_clock::now()};
     std::uint64_t relayed_packets_ = 0;
     std::uint64_t rate_limited_drops_ = 0;
+    std::uint64_t relay_rate_limited_drops_ = 0;
+    std::uint64_t oversized_drops_ = 0;
 };
 
 } // namespace psycoop

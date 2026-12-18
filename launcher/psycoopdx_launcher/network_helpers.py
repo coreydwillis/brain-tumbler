@@ -226,7 +226,7 @@ def record_recent_relay(recent: list[str] | None, relay_spec: str, limit: int = 
 def parse_online_invite(raw_input: str) -> tuple[str, str, int] | None:
     """Parses ROOM@host[:port] or psycoop://host[:port]/ROOM into (room_code, relay_host, relay_port)."""
     s = (raw_input or "").strip()
-    if not s:
+    if not s or len(s) > 160 or any(ord(ch) < 32 or ord(ch) == 127 for ch in s):
         return None
     low = s.lower()
     if low.startswith("psycoop://"):

@@ -47,6 +47,14 @@ bool is_finite_vec3(const Vec3& v) {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
+bool is_sane_world_vec3(const Vec3& v) {
+    constexpr float kMaxWorldCoord = 500000.0f;
+    return is_finite_vec3(v) &&
+           std::fabs(v.x) <= kMaxWorldCoord &&
+           std::fabs(v.y) <= kMaxWorldCoord &&
+           std::fabs(v.z) <= kMaxWorldCoord;
+}
+
 bool is_intro_or_menu_level(const std::string& level_code) {
     if (level_code.empty()) return false; // Wait until MainMenu/level is actually active (never interrupt boot/loading)
     std::string u = level_code;
@@ -312,6 +320,12 @@ void CoopNetworkManager::stop() {
     banned_peers_.clear();
     lobby_locked_ = false;
     puppet_low_hp_.fill(false);
+    peer_chat_window_start_sec_.fill(0.0f);
+    peer_chat_window_count_.fill(0);
+    peer_ping_window_start_sec_.fill(0.0f);
+    peer_ping_window_count_.fill(0);
+    chat_rate_limited_drops_ = 0;
+    ping_rate_limited_drops_ = 0;
     pending_arrival_target_ = 0xFF;
     pending_arrival_level_.clear();
     pending_arrival_timeout_sec_ = 0.0f;
@@ -1341,10 +1355,10 @@ bool CoopNetworkManager::send_ping(EngineAdapter& adapter) {
 
     std::string safe_label;
     for (char c : sanitize_printable_text(ping.sender_name, 24)) {
-        if (c == '\'' || c == '\\') safe_label.push_back('\\');
+        if (c == '\'' || c == '\\' || c == '"') safe_label.push_back('\\');
         safe_label.push_back(c);
     }
-    char lua_buf[256];
+    char lua_buf[512];
     std::snprintf(lua_buf, sizeof(lua_buf),
                   "if __psycoop_show_ping then __psycoop_show_ping(%u, %.2f, %.2f, %.2f, '%s') end",
                   static_cast<unsigned>(ping.sender_index),
@@ -1756,6 +1770,10 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     latest_states_[peer_index] = PlayerState{};
     peer_endpoints_[peer_index] = Endpoint{};
     peer_via_relay_[peer_index] = false;
+    peer_chat_window_start_sec_[peer_index] = 0.0f;
+    peer_chat_window_count_[peer_index] = 0;
+    peer_ping_window_start_sec_[peer_index] = 0.0f;
+    peer_ping_window_count_[peer_index] = 0;
     session_.player_sync_table(peer_index).clear();
 
     if (spawned_puppets_[peer_index]) {
@@ -2416,7 +2434,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         case PacketType::PlayerSnapshot: {
             const PlayerState state = r.read_player_state();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
-            if (!is_finite_vec3(state.position) || !is_finite_vec3(state.velocity) ||
+            if (!is_sane_world_vec3(state.position) || !is_sane_world_vec3(state.velocity) ||
                 !is_finite_vec3(state.rotation_deg) || !std::isfinite(state.anim_frame)) {
                 return;
             }
@@ -2562,7 +2580,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 NpcSyncEntry entry = r.read_npc_sync_entry();
                 if (!r.ok()) return;
                 if (entry.entity_name.empty() || entry.entity_name.size() > 80) continue;
-                if (!is_finite_vec3(entry.position) || !std::isfinite(entry.yaw)) continue;
+                if (!is_sane_world_vec3(entry.position) || !std::isfinite(entry.yaw)) continue;
                 if (entry.anim_name.size() > 128) entry.anim_name.resize(128);
                 batch.push_back(std::move(entry));
             }
@@ -2607,6 +2625,20 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::string raw_text = r.read_string();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (hdr.sender_global_index == local_global_index_) return;
+            if (role_ == NetworkRole::Host) {
+                const auto idx = hdr.sender_global_index;
+                if (peer_chat_window_count_[idx] == 0 ||
+                    (elapsed_sec_ - peer_chat_window_start_sec_[idx]) >= 3.0f) {
+                    peer_chat_window_start_sec_[idx] = elapsed_sec_;
+                    peer_chat_window_count_[idx] = 1;
+                } else {
+                    ++peer_chat_window_count_[idx];
+                    if (peer_chat_window_count_[idx] > 8) {
+                        ++chat_rate_limited_drops_;
+                        return;
+                    }
+                }
+            }
             std::uint8_t whisper_target = 0xFF;
             if (r.remaining() >= 1) {
                 whisper_target = r.read_u8();
@@ -2698,7 +2730,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (r.remaining() >= 13) {
                 has_pos = r.read_bool();
                 dest = r.read_vec3();
-                if (!r.ok() || !is_finite_vec3(dest)) has_pos = false;
+                if (!r.ok() || !is_sane_world_vec3(dest)) has_pos = false;
             }
             adapter.play_sound_cue("CensorPortalSwoosh");
             if (has_pos && level == last_local_level_) {
@@ -2714,8 +2746,22 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::string level = r.read_string();
             const Vec3 pos = r.read_vec3();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
-            if (!is_safe_level_name(level) || !is_finite_vec3(pos)) return;
+            if (!is_safe_level_name(level) || !is_sane_world_vec3(pos)) return;
             if (!players[hdr.sender_global_index].connected) return;
+            if (role_ == NetworkRole::Host && hdr.sender_global_index != local_global_index_) {
+                const auto idx = hdr.sender_global_index;
+                if (peer_ping_window_count_[idx] == 0 ||
+                    (elapsed_sec_ - peer_ping_window_start_sec_[idx]) >= 3.0f) {
+                    peer_ping_window_start_sec_[idx] = elapsed_sec_;
+                    peer_ping_window_count_[idx] = 1;
+                } else {
+                    ++peer_ping_window_count_[idx];
+                    if (peer_ping_window_count_[idx] > 4) {
+                        ++ping_rate_limited_drops_;
+                        return;
+                    }
+                }
+            }
             ActivePing ping{};
             ping.sender_index = hdr.sender_global_index;
             ping.sender_name = players[hdr.sender_global_index].display_name;
@@ -2730,10 +2776,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (level == last_local_level_ && hdr.sender_global_index != local_global_index_) {
                 std::string safe_label;
                 for (char c : sanitize_printable_text(ping.sender_name, 24)) {
-                    if (c == '\'' || c == '\\') safe_label.push_back('\\');
+                    if (c == '\'' || c == '\\' || c == '"') safe_label.push_back('\\');
                     safe_label.push_back(c);
                 }
-                char lua_buf[256];
+                char lua_buf[512];
                 std::snprintf(lua_buf, sizeof(lua_buf),
                               "if __psycoop_show_ping then __psycoop_show_ping(%u, %.2f, %.2f, %.2f, '%s') end",
                               static_cast<unsigned>(ping.sender_index),

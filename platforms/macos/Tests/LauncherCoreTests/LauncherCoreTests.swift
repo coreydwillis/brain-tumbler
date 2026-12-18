@@ -144,6 +144,11 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(onlineURI?.host, "relay.example.com")
         XCTAssertEqual(onlineURI?.port, 27779)
 
+        // Crafted URIs with control chars, newlines, or excessive length must be rejected
+        XCTAssertNil(NetworkUtils.parseOnlineInvite("psycoop://relay.example.com:27779/CAMP-482\n&evil"))
+        XCTAssertNil(NetworkUtils.parseOnlineInvite("CAMP-482\u{0000}@relay.example.com:27779"))
+        XCTAssertNil(NetworkUtils.parseOnlineInvite("psycoop://\(String(repeating: "a", count: 165))/CAMP-482"))
+
         let classifiedOnline = NetworkUtils.classifyJoinTarget("CAMP-482@relay.example.com:27779", relaySpec: "")
         XCTAssertEqual(classifiedOnline.kind, .roomCode)
         XCTAssertTrue(classifiedOnline.ready)

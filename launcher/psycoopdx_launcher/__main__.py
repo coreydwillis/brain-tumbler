@@ -1207,7 +1207,7 @@ def run_gui(
             self.show_toast(f"Selected relay {spec}")
 
         def apply_join_invite(self, raw_invite: str) -> None:
-            s = (raw_invite or "").strip()
+            s = "".join(ch for ch in (raw_invite or "") if ord(ch) >= 32 and ord(ch) != 127).strip()[:160]
             if not s:
                 return
             self.nav_list.select_row(self.nav_rows["join"])
