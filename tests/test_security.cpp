@@ -237,13 +237,21 @@ int main() {
 
     // 6. Lua 4.0 cutscene bridge safety invariants (Story Co-op fail-open & Lua 4.0 syntax)
     {
-        const std::string lua_src(kSharedLuaHelperBootstrap);
+        std::string lua_src;
+        for (const char* chunk : kSharedLuaHelperChunks) {
+            const std::string part(chunk);
+            PSY_CHECK(!part.empty() && part.size() < 32768);
+            PSY_CHECK(part.find("if not __psycoop_helpers_loaded then") == std::string::npos);
+            lua_src += part;
+        }
         PSY_CHECK(lua_src.find("if __psycoop_keep_cutscenes == nil then __psycoop_keep_cutscenes = 1 end") != std::string::npos);
         PSY_CHECK(lua_src.find("local function ") == std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_is_gameplay_transition_cs") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_install_cutscene_hooks") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_install_world_event_hooks") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_apply_world_event") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_sync_actor_fx") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_poll_npcs") != std::string::npos);
 
         const auto parsed = parse_world_events_wire("S|CA|bDoorOpen|1|1\nGA||BoydsMind||0\nSM|CAMA|Gate01|Open|0\nBAD|line");
         PSY_CHECK(parsed.size() == 3);
