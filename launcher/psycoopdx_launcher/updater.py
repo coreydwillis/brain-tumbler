@@ -110,10 +110,12 @@ def download_and_install_flatpak_update(
     if not update.asset_url:
         raise RuntimeError(f"No downloadable Flatpak asset found for {update.tag}.")
 
-    downloads = Path.home() / "Downloads"
-    downloads.mkdir(parents=True, exist_ok=True)
+    # Stage inside ~/.local/share/psycoopdx which is mounted :create on the host
+    # in packaging/flatpak.sh so flatpak-spawn --host can read the downloaded bundle.
+    stage_dir = Path.home() / ".local" / "share" / "psycoopdx"
+    stage_dir.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory(prefix=".psycoopdx-update-", dir=str(downloads)) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".psycoopdx-update-", dir=str(stage_dir)) as tmp:
         bundle_path = Path(tmp) / (update.asset_name or f"PsyCoopDX_{update.tag}.flatpak")
         if on_progress:
             on_progress(f"Downloading {update.tag}…")
