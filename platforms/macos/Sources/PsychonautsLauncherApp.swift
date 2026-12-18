@@ -66,7 +66,8 @@ enum MacDisplayModes {
             add(n.0, n.1)
         }
 
-        if let rawModes = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), nil) as? [CGDisplayMode] {
+        let modeOpts: CFDictionary = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
+        if let rawModes = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), modeOpts) as? [CGDisplayMode] {
             for mode in rawModes {
                 // SDL 1.2 on macOS matches point (logical) mode dimensions
                 add(mode.width, mode.height)

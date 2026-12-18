@@ -376,7 +376,14 @@ def launch_psychonauts(
         for k in os_env_unset:
             env.pop(k, None)
         env.update(os_env_set)
-        proc = subprocess.Popen(cmd, cwd=str(game_dir), env=env)
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(game_dir),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         if active_fixes.windows_limit_cpu_cores:
             apply_windows_cpu_affinity(proc)
         return proc
@@ -393,11 +400,26 @@ def launch_psychonauts(
                 cmd = [str(mac_exe)]
                 if extra_args.strip():
                     cmd.extend(shlex.split(extra_args.strip()))
-                return subprocess.Popen(cmd, cwd=str(mac_exe.parent), env=env)
+                return subprocess.Popen(
+                    cmd,
+                    cwd=str(mac_exe.parent),
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
             cmd = ["open", "-a", str(app_bundle)]
             if extra_args.strip():
                 cmd.extend(["--args", *shlex.split(extra_args.strip())])
-            return subprocess.Popen(cmd, env=env)
+            return subprocess.Popen(
+                cmd,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
 
     # Linux-specific OpenAL fix (only touches bundled libopenal.so.1 if 32-bit system OpenAL exists)
     if os_name == "linux":
