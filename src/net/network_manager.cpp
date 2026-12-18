@@ -126,22 +126,19 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
 
     // 1c. Skip main menu and drop straight into the shared world.
-    // On native GOG builds GameApp::StartUp() takes ~3-6s while GetCurrentLevelName() returns "".
-    // Wait until >= 7.0s (or a known menu level name) before calling prepareNewGame + LoadNewLevel,
-    // and retry once at 11.0s if we're still on the menu.
-    const bool at_intro_or_menu = is_intro_or_menu_level(current_level) ||
-                                  (current_level.empty() && elapsed_sec_ >= 7.0f);
-    if (skip_intro_ && lua_ready && at_intro_or_menu) {
+    // Wait until Psychonauts actually finishes StartUp() and loads the menu level (e.g. STMU)
+    // before calling Global:prepareNewGame() + LoadNewLevel(start_level_), so the engine's own
+    // boot transition into STMU never overwrites our warp.
+    if (skip_intro_ && lua_ready && is_intro_or_menu_level(current_level)) {
         if (!intro_warp_sent_) {
             intro_warp_sent_ = true;
             intro_retry_accum_ = 0.0f;
             adapter.show_hud_message("[psycoopdx] Loading " + start_level_ + "...");
             adapter.warp_to_level(start_level_);
-        } else if (current_level.empty()) {
+        } else {
             intro_retry_accum_ += dt_seconds;
-            if (intro_retry_accum_ >= 4.0f) {
-                intro_retry_accum_ = -1000.0f; // Only retry once
-                adapter.show_hud_message("[psycoopdx] Retrying warp to " + start_level_ + "...");
+            if (intro_retry_accum_ >= 3.0f) {
+                intro_retry_accum_ = 0.0f;
                 adapter.warp_to_level(start_level_);
             }
         }

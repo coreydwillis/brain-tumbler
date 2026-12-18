@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.3" date="2026-12-17">
+      <description>
+        <p>Fixed STMU menu-level warp so Psychonauts loads directly into the chosen starting world instead of being overwritten by boot-time STMU load.</p>
+      </description>
+    </release>
     <release version="0.8.2" date="2026-12-17">
       <description>
         <p>Fixed MainMenu skip timing (wait for StartUp completion + Global:prepareNewGame) and added open-source online matchmaking &amp; Nebula friend-invite design.</p>
