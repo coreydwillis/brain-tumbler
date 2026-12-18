@@ -200,6 +200,7 @@ private:
     float elapsed_sec_ = 0.0f;
     float char_switch_cooldown_sec_ = 0.0f;
     float char_switch_cooldown_duration_sec_ = 2.5f;
+    float coop_rally_cooldown_sec_ = 0.0f;
     float peer_timeout_sec_ = 8.0f;
     float snapshot_accum_ = 0.0f;
     float npc_sync_accum_ = 0.0f;

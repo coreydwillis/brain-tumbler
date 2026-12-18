@@ -750,14 +750,14 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 description="Works live in-world across Linux, macOS, and Windows.",
             )
             for key_text, title, sub in [
-                ("F4", "Quick-Chat & Psychic Emote", "Cycle friendly co-op callouts with a glowing psychic sparkle aura."),
+                ("F4", "Quick-Chat & Co-op Psychic Rally", "Cycle co-op callouts with sparkle aura (restores +2 health to nearby teammates in Co-op)."),
                 ("F5", "Drop Psychic Waypoint Ping", "Place an 8-second 3D Thought Bubble beacon + radar marker for teammates."),
                 ("F6", "Cycle Playable Character", "Swap seamlessly between all 11 characters and sync to teammates."),
                 ("F7", "Teleport / Warp to Teammate", "Cycle through connected teammates, warping to their level or beside them."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
                 ("TAB / F9", "Player Roster, Ping & Scores", "Hold TAB or press F9 to pin the live player list, RTT ping (ms), scores, and roles."),
-                ("F10", "Start / Restart Round (Host)", "Start or restart the active Hide & Seek, Psychic Tag, or Figment Hunt match."),
-                ("F11", "Switch Gamemode Live (Host)", "Cycle Co-op, Hide & Seek, Psychic Tag, and Figment Hunt without restarting."),
+                ("F10", "Start / Restart Round (Host)", "Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection)."),
+                ("F11", "Switch Gamemode Live (Host)", "Cycle across all 7 gameplay modes live without restarting the game."),
                 ("F12", "Leave Multiplayer (2x Press)", "Press F12 twice within 5s to cleanly disconnect and return to Main Menu."),
             ]:
                 row = Adw.ActionRow(title=esc(title), subtitle=esc(sub))
@@ -787,10 +787,13 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
             for cmd, desc in [
                 ("/char <name>", "Switch to raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, or censor"),
-                ("/mode <coop|hide_and_seek|tag|figment_hunt>", "Switch active gamemode (Host)"),
+                ("/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection>", "Switch active gamemode (Host)"),
                 ("/hidestart [LEVEL]", "Start Hide & Seek (20s freeze countdown, +100/tag, +250 hider win)"),
                 ("/tagstart [LEVEL]", "Start Psychic Tag (120s match, +10/2s survival, +25 tag escape, 3s shield)"),
                 ("/huntstart [LEVEL]", "Start Figment Hunt (race to 200 pts: Figments +10, Cards/Vaults +25)"),
+                ("/kothstart [LEVEL]", "Start King of the Mind (hold rotating beacon +10 pts/s, first to 150)"),
+                ("/racestart [LEVEL]", "Start Mental Race (5-checkpoint circuit, +25/CP, +100 finish bonus)"),
+                ("/infectstart [LEVEL]", "Start Censor Infection (Alpha Censor hunts survivors for 90s)"),
                 ("/scores  |  /resetscores", "Show or reset session points and round wins"),
                 ("/warp <LEVEL>", "Warp everyone to CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL, etc."),
                 ("/cutscenes <on|off>", "Toggle Story Co-op cutscenes vs Open-World cutscene skipping (Host)"),

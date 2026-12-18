@@ -6,12 +6,14 @@ Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows
 
 ### 1. Co-op Campaign (`coop`)
 Explore Whispering Rock and Mental Worlds together or independently while sharing PSI powers, PSI rank, arrowheads, collectibles, broken objects, quest goals, doors/switches, shared inventory items, and 10 Hz Area-Host NPC/enemy sync. Choose **Open-World** (cutscenes skipped) or **Story Co-op** (keep all cutscenes).
+- **Co-op Discovery Feed:** Automatically celebrates with HUD banners and native sound cues whenever a teammate reaches a new PSI Rank (`RankUpPsi`) or unlocks a new PSI Power (`Find_PSI`).
+- **Psychic Rally (`F4` / `⌥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) and warps everyone to the arena.
 - The initial **Seeker** is frozen during the hiding countdown while **Hiders** scatter.
 - The bottom-right **Psychic Radar** automatically hides opposing teams during active Hide & Seek so Seekers cannot cheat!
-- Seekers earn **+100 pts** per tag (plus **+150** win bonus); surviving Hiders earn **+250 pts**.
+- Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**.
 
 ### 3. Psychic Tag (`tag`)
 - Hot-potato tag match with a 3-second tag-back shield and glowing red seeker aura.
@@ -19,6 +21,19 @@ Explore Whispering Rock and Mental Worlds together or independently while sharin
 
 ### 4. Figment Hunt (`figment_hunt`)
 - Collectible point race (first to 200 pts or highest score when timer ends): **Figments +10**, **First Find +15**, **PSI Cards / Vaults / Baggage +25**.
+
+### 5. King of the Mind (`king_of_the_mind` / `koth`)
+- A golden 3D Thought Bubble **Psychic Beacon** spawns in the arena (tracked on the Psychic Radar) and shifts to a new zone every **30 seconds**.
+- Hold the beacon solo (`<= 2.8m`) to score **+10 pts/s** (or **+5 pts/s** each while **CONTESTED!** with 2+ players inside). Lead changes trigger **NEW KING!** announcements. First to **150 pts** (or highest score after 120s) wins.
+
+### 6. Mental Race (`mental_race` / `race`)
+- A 5-checkpoint circuit generated around the arena, with each player's active checkpoint shown as a 3D Thought Bubble beacon in-world and a cyan blip on the Psychic Radar (`CP 1/5` .. `CP 5/5`).
+- Clearing each checkpoint awards **+25 pts** (`PsiCard` sound); first player to finish all 5 checkpoints wins with a **+100 pt** finish bonus.
+
+### 7. Censor Infection (`infection`)
+- One rotating player starts as the **Alpha Censor** (morphs into the Censor character with a red psychic aura and `CensorScream` cue) while everyone else starts as a **Psychonaut Survivor** earning **+15 pts every 3s**.
+- Touching a Survivor converts them into a Censor (**+100 pts** to the tagger, with **DOUBLE INFECT!**, **UNSTOPPABLE CENSOR!**, and **LAST SURVIVOR!** announcements).
+- Survivors who outlast the 90-second timer earn **+250 pts** + Win; infecting all Survivors awards Censors **+150 pts** + Win, and everyone transforms back to their chosen character when the match ends.
 
 ---
 
@@ -50,8 +65,8 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 
 ## Chat Commands Reference
 - `/char <name>` - Switch playable character
-- `/mode <coop|hide_and_seek|tag|figment_hunt>` - Change lobby gamemode (Host)
-- `/hidestart [LEVEL]` / `/tagstart [LEVEL]` / `/huntstart [LEVEL]` - Start competitive rounds (Host)
+- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection>` - Change lobby gamemode (Host)
+- `/hidestart [LEVEL]` / `/tagstart [LEVEL]` / `/huntstart [LEVEL]` / `/kothstart [LEVEL]` / `/racestart [LEVEL]` / `/infectstart [LEVEL]` - Start competitive rounds (Host)
 - `/scores` / `/resetscores` - Display or reset scoreboard
 - `/warp <LEVEL>` - Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)
 - `/cutscenes <on|off>` - Toggle Story Co-op vs Open-World cutscene skipping (Host)
