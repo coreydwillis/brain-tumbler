@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.7" date="2026-12-17">
+      <description>
+        <p>Added one-click Open Logs button and version display on macOS and Linux, plus macOS Lua VM and level-detection trace logging.</p>
+      </description>
+    </release>
     <release version="0.8.6" date="2026-12-17">
       <description>
         <p>Added persistent game &amp; network logs on Linux/macOS/Windows, increased peer timeout to 20s for level loads, fixed non-Raz character swap timing, and fixed macOS dlsym + main-thread tick diagnostics.</p>

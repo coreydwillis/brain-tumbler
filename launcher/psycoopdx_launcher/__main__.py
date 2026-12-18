@@ -53,6 +53,13 @@ def run_gui(initial_game_dir: str | None) -> int:
             )
             self.update_btn.connect("clicked", self._on_check_updates_clicked)
             header.pack_end(self.update_btn)
+
+            logs_btn = Gtk.Button(
+                icon_name="folder-open-symbolic",
+                tooltip_text="Open Logs (~/.local/share/psycoopdx)",
+            )
+            logs_btn.connect("clicked", self._on_open_logs_clicked)
+            header.pack_end(logs_btn)
             toolbar.add_top_bar(header)
 
             self._pending_update: ReleaseUpdate | None = None
@@ -200,6 +207,12 @@ def run_gui(initial_game_dir: str | None) -> int:
             self._refresh_invite_code()
             GLib.timeout_add(1000, self._poll_lan_lobbies)
             self._check_updates_async(silent=True)
+
+        def _on_open_logs_clicked(self, _btn) -> None:
+            from pathlib import Path
+            log_dir = Path.home() / ".local" / "share" / "psycoopdx"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            Gtk.show_uri(self, log_dir.as_uri(), Gdk.CURRENT_TIME)
 
         def _check_updates_async(self, silent: bool = False):
             if not silent:

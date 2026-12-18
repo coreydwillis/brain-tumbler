@@ -253,7 +253,13 @@ public:
     }
 
     bool is_lua_ready() const override {
-        return active_lua_state() != nullptr;
+        lua_State* L = active_lua_state();
+        static bool s_logged_lua = false;
+        if (L && !s_logged_lua) {
+            s_logged_lua = true;
+            write_log_line("[psycoopdx] Lua VM is ready!");
+        }
+        return L != nullptr;
     }
 
     std::string get_current_level_code() const override {
@@ -261,7 +267,13 @@ public:
         if (!L) return {};
         ensure_helpers(L);
         syms_.lua_dostring(L, "__psycoop_poll_local()");
-        return read_global_string(L, "__psycoop_level");
+        std::string lvl = read_global_string(L, "__psycoop_level");
+        static std::string s_last_logged_lvl = "__unset__";
+        if (lvl != s_last_logged_lvl) {
+            s_last_logged_lvl = lvl;
+            write_log_line("[psycoopdx] Observed level='" + lvl + "'");
+        }
+        return lvl;
     }
 
     PlayerState read_local_player_state() const override {

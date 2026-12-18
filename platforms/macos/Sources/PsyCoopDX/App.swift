@@ -27,8 +27,8 @@ final class LauncherModel: ObservableObject {
     @Published var availableUpdate: ReleaseUpdate?
     @Published var isUpdating: Bool = false
 
-    private let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.6"
+    let currentTag: String = {
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.7"
         return "v\(ver)"
     }()
 
@@ -128,6 +128,13 @@ final class LauncherModel: ObservableObject {
         }
     }
 
+    func openLogsFolder() {
+        let logsDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(logsDir)
+    }
+
     func openNetworkLog() {
         let logURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/psycoopdx.log")
@@ -222,30 +229,22 @@ struct ContentView: View {
             }
             .padding()
 
-            if !model.statusMessage.isEmpty {
-                Divider()
-                HStack {
-                    Text(model.statusMessage)
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Button("Check for Updates") { model.checkForUpdates(silent: false) }
-                        .buttonStyle(.link)
-                        .font(.footnote)
-                }
-                .padding(.vertical, 8)
-                .padding(.horizontal)
-            } else {
-                Divider()
-                HStack {
-                    Spacer()
-                    Button("Check for Updates") { model.checkForUpdates(silent: false) }
-                        .buttonStyle(.link)
-                        .font(.footnote)
-                }
-                .padding(.vertical, 6)
-                .padding(.horizontal)
+            Divider()
+            HStack(spacing: 12) {
+                Text(model.statusMessage.isEmpty ? "psycoopdx \(model.currentTag)" : model.statusMessage)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                Spacer()
+                Button("Open Logs") { model.openLogsFolder() }
+                    .buttonStyle(.link)
+                    .font(.footnote)
+                Button("Check for Updates") { model.checkForUpdates(silent: false) }
+                    .buttonStyle(.link)
+                    .font(.footnote)
             }
+            .padding(.vertical, 8)
+            .padding(.horizontal)
         }
         .frame(minWidth: 520, minHeight: 540)
     }
