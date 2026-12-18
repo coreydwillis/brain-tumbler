@@ -119,7 +119,7 @@ private:
     std::array<float, kMaxPlayers> peer_last_heard_sec_{};
 
     float elapsed_sec_ = 0.0f;
-    float peer_timeout_sec_ = 5.0f;
+    float peer_timeout_sec_ = 20.0f;
     float snapshot_accum_ = 0.0f;
     float keepalive_accum_ = 0.0f;
     float lan_beacon_accum_ = 0.0f;

@@ -385,6 +385,23 @@ public enum GameLauncher {
         return cloneURL
     }
 
+    private static func appendLauncherLog(_ line: String) {
+        let fm = FileManager.default
+        let logsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
+        try? fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        let logURL = logsDir.appendingPathComponent("psycoopdx-launcher.log")
+        let entry = "\(ISO8601DateFormatter().string(from: Date())) \(line)\n"
+        if let data = entry.data(using: .utf8) {
+            if fm.fileExists(atPath: logURL.path), let handle = try? FileHandle(forWritingTo: logURL) {
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: data)
+                try? handle.close()
+            } else {
+                try? data.write(to: logURL)
+            }
+        }
+    }
+
     public static func launch(appURL: URL, config: CoopLaunchConfig) throws {
         let origBinary = appURL.appendingPathComponent("Contents/MacOS/Psychonauts")
         guard FileManager.default.isExecutableFile(atPath: origBinary.path) else {
@@ -395,13 +412,26 @@ public enum GameLauncher {
             )
         }
 
+        appendLauncherLog("Launching mode=\(config.mode) host=\(config.hostIP):\(config.port) start_level=\(config.startLevel) app=\(appURL.path)")
         let targetApp = try prepareInjectableAppURL(from: appURL)
         let binaryURL = targetApp.appendingPathComponent("Contents/MacOS/Psychonauts")
         let dylibURL = try stageInjectableDylib()
+        appendLauncherLog("targetApp=\(targetApp.path) dylib=\(dylibURL?.path ?? "nil")")
+
+        let fm = FileManager.default
+        let logsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
+        try? fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        let gameLogURL = logsDir.appendingPathComponent("psycoopdx-game.log")
+        fm.createFile(atPath: gameLogURL.path, contents: nil)
+        let gameLogHandle = try? FileHandle(forWritingTo: gameLogURL)
 
         let proc = Process()
         proc.executableURL = binaryURL
         proc.currentDirectoryURL = binaryURL.deletingLastPathComponent()
+        if let gameLogHandle {
+            proc.standardOutput = gameLogHandle
+            proc.standardError = gameLogHandle
+        }
 
         var env = ProcessInfo.processInfo.environment
         env["PSYCOOP_MODE"] = config.mode

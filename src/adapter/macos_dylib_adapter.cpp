@@ -16,6 +16,7 @@
 #include <fstream>
 #include <mach-o/dyld.h>
 #include <mutex>
+#include <pthread.h>
 #include <sstream>
 #include <string>
 
@@ -81,10 +82,16 @@ std::string escape_lua_single_quoted(const std::string& s) {
 template <typename T>
 T resolve_main_symbol(const char* sym_name, std::uintptr_t unslid_addr) {
     if (void* p = dlsym(RTLD_MAIN_ONLY, sym_name)) {
+        write_log_line(std::string("[psycoopdx] Resolved ") + sym_name + " via dlsym");
         return reinterpret_cast<T>(p);
     }
     const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
-    return reinterpret_cast<T>(static_cast<std::uintptr_t>(static_cast<std::intptr_t>(unslid_addr) + slide));
+    const auto addr = static_cast<std::uintptr_t>(static_cast<std::intptr_t>(unslid_addr) + slide);
+    char buf[160];
+    std::snprintf(buf, sizeof(buf), "[psycoopdx] Resolved %s via slide (slide=0x%llx addr=0x%llx)",
+                  sym_name, static_cast<unsigned long long>(slide), static_cast<unsigned long long>(addr));
+    write_log_line(buf);
+    return reinterpret_cast<T>(addr);
 }
 
 struct MacSymbols {
@@ -100,9 +107,10 @@ struct MacSymbols {
     LuaTypeFn lua_type = nullptr;
 
     void resolve() {
-        script_vm_slot   = resolve_main_symbol<EScriptVM**>("_ZN9EScriptVM12m_spScriptVME", gog_macos_addr::kScriptVMSingleton);
-        get_global_state = resolve_main_symbol<GetGlobalStateFn>("_ZN9EScriptVM14GetGlobalStateEv", gog_macos_addr::kGetGlobalState);
-        in_cutscene      = resolve_main_symbol<InCutsceneFn>("_ZN9EScriptVM10InCutsceneEv", gog_macos_addr::kInCutscene);
+        // Note: macOS dlsym() automatically prepends '_', so pass C++ mangled names without leading '_'
+        script_vm_slot   = resolve_main_symbol<EScriptVM**>("ZN9EScriptVM12m_spScriptVME", gog_macos_addr::kScriptVMSingleton);
+        get_global_state = resolve_main_symbol<GetGlobalStateFn>("ZN9EScriptVM14GetGlobalStateEv", gog_macos_addr::kGetGlobalState);
+        in_cutscene      = resolve_main_symbol<InCutsceneFn>("ZN9EScriptVM10InCutsceneEv", gog_macos_addr::kInCutscene);
         lua_dostring     = resolve_main_symbol<LuaDoStringFn>("lua_dostring", gog_macos_addr::kLuaDoString);
         lua_getglobal    = resolve_main_symbol<LuaGetGlobalFn>("lua_getglobal", gog_macos_addr::kLuaGetGlobal);
         lua_gettop       = resolve_main_symbol<LuaGetTopFn>("lua_gettop", gog_macos_addr::kLuaGetTop);
@@ -426,6 +434,12 @@ static std::chrono::steady_clock::time_point g_last_frame;
 static std::mutex g_tick_mutex;
 
 static void tick_from_macos_loop() {
+    if (!pthread_main_np()) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            tick_from_macos_loop();
+        });
+        return;
+    }
     std::lock_guard<std::mutex> lock(g_tick_mutex);
     const auto now = std::chrono::steady_clock::now();
     const float dt = std::chrono::duration<float>(now - g_last_frame).count();
@@ -433,6 +447,11 @@ static void tick_from_macos_loop() {
         return;
     }
     g_last_frame = now;
+    static bool s_logged_first_tick = false;
+    if (!s_logged_first_tick) {
+        s_logged_first_tick = true;
+        write_log_line("[psycoopdx] First main-thread tick running");
+    }
     g_net.tick(g_adapter, dt);
 }
 
@@ -454,6 +473,9 @@ PSYCOOP_DYLD_INTERPOSE(psycoop_CGLFlushDrawable, CGLFlushDrawable);
 
 __attribute__((constructor))
 static void psycoop_macos_on_load() {
+    if (const char* home = std::getenv("HOME")) {
+        std::ofstream clear_log(std::string(home) + "/Library/Logs/psycoopdx.log", std::ios::trunc);
+    }
     write_log_line("[psycoopdx] libpsycoopdx.dylib constructor entered");
     g_adapter.initialize();
     g_last_frame = std::chrono::steady_clock::now();

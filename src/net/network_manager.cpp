@@ -204,7 +204,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         send_level_change(current_level);
     }
 
-    if (lua_ready && !last_local_level_.empty() && !local_character_applied_) {
+    if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_) && !local_character_applied_) {
         local_character_applied_ = true;
         if (local_character_ != CharacterId::Raz) {
             adapter.set_local_character(local_character_);

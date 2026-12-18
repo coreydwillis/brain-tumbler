@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <fstream>
 #include <sstream>
 #include <string>
 
@@ -171,17 +172,31 @@ if not __psycoop_helpers_loaded then
 end
 )lua";
 
+void write_linux_log(const std::string& msg) {
+    std::fprintf(stderr, "%s\n", msg.c_str());
+    if (const char* home = std::getenv("HOME")) {
+        std::string path = std::string(home) + "/.local/share/psycoopdx/psycoopdx.log";
+        std::ofstream out(path, std::ios::app);
+        if (out.is_open()) {
+            out << msg << "\n";
+        }
+    }
+}
+
 } // namespace
 
 class LinuxPreloadAdapter final : public EngineAdapter {
 public:
     bool initialize() override {
-        std::fprintf(stderr, "[psycoopdx] LinuxPreloadAdapter initialized (32-bit GOG/Steam ELF)\n");
+        if (const char* home = std::getenv("HOME")) {
+            std::ofstream clear_log(std::string(home) + "/.local/share/psycoopdx/psycoopdx.log", std::ios::trunc);
+        }
+        write_linux_log("[psycoopdx] LinuxPreloadAdapter initialized (32-bit GOG/Steam ELF)");
         return true;
     }
 
     void shutdown() override {
-        std::fprintf(stderr, "[psycoopdx] LinuxPreloadAdapter shutting down\n");
+        write_linux_log("[psycoopdx] LinuxPreloadAdapter shutting down");
     }
 
     bool is_lua_ready() const override {
@@ -296,7 +311,7 @@ public:
     }
 
     void show_hud_message(const std::string& message) override {
-        std::fprintf(stderr, "%s\n", message.c_str());
+        write_linux_log(message);
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
