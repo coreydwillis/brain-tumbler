@@ -444,7 +444,10 @@ if not __psycoop_helpers_loaded then
                     __psycoop_make_visual_only(avatar)
                     __psycoop_local_avatar_raz_rig = usesRazRig
                     __psycoop_local_avatar_anim = ""
-                    if usesRazRig == 0 and idleAnim and idleAnim ~= "" and LoadAnim then
+                    if usesRazRig == 1 then
+                        if AttachKnapsackToPlayer then AttachKnapsackToPlayer(avatar) end
+                        if LoadAnim then LoadAnim(avatar, 'anims/dartnew/standstill.jan', 0.0, 1) end
+                    elseif idleAnim and idleAnim ~= "" and LoadAnim then
                         LoadAnim(avatar, idleAnim, 0.1, 1)
                     end
                     __psycoop_set_ent_visible(Global.player, 0)
@@ -603,7 +606,10 @@ if not __psycoop_helpers_loaded then
                 if loaded_target then
                     __psycoop_make_visual_only(puppet)
                     __psycoop_puppet_raz_rig[id] = usesRazRig
-                    if usesRazRig == 0 and idleAnim and idleAnim ~= "" and LoadAnim then
+                    if usesRazRig == 1 then
+                        if AttachKnapsackToPlayer then AttachKnapsackToPlayer(puppet) end
+                        if LoadAnim then LoadAnim(puppet, 'anims/dartnew/standstill.jan', 0.0, 1) end
+                    elseif idleAnim and idleAnim ~= "" and LoadAnim then
                         LoadAnim(puppet, idleAnim, 0.1, 1)
                     end
                     if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with ' .. meshPath) end
@@ -613,6 +619,8 @@ if not __psycoop_helpers_loaded then
                         LoadMesh(puppet, 'characters/dartnew.plb')
                     end
                     __psycoop_make_visual_only(puppet)
+                    if AttachKnapsackToPlayer then AttachKnapsackToPlayer(puppet) end
+                    if LoadAnim then LoadAnim(puppet, 'anims/dartnew/standstill.jan', 0.0, 1) end
                     if SetEntityColor then
                         SetEntityColor(puppet, r, g, b)
                     end

@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.5" date="2026-12-18">
+      <description>
+        <p>Fixed Raz puppet and Straitjacket Raz avatar helmet/backpack skeleton attachment across Linux, macOS, and Windows by invoking native AttachKnapsackToPlayer() (constraining hatRoot_1 to headJA_1 and PackRootJ_1 to spineJA_1) and initializing Raz puppets with standstill.jan so Raz's aviator helmet, goggles, and backpack stay properly attached to his head and back.</p>
+      </description>
+    </release>
     <release version="0.9.4" date="2026-12-18">
       <description>
         <p>Free-Roam Co-op Campground fix: prevented the CAMA Ford2ScavengerProx intro cutscene and Scavenger Hunt modal popup from triggering when warping directly into Whispering Rock Campground with cutscenes skipped, while preserving it in Story Co-op mode.</p>
