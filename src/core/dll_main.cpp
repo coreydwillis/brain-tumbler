@@ -38,8 +38,9 @@ using LuaToNumberFn  = float (__cdecl*)(lua_State*, int);
 using LuaToStringFn  = const char* (__cdecl*)(lua_State*, int);
 using LuaTypeFn      = int (__cdecl*)(lua_State*, int);
 
-constexpr int kLuaTNumber = 3;
-constexpr int kLuaTString = 4;
+// Lua 4.0 type constants: LUA_TNIL=0, LUA_TUSERDATA=1, LUA_TNUMBER=2, LUA_TSTRING=3, LUA_TTABLE=4, LUA_TFUNCTION=5
+constexpr int kLuaTNumber = 2;
+constexpr int kLuaTString = 3;
 
 void write_win_log(const std::string& msg) {
     OutputDebugStringA((msg + "\n").c_str());
