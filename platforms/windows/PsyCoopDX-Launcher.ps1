@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.28"
+$AppVersion = "0.9.29"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -42,13 +42,13 @@ $Worlds = @(
 )
 
 $Modes = @(
-    @{ Id = "coop";             Name = "Co-op Campaign (Shared World & Progression)" },
-    @{ Id = "hide_and_seek";    Name = "Hide & Seek (Seeker Freeze, Tags & Scores)" },
-    @{ Id = "tag";              Name = "Psychic Tag (Timed Hot-Potato & Survival Points)" },
-    @{ Id = "figment_hunt";     Name = "Figment Hunt (Collectible Race to 200 Pts)" },
-    @{ Id = "king_of_the_mind"; Name = "King of the Mind (Hold Rotating Psychic Beacon)" },
-    @{ Id = "mental_race";      Name = "Mental Race (5-Checkpoint Circuit Race)" },
-    @{ Id = "infection";        Name = "Censor Infection (Survive the Growing Censor Swarm)" }
+    @{ Id = "coop";             Name = "Co-op Campaign (Shared World & Progression)";       Summary = "CO-OP: Shared PSI powers, collectibles, breakables, F4 Psychic Rally (+2 health), and team Discovery Feed." },
+    @{ Id = "hide_and_seek";    Name = "Hide & Seek (Seeker Freeze, Tags & Scores)";        Summary = "HIDE & SEEK: 20s Seeker freeze countdown, hidden radar opponents, +100/tag, +250 hider survival win." },
+    @{ Id = "tag";              Name = "Psychic Tag (Timed Hot-Potato & Survival Points)";  Summary = "PSYCHIC TAG: 120s chase with 3s shield, +10 pts/2s survival, +25 pts to transfer IT." },
+    @{ Id = "figment_hunt";     Name = "Figment Hunt (Collectible Race to 200 Pts)";        Summary = "FIGMENT HUNT: First to 200 pts wins (Figments +10, First Find +15, Cards/Vaults/Baggage +25)." },
+    @{ Id = "king_of_the_mind"; Name = "King of the Mind (Hold Rotating Psychic Beacon)";   Summary = "KING OF THE MIND: Hold rotating golden 3D beacon (+10/s solo, +5/s contested). First to 150 pts wins." },
+    @{ Id = "mental_race";      Name = "Mental Race (5-Checkpoint Circuit Race)";           Summary = "MENTAL RACE: Follow personal cyan 3D & radar beacons through 5 checkpoints (+25 each, +100 finish)." },
+    @{ Id = "infection";        Name = "Censor Infection (Survive the Growing Censor Swarm)"; Summary = "CENSOR INFECTION: Alpha Censor morphs & hunts Survivors (+15/3s). Survive 90s (+250) or infect all." }
 )
 
 function Sanitize-IniValue([string]$val, [int]$maxLen = 64) {
@@ -828,6 +828,25 @@ $btnHostLaunch.Add_Click({
     }
 })
 $tabHost.Controls.Add($btnHostLaunch)
+
+$pnlModePreview = New-Object System.Windows.Forms.Panel
+$pnlModePreview.Location = New-Object System.Drawing.Point(16, 416)
+$pnlModePreview.Size = New-Object System.Drawing.Size(504, 52)
+$pnlModePreview.BackColor = $bgInput
+$pnlModePreview.BorderStyle = "FixedSingle"
+$lblModePreview = New-Object System.Windows.Forms.Label
+$lblModePreview.Location = New-Object System.Drawing.Point(10, 6)
+$lblModePreview.Size = New-Object System.Drawing.Size(484, 40)
+$lblModePreview.ForeColor = [System.Drawing.Color]::FromArgb(200, 224, 255)
+$lblModePreview.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+$lblModePreview.Text = $Modes[0].Summary + "  [F10 Start | F11 Switch Live]"
+$pnlModePreview.Controls.Add($lblModePreview)
+$tabHost.Controls.Add($pnlModePreview)
+$cmbHostMode.Add_SelectedIndexChanged({
+    if ($cmbHostMode.SelectedIndex -ge 0 -and $cmbHostMode.SelectedIndex -lt $Modes.Count) {
+        $lblModePreview.Text = $Modes[$cmbHostMode.SelectedIndex].Summary + "  [F10 Start | F11 Switch Live]"
+    }
+})
 
 # --- JOIN TAB ---
 Add-FieldLabel $tabJoin "Invite Code or Host IP:" 16 18 | Out-Null

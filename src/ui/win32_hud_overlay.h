@@ -18,6 +18,7 @@
 #include "ui/mode_hud_types.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <deque>
 #include <mutex>
@@ -112,26 +113,30 @@ public:
             }
 
             const int roster_count = show_roster_ ? static_cast<int>(roster_lines_.size()) : 0;
+            const bool has_bar = mode_panel_.visible && mode_panel_.progress_fraction >= 0.0f;
+            const bool has_radar = mode_panel_.visible && mode_panel_.show_radar && !mode_panel_.radar_blips.empty();
+            const bool has_hotkeys = mode_panel_.visible && !show_roster_ && !mode_panel_.hotkey_strip.empty();
             int mode_lines = 0;
             if (mode_panel_.visible) {
                 mode_lines = (mode_panel_.title.empty() ? 0 : 1) +
                              (mode_panel_.subtitle.empty() ? 0 : 1) +
                              (mode_panel_.role_banner.empty() ? 0 : 1) +
                              (mode_panel_.center_alert.empty() ? 0 : 1) +
-                             ((mode_panel_.show_radar && !mode_panel_.radar_footer.empty()) ? 1 : 0) +
+                             (has_bar ? 1 : 0) +
                              static_cast<int>(mode_panel_.scoreboard_lines.size());
             }
             const int total_lines = (status_line_.empty() ? 0 : 1) + mode_lines +
-                                    static_cast<int>(messages_.size()) + roster_count;
-            has_content = total_lines > 0;
+                                    static_cast<int>(messages_.size()) + roster_count +
+                                    (has_hotkeys ? 1 : 0);
+            has_content = total_lines > 0 || has_radar;
             std::size_t max_chars = status_line_.size();
             if (mode_panel_.visible) {
                 max_chars = std::max(max_chars, mode_panel_.title.size());
                 max_chars = std::max(max_chars, mode_panel_.subtitle.size());
                 max_chars = std::max(max_chars, mode_panel_.role_banner.size());
                 max_chars = std::max(max_chars, mode_panel_.center_alert.size());
-                if (mode_panel_.show_radar && !mode_panel_.radar_footer.empty()) {
-                    max_chars = std::max(max_chars, mode_panel_.radar_footer.size() + 7);
+                if (has_hotkeys) {
+                    max_chars = std::max(max_chars, mode_panel_.hotkey_strip.size());
                 }
                 for (const auto& s : mode_panel_.scoreboard_lines) {
                     max_chars = std::max(max_chars, s.size());
@@ -145,8 +150,11 @@ public:
                     max_chars = std::max(max_chars, r.size());
                 }
             }
-            desired_w = std::max(320, std::min(1160, static_cast<int>(max_chars) * 9 + kPad * 2 + 12));
-            desired_h = std::max(36, total_lines * kLineHeight + kPad * 2);
+            const int radar_extra_w = has_radar ? (kRadarSize + 24) : 0;
+            desired_w = std::max(340, std::min(1240, static_cast<int>(max_chars) * 9 + kPad * 2 + 18 + radar_extra_w));
+            const int text_h = total_lines * kLineHeight + kPad * 2 + (mode_lines > 0 ? 12 : 0);
+            const int radar_min_h = has_radar ? (kRadarSize + 44) : 0;
+            desired_h = std::max(40, std::max(text_h, radar_min_h));
 
             need_redraw = dirty_;
             dirty_ = false;
@@ -188,11 +196,16 @@ public:
             DeleteObject(font_);
             font_ = nullptr;
         }
+        if (small_font_) {
+            DeleteObject(small_font_);
+            small_font_ = nullptr;
+        }
     }
 
 private:
     static constexpr int kLineHeight = 20;
-    static constexpr int kPad = 10;
+    static constexpr int kPad = 12;
+    static constexpr int kRadarSize = 112;
 
     struct HudMessage {
         std::string text;
@@ -246,9 +259,13 @@ private:
             14, 14, width_, height_,
             nullptr, nullptr, hinst, this);
         if (overlay_hwnd_) {
-            SetLayeredWindowAttributes(overlay_hwnd_, 0, 210, LWA_ALPHA);
+            SetLayeredWindowAttributes(overlay_hwnd_, 0, 224, LWA_ALPHA);
             font_ = CreateFontA(
                 16, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
+            small_font_ = CreateFontA(
+                13, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                 CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, "Consolas");
         }
@@ -271,10 +288,54 @@ private:
         return DefWindowProcA(hwnd, msg, wp, lp);
     }
 
+    static COLORREF classify_feed_rgb(const std::string& text) {
+        std::string low;
+        low.reserve(text.size());
+        for (unsigned char c : text) low.push_back(static_cast<char>(std::tolower(c)));
+        if (low.find("low on mental health") != std::string::npos ||
+            low.find("infected") != std::string::npos ||
+            low.find("disconnected") != std::string::npos ||
+            low.find("host ended") != std::string::npos ||
+            low.find("connection lost") != std::string::npos ||
+            low.find("left the game") != std::string::npos) {
+            return RGB(255, 96, 96);
+        }
+        if (low.find("win") != std::string::npos ||
+            low.find("champion") != std::string::npos ||
+            low.find("psi rank") != std::string::npos ||
+            low.find("unlocked ") != std::string::npos ||
+            low.find("psychic rally") != std::string::npos ||
+            low.find("new king") != std::string::npos ||
+            low.find("first find") != std::string::npos ||
+            low.find("cleared checkpoint") != std::string::npos ||
+            low.find("double ") != std::string::npos ||
+            low.find("unstoppable") != std::string::npos) {
+            return RGB(255, 220, 72);
+        }
+        if (low.find("joined") != std::string::npos ||
+            low.find("entered ") != std::string::npos ||
+            low.find("summoning") != std::string::npos ||
+            low.find("gamemode") != std::string::npos ||
+            low.find("mode switched") != std::string::npos ||
+            low.find("ping") != std::string::npos ||
+            low.find("beacon") != std::string::npos ||
+            low.find("objective") != std::string::npos) {
+            return RGB(98, 240, 255);
+        }
+        return RGB(242, 247, 255);
+    }
+
+    static void draw_shadow_text(HDC hdc, int x, int y, const std::string& text, COLORREF color) {
+        SetTextColor(hdc, RGB(4, 6, 10));
+        TextOutA(hdc, x + 1, y + 1, text.c_str(), static_cast<int>(text.size()));
+        SetTextColor(hdc, color);
+        TextOutA(hdc, x, y, text.c_str(), static_cast<int>(text.size()));
+    }
+
     void on_paint(HWND hwnd) {
         PAINTSTRUCT ps{};
-        HDC hdc = BeginPaint(hwnd, &ps);
-        if (!hdc) return;
+        HDC screen_dc = BeginPaint(hwnd, &ps);
+        if (!screen_dc) return;
 
         std::string status;
         std::vector<std::string> lines;
@@ -292,78 +353,210 @@ private:
             }
         }
 
-        COLORREF accent_rgb = RGB(166, 255, 77);
-        if (mp.visible) {
-            if (mp.accent == ModeHudAccent::Red) accent_rgb = RGB(255, 72, 72);
-            else if (mp.accent == ModeHudAccent::Cyan) accent_rgb = RGB(76, 230, 255);
-            else if (mp.accent == ModeHudAccent::Gold) accent_rgb = RGB(255, 210, 56);
-        }
-
         RECT bg{};
         GetClientRect(hwnd, &bg);
-        HBRUSH bg_brush = CreateSolidBrush(RGB(13, 16, 28));
-        FillRect(hdc, &bg, bg_brush);
+        const int w = std::max(1, static_cast<int>(bg.right - bg.left));
+        const int h = std::max(1, static_cast<int>(bg.bottom - bg.top));
+
+        // Double-buffer offscreen to eliminate any GDI flicker during live score/radar updates
+        HDC hdc = CreateCompatibleDC(screen_dc);
+        HBITMAP back_bmp = hdc ? CreateCompatibleBitmap(screen_dc, w, h) : nullptr;
+        HGDIOBJ old_bmp = (hdc && back_bmp) ? SelectObject(hdc, back_bmp) : nullptr;
+        HDC target_dc = (hdc && back_bmp) ? hdc : screen_dc;
+
+        COLORREF accent_rgb = RGB(166, 255, 77);
+        COLORREF header_tint = RGB(24, 38, 26);
+        if (mp.visible) {
+            if (mp.accent == ModeHudAccent::Red) {
+                accent_rgb = RGB(255, 76, 76);
+                header_tint = RGB(48, 20, 24);
+            } else if (mp.accent == ModeHudAccent::Cyan) {
+                accent_rgb = RGB(76, 232, 255);
+                header_tint = RGB(18, 38, 48);
+            } else if (mp.accent == ModeHudAccent::Gold) {
+                accent_rgb = RGB(255, 212, 62);
+                header_tint = RGB(46, 38, 18);
+            }
+        }
+
+        // Dark slate card backdrop + outer border + left accent bar
+        HBRUSH bg_brush = CreateSolidBrush(RGB(11, 14, 26));
+        FillRect(target_dc, &bg, bg_brush);
         DeleteObject(bg_brush);
 
-        RECT bar{0, 0, 4, bg.bottom};
+        HPEN border_pen = CreatePen(PS_SOLID, 1, RGB(54, 72, 98));
+        HGDIOBJ old_pen = SelectObject(target_dc, border_pen);
+        HGDIOBJ old_brush = SelectObject(target_dc, GetStockObject(NULL_BRUSH));
+        Rectangle(target_dc, 0, 0, w, h);
+        SelectObject(target_dc, old_brush);
+        SelectObject(target_dc, old_pen);
+        DeleteObject(border_pen);
+
+        RECT bar{0, 0, 4, h};
         HBRUSH bar_brush = CreateSolidBrush(accent_rgb);
-        FillRect(hdc, &bar, bar_brush);
+        FillRect(target_dc, &bar, bar_brush);
         DeleteObject(bar_brush);
 
-        HGDIOBJ old_font = font_ ? SelectObject(hdc, font_) : nullptr;
-        SetBkMode(hdc, TRANSPARENT);
+        HGDIOBJ old_font = font_ ? SelectObject(target_dc, font_) : nullptr;
+        SetBkMode(target_dc, TRANSPARENT);
+
+        const bool has_radar = mp.visible && mp.show_radar && !mp.radar_blips.empty();
+        const int content_right = has_radar ? (w - kRadarSize - 24) : (w - kPad);
 
         int y = kPad;
         if (!status.empty()) {
-            SetTextColor(hdc, RGB(166, 255, 77));
-            TextOutA(hdc, kPad + 4, y, status.c_str(), static_cast<int>(status.size()));
-            y += kLineHeight;
+            RECT sband{4, 1, w - 1, y + kLineHeight + 4};
+            HBRUSH hbr = CreateSolidBrush(RGB(18, 24, 40));
+            FillRect(target_dc, &sband, hbr);
+            DeleteObject(hbr);
+            draw_shadow_text(target_dc, kPad + 4, y, status, RGB(166, 255, 77));
+            y += kLineHeight + 6;
         }
         if (mp.visible) {
             if (!mp.title.empty()) {
-                SetTextColor(hdc, accent_rgb);
-                TextOutA(hdc, kPad + 4, y, mp.title.c_str(), static_cast<int>(mp.title.size()));
-                y += kLineHeight;
+                RECT tband{4, y - 2, content_right, y + kLineHeight + 2};
+                HBRUSH tbr = CreateSolidBrush(header_tint);
+                FillRect(target_dc, &tband, tbr);
+                DeleteObject(tbr);
+                draw_shadow_text(target_dc, kPad + 4, y, mp.title, accent_rgb);
+                y += kLineHeight + 3;
             }
             if (!mp.subtitle.empty()) {
-                SetTextColor(hdc, RGB(242, 247, 255));
-                TextOutA(hdc, kPad + 4, y, mp.subtitle.c_str(), static_cast<int>(mp.subtitle.size()));
+                draw_shadow_text(target_dc, kPad + 4, y, mp.subtitle, RGB(242, 247, 255));
                 y += kLineHeight;
             }
             if (!mp.role_banner.empty()) {
-                SetTextColor(hdc, accent_rgb);
-                TextOutA(hdc, kPad + 4, y, mp.role_banner.c_str(), static_cast<int>(mp.role_banner.size()));
+                draw_shadow_text(target_dc, kPad + 4, y, mp.role_banner, accent_rgb);
+                y += kLineHeight;
+            }
+            if (mp.progress_fraction >= 0.0f) {
+                const int bx = kPad + 4;
+                const int bw = std::max(140, content_right - bx - 4);
+                const int bh = 15;
+                RECT track{bx, y + 2, bx + bw, y + 2 + bh};
+                HBRUSH trk_br = CreateSolidBrush(RGB(22, 30, 48));
+                FillRect(target_dc, &track, trk_br);
+                DeleteObject(trk_br);
+                const float frac = std::max(0.0f, std::min(1.0f, mp.progress_fraction));
+                const int fill_w = static_cast<int>(static_cast<float>(bw) * frac);
+                if (fill_w > 0) {
+                    RECT fill{bx, y + 2, bx + fill_w, y + 2 + bh};
+                    HBRUSH fbr = CreateSolidBrush(accent_rgb);
+                    FillRect(target_dc, &fill, fbr);
+                    DeleteObject(fbr);
+                }
+                if (!mp.progress_label.empty()) {
+                    if (small_font_) SelectObject(target_dc, small_font_);
+                    draw_shadow_text(target_dc, bx + 6, y + 2, mp.progress_label, RGB(255, 255, 255));
+                    if (font_) SelectObject(target_dc, font_);
+                }
                 y += kLineHeight;
             }
             if (!mp.center_alert.empty()) {
-                SetTextColor(hdc, accent_rgb);
-                TextOutA(hdc, kPad + 4, y, mp.center_alert.c_str(), static_cast<int>(mp.center_alert.size()));
-                y += kLineHeight;
+                RECT aband{kPad, y - 1, content_right, y + kLineHeight + 1};
+                HBRUSH abr = CreateSolidBrush(header_tint);
+                FillRect(target_dc, &aband, abr);
+                DeleteObject(abr);
+                draw_shadow_text(target_dc, kPad + 4, y, mp.center_alert, accent_rgb);
+                y += kLineHeight + 2;
             }
-            SetTextColor(hdc, RGB(218, 236, 255));
-            for (const auto& s : mp.scoreboard_lines) {
-                TextOutA(hdc, kPad + 4, y, s.c_str(), static_cast<int>(s.size()));
-                y += kLineHeight;
-            }
-            if (mp.show_radar && !mp.radar_footer.empty()) {
-                const std::string radar_line = "RADAR: " + mp.radar_footer;
-                SetTextColor(hdc, RGB(120, 240, 255));
-                TextOutA(hdc, kPad + 4, y, radar_line.c_str(), static_cast<int>(radar_line.size()));
+            for (std::size_t idx = 0; idx < mp.scoreboard_lines.size(); ++idx) {
+                const auto& s = mp.scoreboard_lines[idx];
+                if (static_cast<int>(idx) == mp.local_rank_index) {
+                    RECT hl{kPad, y - 1, content_right, y + kLineHeight - 1};
+                    HBRUSH hlbr = CreateSolidBrush(RGB(26, 38, 56));
+                    FillRect(target_dc, &hl, hlbr);
+                    DeleteObject(hlbr);
+                }
+                COLORREF sc = RGB(218, 236, 255);
+                if (s.rfind("1. ", 0) == 0) sc = RGB(255, 220, 76);
+                else if (s.rfind("2. ", 0) == 0) sc = RGB(218, 230, 245);
+                else if (s.rfind("3. ", 0) == 0) sc = RGB(236, 174, 112);
+                draw_shadow_text(target_dc, kPad + 4, y, s, sc);
                 y += kLineHeight;
             }
         }
-        SetTextColor(hdc, RGB(242, 247, 255));
         for (const auto& l : lines) {
-            TextOutA(hdc, kPad + 4, y, l.c_str(), static_cast<int>(l.size()));
+            draw_shadow_text(target_dc, kPad + 4, y, l, classify_feed_rgb(l));
             y += kLineHeight;
         }
-        SetTextColor(hdc, RGB(184, 235, 255));
         for (const auto& r : roster) {
-            TextOutA(hdc, kPad + 4, y, r.c_str(), static_cast<int>(r.size()));
+            draw_shadow_text(target_dc, kPad + 4, y, r, RGB(184, 235, 255));
             y += kLineHeight;
+        }
+        if (mp.visible && roster.empty() && !mp.hotkey_strip.empty()) {
+            if (small_font_) SelectObject(target_dc, small_font_);
+            draw_shadow_text(target_dc, kPad + 4, y + 2, mp.hotkey_strip, RGB(176, 200, 224));
+            if (font_) SelectObject(target_dc, font_);
         }
 
-        if (old_font) SelectObject(hdc, old_font);
+        // Graphical Psychic Compass Mini-Radar on the right side
+        if (has_radar) {
+            const int rx0 = w - kRadarSize - 12;
+            const int ry0 = std::max(kPad + 4, (h - kRadarSize - 22) / 2);
+            const int rcx = rx0 + kRadarSize / 2;
+            const int rcy = ry0 + kRadarSize / 2;
+            const int rad = kRadarSize / 2 - 4;
+
+            HPEN ring_pen = CreatePen(PS_SOLID, 1, accent_rgb);
+            HPEN dim_pen = CreatePen(PS_SOLID, 1, RGB(58, 86, 112));
+            HBRUSH rad_bg = CreateSolidBrush(RGB(14, 20, 36));
+            HGDIOBJ op = SelectObject(target_dc, ring_pen);
+            HGDIOBJ ob = SelectObject(target_dc, rad_bg);
+            Ellipse(target_dc, rcx - rad, rcy - rad, rcx + rad, rcy + rad);
+            SelectObject(target_dc, dim_pen);
+            SelectObject(target_dc, GetStockObject(NULL_BRUSH));
+            Ellipse(target_dc, rcx - rad / 2, rcy - rad / 2, rcx + rad / 2, rcy + rad / 2);
+            MoveToEx(target_dc, rcx - rad + 2, rcy, nullptr);
+            LineTo(target_dc, rcx + rad - 2, rcy);
+            MoveToEx(target_dc, rcx, rcy - rad + 2, nullptr);
+            LineTo(target_dc, rcx, rcy + rad - 2);
+
+            // Local player forward triangle
+            POINT tri[3] = {{rcx, rcy - 6}, {rcx - 4, rcy + 4}, {rcx + 4, rcy + 4}};
+            HBRUSH me_br = CreateSolidBrush(RGB(166, 255, 77));
+            SelectObject(target_dc, me_br);
+            Polygon(target_dc, tri, 3);
+            DeleteObject(me_br);
+
+            // Teammate / Objective / Seeker blips
+            for (const auto& blip : mp.radar_blips) {
+                const int bx = rcx + static_cast<int>(blip.rel_x * static_cast<float>(rad - 4));
+                const int by = rcy - static_cast<int>(blip.rel_y * static_cast<float>(rad - 4));
+                const int br = blip.is_ping ? 5 : (blip.is_seeker ? 4 : 3);
+                const COLORREF bcol = RGB(
+                    static_cast<int>(std::max(0.0f, std::min(1.0f, blip.r)) * 255.0f),
+                    static_cast<int>(std::max(0.0f, std::min(1.0f, blip.g)) * 255.0f),
+                    static_cast<int>(std::max(0.0f, std::min(1.0f, blip.b)) * 255.0f));
+                HBRUSH bbr = CreateSolidBrush(bcol);
+                SelectObject(target_dc, bbr);
+                Ellipse(target_dc, bx - br, by - br, bx + br, by + br);
+                DeleteObject(bbr);
+            }
+
+            SelectObject(target_dc, ob);
+            SelectObject(target_dc, op);
+            DeleteObject(rad_bg);
+            DeleteObject(ring_pen);
+            DeleteObject(dim_pen);
+
+            if (!mp.radar_footer.empty()) {
+                if (small_font_) SelectObject(target_dc, small_font_);
+                draw_shadow_text(target_dc, rx0 + 2, ry0 + kRadarSize + 4, mp.radar_footer, accent_rgb);
+                if (font_) SelectObject(target_dc, font_);
+            }
+        }
+
+        if (old_font) SelectObject(target_dc, old_font);
+
+        if (hdc && back_bmp) {
+            BitBlt(screen_dc, 0, 0, w, h, hdc, 0, 0, SRCCOPY);
+            SelectObject(hdc, old_bmp);
+            DeleteObject(back_bmp);
+            DeleteDC(hdc);
+        } else if (hdc) {
+            DeleteDC(hdc);
+        }
         EndPaint(hwnd, &ps);
     }
 
@@ -377,6 +570,7 @@ private:
     HWND overlay_hwnd_ = nullptr;
     HWND game_hwnd_ = nullptr;
     HFONT font_ = nullptr;
+    HFONT small_font_ = nullptr;
     int width_ = 460;
     int height_ = 64;
     int last_x_ = 14;

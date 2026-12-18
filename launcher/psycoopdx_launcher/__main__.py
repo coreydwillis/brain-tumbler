@@ -10,6 +10,7 @@ from . import APP_ID, TAG_VERSION, VERSION
 from .core import (
     CHARACTER_DETAILS,
     CHARACTERS,
+    GAMEMODE_SUMMARIES,
     GAMEMODES,
     START_LEVELS,
     LauncherConfig,
@@ -477,6 +478,32 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             lobby_group.add(self.host_port_row)
             body.append(lobby_group)
 
+            # Live Gamemode Preview Card
+            mode_preview = Gtk.Box(
+                orientation=Gtk.Orientation.VERTICAL,
+                spacing=6,
+                css_classes=["psy-mode-preview"],
+            )
+            mp_top = Gtk.Box(spacing=8)
+            self.mode_preview_badge = make_pill("CO-OP CAMPAIGN", "psy-pill-accent")
+            mp_top.append(self.mode_preview_badge)
+            mp_hint = Gtk.Label(
+                label="F10 Start Round  |  F11 Switch Mode Live",
+                xalign=1,
+                hexpand=True,
+                css_classes=["caption", "dim-label", "monospace"],
+            )
+            mp_top.append(mp_hint)
+            self.mode_preview_desc = Gtk.Label(
+                label="",
+                xalign=0,
+                wrap=True,
+                css_classes=["caption"],
+            )
+            mode_preview.append(mp_top)
+            mode_preview.append(self.mode_preview_desc)
+            body.append(mode_preview)
+
             # World & story rules
             rules_group = Adw.PreferencesGroup(title=esc("World & Cutscene Rules"))
             self.skip_intro_row = Adw.SwitchRow(
@@ -843,7 +870,8 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
                 self.hero_badges_box.remove(child)
                 child = nxt
             port = self._current_host_port()
-            mode_lbl = GAMEMODES[self.host_mode_row.get_selected()][1].split(" (")[0]
+            mode_id, mode_full = GAMEMODES[self.host_mode_row.get_selected()]
+            mode_lbl = mode_full.split(" (")[0]
             lvl_code = START_LEVELS[self.start_level_row.get_selected()][0]
             self.hero_badges_box.append(make_pill(f"UDP {port}", "psy-pill-accent"))
             self.hero_badges_box.append(make_pill(mode_lbl))
@@ -851,6 +879,10 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.hero_badges_box.append(make_pill("Up to 16 Players"))
             if load_psychonauts_launcher_settings().found:
                 self.hero_badges_box.append(make_pill("Launcher Fixes Synced", "psy-pill-ready"))
+            if hasattr(self, "mode_preview_badge") and hasattr(self, "mode_preview_desc"):
+                badge_txt, desc_txt = GAMEMODE_SUMMARIES.get(mode_id, (mode_lbl.upper(), ""))
+                self.mode_preview_badge.set_label(badge_txt)
+                self.mode_preview_desc.set_label(desc_txt)
 
         def _select_character_by_id(self, char_id: str, silent: bool = False) -> None:
             ids = [c[0] for c in CHARACTERS]

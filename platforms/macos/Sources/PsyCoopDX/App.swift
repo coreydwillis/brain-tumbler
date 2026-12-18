@@ -113,7 +113,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.28"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.29"
         return "v\(ver)"
     }()
 
@@ -678,6 +678,22 @@ struct ContentView: View {
                             ForEach(PsyCoopCatalog.gamemodes) { m in
                                 Text(m.displayName).tag(m.id)
                             }
+                        }
+                        if let activeMode = PsyCoopCatalog.gamemodes.first(where: { $0.id == model.hostGamemode }) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    PillBadge(text: activeMode.badge, tint: .accentColor)
+                                    Spacer()
+                                    Text("⌥0 Start  |  ⌥- Switch Live")
+                                        .font(.system(.caption2, design: .monospaced))
+                                        .foregroundColor(.secondary)
+                                }
+                                Text(activeMode.summary)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.vertical, 4)
                         }
                         Picker("Starting World", selection: $model.startLevel) {
                             ForEach(PsyCoopCatalog.startLevels) { lvl in

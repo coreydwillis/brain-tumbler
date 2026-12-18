@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.29" date="2026-12-18">
+      <description>
+        <p>Polished multiplayer in-game HUD overlays and cross-platform launcher UI: upgraded the OpenGL 2.1 HUD (Linux &amp; macOS) with crisp drop-shadowed text, framed top-left session status pill with pulsing connection dot, color-coded event toast feed (gold celebrations, red alerts, cyan joins/pings), framed top-right gamemode card with live progress bar and Gold/Silver/Bronze rank colors + local player row highlight, pulsing urgent action banner, centered TAB/F9 Player Roster modal overlay, upgraded Psychic Compass Radar with circular range rings, directional player triangle, pulsing halo rings, and mini objective tags, plus a compact bottom-left hotkey strip; upgraded the Windows Win32 HUD with flicker-free offscreen double-buffering, graphical progress bar, color-coded event feed, and a live GDI mini-radar; added a live Gamemode Preview Card to the Host Lobby view across Linux, macOS, and Windows.</p>
+      </description>
+    </release>
     <release version="0.9.28" date="2026-12-18">
       <description>
         <p>Expanded multiplayer gameplay modes and co-op features across Linux, macOS, and Windows: added 3 new Host-authoritative competitive modes (King of the Mind with rotating golden 3D Thought Bubble beacons and contested zone scoring, Mental Race 5-checkpoint circuit with per-player 3D/radar beacons, and Censor Infection with live Censor character morphing, survival scoring, and Last Survivor alerts), bringing the total to 7 live-switchable modes via F11/Option+Minus; added Co-op Discovery Feed celebrations for team PSI Rank-ups and PSI Power unlocks, F4/Option+4 Co-op Psychic Rally (+2 Mental Health heal for nearby teammates), match streak callouts (DOUBLE TAG, UNSTOPPABLE, NEW KING), and bare-port DNS rejection in UdpTransport::resolve_ipv4.</p>
