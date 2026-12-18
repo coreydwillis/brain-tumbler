@@ -1,0 +1,378 @@
+#pragma once
+
+// Minimal, zero-dependency OpenGL 2.1 2D HUD overlay for Linux & macOS.
+// Renders a persistent top-left status banner plus fading multiplayer event lines
+// directly before SDL_GL_SwapBuffers / -[NSOpenGLContext flushBuffer], so status
+// text is visible on EVERY screen (intro, STMU Main Menu, loading, and in-game).
+
+#if defined(__linux__) || defined(__APPLE__)
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <dlfcn.h>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace psycoop {
+
+class GlHudOverlay {
+public:
+    void set_status_line(const std::string& line) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        status_line_ = line;
+    }
+
+    void push_message(const std::string& msg, float duration_sec = 10.0f) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto now = std::chrono::steady_clock::now();
+        messages_.push_front(HudMessage{msg, now, duration_sec});
+        while (messages_.size() > 6) {
+            messages_.pop_back();
+        }
+    }
+
+    void render_if_available() {
+        if (!ensure_gl_loaded()) {
+            return;
+        }
+
+        std::string status;
+        std::vector<std::pair<std::string, float>> active_msgs;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            status = status_line_;
+            const auto now = std::chrono::steady_clock::now();
+            while (!messages_.empty()) {
+                const float age = std::chrono::duration<float>(now - messages_.back().created).count();
+                if (age > messages_.back().duration_sec) {
+                    messages_.pop_back();
+                } else {
+                    break;
+                }
+            }
+            for (const auto& m : messages_) {
+                const float age = std::chrono::duration<float>(now - m.created).count();
+                const float remaining = m.duration_sec - age;
+                if (remaining > 0.0f) {
+                    const float alpha = std::min(1.0f, remaining / 1.5f);
+                    active_msgs.emplace_back(m.text, alpha);
+                }
+            }
+        }
+
+        if (status.empty() && active_msgs.empty()) {
+            return;
+        }
+
+        int vp[4] = {0, 0, 0, 0};
+        glGetIntegerv_(kGlViewport, vp);
+        if (vp[2] < 64 || vp[3] < 64) {
+            return;
+        }
+
+        int prev_prog = 0;
+        if (glUseProgram_) {
+            glGetIntegerv_(kGlCurrentProgram, &prev_prog);
+            if (prev_prog != 0) {
+                glUseProgram_(0);
+            }
+        }
+
+        glPushAttrib_(kGlAllAttribBits);
+        if (glPushClientAttrib_) {
+            glPushClientAttrib_(kGlClientAllAttribBits);
+        }
+
+        glDisable_(kGlDepthTest);
+        glDisable_(kGlCullFace);
+        glDisable_(kGlScissorTest);
+        glDisable_(kGlLighting);
+        glDisable_(kGlFog);
+        glDisable_(kGlTexture2D);
+        glDisable_(kGlStencilTest);
+        glDisable_(kGlAlphaTest);
+        glEnable_(kGlBlend);
+        glBlendFunc_(kGlSrcAlpha, kGlOneMinusSrcAlpha);
+
+        glMatrixMode_(kGlProjection);
+        glPushMatrix_();
+        glLoadIdentity_();
+        glOrtho_(0.0, static_cast<double>(vp[2]), static_cast<double>(vp[3]), 0.0, -1.0, 1.0);
+
+        glMatrixMode_(kGlModelview);
+        glPushMatrix_();
+        glLoadIdentity_();
+
+        // Scale crisp 5x7 font proportionally for 720p..4K displays
+        const float px = std::max(2.0f, std::min(4.0f, static_cast<float>(vp[3]) / 360.0f));
+        const float char_w = 6.0f * px;
+        const float line_h = 10.0f * px;
+        const float pad = 8.0f * px / 2.0f;
+        const float x0 = 14.0f;
+        const float y0 = 14.0f;
+
+        std::size_t max_chars = status.size();
+        for (const auto& [txt, _] : active_msgs) {
+            max_chars = std::max(max_chars, txt.size());
+        }
+        const std::size_t line_count = (status.empty() ? 0 : 1) + active_msgs.size();
+        const float box_w = static_cast<float>(max_chars) * char_w + pad * 2.0f;
+        const float box_h = static_cast<float>(line_count) * line_h + pad * 2.0f;
+
+        // Translucent dark backdrop + subtle accent left border
+        draw_rect(x0, y0, box_w, box_h, 0.05f, 0.06f, 0.11f, 0.78f);
+        draw_rect(x0, y0, 3.0f * px / 2.0f, box_h, 0.65f, 1.0f, 0.30f, 0.95f);
+
+        float cy = y0 + pad;
+        if (!status.empty()) {
+            draw_string(x0 + pad, cy, px, status, 0.65f, 1.0f, 0.30f, 1.0f);
+            cy += line_h;
+        }
+        for (const auto& [txt, alpha] : active_msgs) {
+            draw_string(x0 + pad, cy, px, txt, 0.95f, 0.97f, 1.0f, alpha);
+            cy += line_h;
+        }
+
+        glMatrixMode_(kGlModelview);
+        glPopMatrix_();
+        glMatrixMode_(kGlProjection);
+        glPopMatrix_();
+
+        if (glPopClientAttrib_) {
+            glPopClientAttrib_();
+        }
+        glPopAttrib_();
+
+        if (glUseProgram_ && prev_prog != 0) {
+            glUseProgram_(prev_prog);
+        }
+    }
+
+private:
+    struct HudMessage {
+        std::string text;
+        std::chrono::steady_clock::time_point created;
+        float duration_sec;
+    };
+
+    // GL constants (identical across Linux & macOS OpenGL 2.1)
+    static constexpr unsigned kGlViewport = 0x0BA2;
+    static constexpr unsigned kGlCurrentProgram = 0x8B8D;
+    static constexpr unsigned kGlAllAttribBits = 0x000FFFFF;
+    static constexpr unsigned kGlClientAllAttribBits = 0xFFFFFFFF;
+    static constexpr unsigned kGlDepthTest = 0x0B71;
+    static constexpr unsigned kGlCullFace = 0x0B44;
+    static constexpr unsigned kGlScissorTest = 0x0C11;
+    static constexpr unsigned kGlLighting = 0x0B50;
+    static constexpr unsigned kGlFog = 0x0B60;
+    static constexpr unsigned kGlTexture2D = 0x0DE1;
+    static constexpr unsigned kGlStencilTest = 0x0B90;
+    static constexpr unsigned kGlAlphaTest = 0x0BC0;
+    static constexpr unsigned kGlBlend = 0x0BE2;
+    static constexpr unsigned kGlSrcAlpha = 0x0302;
+    static constexpr unsigned kGlOneMinusSrcAlpha = 0x0303;
+    static constexpr unsigned kGlProjection = 0x1701;
+    static constexpr unsigned kGlModelview = 0x1700;
+    static constexpr unsigned kGlQuads = 0x0007;
+
+    using GlGetIntegervFn = void (*)(unsigned, int*);
+    using GlUseProgramFn = void (*)(unsigned);
+    using GlPushAttribFn = void (*)(unsigned);
+    using GlPopAttribFn = void (*)();
+    using GlPushClientAttribFn = void (*)(unsigned);
+    using GlPopClientAttribFn = void (*)();
+    using GlEnableDisableFn = void (*)(unsigned);
+    using GlBlendFuncFn = void (*)(unsigned, unsigned);
+    using GlMatrixModeFn = void (*)(unsigned);
+    using GlPushPopMatrixFn = void (*)();
+    using GlLoadIdentityFn = void (*)();
+    using GlOrthoFn = void (*)(double, double, double, double, double, double);
+    using GlColor4fFn = void (*)(float, float, float, float);
+    using GlBeginFn = void (*)(unsigned);
+    using GlEndFn = void (*)();
+    using GlVertex2fFn = void (*)(float, float);
+
+    template <typename T>
+    static T load_gl_sym(void* handle, const char* name) {
+        void* p = dlsym(RTLD_DEFAULT, name);
+        if (!p && handle) {
+            p = dlsym(handle, name);
+        }
+        return reinterpret_cast<T>(p);
+    }
+
+    bool ensure_gl_loaded() {
+        if (gl_checked_) {
+            return gl_ready_;
+        }
+        gl_checked_ = true;
+        void* handle = nullptr;
+#ifdef __APPLE__
+        handle = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY | RTLD_NOLOAD);
+        if (!handle) {
+            handle = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY);
+        }
+#else
+        handle = dlopen("libGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
+#endif
+        glGetIntegerv_      = load_gl_sym<GlGetIntegervFn>(handle, "glGetIntegerv");
+        glUseProgram_       = load_gl_sym<GlUseProgramFn>(handle, "glUseProgram");
+        glPushAttrib_       = load_gl_sym<GlPushAttribFn>(handle, "glPushAttrib");
+        glPopAttrib_        = load_gl_sym<GlPopAttribFn>(handle, "glPopAttrib");
+        glPushClientAttrib_ = load_gl_sym<GlPushClientAttribFn>(handle, "glPushClientAttrib");
+        glPopClientAttrib_  = load_gl_sym<GlPopClientAttribFn>(handle, "glPopClientAttrib");
+        glEnable_           = load_gl_sym<GlEnableDisableFn>(handle, "glEnable");
+        glDisable_          = load_gl_sym<GlEnableDisableFn>(handle, "glDisable");
+        glBlendFunc_        = load_gl_sym<GlBlendFuncFn>(handle, "glBlendFunc");
+        glMatrixMode_       = load_gl_sym<GlMatrixModeFn>(handle, "glMatrixMode");
+        glPushMatrix_       = load_gl_sym<GlPushPopMatrixFn>(handle, "glPushMatrix");
+        glPopMatrix_        = load_gl_sym<GlPushPopMatrixFn>(handle, "glPopMatrix");
+        glLoadIdentity_     = load_gl_sym<GlLoadIdentityFn>(handle, "glLoadIdentity");
+        glOrtho_            = load_gl_sym<GlOrthoFn>(handle, "glOrtho");
+        glColor4f_          = load_gl_sym<GlColor4fFn>(handle, "glColor4f");
+        glBegin_            = load_gl_sym<GlBeginFn>(handle, "glBegin");
+        glEnd_              = load_gl_sym<GlEndFn>(handle, "glEnd");
+        glVertex2f_         = load_gl_sym<GlVertex2fFn>(handle, "glVertex2f");
+
+        gl_ready_ = glGetIntegerv_ && glPushAttrib_ && glPopAttrib_ &&
+                    glEnable_ && glDisable_ && glBlendFunc_ &&
+                    glMatrixMode_ && glPushMatrix_ && glPopMatrix_ &&
+                    glLoadIdentity_ && glOrtho_ && glColor4f_ &&
+                    glBegin_ && glEnd_ && glVertex2f_;
+        return gl_ready_;
+    }
+
+    void draw_rect(float x, float y, float w, float h, float r, float g, float b, float a) {
+        glColor4f_(r, g, b, a);
+        glBegin_(kGlQuads);
+        glVertex2f_(x, y);
+        glVertex2f_(x + w, y);
+        glVertex2f_(x + w, y + h);
+        glVertex2f_(x, y + h);
+        glEnd_();
+    }
+
+    // Compact 5x7 uppercase/ASCII bitmap glyph lookup (5 columns x 7 rows packed as 7 rows of 5 bits)
+    static void glyph_5x7(char c, std::uint8_t rows[7]) {
+        if (c >= 'a' && c <= 'z') {
+            c = static_cast<char>(c - 'a' + 'A');
+        }
+        static const std::uint8_t kSpace[7] = {0, 0, 0, 0, 0, 0, 0};
+        auto set = [&](std::uint8_t r0, std::uint8_t r1, std::uint8_t r2, std::uint8_t r3,
+                       std::uint8_t r4, std::uint8_t r5, std::uint8_t r6) {
+            rows[0] = r0; rows[1] = r1; rows[2] = r2; rows[3] = r3;
+            rows[4] = r4; rows[5] = r5; rows[6] = r6;
+        };
+        switch (c) {
+            case 'A': set(0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11); break;
+            case 'B': set(0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E); break;
+            case 'C': set(0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E); break;
+            case 'D': set(0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C); break;
+            case 'E': set(0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F); break;
+            case 'F': set(0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10); break;
+            case 'G': set(0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F); break;
+            case 'H': set(0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11); break;
+            case 'I': set(0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E); break;
+            case 'J': set(0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C); break;
+            case 'K': set(0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11); break;
+            case 'L': set(0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F); break;
+            case 'M': set(0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11); break;
+            case 'N': set(0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11); break;
+            case 'O': set(0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E); break;
+            case 'P': set(0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10); break;
+            case 'Q': set(0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D); break;
+            case 'R': set(0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11); break;
+            case 'S': set(0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E); break;
+            case 'T': set(0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04); break;
+            case 'U': set(0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E); break;
+            case 'V': set(0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04); break;
+            case 'W': set(0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11); break;
+            case 'X': set(0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11); break;
+            case 'Y': set(0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04); break;
+            case 'Z': set(0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F); break;
+            case '0': set(0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E); break;
+            case '1': set(0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E); break;
+            case '2': set(0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F); break;
+            case '3': set(0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E); break;
+            case '4': set(0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02); break;
+            case '5': set(0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E); break;
+            case '6': set(0x0E, 0x10, 0x10, 0x1E, 0x11, 0x11, 0x0E); break;
+            case '7': set(0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08); break;
+            case '8': set(0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E); break;
+            case '9': set(0x0E, 0x11, 0x11, 0x0F, 0x01, 0x01, 0x0E); break;
+            case ':': set(0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00); break;
+            case '.': set(0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C); break;
+            case ',': set(0x00, 0x00, 0x00, 0x00, 0x04, 0x04, 0x08); break;
+            case '!': set(0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04); break;
+            case '-': set(0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00); break;
+            case '_': set(0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F); break;
+            case '/': set(0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10); break;
+            case '|': set(0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04); break;
+            case '[': set(0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E); break;
+            case ']': set(0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E); break;
+            case '(': set(0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02); break;
+            case ')': set(0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08); break;
+            case '\'': set(0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00); break;
+            default: std::memcpy(rows, kSpace, 7); break;
+        }
+    }
+
+    void draw_string(float x, float y, float px, const std::string& text, float r, float g, float b, float a) {
+        glColor4f_(r, g, b, a);
+        glBegin_(kGlQuads);
+        float cx = x;
+        for (char c : text) {
+            std::uint8_t rows[7];
+            glyph_5x7(c, rows);
+            for (int row = 0; row < 7; ++row) {
+                const std::uint8_t bits = rows[row];
+                if (!bits) continue;
+                for (int col = 0; col < 5; ++col) {
+                    if (bits & (1u << (4 - col))) {
+                        const float x1 = cx + static_cast<float>(col) * px;
+                        const float y1 = y + static_cast<float>(row) * px;
+                        glVertex2f_(x1, y1);
+                        glVertex2f_(x1 + px, y1);
+                        glVertex2f_(x1 + px, y1 + px);
+                        glVertex2f_(x1, y1 + px);
+                    }
+                }
+            }
+            cx += 6.0f * px;
+        }
+        glEnd_();
+    }
+
+    std::mutex mutex_;
+    std::string status_line_;
+    std::deque<HudMessage> messages_;
+
+    bool gl_checked_ = false;
+    bool gl_ready_ = false;
+    GlGetIntegervFn glGetIntegerv_ = nullptr;
+    GlUseProgramFn glUseProgram_ = nullptr;
+    GlPushAttribFn glPushAttrib_ = nullptr;
+    GlPopAttribFn glPopAttrib_ = nullptr;
+    GlPushClientAttribFn glPushClientAttrib_ = nullptr;
+    GlPopClientAttribFn glPopClientAttrib_ = nullptr;
+    GlEnableDisableFn glEnable_ = nullptr;
+    GlEnableDisableFn glDisable_ = nullptr;
+    GlBlendFuncFn glBlendFunc_ = nullptr;
+    GlMatrixModeFn glMatrixMode_ = nullptr;
+    GlPushPopMatrixFn glPushMatrix_ = nullptr;
+    GlPushPopMatrixFn glPopMatrix_ = nullptr;
+    GlLoadIdentityFn glLoadIdentity_ = nullptr;
+    GlOrthoFn glOrtho_ = nullptr;
+    GlColor4fFn glColor4f_ = nullptr;
+    GlBeginFn glBegin_ = nullptr;
+    GlEndFn glEnd_ = nullptr;
+    GlVertex2fFn glVertex2f_ = nullptr;
+};
+
+} // namespace psycoop
+
+#endif // __linux__ || __APPLE__

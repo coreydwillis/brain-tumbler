@@ -4,6 +4,7 @@
 #include "core/config.h"
 #include "mods/character_registry.h"
 #include "net/network_manager.h"
+#include "ui/gl_hud_overlay.h"
 
 #include <chrono>
 #include <cstdint>
@@ -210,6 +211,8 @@ if not __psycoop_helpers_loaded then
 end
 )lua";
 
+static GlHudOverlay g_hud;
+
 void write_linux_log(const std::string& msg) {
     std::fprintf(stderr, "%s\n", msg.c_str());
     if (const char* home = std::getenv("HOME")) {
@@ -380,6 +383,7 @@ public:
 
     void show_hud_message(const std::string& message) override {
         write_linux_log(message);
+        g_hud.push_message(message);
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
@@ -471,6 +475,26 @@ static CoopNetworkManager g_net;
 static bool g_initialized = false;
 static std::chrono::steady_clock::time_point g_last_frame;
 
+static std::string build_status_line(const CoopNetworkManager& net) {
+    if (net.role() == NetworkRole::Disconnected) {
+        return "PSYCOOPDX | STANDBY";
+    }
+    int count = 0;
+    for (const auto& p : net.session().network_players()) {
+        if (p.connected) ++count;
+    }
+    const auto& me = net.session().network_players()[net.local_global_index()];
+    const std::string lvl = me.level_code.empty() ? "MENU" : me.level_code;
+    if (net.role() == NetworkRole::Host) {
+        return "PSYCOOPDX | HOST UDP:" + std::to_string(net.local_port()) +
+               " | " + std::to_string(count) + "/16 | " + lvl;
+    }
+    if (!net.is_connected()) {
+        return "PSYCOOPDX | CONNECTING... | " + lvl;
+    }
+    return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl;
+}
+
 static void init_from_config() {
     g_adapter.initialize();
     g_last_frame = std::chrono::steady_clock::now();
@@ -484,16 +508,18 @@ static void init_from_config() {
 
     if (cfg.mode == "host") {
         if (g_net.start_host(cfg.port, cfg.player_name)) {
-            std::fprintf(stderr, "[psycoopdx] Hosting lobby on UDP port %u as '%s'\n",
-                         static_cast<unsigned>(cfg.port), cfg.player_name.c_str());
+            const std::string msg = "[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name;
+            write_linux_log(msg);
+            g_hud.push_message(msg);
         }
     } else if (cfg.mode == "client") {
         if (g_net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
-            std::fprintf(stderr, "[psycoopdx] Connecting to %s:%u as '%s'\n",
-                         cfg.host_ip.c_str(), static_cast<unsigned>(cfg.port), cfg.player_name.c_str());
+            const std::string msg = "[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name;
+            write_linux_log(msg);
+            g_hud.push_message(msg);
         }
     } else {
-        std::fprintf(stderr, "[psycoopdx] Loaded in standby mode (configure psycoopdx.ini or PSYCOOP_MODE)\n");
+        write_linux_log("[psycoopdx] Loaded in standby mode (configure psycoopdx.ini or PSYCOOP_MODE)");
     }
 }
 
@@ -513,6 +539,8 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     psycoop::g_last_frame = now;
 
     psycoop::g_net.tick(psycoop::g_adapter, dt);
+    psycoop::g_hud.set_status_line(psycoop::build_status_line(psycoop::g_net));
+    psycoop::g_hud.render_if_available();
 
     if (real_swap) {
         real_swap();

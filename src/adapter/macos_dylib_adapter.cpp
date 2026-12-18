@@ -4,6 +4,7 @@
 #include "core/config.h"
 #include "mods/character_registry.h"
 #include "net/network_manager.h"
+#include "ui/gl_hud_overlay.h"
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <chrono>
@@ -58,6 +59,8 @@ using LuaTypeFn        = int (*)(lua_State*, int);
 // Lua 4.0 type constants: LUA_TNIL=0, LUA_TUSERDATA=1, LUA_TNUMBER=2, LUA_TSTRING=3, LUA_TTABLE=4, LUA_TFUNCTION=5
 constexpr int kLuaTNumber = 2;
 constexpr int kLuaTString = 3;
+
+static GlHudOverlay g_hud;
 
 void write_log_line(const std::string& msg) {
     std::fprintf(stderr, "%s\n", msg.c_str());
@@ -438,6 +441,7 @@ public:
 
     void show_hud_message(const std::string& message) override {
         write_log_line(message);
+        g_hud.push_message(message);
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
@@ -531,8 +535,30 @@ static void tick_from_macos_loop() {
     g_net.tick(g_adapter, dt);
 }
 
+static std::string build_macos_status_line(const CoopNetworkManager& net) {
+    if (net.role() == NetworkRole::Disconnected) {
+        return "PSYCOOPDX | STANDBY";
+    }
+    int count = 0;
+    for (const auto& p : net.session().network_players()) {
+        if (p.connected) ++count;
+    }
+    const auto& me = net.session().network_players()[net.local_global_index()];
+    const std::string lvl = me.level_code.empty() ? "MENU" : me.level_code;
+    if (net.role() == NetworkRole::Host) {
+        return "PSYCOOPDX | HOST UDP:" + std::to_string(net.local_port()) +
+               " | " + std::to_string(count) + "/16 | " + lvl;
+    }
+    if (!net.is_connected()) {
+        return "PSYCOOPDX | CONNECTING... | " + lvl;
+    }
+    return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl;
+}
+
 static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     tick_from_macos_loop();
+    g_hud.set_status_line(build_macos_status_line(g_net));
+    g_hud.render_if_available();
     if (g_orig_flush_buffer) {
         reinterpret_cast<void (*)(id, SEL)>(g_orig_flush_buffer)(self, _cmd);
     }
@@ -579,17 +605,19 @@ static void psycoop_macos_on_load() {
 
     if (cfg.mode == "host") {
         if (g_net.start_host(cfg.port, cfg.player_name)) {
-            write_log_line("[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) +
-                           " as '" + cfg.player_name + "' (skip_intro=" + (cfg.skip_intro ? "1" : "0") +
+            const std::string msg = "[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name;
+            write_log_line(msg + " (skip_intro=" + (cfg.skip_intro ? "1" : "0") +
                            ", keep_cutscenes=" + (cfg.keep_cutscenes ? "1" : "0") +
                            ", start_level=" + cfg.start_level + ")");
+            g_hud.push_message(msg);
         } else {
             write_log_line("[psycoopdx] ERROR: Failed to bind UDP port " + std::to_string(cfg.port));
         }
     } else if (cfg.mode == "client") {
         if (g_net.start_client(cfg.host_ip, cfg.port, cfg.player_name)) {
-            write_log_line("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) +
-                           " as '" + cfg.player_name + "'");
+            const std::string msg = "[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name;
+            write_log_line(msg);
+            g_hud.push_message(msg);
         } else {
             write_log_line("[psycoopdx] ERROR: Failed to open UDP client socket");
         }
