@@ -335,16 +335,30 @@ private:
         std::string low;
         low.reserve(text.size());
         for (unsigned char c : text) low.push_back(static_cast<char>(std::tolower(c)));
+        if (low.find("[whisper ") != std::string::npos ||
+            low.rfind("[from ", 0) == 0 ||
+            low.rfind("[to ", 0) == 0) {
+            return RGB(224, 144, 255);
+        }
         if (low.find("low on mental health") != std::string::npos ||
             low.find("infected") != std::string::npos ||
             low.find("disconnected") != std::string::npos ||
             low.find("host ended") != std::string::npos ||
             low.find("connection lost") != std::string::npos ||
-            low.find("left the game") != std::string::npos) {
+            low.find("left the game") != std::string::npos ||
+            low.find("was kicked") != std::string::npos ||
+            low.find("was banned") != std::string::npos ||
+            low.find("lobby locked") != std::string::npos ||
+            low.find("lobby is now locked") != std::string::npos ||
+            low.find("disabled during active") != std::string::npos ||
+            low.find("join rejected") != std::string::npos) {
             return RGB(255, 96, 96);
         }
         if (low.find("win") != std::string::npos ||
             low.find("champion") != std::string::npos ||
+            low.find("podium:") != std::string::npos ||
+            low.find("all 8 psi powers") != std::string::npos ||
+            low.find("all players are ready") != std::string::npos ||
             low.find("psi rank") != std::string::npos ||
             low.find("unlocked ") != std::string::npos ||
             low.find("psychic rally") != std::string::npos ||
@@ -358,6 +372,12 @@ private:
         if (low.find("joined") != std::string::npos ||
             low.find("entered ") != std::string::npos ||
             low.find("summoning") != std::string::npos ||
+            low.find("brought ") != std::string::npos ||
+            low.find("traveling to") != std::string::npos ||
+            low.find("arrived beside") != std::string::npos ||
+            low.find("unstuck") != std::string::npos ||
+            low.find("you are ready") != std::string::npos ||
+            low.find("server rules:") != std::string::npos ||
             low.find("gamemode") != std::string::npos ||
             low.find("mode switched") != std::string::npos ||
             low.find("ping") != std::string::npos ||
