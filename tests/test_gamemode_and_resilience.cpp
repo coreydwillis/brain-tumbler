@@ -624,6 +624,10 @@ int main() {
             {
                 const ModeHudPanel kpanel = build_mode_hud_panel(mcli, mgm);
                 assert(kpanel.title.find("KING OF THE MIND") != std::string::npos);
+                assert(kpanel.progress_fraction >= 0.0f && kpanel.progress_fraction <= 1.0f);
+                assert(kpanel.progress_label.find("KING ") != std::string::npos);
+                assert(kpanel.local_rank_index >= 0);
+                assert(!kpanel.hotkey_strip.empty());
                 bool saw_koth_blip = false;
                 for (const auto& b : kpanel.radar_blips) {
                     if (b.is_ping && b.label == "KING") saw_koth_blip = true;
@@ -657,6 +661,9 @@ int main() {
             assert(mgm.round_state(mcli) == RoundState::Active);
             {
                 const ModeHudPanel rmpanel = build_mode_hud_panel(mcli, mgm);
+                assert(rmpanel.progress_fraction == 0.0f);
+                assert(rmpanel.progress_label == "CP 0/5");
+                assert(rmpanel.local_rank_index >= 0);
                 bool saw_cp_blip = false;
                 for (const auto& b : rmpanel.radar_blips) {
                     if (b.is_ping && b.label == "CP1") saw_cp_blip = true;

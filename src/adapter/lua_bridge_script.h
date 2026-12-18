@@ -383,11 +383,25 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         const int secs = static_cast<int>(net.host_reconnect_seconds_left() + 0.9f);
         panel.subtitle = "RECONNECTING... (" + std::to_string(secs) + "s BEFORE MAIN MENU)";
         panel.center_alert = "HOST DISCONNECTED - RECONNECTING (" + std::to_string(secs) + "s)";
+        panel.progress_fraction = std::max(0.0f, std::min(1.0f, net.host_reconnect_seconds_left() / 8.0f));
+        panel.progress_label = "RETRY " + std::to_string(secs) + "s";
         return panel;
     }
     if (!net.is_connected()) {
         return panel;
     }
+
+#ifdef __APPLE__
+    constexpr const char* kStartRoundHint = "PRESS OPT+0 TO START";
+    panel.hotkey_strip = (net.role() == NetworkRole::Host)
+                             ? "[OPT+4] RALLY  [OPT+5] PING  [OPT+6] CHAR  [OPT+7] TP  [TAB] ROSTER  [OPT+0] ROUND  [OPT+-] MODE"
+                             : "[OPT+4] RALLY  [OPT+5] PING  [OPT+6] CHAR  [OPT+7] TP  [TAB] ROSTER  [OPT+DEL] LEAVE";
+#else
+    constexpr const char* kStartRoundHint = "PRESS F10 TO START";
+    panel.hotkey_strip = (net.role() == NetworkRole::Host)
+                             ? "[F4] RALLY  [F5] PING  [F6] CHAR  [F7] TP  [TAB] ROSTER  [F10] ROUND  [F11] MODE"
+                             : "[F4] RALLY  [F5] PING  [F6] CHAR  [F7] TP  [TAB] ROSTER  [F12] LEAVE";
+#endif
 
     const auto& gst = net.session().global_sync_table();
     const auto& players = net.session().network_players();
@@ -448,7 +462,10 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             const auto& r = rows[k];
             std::string line = r.name + " @ " + r.level;
             if (r.items > 0) line += " (" + std::to_string(r.items) + " ITEMS)";
-            if (r.idx == me_idx) line += " *";
+            if (r.idx == me_idx) {
+                line += " *";
+                panel.local_rank_index = static_cast<int>(k);
+            }
             panel.scoreboard_lines.push_back(line);
         }
         populate_teammate_radar(panel, net, gm);
@@ -474,7 +491,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             panel.accent = ModeHudAccent::Cyan;
             panel.subtitle = "WAITING FOR 2+ PLAYERS IN ARENA";
             panel.role_banner = (net.role() == NetworkRole::Host)
-                                    ? "PRESS F10 TO START ROUND"
+                                    ? kStartRoundHint
                                     : "WAIT FOR HOST TO START";
         } else if (rs == RoundState::Hiding) {
             panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Cyan;
@@ -483,10 +500,14 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             panel.center_alert = me_seeker
                                      ? ("SEEKER FROZEN! HIDERS SCATTERING (" + std::to_string(timer) + "s)")
                                      : ("HIDE NOW! SEEKER RELEASED IN " + std::to_string(timer) + "s");
+            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 20.0f));
+            panel.progress_label = "HIDE " + format_mmss(timer);
         } else if (rs == RoundState::Active) {
             panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Cyan;
             panel.subtitle = "SEEK: " + format_mmss(timer) + "  |  HIDERS LEFT: " + std::to_string(hiders_left);
             panel.role_banner = me_seeker ? "ROLE: SEEKER - FIND HIDERS (+100)" : "ROLE: HIDER - SURVIVE (+250)";
+            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 180.0f));
+            panel.progress_label = "SEEK " + format_mmss(timer);
         } else {
             panel.accent = ModeHudAccent::Gold;
             panel.subtitle = "ROUND OVER  |  NEXT IN " + std::to_string(timer) + "s";
@@ -500,6 +521,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
                                std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
             line += r.seeker ? " [SEEK]" : " [HIDE]";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
             panel.scoreboard_lines.push_back(line);
         }
         populate_teammate_radar(panel, net, gm);
@@ -520,7 +542,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             panel.accent = ModeHudAccent::Cyan;
             panel.subtitle = "WAITING FOR 2+ PLAYERS";
             panel.role_banner = (net.role() == NetworkRole::Host)
-                                    ? "PRESS F10 TO START TAG"
+                                    ? kStartRoundHint
                                     : "WAIT FOR HOST TO START";
         } else if (rs == RoundState::Active) {
             panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Cyan;
@@ -531,6 +553,8 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             panel.role_banner = me_seeker
                                     ? "YOU ARE IT! TAG SOMEONE (+25)"
                                     : "SAFE! SURVIVE (+10 PTS / 2s)";
+            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 120.0f));
+            panel.progress_label = "TIME " + format_mmss(timer);
             if (me_seeker) {
                 panel.center_alert = (cd > 0)
                                          ? ("YOU ARE IT! SHIELD EXPIRES IN " + std::to_string(cd) + "s")
@@ -549,6 +573,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
                                std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
             if (r.seeker) line += " [IT]";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
             panel.scoreboard_lines.push_back(line);
         }
         populate_teammate_radar(panel, net, gm);
@@ -562,11 +587,14 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         if (rs == RoundState::Waiting) {
             panel.subtitle = "WAITING FOR 2+ PLAYERS IN LEVEL";
             panel.role_banner = (net.role() == NetworkRole::Host)
-                                    ? "PRESS F10 TO START HUNT"
+                                    ? kStartRoundHint
                                     : "WAIT FOR HOST TO START";
         } else if (rs == RoundState::Active) {
             panel.subtitle = "TIME: " + format_mmss(timer) + "  |  GOAL: " + std::to_string(goal) + " PTS";
             panel.role_banner = "FIGMENT +10 | CARD/VAULT/BAGGAGE +25";
+            const std::int64_t lead = rows.empty() ? 0 : rows.front().score;
+            panel.progress_fraction = (goal > 0) ? std::max(0.0f, std::min(1.0f, static_cast<float>(lead) / static_cast<float>(goal))) : 0.0f;
+            panel.progress_label = "LEAD " + std::to_string(lead) + "/" + std::to_string(goal);
         } else {
             panel.subtitle = "RACE OVER  |  NEXT IN " + std::to_string(timer) + "s";
             panel.role_banner = "CHAMPION: " + (winner.empty() ? "DONE" : winner);
@@ -579,6 +607,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
                                std::to_string(r.score) + "/" + std::to_string(goal) +
                                "PTS (" + std::to_string(r.items) + ") " + std::to_string(r.wins) + "W";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
             panel.scoreboard_lines.push_back(line);
         }
         populate_teammate_radar(panel, net, gm);
@@ -595,12 +624,15 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             panel.accent = ModeHudAccent::Gold;
             panel.subtitle = "HOLD THE GOLDEN BEACON (+10/s)";
             panel.role_banner = (net.role() == NetworkRole::Host)
-                                    ? "PRESS F10 TO START KOTH"
+                                    ? kStartRoundHint
                                     : "WAIT FOR HOST TO START";
         } else if (rs == RoundState::Active) {
             panel.accent = contested ? ModeHudAccent::Red : ModeHudAccent::Gold;
             panel.subtitle = "TIME: " + format_mmss(timer) + "  |  GOAL: " + std::to_string(goal) +
                              "  |  SHIFT: " + std::to_string(rot_in) + "s";
+            const std::int64_t lead = rows.empty() ? 0 : rows.front().score;
+            panel.progress_fraction = (goal > 0) ? std::max(0.0f, std::min(1.0f, static_cast<float>(lead) / static_cast<float>(goal))) : 0.0f;
+            panel.progress_label = "KING " + std::to_string(lead) + "/" + std::to_string(goal);
             if (contested) {
                 panel.role_banner = "ZONE CONTESTED! (+5 PTS/s EACH)";
                 panel.center_alert = "BEACON CONTESTED! PUSH RIVALS OUT!";
@@ -623,6 +655,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
                                std::to_string(r.score) + "/" + std::to_string(goal) +
                                "PTS " + std::to_string(r.wins) + "W";
             if (!contested && !holder.empty() && holder == r.name) line += " [KING]";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
             panel.scoreboard_lines.push_back(line);
         }
         populate_teammate_radar(panel, net, gm);
@@ -637,12 +670,14 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         if (rs == RoundState::Waiting) {
             panel.subtitle = "5-CHECKPOINT CIRCUIT RACE";
             panel.role_banner = (net.role() == NetworkRole::Host)
-                                    ? "PRESS F10 TO START RACE"
+                                    ? kStartRoundHint
                                     : "WAIT FOR HOST TO START";
         } else if (rs == RoundState::Active) {
             panel.subtitle = "TIME: " + format_mmss(timer) + "  |  CP: " +
                              std::to_string(my_cp) + "/" + std::to_string(total_cp);
             panel.role_banner = "HIT NEXT CYAN BEACON (+25 | FINISH +100)";
+            panel.progress_fraction = (total_cp > 0) ? std::max(0.0f, std::min(1.0f, static_cast<float>(my_cp) / static_cast<float>(total_cp))) : 0.0f;
+            panel.progress_label = "CP " + std::to_string(my_cp) + "/" + std::to_string(total_cp);
         } else {
             panel.subtitle = "RACE OVER  |  NEXT IN " + std::to_string(timer) + "s";
             panel.role_banner = "WINNER: " + (winner.empty() ? "DONE" : winner);
@@ -660,6 +695,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             std::string line = std::to_string(k + 1) + ". " + r.name + "  CP " +
                                std::to_string(r.checkpoint) + "/" + std::to_string(total_cp) +
                                "  " + std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
             panel.scoreboard_lines.push_back(line);
         }
         populate_teammate_radar(panel, net, gm);
@@ -677,7 +713,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         panel.accent = ModeHudAccent::Red;
         panel.subtitle = "WAITING FOR 2+ PLAYERS";
         panel.role_banner = (net.role() == NetworkRole::Host)
-                                ? "PRESS F10 TO START INFECTION"
+                                ? kStartRoundHint
                                 : "WAIT FOR HOST TO START";
     } else if (rs == RoundState::Active) {
         panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Cyan;
@@ -688,6 +724,8 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         panel.role_banner = me_seeker
                                 ? "ROLE: CENSOR - INFECT SURVIVORS (+100)"
                                 : "ROLE: SURVIVOR - EVADE CENSORS (+15/3s)";
+        panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 90.0f));
+        panel.progress_label = "SURVIVE " + format_mmss(timer);
         if (survivors_left == 1 && rows.size() >= 3) {
             panel.center_alert = me_seeker ? "ONE SURVIVOR LEFT! HUNT THEM DOWN!"
                                            : "YOU ARE THE LAST SURVIVOR! HOLD OUT!";
@@ -707,6 +745,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
                            std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
         line += r.seeker ? " [CENSOR]" : " [ALIVE]";
+        if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
         panel.scoreboard_lines.push_back(line);
     }
     populate_teammate_radar(panel, net, gm);

@@ -78,6 +78,37 @@ GAMEMODES: tuple[tuple[str, str], ...] = (
     ("infection", "Censor Infection (Survive the Growing Censor Swarm)"),
 )
 
+GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
+    "coop": (
+        "CO-OP CAMPAIGN",
+        "Explore Whispering Rock or split across Mental Worlds with shared PSI powers, collectibles, breakables, F4 Psychic Rally (+2 health), and team Discovery Feed.",
+    ),
+    "hide_and_seek": (
+        "HIDE & SEEK",
+        "Seeker freezes for 20s while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders.",
+    ),
+    "tag": (
+        "PSYCHIC TAG",
+        "Fast 120s hot-potato chase with a 3s tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts).",
+    ),
+    "figment_hunt": (
+        "FIGMENT HUNT",
+        "Collectible point sprint to 200 pts: Figments +10, First Find +15 bonus, PSI Cards / Vaults / Baggage +25.",
+    ),
+    "king_of_the_mind": (
+        "KING OF THE MIND",
+        "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). Zone shifts every 30s; first to 150 pts wins.",
+    ),
+    "mental_race": (
+        "MENTAL RACE",
+        "Follow your personal cyan 3D & radar beacons through a 5-checkpoint circuit (+25 pts each, +100 pt finish bonus).",
+    ),
+    "infection": (
+        "CENSOR INFECTION",
+        "One rotating Alpha Censor morphs into a Censor and hunts Survivors (+15 pts/3s). Tagged players join the swarm; survive 90s for +250 pts.",
+    ),
+}
+
 START_LEVELS: tuple[tuple[str, str], ...] = (
     ("CAMA", "Whispering Rock Campground (CAMA)"),
     ("CAGP", "GPC & Wilderness (CAGP)"),

@@ -38,7 +38,11 @@ struct ModeHudPanel {
     std::string subtitle;
     std::string role_banner;
     std::string center_alert;
+    float progress_fraction = -1.0f; // [0, 1] when active; < 0 hides progress bar
+    std::string progress_label;
+    int local_rank_index = -1;       // Index into scoreboard_lines for local player highlight
     std::vector<std::string> scoreboard_lines;
+    std::string hotkey_strip;
     bool show_radar = false;
     std::string radar_footer;
     std::vector<RadarBlip> radar_blips;
@@ -46,7 +50,12 @@ struct ModeHudPanel {
     bool operator==(const ModeHudPanel& o) const {
         return visible == o.visible && accent == o.accent && title == o.title &&
                subtitle == o.subtitle && role_banner == o.role_banner &&
-               center_alert == o.center_alert && scoreboard_lines == o.scoreboard_lines &&
+               center_alert == o.center_alert &&
+               static_cast<int>(progress_fraction * 100.0f) == static_cast<int>(o.progress_fraction * 100.0f) &&
+               progress_label == o.progress_label &&
+               local_rank_index == o.local_rank_index &&
+               scoreboard_lines == o.scoreboard_lines &&
+               hotkey_strip == o.hotkey_strip &&
                show_radar == o.show_radar && radar_footer == o.radar_footer &&
                radar_blips == o.radar_blips;
     }

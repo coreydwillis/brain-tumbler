@@ -14,10 +14,14 @@ public struct CharacterOption: Identifiable, Hashable, Sendable {
 public struct GameModeOption: Identifiable, Hashable, Sendable {
     public let id: String
     public let displayName: String
+    public let badge: String
+    public let summary: String
 
-    public init(id: String, displayName: String) {
+    public init(id: String, displayName: String, badge: String = "", summary: String = "") {
         self.id = id
         self.displayName = displayName
+        self.badge = badge.isEmpty ? displayName.uppercased() : badge
+        self.summary = summary
     }
 }
 
@@ -140,13 +144,48 @@ public enum PsyCoopCatalog {
     ]
 
     public static let gamemodes: [GameModeOption] = [
-        .init(id: "coop", displayName: "Co-op Campaign (Shared World & Progression)"),
-        .init(id: "hide_and_seek", displayName: "Hide & Seek (Seeker Freeze, Tags & Scores)"),
-        .init(id: "tag", displayName: "Psychic Tag (Timed Hot-Potato & Survival Points)"),
-        .init(id: "figment_hunt", displayName: "Figment Hunt (Collectible Race to 200 Pts)"),
-        .init(id: "king_of_the_mind", displayName: "King of the Mind (Hold Rotating Psychic Beacon)"),
-        .init(id: "mental_race", displayName: "Mental Race (5-Checkpoint Circuit Race)"),
-        .init(id: "infection", displayName: "Censor Infection (Survive the Growing Censor Swarm)"),
+        .init(
+            id: "coop",
+            displayName: "Co-op Campaign (Shared World & Progression)",
+            badge: "CO-OP CAMPAIGN",
+            summary: "Explore Whispering Rock or split across Mental Worlds with shared PSI powers, collectibles, breakables, Option+4 Psychic Rally (+2 health), and team Discovery Feed."
+        ),
+        .init(
+            id: "hide_and_seek",
+            displayName: "Hide & Seek (Seeker Freeze, Tags & Scores)",
+            badge: "HIDE & SEEK",
+            summary: "Seeker freezes for 20s while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders."
+        ),
+        .init(
+            id: "tag",
+            displayName: "Psychic Tag (Timed Hot-Potato & Survival Points)",
+            badge: "PSYCHIC TAG",
+            summary: "Fast 120s hot-potato chase with a 3s tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts)."
+        ),
+        .init(
+            id: "figment_hunt",
+            displayName: "Figment Hunt (Collectible Race to 200 Pts)",
+            badge: "FIGMENT HUNT",
+            summary: "Collectible point sprint to 200 pts: Figments +10, First Find +15 bonus, PSI Cards / Vaults / Baggage +25."
+        ),
+        .init(
+            id: "king_of_the_mind",
+            displayName: "King of the Mind (Hold Rotating Psychic Beacon)",
+            badge: "KING OF THE MIND",
+            summary: "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). Zone shifts every 30s; first to 150 pts wins."
+        ),
+        .init(
+            id: "mental_race",
+            displayName: "Mental Race (5-Checkpoint Circuit Race)",
+            badge: "MENTAL RACE",
+            summary: "Follow your personal cyan 3D & radar beacons through a 5-checkpoint circuit (+25 pts each, +100 pt finish bonus)."
+        ),
+        .init(
+            id: "infection",
+            displayName: "Censor Infection (Survive the Growing Censor Swarm)",
+            badge: "CENSOR INFECTION",
+            summary: "One rotating Alpha Censor morphs into a Censor and hunts Survivors (+15 pts/3s). Tagged players join the swarm; survive 90s for +250 pts."
+        ),
     ]
 
     public static let startLevels: [StartLevelOption] = [

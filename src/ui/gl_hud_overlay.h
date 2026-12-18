@@ -10,7 +10,9 @@
 #include "ui/mode_hud_types.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <dlfcn.h>
@@ -184,41 +186,13 @@ public:
         const float pad = 8.0f * px / 2.0f;
         const float x0 = 14.0f;
         const float y0 = 14.0f;
+        const float anim_t = std::chrono::duration<float>(
+                                 std::chrono::steady_clock::now().time_since_epoch())
+                                 .count();
+        const float pulse = 0.60f + 0.40f * std::sin(anim_t * 5.0f);
 
-        std::size_t max_chars = status.size();
-        for (const auto& [txt, _] : active_msgs) {
-            max_chars = std::max(max_chars, txt.size());
-        }
-        for (const auto& rline : roster) {
-            max_chars = std::max(max_chars, rline.size());
-        }
-        const std::size_t line_count = (status.empty() ? 0 : 1) + active_msgs.size() + roster.size();
-        if (line_count > 0) {
-            const float box_w = static_cast<float>(max_chars) * char_w + pad * 2.0f;
-            const float box_h = static_cast<float>(line_count) * line_h + pad * 2.0f;
-
-            // Translucent dark backdrop + subtle accent left border
-            draw_rect(x0, y0, box_w, box_h, 0.05f, 0.06f, 0.11f, 0.78f);
-            draw_rect(x0, y0, 3.0f * px / 2.0f, box_h, 0.65f, 1.0f, 0.30f, 0.95f);
-
-            float cy = y0 + pad;
-            if (!status.empty()) {
-                draw_string(x0 + pad, cy, px, status, 0.65f, 1.0f, 0.30f, 1.0f);
-                cy += line_h;
-            }
-            for (const auto& [txt, alpha] : active_msgs) {
-                draw_string(x0 + pad, cy, px, txt, 0.95f, 0.97f, 1.0f, alpha);
-                cy += line_h;
-            }
-            for (const auto& rline : roster) {
-                draw_string(x0 + pad, cy, px, rline, 0.72f, 0.92f, 1.0f, 1.0f);
-                cy += line_h;
-            }
-        }
-
-        // Top-right Gamemode Rules & Live Scoreboard Panel + Top-Center Urgent Banner + Teammate Radar
-        if (mode_panel.visible && (!mode_panel.title.empty() || !mode_panel.center_alert.empty())) {
-            float ar = 0.65f, ag = 1.0f, ab = 0.30f; // Lime
+        float ar = 0.65f, ag = 1.0f, ab = 0.30f; // Lime
+        if (mode_panel.visible) {
             if (mode_panel.accent == ModeHudAccent::Red) {
                 ar = 1.0f; ag = 0.28f; ab = 0.28f;
             } else if (mode_panel.accent == ModeHudAccent::Cyan) {
@@ -226,95 +200,280 @@ public:
             } else if (mode_panel.accent == ModeHudAccent::Gold) {
                 ar = 1.0f; ag = 0.82f; ab = 0.22f;
             }
+        }
 
+        // 1. Top-Left Session Status Pill + Color-Coded Event Toast Feed
+        float feed_y = y0;
+        if (!status.empty()) {
+            const float dot_space = px * 4.5f;
+            const float sbox_w = static_cast<float>(status.size()) * char_w + pad * 2.0f + dot_space;
+            const float sbox_h = line_h + pad * 1.6f;
+
+            // Live status indicator dot color (lime = active, gold = connecting, gray = standby)
+            float dr = 0.65f, dg = 1.0f, db = 0.30f;
+            if (status.find("CONNECTING") != std::string::npos) {
+                dr = 1.0f; dg = 0.78f; db = 0.22f;
+            } else if (status.find("STANDBY") != std::string::npos) {
+                dr = 0.60f; dg = 0.68f; db = 0.78f;
+            }
+
+            draw_panel(x0, y0, sbox_w, sbox_h, dr, dg, db, 0.92f);
+            const float dot_r = std::max(3.0f, px * 1.35f);
+            const float dot_cx = x0 + pad + dot_r;
+            const float dot_cy = y0 + sbox_h * 0.5f;
+            draw_filled_circle(dot_cx, dot_cy, dot_r * 1.45f, dr, dg, db, 0.25f * pulse, 14);
+            draw_filled_circle(dot_cx, dot_cy, dot_r, dr, dg, db, 0.98f, 14);
+            draw_string_shadow(x0 + pad + dot_space, y0 + pad * 0.8f, px, status, dr, dg, db, 1.0f);
+            feed_y = y0 + sbox_h + 6.0f;
+        }
+
+        for (const auto& [txt, alpha] : active_msgs) {
+            float mr = 0.95f, mg = 0.97f, mb = 1.0f;
+            classify_feed_color(txt, mr, mg, mb);
+            const float fpx = std::max(1.75f, px * 0.92f);
+            const float fcw = 6.0f * fpx;
+            const float flh = 9.0f * fpx;
+            const float fpad = pad * 0.72f;
+            const float fw = static_cast<float>(txt.size()) * fcw + fpad * 2.0f + 4.0f;
+            const float fh = flh + fpad * 1.25f;
+
+            draw_rect(x0, feed_y, fw, fh, 0.04f, 0.05f, 0.10f, 0.76f * alpha);
+            draw_rect(x0, feed_y, 2.5f * px / 2.0f, fh, mr, mg, mb, 0.95f * alpha);
+            draw_rect(x0, feed_y + fh - 1.0f, fw, 1.0f, mr, mg, mb, 0.18f * alpha);
+            draw_string_shadow(x0 + fpad + 3.0f, feed_y + fpad * 0.65f, fpx, txt, mr, mg, mb, alpha);
+            feed_y += fh + 3.0f;
+        }
+
+        // 2. Top-Right Gamemode Card, Progress Bar, Top-Center Urgent Banner, Radar & Bottom-Left Hotkey Strip
+        if (mode_panel.visible && (!mode_panel.title.empty() || !mode_panel.center_alert.empty())) {
             float my = 14.0f;
             float mh = 0.0f;
             if (!mode_panel.title.empty()) {
                 std::size_t mchars = mode_panel.title.size();
                 mchars = std::max(mchars, mode_panel.subtitle.size());
                 mchars = std::max(mchars, mode_panel.role_banner.size());
+                if (mode_panel.progress_fraction >= 0.0f) {
+                    mchars = std::max(mchars, mode_panel.progress_label.size() + 4);
+                }
                 for (const auto& sline : mode_panel.scoreboard_lines) {
                     mchars = std::max(mchars, sline.size());
                 }
-                const std::size_t mlines = 1 + (mode_panel.subtitle.empty() ? 0 : 1) +
-                                           (mode_panel.role_banner.empty() ? 0 : 1) +
-                                           mode_panel.scoreboard_lines.size();
-                const float mw = static_cast<float>(mchars) * char_w + pad * 2.0f + 4.0f;
-                mh = static_cast<float>(mlines) * line_h + pad * 2.0f;
+                const bool has_bar = mode_panel.progress_fraction >= 0.0f;
+                const bool has_board = !mode_panel.scoreboard_lines.empty();
+                const float header_h = line_h + pad * 1.15f;
+                const float bar_h = has_bar ? (line_h * 0.92f + 6.0f) : 0.0f;
+                const float div_h = has_board ? 6.0f : 0.0f;
+                const std::size_t body_lines = (mode_panel.subtitle.empty() ? 0 : 1) +
+                                               (mode_panel.role_banner.empty() ? 0 : 1) +
+                                               mode_panel.scoreboard_lines.size();
+                const float mw = std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.2f + 6.0f);
+                mh = header_h + static_cast<float>(body_lines) * line_h + bar_h + div_h + pad * 1.4f;
                 const float mx = std::max(x0, static_cast<float>(vp[2]) - mw - 14.0f);
 
-                draw_rect(mx, my, mw, mh, 0.05f, 0.06f, 0.12f, 0.82f);
-                draw_rect(mx, my, 3.5f * px / 2.0f, mh, ar, ag, ab, 0.98f);
+                draw_panel(mx, my, mw, mh, ar, ag, ab, 0.96f);
+                // Accent-tinted header strip
+                draw_rect(mx + 3.0f, my + 1.0f, mw - 4.0f, header_h, ar, ag, ab, 0.16f);
+                draw_rect(mx + 3.0f, my + header_h, mw - 4.0f, 1.0f, ar, ag, ab, 0.42f);
 
-                float cy = my + pad;
-                draw_string(mx + pad + 3.0f, cy, px, mode_panel.title, ar, ag, ab, 1.0f);
-                cy += line_h;
+                float cy = my + pad * 0.65f;
+                draw_string_shadow(mx + pad + 4.0f, cy, px, mode_panel.title, ar, ag, ab, 1.0f);
+                cy = my + header_h + pad * 0.55f;
+
                 if (!mode_panel.subtitle.empty()) {
-                    draw_string(mx + pad + 3.0f, cy, px, mode_panel.subtitle, 0.95f, 0.97f, 1.0f, 1.0f);
+                    draw_string_shadow(mx + pad + 4.0f, cy, px, mode_panel.subtitle, 0.95f, 0.97f, 1.0f, 1.0f);
                     cy += line_h;
                 }
                 if (!mode_panel.role_banner.empty()) {
-                    draw_string(mx + pad + 3.0f, cy, px, mode_panel.role_banner, ar, ag, ab, 1.0f);
+                    draw_string_shadow(mx + pad + 4.0f, cy, px, mode_panel.role_banner, ar, ag, ab, 1.0f);
                     cy += line_h;
                 }
-                for (const auto& sline : mode_panel.scoreboard_lines) {
-                    draw_string(mx + pad + 3.0f, cy, px, sline, 0.86f, 0.93f, 1.0f, 0.96f);
-                    cy += line_h;
+                if (has_bar) {
+                    const float bx = mx + pad + 4.0f;
+                    const float bw = mw - pad * 2.0f - 8.0f;
+                    const float bh = line_h * 0.80f;
+                    const float frac = std::max(0.0f, std::min(1.0f, mode_panel.progress_fraction));
+                    // Track + glowing progress fill + crisp border
+                    draw_rect(bx, cy + 1.0f, bw, bh, 0.08f, 0.11f, 0.19f, 0.92f);
+                    if (frac > 0.005f) {
+                        draw_rect(bx, cy + 1.0f, bw * frac, bh, ar, ag, ab, 0.72f);
+                        draw_rect(bx, cy + 1.0f, bw * frac, 2.0f, 1.0f, 1.0f, 1.0f, 0.35f);
+                    }
+                    draw_border_rect(bx, cy + 1.0f, bw, bh, ar, ag, ab, 0.55f);
+                    if (!mode_panel.progress_label.empty()) {
+                        const float lpx = std::max(1.5f, px * 0.78f);
+                        const float lw = static_cast<float>(mode_panel.progress_label.size()) * 6.0f * lpx;
+                        draw_string_shadow(bx + std::max(4.0f, (bw - lw) * 0.5f),
+                                           cy + (bh - 7.0f * lpx) * 0.5f + 1.0f,
+                                           lpx, mode_panel.progress_label, 1.0f, 1.0f, 1.0f, 0.98f);
+                    }
+                    cy += bar_h;
+                }
+                if (has_board) {
+                    draw_rect(mx + pad + 2.0f, cy, mw - pad * 2.0f - 4.0f, 1.0f, 0.55f, 0.68f, 0.82f, 0.28f);
+                    cy += div_h;
+                    for (std::size_t idx = 0; idx < mode_panel.scoreboard_lines.size(); ++idx) {
+                        const auto& sline = mode_panel.scoreboard_lines[idx];
+                        const bool is_local = (static_cast<int>(idx) == mode_panel.local_rank_index);
+                        if (is_local) {
+                            draw_rect(mx + 4.0f, cy - 2.0f, mw - 8.0f, line_h - 1.0f, ar, ag, ab, 0.14f);
+                        }
+                        float sr = 0.86f, sg = 0.93f, sb = 1.0f;
+                        if (sline.rfind("1. ", 0) == 0) {
+                            sr = 1.0f; sg = 0.86f; sb = 0.30f; // Gold #1
+                        } else if (sline.rfind("2. ", 0) == 0) {
+                            sr = 0.85f; sg = 0.90f; sb = 0.96f; // Silver #2
+                        } else if (sline.rfind("3. ", 0) == 0) {
+                            sr = 0.92f; sg = 0.68f; sb = 0.44f; // Bronze #3
+                        } else if (is_local) {
+                            sr = 0.96f; sg = 1.0f; sb = 0.92f;
+                        }
+                        draw_string_shadow(mx + pad + 4.0f, cy, px, sline, sr, sg, sb, 0.98f);
+                        cy += line_h;
+                    }
                 }
             }
 
-            // Urgent Top-Center Action Banner (e.g. Seeker freeze, IT alert, Round Winner)
+            // Urgent Top-Center Action Banner (pulsing glow border for Seeker freeze, IT, Contested, Winner)
             if (!mode_panel.center_alert.empty()) {
                 const float apx = std::min(5.0f, px * 1.25f);
                 const float acw = 6.0f * apx;
                 const float alh = 10.0f * apx;
-                const float apad = 5.0f * apx / 2.0f;
-                const float aw = static_cast<float>(mode_panel.center_alert.size()) * acw + apad * 2.0f;
-                const float ah = alh + apad * 2.0f;
+                const float apad = 6.0f * apx / 2.0f;
+                const float aw = static_cast<float>(mode_panel.center_alert.size()) * acw + apad * 2.4f;
+                const float ah = alh + apad * 1.9f;
                 const float ax = std::max(14.0f, (static_cast<float>(vp[2]) - aw) * 0.5f);
                 const float ay = std::max(my + mh + 12.0f, static_cast<float>(vp[3]) * 0.11f);
-                draw_rect(ax, ay, aw, ah, 0.06f, 0.07f, 0.13f, 0.88f);
-                draw_rect(ax, ay, aw, 2.5f * apx / 2.0f, ar, ag, ab, 0.98f);
-                draw_string(ax + apad, ay + apad + 2.0f, apx, mode_panel.center_alert, ar, ag, ab, 1.0f);
+                draw_rect(ax - 3.0f, ay - 3.0f, aw + 6.0f, ah + 6.0f, ar, ag, ab, 0.16f * pulse);
+                draw_rect(ax, ay, aw, ah, 0.05f, 0.06f, 0.12f, 0.90f);
+                draw_rect(ax, ay, aw, 2.5f * apx / 2.0f, ar, ag, ab, 0.98f * pulse);
+                draw_rect(ax, ay + ah - 2.0f, aw, 2.0f, ar, ag, ab, 0.72f * pulse);
+                draw_border_rect(ax, ay, aw, ah, ar, ag, ab, 0.65f * pulse);
+                draw_string_shadow(ax + apad * 1.2f, ay + apad + 1.0f, apx, mode_panel.center_alert, ar, ag, ab, 1.0f);
             }
 
-            // Bottom-Right Psychic Teammate Radar & Ping Compass (rotates with local yaw; up = forward)
+            // Bottom-Right Psychic Compass Radar (rotates with local yaw; up = forward)
             if (mode_panel.show_radar && !mode_panel.radar_blips.empty()) {
-                const float r_size = std::max(108.0f, std::min(196.0f, static_cast<float>(vp[3]) * 0.15f));
+                const float r_size = std::max(120.0f, std::min(212.0f, static_cast<float>(vp[3]) * 0.16f));
                 const float r_pad = pad;
-                const float footer_h = line_h + 4.0f;
+                const float footer_h = line_h + 6.0f;
                 const float rx0 = static_cast<float>(vp[2]) - r_size - 16.0f;
                 const float ry0 = static_cast<float>(vp[3]) - r_size - footer_h - 16.0f;
                 const float rcx = rx0 + r_size * 0.5f;
                 const float rcy = ry0 + r_size * 0.5f;
-                const float rad = r_size * 0.44f;
+                const float rad = r_size * 0.43f;
 
-                // Dark psychic radar box + border + inner crosshairs
-                draw_rect(rx0, ry0, r_size, r_size + footer_h, 0.04f, 0.06f, 0.11f, 0.80f);
-                draw_rect(rx0, ry0, r_size, 2.5f, ar, ag, ab, 0.92f);
-                draw_rect(rx0 + 4.0f, rcy - 0.75f, r_size - 8.0f, 1.5f, 0.35f, 0.50f, 0.62f, 0.35f);
-                draw_rect(rcx - 0.75f, ry0 + 4.0f, 1.5f, r_size - 8.0f, 0.35f, 0.50f, 0.62f, 0.35f);
+                // Framed dark compass card + top accent + circular range rings + crosshairs
+                draw_rect(rx0, ry0, r_size, r_size + footer_h, 0.04f, 0.05f, 0.10f, 0.84f);
+                draw_border_rect(rx0, ry0, r_size, r_size + footer_h, ar, ag, ab, 0.42f);
+                draw_rect(rx0, ry0, r_size, 2.5f, ar, ag, ab, 0.95f);
+                draw_filled_circle(rcx, rcy, rad, 0.06f, 0.09f, 0.16f, 0.55f, 32);
+                draw_circle_ring(rcx, rcy, rad, ar, ag, ab, 0.42f, 32);
+                draw_circle_ring(rcx, rcy, rad * 0.52f, 0.45f, 0.62f, 0.78f, 0.28f, 28);
+                draw_rect(rcx - rad + 2.0f, rcy - 0.5f, rad * 2.0f - 4.0f, 1.0f, 0.40f, 0.58f, 0.72f, 0.28f);
+                draw_rect(rcx - 0.5f, rcy - rad + 2.0f, 1.0f, rad * 2.0f - 4.0f, 0.40f, 0.58f, 0.72f, 0.28f);
 
-                // Local player center marker (upward pointer)
-                const float lp = std::max(3.0f, px * 1.6f);
-                draw_rect(rcx - lp * 0.5f, rcy - lp * 0.5f, lp, lp, 0.65f, 1.0f, 0.30f, 1.0f);
-                draw_rect(rcx - lp * 0.25f, rcy - lp * 1.15f, lp * 0.5f, lp * 0.65f, 0.95f, 1.0f, 0.75f, 0.95f);
+                // Forward facing caret at top of compass ring
+                const float f_px = std::max(1.5f, px * 0.70f);
+                draw_string_shadow(rcx - 2.5f * f_px, ry0 + 4.0f, f_px, "^", ar, ag, ab, 0.90f);
 
-                // Teammate & Ping blips
+                // Local player directional triangle at center (pointing forward / UP)
+                const float lp = std::max(4.0f, px * 1.9f);
+                glColor4f_(0.68f, 1.0f, 0.34f, 1.0f);
+                glBegin_(kGlTriangles);
+                glVertex2f_(rcx, rcy - lp * 1.25f);
+                glVertex2f_(rcx - lp * 0.85f, rcy + lp * 0.85f);
+                glVertex2f_(rcx + lp * 0.85f, rcy + lp * 0.85f);
+                glEnd_();
+
+                // Teammate, Seeker & Objective/Ping blips
+                const float b_lbl_px = std::max(1.25f, px * 0.55f);
                 for (const auto& blip : mode_panel.radar_blips) {
                     const float bx = rcx + blip.rel_x * rad;
                     const float by = rcy - blip.rel_y * rad; // positive rel_y = forward = UP on screen
-                    const float bs = blip.is_ping ? (lp * 1.45f) : (blip.is_seeker ? (lp * 1.35f) : (lp * 1.15f));
+                    const float br = blip.is_ping ? (lp * 0.82f) : (blip.is_seeker ? (lp * 0.78f) : (lp * 0.65f));
                     if (blip.is_ping || blip.is_seeker) {
-                        draw_rect(bx - bs * 0.85f, by - bs * 0.85f, bs * 1.7f, bs * 1.7f, blip.r, blip.g, blip.b, 0.35f);
+                        const float halo_r = br * (1.55f + 0.45f * pulse);
+                        draw_filled_circle(bx, by, halo_r, blip.r, blip.g, blip.b, 0.24f * pulse, 16);
+                        draw_circle_ring(bx, by, halo_r, blip.r, blip.g, blip.b, 0.75f * pulse, 18);
                     }
-                    draw_rect(bx - bs * 0.5f, by - bs * 0.5f, bs, bs, blip.r, blip.g, blip.b, 1.0f);
+                    draw_filled_circle(bx, by, br, blip.r, blip.g, blip.b, 1.0f, 14);
+                    draw_circle_ring(bx, by, br, 1.0f, 1.0f, 1.0f, 0.45f, 14);
+                    if (blip.is_ping && !blip.label.empty()) {
+                        const std::string tag = blip.label.size() > 5 ? blip.label.substr(0, 5) : blip.label;
+                        draw_string_shadow(bx + br + 3.0f, by - 3.5f * b_lbl_px, b_lbl_px, tag,
+                                           blip.r, blip.g, blip.b, 0.96f);
+                    }
                 }
 
-                // Footer showing nearest teammate distance or active ping
+                // Footer strip showing distance to active objective or nearest teammate
+                draw_rect(rx0 + 1.0f, ry0 + r_size, r_size - 2.0f, footer_h - 1.0f, ar, ag, ab, 0.12f);
+                draw_rect(rx0 + 1.0f, ry0 + r_size, r_size - 2.0f, 1.0f, ar, ag, ab, 0.35f);
                 const std::string& foot = mode_panel.radar_footer.empty() ? "RADAR" : mode_panel.radar_footer;
-                const float fpx = std::max(1.5f, px * 0.85f);
-                draw_string(rx0 + r_pad * 0.6f, ry0 + r_size + 2.0f, fpx, foot, ar, ag, ab, 0.98f);
+                const float fpx = std::max(1.5f, px * 0.82f);
+                draw_string_shadow(rx0 + r_pad * 0.7f, ry0 + r_size + 4.0f, fpx, foot, ar, ag, ab, 0.98f);
+            }
+
+            // Bottom-Left Subtle Hotkey Strip (only when roster modal is closed)
+            if (roster.empty() && !mode_panel.hotkey_strip.empty()) {
+                const float hpx = std::max(1.5f, px * 0.76f);
+                const float hcw = 6.0f * hpx;
+                const float hlh = 8.0f * hpx;
+                const float hpad = pad * 0.70f;
+                const float hw = static_cast<float>(mode_panel.hotkey_strip.size()) * hcw + hpad * 2.0f;
+                const float hh = hlh + hpad * 1.4f;
+                const float hx = 14.0f;
+                const float hy = static_cast<float>(vp[3]) - hh - 14.0f;
+                // Only show if it does not collide with the bottom-right radar
+                const float radar_left = static_cast<float>(vp[2]) - 240.0f;
+                if (hx + hw < radar_left || !mode_panel.show_radar) {
+                    draw_rect(hx, hy, hw, hh, 0.04f, 0.05f, 0.10f, 0.70f);
+                    draw_border_rect(hx, hy, hw, hh, ar, ag, ab, 0.28f);
+                    draw_string_shadow(hx + hpad, hy + hpad * 0.65f, hpx, mode_panel.hotkey_strip,
+                                       0.82f, 0.90f, 0.98f, 0.90f);
+                }
+            }
+        }
+
+        // 3. Centered TAB / F9 Player Roster & Scoreboard Modal Overlay
+        if (!roster.empty()) {
+            std::size_t rchars = 36;
+            for (const auto& rl : roster) {
+                rchars = std::max(rchars, rl.size());
+            }
+            const float rpx = std::max(2.0f, std::min(3.5f, px * 0.98f));
+            const float rcw = 6.0f * rpx;
+            const float rlh = 10.5f * rpx;
+            const float rpad = pad * 1.25f;
+            const float rw = std::min(static_cast<float>(vp[2]) - 28.0f,
+                                      static_cast<float>(rchars) * rcw + rpad * 2.2f);
+            const float rh = static_cast<float>(roster.size()) * rlh + rpad * 2.4f;
+            const float rx = std::max(14.0f, (static_cast<float>(vp[2]) - rw) * 0.5f);
+            const float ry = std::max(24.0f, (static_cast<float>(vp[3]) - rh) * 0.5f);
+
+            // Subtle full-screen dim + framed modal card
+            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.32f);
+            draw_panel(rx, ry, rw, rh, ar, ag, ab, 0.98f);
+            draw_rect(rx + 3.0f, ry + 1.0f, rw - 4.0f, rlh + rpad * 0.7f, ar, ag, ab, 0.18f);
+            draw_rect(rx + 3.0f, ry + rlh + rpad * 0.7f, rw - 4.0f, 1.0f, ar, ag, ab, 0.45f);
+
+            float cy = ry + rpad * 0.75f;
+            for (std::size_t idx = 0; idx < roster.size(); ++idx) {
+                const bool is_header = (idx == 0);
+                const bool is_footer = (idx + 1 == roster.size() && roster.size() > 1);
+                if (is_footer) {
+                    draw_rect(rx + rpad * 0.6f, cy - 3.0f, rw - rpad * 1.2f, 1.0f, 0.55f, 0.70f, 0.85f, 0.30f);
+                    draw_string_shadow(rx + rpad, cy + 2.0f, std::max(1.5f, rpx * 0.86f), roster[idx],
+                                       0.72f, 0.88f, 1.0f, 0.92f);
+                } else if (is_header) {
+                    draw_string_shadow(rx + rpad, cy, rpx, roster[idx], ar, ag, ab, 1.0f);
+                    cy += rpad * 0.35f;
+                } else {
+                    if (idx % 2 == 0) {
+                        draw_rect(rx + 5.0f, cy - 2.0f, rw - 10.0f, rlh - 1.0f, 1.0f, 1.0f, 1.0f, 0.04f);
+                    }
+                    draw_string_shadow(rx + rpad, cy, rpx, roster[idx], 0.92f, 0.96f, 1.0f, 0.98f);
+                }
+                cy += rlh;
             }
         }
 
@@ -403,6 +562,9 @@ private:
     static constexpr unsigned kGlOneMinusSrcAlpha = 0x0303;
     static constexpr unsigned kGlProjection = 0x1701;
     static constexpr unsigned kGlModelview = 0x1700;
+    static constexpr unsigned kGlLines = 0x0001;
+    static constexpr unsigned kGlLineLoop = 0x0002;
+    static constexpr unsigned kGlTriangles = 0x0004;
     static constexpr unsigned kGlQuads = 0x0007;
 
     using GlGetStringFn = const unsigned char* (*)(unsigned);
@@ -517,6 +679,91 @@ private:
         glEnd_();
     }
 
+    void draw_border_rect(float x, float y, float w, float h, float r, float g, float b, float a) {
+        glColor4f_(r, g, b, a);
+        glBegin_(kGlLineLoop);
+        glVertex2f_(x + 0.5f, y + 0.5f);
+        glVertex2f_(x + w - 0.5f, y + 0.5f);
+        glVertex2f_(x + w - 0.5f, y + h - 0.5f);
+        glVertex2f_(x + 0.5f, y + h - 0.5f);
+        glEnd_();
+    }
+
+    void draw_panel(float x, float y, float w, float h, float ar, float ag, float ab, float accent_alpha) {
+        draw_rect(x, y, w, h, 0.04f, 0.05f, 0.11f, 0.84f);
+        draw_rect(x + 1.0f, y + 1.0f, w - 2.0f, 1.5f, 1.0f, 1.0f, 1.0f, 0.07f);
+        draw_border_rect(x, y, w, h, ar, ag, ab, accent_alpha * 0.42f);
+        draw_rect(x, y, 3.5f, h, ar, ag, ab, accent_alpha);
+    }
+
+    void draw_circle_ring(float cx, float cy, float radius, float r, float g, float b, float a, int segs) {
+        constexpr float kTwoPi = 6.2831853f;
+        glColor4f_(r, g, b, a);
+        glBegin_(kGlLineLoop);
+        for (int i = 0; i < segs; ++i) {
+            const float ang = kTwoPi * static_cast<float>(i) / static_cast<float>(segs);
+            glVertex2f_(cx + std::cos(ang) * radius, cy + std::sin(ang) * radius);
+        }
+        glEnd_();
+    }
+
+    void draw_filled_circle(float cx, float cy, float radius, float r, float g, float b, float a, int segs) {
+        constexpr float kTwoPi = 6.2831853f;
+        glColor4f_(r, g, b, a);
+        glBegin_(kGlTriangles);
+        for (int i = 0; i < segs; ++i) {
+            const float a0 = kTwoPi * static_cast<float>(i) / static_cast<float>(segs);
+            const float a1 = kTwoPi * static_cast<float>(i + 1) / static_cast<float>(segs);
+            glVertex2f_(cx, cy);
+            glVertex2f_(cx + std::cos(a0) * radius, cy + std::sin(a0) * radius);
+            glVertex2f_(cx + std::cos(a1) * radius, cy + std::sin(a1) * radius);
+        }
+        glEnd_();
+    }
+
+    static void classify_feed_color(const std::string& text, float& r, float& g, float& b) {
+        std::string low;
+        low.reserve(text.size());
+        for (unsigned char c : text) low.push_back(static_cast<char>(std::tolower(c)));
+        if (low.find("low on mental health") != std::string::npos ||
+            low.find("infected") != std::string::npos ||
+            low.find("disconnected") != std::string::npos ||
+            low.find("host ended") != std::string::npos ||
+            low.find("connection lost") != std::string::npos ||
+            low.find("left the game") != std::string::npos) {
+            r = 1.0f; g = 0.38f; b = 0.38f; // Alert Red
+        } else if (low.find("win") != std::string::npos ||
+                   low.find("champion") != std::string::npos ||
+                   low.find("psi rank") != std::string::npos ||
+                   low.find("unlocked ") != std::string::npos ||
+                   low.find("psychic rally") != std::string::npos ||
+                   low.find("new king") != std::string::npos ||
+                   low.find("first find") != std::string::npos ||
+                   low.find("cleared checkpoint") != std::string::npos ||
+                   low.find("double ") != std::string::npos ||
+                   low.find("unstoppable") != std::string::npos) {
+            r = 1.0f; g = 0.86f; b = 0.28f; // Celebration Gold
+        } else if (low.find("joined") != std::string::npos ||
+                   low.find("entered ") != std::string::npos ||
+                   low.find("summoning") != std::string::npos ||
+                   low.find("gamemode") != std::string::npos ||
+                   low.find("mode switched") != std::string::npos ||
+                   low.find("ping") != std::string::npos ||
+                   low.find("beacon") != std::string::npos ||
+                   low.find("objective") != std::string::npos) {
+            r = 0.38f; g = 0.94f; b = 1.0f; // Psychic Cyan
+        } else {
+            r = 0.95f; g = 0.97f; b = 1.0f; // Crisp White
+        }
+    }
+
+    void draw_string_shadow(float x, float y, float px, const std::string& text,
+                            float r, float g, float b, float a) {
+        const float off = std::max(1.0f, px * 0.45f);
+        draw_string(x + off, y + off, px, text, 0.0f, 0.0f, 0.0f, a * 0.72f);
+        draw_string(x, y, px, text, r, g, b, a);
+    }
+
     // Compact 5x7 uppercase/ASCII bitmap glyph lookup (5 columns x 7 rows packed as 7 rows of 5 bits)
     static void glyph_5x7(char c, std::uint8_t rows[7]) {
         if (c >= 'a' && c <= 'z') {
@@ -585,6 +832,9 @@ private:
             case '&': set(0x0C, 0x12, 0x14, 0x08, 0x15, 0x12, 0x0D); break;
             case '?': set(0x0E, 0x11, 0x02, 0x04, 0x04, 0x00, 0x04); break;
             case '>': set(0x10, 0x08, 0x04, 0x02, 0x04, 0x08, 0x10); break;
+            case '<': set(0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02); break;
+            case '^': set(0x04, 0x0A, 0x11, 0x00, 0x00, 0x00, 0x00); break;
+            case '%': set(0x18, 0x19, 0x02, 0x04, 0x08, 0x13, 0x03); break;
             case '*': set(0x00, 0x15, 0x0E, 0x1F, 0x0E, 0x15, 0x00); break;
             default: std::memcpy(rows, kSpace, 7); break;
         }
