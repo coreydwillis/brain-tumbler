@@ -90,7 +90,7 @@ def parse_latest_release(
     return None
 
 
-def check_for_update(current_tag: str = f"v{VERSION}-alpha.1", include_prereleases: bool = True) -> ReleaseUpdate | None:
+def check_for_update(current_tag: str = f"v{VERSION}", include_prereleases: bool = True) -> ReleaseUpdate | None:
     req = urllib.request.Request(
         RELEASES_URL,
         headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"},

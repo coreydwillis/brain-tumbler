@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.1" date="2026-12-17">
+      <description>
+        <p>Fixed Linux gamescope display-mode crash, macOS dylib injection and frame ticking, intro skip, puppet spawn race, gamemode sync, and clean semver self-updating.</p>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-17">
       <description>
         <p>Safe GenericMover puppet spawning, clean puppet despawn on level transitions, and polished Flatpak AppStream metadata.</p>

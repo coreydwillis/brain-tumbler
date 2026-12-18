@@ -129,6 +129,5 @@ jobs:
           else
             gh release create "$TAG_NAME" artifacts/* \
               --title "psycoopdx $TAG_NAME" \
-              --prerelease \
               --generate-notes
           fi
