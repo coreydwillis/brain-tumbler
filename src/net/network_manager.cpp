@@ -308,6 +308,8 @@ void CoopNetworkManager::stop() {
     entity_store_.clear();
     world_events_.clear();
     world_event_order_.clear();
+    banned_peers_.clear();
+    lobby_locked_ = false;
     saved_ = SavedProgression{};
     role_ = NetworkRole::Disconnected;
     connected_ = false;
@@ -908,9 +910,84 @@ CharacterId CoopNetworkManager::cycle_local_character(EngineAdapter& adapter) {
     return local_character_;
 }
 
+bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label) const {
+    const auto& gst = session_.global_sync_table();
+    std::string mode;
+    if (auto mv = gst.get("gamemode"); mv && std::holds_alternative<std::string>(*mv)) {
+        mode = std::get<std::string>(*mv);
+    }
+    std::int64_t rstate = 0;
+    if (auto rv = gst.get("roundState"); rv && std::holds_alternative<std::int64_t>(*rv)) {
+        rstate = std::get<std::int64_t>(*rv);
+    }
+    if (rstate != 1 && rstate != 2) {
+        return false; // Waiting or Ended: free movement/teleport allowed
+    }
+    if (mode == "hide_and_seek" || mode == "hideseek") {
+        if (out_mode_label) *out_mode_label = "Hide & Seek";
+        return true;
+    }
+    if (mode == "tag") {
+        if (out_mode_label) *out_mode_label = "Psychic Tag";
+        return true;
+    }
+    if (mode == "infection" || mode == "censor_infection" || mode == "infect") {
+        if (out_mode_label) *out_mode_label = "Censor Infection";
+        return true;
+    }
+    return false;
+}
+
+std::uint8_t CoopNetworkManager::find_connected_player_by_name(const std::string& query, bool exclude_self) const {
+    std::string q;
+    for (unsigned char c : query) {
+        if (!std::isspace(c)) q.push_back(static_cast<char>(std::tolower(c)));
+    }
+    if (q.empty()) return 0xFF;
+
+    const auto& players = session_.network_players();
+    // Exact case-insensitive match first (also supports "#1".."#16" slot notation)
+    if (q[0] == '#' && q.size() >= 2) {
+        int slot = std::atoi(q.c_str() + 1) - 1;
+        if (slot >= 0 && slot < static_cast<int>(kMaxPlayers)) {
+            const auto idx = static_cast<std::uint8_t>(slot);
+            if (players[idx].connected && (!exclude_self || idx != local_global_index_)) {
+                return idx;
+            }
+        }
+    }
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        if (exclude_self && i == local_global_index_) continue;
+        std::string low;
+        for (unsigned char c : players[i].display_name) low.push_back(static_cast<char>(std::tolower(c)));
+        if (low == q) return i;
+    }
+    // Unique prefix match
+    std::uint8_t prefix_hit = 0xFF;
+    int hits = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        if (exclude_self && i == local_global_index_) continue;
+        std::string low;
+        for (unsigned char c : players[i].display_name) low.push_back(static_cast<char>(std::tolower(c)));
+        if (low.rfind(q, 0) == 0) {
+            prefix_hit = i;
+            ++hits;
+        }
+    }
+    return (hits == 1) ? prefix_hit : 0xFF;
+}
+
 bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
     if (!connected_) {
         adapter.show_hud_message("[psycoopdx] Not connected to a lobby yet.");
+        return false;
+    }
+    std::string blocked_mode;
+    if (is_teleport_blocked_by_mode(&blocked_mode)) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Teleporting is disabled during active " + blocked_mode + " rounds!");
         return false;
     }
     const auto& players = session_.network_players();
@@ -954,6 +1031,173 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
 
     adapter.show_hud_message("[psycoopdx] Waiting for " + tp.display_name + "'s position...");
     return false;
+}
+
+bool CoopNetworkManager::teleport_to_player(const std::string& query, EngineAdapter& adapter) {
+    if (!connected_) {
+        adapter.show_hud_message("[psycoopdx] Not connected to a lobby yet.");
+        return false;
+    }
+    std::string blocked_mode;
+    if (is_teleport_blocked_by_mode(&blocked_mode)) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Teleporting is disabled during active " + blocked_mode + " rounds!");
+        return false;
+    }
+    const std::uint8_t target = find_connected_player_by_name(query, true);
+    if (target == 0xFF) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Player not found: " + query + " (use /players)");
+        return false;
+    }
+    last_teleport_target_ = target;
+    const auto& tp = session_.network_players()[target];
+    if (!tp.level_code.empty() && tp.level_code != last_local_level_ && !is_intro_or_menu_level(tp.level_code)) {
+        adapter.play_sound_cue("CensorPortalSwoosh");
+        adapter.show_hud_message("[psycoopdx] Warping to " + tp.display_name + " in " + tp.level_code + "...");
+        adapter.warp_to_level(tp.level_code);
+        return true;
+    }
+    if (interpolators_[target].has_state()) {
+        Vec3 dest = latest_states_[target].position;
+        dest.x += 160.0f;
+        dest.y += 25.0f;
+        adapter.teleport_local_player(dest);
+        adapter.play_sound_cue("CensorPortalSwoosh");
+        adapter.show_hud_message("[psycoopdx] Teleported to " + tp.display_name + "!");
+        return true;
+    }
+    adapter.show_hud_message("[psycoopdx] Waiting for " + tp.display_name + "'s position...");
+    return false;
+}
+
+bool CoopNetworkManager::bring_player_to_host(const std::string& query, EngineAdapter& adapter) {
+    if (role_ != NetworkRole::Host) {
+        adapter.show_hud_message("[psycoopdx] Only the Host can use /bring.");
+        return false;
+    }
+    if (last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
+        adapter.show_hud_message("[psycoopdx] Enter a world before summoning players.");
+        return false;
+    }
+    const std::uint8_t target = find_connected_player_by_name(query, true);
+    if (target == 0xFF || target == 0) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Player not found: " + query + " (use /players)");
+        return false;
+    }
+    Vec3 dest = latest_states_[0].position;
+    dest.x += 160.0f;
+    dest.y += 25.0f;
+
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, 0, 0});
+    w.write_string(last_local_level_);
+    w.write_bool(true);
+    w.write_vec3(dest);
+    w.finalize_header();
+    send_packet_to_peer(target, w.bytes());
+
+    const std::string& tname = session_.network_players()[target].display_name;
+    adapter.play_sound_cue("CensorPortalSwoosh");
+    adapter.show_hud_message("[psycoopdx] Brought " + tname + " to " + last_local_level_ + "!");
+    return true;
+}
+
+bool CoopNetworkManager::kick_player(const std::string& query,
+                                     const std::string& reason,
+                                     EngineAdapter& adapter,
+                                     bool ban) {
+    if (role_ != NetworkRole::Host) {
+        adapter.show_hud_message("[psycoopdx] Only the Host can kick or ban players.");
+        return false;
+    }
+    const std::uint8_t target = find_connected_player_by_name(query, true);
+    if (target == 0xFF || target == 0) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Player not found: " + query + " (use /players)");
+        return false;
+    }
+    const std::string tname = session_.network_players()[target].display_name;
+    const std::string clean_reason = sanitize_printable_text(reason, 64);
+    const std::string final_reason = !clean_reason.empty()
+                                         ? clean_reason
+                                         : (ban ? "Banned by Host" : "Kicked by Host");
+    if (ban) {
+        std::string ban_key;
+        if (peer_via_relay_[target]) {
+            ban_key = "relay:";
+            for (unsigned char c : tname) ban_key.push_back(static_cast<char>(std::tolower(c)));
+        } else {
+            ban_key = peer_endpoints_[target].ip;
+        }
+        if (!ban_key.empty()) {
+            banned_peers_.insert(ban_key);
+        }
+    }
+
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, 0, 0});
+    w.write_u8(target);
+    w.write_string(final_reason);
+    w.finalize_header();
+    for (int rep = 0; rep < 3; ++rep) {
+        send_packet_to_peer(target, w.bytes());
+    }
+
+    disconnect_peer(target, adapter, true);
+    adapter.play_sound_cue("AlertDefault");
+    const std::string verb = ban ? "banned" : "kicked";
+    send_chat(tname + " was " + verb + " by Host (" + final_reason + ").");
+    return true;
+}
+
+std::size_t CoopNetworkManager::clear_bans(EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can manage bans.");
+        return 0;
+    }
+    const std::size_t n = banned_peers_.size();
+    banned_peers_.clear();
+    if (adapter) {
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message("[psycoopdx] Cleared " + std::to_string(n) + " session ban(s).");
+    }
+    return n;
+}
+
+void CoopNetworkManager::set_lobby_locked(bool locked, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can lock or unlock the lobby.");
+        return;
+    }
+    lobby_locked_ = locked;
+    session_.global_sync_table().set("lobby_locked", lobby_locked_);
+    if (adapter) {
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message(lobby_locked_ ? "[psycoopdx] Lobby LOCKED (new players cannot join)."
+                                                : "[psycoopdx] Lobby UNLOCKED (new players can join).");
+    }
+    send_chat(lobby_locked_ ? "Lobby is now LOCKED by Host." : "Lobby is now UNLOCKED by Host.");
+}
+
+bool CoopNetworkManager::local_ready() const {
+    if (!connected_) return false;
+    auto v = session_.player_sync_table(local_global_index_).get("ready");
+    return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+}
+
+bool CoopNetworkManager::toggle_local_ready(EngineAdapter& adapter) {
+    if (!connected_) {
+        adapter.show_hud_message("[psycoopdx] Connect to a lobby before marking ready.");
+        return false;
+    }
+    const bool next = !local_ready();
+    session_.player_sync_table(local_global_index_).set("ready", next);
+    adapter.play_sound_cue(next ? "MenuPopup" : "MenuCancel");
+    adapter.show_hud_message(next ? "[psycoopdx] You are READY! (/ready to cancel)"
+                                  : "[psycoopdx] Ready status cleared.");
+    return next;
 }
 
 bool CoopNetworkManager::send_ping(EngineAdapter& adapter) {
@@ -1104,6 +1348,46 @@ void CoopNetworkManager::send_chat(const std::string& raw_text) {
     } else if (role_ == NetworkRole::Client) {
         send_packet_to_host(w.bytes());
     }
+}
+
+bool CoopNetworkManager::send_whisper(const std::string& target_query,
+                                      const std::string& raw_text,
+                                      EngineAdapter& adapter) {
+    if (!connected_) {
+        adapter.show_hud_message("[psycoopdx] Not connected to a lobby.");
+        return false;
+    }
+    const std::uint8_t target = find_connected_player_by_name(target_query, true);
+    if (target == 0xFF) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Whisper target not found: " + target_query + " (use /players)");
+        return false;
+    }
+    const std::string text = sanitize_printable_text(raw_text, 256);
+    if (text.empty()) {
+        adapter.show_hud_message("[psycoopdx] Usage: /w <player> <message>");
+        return false;
+    }
+    const std::string& tname = session_.network_players()[target].display_name;
+    if (chat_log_.size() >= kMaxChatLogEntries) {
+        chat_log_.erase(chat_log_.begin());
+    }
+    chat_log_.push_back(ChatEntry{local_global_index_, "To " + tname, text});
+    adapter.show_hud_message("[Whisper to " + tname + "] " + text);
+    adapter.play_sound_cue("MenuLetterToggle");
+
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, 1, PacketType::ChatMessage, local_global_index_, 0});
+    w.write_string(text);
+    w.write_u8(target);
+    w.finalize_header();
+
+    if (role_ == NetworkRole::Host) {
+        send_packet_to_peer(target, w.bytes());
+    } else if (role_ == NetworkRole::Client) {
+        send_packet_to_host(w.bytes());
+    }
+    return true;
 }
 
 void CoopNetworkManager::send_handshake_hello() {
@@ -1637,11 +1921,23 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         case PacketType::PeerDisconnect: {
             const std::uint8_t peer_idx = r.read_u8();
             if (!r.ok() || peer_idx >= kMaxPlayers) return;
+            std::string reason;
+            if (r.remaining() >= 2) {
+                reason = sanitize_printable_text(r.read_string(), 96);
+            }
             if (role_ == NetworkRole::Client && hdr.sender_global_index == 0 && peer_idx == 0) {
                 // Host cleanly ended or left the multiplayer session -> immediate graceful client cleanup!
-                last_disconnect_reason_ = "Host ended the multiplayer session";
+                last_disconnect_reason_ = reason.empty() ? "Host ended the multiplayer session" : reason;
                 cleanup_to_main_menu(adapter,
-                                     "[psycoopdx] Host ended the multiplayer session - returning to Main Menu",
+                                     "[psycoopdx] " + last_disconnect_reason_ + " - returning to Main Menu",
+                                     "AlertDefault");
+                return;
+            }
+            if (role_ == NetworkRole::Client && hdr.sender_global_index == 0 && peer_idx == local_global_index_) {
+                // Host kicked or banned this client -> clean return to Main Menu with reason!
+                last_disconnect_reason_ = reason.empty() ? "Removed from lobby by Host" : reason;
+                cleanup_to_main_menu(adapter,
+                                     "[psycoopdx] " + last_disconnect_reason_ + " - returning to Main Menu",
                                      "AlertDefault");
                 return;
             }
@@ -1711,6 +2007,36 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::string name = sanitize_printable_text(raw_name, 32);
             const std::string safe_name = name.empty() ? "Player" : name;
             const std::string level = is_safe_level_name(raw_level) ? raw_level : std::string{};
+
+            // Enforce Host session banlist and Lobby Lock before allocating a slot
+            if (!banned_peers_.empty()) {
+                std::string ban_key;
+                if (from_relay) {
+                    ban_key = "relay:";
+                    for (unsigned char c : safe_name) ban_key.push_back(static_cast<char>(std::tolower(c)));
+                } else {
+                    ban_key = dgram.from.ip;
+                }
+                if (banned_peers_.find(ban_key) != banned_peers_.end()) {
+                    send_reject("Banned from this lobby");
+                    return;
+                }
+            }
+            if (lobby_locked_) {
+                bool already_in = false;
+                for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
+                    if (!players[i].connected) continue;
+                    if ((!from_relay && !peer_via_relay_[i] && peer_endpoints_[i] == dgram.from) ||
+                        (from_relay && peer_via_relay_[i] && players[i].display_name == safe_name)) {
+                        already_in = true;
+                        break;
+                    }
+                }
+                if (!already_in) {
+                    send_reject("Lobby is locked by Host");
+                    return;
+                }
+            }
 
             std::uint8_t assigned = 0xFF;
             for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
@@ -2156,9 +2482,32 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::string raw_text = r.read_string();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (hdr.sender_global_index == local_global_index_) return;
+            std::uint8_t whisper_target = 0xFF;
+            if (r.remaining() >= 1) {
+                whisper_target = r.read_u8();
+                if (!r.ok()) return;
+            }
             const std::string text = sanitize_printable_text(raw_text, 256);
             if (text.empty()) return;
             const std::string sender_name = players[hdr.sender_global_index].display_name;
+
+            if (whisper_target != 0xFF) {
+                if (whisper_target >= kMaxPlayers || !players[whisper_target].connected) return;
+                if (role_ == NetworkRole::Host && whisper_target != local_global_index_) {
+                    // Private peer-to-peer whisper: forward ONLY to target peer, never broadcast!
+                    send_packet_to_peer(whisper_target, dgram.payload);
+                    return;
+                }
+                if (whisper_target != local_global_index_) return;
+                if (chat_log_.size() >= kMaxChatLogEntries) {
+                    chat_log_.erase(chat_log_.begin());
+                }
+                chat_log_.push_back(ChatEntry{hdr.sender_global_index, "From " + sender_name, text});
+                adapter.play_sound_cue("MenuPopup");
+                adapter.show_hud_message("[Whisper from " + sender_name + "] " + text);
+                return;
+            }
+
             if (chat_log_.size() >= kMaxChatLogEntries) {
                 chat_log_.erase(chat_log_.begin());
             }
@@ -2204,8 +2553,20 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ != NetworkRole::Client || hdr.sender_global_index != 0) return;
             const std::string level = r.read_string();
             if (!r.ok() || !is_safe_level_name(level)) return;
+            bool has_pos = false;
+            Vec3 dest{};
+            if (r.remaining() >= 13) {
+                has_pos = r.read_bool();
+                dest = r.read_vec3();
+                if (!r.ok() || !is_finite_vec3(dest)) has_pos = false;
+            }
             adapter.play_sound_cue("CensorPortalSwoosh");
-            adapter.warp_to_level(level);
+            if (has_pos && level == last_local_level_) {
+                adapter.teleport_local_player(dest);
+                adapter.show_hud_message("[psycoopdx] Summoned beside Host!");
+            } else {
+                adapter.warp_to_level(level);
+            }
             break;
         }
 

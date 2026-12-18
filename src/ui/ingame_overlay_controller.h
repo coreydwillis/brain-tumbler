@@ -112,7 +112,7 @@ public:
                 reset_tab_cycle();
                 history_cursor_ = -1;
             } else {
-                handle_chat_typing(keys, dt_seconds, tab_pressed, up_pressed, down_pressed, adapter, mods);
+                handle_chat_typing(keys, dt_seconds, tab_pressed, up_pressed, down_pressed, adapter, mods, &net);
             }
         } else if (menu_open_) {
             const auto actions = build_menu_actions(net, gm);
@@ -192,12 +192,14 @@ private:
         DropPing,
         QuickEmote,
         WarpToTeammate,
+        ToggleReady,
         ShowInvite,
         CycleMode,
         StartRound,
         SummonAll,
         ToggleCutscenes,
         ToggleAllPowers,
+        ToggleLobbyLock,
         ResetScores,
         LeaveMultiplayer,
     };
@@ -288,6 +290,10 @@ private:
                                                 : "Quick Emote & Taunt",
                          kEmoteKey});
         items.push_back({MenuActionId::WarpToTeammate, "Warp to Teammate", kWarpKey});
+        items.push_back({MenuActionId::ToggleReady,
+                         net.local_ready() ? "Ready Check: READY (Click to Cancel)"
+                                           : "Ready Check: Mark Ready",
+                         "/ready"});
         if (net.relay_enabled() && !net.room_code().empty()) {
             items.push_back({MenuActionId::ShowInvite,
                              "Show Room Code (" + net.room_code() + ")", "/invite"});
@@ -314,6 +320,11 @@ private:
                                  ? "PSI Powers: All 8 Unlocked (Toggle)"
                                  : "PSI Powers: Progression (Unlock All)",
                              "/allpowers"});
+            items.push_back({MenuActionId::ToggleLobbyLock,
+                             net.lobby_locked()
+                                 ? "Lobby Access: LOCKED (Unlock)"
+                                 : "Lobby Access: Open (Lock Lobby)",
+                             "/lock"});
             if (mode != GameMode::Coop) {
                 items.push_back({MenuActionId::ResetScores, "Reset Competitive Scores", "/resetscores"});
             }
@@ -356,6 +367,9 @@ private:
                 net.teleport_to_teammate(adapter);
                 menu_open_ = false;
                 break;
+            case MenuActionId::ToggleReady:
+                net.toggle_local_ready(adapter);
+                break;
             case MenuActionId::ShowInvite:
                 gm.handle_chat_command(net, &adapter, "/invite");
                 adapter.play_sound_cue("MenuPopup");
@@ -380,6 +394,10 @@ private:
             }
             case MenuActionId::ToggleAllPowers: {
                 net.set_unlock_all_powers(!net.unlock_all_powers(), &adapter);
+                break;
+            }
+            case MenuActionId::ToggleLobbyLock: {
+                net.set_lobby_locked(!net.lobby_locked(), &adapter);
                 break;
             }
             case MenuActionId::ResetScores:
@@ -459,12 +477,37 @@ private:
     }
 
     static std::vector<std::string> gather_completions(const std::string& raw_input,
-                                                       const LuaModHost* mods = nullptr) {
+                                                       const LuaModHost* mods = nullptr,
+                                                       const CoopNetworkManager* net = nullptr) {
         std::vector<std::string> matches;
         if (raw_input.empty() || raw_input[0] != '/') {
             return matches;
         }
         const std::string low = to_lower_copy(raw_input);
+
+        if (net) {
+            static const std::array<const char*, 5> kPlayerCmds = {
+                "/tp ", "/bring ", "/kick ", "/ban ", "/w "
+            };
+            for (const char* pcmd : kPlayerCmds) {
+                const std::string cs(pcmd);
+                if (low.rfind(cs, 0) == 0) {
+                    const std::string prefix = low.substr(cs.size());
+                    if (prefix.find(' ') == std::string::npos) {
+                        const auto& players = net->session().network_players();
+                        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                            if (!players[i].connected || i == net->local_global_index()) continue;
+                            if (to_lower_copy(players[i].display_name).rfind(prefix, 0) == 0) {
+                                std::string cand = cs + players[i].display_name;
+                                if (cs == "/w ") cand += " ";
+                                matches.push_back(cand);
+                            }
+                        }
+                        return matches;
+                    }
+                }
+            }
+        }
 
         if (low.rfind("/char ", 0) == 0) {
             const std::string prefix = low.substr(6);
@@ -529,10 +572,23 @@ private:
             return matches;
         }
 
-        static const std::array<const char*, 19> kCommands = {
-            "/char ", "/warp ", "/mode ", "/hidestart", "/tagstart",
+        if (low.rfind("/lock ", 0) == 0) {
+            const std::string prefix = low.substr(6);
+            for (const char* opt : {"on", "off"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/lock " + os);
+                }
+            }
+            return matches;
+        }
+
+        static const std::array<const char*, 28> kCommands = {
+            "/char ", "/warp ", "/tp ", "/bring ", "/w ", "/ready", "/players",
+            "/mode ", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ",
+            "/lock ", "/kick ", "/ban ", "/unban",
             "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"
         };
         for (const char* cmd : kCommands) {
@@ -553,7 +609,7 @@ private:
         return matches;
     }
 
-    bool try_autocomplete(const LuaModHost* mods) {
+    bool try_autocomplete(const LuaModHost* mods, const CoopNetworkManager* net = nullptr) {
         if (input_.empty() || input_[0] != '/') {
             return false;
         }
@@ -562,7 +618,7 @@ private:
             input_ = tab_candidates_[tab_index_];
             return true;
         }
-        auto matches = gather_completions(input_, mods);
+        auto matches = gather_completions(input_, mods, net);
         if (matches.empty()) {
             return false;
         }
@@ -582,9 +638,10 @@ private:
                             bool up_pressed,
                             bool down_pressed,
                             EngineAdapter& adapter,
-                            const LuaModHost* mods) {
+                            const LuaModHost* mods,
+                            const CoopNetworkManager* net = nullptr) {
         if (tab_pressed) {
-            if (try_autocomplete(mods)) {
+            if (try_autocomplete(mods, net)) {
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuLetterToggle");
             }
@@ -681,7 +738,7 @@ private:
                 st.hint_line = "TAB CYCLE (" + std::to_string(tab_index_ + 1) + "/" +
                                std::to_string(tab_candidates_.size()) + ") | ENTER RUN | ESC CLOSE";
             } else {
-                const auto matches = gather_completions(input_, mods);
+                const auto matches = gather_completions(input_, mods, &net);
                 if (!matches.empty()) {
                     st.hint_line = "TAB -> " + matches[0];
                     if (matches.size() > 1) {

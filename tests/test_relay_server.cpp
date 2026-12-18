@@ -5,6 +5,7 @@
 #include "net/network_manager.h"
 #include "net/relay_server.h"
 #include "net/udp_transport.h"
+#include "ui/ingame_overlay_controller.h"
 
 #include <chrono>
 #include <cmath>
@@ -127,6 +128,13 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }
     PSY_CHECK(got_fwd && forwarded.payload == wrapped);
+    PSY_CHECK(relay.relayed_packet_count() >= 1);
+
+    // Operator STATS health-check response
+    send_str(client_sock, relay_ep, "PSYRELAY1|STATS");
+    const std::string stats_reply = recv_str(client_sock, relay);
+    PSY_CHECK(stats_reply.rfind("PSYRELAY1|STATS|", 0) == 0);
+    PSY_CHECK(stats_reply.find("|Camp Dedicated Relay") != std::string::npos);
 
     send_str(host_sock, relay_ep, "PSYRELAY1|UNREGISTER|CAMP-42");
     for (int i = 0; i < 10; ++i) {
@@ -135,6 +143,27 @@ int main() {
     }
     PSY_CHECK(relay.active_room_count() == 0);
     relay.stop();
+
+    // 1b. Test per-IP control flood rate limiting on PsyCoopRelayServer
+    {
+        PsyCoopRelayServer rl_relay;
+        rl_relay.set_control_rate_limit(3);
+        PSY_CHECK(rl_relay.start(0));
+        const Endpoint rl_ep{"127.0.0.1", rl_relay.local_port()};
+        UdpTransport probe;
+        PSY_CHECK(probe.bind(0));
+        bool saw_rate_limit = false;
+        for (int k = 0; k < 6; ++k) {
+            send_str(probe, rl_ep, "PSYRELAY1|PING");
+            const std::string rep = recv_str(probe, rl_relay);
+            if (rep == "PSYRELAY1|RATE_LIMIT") {
+                saw_rate_limit = true;
+            }
+        }
+        PSY_CHECK(saw_rate_limit);
+        PSY_CHECK(rl_relay.rate_limited_drop_count() >= 1);
+        rl_relay.stop();
+    }
 
     // 2. Test expanded 11-character roster, authentic per-character SFX (no Raz vocals on non-Raz chars),
     // F6 cycle, F7 teleport/warp, F8 summon, Unlock All PSI Powers sync, and TAB/F9 roster lines
@@ -234,6 +263,115 @@ int main() {
         const auto b = host.session().global_sync_table().get("modeBrief");
         PSY_CHECK(b.has_value() && std::holds_alternative<std::string>(*b) && !std::get<std::string>(*b).empty());
     }
+
+    // 3. Test Ready Check (/ready), Private Whispers (/w), /bring, Fair-Play TP Guard,
+    //    Post-Round Podium Summary, /lock, /kick, /ban + /unban, and player-name TAB autocomplete!
+    auto pump = [&](int steps) {
+        for (int i = 0; i < steps; ++i) {
+            host.tick(host_ad, 0.04f);
+            client.tick(client_ad, 0.04f);
+            gm.tick(host, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+    };
+
+    // Ready check: both players mark ready -> [RDY] appears in roster & all-ready chat fires
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/ready"));
+    PSY_CHECK(gm.handle_chat_command(client, &client_ad, "/ready"));
+    pump(14);
+    PSY_CHECK(host.local_ready());
+    PSY_CHECK(client.local_ready());
+    {
+        const auto r = build_coop_roster_lines(host, gm);
+        bool saw_rdy = false;
+        for (const auto& line : r) {
+            if (line.find("[RDY]") != std::string::npos) saw_rdy = true;
+        }
+        PSY_CHECK(saw_rdy);
+    }
+
+    // Private whisper (/w): client whispers to host; host sees [Whisper from LiliClient]
+    const std::size_t host_hud_before = host_ad.hud.size();
+    PSY_CHECK(gm.handle_chat_command(client, &client_ad, "/w RazHost secret plan"));
+    pump(10);
+    {
+        bool got_whisper = false;
+        for (std::size_t k = host_hud_before; k < host_ad.hud.size(); ++k) {
+            if (host_ad.hud[k].find("[Whisper from LiliClient] secret plan") != std::string::npos) {
+                got_whisper = true;
+            }
+        }
+        PSY_CHECK(got_whisper);
+    }
+
+    // Host /bring <player> teleports same-level client directly beside Host
+    client_ad.teleported = false;
+    host_ad.state.position = Vec3{500.0f, 10.0f, 300.0f};
+    pump(4);
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/bring Lili"));
+    pump(10);
+    PSY_CHECK(client_ad.teleported);
+    PSY_CHECK(std::fabs(client_ad.last_teleport.x - 660.0f) < 0.01f);
+
+    // Fair-play teleport guard: active Hide & Seek blocks F7 / /tp
+    gm.start_hide_and_seek(host, &host_ad, "MMI1", 10.0f, 60.0f);
+    pump(10);
+    PSY_CHECK(!client.teleport_to_teammate(client_ad));
+    PSY_CHECK(!client.teleport_to_player("RazHost", client_ad));
+
+    // Round end publishes Top-3 Podium Summary automatically
+    host.session().player_sync_table(0).set("score", static_cast<std::int64_t>(150));
+    host.session().player_sync_table(1).set("score", static_cast<std::int64_t>(80));
+    host.session().global_sync_table().set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+    gm.tick(host, 0.04f);
+    {
+        const auto pod = host.session().global_sync_table().get("podiumSummary");
+        PSY_CHECK(pod.has_value() && std::holds_alternative<std::string>(*pod));
+        const std::string& pstr = std::get<std::string>(*pod);
+        PSY_CHECK(pstr.find("1st RazHost (150pts)") != std::string::npos);
+        PSY_CHECK(pstr.find("2nd LiliClient (80pts)") != std::string::npos);
+    }
+
+    // Lobby Lock (/lock on) rejects new client joiners with "Lobby is locked by Host"
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/lock on"));
+    PSY_CHECK(host.lobby_locked());
+    {
+        CoopNetworkManager locked_joiner;
+        ExpansionAdapter locked_ad;
+        PSY_CHECK(locked_joiner.start_client("127.0.0.1", host.local_port(), "BlockedJoiner"));
+        for (int i = 0; i < 14; ++i) {
+            host.tick(host_ad, 0.04f);
+            locked_joiner.tick(locked_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+        PSY_CHECK(!locked_joiner.is_connected());
+        PSY_CHECK(locked_joiner.last_disconnect_reason().find("locked") != std::string::npos);
+        locked_joiner.stop();
+    }
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/lock off"));
+    PSY_CHECK(!host.lobby_locked());
+
+    // Host /ban removes client cleanly to Main Menu and rejects reconnect until /unban
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/ban LiliClient test ban"));
+    pump(12);
+    PSY_CHECK(!client.is_connected());
+    PSY_CHECK(client.last_disconnect_reason() == "test ban");
+    PSY_CHECK(host.ban_count() == 1);
+    {
+        CoopNetworkManager banned_retry;
+        ExpansionAdapter retry_ad;
+        PSY_CHECK(banned_retry.start_client("127.0.0.1", host.local_port(), "LiliClient"));
+        for (int i = 0; i < 14; ++i) {
+            host.tick(host_ad, 0.04f);
+            banned_retry.tick(retry_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+        PSY_CHECK(!banned_retry.is_connected());
+        PSY_CHECK(banned_retry.last_disconnect_reason().find("Banned") != std::string::npos);
+        banned_retry.stop();
+    }
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/unban"));
+    PSY_CHECK(host.ban_count() == 0);
 
     host.stop();
     client.stop();

@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
     std::string blocklist_path;
     std::string server_name;
     std::string config_path;
+    std::string health_check_target;
     std::size_t max_rooms = psycoop::PsyCoopRelayServer::kMaxRooms;
 
     // Optional environment defaults (ideal for Docker / systemd / Fly.io)
@@ -61,11 +62,16 @@ int main(int argc, char** argv) {
             if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
         } else if ((arg == "--blocklist" || arg == "-b") && i + 1 < argc) {
             blocklist_path = argv[++i];
+        } else if (arg == "--health-check") {
+            health_check_target = (i + 1 < argc && argv[i + 1][0] != '-')
+                                      ? std::string(argv[++i])
+                                      : std::string("127.0.0.1:27779");
         } else if (arg == "--help" || arg == "-h") {
             std::cout << "psycoop-relay - MIT Dedicated UDP Matchmaking & NAT Hole-Punching Server\n"
                       << "Usage: psycoop_relay [port] [--port 27779] [--name \"My Relay\"]\n"
                       << "                     [--max-rooms 256] [--blocklist /path/wordlist.txt]\n"
-                      << "                     [--config /etc/psycoop-relay.ini]\n";
+                      << "                     [--config /etc/psycoop-relay.ini]\n"
+                      << "                     [--health-check 127.0.0.1:27779]\n";
             return 0;
         } else if (!arg.empty() && arg[0] >= '0' && arg[0] <= '9') {
             const int parsed = std::atoi(arg.c_str());
@@ -73,6 +79,42 @@ int main(int argc, char** argv) {
                 port = static_cast<std::uint16_t>(parsed);
             }
         }
+    }
+
+    if (!health_check_target.empty()) {
+        std::string host = health_check_target;
+        std::uint16_t hc_port = port;
+        const auto colon = host.rfind(':');
+        if (colon != std::string::npos) {
+            const int parsed = std::atoi(host.substr(colon + 1).c_str());
+            if (parsed >= 1 && parsed <= 65535) hc_port = static_cast<std::uint16_t>(parsed);
+            host = host.substr(0, colon);
+        }
+        const std::string ip = psycoop::UdpTransport::resolve_ipv4(host);
+        if (ip.empty()) {
+            std::cerr << "[psycoop-relay] Health check failed: could not resolve '" << host << "'\n";
+            return 1;
+        }
+        psycoop::UdpTransport probe;
+        if (!probe.bind(0)) {
+            std::cerr << "[psycoop-relay] Health check failed: could not open UDP socket\n";
+            return 1;
+        }
+        const std::string req = "PSYRELAY1|STATS";
+        probe.send_to(psycoop::Endpoint{ip, hc_port}, std::vector<std::uint8_t>(req.begin(), req.end()));
+        psycoop::ReceivedDatagram d{};
+        for (int attempt = 0; attempt < 150; ++attempt) {
+            if (probe.poll_receive(d)) {
+                const std::string reply(reinterpret_cast<const char*>(d.payload.data()), d.payload.size());
+                if (reply.rfind("PSYRELAY1|STATS|", 0) == 0) {
+                    std::cout << reply << "\n";
+                    return 0;
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        std::cerr << "[psycoop-relay] Health check failed: no response from " << ip << ":" << hc_port << "\n";
+        return 1;
     }
 
     if (!config_path.empty()) {
