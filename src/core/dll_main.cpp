@@ -184,6 +184,7 @@ HRESULT WINAPI hooked_d3d9_create_device(
     return hr;
 }
 
+void ensure_win_video_skip_hooks();
 void ensure_worker_started();
 
 void* WINAPI hooked_direct3d_create9(UINT sdk_version) {
