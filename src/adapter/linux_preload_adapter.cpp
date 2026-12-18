@@ -7,6 +7,7 @@
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
+#include "mods/lua_mod_host.h"
 #include "net/network_manager.h"
 #include "ui/gl_hud_overlay.h"
 #include "ui/ingame_overlay_controller.h"
@@ -506,6 +507,7 @@ struct LinuxRuntime {
     GameModeFxState gamemode_fx;
     CoopHotkeyState hotkeys;
     InGameOverlayController overlay;
+    LuaModHost mods;
     bool initialized = false;
     std::chrono::steady_clock::time_point last_frame{};
 };
@@ -547,6 +549,21 @@ static void init_from_config() {
     s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
         s.net.set_local_character(cdef->id, nullptr);
+    }
+
+    if (cfg.mode == "host" || cfg.mode == "client") {
+        std::filesystem::path mods_dir;
+        if (const char* env_mods = std::getenv("PSYCOOP_MODS_DIR"); env_mods && env_mods[0] != '\0') {
+            mods_dir = env_mods;
+        } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
+            mods_dir = std::filesystem::path(home) / ".local/share/psycoopdx/mods";
+        }
+        s.mods.initialize();
+        const std::size_t loaded_mods = s.mods.load_mods_from_directory(mods_dir, &s.net, &s.adapter);
+        if (loaded_mods > 0) {
+            write_linux_log("[psycoopdx] Loaded " + std::to_string(loaded_mods) +
+                            " Lua 5.4 mod(s) from '" + mods_dir.string() + "'");
+        }
     }
 
     if (cfg.mode == "host") {
@@ -600,6 +617,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     psycoop::tick_host_gamemode_automation(s.net, s.gamemode, s.adapter,
                                            s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);
+    s.mods.tick(s.net, s.adapter, dt);
 
     using SdlGetKeyStateFn = std::uint8_t* (*)(int*);
     static SdlGetKeyStateFn sdl_key_state = reinterpret_cast<SdlGetKeyStateFn>(dlsym(RTLD_DEFAULT, "SDL_GetKeyState"));
@@ -631,7 +649,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             snap.semicolon = keys[59] != 0;
             for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = keys[97 + i] != 0;
             for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = keys[48 + i] != 0;
-            s.overlay.tick(snap, dt, s.net, s.gamemode, s.adapter, chat_state, menu_state);
+            s.overlay.tick(snap, dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
 
             if (!s.overlay.locks_controls()) {
                 // SDL1 keycodes: F4=285, F5=286, F6=287, F7=288, F8=289, F9=290, F10=291, F11=292, F12=293, Tab=9

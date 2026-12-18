@@ -8,6 +8,7 @@
 #include "adapter/engine_adapter.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
+#include "mods/lua_mod_host.h"
 #include "net/network_manager.h"
 #include "ui/mode_hud_types.h"
 
@@ -61,7 +62,8 @@ public:
               GameModeManager& gm,
               EngineAdapter& adapter,
               ChatOverlayState& out_chat,
-              QuickMenuOverlayState& out_menu) {
+              QuickMenuOverlayState& out_menu,
+              LuaModHost* mods = nullptr) {
         if (net.role() == NetworkRole::Disconnected) {
             chat_open_ = false;
             menu_open_ = false;
@@ -104,13 +106,13 @@ public:
                 leave_confirm_armed_ = false;
                 adapter.play_sound_cue("MenuPopup");
             } else if (enter_pressed) {
-                submit_chat_input(net, gm, adapter);
+                submit_chat_input(net, gm, adapter, mods);
                 chat_open_ = false;
                 input_.clear();
                 reset_tab_cycle();
                 history_cursor_ = -1;
             } else {
-                handle_chat_typing(keys, dt_seconds, tab_pressed, up_pressed, down_pressed, adapter);
+                handle_chat_typing(keys, dt_seconds, tab_pressed, up_pressed, down_pressed, adapter, mods);
             }
         } else if (menu_open_) {
             const auto actions = build_menu_actions(net, gm);
@@ -179,7 +181,7 @@ public:
         }
 
         prev_ = keys;
-        out_chat = build_chat_state(net);
+        out_chat = build_chat_state(net, mods);
         out_menu = build_menu_state(net, gm);
     }
 
@@ -390,7 +392,8 @@ private:
 
     void submit_chat_input(CoopNetworkManager& net,
                            GameModeManager& gm,
-                           EngineAdapter& adapter) {
+                           EngineAdapter& adapter,
+                           LuaModHost* mods) {
         const std::string text = trim_spaces(input_);
         if (text.empty()) {
             return;
@@ -402,10 +405,41 @@ private:
             }
         }
         if (text[0] == '/') {
-            if (gm.handle_chat_command(net, &adapter, text)) {
+            if (text == "/mods") {
+                if (!mods || mods->loaded_mods().empty()) {
+                    const std::string dir_note = (mods && !mods->mods_directory().empty())
+                                                     ? (" (folder: " + mods->mods_directory().string() + ")")
+                                                     : "";
+                    adapter.show_hud_message("[psycoopdx] No Lua 5.4 mods loaded" + dir_note);
+                } else {
+                    std::string list = "[psycoopdx] Lua Mods:";
+                    for (const auto& m : mods->loaded_mods()) {
+                        list += " " + m.name + (m.loaded ? "" : "[ERR]");
+                    }
+                    adapter.show_hud_message(list);
+                    if (!mods->registered_commands().empty()) {
+                        std::string clist = "[psycoopdx] Mod Commands:";
+                        for (const auto& c : mods->registered_commands()) {
+                            clist += " /" + c.command;
+                        }
+                        adapter.show_hud_message(clist);
+                    }
+                }
+                adapter.play_sound_cue("MenuPopup");
+            } else if (text == "/reloadmods") {
+                if (mods) {
+                    const std::size_t n = mods->reload_mods(&net, &adapter);
+                    adapter.show_hud_message("[psycoopdx] Reloaded " + std::to_string(n) + " Lua 5.4 mod(s).");
+                    adapter.play_sound_cue("MenuPopup");
+                } else {
+                    adapter.show_hud_message("[psycoopdx] Lua mod host unavailable.");
+                    adapter.play_sound_cue("Negative_no_beep");
+                }
+            } else if (gm.handle_chat_command(net, &adapter, text) ||
+                       (mods && mods->dispatch_chat_command(net, adapter, text))) {
                 adapter.play_sound_cue("MenuPopup");
             } else {
-                adapter.show_hud_message("[psycoopdx] Unknown command. Type /help for commands.");
+                adapter.show_hud_message("[psycoopdx] Unknown command. Type /help or /mods for commands.");
                 adapter.play_sound_cue("Negative_no_beep");
             }
         } else {
@@ -414,7 +448,8 @@ private:
         }
     }
 
-    static std::vector<std::string> gather_completions(const std::string& raw_input) {
+    static std::vector<std::string> gather_completions(const std::string& raw_input,
+                                                       const LuaModHost* mods = nullptr) {
         std::vector<std::string> matches;
         if (raw_input.empty() || raw_input[0] != '/') {
             return matches;
@@ -473,10 +508,11 @@ private:
             return matches;
         }
 
-        static const std::array<const char*, 15> kCommands = {
+        static const std::array<const char*, 17> kCommands = {
             "/char ", "/warp ", "/mode ", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart",
-            "/scores", "/resetscores", "/cutscenes ", "/invite", "/leave", "/help"
+            "/scores", "/resetscores", "/cutscenes ", "/invite", "/leave",
+            "/mods", "/reloadmods", "/help"
         };
         for (const char* cmd : kCommands) {
             const std::string cs(cmd);
@@ -484,10 +520,19 @@ private:
                 matches.push_back(cs);
             }
         }
+        if (mods) {
+            for (const auto& mc : mods->registered_commands()) {
+                const std::string cs = "/" + mc.command;
+                if (cs.rfind(low, 0) == 0 &&
+                    std::find(matches.begin(), matches.end(), cs) == matches.end()) {
+                    matches.push_back(cs);
+                }
+            }
+        }
         return matches;
     }
 
-    bool try_autocomplete() {
+    bool try_autocomplete(const LuaModHost* mods) {
         if (input_.empty() || input_[0] != '/') {
             return false;
         }
@@ -496,7 +541,7 @@ private:
             input_ = tab_candidates_[tab_index_];
             return true;
         }
-        auto matches = gather_completions(input_);
+        auto matches = gather_completions(input_, mods);
         if (matches.empty()) {
             return false;
         }
@@ -515,9 +560,10 @@ private:
                             bool tab_pressed,
                             bool up_pressed,
                             bool down_pressed,
-                            EngineAdapter& adapter) {
+                            EngineAdapter& adapter,
+                            const LuaModHost* mods) {
         if (tab_pressed) {
-            if (try_autocomplete()) {
+            if (try_autocomplete(mods)) {
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuLetterToggle");
             }
@@ -602,7 +648,7 @@ private:
         if (keys.semicolon && !prev_.semicolon) append_char(keys.shift ? ':' : ';');
     }
 
-    ChatOverlayState build_chat_state(const CoopNetworkManager& net) const {
+    ChatOverlayState build_chat_state(const CoopNetworkManager& net, const LuaModHost* mods) const {
         ChatOverlayState st{};
         st.open = chat_open_;
         if (!chat_open_) {
@@ -614,7 +660,7 @@ private:
                 st.hint_line = "TAB CYCLE (" + std::to_string(tab_index_ + 1) + "/" +
                                std::to_string(tab_candidates_.size()) + ") | ENTER RUN | ESC CLOSE";
             } else {
-                const auto matches = gather_completions(input_);
+                const auto matches = gather_completions(input_, mods);
                 if (!matches.empty()) {
                     st.hint_line = "TAB -> " + matches[0];
                     if (matches.size() > 1) {

@@ -12,6 +12,7 @@ Welcome to the `psycoopdx` documentation hub.
 ## Gameplay & Multiplayer
 - [Multiplayer Architecture](multiplayer.md) - Independent levels, Area-Host authority, shared progression, and chat commands.
 - [Game Modes & Characters](multiplayer-modes.md) - All 7 Game Modes, Co-op Discovery Feed & Psychic Rally, and 11 Playable Characters.
+- [Lua 5.4 Modding API](modding-api.md) - Write and hot-reload sandboxed `sm64coopdx`-style community `mods/*.lua` scripts.
 
 ## Development & Planning
 - [Roadmap](roadmap.md) - What works today, what is in progress, and upcoming milestones.

@@ -17,6 +17,7 @@
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
+#include "mods/lua_mod_host.h"
 #include "net/network_manager.h"
 #include "ui/ingame_overlay_controller.h"
 #include "ui/win32_hud_overlay.h"
@@ -680,6 +681,7 @@ struct WinRuntimeState {
     GameModeManager gamemode;
     CoopHotkeyState hotkeys;
     InGameOverlayController overlay;
+    LuaModHost mods;
     std::string configured_gamemode = "coop";
     bool gamemode_auto_started = false;
     GameModeFxState gamemode_fx;
@@ -733,6 +735,26 @@ void ensure_win_runtime_initialized() {
             s.net.set_local_character(cdef->id, nullptr);
         }
 
+        if (cfg.mode == "host" || cfg.mode == "client") {
+            std::filesystem::path mods_dir;
+            char env_buf[1024] = {};
+            const DWORD env_n = GetEnvironmentVariableA("PSYCOOP_MODS_DIR", env_buf, sizeof(env_buf));
+            if (env_n > 0 && env_n < sizeof(env_buf)) {
+                mods_dir = env_buf;
+            } else {
+                char mod_path[MAX_PATH] = {};
+                if (GetModuleFileNameA(nullptr, mod_path, MAX_PATH) > 0) {
+                    mods_dir = std::filesystem::path(mod_path).parent_path() / "psycoopdx_mods";
+                }
+            }
+            s.mods.initialize();
+            const std::size_t loaded_mods = s.mods.load_mods_from_directory(mods_dir, &s.net, &s.adapter);
+            if (loaded_mods > 0) {
+                write_win_log("[psycoopdx] Loaded " + std::to_string(loaded_mods) +
+                              " Lua 5.4 mod(s) from '" + mods_dir.string() + "'");
+            }
+        }
+
         if (cfg.mode == "host") {
             if (!cfg.relay_host.empty() && !cfg.room_code.empty()) {
                 s.net.configure_relay(cfg.relay_host, cfg.relay_port, cfg.room_code);
@@ -774,6 +796,7 @@ void tick_win32_game_frame() {
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);
+    s.mods.tick(s.net, s.adapter, dt);
 
     DWORD fg_pid = 0;
     if (HWND fg = GetForegroundWindow()) {
@@ -805,7 +828,7 @@ void tick_win32_game_frame() {
         snap.semicolon = kd(VK_OEM_1);
         for (int i = 0; i < 26; ++i) snap.letters[static_cast<std::size_t>(i)] = kd('A' + i);
         for (int i = 0; i < 10; ++i) snap.digits[static_cast<std::size_t>(i)] = kd('0' + i);
-        s.overlay.tick(snap, dt, s.net, s.gamemode, s.adapter, chat_state, menu_state);
+        s.overlay.tick(snap, dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
 
         if (!s.overlay.locks_controls()) {
             show_roster = s.hotkeys.process(

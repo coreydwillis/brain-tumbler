@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.9.33 LANGUAGES CXX)
+project(psycoopdx VERSION 0.9.34 LANGUAGES C CXX)
+
+include(FetchContent)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,18 +17,72 @@ if (PSYCOOPDX_BUILD_LINUX_PRELOAD AND UNIX AND NOT APPLE)
     add_link_options(-m32)
 endif()
 
-# Core platform-independent networking, sync, gamemode, and adapter interfaces
+# Embedded MIT Lua 5.4.7 runtime for sandboxed community mods (#3).
+# Compiled with hidden symbol visibility so ZERO lua_* symbols are ever exported
+# into Psychonauts' process (which links its own legacy Lua 4.0 runtime).
+FetchContent_Declare(
+    lua54
+    URL https://www.lua.org/ftp/lua-5.4.7.tar.gz
+    URL_HASH SHA256=9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(lua54)
+
+set(PSYCOOP_LUA54_SOURCES
+    ${lua54_SOURCE_DIR}/src/lapi.c
+    ${lua54_SOURCE_DIR}/src/lauxlib.c
+    ${lua54_SOURCE_DIR}/src/lbaselib.c
+    ${lua54_SOURCE_DIR}/src/lcode.c
+    ${lua54_SOURCE_DIR}/src/lcorolib.c
+    ${lua54_SOURCE_DIR}/src/lctype.c
+    ${lua54_SOURCE_DIR}/src/ldebug.c
+    ${lua54_SOURCE_DIR}/src/ldo.c
+    ${lua54_SOURCE_DIR}/src/ldump.c
+    ${lua54_SOURCE_DIR}/src/lfunc.c
+    ${lua54_SOURCE_DIR}/src/lgc.c
+    ${lua54_SOURCE_DIR}/src/llex.c
+    ${lua54_SOURCE_DIR}/src/lmathlib.c
+    ${lua54_SOURCE_DIR}/src/lmem.c
+    ${lua54_SOURCE_DIR}/src/lobject.c
+    ${lua54_SOURCE_DIR}/src/lopcodes.c
+    ${lua54_SOURCE_DIR}/src/lparser.c
+    ${lua54_SOURCE_DIR}/src/lstate.c
+    ${lua54_SOURCE_DIR}/src/lstring.c
+    ${lua54_SOURCE_DIR}/src/lstrlib.c
+    ${lua54_SOURCE_DIR}/src/ltable.c
+    ${lua54_SOURCE_DIR}/src/ltablib.c
+    ${lua54_SOURCE_DIR}/src/ltm.c
+    ${lua54_SOURCE_DIR}/src/lundump.c
+    ${lua54_SOURCE_DIR}/src/lutf8lib.c
+    ${lua54_SOURCE_DIR}/src/lvm.c
+    ${lua54_SOURCE_DIR}/src/lzio.c
+)
+add_library(psycoopdx_lua54 STATIC ${PSYCOOP_LUA54_SOURCES})
+target_include_directories(psycoopdx_lua54 PUBLIC ${lua54_SOURCE_DIR}/src)
+set_target_properties(psycoopdx_lua54 PROPERTIES
+    C_STANDARD 99
+    C_VISIBILITY_PRESET hidden
+    POSITION_INDEPENDENT_CODE ON
+)
+if (NOT MSVC)
+    target_compile_options(psycoopdx_lua54 PRIVATE -w)
+endif()
+
+# Core platform-independent networking, sync, gamemode, Lua 5.4 mod host, and adapter interfaces
 add_library(psycoopdx_core STATIC
     src/core/session.cpp
     src/mods/gamemode_manager.cpp
+    src/mods/lua_mod_host.cpp
     src/net/lan_discovery.cpp
     src/net/network_manager.cpp
     src/net/udp_transport.cpp
     src/sync/sync_table.cpp
 )
+set_target_properties(psycoopdx_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(psycoopdx_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
+target_link_libraries(psycoopdx_core PRIVATE psycoopdx_lua54)
 
 if (WIN32)
     target_compile_definitions(psycoopdx_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -55,6 +111,7 @@ if (PSYCOOPDX_BUILD_LINUX_PRELOAD AND UNIX AND NOT APPLE)
         src/adapter/linux_preload_adapter.cpp
     )
     target_link_libraries(psycoopdx PRIVATE psycoopdx_core dl)
+    target_link_options(psycoopdx PRIVATE -Wl,--exclude-libs,ALL)
 endif()
 
 # Phase 1 Native macOS 64-bit x86_64 dylib adapter (targets unstripped 2021+ GOG Psychonauts.app)
@@ -103,4 +160,8 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_security tests/test_security.cpp)
     target_link_libraries(test_security PRIVATE psycoopdx_core)
     add_test(NAME test_security COMMAND test_security)
+
+    add_executable(test_lua_mod_host tests/test_lua_mod_host.cpp)
+    target_link_libraries(test_lua_mod_host PRIVATE psycoopdx_core)
+    add_test(NAME test_lua_mod_host COMMAND test_lua_mod_host)
 endif()

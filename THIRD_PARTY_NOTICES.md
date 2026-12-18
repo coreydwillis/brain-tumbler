@@ -16,3 +16,6 @@ No proprietary *Psychonauts* files may ever be committed to this repository. Thi
 - Raw decompiled copies of Double Fine's original Lua gameplay scripts
 
 `.gitignore` explicitly blocks common *Psychonauts* asset extensions to prevent accidental commits.
+
+## 4. Embedded Third-Party Libraries (MIT)
+- **Lua 5.4.7** (Copyright (C) 1994-2024 Lua.org, PUC-Rio), licensed under the **MIT License**. Compiled statically with hidden symbol visibility inside `psycoopdx_core` (omitting `io`, `os`, `package`, and `debug` libraries) to power the sandboxed community modding API.
