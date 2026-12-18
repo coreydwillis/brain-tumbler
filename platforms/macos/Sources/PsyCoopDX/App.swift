@@ -4,36 +4,103 @@ import LauncherCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum SidebarTab: String, Hashable, CaseIterable {
+    case host = "Host Lobby"
+    case join = "Join Lobby"
+    case characters = "Characters"
+    case guide = "Controls & Guide"
+
+    var icon: String {
+        switch self {
+        case .host: return "server.rack"
+        case .join: return "network"
+        case .characters: return "person.3.fill"
+        case .guide: return "book.pages"
+        }
+    }
+}
+
+struct CharacterVisualInfo {
+    let role: String
+    let usesRazRig: Bool
+    let color: Color
+
+    static func info(for id: String) -> CharacterVisualInfo {
+        switch id {
+        case "raz": return .init(role: "Psychic Cadet", usesRazRig: true, color: Color(red: 0.37, green: 0.88, blue: 0.42))
+        case "lili": return .init(role: "Whispering Rock Camper", usesRazRig: false, color: Color(red: 0.91, green: 0.34, blue: 0.60))
+        case "dogen": return .init(role: "Tinfoil Hat Camper", usesRazRig: false, color: Color(red: 0.36, green: 0.64, blue: 0.96))
+        case "sasha": return .init(role: "Senior Psychonaut", usesRazRig: false, color: Color(red: 0.56, green: 0.64, blue: 0.72))
+        case "milla": return .init(role: "Levitation Instructor", usesRazRig: false, color: Color(red: 0.23, green: 0.83, blue: 0.64))
+        case "ford": return .init(role: "Grand Head", usesRazRig: false, color: Color(red: 0.85, green: 0.60, blue: 0.31))
+        case "oleander": return .init(role: "Basic Braining Coach", usesRazRig: false, color: Color(red: 0.49, green: 0.66, blue: 0.35))
+        case "boyd": return .init(role: "The Milkman", usesRazRig: false, color: Color(red: 0.71, green: 0.49, blue: 0.88))
+        case "straitjacket": return .init(role: "Thorny Towers Outfit", usesRazRig: true, color: Color(red: 0.78, green: 0.81, blue: 0.88))
+        case "bobby": return .init(role: "Camp Bully", usesRazRig: false, color: Color(red: 0.95, green: 0.49, blue: 0.22))
+        case "censor": return .init(role: "Mental World Enforcer", usesRazRig: false, color: Color(red: 0.90, green: 0.28, blue: 0.33))
+        default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
+        }
+    }
+}
+
 final class LauncherModel: ObservableObject {
+    @Published var selectedTab: SidebarTab = .host
+    @Published var theme: String = UserDefaults.standard.string(forKey: "psycoop.theme") ?? "system" {
+        didSet { UserDefaults.standard.set(theme, forKey: "psycoop.theme") }
+    }
+
     @Published var lanIP: String = NetworkUtils.detectLanIP()
     @Published var appPath: String = GameLauncher.defaultAppURL().path
 
     // Host tab
-    @Published var hostName: String = "Raz"
-    @Published var hostPort: String = "27777"
-    @Published var hostCharacter: String = "raz"
-    @Published var hostGamemode: String = "coop"
+    @Published var hostName: String = UserDefaults.standard.string(forKey: "psycoop.hostName") ?? "Raz" {
+        didSet { UserDefaults.standard.set(hostName, forKey: "psycoop.hostName") }
+    }
+    @Published var hostPort: String = UserDefaults.standard.string(forKey: "psycoop.hostPort") ?? "27777" {
+        didSet { UserDefaults.standard.set(hostPort, forKey: "psycoop.hostPort") }
+    }
+    @Published var hostCharacter: String = UserDefaults.standard.string(forKey: "psycoop.hostChar") ?? "raz" {
+        didSet { UserDefaults.standard.set(hostCharacter, forKey: "psycoop.hostChar") }
+    }
+    @Published var hostGamemode: String = UserDefaults.standard.string(forKey: "psycoop.gamemode") ?? "coop" {
+        didSet { UserDefaults.standard.set(hostGamemode, forKey: "psycoop.gamemode") }
+    }
     @Published var skipIntro: Bool = true
     @Published var keepCutscenes: Bool = false
-    @Published var startLevel: String = "CAMA"
+    @Published var startLevel: String = UserDefaults.standard.string(forKey: "psycoop.startLevel") ?? "CAMA" {
+        didSet { UserDefaults.standard.set(startLevel, forKey: "psycoop.startLevel") }
+    }
 
     // Join tab
     @Published var joinCode: String = ""
-    @Published var joinName: String = "Lili"
-    @Published var joinCharacter: String = "lili"
+    @Published var joinName: String = UserDefaults.standard.string(forKey: "psycoop.joinName") ?? "Lili" {
+        didSet { UserDefaults.standard.set(joinName, forKey: "psycoop.joinName") }
+    }
+    @Published var joinCharacter: String = UserDefaults.standard.string(forKey: "psycoop.joinChar") ?? "lili" {
+        didSet { UserDefaults.standard.set(joinCharacter, forKey: "psycoop.joinChar") }
+    }
     @Published var lanLobbies: [LanLobby] = []
 
-    @Published var statusMessage: String = ""
+    @Published var toastMessage: String? = nil
     @Published var availableUpdate: ReleaseUpdate?
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.5"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.6"
         return "v\(ver)"
     }()
 
+    var preferredColorScheme: ColorScheme? {
+        switch theme {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+
     private let scanner = LanLobbyScanner()
     private var timer: Timer?
+    private var toastWorkItem: DispatchWorkItem?
 
     init() {
         scanner.start()
@@ -49,6 +116,20 @@ final class LauncherModel: ObservableObject {
         scanner.stop()
     }
 
+    func showToast(_ message: String) {
+        toastWorkItem?.cancel()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            toastMessage = message
+        }
+        let item = DispatchWorkItem { [weak self] in
+            withAnimation(.easeInOut(duration: 0.25)) {
+                self?.toastMessage = nil
+            }
+        }
+        toastWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2, execute: item)
+    }
+
     var currentInviteCode: String {
         let port = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
         return RoomCode.encode(ip: lanIP, port: port) ?? "\(lanIP):\(port)"
@@ -59,6 +140,17 @@ final class LauncherModel: ObservableObject {
         return FileManager.default.isExecutableFile(atPath: bin)
     }
 
+    var activeModeShortName: String {
+        PsyCoopCatalog.gamemodes.first(where: { $0.id == hostGamemode })?.displayName
+            .components(separatedBy: " (").first ?? "Co-op"
+    }
+
+    func selectCharacter(_ id: String, displayName: String) {
+        hostCharacter = id
+        joinCharacter = id
+        showToast("Selected \(displayName)")
+    }
+
     func choosePsychonautsApp() {
         let panel = NSOpenPanel()
         panel.title = "Choose Psychonauts.app"
@@ -67,9 +159,11 @@ final class LauncherModel: ObservableObject {
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         if panel.runModal() == .OK, let url = panel.url {
             appPath = url.path
-            statusMessage = isGameInstalled
-                ? "Selected \(url.lastPathComponent)"
-                : "Selected app does not contain Contents/MacOS/Psychonauts."
+            showToast(
+                isGameInstalled
+                    ? "Selected \(url.lastPathComponent)"
+                    : "Selected app does not contain Contents/MacOS/Psychonauts."
+            )
         }
     }
 
@@ -81,32 +175,39 @@ final class LauncherModel: ObservableObject {
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         if panel.runModal() == .OK, let url = panel.url {
             NSWorkspace.shared.open(url)
-            statusMessage = "Opened \(url.lastPathComponent) in macOS Installer."
+            showToast("Opened \(url.lastPathComponent) in macOS Installer.")
         }
     }
 
     func copyInviteCode() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(currentInviteCode, forType: .string)
-        statusMessage = "Copied invite code \(currentInviteCode) to clipboard!"
+        showToast("Copied \(currentInviteCode) to clipboard")
+    }
+
+    func pasteJoinCode() {
+        if let str = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !str.isEmpty {
+            joinCode = str
+        }
     }
 
     func checkForUpdates(silent: Bool = false) {
-        if !silent { statusMessage = "Checking GitHub Releases for updates…" }
+        if !silent { showToast("Checking GitHub Releases for updates…") }
         Task {
             do {
                 let upd = try await Updates.check(currentTag: currentTag)
                 await MainActor.run {
                     self.availableUpdate = upd
                     if let upd {
-                        self.statusMessage = "Update available: \(upd.tag)"
+                        if !silent { self.showToast("Update available: \(upd.tag)") }
                     } else if !silent {
-                        self.statusMessage = "psycoopdx is up to date (\(currentTag))."
+                        self.showToast("PsyCoopDX is up to date (\(currentTag)).")
                     }
                 }
             } catch {
                 if !silent {
-                    await MainActor.run { self.statusMessage = "Update check failed: \(error.localizedDescription)" }
+                    await MainActor.run { self.showToast("Update check failed: \(error.localizedDescription)") }
                 }
             }
         }
@@ -115,14 +216,14 @@ final class LauncherModel: ObservableObject {
     func installAvailableUpdate() {
         guard let upd = availableUpdate, !isUpdating else { return }
         isUpdating = true
-        statusMessage = "Downloading & installing \(upd.tag)…"
+        showToast("Downloading & installing \(upd.tag)…")
         Task {
             do {
                 try await Updates.downloadAndInstallDMG(upd)
             } catch {
                 await MainActor.run {
                     self.isUpdating = false
-                    self.statusMessage = "Update failed: \(error.localizedDescription)"
+                    self.showToast("Update failed: \(error.localizedDescription)")
                 }
             }
         }
@@ -163,7 +264,7 @@ final class LauncherModel: ObservableObject {
 
     func joinByCode() {
         guard let decoded = RoomCode.decode(joinCode) else {
-            statusMessage = "Enter a valid Invite Code (PSY-...) or IP:Port."
+            showToast("Enter a valid Invite Code (PSY-…) or IP:Port.")
             return
         }
         join(ip: decoded.ip, port: decoded.port)
@@ -193,12 +294,41 @@ final class LauncherModel: ObservableObject {
     private func launch(_ cfg: CoopLaunchConfig) {
         do {
             try GameLauncher.launch(appURL: URL(fileURLWithPath: appPath), config: cfg)
-            statusMessage = cfg.mode == "host"
-                ? "Hosting on UDP \(cfg.port)! Psychonauts launched."
-                : "Joining \(cfg.hostIP):\(cfg.port)! Psychonauts launched."
+            showToast(
+                cfg.mode == "host"
+                    ? "Hosting on UDP \(cfg.port) — Psychonauts launched!"
+                    : "Joining \(cfg.hostIP):\(cfg.port) — Psychonauts launched!"
+            )
         } catch {
-            statusMessage = error.localizedDescription
+            showToast(error.localizedDescription)
         }
+    }
+}
+
+struct PillBadge: View {
+    let text: String
+    var tint: Color = .secondary
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(tint.opacity(0.18), in: Capsule())
+            .foregroundColor(tint == .secondary ? .primary : tint)
+    }
+}
+
+struct KbdBadge: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(.caption, design: .monospaced).weight(.bold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.15), lineWidth: 1))
     }
 }
 
@@ -206,182 +336,467 @@ struct ContentView: View {
     @StateObject private var model = LauncherModel()
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let upd = model.availableUpdate {
+        NavigationSplitView {
+            List(SidebarTab.allCases, id: \.self, selection: $model.selectedTab) { tab in
                 HStack {
-                    Image(systemName: "arrow.down.circle.fill").foregroundColor(.accentColor)
-                    Text("Update available: \(upd.tag)")
-                        .font(.callout.bold())
+                    Label(tab.rawValue, systemImage: tab.icon)
                     Spacer()
-                    Button(model.isUpdating ? "Updating…" : "Install Update") {
-                        model.installAvailableUpdate()
+                    if tab == .join && !model.lanLobbies.isEmpty {
+                        PillBadge(text: "\(model.lanLobbies.count)", tint: .accentColor)
+                    } else if tab == .characters {
+                        PillBadge(text: "\(PsyCoopCatalog.characters.count)")
+                    }
+                }
+                .tag(tab)
+            }
+            .navigationTitle("PsyCoopDX")
+            .navigationSplitViewColumnWidth(min: 205, ideal: 225, max: 260)
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 8) {
+                    Divider()
+                    HStack {
+                        PillBadge(
+                            text: model.isGameInstalled ? "Game Ready" : "Not Found",
+                            tint: model.isGameInstalled ? .green : .orange
+                        )
+                        Spacer()
+                        Text(model.lanIP)
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+                    Button {
+                        model.hostAndLaunch()
+                    } label: {
+                        Label("Quick Host", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.isUpdating)
+                    .controlSize(.regular)
                 }
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-                .background(Color.accentColor.opacity(0.12))
-                Divider()
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+                .padding(.top, 4)
             }
+        } detail: {
+            ZStack(alignment: .bottom) {
+                VStack(spacing: 0) {
+                    if let upd = model.availableUpdate {
+                        HStack(spacing: 10) {
+                            Image(systemName: "arrow.down.circle.fill").foregroundColor(.accentColor)
+                            Text("Update available: \(upd.tag)").font(.callout.weight(.semibold))
+                            Spacer()
+                            Button(model.isUpdating ? "Updating…" : "Install Update") {
+                                model.installAvailableUpdate()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .disabled(model.isUpdating)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Color.accentColor.opacity(0.12))
+                        Divider()
+                    }
 
-            TabView {
-                hostTab
-                    .tabItem { Label("Host Game", systemImage: "server.rack") }
-                joinTab
-                    .tabItem { Label("Join Game", systemImage: "network") }
-                helpTab
-                    .tabItem { Label("How to Play", systemImage: "questionmark.circle") }
-            }
-            .padding()
+                    Group {
+                        switch model.selectedTab {
+                        case .host: hostView
+                        case .join: joinView
+                        case .characters: charactersView
+                        case .guide: guideView
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
 
-            Divider()
-            HStack(spacing: 12) {
-                Text(model.statusMessage.isEmpty ? "psycoopdx \(model.currentTag)" : model.statusMessage)
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                Spacer()
-                Button("Open Logs") { model.openLogsFolder() }
-                    .buttonStyle(.link)
-                    .font(.footnote)
-                Button("Check for Updates") { model.checkForUpdates(silent: false) }
-                    .buttonStyle(.link)
-                    .font(.footnote)
+                if let toast = model.toastMessage {
+                    Text(toast)
+                        .font(.callout.weight(.medium))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+                        .padding(.bottom, 16)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-            .padding(.vertical, 8)
-            .padding(.horizontal)
+            .navigationTitle(model.selectedTab.rawValue)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { model.openLogsFolder() } label: {
+                        Image(systemName: "folder")
+                    }
+                    .help("Open Logs Folder")
+
+                    Button { model.checkForUpdates(silent: false) } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                    }
+                    .help("Check for Updates (\(model.currentTag))")
+
+                    Menu {
+                        Picker("Appearance", selection: $model.theme) {
+                            Text("Follow System").tag("system")
+                            Text("Dark").tag("dark")
+                            Text("Light").tag("light")
+                        }
+                        Divider()
+                        Button("Open Network Log") { model.openNetworkLog() }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .help("Appearance & Options")
+                }
+            }
         }
-        .frame(minWidth: 520, minHeight: 540)
+        .frame(minWidth: 760, minHeight: 580)
+        .preferredColorScheme(model.preferredColorScheme)
     }
 
-    private var hostTab: some View {
-        Form {
-            Section("Shareable Invite Code") {
+    private var hostView: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                // Hero card
+                HStack(spacing: 16) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14)
+                            .fill(LinearGradient(colors: [Color(red: 0.17, green: 0.08, blue: 0.30), Color(red: 0.06, green: 0.42, blue: 0.36)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 56, height: 56)
+                        Image(systemName: "eyeglasses")
+                            .font(.title.bold())
+                            .foregroundColor(Color(red: 0.65, green: 1.0, blue: 0.30))
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Psychonauts Multiplayer")
+                            .font(.title2.bold())
+                        Text("Host a LAN or online co-op lobby — macOS, Linux, and Windows play together.")
+                            .font(.callout)
+                            .foregroundColor(.secondary)
+                        HStack(spacing: 6) {
+                            PillBadge(text: "UDP \(model.hostPort)", tint: .accentColor)
+                            PillBadge(text: model.activeModeShortName)
+                            PillBadge(text: model.startLevel)
+                            PillBadge(text: "Up to 16 Players")
+                        }
+                        .padding(.top, 2)
+                    }
+                    Spacer()
+                    Button {
+                        model.hostAndLaunch()
+                    } label: {
+                        Label("Host & Launch", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
+                .padding(18)
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
+
+                // Invite code card
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("SHAREABLE INVITE CODE")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(.secondary)
                         Text(model.currentInviteCode)
                             .font(.system(.title3, design: .monospaced).bold())
+                            .textSelection(.enabled)
                         Text("LAN Address: \(model.lanIP):\(model.hostPort)")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
                     Spacer()
-                    Button("Copy Code") { model.copyInviteCode() }
+                    Button {
+                        model.copyInviteCode()
+                    } label: {
+                        Label("Copy Code", systemImage: "doc.on.doc")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
                 }
-            }
+                .padding(16)
+                .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor.opacity(0.32), lineWidth: 1))
 
-            Section("Host Settings") {
-                TextField("Your Player Name", text: $model.hostName)
-                TextField("UDP Port", text: $model.hostPort)
-                Picker("Playable Character", selection: $model.hostCharacter) {
-                    ForEach(PsyCoopCatalog.characters) { c in
-                        Text(c.displayName).tag(c.id)
-                    }
-                }
-                Picker("Gamemode", selection: $model.hostGamemode) {
-                    ForEach(PsyCoopCatalog.gamemodes) { m in
-                        Text(m.displayName).tag(m.id)
-                    }
-                }
-                Toggle("Start Directly in World (Skip Opening Menus)", isOn: $model.skipIntro)
-                Toggle("Story Co-op (Keep All Cutscenes)", isOn: $model.keepCutscenes)
-                if model.skipIntro {
-                    Picker("Starting World", selection: $model.startLevel) {
-                        ForEach(PsyCoopCatalog.startLevels) { lvl in
-                            Text(lvl.displayName).tag(lvl.id)
+                Form {
+                    Section("Player & Lobby Settings") {
+                        TextField("Player Name", text: $model.hostName)
+                        Picker("Playable Character", selection: $model.hostCharacter) {
+                            ForEach(PsyCoopCatalog.characters) { c in
+                                Text(c.displayName).tag(c.id)
+                            }
                         }
+                        Picker("Gamemode", selection: $model.hostGamemode) {
+                            ForEach(PsyCoopCatalog.gamemodes) { m in
+                                Text(m.displayName).tag(m.id)
+                            }
+                        }
+                        Picker("Starting World", selection: $model.startLevel) {
+                            ForEach(PsyCoopCatalog.startLevels) { lvl in
+                                Text(lvl.displayName).tag(lvl.id)
+                            }
+                        }
+                        TextField("UDP Port", text: $model.hostPort)
                     }
-                }
-            }
 
-            Section("Psychonauts Installation") {
-                HStack {
-                    Image(systemName: model.isGameInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundColor(model.isGameInstalled ? .green : .orange)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.isGameInstalled ? "Psychonauts.app Ready" : "Psychonauts.app Not Found")
-                            .font(.headline)
-                        Text(model.appPath)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                    Section("World & Cutscene Rules") {
+                        Toggle("Start Directly in World (Skip Opening Menus)", isOn: $model.skipIntro)
+                        Toggle("Story Co-op (Keep All Cutscenes)", isOn: $model.keepCutscenes)
                     }
-                    Spacer()
-                    Button("Choose…") { model.choosePsychonautsApp() }
-                    if !model.isGameInstalled {
-                        Button("Install .pkg…") { model.installFromGogPkg() }
-                    }
-                }
-            }
 
-            Section {
-                HStack {
-                    Button("Host & Launch Psychonauts") { model.hostAndLaunch() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                    Spacer()
-                    Button("Open Network Log") { model.openNetworkLog() }
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private var joinTab: some View {
-        Form {
-            Section("Live LAN Lobbies") {
-                if model.lanLobbies.isEmpty {
-                    Text("Scanning for LAN lobbies on UDP 27778…")
-                        .foregroundColor(.secondary)
-                } else {
-                    ForEach(model.lanLobbies) { lobby in
+                    Section("Psychonauts Installation") {
                         HStack {
+                            Image(systemName: model.isGameInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundColor(model.isGameInstalled ? .green : .orange)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("\(lobby.hostName)'s Lobby (\(lobby.gamemode))")
+                                Text(model.isGameInstalled ? "Psychonauts.app Ready" : "Psychonauts.app Not Found")
                                     .font(.headline)
-                                Text("\(lobby.hostIP):\(lobby.gamePort) • \(lobby.playerCount)/\(lobby.maxPlayers) players • Level: \(lobby.hostLevel)")
+                                Text(model.appPath)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
                             }
                             Spacer()
-                            Button("Join") { model.join(ip: lobby.hostIP, port: lobby.gamePort, level: lobby.hostLevel) }
-                                .buttonStyle(.borderedProminent)
+                            Button("Choose…") { model.choosePsychonautsApp() }
+                            if !model.isGameInstalled {
+                                Button("Install .pkg…") { model.installFromGogPkg() }
+                            }
                         }
                     }
                 }
+                .formStyle(.grouped)
+                .scrollDisabled(true)
             }
-
-            Section("Join by Invite Code or IP") {
-                TextField("Invite Code (PSY-...) or IP:Port", text: $model.joinCode)
-                TextField("Your Player Name", text: $model.joinName)
-                Picker("Playable Character", selection: $model.joinCharacter) {
-                    ForEach(PsyCoopCatalog.characters) { c in
-                        Text(c.displayName).tag(c.id)
-                    }
-                }
-                Button("Join & Launch Psychonauts") { model.joinByCode() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-            }
+            .padding(20)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
     }
 
-    private var helpTab: some View {
+    private var joinView: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                HStack(spacing: 16) {
+                    Image(systemName: "network")
+                        .font(.largeTitle)
+                        .foregroundColor(.accentColor)
+                        .frame(width: 48)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Join a Friend's Lobby")
+                            .font(.title2.bold())
+                        Text("Click any live LAN lobby below or paste a Shareable Invite Code / IP:Port.")
+                            .font(.callout)
+                            .foregroundColor(.secondary)
+                        PillBadge(
+                            text: model.lanLobbies.isEmpty
+                                ? "Scanning LAN (UDP 27778)…"
+                                : "\(model.lanLobbies.count) Live LAN \(model.lanLobbies.count == 1 ? "Lobby" : "Lobbies")",
+                            tint: model.lanLobbies.isEmpty ? .secondary : .green
+                        )
+                        .padding(.top, 2)
+                    }
+                    Spacer()
+                    Button {
+                        model.joinByCode()
+                    } label: {
+                        Label("Join & Launch", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
+                .padding(18)
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
+
+                Form {
+                    Section("Live LAN Lobbies") {
+                        if model.lanLobbies.isEmpty {
+                            HStack(spacing: 10) {
+                                ProgressView().controlSize(.small)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Listening for LAN lobbies…")
+                                    Text("Ask the host to click 'Host & Launch', or enter an Invite Code below.")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        } else {
+                            ForEach(model.lanLobbies) { lobby in
+                                HStack(spacing: 10) {
+                                    Circle().fill(Color.green).frame(width: 8, height: 8)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(lobby.hostName)'s Lobby").font(.headline)
+                                        Text("\(lobby.hostIP):\(lobby.gamePort) • World: \(lobby.hostLevel)")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                    PillBadge(text: lobby.gamemode.replacingOccurrences(of: "_", with: " ").capitalized, tint: .accentColor)
+                                    PillBadge(text: "\(lobby.playerCount)/\(lobby.maxPlayers)")
+                                    Button("Join") {
+                                        model.join(ip: lobby.hostIP, port: lobby.gamePort, level: lobby.hostLevel)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                }
+                            }
+                        }
+                    }
+
+                    Section("Join by Invite Code or Direct IP") {
+                        HStack {
+                            TextField("Invite Code (PSY-…) or IP:Port", text: $model.joinCode)
+                            Button { model.pasteJoinCode() } label: {
+                                Image(systemName: "doc.on.clipboard")
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Paste from Clipboard")
+                        }
+                        TextField("Your Player Name", text: $model.joinName)
+                        Picker("Playable Character", selection: $model.joinCharacter) {
+                            ForEach(PsyCoopCatalog.characters) { c in
+                                Text(c.displayName).tag(c.id)
+                            }
+                        }
+                    }
+                }
+                .formStyle(.grouped)
+                .scrollDisabled(true)
+            }
+            .padding(20)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var charactersView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Choose Your Psychonaut")
+                        .font(.title3.bold())
+                    Text("Select any of the 11 verified playable characters below — you can also cycle live in-game with F6.")
+                        .font(.callout)
+                        .foregroundColor(.secondary)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 12)], spacing: 12) {
+                    ForEach(PsyCoopCatalog.characters) { c in
+                        let vis = CharacterVisualInfo.info(for: c.id)
+                        let selected = model.hostCharacter == c.id
+                        Button {
+                            model.selectCharacter(c.id, displayName: c.displayName)
+                        } label: {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    Circle().fill(vis.color).frame(width: 40, height: 40)
+                                    Text(String(c.displayName.prefix(1)).uppercased())
+                                        .font(.headline.bold())
+                                        .foregroundColor(Color(red: 0.06, green: 0.08, blue: 0.11))
+                                }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(c.displayName)
+                                        .font(.headline)
+                                        .lineLimit(1)
+                                    Text(vis.role)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                    PillBadge(
+                                        text: vis.usesRazRig ? "Full Anims" : "NPC Avatar",
+                                        tint: vis.usesRazRig ? .green : .accentColor
+                                    )
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(12)
+                            .background(
+                                (selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.035)),
+                                in: RoundedRectangle(cornerRadius: 12)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(selected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: selected ? 2 : 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var guideView: some View {
         Form {
-            Section("Quick Start") {
+            Section("In-Game Multiplayer Hotkeys") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Cycle Playable Character").font(.headline)
+                        Text("Swap live between all 11 verified characters and sync to teammates.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "F6")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Teleport / Warp to Teammate").font(.headline)
+                        Text("Warp directly to the Host's level or teleport beside them in the same world.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "F7")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Summon All Players (Host)").font(.headline)
+                        Text("Bring every connected teammate into your current level.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "F8")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Player Roster Overlay").font(.headline)
+                        Text("Hold TAB or press F9 to pin the live player list, levels, and roles.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "TAB / F9")
+                }
+            }
+
+            Section("How to Play Together") {
                 LabeledContent("1. Same Wi-Fi / LAN") {
-                    Text("Host clicks Host & Launch. Friends open Join Game and click the lobby that appears.")
+                    Text("Host clicks Host & Launch. Friends open Join Lobby and click the lobby that appears.")
                 }
                 LabeledContent("2. Online With Friends") {
-                    Text("Use Tailscale on both Macs/PCs, copy the Invite Code, and paste it in Join Game.")
+                    Text("Use Tailscale on both Macs/PCs and share your Invite Code — or run the included psycoop_relay server.")
                 }
                 LabeledContent("3. Crossplay") {
-                    Text("Native macOS plays directly with Native Linux (Flatpak / Nebula GOG) and Windows.")
+                    Text("Native macOS plays directly with Native Linux (Flatpak / Nebula) and Windows.")
                 }
-                LabeledContent("4. Chat Commands") {
-                    Text("/char <name> • /hidestart [CASA|MMI1] • /mode <coop|hide_and_seek|tag> • /warp <LEVEL>")
+            }
+
+            Section("In-Game Chat Commands") {
+                LabeledContent("/char <name>") {
+                    Text("raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, censor")
                         .font(.caption.monospaced())
+                }
+                LabeledContent("/mode <mode>") {
+                    Text("coop | hide_and_seek | tag").font(.caption.monospaced())
+                }
+                LabeledContent("/hidestart [LEVEL]") {
+                    Text("Start a Hide & Seek round with countdown and glowing Seeker aura").font(.caption)
+                }
+                LabeledContent("/warp <LEVEL>") {
+                    Text("CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL").font(.caption.monospaced())
                 }
             }
         }
@@ -395,6 +810,6 @@ struct PsyCoopDXApp: App {
         WindowGroup {
             ContentView()
         }
-        .windowResizability(.contentSize)
+        .defaultSize(width: 900, height: 640)
     }
 }

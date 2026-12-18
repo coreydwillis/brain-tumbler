@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.6" date="2026-12-18">
+      <description>
+        <p>Nebula-aligned UI redesign across Linux (GTK4/libadwaita) and macOS (SwiftUI): replaced cramped header tabs with a responsive NavigationSplitView sidebar, added Nebula-style hero cards, Invite Code highlight card, interactive 11-character card gallery, live LAN lobby count badges, native folder picker, persistent launcher preferences, System/Light/Dark appearance switcher, floating toast notifications, and native About dialog.</p>
+      </description>
+    </release>
     <release version="0.9.5" date="2026-12-18">
       <description>
         <p>Fixed Raz puppet and Straitjacket Raz avatar helmet/backpack skeleton attachment across Linux, macOS, and Windows by invoking native AttachKnapsackToPlayer() (constraining hatRoot_1 to headJA_1 and PackRootJ_1 to spineJA_1) and initializing Raz puppets with standstill.jan so Raz's aviator helmet, goggles, and backpack stay properly attached to his head and back.</p>

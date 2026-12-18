@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -19,6 +20,42 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
     ("bobby", "Bobby Zilch"),
     ("censor", "Censor"),
 )
+
+# (id, display_name, role_subtitle, uses_raz_rig, accent_hex)
+CHARACTER_DETAILS: tuple[tuple[str, str, str, bool, str], ...] = (
+    ("raz", "Razputin Aquato", "Psychic Cadet", True, "#5ee06a"),
+    ("lili", "Lili Zanotto", "Whispering Rock Camper", False, "#e85698"),
+    ("dogen", "Dogen Boole", "Tinfoil Hat Camper", False, "#5ca4f6"),
+    ("sasha", "Sasha Nein", "Senior Psychonaut", False, "#8fa3b8"),
+    ("milla", "Milla Vodello", "Levitation Instructor", False, "#3ad4a2"),
+    ("ford", "Ford Cruller", "Grand Head", False, "#d99a4e"),
+    ("oleander", "Coach Oleander", "Basic Braining Coach", False, "#7ea85a"),
+    ("boyd", "Boyd Cooper", "The Milkman", False, "#b57ee0"),
+    ("straitjacket", "Straitjacket Raz", "Thorny Towers Outfit", True, "#c8cee0"),
+    ("bobby", "Bobby Zilch", "Camp Bully", False, "#f27c38"),
+    ("censor", "Censor", "Mental World Enforcer", False, "#e64855"),
+)
+
+LAUNCHER_PREFS_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "launcher.json"
+
+
+def load_launcher_prefs() -> dict:
+    try:
+        if LAUNCHER_PREFS_PATH.is_file():
+            data = json.loads(LAUNCHER_PREFS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def save_launcher_prefs(prefs: dict) -> None:
+    try:
+        LAUNCHER_PREFS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        LAUNCHER_PREFS_PATH.write_text(json.dumps(prefs, indent=2), encoding="utf-8")
+    except OSError:
+        pass
 
 GAMEMODES: tuple[tuple[str, str], ...] = (
     ("coop", "Co-op Campaign (Open World)"),

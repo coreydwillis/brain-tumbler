@@ -7,7 +7,18 @@ import webbrowser
 from pathlib import Path
 
 from . import APP_ID, TAG_VERSION, VERSION
-from .core import CHARACTERS, GAMEMODES, START_LEVELS, LauncherConfig, is_flatpak, launch_psychonauts, resolve_game_dir
+from .core import (
+    CHARACTER_DETAILS,
+    CHARACTERS,
+    GAMEMODES,
+    START_LEVELS,
+    LauncherConfig,
+    is_flatpak,
+    launch_psychonauts,
+    load_launcher_prefs,
+    resolve_game_dir,
+    save_launcher_prefs,
+)
 from .network_helpers import (
     LanLobby,
     LanLobbyScanner,
@@ -17,206 +28,805 @@ from .network_helpers import (
 )
 from .updater import ReleaseUpdate, check_for_update, download_and_install_flatpak_update
 
+APP_NAME = "PsyCoopDX"
 
-def run_gui(initial_game_dir: str | None) -> int:
+NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
+    ("host", "Host Lobby", "applications-games-symbolic"),
+    ("join", "Join Lobby", "network-wireless-symbolic"),
+    ("characters", "Characters", "avatar-default-symbolic"),
+    ("guide", "Controls & Guide", "help-about-symbolic"),
+)
+
+
+def _find_app_icon_path() -> Path | None:
+    here = Path(__file__).resolve().parent
+    candidates = [
+        Path(f"/app/share/icons/hicolor/scalable/apps/{APP_ID}.svg"),
+        here.parent.parent / "packaging" / f"{APP_ID}.svg",
+    ]
+    for p in candidates:
+        if p.is_file():
+            return p
+    return None
+
+
+def _build_dynamic_char_css() -> str:
+    rules = []
+    for cid, _name, _role, _raz, color in CHARACTER_DETAILS:
+        rules.append(f".psy-char-{cid} {{ background-color: {color}; }}")
+    return "\n".join(rules)
+
+
+def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> int:
     import gi
 
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, Gdk, GLib, Gtk
+    from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
+
+    def esc(text: str) -> str:
+        return GLib.markup_escape_text(text or "")
+
+    def make_button(
+        label: str,
+        on_click=None,
+        icon: str = "",
+        styles: tuple[str, ...] = (),
+    ) -> Gtk.Button:
+        btn = Gtk.Button()
+        if icon:
+            btn.set_child(Adw.ButtonContent(icon_name=icon, label=label))
+        else:
+            btn.set_label(label)
+        for style in styles:
+            btn.add_css_class(style)
+        if on_click:
+            btn.connect("clicked", lambda *_: on_click())
+        return btn
+
+    def make_pill(text: str, extra_class: str = "") -> Gtk.Label:
+        lbl = Gtk.Label(label=text)
+        lbl.add_css_class("psy-pill-badge")
+        if extra_class:
+            lbl.add_css_class(extra_class)
+        return lbl
+
+    def make_app_logo(size: int = 56) -> Gtk.Widget:
+        icon_path = _find_app_icon_path()
+        if icon_path:
+            try:
+                tex = Gdk.Texture.new_from_filename(str(icon_path))
+                pic = Gtk.Picture.new_for_paintable(tex)
+                pic.set_size_request(size, size)
+                pic.set_can_shrink(True)
+                return pic
+            except Exception:
+                pass
+        img = Gtk.Image.new_from_icon_name(APP_ID)
+        img.set_pixel_size(size)
+        return img
 
     class PsyCoopWindow(Adw.ApplicationWindow):
-        def __init__(self, app: Adw.Application, game_dir: Path):
+        def __init__(self, app: Adw.Application, game_dir: Path, prefs: dict):
             super().__init__(
                 application=app,
-                title=f"psycoopdx {VERSION}",
-                default_width=540,
-                default_height=640,
+                title=APP_NAME,
+                default_width=920,
+                default_height=660,
             )
-            self.game_dir = game_dir
+            self.set_size_request(360, 480)
+            self.prefs = prefs
+            saved_dir = prefs.get("game_dir")
+            self.game_dir = resolve_game_dir(initial_game_dir or saved_dir or game_dir)
             self.lan_ip = detect_lan_ip()
             self.scanner = LanLobbyScanner()
             self.scanner.start()
             self._lan_rows: list[Gtk.Widget] = []
+            self._char_buttons: dict[str, Gtk.Button] = {}
+            self._pending_update: ReleaseUpdate | None = None
+            self._syncing_char = False
 
             self.connect("close-request", self._on_close)
+            self._register_actions()
 
-            toolbar = Adw.ToolbarView()
-            header = Adw.HeaderBar()
-            stack = Adw.ViewStack()
-            switcher = Adw.ViewSwitcher(stack=stack, policy=Adw.ViewSwitcherPolicy.WIDE)
-            header.set_title_widget(switcher)
+            self.toast_overlay = Adw.ToastOverlay()
+            self.set_content(self.toast_overlay)
 
-            self.update_btn = Gtk.Button(
-                icon_name="software-update-available-symbolic",
-                tooltip_text=f"Check for Updates ({TAG_VERSION})",
+            self.split_view = Adw.NavigationSplitView(
+                min_sidebar_width=220,
+                max_sidebar_width=260,
             )
-            self.update_btn.connect("clicked", self._on_check_updates_clicked)
-            header.pack_end(self.update_btn)
+            self.toast_overlay.set_child(self.split_view)
+
+            # Responsive collapse matching Nebula (680sp)
+            bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 680sp"))
+            bp.add_setter(self.split_view, "collapsed", True)
+            self.add_breakpoint(bp)
+
+            self._build_sidebar()
+            self._build_content()
+
+            # Select initial page
+            self.nav_list.select_row(self.nav_rows["host"])
+            self._refresh_invite_code()
+            self._refresh_game_install_status()
+            self._refresh_hero_badges()
+            self._select_character_by_id(prefs.get("character", "raz"), silent=True)
+
+            GLib.timeout_add(1000, self._poll_lan_lobbies)
+            self._check_updates_async(silent=True)
+
+        # ---- actions & menu ----
+
+        def _register_actions(self) -> None:
+            actions = {
+                "open-logs": lambda *_: self._on_open_logs_clicked(),
+                "check-updates": lambda *_: self._check_updates_async(silent=False),
+                "about": lambda *_: self._open_about(),
+            }
+            for name, cb in actions.items():
+                act = Gio.SimpleAction.new(name, None)
+                act.connect("activate", cb)
+                self.add_action(act)
+
+            theme_act = Gio.SimpleAction.new("set-theme", GLib.VariantType.new("s"))
+            theme_act.connect("activate", lambda _a, param: self._set_theme(param.get_string()))
+            self.add_action(theme_act)
+
+        def _build_main_menu_model(self) -> Gio.Menu:
+            menu = Gio.Menu()
+            current_theme = self.prefs.get("theme", "system")
+
+            theme_sub = Gio.Menu()
+            for key, label in (("system", "Follow System"), ("dark", "Dark"), ("light", "Light")):
+                title = f"✓ {label}" if current_theme == key else label
+                item = Gio.MenuItem.new(title, None)
+                item.set_action_and_target_value("win.set-theme", GLib.Variant.new_string(key))
+                theme_sub.append_item(item)
+
+            s1 = Gio.Menu()
+            s1.append_submenu("Appearance", theme_sub)
+            s1.append("Open Logs Folder", "win.open-logs")
+            menu.append_section(None, s1)
+
+            s2 = Gio.Menu()
+            s2.append("Check for Updates", "win.check-updates")
+            s2.append(f"About {APP_NAME}", "win.about")
+            menu.append_section(None, s2)
+            return menu
+
+        def _set_theme(self, theme: str) -> None:
+            self.prefs["theme"] = theme
+            save_launcher_prefs(self.prefs)
+            scheme = {
+                "light": Adw.ColorScheme.FORCE_LIGHT,
+                "dark": Adw.ColorScheme.FORCE_DARK,
+            }.get(theme, Adw.ColorScheme.DEFAULT)
+            Adw.StyleManager.get_default().set_color_scheme(scheme)
+            self.menu_btn.set_menu_model(self._build_main_menu_model())
+
+        def show_toast(self, message: str, timeout: int = 3) -> None:
+            toast = Adw.Toast(title=message, timeout=timeout)
+            self.toast_overlay.add_toast(toast)
+
+        # ---- sidebar ----
+
+        def _build_sidebar(self) -> None:
+            side_toolbar = Adw.ToolbarView()
+            side_header = Adw.HeaderBar(
+                title_widget=Adw.WindowTitle(title=APP_NAME, subtitle=TAG_VERSION)
+            )
+            self.menu_btn = Gtk.MenuButton(
+                icon_name="open-menu-symbolic",
+                menu_model=self._build_main_menu_model(),
+                tooltip_text="Main Menu",
+            )
+            side_header.pack_end(self.menu_btn)
+            side_toolbar.add_top_bar(side_header)
+
+            self.nav_list = Gtk.ListBox(css_classes=["navigation-sidebar"])
+            self.nav_rows: dict[str, Gtk.ListBoxRow] = {}
+            self.lan_count_pill = make_pill("0", "psy-pill-accent")
+            self.lan_count_pill.set_visible(False)
+
+            for key, label, icon_name in NAV_ITEMS:
+                row_box = Gtk.Box(
+                    spacing=12, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6
+                )
+                row_box.append(Gtk.Image.new_from_icon_name(icon_name))
+                row_box.append(Gtk.Label(label=label, xalign=0, hexpand=True))
+                if key == "join":
+                    row_box.append(self.lan_count_pill)
+                elif key == "characters":
+                    row_box.append(make_pill(str(len(CHARACTERS))))
+                row = Gtk.ListBoxRow(child=row_box)
+                row._nav_key = key  # type: ignore[attr-defined]
+                self.nav_rows[key] = row
+                self.nav_list.append(row)
+
+            self.nav_list.connect("row-selected", self._on_nav_selected)
+            side_toolbar.set_content(
+                Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=self.nav_list)
+            )
+
+            # Bottom sidebar footer (Nebula-style status + quick primary action)
+            footer = Gtk.Box(
+                orientation=Gtk.Orientation.VERTICAL,
+                spacing=8,
+                css_classes=["psy-sidebar-footer"],
+            )
+            status_row = Gtk.Box(spacing=6)
+            self.sidebar_install_pill = make_pill("Checking…")
+            status_row.append(self.sidebar_install_pill)
+            lan_lbl = Gtk.Label(
+                label=self.lan_ip,
+                xalign=1,
+                hexpand=True,
+                css_classes=["caption", "dim-label", "monospace"],
+            )
+            status_row.append(lan_lbl)
+            footer.append(status_row)
+
+            quick_host = make_button(
+                "Quick Host",
+                self._on_host_launch,
+                icon="media-playback-start-symbolic",
+                styles=("suggested-action",),
+            )
+            footer.append(quick_host)
+            side_toolbar.add_bottom_bar(footer)
+
+            self.split_view.set_sidebar(Adw.NavigationPage(child=side_toolbar, title=APP_NAME))
+
+        def _on_nav_selected(self, _listbox, row: Gtk.ListBoxRow | None) -> None:
+            if not row:
+                return
+            key = getattr(row, "_nav_key", "host")
+            titles = {
+                "host": ("Host Lobby", "Start a cross-platform Psychonauts multiplayer session"),
+                "join": ("Join Lobby", "Auto-discover LAN games or join by Invite Code"),
+                "characters": ("Playable Characters", f"{len(CHARACTERS)} verified in-game meshes"),
+                "guide": ("Controls & Guide", "Hotkeys, online play, and chat commands"),
+            }
+            t, sub = titles.get(key, (APP_NAME, ""))
+            self.content_title.set_title(t)
+            self.content_title.set_subtitle(sub)
+            self.content_stack.set_visible_child_name(key)
+            self.split_view.set_show_content(True)
+
+        # ---- main content ----
+
+        def _build_content(self) -> None:
+            content_toolbar = Adw.ToolbarView()
+            self.content_title = Adw.WindowTitle(title="Host Lobby")
+            header = Adw.HeaderBar(title_widget=self.content_title)
 
             logs_btn = Gtk.Button(
                 icon_name="folder-open-symbolic",
                 tooltip_text="Open Logs (~/.local/share/psycoopdx)",
             )
-            logs_btn.connect("clicked", self._on_open_logs_clicked)
+            logs_btn.connect("clicked", lambda *_: self._on_open_logs_clicked())
             header.pack_end(logs_btn)
-            toolbar.add_top_bar(header)
 
-            self._pending_update: ReleaseUpdate | None = None
-            self.update_banner = Adw.Banner(title="Update available", button_label="Update Now", revealed=False)
+            update_btn = Gtk.Button(
+                icon_name="view-refresh-symbolic",
+                tooltip_text=f"Check for Updates ({TAG_VERSION})",
+            )
+            update_btn.connect("clicked", lambda *_: self._check_updates_async(silent=False))
+            header.pack_end(update_btn)
+            content_toolbar.add_top_bar(header)
+
+            self.update_banner = Adw.Banner(
+                title="Update available", button_label="Update Now", revealed=False
+            )
             self.update_banner.connect("button-clicked", self._on_install_update_clicked)
-            toolbar.add_top_bar(self.update_banner)
+            content_toolbar.add_top_bar(self.update_banner)
 
-            # ---- TAB 1: HOST GAME ----
-            host_page = Adw.PreferencesPage()
-            invite_group = Adw.PreferencesGroup(
-                title="Shareable Invite Code",
-                description="Send this code to friends so they can join without typing an IP or port.",
+            self.content_stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+            self.content_stack.add_named(self._build_host_page(), "host")
+            self.content_stack.add_named(self._build_join_page(), "join")
+            self.content_stack.add_named(self._build_characters_page(), "characters")
+            self.content_stack.add_named(self._build_guide_page(), "guide")
+
+            content_toolbar.set_content(self.content_stack)
+            self.split_view.set_content(
+                Adw.NavigationPage(child=content_toolbar, title="Host Lobby")
             )
 
-            self.invite_row = Adw.ActionRow(title="Invite Code", subtitle="Calculating…")
-            copy_btn = Gtk.Button(label="Copy Code", valign=Gtk.Align.CENTER)
-            copy_btn.connect("clicked", self._on_copy_invite)
-            self.invite_row.add_suffix(copy_btn)
-            invite_group.add(self.invite_row)
-            host_page.add(invite_group)
+        def _wrap_clamped_page(self, body: Gtk.Box) -> Gtk.ScrolledWindow:
+            clamp = Adw.Clamp(
+                maximum_size=760,
+                margin_top=22,
+                margin_bottom=28,
+                margin_start=20,
+                margin_end=20,
+            )
+            clamp.set_child(body)
+            return Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=clamp)
 
-            host_cfg_group = Adw.PreferencesGroup(title="Host Settings")
-            self.host_name_row = Adw.EntryRow(title="Your Player Name", text="Raz")
-            host_cfg_group.add(self.host_name_row)
+        # ---- PAGE 1: HOST LOBBY ----
 
-            self.host_port_row = Adw.EntryRow(title="UDP Port", text="27777")
-            self.host_port_row.connect("changed", self._refresh_invite_code)
-            host_cfg_group.add(self.host_port_row)
+        def _build_host_page(self) -> Gtk.Widget:
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+
+            # Hero card (Nebula GameDetailView style)
+            hero = Gtk.Box(spacing=16, css_classes=["psy-hero-card"])
+            hero.append(make_app_logo(58))
+
+            hero_text = Gtk.Box(
+                orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True, valign=Gtk.Align.CENTER
+            )
+            hero_title = Gtk.Label(label="Psychonauts Multiplayer", xalign=0, css_classes=["title-2"])
+            hero_sub = Gtk.Label(
+                label="Host a LAN or online co-op lobby — Linux, macOS, and Windows play together.",
+                xalign=0,
+                wrap=True,
+                css_classes=["dim-label"],
+            )
+            self.hero_badges_box = Gtk.Box(spacing=6, margin_top=4)
+            hero_text.append(hero_title)
+            hero_text.append(hero_sub)
+            hero_text.append(self.hero_badges_box)
+            hero.append(hero_text)
+
+            host_cta = make_button(
+                "Host & Launch",
+                self._on_host_launch,
+                icon="media-playback-start-symbolic",
+                styles=("suggested-action", "pill"),
+            )
+            host_cta.set_valign(Gtk.Align.CENTER)
+            hero.append(host_cta)
+            body.append(hero)
+
+            # Invite code highlight card
+            invite_card = Gtk.Box(spacing=12, css_classes=["psy-invite-card"])
+            inv_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+            inv_caption = Gtk.Label(
+                label="SHAREABLE INVITE CODE",
+                xalign=0,
+                css_classes=["caption-heading", "dim-label"],
+            )
+            self.invite_code_lbl = Gtk.Label(
+                label="Calculating…", xalign=0, selectable=True, css_classes=["psy-invite-code"]
+            )
+            self.invite_addr_lbl = Gtk.Label(
+                label="", xalign=0, css_classes=["caption", "dim-label"]
+            )
+            inv_left.append(inv_caption)
+            inv_left.append(self.invite_code_lbl)
+            inv_left.append(self.invite_addr_lbl)
+            invite_card.append(inv_left)
+
+            copy_btn = make_button("Copy Code", self._on_copy_invite, icon="edit-copy-symbolic", styles=("pill",))
+            copy_btn.set_valign(Gtk.Align.CENTER)
+            invite_card.append(copy_btn)
+            body.append(invite_card)
+
+            # Lobby settings group
+            lobby_group = Adw.PreferencesGroup(title=esc("Player & Lobby Settings"))
+            self.host_name_row = Adw.EntryRow(
+                title="Player Name", text=self.prefs.get("host_name", "Raz")
+            )
+            self.host_name_row.connect("changed", self._save_prefs_from_ui)
+            lobby_group.add(self.host_name_row)
 
             self.host_char_row = Adw.ComboRow(title="Playable Character")
             self.host_char_row.set_model(Gtk.StringList.new([label for _, label in CHARACTERS]))
-            host_cfg_group.add(self.host_char_row)
+            self.host_char_row.connect("notify::selected", self._on_host_char_changed)
+            lobby_group.add(self.host_char_row)
 
             self.host_mode_row = Adw.ComboRow(title="Gamemode")
             self.host_mode_row.set_model(Gtk.StringList.new([label for _, label in GAMEMODES]))
-            host_cfg_group.add(self.host_mode_row)
+            mode_ids = [m[0] for m in GAMEMODES]
+            if self.prefs.get("gamemode") in mode_ids:
+                self.host_mode_row.set_selected(mode_ids.index(self.prefs["gamemode"]))
+            self.host_mode_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            lobby_group.add(self.host_mode_row)
 
+            self.start_level_row = Adw.ComboRow(title="Starting World")
+            self.start_level_row.set_model(Gtk.StringList.new([label for _, label in START_LEVELS]))
+            lvl_ids = [lv[0] for lv in START_LEVELS]
+            if self.prefs.get("start_level") in lvl_ids:
+                self.start_level_row.set_selected(lvl_ids.index(self.prefs["start_level"]))
+            self.start_level_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            lobby_group.add(self.start_level_row)
+
+            self.host_port_row = Adw.EntryRow(
+                title="UDP Port", text=str(self.prefs.get("port", 27777))
+            )
+            self.host_port_row.connect("changed", self._on_port_changed)
+            lobby_group.add(self.host_port_row)
+            body.append(lobby_group)
+
+            # World & story rules
+            rules_group = Adw.PreferencesGroup(title=esc("World & Cutscene Rules"))
             self.skip_intro_row = Adw.SwitchRow(
                 title="Start Directly in World",
                 subtitle="Skip opening logos and title/save-slot menus (like sm64coopdx)",
-                active=True,
+                active=bool(self.prefs.get("skip_intro", True)),
             )
-            host_cfg_group.add(self.skip_intro_row)
+            self.skip_intro_row.connect("notify::active", self._save_prefs_from_ui)
+            rules_group.add(self.skip_intro_row)
 
             self.keep_cutscenes_row = Adw.SwitchRow(
                 title="Story Co-op (Keep Cutscenes)",
                 subtitle="Leave off for instant open-world co-op; turn on to watch all story cutscenes",
-                active=False,
+                active=bool(self.prefs.get("keep_cutscenes", False)),
             )
-            host_cfg_group.add(self.keep_cutscenes_row)
+            self.keep_cutscenes_row.connect("notify::active", self._save_prefs_from_ui)
+            rules_group.add(self.keep_cutscenes_row)
+            body.append(rules_group)
 
-            self.start_level_row = Adw.ComboRow(title="Starting World")
-            self.start_level_row.set_model(Gtk.StringList.new([label for _, label in START_LEVELS]))
-            host_cfg_group.add(self.start_level_row)
+            # Installation path with native folder picker
+            install_group = Adw.PreferencesGroup(title="Psychonauts Installation")
+            self.dir_row = Adw.EntryRow(title="Game Directory", text=str(self.game_dir))
+            self.dir_row.connect("changed", lambda *_: self._refresh_game_install_status())
+            browse_btn = Gtk.Button(
+                icon_name="folder-open-symbolic",
+                valign=Gtk.Align.CENTER,
+                tooltip_text="Browse for Psychonauts Directory",
+                css_classes=["flat"],
+            )
+            browse_btn.connect("clicked", lambda *_: self._pick_game_dir())
+            self.dir_row.add_suffix(browse_btn)
+            install_group.add(self.dir_row)
+            body.append(install_group)
 
-            self.dir_row = Adw.EntryRow(title="Psychonauts Game Directory", text=str(self.game_dir))
-            host_cfg_group.add(self.dir_row)
-            host_page.add(host_cfg_group)
+            return self._wrap_clamped_page(body)
 
-            host_launch_group = Adw.PreferencesGroup()
-            host_btn = Gtk.Button(label="Host & Launch Psychonauts")
-            host_btn.add_css_class("suggested-action")
-            host_btn.add_css_class("pill")
-            host_btn.connect("clicked", self._on_host_launch)
-            host_launch_group.add(host_btn)
-            host_page.add(host_launch_group)
+        # ---- PAGE 2: JOIN LOBBY ----
 
-            stack.add_titled_with_icon(host_page, "host", "Host Game", "network-server-symbolic")
+        def _build_join_page(self) -> Gtk.Widget:
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
 
-            # ---- TAB 2: JOIN GAME ----
-            join_page = Adw.PreferencesPage()
+            hero = Gtk.Box(spacing=16, css_classes=["psy-hero-card"])
+            icon = Gtk.Image.new_from_icon_name("network-wireless-symbolic")
+            icon.set_pixel_size(44)
+            hero.append(icon)
 
+            htext = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True, valign=Gtk.Align.CENTER)
+            htext.append(Gtk.Label(label="Join a Friend's Lobby", xalign=0, css_classes=["title-2"]))
+            htext.append(
+                Gtk.Label(
+                    label="Click any live LAN lobby below or paste a Shareable Invite Code / IP:Port.",
+                    xalign=0,
+                    wrap=True,
+                    css_classes=["dim-label"],
+                )
+            )
+            self.join_status_pill = make_pill("Scanning LAN (UDP 27778)…")
+            pill_row = Gtk.Box(spacing=6, margin_top=4)
+            pill_row.append(self.join_status_pill)
+            htext.append(pill_row)
+            hero.append(htext)
+
+            join_cta = make_button(
+                "Join & Launch",
+                self._on_join_launch,
+                icon="media-playback-start-symbolic",
+                styles=("suggested-action", "pill"),
+            )
+            join_cta.set_valign(Gtk.Align.CENTER)
+            hero.append(join_cta)
+            body.append(hero)
+
+            # Live LAN Lobbies group
             self.lan_group = Adw.PreferencesGroup(
                 title="Live LAN Lobbies",
                 description="Lobbies hosted on your Wi-Fi / LAN appear here automatically.",
             )
             self.lan_empty_row = Adw.ActionRow(
-                title="Scanning for LAN lobbies…",
-                subtitle="Ask the host to click 'Host & Launch Psychonauts', or paste an Invite Code below.",
+                title=esc("Listening for LAN lobbies…"),
+                subtitle=esc("Ask the host to click 'Host & Launch', or enter an Invite Code below."),
             )
+            spinner = Gtk.Spinner(spinning=True, valign=Gtk.Align.CENTER)
+            self.lan_empty_row.add_prefix(spinner)
             self.lan_group.add(self.lan_empty_row)
-            join_page.add(self.lan_group)
+            body.append(self.lan_group)
 
-            direct_group = Adw.PreferencesGroup(title="Join by Invite Code or IP")
-            self.join_code_row = Adw.EntryRow(title="Invite Code (PSY-...) or IP:Port", text="")
+            # Direct connect group
+            direct_group = Adw.PreferencesGroup(
+                title="Join by Invite Code or Direct IP",
+                description="Works over LAN, Tailscale, ZeroTier, or port-forwarded internet hosts.",
+            )
+            self.join_code_row = Adw.EntryRow(title="Invite Code (PSY-…) or IP:Port", text="")
+            paste_btn = Gtk.Button(
+                icon_name="edit-paste-symbolic",
+                valign=Gtk.Align.CENTER,
+                tooltip_text="Paste from Clipboard",
+                css_classes=["flat"],
+            )
+            paste_btn.connect("clicked", lambda *_: self._paste_join_code())
+            self.join_code_row.add_suffix(paste_btn)
             direct_group.add(self.join_code_row)
 
-            self.join_name_row = Adw.EntryRow(title="Your Player Name", text="Lili")
+            self.join_name_row = Adw.EntryRow(
+                title="Your Player Name", text=self.prefs.get("join_name", "Lili")
+            )
+            self.join_name_row.connect("changed", self._save_prefs_from_ui)
             direct_group.add(self.join_name_row)
 
             self.join_char_row = Adw.ComboRow(title="Playable Character")
             self.join_char_row.set_model(Gtk.StringList.new([label for _, label in CHARACTERS]))
             self.join_char_row.set_selected(1)
+            self.join_char_row.connect("notify::selected", self._on_join_char_changed)
             direct_group.add(self.join_char_row)
-            join_page.add(direct_group)
+            body.append(direct_group)
 
-            join_launch_group = Adw.PreferencesGroup()
-            join_btn = Gtk.Button(label="Join & Launch Psychonauts")
-            join_btn.add_css_class("suggested-action")
-            join_btn.add_css_class("pill")
-            join_btn.connect("clicked", self._on_join_launch)
-            join_launch_group.add(join_btn)
-            join_page.add(join_launch_group)
+            return self._wrap_clamped_page(body)
 
-            stack.add_titled_with_icon(join_page, "join", "Join Game", "network-workgroup-symbolic")
+        # ---- PAGE 3: CHARACTERS GALLERY (Nebula Card Grid) ----
 
-            # ---- TAB 3: HOW TO PLAY ----
-            help_page = Adw.PreferencesPage()
-            help_group = Adw.PreferencesGroup(title="Quick Start Guide")
+        def _build_characters_page(self) -> Gtk.Widget:
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
 
+            intro = Gtk.Box(spacing=12, css_classes=["psy-hero-card"])
+            itext = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
+            itext.append(Gtk.Label(label="Choose Your Psychonaut", xalign=0, css_classes=["title-3"]))
+            itext.append(
+                Gtk.Label(
+                    label="Select any of the 11 verified playable characters below — you can also cycle characters live in-game with F6.",
+                    xalign=0,
+                    wrap=True,
+                    css_classes=["dim-label"],
+                )
+            )
+            intro.append(itext)
+            body.append(intro)
+
+            flow = Gtk.FlowBox(
+                selection_mode=Gtk.SelectionMode.NONE,
+                row_spacing=12,
+                column_spacing=12,
+                homogeneous=True,
+                min_children_per_line=2,
+                max_children_per_line=3,
+                css_classes=["psy-flow"],
+            )
+
+            for cid, display_name, role, uses_raz_rig, _hex in CHARACTER_DETAILS:
+                card = Gtk.Box(spacing=12, css_classes=["psy-card"])
+                badge = Gtk.Label(
+                    label=display_name[0].upper(),
+                    valign=Gtk.Align.CENTER,
+                    css_classes=["psy-avatar-badge", f"psy-char-{cid}"],
+                )
+                card.append(badge)
+
+                meta = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True, valign=Gtk.Align.CENTER)
+                name_lbl = Gtk.Label(
+                    label=display_name,
+                    xalign=0,
+                    ellipsize=Pango.EllipsizeMode.END,
+                    css_classes=["heading"],
+                )
+                role_lbl = Gtk.Label(
+                    label=role,
+                    xalign=0,
+                    ellipsize=Pango.EllipsizeMode.END,
+                    css_classes=["caption", "dim-label"],
+                )
+                pills = Gtk.Box(spacing=6, margin_top=2)
+                pills.append(
+                    make_pill(
+                        "Full Anims" if uses_raz_rig else "NPC Avatar",
+                        "psy-pill-ready" if uses_raz_rig else "psy-pill-accent",
+                    )
+                )
+                meta.append(name_lbl)
+                meta.append(role_lbl)
+                meta.append(pills)
+                card.append(meta)
+
+                btn = Gtk.Button(child=card, css_classes=["flat", "psy-card-btn"])
+                btn.connect("clicked", lambda _b, c=cid, dn=display_name: self._on_char_card_clicked(c, dn))
+                self._char_buttons[cid] = btn
+                flow.append(btn)
+
+            body.append(flow)
+            return self._wrap_clamped_page(body)
+
+        # ---- PAGE 4: CONTROLS & GUIDE ----
+
+        def _build_guide_page(self) -> Gtk.Widget:
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+
+            hotkeys_group = Adw.PreferencesGroup(
+                title="In-Game Multiplayer Hotkeys",
+                description="Works live in-world across Linux, macOS, and Windows.",
+            )
+            for key_text, title, sub in [
+                ("F6", "Cycle Playable Character", "Swap seamlessly between all 11 characters and sync to teammates."),
+                ("F7", "Teleport / Warp to Teammate", "Warp directly to the Host's level or teleport next to them in the same world."),
+                ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
+                ("TAB / F9", "Player Roster Overlay", "Hold TAB or press F9 to pin the live player list, levels, and roles."),
+            ]:
+                row = Adw.ActionRow(title=esc(title), subtitle=esc(sub))
+                kbd = Gtk.Label(label=key_text, valign=Gtk.Align.CENTER, css_classes=["psy-kbd"])
+                row.add_suffix(kbd)
+                hotkeys_group.add(row)
+            body.append(hotkeys_group)
+
+            how_group = Adw.PreferencesGroup(title="How to Play Together")
             for title, sub in [
                 (
-                    "1. Same Wi-Fi / LAN (Easiest)",
-                    "Host clicks 'Host & Launch Psychonauts'. Friends open 'Join Game' and click the lobby that appears automatically.",
+                    "1. Same Wi-Fi / LAN (Automatic)",
+                    "Host clicks 'Host & Launch'. Friends open 'Join Lobby' and click the lobby that appears automatically.",
                 ),
                 (
                     "2. Online With Friends (No Port Forwarding)",
-                    "Install Tailscale on both PCs (Linux, macOS, or Windows). Host copies their Invite Code (or Tailscale IP) and sends it to friends to paste in 'Join Game'.",
+                    "Use Tailscale on both devices (Linux, macOS, or Windows) and share your Invite Code — or run the included psycoop_relay UDP server.",
                 ),
                 (
                     "3. Crossplay: Linux ↔ macOS ↔ Windows",
-                    "Windows & macOS (Whisky / CrossOver / Wine) players drop dinput8.dll + psycoopdx.ini next to Psychonauts.exe and connect to the exact same lobby!",
-                ),
-                (
-                    "4. In-Game Chat Commands",
-                    "/char <raz|lili|dogen|sasha|milla|ford|oleander|boyd> • /hidestart [CASA|MMI1|BVES] • /mode <coop|hide_and_seek|tag> • /warp <LEVEL>",
+                    "Native Linux (Flatpak / Nebula), native macOS (.dmg), and Windows (dinput8.dll) all join the exact same UDP lobby.",
                 ),
             ]:
-                row = Adw.ActionRow(title=title, subtitle=sub)
-                help_group.add(row)
-            help_page.add(help_group)
+                how_group.add(Adw.ActionRow(title=esc(title), subtitle=esc(sub)))
+            body.append(how_group)
 
-            stack.add_titled_with_icon(help_page, "help", "How to Play", "help-about-symbolic")
+            cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
+            for cmd, desc in [
+                ("/char <name>", "Switch to raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, or censor"),
+                ("/mode <coop|hide_and_seek|tag>", "Switch active gamemode (Host)"),
+                ("/hidestart [LEVEL]", "Start a Hide & Seek round with Seeker countdown and glowing red aura"),
+                ("/warp <LEVEL>", "Warp everyone to CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL, etc."),
+            ]:
+                row = Adw.ActionRow(title=esc(cmd), subtitle=esc(desc))
+                cmd_group.add(row)
+            body.append(cmd_group)
 
-            # Status footer
-            self.status_label = Gtk.Label(label="")
-            self.status_label.add_css_class("dim-label")
-            self.status_label.set_margin_top(6)
-            self.status_label.set_margin_bottom(10)
+            return self._wrap_clamped_page(body)
 
-            toolbar.set_content(stack)
-            toolbar.add_bottom_bar(self.status_label)
-            self.set_content(toolbar)
+        # ---- state & callbacks ----
 
+        def _save_prefs_from_ui(self, *_args) -> None:
+            self.prefs["host_name"] = self.host_name_row.get_text().strip() or "Raz"
+            self.prefs["join_name"] = self.join_name_row.get_text().strip() or "Lili"
+            self.prefs["port"] = self._current_host_port()
+            self.prefs["character"] = CHARACTERS[self.host_char_row.get_selected()][0]
+            self.prefs["gamemode"] = GAMEMODES[self.host_mode_row.get_selected()][0]
+            self.prefs["start_level"] = START_LEVELS[self.start_level_row.get_selected()][0]
+            self.prefs["skip_intro"] = self.skip_intro_row.get_active()
+            self.prefs["keep_cutscenes"] = self.keep_cutscenes_row.get_active()
+            self.prefs["game_dir"] = self.dir_row.get_text().strip()
+            save_launcher_prefs(self.prefs)
+
+        def _on_lobby_setting_changed(self) -> None:
+            self._refresh_hero_badges()
+            self._save_prefs_from_ui()
+
+        def _on_port_changed(self, *_args) -> None:
             self._refresh_invite_code()
-            GLib.timeout_add(1000, self._poll_lan_lobbies)
-            self._check_updates_async(silent=True)
+            self._refresh_hero_badges()
+            self._save_prefs_from_ui()
 
-        def _on_open_logs_clicked(self, _btn) -> None:
-            from pathlib import Path
+        def _refresh_hero_badges(self) -> None:
+            child = self.hero_badges_box.get_first_child()
+            while child is not None:
+                nxt = child.get_next_sibling()
+                self.hero_badges_box.remove(child)
+                child = nxt
+            port = self._current_host_port()
+            mode_lbl = GAMEMODES[self.host_mode_row.get_selected()][1].split(" (")[0]
+            lvl_code = START_LEVELS[self.start_level_row.get_selected()][0]
+            self.hero_badges_box.append(make_pill(f"UDP {port}", "psy-pill-accent"))
+            self.hero_badges_box.append(make_pill(mode_lbl))
+            self.hero_badges_box.append(make_pill(lvl_code))
+            self.hero_badges_box.append(make_pill("Up to 16 Players"))
+
+        def _select_character_by_id(self, char_id: str, silent: bool = False) -> None:
+            ids = [c[0] for c in CHARACTERS]
+            if char_id not in ids:
+                return
+            idx = ids.index(char_id)
+            self._syncing_char = True
+            try:
+                self.host_char_row.set_selected(idx)
+                self.join_char_row.set_selected(idx)
+            finally:
+                self._syncing_char = False
+            for cid, btn in self._char_buttons.items():
+                if cid == char_id:
+                    btn.add_css_class("psy-card-selected")
+                else:
+                    btn.remove_css_class("psy-card-selected")
+            if not silent:
+                self._save_prefs_from_ui()
+
+        def _on_char_card_clicked(self, char_id: str, display_name: str) -> None:
+            self._select_character_by_id(char_id, silent=False)
+            self.show_toast(f"Selected {display_name}")
+
+        def _on_host_char_changed(self, *_args) -> None:
+            if self._syncing_char:
+                return
+            cid = CHARACTERS[self.host_char_row.get_selected()][0]
+            for k, btn in self._char_buttons.items():
+                if k == cid:
+                    btn.add_css_class("psy-card-selected")
+                else:
+                    btn.remove_css_class("psy-card-selected")
+            self._save_prefs_from_ui()
+
+        def _on_join_char_changed(self, *_args) -> None:
+            if self._syncing_char:
+                return
+            self._save_prefs_from_ui()
+
+        def _refresh_game_install_status(self) -> None:
+            d = resolve_game_dir(self.dir_row.get_text().strip())
+            installed = (d / "Psychonauts").is_file() or (d / "Psychonauts.exe").is_file()
+            self.sidebar_install_pill.remove_css_class("psy-pill-ready")
+            self.sidebar_install_pill.remove_css_class("psy-pill-warn")
+            if installed:
+                self.sidebar_install_pill.set_label("Game Ready")
+                self.sidebar_install_pill.add_css_class("psy-pill-ready")
+            else:
+                self.sidebar_install_pill.set_label("Game Not Found")
+                self.sidebar_install_pill.add_css_class("psy-pill-warn")
+
+        def _pick_game_dir(self) -> None:
+            dialog = Gtk.FileDialog(title="Select Psychonauts Game Directory")
+
+            def on_done(dlg, res):
+                try:
+                    folder = dlg.select_folder_finish(res)
+                    if folder and folder.get_path():
+                        resolved = resolve_game_dir(folder.get_path())
+                        self.dir_row.set_text(str(resolved))
+                        self._save_prefs_from_ui()
+                        self._refresh_game_install_status()
+                except Exception:
+                    pass
+
+            dialog.select_folder(self, None, on_done)
+
+        def _paste_join_code(self) -> None:
+            clipboard = Gdk.Display.get_default().get_clipboard()
+
+            def on_text(cb, res):
+                try:
+                    txt = cb.read_text_finish(res)
+                    if txt:
+                        self.join_code_row.set_text(txt.strip())
+                except Exception:
+                    pass
+
+            clipboard.read_text_async(None, on_text)
+
+        def _on_open_logs_clicked(self) -> None:
             log_dir = Path.home() / ".local" / "share" / "psycoopdx"
             log_dir.mkdir(parents=True, exist_ok=True)
-            Gtk.show_uri(self, log_dir.as_uri(), Gdk.CURRENT_TIME)
+            Gtk.FileLauncher.new(Gio.File.new_for_path(str(log_dir))).launch(self, None, None, None)
 
-        def _check_updates_async(self, silent: bool = False):
+        def _open_about(self) -> None:
+            about = Adw.AboutDialog(
+                application_name=APP_NAME,
+                application_icon=APP_ID,
+                version=VERSION,
+                developer_name="Corey Willis",
+                website="https://github.com/coreydwillis/psycoopdx",
+                issue_url="https://github.com/coreydwillis/psycoopdx/issues",
+                license_type=Gtk.License.MIT_X11,
+                comments=(
+                    "Cross-platform cooperative & multiplayer mod for Psychonauts (2005). "
+                    "No copyrighted game files included."
+                ),
+            )
+            about.add_credit_section(
+                "Inspired By & References",
+                [
+                    "sm64coopdx (coop-deluxe)",
+                    "psychonauts-decomp (DrDecki)",
+                ],
+            )
+            about.present(self)
+
+        def _check_updates_async(self, silent: bool = False) -> None:
             if not silent:
-                self.status_label.set_text("Checking GitHub Releases for updates…")
+                self.show_toast("Checking GitHub Releases for updates…")
 
             def worker():
                 try:
@@ -230,25 +840,24 @@ def run_gui(initial_game_dir: str | None) -> int:
         def _on_update_checked(self, upd: ReleaseUpdate | None, err: str | None, silent: bool):
             if err:
                 if not silent:
-                    self.status_label.set_text(f"Update check failed: {err}")
+                    self.show_toast(f"Update check failed: {err}", timeout=5)
                 return False
             if upd is None:
                 if not silent:
-                    self.status_label.set_text(f"psycoopdx is up to date ({TAG_VERSION}).")
+                    self.show_toast(f"{APP_NAME} is up to date ({TAG_VERSION}).")
                 return False
 
             self._pending_update = upd
             self.update_banner.set_title(f"Update available: {upd.tag}")
-            self.update_banner.set_button_label("Install Update" if is_flatpak() and upd.asset_url else "Open Release")
+            self.update_banner.set_button_label(
+                "Install Update" if is_flatpak() and upd.asset_url else "Open Release"
+            )
             self.update_banner.set_revealed(True)
             if not silent:
-                self.status_label.set_text(f"New version {upd.tag} available!")
+                self.show_toast(f"New version {upd.tag} available!")
             return False
 
-        def _on_check_updates_clicked(self, *_args):
-            self._check_updates_async(silent=False)
-
-        def _on_install_update_clicked(self, *_args):
+        def _on_install_update_clicked(self, *_args) -> None:
             upd = self._pending_update
             if not upd:
                 return
@@ -257,21 +866,25 @@ def run_gui(initial_game_dir: str | None) -> int:
                 return
 
             self.update_banner.set_revealed(False)
-            self.status_label.set_text(f"Downloading {upd.tag}…")
+            self.show_toast(f"Downloading {upd.tag}…")
 
             def worker():
                 try:
                     tag = download_and_install_flatpak_update(
                         upd,
-                        on_progress=lambda msg: GLib.idle_add(self.status_label.set_text, msg),
+                        on_progress=lambda msg: GLib.idle_add(self.show_toast, msg),
                     )
-                    GLib.idle_add(self.status_label.set_text, f"Updated to {tag}! Restart psycoopdx to use the new version.")
+                    GLib.idle_add(
+                        self.show_toast,
+                        f"Updated to {tag}! Restart {APP_NAME} to use the new version.",
+                        6,
+                    )
                 except Exception as exc:
-                    GLib.idle_add(self.status_label.set_text, f"Update failed: {exc}")
+                    GLib.idle_add(self.show_toast, f"Update failed: {exc}", 6)
 
             threading.Thread(target=worker, daemon=True).start()
 
-        def _on_close(self, *_args):
+        def _on_close(self, *_args) -> bool:
             self.scanner.stop()
             return False
 
@@ -282,17 +895,16 @@ def run_gui(initial_game_dir: str | None) -> int:
             except ValueError:
                 return 27777
 
-        def _refresh_invite_code(self, *_args):
+        def _refresh_invite_code(self, *_args) -> None:
             port = self._current_host_port()
             code = encode_room_code(self.lan_ip, port) or f"{self.lan_ip}:{port}"
-            self.invite_row.set_title(code)
-            self.invite_row.set_subtitle(f"LAN Address: {self.lan_ip}:{port}")
+            self.invite_code_lbl.set_label(code)
+            self.invite_addr_lbl.set_label(f"LAN Address: {self.lan_ip}:{port}")
 
-        def _on_copy_invite(self, *_args):
-            code = self.invite_row.get_title()
-            clipboard = Gdk.Display.get_default().get_clipboard()
-            clipboard.set(code)
-            self.status_label.set_text(f"Copied invite code {code} to clipboard!")
+        def _on_copy_invite(self, *_args) -> None:
+            code = self.invite_code_lbl.get_label()
+            Gdk.Display.get_default().get_clipboard().set(code)
+            self.show_toast(f"Copied {code} to clipboard")
 
         def _poll_lan_lobbies(self) -> bool:
             lobbies = self.scanner.poll()
@@ -302,28 +914,51 @@ def run_gui(initial_game_dir: str | None) -> int:
 
             if not lobbies:
                 self.lan_empty_row.set_visible(True)
+                self.lan_count_pill.set_visible(False)
+                self.join_status_pill.set_label("Scanning LAN (UDP 27778)…")
+                self.join_status_pill.remove_css_class("psy-pill-ready")
                 return True
 
             self.lan_empty_row.set_visible(False)
+            self.lan_count_pill.set_label(str(len(lobbies)))
+            self.lan_count_pill.set_visible(True)
+            noun = "Lobby" if len(lobbies) == 1 else "Lobbies"
+            self.join_status_pill.set_label(f"{len(lobbies)} Live LAN {noun}")
+            self.join_status_pill.add_css_class("psy-pill-ready")
+
             for lobby in lobbies:
                 row = Adw.ActionRow(
-                    title=f"{lobby.host_name}'s Lobby ({lobby.gamemode})",
-                    subtitle=f"{lobby.host_ip}:{lobby.game_port} • {lobby.player_count}/{lobby.max_players} players • Level: {lobby.host_level}",
+                    title=esc(f"{lobby.host_name}'s Lobby"),
+                    subtitle=esc(f"{lobby.host_ip}:{lobby.game_port} • World: {lobby.host_level}"),
                 )
-                btn = Gtk.Button(label="Join", valign=Gtk.Align.CENTER)
-                btn.add_css_class("suggested-action")
-                btn.connect("clicked", self._on_join_lan_lobby, lobby)
+                dot = Gtk.Box(valign=Gtk.Align.CENTER, css_classes=["psy-live-dot"])
+                row.add_prefix(dot)
+
+                badges = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
+                badges.append(make_pill(lobby.gamemode.replace("_", " ").title(), "psy-pill-accent"))
+                badges.append(make_pill(f"{lobby.player_count}/{lobby.max_players}"))
+                row.add_suffix(badges)
+
+                btn = make_button(
+                    "Join",
+                    lambda l=lobby: self._on_join_lan_lobby(l),
+                    styles=("suggested-action", "pill"),
+                )
+                btn.set_valign(Gtk.Align.CENTER)
                 row.add_suffix(btn)
                 self.lan_group.add(row)
                 self._lan_rows.append(row)
             return True
 
-        def _on_join_lan_lobby(self, _btn, lobby: LanLobby):
+        def _on_join_lan_lobby(self, lobby: LanLobby) -> None:
             lvl = lobby.host_level.strip()
-            target_level = lvl if (lvl and lvl.upper() != "MENU" and not lvl.upper().startswith("ST")) else None
+            target_level = (
+                lvl if (lvl and lvl.upper() != "MENU" and not lvl.upper().startswith("ST")) else None
+            )
             self._launch_client(lobby.host_ip, lobby.game_port, target_level)
 
-        def _on_host_launch(self, *_args):
+        def _on_host_launch(self, *_args) -> None:
+            self._save_prefs_from_ui()
             cfg = LauncherConfig(
                 mode="host",
                 host="127.0.0.1",
@@ -337,15 +972,16 @@ def run_gui(initial_game_dir: str | None) -> int:
             )
             self._do_launch(cfg)
 
-        def _on_join_launch(self, *_args):
+        def _on_join_launch(self, *_args) -> None:
             raw = self.join_code_row.get_text().strip()
             decoded = decode_room_code(raw)
             if not decoded:
-                self.status_label.set_text("Enter a valid Invite Code (PSY-...) or IP:Port.")
+                self.show_toast("Enter a valid Invite Code (PSY-…) or IP:Port.")
                 return
             self._launch_client(decoded[0], decoded[1])
 
-        def _launch_client(self, ip: str, port: int, start_level: str | None = None):
+        def _launch_client(self, ip: str, port: int, start_level: str | None = None) -> None:
+            self._save_prefs_from_ui()
             cfg = LauncherConfig(
                 mode="client",
                 host=ip,
@@ -359,26 +995,51 @@ def run_gui(initial_game_dir: str | None) -> int:
             )
             self._do_launch(cfg)
 
-        def _do_launch(self, cfg: LauncherConfig):
+        def _do_launch(self, cfg: LauncherConfig) -> None:
             game_dir = resolve_game_dir(self.dir_row.get_text().strip())
             try:
                 launch_psychonauts(game_dir, cfg)
                 if cfg.mode == "host":
-                    self.status_label.set_text(f"Hosting on UDP {cfg.port}! Psychonauts launched.")
+                    self.show_toast(f"Hosting on UDP {cfg.port} — Psychonauts launched!", timeout=4)
                 else:
-                    self.status_label.set_text(f"Joining {cfg.host}:{cfg.port}! Psychonauts launched.")
+                    self.show_toast(f"Joining {cfg.host}:{cfg.port} — Psychonauts launched!", timeout=4)
             except Exception as exc:
-                self.status_label.set_text(f"Launch failed: {exc}")
+                self.show_toast(f"Launch failed: {exc}", timeout=6)
 
     class PsyCoopApp(Adw.Application):
         def __init__(self, game_dir: Path):
             super().__init__(application_id=APP_ID)
             self.game_dir = game_dir
 
+        def _apply_theme_and_css(self, prefs: dict) -> None:
+            display = Gdk.Display.get_default()
+            css = Gtk.CssProvider()
+            css_path = Path(__file__).resolve().parent / "style.css"
+            if css_path.is_file():
+                css.load_from_path(str(css_path))
+                Gtk.StyleContext.add_provider_for_display(
+                    display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+                )
+
+            dyn = Gtk.CssProvider()
+            dyn.load_from_string(_build_dynamic_char_css())
+            Gtk.StyleContext.add_provider_for_display(
+                display, dyn, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+
+            theme = theme_override or prefs.get("theme", "system")
+            scheme = {
+                "light": Adw.ColorScheme.FORCE_LIGHT,
+                "dark": Adw.ColorScheme.FORCE_DARK,
+            }.get(theme, Adw.ColorScheme.DEFAULT)
+            Adw.StyleManager.get_default().set_color_scheme(scheme)
+
         def do_activate(self):
             win = self.props.active_window
             if not win:
-                win = PsyCoopWindow(self, self.game_dir)
+                prefs = load_launcher_prefs()
+                self._apply_theme_and_css(prefs)
+                win = PsyCoopWindow(self, self.game_dir, prefs)
             win.present()
 
     app = PsyCoopApp(resolve_game_dir(initial_game_dir))
@@ -386,10 +1047,11 @@ def run_gui(initial_game_dir: str | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="psycoopdx Lobby Launcher for Psychonauts")
+    parser = argparse.ArgumentParser(description="PsyCoopDX Lobby Launcher for Psychonauts")
     parser.add_argument("--game-dir", default=None, help="Path to Psychonauts installation directory")
+    parser.add_argument("--theme", choices=("system", "light", "dark"), default=None, help="Override color scheme")
     args = parser.parse_args(argv)
-    return run_gui(args.game_dir)
+    return run_gui(args.game_dir, theme_override=args.theme)
 
 
 if __name__ == "__main__":

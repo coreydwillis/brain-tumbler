@@ -1,0 +1,115 @@
+/* Nebula-aligned libadwaita styling — follows system light/dark theme and accent color. */
+
+.psy-hero-card {
+  padding: 18px 20px;
+  border-radius: 14px;
+  background-color: alpha(currentColor, 0.04);
+  outline: 1px solid alpha(currentColor, 0.09);
+  outline-offset: -1px;
+}
+
+.psy-invite-card {
+  padding: 14px 18px;
+  border-radius: 12px;
+  background-color: alpha(@accent_bg_color, 0.10);
+  outline: 1px solid alpha(@accent_bg_color, 0.35);
+  outline-offset: -1px;
+}
+
+.psy-invite-code {
+  font-family: monospace;
+  font-size: 1.25em;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+
+.psy-flow flowboxchild {
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border-radius: 12px;
+}
+
+.psy-card-btn {
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border-radius: 12px;
+}
+
+.psy-card {
+  padding: 12px;
+  border-radius: 12px;
+  background-color: alpha(currentColor, 0.035);
+  outline: 1px solid alpha(currentColor, 0.08);
+  outline-offset: -1px;
+  transition: background-color 160ms ease, outline-color 160ms ease, box-shadow 160ms ease;
+}
+
+.psy-card-btn:hover .psy-card {
+  background-color: alpha(currentColor, 0.075);
+  outline-color: alpha(@accent_bg_color, 0.55);
+  box-shadow: 0 4px 12px alpha(black, 0.14);
+}
+
+.psy-card-selected .psy-card {
+  background-color: alpha(@accent_bg_color, 0.14);
+  outline: 2px solid @accent_bg_color;
+  outline-offset: -2px;
+}
+
+.psy-avatar-badge {
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 1.05em;
+  color: #10141c;
+  box-shadow: 0 2px 6px alpha(black, 0.25);
+}
+
+.psy-pill-badge {
+  font-size: 0.74em;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.10);
+}
+
+.psy-pill-accent {
+  background-color: alpha(@accent_bg_color, 0.18);
+  color: @accent_color;
+}
+
+.psy-pill-ready {
+  background-color: alpha(@success_bg_color, 0.22);
+  color: @success_color;
+}
+
+.psy-pill-warn {
+  background-color: alpha(@warning_bg_color, 0.25);
+  color: @warning_color;
+}
+
+.psy-kbd {
+  font-family: monospace;
+  font-size: 0.85em;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background-color: alpha(currentColor, 0.09);
+  outline: 1px solid alpha(currentColor, 0.14);
+  outline-offset: -1px;
+}
+
+.psy-sidebar-footer {
+  border-top: 1px solid alpha(currentColor, 0.10);
+  padding: 10px 12px 12px 12px;
+}
+
+.psy-live-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 999px;
+  background-color: @success_color;
+}
