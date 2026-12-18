@@ -26,6 +26,7 @@ enum class LuaHookEvent : int {
     OnLevelInit = 4,
     OnChatMessage = 5,
     OnPlayerTouch = 6,
+    OnRoundEnd = 7,
 };
 
 struct LuaModInfo {
@@ -128,6 +129,7 @@ private:
     bool tracking_initialized_ = false;
     std::array<bool, kMaxPlayers> prev_connected_{};
     std::string prev_level_;
+    std::int64_t prev_round_state_ = 0;
     std::size_t last_chat_seen_ = 0;
     float update_accum_ = 0.0f;
     std::array<std::array<float, kMaxPlayers>, kMaxPlayers> touch_cooldowns_{};

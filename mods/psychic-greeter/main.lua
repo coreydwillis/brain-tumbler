@@ -1,7 +1,8 @@
--- name: Psychic Greeter & Dice Roller
--- description: Example psycoopdx Lua 5.4 community mod adding /roll, /where, and welcome greetings
+-- name: Psychic Greeter & Camp Compass
+-- description: Built-in psycoopdx Lua 5.4 mod adding /roll, /where (friendly world names), /gg, and round cheers
 
 local seed_step = 0
+local last_winner = ""
 
 local function on_player_connected(playerIndex)
     if not network_is_server() then
@@ -10,6 +11,13 @@ local function on_player_connected(playerIndex)
     local p = gNetworkPlayers[playerIndex]
     if p and p.connected and playerIndex ~= network_local_index() then
         psy_chat_broadcast("Welcome to Whispering Rock, " .. p.name .. "!")
+    end
+end
+
+local function on_round_end(winner)
+    last_winner = winner or ""
+    if last_winner ~= "" then
+        psy_chat_local("Round finished! Type /gg to cheer for " .. last_winner .. "!")
     end
 end
 
@@ -31,13 +39,26 @@ local function on_where_command(_arg)
         local p = gNetworkPlayers[i]
         if p and p.connected then
             local lvl = (p.level and p.level ~= "") and p.level or "MENU"
-            table.insert(parts, p.name .. "@" .. lvl)
+            local label = psy_get_world_name and psy_get_world_name(lvl) or lvl
+            table.insert(parts, p.name .. " @ " .. label)
         end
     end
-    psy_chat_local("Players: " .. table.concat(parts, ", "))
+    psy_chat_local("Players: " .. table.concat(parts, " | "))
+    return true
+end
+
+local function on_gg_command(_arg)
+    psy_play_sound("RankUpPsi")
+    if last_winner ~= "" then
+        psy_chat_broadcast("GG! Great round, " .. last_winner .. "!")
+    else
+        psy_chat_broadcast("GG everyone!")
+    end
     return true
 end
 
 hook_event(HOOK_ON_PLAYER_CONNECTED, on_player_connected)
+hook_event(HOOK_ON_ROUND_END, on_round_end)
 hook_chat_command("roll", "Roll a psychic die (usage: /roll [sides])", on_roll_command)
-hook_chat_command("where", "Show every connected player's current Mental World", on_where_command)
+hook_chat_command("where", "Show every connected player's friendly Mental World name", on_where_command)
+hook_chat_command("gg", "Celebrate a great round in chat with a psychic chime", on_gg_command)

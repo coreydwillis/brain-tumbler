@@ -75,6 +75,10 @@ public:
     bool teleport_to_teammate(EngineAdapter& adapter);
     bool teleport_to_player(const std::string& query, EngineAdapter& adapter);
     bool bring_player_to_host(const std::string& query, EngineAdapter& adapter);
+    bool goto_world(const std::string& world_query, EngineAdapter& adapter);
+    bool unstuck_local_player(EngineAdapter& adapter);
+    float unstuck_cooldown_remaining() const { return unstuck_cooldown_sec_; }
+    void set_unstuck_cooldown_sec(float seconds) { unstuck_cooldown_duration_sec_ = seconds; }
     bool is_teleport_blocked_by_mode(std::string* out_mode_label = nullptr) const;
     std::uint8_t find_connected_player_by_name(const std::string& query, bool exclude_self = true) const;
     bool kick_player(const std::string& query, const std::string& reason, EngineAdapter& adapter, bool ban = false);
@@ -228,6 +232,8 @@ private:
     float char_switch_cooldown_sec_ = 0.0f;
     float char_switch_cooldown_duration_sec_ = 2.5f;
     float coop_rally_cooldown_sec_ = 0.0f;
+    float unstuck_cooldown_sec_ = 0.0f;
+    float unstuck_cooldown_duration_sec_ = 10.0f;
     float peer_timeout_sec_ = 8.0f;
     float snapshot_accum_ = 0.0f;
     float npc_sync_accum_ = 0.0f;

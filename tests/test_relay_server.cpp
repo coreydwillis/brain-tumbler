@@ -2,6 +2,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
+#include "mods/world_registry.h"
 #include "net/network_manager.h"
 #include "net/relay_server.h"
 #include "net/udp_transport.h"
@@ -348,11 +349,50 @@ int main() {
     client_ad.level = "MMI1";
     pump(6);
 
-    // Fair-play teleport guard: active Hide & Seek blocks F7 / /tp
+    // Fair-play teleport guard: active Hide & Seek blocks F7 / /tp / /goto
     gm.start_hide_and_seek(host, &host_ad, "MMI1", 10.0f, 60.0f);
     pump(10);
     PSY_CHECK(!client.teleport_to_teammate(client_ad));
     PSY_CHECK(!client.teleport_to_player("RazHost", client_ad));
+    PSY_CHECK(!client.goto_world("velvetopia", client_ad));
+
+    // Host /stopround cleanly cancels active round back to Waiting and unblocks /goto
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/stopround"));
+    pump(10);
+    PSY_CHECK(gm.round_state(host) == RoundState::Waiting);
+    PSY_CHECK(gm.round_state(client) == RoundState::Waiting);
+
+    // WorldRegistry resolution + /goto (independent client travel) + /unstuck + smart arena re-anchoring
+    PSY_CHECK(WorldRegistry::resolve_level_code("milkman") == std::optional<std::string>("MMI1"));
+    PSY_CHECK(WorldRegistry::resolve_level_code("velvetopia") == std::optional<std::string>("BVES"));
+    PSY_CHECK(WorldRegistry::friendly_name("MMI1") == "Milkman Conspiracy");
+    PSY_CHECK(gm.handle_chat_command(client, &client_ad, "/goto velvetopia"));
+    PSY_CHECK(client_ad.level == "BVES");
+    client_ad.teleported = false;
+    client_ad.state.position = Vec3{10.0f, 20.0f, 30.0f};
+    PSY_CHECK(gm.handle_chat_command(client, &client_ad, "/unstuck"));
+    PSY_CHECK(client_ad.teleported);
+    PSY_CHECK(client_ad.last_teleport.y > 190.0f);
+    // Cooldown prevents immediate second /unstuck spam
+    PSY_CHECK(!client.unstuck_local_player(client_ad));
+
+    // Smart cross-level arena re-anchor on /kothstart velvetopia
+    host_ad.level = "CAMA";
+    host_ad.state.position = Vec3{0.0f, 0.0f, 0.0f};
+    pump(4);
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/kothstart velvetopia"));
+    PSY_CHECK(host_ad.level == "BVES");
+    host_ad.state.position = Vec3{3200.0f, 50.0f, -400.0f};
+    pump(8);
+    {
+        const auto kx = host.session().global_sync_table().get("kothX");
+        PSY_CHECK(kx.has_value() && std::holds_alternative<double>(*kx));
+        PSY_CHECK(std::fabs(std::get<double>(*kx) - 3200.0) < 1.0);
+    }
+
+    // Re-enter active Hide & Seek briefly before testing Round End Podium
+    gm.start_hide_and_seek(host, &host_ad, "MMI1", 10.0f, 60.0f);
+    pump(6);
 
     // Round end publishes Top-3 Podium Summary automatically
     host.session().player_sync_table(0).set("score", static_cast<std::int64_t>(150));

@@ -1,5 +1,6 @@
 #include "net/network_manager.h"
 #include "mods/character_registry.h"
+#include "mods/world_registry.h"
 #include "net/security_utils.h"
 #include "net/serializer.h"
 
@@ -335,6 +336,7 @@ void CoopNetworkManager::stop() {
     elapsed_sec_ = 0.0f;
     char_switch_cooldown_sec_ = 0.0f;
     coop_rally_cooldown_sec_ = 0.0f;
+    unstuck_cooldown_sec_ = 0.0f;
     snapshot_accum_ = 0.0f;
     npc_sync_accum_ = 0.0f;
     progression_poll_accum_ = 0.0f;
@@ -371,6 +373,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
     if (coop_rally_cooldown_sec_ > 0.0f) {
         coop_rally_cooldown_sec_ = std::max(0.0f, coop_rally_cooldown_sec_ - dt);
+    }
+    if (unstuck_cooldown_sec_ > 0.0f) {
+        unstuck_cooldown_sec_ = std::max(0.0f, unstuck_cooldown_sec_ - dt);
     }
 
     // 1. Drain all incoming UDP datagrams and flush local queued HUD chat announcements
@@ -1144,7 +1149,78 @@ bool CoopNetworkManager::bring_player_to_host(const std::string& query, EngineAd
 
     const std::string& tname = session_.network_players()[target].display_name;
     adapter.play_sound_cue("CensorPortalSwoosh");
-    adapter.show_hud_message("[psycoopdx] Brought " + tname + " to " + last_local_level_ + "!");
+    adapter.show_hud_message("[psycoopdx] Brought " + tname + " to " + WorldRegistry::short_label(last_local_level_) + "!");
+    return true;
+}
+
+bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapter& adapter) {
+    if (!connected_) {
+        adapter.show_hud_message("[psycoopdx] Connect to a lobby before using /goto.");
+        return false;
+    }
+    std::string blocked_mode;
+    if (is_teleport_blocked_by_mode(&blocked_mode)) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] World travel (/goto) is disabled during active " + blocked_mode + " rounds!");
+        return false;
+    }
+    const auto resolved = WorldRegistry::resolve_level_code(world_query);
+    if (!resolved || !is_safe_level_name(*resolved)) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Unknown world '" + world_query + "'. Type /worlds to list destinations.");
+        return false;
+    }
+    pending_arrival_target_ = 0xFF;
+    pending_arrival_level_.clear();
+    adapter.play_sound_cue("CensorPortalSwoosh");
+    adapter.show_hud_message("[psycoopdx] Traveling to " + WorldRegistry::short_label(*resolved) + "...");
+    adapter.warp_to_level(*resolved);
+    return true;
+}
+
+bool CoopNetworkManager::unstuck_local_player(EngineAdapter& adapter) {
+    if (!connected_ || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
+        adapter.show_hud_message("[psycoopdx] Enter a playable world before using /unstuck.");
+        return false;
+    }
+    if (unstuck_cooldown_sec_ > 0.0f) {
+        const int rem = std::max(1, static_cast<int>(unstuck_cooldown_sec_ + 0.9f));
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] /unstuck cooldown (" + std::to_string(rem) + "s)...");
+        return false;
+    }
+    unstuck_cooldown_sec_ = unstuck_cooldown_duration_sec_;
+
+    const PlayerState me = adapter.read_local_player_state();
+    Vec3 dest = me.position;
+    bool nudged_to_teammate = false;
+
+    // In Co-op (or Waiting/Ended), prefer moving gently beside a nearby same-level teammate if within 20m
+    if (!is_teleport_blocked_by_mode()) {
+        const auto& players = session_.network_players();
+        float best_dist = 2000.0f;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (i == local_global_index_ || !players[i].connected) continue;
+            if (players[i].level_code != last_local_level_ || !interpolators_[i].has_state()) continue;
+            const float d = vec3_dist(me.position, latest_states_[i].position);
+            if (d > 80.0f && d < best_dist) {
+                best_dist = d;
+                dest = latest_states_[i].position;
+                dest.x += 120.0f;
+                dest.y += 45.0f;
+                nudged_to_teammate = true;
+            }
+        }
+    }
+    if (!nudged_to_teammate) {
+        dest.y += 180.0f;
+        dest.x += 35.0f;
+    }
+    adapter.teleport_local_player(dest);
+    adapter.play_sound_cue("CensorPortalSwoosh");
+    adapter.show_hud_message(nudged_to_teammate
+                                 ? "[psycoopdx] Unstuck! Repositioned beside a nearby teammate."
+                                 : "[psycoopdx] Unstuck! Nudged upward to clear geometry.");
     return true;
 }
 
@@ -2264,6 +2340,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (!was_connected) {
                 adapter.play_sound_cue("PopUpWindow");
                 adapter.show_hud_message("[psycoopdx] Connected to lobby! (" + std::to_string(count) + " players)");
+                std::string active_mode_label;
+                if (is_teleport_blocked_by_mode(&active_mode_label)) {
+                    adapter.show_hud_message("[psycoopdx] Mid-round join (" + active_mode_label +
+                                             "): follow the top-right HUD & radar objectives!");
+                }
             }
             break;
         }

@@ -43,6 +43,7 @@ Register event callbacks with `hook_event(hookId, fn)`:
 - `HOOK_ON_LEVEL_INIT` (`function(levelCode)`)
 - `HOOK_ON_CHAT_MESSAGE` (`function(playerIndex, text)`)
 - `HOOK_ON_PLAYER_TOUCH` (`function(playerA, playerB)`) - Fired when two same-level players come within 120 cm
+- `HOOK_ON_ROUND_END` (`function(winnerName)`) - Fired when any competitive round transitions to `Ended`
 
 Register custom slash commands (automatically added to `TAB` autocomplete!) with:
 
@@ -64,6 +65,9 @@ end)
 - `psy_warp_level(levelCode)` - Warp all players to a level code (Host only)
 - `psy_set_character(shortName)` - Switch the local playable character
 - `psy_get_gamemode()` -> active gamemode string (`"coop"`, `"hide_and_seek"`, etc.)
+- `psy_get_world_name(levelCode)` -> human-friendly world name (e.g. `"MMI1"` -> `"Milkman Conspiracy"`)
+- `psy_is_all_powers()` -> `boolean` (whether Host enabled Unlock All PSI Powers)
+- `psy_teleport(x, y, z)` -> `boolean` (teleports local player; automatically blocked during active competitive rounds)
 
 ## Security Sandbox
 

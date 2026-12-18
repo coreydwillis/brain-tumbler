@@ -64,6 +64,8 @@ public:
 
     // Starts or restarts a round for the currently active competitive mode (Host F10 shortcut)
     bool start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter);
+    // Cleanly cancels an active competitive round back to Waiting without changing modes (Host /stopround)
+    bool stop_round(CoopNetworkManager& net, EngineAdapter* adapter);
     // Cycles live across all 7 gameplay modes (Host F11 shortcut)
     GameMode cycle_mode(CoopNetworkManager& net, EngineAdapter* adapter);
     void reset_scores(CoopNetworkManager& net);
@@ -132,6 +134,8 @@ private:
     bool last_survivor_announced_ = false;
     bool all_ready_announced_ = false;
     RoundState last_observed_round_state_ = RoundState::Waiting;
+    std::string pending_arena_reanchor_level_;
+    GameMode pending_arena_reanchor_mode_ = GameMode::Coop;
     std::array<Vec3, kKothZoneCount> koth_zones_{};
     std::array<Vec3, kRaceCheckpointCount> race_checkpoints_{};
 };
