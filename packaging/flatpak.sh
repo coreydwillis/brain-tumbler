@@ -18,7 +18,9 @@ printf '[Application]\nname=%s\nruntime=org.gnome.Platform/x86_64/%s\nsdk=org.gn
 
 lib=$files/share/psychonauts-launcher
 mkdir -p "$lib" "$files/bin" "$files/share/applications" "$files/share/metainfo" \
-    "$files/share/icons/hicolor/scalable/apps" "$files/share/licenses/$id"
+    "$files/share/icons/hicolor/scalable/apps" \
+    "$files/share/icons/hicolor/256x256/apps" \
+    "$files/share/licenses/$id"
 
 cp -R psychonauts_launcher psychonauts-launcher "$lib/"
 chmod +x "$lib/psychonauts-launcher"
@@ -27,21 +29,51 @@ cp LICENSE "$files/share/licenses/$id/"
 cp "packaging/$id.desktop" "$files/share/applications/"
 cp "packaging/$id.metainfo.xml" "$files/share/metainfo/"
 cp "packaging/$id.svg" "$files/share/icons/hicolor/scalable/apps/"
+if [ -f "packaging/psychonauts-launcher-256.png" ]; then
+    cp "packaging/psychonauts-launcher-256.png" "$files/share/icons/hicolor/256x256/apps/$id.png"
+fi
 if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate "$files/share/applications/$id.desktop"
 fi
 if command -v appstreamcli >/dev/null 2>&1; then
     appstreamcli validate --no-net --explain "$files/share/metainfo/$id.metainfo.xml"
+    # Compose AppStream catalog into files/share/app-info/xmls/$id.xml.gz so offline .flatpak bundles
+    # carry full license (GPL-3.0-or-later), description, icon, and OARS age rating for Bazaar / GNOME Software.
+    appstreamcli compose --components="$id" --prefix=/app --origin="$id" \
+        --result-root="$files" --data-dir="$files/share/app-info/xmls" \
+        --icons-dir="$files/share/app-info/icons/flatpak" "$files" 2>/dev/null || true
+fi
+if [ ! -f "$files/share/app-info/xmls/$id.xml.gz" ]; then
+    mkdir -p "$files/share/app-info/xmls" "$files/share/app-info/icons/flatpak/256x256"
+    if [ -f "packaging/psychonauts-launcher-256.png" ]; then
+        cp "packaging/psychonauts-launcher-256.png" "$files/share/app-info/icons/flatpak/256x256/$id.png"
+    fi
+    python3 - "$files/share/metainfo/$id.metainfo.xml" "$files/share/app-info/xmls/$id.xml.gz" "$id" <<'PY'
+import gzip, sys, xml.etree.ElementTree as ET
+src, dst, app_id = sys.argv[1], sys.argv[2], sys.argv[3]
+comp = ET.parse(src).getroot()
+icon = ET.SubElement(comp, "icon", {"type": "cached", "width": "256", "height": "256"})
+icon.text = f"{app_id}.png"
+root = ET.Element("components", {"version": "0.14", "origin": "flatpak"})
+root.append(comp)
+xml_bytes = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8") + b"\n"
+with gzip.open(dst, "wb") as fh:
+    fh.write(xml_bytes)
+PY
 fi
 
-# Network access is used strictly for GitHub Releases update checks and downloads;
-# filesystem access is scoped to Psychonauts config, game folders, and update staging.
+# Scoped permissions:
+#   - No pulseaudio/microphone or direct DRI device access (the launcher UI does not use audio or 3D)
+#   - --share=network is used strictly for GitHub Releases update checks and downloads
+#   - --talk-name=org.freedesktop.Flatpak is required to spawn host Psychonauts, gamescope, and flatpak self-updates
+#   - Filesystem access is scoped strictly to Psychonauts config, game folders, and update staging
 flatpak build-finish "$app" --command=psychonauts-launcher \
-    --socket=wayland --socket=fallback-x11 --share=ipc --share=network --socket=pulseaudio \
-    --device=dri --talk-name=org.freedesktop.Flatpak \
-    --filesystem=~/Games:rw --filesystem=~/.local/share/Psychonauts:create \
+    --socket=wayland --socket=fallback-x11 --share=ipc --share=network \
+    --talk-name=org.freedesktop.Flatpak \
+    --filesystem=~/Games:create --filesystem=~/.local/share/Psychonauts:create \
     --filesystem=~/.local/share/psychonauts-launcher:create \
-    --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw
+    --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw \
+    --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw
 
 flatpak build-export "$work/repo" "$app" stable
 flatpak build-bundle "$work/repo" "out/Psychonauts_Launcher_${version}_Linux.flatpak" "$id" stable \

@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.1" date="2026-12-18">
+      <description>
+        <p>Composed AppStream catalog into the Flatpak bundle so GNOME Software and Bazaar recognize the GPL-3.0-or-later license, removed unnecessary PulseAudio/microphone and DRI device permissions, and added Flatpak Steam path support.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-18">
       <description>
         <p>Redesigned app icon with Razputin's welding goggles, added universal and OS-specific modernization fixes (un-inverted camera defaults, controller spin fix, Smart Camera toggle, Linux system OpenAL and SDL audio, Windows High-DPI/compat/affinity, macOS Retina HiDPI/overlay), and added GitHub Releases auto-update support.</p>

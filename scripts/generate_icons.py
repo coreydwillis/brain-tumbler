@@ -36,6 +36,9 @@ def main() -> None:
     png_1024.save(PKG / "io.github.coreydwillis.PsychonautsLauncher.png", optimize=True)
     png_1024.save(MACOS_PNG, optimize=True)
 
+    png_256 = render_svg(256)
+    png_256.save(PKG / "psychonauts-launcher-256.png", optimize=True)
+
     # Multi-resolution Windows .ico (taskbar, titlebar, Explorer, Alt-Tab)
     ico_sizes = [16, 24, 32, 48, 64, 128, 256]
     ico_imgs = [render_svg(s) for s in ico_sizes]
@@ -49,6 +52,7 @@ def main() -> None:
     print(f"Generated icons from {SVG.name}:")
     for p in (
         PKG / "io.github.coreydwillis.PsychonautsLauncher.png",
+        PKG / "psychonauts-launcher-256.png",
         MACOS_PNG,
         WIN_ICO,
     ):

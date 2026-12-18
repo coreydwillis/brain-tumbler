@@ -5,5 +5,5 @@ Comment=Configure display, graphics, and launch options for Psychonauts
 Exec=psychonauts-launcher
 Icon=io.github.coreydwillis.PsychonautsLauncher
 Terminal=false
-Categories=Game;Utility;
+Categories=Game;
 StartupNotify=true
