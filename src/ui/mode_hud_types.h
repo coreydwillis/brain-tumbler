@@ -78,13 +78,17 @@ struct ChatOverlayState {
 struct QuickMenuOverlayState {
     bool open = false;
     std::string title;
+    std::string subtitle;
     std::string footer_hint;
     int selected_index = 0;
     std::vector<std::string> items;
+    std::vector<std::string> shortcuts;
 
     bool operator==(const QuickMenuOverlayState& o) const {
-        return open == o.open && title == o.title && footer_hint == o.footer_hint &&
-               selected_index == o.selected_index && items == o.items;
+        return open == o.open && title == o.title && subtitle == o.subtitle &&
+               footer_hint == o.footer_hint &&
+               selected_index == o.selected_index && items == o.items &&
+               shortcuts == o.shortcuts;
     }
     bool operator!=(const QuickMenuOverlayState& o) const { return !(*this == o); }
 };

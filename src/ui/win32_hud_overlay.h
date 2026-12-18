@@ -137,7 +137,8 @@ public:
                                        ? (3 + static_cast<int>(chat_overlay_.recent_lines.size()))
                                        : 0;
             const int menu_lines = (quick_menu_.open && !quick_menu_.items.empty())
-                                       ? (2 + static_cast<int>(quick_menu_.items.size()))
+                                       ? ((quick_menu_.subtitle.empty() ? 2 : 3) +
+                                          static_cast<int>(quick_menu_.items.size()))
                                        : 0;
             int mode_lines = 0;
             if (mode_panel_.visible) {
@@ -182,9 +183,14 @@ public:
             }
             if (quick_menu_.open) {
                 max_chars = std::max(max_chars, quick_menu_.title.size() + 4);
+                max_chars = std::max(max_chars, quick_menu_.subtitle.size() + 2);
                 max_chars = std::max(max_chars, quick_menu_.footer_hint.size());
-                for (const auto& qi : quick_menu_.items) {
-                    max_chars = std::max(max_chars, qi.size() + 4);
+                for (std::size_t idx = 0; idx < quick_menu_.items.size(); ++idx) {
+                    std::size_t rlen = quick_menu_.items[idx].size() + 7;
+                    if (idx < quick_menu_.shortcuts.size() && !quick_menu_.shortcuts[idx].empty()) {
+                        rlen += quick_menu_.shortcuts[idx].size() + 4;
+                    }
+                    max_chars = std::max(max_chars, rlen);
                 }
             }
             const int radar_extra_w = has_radar ? (kRadarSize + 24) : 0;
@@ -558,6 +564,12 @@ private:
             DeleteObject(mbr);
             draw_shadow_text(target_dc, kPad + 4, y, qmenu.title, accent_rgb);
             y += kLineHeight + 2;
+            if (!qmenu.subtitle.empty()) {
+                if (small_font_) SelectObject(target_dc, small_font_);
+                draw_shadow_text(target_dc, kPad + 4, y + 1, qmenu.subtitle, RGB(188, 224, 250));
+                if (font_) SelectObject(target_dc, font_);
+                y += kLineHeight;
+            }
             for (std::size_t idx = 0; idx < qmenu.items.size(); ++idx) {
                 const bool sel = (static_cast<int>(idx) == qmenu.selected_index);
                 const bool is_confirm = (qmenu.items[idx].rfind("CONFIRM:", 0) == 0);
@@ -569,7 +581,12 @@ private:
                 }
                 const COLORREF col = is_confirm ? RGB(255, 96, 96)
                                                 : (sel ? RGB(255, 255, 255) : RGB(214, 228, 244));
-                draw_shadow_text(target_dc, kPad + 4, y, (sel ? "> " : "  ") + qmenu.items[idx], col);
+                const std::string num_pfx = (idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
+                std::string row = (sel ? "> " : "  ") + num_pfx + qmenu.items[idx];
+                if (idx < qmenu.shortcuts.size() && !qmenu.shortcuts[idx].empty()) {
+                    row += "  [" + qmenu.shortcuts[idx] + "]";
+                }
+                draw_shadow_text(target_dc, kPad + 4, y, row, col);
                 y += kLineHeight;
             }
             if (small_font_) SelectObject(target_dc, small_font_);

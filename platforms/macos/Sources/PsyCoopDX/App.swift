@@ -113,7 +113,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.32"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.33"
         return "v\(ver)"
     }()
 
@@ -970,7 +970,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Interactive Quick-Action Menu").font(.headline)
-                        Text("Open the in-game multiplayer menu (character, chat, ping, warp, invite code, host controls, leave).").font(.caption).foregroundColor(.secondary)
+                        Text("Open the in-game menu with 1-9 instant shortcuts, live session info, and keybind badges.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥2 / F2")
@@ -978,15 +978,15 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("In-Game Chat & Slash Console").font(.headline)
-                        Text("Type live chat messages or slash commands (/char, /warp, /mode, /invite, /help) with Tab autocomplete.").font(.caption).foregroundColor(.secondary)
+                        Text("Type chat or commands (/char, /warp, /mode, /invite, /help) with TAB cycling autocomplete.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥3 / F3 / /")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Quick-Chat & Psychic Emote").font(.headline)
-                        Text("Cycle friendly co-op callouts with a glowing psychic sparkle aura.").font(.caption).foregroundColor(.secondary)
+                        Text("Quick-Chat, Emote & Co-op Psychic Rally").font(.headline)
+                        Text("Play your character's emote/dance/taunt + callout (restores +2 health to nearby teammates in Co-op).").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥4 / F4")
@@ -994,15 +994,15 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Drop Psychic Waypoint Ping").font(.headline)
-                        Text("Place an 8-second 3D Thought Bubble beacon and radar marker for teammates.").font(.caption).foregroundColor(.secondary)
+                        Text("Place an 8-second 3D Thought Bubble beacon and pulsing radar marker for teammates.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥5 / F5")
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Cycle Playable Character").font(.headline)
-                        Text("Swap live between all 11 verified characters and sync to teammates.").font(.caption).foregroundColor(.secondary)
+                        Text("Cycle Playable Character (2.5s Cooldown)").font(.headline)
+                        Text("Swap live between all 11 verified characters with randomized spawn voice lines.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥6 / F6")

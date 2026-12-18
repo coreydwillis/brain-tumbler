@@ -858,11 +858,36 @@ int main() {
                 }
                 assert(saw_help && saw_invite);
 
-                // Open Quick-Action Menu via F2 -> navigate & execute Cutscenes toggle + close via F2
+                // Tab cycling through /char <all 11> and /warp <levels> + live TAB preview hint
+                press_and_release([](OverlayKeySnapshot& k) { k.f3 = true; });
+                type_text("/char ");
+                assert(chat_st.hint_line.find("TAB -> /char raz") != std::string::npos);
+                press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
+                assert(ov.current_input() == "/char raz");
+                assert(chat_st.hint_line.find("TAB CYCLE (1/11)") != std::string::npos);
+                press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
+                assert(ov.current_input() == "/char lili");
+                press_and_release([](OverlayKeySnapshot& k) { k.escape = true; });
+
+                press_and_release([](OverlayKeySnapshot& k) { k.f3 = true; });
+                type_text("/warp ");
+                press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
+                assert(ov.current_input() == "/warp CAMA");
+                press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
+                assert(ov.current_input() == "/warp CAGP");
+                press_and_release([](OverlayKeySnapshot& k) { k.escape = true; });
+
+                // Open Quick-Action Menu via F2 -> verify subtitle, shortcut badges, 1-9 instant pick & Enter execution
                 press_and_release([](OverlayKeySnapshot& k) { k.f2 = true; });
                 assert(ov.is_menu_open());
                 assert(ov.locks_controls());
                 assert(!menu_st.items.empty());
+                assert(menu_st.shortcuts.size() == menu_st.items.size());
+                assert(menu_st.subtitle.find("HOST |") != std::string::npos);
+                // Instant digit '1' triggers item #1 (Switch Character)
+                const CharacterId before_char = mhost.local_character();
+                press_and_release([](OverlayKeySnapshot& k) { k.digits[1] = true; });
+                assert(mhost.local_character() != before_char);
                 // Find the Cycle Gamemode item and execute it via Enter
                 int cycle_idx = -1;
                 for (std::size_t idx = 0; idx < menu_st.items.size(); ++idx) {
