@@ -21,9 +21,9 @@ from psychonauts_launcher.core.fixes import (
 from psychonauts_launcher.core.settings import DisplaySettings, build_launch_command
 
 SAMPLE_PROFILE_INI = """[Global]
-InvertCamVert=true
-InvertCamHoriz=true
-InvertFPCam=false
+InvertCamVert=false
+InvertCamHoriz=false
+InvertFPCam=true
 SmartCamera=true
 MouseSensitivity=0.500000
 
@@ -51,8 +51,9 @@ class TestModernizationFixes(unittest.TestCase):
             self.assertTrue(patch_profile_ini(ini, fixes))
             text = ini.read_text(encoding="utf-8")
 
-            self.assertIn("InvertCamVert=false", text)
-            self.assertIn("InvertCamHoriz=false", text)
+            self.assertIn("InvertCamVert=true", text)
+            self.assertIn("InvertCamHoriz=true", text)
+            self.assertIn("InvertFPCam=false", text)
             self.assertIn("SmartCamera=true", text)
             self.assertIn("MouseSensitivity=0.500000", text)
             self.assertIn("LookUp_Alt=JoyRotY", text)
@@ -203,8 +204,9 @@ class TestModernizationFixes(unittest.TestCase):
                 self.assertEqual(save_data["profiles_found"], 1)
 
                 patched_text = profile.read_text(encoding="utf-8")
-                self.assertIn("InvertCamVert=false", patched_text)
-                self.assertIn("InvertCamHoriz=false", patched_text)
+                self.assertIn("InvertCamVert=true", patched_text)
+                self.assertIn("InvertCamHoriz=true", patched_text)
+                self.assertIn("InvertFPCam=false", patched_text)
                 self.assertIn("SmartCamera=false", patched_text)
                 self.assertIn("LookUp_Alt=JoyRotY", patched_text)
 

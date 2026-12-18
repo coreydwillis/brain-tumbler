@@ -99,8 +99,12 @@ def patch_profile_ini(ini_path: Path, fixes: ModernizationFixes) -> bool:
     """
     global_updates: dict[str, str] = {}
     if fixes.uninvert_camera:
-        global_updates["InvertCamVert"] = "false"
-        global_updates["InvertCamHoriz"] = "false"
+        # Psychonauts (2005) defaults to an "orbital" camera when false (move right -> view left,
+        # move up -> look down). Setting InvertCamVert/Horiz=true and InvertFPCam=false gives
+        # standard modern third-person and first-person camera controls.
+        global_updates["InvertCamVert"] = "true"
+        global_updates["InvertCamHoriz"] = "true"
+        global_updates["InvertFPCam"] = "false"
     if fixes.disable_smart_camera:
         global_updates["SmartCamera"] = "false"
 

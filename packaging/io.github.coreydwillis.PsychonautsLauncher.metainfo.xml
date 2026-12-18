@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.1" date="2026-12-18">
+      <description>
+        <p>Fixed Modern Camera Controls polarity: Psychonauts's 2005 orbital camera requires InvertCamVert=true, InvertCamHoriz=true, and InvertFPCam=false for standard modern look controls.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-18">
       <description>
         <p>Polished UI across Linux, macOS, and Windows to align with Nebula and PsyCoopDX (hero header cards, live status pills, and floating macOS toasts), and fixed macOS fullscreen by detecting and selecting real display-supported resolutions via CoreGraphics.</p>

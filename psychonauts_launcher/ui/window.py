@@ -227,7 +227,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         self.uninvert_cam_row = Adw.SwitchRow(
             title="Modern Camera Controls",
-            subtitle="Disables inverted horizontal and vertical camera defaults (InvertCamHoriz &amp; InvertCamVert).",
+            subtitle="Replaces Psychonauts's inverted 2005 orbital camera with modern look controls (move right/up to look right/up).",
         )
         self.uninvert_cam_row.connect("notify::active", lambda *_: self._save_fixes())
         fixes_group.add(self.uninvert_cam_row)
