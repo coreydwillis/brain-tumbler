@@ -180,6 +180,11 @@ T resolve_main_symbol(const char* sym_name, std::uintptr_t unslid_addr) {
         write_log_line(std::string("[psycoopdx] Resolved ") + sym_name + " via dlsym");
         return reinterpret_cast<T>(p);
     }
+    const std::string macho_sym = std::string("_") + sym_name;
+    if (void* p = find_main_macho_symbol(macho_sym.c_str())) {
+        write_log_line(std::string("[psycoopdx] Resolved ") + sym_name + " via Mach-O symtab");
+        return reinterpret_cast<T>(p);
+    }
     const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
     const auto addr = static_cast<std::uintptr_t>(static_cast<std::intptr_t>(unslid_addr) + slide);
     char buf[160];
@@ -268,7 +273,6 @@ public:
         if (!L) return state;
 
         ensure_helpers(L);
-        syms_.lua_dostring(L, "__psycoop_poll_local()");
 
         state.position.x = read_global_float(L, "__psycoop_px");
         state.position.y = read_global_float(L, "__psycoop_py");
@@ -277,7 +281,8 @@ public:
         state.rotation_deg.y = read_global_float(L, "__psycoop_ry");
         state.rotation_deg.z = read_global_float(L, "__psycoop_rz");
         state.anim_name = read_global_string(L, "__psycoop_anim");
-        state.health = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_hp"));
+        const float hp = read_global_float(L, "__psycoop_hp");
+        state.health = static_cast<std::uint16_t>(std::clamp(hp, 0.0f, 65535.0f));
 
         if (EScriptVM* vm = active_script_vm()) {
             state.in_cutscene = syms_.in_cutscene(vm);
@@ -325,12 +330,16 @@ public:
         if (!L) return;
         ensure_helpers(L);
         const std::string anim = normalize_raz_anim_path(state.anim_name);
-        char prefix[192];
+        char prefix[256];
         std::snprintf(prefix, sizeof(prefix),
                       "__psycoop_update_puppet(%u, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, '",
                       static_cast<unsigned>(global_index),
-                      state.position.x, state.position.y, state.position.z,
-                      state.rotation_deg.x, state.rotation_deg.y, state.rotation_deg.z);
+                      sanitize_net_float(state.position.x),
+                      sanitize_net_float(state.position.y),
+                      sanitize_net_float(state.position.z),
+                      sanitize_net_float(state.rotation_deg.x),
+                      sanitize_net_float(state.rotation_deg.y),
+                      sanitize_net_float(state.rotation_deg.z));
         const std::string cmd = std::string(prefix) + anim + "')";
         syms_.lua_dostring(L, cmd.c_str());
         if (read_global_float(L, "__psycoop_puppet_missing") == 1.0f) {
@@ -525,6 +534,7 @@ public:
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
+        ensure_helpers(L);
         return syms_.lua_dostring(L, lua_chunk.c_str()) == 0;
     }
 
@@ -638,6 +648,16 @@ static void tick_from_macos_loop() {
     tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx);
 }
 
+static bool is_macos_app_active() {
+    Class ns_app_cls = objc_getClass("NSApplication");
+    if (!ns_app_cls) return true;
+    using SharedAppFn = id (*)(Class, SEL);
+    using IsActiveFn = signed char (*)(id, SEL);
+    id app = reinterpret_cast<SharedAppFn>(objc_msgSend)(ns_app_cls, sel_registerName("sharedApplication"));
+    if (!app) return true;
+    return reinterpret_cast<IsActiveFn>(objc_msgSend)(app, sel_registerName("isActive")) != 0;
+}
+
 static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     auto& s = rt();
     static int s_flush_count = 0;
@@ -650,41 +670,45 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     }
     tick_from_macos_loop();
 
-    using CgKeyStateFn = bool (*)(int, std::uint16_t);
-    using CgFlagsStateFn = std::uint64_t (*)(int);
-    static CgKeyStateFn cg_key_state = reinterpret_cast<CgKeyStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceKeyState"));
-    static CgFlagsStateFn cg_flags_state = reinterpret_cast<CgFlagsStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceFlagsState"));
-    bool show_roster = s.hotkeys.roster_pinned;
-    if (cg_key_state) {
-        // macOS-friendly Option (Alt) + number/key shortcuts so MacBook users never fight Fn/F-keys,
-        // while still keeping F4-F12 active for external keyboards!
-        // HID keycodes: 4=0x15, 5=0x17, 6=0x16, 7=0x1A, 8=0x1C, 9=0x19, 0=0x1D, Minus=0x1B, Delete=0x33, Tab=0x30
-        //               F4=0x76, F5=0x60, F6=0x61, F7=0x62, F8=0x64, F9=0x65, F10=0x6D, F11=0x67, F12=0x6F
-        const bool opt_held = cg_flags_state && ((cg_flags_state(1) & 0x00080000ULL) != 0);
-        const bool k_f4  = cg_key_state(1, 0x76) || (opt_held && cg_key_state(1, 0x15)); // Opt+4
-        const bool k_f5  = cg_key_state(1, 0x60) || (opt_held && cg_key_state(1, 0x17)); // Opt+5
-        const bool k_f6  = cg_key_state(1, 0x61) || (opt_held && cg_key_state(1, 0x16)); // Opt+6
-        const bool k_f7  = cg_key_state(1, 0x62) || (opt_held && cg_key_state(1, 0x1A)); // Opt+7
-        const bool k_f8  = cg_key_state(1, 0x64) || (opt_held && cg_key_state(1, 0x1C)); // Opt+8
-        const bool k_f9  = cg_key_state(1, 0x65) || (opt_held && cg_key_state(1, 0x19)); // Opt+9
-        const bool k_f10 = cg_key_state(1, 0x6D) || (opt_held && cg_key_state(1, 0x1D)); // Opt+0
-        const bool k_f11 = cg_key_state(1, 0x67) || (opt_held && cg_key_state(1, 0x1B)); // Opt+-
-        const bool k_f12 = cg_key_state(1, 0x6F) || (opt_held && cg_key_state(1, 0x33)); // Opt+Delete
-        show_roster = s.hotkeys.process(
-            k_f6, k_f7, k_f8, k_f9, cg_key_state(1, 0x30),
-            s.net, s.adapter, k_f10, &s.gamemode,
-            k_f12, 0.016f,
-            k_f4, k_f5, k_f11);
+    if (pthread_main_np()) {
+        std::unique_lock<std::mutex> lock(s.tick_mutex, std::try_to_lock);
+        if (lock.owns_lock()) {
+            using CgKeyStateFn = bool (*)(int, std::uint16_t);
+            using CgFlagsStateFn = std::uint64_t (*)(int);
+            static CgKeyStateFn cg_key_state = reinterpret_cast<CgKeyStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceKeyState"));
+            static CgFlagsStateFn cg_flags_state = reinterpret_cast<CgFlagsStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceFlagsState"));
+            bool show_roster = s.hotkeys.roster_pinned;
+            // Only process global macOS hotkeys while Psychonauts is the active foreground app!
+            if (cg_key_state && is_macos_app_active()) {
+                // HID keycodes: 4=0x15, 5=0x17, 6=0x16, 7=0x1A, 8=0x1C, 9=0x19, 0=0x1D, Minus=0x1B, Delete=0x33, Tab=0x30
+                //               F4=0x76, F5=0x60, F6=0x61, F7=0x62, F8=0x64, F9=0x65, F10=0x6D, F11=0x67, F12=0x6F
+                const bool opt_held = cg_flags_state && ((cg_flags_state(1) & 0x00080000ULL) != 0);
+                const bool k_f4  = cg_key_state(1, 0x76) || (opt_held && cg_key_state(1, 0x15)); // Opt+4
+                const bool k_f5  = cg_key_state(1, 0x60) || (opt_held && cg_key_state(1, 0x17)); // Opt+5
+                const bool k_f6  = cg_key_state(1, 0x61) || (opt_held && cg_key_state(1, 0x16)); // Opt+6
+                const bool k_f7  = cg_key_state(1, 0x62) || (opt_held && cg_key_state(1, 0x1A)); // Opt+7
+                const bool k_f8  = cg_key_state(1, 0x64) || (opt_held && cg_key_state(1, 0x1C)); // Opt+8
+                const bool k_f9  = cg_key_state(1, 0x65) || (opt_held && cg_key_state(1, 0x19)); // Opt+9
+                const bool k_f10 = cg_key_state(1, 0x6D) || (opt_held && cg_key_state(1, 0x1D)); // Opt+0
+                const bool k_f11 = cg_key_state(1, 0x67) || (opt_held && cg_key_state(1, 0x1B)); // Opt+-
+                const bool k_f12 = cg_key_state(1, 0x6F) || (opt_held && cg_key_state(1, 0x33)); // Opt+Delete
+                show_roster = s.hotkeys.process(
+                    k_f6, k_f7, k_f8, k_f9, cg_key_state(1, 0x30),
+                    s.net, s.adapter, k_f10, &s.gamemode,
+                    k_f12, 0.016f,
+                    k_f4, k_f5, k_f11);
+            }
+            ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
+            if (s.hotkeys.leave_confirm_sec > 0.0f) {
+                panel.visible = true;
+                panel.accent = ModeHudAccent::Red;
+                panel.center_alert = "PRESS OPT+DELETE (OR F12) AGAIN TO LEAVE -> MAIN MENU";
+            }
+            g_hud().set_status_line(build_coop_status_line(s.net, s.gamemode));
+            g_hud().set_mode_panel(panel);
+            g_hud().set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
+        }
     }
-    ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
-    if (s.hotkeys.leave_confirm_sec > 0.0f) {
-        panel.visible = true;
-        panel.accent = ModeHudAccent::Red;
-        panel.center_alert = "PRESS OPT+DELETE (OR F12) AGAIN TO LEAVE -> MAIN MENU";
-    }
-    g_hud().set_status_line(build_coop_status_line(s.net, s.gamemode));
-    g_hud().set_mode_panel(panel);
-    g_hud().set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
     g_hud().render_if_available();
     if (const std::string diag = g_hud().take_first_render_diagnostic(); !diag.empty()) {
         write_log_line(diag);
@@ -729,7 +753,18 @@ static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/
 
 __attribute__((constructor))
 static void psycoop_macos_on_load() {
-    const CoopConfig cfg = load_coop_config("psycoopdx.ini");
+    char exe_buf[4096] = {};
+    uint32_t exe_sz = sizeof(exe_buf);
+    std::filesystem::path base_dir;
+    if (_NSGetExecutablePath(exe_buf, &exe_sz) == 0) {
+        base_dir = std::filesystem::path(exe_buf).parent_path();
+    }
+    std::string ini_path = "psycoopdx.ini";
+    std::error_code ec;
+    if (!base_dir.empty() && std::filesystem::is_regular_file(base_dir / "psycoopdx.ini", ec)) {
+        ini_path = (base_dir / "psycoopdx.ini").string();
+    }
+    const CoopConfig cfg = load_coop_config(ini_path);
     const bool mp_active = (cfg.mode == "host" || cfg.mode == "client");
     g_mp_active.store(mp_active, std::memory_order_relaxed);
     g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
@@ -737,12 +772,6 @@ static void psycoop_macos_on_load() {
     init_macos_log_files(cfg.mode);
     write_log_line("[psycoopdx] libpsycoopdx.dylib constructor entered");
     {
-        char exe_buf[4096] = {};
-        uint32_t exe_sz = sizeof(exe_buf);
-        std::filesystem::path base_dir;
-        if (_NSGetExecutablePath(exe_buf, &exe_sz) == 0) {
-            base_dir = std::filesystem::path(exe_buf).parent_path();
-        }
         const auto wr = find_work_resource_dir(base_dir);
         const auto cstats = ensure_character_assets_cached(wr);
         write_log_line("[psycoopdx] WorkResource='" + wr.string() +
@@ -843,6 +872,7 @@ static void psycoop_macos_on_unload() {
         dispatch_source_cancel(s.tick_timer);
         s.tick_timer = nullptr;
     }
+    std::lock_guard<std::mutex> lock(s.tick_mutex);
     s.net.stop();
     s.adapter.shutdown();
 }

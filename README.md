@@ -5,7 +5,7 @@
 <h1 align="center">psycoopdx</h1>
 
 <p align="center">
-  An online cooperative and multiplayer mod for Psychonauts (2005) on Linux, Windows, and macOS — inspired by <a href="https://github.com/coop-deluxe/sm64coopdx">sm64coopdx</a>.
+  An online cooperative and multiplayer mod for Psychonauts (2005) on Linux, Windows, and macOS - inspired by <a href="https://github.com/coop-deluxe/sm64coopdx">sm64coopdx</a>.
 </p>
 
 <p align="center">
@@ -21,15 +21,15 @@
 
 ## Features
 
-- **Independent Levels & Open World** — Players do not have to stay in the same level. Explore Whispering Rock together or split across different Mental Worlds simultaneously, with Story Co-op (keep all cutscenes) or Open-World (skip cutscenes & opening logos) modes.
-- **Shared Co-op World, Progression & Inventory** — Synchronizes PSI powers, PSI rank, arrowheads, PSI cards/cores, cobwebs, collectibles, broken crates/props, doors/switches, quest objectives, and shared inventory items across the lobby.
-- **Area-Host Entity & NPC Sync** — The first player in a level automatically acts as its Area Host for collectibles, breakables, and 10 Hz NPC/enemy movement & animations, migrating seamlessly if they leave.
-- **All 11 Playable Characters in Every World** — Play as Raz, Lili, Dogen, Sasha Nein, Milla Vodello, Ford Cruller, Coach Oleander, Boyd Cooper, Straitjacket Raz, Bobby Zilch, or Censor in any of the 50 levels (automatically cached from your own installed game packfiles at runtime; no copyrighted files bundled), with native animations and synced PSI/melee visual FX (giant PSI fist, Thought Bubble, PSI Blast beam, Pyrokinesis/TK/Confusion/Clairvoyance auras, Invisibility).
-- **4 Built-In Game Modes & Live Mode Switching** — **Co-op Campaign**, **Hide & Seek** (Seeker freeze countdown, proximity tagging, radar opponent-hiding, scores), **Psychic Tag** (hot-potato survival points & shield), and **Figment Hunt** (collectible point race to 200 pts), switchable live in-game (`F11` / `⌥-`) with native Psychonauts sound cues.
-- **Psychic HUD, Teammate Radar, Pings & Emotes** — OpenGL HUD overlay (Linux & macOS) and Win32 HUD overlay (Windows) with yaw-rotated teammate radar, `F5`/`⌥5` 3D Thought Bubble waypoint pings, `F4`/`⌥4` quick-chat emotes, real UDP RTT ping (`ms`) in the `TAB` roster, low-HP teammate alerts, and graceful host-quit handling.
-- **Online Public Server Browser, Password Protection & Word Filter** — Includes the MIT UDP `psycoop_relay` server with public/unlisted server browsing, SHA-256 salted password protection (zero plaintext over UDP or in `.ini`), brute-force rate limiting, and runtime external community offensive-word filtering (LDNOOBW fetched & cached at runtime; zero words stored in repo).
-- **Native Crossplay (Linux ↔ macOS ↔ Windows)** — Native Linux (Flatpak with automatic update + auto-relaunch), native 64-bit macOS (`.dmg` with `⌥+4`..`⌥+⌫` Option shortcuts), and Windows (`dinput8.dll` + PowerShell GUI launcher) all join the exact same UDP lobby.
-- **Nebula GOG & Psychonauts Launcher Companion** — Ships as a GTK4/libadwaita Flatpak (`io.github.coreydwillis.PsyCoopDX`) designed to launch from [nebula-gog](https://github.com/coreydwillis/nebula-gog), and automatically detects & inherits modernization fixes and settings from [psychonauts-launcher](https://github.com/coreydwillis/psychonauts-launcher) when installed on the same Linux, macOS, or Windows system.
+- **Independent Levels & Open World** - Players do not have to stay in the same level. Explore Whispering Rock together or split across different Mental Worlds simultaneously, with Story Co-op (keep all cutscenes) or Open-World (skip cutscenes & opening logos) modes.
+- **Shared Co-op World, Progression & Inventory** - Synchronizes PSI powers, PSI rank, arrowheads, PSI cards/cores, cobwebs, collectibles, broken crates/props, doors/switches, quest objectives, and shared inventory items across the lobby.
+- **Area-Host Entity & NPC Sync** - The first player in a level automatically acts as its Area Host for collectibles, breakables, and 10 Hz NPC/enemy movement & animations, migrating seamlessly if they leave.
+- **All 11 Playable Characters in Every World** - Play as Raz, Lili, Dogen, Sasha Nein, Milla Vodello, Ford Cruller, Coach Oleander, Boyd Cooper, Straitjacket Raz, Bobby Zilch, or Censor in any of the 50 levels (automatically cached from your own installed game packfiles at runtime; no copyrighted files bundled), with native animations and synced PSI/melee visual FX (giant PSI fist, Thought Bubble, PSI Blast beam, Pyrokinesis/TK/Confusion/Clairvoyance auras, Invisibility).
+- **4 Built-In Game Modes & Live Mode Switching** - **Co-op Campaign**, **Hide & Seek** (Seeker freeze countdown, proximity tagging, radar opponent-hiding, scores), **Psychic Tag** (hot-potato survival points & shield), and **Figment Hunt** (collectible point race to 200 pts), switchable live in-game (`F11` / `⌥-`) with native Psychonauts sound cues.
+- **Psychic HUD, Teammate Radar, Pings & Emotes** - OpenGL HUD overlay (Linux & macOS) and Win32 HUD overlay (Windows) with yaw-rotated teammate radar, `F5`/`⌥5` 3D Thought Bubble waypoint pings, `F4`/`⌥4` quick-chat emotes, real UDP RTT ping (`ms`) in the `TAB` roster, low-HP teammate alerts, and graceful host-quit handling.
+- **Online Public Server Browser, Password Protection & Word Filter** - Includes the MIT UDP `psycoop_relay` server with public/unlisted server browsing, SHA-256 salted password protection (zero plaintext over UDP or in `.ini`), brute-force rate limiting, and runtime external community offensive-word filtering (LDNOOBW fetched & cached at runtime; zero words stored in repo).
+- **Native Crossplay (Linux ↔ macOS ↔ Windows)** - Native Linux (Flatpak with automatic update + auto-relaunch), native 64-bit macOS (`.dmg` with `⌥+4`..`⌥+⌫` Option shortcuts), and Windows (`dinput8.dll` + PowerShell GUI launcher) all join the exact same UDP lobby.
+- **Nebula GOG & Psychonauts Launcher Companion** - Ships as a GTK4/libadwaita Flatpak (`io.github.coreydwillis.PsyCoopDX`) designed to launch from [nebula-gog](https://github.com/coreydwillis/nebula-gog), and automatically detects & inherits modernization fixes and settings from [psychonauts-launcher](https://github.com/coreydwillis/psychonauts-launcher) when installed on the same Linux, macOS, or Windows system.
 
 See [Using the Launcher](docs/launcher.md) and [Multiplayer Guide](docs/multiplayer.md) for every setting and command.
 
@@ -54,7 +54,7 @@ See [Using the Launcher](docs/launcher.md) and [Multiplayer Guide](docs/multipla
 | Switch Gamemode Live (Host) | `F11` | `⌥-` (or `F11`) |
 | Leave Multiplayer -> Main Menu (2x press) | `F12` (2x) | `⌥⌫` (2x) (or `F12`) |
 
-## Install on Linux (Recommended — Flatpak / Nebula GOG)
+## Install on Linux (Recommended - Flatpak / Nebula GOG)
 
 1. Download `PsyCoopDX_<version>_Linux.flatpak` from [Releases](https://github.com/coreydwillis/psycoopdx/releases).
 2. Install it for your user:
@@ -69,15 +69,15 @@ For non-Flatpak Linux setups, download `psycoopdx-linux-x86.tar.gz` and run `./l
 
 1. Download `psycoopdx-win32-x86.zip` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and extract it.
 2. Double-click **`PsyCoopDX-Launcher.bat`** to open the GUI launcher (Host, Join LAN/IP, and Online Server Browser tabs).
-3. Select your Psychonauts folder (containing `Psychonauts.exe`), pick your character and mode, and click **Host & Launch** or **Join & Launch** — `dinput8.dll` is installed automatically.
+3. Select your Psychonauts folder (containing `Psychonauts.exe`), pick your character and mode, and click **Host & Launch** or **Join & Launch** - `dinput8.dll` is installed automatically.
 
-## Install on macOS (Native App `.dmg` — No Wine Needed!)
+## Install on macOS (Native App `.dmg` - No Wine Needed!)
 
 GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`) is a **native 64-bit `x86_64` app** that runs natively on Intel Macs and via Rosetta 2 on Apple Silicon (M1–M4):
 
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG `.pkg` installer.
 2. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases), open it, and drag **psycoopdx.app** to **Applications**.
-3. Open **psycoopdx**. macOS stops unnotarized apps the first time — go to **System Settings > Privacy & Security** and click **Open Anyway**.
+3. Open **psycoopdx**. macOS stops unnotarized apps the first time - go to **System Settings > Privacy & Security** and click **Open Anyway**.
 4. Use the **Host Game** tab (auto-generated Invite Code + 1-click Copy) or **Join Game** tab (Live LAN Browser or Invite Code) and click **Launch Psychonauts**!
 
 See [macOS Crossplay Guide](docs/macos-guide.md) for CLI launcher and optional Whisky/CrossOver instructions.

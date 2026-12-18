@@ -11,7 +11,7 @@
 - **Shareable Invite Code:** Automatically detects your LAN IP and encodes `IP + UDP Port` into a `PSY-XXXX-XXXX-XXXX` invite code with 1-click Copy.
 - **Player Name & Playable Character:** Choose any of the **11 playable characters** (`Raz`, `Lili`, `Dogen`, `Sasha Nein`, `Milla Vodello`, `Ford Cruller`, `Coach Oleander`, `Boyd Cooper`, `Straitjacket Raz`, `Bobby Zilch`, `Censor`).
 - **Gamemode & Starting World:** Pick `Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, or `Figment Hunt`, and choose whether to skip opening logos/menus (`Start Directly in World`) or keep story cutscenes (`Story Co-op`).
-- **Online Play (PsyNet Relay — Optional):**
+- **Online Play (PsyNet Relay - Optional):**
   - **PsyNet Relay Server (`host:27779`):** Point to any `psycoop_relay` server for internet play without router port forwarding.
   - **Online Room Code & Public Server Name:** Customize your room code and server browser listing title.
   - **Lobby Password (Optional):** Protected with salted SHA-256 hashing before UDP transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
@@ -38,7 +38,7 @@ If [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) 
 
 ### Host Quit & Disconnect Handling
 - When the Host exits cleanly or leaves via `F12` (`⌥⌫` on macOS), all connected clients are notified immediately (`PeerDisconnect`), remote puppets despawn, an alert sound plays, and clients return cleanly to the Main Menu (`STMU`).
-- If a Host crashes or drops off the network unexpectedly, clients display a red **Host Connection Lost — Reconnecting...** countdown banner for 8 seconds before returning cleanly to the Main Menu.
+- If a Host crashes or drops off the network unexpectedly, clients display a red **Host Connection Lost - Reconnecting...** countdown banner for 8 seconds before returning cleanly to the Main Menu.
 
 ---
 

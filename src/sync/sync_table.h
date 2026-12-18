@@ -36,6 +36,9 @@ public:
     // Applies an incoming remote change if revision is newer
     bool apply_remote(const SyncChange& change);
 
+    // Resets all entries and revision counter (used on disconnect/reconnect)
+    void clear();
+
     void on_change(ChangeCallback cb);
     std::uint64_t revision() const { return revision_; }
 

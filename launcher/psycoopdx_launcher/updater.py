@@ -99,6 +99,8 @@ def parse_latest_release(
 ) -> ReleaseUpdate | None:
     want_suffix = asset_suffix.lower()
     fallback_html = f"https://github.com/{PSYCOOP_REPO}/releases"
+    best_rel: ReleaseUpdate | None = None
+    best_ver = parse_semver_tuple(current_tag)
     for rel in releases:
         if not isinstance(rel, dict) or rel.get("draft"):
             continue
@@ -106,8 +108,11 @@ def parse_latest_release(
         if is_pre and not include_prereleases:
             continue
         tag = str(rel.get("tag_name") or "").strip()
-        if not tag or not is_version_outdated(current_tag, tag):
-            return None
+        if not tag:
+            continue
+        ver = parse_semver_tuple(tag)
+        if ver <= best_ver:
+            continue
 
         raw_html = str(rel.get("html_url") or "")
         html_url = raw_html if is_trusted_github_url(raw_html) else fallback_html
@@ -124,7 +129,8 @@ def parse_latest_release(
                 asset_url = dl
                 break
 
-        return ReleaseUpdate(
+        best_ver = ver
+        best_rel = ReleaseUpdate(
             tag=tag,
             title=str(rel.get("name") or f"psycoopdx {tag}"),
             notes=str(rel.get("body") or "").strip(),
@@ -133,7 +139,7 @@ def parse_latest_release(
             asset_url=asset_url,
             prerelease=is_pre,
         )
-    return None
+    return best_rel
 
 
 def check_for_update(current_tag: str = f"v{VERSION}", include_prereleases: bool = True) -> ReleaseUpdate | None:
@@ -195,27 +201,34 @@ def download_and_install_flatpak_update(
 
 
 def relaunch_after_update(app_id: str = "io.github.coreydwillis.PsyCoopDX") -> None:
-    """Spawns a detached relaunch of the updated Linux launcher so the old window can exit cleanly."""
+    """Spawns a host-detached relaunch of the updated Linux launcher so the old window can exit cleanly."""
     if is_flatpak():
-        # Wait 1s for the current Flatpak instance to quit, then launch the newly installed Flatpak on host
-        subprocess.Popen(
+        # Daemonize on the host via nohup & wait for flatpak-spawn to return before quitting the sandbox
+        subprocess.run(
             [
                 "flatpak-spawn",
                 "--host",
                 "sh",
                 "-c",
-                f'sleep 1 && exec flatpak run "{app_id}"',
+                'nohup sh -c \'sleep 2 && exec flatpak run "$1"\' _ "$1" >/dev/null 2>&1 </dev/null &',
+                "_",
+                app_id,
             ],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            start_new_session=True,
+            check=False,
         )
     else:
+        import os
         import sys
 
+        env = os.environ.copy()
+        pkg_root = str(Path(__file__).resolve().parent.parent)
+        env["PYTHONPATH"] = f"{pkg_root}:{env['PYTHONPATH']}" if env.get("PYTHONPATH") else pkg_root
         subprocess.Popen(
             [sys.executable, "-m", "psycoopdx_launcher"],
+            env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

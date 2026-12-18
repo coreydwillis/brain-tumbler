@@ -12,6 +12,7 @@
 #include <arpa/inet.h>
 #include <cerrno>
 #include <fcntl.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -82,10 +83,11 @@ bool UdpTransport::bind(std::uint16_t port) {
     }
 #endif
 
-    int reuse = 1;
 #ifdef _WIN32
-    ::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+    BOOL exclusive = TRUE;
+    ::setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&exclusive), sizeof(exclusive));
 #else
+    int reuse = 1;
     ::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 #endif
 
@@ -168,38 +170,85 @@ bool UdpTransport::poll_receive(ReceivedDatagram& out) {
         return false;
     }
 
-    std::uint8_t buf[2048];
-    sockaddr_in src{};
+    std::vector<std::uint8_t> buf(65535);
+    for (int attempts = 0; attempts < 8; ++attempts) {
+        sockaddr_in src{};
 #ifdef _WIN32
-    int src_len = sizeof(src);
-    int n = ::recvfrom(static_cast<SOCKET>(sock_),
-                       reinterpret_cast<char*>(buf),
-                       static_cast<int>(sizeof(buf)),
-                       0,
-                       reinterpret_cast<sockaddr*>(&src),
-                       &src_len);
-    if (n <= 0) {
-        return false;
-    }
-#else
-    socklen_t src_len = sizeof(src);
-    ssize_t n = ::recvfrom(static_cast<int>(sock_),
-                           buf,
-                           sizeof(buf),
+        int src_len = sizeof(src);
+        int n = ::recvfrom(static_cast<SOCKET>(sock_),
+                           reinterpret_cast<char*>(buf.data()),
+                           static_cast<int>(buf.size()),
                            0,
                            reinterpret_cast<sockaddr*>(&src),
                            &src_len);
-    if (n <= 0) {
-        return false;
-    }
+        if (n <= 0) {
+            if (n < 0 && ::WSAGetLastError() == WSAEMSGSIZE) {
+                continue;
+            }
+            return false;
+        }
+#else
+        socklen_t src_len = sizeof(src);
+        ssize_t n = ::recvfrom(static_cast<int>(sock_),
+                               buf.data(),
+                               buf.size(),
+                               0,
+                               reinterpret_cast<sockaddr*>(&src),
+                               &src_len);
+        if (n <= 0) {
+            if (n < 0 && errno == EINTR) {
+                continue;
+            }
+            return false;
+        }
 #endif
 
-    char ip_str[INET_ADDRSTRLEN] = {};
-    ::inet_ntop(AF_INET, &src.sin_addr, ip_str, sizeof(ip_str));
-    out.from.ip = ip_str;
-    out.from.port = ntohs(src.sin_port);
-    out.payload.assign(buf, buf + n);
-    return true;
+        char ip_str[INET_ADDRSTRLEN] = {};
+        ::inet_ntop(AF_INET, &src.sin_addr, ip_str, sizeof(ip_str));
+        out.from.ip = ip_str;
+        out.from.port = ntohs(src.sin_port);
+        out.payload.assign(buf.begin(), buf.begin() + n);
+        return true;
+    }
+    return false;
+}
+
+std::string UdpTransport::resolve_ipv4(const std::string& host_or_ip) {
+    if (host_or_ip.empty()) {
+        return {};
+    }
+#ifdef _WIN32
+    ensure_winsock();
+#endif
+    in_addr direct{};
+    if (::inet_pton(AF_INET, host_or_ip.c_str(), &direct) == 1) {
+        char ip_str[INET_ADDRSTRLEN] = {};
+        if (::inet_ntop(AF_INET, &direct, ip_str, sizeof(ip_str))) {
+            return std::string(ip_str);
+        }
+        return host_or_ip;
+    }
+
+    addrinfo hints{};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+    addrinfo* res = nullptr;
+    if (::getaddrinfo(host_or_ip.c_str(), nullptr, &hints, &res) != 0 || !res) {
+        return {};
+    }
+    std::string resolved;
+    for (addrinfo* p = res; p != nullptr; p = p->ai_next) {
+        if (p->ai_family == AF_INET && p->ai_addr) {
+            const auto* sin = reinterpret_cast<const sockaddr_in*>(p->ai_addr);
+            char ip_str[INET_ADDRSTRLEN] = {};
+            if (::inet_ntop(AF_INET, &sin->sin_addr, ip_str, sizeof(ip_str))) {
+                resolved = ip_str;
+                break;
+            }
+        }
+    }
+    ::freeaddrinfo(res);
+    return resolved;
 }
 
 } // namespace psycoop

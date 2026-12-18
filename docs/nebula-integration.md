@@ -10,7 +10,7 @@ CompanionSpec(
     name="psycoopdx (Online Multiplayer)",
     description=(
         "Online cooperative & multiplayer mod for Psychonauts (2005) inspired by "
-        "sm64coopdx — independent level exploration, shared progression, Hide & Seek, "
+        "sm64coopdx - independent level exploration, shared progression, Hide & Seek, "
         "Tag, and playable characters."
     ),
     github_repo="coreydwillis/psycoopdx",

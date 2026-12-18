@@ -30,6 +30,11 @@
 
 namespace psycoop {
 
+struct RelayClientEntry {
+    Endpoint endpoint{};
+    std::chrono::steady_clock::time_point last_seen{};
+};
+
 struct RelayRoom {
     std::string room_code;
     Endpoint host_endpoint{};
@@ -41,7 +46,7 @@ struct RelayRoom {
     std::string server_name;
     bool is_public = true;
     bool has_password = false;
-    std::vector<Endpoint> clients;
+    std::vector<RelayClientEntry> clients;
     std::chrono::steady_clock::time_point last_heartbeat{};
 };
 
@@ -142,7 +147,7 @@ private:
             auto& room = it->second;
             if (dgram.from == room.host_endpoint) {
                 for (const auto& client : room.clients) {
-                    transport_.send_to(client, dgram.payload);
+                    transport_.send_to(client.endpoint, dgram.payload);
                 }
             } else {
                 add_client_unique(room, dgram.from);
@@ -265,11 +270,22 @@ private:
     }
 
     static void add_client_unique(RelayRoom& room, const Endpoint& ep) {
-        for (const auto& existing : room.clients) {
-            if (existing == ep) return;
+        const auto now = std::chrono::steady_clock::now();
+        for (auto& existing : room.clients) {
+            if (existing.endpoint == ep) {
+                existing.last_seen = now;
+                return;
+            }
         }
+        // Evict stale clients (>30s inactive) before enforcing the 32-client cap
+        room.clients.erase(
+            std::remove_if(room.clients.begin(), room.clients.end(),
+                           [now](const RelayClientEntry& c) {
+                               return std::chrono::duration<float>(now - c.last_seen).count() > 30.0f;
+                           }),
+            room.clients.end());
         if (room.clients.size() < 32) {
-            room.clients.push_back(ep);
+            room.clients.push_back(RelayClientEntry{ep, now});
         }
     }
 
@@ -280,6 +296,13 @@ private:
             if (age > room_ttl_sec_) {
                 it = rooms_.erase(it);
             } else {
+                auto& clients = it->second.clients;
+                clients.erase(
+                    std::remove_if(clients.begin(), clients.end(),
+                                   [now](const RelayClientEntry& c) {
+                                       return std::chrono::duration<float>(now - c.last_seen).count() > 30.0f;
+                                   }),
+                    clients.end());
                 ++it;
             }
         }

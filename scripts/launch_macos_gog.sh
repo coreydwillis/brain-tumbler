@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Launches the native 64-bit GOG macOS Psychonauts.app with libpsycoopdx.dylib injected.
-# Works natively on Intel Macs and via Rosetta 2 on Apple Silicon (M1-M4) — no Wine needed!
+# Works natively on Intel Macs and via Rosetta 2 on Apple Silicon (M1-M4) - no Wine needed!
 #
 # Examples:
 #   ./launch_macos_gog.sh --host --name Raz

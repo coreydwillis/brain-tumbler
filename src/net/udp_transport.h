@@ -39,6 +39,9 @@ public:
     bool send_to(const Endpoint& to, const std::vector<std::uint8_t>& data);
     bool poll_receive(ReceivedDatagram& out);
 
+    // Resolves an IPv4 address or DNS hostname to a canonical dotted-quad IPv4 string (empty on failure).
+    static std::string resolve_ipv4(const std::string& host_or_ip);
+
 private:
     std::intptr_t sock_ = -1;
     std::uint16_t local_port_ = 0;

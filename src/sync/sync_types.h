@@ -43,7 +43,7 @@ enum PsiPowerFlags : std::uint32_t {
     kPsiConfusion     = 1u << 7,
 };
 
-// Mirrors sm64coopdx gMarioStates[] — gameplay state for one player
+// Mirrors sm64coopdx gMarioStates[] - gameplay state for one player
 struct PlayerState {
     std::uint8_t local_index = 0; // 0 is always the local player
     Vec3 position{};
@@ -59,7 +59,7 @@ struct PlayerState {
     bool in_cutscene = false;
 };
 
-// Mirrors sm64coopdx gNetworkPlayers[] — connection & world-presence metadata
+// Mirrors sm64coopdx gNetworkPlayers[] - connection & world-presence metadata
 struct NetworkPlayer {
     bool connected = false;
     std::uint8_t global_index = 0;

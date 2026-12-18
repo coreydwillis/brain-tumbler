@@ -113,8 +113,9 @@ public:
 
             const int roster_count = show_roster_ ? static_cast<int>(roster_lines_.size()) : 0;
             int mode_lines = 0;
-            if (mode_panel_.visible && !mode_panel_.title.empty()) {
-                mode_lines = 1 + (mode_panel_.subtitle.empty() ? 0 : 1) +
+            if (mode_panel_.visible) {
+                mode_lines = (mode_panel_.title.empty() ? 0 : 1) +
+                             (mode_panel_.subtitle.empty() ? 0 : 1) +
                              (mode_panel_.role_banner.empty() ? 0 : 1) +
                              (mode_panel_.center_alert.empty() ? 0 : 1) +
                              ((mode_panel_.show_radar && !mode_panel_.radar_footer.empty()) ? 1 : 0) +
@@ -144,7 +145,7 @@ public:
                     max_chars = std::max(max_chars, r.size());
                 }
             }
-            desired_w = std::max(320, std::min(820, static_cast<int>(max_chars) * 9 + kPad * 2 + 12));
+            desired_w = std::max(320, std::min(1160, static_cast<int>(max_chars) * 9 + kPad * 2 + 12));
             desired_h = std::max(36, total_lines * kLineHeight + kPad * 2);
 
             need_redraw = dirty_;
@@ -217,9 +218,13 @@ private:
         return TRUE;
     }
 
-    HWND find_game_window() const {
+    HWND find_game_window() {
+        if (game_hwnd_ && IsWindow(game_hwnd_) && IsWindowVisible(game_hwnd_)) {
+            return game_hwnd_;
+        }
         HWND found = nullptr;
         EnumWindows(enum_windows_cb, reinterpret_cast<LPARAM>(&found));
+        game_hwnd_ = found;
         return found;
     }
 
@@ -314,10 +319,12 @@ private:
             TextOutA(hdc, kPad + 4, y, status.c_str(), static_cast<int>(status.size()));
             y += kLineHeight;
         }
-        if (mp.visible && !mp.title.empty()) {
-            SetTextColor(hdc, accent_rgb);
-            TextOutA(hdc, kPad + 4, y, mp.title.c_str(), static_cast<int>(mp.title.size()));
-            y += kLineHeight;
+        if (mp.visible) {
+            if (!mp.title.empty()) {
+                SetTextColor(hdc, accent_rgb);
+                TextOutA(hdc, kPad + 4, y, mp.title.c_str(), static_cast<int>(mp.title.size()));
+                y += kLineHeight;
+            }
             if (!mp.subtitle.empty()) {
                 SetTextColor(hdc, RGB(242, 247, 255));
                 TextOutA(hdc, kPad + 4, y, mp.subtitle.c_str(), static_cast<int>(mp.subtitle.size()));
@@ -368,6 +375,7 @@ private:
     ModeHudPanel mode_panel_;
     bool dirty_ = true;
     HWND overlay_hwnd_ = nullptr;
+    HWND game_hwnd_ = nullptr;
     HFONT font_ = nullptr;
     int width_ = 460;
     int height_ = 64;

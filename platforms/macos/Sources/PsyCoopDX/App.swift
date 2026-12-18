@@ -50,7 +50,11 @@ final class LauncherModel: ObservableObject {
     }
 
     @Published var lanIP: String = NetworkUtils.detectLanIP()
-    @Published var appPath: String = GameLauncher.defaultAppURL().path
+    @Published var appPath: String = UserDefaults.standard.string(forKey: "psycoop.appPath") ?? GameLauncher.defaultAppURL().path {
+        didSet { UserDefaults.standard.set(appPath, forKey: "psycoop.appPath") }
+    }
+    @Published var launcherFixesSynced: Bool = PsychonautsLauncherBridge.load().found
+    @Published var isLaunching: Bool = false
 
     // Host tab
     @Published var hostName: String = UserDefaults.standard.string(forKey: "psycoop.hostName") ?? "Raz" {
@@ -65,8 +69,12 @@ final class LauncherModel: ObservableObject {
     @Published var hostGamemode: String = UserDefaults.standard.string(forKey: "psycoop.gamemode") ?? "coop" {
         didSet { UserDefaults.standard.set(hostGamemode, forKey: "psycoop.gamemode") }
     }
-    @Published var skipIntro: Bool = true
-    @Published var keepCutscenes: Bool = false
+    @Published var skipIntro: Bool = (UserDefaults.standard.object(forKey: "psycoop.skipIntro") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(skipIntro, forKey: "psycoop.skipIntro") }
+    }
+    @Published var keepCutscenes: Bool = (UserDefaults.standard.object(forKey: "psycoop.keepCutscenes") as? Bool) ?? false {
+        didSet { UserDefaults.standard.set(keepCutscenes, forKey: "psycoop.keepCutscenes") }
+    }
     @Published var startLevel: String = UserDefaults.standard.string(forKey: "psycoop.startLevel") ?? "CAMA" {
         didSet { UserDefaults.standard.set(startLevel, forKey: "psycoop.startLevel") }
     }
@@ -105,7 +113,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.26"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.27"
         return "v\(ver)"
     }()
 
@@ -127,7 +135,10 @@ final class LauncherModel: ObservableObject {
         wordFilter.refreshInBackground()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.lanLobbies = self.scanner.poll()
+            let polled = self.scanner.poll()
+            if polled != self.lanLobbies {
+                self.lanLobbies = polled
+            }
         }
         checkForUpdates(silent: true)
     }
@@ -152,7 +163,8 @@ final class LauncherModel: ObservableObject {
     }
 
     var currentInviteCode: String {
-        let port = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
+        let rawPort = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
+        let port = rawPort > 0 ? rawPort : 27777
         return RoomCode.encode(ip: lanIP, port: port) ?? "\(lanIP):\(port)"
     }
 
@@ -240,7 +252,13 @@ final class LauncherModel: ObservableObject {
         showToast("Downloading & installing \(upd.tag)…")
         Task {
             do {
-                try await Updates.downloadAndInstallDMG(upd)
+                let installing = try await Updates.downloadAndInstallDMG(upd)
+                if !installing {
+                    await MainActor.run {
+                        self.isUpdating = false
+                        self.showToast("Opened release page in browser.")
+                    }
+                }
             } catch {
                 await MainActor.run {
                     self.isUpdating = false
@@ -296,7 +314,8 @@ final class LauncherModel: ObservableObject {
               validatePublicText("Room Code", trimmedRoom) else {
             return
         }
-        let port = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
+        let rawPort = UInt16(hostPort.trimmingCharacters(in: .whitespaces)) ?? 27777
+        let port = rawPort > 0 ? rawPort : 27777
         let parsedRelay = NetworkUtils.parseHostPort(relayServer, defaultPort: 27779)
         let rhost = parsedRelay?.host ?? ""
         let rport = parsedRelay?.port ?? 27779
@@ -382,15 +401,27 @@ final class LauncherModel: ObservableObject {
     }
 
     private func launch(_ cfg: CoopLaunchConfig) {
-        do {
-            try GameLauncher.launch(appURL: URL(fileURLWithPath: appPath), config: cfg)
-            showToast(
-                cfg.mode == "host"
-                    ? "Hosting on UDP \(cfg.port) — Psychonauts launched!"
-                    : "Joining \(cfg.hostIP):\(cfg.port) — Psychonauts launched!"
-            )
-        } catch {
-            showToast(error.localizedDescription)
+        guard !isLaunching else { return }
+        isLaunching = true
+        let targetURL = URL(fileURLWithPath: appPath)
+        showToast("Preparing Psychonauts…")
+        Task.detached { [weak self] in
+            do {
+                try GameLauncher.launch(appURL: targetURL, config: cfg)
+                await MainActor.run {
+                    self?.isLaunching = false
+                    self?.showToast(
+                        cfg.mode == "host"
+                            ? "Hosting on UDP \(cfg.port) - Psychonauts launched!"
+                            : "Joining \(cfg.hostIP):\(cfg.port) - Psychonauts launched!"
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    self?.isLaunching = false
+                    self?.showToast(error.localizedDescription)
+                }
+            }
         }
     }
 }
@@ -582,7 +613,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Psychonauts Multiplayer")
                             .font(.title2.bold())
-                        Text("Host a LAN or online co-op lobby — macOS, Linux, and Windows play together.")
+                        Text("Host a LAN or online co-op lobby. macOS, Linux, and Windows play together.")
                             .font(.callout)
                             .foregroundColor(.secondary)
                         HStack(spacing: 6) {
@@ -590,7 +621,7 @@ struct ContentView: View {
                             PillBadge(text: model.activeModeShortName)
                             PillBadge(text: model.startLevel)
                             PillBadge(text: "Up to 16 Players")
-                            if PsychonautsLauncherBridge.load().found {
+                            if model.launcherFixesSynced {
                                 PillBadge(text: "Launcher Fixes Synced", tint: .green)
                             }
                         }
@@ -661,7 +692,7 @@ struct ContentView: View {
                         Toggle("Story Co-op (Keep All Cutscenes)", isOn: $model.keepCutscenes)
                     }
 
-                    Section("Online Play — PsyNet Relay (Optional)") {
+                    Section("Online Play - PsyNet Relay (Optional)") {
                         TextField("PsyNet Relay Server (host:27779)", text: $model.relayServer)
                         TextField("Online Room Code (e.g. CAMP-101)", text: $model.roomCode)
                         TextField("Public Server Name (Optional)", text: $model.serverName)
@@ -696,37 +727,6 @@ struct ContentView: View {
             .padding(20)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
-        }
-        .sheet(item: $model.passwordPromptRoom) { room in
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Password Required").font(.title3.bold())
-                Text("Enter the password for \(room.serverName).")
-                    .font(.callout)
-                    .foregroundColor(.secondary)
-                SecureField("Lobby Password", text: $model.passwordPromptText)
-                    .textFieldStyle(.roundedBorder)
-                HStack {
-                    Spacer()
-                    Button("Cancel") {
-                        model.passwordPromptRoom = nil
-                    }
-                    Button("Join Server") {
-                        let pw = model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if pw.isEmpty {
-                            model.showToast("Please enter a password to join.")
-                            return
-                        }
-                        if let parsed = NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
-                            model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
-                                       relayHost: parsed.host, relayPort: parsed.port, roomCode: room.roomCode, password: pw)
-                        }
-                        model.passwordPromptRoom = nil
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            }
-            .padding(20)
-            .frame(width: 360)
         }
     }
 
@@ -791,7 +791,12 @@ struct ContentView: View {
                                     PillBadge(text: lobby.gamemode.replacingOccurrences(of: "_", with: " ").capitalized, tint: .accentColor)
                                     PillBadge(text: "\(lobby.playerCount)/\(lobby.maxPlayers)")
                                     Button("Join") {
-                                        model.join(ip: lobby.hostIP, port: lobby.gamePort, level: lobby.hostLevel)
+                                        model.join(
+                                            ip: lobby.hostIP,
+                                            port: lobby.gamePort,
+                                            level: lobby.hostLevel,
+                                            password: model.joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        )
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .controlSize(.small)
@@ -877,37 +882,6 @@ struct ContentView: View {
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
-        .sheet(item: $model.passwordPromptRoom) { room in
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Password Required").font(.title3.bold())
-                Text("Enter the password for \(room.serverName).")
-                    .font(.callout)
-                    .foregroundColor(.secondary)
-                SecureField("Lobby Password", text: $model.passwordPromptText)
-                    .textFieldStyle(.roundedBorder)
-                HStack {
-                    Spacer()
-                    Button("Cancel") {
-                        model.passwordPromptRoom = nil
-                    }
-                    Button("Join Server") {
-                        let pw = model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if pw.isEmpty {
-                            model.showToast("Please enter a password to join.")
-                            return
-                        }
-                        if let parsed = NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
-                            model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
-                                       relayHost: parsed.host, relayPort: parsed.port, roomCode: room.roomCode, password: pw)
-                        }
-                        model.passwordPromptRoom = nil
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            }
-            .padding(20)
-            .frame(width: 360)
-        }
     }
 
     private var charactersView: some View {
@@ -916,7 +890,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Choose Your Psychonaut")
                         .font(.title3.bold())
-                    Text("Select any of the 11 verified playable characters below — you can also cycle live in-game with F6.")
+                    Text("Select any of the 11 verified playable characters below. You can also cycle live in-game with F6.")
                         .font(.callout)
                         .foregroundColor(.secondary)
                 }
@@ -1056,7 +1030,7 @@ struct ContentView: View {
                     Text("Host clicks Host & Launch. Friends open Join Lobby and click the lobby that appears.")
                 }
                 LabeledContent("2. Online With Friends") {
-                    Text("Use Tailscale on both Macs/PCs and share your Invite Code — or run the included psycoop_relay server.")
+                    Text("Use Tailscale on both Macs/PCs and share your Invite Code, or run the included psycoop_relay server.")
                 }
                 LabeledContent("3. Crossplay") {
                     Text("Native macOS plays directly with Native Linux (Flatpak / Nebula) and Windows.")

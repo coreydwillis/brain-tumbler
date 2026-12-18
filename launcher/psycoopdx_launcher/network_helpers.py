@@ -103,11 +103,14 @@ def parse_host_port(raw: str, default_port: int = 27779) -> tuple[str, int] | No
         return None
     if ":" in s:
         h, p = s.rsplit(":", 1)
+        h = h.strip()
+        if not h:
+            return None
         try:
             port = int(p.strip())
             if not (1 <= port <= 65535):
                 return None
-            return h.strip(), port
+            return h, port
         except ValueError:
             return None
     return s, default_port

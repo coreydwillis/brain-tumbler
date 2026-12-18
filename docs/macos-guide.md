@@ -1,13 +1,13 @@
-# macOS Crossplay Guide (Native 64-bit — Linux ↔ macOS ↔ Windows)
+# macOS Crossplay Guide (Native 64-bit - Linux ↔ macOS ↔ Windows)
 
-## Native macOS Support (Recommended — No Wine Required!)
+## Native macOS Support (Recommended - No Wine Required!)
 
-GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a **native 64-bit `x86_64` Mach-O binary** that runs directly on Intel Macs and via Rosetta 2 on Apple Silicon (M1–M4) Macs. Even better, the executable is unstripped, so `psycoopdx` injects cleanly via `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` — **no Wine or CrossOver needed!**
+GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a **native 64-bit `x86_64` Mach-O binary** that runs directly on Intel Macs and via Rosetta 2 on Apple Silicon (M1–M4) Macs. Even better, the executable is unstripped, so `psycoopdx` injects cleanly via `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` - **no Wine or CrossOver needed!**
 
 ### 3-Step Setup on macOS (Native `.app` / `.dmg`)
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG macOS `.pkg` installer.
 2. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases), open it, and drag **psycoopdx.app** to **Applications**.
-3. Open **psycoopdx**. Because the app is signed ad hoc (not notarized), macOS stops it the first time — go to **System Settings > Privacy & Security** and click **Open Anyway**.
+3. Open **psycoopdx**. Because the app is signed ad hoc (not notarized), macOS stops it the first time - go to **System Settings > Privacy & Security** and click **Open Anyway**.
 4. Use the **Host Game** tab (with 1-click **Copy Code**) or **Join Game** tab (with **Live LAN Lobbies** and Invite Code input) and click **Launch Psychonauts**!
 
 ### Optional CLI Launch (`psycoopdx-macos-x86_64.tar.gz`)

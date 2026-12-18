@@ -123,9 +123,12 @@ public:
         }
 
         if (glActiveTexture_) {
-            for (unsigned unit = 0; unit < 8; ++unit) {
+            const unsigned max_u = max_tex_units_ > 0 ? std::min<unsigned>(8, max_tex_units_) : 4;
+            for (unsigned unit = 0; unit < max_u; ++unit) {
                 glActiveTexture_(kGlTexture0 + unit);
+                glDisable_(kGlTexture1D);
                 glDisable_(kGlTexture2D);
+                glDisable_(kGlTexture3D);
                 glDisable_(kGlTextureCubeMap);
                 if (has_tex_rect_) {
                     glDisable_(kGlTextureRectArb);
@@ -133,7 +136,9 @@ public:
             }
             glActiveTexture_(kGlTexture0);
         } else {
+            glDisable_(kGlTexture1D);
             glDisable_(kGlTexture2D);
+            glDisable_(kGlTexture3D);
         }
 
         glDisable_(kGlDepthTest);
@@ -143,7 +148,11 @@ public:
         glDisable_(kGlFog);
         glDisable_(kGlStencilTest);
         glDisable_(kGlAlphaTest);
+        glDisable_(kGlColorLogicOp);
         glEnable_(kGlBlend);
+        if (glBlendEquation_) {
+            glBlendEquation_(kGlFuncAdd);
+        }
         glBlendFunc_(kGlSrcAlpha, kGlOneMinusSrcAlpha);
         if (glColorMask_) {
             glColorMask_(1, 1, 1, 1);
@@ -152,8 +161,15 @@ public:
             glPolygonMode_(kGlFrontAndBack, kGlFill);
         }
 
+        // Save GL_PROJECTION_MATRIX via glGetFloatv instead of glPushMatrix (OpenGL 2.1 projection stack min depth is 2)
+        float prev_proj[16] = {};
+        const bool saved_proj = (glGetFloatv_ != nullptr && glLoadMatrixf_ != nullptr);
         glMatrixMode_(kGlProjection);
-        glPushMatrix_();
+        if (saved_proj) {
+            glGetFloatv_(kGlProjectionMatrix, prev_proj);
+        } else {
+            glPushMatrix_();
+        }
         glLoadIdentity_();
         glOrtho_(0.0, static_cast<double>(vp[2]), static_cast<double>(vp[3]), 0.0, -1.0, 1.0);
 
@@ -200,8 +216,8 @@ public:
             }
         }
 
-        // Top-right Gamemode Rules & Live Scoreboard Panel
-        if (mode_panel.visible && !mode_panel.title.empty()) {
+        // Top-right Gamemode Rules & Live Scoreboard Panel + Top-Center Urgent Banner + Teammate Radar
+        if (mode_panel.visible && (!mode_panel.title.empty() || !mode_panel.center_alert.empty())) {
             float ar = 0.65f, ag = 1.0f, ab = 0.30f; // Lime
             if (mode_panel.accent == ModeHudAccent::Red) {
                 ar = 1.0f; ag = 0.28f; ab = 0.28f;
@@ -211,37 +227,40 @@ public:
                 ar = 1.0f; ag = 0.82f; ab = 0.22f;
             }
 
-            std::size_t mchars = mode_panel.title.size();
-            mchars = std::max(mchars, mode_panel.subtitle.size());
-            mchars = std::max(mchars, mode_panel.role_banner.size());
-            for (const auto& sline : mode_panel.scoreboard_lines) {
-                mchars = std::max(mchars, sline.size());
-            }
-            const std::size_t mlines = 1 + (mode_panel.subtitle.empty() ? 0 : 1) +
-                                       (mode_panel.role_banner.empty() ? 0 : 1) +
-                                       mode_panel.scoreboard_lines.size();
-            const float mw = static_cast<float>(mchars) * char_w + pad * 2.0f + 4.0f;
-            const float mh = static_cast<float>(mlines) * line_h + pad * 2.0f;
-            const float mx = std::max(x0, static_cast<float>(vp[2]) - mw - 14.0f);
-            const float my = 14.0f;
+            float my = 14.0f;
+            float mh = 0.0f;
+            if (!mode_panel.title.empty()) {
+                std::size_t mchars = mode_panel.title.size();
+                mchars = std::max(mchars, mode_panel.subtitle.size());
+                mchars = std::max(mchars, mode_panel.role_banner.size());
+                for (const auto& sline : mode_panel.scoreboard_lines) {
+                    mchars = std::max(mchars, sline.size());
+                }
+                const std::size_t mlines = 1 + (mode_panel.subtitle.empty() ? 0 : 1) +
+                                           (mode_panel.role_banner.empty() ? 0 : 1) +
+                                           mode_panel.scoreboard_lines.size();
+                const float mw = static_cast<float>(mchars) * char_w + pad * 2.0f + 4.0f;
+                mh = static_cast<float>(mlines) * line_h + pad * 2.0f;
+                const float mx = std::max(x0, static_cast<float>(vp[2]) - mw - 14.0f);
 
-            draw_rect(mx, my, mw, mh, 0.05f, 0.06f, 0.12f, 0.82f);
-            draw_rect(mx, my, 3.5f * px / 2.0f, mh, ar, ag, ab, 0.98f);
+                draw_rect(mx, my, mw, mh, 0.05f, 0.06f, 0.12f, 0.82f);
+                draw_rect(mx, my, 3.5f * px / 2.0f, mh, ar, ag, ab, 0.98f);
 
-            float cy = my + pad;
-            draw_string(mx + pad + 3.0f, cy, px, mode_panel.title, ar, ag, ab, 1.0f);
-            cy += line_h;
-            if (!mode_panel.subtitle.empty()) {
-                draw_string(mx + pad + 3.0f, cy, px, mode_panel.subtitle, 0.95f, 0.97f, 1.0f, 1.0f);
+                float cy = my + pad;
+                draw_string(mx + pad + 3.0f, cy, px, mode_panel.title, ar, ag, ab, 1.0f);
                 cy += line_h;
-            }
-            if (!mode_panel.role_banner.empty()) {
-                draw_string(mx + pad + 3.0f, cy, px, mode_panel.role_banner, ar, ag, ab, 1.0f);
-                cy += line_h;
-            }
-            for (const auto& sline : mode_panel.scoreboard_lines) {
-                draw_string(mx + pad + 3.0f, cy, px, sline, 0.86f, 0.93f, 1.0f, 0.96f);
-                cy += line_h;
+                if (!mode_panel.subtitle.empty()) {
+                    draw_string(mx + pad + 3.0f, cy, px, mode_panel.subtitle, 0.95f, 0.97f, 1.0f, 1.0f);
+                    cy += line_h;
+                }
+                if (!mode_panel.role_banner.empty()) {
+                    draw_string(mx + pad + 3.0f, cy, px, mode_panel.role_banner, ar, ag, ab, 1.0f);
+                    cy += line_h;
+                }
+                for (const auto& sline : mode_panel.scoreboard_lines) {
+                    draw_string(mx + pad + 3.0f, cy, px, sline, 0.86f, 0.93f, 1.0f, 0.96f);
+                    cy += line_h;
+                }
             }
 
             // Urgent Top-Center Action Banner (e.g. Seeker freeze, IT alert, Round Winner)
@@ -302,7 +321,11 @@ public:
         glMatrixMode_(kGlModelview);
         glPopMatrix_();
         glMatrixMode_(kGlProjection);
-        glPopMatrix_();
+        if (saved_proj) {
+            glLoadMatrixf_(prev_proj);
+        } else {
+            glPopMatrix_();
+        }
 
         if (glPopClientAttrib_) {
             glPopClientAttrib_();
@@ -350,11 +373,16 @@ private:
     // GL constants (identical across Linux & macOS OpenGL 2.1)
     static constexpr unsigned kGlExtensions = 0x1F03;
     static constexpr unsigned kGlViewport = 0x0BA2;
+    static constexpr unsigned kGlProjectionMatrix = 0x0BA7;
+    static constexpr unsigned kGlMaxTextureUnits = 0x84E2;
     static constexpr unsigned kGlCurrentProgram = 0x8B8D;
     static constexpr unsigned kGlActiveTexture = 0x84E0;
     static constexpr unsigned kGlTexture0 = 0x84C0;
     static constexpr unsigned kGlVertexProgramArb = 0x8620;
     static constexpr unsigned kGlFragmentProgramArb = 0x8804;
+    static constexpr unsigned kGlTexture1D = 0x0DE0;
+    static constexpr unsigned kGlTexture2D = 0x0DE1;
+    static constexpr unsigned kGlTexture3D = 0x806F;
     static constexpr unsigned kGlTextureCubeMap = 0x8513;
     static constexpr unsigned kGlTextureRectArb = 0x84F5;
     static constexpr unsigned kGlFrontAndBack = 0x0408;
@@ -366,10 +394,11 @@ private:
     static constexpr unsigned kGlScissorTest = 0x0C11;
     static constexpr unsigned kGlLighting = 0x0B50;
     static constexpr unsigned kGlFog = 0x0B60;
-    static constexpr unsigned kGlTexture2D = 0x0DE1;
     static constexpr unsigned kGlStencilTest = 0x0B90;
     static constexpr unsigned kGlAlphaTest = 0x0BC0;
+    static constexpr unsigned kGlColorLogicOp = 0x0BF2;
     static constexpr unsigned kGlBlend = 0x0BE2;
+    static constexpr unsigned kGlFuncAdd = 0x8006;
     static constexpr unsigned kGlSrcAlpha = 0x0302;
     static constexpr unsigned kGlOneMinusSrcAlpha = 0x0303;
     static constexpr unsigned kGlProjection = 0x1701;
@@ -383,6 +412,9 @@ private:
     using GlColorMaskFn = void (*)(unsigned char, unsigned char, unsigned char, unsigned char);
     using GlPolygonModeFn = void (*)(unsigned, unsigned);
     using GlGetIntegervFn = void (*)(unsigned, int*);
+    using GlGetFloatvFn = void (*)(unsigned, float*);
+    using GlLoadMatrixfFn = void (*)(const float*);
+    using GlBlendEquationFn = void (*)(unsigned);
     using GlUseProgramFn = void (*)(unsigned);
     using GlPushAttribFn = void (*)(unsigned);
     using GlPopAttribFn = void (*)();
@@ -409,61 +441,69 @@ private:
     }
 
     bool ensure_gl_loaded() {
-        if (gl_checked_) {
-            return gl_ready_;
-        }
-        gl_checked_ = true;
-        void* handle = nullptr;
+        if (!gl_checked_) {
+            gl_checked_ = true;
+            void* handle = nullptr;
 #ifdef __APPLE__
-        handle = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY | RTLD_NOLOAD);
-        if (!handle) {
-            handle = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY);
-        }
+            handle = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY | RTLD_NOLOAD);
+            if (!handle) {
+                handle = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY);
+            }
 #else
-        handle = dlopen("libGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
+            handle = dlopen("libGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
 #endif
-        glGetString_        = load_gl_sym<GlGetStringFn>(handle, "glGetString");
-        glGetError_         = load_gl_sym<GlGetErrorFn>(handle, "glGetError");
-        glIsEnabled_        = load_gl_sym<GlIsEnabledFn>(handle, "glIsEnabled");
-        glActiveTexture_    = load_gl_sym<GlActiveTextureFn>(handle, "glActiveTexture");
-        if (!glActiveTexture_) {
-            glActiveTexture_ = load_gl_sym<GlActiveTextureFn>(handle, "glActiveTextureARB");
-        }
-        glColorMask_        = load_gl_sym<GlColorMaskFn>(handle, "glColorMask");
-        glPolygonMode_      = load_gl_sym<GlPolygonModeFn>(handle, "glPolygonMode");
-        glGetIntegerv_      = load_gl_sym<GlGetIntegervFn>(handle, "glGetIntegerv");
-        glUseProgram_       = load_gl_sym<GlUseProgramFn>(handle, "glUseProgram");
-        glPushAttrib_       = load_gl_sym<GlPushAttribFn>(handle, "glPushAttrib");
-        glPopAttrib_        = load_gl_sym<GlPopAttribFn>(handle, "glPopAttrib");
-        glPushClientAttrib_ = load_gl_sym<GlPushClientAttribFn>(handle, "glPushClientAttrib");
-        glPopClientAttrib_  = load_gl_sym<GlPopClientAttribFn>(handle, "glPopClientAttrib");
-        glEnable_           = load_gl_sym<GlEnableDisableFn>(handle, "glEnable");
-        glDisable_          = load_gl_sym<GlEnableDisableFn>(handle, "glDisable");
-        glBlendFunc_        = load_gl_sym<GlBlendFuncFn>(handle, "glBlendFunc");
-        glMatrixMode_       = load_gl_sym<GlMatrixModeFn>(handle, "glMatrixMode");
-        glPushMatrix_       = load_gl_sym<GlPushPopMatrixFn>(handle, "glPushMatrix");
-        glPopMatrix_        = load_gl_sym<GlPushPopMatrixFn>(handle, "glPopMatrix");
-        glLoadIdentity_     = load_gl_sym<GlLoadIdentityFn>(handle, "glLoadIdentity");
-        glOrtho_            = load_gl_sym<GlOrthoFn>(handle, "glOrtho");
-        glColor4f_          = load_gl_sym<GlColor4fFn>(handle, "glColor4f");
-        glBegin_            = load_gl_sym<GlBeginFn>(handle, "glBegin");
-        glEnd_              = load_gl_sym<GlEndFn>(handle, "glEnd");
-        glVertex2f_         = load_gl_sym<GlVertex2fFn>(handle, "glVertex2f");
+            glGetString_        = load_gl_sym<GlGetStringFn>(handle, "glGetString");
+            glGetError_         = load_gl_sym<GlGetErrorFn>(handle, "glGetError");
+            glIsEnabled_        = load_gl_sym<GlIsEnabledFn>(handle, "glIsEnabled");
+            glActiveTexture_    = load_gl_sym<GlActiveTextureFn>(handle, "glActiveTexture");
+            if (!glActiveTexture_) {
+                glActiveTexture_ = load_gl_sym<GlActiveTextureFn>(handle, "glActiveTextureARB");
+            }
+            glColorMask_        = load_gl_sym<GlColorMaskFn>(handle, "glColorMask");
+            glPolygonMode_      = load_gl_sym<GlPolygonModeFn>(handle, "glPolygonMode");
+            glGetIntegerv_      = load_gl_sym<GlGetIntegervFn>(handle, "glGetIntegerv");
+            glGetFloatv_        = load_gl_sym<GlGetFloatvFn>(handle, "glGetFloatv");
+            glLoadMatrixf_      = load_gl_sym<GlLoadMatrixfFn>(handle, "glLoadMatrixf");
+            glBlendEquation_    = load_gl_sym<GlBlendEquationFn>(handle, "glBlendEquation");
+            glUseProgram_       = load_gl_sym<GlUseProgramFn>(handle, "glUseProgram");
+            glPushAttrib_       = load_gl_sym<GlPushAttribFn>(handle, "glPushAttrib");
+            glPopAttrib_        = load_gl_sym<GlPopAttribFn>(handle, "glPopAttrib");
+            glPushClientAttrib_ = load_gl_sym<GlPushClientAttribFn>(handle, "glPushClientAttrib");
+            glPopClientAttrib_  = load_gl_sym<GlPopClientAttribFn>(handle, "glPopClientAttrib");
+            glEnable_           = load_gl_sym<GlEnableDisableFn>(handle, "glEnable");
+            glDisable_          = load_gl_sym<GlEnableDisableFn>(handle, "glDisable");
+            glBlendFunc_        = load_gl_sym<GlBlendFuncFn>(handle, "glBlendFunc");
+            glMatrixMode_       = load_gl_sym<GlMatrixModeFn>(handle, "glMatrixMode");
+            glPushMatrix_       = load_gl_sym<GlPushPopMatrixFn>(handle, "glPushMatrix");
+            glPopMatrix_        = load_gl_sym<GlPushPopMatrixFn>(handle, "glPopMatrix");
+            glLoadIdentity_     = load_gl_sym<GlLoadIdentityFn>(handle, "glLoadIdentity");
+            glOrtho_            = load_gl_sym<GlOrthoFn>(handle, "glOrtho");
+            glColor4f_          = load_gl_sym<GlColor4fFn>(handle, "glColor4f");
+            glBegin_            = load_gl_sym<GlBeginFn>(handle, "glBegin");
+            glEnd_              = load_gl_sym<GlEndFn>(handle, "glEnd");
+            glVertex2f_         = load_gl_sym<GlVertex2fFn>(handle, "glVertex2f");
 
-        if (glGetString_) {
+            gl_ready_ = glGetIntegerv_ && glPushAttrib_ && glPopAttrib_ &&
+                        glEnable_ && glDisable_ && glBlendFunc_ &&
+                        glMatrixMode_ && glPushMatrix_ && glPopMatrix_ &&
+                        glLoadIdentity_ && glOrtho_ && glColor4f_ &&
+                        glBegin_ && glEnd_ && glVertex2f_;
+        }
+
+        if (gl_ready_ && !exts_checked_ && glGetString_) {
             if (const char* exts = reinterpret_cast<const char*>(glGetString_(kGlExtensions))) {
+                exts_checked_ = true;
                 has_arb_vp_ = std::strstr(exts, "GL_ARB_vertex_program") != nullptr;
                 has_arb_fp_ = std::strstr(exts, "GL_ARB_fragment_program") != nullptr;
                 has_tex_rect_ = std::strstr(exts, "GL_ARB_texture_rectangle") != nullptr ||
                                 std::strstr(exts, "GL_EXT_texture_rectangle") != nullptr;
+                int units = 4;
+                glGetIntegerv_(kGlMaxTextureUnits, &units);
+                if (units > 0) {
+                    max_tex_units_ = static_cast<unsigned>(units);
+                }
             }
         }
-
-        gl_ready_ = glGetIntegerv_ && glPushAttrib_ && glPopAttrib_ &&
-                    glEnable_ && glDisable_ && glBlendFunc_ &&
-                    glMatrixMode_ && glPushMatrix_ && glPopMatrix_ &&
-                    glLoadIdentity_ && glOrtho_ && glColor4f_ &&
-                    glBegin_ && glEnd_ && glVertex2f_;
         return gl_ready_;
     }
 
@@ -538,6 +578,14 @@ private:
             case '(': set(0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02); break;
             case ')': set(0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08); break;
             case '\'': set(0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00); break;
+            case '=': set(0x00, 0x00, 0x1F, 0x00, 0x1F, 0x00, 0x00); break;
+            case '+': set(0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00); break;
+            case '#': set(0x0A, 0x0A, 0x1F, 0x0A, 0x1F, 0x0A, 0x0A); break;
+            case '@': set(0x0E, 0x11, 0x17, 0x15, 0x17, 0x10, 0x0E); break;
+            case '&': set(0x0C, 0x12, 0x14, 0x08, 0x15, 0x12, 0x0D); break;
+            case '?': set(0x0E, 0x11, 0x02, 0x04, 0x04, 0x00, 0x04); break;
+            case '>': set(0x10, 0x08, 0x04, 0x02, 0x04, 0x08, 0x10); break;
+            case '*': set(0x00, 0x15, 0x0E, 0x1F, 0x0E, 0x15, 0x00); break;
             default: std::memcpy(rows, kSpace, 7); break;
         }
     }
@@ -576,10 +624,12 @@ private:
     ModeHudPanel mode_panel_;
 
     bool gl_checked_ = false;
+    bool exts_checked_ = false;
     bool gl_ready_ = false;
     bool has_arb_vp_ = false;
     bool has_arb_fp_ = false;
     bool has_tex_rect_ = false;
+    unsigned max_tex_units_ = 4;
     bool first_render_recorded_ = false;
     std::string first_render_diag_;
     GlGetStringFn glGetString_ = nullptr;
@@ -589,6 +639,9 @@ private:
     GlColorMaskFn glColorMask_ = nullptr;
     GlPolygonModeFn glPolygonMode_ = nullptr;
     GlGetIntegervFn glGetIntegerv_ = nullptr;
+    GlGetFloatvFn glGetFloatv_ = nullptr;
+    GlLoadMatrixfFn glLoadMatrixf_ = nullptr;
+    GlBlendEquationFn glBlendEquation_ = nullptr;
     GlUseProgramFn glUseProgram_ = nullptr;
     GlPushAttribFn glPushAttrib_ = nullptr;
     GlPopAttribFn glPopAttrib_ = nullptr;

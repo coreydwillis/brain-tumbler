@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.26"
+$AppVersion = "0.9.27"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -36,7 +36,7 @@ $Worlds = @(
     @{ Code = "BVES"; Name = "Black Velvetopia (BVES)" },
     @{ Code = "THMS"; Name = "Gloria's Theater (THMS)" },
     @{ Code = "WWMA"; Name = "Waterloo World (WWMA)" },
-    @{ Code = "LOBA"; Name = "Lungfishopolis (LOBA)" },
+    @{ Code = "LOMA"; Name = "Lungfishopolis (LOMA)" },
     @{ Code = "ASGR"; Name = "Thorney Towers Asylum (ASGR)" },
     @{ Code = "MCTC"; Name = "Meat Circus (MCTC)" }
 )
@@ -48,9 +48,11 @@ $Modes = @(
     @{ Id = "figment_hunt";  Name = "Figment Hunt (Collectible Race to 200 Pts)" }
 )
 
-function Sanitize-IniValue([string]$val) {
+function Sanitize-IniValue([string]$val, [int]$maxLen = 64) {
     if ($null -eq $val) { return "" }
-    return ($val -replace '[\r\n\0]', ' ').Trim()
+    $clean = [Regex]::Replace($val, '[\x00-\x1F\x7F]', ' ').Trim()
+    if ($clean.Length -gt $maxLen) { $clean = $clean.Substring(0, $maxLen) }
+    return $clean
 }
 
 function Get-PsychonautsLauncherConfig {
@@ -69,8 +71,10 @@ function Apply-InheritedProfileFixes([string]$gameDir, $plCfg) {
     $f = $plCfg.fixes
     $globalUpdates = @{}
     if ($null -eq $f.uninvert_camera -or $f.uninvert_camera) {
-        $globalUpdates["InvertCamVert"] = "false"
-        $globalUpdates["InvertCamHoriz"] = "false"
+        # In Psychonauts (2005), true = modern uninverted 3rd-person camera; InvertFPCam=false = normal 1st-person
+        $globalUpdates["InvertCamVert"] = "true"
+        $globalUpdates["InvertCamHoriz"] = "true"
+        $globalUpdates["InvertFPCam"] = "false"
     }
     if ($f.disable_smart_camera) { $globalUpdates["SmartCamera"] = "false" }
     $inputUpdates = @{}
@@ -90,8 +94,13 @@ function Apply-InheritedProfileFixes([string]$gameDir, $plCfg) {
         if (-not (Test-Path -LiteralPath $root)) { continue }
         Get-ChildItem -LiteralPath $root -Filter "*.ini" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
             try {
-                $raw = Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8
-                $lines = $raw -split "\r?\n"
+                $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+                $raw = [System.IO.File]::ReadAllText($_.FullName, $utf8NoBom)
+                if ($null -eq $raw) { $raw = "" }
+                $nl = if ($raw.Contains("`r`n")) { "`r`n" } else { "`n" }
+                $hadTrailingNl = $raw.EndsWith("`n") -or $raw.EndsWith("`r")
+                $trimmedRaw = $raw -replace "(\r?\n)$", ""
+                $lines = if ($trimmedRaw.Length -eq 0) { @() } else { $trimmedRaw -split "\r?\n" }
                 $out = New-Object 'System.Collections.Generic.List[string]'
                 $sec = ""
                 $doneG = @{}; $doneI = @{}
@@ -135,8 +144,8 @@ function Apply-InheritedProfileFixes([string]$gameDir, $plCfg) {
                     [void]$out.Add("[Input]")
                     foreach ($k in $missingI) { [void]$out.Add("$k=$($inputUpdates[$k])") }
                 }
-                $updated = ($out -join "`r`n")
-                if ($updated -ne $raw) { Set-Content -LiteralPath $_.FullName -Value $updated -Encoding UTF8 }
+                $updated = ($out -join $nl) + $(if ($hadTrailingNl -or $raw.Length -eq 0) { $nl } else { "" })
+                if ($updated -ne $raw) { [System.IO.File]::WriteAllText($_.FullName, $updated, $utf8NoBom) }
             } catch {}
         }
     }
@@ -226,6 +235,7 @@ function Decode-InviteCode([string]$code) {
                                [Convert]::ToInt32($clean.Substring(4,2),16),
                                [Convert]::ToInt32($clean.Substring(6,2),16)
     $port = ([Convert]::ToInt32($clean.Substring(8,2),16) -shl 8) -bor [Convert]::ToInt32($clean.Substring(10,2),16)
+    if ($port -lt 1 -or $port -gt 65535) { return $null }
     return @{ Ip = $ip; Port = $port }
 }
 
@@ -248,9 +258,11 @@ function Scan-LanLobbies([int]$timeoutMs = 1800) {
                 if ($text.StartsWith("PSYCOOP1|")) {
                     $parts = $text.Split('|')
                     if ($parts.Length -ge 7) {
+                        $parsedPort = 0
+                        if (-not [int]::TryParse($parts[1], [ref]$parsedPort) -or $parsedPort -lt 1 -or $parsedPort -gt 65535) { continue }
                         $senderIp = $ep.Address.ToString()
                         # Deduplicate multi-NIC hosts (Ethernet + Wi-Fi) by hostName + port
-                        $key = "$($parts[6].Trim().ToLower()):$($parts[1])"
+                        $key = "$($parts[6].Trim().ToLower()):$parsedPort"
                         $chosenIp = $senderIp
                         if ($found.ContainsKey($key) -and $found[$key].Ip -ne $senderIp) {
                             $exSame = $localSub -and $found[$key].Ip.StartsWith("$localSub.")
@@ -259,7 +271,7 @@ function Scan-LanLobbies([int]$timeoutMs = 1800) {
                         }
                         $found[$key] = @{
                             Ip = $chosenIp
-                            Port = [int]$parts[1]
+                            Port = $parsedPort
                             Players = "$($parts[2])/$($parts[3])"
                             Mode = $parts[4]
                             Level = $parts[5]
@@ -276,7 +288,7 @@ function Scan-LanLobbies([int]$timeoutMs = 1800) {
     } finally {
         if ($udp) { $udp.Close() }
     }
-    return @($found.Values)
+    return ,@($found.Values)
 }
 
 function Test-WordBlocked([string]$candidate) {
@@ -305,14 +317,20 @@ function Test-WordBlocked([string]$candidate) {
             } catch {}
         }
         if (Test-Path -LiteralPath $cacheFile) {
-            foreach ($line in (Get-Content -LiteralPath $cacheFile -Encoding UTF8)) {
-                $t = $line.Trim()
-                if (-not $t -or $t.StartsWith("#")) { continue }
-                $norm = Normalize-FilterText $t
-                if ($norm.Length -lt 2) { continue }
-                if ($norm.Contains(" ")) { [void]$script:BlockedPhrases.Add($norm) }
-                else { [void]$script:BlockedWords.Add($norm) }
-            }
+            try {
+                $cachedLines = Get-Content -LiteralPath $cacheFile -Encoding UTF8
+                if ($cachedLines) {
+                    foreach ($line in $cachedLines) {
+                        if ($null -eq $line) { continue }
+                        $t = $line.Trim()
+                        if (-not $t -or $t.StartsWith("#")) { continue }
+                        $norm = Normalize-FilterText $t
+                        if ($norm.Length -lt 2) { continue }
+                        if ($norm.Contains(" ")) { [void]$script:BlockedPhrases.Add($norm) }
+                        else { [void]$script:BlockedWords.Add($norm) }
+                    }
+                }
+            } catch {}
         }
     }
     $n = Normalize-FilterText $candidate
@@ -359,13 +377,15 @@ function Query-RelayLobbies([string]$relaySpec) {
                 $line = [System.Text.Encoding]::UTF8.GetString($bytes).Trim()
                 $parts = $line.Split('|')
                 if ($parts.Length -ge 10 -and $parts[0] -eq "PSYRELAY1" -and $parts[1] -eq "LOBBY") {
+                    $parsedPort = 0
+                    if (-not [int]::TryParse($parts[4], [ref]$parsedPort) -or $parsedPort -lt 1 -or $parsedPort -gt 65535) { continue }
                     $hasPw = ($parts.Length -ge 11 -and $parts[10] -eq "1")
                     $sName = if ($parts.Length -ge 12 -and $parts[11].Trim()) { $parts[11].Trim() } else { "$($parts[9])'s Lobby" }
                     if ((Test-WordBlocked $sName) -or (Test-WordBlocked $parts[9])) { continue }
                     $found[$parts[2]] = @{
                         RoomCode    = $parts[2]
                         Ip          = $parts[3]
-                        Port        = [int]$parts[4]
+                        Port        = $parsedPort
                         Players     = "$($parts[5])/$($parts[6])"
                         Mode        = $parts[7]
                         Level       = $parts[8]
@@ -383,7 +403,7 @@ function Query-RelayLobbies([string]$relaySpec) {
     } catch {} finally {
         if ($udp) { $udp.Close() }
     }
-    return @($found.Values)
+    return ,@($found.Values)
 }
 
 function Launch-PsyCoop([hashtable]$opts) {
@@ -397,14 +417,26 @@ function Launch-PsyCoop([hashtable]$opts) {
 
     $srcDll = Join-Path $ScriptDir "dinput8.dll"
     $dstDll = Join-Path $gameDir "dinput8.dll"
-    if ((Test-Path -LiteralPath $srcDll) -and ($srcDll -ne $dstDll)) {
+    $samePath = (Test-Path -LiteralPath $srcDll) -and (Test-Path -LiteralPath $dstDll) -and
+                ([System.IO.Path]::GetFullPath($srcDll) -ieq [System.IO.Path]::GetFullPath($dstDll))
+    $alreadyIdentical = $false
+    if ((Test-Path -LiteralPath $srcDll) -and (Test-Path -LiteralPath $dstDll) -and -not $samePath) {
+        try {
+            $h1 = (Get-FileHash -LiteralPath $srcDll -Algorithm SHA256).Hash
+            $h2 = (Get-FileHash -LiteralPath $dstDll -Algorithm SHA256).Hash
+            if ($h1 -and $h1 -eq $h2) { $alreadyIdentical = $true }
+        } catch {}
+    }
+    if ((Test-Path -LiteralPath $srcDll) -and -not $samePath -and -not $alreadyIdentical) {
         try {
             Copy-Item -LiteralPath $srcDll -Destination $dstDll -Force
         } catch {
-            [System.Windows.Forms.MessageBox]::Show(
-                "Could not copy dinput8.dll into the game folder:`n$($_.Exception.Message)",
-                "PsyCoopDX", "OK", "Error") | Out-Null
-            return
+            if (-not (Test-Path -LiteralPath $dstDll)) {
+                [System.Windows.Forms.MessageBox]::Show(
+                    "Could not copy dinput8.dll into the game folder:`n$($_.Exception.Message)",
+                    "PsyCoopDX", "OK", "Error") | Out-Null
+                return
+            }
         }
     } elseif (-not (Test-Path -LiteralPath $dstDll)) {
         [System.Windows.Forms.MessageBox]::Show(
@@ -414,10 +446,10 @@ function Launch-PsyCoop([hashtable]$opts) {
     }
 
     $iniPath = Join-Path $gameDir "psycoopdx.ini"
-    $modeStr = Sanitize-IniValue $opts.Mode
-    $hostIp  = Sanitize-IniValue $opts.HostIp
-    $portVal = [Math]::Max(1024, [Math]::Min(65535, [int]$opts.Port))
-    $pName   = Sanitize-IniValue $opts.PlayerName
+    $modeStr = Sanitize-IniValue $opts.Mode 16
+    $hostIp  = Sanitize-IniValue $opts.HostIp 64
+    $portVal = [Math]::Max(1, [Math]::Min(65535, [int]$opts.Port))
+    $pName   = Sanitize-IniValue $opts.PlayerName 32
     if (-not $pName) { $pName = "Raz" }
     $sName   = if ($opts.ServerName) { (Sanitize-IniValue $opts.ServerName).Replace('|', '-') } else { "" }
     $rHost   = if ($opts.RelayHost) { Sanitize-IniValue $opts.RelayHost } else { "" }
@@ -456,7 +488,8 @@ function Launch-PsyCoop([hashtable]$opts) {
         "server_name = $sName"
         "public_listing = $pubVal"
     )
-    Set-Content -LiteralPath $iniPath -Value $iniLines -Encoding ASCII
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($iniPath, ($iniLines -join "`r`n") + "`r`n", $utf8NoBom)
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = Join-Path $gameDir "Psychonauts.exe"
@@ -490,9 +523,15 @@ function Launch-PsyCoop([hashtable]$opts) {
         $psi.EnvironmentVariables["SteamAppId"] = "3830"
         $psi.EnvironmentVariables["SteamGameId"] = "3830"
     }
-    $proc = [System.Diagnostics.Process]::Start($psi)
-    if ($proc -and $plCfg -and $plCfg.fixes -and $plCfg.fixes.windows_limit_cpu_cores) {
-        try { $proc.ProcessorAffinity = [IntPtr]3 } catch {}
+    try {
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        if ($proc -and $plCfg -and $plCfg.fixes -and $plCfg.fixes.windows_limit_cpu_cores) {
+            try { $proc.ProcessorAffinity = [IntPtr]3 } catch {}
+        }
+    } catch {
+        [System.Windows.Forms.MessageBox]::Show(
+            "Failed to launch Psychonauts.exe:`n$($_.Exception.Message)",
+            "PsyCoopDX", "OK", "Error") | Out-Null
     }
 }
 
@@ -505,7 +544,7 @@ $fgText   = [System.Drawing.Color]::FromArgb(240, 242, 248)
 $fgMuted  = [System.Drawing.Color]::FromArgb(165, 170, 185)
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "PsyCoopDX v$AppVersion — Psychonauts Multiplayer"
+$form.Text = "PsyCoopDX v$AppVersion - Psychonauts Multiplayer"
 $form.Size = New-Object System.Drawing.Size(600, 690)
 $form.StartPosition = "CenterScreen"
 $form.BackColor = $bgMain
@@ -547,7 +586,7 @@ $form.Controls.Add($lblTitle)
 
 $plSyncedBanner = ""
 $plCheck = Get-PsychonautsLauncherConfig
-if ($plCheck.Found) { $plSyncedBanner = "  •  Launcher Fixes Synced" }
+if ($plCheck) { $plSyncedBanner = "  •  Launcher Fixes Synced" }
 $lblSub = New-Object System.Windows.Forms.Label
 $lblSub.Text = "Cross-Platform Psychonauts Multiplayer  •  v$AppVersion$plSyncedBanner"
 $lblSub.ForeColor = $fgMuted
@@ -650,6 +689,12 @@ $txtHostPort.Text = "27777"
 $txtHostPort.Location = New-Object System.Drawing.Point(412, 51)
 $txtHostPort.Size = New-Object System.Drawing.Size(108, 25)
 $txtHostPort.BackColor = $bgInput; $txtHostPort.ForeColor = $fgText; $txtHostPort.BorderStyle = "FixedSingle"
+$txtHostPort.Add_TextChanged({
+    $hp = 27777
+    if ([int]::TryParse($txtHostPort.Text.Trim(), [ref]$hp) -and $hp -ge 1 -and $hp -le 65535) {
+        $lblInvite.Text = "Shareable Invite Code:  $(Encode-InviteCode $lanIp $hp)   (LAN: ${lanIp}:$hp)"
+    }
+})
 $tabHost.Controls.Add($txtHostPort)
 
 $btnCopyInvite.Add_Click({
@@ -844,12 +889,12 @@ $btnScan.Add_Click({
     $btnScan.Text = "Scanning..."
     $form.Refresh()
     $lstLan.Items.Clear()
-    $script:LanResults = Scan-LanLobbies 1800
+    $script:LanResults = @(Scan-LanLobbies 1800)
     if ($script:LanResults.Count -eq 0) {
-        [void]$lstLan.Items.Add("No LAN lobbies found — click Scan LAN again or enter Host IP / Invite Code above.")
+        [void]$lstLan.Items.Add("No LAN lobbies found. Click Scan LAN again or enter Host IP / Invite Code above.")
     } else {
         foreach ($l in $script:LanResults) {
-            [void]$lstLan.Items.Add("$($l.Host)  —  $($l.Ip):$($l.Port)  ($($l.Players), $($l.Mode), $($l.Level))")
+            [void]$lstLan.Items.Add("$($l.Host)  -  $($l.Ip):$($l.Port)  ($($l.Players), $($l.Mode), $($l.Level))")
         }
     }
     $btnScan.Text = "Scan LAN"
@@ -877,10 +922,22 @@ $btnJoinLaunch.Add_Click({
     $p = 27777; [void][int]::TryParse($txtJoinPort.Text, [ref]$p)
     if ($target.ToUpper().StartsWith("PSY-")) {
         $decoded = Decode-InviteCode $target
-        if ($decoded) {
-            $target = $decoded.Ip
-            $p = $decoded.Port
+        if (-not $decoded) {
+            [System.Windows.Forms.MessageBox]::Show("Invalid invite code format. Expected PSY-XXXX-XXXX-XXXX.", "PsyCoopDX", "OK", "Warning") | Out-Null
+            return
         }
+        $target = $decoded.Ip
+        $p = $decoded.Port
+    } elseif ($target -match '^([^:]+):(\d+)$') {
+        $parsedP = 0
+        if ([int]::TryParse($Matches[2], [ref]$parsedP) -and $parsedP -ge 1 -and $parsedP -le 65535) {
+            $target = $Matches[1].Trim()
+            $p = $parsedP
+        }
+    }
+    if (-not $target) {
+        [System.Windows.Forms.MessageBox]::Show("Enter a Host IP, IP:Port, or Shareable Invite Code to join.", "PsyCoopDX", "OK", "Warning") | Out-Null
+        return
     }
     Launch-PsyCoop @{
         GameDir       = $txtDir.Text
@@ -891,8 +948,8 @@ $btnJoinLaunch.Add_Click({
         Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
         Gamemode      = "coop"
         StartLevel    = ""
-        SkipIntro     = $true
-        KeepCutscenes = $false
+        SkipIntro     = $chkSkipIntro.Checked
+        KeepCutscenes = $chkKeepCutscenes.Checked
         Password      = $txtJoinPass.Text
     }
 })
@@ -935,13 +992,13 @@ $btnRefreshOnline.Add_Click({
     $btnRefreshOnline.Text = "Scanning..."
     $form.Refresh()
     $lstOnline.Items.Clear()
-    $script:OnlineResults = Query-RelayLobbies $txtOnlineRelay.Text
+    $script:OnlineResults = @(Query-RelayLobbies $txtOnlineRelay.Text)
     if ($script:OnlineResults.Count -eq 0) {
         [void]$lstOnline.Items.Add("No public online servers found on $($txtOnlineRelay.Text.Trim()).")
     } else {
         foreach ($r in $script:OnlineResults) {
             $lockTag = if ($r.HasPassword) { "[LOCKED] " } else { "" }
-            [void]$lstOnline.Items.Add("$lockTag$($r.ServerName) — Host: $($r.Host) ($($r.Players), $($r.Mode), $($r.Level)) [$($r.RoomCode)]")
+            [void]$lstOnline.Items.Add("$lockTag$($r.ServerName) - Host: $($r.Host) ($($r.Players), $($r.Mode), $($r.Level)) [$($r.RoomCode)]")
         }
     }
     $btnRefreshOnline.Text = "Refresh"
@@ -975,8 +1032,8 @@ $btnJoinOnline.Add_Click({
         Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
         Gamemode      = "coop"
         StartLevel    = ""
-        SkipIntro     = $true
-        KeepCutscenes = $false
+        SkipIntro     = $chkSkipIntro.Checked
+        KeepCutscenes = $chkKeepCutscenes.Checked
         RelayHost     = $sel.RelayHost
         RelayPort     = $sel.RelayPort
         RoomCode      = $sel.RoomCode
@@ -992,7 +1049,8 @@ $btnLogs.Location = New-Object System.Drawing.Point(20, 608)
 $btnLogs.Size = New-Object System.Drawing.Size(175, 30)
 $btnLogs.BackColor = $bgCard; $btnLogs.ForeColor = $fgText; $btnLogs.FlatStyle = "Flat"
 $btnLogs.Add_Click({
-    $dir = if (Test-Path -LiteralPath $txtDir.Text) { $txtDir.Text } else { $ScriptDir }
+    $d = $txtDir.Text.Trim()
+    $dir = if ($d -and (Test-Path -LiteralPath $d)) { $d } else { $ScriptDir }
     Start-Process explorer.exe -ArgumentList "`"$dir`""
 })
 $form.Controls.Add($btnLogs)
@@ -1006,9 +1064,15 @@ $btnUpdate.Add_Click({
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/coreydwillis/psycoopdx/releases/latest" -Headers @{ "User-Agent" = "PsyCoopDX-WinLauncher/$AppVersion" } -TimeoutSec 8
-        $tag = "$($rel.tag_name)".TrimStart('v')
+        $tag = "$($rel.tag_name)".Trim() -replace '^[vV]', ''
         $url = "$($rel.html_url)"
-        if ($tag -and $tag -ne $AppVersion) {
+        $isNewer = $false
+        if ($tag -match '^(\d+)\.(\d+)\.(\d+)' -and $AppVersion -match '^(\d+)\.(\d+)\.(\d+)') {
+            $vLatest = New-Object System.Version($tag.Split('-')[0])
+            $vCur = New-Object System.Version($AppVersion.Split('-')[0])
+            $isNewer = ($vLatest -gt $vCur)
+        }
+        if ($isNewer) {
             $res = [System.Windows.Forms.MessageBox]::Show(
                 "PsyCoopDX v$tag is available (current: v$AppVersion). Open GitHub releases page?",
                 "Update Available", "YesNo", "Information")
@@ -1030,12 +1094,17 @@ $btnRemove.Location = New-Object System.Drawing.Point(370, 608)
 $btnRemove.Size = New-Object System.Drawing.Size(194, 30)
 $btnRemove.BackColor = $bgCard; $btnRemove.ForeColor = $fgText; $btnRemove.FlatStyle = "Flat"
 $btnRemove.Add_Click({
-    $dll = Join-Path $txtDir.Text "dinput8.dll"
+    $d = $txtDir.Text.Trim()
+    if (-not $d) {
+        [System.Windows.Forms.MessageBox]::Show("Please select your Psychonauts folder first.", "PsyCoopDX", "OK", "Information") | Out-Null
+        return
+    }
+    $dll = Join-Path $d "dinput8.dll"
     if (Test-Path -LiteralPath $dll) {
         Remove-Item -LiteralPath $dll -Force -ErrorAction SilentlyContinue
-        [System.Windows.Forms.MessageBox]::Show("Removed dinput8.dll from $($txtDir.Text). Psychonauts is back to stock singleplayer.", "PsyCoopDX", "OK", "Information") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Removed dinput8.dll from $d. Psychonauts is back to stock singleplayer.", "PsyCoopDX", "OK", "Information") | Out-Null
     } else {
-        [System.Windows.Forms.MessageBox]::Show("dinput8.dll is not currently installed in $($txtDir.Text).", "PsyCoopDX", "OK", "Information") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("dinput8.dll is not currently installed in $d.", "PsyCoopDX", "OK", "Information") | Out-Null
     }
 })
 $form.Controls.Add($btnRemove)
