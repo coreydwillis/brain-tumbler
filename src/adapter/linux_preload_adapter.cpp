@@ -29,11 +29,14 @@ namespace psycoop {
 
 namespace {
 
+struct GameApp;
 struct EScriptVM;
 struct lua_State;
 
 // Verified fixed virtual addresses from unstripped GOG Linux 2.0.0.4 (32-bit i386, ET_EXEC)
 namespace gog_linux_addr {
+constexpr std::uintptr_t kGameAppSingleton  = 0x086acee0; // GameApp* global singleton
+constexpr std::uintptr_t kGetPrefs          = 0x082e25be; // EGamePrefs* GameApp::GetPrefs()
 constexpr std::uintptr_t kScriptVMSingleton = 0x086b17ac; // EScriptVM::m_spScriptVM
 constexpr std::uintptr_t kGetGlobalState    = 0x082e212c; // lua_State* EScriptVM::GetGlobalState()
 constexpr std::uintptr_t kInCutscene        = 0x084c31f4; // bool EScriptVM::InCutscene()
@@ -49,6 +52,7 @@ constexpr std::uintptr_t kLuaToString       = 0x081e4784;
 constexpr std::uintptr_t kLuaType           = 0x081e44b9;
 } // namespace gog_linux_addr
 
+using GetPrefsFn       = std::uint8_t* (*)(GameApp*);
 using GetGlobalStateFn = lua_State* (*)(EScriptVM*);
 using InCutsceneFn     = bool (*)(EScriptVM*);
 using LuaDoStringFn    = int (*)(lua_State*, const char*);
@@ -412,6 +416,16 @@ private:
     // Whenever LoadNewLevel resets Lua globals, immediately re-apply keep_cutscenes_
     // BEFORE __psycoop_poll_local() can inspect __psycoop_keep_cutscenes.
     void ensure_helpers(lua_State* L) const {
+        if (g_mp_active.load(std::memory_order_relaxed)) {
+            GameApp* app = *reinterpret_cast<GameApp**>(gog_linux_addr::kGameAppSingleton);
+            if (app) {
+                auto get_prefs = reinterpret_cast<GetPrefsFn>(gog_linux_addr::kGetPrefs);
+                std::uint8_t* prefs = get_prefs(app);
+                if (prefs && prefs[0x10] != 0) {
+                    prefs[0x10] = 0; // Allow loading cached cross-level character .plb/.jan from WorkResource/
+                }
+            }
+        }
         if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
             for (const char* chunk : kSharedLuaHelperChunks) {
                 do_string(L, chunk);

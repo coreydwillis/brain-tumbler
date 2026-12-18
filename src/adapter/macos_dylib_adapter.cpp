@@ -61,6 +61,7 @@ constexpr std::uintptr_t kLuaType           = 0x100082700ULL;
 
 struct GameApp;
 using GetScriptVMFn    = EScriptVM* (*)(GameApp*);
+using GetPrefsFn       = std::uint8_t* (*)(GameApp*);
 using GetGlobalStateFn = lua_State* (*)(EScriptVM*);
 using InCutsceneFn     = bool (*)(EScriptVM*);
 using LuaDoStringFn    = int (*)(lua_State*, const char*);
@@ -191,6 +192,7 @@ T resolve_main_symbol(const char* sym_name, std::uintptr_t unslid_addr) {
 struct MacSymbols {
     GameApp** game_app_slot = nullptr;
     GetScriptVMFn get_script_vm = nullptr;
+    GetPrefsFn get_prefs = nullptr;
     EScriptVM** script_vm_slot = nullptr;
     GetGlobalStateFn get_global_state = nullptr;
     InCutsceneFn in_cutscene = nullptr;
@@ -208,6 +210,7 @@ struct MacSymbols {
         const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
         game_app_slot    = reinterpret_cast<GameApp**>(static_cast<std::uintptr_t>(static_cast<std::intptr_t>(gog_macos_addr::kGameAppSingleton) + slide));
         get_script_vm    = resolve_main_symbol<GetScriptVMFn>("_ZN7GameApp11GetScriptVMEv", gog_macos_addr::kGetScriptVM);
+        get_prefs        = reinterpret_cast<GetPrefsFn>(find_main_macho_symbol("__ZN7GameApp8GetPrefsEv"));
         script_vm_slot   = resolve_main_symbol<EScriptVM**>("_ZN9EScriptVM12m_spScriptVME", gog_macos_addr::kScriptVMSingleton);
         get_global_state = resolve_main_symbol<GetGlobalStateFn>("_ZN9EScriptVM14GetGlobalStateEv", gog_macos_addr::kGetGlobalState);
         in_cutscene      = resolve_main_symbol<InCutsceneFn>("_ZN9EScriptVM10InCutsceneEv", gog_macos_addr::kInCutscene);
@@ -539,6 +542,12 @@ private:
     }
 
     void ensure_helpers(lua_State* L) const {
+        if (g_mp_active.load(std::memory_order_relaxed) && syms_.game_app_slot && *syms_.game_app_slot && syms_.get_prefs) {
+            std::uint8_t* prefs = syms_.get_prefs(*syms_.game_app_slot);
+            if (prefs && prefs[0x10] != 0) {
+                prefs[0x10] = 0; // Allow loading cached cross-level character .plb/.jan from WorkResource/
+            }
+        }
         if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
             for (const char* chunk : kSharedLuaHelperChunks) {
                 syms_.lua_dostring(L, chunk);

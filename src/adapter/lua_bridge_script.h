@@ -2082,10 +2082,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             end
         elseif jumping then
             if __psycoop_local_avatar_jump_anim ~= "" then target_anim = __psycoop_local_avatar_jump_anim
-            else target_anim = "anims/dartnew/jump.jan" end
+            else target_anim = "anims/bobby/jumpontorail.jan" end
         elseif moving then
             if __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim
-            else target_anim = "anims/dartnew/run.jan" end
+            else target_anim = "anims/bobby/run.jan" end
         end
         if target_anim == "__raz_action__" then
             if __psycoop_anim ~= __psycoop_local_avatar_anim then
@@ -2097,13 +2097,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                 __psycoop_local_avatar_anim = target_anim
             elseif target_anim == __psycoop_local_avatar_action_anim then
                 __psycoop_local_avatar_action_anim = ""
-                __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
             elseif target_anim == __psycoop_local_avatar_jump_anim then
-                __psycoop_local_avatar_jump_anim = "anims/dartnew/jump.jan"
-                LoadAnim(__psycoop_local_avatar, "anims/dartnew/jump.jan", 0.08, 1)
+                __psycoop_local_avatar_jump_anim = ""
             elseif target_anim == __psycoop_local_avatar_move_anim then
-                __psycoop_local_avatar_move_anim = "anims/dartnew/run.jan"
-                LoadAnim(__psycoop_local_avatar, "anims/dartnew/run.jan", 0.1, 1)
+                __psycoop_local_avatar_move_anim = ""
             end
         end
         __psycoop_sync_actor_fx("local", __psycoop_local_avatar, __psycoop_px, __psycoop_py, __psycoop_pz, __psycoop_rx, __psycoop_ry, __psycoop_rz, __psycoop_anim, 0)
@@ -2317,9 +2314,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                         target_anim = "__raz_action__"
                     end
                 elseif jumping then
-                    if jump_anim ~= "" then target_anim = jump_anim else target_anim = "anims/dartnew/jump.jan" end
+                    if jump_anim ~= "" then target_anim = jump_anim else target_anim = "anims/bobby/jumpontorail.jan" end
                 elseif moving then
-                    if move_anim ~= "" then target_anim = move_anim else target_anim = "anims/dartnew/run.jan" end
+                    if move_anim ~= "" then target_anim = move_anim else target_anim = "anims/bobby/run.jan" end
                 end
                 if target_anim == "__raz_action__" then
                     if animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] then
@@ -2331,13 +2328,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                         __psycoop_puppet_anims[id] = target_anim
                     elseif target_anim == action_anim then
                         __psycoop_puppet_action_anim[id] = ""
-                        __psycoop_load_raz_anim_smart(puppet, animName)
                     elseif target_anim == jump_anim then
-                        __psycoop_puppet_jump_anim[id] = "anims/dartnew/jump.jan"
-                        LoadAnim(puppet, "anims/dartnew/jump.jan", 0.08, 1)
+                        __psycoop_puppet_jump_anim[id] = ""
                     elseif target_anim == move_anim then
-                        __psycoop_puppet_move_anim[id] = "anims/dartnew/run.jan"
-                        LoadAnim(puppet, "anims/dartnew/run.jan", 0.1, 1)
+                        __psycoop_puppet_move_anim[id] = ""
                     end
                 end
             end

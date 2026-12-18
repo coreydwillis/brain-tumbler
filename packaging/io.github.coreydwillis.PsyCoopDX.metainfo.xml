@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.23" date="2026-12-18">
+      <description>
+        <p>Enabled runtime loading of cached cross-level character meshes and animations from WorkResource/ by clearing GameApp::GetPrefs() bRequirePreload in multiplayer across Linux, macOS, and Windows, and matched every non-Raz character's walk/run/jump animations to its exact skeleton root bone (giving Lili, Sasha, Milla, Ford, Boyd, Bobby, and Dogen rootJ_1/ROOTJ_1 locomotion and jump animations with zero engine warnings).</p>
+      </description>
+    </release>
     <release version="0.9.22" date="2026-12-18">
       <description>
         <p>Refactored __psycoop_poll_local() into compact Lua 4.0 helper functions (__psycoop_tick_spawn_offset, __psycoop_update_local_avatar, __psycoop_poll_player_stats) so every single control block stays well inside Psychonauts' Lua 4.0 bytecode jump limit, eliminating 'control structure too long' across Linux, macOS, and Windows.</p>
