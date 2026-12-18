@@ -2005,14 +2005,138 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         if GamePrint then GamePrint('[psycoopdx] Local character using tinted Raz fallback for ' .. meshPath) end
     end
 
+    function __psycoop_tick_spawn_offset(p)
+        if not __psycoop_pending_spawn_slot or __psycoop_pending_spawn_slot <= 0 then return end
+        if Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1 then return end
+        if __psycoop_spawn_delay and __psycoop_spawn_delay > 0 then
+            __psycoop_spawn_delay = __psycoop_spawn_delay - 1
+            return
+        end
+        if not GetPosition or not SetPosition then return end
+        local x, y, z = GetPosition(p)
+        if not x or (x == 0 and y == 0 and z == 0) then return end
+        local fx, fy, fz = 0, 0, 1
+        if GetEntityForwardVector then
+            local gx, gy, gz = GetEntityForwardVector(p)
+            if gx and (gx ~= 0 or gz ~= 0) then fx, fz = gx, gz end
+        end
+        local slot = __psycoop_pending_spawn_slot
+        local parity = slot
+        while parity > 2 do parity = parity - 2 end
+        local side_sign = 1
+        if parity == 2 then side_sign = -1 end
+        local row = 1
+        local rem = slot
+        while rem > 2 do
+            rem = rem - 2
+            row = row + 1
+        end
+        local dist_fwd = 160 + (row - 1) * 90
+        local dist_side = side_sign * 110
+        local sx, sz = fz, -fx
+        SetPosition(p, x + fx * dist_fwd + sx * dist_side, y + 15, z + fz * dist_fwd + sz * dist_side)
+        if GetOrientation and SetOrientation then
+            local rx, ry, rz = GetOrientation(p)
+            if ry then
+                local ny = ry + 180
+                if ny >= 360 then ny = ny - 360 end
+                SetOrientation(p, rx, ny, rz)
+            end
+        end
+        if SetVelocity then SetVelocity(p, 0, 0, 0) end
+        __psycoop_pending_spawn_slot = 0
+        if GamePrint then GamePrint('[psycoopdx] Applied co-op formation spawn offset for slot #' .. slot) end
+    end
+
+    function __psycoop_update_local_avatar()
+        if not __psycoop_local_avatar or not LoadAnim then return end
+        if __psycoop_local_avatar_raz_rig == 1 then
+            if __psycoop_anim ~= "" and __psycoop_anim ~= __psycoop_local_avatar_anim then
+                __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
+                __psycoop_local_avatar_anim = __psycoop_anim
+            end
+            __psycoop_sync_actor_fx("local", __psycoop_local_avatar, __psycoop_px, __psycoop_py, __psycoop_pz, __psycoop_rx, __psycoop_ry, __psycoop_rz, __psycoop_anim, 0)
+            return
+        end
+        local dx = __psycoop_px - __psycoop_prev_px
+        local dy = __psycoop_py - __psycoop_prev_py
+        local dz = __psycoop_pz - __psycoop_prev_pz
+        local acting = (__psycoop_is_combat_or_psi_anim(__psycoop_anim) == 1)
+        local jumping = (__psycoop_is_jump_anim(__psycoop_anim) == 1) or (dy > 3.5) or (dy < -5.5)
+        local moving = (__psycoop_is_moving_anim(__psycoop_anim) == 1) or ((dx * dx + dz * dz) > 4.0)
+        local aseq = __psycoop_anim_seq_tag(__psycoop_anim)
+        local target_anim = __psycoop_local_avatar_idle_anim
+        local target_loop = 1
+        local want_retrigger = 0
+        if acting then
+            if __psycoop_local_avatar_action_anim ~= "" then
+                target_anim = __psycoop_local_avatar_action_anim
+                target_loop = 0
+                if aseq ~= "" and aseq ~= __psycoop_local_avatar_action_seq then
+                    want_retrigger = 1
+                    __psycoop_local_avatar_action_seq = aseq
+                end
+            else
+                target_anim = "__raz_action__"
+                want_retrigger = 1
+            end
+        elseif jumping then
+            if __psycoop_local_avatar_jump_anim ~= "" then target_anim = __psycoop_local_avatar_jump_anim
+            else target_anim = "anims/dartnew/jump.jan" end
+        elseif moving then
+            if __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim
+            else target_anim = "anims/dartnew/run.jan" end
+        end
+        if target_anim == "__raz_action__" then
+            if __psycoop_anim ~= __psycoop_local_avatar_anim then
+                __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
+                __psycoop_local_avatar_anim = __psycoop_anim
+            end
+        elseif target_anim ~= "" and (target_anim ~= __psycoop_local_avatar_anim or want_retrigger == 1) then
+            if LoadAnim(__psycoop_local_avatar, target_anim, 0.08, target_loop) then
+                __psycoop_local_avatar_anim = target_anim
+            elseif target_anim == __psycoop_local_avatar_action_anim then
+                __psycoop_local_avatar_action_anim = ""
+                __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
+            elseif target_anim == __psycoop_local_avatar_jump_anim then
+                __psycoop_local_avatar_jump_anim = "anims/dartnew/jump.jan"
+                LoadAnim(__psycoop_local_avatar, "anims/dartnew/jump.jan", 0.08, 1)
+            elseif target_anim == __psycoop_local_avatar_move_anim then
+                __psycoop_local_avatar_move_anim = "anims/dartnew/run.jan"
+                LoadAnim(__psycoop_local_avatar, "anims/dartnew/run.jan", 0.1, 1)
+            end
+        end
+        __psycoop_sync_actor_fx("local", __psycoop_local_avatar, __psycoop_px, __psycoop_py, __psycoop_pz, __psycoop_rx, __psycoop_ry, __psycoop_rz, __psycoop_anim, 0)
+    end
+
+    function __psycoop_poll_player_stats(p)
+        if p.stats then
+            if p.stats.psiHealth then __psycoop_hp = p.stats.psiHealth end
+            if p.stats.rank then __psycoop_rank = p.stats.rank end
+            if p.stats.arrowheads then __psycoop_arrowheads = p.stats.arrowheads end
+            if p.stats.cardsInInv then __psycoop_cards = p.stats.cardsInInv end
+            if p.stats.coresInInv then __psycoop_cores = p.stats.coresInInv end
+            if p.stats.websInInv then __psycoop_webs = p.stats.websInInv end
+        end
+        if IsPowerEnabled then
+            local mask = 0
+            local bitval = 1
+            local b = 0
+            while b < 8 do
+                if IsPowerEnabled(b) == 1 then mask = mask + bitval end
+                bitval = bitval * 2
+                b = b + 1
+            end
+            __psycoop_powers = mask
+        end
+    end
+
     function __psycoop_poll_local()
         __psycoop_level_age = __psycoop_level_age + 1
         __psycoop_install_cutscene_hooks()
         __psycoop_install_world_event_hooks()
         __psycoop_draw_hud()
-        if GetCurrentLevelName then
-            __psycoop_level = GetCurrentLevelName() or ""
-        end
+        if GetCurrentLevelName then __psycoop_level = GetCurrentLevelName() or "" end
         if __psycoop_level == "" and saved and saved.ST and saved.ST.lastSubLevel then
             __psycoop_level = saved.ST.lastSubLevel
         end
@@ -2022,65 +2146,17 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                 local x, y, z = GetPosition(p)
                 if x then
                     __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
-                    if __psycoop_local_avatar and SetPosition then
-                        SetPosition(__psycoop_local_avatar, x, y, z)
-                    end
+                    if __psycoop_local_avatar and SetPosition then SetPosition(__psycoop_local_avatar, x, y, z) end
                 end
             end
             if GetOrientation then
                 local rx, ry, rz = GetOrientation(p)
                 if rx then
                     __psycoop_rx, __psycoop_ry, __psycoop_rz = rx, ry, rz
-                    if __psycoop_local_avatar and SetOrientation then
-                        SetOrientation(__psycoop_local_avatar, rx, ry, rz)
-                    end
+                    if __psycoop_local_avatar and SetOrientation then SetOrientation(__psycoop_local_avatar, rx, ry, rz) end
                 end
             end
-            if __psycoop_pending_spawn_slot and __psycoop_pending_spawn_slot > 0 then
-                local in_cs = (Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1)
-                if not in_cs then
-                    if __psycoop_spawn_delay and __psycoop_spawn_delay > 0 then
-                        __psycoop_spawn_delay = __psycoop_spawn_delay - 1
-                    elseif GetPosition and SetPosition then
-                        local x, y, z = GetPosition(p)
-                        if x and (x ~= 0 or y ~= 0 or z ~= 0) then
-                            local fx, fy, fz = 0, 0, 1
-                            if GetEntityForwardVector then
-                                local gx, gy, gz = GetEntityForwardVector(p)
-                                if gx and (gx ~= 0 or gz ~= 0) then
-                                    fx, fz = gx, gz
-                                end
-                            end
-                            local slot = __psycoop_pending_spawn_slot
-                            local parity = slot
-                            while parity > 2 do parity = parity - 2 end
-                            local side_sign = 1
-                            if parity == 2 then side_sign = -1 end
-                            local row = 1
-                            local rem = slot
-                            while rem > 2 do
-                                rem = rem - 2
-                                row = row + 1
-                            end
-                            local dist_fwd = 160 + (row - 1) * 90
-                            local dist_side = side_sign * 110
-                            local sx, sz = fz, -fx
-                            SetPosition(p, x + fx * dist_fwd + sx * dist_side, y + 15, z + fz * dist_fwd + sz * dist_side)
-                            if GetOrientation and SetOrientation then
-                                local rx, ry, rz = GetOrientation(p)
-                                if ry then
-                                    local ny = ry + 180
-                                    if ny >= 360 then ny = ny - 360 end
-                                    SetOrientation(p, rx, ny, rz)
-                                end
-                            end
-                            if SetVelocity then SetVelocity(p, 0, 0, 0) end
-                            __psycoop_pending_spawn_slot = 0
-                            if GamePrint then GamePrint('[psycoopdx] Applied co-op formation spawn offset for slot #' .. slot) end
-                        end
-                    end
-                end
-            end
+            __psycoop_tick_spawn_offset(p)
             if __psycoop_local_avatar then
                 local in_cs = (Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1)
                 if in_cs then
@@ -2090,9 +2166,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                     __psycoop_set_ent_visible(__psycoop_local_avatar, 1)
                     __psycoop_set_ent_visible(p, 0)
                 end
-                if SetVelocity then
-                    SetVelocity(__psycoop_local_avatar, 0, 0, 0)
-                end
+                if SetVelocity then SetVelocity(__psycoop_local_avatar, 0, 0, 0) end
             end
             if GetCurrentAnimName then
                 local cur_anim = GetCurrentAnimName(p) or ""
@@ -2102,95 +2176,12 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                 else
                     __psycoop_anim = cur_anim
                 end
-                if __psycoop_local_avatar and LoadAnim then
-                    if __psycoop_local_avatar_raz_rig == 1 then
-                        if __psycoop_anim ~= "" and __psycoop_anim ~= __psycoop_local_avatar_anim then
-                            __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
-                            __psycoop_local_avatar_anim = __psycoop_anim
-                        end
-                    else
-                        local dx = __psycoop_px - __psycoop_prev_px
-                        local dy = __psycoop_py - __psycoop_prev_py
-                        local dz = __psycoop_pz - __psycoop_prev_pz
-                        local acting = (__psycoop_is_combat_or_psi_anim(__psycoop_anim) == 1)
-                        local jumping = (__psycoop_is_jump_anim(__psycoop_anim) == 1) or (dy > 3.5) or (dy < -5.5)
-                        local moving = (__psycoop_is_moving_anim(__psycoop_anim) == 1) or ((dx * dx + dz * dz) > 4.0)
-                        local aseq = __psycoop_anim_seq_tag(__psycoop_anim)
-                        local target_anim = __psycoop_local_avatar_idle_anim
-                        local target_loop = 1
-                        local want_retrigger = 0
-                        if acting then
-                            if __psycoop_local_avatar_action_anim ~= "" then
-                                target_anim = __psycoop_local_avatar_action_anim
-                                target_loop = 0
-                                if aseq ~= "" and aseq ~= __psycoop_local_avatar_action_seq then
-                                    want_retrigger = 1
-                                    __psycoop_local_avatar_action_seq = aseq
-                                end
-                            else
-                                target_anim = "__raz_action__"
-                                want_retrigger = 1
-                            end
-                        elseif jumping then
-                            if __psycoop_local_avatar_jump_anim ~= "" then
-                                target_anim = __psycoop_local_avatar_jump_anim
-                            else
-                                target_anim = "anims/dartnew/jump.jan"
-                            end
-                        elseif moving then
-                            if __psycoop_local_avatar_move_anim ~= "" then
-                                target_anim = __psycoop_local_avatar_move_anim
-                            else
-                                target_anim = "anims/dartnew/run.jan"
-                            end
-                        end
-                        if target_anim == "__raz_action__" then
-                            if __psycoop_anim ~= __psycoop_local_avatar_anim then
-                                __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
-                                __psycoop_local_avatar_anim = __psycoop_anim
-                            end
-                        elseif target_anim ~= "" and (target_anim ~= __psycoop_local_avatar_anim or want_retrigger == 1) then
-                            if LoadAnim(__psycoop_local_avatar, target_anim, 0.08, target_loop) then
-                                __psycoop_local_avatar_anim = target_anim
-                            elseif target_anim == __psycoop_local_avatar_action_anim then
-                                __psycoop_local_avatar_action_anim = ""
-                                __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
-                            elseif target_anim == __psycoop_local_avatar_jump_anim then
-                                __psycoop_local_avatar_jump_anim = "anims/dartnew/jump.jan"
-                                LoadAnim(__psycoop_local_avatar, "anims/dartnew/jump.jan", 0.08, 1)
-                            elseif target_anim == __psycoop_local_avatar_move_anim then
-                                __psycoop_local_avatar_move_anim = "anims/dartnew/run.jan"
-                                LoadAnim(__psycoop_local_avatar, "anims/dartnew/run.jan", 0.1, 1)
-                            end
-                        end
-                    end
-                    __psycoop_sync_actor_fx("local", __psycoop_local_avatar, __psycoop_px, __psycoop_py, __psycoop_pz, __psycoop_rx, __psycoop_ry, __psycoop_rz, __psycoop_anim, 0)
-                end
+                __psycoop_update_local_avatar()
             end
             __psycoop_prev_px = __psycoop_px
             __psycoop_prev_py = __psycoop_py
             __psycoop_prev_pz = __psycoop_pz
-            if p.stats then
-                if p.stats.psiHealth then __psycoop_hp = p.stats.psiHealth end
-                if p.stats.rank then __psycoop_rank = p.stats.rank end
-                if p.stats.arrowheads then __psycoop_arrowheads = p.stats.arrowheads end
-                if p.stats.cardsInInv then __psycoop_cards = p.stats.cardsInInv end
-                if p.stats.coresInInv then __psycoop_cores = p.stats.coresInInv end
-                if p.stats.websInInv then __psycoop_webs = p.stats.websInInv end
-            end
-            if IsPowerEnabled then
-                local mask = 0
-                local bitval = 1
-                local b = 0
-                while b < 8 do
-                    if IsPowerEnabled(b) == 1 then
-                        mask = mask + bitval
-                    end
-                    bitval = bitval * 2
-                    b = b + 1
-                end
-                __psycoop_powers = mask
-            end
+            __psycoop_poll_player_stats(p)
         end
         if __psycoop_keep_cutscenes == 0 and Global and Global.cutsceneScript then
             local cs = Global.cutsceneScript
@@ -2201,11 +2192,8 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                         __psycoop_skipped_cs_log[active_name] = 1
                         GamePrint('[psycoopdx] Open-world ended active cutscene: ' .. active_name)
                     end
-                    if cs.endCutscene then
-                        cs:endCutscene()
-                    elseif cs.skipCutscene then
-                        cs:skipCutscene()
-                    end
+                    if cs.endCutscene then cs:endCutscene()
+                    elseif cs.skipCutscene then cs:skipCutscene() end
                 end
             end
         end
