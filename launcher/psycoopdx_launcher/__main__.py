@@ -31,6 +31,7 @@ from .network_helpers import (
     query_relay_lobbies,
 )
 from .content_filter import CommunityWordFilter
+from .launcher_sync import load_psychonauts_launcher_settings
 from .updater import (
     ReleaseUpdate,
     check_for_update,
@@ -836,6 +837,8 @@ def run_gui(initial_game_dir: str | None, theme_override: str | None = None) -> 
             self.hero_badges_box.append(make_pill(mode_lbl))
             self.hero_badges_box.append(make_pill(lvl_code))
             self.hero_badges_box.append(make_pill("Up to 16 Players"))
+            if load_psychonauts_launcher_settings().found:
+                self.hero_badges_box.append(make_pill("Launcher Fixes Synced", "psy-pill-ready"))
 
         def _select_character_by_id(self, char_id: str, silent: bool = False) -> None:
             ids = [c[0] for c in CHARACTERS]

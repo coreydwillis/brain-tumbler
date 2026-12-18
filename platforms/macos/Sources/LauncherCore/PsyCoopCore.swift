@@ -426,7 +426,30 @@ public final class LanLobbyScanner {
 
 public enum GameLauncher {
     public static func defaultAppURL() -> URL {
-        URL(fileURLWithPath: "/Applications/Psychonauts.app")
+        let fm = FileManager.default
+        let pl = PsychonautsLauncherBridge.load()
+        if pl.found && !pl.gameDir.isEmpty {
+            let candidate = URL(fileURLWithPath: pl.gameDir)
+            if fm.isExecutableFile(atPath: candidate.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
+                return candidate
+            }
+            let nested = candidate.appendingPathComponent("Psychonauts.app")
+            if fm.isExecutableFile(atPath: nested.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
+                return nested
+            }
+        }
+        let home = fm.homeDirectoryForCurrentUser
+        let candidates = [
+            URL(fileURLWithPath: "/Applications/Psychonauts.app"),
+            home.appendingPathComponent("Applications/Psychonauts.app"),
+            home.appendingPathComponent("Library/Application Support/Steam/steamapps/common/Psychonauts/Psychonauts.app"),
+        ]
+        for url in candidates {
+            if fm.isExecutableFile(atPath: url.appendingPathComponent("Contents/MacOS/Psychonauts").path) {
+                return url
+            }
+        }
+        return URL(fileURLWithPath: "/Applications/Psychonauts.app")
     }
 
     public static func bundledDylibURL() -> URL? {
@@ -572,6 +595,12 @@ public enum GameLauncher {
         appendLauncherLog("targetApp=\(targetApp.path) dylib=\(dylibURL?.path ?? "nil")")
 
         let fm = FileManager.default
+        let plSettings = PsychonautsLauncherBridge.load()
+        if plSettings.found {
+            PsychonautsLauncherBridge.applyProfileFixes(plSettings)
+            appendLauncherLog("Applied Psychonauts Launcher fixes (hidpi=\(plSettings.macosDisableRetinaHiDPI), noSteamOverlay=\(plSettings.macosDisableSteamOverlay))")
+        }
+
         let logsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
         try? fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
         let logRole = (config.mode == "host" || config.mode == "client") ? config.mode : "standby"
@@ -583,6 +612,12 @@ public enum GameLauncher {
         let proc = Process()
         proc.executableURL = binaryURL
         proc.currentDirectoryURL = binaryURL.deletingLastPathComponent()
+        if plSettings.found {
+            let extra = PsychonautsLauncherBridge.parseExtraArgs(plSettings.extraArgs)
+            if !extra.isEmpty {
+                proc.arguments = extra
+            }
+        }
         if let gameLogHandle {
             proc.standardOutput = gameLogHandle
             proc.standardError = gameLogHandle
@@ -593,6 +628,14 @@ public enum GameLauncher {
             return String(String.UnicodeScalarView(filtered)).trimmingCharacters(in: .whitespaces).prefix(maxLen).description
         }
         var env = ProcessInfo.processInfo.environment
+        if plSettings.found {
+            if plSettings.macosDisableRetinaHiDPI {
+                env["SDL_VIDEO_HIGHDPI_DISABLED"] = "1"
+            }
+            if plSettings.macosDisableSteamOverlay {
+                env["SteamNoOverlayUIDrawing"] = "1"
+            }
+        }
         env["PSYCOOP_MODE"] = (config.mode == "host" || config.mode == "client") ? config.mode : "standby"
         env["PSYCOOP_HOST"] = cleanEnv(config.hostIP, maxLen: 64)
         env["PSYCOOP_PORT"] = String(config.port)
@@ -724,5 +767,141 @@ public final class CommunityWordFilter: @unchecked Sendable {
         let compact = norm.replacingOccurrences(of: " ", with: "")
         if compact.count >= 4 && words.contains(compact) { return true }
         return false
+    }
+}
+
+/// Reads and applies settings & modernization fixes from Psychonauts Launcher if installed on macOS.
+public struct PsychonautsLauncherSettings: Sendable {
+    public let found: Bool
+    public let gameDir: String
+    public let extraArgs: String
+    public let uninvertCamera: Bool
+    public let disableSmartCamera: Bool
+    public let fixControllerSpin: Bool
+    public let macosDisableRetinaHiDPI: Bool
+    public let macosDisableSteamOverlay: Bool
+}
+
+public enum PsychonautsLauncherBridge {
+    public static func configURL() -> URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Psychonauts Launcher/config.json")
+    }
+
+    public static func load() -> PsychonautsLauncherSettings {
+        let url = configURL()
+        guard let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return PsychonautsLauncherSettings(
+                found: false, gameDir: "", extraArgs: "",
+                uninvertCamera: true, disableSmartCamera: false, fixControllerSpin: true,
+                macosDisableRetinaHiDPI: true, macosDisableSteamOverlay: true
+            )
+        }
+        let fixes = (json["fixes"] as? [String: Any]) ?? [:]
+        return PsychonautsLauncherSettings(
+            found: true,
+            gameDir: (json["game_dir"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            extraArgs: (json["extra_args"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            uninvertCamera: (fixes["uninvert_camera"] as? Bool) ?? true,
+            disableSmartCamera: (fixes["disable_smart_camera"] as? Bool) ?? false,
+            fixControllerSpin: (fixes["fix_controller_spin"] as? Bool) ?? true,
+            macosDisableRetinaHiDPI: (fixes["macos_disable_retina_hidpi"] as? Bool) ?? true,
+            macosDisableSteamOverlay: (fixes["macos_disable_steam_overlay"] as? Bool) ?? true
+        )
+    }
+
+    public static func parseExtraArgs(_ raw: String) -> [String] {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        return trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+
+    public static func applyProfileFixes(_ settings: PsychonautsLauncherSettings) {
+        guard settings.found else { return }
+        let profilesDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Psychonauts/Profiles", isDirectory: true)
+        guard let enumerator = FileManager.default.enumerator(at: profilesDir, includingPropertiesForKeys: nil) else {
+            return
+        }
+        for case let fileURL as URL in enumerator where fileURL.pathExtension.lowercased() == "ini" {
+            patchProfileINI(at: fileURL, settings: settings)
+        }
+    }
+
+    private static func patchProfileINI(at url: URL, settings: PsychonautsLauncherSettings) {
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return }
+        var globalUpdates: [String: String] = [:]
+        if settings.uninvertCamera {
+            globalUpdates["InvertCamVert"] = "false"
+            globalUpdates["InvertCamHoriz"] = "false"
+        }
+        if settings.disableSmartCamera {
+            globalUpdates["SmartCamera"] = "false"
+        }
+        var inputUpdates: [String: String] = [:]
+        if settings.fixControllerSpin {
+            inputUpdates["LookUp_Alt"] = "JoyRotY"
+            inputUpdates["LookDown_Alt"] = "JoyRotY"
+            inputUpdates["LookLeft_Alt"] = "JoyRotX"
+            inputUpdates["LookRight_Alt"] = "JoyRotX"
+        }
+        guard !globalUpdates.isEmpty || !inputUpdates.isEmpty else { return }
+
+        let newline = raw.contains("\r\n") ? "\r\n" : "\n"
+        let lines = raw.replacingOccurrences(of: "\r\n", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+        var out: [String] = []
+        var section = ""
+        var appliedGlobal: Set<String> = []
+        var appliedInput: Set<String> = []
+
+        func flush(_ sec: String) {
+            let targets = (sec == "global") ? globalUpdates : (sec == "input" ? inputUpdates : [:])
+            guard !targets.isEmpty else { return }
+            let done = (sec == "global") ? appliedGlobal : appliedInput
+            for (k, v) in targets.sorted(by: { $0.key < $1.key }) where !done.contains(k.lowercased()) {
+                out.append("\(k)=\(v)")
+                if sec == "global" { appliedGlobal.insert(k.lowercased()) }
+                else { appliedInput.insert(k.lowercased()) }
+            }
+        }
+
+        for line in lines {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("[") && t.hasSuffix("]") {
+                flush(section)
+                section = String(t.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces).lowercased()
+                out.append(line)
+                continue
+            }
+            if (section == "global" || section == "input"), let eq = line.firstIndex(of: "="), !t.hasPrefix("#"), !t.hasPrefix(";") {
+                let kLow = String(line[..<eq]).trimmingCharacters(in: .whitespaces).lowercased()
+                let targets = (section == "global") ? globalUpdates : inputUpdates
+                if let match = targets.first(where: { $0.key.lowercased() == kLow }) {
+                    out.append("\(match.key)=\(match.value)")
+                    if section == "global" { appliedGlobal.insert(kLow) }
+                    else { appliedInput.insert(kLow) }
+                    continue
+                }
+            }
+            out.append(line)
+        }
+        flush(section)
+        let remGlobal = globalUpdates.filter { !appliedGlobal.contains($0.key.lowercased()) }
+        if !remGlobal.isEmpty {
+            out.append("[Global]")
+            for (k, v) in remGlobal.sorted(by: { $0.key < $1.key }) { out.append("\(k)=\(v)") }
+        }
+        let remInput = inputUpdates.filter { !appliedInput.contains($0.key.lowercased()) }
+        if !remInput.isEmpty {
+            out.append("[Input]")
+            for (k, v) in remInput.sorted(by: { $0.key < $1.key }) { out.append("\(k)=\(v)") }
+        }
+        let updated = out.joined(separator: newline)
+        if updated != raw {
+            try? updated.write(to: url, atomically: true, encoding: .utf8)
+        }
     }
 }

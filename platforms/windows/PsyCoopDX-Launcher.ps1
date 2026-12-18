@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.25"
+$AppVersion = "0.9.26"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -53,9 +53,102 @@ function Sanitize-IniValue([string]$val) {
     return ($val -replace '[\r\n\0]', ' ').Trim()
 }
 
+function Get-PsychonautsLauncherConfig {
+    try {
+        $cfgPath = Join-Path $env:APPDATA "Psychonauts Launcher\config.json"
+        if (Test-Path -LiteralPath $cfgPath) {
+            $parsed = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($parsed) { return $parsed }
+        }
+    } catch {}
+    return $null
+}
+
+function Apply-InheritedProfileFixes([string]$gameDir, $plCfg) {
+    if (-not $plCfg -or -not $plCfg.fixes) { return }
+    $f = $plCfg.fixes
+    $globalUpdates = @{}
+    if ($null -eq $f.uninvert_camera -or $f.uninvert_camera) {
+        $globalUpdates["InvertCamVert"] = "false"
+        $globalUpdates["InvertCamHoriz"] = "false"
+    }
+    if ($f.disable_smart_camera) { $globalUpdates["SmartCamera"] = "false" }
+    $inputUpdates = @{}
+    if ($null -eq $f.fix_controller_spin -or $f.fix_controller_spin) {
+        $inputUpdates["LookUp_Alt"] = "JoyRotY"
+        $inputUpdates["LookDown_Alt"] = "JoyRotY"
+        $inputUpdates["LookLeft_Alt"] = "JoyRotX"
+        $inputUpdates["LookRight_Alt"] = "JoyRotX"
+    }
+    if ($globalUpdates.Count -eq 0 -and $inputUpdates.Count -eq 0) { return }
+
+    $profileRoots = @(
+        (Join-Path $gameDir "Profiles"),
+        (Join-Path $env:APPDATA "Psychonauts\Profiles")
+    )
+    foreach ($root in $profileRoots) {
+        if (-not (Test-Path -LiteralPath $root)) { continue }
+        Get-ChildItem -LiteralPath $root -Filter "*.ini" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+            try {
+                $raw = Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8
+                $lines = $raw -split "\r?\n"
+                $out = New-Object 'System.Collections.Generic.List[string]'
+                $sec = ""
+                $doneG = @{}; $doneI = @{}
+                foreach ($line in $lines) {
+                    $t = $line.Trim()
+                    if ($t.StartsWith("[") -and $t.EndsWith("]")) {
+                        if ($sec -eq "global") {
+                            foreach ($k in $globalUpdates.Keys) { if (-not $doneG[$k.ToLower()]) { [void]$out.Add("$k=$($globalUpdates[$k])"); $doneG[$k.ToLower()] = $true } }
+                        } elseif ($sec -eq "input") {
+                            foreach ($k in $inputUpdates.Keys) { if (-not $doneI[$k.ToLower()]) { [void]$out.Add("$k=$($inputUpdates[$k])"); $doneI[$k.ToLower()] = $true } }
+                        }
+                        $sec = $t.Substring(1, $t.Length - 2).Trim().ToLower()
+                        [void]$out.Add($line)
+                        continue
+                    }
+                    if (($sec -eq "global" -or $sec -eq "input") -and $line.Contains("=") -and -not $t.StartsWith("#") -and -not $t.StartsWith(";")) {
+                        $kp = $line.Split('=', 2)[0].Trim().ToLower()
+                        $tbl = if ($sec -eq "global") { $globalUpdates } else { $inputUpdates }
+                        $matched = $null
+                        foreach ($k in $tbl.Keys) { if ($k.ToLower() -eq $kp) { $matched = $k; break } }
+                        if ($matched) {
+                            [void]$out.Add("$matched=$($tbl[$matched])")
+                            if ($sec -eq "global") { $doneG[$kp] = $true } else { $doneI[$kp] = $true }
+                            continue
+                        }
+                    }
+                    [void]$out.Add($line)
+                }
+                if ($sec -eq "global") {
+                    foreach ($k in $globalUpdates.Keys) { if (-not $doneG[$k.ToLower()]) { [void]$out.Add("$k=$($globalUpdates[$k])"); $doneG[$k.ToLower()] = $true } }
+                } elseif ($sec -eq "input") {
+                    foreach ($k in $inputUpdates.Keys) { if (-not $doneI[$k.ToLower()]) { [void]$out.Add("$k=$($inputUpdates[$k])"); $doneI[$k.ToLower()] = $true } }
+                }
+                $missingG = @($globalUpdates.Keys | Where-Object { -not $doneG[$_.ToLower()] })
+                if ($missingG.Count -gt 0) {
+                    [void]$out.Add("[Global]")
+                    foreach ($k in $missingG) { [void]$out.Add("$k=$($globalUpdates[$k])") }
+                }
+                $missingI = @($inputUpdates.Keys | Where-Object { -not $doneI[$_.ToLower()] })
+                if ($missingI.Count -gt 0) {
+                    [void]$out.Add("[Input]")
+                    foreach ($k in $missingI) { [void]$out.Add("$k=$($inputUpdates[$k])") }
+                }
+                $updated = ($out -join "`r`n")
+                if ($updated -ne $raw) { Set-Content -LiteralPath $_.FullName -Value $updated -Encoding UTF8 }
+            } catch {}
+        }
+    }
+}
+
 function Find-PsychonautsDir {
     $candidates = New-Object 'System.Collections.Generic.List[string]'
     [void]$candidates.Add((Join-Path $ScriptDir "Psychonauts.exe"))
+    $plCfg = Get-PsychonautsLauncherConfig
+    if ($plCfg -and $plCfg.game_dir) {
+        [void]$candidates.Add((Join-Path "$($plCfg.game_dir)" "Psychonauts.exe"))
+    }
 
     # Auto-detect Steam installation & all secondary Steam library folders from libraryfolders.vdf
     $steamRoots = New-Object 'System.Collections.Generic.List[string]'
@@ -369,6 +462,24 @@ function Launch-PsyCoop([hashtable]$opts) {
     $psi.FileName = Join-Path $gameDir "Psychonauts.exe"
     $psi.WorkingDirectory = $gameDir
     $psi.UseShellExecute = $false
+    # Inherit Psychonauts Launcher modernization fixes & extra args if installed on this PC
+    $plCfg = Get-PsychonautsLauncherConfig
+    if ($plCfg) {
+        Apply-InheritedProfileFixes $gameDir $plCfg
+        if ($plCfg.extra_args) { $psi.Arguments = "$($plCfg.extra_args)".Trim() }
+        if ($plCfg.fixes) {
+            $layers = New-Object 'System.Collections.Generic.List[string]'
+            $existingLayer = $psi.EnvironmentVariables["__COMPAT_LAYER"]
+            if ($existingLayer) { foreach ($tok in ($existingLayer -split '\s+')) { if ($tok) { [void]$layers.Add($tok) } } }
+            if (($null -eq $plCfg.fixes.windows_high_dpi_fix -or $plCfg.fixes.windows_high_dpi_fix) -and -not $layers.Contains("HIGHDPIAWARE")) {
+                [void]$layers.Add("HIGHDPIAWARE")
+            }
+            if ($plCfg.fixes.windows_compat_mode -and -not $layers.Contains("WINXPSP3")) {
+                [void]$layers.Add("WINXPSP3")
+            }
+            if ($layers.Count -gt 0) { $psi.EnvironmentVariables["__COMPAT_LAYER"] = ($layers -join " ") }
+        }
+    }
     # Pass password via process env var so plaintext passwords are never saved to psycoopdx.ini
     $psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = $pwVal
     # Set SteamAppId=3830 automatically when launching a Steam Psychonauts installation
@@ -379,7 +490,10 @@ function Launch-PsyCoop([hashtable]$opts) {
         $psi.EnvironmentVariables["SteamAppId"] = "3830"
         $psi.EnvironmentVariables["SteamGameId"] = "3830"
     }
-    [System.Diagnostics.Process]::Start($psi) | Out-Null
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    if ($proc -and $plCfg -and $plCfg.fixes -and $plCfg.fixes.windows_limit_cpu_cores) {
+        try { $proc.ProcessorAffinity = [IntPtr]3 } catch {}
+    }
 }
 
 # --- Dark Theme Colors ---
@@ -431,8 +545,11 @@ $lblTitle.Location = New-Object System.Drawing.Point($titleX, 14)
 $lblTitle.AutoSize = $true
 $form.Controls.Add($lblTitle)
 
+$plSyncedBanner = ""
+$plCheck = Get-PsychonautsLauncherConfig
+if ($plCheck.Found) { $plSyncedBanner = "  •  Launcher Fixes Synced" }
 $lblSub = New-Object System.Windows.Forms.Label
-$lblSub.Text = "Cross-Platform Psychonauts Multiplayer (Windows / Linux / macOS)  •  v$AppVersion"
+$lblSub.Text = "Cross-Platform Psychonauts Multiplayer  •  v$AppVersion$plSyncedBanner"
 $lblSub.ForeColor = $fgMuted
 $lblSub.Location = New-Object System.Drawing.Point(($titleX + 2), 48)
 $lblSub.AutoSize = $true

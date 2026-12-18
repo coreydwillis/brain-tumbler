@@ -29,6 +29,13 @@ To keep public lobbies family-friendly without storing offensive words in this r
 psycoop_relay --port 27779 --blocklist /path/to/external_wordlist.txt
 ```
 
+### Psychonauts Launcher Fixes & Settings Sync
+If [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) is installed on the same system, `psycoopdx` automatically reads its `config.json` (preferring the most recently modified native or Flatpak config on Linux) and keeps your modernization fixes active during multiplayer (displaying a **Launcher Fixes Synced** badge in the launcher):
+- **All Platforms:** Inherits your configured game directory, custom `extra_args`, and profile `.ini` fixes (`uninvert_camera`, `disable_smart_camera`, and `fix_controller_spin` right-stick mapping).
+- **Linux:** Respects `use_gamescope`, your `DisplaySettings.ini` resolution & fullscreen flag, `video_driver` (`SDL_VIDEODRIVER`), `linux_audio_driver` (`SDL_AUDIODRIVER`), and `linux_use_system_openal` (`ALSOFT_CONF` with `sources = 1024`).
+- **macOS:** Applies `macos_disable_retina_hidpi` (`SDL_VIDEO_HIGHDPI_DISABLED=1`) and `macos_disable_steam_overlay` (`SteamNoOverlayUIDrawing=1` while preserving `DYLD_INSERT_LIBRARIES` for multiplayer).
+- **Windows:** Applies `windows_dpi_aware` (`HIGHDPIAWARE`), `windows_compat_xpsp3` (`WINXPSP3`), and `windows_limit_cpu_cores` (2-core CPU affinity).
+
 ### Host Quit & Disconnect Handling
 - When the Host exits cleanly or leaves via `F12` (`⌥⌫` on macOS), all connected clients are notified immediately (`PeerDisconnect`), remote puppets despawn, an alert sound plays, and clients return cleanly to the Main Menu (`STMU`).
 - If a Host crashes or drops off the network unexpectedly, clients display a red **Host Connection Lost — Reconnecting...** countdown banner for 8 seconds before returning cleanly to the Main Menu.

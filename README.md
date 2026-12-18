@@ -29,7 +29,7 @@
 - **Psychic HUD, Teammate Radar, Pings & Emotes** — OpenGL HUD overlay (Linux & macOS) and Win32 HUD overlay (Windows) with yaw-rotated teammate radar, `F5`/`⌥5` 3D Thought Bubble waypoint pings, `F4`/`⌥4` quick-chat emotes, real UDP RTT ping (`ms`) in the `TAB` roster, low-HP teammate alerts, and graceful host-quit handling.
 - **Online Public Server Browser, Password Protection & Word Filter** — Includes the MIT UDP `psycoop_relay` server with public/unlisted server browsing, SHA-256 salted password protection (zero plaintext over UDP or in `.ini`), brute-force rate limiting, and runtime external community offensive-word filtering (LDNOOBW fetched & cached at runtime; zero words stored in repo).
 - **Native Crossplay (Linux ↔ macOS ↔ Windows)** — Native Linux (Flatpak with automatic update + auto-relaunch), native 64-bit macOS (`.dmg` with `⌥+4`..`⌥+⌫` Option shortcuts), and Windows (`dinput8.dll` + PowerShell GUI launcher) all join the exact same UDP lobby.
-- **Nebula GOG Companion** — Ships as a GTK4/libadwaita Flatpak (`io.github.coreydwillis.PsyCoopDX`) designed to install and launch as an optional add-on from [nebula-gog](https://github.com/coreydwillis/nebula-gog).
+- **Nebula GOG & Psychonauts Launcher Companion** — Ships as a GTK4/libadwaita Flatpak (`io.github.coreydwillis.PsyCoopDX`) designed to launch from [nebula-gog](https://github.com/coreydwillis/nebula-gog), and automatically detects & inherits modernization fixes and settings from [psychonauts-launcher](https://github.com/coreydwillis/psychonauts-launcher) when installed on the same Linux, macOS, or Windows system.
 
 See [Using the Launcher](docs/launcher.md) and [Multiplayer Guide](docs/multiplayer.md) for every setting and command.
 

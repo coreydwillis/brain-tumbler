@@ -105,7 +105,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.25"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.26"
         return "v\(ver)"
     }()
 
@@ -590,6 +590,9 @@ struct ContentView: View {
                             PillBadge(text: model.activeModeShortName)
                             PillBadge(text: model.startLevel)
                             PillBadge(text: "Up to 16 Players")
+                            if PsychonautsLauncherBridge.load().found {
+                                PillBadge(text: "Launcher Fixes Synced", tint: .green)
+                            }
                         }
                         .padding(.top, 2)
                     }
