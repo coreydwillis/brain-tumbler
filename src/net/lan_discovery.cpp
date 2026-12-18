@@ -15,6 +15,8 @@
 #else
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -103,6 +105,9 @@ bool LanDiscovery::open_listener(std::uint16_t discovery_port) {
     if (s < 0) return false;
     int reuse = 1;
     ::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+#ifdef SO_REUSEPORT
+    ::setsockopt(s, SOL_SOCKET, SO_REUSEPORT, &reuse, sizeof(reuse));
+#endif
     int flags = ::fcntl(s, F_GETFL, 0);
     if (flags >= 0) ::fcntl(s, F_SETFL, flags | O_NONBLOCK);
 #endif
@@ -173,28 +178,102 @@ bool LanDiscovery::parse_beacon(const std::string& payload, const std::string& s
     }
 }
 
+std::vector<std::string> LanDiscovery::get_interface_broadcast_addresses() {
+    std::vector<std::string> targets;
+    auto add_unique = [&targets](const std::string& ip) {
+        for (const auto& existing : targets) {
+            if (existing == ip) return;
+        }
+        targets.push_back(ip);
+    };
+
+#ifdef _WIN32
+    SOCKET tmp = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (tmp != INVALID_SOCKET) {
+        INTERFACE_INFO ifaces[32] = {};
+        DWORD bytes_returned = 0;
+        if (::WSAIoctl(tmp, SIO_GET_INTERFACE_LIST, nullptr, 0,
+                       ifaces, sizeof(ifaces), &bytes_returned, nullptr, nullptr) == 0) {
+            const std::size_t count = bytes_returned / sizeof(INTERFACE_INFO);
+            for (std::size_t i = 0; i < count; ++i) {
+                if ((ifaces[i].iiFlags & IFF_UP) == 0 || (ifaces[i].iiFlags & IFF_LOOPBACK) != 0) {
+                    continue;
+                }
+                if (ifaces[i].iiAddress.Address.sa_family != AF_INET) continue;
+                const std::uint32_t addr = ifaces[i].iiAddress.AddressIn.sin_addr.s_addr;
+                const std::uint32_t mask = ifaces[i].iiNetmask.AddressIn.sin_addr.s_addr;
+                in_addr bcast{};
+                bcast.s_addr = (mask != 0) ? (addr | ~mask) : ifaces[i].iiBroadcastAddress.AddressIn.sin_addr.s_addr;
+                char buf[INET_ADDRSTRLEN] = {};
+                if (::inet_ntop(AF_INET, &bcast, buf, sizeof(buf))) {
+                    add_unique(buf);
+                }
+            }
+        }
+        ::closesocket(tmp);
+    }
+#else
+    struct ifaddrs* ifaddr = nullptr;
+    if (::getifaddrs(&ifaddr) == 0 && ifaddr != nullptr) {
+        for (struct ifaddrs* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
+            if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+            if ((ifa->ifa_flags & IFF_UP) == 0 || (ifa->ifa_flags & IFF_LOOPBACK) != 0) continue;
+            const auto* sa = reinterpret_cast<const sockaddr_in*>(ifa->ifa_addr);
+            const auto* nm = reinterpret_cast<const sockaddr_in*>(ifa->ifa_netmask);
+            in_addr bcast{};
+            if (nm && nm->sin_addr.s_addr != 0) {
+                bcast.s_addr = sa->sin_addr.s_addr | ~nm->sin_addr.s_addr;
+            } else if (ifa->ifa_dstaddr && ifa->ifa_dstaddr->sa_family == AF_INET) {
+                bcast.s_addr = reinterpret_cast<const sockaddr_in*>(ifa->ifa_dstaddr)->sin_addr.s_addr;
+            } else {
+                continue;
+            }
+            char buf[INET_ADDRSTRLEN] = {};
+            if (::inet_ntop(AF_INET, &bcast, buf, sizeof(buf))) {
+                add_unique(buf);
+            }
+        }
+        ::freeifaddrs(ifaddr);
+    }
+#endif
+
+    add_unique("255.255.255.255");
+    return targets;
+}
+
 bool LanDiscovery::broadcast_lobby(const DiscoveredLobby& info,
                                    std::uint16_t discovery_port,
                                    const std::string& target_ip) {
     if (sock_ < 0) return false;
     const std::string payload = serialize_beacon(info);
 
-    sockaddr_in dest{};
-    dest.sin_family = AF_INET;
-    dest.sin_port = htons(discovery_port);
-    if (::inet_pton(AF_INET, target_ip.c_str(), &dest.sin_addr) != 1) {
-        return false;
+    std::vector<std::string> targets;
+    if (!target_ip.empty()) {
+        targets.push_back(target_ip);
+    } else {
+        targets = get_interface_broadcast_addresses();
     }
 
+    bool any_sent = false;
+    for (const auto& ip : targets) {
+        sockaddr_in dest{};
+        dest.sin_family = AF_INET;
+        dest.sin_port = htons(discovery_port);
+        if (::inet_pton(AF_INET, ip.c_str(), &dest.sin_addr) != 1) {
+            continue;
+        }
+
 #ifdef _WIN32
-    int sent = ::sendto(static_cast<SOCKET>(sock_), payload.data(), static_cast<int>(payload.size()), 0,
-                        reinterpret_cast<const sockaddr*>(&dest), sizeof(dest));
-    return sent == static_cast<int>(payload.size());
-#else
-    ssize_t sent = ::sendto(static_cast<int>(sock_), payload.data(), payload.size(), 0,
+        int sent = ::sendto(static_cast<SOCKET>(sock_), payload.data(), static_cast<int>(payload.size()), 0,
                             reinterpret_cast<const sockaddr*>(&dest), sizeof(dest));
-    return sent == static_cast<ssize_t>(payload.size());
+        if (sent == static_cast<int>(payload.size())) any_sent = true;
+#else
+        ssize_t sent = ::sendto(static_cast<int>(sock_), payload.data(), payload.size(), 0,
+                                reinterpret_cast<const sockaddr*>(&dest), sizeof(dest));
+        if (sent == static_cast<ssize_t>(payload.size())) any_sent = true;
 #endif
+    }
+    return any_sent;
 }
 
 bool LanDiscovery::poll_lobby(DiscoveredLobby& out) {

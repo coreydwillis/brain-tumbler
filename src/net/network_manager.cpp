@@ -45,6 +45,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.recompute_area_hosts();
     if (lan_broadcast_enabled_) {
         lan_discovery_.open_broadcaster();
+        lan_beacon_accum_ = kLanBeaconPeriodSec; // Broadcast immediately on first tick
     }
     return true;
 }

@@ -49,7 +49,15 @@ int main() {
     assert(decoded_ip.has_value() && decoded_ip->ip == "100.64.0.12" && decoded_ip->port == 27777);
     assert(!RoomCode::decode("not-a-valid-code").has_value());
 
-    // 2. LAN Discovery beacon over loopback UDP
+    // 2. LAN Discovery beacon over loopback UDP + multi-interface broadcast enumeration
+    auto bcast_addrs = LanDiscovery::get_interface_broadcast_addresses();
+    assert(!bcast_addrs.empty());
+    bool has_global_bcast = false;
+    for (const auto& a : bcast_addrs) {
+        if (a == "255.255.255.255") has_global_bcast = true;
+    }
+    assert(has_global_bcast);
+
     LanDiscovery listener;
     LanDiscovery broadcaster;
     assert(listener.open_listener(0)); // Ephemeral port for CI safety

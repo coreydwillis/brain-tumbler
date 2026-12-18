@@ -33,7 +33,10 @@ public:
     bool open_broadcaster();
     bool broadcast_lobby(const DiscoveredLobby& info,
                          std::uint16_t discovery_port = kDefaultDiscoveryPort,
-                         const std::string& target_ip = "255.255.255.255");
+                         const std::string& target_ip = "");
+
+    // Returns directed IPv4 broadcast addresses for all active non-loopback interfaces
+    static std::vector<std::string> get_interface_broadcast_addresses();
 
     // Client / Launcher side: bind to discovery_port to listen for host beacons
     bool open_listener(std::uint16_t discovery_port = kDefaultDiscoveryPort);
