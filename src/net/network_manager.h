@@ -107,6 +107,7 @@ public:
     NetworkRole role() const { return role_; }
     bool is_connected() const { return connected_; }
     std::uint8_t local_global_index() const { return local_global_index_; }
+    CharacterId local_character() const { return local_character_; }
     std::uint16_t local_port() const { return transport_.local_port(); }
 
     CoopSession& session() { return session_; }
