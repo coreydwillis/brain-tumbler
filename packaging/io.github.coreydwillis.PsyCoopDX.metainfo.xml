@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.4" date="2026-12-18">
+      <description>
+        <p>Free-Roam Co-op Campground fix: prevented the CAMA Ford2ScavengerProx intro cutscene and Scavenger Hunt modal popup from triggering when warping directly into Whispering Rock Campground with cutscenes skipped, while preserving it in Story Co-op mode.</p>
+      </description>
+    </release>
     <release version="0.9.3" date="2026-12-18">
       <description>
         <p>Visual two-session polish release: disabled puppet and local-avatar physics/camera collision (PHYSICS_COLLIDEE, PHYSICS_COLLIDER, PHYSICS_APPLYGRAVITY, PHYSICS_CHECKTRIGGERS, ENTITY_CANNOTBESTOODON, ENTITY_CAMERA_ALPHA, and zero collision sphere) so nearby teammates never push the third-person camera, hardened local character hiding across cutscenes/swaps, and added automatic co-op formation spawn spacing so joining players appear cleanly beside each other instead of overlapping at the exact spawn point.</p>

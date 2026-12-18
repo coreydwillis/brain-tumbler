@@ -381,6 +381,24 @@ if not __psycoop_helpers_loaded then
         end
     end
 
+    function __psycoop_warp_to_level(levelCode)
+        if not Global or not LoadNewLevel or not levelCode or levelCode == "" then return end
+        if Global.prepareNewGame then Global:prepareNewGame() end
+        if not saved then saved = {} end
+        if not saved.Global then saved.Global = {} end
+        saved.Global.bLoadedFromMainMenu = 1
+        if __psycoop_keep_cutscenes == 0 then
+            if not saved.CA then saved.CA = {} end
+            saved.CA.bFord2ScavengerProxPlayed = 1
+            saved.CA.bPlayedCrazyFordIntro = 1
+            if Global.save then
+                Global:save('bFord2ScavengerProxPlayed', 1, 'CA')
+                Global:save('bPlayedCrazyFordIntro', 1, 'CA')
+            end
+        end
+        LoadNewLevel(levelCode)
+    end
+
     function __psycoop_apply_spawn_offset(slot)
         if not slot or slot < 1 then return end
         __psycoop_pending_spawn_slot = slot

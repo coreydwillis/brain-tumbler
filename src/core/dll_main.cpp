@@ -266,15 +266,10 @@ public:
     void warp_to_level(const std::string& level_code) override {
         lua_State* L = active_lua_state();
         if (!L || level_code.empty()) return;
+        ensure_helpers(L);
         write_win_log("[psycoopdx] Warping to level " + level_code);
-        char cmd[320];
-        std::snprintf(cmd, sizeof(cmd),
-                      "if Global and LoadNewLevel then "
-                      "if Global.prepareNewGame then Global:prepareNewGame() end "
-                      "if saved and saved.Global then saved.Global.bLoadedFromMainMenu = 1 end "
-                      "LoadNewLevel('%s') end",
-                      level_code.c_str());
-        do_string(L, cmd);
+        const std::string cmd = "__psycoop_warp_to_level('" + escape_lua_single_quoted_str(level_code) + "')";
+        do_string(L, cmd.c_str());
     }
 
     void teleport_local_player(const Vec3& pos) override {
