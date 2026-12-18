@@ -29,7 +29,7 @@ final class LauncherModel: ObservableObject {
 
     private let currentTag: String = {
         let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.0"
-        return "v\(ver)-alpha.1"
+        return "v\(ver)-alpha.2"
     }()
 
     private let scanner = LanLobbyScanner()
