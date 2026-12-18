@@ -92,4 +92,44 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertNil(upd?.assetURL)
         XCTAssertNil(upd?.assetName)
     }
+
+    func testRelayHostValidationAndJoinClassification() {
+        // Bare port numbers like "27779" must be rejected!
+        XCTAssertNil(NetworkUtils.parseHostPort("27779"))
+        XCTAssertNil(NetworkUtils.parseHostPort("http://relay.example.com:27779"))
+        XCTAssertNil(NetworkUtils.parseHostPort(":27779"))
+
+        let parsed = NetworkUtils.parseHostPort("relay.example.com:27779")
+        XCTAssertEqual(parsed?.host, "relay.example.com")
+        XCTAssertEqual(parsed?.port, 27779)
+
+        let defaultPort = NetworkUtils.parseHostPort("udp://100.64.1.2")
+        XCTAssertEqual(defaultPort?.host, "100.64.1.2")
+        XCTAssertEqual(defaultPort?.port, 27779)
+
+        let gen = NetworkUtils.generateRoomCode()
+        XCTAssertTrue(gen.contains("-"))
+        XCTAssertGreaterThanOrEqual(gen.count, 7)
+
+        let inv = NetworkUtils.classifyJoinTarget("PSY-7F00-0001-6C81")
+        XCTAssertEqual(inv.kind, .inviteCode)
+        XCTAssertTrue(inv.ready)
+        XCTAssertEqual(inv.host, "127.0.0.1")
+        XCTAssertEqual(inv.port, 27777)
+
+        let ip = NetworkUtils.classifyJoinTarget("192.168.1.50:27778")
+        XCTAssertEqual(ip.kind, .directIP)
+        XCTAssertTrue(ip.ready)
+        XCTAssertEqual(ip.port, 27778)
+
+        let roomNoRelay = NetworkUtils.classifyJoinTarget("CAMP-482", relaySpec: "")
+        XCTAssertEqual(roomNoRelay.kind, .roomCode)
+        XCTAssertFalse(roomNoRelay.ready)
+
+        let roomWithRelay = NetworkUtils.classifyJoinTarget("CAMP-482", relaySpec: "relay.example.com:27779")
+        XCTAssertEqual(roomWithRelay.kind, .roomCode)
+        XCTAssertTrue(roomWithRelay.ready)
+        XCTAssertEqual(roomWithRelay.host, "relay.example.com")
+        XCTAssertEqual(roomWithRelay.roomCode, "CAMP-482")
+    }
 }

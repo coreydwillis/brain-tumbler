@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.35"
+$AppVersion = "0.9.36"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -357,29 +357,99 @@ function Normalize-FilterText([string]$raw) {
     return $s
 }
 
-function Query-RelayLobbies([string]$relaySpec) {
-    $spec = $relaySpec.Trim()
-    if (-not $spec) { return @() }
-    $rHost = $spec; $rPort = 27779
-    if ($spec -match '^([^:]+):(\d+)$') {
-        $rHost = $Matches[1].Trim()
-        $rPort = [int]$Matches[2]
+function New-PsyRoomCode {
+    $prefixes = @("CAMP", "MIND", "VELV", "MILK", "PSI", "BRAIN", "ROCK", "LUNG", "CUBE", "VAULT")
+    $p = $prefixes[(Get-Random -Minimum 0 -Maximum $prefixes.Count)]
+    $n = Get-Random -Minimum 100 -Maximum 1000
+    return "$p-$n"
+}
+
+function Parse-RelayHostPort([string]$raw, [int]$defaultPort = 27779) {
+    $s = if ($raw) { $raw.Trim() } else { "" }
+    if (-not $s) { return $null }
+    if ($s.ToLowerInvariant().StartsWith("udp://")) { $s = $s.Substring(6).Trim() }
+    if ($s.Contains("://") -or $s.Contains("/") -or $s -match '\s') { return $null }
+    $h = $s; $p = $defaultPort
+    if ($s -match '^([^:]+):(\d+)$') {
+        $h = $Matches[1].Trim()
+        $parsedP = 0
+        if (-not [int]::TryParse($Matches[2], [ref]$parsedP) -or $parsedP -lt 1 -or $parsedP -gt 65535) { return $null }
+        $p = $parsedP
+    } elseif ($s.Contains(":")) {
+        return $null
     }
+    if (-not $h -or $h -match '^\d+$' -or $h.Length -gt 253) { return $null }
+    if ($h -notmatch '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$') { return $null }
+    return @{ Host = $h; Port = $p }
+}
+
+function Get-RelayError([string]$raw) {
+    $s = if ($raw) { $raw.Trim() } else { "" }
+    if (-not $s) { return "Enter a PsyNet relay server address (e.g. relay.example.com:27779)." }
+    if ($s -match '^\d+$') { return "'$s' is a port number, not a server address. Include the hostname or IP (e.g. myserver.com:$s)." }
+    return "Invalid relay address. Use hostname:port or IP:port (e.g. relay.example.com:27779)."
+}
+
+function Test-RelayServer([string]$relaySpec) {
+    $parsed = Parse-RelayHostPort $relaySpec 27779
+    if (-not $parsed) {
+        return @{ Reachable = $false; LatencyMs = 0; PublicRooms = 0; Message = (Get-RelayError $relaySpec) }
+    }
+    $udp = $null
+    try {
+        $udp = New-Object System.Net.Sockets.UdpClient
+        $udp.Client.ReceiveTimeout = 1200
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $req = [System.Text.Encoding]::UTF8.GetBytes("PSYRELAY1|PING")
+        [void]$udp.Send($req, $req.Length, $parsed.Host, $parsed.Port)
+        $ep = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
+        $bytes = $udp.Receive([ref]$ep)
+        $ms = [Math]::Max(1, [int]$sw.ElapsedMilliseconds)
+        $line = [System.Text.Encoding]::UTF8.GetString($bytes).Trim()
+        $parts = $line.Split('|')
+        if ($parts.Length -ge 2 -and $parts[0] -eq "PSYRELAY1" -and $parts[1] -eq "PONG") {
+            $pub = 0
+            if ($parts.Length -ge 3) { [void][int]::TryParse($parts[2], [ref]$pub) }
+            $noun = if ($pub -eq 1) { "public server" } else { "public servers" }
+            return @{ Reachable = $true; LatencyMs = $ms; PublicRooms = $pub; Message = "Online ($ms ms) - $pub $noun" }
+        }
+        return @{ Reachable = $false; LatencyMs = 0; PublicRooms = 0; Message = "Unexpected response from $($parsed.Host):$($parsed.Port)." }
+    } catch {
+        return @{ Reachable = $false; LatencyMs = 0; PublicRooms = 0; Message = "No response from $($parsed.Host):$($parsed.Port) (is psycoop_relay running on UDP $($parsed.Port)?)." }
+    } finally {
+        if ($udp) { $udp.Close() }
+    }
+}
+
+function Query-RelayLobbies([string]$relaySpec) {
+    $parsed = Parse-RelayHostPort $relaySpec 27779
+    if (-not $parsed) {
+        return @{ Reachable = $false; LatencyMs = 0; Lobbies = @(); Message = (Get-RelayError $relaySpec) }
+    }
+    $rHost = $parsed.Host; $rPort = $parsed.Port
     $found = @{}
+    $reachable = $false
+    $latencyMs = 0
     $udp = $null
     try {
         $udp = New-Object System.Net.Sockets.UdpClient
         $udp.Client.ReceiveTimeout = 350
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $req = [System.Text.Encoding]::UTF8.GetBytes("PSYRELAY1|LIST")
         [void]$udp.Send($req, $req.Length, $rHost, $rPort)
-        $sw = [System.Diagnostics.Stopwatch]::StartNew()
         while ($sw.ElapsedMilliseconds -lt 1200) {
             try {
                 $ep = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
                 $bytes = $udp.Receive([ref]$ep)
+                if ($latencyMs -eq 0) { $latencyMs = [Math]::Max(1, [int]$sw.ElapsedMilliseconds) }
                 $line = [System.Text.Encoding]::UTF8.GetString($bytes).Trim()
                 $parts = $line.Split('|')
+                if ($parts.Length -ge 2 -and $parts[0] -eq "PSYRELAY1" -and $parts[1] -eq "LIST_END") {
+                    $reachable = $true
+                    break
+                }
                 if ($parts.Length -ge 10 -and $parts[0] -eq "PSYRELAY1" -and $parts[1] -eq "LOBBY") {
+                    $reachable = $true
                     $parsedPort = 0
                     if (-not [int]::TryParse($parts[4], [ref]$parsedPort) -or $parsedPort -lt 1 -or $parsedPort -gt 65535) { continue }
                     $hasPw = ($parts.Length -ge 11 -and $parts[10] -eq "1")
@@ -403,10 +473,17 @@ function Query-RelayLobbies([string]$relaySpec) {
                 if ($found.Count -gt 0) { break }
             }
         }
-    } catch {} finally {
+    } catch {
+        return @{ Reachable = $false; LatencyMs = 0; Lobbies = @(); Message = "Could not reach ${rHost}:${rPort} ($($_.Exception.Message))." }
+    } finally {
         if ($udp) { $udp.Close() }
     }
-    return ,@($found.Values)
+    $list = @($found.Values)
+    if ($reachable) {
+        $noun = if ($list.Count -eq 1) { "public server" } else { "public servers" }
+        return @{ Reachable = $true; LatencyMs = $latencyMs; Lobbies = $list; Message = "Online ($latencyMs ms) - $($list.Count) $noun" }
+    }
+    return @{ Reachable = $false; LatencyMs = 0; Lobbies = @(); Message = "No response from ${rHost}:${rPort}. Check address or start psycoop_relay." }
 }
 
 function Launch-PsyCoop([hashtable]$opts) {
@@ -551,7 +628,7 @@ $fgMuted  = [System.Drawing.Color]::FromArgb(165, 170, 185)
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "PsyCoopDX v$AppVersion - Psychonauts Multiplayer"
-$form.Size = New-Object System.Drawing.Size(600, 714)
+$form.Size = New-Object System.Drawing.Size(600, 774)
 $form.StartPosition = "CenterScreen"
 $form.BackColor = $bgMain
 $form.ForeColor = $fgText
@@ -633,7 +710,7 @@ $form.Controls.Add($btnBrowse)
 # Tabs
 $tabs = New-Object System.Windows.Forms.TabControl
 $tabs.Location = New-Object System.Drawing.Point(20, 142)
-$tabs.Size = New-Object System.Drawing.Size(544, 455)
+$tabs.Size = New-Object System.Drawing.Size(544, 514)
 $form.Controls.Add($tabs)
 
 $tabHost = New-Object System.Windows.Forms.TabPage
@@ -643,7 +720,7 @@ $tabHost.ForeColor = $fgText
 $tabs.TabPages.Add($tabHost)
 
 $tabJoin = New-Object System.Windows.Forms.TabPage
-$tabJoin.Text = "  Join LAN / IP  "
+$tabJoin.Text = "  Join LAN / Code  "
 $tabJoin.BackColor = $bgCard
 $tabJoin.ForeColor = $fgText
 $tabs.TabPages.Add($tabJoin)
@@ -656,22 +733,6 @@ $tabs.TabPages.Add($tabOnline)
 
 # --- HOST TAB ---
 $lanIp = Get-LocalLanIp
-$lblInvite = New-Object System.Windows.Forms.Label
-$lblInvite.Text = "Shareable Invite Code:  $(Encode-InviteCode $lanIp 27777)   (LAN: ${lanIp}:27777)"
-$lblInvite.ForeColor = [System.Drawing.Color]::FromArgb(130, 195, 255)
-$lblInvite.Location = New-Object System.Drawing.Point(16, 16)
-$lblInvite.Size = New-Object System.Drawing.Size(400, 22)
-$tabHost.Controls.Add($lblInvite)
-
-$btnCopyInvite = New-Object System.Windows.Forms.Button
-$btnCopyInvite.Text = "Copy Code"
-$btnCopyInvite.Location = New-Object System.Drawing.Point(424, 12)
-$btnCopyInvite.Size = New-Object System.Drawing.Size(96, 26)
-$btnCopyInvite.BackColor = $bgInput
-$btnCopyInvite.ForeColor = $fgText
-$btnCopyInvite.FlatStyle = "Flat"
-$tabHost.Controls.Add($btnCopyInvite)
-
 function Add-FieldLabel($parent, [string]$text, [int]$x, [int]$y) {
     $l = New-Object System.Windows.Forms.Label
     $l.Text = $text
@@ -681,121 +742,273 @@ function Add-FieldLabel($parent, [string]$text, [int]$x, [int]$y) {
     return $l
 }
 
-Add-FieldLabel $tabHost "Player Name:" 16 54 | Out-Null
+Add-FieldLabel $tabHost "Connection Mode:" 16 14 | Out-Null
+$cmbHostConn = New-Object System.Windows.Forms.ComboBox
+$cmbHostConn.DropDownStyle = "DropDownList"
+$cmbHostConn.Location = New-Object System.Drawing.Point(150, 11)
+$cmbHostConn.Size = New-Object System.Drawing.Size(370, 25)
+$cmbHostConn.BackColor = $bgInput; $cmbHostConn.ForeColor = $fgText
+[void]$cmbHostConn.Items.Add("Same Wi-Fi / LAN (Automatic Discovery)")
+[void]$cmbHostConn.Items.Add("Online - Tailscale / Direct IP (Invite Code)")
+[void]$cmbHostConn.Items.Add("Online - PsyNet Relay (Public Browser or Room Code)")
+$cmbHostConn.SelectedIndex = 0
+$tabHost.Controls.Add($cmbHostConn)
+
+$lblInvite = New-Object System.Windows.Forms.Label
+$lblInvite.Text = "LAN Auto-Discovery: ${lanIp}:27777  |  Code: $(Encode-InviteCode $lanIp 27777)"
+$lblInvite.ForeColor = [System.Drawing.Color]::FromArgb(130, 195, 255)
+$lblInvite.Location = New-Object System.Drawing.Point(16, 46)
+$lblInvite.Size = New-Object System.Drawing.Size(400, 22)
+$tabHost.Controls.Add($lblInvite)
+
+$btnCopyInvite = New-Object System.Windows.Forms.Button
+$btnCopyInvite.Text = "Copy Code"
+$btnCopyInvite.Location = New-Object System.Drawing.Point(424, 42)
+$btnCopyInvite.Size = New-Object System.Drawing.Size(96, 26)
+$btnCopyInvite.BackColor = $bgInput
+$btnCopyInvite.ForeColor = $fgText
+$btnCopyInvite.FlatStyle = "Flat"
+$tabHost.Controls.Add($btnCopyInvite)
+
+Add-FieldLabel $tabHost "Player Name:" 16 80 | Out-Null
 $txtHostName = New-Object System.Windows.Forms.TextBox
 $txtHostName.Text = "Raz"
-$txtHostName.Location = New-Object System.Drawing.Point(150, 51)
+$txtHostName.Location = New-Object System.Drawing.Point(150, 77)
 $txtHostName.Size = New-Object System.Drawing.Size(170, 25)
 $txtHostName.BackColor = $bgInput; $txtHostName.ForeColor = $fgText; $txtHostName.BorderStyle = "FixedSingle"
 $tabHost.Controls.Add($txtHostName)
 
-Add-FieldLabel $tabHost "UDP Port:" 336 54 | Out-Null
+$lblHostPort = Add-FieldLabel $tabHost "UDP Port:" 336 80
 $txtHostPort = New-Object System.Windows.Forms.TextBox
 $txtHostPort.Text = "27777"
-$txtHostPort.Location = New-Object System.Drawing.Point(412, 51)
+$txtHostPort.Location = New-Object System.Drawing.Point(412, 77)
 $txtHostPort.Size = New-Object System.Drawing.Size(108, 25)
 $txtHostPort.BackColor = $bgInput; $txtHostPort.ForeColor = $fgText; $txtHostPort.BorderStyle = "FixedSingle"
-$txtHostPort.Add_TextChanged({
-    $hp = 27777
-    if ([int]::TryParse($txtHostPort.Text.Trim(), [ref]$hp) -and $hp -ge 1 -and $hp -le 65535) {
-        $lblInvite.Text = "Shareable Invite Code:  $(Encode-InviteCode $lanIp $hp)   (LAN: ${lanIp}:$hp)"
-    }
-})
 $tabHost.Controls.Add($txtHostPort)
 
-$btnCopyInvite.Add_Click({
-    $p = 27777; [void][int]::TryParse($txtHostPort.Text, [ref]$p)
-    $code = Encode-InviteCode $lanIp $p
-    [System.Windows.Forms.Clipboard]::SetText($code)
-    $lblInvite.Text = "Copied Invite Code:  $code   (LAN: ${lanIp}:${p})"
-})
-
-Add-FieldLabel $tabHost "Playable Character:" 16 92 | Out-Null
+Add-FieldLabel $tabHost "Playable Character:" 16 114 | Out-Null
 $cmbHostChar = New-Object System.Windows.Forms.ComboBox
 $cmbHostChar.DropDownStyle = "DropDownList"
-$cmbHostChar.Location = New-Object System.Drawing.Point(150, 89)
+$cmbHostChar.Location = New-Object System.Drawing.Point(150, 111)
 $cmbHostChar.Size = New-Object System.Drawing.Size(370, 25)
 $cmbHostChar.BackColor = $bgInput; $cmbHostChar.ForeColor = $fgText
 foreach ($c in $Characters) { [void]$cmbHostChar.Items.Add($c.Name) }
 $cmbHostChar.SelectedIndex = 0
 $tabHost.Controls.Add($cmbHostChar)
 
-Add-FieldLabel $tabHost "Gamemode:" 16 130 | Out-Null
+Add-FieldLabel $tabHost "Gamemode:" 16 148 | Out-Null
 $cmbHostMode = New-Object System.Windows.Forms.ComboBox
 $cmbHostMode.DropDownStyle = "DropDownList"
-$cmbHostMode.Location = New-Object System.Drawing.Point(150, 127)
+$cmbHostMode.Location = New-Object System.Drawing.Point(150, 145)
 $cmbHostMode.Size = New-Object System.Drawing.Size(370, 25)
 $cmbHostMode.BackColor = $bgInput; $cmbHostMode.ForeColor = $fgText
 foreach ($m in $Modes) { [void]$cmbHostMode.Items.Add($m.Name) }
 $cmbHostMode.SelectedIndex = 0
 $tabHost.Controls.Add($cmbHostMode)
 
-Add-FieldLabel $tabHost "Starting World:" 16 168 | Out-Null
+Add-FieldLabel $tabHost "Starting World:" 16 182 | Out-Null
 $cmbHostWorld = New-Object System.Windows.Forms.ComboBox
 $cmbHostWorld.DropDownStyle = "DropDownList"
-$cmbHostWorld.Location = New-Object System.Drawing.Point(150, 165)
+$cmbHostWorld.Location = New-Object System.Drawing.Point(150, 179)
 $cmbHostWorld.Size = New-Object System.Drawing.Size(370, 25)
 $cmbHostWorld.BackColor = $bgInput; $cmbHostWorld.ForeColor = $fgText
 foreach ($w in $Worlds) { [void]$cmbHostWorld.Items.Add($w.Name) }
 $cmbHostWorld.SelectedIndex = 0
 $tabHost.Controls.Add($cmbHostWorld)
 
+Add-FieldLabel $tabHost "Password (Opt):" 16 216 | Out-Null
+$txtHostPass = New-Object System.Windows.Forms.TextBox
+$txtHostPass.UseSystemPasswordChar = $true
+$txtHostPass.Location = New-Object System.Drawing.Point(150, 213)
+$txtHostPass.Size = New-Object System.Drawing.Size(170, 25)
+$txtHostPass.BackColor = $bgInput; $txtHostPass.ForeColor = $fgText; $txtHostPass.BorderStyle = "FixedSingle"
+$tabHost.Controls.Add($txtHostPass)
+
 $chkSkipIntro = New-Object System.Windows.Forms.CheckBox
 $chkSkipIntro.Text = "Start Directly in World (skip opening logos & title menus)"
 $chkSkipIntro.Checked = $true
-$chkSkipIntro.Location = New-Object System.Drawing.Point(16, 208)
+$chkSkipIntro.Location = New-Object System.Drawing.Point(16, 246)
 $chkSkipIntro.AutoSize = $true
 $tabHost.Controls.Add($chkSkipIntro)
 
 $chkKeepCutscenes = New-Object System.Windows.Forms.CheckBox
-$chkKeepCutscenes.Text = "Story Co-op (keep story cutscenes; leave unchecked for Open-World)"
+$chkKeepCutscenes.Text = "Story Co-op (keep story cutscenes; uncheck for Open-World)"
 $chkKeepCutscenes.Checked = $false
-$chkKeepCutscenes.Location = New-Object System.Drawing.Point(16, 232)
+$chkKeepCutscenes.Location = New-Object System.Drawing.Point(16, 268)
 $chkKeepCutscenes.AutoSize = $true
 $tabHost.Controls.Add($chkKeepCutscenes)
 
-Add-FieldLabel $tabHost "Server Name (Opt):" 16 264 | Out-Null
-$txtServerName = New-Object System.Windows.Forms.TextBox
-$txtServerName.Text = ""
-$txtServerName.Location = New-Object System.Drawing.Point(150, 261)
-$txtServerName.Size = New-Object System.Drawing.Size(170, 25)
-$txtServerName.BackColor = $bgInput; $txtServerName.ForeColor = $fgText; $txtServerName.BorderStyle = "FixedSingle"
-$tabHost.Controls.Add($txtServerName)
+# Online Relay Panel (visible ONLY when "Online - PsyNet Relay" is selected)
+$pnlHostRelay = New-Object System.Windows.Forms.Panel
+$pnlHostRelay.Location = New-Object System.Drawing.Point(16, 294)
+$pnlHostRelay.Size = New-Object System.Drawing.Size(504, 114)
+$pnlHostRelay.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
+$pnlHostRelay.BorderStyle = "FixedSingle"
+$pnlHostRelay.Visible = $false
+$tabHost.Controls.Add($pnlHostRelay)
 
-Add-FieldLabel $tabHost "Password:" 332 264 | Out-Null
-$txtHostPass = New-Object System.Windows.Forms.TextBox
-$txtHostPass.UseSystemPasswordChar = $true
-$txtHostPass.Location = New-Object System.Drawing.Point(404, 261)
-$txtHostPass.Size = New-Object System.Drawing.Size(116, 25)
-$txtHostPass.BackColor = $bgInput; $txtHostPass.ForeColor = $fgText; $txtHostPass.BorderStyle = "FixedSingle"
-$tabHost.Controls.Add($txtHostPass)
-
-Add-FieldLabel $tabHost "PsyNet Relay (Opt):" 16 298 | Out-Null
+Add-FieldLabel $pnlHostRelay "Relay (host:27779):" 8 10 | Out-Null
 $txtHostRelay = New-Object System.Windows.Forms.TextBox
 $txtHostRelay.Text = ""
-$txtHostRelay.Location = New-Object System.Drawing.Point(150, 295)
-$txtHostRelay.Size = New-Object System.Drawing.Size(170, 25)
+$txtHostRelay.Location = New-Object System.Drawing.Point(134, 7)
+$txtHostRelay.Size = New-Object System.Drawing.Size(276, 24)
 $txtHostRelay.BackColor = $bgInput; $txtHostRelay.ForeColor = $fgText; $txtHostRelay.BorderStyle = "FixedSingle"
-$tabHost.Controls.Add($txtHostRelay)
+$pnlHostRelay.Controls.Add($txtHostRelay)
 
-Add-FieldLabel $tabHost "Room Code:" 326 298 | Out-Null
+$btnTestHostRelay = New-Object System.Windows.Forms.Button
+$btnTestHostRelay.Text = "Test"
+$btnTestHostRelay.Location = New-Object System.Drawing.Point(418, 6)
+$btnTestHostRelay.Size = New-Object System.Drawing.Size(76, 25)
+$btnTestHostRelay.BackColor = $bgCard; $btnTestHostRelay.ForeColor = $fgText; $btnTestHostRelay.FlatStyle = "Flat"
+$pnlHostRelay.Controls.Add($btnTestHostRelay)
+
+Add-FieldLabel $pnlHostRelay "Room Code:" 8 40 | Out-Null
 $txtHostRoom = New-Object System.Windows.Forms.TextBox
-$txtHostRoom.Text = ""
-$txtHostRoom.Location = New-Object System.Drawing.Point(404, 295)
-$txtHostRoom.Size = New-Object System.Drawing.Size(116, 25)
+$txtHostRoom.Text = New-PsyRoomCode
+$txtHostRoom.Location = New-Object System.Drawing.Point(134, 37)
+$txtHostRoom.Size = New-Object System.Drawing.Size(120, 24)
 $txtHostRoom.BackColor = $bgInput; $txtHostRoom.ForeColor = $fgText; $txtHostRoom.BorderStyle = "FixedSingle"
-$tabHost.Controls.Add($txtHostRoom)
+$pnlHostRelay.Controls.Add($txtHostRoom)
+
+$btnGenRoom = New-Object System.Windows.Forms.Button
+$btnGenRoom.Text = "Gen"
+$btnGenRoom.Location = New-Object System.Drawing.Point(258, 36)
+$btnGenRoom.Size = New-Object System.Drawing.Size(44, 25)
+$btnGenRoom.BackColor = $bgCard; $btnGenRoom.ForeColor = $fgText; $btnGenRoom.FlatStyle = "Flat"
+$pnlHostRelay.Controls.Add($btnGenRoom)
+
+Add-FieldLabel $pnlHostRelay "Name:" 308 40 | Out-Null
+$txtServerName = New-Object System.Windows.Forms.TextBox
+$txtServerName.Text = ""
+$txtServerName.Location = New-Object System.Drawing.Point(354, 37)
+$txtServerName.Size = New-Object System.Drawing.Size(140, 24)
+$txtServerName.BackColor = $bgInput; $txtServerName.ForeColor = $fgText; $txtServerName.BorderStyle = "FixedSingle"
+$pnlHostRelay.Controls.Add($txtServerName)
 
 $chkPublicListing = New-Object System.Windows.Forms.CheckBox
-$chkPublicListing.Text = "List Publicly in Online Server Browser (uncheck for unlisted Room Code)"
+$chkPublicListing.Text = "List Publicly in Online Browser (uncheck for Room Code only)"
 $chkPublicListing.Checked = $true
-$chkPublicListing.Location = New-Object System.Drawing.Point(16, 330)
+$chkPublicListing.Location = New-Object System.Drawing.Point(8, 67)
 $chkPublicListing.AutoSize = $true
-$tabHost.Controls.Add($chkPublicListing)
+$pnlHostRelay.Controls.Add($chkPublicListing)
+
+$lblHostRelayStatus = New-Object System.Windows.Forms.Label
+$lblHostRelayStatus.Text = "Enter a psycoop_relay server (hostname:27779) and click Test."
+$lblHostRelayStatus.ForeColor = $fgMuted
+$lblHostRelayStatus.Font = New-Object System.Drawing.Font("Segoe UI", 8.0)
+$lblHostRelayStatus.Location = New-Object System.Drawing.Point(8, 91)
+$lblHostRelayStatus.Size = New-Object System.Drawing.Size(488, 18)
+$pnlHostRelay.Controls.Add($lblHostRelayStatus)
+
+# Non-relay helper card (shown when LAN or Direct / Tailscale is selected)
+$pnlHostHint = New-Object System.Windows.Forms.Panel
+$pnlHostHint.Location = New-Object System.Drawing.Point(16, 294)
+$pnlHostHint.Size = New-Object System.Drawing.Size(504, 62)
+$pnlHostHint.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
+$pnlHostHint.BorderStyle = "FixedSingle"
+$lblHostConnHint = New-Object System.Windows.Forms.Label
+$lblHostConnHint.Location = New-Object System.Drawing.Point(10, 8)
+$lblHostConnHint.Size = New-Object System.Drawing.Size(484, 46)
+$lblHostConnHint.ForeColor = [System.Drawing.Color]::FromArgb(195, 215, 245)
+$lblHostConnHint.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+$pnlHostHint.Controls.Add($lblHostConnHint)
+$tabHost.Controls.Add($pnlHostHint)
+
+$pnlModePreview = New-Object System.Windows.Forms.Panel
+$pnlModePreview.Location = New-Object System.Drawing.Point(16, 364)
+$pnlModePreview.Size = New-Object System.Drawing.Size(504, 44)
+$pnlModePreview.BackColor = $bgInput
+$pnlModePreview.BorderStyle = "FixedSingle"
+$lblModePreview = New-Object System.Windows.Forms.Label
+$lblModePreview.Location = New-Object System.Drawing.Point(8, 4)
+$lblModePreview.Size = New-Object System.Drawing.Size(488, 36)
+$lblModePreview.ForeColor = [System.Drawing.Color]::FromArgb(200, 224, 255)
+$lblModePreview.Font = New-Object System.Drawing.Font("Segoe UI", 8.0)
+$lblModePreview.Text = $Modes[0].Summary + "  [F10 Start | F11 Switch Live]"
+$pnlModePreview.Controls.Add($lblModePreview)
+$tabHost.Controls.Add($pnlModePreview)
+
+function Update-HostConnUI {
+    $hp = 27777
+    if (-not ([int]::TryParse($txtHostPort.Text.Trim(), [ref]$hp) -and $hp -ge 1 -and $hp -le 65535)) { $hp = 27777 }
+    $code = Encode-InviteCode $lanIp $hp
+    $idx = $cmbHostConn.SelectedIndex
+    if ($idx -eq 2) {
+        $pnlHostRelay.Visible = $true
+        $pnlHostHint.Visible = $false
+        $pnlModePreview.Visible = $false
+        $lblHostPort.Visible = $false
+        $txtHostPort.Visible = $false
+        $rc = if ($txtHostRoom.Text.Trim()) { $txtHostRoom.Text.Trim() } else { "CAMP-101" }
+        $parsed = Parse-RelayHostPort $txtHostRelay.Text 27779
+        if ($parsed) {
+            $lblInvite.Text = "Online Room Code:  $rc   (Relay: $($parsed.Host):$($parsed.Port))"
+        } else {
+            $lblInvite.Text = "Online Room Code:  $rc   (Enter Relay Server below)"
+        }
+        $btnCopyInvite.Text = "Copy Room"
+    } elseif ($idx -eq 1) {
+        $pnlHostRelay.Visible = $false
+        $pnlHostHint.Visible = $true
+        $pnlModePreview.Visible = $true
+        $lblHostPort.Visible = $true
+        $txtHostPort.Visible = $true
+        $lblInvite.Text = "Shareable Invite Code:  $code   (IP: ${lanIp}:$hp)"
+        $lblHostConnHint.Text = "Online (Tailscale / Direct IP): Share the Invite Code above with friends on Tailscale, ZeroTier, or port-forwarded UDP $hp. No relay server required."
+        $btnCopyInvite.Text = "Copy Code"
+    } else {
+        $pnlHostRelay.Visible = $false
+        $pnlHostHint.Visible = $true
+        $pnlModePreview.Visible = $true
+        $lblHostPort.Visible = $true
+        $txtHostPort.Visible = $true
+        $lblInvite.Text = "LAN Auto-Discovery:  ${lanIp}:$hp   (Code: $code)"
+        $lblHostConnHint.Text = "Same Wi-Fi / LAN: Zero setup! Friends on your local network simply open Join LAN / Code and click Scan LAN to join automatically."
+        $btnCopyInvite.Text = "Copy Code"
+    }
+}
+
+$cmbHostConn.Add_SelectedIndexChanged({ Update-HostConnUI })
+$txtHostPort.Add_TextChanged({ Update-HostConnUI })
+$txtHostRoom.Add_TextChanged({ Update-HostConnUI })
+$txtHostRelay.Add_TextChanged({
+    if ($txtOnlineRelay -and $txtOnlineRelay.Text.Trim() -ne $txtHostRelay.Text.Trim()) { $txtOnlineRelay.Text = $txtHostRelay.Text.Trim() }
+    Update-HostConnUI
+})
+$btnGenRoom.Add_Click({
+    $txtHostRoom.Text = New-PsyRoomCode
+    Update-HostConnUI
+})
+$btnTestHostRelay.Add_Click({
+    $btnTestHostRelay.Enabled = $false
+    $lblHostRelayStatus.Text = "Testing relay..."
+    $form.Refresh()
+    $res = Test-RelayServer $txtHostRelay.Text
+    $lblHostRelayStatus.Text = $res.Message
+    $lblHostRelayStatus.ForeColor = if ($res.Reachable) { [System.Drawing.Color]::FromArgb(110, 225, 130) } else { [System.Drawing.Color]::FromArgb(255, 135, 120) }
+    $btnTestHostRelay.Enabled = $true
+})
+$btnCopyInvite.Add_Click({
+    if ($cmbHostConn.SelectedIndex -eq 2) {
+        $rc = if ($txtHostRoom.Text.Trim()) { $txtHostRoom.Text.Trim() } else { "CAMP-101" }
+        [System.Windows.Forms.Clipboard]::SetText($rc)
+        $lblInvite.Text = "Copied Room Code:  $rc"
+    } else {
+        $p = 27777; [void][int]::TryParse($txtHostPort.Text, [ref]$p)
+        $code = Encode-InviteCode $lanIp $p
+        [System.Windows.Forms.Clipboard]::SetText($code)
+        $lblInvite.Text = "Copied Invite Code:  $code   (${lanIp}:${p})"
+    }
+})
+$cmbHostMode.Add_SelectedIndexChanged({
+    if ($cmbHostMode.SelectedIndex -ge 0 -and $cmbHostMode.SelectedIndex -lt $Modes.Count) {
+        $lblModePreview.Text = $Modes[$cmbHostMode.SelectedIndex].Summary + "  [F10 Start | F11 Switch Live]"
+    }
+})
 
 $btnHostLaunch = New-Object System.Windows.Forms.Button
 $btnHostLaunch.Text = "Host && Launch Psychonauts"
-$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 366)
+$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 422)
 $btnHostLaunch.Size = New-Object System.Drawing.Size(504, 42)
 $btnHostLaunch.BackColor = $accent
 $btnHostLaunch.ForeColor = [System.Drawing.Color]::White
@@ -803,14 +1016,22 @@ $btnHostLaunch.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Dra
 $btnHostLaunch.FlatStyle = "Flat"
 $btnHostLaunch.Add_Click({
     $p = 27777; [void][int]::TryParse($txtHostPort.Text, [ref]$p)
-    $rHost = ""; $rPort = 27779
-    $rawRelay = $txtHostRelay.Text.Trim()
-    if ($rawRelay) {
-        if ($rawRelay -match '^([^:]+):(\d+)$') { $rHost = $Matches[1].Trim(); $rPort = [int]$Matches[2] }
-        else { $rHost = $rawRelay }
+    $rHost = ""; $rPort = 27779; $rCode = ""; $isPublic = $false
+    if ($cmbHostConn.SelectedIndex -eq 2) {
+        $parsed = Parse-RelayHostPort $txtHostRelay.Text 27779
+        if (-not $parsed) {
+            [System.Windows.Forms.MessageBox]::Show((Get-RelayError $txtHostRelay.Text), "Invalid PsyNet Relay Server", "OK", "Warning") | Out-Null
+            return
+        }
+        $rHost = $parsed.Host
+        $rPort = $parsed.Port
+        $rCode = $txtHostRoom.Text.Trim()
+        if (-not $rCode) {
+            $rCode = New-PsyRoomCode
+            $txtHostRoom.Text = $rCode
+        }
+        $isPublic = $chkPublicListing.Checked
     }
-    $rCode = $txtHostRoom.Text.Trim()
-    if ($rHost -and -not $rCode) { $rCode = "PSY-$p" }
     Launch-PsyCoop @{
         GameDir       = $txtDir.Text
         Mode          = "host"
@@ -827,84 +1048,106 @@ $btnHostLaunch.Add_Click({
         RoomCode      = $rCode
         ServerName    = $txtServerName.Text
         Password      = $txtHostPass.Text
-        PublicListing = $chkPublicListing.Checked
+        PublicListing = $isPublic
     }
 })
 $tabHost.Controls.Add($btnHostLaunch)
-
-$pnlModePreview = New-Object System.Windows.Forms.Panel
-$pnlModePreview.Location = New-Object System.Drawing.Point(16, 416)
-$pnlModePreview.Size = New-Object System.Drawing.Size(504, 52)
-$pnlModePreview.BackColor = $bgInput
-$pnlModePreview.BorderStyle = "FixedSingle"
-$lblModePreview = New-Object System.Windows.Forms.Label
-$lblModePreview.Location = New-Object System.Drawing.Point(10, 6)
-$lblModePreview.Size = New-Object System.Drawing.Size(484, 40)
-$lblModePreview.ForeColor = [System.Drawing.Color]::FromArgb(200, 224, 255)
-$lblModePreview.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
-$lblModePreview.Text = $Modes[0].Summary + "  [F10 Start | F11 Switch Live]"
-$pnlModePreview.Controls.Add($lblModePreview)
-$tabHost.Controls.Add($pnlModePreview)
-$cmbHostMode.Add_SelectedIndexChanged({
-    if ($cmbHostMode.SelectedIndex -ge 0 -and $cmbHostMode.SelectedIndex -lt $Modes.Count) {
-        $lblModePreview.Text = $Modes[$cmbHostMode.SelectedIndex].Summary + "  [F10 Start | F11 Switch Live]"
-    }
-})
+Update-HostConnUI
 
 # --- JOIN TAB ---
-Add-FieldLabel $tabJoin "Invite Code or Host IP:" 16 18 | Out-Null
-$txtJoinTarget = New-Object System.Windows.Forms.TextBox
-$txtJoinTarget.Text = "127.0.0.1"
-$txtJoinTarget.Location = New-Object System.Drawing.Point(170, 15)
-$txtJoinTarget.Size = New-Object System.Drawing.Size(220, 25)
-$txtJoinTarget.BackColor = $bgInput; $txtJoinTarget.ForeColor = $fgText; $txtJoinTarget.BorderStyle = "FixedSingle"
-$tabJoin.Controls.Add($txtJoinTarget)
-
-Add-FieldLabel $tabJoin "Port:" 400 18 | Out-Null
-$txtJoinPort = New-Object System.Windows.Forms.TextBox
-$txtJoinPort.Text = "27777"
-$txtJoinPort.Location = New-Object System.Drawing.Point(440, 15)
-$txtJoinPort.Size = New-Object System.Drawing.Size(80, 25)
-$txtJoinPort.BackColor = $bgInput; $txtJoinPort.ForeColor = $fgText; $txtJoinPort.BorderStyle = "FixedSingle"
-$tabJoin.Controls.Add($txtJoinPort)
-
-Add-FieldLabel $tabJoin "Player Name:" 16 54 | Out-Null
+Add-FieldLabel $tabJoin "Player Name:" 16 18 | Out-Null
 $txtJoinName = New-Object System.Windows.Forms.TextBox
 $txtJoinName.Text = "Lili"
-$txtJoinName.Location = New-Object System.Drawing.Point(170, 51)
+$txtJoinName.Location = New-Object System.Drawing.Point(170, 15)
 $txtJoinName.Size = New-Object System.Drawing.Size(150, 25)
 $txtJoinName.BackColor = $bgInput; $txtJoinName.ForeColor = $fgText; $txtJoinName.BorderStyle = "FixedSingle"
 $tabJoin.Controls.Add($txtJoinName)
 
-Add-FieldLabel $tabJoin "Password:" 332 54 | Out-Null
+Add-FieldLabel $tabJoin "Password:" 332 18 | Out-Null
 $txtJoinPass = New-Object System.Windows.Forms.TextBox
 $txtJoinPass.UseSystemPasswordChar = $true
-$txtJoinPass.Location = New-Object System.Drawing.Point(404, 51)
+$txtJoinPass.Location = New-Object System.Drawing.Point(404, 15)
 $txtJoinPass.Size = New-Object System.Drawing.Size(116, 25)
 $txtJoinPass.BackColor = $bgInput; $txtJoinPass.ForeColor = $fgText; $txtJoinPass.BorderStyle = "FixedSingle"
 $tabJoin.Controls.Add($txtJoinPass)
 
-Add-FieldLabel $tabJoin "Character:" 16 90 | Out-Null
+Add-FieldLabel $tabJoin "Character:" 16 54 | Out-Null
 $cmbJoinChar = New-Object System.Windows.Forms.ComboBox
 $cmbJoinChar.DropDownStyle = "DropDownList"
-$cmbJoinChar.Location = New-Object System.Drawing.Point(170, 87)
+$cmbJoinChar.Location = New-Object System.Drawing.Point(170, 51)
 $cmbJoinChar.Size = New-Object System.Drawing.Size(350, 25)
 $cmbJoinChar.BackColor = $bgInput; $cmbJoinChar.ForeColor = $fgText
 foreach ($c in $Characters) { [void]$cmbJoinChar.Items.Add($c.Name) }
 $cmbJoinChar.SelectedIndex = 1
 $tabJoin.Controls.Add($cmbJoinChar)
 
-Add-FieldLabel $tabJoin "Local Network Lobbies:" 16 128 | Out-Null
+Add-FieldLabel $tabJoin "Invite Code, IP, or Room:" 16 90 | Out-Null
+$txtJoinTarget = New-Object System.Windows.Forms.TextBox
+$txtJoinTarget.Text = ""
+$txtJoinTarget.Location = New-Object System.Drawing.Point(170, 87)
+$txtJoinTarget.Size = New-Object System.Drawing.Size(220, 25)
+$txtJoinTarget.BackColor = $bgInput; $txtJoinTarget.ForeColor = $fgText; $txtJoinTarget.BorderStyle = "FixedSingle"
+$tabJoin.Controls.Add($txtJoinTarget)
+
+Add-FieldLabel $tabJoin "Port:" 400 90 | Out-Null
+$txtJoinPort = New-Object System.Windows.Forms.TextBox
+$txtJoinPort.Text = "27777"
+$txtJoinPort.Location = New-Object System.Drawing.Point(440, 87)
+$txtJoinPort.Size = New-Object System.Drawing.Size(80, 25)
+$txtJoinPort.BackColor = $bgInput; $txtJoinPort.ForeColor = $fgText; $txtJoinPort.BorderStyle = "FixedSingle"
+$tabJoin.Controls.Add($txtJoinPort)
+
+$lblJoinDetect = New-Object System.Windows.Forms.Label
+$lblJoinDetect.Text = "Click Scan LAN below, or paste a PSY-... Invite Code, Host IP, or Online Room Code."
+$lblJoinDetect.ForeColor = $fgMuted
+$lblJoinDetect.Font = New-Object System.Drawing.Font("Segoe UI", 8.2)
+$lblJoinDetect.Location = New-Object System.Drawing.Point(16, 118)
+$lblJoinDetect.Size = New-Object System.Drawing.Size(504, 18)
+$tabJoin.Controls.Add($lblJoinDetect)
+
+$txtJoinTarget.Add_TextChanged({
+    $raw = $txtJoinTarget.Text.Trim()
+    if (-not $raw) {
+        $lblJoinDetect.Text = "Click Scan LAN below, or paste a PSY-... Invite Code, Host IP, or Online Room Code."
+        $lblJoinDetect.ForeColor = $fgMuted
+    } elseif ($raw.ToUpper().StartsWith("PSY-")) {
+        $dec = Decode-InviteCode $raw
+        if ($dec) {
+            $lblJoinDetect.Text = "Detected: Direct Invite Code -> $($dec.Ip):$($dec.Port)"
+            $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(110, 225, 130)
+        } else {
+            $lblJoinDetect.Text = "Incomplete Invite Code (expected PSY-XXXX-XXXX-XXXX)."
+            $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(255, 180, 95)
+        }
+    } elseif ($raw -match '^\d{1,3}(\.\d{1,3}){3}(:\d+)?$') {
+        $lblJoinDetect.Text = "Detected: Direct IP Address ($raw)"
+        $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(110, 225, 130)
+    } elseif ($raw -match '^[A-Za-z0-9_-]{2,32}$' -and $raw -notmatch '^\d+$') {
+        $pRelay = Parse-RelayHostPort $txtOnlineRelay.Text 27779
+        if ($pRelay) {
+            $lblJoinDetect.Text = "Detected: Online Room Code '$raw' via $($pRelay.Host):$($pRelay.Port)"
+            $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(110, 225, 130)
+        } else {
+            $lblJoinDetect.Text = "Detected: Online Room Code '$raw' - set Relay Server on the Online Browser tab."
+            $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(255, 180, 95)
+        }
+    } else {
+        $lblJoinDetect.Text = "Enter a valid PSY-... Invite Code, IP:Port, or Room Code."
+        $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(255, 135, 120)
+    }
+})
+
+Add-FieldLabel $tabJoin "Local Network (LAN) Lobbies:" 16 148 | Out-Null
 $btnScan = New-Object System.Windows.Forms.Button
 $btnScan.Text = "Scan LAN"
-$btnScan.Location = New-Object System.Drawing.Point(424, 123)
+$btnScan.Location = New-Object System.Drawing.Point(424, 143)
 $btnScan.Size = New-Object System.Drawing.Size(96, 26)
 $btnScan.BackColor = $bgInput; $btnScan.ForeColor = $fgText; $btnScan.FlatStyle = "Flat"
 $tabJoin.Controls.Add($btnScan)
 
 $lstLan = New-Object System.Windows.Forms.ListBox
-$lstLan.Location = New-Object System.Drawing.Point(16, 156)
-$lstLan.Size = New-Object System.Drawing.Size(504, 118)
+$lstLan.Location = New-Object System.Drawing.Point(16, 176)
+$lstLan.Size = New-Object System.Drawing.Size(504, 230)
 $lstLan.BackColor = $bgInput; $lstLan.ForeColor = $fgText; $lstLan.BorderStyle = "FixedSingle"
 $tabJoin.Controls.Add($lstLan)
 
@@ -916,7 +1159,7 @@ $btnScan.Add_Click({
     $lstLan.Items.Clear()
     $script:LanResults = @(Scan-LanLobbies 1800)
     if ($script:LanResults.Count -eq 0) {
-        [void]$lstLan.Items.Add("No LAN lobbies found. Click Scan LAN again or enter Host IP / Invite Code above.")
+        [void]$lstLan.Items.Add("No LAN lobbies found. Click Scan LAN again, or check the Online Browser tab.")
     } else {
         foreach ($l in $script:LanResults) {
             [void]$lstLan.Items.Add("$($l.Host)  -  $($l.Ip):$($l.Port)  ($($l.Players), $($l.Mode), $($l.Level))")
@@ -936,7 +1179,7 @@ $lstLan.Add_SelectedIndexChanged({
 
 $btnJoinLaunch = New-Object System.Windows.Forms.Button
 $btnJoinLaunch.Text = "Join && Launch Psychonauts"
-$btnJoinLaunch.Location = New-Object System.Drawing.Point(16, 366)
+$btnJoinLaunch.Location = New-Object System.Drawing.Point(16, 422)
 $btnJoinLaunch.Size = New-Object System.Drawing.Size(504, 42)
 $btnJoinLaunch.BackColor = $accent
 $btnJoinLaunch.ForeColor = [System.Drawing.Color]::White
@@ -945,6 +1188,10 @@ $btnJoinLaunch.FlatStyle = "Flat"
 $btnJoinLaunch.Add_Click({
     $target = $txtJoinTarget.Text.Trim()
     $p = 27777; [void][int]::TryParse($txtJoinPort.Text, [ref]$p)
+    if (-not $target) {
+        [System.Windows.Forms.MessageBox]::Show("Select a LAN lobby or enter an Invite Code (PSY-...), Host IP:Port, or Online Room Code.", "PsyCoopDX", "OK", "Warning") | Out-Null
+        return
+    }
     if ($target.ToUpper().StartsWith("PSY-")) {
         $decoded = Decode-InviteCode $target
         if (-not $decoded) {
@@ -953,15 +1200,36 @@ $btnJoinLaunch.Add_Click({
         }
         $target = $decoded.Ip
         $p = $decoded.Port
-    } elseif ($target -match '^([^:]+):(\d+)$') {
+    } elseif ($target -match '^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$') {
         $parsedP = 0
         if ([int]::TryParse($Matches[2], [ref]$parsedP) -and $parsedP -ge 1 -and $parsedP -le 65535) {
             $target = $Matches[1].Trim()
             $p = $parsedP
         }
-    }
-    if (-not $target) {
-        [System.Windows.Forms.MessageBox]::Show("Enter a Host IP, IP:Port, or Shareable Invite Code to join.", "PsyCoopDX", "OK", "Warning") | Out-Null
+    } elseif ($target -notmatch '^\d{1,3}(?:\.\d{1,3}){3}$') {
+        # Treat as Online Room Code via PsyNet Relay
+        $pRelay = Parse-RelayHostPort $txtOnlineRelay.Text 27779
+        if (-not $pRelay) {
+            [System.Windows.Forms.MessageBox]::Show("'$target' looks like an Online Room Code. First enter a PsyNet Relay Server on the Online Browser tab.", "PsyNet Relay Required", "OK", "Warning") | Out-Null
+            $tabs.SelectedTab = $tabOnline
+            return
+        }
+        Launch-PsyCoop @{
+            GameDir       = $txtDir.Text
+            Mode          = "client"
+            HostIp        = $pRelay.Host
+            Port          = $pRelay.Port
+            PlayerName    = $txtJoinName.Text
+            Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
+            Gamemode      = "coop"
+            StartLevel    = ""
+            SkipIntro     = $chkSkipIntro.Checked
+            KeepCutscenes = $chkKeepCutscenes.Checked
+            RelayHost     = $pRelay.Host
+            RelayPort     = $pRelay.Port
+            RoomCode      = $target
+            Password      = $txtJoinPass.Text
+        }
         return
     }
     Launch-PsyCoop @{
@@ -981,45 +1249,95 @@ $btnJoinLaunch.Add_Click({
 $tabJoin.Controls.Add($btnJoinLaunch)
 
 # --- ONLINE SERVER BROWSER TAB ---
-Add-FieldLabel $tabOnline "PsyNet Relay Server:" 16 18 | Out-Null
+Add-FieldLabel $tabOnline "Relay (host:27779):" 16 18 | Out-Null
 $txtOnlineRelay = New-Object System.Windows.Forms.TextBox
 $txtOnlineRelay.Text = ""
-$txtOnlineRelay.Location = New-Object System.Drawing.Point(155, 15)
-$txtOnlineRelay.Size = New-Object System.Drawing.Size(260, 25)
+$txtOnlineRelay.Location = New-Object System.Drawing.Point(145, 15)
+$txtOnlineRelay.Size = New-Object System.Drawing.Size(218, 25)
 $txtOnlineRelay.BackColor = $bgInput; $txtOnlineRelay.ForeColor = $fgText; $txtOnlineRelay.BorderStyle = "FixedSingle"
+$txtOnlineRelay.Add_TextChanged({
+    if ($txtHostRelay.Text.Trim() -ne $txtOnlineRelay.Text.Trim()) { $txtHostRelay.Text = $txtOnlineRelay.Text.Trim() }
+})
 $tabOnline.Controls.Add($txtOnlineRelay)
+
+$btnTestOnlineRelay = New-Object System.Windows.Forms.Button
+$btnTestOnlineRelay.Text = "Test"
+$btnTestOnlineRelay.Location = New-Object System.Drawing.Point(370, 14)
+$btnTestOnlineRelay.Size = New-Object System.Drawing.Size(62, 26)
+$btnTestOnlineRelay.BackColor = $bgInput; $btnTestOnlineRelay.ForeColor = $fgText; $btnTestOnlineRelay.FlatStyle = "Flat"
+$tabOnline.Controls.Add($btnTestOnlineRelay)
 
 $btnRefreshOnline = New-Object System.Windows.Forms.Button
 $btnRefreshOnline.Text = "Refresh"
-$btnRefreshOnline.Location = New-Object System.Drawing.Point(424, 14)
-$btnRefreshOnline.Size = New-Object System.Drawing.Size(96, 26)
-$btnRefreshOnline.BackColor = $bgInput; $btnRefreshOnline.ForeColor = $fgText; $btnRefreshOnline.FlatStyle = "Flat"
+$btnRefreshOnline.Location = New-Object System.Drawing.Point(438, 14)
+$btnRefreshOnline.Size = New-Object System.Drawing.Size(82, 26)
+$btnRefreshOnline.BackColor = $accent; $btnRefreshOnline.ForeColor = [System.Drawing.Color]::White; $btnRefreshOnline.FlatStyle = "Flat"
 $tabOnline.Controls.Add($btnRefreshOnline)
 
+$lblOnlineStatus = New-Object System.Windows.Forms.Label
+$lblOnlineStatus.Text = "Enter a psycoop_relay server address (hostname:27779) above and click Refresh."
+$lblOnlineStatus.ForeColor = $fgMuted
+$lblOnlineStatus.Font = New-Object System.Drawing.Font("Segoe UI", 8.2)
+$lblOnlineStatus.Location = New-Object System.Drawing.Point(16, 46)
+$lblOnlineStatus.Size = New-Object System.Drawing.Size(504, 18)
+$tabOnline.Controls.Add($lblOnlineStatus)
+
 $lstOnline = New-Object System.Windows.Forms.ListBox
-$lstOnline.Location = New-Object System.Drawing.Point(16, 52)
-$lstOnline.Size = New-Object System.Drawing.Size(504, 255)
+$lstOnline.Location = New-Object System.Drawing.Point(16, 70)
+$lstOnline.Size = New-Object System.Drawing.Size(504, 244)
 $lstOnline.BackColor = $bgInput; $lstOnline.ForeColor = $fgText; $lstOnline.BorderStyle = "FixedSingle"
-[void]$lstOnline.Items.Add("Enter a psycoop_relay server (host:27779) above and click Refresh.")
+[void]$lstOnline.Items.Add("Enter a psycoop_relay server (hostname:27779) above and click Refresh.")
 $tabOnline.Controls.Add($lstOnline)
 
-Add-FieldLabel $tabOnline "Password (if locked):" 16 322 | Out-Null
+Add-FieldLabel $tabOnline "Private Room Code:" 16 326 | Out-Null
+$txtOnlineRoomCode = New-Object System.Windows.Forms.TextBox
+$txtOnlineRoomCode.Text = ""
+$txtOnlineRoomCode.Location = New-Object System.Drawing.Point(145, 323)
+$txtOnlineRoomCode.Size = New-Object System.Drawing.Size(165, 25)
+$txtOnlineRoomCode.BackColor = $bgInput; $txtOnlineRoomCode.ForeColor = $fgText; $txtOnlineRoomCode.BorderStyle = "FixedSingle"
+$tabOnline.Controls.Add($txtOnlineRoomCode)
+
+Add-FieldLabel $tabOnline "Password:" 320 326 | Out-Null
 $txtOnlinePass = New-Object System.Windows.Forms.TextBox
 $txtOnlinePass.UseSystemPasswordChar = $true
-$txtOnlinePass.Location = New-Object System.Drawing.Point(155, 319)
-$txtOnlinePass.Size = New-Object System.Drawing.Size(365, 25)
+$txtOnlinePass.Location = New-Object System.Drawing.Point(390, 323)
+$txtOnlinePass.Size = New-Object System.Drawing.Size(130, 25)
 $txtOnlinePass.BackColor = $bgInput; $txtOnlinePass.ForeColor = $fgText; $txtOnlinePass.BorderStyle = "FixedSingle"
 $tabOnline.Controls.Add($txtOnlinePass)
+
+$lblOnlineHint = New-Object System.Windows.Forms.Label
+$lblOnlineHint.Text = "Select a public server above OR type a Private Room Code (e.g. CAMP-482) to join directly."
+$lblOnlineHint.ForeColor = $fgMuted
+$lblOnlineHint.Font = New-Object System.Drawing.Font("Segoe UI", 8.0)
+$lblOnlineHint.Location = New-Object System.Drawing.Point(16, 355)
+$lblOnlineHint.Size = New-Object System.Drawing.Size(504, 18)
+$tabOnline.Controls.Add($lblOnlineHint)
+
+$btnTestOnlineRelay.Add_Click({
+    $btnTestOnlineRelay.Enabled = $false
+    $lblOnlineStatus.Text = "Testing relay..."
+    $form.Refresh()
+    $res = Test-RelayServer $txtOnlineRelay.Text
+    $lblOnlineStatus.Text = $res.Message
+    $lblOnlineStatus.ForeColor = if ($res.Reachable) { [System.Drawing.Color]::FromArgb(110, 225, 130) } else { [System.Drawing.Color]::FromArgb(255, 135, 120) }
+    $btnTestOnlineRelay.Enabled = $true
+})
 
 $script:OnlineResults = @()
 $btnRefreshOnline.Add_Click({
     $btnRefreshOnline.Enabled = $false
-    $btnRefreshOnline.Text = "Scanning..."
+    $btnRefreshOnline.Text = "..."
+    $lblOnlineStatus.Text = "Querying relay..."
     $form.Refresh()
     $lstOnline.Items.Clear()
-    $script:OnlineResults = @(Query-RelayLobbies $txtOnlineRelay.Text)
-    if ($script:OnlineResults.Count -eq 0) {
-        [void]$lstOnline.Items.Add("No public online servers found on $($txtOnlineRelay.Text.Trim()).")
+    $res = Query-RelayLobbies $txtOnlineRelay.Text
+    $lblOnlineStatus.Text = $res.Message
+    $lblOnlineStatus.ForeColor = if ($res.Reachable) { [System.Drawing.Color]::FromArgb(110, 225, 130) } else { [System.Drawing.Color]::FromArgb(255, 135, 120) }
+    $script:OnlineResults = @($res.Lobbies)
+    if (-not $res.Reachable) {
+        [void]$lstOnline.Items.Add($res.Message)
+    } elseif ($script:OnlineResults.Count -eq 0) {
+        [void]$lstOnline.Items.Add("Connected! No public servers active right now. Enter a Private Room Code below or host one.")
     } else {
         foreach ($r in $script:OnlineResults) {
             $lockTag = if ($r.HasPassword) { "[LOCKED] " } else { "" }
@@ -1031,16 +1349,41 @@ $btnRefreshOnline.Add_Click({
 })
 
 $btnJoinOnline = New-Object System.Windows.Forms.Button
-$btnJoinOnline.Text = "Join Selected Online Server"
-$btnJoinOnline.Location = New-Object System.Drawing.Point(16, 366)
+$btnJoinOnline.Text = "Join Online Server / Room Code"
+$btnJoinOnline.Location = New-Object System.Drawing.Point(16, 422)
 $btnJoinOnline.Size = New-Object System.Drawing.Size(504, 42)
 $btnJoinOnline.BackColor = $accent
 $btnJoinOnline.ForeColor = [System.Drawing.Color]::White
 $btnJoinOnline.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
 $btnJoinOnline.FlatStyle = "Flat"
 $btnJoinOnline.Add_Click({
+    $manualRoom = $txtOnlineRoomCode.Text.Trim()
+    if ($manualRoom) {
+        $pRelay = Parse-RelayHostPort $txtOnlineRelay.Text 27779
+        if (-not $pRelay) {
+            [System.Windows.Forms.MessageBox]::Show((Get-RelayError $txtOnlineRelay.Text), "Invalid PsyNet Relay Server", "OK", "Warning") | Out-Null
+            return
+        }
+        Launch-PsyCoop @{
+            GameDir       = $txtDir.Text
+            Mode          = "client"
+            HostIp        = $pRelay.Host
+            Port          = $pRelay.Port
+            PlayerName    = $txtJoinName.Text
+            Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
+            Gamemode      = "coop"
+            StartLevel    = ""
+            SkipIntro     = $chkSkipIntro.Checked
+            KeepCutscenes = $chkKeepCutscenes.Checked
+            RelayHost     = $pRelay.Host
+            RelayPort     = $pRelay.Port
+            RoomCode      = $manualRoom
+            Password      = $txtOnlinePass.Text.Trim()
+        }
+        return
+    }
     if ($lstOnline.SelectedIndex -lt 0 -or $lstOnline.SelectedIndex -ge $script:OnlineResults.Count) {
-        [System.Windows.Forms.MessageBox]::Show("Select a public server from the list first.", "PsyCoopDX", "OK", "Information") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Select a public server from the list or enter a Private Room Code above.", "PsyCoopDX", "OK", "Information") | Out-Null
         return
     }
     $sel = $script:OnlineResults[$lstOnline.SelectedIndex]
@@ -1070,7 +1413,7 @@ $tabOnline.Controls.Add($btnJoinOnline)
 # Footer Controls (Open Logs, Check Updates, Uninstall Mod)
 $btnLogs = New-Object System.Windows.Forms.Button
 $btnLogs.Text = "Open Game / Logs Folder"
-$btnLogs.Location = New-Object System.Drawing.Point(20, 608)
+$btnLogs.Location = New-Object System.Drawing.Point(20, 668)
 $btnLogs.Size = New-Object System.Drawing.Size(175, 30)
 $btnLogs.BackColor = $bgCard; $btnLogs.ForeColor = $fgText; $btnLogs.FlatStyle = "Flat"
 $btnLogs.Add_Click({
@@ -1082,7 +1425,7 @@ $form.Controls.Add($btnLogs)
 
 $btnUpdate = New-Object System.Windows.Forms.Button
 $btnUpdate.Text = "Check for Updates"
-$btnUpdate.Location = New-Object System.Drawing.Point(205, 608)
+$btnUpdate.Location = New-Object System.Drawing.Point(205, 668)
 $btnUpdate.Size = New-Object System.Drawing.Size(155, 30)
 $btnUpdate.BackColor = $bgCard; $btnUpdate.ForeColor = $fgText; $btnUpdate.FlatStyle = "Flat"
 $btnUpdate.Add_Click({
@@ -1115,7 +1458,7 @@ $form.Controls.Add($btnUpdate)
 
 $btnRemove = New-Object System.Windows.Forms.Button
 $btnRemove.Text = "Remove Mod from Game"
-$btnRemove.Location = New-Object System.Drawing.Point(370, 608)
+$btnRemove.Location = New-Object System.Drawing.Point(370, 668)
 $btnRemove.Size = New-Object System.Drawing.Size(194, 30)
 $btnRemove.BackColor = $bgCard; $btnRemove.ForeColor = $fgText; $btnRemove.FlatStyle = "Flat"
 $btnRemove.Add_Click({
@@ -1138,7 +1481,7 @@ $lblHotkeys = New-Object System.Windows.Forms.Label
 $lblHotkeys.Text = "In-Game: F2 Menu  |  F3 or / Chat  |  F4 Rally  |  F5 Ping  |  F6 Char  |  F7 Warp  |  TAB Roster  |  F11 Mode  |  F12 Leave"
 $lblHotkeys.Font = New-Object System.Drawing.Font("Segoe UI", 8.0)
 $lblHotkeys.ForeColor = $fgMuted
-$lblHotkeys.Location = New-Object System.Drawing.Point(20, 646)
+$lblHotkeys.Location = New-Object System.Drawing.Point(20, 706)
 $lblHotkeys.Size = New-Object System.Drawing.Size(552, 22)
 $form.Controls.Add($lblHotkeys)
 

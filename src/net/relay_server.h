@@ -7,8 +7,11 @@
 //   Host   -> Relay: PSYRELAY1|REGISTER|<room_code>|<players>|<max>|<gamemode>|<level>|<host_name>
 //   Relay  -> Host : PSYRELAY1|REGISTERED|<room_code>|<public_ip>|<public_port>
 //   Host   -> Relay: PSYRELAY1|UNREGISTER|<room_code>
+//   Client -> Relay: PSYRELAY1|PING
+//   Relay  -> Client: PSYRELAY1|PONG|<public_rooms>|<total_rooms>
 //   Client -> Relay: PSYRELAY1|LIST
-//   Relay  -> Client: PSYRELAY1|LOBBY|<room_code>|<ip>|<port>|<players>|<max>|<gamemode>|<level>|<host_name>
+//   Relay  -> Client: PSYRELAY1|LOBBY|<room_code>|<ip>|<port>|<players>|<max>|<gamemode>|<level>|<host_name>|<has_pw>|<server_name>
+//   Relay  -> Client: PSYRELAY1|LIST_END|<sent_count>
 //   Client -> Relay: PSYRELAY1|JOIN|<room_code>
 //   Relay  -> Client: PSYRELAY1|PEER|<room_code>|<host_ip>|<host_port>
 //   Relay  -> Host  : PSYRELAY1|PUNCH|<room_code>|<client_ip>|<client_port>
@@ -233,6 +236,16 @@ private:
             return;
         }
 
+        if (cmd == "PING") {
+            std::size_t public_count = 0;
+            for (const auto& [_, room] : rooms_) {
+                if (room.is_public) ++public_count;
+            }
+            send_text(transport_, dgram.from,
+                      "PSYRELAY1|PONG|" + std::to_string(public_count) + "|" + std::to_string(rooms_.size()));
+            return;
+        }
+
         if (cmd == "LIST") {
             std::size_t sent = 0;
             for (const auto& [_, room] : rooms_) {
@@ -248,6 +261,7 @@ private:
                 send_text(transport_, dgram.from, oss.str());
                 ++sent;
             }
+            send_text(transport_, dgram.from, "PSYRELAY1|LIST_END|" + std::to_string(sent));
             return;
         }
 

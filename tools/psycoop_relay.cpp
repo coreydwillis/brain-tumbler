@@ -24,13 +24,21 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if ((arg == "--port" || arg == "-p") && i + 1 < argc) {
-            port = static_cast<std::uint16_t>(std::atoi(argv[++i]));
+            const int parsed = std::atoi(argv[++i]);
+            if (parsed >= 1 && parsed <= 65535) {
+                port = static_cast<std::uint16_t>(parsed);
+            }
         } else if ((arg == "--blocklist" || arg == "-b") && i + 1 < argc) {
             blocklist_path = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
             std::cout << "psycoop-relay - MIT UDP Matchmaking & NAT Hole-Punching Server\n"
-                      << "Usage: psycoop_relay [--port 27779] [--blocklist /path/to/external_wordlist.txt]\n";
+                      << "Usage: psycoop_relay [port] [--port 27779] [--blocklist /path/to/external_wordlist.txt]\n";
             return 0;
+        } else if (!arg.empty() && arg[0] >= '0' && arg[0] <= '9') {
+            const int parsed = std::atoi(arg.c_str());
+            if (parsed >= 1 && parsed <= 65535) {
+                port = static_cast<std::uint16_t>(parsed);
+            }
         }
     }
 

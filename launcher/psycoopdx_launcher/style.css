@@ -101,6 +101,29 @@
   color: @warning_color;
 }
 
+.psy-pill-error {
+  background-color: alpha(@error_bg_color, 0.22);
+  color: @error_color;
+}
+
+.psy-mode-switcher button {
+  padding: 8px 12px;
+  font-weight: 600;
+}
+
+.psy-mode-switcher button:checked {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+.psy-hint-box {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: alpha(currentColor, 0.035);
+  outline: 1px solid alpha(currentColor, 0.08);
+  outline-offset: -1px;
+}
+
 .psy-kbd {
   font-family: monospace;
   font-size: 0.85em;

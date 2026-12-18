@@ -8,19 +8,21 @@
 ## Tabs & Views
 
 ### Host Lobby
-- **Shareable Invite Code:** Automatically detects your LAN IP and encodes `IP + UDP Port` into a `PSY-XXXX-XXXX-XXXX` invite code with 1-click Copy.
+- **How Are You Playing? (3-Mode Connection Picker):** Pick your exact setup upfront so you only see the fields you need:
+  1. **Same Wi-Fi / LAN (Default):** Zero setup. Friends on your local network see your lobby automatically under Join Lobby, and any old online relay settings are ignored.
+  2. **Online - Tailscale / Direct IP:** Shows your shareable `PSY-XXXX-XXXX-XXXX` Invite Code and UDP port for private games over Tailscale, ZeroTier, or port-forwarded UDP.
+  3. **Online - PsyNet Relay:** Reveals the Online Play section with **PsyNet Relay Server (`hostname:27779`)**, a one-click **Test** button (measuring live ping & active room count), an auto-generated **Room Code** with a **Generate** button (e.g. `CAMP-482`), **Public / Private** browser toggle, **Server Name**, and a one-click **Copy Command** helper for `./psycoop_relay 27779`.
+- **Dynamic Share Card:** Automatically updates at the top of Host Lobby to show your LAN address, `PSY-...` Direct Invite Code, or `Online Room Code` + Relay server with 1-click Copy.
 - **Player Name & Playable Character:** Choose any of the **11 playable characters** (`Raz`, `Lili`, `Dogen`, `Sasha Nein`, `Milla Vodello`, `Ford Cruller`, `Coach Oleander`, `Boyd Cooper`, `Straitjacket Raz`, `Bobby Zilch`, `Censor`).
 - **Gamemode & Starting World:** Pick `Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, or `Censor Infection`, and choose whether to skip opening logos/menus (`Start Directly in World`) or keep story cutscenes (`Story Co-op`).
-- **Online Play (PsyNet Relay - Optional):**
-  - **PsyNet Relay Server (`host:27779`):** Point to any `psycoop_relay` server for internet play without router port forwarding.
-  - **Online Room Code & Public Server Name:** Customize your room code and server browser listing title.
-  - **Lobby Password (Optional):** Protected with salted SHA-256 hashing before UDP transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
-  - **List Publicly in Online Server Browser:** Toggle off for unlisted private rooms (joinable by Room Code only).
+- **Lobby Password (Optional):** Protected with salted SHA-256 hashing before UDP transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
 
 ### Join Lobby & Online Server Browser
-- **Live LAN Lobbies:** Automatically discovers lobbies on your Wi-Fi / LAN over UDP `27778` (deduplicated across multi-NIC hosts) with one-click **Join**.
-- **Online Server Browser (PsyNet):** Queries `psycoop_relay` (`PSYRELAY1|LIST`), displays public servers with live search filtering, player counts, world codes, gamemodes, and a lock icon for password-protected lobbies (prompting for the password on click).
-- **Join by Invite Code or Direct IP:** Supports `PSY-XXXX-XXXX-XXXX` codes, `IP:Port`, bare IPv4 addresses, or PsyNet Room Codes.
+- **Your Player Profile:** Always visible at the top so your Player Name and Playable Character clearly apply to LAN, Online Browser, and Direct Code joins.
+- **3-Way Join Switcher:**
+  1. **Same Wi-Fi / LAN:** Automatically discovers lobbies on your Wi-Fi / LAN over UDP `27778` (deduplicated across multi-NIC hosts) with one-click **Join**.
+  2. **Online Server Browser (PsyNet):** Enter a `psycoop_relay` server (`hostname:27779`), click **Test** or **Refresh** (`PSYRELAY1|PING` / `PSYRELAY1|LIST`), and browse public servers with live latency status, search filtering, player counts, world codes, gamemodes, and password prompts for locked rooms.
+  3. **Invite / Room Code:** Single smart input with live target detection that automatically recognizes `PSY-XXXX-XXXX-XXXX` Invite Codes, `IP:Port`, bare IPv4 addresses, and PsyNet Room Codes (automatically prompting for a Relay Server only when a Room Code is entered).
 
 ### Community Offensive-Word Filter
 To keep public lobbies family-friendly without storing offensive words in this repository, all launchers fetch and cache the community-maintained **LDNOOBW** list over HTTPS from `raw.githubusercontent.com` (refreshed weekly) and block offensive Player Names, Server Names, and Room Codes locally. Self-hosted `psycoop_relay` instances can also enforce any external newline-delimited word list via:

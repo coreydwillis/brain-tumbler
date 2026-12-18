@@ -304,22 +304,182 @@ public enum NetworkUtils {
             lastSeen: now
         )
     }
-    public static func parseHostPort(_ raw: String, defaultPort: UInt16 = 27779) -> (host: String, port: UInt16)? {
+    public struct RelayPingResult: Sendable {
+        public let reachable: Bool
+        public let latencyMs: Int
+        public let publicRooms: Int
+        public let totalRooms: Int
+        public let message: String
+    }
+
+    public struct RelayQueryResult: Sendable {
+        public let reachable: Bool
+        public let latencyMs: Int
+        public let lobbies: [RelayLobby]
+        public let message: String
+    }
+
+    public enum JoinTargetKind: String, Sendable {
+        case empty, inviteCode, directIP, roomCode, invalidInvite, invalid
+    }
+
+    public struct JoinTargetInfo: Sendable {
+        public let kind: JoinTargetKind
+        public let summary: String
+        public let ready: Bool
+        public let host: String
+        public let port: UInt16
+        public let roomCode: String
+    }
+
+    private static let roomCodePrefixes = ["CAMP", "MIND", "VELV", "MILK", "PSI", "BRAIN", "ROCK", "LUNG", "CUBE", "VAULT"]
+
+    public static func generateRoomCode() -> String {
+        let prefix = roomCodePrefixes.randomElement() ?? "CAMP"
+        let num = Int.random(in: 100...999)
+        return "\(prefix)-\(num)"
+    }
+
+    public static func isValidHost(_ host: String) -> Bool {
+        guard !host.isEmpty, host.count <= 253 else { return false }
+        if host.allSatisfy(\.isNumber) { return false }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
+        guard host.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return false }
+        if host.hasPrefix(".") || host.hasSuffix(".") || host.hasPrefix("-") || host.hasSuffix("-") { return false }
+        return !host.contains("..")
+    }
+
+    public static func explainRelayError(_ raw: String) -> String {
         let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.isEmpty {
+            return "Enter a PsyNet relay server address (e.g. relay.example.com:27779)."
+        }
+        if s.allSatisfy(\.isNumber) {
+            return "'\(s)' is a port number, not a server address. Include the hostname or IP (e.g. myserver.com:\(s))."
+        }
+        return "Invalid relay address. Use hostname:port or IP:port (e.g. relay.example.com:27779)."
+    }
+
+    public static func parseHostPort(_ raw: String, defaultPort: UInt16 = 27779) -> (host: String, port: UInt16)? {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return nil }
+        if s.lowercased().hasPrefix("udp://") {
+            s = String(s.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+        }
+        if s.contains("://") || s.contains("/") || s.contains(where: \.isWhitespace) {
+            return nil
+        }
         if let colon = s.lastIndex(of: ":") {
             let h = String(s[..<colon]).trimmingCharacters(in: .whitespaces)
             let pStr = String(s[s.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
-            guard !h.isEmpty, let p = UInt16(pStr), p > 0 else { return nil }
+            guard isValidHost(h), let p = UInt16(pStr), p > 0 else { return nil }
             return (h, p)
         }
+        guard isValidHost(s) else { return nil }
         return (s, defaultPort)
     }
 
-    public static func queryRelayLobbies(relayHost: String, relayPort: UInt16 = 27779) -> [RelayLobby] {
-        guard !relayHost.isEmpty, relayPort > 0 else { return [] }
+    public static func classifyJoinTarget(_ rawInput: String, relaySpec: String = "") -> JoinTargetInfo {
+        let s = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.isEmpty {
+            return JoinTargetInfo(
+                kind: .empty,
+                summary: "Paste an Invite Code (PSY-...), Host IP:Port, or Online Room Code.",
+                ready: false, host: "", port: 27777, roomCode: ""
+            )
+        }
+        if s.uppercased().hasPrefix("PSY-") {
+            if let decoded = RoomCode.decode(s) {
+                return JoinTargetInfo(
+                    kind: .inviteCode,
+                    summary: "Direct Invite Code -> \(decoded.ip):\(decoded.port)",
+                    ready: true, host: decoded.ip, port: decoded.port, roomCode: ""
+                )
+            }
+            return JoinTargetInfo(
+                kind: .invalidInvite,
+                summary: "Incomplete Invite Code. Expected PSY-XXXX-XXXX-XXXX (or use a Room Code like CAMP-482).",
+                ready: false, host: "", port: 27777, roomCode: ""
+            )
+        }
+        if let decoded = RoomCode.decode(s) {
+            return JoinTargetInfo(
+                kind: .directIP,
+                summary: "Direct IP -> \(decoded.ip):\(decoded.port)",
+                ready: true, host: decoded.ip, port: decoded.port, roomCode: ""
+            )
+        }
+        let codeAllowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+        if s.count >= 2 && s.count <= 32 && !s.allSatisfy(\.isNumber) && s.unicodeScalars.allSatisfy({ codeAllowed.contains($0) }) {
+            if let parsed = parseHostPort(relaySpec, defaultPort: 27779) {
+                return JoinTargetInfo(
+                    kind: .roomCode,
+                    summary: "Online Room Code '\(s)' via \(parsed.host):\(parsed.port)",
+                    ready: true, host: parsed.host, port: parsed.port, roomCode: s
+                )
+            }
+            return JoinTargetInfo(
+                kind: .roomCode,
+                summary: "Online Room Code '\(s)' - enter a PsyNet Relay Server below to join.",
+                ready: false, host: "", port: 27779, roomCode: s
+            )
+        }
+        return JoinTargetInfo(
+            kind: .invalid,
+            summary: "Enter a valid Invite Code (PSY-...), IP:Port, or Room Code (letters, numbers, - or _).",
+            ready: false, host: "", port: 27777, roomCode: ""
+        )
+    }
+
+    public static func pingRelayServer(relayHost: String, relayPort: UInt16 = 27779) -> RelayPingResult {
+        guard isValidHost(relayHost), relayPort > 0 else {
+            return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: explainRelayError(relayHost))
+        }
         let s = socket(AF_INET, SOCK_DGRAM, 0)
-        guard s >= 0 else { return [] }
+        guard s >= 0 else {
+            return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: "Could not open UDP socket.")
+        }
+        defer { close(s) }
+
+        var tv = timeval(tv_sec: 1, tv_usec: 200_000)
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
+        var hints = addrinfo()
+        hints.ai_family = AF_INET
+        hints.ai_socktype = SOCK_DGRAM
+        var res: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(relayHost, String(relayPort), &hints, &res) == 0, let first = res else {
+            return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: "Could not resolve hostname '\(relayHost)'.")
+        }
+        defer { freeaddrinfo(res) }
+
+        let start = Date()
+        let req = Array("PSYRELAY1|PING".utf8)
+        _ = sendto(s, req, req.count, 0, first.pointee.ai_addr, first.pointee.ai_addrlen)
+
+        var buf = [UInt8](repeating: 0, count: 512)
+        let n = recv(s, &buf, buf.count, 0)
+        if n > 0, let line = String(bytes: buf[0..<n], encoding: .utf8) {
+            let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
+            let parts = line.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|")
+            if parts.count >= 2, parts[0] == "PSYRELAY1", parts[1] == "PONG" {
+                let pub = parts.count >= 3 ? (Int(parts[2]) ?? 0) : 0
+                let tot = parts.count >= 4 ? (Int(parts[3]) ?? pub) : pub
+                let noun = pub == 1 ? "public server" : "public servers"
+                return RelayPingResult(reachable: true, latencyMs: ms, publicRooms: pub, totalRooms: tot, message: "Online (\(ms) ms) - \(pub) \(noun)")
+            }
+        }
+        return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: "No response from \(relayHost):\(relayPort) (is psycoop_relay running on UDP \(relayPort)?).")
+    }
+
+    public static func queryRelayLobbiesEx(relayHost: String, relayPort: UInt16 = 27779) -> RelayQueryResult {
+        guard isValidHost(relayHost), relayPort > 0 else {
+            return RelayQueryResult(reachable: false, latencyMs: 0, lobbies: [], message: explainRelayError(relayHost))
+        }
+        let s = socket(AF_INET, SOCK_DGRAM, 0)
+        guard s >= 0 else {
+            return RelayQueryResult(reachable: false, latencyMs: 0, lobbies: [], message: "Could not open UDP socket.")
+        }
         defer { close(s) }
 
         var tv = timeval(tv_sec: 0, tv_usec: 350_000)
@@ -330,14 +490,17 @@ public enum NetworkUtils {
         hints.ai_socktype = SOCK_DGRAM
         var res: UnsafeMutablePointer<addrinfo>?
         guard getaddrinfo(relayHost, String(relayPort), &hints, &res) == 0, let first = res else {
-            return []
+            return RelayQueryResult(reachable: false, latencyMs: 0, lobbies: [], message: "Could not resolve hostname '\(relayHost)'.")
         }
         defer { freeaddrinfo(res) }
 
+        let start = Date()
         let req = Array("PSYRELAY1|LIST".utf8)
         _ = sendto(s, req, req.count, 0, first.pointee.ai_addr, first.pointee.ai_addrlen)
 
         var found: [String: RelayLobby] = [:]
+        var reachable = false
+        var latencyMs = 0
         var buf = [UInt8](repeating: 0, count: 1024)
         let deadline = Date().addingTimeInterval(1.1)
         while Date() < deadline {
@@ -349,10 +512,18 @@ public enum NetworkUtils {
                 }
                 break
             }
+            if latencyMs == 0 {
+                latencyMs = max(1, Int(Date().timeIntervalSince(start) * 1000))
+            }
             if let line = String(bytes: buf[0..<n], encoding: .utf8) {
                 let parts = line.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|")
+                if parts.count >= 2, parts[0] == "PSYRELAY1", parts[1] == "LIST_END" {
+                    reachable = true
+                    break
+                }
                 if parts.count >= 10, parts[0] == "PSYRELAY1", parts[1] == "LOBBY",
                    let port = UInt16(parts[4]), let cnt = Int(parts[5]), let maxP = Int(parts[6]) {
+                    reachable = true
                     let hasPw = parts.count >= 11 ? (parts[10] == "1") : false
                     let sName = (parts.count >= 12 && !parts[11].trimmingCharacters(in: .whitespaces).isEmpty)
                         ? parts[11] : "\(parts[9])'s Lobby"
@@ -365,7 +536,16 @@ public enum NetworkUtils {
                 }
             }
         }
-        return found.values.sorted { ($0.hostName.lowercased(), $0.roomCode) < ($1.hostName.lowercased(), $1.roomCode) }
+        let sorted = found.values.sorted { ($0.hostName.lowercased(), $0.roomCode) < ($1.hostName.lowercased(), $1.roomCode) }
+        if reachable {
+            let noun = sorted.count == 1 ? "public server" : "public servers"
+            return RelayQueryResult(reachable: true, latencyMs: latencyMs, lobbies: sorted, message: "Online (\(latencyMs) ms) - \(sorted.count) \(noun)")
+        }
+        return RelayQueryResult(reachable: false, latencyMs: 0, lobbies: [], message: "No response from \(relayHost):\(relayPort). Check the address or start psycoop_relay.")
+    }
+
+    public static func queryRelayLobbies(relayHost: String, relayPort: UInt16 = 27779) -> [RelayLobby] {
+        queryRelayLobbiesEx(relayHost: relayHost, relayPort: relayPort).lobbies
     }
 
     public static func subnet24(_ ip: String) -> String {

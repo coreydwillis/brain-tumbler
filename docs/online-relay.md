@@ -5,8 +5,8 @@ Inspired by **`sm64coopdx`'s CoopNet**, `psycoopdx` includes an open-source, MIT
 This lets friends on **Linux, macOS, and Windows** play *Psychonauts* online together **without router port forwarding or third-party VPNs**.
 
 ## How PsyNet Works
-1. **Host Registers a Room:** When a Host configures a PsyNet Relay Server (`host:27779`) and Room Code (e.g. `CAMP-101`), `psycoopdx` sends periodic `PSYRELAY1|REGISTER` heartbeats to `psycoop_relay`.
-2. **Online Lobby Browser:** Any player can click **Refresh** in the launcher's **Online Lobbies (PsyNet Relay)** section (`PSYRELAY1|LIST`) to see active rooms, player counts, worlds, and gamemodes.
+1. **Select "Online (PsyNet Relay)" in Host Lobby:** Enter your `psycoop_relay` server address (`hostname:27779` or `IP:27779`), click **Test** to confirm reachability (`PSYRELAY1|PING` -> `PONG`), and use the generated **Room Code** (e.g. `CAMP-482`). When launched, `psycoopdx` sends periodic `PSYRELAY1|REGISTER` heartbeats to `psycoop_relay`.
+2. **Online Server Browser or Room Code Join:** Friends switch Join Lobby to **Online Server Browser**, enter the same relay server, and click **Refresh** (`PSYRELAY1|LIST` + `LIST_END`) to see public rooms immediately, or switch to **Invite / Room Code** to join an unlisted private room directly.
 3. **Automatic NAT Hole-Punching + Symmetric-NAT Fallback:**
    - When a Client joins a room (`PSYRELAY1|JOIN`), `psycoop_relay` sends `PEER` to the Client and `PUNCH` to the Host so both devices punch a direct low-latency UDP connection.
    - If either player is behind strict/symmetric NAT (CGNAT, mobile hotspot, college Wi-Fi) and direct UDP does not connect within **1.5 seconds**, `psycoopdx` automatically switches to **`PSYR` binary packet tunneling** through `psycoop_relay` - gameplay continues seamlessly.
@@ -17,6 +17,8 @@ Every Linux, macOS, and Windows release archive includes the prebuilt `psycoop_r
 ```bash
 # Run on default UDP port 27779 (open UDP 27779 in your VPS/server firewall)
 ./psycoop_relay 27779
+# Or with explicit flags:
+./psycoop_relay --port 27779 --blocklist /path/to/external_wordlist.txt
 ```
 
 ### Quick Test on Localhost or LAN

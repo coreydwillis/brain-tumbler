@@ -81,15 +81,29 @@ int main() {
     PSY_CHECK(host_sock.bind(0));
     PSY_CHECK(client_sock.bind(0));
 
+    send_str(client_sock, relay_ep, "PSYRELAY1|PING");
+    const std::string pong0 = recv_str(client_sock, relay);
+    PSY_CHECK(pong0 == "PSYRELAY1|PONG|0|0");
+
+    send_str(client_sock, relay_ep, "PSYRELAY1|LIST");
+    const std::string empty_end = recv_str(client_sock, relay);
+    PSY_CHECK(empty_end == "PSYRELAY1|LIST_END|0");
+
     send_str(host_sock, relay_ep, "PSYRELAY1|REGISTER|CAMP-42|1|16|coop|CAMA|RazHost");
     const std::string reg_reply = recv_str(host_sock, relay);
     PSY_CHECK(reg_reply.rfind("PSYRELAY1|REGISTERED|CAMP-42|127.0.0.1|", 0) == 0);
     PSY_CHECK(relay.active_room_count() == 1);
 
+    send_str(client_sock, relay_ep, "PSYRELAY1|PING");
+    const std::string pong1 = recv_str(client_sock, relay);
+    PSY_CHECK(pong1 == "PSYRELAY1|PONG|1|1");
+
     send_str(client_sock, relay_ep, "PSYRELAY1|LIST");
     const std::string lobby_reply = recv_str(client_sock, relay);
+    const std::string list_end = recv_str(client_sock, relay);
     PSY_CHECK(lobby_reply.find("PSYRELAY1|LOBBY|CAMP-42|") == 0);
     PSY_CHECK(lobby_reply.find("|coop|CAMA|RazHost") != std::string::npos);
+    PSY_CHECK(list_end == "PSYRELAY1|LIST_END|1");
 
     // JOIN triggers simultaneous PEER (to Client) and PUNCH (to Host)
     send_str(client_sock, relay_ep, "PSYRELAY1|JOIN|CAMP-42");

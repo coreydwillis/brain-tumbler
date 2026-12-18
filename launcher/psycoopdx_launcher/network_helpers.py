@@ -1,11 +1,29 @@
 from __future__ import annotations
 
 import ipaddress
+import random
+import re
 import socket
 import time
 from dataclasses import dataclass
 
 DISCOVERY_PORT = 27778
+ROOM_CODE_PREFIXES: tuple[str, ...] = (
+    "CAMP",
+    "MIND",
+    "VELV",
+    "MILK",
+    "PSI",
+    "BRAIN",
+    "ROCK",
+    "LUNG",
+    "CUBE",
+    "VAULT",
+)
+_HOSTNAME_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+)
+_ROOM_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
 
 
 @dataclass
@@ -97,14 +115,70 @@ class RelayLobby:
     server_name: str = ""
 
 
+@dataclass
+class RelayPingResult:
+    reachable: bool
+    latency_ms: int
+    public_rooms: int
+    total_rooms: int
+    message: str
+
+
+@dataclass
+class RelayQueryResult:
+    reachable: bool
+    latency_ms: int
+    lobbies: list[RelayLobby]
+    message: str
+
+
+@dataclass
+class JoinTargetInfo:
+    kind: str  # empty | invite_code | direct_ip | room_code | invalid_invite | invalid
+    summary: str
+    ready: bool
+    host: str = ""
+    port: int = 27777
+    room_code: str = ""
+
+
+def generate_room_code() -> str:
+    """Generates a memorable, Psychonauts-themed room code (e.g. CAMP-482)."""
+    return f"{random.choice(ROOM_CODE_PREFIXES)}-{random.randint(100, 999)}"
+
+
+def _is_valid_host(host: str) -> bool:
+    if not host or len(host) > 253 or host.isdigit():
+        return False
+    try:
+        ipaddress.IPv4Address(host)
+        return True
+    except ValueError:
+        pass
+    return bool(_HOSTNAME_RE.match(host))
+
+
+def explain_relay_error(raw: str) -> str:
+    s = (raw or "").strip()
+    if not s:
+        return "Enter a PsyNet relay server address (e.g. relay.example.com:27779)."
+    if s.isdigit():
+        return f"'{s}' is a port number, not a server address. Include the hostname or IP (e.g. myserver.com:{s})."
+    return "Invalid relay address. Use hostname:port or IP:port (e.g. relay.example.com:27779)."
+
+
 def parse_host_port(raw: str, default_port: int = 27779) -> tuple[str, int] | None:
     s = (raw or "").strip()
     if not s:
         return None
+    if s.lower().startswith("udp://"):
+        s = s[6:].strip()
+    if "://" in s or "/" in s or any(ch.isspace() for ch in s):
+        return None
     if ":" in s:
         h, p = s.rsplit(":", 1)
         h = h.strip()
-        if not h:
+        if not _is_valid_host(h):
             return None
         try:
             port = int(p.strip())
@@ -113,14 +187,111 @@ def parse_host_port(raw: str, default_port: int = 27779) -> tuple[str, int] | No
             return h, port
         except ValueError:
             return None
+    if not _is_valid_host(s):
+        return None
     return s, default_port
 
 
-def query_relay_lobbies(relay_host: str, relay_port: int = 27779, timeout_sec: float = 1.2) -> list[RelayLobby]:
-    """Queries an open-source PsyNet (psycoop_relay) server via PSYRELAY1|LIST."""
-    if not relay_host:
-        return []
+def classify_join_target(raw_input: str, relay_spec: str = "") -> JoinTargetInfo:
+    s = (raw_input or "").strip()
+    if not s:
+        return JoinTargetInfo(
+            kind="empty",
+            summary="Paste an Invite Code (PSY-...), Host IP:Port, or Online Room Code.",
+            ready=False,
+        )
+    upper = s.upper()
+    if upper.startswith("PSY-"):
+        decoded = decode_room_code(s)
+        if decoded:
+            return JoinTargetInfo(
+                kind="invite_code",
+                summary=f"Direct Invite Code -> {decoded[0]}:{decoded[1]}",
+                ready=True,
+                host=decoded[0],
+                port=decoded[1],
+            )
+        # Allow custom PSY-... room codes only when they don't look like a broken hex invite code,
+        # otherwise warn the user about the expected PSY-XXXX-XXXX-XXXX format.
+        return JoinTargetInfo(
+            kind="invalid_invite",
+            summary="Incomplete Invite Code. Expected PSY-XXXX-XXXX-XXXX (or use a Room Code like CAMP-482).",
+            ready=False,
+        )
+
+    decoded = decode_room_code(s)
+    if decoded:
+        return JoinTargetInfo(
+            kind="direct_ip",
+            summary=f"Direct IP -> {decoded[0]}:{decoded[1]}",
+            ready=True,
+            host=decoded[0],
+            port=decoded[1],
+        )
+
+    if _ROOM_CODE_RE.match(s) and not s.isdigit():
+        parsed_relay = parse_host_port(relay_spec, 27779)
+        if parsed_relay:
+            return JoinTargetInfo(
+                kind="room_code",
+                summary=f"Online Room Code '{s}' via {parsed_relay[0]}:{parsed_relay[1]}",
+                ready=True,
+                host=parsed_relay[0],
+                port=parsed_relay[1],
+                room_code=s,
+            )
+        return JoinTargetInfo(
+            kind="room_code",
+            summary=f"Online Room Code '{s}' - enter a PsyNet Relay Server below to join.",
+            ready=False,
+            room_code=s,
+        )
+
+    return JoinTargetInfo(
+        kind="invalid",
+        summary="Enter a valid Invite Code (PSY-...), IP:Port, or Room Code (letters, numbers, - or _).",
+        ready=False,
+    )
+
+
+def ping_relay_server(relay_host: str, relay_port: int = 27779, timeout_sec: float = 1.2) -> RelayPingResult:
+    """Sends PSYRELAY1|PING to verify reachability and round-trip latency."""
+    parsed = parse_host_port(f"{relay_host}:{relay_port}", relay_port) if relay_host else None
+    if not parsed:
+        return RelayPingResult(False, 0, 0, 0, explain_relay_error(relay_host))
+    host, port = parsed
+    t0 = time.monotonic()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(timeout_sec)
+            s.sendto(b"PSYRELAY1|PING", (host, port))
+            data, _ = s.recvfrom(512)
+            latency_ms = max(1, int((time.monotonic() - t0) * 1000))
+            parts = data.decode("utf-8", errors="ignore").strip().split("|")
+            if len(parts) >= 2 and parts[0] == "PSYRELAY1" and parts[1] == "PONG":
+                pub = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
+                tot = int(parts[3]) if len(parts) >= 4 and parts[3].isdigit() else pub
+                noun = "public server" if pub == 1 else "public servers"
+                return RelayPingResult(True, latency_ms, pub, tot, f"Online ({latency_ms} ms) - {pub} {noun}")
+    except socket.gaierror:
+        return RelayPingResult(False, 0, 0, 0, f"Could not resolve hostname '{host}'.")
+    except socket.timeout:
+        return RelayPingResult(
+            False, 0, 0, 0, f"No response from {host}:{port} (is psycoop_relay running on UDP {port}?)."
+        )
+    except OSError as exc:
+        return RelayPingResult(False, 0, 0, 0, f"Connection error for {host}:{port}: {exc}")
+    return RelayPingResult(False, 0, 0, 0, f"Unexpected response from {host}:{port}.")
+
+
+def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec: float = 1.2) -> RelayQueryResult:
+    """Queries an open-source PsyNet (psycoop_relay) server via PSYRELAY1|LIST with reachability info."""
+    if not relay_host or not _is_valid_host(relay_host):
+        return RelayQueryResult(False, 0, [], explain_relay_error(relay_host))
     found: dict[str, RelayLobby] = {}
+    reachable = False
+    t0 = time.monotonic()
+    latency_ms = 0
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.settimeout(0.25)
@@ -133,9 +304,15 @@ def query_relay_lobbies(relay_host: str, relay_port: int = 27779, timeout_sec: f
                     if found:
                         break
                     continue
+                if latency_ms == 0:
+                    latency_ms = max(1, int((time.monotonic() - t0) * 1000))
                 line = data.decode("utf-8", errors="ignore").strip()
                 parts = line.split("|")
+                if len(parts) >= 2 and parts[0] == "PSYRELAY1" and parts[1] == "LIST_END":
+                    reachable = True
+                    break
                 if len(parts) >= 10 and parts[0] == "PSYRELAY1" and parts[1] == "LOBBY":
+                    reachable = True
                     try:
                         has_pw = (parts[10] == "1") if len(parts) >= 11 else False
                         sname = parts[11] if len(parts) >= 12 and parts[11].strip() else f"{parts[9]}'s Lobby"
@@ -153,9 +330,26 @@ def query_relay_lobbies(relay_host: str, relay_port: int = 27779, timeout_sec: f
                         )
                     except ValueError:
                         pass
-    except OSError:
-        return []
-    return sorted(found.values(), key=lambda r: (r.host_name.lower(), r.room_code))
+    except socket.gaierror:
+        return RelayQueryResult(False, 0, [], f"Could not resolve hostname '{relay_host}'.")
+    except OSError as exc:
+        return RelayQueryResult(False, 0, [], f"Could not reach {relay_host}:{relay_port} ({exc}).")
+
+    lobbies = sorted(found.values(), key=lambda r: (r.host_name.lower(), r.room_code))
+    if reachable:
+        noun = "public server" if len(lobbies) == 1 else "public servers"
+        return RelayQueryResult(True, latency_ms, lobbies, f"Online ({latency_ms} ms) - {len(lobbies)} {noun}")
+    return RelayQueryResult(
+        False,
+        0,
+        [],
+        f"No response from {relay_host}:{relay_port}. Check the server address or start psycoop_relay.",
+    )
+
+
+def query_relay_lobbies(relay_host: str, relay_port: int = 27779, timeout_sec: float = 1.2) -> list[RelayLobby]:
+    """Queries an open-source PsyNet (psycoop_relay) server via PSYRELAY1|LIST."""
+    return query_relay_lobbies_ex(relay_host, relay_port, timeout_sec).lobbies
 
 
 class LanLobbyScanner:
