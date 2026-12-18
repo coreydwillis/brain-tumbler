@@ -834,9 +834,6 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
-                if (changed && !level.empty()) {
-                    send_level_entities_to_peer(hdr.sender_global_index, level);
-                }
             }
             break;
         }
@@ -864,9 +861,6 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             adapter.apply_saved_progression(saved_);
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
-                if (changed && !level.empty()) {
-                    send_level_entities_to_peer(hdr.sender_global_index, level);
-                }
             }
             break;
         }
@@ -901,9 +895,6 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
 
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
-                if (changed && !level.empty()) {
-                    send_level_entities_to_peer(hdr.sender_global_index, level);
-                }
             }
             break;
         }
@@ -916,9 +907,6 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             adapter.show_hud_message("[" + sender_name + "] " + text);
             if (role_ == NetworkRole::Host) {
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
-                if (changed && !level.empty()) {
-                    send_level_entities_to_peer(hdr.sender_global_index, level);
-                }
             }
             break;
         }
