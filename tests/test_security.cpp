@@ -2499,6 +2499,56 @@ int main() {
         PSY_CHECK(!hnet.compact_hud());
         PSY_CHECK(build_coop_status_line(hnet, hgm).find("LEAVE MP") != std::string::npos);
 
+        // 28. v0.9.66 In-World 1v1 Psychic Duels (/duel, /accept, /decline, KO & FF restore)
+        had.state.health = 10;
+        cad.state.health = 10;
+        hnet.set_friendly_fire(false, &had);
+        for (int i = 0; i < 6; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        const std::int64_t score_before_duel = std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("score"));
+        const std::int64_t wins_before_duel = std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("wins"));
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/duel PotatoGuest"));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("duelState")) == 1);
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("duelP2")) == 1);
+        {
+            ModeHudPanel cp{};
+            populate_teammate_radar(cp, cnet, cgm);
+            PSY_CHECK(cp.center_alert.find("DUEL CHALLENGE") != std::string::npos);
+        }
+
+        // Guest accepts -> PvP turns ON, duelState becomes 2
+        PSY_CHECK(cgm.handle_chat_command(cnet, &cad, "/accept"));
+        for (int i = 0; i < 12; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("duelState")) == 2);
+        PSY_CHECK(hnet.friendly_fire());
+
+        // Guest drops to 0 HP -> Host wins (+50 pts, +1W) and friendly_fire restores cleanly to false!
+        cad.state.health = 0;
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("duelState")) == 0);
+        PSY_CHECK(!hnet.friendly_fire());
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("score")) == score_before_duel + 50);
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("wins")) == wins_before_duel + 1);
+
         cnet.stop();
         hnet.stop();
     }

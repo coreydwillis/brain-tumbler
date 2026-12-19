@@ -26,6 +26,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -100,12 +102,93 @@ public:
         server_label_ = sanitize_field(label, 48);
     }
     const std::string& server_label() const { return server_label_; }
+    void set_motd(const std::string& motd) {
+        motd_ = sanitize_field(motd, 120);
+    }
+    const std::string& motd() const { return motd_; }
     void set_max_rooms(std::size_t max_rooms) {
         max_rooms_ = std::max<std::size_t>(1, std::min<std::size_t>(1024, max_rooms));
     }
     bool load_blocklist_file(const std::string& path) { return content_filter_.load_from_file(path); }
     void load_blocklist_text(const std::string& text) { content_filter_.load_from_text(text); }
     std::size_t blocklist_size() const { return content_filter_.size(); }
+
+    // Builds an RFC 8259 JSON status snapshot for web dashboards & Discord bots (#68).
+    std::string build_status_json() const {
+        std::size_t public_count = 0;
+        std::size_t total_players = 0;
+        for (const auto& [_, room] : rooms_) {
+            if (room.is_public) ++public_count;
+            total_players += room.player_count;
+        }
+        const auto uptime = std::max<long long>(
+            0,
+            static_cast<long long>(std::chrono::duration_cast<std::chrono::seconds>(
+                                       std::chrono::steady_clock::now() - started_at_)
+                                       .count()));
+        std::ostringstream oss;
+        oss << "{\n"
+            << "  \"server_name\": \"" << escape_json(server_label_) << "\",\n"
+            << "  \"motd\": \"" << escape_json(motd_) << "\",\n"
+            << "  \"port\": " << transport_.local_port() << ",\n"
+            << "  \"uptime_sec\": " << uptime << ",\n"
+            << "  \"public_rooms\": " << public_count << ",\n"
+            << "  \"total_rooms\": " << rooms_.size() << ",\n"
+            << "  \"max_rooms\": " << max_rooms_ << ",\n"
+            << "  \"total_players\": " << total_players << ",\n"
+            << "  \"relayed_packets\": " << relayed_packets_ << ",\n"
+            << "  \"rate_limited_drops\": " << (rate_limited_drops_ + relay_rate_limited_drops_) << ",\n"
+            << "  \"rooms\": [";
+        bool first = true;
+        for (const auto& [_, room] : rooms_) {
+            if (!room.is_public) continue;
+            if (!first) oss << ",";
+            first = false;
+            oss << "\n    {"
+                << "\"code\": \"" << escape_json(room.room_code) << "\", "
+                << "\"name\": \"" << escape_json(room.server_name) << "\", "
+                << "\"host\": \"" << escape_json(room.host_name) << "\", "
+                << "\"gamemode\": \"" << escape_json(room.gamemode) << "\", "
+                << "\"level\": \"" << escape_json(room.host_level) << "\", "
+                << "\"players\": " << static_cast<unsigned>(room.player_count) << ", "
+                << "\"max_players\": " << static_cast<unsigned>(room.max_players) << ", "
+                << "\"has_password\": " << (room.has_password ? "true" : "false")
+                << "}";
+        }
+        if (!first) oss << "\n  ";
+        oss << "]\n}\n";
+        return oss.str();
+    }
+
+    bool write_status_json_file(const std::string& path) const {
+        if (path.empty()) return false;
+        const std::filesystem::path dst(path);
+        const std::filesystem::path tmp(path + ".tmp");
+        std::error_code ec;
+        if (dst.has_parent_path()) {
+            std::filesystem::create_directories(dst.parent_path(), ec);
+        }
+        {
+            std::ofstream ofs(tmp, std::ios::binary | std::ios::trunc);
+            if (!ofs.is_open()) return false;
+            const std::string body = build_status_json();
+            ofs.write(body.data(), static_cast<std::streamsize>(body.size()));
+            if (!ofs.good()) return false;
+        }
+        std::filesystem::rename(tmp, dst, ec);
+        if (ec) {
+            std::error_code ec2;
+            std::filesystem::remove(dst, ec2);
+            ec.clear();
+            std::filesystem::rename(tmp, dst, ec);
+        }
+        if (ec) {
+            std::error_code ec3;
+            std::filesystem::remove(tmp, ec3);
+            return false;
+        }
+        return true;
+    }
 
     // Processes all queued UDP datagrams and evicts expired rooms.
     std::size_t poll_once() {
@@ -157,6 +240,23 @@ private:
             if (out.size() >= max_len) break;
             if (c < 0x20 || c == 0x7F || c == '|') continue;
             out.push_back(static_cast<char>(c));
+        }
+        return out;
+    }
+
+    static std::string escape_json(const std::string& in) {
+        std::string out;
+        out.reserve(in.size() + 8);
+        for (unsigned char c : in) {
+            if (c == '"') out += "\\\"";
+            else if (c == '\\') out += "\\\\";
+            else if (c == '\b') out += "\\b";
+            else if (c == '\f') out += "\\f";
+            else if (c == '\n') out += "\\n";
+            else if (c == '\r') out += "\\r";
+            else if (c == '\t') out += "\\t";
+            else if (c < 0x20 || c == 0x7F) continue;
+            else out.push_back(static_cast<char>(c));
         }
         return out;
     }
@@ -292,8 +392,11 @@ private:
                 if (room.is_public) ++public_count;
             }
             std::string pong = "PSYRELAY1|PONG|" + std::to_string(public_count) + "|" + std::to_string(rooms_.size());
-            if (!server_label_.empty()) {
+            if (!server_label_.empty() || !motd_.empty()) {
                 pong += "|" + server_label_;
+            }
+            if (!motd_.empty()) {
+                pong += "|" + motd_;
             }
             send_text(transport_, dgram.from, pong);
             return;
@@ -316,6 +419,9 @@ private:
                 << "|" << relayed_packets_
                 << "|" << max_rooms_
                 << "|" << server_label_;
+            if (!motd_.empty()) {
+                oss << "|" << motd_;
+            }
             send_text(transport_, dgram.from, oss.str());
             return;
         }
@@ -464,6 +570,7 @@ private:
     std::unordered_map<std::string, IpRateWindow> relay_rate_windows_;
     ContentWordFilter content_filter_;
     std::string server_label_;
+    std::string motd_;
     std::size_t max_rooms_ = kMaxRooms;
     std::size_t max_control_per_sec_ = kDefaultControlRatePerSec;
     std::size_t max_relay_per_sec_ = kDefaultRelayRatePerSec;

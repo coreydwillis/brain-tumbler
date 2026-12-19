@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.65"
+$AppVersion = "0.9.66"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -527,8 +527,9 @@ function Test-RelayServer([string]$relaySpec) {
             $pub = 0
             if ($parts.Length -ge 3) { [void][int]::TryParse($parts[2], [ref]$pub) }
             $label = if ($parts.Length -ge 5 -and $parts[4].Trim()) { "$($parts[4].Trim()) - " } else { "" }
+            $motd = if ($parts.Length -ge 6 -and $parts[5].Trim()) { " | $($parts[5].Trim())" } else { "" }
             $noun = if ($pub -eq 1) { "public server" } else { "public servers" }
-            return @{ Reachable = $true; LatencyMs = $ms; PublicRooms = $pub; Message = "${label}Online ($ms ms) - $pub $noun" }
+            return @{ Reachable = $true; LatencyMs = $ms; PublicRooms = $pub; Message = "${label}Online ($ms ms) - $pub $noun$motd" }
         }
         return @{ Reachable = $false; LatencyMs = 0; PublicRooms = 0; Message = "Unexpected response from $($parsed.Host):$($parsed.Port)." }
     } catch {

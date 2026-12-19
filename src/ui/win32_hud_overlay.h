@@ -396,6 +396,7 @@ private:
             low.find("vote passed") != std::string::npos ||
             low.find("chaos mutator") != std::string::npos ||
             low.find("party playlist") != std::string::npos ||
+            low.find("psychic duel") != std::string::npos ||
             low.find("session leaderboard") != std::string::npos ||
             low.find("mvp #1") != std::string::npos ||
             low.find("double ") != std::string::npos ||

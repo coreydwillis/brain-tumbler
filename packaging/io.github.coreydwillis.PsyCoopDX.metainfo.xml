@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.66" date="2026-12-19">
+      <description>
+        <p>New multiplayer features across Linux, macOS, and Windows: adds in-world 1v1 Psychic Duels (/duel &lt;player&gt;, /accept, /decline, dynamic F2 Quick Menu buttons, live gold/red HUD challenge banners, automatic PvP enabling with 3-2-1-GO! countdown, +50 pts &amp; 1W winner reward, and clean Friendly Fire restoration); and upgrades the dedicated psycoop_relay server (#68) with atomic --status-json live snapshots for dashboards and Discord bots plus --motd server banners delivered in PONG/STATS and displayed in the Linux, macOS, and Windows launchers.</p>
+      </description>
+    </release>
     <release version="0.9.65" date="2026-12-19">
       <description>
         <p>In-game HUD polish and customizable HUD preferences (#67) across Linux, macOS, and Windows: adds /radar [on|off] to show or hide the Psychic Compass Radar independently of Photo Mode and /compacthud [on|off] to hide the bottom hotkey strip and trim the status pill; adds matching F2 Quick Menu toggles, TAB autocomplete for /radar, /compacthud, and /playlist, updated /help output, psycoopdx.ini persistence (show_radar, compact_hud), and Profile HUD toggles in all three native launchers.</p>

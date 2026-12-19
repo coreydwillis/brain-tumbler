@@ -166,6 +166,7 @@ private:
     void tick_freeze_tag(CoopNetworkManager& net, float dt_seconds);
     void tick_hot_potato(CoopNetworkManager& net, float dt_seconds);
     void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void tick_psychic_duel(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     std::vector<std::uint8_t> pick_initial_seekers(const CoopNetworkManager& net, int desired_count, bool first_round);
 
     GameMode mode_ = GameMode::Coop;
@@ -245,6 +246,17 @@ private:
     std::int64_t local_vote_req_seq_ = 0;
     std::array<std::string, kMaxPlayers> last_seen_vote_req_{};
     std::array<float, kMaxPlayers> vote_propose_cd_sec_{};
+    int duel_state_ = 0; // 0 = none, 1 = pending, 2 = active
+    std::int64_t duel_id_ = 0;
+    std::uint8_t duel_p1_ = 0xFF;
+    std::uint8_t duel_p2_ = 0xFF;
+    std::string duel_level_;
+    float duel_remaining_sec_ = 0.0f;
+    std::int64_t last_published_duel_sec_ = -1;
+    bool duel_saved_ff_ = false;
+    std::int64_t local_duel_req_seq_ = 0;
+    std::array<std::string, kMaxPlayers> last_seen_duel_req_{};
+    std::array<float, kMaxPlayers> duel_cd_sec_{};
     RoundState last_observed_round_state_ = RoundState::Waiting;
     std::string pending_arena_reanchor_level_;
     GameMode pending_arena_reanchor_mode_ = GameMode::Coop;

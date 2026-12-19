@@ -30,6 +30,8 @@ int main(int argc, char** argv) {
     std::uint16_t port = psycoop::PsyCoopRelayServer::kDefaultPort;
     std::string blocklist_path;
     std::string server_name;
+    std::string motd;
+    std::string status_json_path;
     std::string config_path;
     std::string health_check_target;
     std::size_t max_rooms = psycoop::PsyCoopRelayServer::kMaxRooms;
@@ -59,6 +61,10 @@ int main(int argc, char** argv) {
                 if (parsed >= 1 && parsed <= 65535) port = static_cast<std::uint16_t>(parsed);
             } else if (k == "name" || k == "server_name") {
                 server_name = v;
+            } else if (k == "motd") {
+                motd = v;
+            } else if (k == "status_json") {
+                status_json_path = v;
             } else if (k == "blocklist") {
                 blocklist_path = v;
             } else if (k == "max_rooms") {
@@ -74,6 +80,8 @@ int main(int argc, char** argv) {
         if (parsed >= 1 && parsed <= 65535) port = static_cast<std::uint16_t>(parsed);
     }
     if (const char* v = std::getenv("PSYCOOP_RELAY_NAME")) server_name = v;
+    if (const char* v = std::getenv("PSYCOOP_RELAY_MOTD")) motd = v;
+    if (const char* v = std::getenv("PSYCOOP_RELAY_STATUS_JSON")) status_json_path = v;
     if (const char* v = std::getenv("PSYCOOP_RELAY_BLOCKLIST")) blocklist_path = v;
     if (const char* v = std::getenv("PSYCOOP_RELAY_MAX_ROOMS")) {
         const int parsed = std::atoi(v);
@@ -91,6 +99,10 @@ int main(int argc, char** argv) {
             }
         } else if ((arg == "--name" || arg == "-n") && i + 1 < argc) {
             server_name = argv[++i];
+        } else if (arg == "--motd" && i + 1 < argc) {
+            motd = argv[++i];
+        } else if (arg == "--status-json" && i + 1 < argc) {
+            status_json_path = argv[++i];
         } else if (arg == "--max-rooms" && i + 1 < argc) {
             const int parsed = std::atoi(argv[++i]);
             if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
@@ -103,6 +115,7 @@ int main(int argc, char** argv) {
         } else if (arg == "--help" || arg == "-h") {
             std::cout << "psycoop-relay - MIT Dedicated UDP Matchmaking & NAT Hole-Punching Server\n"
                       << "Usage: psycoop_relay [port] [--port 27779] [--name \"My Relay\"]\n"
+                      << "                     [--motd \"Welcome!\"] [--status-json /tmp/relay-status.json]\n"
                       << "                     [--max-rooms 256] [--blocklist /path/wordlist.txt]\n"
                       << "                     [--config /etc/psycoop-relay.ini]\n"
                       << "                     [--health-check 127.0.0.1:27779]\n";
@@ -159,6 +172,9 @@ int main(int argc, char** argv) {
     if (!server_name.empty()) {
         server.set_server_label(server_name);
     }
+    if (!motd.empty()) {
+        server.set_motd(motd);
+    }
     if (!blocklist_path.empty()) {
         if (server.load_blocklist_file(blocklist_path)) {
             std::cout << "[psycoop-relay] Loaded " << server.blocklist_size()
@@ -177,21 +193,39 @@ int main(int argc, char** argv) {
         std::cout << " | Name: " << server.server_label();
     }
     std::cout << " | Max rooms: " << max_rooms << " (Ctrl+C to stop)\n";
+    if (!server.motd().empty()) {
+        std::cout << "[psycoop-relay] MOTD: " << server.motd() << "\n";
+    }
+    if (!status_json_path.empty()) {
+        server.write_status_json_file(status_json_path);
+        std::cout << "[psycoop-relay] Writing live JSON status snapshots to " << status_json_path << "\n";
+    }
     std::cout.flush();
 
     std::size_t last_rooms = 0;
+    auto last_json_write = std::chrono::steady_clock::now();
     while (g_keep_running.load()) {
         server.poll_once();
         const std::size_t rooms = server.active_room_count();
-        if (rooms != last_rooms) {
+        const auto now = std::chrono::steady_clock::now();
+        const bool rooms_changed = (rooms != last_rooms);
+        if (rooms_changed) {
             last_rooms = rooms;
             std::cout << "[psycoop-relay] Active rooms: " << rooms << "\n";
             std::cout.flush();
+        }
+        if (!status_json_path.empty() &&
+            (rooms_changed || std::chrono::duration_cast<std::chrono::seconds>(now - last_json_write).count() >= 5)) {
+            server.write_status_json_file(status_json_path);
+            last_json_write = now;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
     server.stop();
+    if (!status_json_path.empty()) {
+        server.write_status_json_file(status_json_path);
+    }
     std::cout << "[psycoop-relay] Shutdown complete.\n";
     return 0;
 }

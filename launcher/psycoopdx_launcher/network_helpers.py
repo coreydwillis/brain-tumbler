@@ -340,9 +340,11 @@ def ping_relay_server(relay_host: str, relay_port: int = 27779, timeout_sec: flo
                 pub = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
                 tot = int(parts[3]) if len(parts) >= 4 and parts[3].isdigit() else pub
                 label = parts[4].strip() if len(parts) >= 5 and parts[4].strip() else ""
+                motd = parts[5].strip() if len(parts) >= 6 and parts[5].strip() else ""
                 noun = "public server" if pub == 1 else "public servers"
                 prefix = f"{label} - " if label else ""
-                return RelayPingResult(True, latency_ms, pub, tot, f"{prefix}Online ({latency_ms} ms) - {pub} {noun}")
+                suffix = f" | {motd}" if motd else ""
+                return RelayPingResult(True, latency_ms, pub, tot, f"{prefix}Online ({latency_ms} ms) - {pub} {noun}{suffix}")
     except socket.gaierror:
         return RelayPingResult(False, 0, 0, 0, f"Could not resolve hostname '{host}'.")
     except socket.timeout:

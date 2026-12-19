@@ -251,6 +251,17 @@ void GameModeManager::reset_session() {
     local_vote_req_seq_ = 0;
     last_seen_vote_req_.fill("");
     vote_propose_cd_sec_.fill(0.0f);
+    duel_state_ = 0;
+    duel_id_ = 0;
+    duel_p1_ = 0xFF;
+    duel_p2_ = 0xFF;
+    duel_level_.clear();
+    duel_remaining_sec_ = 0.0f;
+    last_published_duel_sec_ = -1;
+    duel_saved_ff_ = false;
+    local_duel_req_seq_ = 0;
+    last_seen_duel_req_.fill("");
+    duel_cd_sec_.fill(0.0f);
     last_observed_round_state_ = RoundState::Waiting;
     pending_arena_reanchor_level_.clear();
 }
@@ -1636,6 +1647,57 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/duel") {
+        std::string target_q;
+        if (!(iss >> target_q)) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /duel <player> (1v1 Psychic Duel in the same level!)");
+            return true;
+        }
+        if (net.is_teleport_blocked_by_mode()) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Duels are disabled during active competitive rounds.");
+            return true;
+        }
+        const std::uint8_t me = net.local_global_index();
+        const std::uint8_t tgt = net.find_connected_player_by_name(target_q, true);
+        if (tgt >= kMaxPlayers || tgt == me) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Could not find another connected player matching '" + target_q + "'.");
+            return true;
+        }
+        const auto& nps = net.session().network_players();
+        if (!nps[me].level_code.empty() && !nps[tgt].level_code.empty() && nps[me].level_code != nps[tgt].level_code) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] " + nps[tgt].display_name + " must be in the same level to duel!");
+            return true;
+        }
+        ++local_duel_req_seq_;
+        const std::string req = std::to_string(static_cast<unsigned>(tgt)) + ":" + std::to_string(local_duel_req_seq_);
+        net.session().player_sync_table(me).set("duelReq", req);
+        if (adapter) {
+            adapter->play_sound_cue("MenuPopup");
+            adapter->show_hud_message("[psycoopdx] Challenged " + nps[tgt].display_name + " to a 1v1 Psychic Duel!");
+        }
+        return true;
+    }
+
+    if (cmd == "/accept" || cmd == "/decline") {
+        auto ds = net.session().global_sync_table().get("duelState");
+        const std::int64_t state = (ds && std::holds_alternative<std::int64_t>(*ds)) ? std::get<std::int64_t>(*ds) : 0;
+        auto dp2 = net.session().global_sync_table().get("duelP2");
+        const std::int64_t target_idx = (dp2 && std::holds_alternative<std::int64_t>(*dp2)) ? std::get<std::int64_t>(*dp2) : -1;
+        if (state != 1 || target_idx != static_cast<std::int64_t>(net.local_global_index())) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] No pending Psychic Duel challenge for you right now.");
+            return true;
+        }
+        auto did = net.session().global_sync_table().get("duelId");
+        const std::int64_t id = (did && std::holds_alternative<std::int64_t>(*did)) ? std::get<std::int64_t>(*did) : 0;
+        const std::string resp = (cmd == "/accept" ? "A:" : "D:") + std::to_string(id);
+        net.session().player_sync_table(net.local_global_index()).set("duelResp", resp);
+        if (adapter) {
+            adapter->play_sound_cue(cmd == "/accept" ? "GoalAppear" : "MenuCancel");
+            adapter->show_hud_message(cmd == "/accept" ? "[psycoopdx] Accepted Psychic Duel!" : "[psycoopdx] Declined Psychic Duel.");
+        }
+        return true;
+    }
+
     if (cmd == "/onehit" || cmd == "/hardcore") {
         if (net.role() != NetworkRole::Host) {
             if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle One-Hit KO mode.");
@@ -2633,7 +2695,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/help") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Commands: /char | /goto | /vote <m/w> | /yes | /no | /spectate | /radar | /compacthud | /photo | /mvp | /tp");
+            adapter->show_hud_message("[psycoopdx] Commands: /char | /goto | /duel <p> | /accept | /vote <m/w> | /yes | /radar | /compacthud | /photo | /mvp");
             if (net.role() == NetworkRole::Host) {
                 adapter->show_hud_message("[psycoopdx] Host: /mode | /playlist | /nextmode | /randommode | /chaos | /potatostart | /freezestart | /scale | /onehit");
             }
@@ -2740,6 +2802,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
             advance_playlist_mode(net, adapter, connected_count >= 2);
         }
         tick_lobby_vote(net, dt_seconds, adapter);
+        tick_psychic_duel(net, dt_seconds, adapter);
         last_observed_round_state_ = round_state(net);
         return;
     }
@@ -2770,6 +2833,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_hot_potato(net, dt_seconds);
     }
     tick_lobby_vote(net, dt_seconds, adapter);
+    tick_psychic_duel(net, dt_seconds, adapter);
 
     const RoundState cur_rs = round_state(net);
     last_observed_round_state_ = cur_rs;
@@ -4806,6 +4870,175 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
         vote_active_ = false;
         g.set("voteActive", false);
         net.send_chat("VOTE FAILED: " + lbl + " (" + std::to_string(yes_cnt) + " YES / " + std::to_string(no_cnt) + " NO).");
+    }
+}
+
+void GameModeManager::tick_psychic_duel(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    if (net.role() != NetworkRole::Host) return;
+    const auto& players = net.session().network_players();
+    auto& g = net.session().global_sync_table();
+
+    for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+        if (duel_cd_sec_[i] > 0.0f) {
+            duel_cd_sec_[i] = std::max(0.0f, duel_cd_sec_[i] - dt_seconds);
+        }
+    }
+
+    auto end_duel_clean = [&](bool restore_ff) {
+        if (restore_ff) {
+            net.set_friendly_fire(duel_saved_ff_, adapter);
+        }
+        duel_state_ = 0;
+        duel_p1_ = 0xFF;
+        duel_p2_ = 0xFF;
+        duel_level_.clear();
+        duel_remaining_sec_ = 0.0f;
+        last_published_duel_sec_ = -1;
+        g.set("duelState", static_cast<std::int64_t>(0));
+        g.set("duelSec", static_cast<std::int64_t>(0));
+    };
+
+    if (duel_state_ != 0 && net.is_teleport_blocked_by_mode()) {
+        const bool was_active = (duel_state_ == 2);
+        end_duel_clean(was_active);
+        return;
+    }
+
+    if (duel_state_ == 0 && !net.is_teleport_blocked_by_mode()) {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            auto rv = net.session().player_sync_table(i).get("duelReq");
+            if (!rv || !std::holds_alternative<std::string>(*rv)) continue;
+            const std::string& req = std::get<std::string>(*rv);
+            if (req.empty() || req == last_seen_duel_req_[i]) continue;
+            last_seen_duel_req_[i] = req;
+            if (duel_cd_sec_[i] > 0.0f) continue;
+
+            const std::size_t sep = req.find(':');
+            if (sep == std::string::npos || sep == 0) continue;
+            const int tgt = std::atoi(req.substr(0, sep).c_str());
+            if (tgt < 0 || tgt >= static_cast<int>(kMaxPlayers) || static_cast<std::uint8_t>(tgt) == i) continue;
+            const std::uint8_t p2 = static_cast<std::uint8_t>(tgt);
+            if (!players[p2].connected) continue;
+            if (!players[i].level_code.empty() && !players[p2].level_code.empty() &&
+                players[i].level_code != players[p2].level_code) {
+                continue;
+            }
+
+            duel_cd_sec_[i] = 15.0f;
+            duel_state_ = 1;
+            ++duel_id_;
+            duel_p1_ = i;
+            duel_p2_ = p2;
+            duel_level_ = players[i].level_code;
+            duel_remaining_sec_ = 15.0f;
+            last_published_duel_sec_ = 15;
+            g.set("duelState", static_cast<std::int64_t>(1));
+            g.set("duelId", duel_id_);
+            g.set("duelP1", static_cast<std::int64_t>(duel_p1_));
+            g.set("duelP2", static_cast<std::int64_t>(duel_p2_));
+            g.set("duelP1Name", players[duel_p1_].display_name);
+            g.set("duelP2Name", players[duel_p2_].display_name);
+            g.set("duelSec", static_cast<std::int64_t>(15));
+            net.send_chat("PSYCHIC DUEL CHALLENGE: " + players[duel_p1_].display_name +
+                          " challenged " + players[duel_p2_].display_name +
+                          "! Type /accept or /decline (15s).");
+            break;
+        }
+    }
+
+    if (duel_state_ == 0) return;
+
+    if (duel_state_ == 1) {
+        if (duel_p1_ >= kMaxPlayers || duel_p2_ >= kMaxPlayers ||
+            !players[duel_p1_].connected || !players[duel_p2_].connected) {
+            end_duel_clean(false);
+            return;
+        }
+        auto rv = net.session().player_sync_table(duel_p2_).get("duelResp");
+        const std::string rstr = (rv && std::holds_alternative<std::string>(*rv)) ? std::get<std::string>(*rv) : "";
+        const std::string acc_tag = "A:" + std::to_string(duel_id_);
+        const std::string dec_tag = "D:" + std::to_string(duel_id_);
+        if (rstr == acc_tag) {
+            duel_saved_ff_ = net.friendly_fire();
+            net.set_friendly_fire(true, adapter);
+            net.start_countdown(3, adapter);
+            duel_state_ = 2;
+            duel_remaining_sec_ = 60.0f;
+            last_published_duel_sec_ = 60;
+            g.set("duelState", static_cast<std::int64_t>(2));
+            g.set("duelSec", static_cast<std::int64_t>(60));
+            net.send_chat("PSYCHIC DUEL ACCEPTED! " + players[duel_p1_].display_name + " vs " +
+                          players[duel_p2_].display_name + " - PvP ON! First KO wins (+50 pts, 1W)!");
+            return;
+        }
+        if (rstr == dec_tag) {
+            net.send_chat("Psychic Duel declined by " + players[duel_p2_].display_name + ".");
+            end_duel_clean(false);
+            return;
+        }
+        duel_remaining_sec_ = std::max(0.0f, duel_remaining_sec_ - dt_seconds);
+        const std::int64_t sec = static_cast<std::int64_t>(std::ceil(duel_remaining_sec_));
+        if (sec != last_published_duel_sec_) {
+            last_published_duel_sec_ = sec;
+            g.set("duelSec", sec);
+        }
+        if (duel_remaining_sec_ <= 0.0f) {
+            net.send_chat("Psychic Duel challenge to " + players[duel_p2_].display_name + " expired.");
+            end_duel_clean(false);
+        }
+        return;
+    }
+
+    if (duel_state_ == 2) {
+        const bool p1_ok = (duel_p1_ < kMaxPlayers) && players[duel_p1_].connected &&
+                           (duel_level_.empty() || players[duel_p1_].level_code == duel_level_);
+        const bool p2_ok = (duel_p2_ < kMaxPlayers) && players[duel_p2_].connected &&
+                           (duel_level_.empty() || players[duel_p2_].level_code == duel_level_);
+        const std::uint16_t hp1 = (p1_ok && net.has_player_state(duel_p1_)) ? net.latest_player_state(duel_p1_).health : 0;
+        const std::uint16_t hp2 = (p2_ok && net.has_player_state(duel_p2_)) ? net.latest_player_state(duel_p2_).health : 0;
+        const bool p1_ko = !p1_ok || (net.has_player_state(duel_p1_) && hp1 == 0);
+        const bool p2_ko = !p2_ok || (net.has_player_state(duel_p2_) && hp2 == 0);
+
+        auto award_winner = [&](std::uint8_t win_idx, std::uint8_t lose_idx, const char* reason) {
+            add_player_int(net, win_idx, "score", 50);
+            add_player_int(net, win_idx, "wins", 1);
+            if (adapter) adapter->play_sound_cue("YouWin");
+            net.send_chat("PSYCHIC DUEL WINNER: " + players[win_idx].display_name + " defeated " +
+                          players[lose_idx].display_name + " (" + reason + ", +50 pts, 1W)!");
+            end_duel_clean(true);
+        };
+
+        if (p1_ko && p2_ko) {
+            net.send_chat("PSYCHIC DUEL DRAW! Double knockout!");
+            end_duel_clean(true);
+            return;
+        }
+        if (p1_ko) {
+            award_winner(duel_p2_, duel_p1_, "KO");
+            return;
+        }
+        if (p2_ko) {
+            award_winner(duel_p1_, duel_p2_, "KO");
+            return;
+        }
+
+        duel_remaining_sec_ = std::max(0.0f, duel_remaining_sec_ - dt_seconds);
+        const std::int64_t sec = static_cast<std::int64_t>(std::ceil(duel_remaining_sec_));
+        if (sec != last_published_duel_sec_) {
+            last_published_duel_sec_ = sec;
+            g.set("duelSec", sec);
+        }
+        if (duel_remaining_sec_ <= 0.0f) {
+            if (hp1 > hp2) {
+                award_winner(duel_p1_, duel_p2_, "higher HP");
+            } else if (hp2 > hp1) {
+                award_winner(duel_p2_, duel_p1_, "higher HP");
+            } else {
+                net.send_chat("PSYCHIC DUEL DRAW! Time expired with tied health.");
+                end_duel_clean(true);
+            }
+        }
     }
 }
 
