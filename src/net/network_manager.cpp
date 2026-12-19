@@ -205,6 +205,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.global_sync_table().set("player_scale_pct", static_cast<std::int64_t>(player_scale_pct_));
     session_.global_sync_table().set("one_hit_ko", one_hit_ko_);
     session_.global_sync_table().set("enemies_attack", enemies_attack_);
+    session_.global_sync_table().set("attack_passive_animals", attack_passive_animals_);
+    session_.global_sync_table().set("peaceful_aggressive_animals", peaceful_aggressive_animals_);
     session_.global_sync_table().set("coop_revive", coop_revive_);
     session_.global_sync_table().set("shared_healing", shared_healing_);
     session_.global_sync_table().set("free_roam_override", free_roam_override_);
@@ -479,6 +481,52 @@ void CoopNetworkManager::set_enemies_attack(bool enabled, EngineAdapter* adapter
         : "Peaceful Mode: ON (Enemies will not attack or damage players!)";
     if (adapter) {
         adapter->set_enemies_attack(enemies_attack_);
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message("[psycoopdx] " + summary);
+    }
+    send_chat(summary);
+}
+
+bool CoopNetworkManager::attack_passive_animals() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("attack_passive_animals");
+        if (v && std::holds_alternative<bool>(*v)) return std::get<bool>(*v);
+    }
+    return attack_passive_animals_;
+}
+
+void CoopNetworkManager::set_attack_passive_animals(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    attack_passive_animals_ = enabled;
+    session_.global_sync_table().set("attack_passive_animals", attack_passive_animals_);
+    const std::string summary = attack_passive_animals_
+        ? "Attack Passive Animals: ON (Squirrels, birds & bunnies can be attacked normally)"
+        : "Protect Passive Animals: ON (Non-aggressive animals cannot be attacked or harmed!)";
+    if (adapter) {
+        adapter->set_wildlife_rules(attack_passive_animals_, peaceful_aggressive_animals_);
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message("[psycoopdx] " + summary);
+    }
+    send_chat(summary);
+}
+
+bool CoopNetworkManager::peaceful_aggressive_animals() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("peaceful_aggressive_animals");
+        if (v && std::holds_alternative<bool>(*v)) return std::get<bool>(*v);
+    }
+    return peaceful_aggressive_animals_;
+}
+
+void CoopNetworkManager::set_peaceful_aggressive_animals(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    peaceful_aggressive_animals_ = enabled;
+    session_.global_sync_table().set("peaceful_aggressive_animals", peaceful_aggressive_animals_);
+    const std::string summary = peaceful_aggressive_animals_
+        ? "Peaceful Aggressive Animals: ON (Bears, cougars & rats won't attack and cannot be attacked!)"
+        : "Peaceful Aggressive Animals: OFF (Aggressive wildlife behaves normally)";
+    if (adapter) {
+        adapter->set_wildlife_rules(attack_passive_animals_, peaceful_aggressive_animals_);
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message("[psycoopdx] " + summary);
     }
@@ -790,6 +838,7 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     adapter.set_player_scale(100);
     adapter.set_one_hit_ko(false);
     adapter.set_enemies_attack(true);
+    adapter.set_wildlife_rules(true, false);
     adapter.set_physics_modifiers(100, 100);
     adapter.set_enemy_difficulty(100, 100, 100);
     adapter.set_player_collision(false);
@@ -940,6 +989,8 @@ void CoopNetworkManager::stop() {
         player_scale_pct_ = 100;
         one_hit_ko_ = false;
         enemies_attack_ = true;
+        attack_passive_animals_ = true;
+        peaceful_aggressive_animals_ = false;
         pending_spawn_voice_cues_.clear();
         pending_spawn_voice_delay_sec_ = 0.0f;
         coop_revive_ = true;

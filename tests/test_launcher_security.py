@@ -944,6 +944,41 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("nm -D build-linux32/libpsycoopdx.so", release_yml)
         self.assertIn("chmod +x dist/psycoopdx-linux-x86/launch_linux_gog.sh", release_yml)
 
+    def test_v09721_wildlife_protection_toggles_parity(self) -> None:
+        from psycoopdx_launcher.core import LauncherConfig, write_ini
+
+        repo = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as td:
+            ini = write_ini(
+                Path(td),
+                LauncherConfig(
+                    mode="host",
+                    name="Raz",
+                    attack_passive_animals=False,
+                    peaceful_aggressive_animals=True,
+                ),
+            )
+            txt = ini.read_text(encoding="utf-8")
+            self.assertIn("attack_passive_animals = false", txt)
+            self.assertIn("peaceful_aggressive_animals = true", txt)
+
+        main_py = (repo / "launcher" / "psycoopdx_launcher" / "__main__.py").read_text(encoding="utf-8")
+        swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
+        ps1 = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        bridge = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
+
+        self.assertIn("attack_passive_animals_row", main_py)
+        self.assertIn("peaceful_aggressive_animals_row", main_py)
+        self.assertIn("attackPassiveAnimals", swift_app)
+        self.assertIn("peacefulAggressiveAnimals", swift_app)
+        self.assertIn("PSYCOOP_ATTACK_PASSIVE_ANIMALS", swift_core)
+        self.assertIn("PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS", swift_core)
+        self.assertIn("attack_passive_animals =", ps1)
+        self.assertIn("peaceful_aggressive_animals =", ps1)
+        self.assertIn("__psycoop_is_passive_animal", bridge)
+        self.assertIn("__psycoop_is_aggressive_animal", bridge)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.720"
+$AppVersion = "0.9.721"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -698,6 +698,8 @@ function Launch-PsyCoop([hashtable]$opts) {
     $pScaleVal = if ($opts.PlayerScalePct) { [Math]::Max(50, [Math]::Min(175, [int]$opts.PlayerScalePct)) } else { 100 }
     $oneHitVal = if ($opts.OneHitKo) { "true" } else { "false" }
     $enemiesAtkVal = if ($null -ne $opts.EnemiesAttack -and -not $opts.EnemiesAttack) { "false" } else { "true" }
+    $atkPassiveVal = if ($null -ne $opts.AttackPassiveAnimals -and -not $opts.AttackPassiveAnimals) { "false" } else { "true" }
+    $peacefulAggVal = if ($opts.PeacefulAggressiveAnimals) { "true" } else { "false" }
     $reviveVal = if ($null -ne $opts.CoopRevive -and -not $opts.CoopRevive) { "false" } else { "true" }
     $sharedHealVal = if ($null -ne $opts.SharedHealing -and -not $opts.SharedHealing) { "false" } else { "true" }
     $radarOn = if ($null -ne $opts.ShowRadar) { [bool]$opts.ShowRadar } elseif ($null -ne $script:chkShowRadar) { [bool]$script:chkShowRadar.Checked } else { $true }
@@ -744,6 +746,8 @@ function Launch-PsyCoop([hashtable]$opts) {
         "player_scale_pct = $pScaleVal"
         "one_hit_ko = $oneHitVal"
         "enemies_attack = $enemiesAtkVal"
+        "attack_passive_animals = $atkPassiveVal"
+        "peaceful_aggressive_animals = $peacefulAggVal"
         "coop_revive = $reviveVal"
         "shared_healing = $sharedHealVal"
         "show_radar = $showRadarVal"
@@ -1071,6 +1075,8 @@ POPULAR CHAT COMMANDS
 /brstart [world]        Start Psychic Battle Royale (Sky Drop)
 /freeroam | /hangout    Free-Roam Hangout open sandbox (Host)
 /peaceful [on|off]      Toggle Enemies Attack / Peaceful Mode
+/passiveanimals [on|off] Toggle whether passive animals (squirrels/birds/bunnies) can be attacked
+/peacefulanimals [on|off] Make aggressive animals (bears/cougars/rats) peaceful & unattackable
 /loadout                Re-equip recommended 3-slot PSI kit
 /bountystart [world]    Start Psychic Bounty Hunt (Host)
 /readycheck [sec|cancel]20s Lobby Ready-Check w/ auto-start
@@ -1510,6 +1516,23 @@ $cmbPlayerScale.BackColor = $bgInput; $cmbPlayerScale.ForeColor = $fgText
 $cmbPlayerScale.SelectedIndex = 2
 $tabHost.Controls.Add($cmbPlayerScale)
 
+$chkAttackPassiveAnimals = New-Object System.Windows.Forms.CheckBox
+$chkAttackPassiveAnimals.Text = "Attack Passive Animals"
+$chkAttackPassiveAnimals.Checked = $true
+$chkAttackPassiveAnimals.Location = New-Object System.Drawing.Point(16, 394)
+$chkAttackPassiveAnimals.AutoSize = $true
+$tabHost.Controls.Add($chkAttackPassiveAnimals)
+
+$chkPeacefulAggressiveAnimals = New-Object System.Windows.Forms.CheckBox
+$chkPeacefulAggressiveAnimals.Text = "Peaceful Aggressive Animals (Safe)"
+$chkPeacefulAggressiveAnimals.Checked = $false
+$chkPeacefulAggressiveAnimals.Location = New-Object System.Drawing.Point(210, 394)
+$chkPeacefulAggressiveAnimals.AutoSize = $true
+$tabHost.Controls.Add($chkPeacefulAggressiveAnimals)
+
+$hostTip.SetToolTip($chkAttackPassiveAnimals, "Uncheck to protect non-aggressive wildlife (squirrels, birds, crows, bunnies & fish) so they cannot be attacked or harmed.")
+$hostTip.SetToolTip($chkPeacefulAggressiveAnimals, "Check to make aggressive wildlife (bears, cougars, rats, etc.) not attack players and impossible to attack.")
+
 $chkSkipIntro = New-Object System.Windows.Forms.CheckBox
 $chkSkipIntro.Checked = $true
 $chkSkipIntro.Visible = $false
@@ -1556,7 +1579,7 @@ $chkFreeRoam.Add_CheckedChanged({ Update-HostModeUI })
 
 # Online Relay Panel (visible ONLY when "Online - PsyNet Relay" is selected)
 $pnlHostRelay = New-Object System.Windows.Forms.Panel
-$pnlHostRelay.Location = New-Object System.Drawing.Point(16, 396)
+$pnlHostRelay.Location = New-Object System.Drawing.Point(16, 420)
 $pnlHostRelay.Size = New-Object System.Drawing.Size(504, 114)
 $pnlHostRelay.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
 $pnlHostRelay.BorderStyle = "FixedSingle"
@@ -1618,7 +1641,7 @@ $pnlHostRelay.Controls.Add($lblHostRelayStatus)
 
 # Non-relay helper card (shown when LAN or Direct / Tailscale is selected)
 $pnlHostHint = New-Object System.Windows.Forms.Panel
-$pnlHostHint.Location = New-Object System.Drawing.Point(16, 396)
+$pnlHostHint.Location = New-Object System.Drawing.Point(16, 420)
 $pnlHostHint.Size = New-Object System.Drawing.Size(504, 58)
 $pnlHostHint.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
 $pnlHostHint.BorderStyle = "FixedSingle"
@@ -1631,7 +1654,7 @@ $pnlHostHint.Controls.Add($lblHostConnHint)
 $tabHost.Controls.Add($pnlHostHint)
 
 $pnlModePreview = New-Object System.Windows.Forms.Panel
-$pnlModePreview.Location = New-Object System.Drawing.Point(16, 460)
+$pnlModePreview.Location = New-Object System.Drawing.Point(16, 484)
 $pnlModePreview.Size = New-Object System.Drawing.Size(504, 42)
 $pnlModePreview.BackColor = $bgInput
 $pnlModePreview.BorderStyle = "FixedSingle"
@@ -1653,8 +1676,8 @@ function Update-HostConnUI {
         $pnlHostRelay.Visible = $true
         $pnlHostHint.Visible = $false
         $pnlModePreview.Visible = $true
-        $pnlModePreview.Location = New-Object System.Drawing.Point(16, 516)
-        if ($btnHostLaunch) { $btnHostLaunch.Location = New-Object System.Drawing.Point(16, 566) }
+        $pnlModePreview.Location = New-Object System.Drawing.Point(16, 540)
+        if ($btnHostLaunch) { $btnHostLaunch.Location = New-Object System.Drawing.Point(16, 590) }
         $lblHostPort.Visible = $false
         $txtHostPort.Visible = $false
         $rc = if ($txtHostRoom.Text.Trim()) { $txtHostRoom.Text.Trim() } else { "CAMP-101" }
@@ -1669,8 +1692,8 @@ function Update-HostConnUI {
         $pnlHostRelay.Visible = $false
         $pnlHostHint.Visible = $true
         $pnlModePreview.Visible = $true
-        $pnlModePreview.Location = New-Object System.Drawing.Point(16, 460)
-        if ($btnHostLaunch) { $btnHostLaunch.Location = New-Object System.Drawing.Point(16, 510) }
+        $pnlModePreview.Location = New-Object System.Drawing.Point(16, 484)
+        if ($btnHostLaunch) { $btnHostLaunch.Location = New-Object System.Drawing.Point(16, 534) }
         $lblHostPort.Visible = $true
         $txtHostPort.Visible = $true
         $lblInvite.Text = "LAN && Direct Invite:  $code   (${lanIp}:$hp)"
@@ -1763,7 +1786,7 @@ $cmbHostMode.Add_SelectedIndexChanged({
 
 $btnHostLaunch = New-Object System.Windows.Forms.Button
 $btnHostLaunch.Text = "Host && Launch Psychonauts"
-$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 510)
+$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 534)
 $btnHostLaunch.Size = New-Object System.Drawing.Size(504, 38)
 $btnHostLaunch.BackColor = $accent
 $btnHostLaunch.ForeColor = [System.Drawing.Color]::White
@@ -1828,7 +1851,9 @@ $btnHostLaunch.Add_Click({
         PlayerSpeedPct    = $PlayerSpdVals[$cmbPlayerSpd.SelectedIndex]
         PlayerScalePct    = $PlayerScaleVals[$cmbPlayerScale.SelectedIndex]
         OneHitKo          = $chkOneHitKo.Checked
-        EnemiesAttack     = $chkEnemiesAttack.Checked
+        EnemiesAttack             = $chkEnemiesAttack.Checked
+        AttackPassiveAnimals      = $chkAttackPassiveAnimals.Checked
+        PeacefulAggressiveAnimals = $chkPeacefulAggressiveAnimals.Checked
         CoopRevive        = if ($isCoop -or $isBossRush) { $chkCoopRevive.Checked } else { $false }
         SharedHealing     = if ($isCoop -or $isBossRush) { $chkSharedHeal.Checked } else { $false }
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }

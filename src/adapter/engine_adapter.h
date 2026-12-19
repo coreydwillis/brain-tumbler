@@ -172,6 +172,14 @@ public:
                              ? "if __psycoop_set_enemies_attack then __psycoop_set_enemies_attack(1) end"
                              : "if __psycoop_set_enemies_attack then __psycoop_set_enemies_attack(0) end");
     }
+    // Wildlife protection rules:
+    // - attack_passive_animals=false: non-aggressive animals (squirrels, birds, crows, bunnies, fish) cannot be attacked/hurt
+    // - peaceful_aggressive_animals=true: aggressive animals (bears, cougars, rats, etc.) will not attack and cannot be attacked
+    virtual void set_wildlife_rules(bool attack_passive_animals, bool peaceful_aggressive_animals) {
+        execute_game_lua("if __psycoop_set_wildlife_rules then __psycoop_set_wildlife_rules(" +
+                         std::string(attack_passive_animals ? "1, " : "0, ") +
+                         std::string(peaceful_aggressive_animals ? "1" : "0") + ") end");
+    }
     // Assign the 3 Psychonauts PSI power quick-slots (kQUICKPICK_TRIGR=2, kQUICKPICK_WHITE=1, kQUICKPICK_BLACK=0)
     // EPsiPower IDs: 0=Levitation, 1=TK, 2=Invisibility, 3=Pyrokinesis, 4=Clairvoyance, 5=Confusion, 6=Shield, 7=PsiBlast
     virtual void set_power_loadout(int primary_power, int slot2_power, int slot3_power, bool force_unlock = true) {

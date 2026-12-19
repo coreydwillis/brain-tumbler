@@ -297,6 +297,12 @@ final class LauncherModel: ObservableObject {
     @Published var enemiesAttack: Bool = (UserDefaults.standard.object(forKey: "psycoop.enemiesAttack") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(enemiesAttack, forKey: "psycoop.enemiesAttack") }
     }
+    @Published var attackPassiveAnimals: Bool = (UserDefaults.standard.object(forKey: "psycoop.attackPassiveAnimals") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(attackPassiveAnimals, forKey: "psycoop.attackPassiveAnimals") }
+    }
+    @Published var peacefulAggressiveAnimals: Bool = (UserDefaults.standard.object(forKey: "psycoop.peacefulAggressiveAnimals") as? Bool) ?? false {
+        didSet { UserDefaults.standard.set(peacefulAggressiveAnimals, forKey: "psycoop.peacefulAggressiveAnimals") }
+    }
 
     // Join tab
     @Published var joinCode: String = ""
@@ -390,7 +396,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.720"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.721"
         return "v\(ver)"
     }()
 
@@ -786,6 +792,8 @@ final class LauncherModel: ObservableObject {
             playerScalePct: playerScalePct,
             oneHitKo: oneHitKo,
             enemiesAttack: enemiesAttack,
+            attackPassiveAnimals: attackPassiveAnimals,
+            peacefulAggressiveAnimals: peacefulAggressiveAnimals,
             coopRevive: (isCoop || isBossRush) ? coopRevive : false,
             sharedHealing: (isCoop || isBossRush) ? sharedHealing : false,
             showRadar: showRadar,
@@ -1470,6 +1478,8 @@ struct ContentView: View {
                             }
                             Toggle("One-Hit KO Challenge (Hardcore)", isOn: $model.oneHitKo)
                             Toggle("Enemies Attack (Off = Peaceful Mode)", isOn: $model.enemiesAttack)
+                            Toggle("Attack Passive Animals (Off = Squirrels/Birds/Bunnies Safe)", isOn: $model.attackPassiveAnimals)
+                            Toggle("Peaceful Aggressive Animals (Bears/Cougars/Rats Safe & Friendly)", isOn: $model.peacefulAggressiveAnimals)
                         }
 
                         Section("Fun Physics Modifiers") {
@@ -2252,8 +2262,8 @@ struct ContentView: View {
                 LabeledContent("/bountystart .. /brstart [world]") {
                     Text("Start any competitive round (Bounty Hunt, Battle Royale Sky-Drop, Hot Potato, Freeze Tag, Lava, Crown, Boss Rush, Hide & Seek, etc.) with Top-3 Podium (Host)").font(.caption)
                 }
-                LabeledContent("/freeroam | /hangout | /peaceful | /loadout") {
-                    Text("Switch to Free-Roam Hangout, toggle Peaceful Mode (enemies do not attack), or reapply your mode's PSI Power Loadout").font(.caption)
+                LabeledContent("/freeroam | /peaceful | /passiveanimals | /peacefulanimals") {
+                    Text("Free-Roam Hangout, Peaceful Mode, protect passive wildlife, or make aggressive animals peaceful & unattackable").font(.caption)
                 }
                 LabeledContent("/townportal | /cu | /allitems") {
                     Text("Drop a shared Town Portal, jump to the Collective Unconscious (10 Doors), or unlock all Key Items").font(.caption)

@@ -2072,6 +2072,38 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/passiveanimals" || cmd == "/protectanimals" || cmd == "/safepassive") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Passive Animal Protection.");
+            return true;
+        }
+        const bool is_protect_alias = (cmd != "/passiveanimals");
+        std::string flag;
+        bool want_attackable = !net.attack_passive_animals();
+        if (iss >> flag) {
+            const std::string low = to_lower_ascii(flag);
+            const bool parsed = (low == "on" || low == "1" || low == "true" || low == "yes");
+            want_attackable = is_protect_alias ? !parsed : parsed;
+        }
+        net.set_attack_passive_animals(want_attackable, adapter);
+        return true;
+    }
+
+    if (cmd == "/peacefulanimals" || cmd == "/safeanimals" || cmd == "/friendlywildlife") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Peaceful Aggressive Animals.");
+            return true;
+        }
+        std::string flag;
+        bool want_peaceful = !net.peaceful_aggressive_animals();
+        if (iss >> flag) {
+            const std::string low = to_lower_ascii(flag);
+            want_peaceful = (low == "on" || low == "1" || low == "true" || low == "yes");
+        }
+        net.set_peaceful_aggressive_animals(want_peaceful, adapter);
+        return true;
+    }
+
     if (cmd == "/mvp" || cmd == "/leaderboard" || cmd == "/lb") {
         const auto& players = net.session().network_players();
         struct LbRow { std::string name; std::int64_t wins; std::int64_t score; std::uint8_t idx; };

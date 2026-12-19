@@ -1087,7 +1087,7 @@ int main() {
                 }
             }
 
-            // 3. /help, /?, and /commands aliases all succeed
+            // 3. /help, /?, /commands, and wildlife protection toggles (/passiveanimals, /peacefulanimals)
             CoopNetworkManager hnet;
             MockAdapter had;
             GameModeManager hgm;
@@ -1095,6 +1095,16 @@ int main() {
             assert(hgm.handle_chat_command(hnet, &had, "/help"));
             assert(hgm.handle_chat_command(hnet, &had, "/?"));
             assert(hgm.handle_chat_command(hnet, &had, "/commands"));
+            assert(hnet.attack_passive_animals() == true);
+            assert(hnet.peaceful_aggressive_animals() == false);
+            assert(hgm.handle_chat_command(hnet, &had, "/passiveanimals off"));
+            assert(hnet.attack_passive_animals() == false);
+            assert(hgm.handle_chat_command(hnet, &had, "/protectanimals off"));
+            assert(hnet.attack_passive_animals() == true);
+            assert(hgm.handle_chat_command(hnet, &had, "/peacefulanimals on"));
+            assert(hnet.peaceful_aggressive_animals() == true);
+            assert(hgm.handle_chat_command(hnet, &had, "/peacefulanimals off"));
+            assert(hnet.peaceful_aggressive_animals() == false);
             hnet.stop();
 
             // 4. v0.9.720: PsyNet NOTFOUND immediately returns client to Main Menu without looping

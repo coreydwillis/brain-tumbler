@@ -453,6 +453,8 @@ private:
         CyclePlayerScale,
         ToggleOneHitKo,
         ToggleEnemiesAttack,
+        ToggleAttackPassiveAnimals,
+        TogglePeacefulAggressiveAnimals,
         StartCountdown,
         CycleDifficultyPreset,
         CycleEnemyDamage,
@@ -834,6 +836,16 @@ private:
                                  ? "Enemies Attack: ON (Normal Hostility)"
                                  : "Enemies Attack: OFF (Peaceful Mode)",
                              "/peaceful"});
+            items.push_back({MenuActionId::ToggleAttackPassiveAnimals,
+                             net.attack_passive_animals()
+                                 ? "Passive Animals: Attackable (Protect)"
+                                 : "Passive Animals: PROTECTED (Cannot Harm)",
+                             "/passiveanimals"});
+            items.push_back({MenuActionId::TogglePeacefulAggressiveAnimals,
+                             net.peaceful_aggressive_animals()
+                                 ? "Aggressive Animals: PEACEFUL & SAFE"
+                                 : "Aggressive Animals: Normal (Make Peaceful)",
+                             "/peacefulanimals"});
             items.push_back({MenuActionId::StartCountdown,
                              "Start 3-2-1-GO! Psychic Countdown",
                              "/countdown"});
@@ -1128,6 +1140,12 @@ private:
             case MenuActionId::ToggleEnemiesAttack:
                 net.set_enemies_attack(!net.enemies_attack(), &adapter);
                 break;
+            case MenuActionId::ToggleAttackPassiveAnimals:
+                net.set_attack_passive_animals(!net.attack_passive_animals(), &adapter);
+                break;
+            case MenuActionId::TogglePeacefulAggressiveAnimals:
+                net.set_peaceful_aggressive_animals(!net.peaceful_aggressive_animals(), &adapter);
+                break;
             case MenuActionId::StartCountdown:
                 net.start_countdown(3, &adapter);
                 menu_open_ = false;
@@ -1410,7 +1428,8 @@ private:
             low.rfind("/sharedheal ", 0) == 0 || low.rfind("/photo ", 0) == 0 ||
             low.rfind("/radar ", 0) == 0 || low.rfind("/compacthud ", 0) == 0 ||
             low.rfind("/onehit ", 0) == 0 || low.rfind("/peaceful ", 0) == 0 ||
-            low.rfind("/enemiesattack ", 0) == 0) {
+            low.rfind("/enemiesattack ", 0) == 0 || low.rfind("/passiveanimals ", 0) == 0 ||
+            low.rfind("/peacefulanimals ", 0) == 0) {
             std::string base = "/portal ";
             if (low.rfind("/freeroam ", 0) == 0) base = "/freeroam ";
             else if (low.rfind("/caughtjoin ", 0) == 0) base = "/caughtjoin ";
@@ -1426,6 +1445,8 @@ private:
             else if (low.rfind("/onehit ", 0) == 0) base = "/onehit ";
             else if (low.rfind("/peaceful ", 0) == 0) base = "/peaceful ";
             else if (low.rfind("/enemiesattack ", 0) == 0) base = "/enemiesattack ";
+            else if (low.rfind("/passiveanimals ", 0) == 0) base = "/passiveanimals ";
+            else if (low.rfind("/peacefulanimals ", 0) == 0) base = "/peacefulanimals ";
             const std::string prefix = low.substr(base.size());
             for (const char* opt : {"on", "off"}) {
                 const std::string os(opt);
@@ -1544,7 +1565,7 @@ private:
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
-            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ",
+            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ", "/passiveanimals ", "/peacefulanimals ",
             "/gravity ", "/moon", "/speed ", "/turbo", "/scale ", "/tiny", "/giant", "/countdown",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",

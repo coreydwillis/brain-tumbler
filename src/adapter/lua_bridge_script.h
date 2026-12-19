@@ -1872,6 +1872,9 @@ struct GameModeFxState {
     bool one_hit_ko_synced = false;
     bool last_enemies_attack = true;
     bool enemies_attack_synced = false;
+    bool last_attack_passive_animals = true;
+    bool last_peaceful_aggressive_animals = false;
+    bool wildlife_rules_synced = false;
     bool last_local_caught = false;
     int last_countdown_sec = -1;
     bool last_lava_active = false;
@@ -1939,6 +1942,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.player_scale_synced = false;
         fx.one_hit_ko_synced = false;
         fx.enemies_attack_synced = false;
+        fx.wildlife_rules_synced = false;
         fx.last_local_caught = false;
         fx.last_countdown_sec = -1;
         fx.last_lava_active = false;
@@ -2013,6 +2017,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.player_scale_synced = false;
         fx.one_hit_ko_synced = false;
         fx.enemies_attack_synced = false;
+        fx.wildlife_rules_synced = false;
         fx.last_team_cp_sig.clear();
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
@@ -2096,6 +2101,15 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.enemies_attack_synced = true;
         fx.last_enemies_attack = want_enemies_atk;
         adapter.set_enemies_attack(want_enemies_atk);
+    }
+    const bool want_atk_passive = net.attack_passive_animals();
+    const bool want_peaceful_agg = net.peaceful_aggressive_animals();
+    if (!fx.wildlife_rules_synced || want_atk_passive != fx.last_attack_passive_animals ||
+        want_peaceful_agg != fx.last_peaceful_aggressive_animals) {
+        fx.wildlife_rules_synced = true;
+        fx.last_attack_passive_animals = want_atk_passive;
+        fx.last_peaceful_aggressive_animals = want_peaceful_agg;
+        adapter.set_wildlife_rules(want_atk_passive, want_peaceful_agg);
     }
     const int cd_sec = net.countdown_seconds_left();
     if (cd_sec != fx.last_countdown_sec) {
@@ -6729,6 +6743,9 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
                 if (__psycoop_in_enemy_dmg_hook or 0) == 1 then
                     return orig(self, dmg, a2, a3, a4)
                 end
+                if __psycoop_is_protected_animal and __psycoop_is_protected_animal(self) == 1 then
+                    return
+                end
                 local amt = (type(dmg) == "number" and dmg > 0) and dmg or 1
                 if __psycoop_remote_event == 0 then
                     __psycoop_emit_enemy_damage(self, tostring(amt), 1)
@@ -6753,6 +6770,9 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
                 if (__psycoop_in_enemy_dmg_hook or 0) == 1 then
                     return orig(self, amt, a2, a3)
                 end
+                if __psycoop_is_protected_animal and __psycoop_is_protected_animal(self) == 1 then
+                    return
+                end
                 local delta = (type(amt) == "number" and amt > 0) and amt or 1
                 if __psycoop_remote_event == 0 then
                     __psycoop_emit_enemy_damage(self, "hl:" .. tostring(delta), 0)
@@ -6773,6 +6793,9 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
                 if not orig then return end
                 if (__psycoop_in_enemy_dmg_hook or 0) == 1 then
                     return orig(self, a1, a2, a3)
+                end
+                if __psycoop_is_protected_animal and __psycoop_is_protected_animal(self) == 1 then
+                    return
                 end
                 if __psycoop_remote_event == 0 and not self.__psycoop_orig_take_damage then
                     __psycoop_emit_enemy_damage(self, "melee", 0)
@@ -6799,6 +6822,9 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
                 if not orig then return end
                 if (__psycoop_in_enemy_dmg_hook or 0) == 1 then
                     return orig(self, a1, a2, a3)
+                end
+                if __psycoop_is_protected_animal and __psycoop_is_protected_animal(self) == 1 then
+                    return
                 end
                 if __psycoop_remote_event == 0 and not self.__psycoop_orig_take_damage then
                     __psycoop_emit_enemy_damage(self, "psiblast", 0)
@@ -6827,6 +6853,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
             ent = FindScriptObject(entName)
         end
         if not ent or (IsDead and IsDead(ent) == 1) then return end
+        if __psycoop_is_protected_animal and __psycoop_is_protected_animal(ent) == 1 then return end
         __psycoop_hook_enemy_combat(ent)
         __psycoop_enemy_last_remote_hit[entName] = __psycoop_level_age or 0
         if isNum == 1 then
@@ -6870,9 +6897,15 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     end
 
     function __psycoop_enemy_scan_cb(ent)
-        if __psycoop_is_combat_enemy(ent) == 1 then
+        local is_ce = __psycoop_is_combat_enemy(ent)
+        local is_pa = (__psycoop_is_passive_animal and __psycoop_is_passive_animal(ent) == 1) and 1 or 0
+        local is_aa = (__psycoop_is_aggressive_animal and __psycoop_is_aggressive_animal(ent) == 1) and 1 or 0
+        if is_ce == 1 or is_pa == 1 or is_aa == 1 then
             __psycoop_hook_enemy_combat(ent)
-            if __psycoop_enemies_attack == 0 and __psycoop_pacify_enemy then
+            if __psycoop_hook_animal_protection then
+                __psycoop_hook_animal_protection(ent)
+            end
+            if __psycoop_pacify_enemy and __psycoop_should_pacify_enemy and __psycoop_should_pacify_enemy(ent) == 1 then
                 __psycoop_pacify_enemy(ent)
             end
         end
@@ -7251,13 +7284,118 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
     end
 
     if __psycoop_enemies_attack == nil then __psycoop_enemies_attack = 1 end
+    if __psycoop_attack_passive_animals == nil then __psycoop_attack_passive_animals = 1 end
+    if __psycoop_peaceful_aggressive_animals == nil then __psycoop_peaceful_aggressive_animals = 0 end
 
     function __psycoop_set_enemies_attack(enabled)
         __psycoop_enemies_attack = (enabled == 1) and 1 or 0
     end
 
+    function __psycoop_set_wildlife_rules(atkPassive, peacefulAgg)
+        __psycoop_attack_passive_animals = (atkPassive == 1) and 1 or 0
+        __psycoop_peaceful_aggressive_animals = (peacefulAgg == 1) and 1 or 0
+    end
+
+    function __psycoop_is_passive_animal(ent)
+        if not ent or type(ent) ~= "table" then return 0 end
+        if ent == (Global and Global.player) or ent == __psycoop_local_avatar then return 0 end
+        local en = strlower and strlower(ent.Name or "") or ""
+        local et = strlower and strlower(ent.Type or "") or ""
+        if en == "" and et == "" then return 0 end
+        if not strfind then return 0 end
+        if strfind(en, "psycoop", 1, 1) or strfind(en, "lungfish", 1, 1) or strfind(et, "lungfish", 1, 1)
+           or strfind(en, "demonbunny", 1, 1) or strfind(et, "demonbunny", 1, 1)
+           or strfind(en, "whistle", 1, 1) or strfind(en, "feather", 1, 1)
+           or strfind(en, "statue", 1, 1) or strfind(en, "dinner", 1, 1)
+           or strfind(en, "gibs", 1, 1) or strfind(en, "hat", 1, 1)
+           or strfind(et, "props.", 1, 1) or strfind(et, "collectibles.", 1, 1) or strfind(et, "triggers.", 1, 1) then
+            return 0
+        end
+        local s = en .. " " .. et
+        if strfind(s, "squirrel", 1, 1) or strfind(s, "birdie", 1, 1) or strfind(s, "cutebird", 1, 1)
+           or strfind(s, "ca_bird", 1, 1) or strfind(s, "crow", 1, 1) or strfind(s, "bunny", 1, 1)
+           or strfind(s, "rabbit", 1, 1) or strfind(s, "frog", 1, 1) or strfind(s, "deer", 1, 1)
+           or strfind(s, "butterfly", 1, 1) or strfind(s, "turtle", 1, 1) or strfind(s, "duck", 1, 1)
+           or strfind(s, "chipmunk", 1, 1) or strfind(s, "critter", 1, 1) or strfind(s, "gopher", 1, 1)
+           or strfind(s, "pigeon", 1, 1) or strfind(s, "fish", 1, 1) then
+            return 1
+        end
+        return 0
+    end
+
+    function __psycoop_is_aggressive_animal(ent)
+        if not ent or type(ent) ~= "table" then return 0 end
+        if ent == (Global and Global.player) or ent == __psycoop_local_avatar then return 0 end
+        local en = strlower and strlower(ent.Name or "") or ""
+        local et = strlower and strlower(ent.Type or "") or ""
+        if en == "" and et == "" then return 0 end
+        if not strfind then return 0 end
+        if strfind(en, "psycoop", 1, 1) or strfind(en, "teddybear", 1, 1) or strfind(et, "teddybear", 1, 1)
+           or strfind(en, "lungfish", 1, 1) or strfind(et, "lungfish", 1, 1)
+           or strfind(et, "props.", 1, 1) or strfind(et, "collectibles.", 1, 1) or strfind(et, "triggers.", 1, 1) then
+            return 0
+        end
+        local s = en .. " " .. et
+        if strfind(s, "bear", 1, 1) or strfind(s, "cougar", 1, 1) or strfind(s, "as_rat", 1, 1)
+           or strfind(s, "confusionrat", 1, 1) or strfind(s, "enemies.rat", 1, 1) or strfind(s, "rat_", 1, 1)
+           or strfind(s, "_rat", 1, 1) or strfind(s, "demonbunny", 1, 1) or strfind(s, "spider", 1, 1)
+           or strfind(s, "wolf", 1, 1) or strfind(s, "snake", 1, 1) or strfind(s, "shark", 1, 1)
+           or strfind(s, "wasp", 1, 1) or strfind(s, "beehive", 1, 1) then
+            return 1
+        end
+        return 0
+    end
+
+    function __psycoop_is_protected_animal(ent)
+        if not ent then return 0 end
+        if (__psycoop_attack_passive_animals or 1) == 0 and __psycoop_is_passive_animal(ent) == 1 then
+            return 1
+        end
+        if (__psycoop_peaceful_aggressive_animals or 0) == 1 and __psycoop_is_aggressive_animal(ent) == 1 then
+            return 1
+        end
+        return 0
+    end
+
+    function __psycoop_should_pacify_enemy(ent)
+        if not ent then return 0 end
+        if (__psycoop_enemies_attack or 1) == 0 then return 1 end
+        if (__psycoop_peaceful_aggressive_animals or 0) == 1 and __psycoop_is_aggressive_animal(ent) == 1 then
+            return 1
+        end
+        return 0
+    end
+
+    function __psycoop_wrap_ani(ent, mname)
+        local orig_fn = ent[mname]
+        if type(orig_fn) ~= "function" then return end
+        ent[mname] = function(self, a1, a2, a3, a4)
+            if __psycoop_is_protected_animal and __psycoop_is_protected_animal(self) == 1 then
+                return
+            end
+            return %orig_fn(self, a1, a2, a3, a4)
+        end
+    end
+
+    function __psycoop_hook_animal_protection(ent)
+        if not ent or type(ent) ~= "table" then return end
+        if ent.__psycoop_animal_hooked == 1 then return end
+        if __psycoop_is_passive_animal(ent) ~= 1 and __psycoop_is_aggressive_animal(ent) ~= 1 then return end
+        ent.__psycoop_animal_hooked = 1
+        local methods = {
+            "onDamage", "onFirestart", "onFireStart", "onPyrokinesis",
+            "onConfusion", "onTelekinesis", "onTKPickup", "onTKThrow",
+            "onMelee", "onAttack", "onPlayerCollide"
+        }
+        local i = 1
+        while i <= 11 do
+            __psycoop_wrap_ani(ent, methods[i])
+            i = i + 1
+        end
+    end
+
     function __psycoop_pacify_enemy(ent)
-        if not ent or (__psycoop_enemies_attack ~= 0) then return 0 end
+        if not ent or __psycoop_should_pacify_enemy(ent) ~= 1 then return 0 end
         if ent.rTarget ~= nil then ent.rTarget = nil end
         if ent.target ~= nil then ent.target = nil end
         if type(ent.currentMode) == "table" then
@@ -7320,7 +7458,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
 
         local k, ent = next(__psycoop_tracked_enemies, nil)
         while k ~= nil do
-            if ent and (not IsDead or IsDead(ent) ~= 1) then
+            if ent and (not IsDead or IsDead(ent) ~= 1) and (not __psycoop_is_protected_animal or __psycoop_is_protected_animal(ent) ~= 1) then
                 local last_hit = __psycoop_enemy_last_local_hit[k] or -999
                 if (age - last_hit) > 5 then
                     local ex, ey, ez = GetPosition(ent)
@@ -7369,6 +7507,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
 
     function __psycoop_client_check_boss_attack(ent, name, bx, by, bz, anim)
         if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 or __psycoop_enemies_attack == 0 then return end
+        if __psycoop_should_pacify_enemy and __psycoop_should_pacify_enemy(ent) == 1 then return end
         if (__psycoop_boss_hit_iframes or 0) > 0 then return end
         if __psycoop_is_combat_enemy and __psycoop_is_combat_enemy(ent) ~= 1 then return end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
@@ -7504,7 +7643,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local k, ent = next(__psycoop_tracked_enemies, nil)
         while k ~= nil do
             if ent and (not IsDead or IsDead(ent) ~= 1) then
-                if __psycoop_enemies_attack == 0 and __psycoop_pacify_enemy then
+                if __psycoop_pacify_enemy and __psycoop_should_pacify_enemy and __psycoop_should_pacify_enemy(ent) == 1 then
                     __psycoop_pacify_enemy(ent)
                 else
                 local chosen_slot = -1
