@@ -124,7 +124,7 @@ When a player joins through the relay, the relay tells both sides about each oth
 
 - Lobby passwords are **SHA-256 hashed with a salt**. No plaintext password is sent over UDP or stored in `psycoopdx.ini`.
 - The relay has brute-force rate limiting and flood protection.
-- The optional offensive-word chat filter downloads the community LDNOOBW list at runtime and caches it locally. No word lists are stored in this repository.
+- The [name filter](launcher.md#player-and-server-names) checks player and server names locally.
 
 More: [Online Relay & Dedicated Server Guide](online-relay.md) and [Online Matchmaking Design](online-matchmaking-design.md).
 

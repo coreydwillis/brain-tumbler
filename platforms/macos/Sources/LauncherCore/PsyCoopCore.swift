@@ -1428,10 +1428,10 @@ public enum CoopSaveBrowser {
     }
 }
 
-/// External community offensive-word / phrase filter backed by LDNOOBW on GitHub (zero words in repo).
+private let BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys"
 public final class CommunityWordFilter: @unchecked Sendable {
     public static let defaultWordlistURL = URL(
-        string: "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/master/en"
+        string: "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt"
     )!
     private static let cacheTTL: TimeInterval = 7 * 24 * 3600
     private static let maxBytes = 512 * 1024
@@ -1444,7 +1444,8 @@ public final class CommunityWordFilter: @unchecked Sendable {
     public init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("psycoopdx", isDirectory: true)
-        self.cacheURL = support.appendingPathComponent("word_filter_cache.txt")
+        self.cacheURL = support.appendingPathComponent("names_v1.txt")
+        loadFromText(BUNDLED_NAMES)
         loadCached()
     }
 
@@ -1480,6 +1481,7 @@ public final class CommunityWordFilter: @unchecked Sendable {
             if norm.count < 2 { continue }
             if norm.contains(" ") { phr.append(norm) } else { words.insert(norm) }
         }
+        guard !words.isEmpty || !phr.isEmpty else { return 0 }
         lock.lock()
         singleWords = words
         phrases = phr

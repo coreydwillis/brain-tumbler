@@ -97,7 +97,10 @@ namespace PsyCoopDX
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
-                Shown += (o, e) => BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
+                Shown += (o, e) => {
+                    System.Threading.ThreadPool.QueueUserWorkItem(_ => PsyCoopCore.RefreshNames());
+                    BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
+                };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -1194,7 +1197,7 @@ namespace PsyCoopDX
             {
                 var hp = PsyCoopCore.ParseRelayHostPort(tbRelayHost.Text, 27779);
                 var rc = (tbRoomCode.Text ?? "").Trim();
-                tbInviteCode.Text = hp != null && !string.IsNullOrEmpty(rc)
+                tbInviteCode.Text = hp != null && PsyCoopCore.IsRoomCode(rc)
                     ? rc + "@" + hp.Item1 + ":" + hp.Item2
                     : "(enter Relay Address & Room Code)";
             }
@@ -1272,6 +1275,11 @@ namespace PsyCoopDX
                 opts.RelayHost = hp.Item1;
                 opts.RelayPort = hp.Item2;
                 opts.RoomCode = tbRoomCode.Text.Trim();
+                if (!PsyCoopCore.IsRoomCode(opts.RoomCode))
+                {
+                    MessageDialog.Show(this, ProductInfo.Name, "Use 2-32 letters, digits, underscores or hyphens. Room codes cannot be all digits.", Severity.Warning);
+                    return;
+                }
             }
             TryLaunch(opts);
         }
@@ -1287,7 +1295,7 @@ namespace PsyCoopDX
             var opts = CollectBaseOptions("client");
             opts.Password = tbJoinPassword.Text;
 
-            var online = PsyCoopCore.ParseOnlineInvite(raw);
+            var online = PsyCoopCore.ResolveOnlineInvite(raw, tbBrowserRelay.Text.Trim());
             if (online != null)
             {
                 opts.RelayHost = online.Host;

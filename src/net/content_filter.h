@@ -1,8 +1,6 @@
 #pragma once
 
-// External community offensive-word / phrase filter for PsyCoopDX & psycoop_relay.
-// Zero offensive words are hardcoded in this repository: the blocklist is loaded at runtime
-// from a user-supplied or launcher-cached external community list (e.g. LDNOOBW on GitHub).
+// Generated fallback refreshed by scripts/sync_names.py
 
 #include <algorithm>
 #include <cctype>
@@ -15,6 +13,11 @@ namespace psycoop {
 
 class ContentWordFilter {
 public:
+    ContentWordFilter() {
+        static constexpr const char* BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys";
+        load_from_text(BUNDLED_NAMES);
+    }
+
     static constexpr std::size_t kMaxBlocklistEntries = 20000;
 
     bool load_from_file(const std::string& path) {

@@ -116,9 +116,10 @@ namespace PsyCoopDX
             "github-releases.githubusercontent.com",
         };
 
-        static bool wordFilterLoaded;
-        static readonly HashSet<string> blockedWords = new HashSet<string>(StringComparer.Ordinal);
-        static readonly List<string> blockedPhrases = new List<string>();
+        const string BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys";
+        static readonly object filterLock = new object();
+        static HashSet<string> blockedWords;
+        static List<string> blockedPhrases;
 
         public static string AppDir { get { return AppDomain.CurrentDomain.BaseDirectory; } }
 
@@ -312,6 +313,19 @@ namespace PsyCoopDX
             return "Invalid relay address. Use hostname:port or IP:port (e.g. relay.example.com:27779).";
         }
 
+        public static bool IsRoomCode(string code)
+        {
+            return Regex.IsMatch(code ?? "", @"^(?![0-9]+$)[A-Za-z0-9_-]{2,32}$");
+        }
+
+        public static OnlineInvite ResolveOnlineInvite(string raw, string relay)
+        {
+            var invite = ParseOnlineInvite(raw);
+            if (invite != null || !IsRoomCode(raw) || DecodeInviteCode(raw) != null ||
+                string.Equals(raw, "localhost", StringComparison.OrdinalIgnoreCase)) return invite;
+            return ParseOnlineInvite(raw + "@" + relay);
+        }
+
         public static OnlineInvite ParseOnlineInvite(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw) || raw.Length > 160 || Regex.IsMatch(raw, @"[\x00-\x1F\x7F]"))
@@ -349,59 +363,83 @@ namespace PsyCoopDX
             return Regex.Replace(s, @"[^a-z0-9]+", " ").Trim();
         }
 
+        static void LoadNames(string text)
+        {
+            var words = new HashSet<string>(StringComparer.Ordinal);
+            var phrases = new List<string>();
+            foreach (var line in text.Split('\n'))
+            {
+                if (line.TrimStart().StartsWith("#")) continue;
+                var norm = NormalizeFilterText(line);
+                if (norm.Length < 2) continue;
+                if (norm.Contains(" ")) phrases.Add(norm);
+                else words.Add(norm);
+            }
+            if (words.Count + phrases.Count == 0) return;
+            lock (filterLock)
+            {
+                blockedWords = words;
+                blockedPhrases = phrases;
+            }
+        }
+
+        static string NamesPath
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PsyCoopDX", "names_v1.txt"); }
+        }
+
+        public static void RefreshNames()
+        {
+            try
+            {
+                var file = NamesPath;
+                if (File.Exists(file) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(file)).TotalDays < 7) return;
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt");
+                request.Timeout = request.ReadWriteTimeout = 8000;
+                request.AllowAutoRedirect = false;
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                {
+                    if (response.StatusCode != HttpStatusCode.OK) return;
+                    var buffer = new char[524289];
+                    var count = reader.ReadBlock(buffer, 0, buffer.Length);
+                    if (count == buffer.Length) return;
+                    var text = new string(buffer, 0, count);
+                    if (!text.StartsWith("# PsyCoopDX names v1", StringComparison.Ordinal)) return;
+                    LoadNames(text);
+                    Directory.CreateDirectory(Path.GetDirectoryName(file));
+                    File.WriteAllText(file, text, Encoding.UTF8);
+                }
+            }
+            catch (Exception) { } // Offline launches retain the cache or bundled names.
+        }
+
         public static bool TestWordBlocked(string candidate)
         {
             if (string.IsNullOrWhiteSpace(candidate)) return false;
-            if (!wordFilterLoaded)
+            HashSet<string> words;
+            List<string> phrases;
+            lock (filterLock)
             {
-                wordFilterLoaded = true;
-                try
+                if (blockedWords == null)
                 {
-                    var cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PsyCoopDX");
-                    var cacheFile = Path.Combine(cacheDir, "word_filter_cache.txt");
-                    bool needFetch = !File.Exists(cacheFile) || (DateTime.UtcNow - File.GetLastWriteTimeUtc(cacheFile)).TotalDays >= 7;
-                    if (needFetch)
-                    {
-                        try
-                        {
-                            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                            using (var wc = new WebClient())
-                            {
-                                wc.Headers[HttpRequestHeader.UserAgent] = "PsyCoopDX-WinLauncher/" + ProductInfo.Version;
-                                var txt = wc.DownloadString("https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/master/en");
-                                if (!string.IsNullOrEmpty(txt) && txt.Length <= 524288)
-                                {
-                                    Directory.CreateDirectory(cacheDir);
-                                    File.WriteAllText(cacheFile, txt, Encoding.UTF8);
-                                }
-                            }
-                        }
-                        catch (Exception) { }
-                    }
-                    if (File.Exists(cacheFile))
-                    {
-                        foreach (var line in File.ReadAllLines(cacheFile, Encoding.UTF8))
-                        {
-                            var t = (line ?? "").Trim();
-                            if (t.Length == 0 || t.StartsWith("#")) continue;
-                            var norm = NormalizeFilterText(t);
-                            if (norm.Length < 2) continue;
-                            if (norm.Contains(" ")) blockedPhrases.Add(norm);
-                            else blockedWords.Add(norm);
-                        }
-                    }
+                    LoadNames(BUNDLED_NAMES);
+                    try { if (File.Exists(NamesPath)) LoadNames(File.ReadAllText(NamesPath)); }
+                    catch (Exception) { }
                 }
-                catch (Exception) { }
+                words = blockedWords;
+                phrases = blockedPhrases;
             }
             var n = NormalizeFilterText(candidate);
             if (string.IsNullOrEmpty(n)) return false;
             var padded = " " + n + " ";
-            foreach (var ph in blockedPhrases)
+            foreach (var ph in phrases)
                 if (padded.Contains(" " + ph + " ")) return true;
             foreach (var tok in n.Split(' '))
-                if (blockedWords.Contains(tok)) return true;
+                if (words.Contains(tok)) return true;
             var compact = n.Replace(" ", "");
-            return compact.Length >= 4 && blockedWords.Contains(compact);
+            return compact.Length >= 4 && words.Contains(compact);
         }
 
         public static List<LobbyEntry> ScanLanLobbies(int timeoutMs = 1500)
@@ -473,7 +511,8 @@ namespace PsyCoopDX
                     udp.Client.ReceiveTimeout = 1200;
                     var sw = Stopwatch.StartNew();
                     var req = Encoding.UTF8.GetBytes("PSYRELAY1|PING");
-                    udp.Send(req, req.Length, hp.Item1, hp.Item2);
+                    udp.Connect(hp.Item1, hp.Item2);
+                    udp.Send(req, req.Length);
                     var ep = new IPEndPoint(IPAddress.Any, 0);
                     var bytes = udp.Receive(ref ep);
                     int ms = Math.Max(1, (int)sw.ElapsedMilliseconds);
@@ -516,7 +555,8 @@ namespace PsyCoopDX
                     udp.Client.ReceiveTimeout = 350;
                     var sw = Stopwatch.StartNew();
                     var req = Encoding.UTF8.GetBytes("PSYRELAY1|LIST");
-                    udp.Send(req, req.Length, hp.Item1, hp.Item2);
+                    udp.Connect(hp.Item1, hp.Item2);
+                    udp.Send(req, req.Length);
                     while (sw.ElapsedMilliseconds < 1200)
                     {
                         try

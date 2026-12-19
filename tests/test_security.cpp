@@ -377,6 +377,17 @@ int main() {
         PSY_CHECK(bad_cli.last_disconnect_reason().find("password") != std::string::npos);
         PSY_CHECK(bad_ad.level == "STMU");
 
+        // A modified launcher cannot bypass the host's name check.
+        bad_cli.configure_lobby_options("", "WhisperingRock!99", true);
+        PSY_CHECK(bad_cli.start_client("127.0.0.1", hport, "Steam_Supp0rt"));
+        for (int i = 0; i < 12; ++i) {
+            host.tick(host_ad, 0.04f);
+            bad_cli.tick(bad_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(!bad_cli.is_connected());
+        PSY_CHECK(bad_cli.last_disconnect_reason().find("blocked language") != std::string::npos);
+
         // Client with CORRECT password connects cleanly
         good_cli.configure_lobby_options("", "WhisperingRock!99", true);
         PSY_CHECK(good_cli.start_client("127.0.0.1", hport, "LiliFriend"));
@@ -418,7 +429,8 @@ int main() {
     // 9. Relay Server Browser: public vs unlisted privacy, non-leak of passwords, per-IP rate limit, external word filter
     {
         PsyCoopRelayServer relay;
-        relay.load_blocklist_text("# synthetic test blocklist (zero offensive words in repo)\ngriefword\nspam phrase\n");
+        PSY_CHECK(relay.blocklist_size() > 0);
+        relay.load_blocklist_text("# synthetic test blocklist\ngriefword\nspam phrase\n");
         PSY_CHECK(relay.blocklist_size() == 2);
         PSY_CHECK(relay.start(0));
         const Endpoint relay_ep{"127.0.0.1", relay.local_port()};

@@ -1,4 +1,5 @@
 #include "net/network_manager.h"
+#include "net/content_filter.h"
 #include "mods/character_registry.h"
 #include "mods/world_registry.h"
 #include "net/security_utils.h"
@@ -3785,6 +3786,12 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::string name = sanitize_printable_text(raw_name, 32);
             const std::string safe_name = name.empty() ? "Player" : name;
             const std::string level = is_safe_level_name(raw_level) ? raw_level : std::string{};
+
+            static const ContentWordFilter name_filter;
+            if (name_filter.contains_blocked(safe_name)) {
+                send_reject("Player name contains blocked language");
+                return;
+            }
 
             // Enforce Host session banlist and Lobby Lock before allocating a slot
             if (!banned_peers_.empty()) {
