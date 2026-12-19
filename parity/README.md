@@ -9,3 +9,7 @@ When adding a feature, update the contract with the UI entry points and relevant
 Windows CI also renders each launcher page in light and dark themes, validates the PNG set, and uploads it for visual review. Captures use WinForms rendering and do not verify GPU output or compare pixels across operating systems.
 
 The parity workflow also builds the SwiftUI frontend on macOS, compiles Linux frontend sources, and exercises the Windows UI. Existing CI runs the platform builds and shared behavioral tests. Windows capture artifacts support manual visual review.
+
+## Linux baseline
+
+The Linux UI job runs GTK under Xvfb with an empty home directory. It checks startup, uncaught Python exceptions, window dimensions and rendered colors, and uploads a screenshot and log. Compare the GTK artifact with the Windows captures and review the SwiftUI build when a page changes. AppStream and desktop validation run in the same job.

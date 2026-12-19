@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.9.726 LANGUAGES C CXX)
+project(psycoopdx VERSION 0.9.727 LANGUAGES C CXX)
 
 include(FetchContent)
 

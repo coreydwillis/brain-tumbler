@@ -126,7 +126,7 @@ Want the full list of chat commands, modes, and characters? See [Game Modes & Ch
 Yes, it's free. No, it doesn't include the game. It works with the copy you already own, and it contains no copyrighted game files.
 
 **Will it mess up my game?**
-psycoopdx doesn't replace or edit any of the game's own files. On Windows it puts one extra file (`dinput8.dll`) in your game folder so it can load itself. Deleting that file puts the game back to normal.
+psycoopdx doesn't replace or edit any of the game's own files. On Windows it puts one extra file (`dinput8.dll`) in your game folder so it can load itself. The Windows launcher sets `PSYCOOP_MULTIPLAYER=1` for its game process. Direct launches use single-player, even with a saved host or join configuration. Run the updated multiplayer launcher once to refresh an older proxy.
 
 **Windows Defender or my antivirus flagged a file.**
 This is a common false alarm. Antivirus tools are often suspicious of the `dinput8.dll` loading trick that psycoopdx (and many other game mods) use. See [Troubleshooting](docs/troubleshooting.md) for how to allow it.

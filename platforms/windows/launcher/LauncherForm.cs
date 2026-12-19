@@ -165,6 +165,12 @@ namespace PsyCoopDX
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            int index = (int)(keyData & Keys.KeyCode) - (int)Keys.D1;
+            if ((keyData & Keys.Modifiers) == Keys.Control && index >= 0 && index < pages.Count)
+            {
+                ShowPage(index);
+                return true;
+            }
             if (keyData == (Keys.Alt | Keys.Left) && pageHistory.Count > 0)
             {
                 navigatingBack = true;
@@ -194,7 +200,12 @@ namespace PsyCoopDX
                     PerformLayout();
                     for (int i = 0; i < pages.Count; i++)
                     {
-                        ShowPage(i);
+                        var message = new Message();
+                        if (!ProcessCmdKey(ref message, Keys.Control | (Keys)((int)Keys.D1 + i)))
+                            throw new InvalidOperationException("Section shortcut was ignored");
+                        if (btnPrimaryLaunch.Text != (i == 1 ? "Join & Launch" : "Host & Launch"))
+                            throw new InvalidOperationException("Launch action does not match section");
+
                         for (int j = 0; j < pages.Count; j++)
                             if (pages[j].Visible != (i == j) || navItems[j].Selected != (i == j))
                                 throw new InvalidOperationException("Navigation failed at page " + i + ", item " + j);
