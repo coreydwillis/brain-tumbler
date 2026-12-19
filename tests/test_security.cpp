@@ -762,7 +762,8 @@ int main() {
             PSY_CHECK(hnet.goto_world("milkman", had));
             PSY_CHECK(had.level == "MMI1");
 
-            // Connect client to verify Map Join / Leave notifications
+            // Connect client in MMI1 to verify Map Join / Leave notifications
+            cad.level = "MMI1";
             PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "MapFriend"));
             for (int i = 0; i < 15; ++i) {
                 hnet.tick(had, 0.04f);
@@ -976,8 +977,8 @@ int main() {
         }
         PSY_CHECK(saw_stats);
 
-        // Client disconnecting automatically cleans up their dropped portal!
-        cnet.stop();
+        // Client leaving multiplayer automatically cleans up their dropped portal!
+        cnet.leave_multiplayer(cad);
         for (int i = 0; i < 8; ++i) {
             hnet.tick(had, 0.04f);
             tick_gamemode_effects(hnet, gm, had, hfx);
