@@ -331,7 +331,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.5.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.5.2"
     }
 
     static var psychonautsDataDir: URL {
@@ -410,9 +410,34 @@ enum MacLauncherCore {
         }
     }
 
-    static func loadDisplaySettings() -> DisplaySettingsData {
+    static func displaySettingsReadCandidates(gameDir: String) -> [URL] {
+        var urls: [URL] = []
+        if let appBundle = resolveAppBundle(from: gameDir) {
+            urls.append(appBundle.appendingPathComponent("DisplaySettings.ini"))
+            urls.append(appBundle.appendingPathComponent("Contents/DisplaySettings.ini"))
+            urls.append(appBundle.appendingPathComponent("Contents/Resources/DisplaySettings.ini"))
+        }
+        urls.append(displaySettingsURL)
+        var unique: [URL] = []
+        var seen = Set<String>()
+        for u in urls {
+            let key = u.resolvingSymlinksInPath().path
+            if seen.insert(key).inserted { unique.append(u) }
+        }
+        return unique
+    }
+
+    static func loadDisplaySettings(gameDir: String = "") -> DisplaySettingsData {
         var s = DisplaySettingsData()
-        guard let raw = try? String(contentsOf: displaySettingsURL, encoding: .utf8) else {
+        let fm = FileManager.default
+        let existing = displaySettingsReadCandidates(gameDir: gameDir).filter { fm.fileExists(atPath: $0.path) }
+        let targetURL = existing.max(by: {
+            let d0 = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let d1 = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return d0 < d1
+        }) ?? displaySettingsURL
+
+        guard let raw = try? String(contentsOf: targetURL, encoding: .utf8) else {
             return s
         }
         var kv: [String: String] = [:]
@@ -436,9 +461,8 @@ enum MacLauncherCore {
         return s
     }
 
-    static func saveDisplaySettings(_ s: DisplaySettingsData) throws {
+    static func saveDisplaySettings(_ s: DisplaySettingsData, gameDir: String = "") throws {
         let fm = FileManager.default
-        try fm.createDirectory(at: psychonautsDataDir, withIntermediateDirectories: true)
         let b: (Bool) -> String = { $0 ? "true" : "false" }
         let content = [
             "[DisplaySettings]",
@@ -453,12 +477,53 @@ enum MacLauncherCore {
             String(format: "GammaCorrection=%.6f", s.gamma_correction),
             "",
         ].joined(separator: "\n")
-        try content.write(to: displaySettingsURL, atomically: true, encoding: .utf8)
+
+        var wroteAny = false
+        var lastError: Error? = nil
+
+        // GOG macOS stores DisplaySettings.ini inside Psychonauts.app/DisplaySettings.ini
+        if let appBundle = resolveAppBundle(from: gameDir) {
+            let bundlePrimary = appBundle.appendingPathComponent("DisplaySettings.ini")
+            do {
+                try content.write(to: bundlePrimary, atomically: true, encoding: .utf8)
+                wroteAny = true
+            } catch {
+                lastError = error
+            }
+            for sub in ["Contents/DisplaySettings.ini", "Contents/Resources/DisplaySettings.ini"] {
+                let extra = appBundle.appendingPathComponent(sub)
+                if fm.fileExists(atPath: extra.path) {
+                    try? content.write(to: extra, atomically: true, encoding: .utf8)
+                }
+            }
+        }
+
+        // Steam / standard macOS builds store DisplaySettings.ini under ~/Library/Application Support/Psychonauts/
+        let appSupportExists = fm.fileExists(atPath: psychonautsDataDir.path)
+        if appSupportExists || !wroteAny {
+            do {
+                try fm.createDirectory(at: psychonautsDataDir, withIntermediateDirectories: true)
+                try content.write(to: displaySettingsURL, atomically: true, encoding: .utf8)
+                wroteAny = true
+            } catch {
+                lastError = error
+            }
+        }
+
+        if !wroteAny, let err = lastError {
+            throw err
+        }
     }
 
     static func findProfileINIs(gameDir: String) -> [URL] {
         let fm = FileManager.default
-        var roots = [psychonautsDataDir.appendingPathComponent("Profiles", isDirectory: true)]
+        var roots: [URL] = []
+        if let appBundle = resolveAppBundle(from: gameDir) {
+            roots.append(appBundle.appendingPathComponent("Profiles", isDirectory: true))
+            roots.append(appBundle.appendingPathComponent("Contents/Profiles", isDirectory: true))
+            roots.append(appBundle.appendingPathComponent("Contents/Resources/Profiles", isDirectory: true))
+        }
+        roots.append(psychonautsDataDir.appendingPathComponent("Profiles", isDirectory: true))
         if !gameDir.isEmpty {
             let g = URL(fileURLWithPath: gameDir)
             if g.pathExtension.lowercased() != "app" {
@@ -679,7 +744,7 @@ enum MacLauncherCore {
             if !detected.isEmpty { gameDir = detected }
         }
 
-        let settings = loadDisplaySettings()
+        let settings = loadDisplaySettings(gameDir: gameDir)
         let inis = findProfileINIs(gameDir: gameDir)
         let controls: ControlSettingsData
         if let existing = loadedControls {
@@ -737,7 +802,7 @@ enum MacLauncherCore {
         let jsonData = try JSONSerialization.data(withJSONObject: configDict, options: [.prettyPrinted, .sortedKeys])
         try jsonData.write(to: launcherConfigURL, options: .atomic)
 
-        try saveDisplaySettings(settings)
+        try saveDisplaySettings(settings, gameDir: gameDir)
         return applyProfileFixes(controls: controls, fixControllerSpin: syncedFixes.fix_controller_spin, gameDir: gameDir)
     }
 
