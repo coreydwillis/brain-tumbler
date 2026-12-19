@@ -990,8 +990,8 @@ int main() {
 
     // 14. v0.9.48 Collective Unconscious door-room travel (/cu, /cuportal) & Unlock All Items (/allitems)
     {
-        const std::string lua_src = std::string(kSharedLuaHelperChunk1) + kSharedLuaHelperChunk1b +
-                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3 + kSharedLuaHelperChunk3b;
+        std::string lua_src;
+        for (const char* ch : kSharedLuaHelperChunks) lua_src += ch;
         PSY_CHECK(lua_src.find("__psycoop_grant_all_items") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_open_all_cu_doors") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_enter_collective_unconscious") != std::string::npos);
