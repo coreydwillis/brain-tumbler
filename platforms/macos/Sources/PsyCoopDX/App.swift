@@ -151,6 +151,7 @@ final class LauncherModel: ObservableObject {
         }
     }
     @Published var characterPortraits: [String: URL] = [:]
+    @Published var charPortraitSize: Double = 48
     @Published var launcherFixesSynced: Bool = PsychonautsLauncherBridge.load().found
     @Published var launcherEnhancedGraphics: Bool = !PsychonautsLauncherBridge.load().graphicsEnv.isEmpty
     @Published var isLaunching: Bool = false
@@ -2064,6 +2065,17 @@ struct ContentView: View {
                     }
                 }
 
+                HStack(spacing: 10) {
+                    Text("Portrait Size")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Slider(value: $model.charPortraitSize, in: 36...96, step: 4)
+                    Text("\(Int(model.charPortraitSize)) px")
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+
                 if shownChars.isEmpty {
                     HStack(spacing: 12) {
                         Image(systemName: "magnifyingglass")
@@ -2082,7 +2094,10 @@ struct ContentView: View {
                     .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 12)], spacing: 12) {
+                    let pSize = CGFloat(model.charPortraitSize)
+                    let verticalCard = pSize >= 64
+                    let minCardW: CGFloat = verticalCard ? max(144, pSize + 56) : max(175, pSize + 145)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: minCardW), spacing: 12)], spacing: 12) {
                         ForEach(shownChars) { c in
                             let vis = CharacterVisualInfo.info(for: c.id)
                             let selected = model.hostCharacter == c.id
@@ -2090,27 +2105,57 @@ struct ContentView: View {
                             Button {
                                 model.selectCharacter(c.id, displayName: c.displayName)
                             } label: {
-                                HStack(spacing: 12) {
-                                    CharacterAvatarView(
-                                        displayName: c.displayName,
-                                        portraitURL: model.characterPortraits[c.id],
-                                        color: vis.color,
-                                        size: 44
-                                    )
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(c.displayName)
-                                            .font(.headline)
-                                            .lineLimit(1)
-                                        Text(vis.role)
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                    Spacer(minLength: 0)
-                                    if selected {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundColor(.accentColor)
-                                            .font(.title3)
+                                Group {
+                                    if verticalCard {
+                                        VStack(spacing: 8) {
+                                            ZStack(alignment: .topTrailing) {
+                                                CharacterAvatarView(
+                                                    displayName: c.displayName,
+                                                    portraitURL: model.characterPortraits[c.id],
+                                                    color: vis.color,
+                                                    size: pSize
+                                                )
+                                                .frame(maxWidth: .infinity)
+                                                if selected {
+                                                    Image(systemName: "checkmark.circle.fill")
+                                                        .foregroundColor(.accentColor)
+                                                        .font(.title3)
+                                                }
+                                            }
+                                            VStack(spacing: 2) {
+                                                Text(c.displayName)
+                                                    .font(.headline)
+                                                    .lineLimit(1)
+                                                Text(vis.role)
+                                                    .font(.caption)
+                                                    .foregroundColor(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                        }
+                                    } else {
+                                        HStack(spacing: 12) {
+                                            CharacterAvatarView(
+                                                displayName: c.displayName,
+                                                portraitURL: model.characterPortraits[c.id],
+                                                color: vis.color,
+                                                size: pSize
+                                            )
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(c.displayName)
+                                                    .font(.headline)
+                                                    .lineLimit(1)
+                                                Text(vis.role)
+                                                    .font(.caption)
+                                                    .foregroundColor(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                            Spacer(minLength: 0)
+                                            if selected {
+                                                Image(systemName: "checkmark.circle.fill")
+                                                    .foregroundColor(.accentColor)
+                                                    .font(.title3)
+                                            }
+                                        }
                                     }
                                 }
                                 .padding(12)
