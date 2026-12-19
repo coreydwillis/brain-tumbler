@@ -331,7 +331,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.2"
     }
 
     static var psychonautsDataDir: URL {
@@ -1327,17 +1327,17 @@ struct ContentView: View {
         }
 
         Section("Camera Behavior & Feel") {
-            Picker("Horizontal Camera Look (X)", selection: $controls.modern_cam_horiz) {
-                Text("Modern (Push Right to Look Right)").tag(true)
-                Text("Classic 2005 Orbital (Inverted X)").tag(false)
+            Picker("Horizontal Camera (X)", selection: $controls.modern_cam_horiz) {
+                Text("Modern (Right = Look Right)").tag(true)
+                Text("Classic 2005 (Inverted X)").tag(false)
             }
-            Picker("Vertical Camera Look (Y)", selection: $controls.modern_cam_vert) {
-                Text("Modern (Push Up to Look Up)").tag(true)
-                Text("Inverted Vertical (Flight Style)").tag(false)
+            Picker("Vertical Camera (Y)", selection: $controls.modern_cam_vert) {
+                Text("Modern (Up = Look Up)").tag(true)
+                Text("Inverted (Flight Style)").tag(false)
             }
             Picker("First-Person Vertical Aim", selection: $controls.invert_fp_vert) {
-                Text("Standard (Push Up to Aim Up)").tag(false)
-                Text("Inverted Vertical (Flight Style)").tag(true)
+                Text("Standard (Up = Aim Up)").tag(false)
+                Text("Inverted (Flight Style)").tag(true)
             }
             Toggle("Auto-Center Camera Behind Raz While Moving", isOn: $controls.auto_center_camera)
             Toggle("Auto-Level Vertical Camera Pitch While Running", isOn: $controls.auto_level_camera_pitch)
@@ -1678,7 +1678,7 @@ struct ContentView: View {
 struct PsychonautsLauncherApp: App {
     var body: some Scene {
         WindowGroup("Psychonauts Launcher") {
-            ContentView().frame(minWidth: 620, minHeight: 720)
+            ContentView().frame(minWidth: 680, minHeight: 740)
         }
     }
 }

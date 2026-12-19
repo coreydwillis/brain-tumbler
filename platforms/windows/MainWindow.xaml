@@ -138,23 +138,23 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="Horizontal Camera (X):" Width="170" VerticalAlignment="Center"/>
-                                    <ComboBox x:Name="CamHorizCombo" Width="280" SelectionChanged="ControlSelectionChanged">
-                                        <ComboBoxItem Content="Modern (Push Right to Look Right)"/>
-                                        <ComboBoxItem Content="Classic 2005 Orbital (Inverted X)"/>
+                                    <ComboBox x:Name="CamHorizCombo" MinWidth="260" SelectionChanged="ControlSelectionChanged">
+                                        <ComboBoxItem Content="Modern (Right = Look Right)"/>
+                                        <ComboBoxItem Content="Classic 2005 (Inverted X)"/>
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="Vertical Camera (Y):" Width="170" VerticalAlignment="Center"/>
-                                    <ComboBox x:Name="CamVertCombo" Width="280" SelectionChanged="ControlSelectionChanged">
-                                        <ComboBoxItem Content="Modern (Push Up to Look Up)"/>
-                                        <ComboBoxItem Content="Inverted Vertical (Flight Style)"/>
+                                    <ComboBox x:Name="CamVertCombo" MinWidth="260" SelectionChanged="ControlSelectionChanged">
+                                        <ComboBoxItem Content="Modern (Up = Look Up)"/>
+                                        <ComboBoxItem Content="Inverted (Flight Style)"/>
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="First-Person Vertical Aim:" Width="170" VerticalAlignment="Center"/>
-                                    <ComboBox x:Name="FpVertCombo" Width="280" SelectionChanged="ControlSelectionChanged">
-                                        <ComboBoxItem Content="Standard (Push Up to Aim Up)"/>
-                                        <ComboBoxItem Content="Inverted Vertical (Flight Style)"/>
+                                    <ComboBox x:Name="FpVertCombo" MinWidth="260" SelectionChanged="ControlSelectionChanged">
+                                        <ComboBoxItem Content="Standard (Up = Aim Up)"/>
+                                        <ComboBoxItem Content="Inverted (Flight Style)"/>
                                     </ComboBox>
                                 </StackPanel>
                                 <CheckBox x:Name="AutoCenterCamCheck" Content="Auto-Center Camera Behind Raz While Moving" IsChecked="False" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>

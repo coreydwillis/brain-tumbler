@@ -8,7 +8,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from .. import APP_ID, APP_NAME, VERSION  # noqa: E402
 from ..core.controls import (  # noqa: E402
@@ -27,7 +27,9 @@ from ..core.fixes import (  # noqa: E402
 )
 from ..core.graphics import (  # noqa: E402
     AF_LEVELS,
+    FOG_MODE_DESCRIPTIONS,
     FOG_MODES,
+    LOD_MODE_DESCRIPTIONS,
     LOD_MODES,
     MSAA_LEVELS,
     SHARPNESS_LEVELS,
@@ -72,12 +74,71 @@ _GP_LABELS = [lbl for _, lbl in GAMEPAD_OPTIONS]
 _KB_PRESET_KEYS = ("modern", "classic", "esdf", "custom")
 _GP_PRESET_KEYS = ("modern", "classic", "custom")
 
+_CAM_HORIZ_DESCS = (
+    "Push right to look right (standard modern controls).",
+    "Original 2005 orbital camera (push right to orbit left).",
+)
+_CAM_VERT_DESCS = (
+    "Push up to look up (standard modern controls).",
+    "Flight-style vertical look (push down to look up).",
+)
+_FP_VERT_DESCS = (
+    "Push up to aim up in first-person and PSI Blast aiming.",
+    "Flight-style vertical aim (push down to aim up).",
+)
+_KB_PRESET_DESCS = (
+    "WASD move, E interact, C cancel, V first-person, Q / F / Right-Click PSI powers.",
+    "Original defaults: WASD move, F interact, X cancel, Z first-person, Q / E / Right-Click PSI.",
+    "Ergonomic ESDF move, R interact, C cancel, V first-person, W / G / Right-Click PSI.",
+    "Custom bindings; pick any action below to remap with automatic conflict swapping.",
+)
+_GP_PRESET_DESCS = (
+    "Jump on A/Cross, Attack on X/Square, Cancel on B/Circle, PSI on RB + D-Pad.",
+    "Original Psychonauts 2005 gamepad button layout.",
+    "Custom controller bindings; pick any action below to remap.",
+)
+
+
+def _make_combo_row(
+    title: str,
+    items: list[str],
+    subtitle: str = "",
+) -> Adw.ComboRow:
+    """Create an Adw.ComboRow whose selected value and subtitle never clip awkwardly."""
+    row = Adw.ComboRow(
+        title=title,
+        subtitle=subtitle,
+        model=Gtk.StringList.new(items),
+        title_lines=0,
+        subtitle_lines=0,
+    )
+
+    # Render the closed selected value without truncation so options stay readable
+    sel_factory = Gtk.SignalListItemFactory()
+
+    def _on_setup(_f, list_item: Gtk.ListItem) -> None:
+        lbl = Gtk.Label(xalign=1.0)
+        lbl.set_ellipsize(Pango.EllipsizeMode.NONE)
+        lbl.set_single_line_mode(True)
+        list_item.set_child(lbl)
+
+    def _on_bind(_f, list_item: Gtk.ListItem) -> None:
+        item = list_item.get_item()
+        lbl = list_item.get_child()
+        if item is not None and lbl is not None:
+            lbl.set_label(item.get_string())
+
+    sel_factory.connect("setup", _on_setup)
+    sel_factory.connect("bind", _on_bind)
+    row.set_factory(sel_factory)
+    return row
+
 
 class PsychonautsWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, initial_game_dir: Path | None = None):
         super().__init__(application=app, title=APP_NAME)
-        self.set_default_size(740, 740)
-        self.set_size_request(380, 500)
+        self.set_default_size(800, 760)
+        self.set_size_request(440, 520)
         self._load_css()
 
         self.cfg = load_launcher_config()
@@ -204,10 +265,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
 
         res_labels = [label for _, _, label in PRESET_RESOLUTIONS] + ["Custom"]
-        self.res_row = Adw.ComboRow(
-            title="Resolution",
-            subtitle="Sets ScreenWidth and ScreenHeight.",
-            model=Gtk.StringList.new(res_labels),
+        self.res_row = _make_combo_row(
+            "Resolution",
+            res_labels,
+            subtitle="Sets ScreenWidth and ScreenHeight in DisplaySettings.ini.",
         )
         self.res_row.connect("notify::selected", self._on_res_preset_changed)
         display_group.add(self.res_row)
@@ -288,10 +349,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             description=enh_desc,
         )
 
-        self.lod_row = Adw.ComboRow(
-            title="Object Detail Distance (LOD)",
-            subtitle="Push out or eliminate 3D mesh pop-in on trees, props, and distant scenery.",
-            model=Gtk.StringList.new([lbl for _, lbl in LOD_MODES]),
+        self.lod_row = _make_combo_row(
+            "Object Detail Distance (LOD)",
+            [lbl for _, lbl in LOD_MODES],
+            subtitle=LOD_MODE_DESCRIPTIONS["default"],
         )
         self.lod_row.set_sensitive(self.has_graphics_mod)
         self.lod_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
@@ -312,37 +373,37 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         dd_row.add_suffix(self.dd_label)
         enh_group.add(dd_row)
 
-        self.fog_row = Adw.ComboRow(
-            title="Distance Fog",
-            subtitle="Push back or disable horizon fog so extended draw distance shows clearly.",
-            model=Gtk.StringList.new([lbl for _, lbl in FOG_MODES]),
+        self.fog_row = _make_combo_row(
+            "Distance Fog",
+            [lbl for _, lbl in FOG_MODES],
+            subtitle=FOG_MODE_DESCRIPTIONS["default"],
         )
         self.fog_row.set_sensitive(self.has_graphics_mod)
         self.fog_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
         enh_group.add(self.fog_row)
 
-        self.af_row = Adw.ComboRow(
-            title="Anisotropic Filtering",
+        self.af_row = _make_combo_row(
+            "Anisotropic Filtering",
+            [lbl for _, lbl in AF_LEVELS],
             subtitle="Sharpen angled ground, wall, and distant surfaces.",
-            model=Gtk.StringList.new([lbl for _, lbl in AF_LEVELS]),
         )
         self.af_row.set_sensitive(self.has_graphics_mod)
         self.af_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
         enh_group.add(self.af_row)
 
-        self.msaa_row = Adw.ComboRow(
-            title="Anti-Aliasing MSAA Level",
+        self.msaa_row = _make_combo_row(
+            "Anti-Aliasing MSAA Level",
+            [lbl for _, lbl in MSAA_LEVELS],
             subtitle="Override the default 4x MSAA sample count when Anti-Aliasing (FSAA) is enabled.",
-            model=Gtk.StringList.new([lbl for _, lbl in MSAA_LEVELS]),
         )
         self.msaa_row.set_sensitive(self.has_graphics_mod)
         self.msaa_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
         enh_group.add(self.msaa_row)
 
-        self.sharpness_row = Adw.ComboRow(
-            title="Texture Sharpness (Mipmap Bias)",
-            subtitle="Use a negative mipmap LOD bias for crisper textures at distance.",
-            model=Gtk.StringList.new([lbl for _, lbl in SHARPNESS_LEVELS]),
+        self.sharpness_row = _make_combo_row(
+            "Texture Sharpness",
+            [lbl for _, lbl in SHARPNESS_LEVELS],
+            subtitle="Apply a negative mipmap LOD bias for crisper textures at distance.",
         )
         self.sharpness_row.set_sensitive(self.has_graphics_mod)
         self.sharpness_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
@@ -421,18 +482,18 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.openal_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
         game_group.add(self.openal_row)
 
-        self.audio_driver_row = Adw.ComboRow(
-            title="SDL Audio Driver",
+        self.audio_driver_row = _make_combo_row(
+            "SDL Audio Driver",
+            ["Auto", "PulseAudio", "ALSA"],
             subtitle="Leave on Auto unless you have audio issues (uses SDL 1.2 driver names).",
-            model=Gtk.StringList.new(["Auto (Default)", "PulseAudio (pulse)", "ALSA (alsa)"]),
         )
         self.audio_driver_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
         game_group.add(self.audio_driver_row)
 
-        self.driver_row = Adw.ComboRow(
-            title="SDL Video Driver (without Gamescope)",
-            subtitle="Use X11 (XWayland) if fullscreen or mouse input behaves oddly on Wayland.",
-            model=Gtk.StringList.new(["Auto (Default)", "X11 (XWayland)", "Wayland"]),
+        self.driver_row = _make_combo_row(
+            "SDL Video Driver",
+            ["Auto", "X11 (XWayland)", "Wayland"],
+            subtitle="Applies when Gamescope is off. Use X11 if fullscreen or mouse input behaves oddly.",
         )
         self.driver_row.connect("notify::selected", lambda *_: self._save_launcher_opts())
         game_group.add(self.driver_row)
@@ -477,35 +538,26 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             description="Synced automatically across all Psychonauts player profiles.",
         )
 
-        self.cam_horiz_row = Adw.ComboRow(
-            title="Horizontal Camera Look (X-Axis)",
-            subtitle="Controls left and right third-person camera rotation.",
-            model=Gtk.StringList.new([
-                "Modern (Push Right to Look Right)",
-                "Classic 2005 Orbital (Inverted X)",
-            ]),
+        self.cam_horiz_row = _make_combo_row(
+            "Horizontal Camera (X)",
+            ["Modern", "Classic (Inverted)"],
+            subtitle=_CAM_HORIZ_DESCS[0],
         )
         self.cam_horiz_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
         cam_group.add(self.cam_horiz_row)
 
-        self.cam_vert_row = Adw.ComboRow(
-            title="Vertical Camera Look (Y-Axis)",
-            subtitle="Controls up and down third-person camera pitch.",
-            model=Gtk.StringList.new([
-                "Modern (Push Up to Look Up)",
-                "Inverted Vertical (Flight Style)",
-            ]),
+        self.cam_vert_row = _make_combo_row(
+            "Vertical Camera (Y)",
+            ["Modern", "Inverted (Flight)"],
+            subtitle=_CAM_VERT_DESCS[0],
         )
         self.cam_vert_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
         cam_group.add(self.cam_vert_row)
 
-        self.fp_vert_row = Adw.ComboRow(
-            title="First-Person Vertical Aim",
-            subtitle="Controls vertical aim when using First-Person look or PSI Blast aiming.",
-            model=Gtk.StringList.new([
-                "Standard (Push Up to Aim Up)",
-                "Inverted Vertical (Flight Style)",
-            ]),
+        self.fp_vert_row = _make_combo_row(
+            "First-Person Vertical Aim",
+            ["Standard", "Inverted (Flight)"],
+            subtitle=_FP_VERT_DESCS[0],
         )
         self.fp_vert_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
         cam_group.add(self.fp_vert_row)
@@ -569,25 +621,17 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             title="Keyboard &amp; Mouse Bindings",
             description="Choosing a key already used by another action swaps them automatically.",
         )
-        self.kb_preset_row = Adw.ComboRow(
-            title="Keyboard &amp; Mouse Layout Preset",
-            subtitle="Quickly switch between ergonomic modern PC bindings and classic defaults.",
-            model=Gtk.StringList.new([
-                "Modern PC (WASD + E Interact, Q/F/Right-Click PSI)",
-                "Classic Psychonauts (WASD + F Interact, Q/E/Right-Click PSI)",
-                "ESDF Ergonomic (ESDF + R Interact)",
-                "Custom",
-            ]),
+        self.kb_preset_row = _make_combo_row(
+            "Keyboard Layout Preset",
+            ["Modern PC", "Classic PC", "ESDF", "Custom"],
+            subtitle=_KB_PRESET_DESCS[0],
         )
         self.kb_preset_row.connect("notify::selected", self._on_kb_preset_changed)
         kb_group.add(self.kb_preset_row)
 
         self.kb_rows: dict[str, Adw.ComboRow] = {}
         for action_key, action_label, _grp in INPUT_ACTIONS:
-            row = Adw.ComboRow(
-                title=action_label,
-                model=Gtk.StringList.new(_KB_LABELS),
-            )
+            row = _make_combo_row(action_label, _KB_LABELS)
             row.connect("notify::selected", self._make_binding_handler(action_key, gamepad=False))
             kb_group.add(row)
             self.kb_rows[action_key] = row
@@ -598,24 +642,17 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             title="Controller / Gamepad Bindings",
             description="Secondary bindings mapped to modern Xbox, PlayStation, and Steam Deck button layouts.",
         )
-        self.gp_preset_row = Adw.ComboRow(
-            title="Controller Layout Preset",
-            subtitle="Modern Controller puts Jump on A/Cross, Attack on X/Square, Cancel on B/Circle, and PSI Powers on RB + D-Pad.",
-            model=Gtk.StringList.new([
-                "Modern Controller (Xbox / PlayStation / Steam Deck)",
-                "Classic Psychonauts Gamepad",
-                "Custom",
-            ]),
+        self.gp_preset_row = _make_combo_row(
+            "Controller Layout Preset",
+            ["Modern Controller", "Classic Gamepad", "Custom"],
+            subtitle=_GP_PRESET_DESCS[0],
         )
         self.gp_preset_row.connect("notify::selected", self._on_gp_preset_changed)
         gp_group.add(self.gp_preset_row)
 
         self.gp_rows: dict[str, Adw.ComboRow] = {}
         for action_key, action_label, _grp in INPUT_ACTIONS:
-            row = Adw.ComboRow(
-                title=action_label,
-                model=Gtk.StringList.new(_GP_LABELS),
-            )
+            row = _make_combo_row(action_label, _GP_LABELS)
             row.connect("notify::selected", self._make_binding_handler(action_key, gamepad=True))
             gp_group.add(row)
             self.gp_rows[action_key] = row
@@ -752,6 +789,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
             self.openal_row.set_active(f.linux_use_system_openal and self.has_system_openal)
             self._refresh_profile_status_row()
+            self._refresh_dynamic_subtitles()
             audio_idx = {"auto": 0, "pulse": 1, "alsa": 2}.get(f.linux_audio_driver, 0)
             self.audio_driver_row.set_selected(audio_idx)
 
@@ -866,6 +904,24 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
+        self._refresh_dynamic_subtitles()
+
+    def _refresh_dynamic_subtitles(self) -> None:
+        self.lod_row.set_subtitle(
+            LOD_MODE_DESCRIPTIONS.get(self.enhanced_graphics.lod_mode, LOD_MODE_DESCRIPTIONS["default"])
+        )
+        self.fog_row.set_subtitle(
+            FOG_MODE_DESCRIPTIONS.get(self.enhanced_graphics.fog_mode, FOG_MODE_DESCRIPTIONS["default"])
+        )
+        self.cam_horiz_row.set_subtitle(_CAM_HORIZ_DESCS[0 if self.controls.modern_cam_horiz else 1])
+        self.cam_vert_row.set_subtitle(_CAM_VERT_DESCS[0 if self.controls.modern_cam_vert else 1])
+        self.fp_vert_row.set_subtitle(_FP_VERT_DESCS[1 if self.controls.invert_fp_vert else 0])
+        kb_idx = self.kb_preset_row.get_selected()
+        if 0 <= kb_idx < len(_KB_PRESET_DESCS):
+            self.kb_preset_row.set_subtitle(_KB_PRESET_DESCS[kb_idx])
+        gp_idx = self.gp_preset_row.get_selected()
+        if 0 <= gp_idx < len(_GP_PRESET_DESCS):
+            self.gp_preset_row.set_subtitle(_GP_PRESET_DESCS[gp_idx])
 
     def _on_sens_changed(self, *_args) -> None:
         val = self.sens_scale.get_value()
@@ -954,6 +1010,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["fixes"] = self.fixes.to_dict()
         self.cfg["controls"] = self.controls.to_dict()
         save_launcher_config(self.cfg)
+        self._refresh_dynamic_subtitles()
 
         gdir = self.cfg.get("game_dir") or None
         apply_profile_fixes(
@@ -1011,6 +1068,24 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["controls"] = self.controls.to_dict()
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
+        self._refresh_dynamic_subtitles()
+
+    def _refresh_dynamic_subtitles(self) -> None:
+        self.lod_row.set_subtitle(
+            LOD_MODE_DESCRIPTIONS.get(self.enhanced_graphics.lod_mode, LOD_MODE_DESCRIPTIONS["default"])
+        )
+        self.fog_row.set_subtitle(
+            FOG_MODE_DESCRIPTIONS.get(self.enhanced_graphics.fog_mode, FOG_MODE_DESCRIPTIONS["default"])
+        )
+        self.cam_horiz_row.set_subtitle(_CAM_HORIZ_DESCS[0 if self.controls.modern_cam_horiz else 1])
+        self.cam_vert_row.set_subtitle(_CAM_VERT_DESCS[0 if self.controls.modern_cam_vert else 1])
+        self.fp_vert_row.set_subtitle(_FP_VERT_DESCS[1 if self.controls.invert_fp_vert else 0])
+        kb_idx = self.kb_preset_row.get_selected()
+        if 0 <= kb_idx < len(_KB_PRESET_DESCS):
+            self.kb_preset_row.set_subtitle(_KB_PRESET_DESCS[kb_idx])
+        gp_idx = self.gp_preset_row.get_selected()
+        if 0 <= gp_idx < len(_GP_PRESET_DESCS):
+            self.gp_preset_row.set_subtitle(_GP_PRESET_DESCS[gp_idx])
         save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
         gdir = self.cfg.get("game_dir") or None
         apply_profile_fixes(

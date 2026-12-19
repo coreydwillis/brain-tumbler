@@ -9,32 +9,44 @@ from pathlib import Path
 from typing import Any
 
 LOD_MODES: tuple[tuple[str, str], ...] = (
-    ("default", "Default (Original Pop-In)"),
-    ("extended", "Extended (2x Farther Detail)"),
-    ("ultra", "Ultra (4x Farther Detail)"),
-    ("max", "Maximum (Force Highest Detail, Zero Pop-In)"),
+    ("default", "Default"),
+    ("extended", "Extended (2x)"),
+    ("ultra", "Ultra (4x)"),
+    ("max", "Maximum (No Pop-In)"),
 )
+LOD_MODE_DESCRIPTIONS: dict[str, str] = {
+    "default": "Original distance-based mesh pop-in.",
+    "extended": "Pushes 3D mesh LOD transitions 2x farther out.",
+    "ultra": "Pushes 3D mesh LOD transitions 4x farther out.",
+    "max": "Forces highest polygon detail at all distances (zero pop-in).",
+}
 _VALID_LOD_MODES = {k for k, _ in LOD_MODES}
 
 FOG_MODES: tuple[tuple[str, str], ...] = (
-    ("default", "Default (Game Fog)"),
-    ("far", "Pushed Back (2x Farther)"),
-    ("minimal", "Minimal (4x Farther)"),
-    ("off", "Disabled (Clear Horizon)"),
+    ("default", "Default"),
+    ("far", "2x Farther"),
+    ("minimal", "4x Farther"),
+    ("off", "Disabled"),
 )
+FOG_MODE_DESCRIPTIONS: dict[str, str] = {
+    "default": "Uses the game's original horizon fog.",
+    "far": "Pushes horizon fog 2x farther back so distant scenery stays visible.",
+    "minimal": "Pushes horizon fog 4x farther back for a wide clear view.",
+    "off": "Disables distance fog completely for a clear horizon.",
+}
 _VALID_FOG_MODES = {k for k, _ in FOG_MODES}
 
 AF_LEVELS: tuple[tuple[int, str], ...] = (
-    (0, "Game Default"),
-    (2, "2x Anisotropic"),
-    (4, "4x Anisotropic"),
-    (8, "8x Anisotropic"),
-    (16, "16x Anisotropic (Sharpest)"),
+    (0, "Default"),
+    (2, "2x"),
+    (4, "4x"),
+    (8, "8x"),
+    (16, "16x (Best)"),
 )
 _VALID_AF_LEVELS = {k for k, _ in AF_LEVELS}
 
 MSAA_LEVELS: tuple[tuple[int, str], ...] = (
-    (0, "Game Default (4x when FSAA on)"),
+    (0, "Default (4x)"),
     (2, "2x MSAA"),
     (4, "4x MSAA"),
     (8, "8x MSAA"),
@@ -43,8 +55,8 @@ _VALID_MSAA_LEVELS = {k for k, _ in MSAA_LEVELS}
 
 SHARPNESS_LEVELS: tuple[tuple[float, str], ...] = (
     (0.0, "Default (0.0)"),
-    (-0.5, "Sharp (-0.5 Mip Bias)"),
-    (-1.0, "Extra Sharp (-1.0 Mip Bias)"),
+    (-0.5, "Sharp (-0.5)"),
+    (-1.0, "Extra Sharp (-1.0)"),
 )
 _VALID_SHARPNESS = {k for k, _ in SHARPNESS_LEVELS}
 
