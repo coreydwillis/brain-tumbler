@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.57" date="2026-12-18">
+      <description>
+        <p>UX and Gameplay Polish Pass across all platforms: adds a scrollable In-Game 45-Character Browser (F2 -> Browse All 45 Characters, with page jump and TAB randomizer) plus /char random and /randomchar commands, adds instant character search bars and Random character buttons to the Linux GTK4, macOS SwiftUI, and Windows WinForms launchers (fixing dynamic character counts and adding the B Radial Emote Wheel to the in-app hotkey guides), adds radial spoke dividers, active hub pointer notch, bonus tags, and a 1.2s emote voice-overlap guard to the Emote Wheel, and displays the live SPOT X/N indicator on the King of the Mind HUD.</p>
+      </description>
+    </release>
     <release version="0.9.56" date="2026-12-18">
       <description>
         <p>Expands the playable character roster from 33 to 45 characters across Linux, macOS, and Windows (cache v10), adding Elton Fir, Nils Lutefisk, J.T. Hoofburger, Kitty Bubai, Franke Athens, Clem Foote, Scoutmaster Ford, Admiral Ford, El Tiger (Luchador), El Dragon (Luchador), El Eagle (Luchador), and Edgar Teglee with verified meshes, skeleton-matched native or retargeted walking animations, and authentic voice lines.</p>

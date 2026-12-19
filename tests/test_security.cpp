@@ -1852,6 +1852,31 @@ int main() {
         const double x1 = std::get<double>(*gst.get("kothX"));
         const double z1 = std::get<double>(*gst.get("kothZ"));
         PSY_CHECK(std::fabs(x1 - x0) > 100.0 || std::fabs(z1 - z0) > 100.0);
+        // Verify King of the Mind HUD displays dynamic SPOT X/N subtitle
+        const ModeHudPanel koth_hud = build_mode_hud_panel(hnet, gm);
+        PSY_CHECK(koth_hud.subtitle.find("SPOT ") != std::string::npos);
+        PSY_CHECK(koth_hud.subtitle.find("/5") != std::string::npos);
+
+        // Verify v0.9.57 In-Game 45-Character Browser modal (F2 -> Browse All 45 Characters) + /char random
+        OverlayKeySnapshot kf2{};
+        kf2.f2 = true;
+        overlay.tick(kf2, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(menu_st.open);
+        OverlayKeySnapshot k2{};
+        k2.digits[2] = true; // Item 2 = Browse All 45 Characters
+        overlay.tick(k2, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(overlay.is_char_picker_open());
+        PSY_CHECK(menu_st.open && menu_st.items.size() == 45);
+        OverlayKeySnapshot kright{};
+        kright.right = true;
+        overlay.tick(kright, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(overlay.selected_menu_index() == 10);
+        OverlayKeySnapshot kesc{};
+        kesc.escape = true;
+        overlay.tick(kesc, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(!overlay.is_char_picker_open());
+
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/char random"));
 
         cnet.stop();
         hnet.stop();

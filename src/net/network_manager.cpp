@@ -837,6 +837,7 @@ void CoopNetworkManager::stop() {
     elapsed_sec_ = 0.0f;
     char_switch_cooldown_sec_ = 0.0f;
     coop_rally_cooldown_sec_ = 0.0f;
+    emote_voice_cooldown_sec_ = 0.0f;
     unstuck_cooldown_sec_ = 0.0f;
     snapshot_accum_ = 0.0f;
     npc_sync_accum_ = 0.0f;
@@ -875,6 +876,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
     if (coop_rally_cooldown_sec_ > 0.0f) {
         coop_rally_cooldown_sec_ = std::max(0.0f, coop_rally_cooldown_sec_ - dt);
+    }
+    if (emote_voice_cooldown_sec_ > 0.0f) {
+        emote_voice_cooldown_sec_ = std::max(0.0f, emote_voice_cooldown_sec_ - dt);
     }
     if (unstuck_cooldown_sec_ > 0.0f) {
         unstuck_cooldown_sec_ = std::max(0.0f, unstuck_cooldown_sec_ - dt);
@@ -2366,7 +2370,10 @@ bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
     const auto& cdef = CharacterRegistry::find_by_id(local_character_);
     const std::string voice_cue = CharacterRegistry::select_emote_voice_cue(cdef, idx);
     const std::string anim_path = CharacterRegistry::select_emote_anim(cdef, idx);
-    adapter.play_sound_cue(voice_cue);
+    if (emote_voice_cooldown_sec_ <= 0.0f) {
+        adapter.play_sound_cue(voice_cue);
+        emote_voice_cooldown_sec_ = 1.2f;
+    }
     if (!anim_path.empty()) {
         std::string safe_anim;
         safe_anim.reserve(anim_path.size());

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import random
 import sys
 import threading
 import webbrowser
@@ -1258,9 +1259,27 @@ def run_gui(
             ident_group.add(self.dir_row)
             body.append(ident_group)
 
-            body.append(Gtk.Label(label="Playable Character (17 Verified Models)", xalign=0, css_classes=["heading"]))
+            char_hdr = Gtk.Box(spacing=10)
+            char_hdr.append(
+                Gtk.Label(
+                    label=f"Playable Character ({len(CHARACTER_DETAILS)} Verified Models)",
+                    xalign=0,
+                    hexpand=True,
+                    css_classes=["heading"],
+                )
+            )
+            rand_char_btn = Gtk.Button(label="Surprise Me (Random)", css_classes=["pill"])
+            rand_char_btn.connect("clicked", lambda *_: self._pick_random_character())
+            char_hdr.append(rand_char_btn)
+            body.append(char_hdr)
 
-            flow = Gtk.FlowBox(
+            self.char_search_entry = Gtk.SearchEntry(
+                placeholder_text=f"Search all {len(CHARACTER_DETAILS)} characters by name or role (e.g. Luchador, Ford, Unused)..."
+            )
+            self.char_search_entry.connect("search-changed", lambda *_: self._filter_character_cards())
+            body.append(self.char_search_entry)
+
+            self._char_flow = Gtk.FlowBox(
                 selection_mode=Gtk.SelectionMode.NONE,
                 row_spacing=12,
                 column_spacing=12,
@@ -1269,6 +1288,7 @@ def run_gui(
                 max_children_per_line=3,
                 css_classes=["psy-flow"],
             )
+            self._char_flow_meta: dict[str, tuple[Gtk.FlowBoxChild, str]] = {}
 
             for cid, display_name, role, uses_raz_rig, _hex in CHARACTER_DETAILS:
                 card = Gtk.Box(spacing=12, css_classes=["psy-card"])
@@ -1307,10 +1327,24 @@ def run_gui(
                 btn = Gtk.Button(child=card, css_classes=["flat", "psy-card-btn"])
                 btn.connect("clicked", lambda _b, c=cid, dn=display_name: self._on_char_card_clicked(c, dn))
                 self._char_buttons[cid] = btn
-                flow.append(btn)
+                fbc = Gtk.FlowBoxChild(child=btn)
+                self._char_flow.append(fbc)
+                self._char_flow_meta[cid] = (fbc, f"{cid} {display_name} {role}".lower())
 
-            body.append(flow)
+            body.append(self._char_flow)
             return self._wrap_clamped_page(body)
+
+        def _filter_character_cards(self) -> None:
+            q = self.char_search_entry.get_text().strip().lower() if hasattr(self, "char_search_entry") else ""
+            for _cid, (fbc, hay) in self._char_flow_meta.items():
+                fbc.set_visible(not q or q in hay)
+
+        def _pick_random_character(self) -> None:
+            choices = [c for c in CHARACTER_DETAILS if c[0] != self._selected_char_id] or list(CHARACTER_DETAILS)
+            cid, display_name, _role, _raz, _hex = random.choice(choices)
+            if hasattr(self, "char_search_entry") and self.char_search_entry.get_text().strip():
+                self.char_search_entry.set_text("")
+            self._on_char_card_clicked(cid, display_name)
 
         # ---- PAGE 4: CONTROLS & GUIDE ----
 
@@ -1322,11 +1356,12 @@ def run_gui(
                 description="Works live in-world across Linux, macOS, and Windows.",
             )
             for key_text, title, sub in [
-                ("F2", "Interactive Quick-Action Menu", "Open the in-game menu with 1-9 instant shortcuts, live session info, and keybind badges."),
-                ("F3 / /", "In-Game Chat & Slash-Command Console", "Type live chat or commands (/char, /warp, /mode, /invite, /help) with TAB cycling autocomplete."),
-                ("F4", "Quick-Chat, Emote & Co-op Psychic Rally", "Play your character's emote/dance/taunt + callout (restores +2 health to nearby teammates in Co-op)."),
+                ("F2", "Interactive Quick-Action Menu & Character Browser", f"Open the in-game menu to browse all {len(CHARACTER_DETAILS)} characters, drop portals, or adjust rules."),
+                ("F3 / /", "In-Game Chat & Slash-Command Console", "Type live chat or commands (/char, /char random, /warp, /mode, /invite, /help) with TAB autocomplete."),
+                ("B", "8-Slice Radial Emote Wheel (Anim & Voiceline)", "Pick Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG with character-specific animations & voice lines."),
+                ("F4", "Quick Emote & Co-op Psychic Rally", "Instant quick-emote callout (restores +2 health to nearby teammates in Co-op)."),
                 ("F5", "Drop Psychic Waypoint Ping", "Place a floating 3D Thought Bubble beacon + pulsing radar marker for teammates."),
-                ("F6", "Cycle Playable Character (2.5s Cooldown)", "Swap seamlessly between all 17 characters with randomized spawn voice lines."),
+                ("F6", "Cycle Playable Character (2.5s Cooldown)", f"Swap seamlessly between all {len(CHARACTER_DETAILS)} verified characters with randomized spawn voice lines."),
                 ("F7", "Teleport / Warp to Teammate", "Cycle through connected teammates, warping to their level or beside them."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
                 ("TAB / F9", "Centered Roster, Ping & Scores Modal", "Hold TAB or press F9 to open the centered live player list, RTT ping (ms), scores, and roles."),
