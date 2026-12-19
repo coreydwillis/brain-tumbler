@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.716" date="2026-12-19">
+      <description>
+        <p>Polished Linux GTK4 launcher default window sizing: set a balanced 1040x740 default size matching Nebula, disabled Gtk.Stack homogeneity and ScrolledWindow natural-size propagation so hidden tabs never distort window dimensions, tuned sidebar/clamp proportions, and persisted window size across restarts.</p>
+      </description>
+    </release>
     <release version="0.9.715" date="2026-12-19">
       <description>
         <p>Fixed permanent particle emitters piling up under characters and crashing the game: tracked both pooled and spawned FX in a 4-slot ring buffer, stopped every emitter cleanly (fx:stop() + pool:put() or killSelf()) after 26 ticks (~0.45s), and wired __psycoop_reap_fx(0) into every frame tick.</p>
