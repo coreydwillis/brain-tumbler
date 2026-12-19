@@ -852,8 +852,12 @@ class LauncherSecurityTests(unittest.TestCase):
         # Linux 32-bit CI/Release builds must stay pinned to ubuntu-24.04 for Flatpak Compat.i386 glibc compatibility
         self.assertIn("runs-on: ubuntu-24.04", build_yml)
         self.assertIn("runs-on: ubuntu-24.04", release_yml)
-        self.assertIn("GLIBC_2\\.(4[2-9]|[5-9])", build_yml)
-        self.assertIn("GLIBC_2\\.(4[2-9]|[5-9])", release_yml)
+        import re
+        for workflow in (build_yml, release_yml):
+            pattern = re.search(r"grep -E '(GLIBC_2[^']+)'", workflow)
+            self.assertIsNotNone(pattern)
+            for minor in (5, 7, 9, 17, 39, 41, 42, 49, 50, 100):
+                self.assertEqual(bool(re.search(pattern[1], f"(GLIBC_2.{minor})")), minor >= 42)
         self.assertIn("_check_launch_health", main_py)
 
         # macOS portrait extractor wired into Profile, Host, and Join views
