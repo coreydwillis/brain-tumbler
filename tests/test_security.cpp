@@ -1744,7 +1744,7 @@ int main() {
         const auto& raz_def = CharacterRegistry::find_by_id(CharacterId::Raz);
         PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 0) == "anims/dartnew/idle_bowandwave.jan");
         PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 2) == "anims/dartnew/etherdance.jan");
-        PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 3) == "anims/dartnew/dartidleshrug.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 3) == "anims/dartnew/rail_taunt_spineja_1.jan");
 
         // Verify LAN discovery beacon serializes & parses has_password + server_name backward-compatibly
         DiscoveredLobby locked_info{};
