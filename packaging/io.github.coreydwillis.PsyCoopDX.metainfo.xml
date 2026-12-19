@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.45" date="2026-12-18">
+      <description>
+        <p>Live playtest animation, audio, and menu polish pass: replaced floating telekinesis/PSI glide walk animations on Lili, Sasha Nein, Milla Vodello, and Coach Oleander with skeleton-matched walking/running cycles and bumped character asset cache to v5 so all installs extract them automatically; removed slope/hill false-jump triggers that caused floating poses and rapid jump/land audio spam while walking; replaced multi-second dialogue lines on movement/combat actions with crisp short action SFX and added single-channel voice gating to eliminate overlapping echoing voice lines; fixed returning to the Main Menu after multiplayer using ReturnToStartMenu() so Raz stands properly on the brain instead of falling through; kept multiplayer sessions running live without pausing the world when opening the in-game Pause/Journal menu on Linux and macOS (and added dynamic ELF32 symbol resolution on Linux for both GOG and Steam builds).</p>
+      </description>
+    </release>
     <release version="0.9.44" date="2026-12-18">
       <description>
         <p>Major cross-platform bug-fixing pass: fixed a Lua 4.0 PlayVideo hook runtime error in Story Co-op, eliminated a Windows startup deadlock and Win32 GDI brush leak on radar redraws, wired real NPC/enemy full-path animation sync, restored audio for non-Raz tinted fallbacks, fixed macOS Option+2/Option+3 chord release glitches and single-match TAB autocomplete cycling, fixed multi-client relay slot/targeting collisions and Direct-P2P relay interference, resolved Lua 5.4 mod hook use-after-free, 200-message chat cutoff, and failed-mod hook leaks, fixed session state cleanup and gamemode arena/proximity/slash-command edge cases, added the missing macOS password prompt sheet, fixed Linux saved character resets, single-instance psycoop:// forwarding, and 32-bit OpenAL ELF checks, and fixed Windows single-relay unrolling and port/join validation.</p>

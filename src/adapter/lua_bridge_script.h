@@ -1433,6 +1433,10 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_local_sfx_cd = 0
     __psycoop_local_was_jumping = 0
     __psycoop_loaded_voice_banks = {}
+    __psycoop_active_voice_snd = nil
+    __psycoop_voice_cd_ticks = 0
+    __psycoop_last_sfx_cue = ""
+    __psycoop_last_sfx_age = -999
     __psycoop_sfx_rng = 1337
     __psycoop_last_action_anim = ""
     __psycoop_last_action_ticks = 0
@@ -1999,6 +2003,42 @@ if __psycoop_helpers_loaded == 1 then return end
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk1 = R"lua(
+    function __psycoop_is_voice_cue(cue)
+        if not cue or not strlen or not strsub or not strfind then return 0 end
+        local n = strlen(cue)
+        if n < 7 or n > 12 then return 0 end
+        local suf = strsub(cue, n - 1, n)
+        if suf == "RA" or suf == "LI" or suf == "DO" or suf == "SA" or suf == "MI" or suf == "FO" or suf == "CO" or suf == "BO" or suf == "BZ" then
+            if strfind(cue, "0", 1, 1) or strfind(cue, "1", 1, 1) or strfind(cue, "2", 1, 1) or strfind(cue, "3", 1, 1) or strfind(cue, "4", 1, 1) or strfind(cue, "5", 1, 1) or strfind(cue, "6", 1, 1) or strfind(cue, "7", 1, 1) or strfind(cue, "8", 1, 1) or strfind(cue, "9", 1, 1) then
+                return 1
+            end
+        end
+        return 0
+    end
+
+    function __psycoop_play_handle(cue, snd)
+        if not snd or snd == 0 or not PlaySound then return 0 end
+        local age = __psycoop_level_age or 0
+        if cue and cue ~= "" and cue == __psycoop_last_sfx_cue and (age - (__psycoop_last_sfx_age or -999)) < 6 then
+            return 0
+        end
+        local is_voice = __psycoop_is_voice_cue(cue)
+        if is_voice == 1 then
+            if (__psycoop_voice_cd_ticks or 0) > 0 then
+                return 0
+            end
+            if __psycoop_active_voice_snd and __psycoop_active_voice_snd ~= 0 and StopSound then
+                StopSound(__psycoop_active_voice_snd)
+            end
+            __psycoop_active_voice_snd = snd
+            __psycoop_voice_cd_ticks = 45
+        end
+        __psycoop_last_sfx_cue = cue or ""
+        __psycoop_last_sfx_age = age
+        PlaySound(nil, snd, 0)
+        return 1
+    end
+
     function __psycoop_play_sfx(cue)
         if not cue or cue == "" or not LoadSound or not PlaySound then return 0 end
         local snd = __psycoop_sfx_cache[cue]
@@ -2009,8 +2049,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             end
         end
         if snd and snd ~= 0 then
-            PlaySound(nil, snd, 0)
-            return 1
+            return __psycoop_play_handle(cue, snd)
         end
         return 0
     end
@@ -2040,8 +2079,10 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_play_random_sfx(pipeList)
         if not pipeList or pipeList == "" or not LoadSound or not PlaySound then return 0 end
         local avail = {}
+        local avail_names = {}
         local n = 0
         local fallback_snd = nil
+        local fallback_name = ""
         local pos = 1
         local slen = strlen and strlen(pipeList) or 0
         while pos <= slen do
@@ -2062,12 +2103,16 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 end
                 if snd and snd ~= 0 then
                     -- Keep generic FX fallbacks only if no primary character cue loaded
-                    local is_generic_fb = (tok == "DoubleJumpBubble" or tok == "FS_Dirt_Land" or tok == "tb_punch" or tok == "BunnyPunch" or tok == "TargetJump" or tok == "MeleeAir_Jump" or tok == "TightropeJump" or tok == "MeleeFistImpact" or tok == "MeleePalmBomb" or tok == "MeatPunch")
+                    local is_generic_fb = (tok == "DoubleJumpBubble" or tok == "FS_Dirt_Land" or tok == "raz_melee_hit")
                     if is_generic_fb then
-                        if not fallback_snd then fallback_snd = snd end
+                        if not fallback_snd then
+                            fallback_snd = snd
+                            fallback_name = tok
+                        end
                     else
                         n = n + 1
                         avail[n] = snd
+                        avail_names[n] = tok
                     end
                 end
             end
@@ -2084,11 +2129,9 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 pick = r + 1
             end
             if pick < 1 or pick > n then pick = 1 end
-            PlaySound(nil, avail[pick], 0)
-            return 1
+            return __psycoop_play_handle(avail_names[pick], avail[pick])
         elseif fallback_snd then
-            PlaySound(nil, fallback_snd, 0)
-            return 1
+            return __psycoop_play_handle(fallback_name, fallback_snd)
         end
         return 0
     end
@@ -2100,7 +2143,6 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             local a = strlower(animName)
             if strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1) or strfind(a, "hurt", 1, 1) then
                 if hurtCue and hurtCue ~= "" then cue = hurtCue
-                elseif use_raz then cue = "GLRA044RA|raz_melee_hit"
                 else cue = "raz_melee_hit" end
             elseif strfind(a, "palmbomb_end", 1, 1) or strfind(a, "landhard", 1, 1) then
                 cue = "MeleeAir_LandBoom"
@@ -2320,7 +2362,25 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     end
 
     function __psycoop_warp_to_level(levelCode)
-        if not Global or not LoadNewLevel or not levelCode or levelCode == "" then return end
+        if not levelCode or levelCode == "" then return end
+        if levelCode == "STMU" then
+            if __psycoop_local_avatar then
+                if KillScript then KillScript(__psycoop_local_avatar) end
+                __psycoop_local_avatar = nil
+            end
+            if Global and Global.player then
+                __psycoop_set_ent_visible(Global.player, 1)
+                __psycoop_hook_player_vocals(1)
+            end
+            if saved and saved.Global then
+                saved.Global.bLoadedFromMainMenu = nil
+            end
+            if ReturnToStartMenu then
+                ReturnToStartMenu()
+                return
+            end
+        end
+        if not Global or not LoadNewLevel then return end
         local cur = ""
         if GetCurrentLevelName then cur = GetCurrentLevelName() or "" end
         -- Only call prepareNewGame when entering from Main Menu / boot so F7/F8 warps preserve campaign progress!
@@ -3117,8 +3177,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         local acting = (__psycoop_is_combat_or_psi_anim(__psycoop_anim) == 1)
         local djump = (__psycoop_is_doublejump_anim(__psycoop_anim) == 1)
         local landing_anim = (__psycoop_is_land_anim(__psycoop_anim) == 1)
-        local jump_takeoff = (__psycoop_is_jump_anim(__psycoop_anim) == 1) or (dy > 4.5)
-        local jumping = jump_takeoff or (dy < -5.5)
+        local jump_anim = (__psycoop_is_jump_anim(__psycoop_anim) == 1)
+        local jump_takeoff = jump_anim or (__psycoop_anim == "" and dy > 24.0)
+        local jumping = jump_takeoff or (__psycoop_anim == "" and dy < -30.0)
         local moving = (__psycoop_is_moving_anim(__psycoop_anim) == 1) or ((dx * dx + dz * dz) > 4.0)
         local aseq = __psycoop_anim_seq_tag(__psycoop_anim)
         local target_anim = __psycoop_local_avatar_idle_anim
@@ -3265,6 +3326,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_level_age = 0
             __psycoop_sfx_cache = {}
             __psycoop_loaded_voice_banks = {}
+            __psycoop_active_voice_snd = nil
+            __psycoop_voice_cd_ticks = 0
+            __psycoop_last_sfx_cue = ""
+            __psycoop_last_sfx_age = -999
             __psycoop_sent_world_events = {}
             __psycoop_local_avatar = nil
             __psycoop_local_emote_ticks = 0
@@ -3288,6 +3353,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_ping_ticks = {}
         else
             __psycoop_level_age = __psycoop_level_age + 1
+            if (__psycoop_voice_cd_ticks or 0) > 0 then
+                __psycoop_voice_cd_ticks = __psycoop_voice_cd_ticks - 1
+            end
         end
         __psycoop_in_cutscene = (Global and Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1) and 1 or 0
         if __psycoop_local_avatar and IsDead and IsDead(__psycoop_local_avatar) == 1 then
@@ -3468,7 +3536,8 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 local dz = z - lz
                 local hurting = (__psycoop_is_hurt_anim(animName) == 1)
                 local acting = (__psycoop_is_combat_or_psi_anim(animName) == 1)
-                local jumping = (__psycoop_is_jump_anim(animName) == 1) or (dy > 3.5) or (dy < -5.5)
+                local jump_anim = (__psycoop_is_jump_anim(animName) == 1)
+                local jumping = jump_anim or ((not animName or animName == "") and (dy > 24.0 or dy < -30.0))
                 local moving = (__psycoop_is_moving_anim(animName) == 1) or ((dx * dx + dz * dz) > 4.0)
                 local aseq = __psycoop_anim_seq_tag(animName)
                 local target_anim = __psycoop_puppet_idle_anim[id] or ""
