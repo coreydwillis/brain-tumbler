@@ -475,20 +475,20 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         self.shadow_res_row = _make_combo_row(
             "Character Shadow Resolution",
-            "Upscale Raz (128x128) and NPC (64x64) projected shadow maps for crisper shadows.",
             ["Default (1x)", "2x (256 / 128)", "4x (512 / 256)", "8x (1024 / 512)"],
-            sensitive=self.has_graphics_mod,
-            on_changed=self._save_enhanced_graphics,
+            subtitle="Upscale Raz (128x128) and NPC (64x64) projected shadow maps for crisper shadows.",
         )
+        self.shadow_res_row.set_sensitive(self.has_graphics_mod)
+        self.shadow_res_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
         enh_group.add(self.shadow_res_row)
 
         self.shadow_dist_row = _make_combo_row(
             "NPC Shadow Draw Distance",
-            "Extend the distance at which NPC projected shadows remain visible.",
             ["Default (1x)", "2x Farther", "4x Farther", "10x (Match Player)"],
-            sensitive=self.has_graphics_mod,
-            on_changed=self._save_enhanced_graphics,
+            subtitle="Extend the distance at which NPC projected shadows remain visible.",
         )
+        self.shadow_dist_row.set_sensitive(self.has_graphics_mod)
+        self.shadow_dist_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
         enh_group.add(self.shadow_dist_row)
 
         self.a2c_row = Adw.SwitchRow(

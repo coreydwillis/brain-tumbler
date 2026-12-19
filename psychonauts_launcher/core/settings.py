@@ -6,6 +6,7 @@ import os
 import platform
 import plistlib
 import shlex
+import shutil
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
