@@ -14,6 +14,11 @@ from typing import Any
 
 
 from .controls import ControlSettings, read_controls_from_profile_ini
+from .graphics import (
+    EnhancedGraphicsSettings,
+    build_linux_graphics_env,
+    load_enhanced_graphics,
+)
 from .fixes import (
     ModernizationFixes,
     apply_linux_openal_fix,
@@ -386,6 +391,7 @@ def launch_psychonauts(
     extra_args: str = "",
     fixes: ModernizationFixes | None = None,
     controls: ControlSettings | None = None,
+    enhanced_graphics: EnhancedGraphicsSettings | None = None,
 ) -> subprocess.Popen:
     game_dir = Path(game_dir)
     os_name = current_os()
@@ -394,6 +400,11 @@ def launch_psychonauts(
     active_controls = controls
     if active_controls is None and isinstance(cfg.get("controls"), dict):
         active_controls = ControlSettings.from_dict(cfg["controls"])
+    active_gfx = (
+        enhanced_graphics
+        if enhanced_graphics is not None
+        else load_enhanced_graphics(cfg)
+    )
 
     # Apply universal profile .ini modernization fixes & control bindings before launching
     apply_profile_fixes(
@@ -500,6 +511,23 @@ def launch_psychonauts(
         fixes=active_fixes,
         os_name=os_name,
     )
+
+    if os_name == "linux":
+        gfx_env = build_linux_graphics_env(
+            active_gfx,
+            data_dir=display_settings_path(game_dir).parent,
+            existing_ld_preload=env_overrides.get("LD_PRELOAD") or os.environ.get("LD_PRELOAD", ""),
+        )
+        if gfx_env:
+            if enable_gs and "--" in raw_cmd:
+                # Apply LD_PRELOAD only to the 32-bit game command after gamescope's "--"
+                ld_val = gfx_env.pop("LD_PRELOAD", "")
+                env_overrides.update(gfx_env)
+                if ld_val:
+                    sep = raw_cmd.index("--")
+                    raw_cmd = raw_cmd[: sep + 1] + ["env", f"LD_PRELOAD={ld_val}"] + raw_cmd[sep + 1 :]
+            else:
+                env_overrides.update(gfx_env)
 
     if Path("/.flatpak-info").exists():
         cmd = ["flatpak-spawn", "--host", f"--directory={cwd}"]

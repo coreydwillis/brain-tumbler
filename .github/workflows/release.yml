@@ -16,8 +16,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
-      - name: Install Flatpak and AppStream tools
-        run: sudo apt-get update && sudo apt-get install -y flatpak appstream appstream-compose desktop-file-utils librsvg2-common
+      - name: Install Flatpak, AppStream, and 32-bit C tools
+        run: sudo apt-get update && sudo apt-get install -y flatpak appstream appstream-compose desktop-file-utils librsvg2-common gcc-multilib
+      - name: Build 32-bit Linux graphics enhancer (libpsygraphics.so)
+        run: chmod +x scripts/build_linux_graphics.sh && ./scripts/build_linux_graphics.sh
       - name: Build Flatpak bundle
         run: ./packaging/flatpak.sh
       - name: Upload Linux release asset

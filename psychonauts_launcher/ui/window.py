@@ -25,6 +25,16 @@ from ..core.fixes import (  # noqa: E402
     list_profile_names,
     system_openal_32bit_available,
 )
+from ..core.graphics import (  # noqa: E402
+    AF_LEVELS,
+    FOG_MODES,
+    LOD_MODES,
+    MSAA_LEVELS,
+    SHARPNESS_LEVELS,
+    EnhancedGraphicsSettings,
+    find_linux_graphics_library,
+    load_enhanced_graphics,
+)
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
@@ -85,6 +95,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.monitor_size = self._detect_monitor_size()
         self.settings = load_display_settings()
         self.fixes = load_modernization_fixes(self.cfg)
+        self.enhanced_graphics = load_enhanced_graphics(self.cfg)
+        self.has_graphics_mod = find_linux_graphics_library() is not None
         self.controls = load_control_settings(
             self.cfg,
             data_dir=display_settings_path().parent,
@@ -264,6 +276,94 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.shading_row.connect("notify::active", lambda *_: self._save_from_ui())
         gfx_group.add(self.shading_row)
         display_page.add(gfx_group)
+
+        # ---- Enhanced Graphics (Runtime) group ----
+        enh_desc = (
+            "Modern rendering enhancements powered by libpsygraphics (draw distance, LOD, filtering, and FOV)."
+            if self.has_graphics_mod
+            else "Build libpsygraphics.so with scripts/build_linux_graphics.sh to enable runtime graphics enhancements."
+        )
+        enh_group = Adw.PreferencesGroup(
+            title="Enhanced Graphics",
+            description=enh_desc,
+        )
+
+        self.lod_row = Adw.ComboRow(
+            title="Object Detail Distance (LOD)",
+            subtitle="Push out or eliminate 3D mesh pop-in on trees, props, and distant scenery.",
+            model=Gtk.StringList.new([lbl for _, lbl in LOD_MODES]),
+        )
+        self.lod_row.set_sensitive(self.has_graphics_mod)
+        self.lod_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.lod_row)
+
+        dd_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1.0, 4.0, 0.5)
+        dd_scale.set_size_request(160, -1)
+        dd_scale.set_valign(Gtk.Align.CENTER)
+        dd_scale.set_sensitive(self.has_graphics_mod)
+        self.dd_label = Gtk.Label(width_chars=5, xalign=1, css_classes=["numeric", "dim-label"])
+        dd_scale.connect("value-changed", self._on_draw_dist_changed)
+        self.dd_scale = dd_scale
+        dd_row = Adw.ActionRow(
+            title="Draw Distance Multiplier",
+            subtitle="Extend the camera far clip plane so distant terrain and structures stay visible.",
+        )
+        dd_row.add_suffix(dd_scale)
+        dd_row.add_suffix(self.dd_label)
+        enh_group.add(dd_row)
+
+        self.fog_row = Adw.ComboRow(
+            title="Distance Fog",
+            subtitle="Push back or disable horizon fog so extended draw distance shows clearly.",
+            model=Gtk.StringList.new([lbl for _, lbl in FOG_MODES]),
+        )
+        self.fog_row.set_sensitive(self.has_graphics_mod)
+        self.fog_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.fog_row)
+
+        self.af_row = Adw.ComboRow(
+            title="Anisotropic Filtering",
+            subtitle="Sharpen angled ground, wall, and distant surfaces.",
+            model=Gtk.StringList.new([lbl for _, lbl in AF_LEVELS]),
+        )
+        self.af_row.set_sensitive(self.has_graphics_mod)
+        self.af_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.af_row)
+
+        self.msaa_row = Adw.ComboRow(
+            title="Anti-Aliasing MSAA Level",
+            subtitle="Override the default 4x MSAA sample count when Anti-Aliasing (FSAA) is enabled.",
+            model=Gtk.StringList.new([lbl for _, lbl in MSAA_LEVELS]),
+        )
+        self.msaa_row.set_sensitive(self.has_graphics_mod)
+        self.msaa_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.msaa_row)
+
+        self.sharpness_row = Adw.ComboRow(
+            title="Texture Sharpness (Mipmap Bias)",
+            subtitle="Use a negative mipmap LOD bias for crisper textures at distance.",
+            model=Gtk.StringList.new([lbl for _, lbl in SHARPNESS_LEVELS]),
+        )
+        self.sharpness_row.set_sensitive(self.has_graphics_mod)
+        self.sharpness_row.connect("notify::selected", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.sharpness_row)
+
+        fov_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 74, 120, 1)
+        fov_scale.set_size_request(160, -1)
+        fov_scale.set_valign(Gtk.Align.CENTER)
+        fov_scale.set_sensitive(self.has_graphics_mod)
+        self.fov_label = Gtk.Label(width_chars=8, xalign=1, css_classes=["numeric", "dim-label"])
+        fov_scale.connect("value-changed", self._on_fov_changed)
+        self.fov_scale = fov_scale
+        fov_row = Adw.ActionRow(
+            title="Camera Field of View (FOV)",
+            subtitle="Leftmost is game default (104 deg); slide right for custom gameplay FOV while preserving cutscenes.",
+        )
+        fov_row.add_suffix(fov_scale)
+        fov_row.add_suffix(self.fov_label)
+        enh_group.add(fov_row)
+
+        display_page.add(enh_group)
 
         # ---- Game & Linux Compatibility group ----
         game_group = Adw.PreferencesGroup(title="Game &amp; Linux Compatibility")
@@ -580,6 +680,27 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.fsfx_row.set_active(s.fsfx)
             self.shading_row.set_active(s.advanced_shading)
 
+            eg = self.enhanced_graphics
+            lod_keys = [k for k, _ in LOD_MODES]
+            self.lod_row.set_selected(lod_keys.index(eg.lod_mode) if eg.lod_mode in lod_keys else 0)
+            self.dd_scale.set_value(eg.draw_distance_scale)
+            self.dd_label.set_label(f"{eg.draw_distance_scale:.1f}x")
+            fog_keys = [k for k, _ in FOG_MODES]
+            self.fog_row.set_selected(fog_keys.index(eg.fog_mode) if eg.fog_mode in fog_keys else 0)
+            af_keys = [k for k, _ in AF_LEVELS]
+            self.af_row.set_selected(af_keys.index(eg.anisotropic_filtering) if eg.anisotropic_filtering in af_keys else 0)
+            msaa_keys = [k for k, _ in MSAA_LEVELS]
+            self.msaa_row.set_selected(msaa_keys.index(eg.msaa_samples) if eg.msaa_samples in msaa_keys else 0)
+            sharp_keys = [k for k, _ in SHARPNESS_LEVELS]
+            sharp_idx = min(range(len(sharp_keys)), key=lambda i: abs(sharp_keys[i] - eg.texture_lod_bias))
+            self.sharpness_row.set_selected(sharp_idx)
+            if eg.fov_override == 0:
+                self.fov_scale.set_value(74)
+                self.fov_label.set_label("Default")
+            else:
+                self.fov_scale.set_value(eg.fov_override)
+                self.fov_label.set_label(f"{eg.fov_override}°")
+
             gdir = self.cfg.get("game_dir", "")
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
             self.play_btn.set_sensitive(is_valid_game_dir(gdir))
@@ -683,6 +804,34 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.gamma_label.set_label(f"{val:.2f}")
         if not self._loading:
             self._save_from_ui()
+
+    def _on_draw_dist_changed(self, *_args) -> None:
+        val = round(self.dd_scale.get_value() * 2.0) / 2.0
+        self.dd_label.set_label(f"{val:.1f}x")
+        if not self._loading:
+            self._save_enhanced_graphics()
+
+    def _on_fov_changed(self, *_args) -> None:
+        val = int(round(self.fov_scale.get_value()))
+        self.fov_label.set_label("Default" if val <= 74 else f"{val}°")
+        if not self._loading:
+            self._save_enhanced_graphics()
+
+    def _save_enhanced_graphics(self) -> None:
+        if self._loading:
+            return
+        fov_raw = int(round(self.fov_scale.get_value()))
+        self.enhanced_graphics = EnhancedGraphicsSettings(
+            lod_mode=LOD_MODES[self.lod_row.get_selected()][0],
+            draw_distance_scale=round(self.dd_scale.get_value() * 2.0) / 2.0,
+            fog_mode=FOG_MODES[self.fog_row.get_selected()][0],
+            anisotropic_filtering=AF_LEVELS[self.af_row.get_selected()][0],
+            msaa_samples=MSAA_LEVELS[self.msaa_row.get_selected()][0],
+            texture_lod_bias=SHARPNESS_LEVELS[self.sharpness_row.get_selected()][0],
+            fov_override=0 if fov_raw <= 74 else fov_raw,
+        )
+        self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
+        save_launcher_config(self.cfg)
 
     def _on_sens_changed(self, *_args) -> None:
         val = self.sens_scale.get_value()
@@ -819,12 +968,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _restore_defaults(self) -> None:
         self.settings = DisplaySettings()
         self.fixes = ModernizationFixes()
+        self.enhanced_graphics = EnhancedGraphicsSettings()
         self.controls = ControlSettings()
         self.controls.apply_keyboard_preset("modern")
         self.controls.apply_gamepad_preset("modern")
         sync_fixes_from_controls(self.fixes, self.controls)
         self.cfg["fixes"] = self.fixes.to_dict()
         self.cfg["controls"] = self.controls.to_dict()
+        self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
         save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
         gdir = self.cfg.get("game_dir") or None
@@ -848,6 +999,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._save_from_ui()
         self._save_launcher_opts()
         self._save_controls_and_fixes()
+        self._save_enhanced_graphics()
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
@@ -862,6 +1014,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 extra_args=self.cfg.get("extra_args", ""),
                 fixes=self.fixes,
                 controls=self.controls,
+                enhanced_graphics=self.enhanced_graphics,
             )
             self._start_profile_watcher(proc)
             self.toast_overlay.add_toast(Adw.Toast.new("Launching Psychonauts…"))

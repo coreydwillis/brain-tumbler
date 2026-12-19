@@ -22,6 +22,10 @@ mkdir -p "$lib" "$files/bin" "$files/share/applications" "$files/share/metainfo"
     "$files/share/icons/hicolor/256x256/apps" \
     "$files/share/licenses/$id"
 
+if [ ! -f "psychonauts_launcher/native/libpsygraphics.so" ]; then
+    ./scripts/build_linux_graphics.sh
+fi
+
 cp -R psychonauts_launcher psychonauts-launcher "$lib/"
 chmod +x "$lib/psychonauts-launcher"
 ln -s ../share/psychonauts-launcher/psychonauts-launcher "$files/bin/psychonauts-launcher"
