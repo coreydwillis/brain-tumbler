@@ -66,7 +66,12 @@ class DecompEngineAdapter final : public EngineAdapter {
 public:
     explicit DecompEngineAdapter(DecompEngineHooks hooks = {}) : hooks_(hooks) {}
 
-    void set_hooks(const DecompEngineHooks& hooks) { hooks_ = hooks; }
+    void set_hooks(const DecompEngineHooks& hooks) {
+        hooks_ = hooks;
+        if (initialized_) {
+            initialized_ = hooks_.is_complete();
+        }
+    }
     const DecompEngineHooks& hooks() const { return hooks_; }
 
     bool initialize() override {
@@ -102,10 +107,8 @@ public:
         state.rotation_deg.y = read_global_float(L, "__psycoop_ry");
         state.rotation_deg.z = read_global_float(L, "__psycoop_rz");
         state.anim_name = read_global_string(L, "__psycoop_anim");
-        const float fx_bits = read_global_float(L, "__psycoop_fx_flags");
-        state.active_psi_power = static_cast<std::uint32_t>(std::max(0.0f, fx_bits));
-        const float hp = read_global_float(L, "__psycoop_hp");
-        state.health = static_cast<std::uint16_t>(std::clamp(hp, 0.0f, 65535.0f));
+        state.active_psi_power = clamp_u32(read_global_float(L, "__psycoop_fx_flags"));
+        state.health = clamp_u16(read_global_float(L, "__psycoop_hp"));
         state.in_cutscene = hooks_.is_in_cutscene
                                 ? hooks_.is_in_cutscene(hooks_.user_data)
                                 : (read_global_float(L, "__psycoop_in_cutscene") == 1.0f);
@@ -175,12 +178,12 @@ public:
         void* L = active_lua_state();
         if (!L) return prog;
         ensure_helpers(L);
-        prog.psi_rank = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_rank"));
-        prog.arrowheads = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_arrowheads"));
-        prog.psi_cards = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_cards"));
-        prog.psi_cores = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_cores"));
-        prog.cobwebs = static_cast<std::uint16_t>(read_global_float(L, "__psycoop_webs"));
-        prog.unlocked_powers = static_cast<std::uint32_t>(read_global_float(L, "__psycoop_powers"));
+        prog.psi_rank = clamp_u16(read_global_float(L, "__psycoop_rank"));
+        prog.arrowheads = clamp_u16(read_global_float(L, "__psycoop_arrowheads"));
+        prog.psi_cards = clamp_u16(read_global_float(L, "__psycoop_cards"));
+        prog.psi_cores = clamp_u16(read_global_float(L, "__psycoop_cores"));
+        prog.cobwebs = clamp_u16(read_global_float(L, "__psycoop_webs"));
+        prog.unlocked_powers = clamp_u32(read_global_float(L, "__psycoop_powers"));
         return prog;
     }
 
@@ -228,7 +231,8 @@ public:
         if (!L) return;
         ensure_helpers(L);
         char cmd[128];
-        std::snprintf(cmd, sizeof(cmd), "__psycoop_teleport_local(%.3f, %.3f, %.3f)", pos.x, pos.y, pos.z);
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_teleport_local(%.3f, %.3f, %.3f)",
+                      sanitize_net_float(pos.x), sanitize_net_float(pos.y), sanitize_net_float(pos.z));
         do_string(L, cmd);
     }
 
@@ -384,8 +388,20 @@ private:
     static constexpr int kLuaTNumber = 2;
     static constexpr int kLuaTString = 3;
 
+    static std::uint16_t clamp_u16(float v) {
+        if (!std::isfinite(v) || v <= 0.0f) return 0u;
+        if (v >= 65535.0f) return 65535u;
+        return static_cast<std::uint16_t>(v);
+    }
+
+    static std::uint32_t clamp_u32(float v) {
+        if (!std::isfinite(v) || v <= 0.0f) return 0u;
+        if (v >= 4294967040.0f) return 0xFFFFFFFFu;
+        return static_cast<std::uint32_t>(v);
+    }
+
     void* active_lua_state() const {
-        if (!initialized_ || !hooks_.get_global_lua_state) return nullptr;
+        if (!initialized_ || !hooks_.is_complete()) return nullptr;
         return hooks_.get_global_lua_state(hooks_.user_data);
     }
 

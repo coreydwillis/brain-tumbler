@@ -336,6 +336,31 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     } else if (cd_sec_early == 0) {
         panel.accent = ModeHudAccent::Lime;
         panel.center_alert = "GO!! GO!! GO!!";
+    } else if (read_sync_bool(gst, "voteActive") &&
+               (panel.center_alert.empty() || rs == RoundState::Ended)) {
+        const std::string vlbl = read_sync_str(gst, "voteLabel");
+        const std::int64_t vyes = read_sync_int(gst, "voteYes", 1);
+        const std::int64_t vneed = std::max<std::int64_t>(1, read_sync_int(gst, "voteNeeded", 1));
+        const std::int64_t vsec = read_sync_int(gst, "voteSec", 0);
+        panel.accent = ModeHudAccent::Gold;
+        panel.center_alert = "VOTE: " + vlbl + " (" + std::to_string(vyes) + "/" +
+                             std::to_string(vneed) + " YES, " + std::to_string(vsec) + "s) - /yes or /no";
+    } else if (read_sync_int(gst, "duelState", 0) == 1 &&
+               read_sync_int(gst, "duelP2", -1) == static_cast<std::int64_t>(me_idx) &&
+               (panel.center_alert.empty() || rs == RoundState::Ended)) {
+        const std::string p1n = read_sync_str(gst, "duelP1Name");
+        const std::int64_t dsec = read_sync_int(gst, "duelSec", 0);
+        panel.accent = ModeHudAccent::Gold;
+        panel.center_alert = "DUEL CHALLENGE from " + p1n + "! /accept or /decline (" + std::to_string(dsec) + "s)";
+    } else if (read_sync_int(gst, "duelState", 0) == 2 &&
+               (read_sync_int(gst, "duelP1", -1) == static_cast<std::int64_t>(me_idx) ||
+                read_sync_int(gst, "duelP2", -1) == static_cast<std::int64_t>(me_idx)) &&
+               (panel.center_alert.empty() || rs == RoundState::Ended)) {
+        const std::string p1n = read_sync_str(gst, "duelP1Name");
+        const std::string p2n = read_sync_str(gst, "duelP2Name");
+        const std::int64_t dsec = read_sync_int(gst, "duelSec", 0);
+        panel.accent = ModeHudAccent::Red;
+        panel.center_alert = "PSYCHIC DUEL: " + p1n + " vs " + p2n + " (" + std::to_string(dsec) + "s)";
     }
     const std::string& my_lvl = players[me_idx].level_code;
     if (my_lvl.empty() || my_lvl == "STMU" || my_lvl == "MENU" || my_lvl == "INIT") {
@@ -526,38 +551,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         panel.radar_blips.push_back(std::move(blip));
     }
 
-    const int cd_sec = net.countdown_seconds_left();
-    if (cd_sec > 0) {
-        panel.accent = ModeHudAccent::Gold;
-        panel.center_alert = "PSYCHIC COUNTDOWN: " + std::to_string(cd_sec) + "...";
-    } else if (cd_sec == 0) {
-        panel.accent = ModeHudAccent::Lime;
-        panel.center_alert = "GO!! GO!! GO!!";
-    } else if (read_sync_bool(gst, "voteActive") && panel.center_alert.empty()) {
-        const std::string vlbl = read_sync_str(gst, "voteLabel");
-        const std::int64_t vyes = read_sync_int(gst, "voteYes", 1);
-        const std::int64_t vneed = std::max<std::int64_t>(1, read_sync_int(gst, "voteNeeded", 1));
-        const std::int64_t vsec = read_sync_int(gst, "voteSec", 0);
-        panel.accent = ModeHudAccent::Gold;
-        panel.center_alert = "VOTE: " + vlbl + " (" + std::to_string(vyes) + "/" +
-                             std::to_string(vneed) + " YES, " + std::to_string(vsec) + "s) - /yes or /no";
-    } else if (read_sync_int(gst, "duelState", 0) == 1 &&
-               read_sync_int(gst, "duelP2", -1) == static_cast<std::int64_t>(me_idx) &&
-               panel.center_alert.empty()) {
-        const std::string p1n = read_sync_str(gst, "duelP1Name");
-        const std::int64_t dsec = read_sync_int(gst, "duelSec", 0);
-        panel.accent = ModeHudAccent::Gold;
-        panel.center_alert = "DUEL CHALLENGE from " + p1n + "! /accept or /decline (" + std::to_string(dsec) + "s)";
-    } else if (read_sync_int(gst, "duelState", 0) == 2 &&
-               (read_sync_int(gst, "duelP1", -1) == static_cast<std::int64_t>(me_idx) ||
-                read_sync_int(gst, "duelP2", -1) == static_cast<std::int64_t>(me_idx)) &&
-               panel.center_alert.empty()) {
-        const std::string p1n = read_sync_str(gst, "duelP1Name");
-        const std::string p2n = read_sync_str(gst, "duelP2Name");
-        const std::int64_t dsec = read_sync_int(gst, "duelSec", 0);
-        panel.accent = ModeHudAccent::Red;
-        panel.center_alert = "PSYCHIC DUEL: " + p1n + " vs " + p2n + " (" + std::to_string(dsec) + "s)";
-    } else if (net.is_spectating() && panel.center_alert.empty()) {
+    if (net.is_spectating() && panel.center_alert.empty()) {
         int spec_pos = 0;
         int spec_tot = 0;
         const std::uint8_t tgt_slot = net.spectate_target_slot();
@@ -1333,7 +1327,7 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         if (read_sync_bool(pst, "isSeeker")) {
             if (mode == GameMode::Tag) row += " [IT]";
             else if (mode == GameMode::Infection) row += " [CENSOR]";
-            else row += " [SEEKER]";
+            else if (mode == GameMode::HideAndSeek) row += " [SEEKER]";
         }
         if (mode == GameMode::MentalRace) {
             const std::int64_t cp = read_sync_int(pst, "checkpoint");
@@ -1422,6 +1416,7 @@ struct CoopHotkeyState {
         if (f12_down && !prev_f12 && net.role() != NetworkRole::Disconnected) {
             if (leave_confirm_sec > 0.0f) {
                 leave_confirm_sec = 0.0f;
+                if (gm) gm->reset_session();
                 net.leave_multiplayer(adapter);
             } else {
                 leave_confirm_sec = 5.0f;
@@ -1980,7 +1975,8 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (i == me_idx || !players[i].connected) continue;
         const bool show_aura = ((mode == GameMode::HideAndSeek || mode == GameMode::Tag ||
-                                 mode == GameMode::Infection) &&
+                                 mode == GameMode::Infection || mode == GameMode::FreezeTag ||
+                                 mode == GameMode::HotPotato) &&
                                 read_sync_bool(net.session().player_sync_table(i), "isSeeker")) ||
                                (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
                                 crown_holder == static_cast<std::int64_t>(i));
@@ -3604,7 +3600,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         if now_in == 1 and was_in == 0 then
             __psycoop_play_sfx("PsiBubbleRoll")
         end
-        if DrawText then
+        if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
             if now_in == 1 then
                 DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!", 1.0)
             else
@@ -3739,7 +3735,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                         near_this = 1
                     end
                 end
-                if DrawText then
+                if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
                     if near_this == 1 then
                         DrawText(wp.x, wp.y + 135 + bob, wp.z, "[ PRESS E ] Enter " .. wp.owner .. "'s Portal -> " .. wp.label, 1.0)
                     else
@@ -5780,12 +5776,12 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
 
     function __psycoop_compute_local_fx_flags(p, animName)
         if not p then
-            __psycoop_local_fx = 0
+            __psycoop_fx_flags = 0
             return 0
         end
         local lvl = __psycoop_level or ""
         if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" then
-            __psycoop_local_fx = 0
+            __psycoop_fx_flags = 0
             return 0
         end
         local f = 0
@@ -7095,7 +7091,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(tgt, 1.0, 0.45, 0.10, 1.0)
             end
-            if DrawText then
+            if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
                 local secs = floor and floor((__psycoop_downed_ticks + 29) / 30) or 1
                 DrawText(lx, ly + 210, lz, "[ DOWNED! " .. secs .. "s - TEAMMATE WALK CLOSE TO REVIVE ]", 1.0)
             end
@@ -7147,7 +7143,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
                 local py = __psycoop_puppet_last_y[dk]
                 local pz = __psycoop_puppet_last_z[dk]
                 if px and py and pz then
-                    if DrawText then
+                    if DrawText and (__psycoop_photo_mode or 0) ~= 1 then
                         DrawText(px, py + 230, pz, "[ DOWNED! WALK CLOSE TO REVIVE ]", 1.0)
                     end
                     local dx = lx - px

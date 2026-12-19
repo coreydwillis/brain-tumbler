@@ -438,6 +438,7 @@ private:
     std::uint16_t retry_relay_port_ = 27779;
     std::string retry_room_code_;
     std::string retry_display_name_;
+    bool retry_skip_intro_ = false;
     bool photo_mode_ = false;
     bool show_radar_ = true;
     bool compact_hud_ = false;

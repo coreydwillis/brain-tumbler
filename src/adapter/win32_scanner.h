@@ -181,25 +181,37 @@ inline std::uintptr_t extract_g_game_in_window(const std::uint8_t* image_bytes,
                                                std::uintptr_t image_base,
                                                std::size_t image_size,
                                                std::size_t start_off,
-                                               std::size_t end_off) {
+                                               std::size_t end_off,
+                                               std::size_t prefer_near = static_cast<std::size_t>(-1)) {
     if (start_off >= end_off || end_off + 6 > image_size) return 0;
-    const std::uintptr_t min_data_va = image_base + 0x00280000u;
+    const std::size_t min_data_off = (image_size / 2u < 0x00280000u) ? (image_size / 2u) : 0x00280000u;
+    const std::uintptr_t min_data_va = image_base + min_data_off;
     const std::uintptr_t max_data_va = image_base + image_size;
+    std::uintptr_t best = 0;
+    std::size_t best_dist = static_cast<std::size_t>(-1);
     for (std::size_t i = start_off; i < end_off; ++i) {
         std::uintptr_t candidate = 0;
         if (image_bytes[i] == 0xA1) { // mov eax, [imm32]
             candidate = static_cast<std::uintptr_t>(read_u32_le(image_bytes + i + 1));
         } else if (image_bytes[i] == 0x8B &&
                    (image_bytes[i + 1] == 0x0D || image_bytes[i + 1] == 0x15 ||
-                    image_bytes[i + 1] == 0x35 || image_bytes[i + 1] == 0x3D)) {
-            // mov ecx/edx/esi/edi, [imm32]
+                    image_bytes[i + 1] == 0x1D || image_bytes[i + 1] == 0x35 ||
+                    image_bytes[i + 1] == 0x3D)) {
+            // mov ecx/edx/ebx/esi/edi, [imm32]
             candidate = static_cast<std::uintptr_t>(read_u32_le(image_bytes + i + 2));
         }
         if (candidate >= min_data_va && candidate < max_data_va && (candidate & 3u) == 0u) {
-            return candidate;
+            if (prefer_near == static_cast<std::size_t>(-1)) {
+                return candidate;
+            }
+            const std::size_t dist = (i >= prefer_near) ? (i - prefer_near) : (prefer_near - i);
+            if (dist < best_dist) {
+                best_dist = dist;
+                best = candidate;
+            }
         }
     }
-    return 0;
+    return best;
 }
 
 // Locate GameApp::m_prefs.bRequirePreload offset near "Mesh preload error" reference
@@ -239,7 +251,7 @@ inline std::uintptr_t detect_preload_flag_offset(const std::uint8_t* image_bytes
                 } else if (image_bytes[j] == 0xE8 && j + 12 <= i) {
                     // Case 2: Non-inlined call GameApp::GetPrefs() followed by [eax+0x10] test/cmp
                     const std::int32_t rel = static_cast<std::int32_t>(read_u32_le(image_bytes + j + 1));
-                    const std::ptrdiff_t target = static_cast<std::ptrdiff_t>(j + 5) + rel;
+                    const std::int64_t target = static_cast<std::int64_t>(j) + 5 + static_cast<std::int64_t>(rel);
                     bool tests_off_10 = false;
                     for (std::size_t k = j + 5; k + 3 <= i && k <= j + 20; ++k) {
                         if ((image_bytes[k] == 0x80 && image_bytes[k + 1] == 0x78 && image_bytes[k + 2] == 0x10) ||
@@ -250,7 +262,8 @@ inline std::uintptr_t detect_preload_flag_offset(const std::uint8_t* image_bytes
                             break;
                         }
                     }
-                    if (tests_off_10 && target > 0 && static_cast<std::size_t>(target) + 24 < image_size) {
+                    if (tests_off_10 && target > 0 &&
+                        static_cast<std::uint64_t>(target) + 24u < static_cast<std::uint64_t>(image_size)) {
                         for (std::size_t t = static_cast<std::size_t>(target);
                              t + 6 <= static_cast<std::size_t>(target) + 24; ++t) {
                             std::uint32_t base_disp = 0;
@@ -301,7 +314,7 @@ inline std::uintptr_t detect_g_game_via_string_xrefs(const std::uint8_t* image_b
         for (std::size_t i = 128; i + 128 < image_size; ++i) {
             if (std::memcmp(image_bytes + i, push_pat, 5) == 0) {
                 const std::uintptr_t g = extract_g_game_in_window(
-                    image_bytes, image_base, image_size, i - 128, i + 96);
+                    image_bytes, image_base, image_size, i - 128, i + 96, i);
                 if (g != 0) return g;
             }
         }
@@ -405,8 +418,9 @@ inline Win32LuaOffsets detect_shifted_win32_offsets_in_image(const std::uint8_t*
         // and returns (`C3`) within 32 bytes.
         bool has_sar3 = false;
         bool has_ret = false;
-        for (std::size_t k = 0; k + 3 <= 32 && off + k + 3 < image_size; ++k) {
-            if (image_bytes[off + k] == 0xC1 &&
+        for (std::size_t k = 0; k < 32 && off + k < image_size; ++k) {
+            if (k + 3 <= 32 && off + k + 3 <= image_size &&
+                image_bytes[off + k] == 0xC1 &&
                 (image_bytes[off + k + 1] == 0xF8 || image_bytes[off + k + 1] == 0xF9 ||
                  image_bytes[off + k + 1] == 0xFA) &&
                 image_bytes[off + k + 2] == 0x03) {

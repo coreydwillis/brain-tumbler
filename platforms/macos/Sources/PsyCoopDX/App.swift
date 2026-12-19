@@ -352,7 +352,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.66"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.67"
         return "v\(ver)"
     }()
 
@@ -784,12 +784,44 @@ final class LauncherModel: ObservableObject {
         switch info.kind {
         case .inviteCode, .directIP:
             if info.ready {
+                if pw.isEmpty,
+                   let match = lanLobbies.first(where: { $0.hostIP == info.host && $0.gamePort == info.port && $0.hasPassword }) {
+                    passwordPromptText = ""
+                    passwordPromptTarget = PasswordPromptTarget(
+                        title: match.serverName,
+                        subtitle: "\(match.hostIP):\(match.gamePort)",
+                        hostIP: match.hostIP,
+                        gamePort: match.gamePort,
+                        level: match.hostLevel,
+                        relayHost: "",
+                        relayPort: 27779,
+                        roomCode: ""
+                    )
+                    return
+                }
                 join(ip: info.host, port: info.port, level: nil, password: pw)
                 return
             }
         case .roomCode:
             if info.ready {
                 recordRecentRelay("\(info.host):\(info.port)")
+                if pw.isEmpty,
+                   let match = onlineLobbies.first(where: {
+                       $0.roomCode.caseInsensitiveCompare(info.roomCode) == .orderedSame && $0.hasPassword
+                   }) {
+                    passwordPromptText = ""
+                    passwordPromptTarget = PasswordPromptTarget(
+                        title: match.serverName,
+                        subtitle: match.roomCode,
+                        hostIP: info.host,
+                        gamePort: info.port,
+                        level: match.hostLevel,
+                        relayHost: info.host,
+                        relayPort: info.port,
+                        roomCode: info.roomCode
+                    )
+                    return
+                }
                 join(ip: info.host, port: info.port, level: nil, relayHost: info.host, relayPort: info.port, roomCode: info.roomCode, password: pw)
                 return
             }

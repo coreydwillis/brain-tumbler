@@ -130,6 +130,7 @@ public:
             }
 
             const bool photo_hide = mode_panel_.photo_mode;
+            const bool keep_leave_alert = photo_hide && (mode_panel_.center_alert.rfind("PRESS ", 0) == 0);
             const bool show_mp = mode_panel_.visible && !photo_hide;
             const int roster_count = (!photo_hide && show_roster_) ? static_cast<int>(roster_lines_.size()) : 0;
             const bool has_bar = show_mp && mode_panel_.progress_fraction >= 0.0f;
@@ -153,6 +154,8 @@ public:
                              (mode_panel_.center_alert.empty() ? 0 : 1) +
                              (has_bar ? 1 : 0) +
                              static_cast<int>(mode_panel_.scoreboard_lines.size());
+            } else if (keep_leave_alert) {
+                mode_lines = 1;
             }
             const int status_lines = (!photo_hide && !status_line_.empty()) ? 1 : 0;
             const int toast_lines = photo_hide ? 0 : static_cast<int>(messages_.size());
@@ -161,6 +164,9 @@ public:
                                     chat_lines + menu_lines + (has_hotkeys ? 1 : 0);
             has_content = total_lines > 0 || has_radar || has_wheel;
             std::size_t max_chars = photo_hide ? 0 : status_line_.size();
+            if (keep_leave_alert) {
+                max_chars = std::max(max_chars, mode_panel_.center_alert.size());
+            }
             if (show_mp) {
                 max_chars = std::max(max_chars, mode_panel_.title.size());
                 max_chars = std::max(max_chars, mode_panel_.subtitle.size());
@@ -552,15 +558,15 @@ private:
                 HBRUSH tbr = CreateSolidBrush(header_tint);
                 FillRect(target_dc, &tband, tbr);
                 DeleteObject(tbr);
-                draw_shadow_text(target_dc, kPad + 4, y, mp.title, accent_rgb);
+                draw_shadow_text(target_dc, kPad + 4, y, mp.title, accent_rgb, content_right);
                 y += kLineHeight + 3;
             }
             if (!mp.subtitle.empty()) {
-                draw_shadow_text(target_dc, kPad + 4, y, mp.subtitle, RGB(242, 247, 255));
+                draw_shadow_text(target_dc, kPad + 4, y, mp.subtitle, RGB(242, 247, 255), content_right);
                 y += kLineHeight;
             }
             if (!mp.role_banner.empty()) {
-                draw_shadow_text(target_dc, kPad + 4, y, mp.role_banner, accent_rgb);
+                draw_shadow_text(target_dc, kPad + 4, y, mp.role_banner, accent_rgb, content_right);
                 y += kLineHeight;
             }
             if (mp.progress_fraction >= 0.0f) {
@@ -581,7 +587,7 @@ private:
                 }
                 if (!mp.progress_label.empty()) {
                     if (small_font_) SelectObject(target_dc, small_font_);
-                    draw_shadow_text(target_dc, bx + 6, y + 2, mp.progress_label, RGB(255, 255, 255));
+                    draw_shadow_text(target_dc, bx + 6, y + 2, mp.progress_label, RGB(255, 255, 255), bx + bw - 4);
                     if (font_) SelectObject(target_dc, font_);
                 }
                 y += kLineHeight;
@@ -591,7 +597,7 @@ private:
                 HBRUSH abr = CreateSolidBrush(header_tint);
                 FillRect(target_dc, &aband, abr);
                 DeleteObject(abr);
-                draw_shadow_text(target_dc, kPad + 4, y, mp.center_alert, accent_rgb);
+                draw_shadow_text(target_dc, kPad + 4, y, mp.center_alert, accent_rgb, content_right);
                 y += kLineHeight + 2;
             }
             for (std::size_t idx = 0; idx < mp.scoreboard_lines.size(); ++idx) {
@@ -606,7 +612,7 @@ private:
                 if (s.rfind("1. ", 0) == 0) sc = RGB(255, 220, 76);
                 else if (s.rfind("2. ", 0) == 0) sc = RGB(218, 230, 245);
                 else if (s.rfind("3. ", 0) == 0) sc = RGB(236, 174, 112);
-                draw_shadow_text(target_dc, kPad + 4, y, s, sc);
+                draw_shadow_text(target_dc, kPad + 4, y, s, sc, content_right);
                 y += kLineHeight;
             }
         }
@@ -629,10 +635,10 @@ private:
             const std::string ctitle = !chat.prompt_title.empty()
                                            ? chat.prompt_title
                                            : (is_cmd ? "SLASH COMMAND CONSOLE" : "IN-GAME CHAT & COMMANDS");
-            draw_shadow_text(target_dc, kPad + 4, y, ctitle, chat_col);
+            draw_shadow_text(target_dc, kPad + 4, y, ctitle, chat_col, content_right);
             y += kLineHeight + 2;
             for (const auto& cl : chat.recent_lines) {
-                draw_shadow_text(target_dc, kPad + 4, y, cl, classify_feed_rgb(cl));
+                draw_shadow_text(target_dc, kPad + 4, y, cl, classify_feed_rgb(cl), content_right);
                 y += kLineHeight;
             }
             RECT ibox{kPad, y - 1, content_right, y + kLineHeight + 1};
@@ -641,10 +647,11 @@ private:
             DeleteObject(ibr);
             const std::string shown_in = is_pw ? std::string(chat.input_text.size(), '*') : chat.input_text;
             draw_shadow_text(target_dc, kPad + 6, y, "> " + shown_in + "_",
-                             is_pw ? RGB(255, 224, 128) : (is_cmd ? RGB(140, 248, 255) : RGB(255, 255, 255)));
+                             is_pw ? RGB(255, 224, 128) : (is_cmd ? RGB(140, 248, 255) : RGB(255, 255, 255)),
+                             content_right);
             y += kLineHeight + 2;
             if (small_font_) SelectObject(target_dc, small_font_);
-            draw_shadow_text(target_dc, kPad + 4, y, chat.hint_line, RGB(176, 212, 240));
+            draw_shadow_text(target_dc, kPad + 4, y, chat.hint_line, RGB(176, 212, 240), content_right);
             if (font_) SelectObject(target_dc, font_);
             y += kLineHeight;
         }
@@ -653,11 +660,11 @@ private:
             HBRUSH mbr = CreateSolidBrush(header_tint);
             FillRect(target_dc, &mband, mbr);
             DeleteObject(mbr);
-            draw_shadow_text(target_dc, kPad + 4, y, qmenu.title, accent_rgb);
+            draw_shadow_text(target_dc, kPad + 4, y, qmenu.title, accent_rgb, content_right);
             y += kLineHeight + 2;
             if (!qmenu.subtitle.empty()) {
                 if (small_font_) SelectObject(target_dc, small_font_);
-                draw_shadow_text(target_dc, kPad + 4, y + 1, qmenu.subtitle, RGB(188, 224, 250));
+                draw_shadow_text(target_dc, kPad + 4, y + 1, qmenu.subtitle, RGB(188, 224, 250), content_right);
                 if (font_) SelectObject(target_dc, font_);
                 y += kLineHeight;
             }
@@ -716,7 +723,7 @@ private:
                 fstr = "[" + std::to_string(qstart + 1) + "-" + std::to_string(qend) +
                        "/" + std::to_string(qtotal) + "] " + fstr;
             }
-            draw_shadow_text(target_dc, kPad + 4, y + 2, fstr, RGB(176, 212, 240));
+            draw_shadow_text(target_dc, kPad + 4, y + 2, fstr, RGB(176, 212, 240), content_right);
             if (font_) SelectObject(target_dc, font_);
             y += kLineHeight;
         }
@@ -784,15 +791,15 @@ private:
             if (ew.selected_index >= 0 && ew.selected_index < static_cast<int>(ew.subtitles.size())) {
                 draw_shadow_text(target_dc, kPad + 4, fy,
                                  ew.character_name + ": \"" + ew.subtitles[static_cast<std::size_t>(ew.selected_index)] + "\"",
-                                 RGB(255, 240, 178));
+                                 RGB(255, 240, 178), content_right);
             }
-            draw_shadow_text(target_dc, kPad + 4, fy + 16, ew.footer_hint, RGB(176, 212, 240));
+            draw_shadow_text(target_dc, kPad + 4, fy + 16, ew.footer_hint, RGB(176, 212, 240), content_right);
             if (font_) SelectObject(target_dc, font_);
             y = fy + 36;
         }
         if (mp.visible && roster.empty() && !chat.open && !qmenu.open && !qmenu.emote_wheel.open && !mp.hotkey_strip.empty()) {
             if (small_font_) SelectObject(target_dc, small_font_);
-            draw_shadow_text(target_dc, kPad + 4, y + 2, mp.hotkey_strip, RGB(176, 200, 224));
+            draw_shadow_text(target_dc, kPad + 4, y + 2, mp.hotkey_strip, RGB(176, 200, 224), content_right);
             if (font_) SelectObject(target_dc, font_);
         }
 
@@ -858,7 +865,7 @@ private:
 
             if (!mp.radar_footer.empty()) {
                 if (small_font_) SelectObject(target_dc, small_font_);
-                draw_shadow_text(target_dc, rx0 + 2, ry0 + kRadarSize + 4, mp.radar_footer, accent_rgb);
+                draw_shadow_text(target_dc, rx0 + 2, ry0 + kRadarSize + 4, mp.radar_footer, accent_rgb, rx0 + kRadarSize + 8);
                 if (font_) SelectObject(target_dc, font_);
             }
         }

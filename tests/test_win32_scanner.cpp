@@ -146,7 +146,43 @@ int main() {
     assert(gog.lua_dostring == 0x00400000u + gog_gettop + 0x1D80u);
     assert(gog.game_app_preload_flag_offset == 0x9810u);
 
-    // 6. Non-Psychonauts image must cleanly return incomplete offsets
+    // 6. Compact 2.2 MB shifted PE image (g_game below +0x280000, mov ebx [imm32], ret at +30)
+    std::vector<std::uint8_t> compact_img(0x00230000u, 0xCC);
+    const std::size_t cmp_gettop = 0x00180000u;
+    write_prologue_at(compact_img, cmp_gettop);
+    compact_img[cmp_gettop + 10] = 0xC1;
+    compact_img[cmp_gettop + 11] = 0xF8;
+    compact_img[cmp_gettop + 12] = 0x03;
+    compact_img[cmp_gettop + 30] = 0xC3; // ret at +30 within 32-byte window
+    write_prologue_at(compact_img, cmp_gettop + 0x0020u);
+    write_prologue_at(compact_img, cmp_gettop + 0x0160u);
+    write_prologue_at(compact_img, cmp_gettop + 0x0460u);
+    write_prologue_at(compact_img, cmp_gettop + 0x04F0u);
+    write_prologue_at(compact_img, cmp_gettop + 0x09A0u);
+    write_prologue_at(compact_img, cmp_gettop + 0x1D80u);
+    compact_img[cmp_gettop + 0x1D80u + 12] = 0xE8;
+
+    const std::size_t cmp_str_off = 0x00200000u;
+    std::memcpy(compact_img.data() + cmp_str_off, preload_str, std::strlen(preload_str) + 1);
+    const std::uint32_t cmp_str_va = static_cast<std::uint32_t>(0x00400000u + cmp_str_off);
+    const std::size_t cmp_xref = 0x00090000u;
+    // mov ebx, [0x00610400] (0x8B 0x1D imm32, inside 2.2 MB image below +0x280000)
+    compact_img[cmp_xref - 20] = 0x8B;
+    compact_img[cmp_xref - 19] = 0x1D;
+    compact_img[cmp_xref - 18] = 0x00;
+    compact_img[cmp_xref - 17] = 0x04;
+    compact_img[cmp_xref - 16] = 0x61;
+    compact_img[cmp_xref - 15] = 0x00;
+    compact_img[cmp_xref] = 0x68;
+    compact_img[cmp_xref + 1] = static_cast<std::uint8_t>(cmp_str_va & 0xFFu);
+    compact_img[cmp_xref + 2] = static_cast<std::uint8_t>((cmp_str_va >> 8) & 0xFFu);
+    compact_img[cmp_xref + 3] = static_cast<std::uint8_t>((cmp_str_va >> 16) & 0xFFu);
+    compact_img[cmp_xref + 4] = static_cast<std::uint8_t>((cmp_str_va >> 24) & 0xFFu);
+    Win32LuaOffsets cmp = detect_win32_offsets_in_image(compact_img.data(), 0x00400000u, compact_img.size());
+    assert(cmp.is_complete());
+    assert(cmp.script_vm_singleton == 0x00610400u);
+
+    // 7. Non-Psychonauts image must cleanly return incomplete offsets
     std::vector<std::uint8_t> non_steam(0x00380000u, 0x00);
     assert(!detect_win32_offsets_in_image(non_steam.data(), 0x00400000u, non_steam.size()).is_complete());
 

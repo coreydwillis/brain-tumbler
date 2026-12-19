@@ -979,9 +979,12 @@ private:
             case MenuActionId::TogglePartyPlaylist:
                 gm.handle_chat_command(net, &adapter, "/playlist");
                 break;
-            case MenuActionId::CycleChaosMutator:
-                gm.apply_chaos_mutator(net, &adapter, -1);
+            case MenuActionId::CycleChaosMutator: {
+                const int cur = gm.last_chaos_mutator();
+                const int next = (cur >= 5) ? 0 : (cur + 1);
+                gm.apply_chaos_mutator(net, &adapter, next);
                 break;
+            }
             case MenuActionId::StartRound:
                 gm.start_active_mode_round(net, &adapter);
                 menu_open_ = false;

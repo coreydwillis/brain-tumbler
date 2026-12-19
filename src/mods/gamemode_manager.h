@@ -117,6 +117,7 @@ public:
     GameMode advance_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, bool auto_start = true);
     bool is_party_playlist_enabled() const { return playlist_enabled_; }
     bool is_party_playlist_chaos() const { return playlist_enabled_ && playlist_chaos_; }
+    int last_chaos_mutator() const { return last_chaos_mutator_; }
     void reset_session();
 
     // Starts or restarts a round for the currently active competitive/challenge mode (Host F10 shortcut)
@@ -157,16 +158,17 @@ private:
     void tick_hide_and_seek(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_tag(CoopNetworkManager& net, float dt_seconds);
     void tick_figment_hunt(CoopNetworkManager& net, float dt_seconds);
-    void tick_king_of_the_mind(CoopNetworkManager& net, float dt_seconds);
+    void tick_king_of_the_mind(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_mental_race(CoopNetworkManager& net, float dt_seconds);
     void tick_infection(CoopNetworkManager& net, float dt_seconds);
     void tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
-    void tick_psychic_crown(CoopNetworkManager& net, float dt_seconds);
+    void tick_psychic_crown(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_floor_is_lava(CoopNetworkManager& net, float dt_seconds);
     void tick_freeze_tag(CoopNetworkManager& net, float dt_seconds);
     void tick_hot_potato(CoopNetworkManager& net, float dt_seconds);
     void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_duel(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void cancel_active_duel(CoopNetworkManager& net, EngineAdapter* adapter);
     std::vector<std::uint8_t> pick_initial_seekers(const CoopNetworkManager& net, int desired_count, bool first_round);
 
     GameMode mode_ = GameMode::Coop;
@@ -196,6 +198,7 @@ private:
     std::int64_t round_number_ = 0;
     std::int64_t total_coop_collected_ = 0;
     std::uint8_t last_seeker_index_ = 0;
+    std::uint16_t initial_seeker_mask_ = 0;
     std::uint8_t koth_leader_index_ = 0xFF;
     int koth_zone_index_ = 0;
     bool first_find_awarded_ = false;

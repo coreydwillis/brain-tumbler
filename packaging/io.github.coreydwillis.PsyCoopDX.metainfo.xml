@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.67" date="2026-12-19">
+      <description>
+        <p>Comprehensive bug-fix release resolving 38 verified issues across C++ netcode, gamemodes, Lua 5.4 mod host, Win32 PE scanner, decomp adapter, Lua 4.0 bridge, GL/Win32 HUDs, and all three launchers: fixes start_host() resetting configured player_scale_pct, /leave and F12 leave leaking votes/duels/playlist state, Hot Potato and Freeze Tag mid-round disconnect softlocks and sole-survivor payouts, 1v1 Psychic Duel level-change false KOs and Boss Rush/Figment Hunt cancellation, multi-seeker Hide &amp; Seek/Infection win rewards, KotH/Crown auto-restart map scanning, stop_round() Boss Rush key cleanup, password-retry skip_intro restoration, Client isDowned spoof blocking and unlock_all_powers sound/HUD notifications, Client Lua 5.4 SyncTable authority and float/NaN setter guards, mod-load command rollback, psycoop_relay CLI ordering and missing-config errors, Win32 2.2 MB PE scanning, DecompEngineAdapter hook/float safety, __psycoop_fx_flags reset, Freeze Tag/Hot Potato red auras and roster badges, Photo Mode 3D DrawText and Win32 F12 alert visibility, Quick Menu Chaos OFF cycling, GL/Win32 HUD text clipping and radar labels, Linux portal-updater quit safety, macOS/Windows manual join password prompts, and Windows Host mode row labels.</p>
+      </description>
+    </release>
     <release version="0.9.66" date="2026-12-19">
       <description>
         <p>New multiplayer features across Linux, macOS, and Windows: adds in-world 1v1 Psychic Duels (/duel &lt;player&gt;, /accept, /decline, dynamic F2 Quick Menu buttons, live gold/red HUD challenge banners, automatic PvP enabling with 3-2-1-GO! countdown, +50 pts &amp; 1W winner reward, and clean Friendly Fire restoration); and upgrades the dedicated psycoop_relay server (#68) with atomic --status-json live snapshots for dashboards and Discord bots plus --motd server banners delivered in PONG/STATS and displayed in the Linux, macOS, and Windows launchers.</p>
