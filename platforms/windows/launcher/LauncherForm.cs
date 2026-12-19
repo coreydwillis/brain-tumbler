@@ -92,6 +92,7 @@ namespace PsyCoopDX
 
             BuildLayout();
             LoadInitialState();
+            if (AutomaticChecks) Activated += (o, e) => RefreshSaveSlots();
             ShowPage(string.IsNullOrWhiteSpace(initialJoin) ? 0 : 1);
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
@@ -189,6 +190,14 @@ namespace PsyCoopDX
 
         public void VerifyNavigation()
         {
+            cbSaveSlot.SelectedIndex = 2;
+            if (CollectBaseOptions("host").CoopSaveSlot != "slot2" || CollectBaseOptions("client").CoopSaveSlot != "")
+                throw new InvalidOperationException("Save slot must only be passed to the co-op host");
+            cbMode.SelectedIndex = 1;
+            if (cbSaveSlot.Enabled || CollectBaseOptions("host").CoopSaveSlot != "")
+                throw new InvalidOperationException("Party mode inherited a campaign save");
+            cbMode.SelectedIndex = 0;
+            cbSaveSlot.SelectedIndex = 0;
             int original = currentPage;
             var originalSize = Size;
             navigatingBack = true;
@@ -686,23 +695,29 @@ namespace PsyCoopDX
             y = AddToggleRow(page, y, "Story Co-op (Keep Cutscenes)", "Play through campaign cutscenes instead of skipping them", false, out tgKeepCutscenes);
             y = AddToggleRow(page, y, "Co-op Psychic Revive", "Downed teammates can be revived nearby instead of respawning alone", true, out tgCoopRevive);
             y = AddToggleRow(page, y, "Shared Healing & F4 Psychic Rally", "Quick-chat rally heals nearby teammates (+2 Mental Health)", true, out tgSharedHealing);
-            y = AddToggleRow(page, y, "Advanced Co-op, Difficulty & Party Options", "Show save slots, mutators, wildlife protection, and party mode timers", false, out tgShowAdvancedCoop);
-
+            var saveCard = AddCard(page, y, 56);
+            var saveLabel = Theme.Label("Co-op Save Slot", Theme.BodyStrong);
+            saveLabel.Location = new Point(16, 18);
+            saveCard.Controls.Add(saveLabel);
+            cbSaveSlot = new FluentCombo
+            {
+                Bounds = new Rectangle(164, 12, saveCard.Width - 276, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                AccessibleName = "Co-op Save Slot"
+            };
+            saveCard.Controls.Add(cbSaveSlot);
+            resetSlot = Theme.Button("Reset", false, Theme.GlyphRefresh).Fit(90);
+            resetSlot.Location = new Point(saveCard.Width - resetSlot.Width - 12, 12);
+            resetSlot.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            resetSlot.Click += (o, e) => ResetSaveSlot();
+            saveCard.Controls.Add(resetSlot);
+            cbSaveSlot.SelectedIndexChanged += (o, e) => UpdateSaveControls();
+            RefreshSaveSlots();
+            y += 66;
+            y = AddToggleRow(page, y, "Advanced Co-op, Difficulty & Party Options", "Show mutators, wildlife protection and party mode timers", false, out tgShowAdvancedCoop);
             advancedCoopCard = AddCard(page, y, 860);
             advancedCoopCard.Visible = false;
             int ay = 12;
-            var lslot = Theme.Label("Co-op Save Slot", Theme.BodyStrong);
-            lslot.Location = new Point(16, ay + 6);
-            advancedCoopCard.Controls.Add(lslot);
-            cbSaveSlot = new FluentCombo { Bounds = new Rectangle(220, ay, 260, 32) };
-            cbSaveSlot.Items.Add("(None - Fresh / Default)");
-            cbSaveSlot.Items.Add("slot1");
-            cbSaveSlot.Items.Add("slot2");
-            cbSaveSlot.Items.Add("slot3");
-            cbSaveSlot.SelectedIndex = 0;
-            advancedCoopCard.Controls.Add(cbSaveSlot);
-            ay += 44;
-
             ay = AddToggleRow(advancedCoopCard, ay, "Unlock All 8 PSI Powers", "Start with Pyrokinesis, Telekinesis, Levitation, Invisibility, Clairvoyance, etc.", false, out tgUnlockPowers);
             ay = AddToggleRow(advancedCoopCard, ay, "Unlock All Key Items & Badges", "Provide Bacon, Cobweb Duster, Smelling Salts, and camp tools", false, out tgUnlockItems);
             ay = AddToggleRow(advancedCoopCard, ay, "Free-Roam Override", "Unlock Collective Unconscious doors in Co-op Campaign", false, out tgFreeRoam);
@@ -1088,10 +1103,82 @@ namespace PsyCoopDX
                 lblCharEmpty.Visible = shown == 0;
         }
 
+        FluentButton resetSlot;
+
+        static string SavePath(int index)
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "psycoopdx", "saves", "slot" + index + ".psycoop");
+        }
+
+        internal static string SaveSummary(string path)
+        {
+            if (!File.Exists(path)) return "New Save";
+            try
+            {
+                using (var reader = new StreamReader(path))
+                {
+                    if (reader.ReadLine() != "PSYCOOPSAVE1") return "Unknown save format";
+                    string level = "CAMA";
+                    int rank = 0;
+                    for (int line = 0; line < 19; line++)
+                    {
+                        string text = reader.ReadLine();
+                        if (text == null || !text.Contains("=")) break;
+                        if (text.StartsWith("last_level=")) level = text.Substring(11).Trim();
+                        if (text.StartsWith("psi_rank=")) int.TryParse(text.Substring(9), out rank);
+                    }
+                    var world = PsyCoopData.Worlds.FirstOrDefault(w => w.Code == level);
+                    return (world == null ? level : world.Name) + " (Rank " + rank + ")";
+                }
+            }
+            catch (IOException) { return "Save unavailable"; }
+            catch (UnauthorizedAccessException) { return "Save unavailable"; }
+        }
+
+        void RefreshSaveSlots()
+        {
+            int selected = Math.Max(0, cbSaveSlot.SelectedIndex);
+            cbSaveSlot.Items.Clear();
+            cbSaveSlot.Items.Add("New Co-op Adventure (No Save Slot)");
+            for (int i = 1; i <= 3; i++)
+                cbSaveSlot.Items.Add("Slot " + i + " - " + (AutomaticChecks ? SaveSummary(SavePath(i)) : "New Save"));
+            cbSaveSlot.SelectedIndex = selected;
+            cbSaveSlot.Invalidate();
+            UpdateSaveControls();
+        }
+
+        void UpdateSaveControls()
+        {
+            var mode = cbMode.SelectedItem as ModeEntry;
+            cbSaveSlot.Enabled = mode != null && mode.Id == "coop";
+            resetSlot.Enabled = AutomaticChecks && cbSaveSlot.Enabled && cbSaveSlot.SelectedIndex > 0 &&
+                File.Exists(SavePath(cbSaveSlot.SelectedIndex));
+        }
+
+        void ResetSaveSlot()
+        {
+            int index = cbSaveSlot.SelectedIndex;
+            if (index < 1 || index > 3 || !resetSlot.Enabled) return;
+            string path = SavePath(index);
+            if (MessageBox.Show(this, "Reset slot " + index + "? The previous save will be kept as a backup in the saves folder.",
+                "Reset Co-op Save", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            try
+            {
+                File.Move(path, path + "." + Guid.NewGuid().ToString("N") + ".bak");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                MessageDialog.Show(this, ProductInfo.Name, ex.Message, Severity.Error);
+            }
+            RefreshSaveSlots();
+        }
+
         void UpdateModeSummary()
         {
             var m = cbMode.SelectedItem as ModeEntry;
             if (m != null) modeSummaryBar.Text = m.Summary;
+            if (resetSlot != null) UpdateSaveControls();
         }
 
         void UpdateRelayVisibility()
@@ -1123,7 +1210,8 @@ namespace PsyCoopDX
             var gm = cbMode.SelectedItem as ModeEntry ?? PsyCoopData.Modes[0];
             var wr = cbWorld.SelectedItem as WorldEntry ?? PsyCoopData.Worlds[0];
             var sm = cbSeekerMap.SelectedItem as WorldEntry ?? PsyCoopData.Worlds[0];
-            var slot = cbSaveSlot.SelectedIndex > 0 ? cbSaveSlot.SelectedItem.ToString() : "";
+            var slot = mode == "host" && gm.Id == "coop" && cbSaveSlot.SelectedIndex > 0
+                ? "slot" + cbSaveSlot.SelectedIndex : "";
             return new LaunchOptions
             {
                 GameDir = tbGameDir.Text.Trim(),
