@@ -233,8 +233,10 @@ public:
                 if (GetClientRect(game_hwnd, &grc)) {
                     const int gw = static_cast<int>(grc.right - grc.left);
                     const int gh = static_cast<int>(grc.bottom - grc.top);
-                    if (gw > 368) desired_w = std::min(desired_w, gw - 28);
-                    if (gh > 80)  desired_h = std::min(desired_h, gh - 28);
+                    if (gw >= 320 && gh >= 200) {
+                        desired_w = gw;
+                        desired_h = gh;
+                    }
                 }
             }
 
@@ -249,8 +251,8 @@ public:
             return;
         }
 
-        const int target_x = origin.x + 14;
-        const int target_y = origin.y + 14;
+        const int target_x = origin.x;
+        const int target_y = origin.y;
         if (target_x != last_x_ || target_y != last_y_ ||
             desired_w != width_ || desired_h != height_ ||
             !IsWindowVisible(overlay_hwnd_)) {
@@ -288,6 +290,7 @@ private:
     static constexpr int kLineHeight = 20;
     static constexpr int kPad = 12;
     static constexpr int kRadarSize = 128;
+    static constexpr COLORREF kTransparentKey = RGB(1, 0, 1);
 
     struct HudMessage {
         std::string text;
@@ -341,7 +344,7 @@ private:
             14, 14, width_, height_,
             nullptr, nullptr, hinst, this);
         if (overlay_hwnd_) {
-            SetLayeredWindowAttributes(overlay_hwnd_, 0, 224, LWA_ALPHA);
+            SetLayeredWindowAttributes(overlay_hwnd_, kTransparentKey, 234, LWA_COLORKEY | LWA_ALPHA);
             font_ = CreateFontA(
                 16, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -537,81 +540,133 @@ private:
             }
         }
 
-        // Dark slate card backdrop + outer border + left accent bar
-        HBRUSH bg_brush = CreateSolidBrush(RGB(11, 14, 26));
-        FillRect(target_dc, &bg, bg_brush);
-        DeleteObject(bg_brush);
+        // Clear entire full-viewport overlay with transparent color-key so only HUD cards are visible
+        HBRUSH clear_brush = CreateSolidBrush(kTransparentKey);
+        FillRect(target_dc, &bg, clear_brush);
+        DeleteObject(clear_brush);
 
-        HPEN border_pen = CreatePen(PS_SOLID, 1, RGB(54, 72, 98));
-        HGDIOBJ old_pen = SelectObject(target_dc, border_pen);
-        HGDIOBJ old_brush = SelectObject(target_dc, GetStockObject(NULL_BRUSH));
-        Rectangle(target_dc, 0, 0, w, h);
-        SelectObject(target_dc, old_brush);
-        SelectObject(target_dc, old_pen);
-        DeleteObject(border_pen);
-
-        RECT bar{0, 0, 4, h};
-        HBRUSH bar_brush = CreateSolidBrush(accent_rgb);
-        FillRect(target_dc, &bar, bar_brush);
-        DeleteObject(bar_brush);
+        auto draw_card = [](HDC dc, int cx, int cy, int cw, int ch, COLORREF acc) {
+            RECT r{cx, cy, cx + cw, cy + ch};
+            HBRUSH br = CreateSolidBrush(RGB(11, 14, 26));
+            FillRect(dc, &r, br);
+            DeleteObject(br);
+            HPEN pen = CreatePen(PS_SOLID, 1, RGB(54, 72, 98));
+            HGDIOBJ op = SelectObject(dc, pen);
+            HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+            Rectangle(dc, cx, cy, cx + cw, cy + ch);
+            SelectObject(dc, ob);
+            SelectObject(dc, op);
+            DeleteObject(pen);
+            RECT bar{cx, cy, cx + 4, cy + ch};
+            HBRUSH bbr = CreateSolidBrush(acc);
+            FillRect(dc, &bar, bbr);
+            DeleteObject(bbr);
+        };
 
         HGDIOBJ old_font = font_ ? SelectObject(target_dc, font_) : nullptr;
         SetBkMode(target_dc, TRANSPARENT);
 
         const bool has_radar = mp.visible && mp.show_radar && !mp.radar_blips.empty();
-        const int content_right = has_radar ? (w - kRadarSize - 24) : (w - kPad);
+        constexpr int kMargin = 14;
 
-        int y = kPad;
+        // Pre-compute Top-Right Gamemode Card width so Top-Left status/toasts never overlap it
+        int mode_w = 0;
+        if (mp.visible && !mp.title.empty()) {
+            std::size_t mchars = mp.title.size();
+            mchars = std::max(mchars, mp.subtitle.size());
+            mchars = std::max(mchars, mp.role_banner.size());
+            if (mp.progress_fraction >= 0.0f) mchars = std::max(mchars, mp.progress_label.size() + 4);
+            for (const auto& s : mp.scoreboard_lines) mchars = std::max(mchars, s.size());
+            mode_w = std::min(w - kMargin * 2, std::max(260, static_cast<int>(mchars) * 9 + kPad * 2 + 18));
+        }
+        const int left_max_w = (mode_w > 0)
+                                   ? std::max(260, w - mode_w - kMargin * 3)
+                                   : std::max(300, w - kMargin * 2);
+
+        // 1. TOP-LEFT QUADRANT: Session Status Pill + Color-Coded Event Toast Feed
+        int left_y = kMargin;
         if (!status.empty()) {
-            RECT sband{4, 1, w - 1, y + kLineHeight + 4};
-            HBRUSH hbr = CreateSolidBrush(RGB(18, 24, 40));
-            FillRect(target_dc, &sband, hbr);
-            DeleteObject(hbr);
             COLORREF scol = RGB(166, 255, 77);
             if (status.find("CONNECTING") != std::string::npos) scol = RGB(255, 200, 56);
             else if (status.find("STANDBY") != std::string::npos) scol = RGB(164, 180, 204);
-            // Live colored status indicator dot matching GL HUD
+            SIZE ssz{};
+            GetTextExtentPoint32A(target_dc, status.c_str(), static_cast<int>(status.size()), &ssz);
+            const int sw = std::min(left_max_w, std::max(200, static_cast<int>(ssz.cx) + kPad * 2 + 24));
+            const int sh = kLineHeight + 12;
+            draw_card(target_dc, kMargin, left_y, sw, sh, scol);
             HBRUSH dot_br = CreateSolidBrush(scol);
             HPEN dot_pen = CreatePen(PS_SOLID, 1, scol);
             HGDIOBJ old_dp = SelectObject(target_dc, dot_pen);
             HGDIOBJ old_db = SelectObject(target_dc, dot_br);
-            Ellipse(target_dc, kPad + 2, y + 4, kPad + 11, y + 13);
+            Ellipse(target_dc, kMargin + 12, left_y + 10, kMargin + 21, left_y + 19);
             SelectObject(target_dc, old_db);
             SelectObject(target_dc, old_dp);
             DeleteObject(dot_br);
             DeleteObject(dot_pen);
-            draw_shadow_text(target_dc, kPad + 16, y, status, scol, w - kPad);
-            y += kLineHeight + 6;
+            draw_shadow_text(target_dc, kMargin + 28, left_y + 6, status, scol, kMargin + sw - 8);
+            left_y += sh + 6;
         }
-        if (mp.visible) {
-            if (!mp.title.empty()) {
-                RECT tband{4, y - 2, content_right, y + kLineHeight + 2};
-                HBRUSH tbr = CreateSolidBrush(header_tint);
-                FillRect(target_dc, &tband, tbr);
-                DeleteObject(tbr);
-                draw_shadow_text(target_dc, kPad + 4, y, mp.title, accent_rgb, content_right);
-                y += kLineHeight + 3;
-            }
+        const int toast_max_y = h - 54;
+        for (const auto& l : lines) {
+            if (left_y + kLineHeight + 4 > toast_max_y) break;
+            const COLORREF fc = classify_feed_rgb(l);
+            SIZE lsz{};
+            GetTextExtentPoint32A(target_dc, l.c_str(), static_cast<int>(l.size()), &lsz);
+            const int tw = std::min(left_max_w, std::max(180, static_cast<int>(lsz.cx) + 22));
+            const int th = kLineHeight + 4;
+            RECT tbg{kMargin, left_y, kMargin + tw, left_y + th};
+            HBRUSH tbbr = CreateSolidBrush(RGB(11, 14, 26));
+            FillRect(target_dc, &tbg, tbbr);
+            DeleteObject(tbbr);
+            RECT tbar{kMargin, left_y, kMargin + 3, left_y + th};
+            HBRUSH tbr = CreateSolidBrush(fc);
+            FillRect(target_dc, &tbar, tbr);
+            DeleteObject(tbr);
+            draw_shadow_text(target_dc, kMargin + 10, left_y + 2, l, fc, kMargin + tw - 6);
+            left_y += th + 3;
+        }
+
+        // 2. TOP-RIGHT QUADRANT: Gamemode Card (Title, Subtitle, Role, Progress Bar, Scoreboard)
+        if (mp.visible && !mp.title.empty()) {
+            const bool has_bar = mp.progress_fraction >= 0.0f;
+            const int mlines = 1 +
+                               (mp.subtitle.empty() ? 0 : 1) +
+                               (mp.role_banner.empty() ? 0 : 1) +
+                               (has_bar ? 1 : 0) +
+                               static_cast<int>(mp.scoreboard_lines.size());
+            const int mh = mlines * kLineHeight + kPad * 2 + 6;
+            const int mx = std::max(kMargin, w - mode_w - kMargin);
+            const int my = kMargin;
+            const int mright = mx + mode_w - kPad;
+            draw_card(target_dc, mx, my, mode_w, mh, accent_rgb);
+
+            int cy = my + kPad;
+            RECT tband{mx + 4, my + 1, mx + mode_w - 1, cy + kLineHeight + 2};
+            HBRUSH tbr = CreateSolidBrush(header_tint);
+            FillRect(target_dc, &tband, tbr);
+            DeleteObject(tbr);
+            draw_shadow_text(target_dc, mx + kPad + 2, cy, mp.title, accent_rgb, mright);
+            cy += kLineHeight + 4;
             if (!mp.subtitle.empty()) {
-                draw_shadow_text(target_dc, kPad + 4, y, mp.subtitle, RGB(242, 247, 255), content_right);
-                y += kLineHeight;
+                draw_shadow_text(target_dc, mx + kPad + 2, cy, mp.subtitle, RGB(242, 247, 255), mright);
+                cy += kLineHeight;
             }
             if (!mp.role_banner.empty()) {
-                draw_shadow_text(target_dc, kPad + 4, y, mp.role_banner, accent_rgb, content_right);
-                y += kLineHeight;
+                draw_shadow_text(target_dc, mx + kPad + 2, cy, mp.role_banner, accent_rgb, mright);
+                cy += kLineHeight;
             }
-            if (mp.progress_fraction >= 0.0f) {
-                const int bx = kPad + 4;
-                const int bw = std::max(140, content_right - bx - 4);
+            if (has_bar) {
+                const int bx = mx + kPad + 2;
+                const int bw = std::max(120, mright - bx);
                 const int bh = 15;
-                RECT track{bx, y + 2, bx + bw, y + 2 + bh};
+                RECT track{bx, cy + 2, bx + bw, cy + 2 + bh};
                 HBRUSH trk_br = CreateSolidBrush(RGB(22, 30, 48));
                 FillRect(target_dc, &track, trk_br);
                 DeleteObject(trk_br);
                 const float frac = std::max(0.0f, std::min(1.0f, mp.progress_fraction));
                 const int fill_w = static_cast<int>(static_cast<float>(bw) * frac);
                 if (fill_w > 0) {
-                    RECT fill{bx, y + 2, bx + fill_w, y + 2 + bh};
+                    RECT fill{bx, cy + 2, bx + fill_w, cy + 2 + bh};
                     HBRUSH fbr = CreateSolidBrush(accent_rgb);
                     FillRect(target_dc, &fill, fbr);
                     DeleteObject(fbr);
@@ -619,7 +674,7 @@ private:
                 HPEN pb_pen = CreatePen(PS_SOLID, 1, accent_rgb);
                 HGDIOBJ old_pbp = SelectObject(target_dc, pb_pen);
                 HGDIOBJ old_pbb = SelectObject(target_dc, GetStockObject(NULL_BRUSH));
-                Rectangle(target_dc, bx, y + 2, bx + bw, y + 2 + bh);
+                Rectangle(target_dc, bx, cy + 2, bx + bw, cy + 2 + bh);
                 SelectObject(target_dc, old_pbb);
                 SelectObject(target_dc, old_pbp);
                 DeleteObject(pb_pen);
@@ -628,27 +683,19 @@ private:
                     SIZE psz{};
                     GetTextExtentPoint32A(target_dc, mp.progress_label.c_str(), static_cast<int>(mp.progress_label.size()), &psz);
                     const int plx = bx + std::max(4, (bw - static_cast<int>(psz.cx)) / 2);
-                    RECT pback{std::max(bx + 2, plx - 4), y + 3, std::min(bx + bw - 2, plx + static_cast<int>(psz.cx) + 4), y + 1 + bh};
+                    RECT pback{std::max(bx + 2, plx - 4), cy + 3, std::min(bx + bw - 2, plx + static_cast<int>(psz.cx) + 4), cy + 1 + bh};
                     HBRUSH pbb = CreateSolidBrush(RGB(10, 14, 24));
                     FillRect(target_dc, &pback, pbb);
                     DeleteObject(pbb);
-                    draw_shadow_text(target_dc, plx, y + 2, mp.progress_label, RGB(255, 255, 255), bx + bw - 4);
+                    draw_shadow_text(target_dc, plx, cy + 2, mp.progress_label, RGB(255, 255, 255), bx + bw - 4);
                     if (font_) SelectObject(target_dc, font_);
                 }
-                y += kLineHeight;
-            }
-            if (!mp.center_alert.empty()) {
-                RECT aband{kPad, y - 1, content_right, y + kLineHeight + 1};
-                HBRUSH abr = CreateSolidBrush(header_tint);
-                FillRect(target_dc, &aband, abr);
-                DeleteObject(abr);
-                draw_shadow_text(target_dc, kPad + 4, y, mp.center_alert, accent_rgb, content_right);
-                y += kLineHeight + 2;
+                cy += kLineHeight;
             }
             for (std::size_t idx = 0; idx < mp.scoreboard_lines.size(); ++idx) {
                 const auto& s = mp.scoreboard_lines[idx];
                 if (static_cast<int>(idx) == mp.local_rank_index) {
-                    RECT hl{kPad, y - 1, content_right, y + kLineHeight - 1};
+                    RECT hl{mx + kPad, cy - 1, mright, cy + kLineHeight - 1};
                     HBRUSH hlbr = CreateSolidBrush(RGB(26, 38, 56));
                     FillRect(target_dc, &hl, hlbr);
                     DeleteObject(hlbr);
@@ -657,83 +704,112 @@ private:
                 if (s.rfind("1. ", 0) == 0) sc = RGB(255, 220, 76);
                 else if (s.rfind("2. ", 0) == 0) sc = RGB(218, 230, 245);
                 else if (s.rfind("3. ", 0) == 0) sc = RGB(236, 174, 112);
-                draw_shadow_text(target_dc, kPad + 4, y, s, sc, content_right);
+                draw_shadow_text(target_dc, mx + kPad + 2, cy, s, sc, mright);
+                cy += kLineHeight;
+            }
+        }
+
+        // 3. TOP-CENTER: Urgent Alert Banner
+        if (mp.visible && !mp.center_alert.empty()) {
+            SIZE asz{};
+            GetTextExtentPoint32A(target_dc, mp.center_alert.c_str(), static_cast<int>(mp.center_alert.size()), &asz);
+            const int aw = std::min(w - kMargin * 2, static_cast<int>(asz.cx) + 32);
+            const int ah = kLineHeight + 12;
+            const int ax = (w - aw) / 2;
+            const int ay = (w > 980) ? kMargin : (kMargin + kLineHeight + 18);
+            draw_card(target_dc, ax, ay, aw, ah, accent_rgb);
+            RECT aband{ax + 4, ay + 1, ax + aw - 1, ay + ah - 1};
+            HBRUSH abr = CreateSolidBrush(header_tint);
+            FillRect(target_dc, &aband, abr);
+            DeleteObject(abr);
+            draw_shadow_text(target_dc, ax + 16, ay + 6, mp.center_alert, accent_rgb, ax + aw - 8);
+        }
+
+        // 4. CENTERED MODALS: TAB Player Roster, Chat Input, Quick-Action Menu, Emote Wheel
+        if (!roster.empty()) {
+            std::size_t rchars = 36;
+            for (const auto& r : roster) rchars = std::max(rchars, r.size());
+            const int rw = std::min(w - kMargin * 4, std::max(420, static_cast<int>(rchars) * 9 + kPad * 2 + 24));
+            const int rh = static_cast<int>(roster.size()) * kLineHeight + kPad * 2 + 4;
+            const int rx = (w - rw) / 2;
+            const int ry = std::max(64, (h - rh) / 2);
+            const int rright = rx + rw - kPad;
+            draw_card(target_dc, rx, ry, rw, rh, accent_rgb);
+            int y = ry + kPad;
+            for (std::size_t ridx = 0; ridx < roster.size(); ++ridx) {
+                const auto& r = roster[ridx];
+                const bool is_hdr = (ridx == 0);
+                const bool is_ftr = (ridx + 1 == roster.size() && roster.size() > 1);
+                if (is_hdr) {
+                    RECT rband{rx + 4, y - 1, rx + rw - 1, y + kLineHeight + 1};
+                    HBRUSH rbr = CreateSolidBrush(header_tint);
+                    FillRect(target_dc, &rband, rbr);
+                    DeleteObject(rbr);
+                    draw_shadow_text(target_dc, rx + kPad + 4, y, r, accent_rgb, rright);
+                } else if (is_ftr) {
+                    RECT fdiv{rx + kPad, y, rright, y + 1};
+                    HBRUSH dbr = CreateSolidBrush(RGB(64, 84, 114));
+                    FillRect(target_dc, &fdiv, dbr);
+                    DeleteObject(dbr);
+                    if (small_font_) SelectObject(target_dc, small_font_);
+                    draw_shadow_text(target_dc, rx + kPad + 4, y + 2, r, RGB(176, 212, 240), rright);
+                    if (font_) SelectObject(target_dc, font_);
+                } else {
+                    const bool is_you = (r.find("[YOU]") != std::string::npos);
+                    if (is_you) {
+                        RECT yband{rx + kPad, y - 1, rright, y + kLineHeight - 1};
+                        HBRUSH ybr = CreateSolidBrush(RGB(26, 42, 54));
+                        FillRect(target_dc, &yband, ybr);
+                        DeleteObject(ybr);
+                        RECT ybar{rx + kPad, y - 1, rx + kPad + 3, y + kLineHeight - 1};
+                        HBRUSH ybar_br = CreateSolidBrush(accent_rgb);
+                        FillRect(target_dc, &ybar, ybar_br);
+                        DeleteObject(ybar_br);
+                    } else if (ridx % 2 == 0) {
+                        RECT zband{rx + kPad, y - 1, rright, y + kLineHeight - 1};
+                        HBRUSH zbr = CreateSolidBrush(RGB(16, 20, 34));
+                        FillRect(target_dc, &zband, zbr);
+                        DeleteObject(zbr);
+                    }
+                    draw_shadow_text(target_dc, rx + kPad + 6, y, r, is_you ? RGB(255, 255, 240) : RGB(196, 232, 255), rright);
+                }
                 y += kLineHeight;
             }
-        }
-        for (const auto& l : lines) {
-            const COLORREF fc = classify_feed_rgb(l);
-            RECT tbar{kPad, y + 1, kPad + 3, y + kLineHeight - 2};
-            HBRUSH tbr = CreateSolidBrush(fc);
-            FillRect(target_dc, &tbar, tbr);
-            DeleteObject(tbr);
-            draw_shadow_text(target_dc, kPad + 8, y, l, fc, content_right);
-            y += kLineHeight;
-        }
-        for (std::size_t ridx = 0; ridx < roster.size(); ++ridx) {
-            const auto& r = roster[ridx];
-            const bool is_hdr = (ridx == 0);
-            const bool is_ftr = (ridx + 1 == roster.size() && roster.size() > 1);
-            if (is_hdr) {
-                RECT rband{4, y - 1, content_right, y + kLineHeight + 1};
-                HBRUSH rbr = CreateSolidBrush(header_tint);
-                FillRect(target_dc, &rband, rbr);
-                DeleteObject(rbr);
-                draw_shadow_text(target_dc, kPad + 4, y, r, accent_rgb, content_right);
-            } else if (is_ftr) {
-                RECT fdiv{kPad, y, content_right, y + 1};
-                HBRUSH dbr = CreateSolidBrush(RGB(64, 84, 114));
-                FillRect(target_dc, &fdiv, dbr);
-                DeleteObject(dbr);
-                if (small_font_) SelectObject(target_dc, small_font_);
-                draw_shadow_text(target_dc, kPad + 4, y + 2, r, RGB(176, 212, 240), content_right);
-                if (font_) SelectObject(target_dc, font_);
-            } else {
-                const bool is_you = (r.find("[YOU]") != std::string::npos);
-                if (is_you) {
-                    RECT yband{kPad, y - 1, content_right, y + kLineHeight - 1};
-                    HBRUSH ybr = CreateSolidBrush(RGB(26, 42, 54));
-                    FillRect(target_dc, &yband, ybr);
-                    DeleteObject(ybr);
-                    RECT ybar{kPad, y - 1, kPad + 3, y + kLineHeight - 1};
-                    HBRUSH ybar_br = CreateSolidBrush(accent_rgb);
-                    FillRect(target_dc, &ybar, ybar_br);
-                    DeleteObject(ybar_br);
-                } else if (ridx % 2 == 0) {
-                    RECT zband{kPad, y - 1, content_right, y + kLineHeight - 1};
-                    HBRUSH zbr = CreateSolidBrush(RGB(16, 20, 34));
-                    FillRect(target_dc, &zband, zbr);
-                    DeleteObject(zbr);
-                }
-                draw_shadow_text(target_dc, kPad + 6, y, r, is_you ? RGB(255, 255, 240) : RGB(196, 232, 255), content_right);
-            }
-            y += kLineHeight;
         }
         if (chat.open) {
             const bool is_pw = chat.mask_input;
             const bool is_cmd = !is_pw && !chat.input_text.empty() && chat.input_text[0] == '/';
             const COLORREF chat_col = is_pw ? RGB(255, 196, 68) : (is_cmd ? RGB(98, 240, 255) : accent_rgb);
             const COLORREF chat_tint = is_pw ? RGB(48, 36, 16) : (is_cmd ? RGB(16, 38, 48) : header_tint);
-            RECT cband{4, y - 1, content_right, y + kLineHeight + 1};
+            const bool has_chips = !is_pw && !chat.autocomplete_matches.empty();
+            const int clines = 3 + std::max<int>(1, static_cast<int>(chat.recent_lines.size())) + (has_chips ? 1 : 0);
+            const int cw = std::min(w - kMargin * 4, std::max(520, std::min(760, w - 120)));
+            const int ch = clines * kLineHeight + kPad * 2 + 12;
+            const int cx = (w - cw) / 2;
+            const int cy0 = std::max(64, h - ch - 48);
+            const int cright = cx + cw - kPad;
+            draw_card(target_dc, cx, cy0, cw, ch, chat_col);
+            int y = cy0 + kPad;
+            RECT cband{cx + 4, y - 1, cx + cw - 1, y + kLineHeight + 1};
             HBRUSH cbr = CreateSolidBrush(chat_tint);
             FillRect(target_dc, &cband, cbr);
             DeleteObject(cbr);
             const std::string ctitle = !chat.prompt_title.empty()
                                            ? chat.prompt_title
                                            : (is_cmd ? "SLASH COMMAND CONSOLE" : "IN-GAME CHAT & COMMANDS");
-            draw_shadow_text(target_dc, kPad + 4, y, ctitle, chat_col, content_right);
+            draw_shadow_text(target_dc, cx + kPad + 4, y, ctitle, chat_col, cright);
             y += kLineHeight + 2;
             if (chat.recent_lines.empty()) {
-                draw_shadow_text(target_dc, kPad + 4, y, "No recent messages. Type to chat or /help for commands.",
-                                 RGB(152, 174, 198), content_right);
+                draw_shadow_text(target_dc, cx + kPad + 4, y, "No recent messages. Type to chat or /help for commands.",
+                                 RGB(152, 174, 198), cright);
                 y += kLineHeight;
             } else {
                 for (const auto& cl : chat.recent_lines) {
-                    draw_shadow_text(target_dc, kPad + 4, y, cl, classify_feed_rgb(cl), content_right);
+                    draw_shadow_text(target_dc, cx + kPad + 4, y, cl, classify_feed_rgb(cl), cright);
                     y += kLineHeight;
                 }
             }
-            RECT ibox{kPad, y - 1, content_right, y + kLineHeight + 1};
+            RECT ibox{cx + kPad, y - 1, cright, y + kLineHeight + 1};
             HBRUSH ibr = CreateSolidBrush(RGB(20, 28, 48));
             FillRect(target_dc, &ibox, ibr);
             DeleteObject(ibr);
@@ -747,37 +823,37 @@ private:
 
             const std::string shown_in = is_pw ? std::string(chat.input_text.size(), '*') : chat.input_text;
             std::string prompt = "> " + shown_in + "_";
-            const std::size_t max_chars_in = static_cast<std::size_t>(std::max(14, (content_right - kPad - 14) / 9));
+            const std::size_t max_chars_in = static_cast<std::size_t>(std::max(14, (cright - (cx + kPad) - 14) / 9));
             const bool clipped_in = (prompt.size() > max_chars_in);
             if (clipped_in) {
                 prompt = "> " + prompt.substr(prompt.size() - (max_chars_in - 2));
             }
-            draw_shadow_text(target_dc, kPad + 6, y, prompt,
+            draw_shadow_text(target_dc, cx + kPad + 6, y, prompt,
                              is_pw ? RGB(255, 224, 128) : (is_cmd ? RGB(140, 248, 255) : RGB(255, 255, 255)),
-                             content_right - 4);
+                             cright - 4);
             if (chat.input_text.empty()) {
                 SIZE ps_sz{};
                 GetTextExtentPoint32A(target_dc, prompt.c_str(), static_cast<int>(prompt.size()), &ps_sz);
                 const std::string ph = is_pw ? "ENTER SERVER PASSWORD..." : "TYPE MESSAGE OR /COMMAND...";
-                draw_shadow_text(target_dc, kPad + 10 + static_cast<int>(ps_sz.cx), y, ph,
-                                 RGB(124, 146, 174), content_right - 4);
+                draw_shadow_text(target_dc, cx + kPad + 10 + static_cast<int>(ps_sz.cx), y, ph,
+                                 RGB(124, 146, 174), cright - 4);
             } else if (!is_pw && !clipped_in && !chat.ghost_suffix.empty()) {
                 const std::string typed_pfx = "> " + shown_in;
                 SIZE tp_sz{};
                 GetTextExtentPoint32A(target_dc, typed_pfx.c_str(), static_cast<int>(typed_pfx.size()), &tp_sz);
-                draw_shadow_text(target_dc, kPad + 6 + static_cast<int>(tp_sz.cx), y, chat.ghost_suffix,
-                                 RGB(102, 178, 206), content_right - 4);
+                draw_shadow_text(target_dc, cx + kPad + 6 + static_cast<int>(tp_sz.cx), y, chat.ghost_suffix,
+                                 RGB(102, 178, 206), cright - 4);
             }
             y += kLineHeight + 2;
-            if (!is_pw && !chat.autocomplete_matches.empty()) {
+            if (has_chips) {
                 if (small_font_) SelectObject(target_dc, small_font_);
-                int chip_x = kPad + 4;
+                int chip_x = cx + kPad + 4;
                 for (std::size_t ci = 0; ci < chat.autocomplete_matches.size(); ++ci) {
                     const std::string& cand = chat.autocomplete_matches[ci];
                     SIZE csz{};
                     GetTextExtentPoint32A(target_dc, cand.c_str(), static_cast<int>(cand.size()), &csz);
                     const int cw_chip = static_cast<int>(csz.cx) + 12;
-                    if (chip_x + cw_chip > content_right) break;
+                    if (chip_x + cw_chip > cright) break;
                     const bool act = (static_cast<int>(ci) == chat.autocomplete_index);
                     RECT crct{chip_x, y + 1, chip_x + cw_chip, y + kLineHeight - 2};
                     HBRUSH chbr = CreateSolidBrush(act ? RGB(26, 62, 82) : RGB(18, 26, 44));
@@ -798,25 +874,39 @@ private:
                 y += kLineHeight;
             }
             if (small_font_) SelectObject(target_dc, small_font_);
-            draw_shadow_text(target_dc, kPad + 4, y, chat.hint_line, RGB(176, 212, 240), content_right);
+            draw_shadow_text(target_dc, cx + kPad + 4, y, chat.hint_line, RGB(176, 212, 240), cright);
             if (font_) SelectObject(target_dc, font_);
-            y += kLineHeight;
         }
         if (qmenu.open && !qmenu.items.empty()) {
-            RECT mband{4, y - 1, content_right, y + kLineHeight + 1};
+            const std::size_t qtotal = qmenu.items.size();
+            const std::size_t qmax = std::min<std::size_t>(qtotal, 14);
+            std::size_t qchars = std::max(qmenu.title.size() + 4, qmenu.footer_hint.size() + 10);
+            for (std::size_t idx = 0; idx < qtotal; ++idx) {
+                std::size_t rlen = qmenu.items[idx].size() + 10;
+                if (idx < qmenu.shortcuts.size() && !qmenu.shortcuts[idx].empty()) {
+                    rlen += qmenu.shortcuts[idx].size() + 4;
+                }
+                qchars = std::max(qchars, rlen);
+            }
+            const int qw = std::min(w - kMargin * 4, std::max(460, static_cast<int>(qchars) * 9 + kPad * 2 + 24));
+            const int qh = (static_cast<int>(qmax) + (qmenu.subtitle.empty() ? 2 : 3)) * kLineHeight + kPad * 2 + 8;
+            const int qx = (w - qw) / 2;
+            const int qy0 = std::max(56, (h - qh) / 2);
+            const int qright = qx + qw - kPad;
+            draw_card(target_dc, qx, qy0, qw, qh, accent_rgb);
+            int y = qy0 + kPad;
+            RECT mband{qx + 4, y - 1, qx + qw - 1, y + kLineHeight + 1};
             HBRUSH mbr = CreateSolidBrush(header_tint);
             FillRect(target_dc, &mband, mbr);
             DeleteObject(mbr);
-            draw_shadow_text(target_dc, kPad + 4, y, qmenu.title, accent_rgb, content_right);
+            draw_shadow_text(target_dc, qx + kPad + 4, y, qmenu.title, accent_rgb, qright);
             y += kLineHeight + 2;
             if (!qmenu.subtitle.empty()) {
                 if (small_font_) SelectObject(target_dc, small_font_);
-                draw_shadow_text(target_dc, kPad + 4, y + 1, qmenu.subtitle, RGB(188, 224, 250), content_right);
+                draw_shadow_text(target_dc, qx + kPad + 4, y + 1, qmenu.subtitle, RGB(188, 224, 250), qright);
                 if (font_) SelectObject(target_dc, font_);
                 y += kLineHeight;
             }
-            const std::size_t qtotal = qmenu.items.size();
-            const std::size_t qmax = std::min<std::size_t>(qtotal, 14);
             std::size_t qstart = 0;
             if (qtotal > qmax) {
                 const int sel_c = std::clamp(qmenu.selected_index, 0, static_cast<int>(qtotal) - 1);
@@ -829,10 +919,10 @@ private:
             }
             const std::size_t qend = qstart + qmax;
             const int qlist_top = y;
-            const int qtext_right = (qtotal > qmax) ? (content_right - 12) : content_right;
+            const int qtext_right = (qtotal > qmax) ? (qright - 12) : qright;
             for (std::size_t idx = qstart; idx < qend; ++idx) {
                 if (idx > qstart && idx < qmenu.section_breaks.size() && !qmenu.section_breaks[idx].empty()) {
-                    RECT sdiv{kPad, y - 1, qtext_right, y};
+                    RECT sdiv{qx + kPad, y - 1, qtext_right, y};
                     HBRUSH sdbr = CreateSolidBrush(RGB(54, 78, 106));
                     FillRect(target_dc, &sdiv, sdbr);
                     DeleteObject(sdbr);
@@ -840,29 +930,28 @@ private:
                 const bool sel = (static_cast<int>(idx) == qmenu.selected_index);
                 const bool is_confirm = (qmenu.items[idx].rfind("CONFIRM:", 0) == 0);
                 if (sel) {
-                    RECT hl{kPad, y - 1, qtext_right, y + kLineHeight - 1};
+                    RECT hl{qx + kPad, y - 1, qtext_right, y + kLineHeight - 1};
                     HBRUSH hlbr = CreateSolidBrush(is_confirm ? RGB(74, 24, 28) : RGB(28, 44, 62));
                     FillRect(target_dc, &hl, hlbr);
                     DeleteObject(hlbr);
-                    RECT hbar{kPad, y - 1, kPad + 3, y + kLineHeight - 1};
+                    RECT hbar{qx + kPad, y - 1, qx + kPad + 3, y + kLineHeight - 1};
                     HBRUSH hbar_br = CreateSolidBrush(is_confirm ? RGB(255, 86, 86) : accent_rgb);
                     FillRect(target_dc, &hbar, hbar_br);
                     DeleteObject(hbar_br);
                 } else if (idx % 2 == 1) {
-                    RECT zhl{kPad, y - 1, qtext_right, y + kLineHeight - 1};
+                    RECT zhl{qx + kPad, y - 1, qtext_right, y + kLineHeight - 1};
                     HBRUSH zbr = CreateSolidBrush(RGB(15, 19, 32));
                     FillRect(target_dc, &zhl, zbr);
                     DeleteObject(zbr);
                 }
 
-                // Right-aligned framed [SHORTCUT] pill + color-coded state pill ([ON]/[OFF]/[READY]/[LOCKED]/[ACTIVE])
                 int row_right = qtext_right - 2;
                 auto draw_win_pill = [&](const std::string& ptxt, COLORREF fg, COLORREF bg_fill, COLORREF bdr) {
                     if (small_font_) SelectObject(target_dc, small_font_);
                     SIZE psz{};
                     GetTextExtentPoint32A(target_dc, ptxt.c_str(), static_cast<int>(ptxt.size()), &psz);
                     const int pw = static_cast<int>(psz.cx) + 10;
-                    if (row_right - pw > kPad + 110) {
+                    if (row_right - pw > qx + kPad + 110) {
                         RECT pr{row_right - pw, y + 1, row_right, y + kLineHeight - 3};
                         HBRUSH pbr = CreateSolidBrush(bg_fill);
                         FillRect(target_dc, &pr, pbr);
@@ -908,11 +997,11 @@ private:
                                                 : (sel ? RGB(255, 255, 255) : RGB(214, 228, 244));
                 const std::string num_pfx = (qmenu.show_row_numbers && idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
                 const std::string row = (sel ? "> " : "  ") + num_pfx + lbl;
-                draw_shadow_text(target_dc, kPad + 6, y, row, col, row_right);
+                draw_shadow_text(target_dc, qx + kPad + 6, y, row, col, row_right);
                 y += kLineHeight;
             }
             if (qtotal > qmax) {
-                const int sb_x = content_right - 7;
+                const int sb_x = qright - 7;
                 const int sb_h = static_cast<int>(qmax) * kLineHeight;
                 RECT trk{sb_x, qlist_top, sb_x + 4, qlist_top + sb_h};
                 HBRUSH tbr = CreateSolidBrush(RGB(26, 36, 60));
@@ -936,17 +1025,16 @@ private:
                 fstr = "[" + std::to_string(qstart + 1) + "-" + std::to_string(qend) +
                        "/" + std::to_string(qtotal) + "] " + fstr;
             }
-            draw_shadow_text(target_dc, kPad + 4, y + 2, fstr, RGB(176, 212, 240), content_right);
+            draw_shadow_text(target_dc, qx + kPad + 4, y + 2, fstr, RGB(176, 212, 240), qright);
             if (font_) SelectObject(target_dc, font_);
-            y += kLineHeight;
         }
         if (qmenu.emote_wheel.open && !qmenu.emote_wheel.labels.empty()) {
             const auto& ew = qmenu.emote_wheel;
             const int n = static_cast<int>(ew.labels.size());
-            const int wcx = kPad + 165;
-            const int wcy = y + 115;
             const int outer_r = 104;
             const int inner_r = 42;
+            const int wcx = w / 2;
+            const int wcy = std::max(outer_r + 24, (h - 48) / 2);
             constexpr double kPi = 3.14159265358979323846;
             const double slice_rad = (2.0 * kPi) / static_cast<double>(n);
 
@@ -963,7 +1051,6 @@ private:
             HGDIOBJ ob = SelectObject(target_dc, bg_br);
             Ellipse(target_dc, wcx - outer_r - 5, wcy - outer_r - 5, wcx + outer_r + 5, wcy + outer_r + 5);
 
-            // 10-point curved annular wedges
             for (int i = 0; i < n; ++i) {
                 const bool sel = (i == ew.selected_index);
                 const double a0 = -kPi * 0.5 + (static_cast<double>(i) - 0.5) * slice_rad + 0.02;
@@ -987,7 +1074,6 @@ private:
             SelectObject(target_dc, ring_pen);
             SelectObject(target_dc, hub_br);
             Ellipse(target_dc, wcx - inner_r, wcy - inner_r, wcx + inner_r, wcy + inner_r);
-            // Active directional hub pointer triangle
             if (ew.selected_index >= 0 && ew.selected_index < n) {
                 const double pa = -kPi * 0.5 + static_cast<double>(ew.selected_index) * slice_rad;
                 POINT ptri[3] = {
@@ -1018,8 +1104,7 @@ private:
                 const double mid_a = -kPi * 0.5 + static_cast<double>(i) * slice_rad;
                 const int lx = wcx + static_cast<int>(std::cos(mid_a) * 73.0);
                 const int ly = wcy + static_cast<int>(std::sin(mid_a) * 73.0);
-                draw_centered(lx, ly - 7, "[" + std::to_string(i + 1) + "]", sel ? accent_rgb : RGB(154, 184, 214));
-                draw_centered(lx, ly + 6, ew.labels[static_cast<std::size_t>(i)], sel ? RGB(255, 255, 255) : RGB(204, 224, 244));
+                draw_centered(lx, ly, ew.labels[static_cast<std::size_t>(i)], sel ? RGB(255, 255, 255) : RGB(204, 224, 244));
             }
             draw_centered(wcx, wcy - 14, "EMOTES", accent_rgb);
             const std::string short_cname = ew.character_name.size() > 10 ? ew.character_name.substr(0, 10) : ew.character_name;
@@ -1028,7 +1113,9 @@ private:
                 draw_centered(wcx, wcy + 14, ew.labels[static_cast<std::size_t>(ew.selected_index)], RGB(255, 224, 96));
             }
             const int fy = wcy + outer_r + 12;
-            RECT qbox{kPad, fy - 3, content_right, fy + 34};
+            const int qbw = std::min(w - kMargin * 4, 480);
+            const int qbx = (w - qbw) / 2;
+            RECT qbox{qbx, fy - 3, qbx + qbw, fy + 34};
             HBRUSH qbr = CreateSolidBrush(RGB(16, 22, 38));
             FillRect(target_dc, &qbox, qbr);
             DeleteObject(qbr);
@@ -1044,38 +1131,46 @@ private:
                 COLORREF qcol = RGB(255, 240, 178);
                 if (sub_s.find("[+2 HP Rally]") != std::string::npos) qcol = RGB(166, 255, 98);
                 else if (sub_s.find("[Ping Beacon]") != std::string::npos) qcol = RGB(255, 224, 86);
-                draw_shadow_text(target_dc, kPad + 6, fy, ew.character_name + ": \"" + sub_s + "\"", qcol, content_right - 4);
+                draw_shadow_text(target_dc, qbx + 8, fy, ew.character_name + ": \"" + sub_s + "\"", qcol, qbx + qbw - 6);
             }
-            draw_shadow_text(target_dc, kPad + 6, fy + 16, ew.footer_hint, RGB(176, 212, 240), content_right - 4);
+            draw_shadow_text(target_dc, qbx + 8, fy + 16, ew.footer_hint, RGB(176, 212, 240), qbx + qbw - 6);
             if (font_) SelectObject(target_dc, font_);
-            y = fy + 40;
         }
+
+        // 5. BOTTOM-LEFT QUADRANT: Hotkey Strip Pill
         if (mp.visible && roster.empty() && !chat.open && !qmenu.open && !qmenu.emote_wheel.open && !mp.hotkey_strip.empty()) {
             if (small_font_) SelectObject(target_dc, small_font_);
-            const int hy = std::max(y + 2, h - kLineHeight - 4);
-            int sx = kPad + 4;
             const std::string& strip = mp.hotkey_strip;
+            SIZE hsz{};
+            GetTextExtentPoint32A(target_dc, strip.c_str(), static_cast<int>(strip.size()), &hsz);
+            const int max_hw = has_radar ? std::max(200, w - kRadarSize - 56) : (w - kMargin * 2);
+            const int hw = std::min(max_hw, static_cast<int>(hsz.cx) + 22);
+            const int hh = kLineHeight + 4;
+            const int hy = std::max(kMargin, h - hh - kMargin);
+            draw_card(target_dc, kMargin, hy, hw, hh, accent_rgb);
+            int sx = kMargin + 10;
+            const int hright = kMargin + hw - 6;
             std::size_t pos = 0;
-            while (pos < strip.size() && sx < content_right - 8) {
+            while (pos < strip.size() && sx < hright - 4) {
                 const std::size_t lb = strip.find('[', pos);
                 if (lb == std::string::npos) {
-                    draw_shadow_text(target_dc, sx, hy, strip.substr(pos), RGB(182, 206, 230), content_right);
+                    draw_shadow_text(target_dc, sx, hy + 4, strip.substr(pos), RGB(182, 206, 230), hright);
                     break;
                 }
                 if (lb > pos) {
                     const std::string pre = strip.substr(pos, lb - pos);
-                    draw_shadow_text(target_dc, sx, hy, pre, RGB(182, 206, 230), content_right);
+                    draw_shadow_text(target_dc, sx, hy + 4, pre, RGB(182, 206, 230), hright);
                     SIZE ssz{};
                     GetTextExtentPoint32A(target_dc, pre.c_str(), static_cast<int>(pre.size()), &ssz);
                     sx += static_cast<int>(ssz.cx);
                 }
                 const std::size_t rb = strip.find(']', lb);
                 if (rb == std::string::npos) {
-                    draw_shadow_text(target_dc, sx, hy, strip.substr(lb), accent_rgb, content_right);
+                    draw_shadow_text(target_dc, sx, hy + 4, strip.substr(lb), accent_rgb, hright);
                     break;
                 }
                 const std::string kc = strip.substr(lb, rb - lb + 1);
-                draw_shadow_text(target_dc, sx, hy, kc, accent_rgb, content_right);
+                draw_shadow_text(target_dc, sx, hy + 4, kc, accent_rgb, hright);
                 SIZE ksz{};
                 GetTextExtentPoint32A(target_dc, kc.c_str(), static_cast<int>(kc.size()), &ksz);
                 sx += static_cast<int>(ksz.cx);
@@ -1084,11 +1179,10 @@ private:
             if (font_) SelectObject(target_dc, font_);
         }
 
-        // Graphical Psychic Compass Mini-Radar on the bottom-right (matching Linux/macOS)
+        // 6. BOTTOM-RIGHT QUADRANT: Graphical Psychic Compass Mini-Radar
         if (has_radar) {
-            const int rx0 = w - kRadarSize - 12;
-            const int radar_min_y = status.empty() ? (kPad + 4) : (kPad + kLineHeight + 10);
-            const int ry0 = std::max(radar_min_y, h - kRadarSize - 24);
+            const int rx0 = w - kRadarSize - kMargin - 4;
+            const int ry0 = std::max(kMargin + 40, h - kRadarSize - kMargin - 22);
             const int rcx = rx0 + kRadarSize / 2;
             const int rcy = ry0 + kRadarSize / 2;
             const int rad = kRadarSize / 2 - 6;

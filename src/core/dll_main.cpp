@@ -978,6 +978,8 @@ void ensure_win_runtime_initialized() {
     });
 }
 
+void ensure_game_wndproc_hook(HWND hwnd);
+
 void tick_win32_game_frame() {
     ensure_win_runtime_initialized();
     auto& s = win_rt();
@@ -1018,6 +1020,9 @@ void tick_win32_game_frame() {
     DWORD fg_pid = 0;
     if (HWND fg = GetForegroundWindow()) {
         GetWindowThreadProcessId(fg, &fg_pid);
+        if (fg_pid == GetCurrentProcessId()) {
+            ensure_game_wndproc_hook(fg);
+        }
     }
     const float ui_dt = std::min(dt, 0.1f);
     bool show_roster = s.hotkeys.roster_pinned;
@@ -1128,6 +1133,101 @@ void ensure_real_dinput8() {
     }
 }
 
+using DICreateDeviceFn = HRESULT(STDMETHODCALLTYPE*)(void*, REFIID, void**, void*);
+using DIGetDeviceStateFn = HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, LPVOID);
+using DIGetDeviceDataFn = HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, LPVOID, LPDWORD, DWORD);
+
+DICreateDeviceFn g_orig_di_create_device = nullptr;
+DIGetDeviceStateFn g_orig_di_get_device_state = nullptr;
+DIGetDeviceDataFn g_orig_di_get_device_data = nullptr;
+WNDPROC g_orig_game_wndproc = nullptr;
+HWND g_hooked_game_hwnd = nullptr;
+
+void* patch_com_vtable_slot(void* obj, std::size_t slot, void* detour) {
+    if (!obj || !detour) return nullptr;
+    void** vtbl = *reinterpret_cast<void***>(obj);
+    if (!vtbl || vtbl[slot] == detour) return nullptr;
+    DWORD old_prot = 0;
+    if (!VirtualProtect(&vtbl[slot], sizeof(void*), PAGE_EXECUTE_READWRITE, &old_prot)) {
+        return nullptr;
+    }
+    void* orig = vtbl[slot];
+    vtbl[slot] = detour;
+    VirtualProtect(&vtbl[slot], sizeof(void*), old_prot, &old_prot);
+    return orig;
+}
+
+HRESULT STDMETHODCALLTYPE hooked_di_get_device_state(void* self, DWORD cbData, LPVOID lpvData) {
+    const HRESULT hr = g_orig_di_get_device_state ? g_orig_di_get_device_state(self, cbData, lpvData) : E_FAIL;
+    if (SUCCEEDED(hr) && g_mp_active.load(std::memory_order_relaxed) && cbData == 256 && lpvData) {
+        // Suppress DIK_ESCAPE (0x01) so Escape opens the live multiplayer menu without pausing Psychonauts.
+        reinterpret_cast<BYTE*>(lpvData)[0x01] = 0;
+    }
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE hooked_di_get_device_data(
+    void* self, DWORD cbObjectData, LPVOID rgdod, LPDWORD pdwInOut, DWORD dwFlags) {
+    const HRESULT hr = g_orig_di_get_device_data
+                           ? g_orig_di_get_device_data(self, cbObjectData, rgdod, pdwInOut, dwFlags)
+                           : E_FAIL;
+    if (SUCCEEDED(hr) && g_mp_active.load(std::memory_order_relaxed) &&
+        rgdod && pdwInOut && *pdwInOut > 0 && cbObjectData >= 16) {
+        BYTE* base = reinterpret_cast<BYTE*>(rgdod);
+        const DWORD count = *pdwInOut;
+        DWORD out = 0;
+        for (DWORD i = 0; i < count; ++i) {
+            const DWORD ofs = *reinterpret_cast<const DWORD*>(base + i * cbObjectData);
+            if (ofs == 0x01) continue; // Strip DIK_ESCAPE
+            if (out != i) {
+                std::memcpy(base + out * cbObjectData, base + i * cbObjectData, cbObjectData);
+            }
+            ++out;
+        }
+        *pdwInOut = out;
+    }
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE hooked_di_create_device(void* self, REFIID rguid, void** ppDev, void* pUnkOuter) {
+    const HRESULT hr = g_orig_di_create_device
+                           ? g_orig_di_create_device(self, rguid, ppDev, pUnkOuter)
+                           : E_FAIL;
+    if (SUCCEEDED(hr) && ppDev && *ppDev) {
+        if (!g_orig_di_get_device_state) {
+            void* prev = patch_com_vtable_slot(*ppDev, 9, reinterpret_cast<void*>(&hooked_di_get_device_state));
+            if (prev) g_orig_di_get_device_state = reinterpret_cast<DIGetDeviceStateFn>(prev);
+        }
+        if (!g_orig_di_get_device_data) {
+            void* prev = patch_com_vtable_slot(*ppDev, 10, reinterpret_cast<void*>(&hooked_di_get_device_data));
+            if (prev) g_orig_di_get_device_data = reinterpret_cast<DIGetDeviceDataFn>(prev);
+        }
+    }
+    return hr;
+}
+
+LRESULT CALLBACK hooked_game_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (g_mp_active.load(std::memory_order_relaxed) && wp == VK_ESCAPE &&
+        (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR)) {
+        return 0;
+    }
+    return g_orig_game_wndproc ? CallWindowProcA(g_orig_game_wndproc, hwnd, msg, wp, lp)
+                               : DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+void ensure_game_wndproc_hook(HWND hwnd) {
+    if (!hwnd || hwnd == g_hooked_game_hwnd || !IsWindow(hwnd)) return;
+    char cls[64] = {};
+    GetClassNameA(hwnd, cls, sizeof(cls));
+    if (std::string(cls) == "PsyCoopDXHudOverlay") return;
+    WNDPROC prev = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrA(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&hooked_game_wndproc)));
+    if (prev && prev != &hooked_game_wndproc) {
+        g_orig_game_wndproc = prev;
+        g_hooked_game_hwnd = hwnd;
+    }
+}
+
 } // namespace
 
 } // namespace psycoop
@@ -1153,7 +1253,12 @@ extern "C" HRESULT WINAPI PsyCoop_DirectInput8Create(
     if (!real_fn) {
         return E_FAIL;
     }
-    return real_fn(hinst, dwVersion, riidltf, ppvOut, punkOuter);
+    const HRESULT hr = real_fn(hinst, dwVersion, riidltf, ppvOut, punkOuter);
+    if (SUCCEEDED(hr) && psycoop::multiplayer_requested && ppvOut && *ppvOut && !psycoop::g_orig_di_create_device) {
+        void* prev = psycoop::patch_com_vtable_slot(*ppvOut, 3, reinterpret_cast<void*>(&psycoop::hooked_di_create_device));
+        if (prev) psycoop::g_orig_di_create_device = reinterpret_cast<psycoop::DICreateDeviceFn>(prev);
+    }
+    return hr;
 }
 
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved) {
