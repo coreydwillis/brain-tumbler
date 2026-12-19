@@ -60,6 +60,9 @@ SHARPNESS_LEVELS: tuple[tuple[float, str], ...] = (
 )
 _VALID_SHARPNESS = {k for k, _ in SHARPNESS_LEVELS}
 
+BLUR_QUALITY_LEVELS: tuple[int, ...] = (1, 2, 4, 8)
+_VALID_BLUR_QUALITY = set(BLUR_QUALITY_LEVELS)
+
 
 @dataclass
 class EnhancedGraphicsSettings:
@@ -74,6 +77,7 @@ class EnhancedGraphicsSettings:
     fov_override: int = 0
     hud_scale: float = 1.0
     hud_fix_aspect: bool = False
+    blur_quality: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -90,6 +94,7 @@ class EnhancedGraphicsSettings:
             and self.fov_override == 0
             and abs(self.hud_scale - 1.0) < 0.01
             and not self.hud_fix_aspect
+            and self.blur_quality == 1
         )
 
     @classmethod
@@ -147,6 +152,13 @@ class EnhancedGraphicsSettings:
 
         hud_aspect = bool(raw.get("hud_fix_aspect", defaults.hud_fix_aspect))
 
+        try:
+            bq = int(raw.get("blur_quality", defaults.blur_quality))
+            if bq not in _VALID_BLUR_QUALITY:
+                bq = min(_VALID_BLUR_QUALITY, key=lambda x: abs(x - bq))
+        except (TypeError, ValueError):
+            bq = defaults.blur_quality
+
         return cls(
             lod_mode=lod,
             draw_distance_scale=dd,
@@ -157,6 +169,7 @@ class EnhancedGraphicsSettings:
             fov_override=fov,
             hud_scale=hs,
             hud_fix_aspect=hud_aspect,
+            blur_quality=bq,
         )
 
 
@@ -220,6 +233,7 @@ def build_linux_graphics_env(
         "PSY_GFX_FOV": str(enh.fov_override),
         "PSY_GFX_HUD_SCALE": f"{enh.hud_scale:.2f}",
         "PSY_GFX_HUD_ASPECT": "1" if enh.hud_fix_aspect else "0",
+        "PSY_GFX_BLUR_QUALITY": str(enh.blur_quality),
     }
 
     preload = str(so_path)

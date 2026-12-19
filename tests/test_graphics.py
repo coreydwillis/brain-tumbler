@@ -26,6 +26,7 @@ class TestEnhancedGraphics(unittest.TestCase):
         self.assertEqual(eg.fov_override, 0)
         self.assertEqual(eg.hud_scale, 1.0)
         self.assertFalse(eg.hud_fix_aspect)
+        self.assertEqual(eg.blur_quality, 1)
 
     def test_from_dict_sanitizes_and_clamps(self) -> None:
         eg = EnhancedGraphicsSettings.from_dict({
@@ -38,6 +39,7 @@ class TestEnhancedGraphics(unittest.TestCase):
             "fov_override": 140,
             "hud_scale": 0.73,
             "hud_fix_aspect": True,
+            "blur_quality": 4,
         })
         self.assertFalse(eg.is_default())
         self.assertEqual(eg.lod_mode, "max")
@@ -49,6 +51,7 @@ class TestEnhancedGraphics(unittest.TestCase):
         self.assertEqual(eg.fov_override, 120)
         self.assertAlmostEqual(eg.hud_scale, 0.75, places=2)
         self.assertTrue(eg.hud_fix_aspect)
+        self.assertEqual(eg.blur_quality, 4)
 
     def test_from_dict_rejects_invalid_values(self) -> None:
         eg = load_enhanced_graphics({
@@ -84,6 +87,7 @@ class TestEnhancedGraphics(unittest.TestCase):
             fov_override=110,
             hud_scale=0.75,
             hud_fix_aspect=True,
+            blur_quality=4,
         )
         fake_so = Path("/tmp/libpsygraphics.so")
         with patch("psychonauts_launcher.core.graphics.stage_linux_graphics_library", return_value=fake_so):
@@ -97,6 +101,7 @@ class TestEnhancedGraphics(unittest.TestCase):
         self.assertEqual(env["PSY_GFX_FOV"], "110")
         self.assertEqual(env["PSY_GFX_HUD_SCALE"], "0.75")
         self.assertEqual(env["PSY_GFX_HUD_ASPECT"], "1")
+        self.assertEqual(env["PSY_GFX_BLUR_QUALITY"], "4")
         self.assertEqual(env["LD_PRELOAD"], "/tmp/libpsygraphics.so:/usr/lib/libmangohud.so")
 
 

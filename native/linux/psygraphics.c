@@ -51,6 +51,9 @@ typedef float (*fn_ECamera_GetFieldOfView)(void *cam);
 typedef void  (*fn_ECamera_SetFieldOfView)(void *cam, float fov, float secs, float a, float b);
 typedef void *(*fn_SpriteDataArray_ElementGet)(void *arr, uint32_t id);
 typedef void  (*fn_HudRender)(void *self);
+typedef uint32_t (*fn_CreateBitmapTexture)(
+    void *self, uint32_t fmt, uint32_t w, uint32_t h, uint32_t levels, uint32_t flags, uint32_t extra
+);
 
 static int g_initialized = 0;
 static int g_is_psychonauts = 0;
@@ -65,6 +68,7 @@ static float g_mip_bias = 0.0f;
 static int   g_fov_override = 0;
 static float g_hud_scale = 1.0f;
 static int   g_hud_fix_aspect = 0;
+static int   g_blur_quality = 1;
 
 /* Resolved real SDL / GL functions */
 static fn_SDL_GL_SetAttribute   real_SDL_GL_SetAttribute = NULL;
@@ -89,9 +93,13 @@ static fn_SpriteDataArray_ElementGet     sym_SpriteElementGet = NULL;
 
 static fn_HudRender orig_PersistentHUD_Render = NULL;
 static fn_HudRender orig_HUDCounter_Render = NULL;
+static fn_CreateBitmapTexture orig_CreateBitmapTexture = NULL;
 static uint8_t *g_trampoline_page = NULL;
 static size_t g_trampoline_used = 0;
 static int g_hud_hooks_installed = 0;
+static int g_blur_hook_installed = 0;
+static int g_blur_textures_upscaled = 0;
+static int g_logged_hud_scale = 0;
 
 /* Per-scene / per-camera tracking so multipliers never compound frame-over-frame */
 static void *g_last_cam = NULL;
@@ -127,10 +135,10 @@ static void reset_diag_log(void) {
     if (!fp) return;
     fprintf(
         fp,
-        "[psygraphics] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d hud_scale=%.2f hud_aspect=%d\n",
+        "[psygraphics] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d hud_scale=%.2f hud_aspect=%d blur=%dx\n",
         (int)getpid(), g_lod_mode, g_draw_dist_scale, g_fog_mode,
         g_af_level, g_msaa_samples, g_mip_bias, g_fov_override,
-        g_hud_scale, g_hud_fix_aspect
+        g_hud_scale, g_hud_fix_aspect, g_blur_quality
     );
     fclose(fp);
 }
@@ -194,14 +202,28 @@ static void parse_env_config(void) {
     if (v && *v) {
         g_hud_fix_aspect = (atoi(v) != 0) ? 1 : 0;
     }
+
+    v = getenv("PSY_GFX_BLUR_QUALITY");
+    if (v && *v) {
+        int n = atoi(v);
+        if (n == 2 || n == 4 || n == 8) g_blur_quality = n;
+    }
 }
 
-static void scale_hud_sprites_range(void *app, void *sprite_mgr, uint32_t start_idx) {
-    if (!app || !sprite_mgr || !sym_SpriteElementGet) return;
+static uint32_t get_sprite_data_hwm(void *sprite_mgr) {
+    if (!sprite_mgr) return 0;
     void *data_arr = *(void **)sprite_mgr;
-    uint32_t *ids  = *(uint32_t **)((char *)sprite_mgr + 0x04);
-    uint32_t count = *(uint32_t *)((char *)sprite_mgr + 0x0c);
-    if (!data_arr || !ids || count <= start_idx) return;
+    if (!data_arr) return 0;
+    return *(uint32_t *)((char *)data_arr + 0x0c);
+}
+
+static void scale_hud_sprites_range(void *app, void *sprite_mgr, uint32_t start_hwm) {
+    if (!app || !sprite_mgr) return;
+    void *data_arr = *(void **)sprite_mgr;
+    if (!data_arr) return;
+    uint32_t end_hwm = *(uint32_t *)((char *)data_arr + 0x0c);
+    uint8_t *base    = *(uint8_t **)((char *)data_arr + 0x18);
+    if (!base || end_hwm <= start_hwm) return;
 
     float sx = g_hud_scale;
     float sy = g_hud_scale;
@@ -224,12 +246,13 @@ static void scale_hud_sprites_range(void *app, void *sprite_mgr, uint32_t start_
 
     const float margin_x = 12.0f;
     const float margin_y = 10.0f;
+    int scaled = 0;
 
-    for (uint32_t i = start_idx; i < count; i++) {
-        void *sp = sym_SpriteElementGet(data_arr, ids[i]);
-        if (!sp) continue;
-        /* ESprite quad vertices: v0, v1, v2, v3 at +0x24 (4 x EVec2) */
-        float *v = (float *)((char *)sp + 0x24);
+    /* ESprite stride in EDataArray<ESprite> is 0x48 (72) bytes; first uint32 != 0 means active */
+    for (uint32_t i = start_hwm; i < end_hwm; i++) {
+        uint8_t *sp = base + (size_t)i * 0x48u;
+        if (*(uint32_t *)sp == 0) continue;
+        float *v = (float *)(sp + 0x24);
         float cx = 0.25f * (v[0] + v[2] + v[4] + v[6]);
         float cy = 0.25f * (v[1] + v[3] + v[5] + v[7]);
         float ax = (cx < 320.0f) ? margin_x : (640.0f - margin_x);
@@ -238,6 +261,14 @@ static void scale_hud_sprites_range(void *app, void *sprite_mgr, uint32_t start_
             v[k * 2 + 0] = ax + (v[k * 2 + 0] - ax) * sx;
             v[k * 2 + 1] = ay + (v[k * 2 + 1] - ay) * sy;
         }
+        scaled++;
+    }
+
+    if (scaled > 0 && !g_logged_hud_scale) {
+        g_logged_hud_scale = 1;
+        char buf[256];
+        snprintf(buf, sizeof(buf), "[psygraphics] HUD scaling active: scaled %d sprites (sx=%.3f, sy=%.3f)\n", scaled, sx, sy);
+        write_diag_log(buf);
     }
 }
 
@@ -245,10 +276,10 @@ static void hook_PersistentHUD_Render(void *self) {
     if (!orig_PersistentHUD_Render) return;
     void *app = (sym_gGameApp) ? *sym_gGameApp : NULL;
     void *sprite_mgr = app ? *(void **)((char *)app + 0x218) : NULL;
-    uint32_t start_idx = sprite_mgr ? *(uint32_t *)((char *)sprite_mgr + 0x0c) : 0;
+    uint32_t start_hwm = get_sprite_data_hwm(sprite_mgr);
     orig_PersistentHUD_Render(self);
     if (app && sprite_mgr) {
-        scale_hud_sprites_range(app, sprite_mgr, start_idx);
+        scale_hud_sprites_range(app, sprite_mgr, start_hwm);
     }
 }
 
@@ -256,11 +287,32 @@ static void hook_HUDCounter_Render(void *self) {
     if (!orig_HUDCounter_Render) return;
     void *app = (sym_gGameApp) ? *sym_gGameApp : NULL;
     void *sprite_mgr = app ? *(void **)((char *)app + 0x218) : NULL;
-    uint32_t start_idx = sprite_mgr ? *(uint32_t *)((char *)sprite_mgr + 0x0c) : 0;
+    uint32_t start_hwm = get_sprite_data_hwm(sprite_mgr);
     orig_HUDCounter_Render(self);
     if (app && sprite_mgr) {
-        scale_hud_sprites_range(app, sprite_mgr, start_idx);
+        scale_hud_sprites_range(app, sprite_mgr, start_hwm);
     }
+}
+
+static uint32_t hook_CreateBitmapTexture(
+    void *self, uint32_t fmt, uint32_t w, uint32_t h, uint32_t levels, uint32_t flags, uint32_t extra
+) {
+    if (!orig_CreateBitmapTexture) return 0;
+    if (g_blur_quality > 1 && levels <= 1) {
+        /* Upscale the 160x120 menu/DOF motion-blur targets and 320x240 glare/bloom targets */
+        if ((w == 160 && h == 120) || (w == 320 && h == 240)) {
+            uint32_t nw = w * (uint32_t)g_blur_quality;
+            uint32_t nh = h * (uint32_t)g_blur_quality;
+            if (nw > 2560) {
+                nh = (nh * 2560u) / nw;
+                nw = 2560;
+            }
+            g_blur_textures_upscaled++;
+            w = nw;
+            h = nh;
+        }
+    }
+    return orig_CreateBitmapTexture(self, fmt, w, h, levels, flags, extra);
 }
 
 static void *install_x86_hook(void *target, const uint8_t *expected, size_t nbytes, void *detour) {
@@ -330,6 +382,21 @@ static void install_hud_hooks_if_needed(void) {
     }
 }
 
+static void install_blur_hook_if_needed(void) {
+    if (g_blur_hook_installed) return;
+    g_blur_hook_installed = 1;
+    if (g_blur_quality <= 1) return;
+
+    void *p_cbt = dlsym(RTLD_DEFAULT, "_ZN9ERenderer19CreateBitmapTextureE13TEXTUREFORMATjjjjj");
+    if (p_cbt) {
+        /* push ebp; mov ebp,esp; push esi; push ebx */
+        static const uint8_t expected_cbt[5] = { 0x55, 0x89, 0xE5, 0x56, 0x53 };
+        orig_CreateBitmapTexture = (fn_CreateBitmapTexture)install_x86_hook(
+            p_cbt, expected_cbt, sizeof(expected_cbt), (void *)hook_CreateBitmapTexture
+        );
+    }
+}
+
 static void init_once(void) {
     if (g_initialized) return;
     g_initialized = 1;
@@ -361,6 +428,7 @@ static void init_once(void) {
     sym_SpriteElementGet   = (fn_SpriteDataArray_ElementGet)dlsym(RTLD_DEFAULT, "_ZN10EDataArrayI7ESpriteE10ElementGetEj");
     reset_diag_log();
     install_hud_hooks_if_needed();
+    install_blur_hook_if_needed();
 }
 
 static void apply_frame_enhancements(void) {
@@ -466,6 +534,11 @@ static void apply_frame_enhancements(void) {
         void *mgr = sym_GetSceneManager(app);
         void *scene = mgr ? sym_GetCurrentScene(mgr) : NULL;
         if (scene) {
+            /* Disable Shader LOD on Ultra / Maximum so distant mountains & rocks keep full detail shaders */
+            if (g_lod_mode == LOD_ULTRA || g_lod_mode == LOD_MAX) {
+                *((uint8_t *)((char *)scene + 0x15c)) = 0;
+            }
+
             /* Detail Culling: EScene + 0x50 = m_fDetailCullMax, + 0x54 = m_fDetailCullMin */
             if (dist_factor > 1.01f || g_lod_mode != LOD_DEFAULT) {
                 float *cull_max = (float *)((char *)scene + 0x50);
@@ -534,10 +607,12 @@ static void apply_frame_enhancements(void) {
         char buf[512];
         snprintf(
             buf, sizeof(buf),
-            "[psygraphics] first frame active: cam=%p hudHook=%d cntHook=%d farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f)\n",
+            "[psygraphics] first frame active: cam=%p hudHook=%d cntHook=%d blurHook=%d blurTex=%d farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f)\n",
             cam,
             orig_PersistentHUD_Render != NULL ? 1 : 0,
             orig_HUDCounter_Render != NULL ? 1 : 0,
+            orig_CreateBitmapTexture != NULL ? 1 : 0,
+            g_blur_textures_upscaled,
             g_last_applied_farz,
             g_last_cull_max, g_last_cull_min,
             g_last_thaw_sq, g_last_freeze_sq

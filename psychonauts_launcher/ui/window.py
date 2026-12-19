@@ -27,6 +27,7 @@ from ..core.fixes import (  # noqa: E402
 )
 from ..core.graphics import (  # noqa: E402
     AF_LEVELS,
+    BLUR_QUALITY_LEVELS,
     FOG_MODE_DESCRIPTIONS,
     FOG_MODES,
     LOD_MODE_DESCRIPTIONS,
@@ -450,6 +451,23 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.hud_aspect_row.connect("notify::active", lambda *_: self._save_enhanced_graphics())
         enh_group.add(self.hud_aspect_row)
 
+        blur_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 3, 1)
+        blur_scale.set_size_request(160, -1)
+        blur_scale.set_valign(Gtk.Align.CENTER)
+        blur_scale.set_sensitive(self.has_graphics_mod)
+        self.blur_label = Gtk.Label(
+            width_chars=7, max_width_chars=7, xalign=1, css_classes=["numeric", "dim-label"]
+        )
+        blur_scale.connect("value-changed", self._on_blur_quality_changed)
+        self.blur_scale = blur_scale
+        blur_row = Adw.ActionRow(
+            title="Menu Blur / Depth-of-Field Quality",
+            subtitle="Upscale the low-res 160x120 menu blur and 320x240 bloom textures (1x Default up to 8x).",
+        )
+        blur_row.add_suffix(blur_scale)
+        blur_row.add_suffix(self.blur_label)
+        enh_group.add(blur_row)
+
         display_page.add(enh_group)
 
         # ---- Game & Linux Compatibility group ----
@@ -766,6 +784,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.hud_scale.set_value(eg.hud_scale)
             self.hud_scale_label.set_label(f"{int(round(eg.hud_scale * 100))}%")
             self.hud_aspect_row.set_active(eg.hud_fix_aspect)
+            blur_idx = BLUR_QUALITY_LEVELS.index(eg.blur_quality) if eg.blur_quality in BLUR_QUALITY_LEVELS else 0
+            self.blur_scale.set_value(blur_idx)
+            self.blur_label.set_label("Default" if eg.blur_quality == 1 else f"{eg.blur_quality}x")
 
             gdir = self.cfg.get("game_dir", "")
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
@@ -903,10 +924,18 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not self._loading:
             self._schedule_debounced_save("enhanced_graphics", self._save_enhanced_graphics)
 
+    def _on_blur_quality_changed(self, *_args) -> None:
+        idx = max(0, min(len(BLUR_QUALITY_LEVELS) - 1, int(round(self.blur_scale.get_value()))))
+        mult = BLUR_QUALITY_LEVELS[idx]
+        self.blur_label.set_label("Default" if mult == 1 else f"{mult}x")
+        if not self._loading:
+            self._schedule_debounced_save("enhanced_graphics", self._save_enhanced_graphics)
+
     def _save_enhanced_graphics(self) -> None:
         if self._loading:
             return
         fov_raw = int(round(self.fov_scale.get_value()))
+        blur_idx = max(0, min(len(BLUR_QUALITY_LEVELS) - 1, int(round(self.blur_scale.get_value()))))
         self.enhanced_graphics = EnhancedGraphicsSettings(
             lod_mode=LOD_MODES[self.lod_row.get_selected()][0],
             draw_distance_scale=round(self.dd_scale.get_value() * 2.0) / 2.0,
@@ -917,6 +946,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             fov_override=0 if fov_raw <= 74 else fov_raw,
             hud_scale=round(self.hud_scale.get_value() * 20.0) / 20.0,
             hud_fix_aspect=self.hud_aspect_row.get_active(),
+            blur_quality=BLUR_QUALITY_LEVELS[blur_idx],
         )
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
