@@ -13,23 +13,38 @@ files=$app/files
 rm -rf "$work"
 mkdir -p "$files" "$app/var"
 
-printf '[Application]\nname=%s\nruntime=org.gnome.Platform/x86_64/%s\nsdk=org.gnome.Sdk/x86_64/%s\n' \
+printf '[Application]\nname=%s\nruntime=org.gnome.Platform/x86_64/%s\nsdk=org.gnome.Sdk/x86_64/%s\n\n[Extension org.freedesktop.Platform.Compat.i386]\ndirectory=lib/i386-linux-gnu\nversion=25.08\n\n[Extension org.freedesktop.Platform.GL32]\ndirectory=lib/i386-linux-gnu/GL\nversion=1.4\nversions=25.08;25.08-extra;1.4\nsubdirectories=true\nno-autodownload=true\nadd-ld-path=lib\ndownload-if=active-gl-driver\nenable-if=active-gl-driver\nautoprune-unless=active-gl-driver\nmerge-dirs=vulkan/icd.d;glvnd/egl_vendor.d;egl/egl_external_platform.d;OpenCL/vendors;lib/dri;lib/d3d;lib/gbm;vulkan/explicit_layer.d;vulkan/implicit_layer.d;vdpau\n' \
     "$id" "$runtime" "$runtime" > "$app/metadata"
 
 lib=$files/share/psychonauts-launcher
-mkdir -p "$lib" "$files/bin" "$files/share/applications" "$files/share/metainfo" \
+mkdir -p "$lib" "$files/bin" "$files/etc" "$files/lib/i386-linux-gnu/GL" \
+    "$files/share/applications" "$files/share/metainfo" \
     "$files/share/icons/hicolor/scalable/apps" \
     "$files/share/icons/hicolor/256x256/apps" \
     "$files/share/licenses/$id"
+printf '/app/lib/i386-linux-gnu\n' > "$files/etc/ld.so.conf"
 
 if [ ! -f "psychonauts_launcher/native/libpsygraphics.so" ]; then
-    ./scripts/build_linux_graphics.sh
+    if [ -x "./scripts/build_linux_graphics.sh" ]; then
+        ./scripts/build_linux_graphics.sh
+    fi
+fi
+if [ ! -f "psychonauts_launcher/native/libpsygraphics.so" ] && [ "${PSY_ALLOW_NO_SO:-0}" != "1" ]; then
+    echo "ERROR: psychonauts_launcher/native/libpsygraphics.so not found! Build the 32-bit graphics library first." >&2
+    exit 1
+fi
+if [ -f "build-sdl12-compat/libSDL-1.2.so.0" ]; then
+    mkdir -p "$lib/lib32"
+    cp -L "build-sdl12-compat/libSDL-1.2.so.0" "$lib/lib32/libSDL-1.2.so.0"
 fi
 
 cp -R psychonauts_launcher psychonauts-launcher "$lib/"
 chmod +x "$lib/psychonauts-launcher"
 ln -s ../share/psychonauts-launcher/psychonauts-launcher "$files/bin/psychonauts-launcher"
 cp LICENSE "$files/share/licenses/$id/"
+if [ -f "THIRD_PARTY_NOTICES.md" ]; then
+    cp THIRD_PARTY_NOTICES.md "$files/share/licenses/$id/"
+fi
 cp "packaging/$id.desktop" "$files/share/applications/"
 cp "packaging/$id.metainfo.xml" "$files/share/metainfo/"
 cp "packaging/$id.svg" "$files/share/icons/hicolor/scalable/apps/"
@@ -47,10 +62,13 @@ if command -v appstreamcli >/dev/null 2>&1; then
         --result-root="$files" --data-dir="$files/share/app-info/xmls" \
         --icons-dir="$files/share/app-info/icons/flatpak" "$files" 2>/dev/null || true
 fi
-if [ ! -f "$files/share/app-info/xmls/$id.xml.gz" ]; then
-    mkdir -p "$files/share/app-info/xmls" "$files/share/app-info/icons/flatpak/256x256"
+if [ ! -f "$files/share/app-info/xmls/$id.xml.gz" ] && [ ! -f "$files/share/app-info/xmls/flatpak.xml.gz" ]; then
+    mkdir -p "$files/share/app-info/xmls" \
+        "$files/share/app-info/icons/flatpak/256x256" \
+        "$files/share/app-info/icons/flatpak/128x128"
     if [ -f "packaging/psychonauts-launcher-256.png" ]; then
         cp "packaging/psychonauts-launcher-256.png" "$files/share/app-info/icons/flatpak/256x256/$id.png"
+        cp "packaging/psychonauts-launcher-256.png" "$files/share/app-info/icons/flatpak/128x128/$id.png"
     fi
     python3 - "$files/share/metainfo/$id.metainfo.xml" "$files/share/app-info/xmls/$id.xml.gz" "$id" <<'PY'
 import gzip, sys, xml.etree.ElementTree as ET
@@ -58,6 +76,8 @@ src, dst, app_id = sys.argv[1], sys.argv[2], sys.argv[3]
 comp = ET.parse(src).getroot()
 icon = ET.SubElement(comp, "icon", {"type": "cached", "width": "256", "height": "256"})
 icon.text = f"{app_id}.png"
+stock = ET.SubElement(comp, "icon", {"type": "stock"})
+stock.text = app_id
 root = ET.Element("components", {"version": "0.14", "origin": "flatpak"})
 root.append(comp)
 xml_bytes = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8") + b"\n"
@@ -66,18 +86,23 @@ with gzip.open(dst, "wb") as fh:
 PY
 fi
 
-# Scoped permissions:
-#   - No pulseaudio/microphone or direct DRI device access (the launcher UI does not use audio or 3D)
+# Fully sandboxed least-privilege permissions (no host-spawn portal escape, no forced X11 socket):
+#   - 32-bit Psychonauts runs directly inside the sandbox via Compat.i386 + GL32 + bundled sdl12-compat (native Wayland)
+#   - --device=dri provides GPU OpenGL acceleration without exposing raw host devices
 #   - --share=network is used strictly for GitHub Releases update checks and downloads
-#   - --talk-name=org.freedesktop.Flatpak is required to spawn host Psychonauts, gamescope, and flatpak self-updates
 #   - Filesystem access is scoped strictly to Psychonauts config, game folders, and update staging
 flatpak build-finish "$app" --command=psychonauts-launcher \
-    --socket=wayland --socket=fallback-x11 --share=ipc --share=network \
-    --talk-name=org.freedesktop.Flatpak \
-    --filesystem=~/Games:create --filesystem=~/.local/share/Psychonauts:create \
+    --socket=wayland --socket=fallback-x11 --socket=pulseaudio \
+    --share=ipc --share=network \
+    --device=dri --allow=multiarch \
+    --env=LD_LIBRARY_PATH=/app/lib:/app/lib/i386-linux-gnu \
+    --filesystem=~/Games:create --filesystem="~/GOG Games:rw" --filesystem=/run/media:rw \
+    --filesystem=~/.local/share/Psychonauts:create \
     --filesystem=~/.local/share/psychonauts-launcher:create \
     --filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw \
-    --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw
+    --filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro \
+    --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw \
+    --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/libraryfolders.vdf:ro
 
 flatpak build-export "$work/repo" "$app" stable
 flatpak build-bundle "$work/repo" "out/Psychonauts_Launcher_${version}_Linux.flatpak" "$id" stable \

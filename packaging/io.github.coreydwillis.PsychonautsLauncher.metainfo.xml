@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.7.1" date="2026-12-19">
+      <description>
+        <p>Hardens the Linux Flatpak sandbox to remove --talk-name=org.freedesktop.Flatpak (no arbitrary permissions warning) and runs 32-bit Psychonauts cleanly inside the sandbox via org.freedesktop.Platform.Compat.i386, org.freedesktop.Platform.GL32, and bundled 32-bit sdl12-compat for native Wayland support (--socket=wayland --socket=fallback-x11 --device=dri); switches Flatpak self-updates to XDG Portal Software Center handoff; bundles 256x256 and 128x128 cached + stock AppStream icons and THIRD_PARTY_NOTICES.md; and fails loudly during packaging if libpsygraphics.so is missing.</p>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-12-19">
       <description>
         <p>Fix Linux HUD / UI Scale by transforming EDataArray ESprite quads directly, add Menu Blur / Depth-of-Field Quality slider (1x to 8x upscaling of 160x120 blur and 320x240 bloom targets), and disable distant Shader LOD on Ultra / Maximum for cleaner mountains and rocks.</p>

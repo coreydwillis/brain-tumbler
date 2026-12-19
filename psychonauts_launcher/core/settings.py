@@ -327,12 +327,7 @@ def gamescope_available() -> bool:
     """Checks whether gamescope is installed on Linux."""
     if current_os() != "linux":
         return False
-    cmd = ["flatpak-spawn", "--host", "which", "gamescope"] if Path("/.flatpak-info").exists() else ["which", "gamescope"]
-    try:
-        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        return res.returncode == 0
-    except OSError:
-        return False
+    return shutil.which("gamescope") is not None
 
 
 def build_launch_command(
@@ -529,22 +524,35 @@ def launch_psychonauts(
             else:
                 env_overrides.update(gfx_env)
 
-    if Path("/.flatpak-info").exists():
-        cmd = ["flatpak-spawn", "--host", f"--directory={cwd}"]
-        for k, v in env_overrides.items():
-            cmd.append(f"--env={k}={v}")
-        cmd.append("--")
-        cmd.extend(raw_cmd)
-        return subprocess.Popen(
-            cmd,
-            cwd=str(cwd),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-
     env = dict(os.environ)
     for k in os_env_unset:
         env.pop(k, None)
     env.update(env_overrides)
+
+    if Path("/.flatpak-info").exists():
+        # Run 32-bit Psychonauts directly inside the Flatpak sandbox via Compat.i386 + GL32 + bundled sdl12-compat
+        compat_sdl_dir = Path("/app/share/psychonauts-launcher/lib32")
+        has_sdl_compat = (compat_sdl_dir / "libSDL-1.2.so.0").is_file()
+        ld_parts: list[str] = []
+        if has_sdl_compat:
+            ld_parts.append(str(compat_sdl_dir))
+            ld_parts.append("/app/lib/i386-linux-gnu")
+        ld_parts.append(".")
+        existing_ld = env.get("LD_LIBRARY_PATH", "")
+        if existing_ld:
+            ld_parts.append(existing_ld)
+        if "/app/lib/i386-linux-gnu" not in ld_parts and "/app/lib/i386-linux-gnu" not in existing_ld:
+            ld_parts.append("/app/lib/i386-linux-gnu")
+        env["LD_LIBRARY_PATH"] = ":".join(ld_parts)
+        if has_sdl_compat and not enable_gs:
+            env["SDL12COMPAT_OPENGL_SCALING"] = "0"
+            if video_driver == "auto":
+                if env.get("WAYLAND_DISPLAY"):
+                    env["SDL_VIDEODRIVER"] = "wayland"
+                    env["SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR"] = "1"
+                elif env.get("DISPLAY"):
+                    env["SDL_VIDEODRIVER"] = "x11"
+            if env.get("SDL_AUDIODRIVER") == "pulse":
+                env.pop("SDL_AUDIODRIVER", None)
+
     return subprocess.Popen(raw_cmd, cwd=str(cwd), env=env)

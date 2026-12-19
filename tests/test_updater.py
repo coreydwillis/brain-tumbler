@@ -107,6 +107,31 @@ class TestUpdater(unittest.TestCase):
         self.assertIn("O''Brien", script)
         self.assertIn("PsychonautsLauncher.exe", script)
 
+    def test_flatpak_sandbox_and_appstream_completeness(self) -> None:
+        repo = Path(__file__).resolve().parent.parent
+        flatpak_sh = (repo / "packaging" / "flatpak.sh").read_text(encoding="utf-8")
+        metainfo = (repo / "packaging" / "io.github.coreydwillis.PsychonautsLauncher.metainfo.xml").read_text(encoding="utf-8")
+        settings_py = (repo / "psychonauts_launcher" / "core" / "settings.py").read_text(encoding="utf-8")
+        fixes_py = (repo / "psychonauts_launcher" / "core" / "fixes.py").read_text(encoding="utf-8")
+        updater_py = (repo / "psychonauts_launcher" / "core" / "updater.py").read_text(encoding="utf-8")
+
+        self.assertNotIn("org.freedesktop.Flatpak", flatpak_sh)
+        self.assertNotIn("flatpak-spawn", settings_py)
+        self.assertNotIn("flatpak-spawn", fixes_py)
+        self.assertNotIn("flatpak-spawn", updater_py)
+        self.assertIn("org.freedesktop.Platform.Compat.i386", flatpak_sh)
+        self.assertIn("org.freedesktop.Platform.GL32", flatpak_sh)
+        self.assertIn("--socket=wayland", flatpak_sh)
+        self.assertIn("--socket=fallback-x11", flatpak_sh)
+        self.assertNotIn("--socket=x11", flatpak_sh)
+        self.assertIn("--device=dri", flatpak_sh)
+        self.assertNotIn("--device=all", flatpak_sh)
+        self.assertIn("app-info/icons/flatpak/256x256", flatpak_sh)
+        self.assertIn("libSDL-1.2.so.0", flatpak_sh)
+        self.assertIn('type="vcs-browser"', metainfo)
+        self.assertIn('type="bugtracker"', metainfo)
+        self.assertIn('type="homepage"', metainfo)
+
 
 if __name__ == "__main__":
     unittest.main()

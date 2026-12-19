@@ -225,7 +225,7 @@ def _update_stage_dir() -> Path:
     elif plat == "macos":
         d = Path.home() / "Library" / "Caches" / "Psychonauts Launcher" / "updates"
     else:
-        # Mounted :create on host in packaging/flatpak.sh so flatpak-spawn --host can read it
+        # Mounted :create on host in packaging/flatpak.sh so the Software Center portal can read it
         d = Path.home() / ".local" / "share" / "psychonauts-launcher"
     d.mkdir(parents=True, exist_ok=True)
     return d
@@ -268,6 +268,24 @@ def install_update(
         _download_asset(update, bundle_path, on_progress=on_progress)
 
         if plat == "linux" and fname.lower().endswith(".flatpak"):
+            if is_flatpak():
+                # Sandboxed Flatpak: stage the .flatpak and open it via XDG Portal (Bazaar / GNOME Software)
+                dest = stage_dir / fname
+                shutil.copy2(bundle_path, dest)
+                if on_progress:
+                    on_progress(f"Opening {update.tag} in Software Center…")
+                opener = shutil.which("xdg-open") or shutil.which("gio")
+                if opener:
+                    open_cmd = [opener, "open", str(dest)] if Path(opener).name == "gio" else [opener, str(dest)]
+                    subprocess.Popen(
+                        open_cmd,
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                    )
+                    return f"Opened {APP_NAME} {update.tag} in Software Center to finish updating."
+                return f"Downloaded {APP_NAME} {update.tag} to {dest}."
             if on_progress:
                 on_progress(f"Installing {update.tag} Flatpak…")
             install_args = [
@@ -279,8 +297,7 @@ def install_update(
                 "--reinstall",
                 str(bundle_path),
             ]
-            cmd = ["flatpak-spawn", "--host", *install_args] if is_flatpak() else install_args
-            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+            proc = subprocess.run(install_args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
             if proc.returncode != 0:
                 lines = (proc.stdout or "").strip().splitlines()
                 raise RuntimeError(lines[-1] if lines else f"flatpak exited {proc.returncode}")
@@ -355,27 +372,16 @@ def install_update(
     raise RuntimeError("Automatic self-update is not supported for this install type.")
 
 
-def relaunch_after_update(app_id: str = APP_ID) -> None:
-    """Spawns a detached relaunch of the updated Linux launcher so the old window can exit cleanly."""
+def relaunch_after_update(app_id: str = APP_ID) -> bool:
+    """Spawns a detached relaunch of the updated Linux launcher when not sandboxed in Flatpak."""
     if is_flatpak():
-        subprocess.Popen(
-            [
-                "flatpak-spawn",
-                "--host",
-                "sh",
-                "-c",
-                f'sleep 1 && exec flatpak run "{app_id}"',
-            ],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-    else:
-        subprocess.Popen(
-            [sys.executable, "-m", "psychonauts_launcher"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        # Sandboxed Flatpak hands updates to the desktop Software Center via XDG Portal; do not force-quit
+        return False
+    subprocess.Popen(
+        [sys.executable, "-m", "psychonauts_launcher"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return True

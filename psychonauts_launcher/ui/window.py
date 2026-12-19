@@ -1301,11 +1301,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _on_update_installed(self, tag: str) -> bool:
         self._updating = False
-        self.toast_overlay.add_toast(Adw.Toast.new(f"Updated to {tag}. Restarting…"))
-        relaunch_after_update(APP_ID)
-        app = self.get_application()
-        if app:
-            GLib.timeout_add(300, lambda: (app.quit(), False)[1])
+        if relaunch_after_update(APP_ID):
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Updated to {tag}. Restarting…"))
+            app = self.get_application()
+            if app:
+                GLib.timeout_add(300, lambda: (app.quit(), False)[1])
+        else:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Opened {tag} in Software Center to complete the update."))
         return False
 
     def _open_about(self) -> None:
@@ -1317,5 +1319,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             comments="Pre-launch graphics, display, camera, and control configurator for Psychonauts.",
             license_type=Gtk.License.GPL_3_0,
             website="https://github.com/coreydwillis/psychonauts-launcher",
+            issue_url="https://github.com/coreydwillis/psychonauts-launcher/issues",
         )
         about.present(self)

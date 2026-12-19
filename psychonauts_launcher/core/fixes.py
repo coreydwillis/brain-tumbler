@@ -291,6 +291,7 @@ def apply_profile_fixes(
 def system_openal_32bit_available() -> bool:
     """Check whether a 32-bit system OpenAL library is installed on Linux."""
     candidates = (
+        Path("/app/lib/i386-linux-gnu/libopenal.so.1"),
         Path("/lib/libopenal.so.1"),
         Path("/usr/lib/libopenal.so.1"),
         Path("/usr/lib32/libopenal.so.1"),
@@ -299,11 +300,8 @@ def system_openal_32bit_available() -> bool:
     if any(p.exists() for p in candidates):
         return True
 
-    cmd = ["ldconfig", "-p"]
-    if Path("/.flatpak-info").exists():
-        cmd = ["flatpak-spawn", "--host", *cmd]
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        res = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True, check=False)
         for line in res.stdout.splitlines():
             if "libopenal.so.1" in line and "(libc6)" in line and "x86-64" not in line:
                 return True
