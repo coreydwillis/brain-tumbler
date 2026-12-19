@@ -109,7 +109,7 @@ namespace PsychonautsLauncher
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
                 Shown += (o, e) => BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
-            Activated += (o, e) => { if (!loading) SyncProfiles(false); };
+            Activated += (o, e) => { if (AutomaticChecks && !loading) SyncProfiles(false); };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -161,6 +161,12 @@ namespace PsychonautsLauncher
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            int index = (int)(keyData & Keys.KeyCode) - (int)Keys.D1;
+            if ((keyData & Keys.Modifiers) == Keys.Control && index >= 0 && index < pages.Count)
+            {
+                ShowPage(index);
+                return true;
+            }
             if (keyData == (Keys.Alt | Keys.Left) && pageHistory.Count > 0)
             {
                 navigatingBack = true;
@@ -190,7 +196,10 @@ namespace PsychonautsLauncher
                     PerformLayout();
                     for (int i = 0; i < pages.Count; i++)
                     {
-                        ShowPage(i);
+                        var message = new Message();
+                        if (!ProcessCmdKey(ref message, Keys.Control | (Keys)((int)Keys.D1 + i)))
+                            throw new InvalidOperationException("Section shortcut was ignored");
+
                         for (int j = 0; j < pages.Count; j++)
                             if (pages[j].Visible != (i == j) || navItems[j].Selected != (i == j))
                                 throw new InvalidOperationException("Navigation failed at page " + i + ", item " + j);
@@ -742,7 +751,7 @@ namespace PsychonautsLauncher
         void LoadState()
         {
             loading = true;
-            var st = LauncherCore.LoadAll(overrideGameDir);
+            var st = AutomaticChecks ? LauncherCore.LoadAll(overrideGameDir) : new LoadedState();
 
             int presetIdx = Array.FindIndex(Presets, p => p.Item1 == st.Settings.ScreenWidth && p.Item2 == st.Settings.ScreenHeight);
             cbResolution.SelectedIndex = presetIdx >= 0 ? presetIdx : 5;
@@ -860,7 +869,7 @@ namespace PsychonautsLauncher
 
         void SaveImmediate()
         {
-            if (loading) return;
+            if (loading || !AutomaticChecks) return;
             DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg;
             Collect(out s, out f, out c, out eg);
             bool valid; int total; List<string> names;

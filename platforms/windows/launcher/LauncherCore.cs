@@ -771,6 +771,27 @@ namespace PsychonautsLauncher
             profileNames = ListProfileNames(gameDir);
         }
 
+        internal static void PrepareSinglePlayer(ProcessStartInfo start)
+        {
+            start.EnvironmentVariables.Remove("PSYCOOP_MULTIPLAYER");
+            start.EnvironmentVariables.Remove("PSYCOOP_PASSWORD");
+
+            // Older PsyCoopDX versions start multiplayer unconditionally. Preserve the
+            // legacy file beside the game until the multiplayer launcher updates it.
+            string proxy = Path.Combine(start.WorkingDirectory, "dinput8.dll");
+            if (!File.Exists(proxy)) return;
+            var info = new FileInfo(proxy);
+            if (info.Length > 64 * 1024 * 1024 || (info.Attributes & FileAttributes.ReparsePoint) != 0) return;
+            string image = Encoding.ASCII.GetString(File.ReadAllBytes(proxy));
+            if (!image.StartsWith("MZ", StringComparison.Ordinal) ||
+                !image.Contains("psycoopdx.ini") || !image.Contains("psycoopdx.log") ||
+                !image.Contains("PSYCOOP_MODS_DIR") || image.Contains("PSYCOOP_MULTIPLAYER")) return;
+
+            string backup = proxy + ".psycoopdx-disabled";
+            if (File.Exists(backup)) backup += "." + Guid.NewGuid().ToString("N");
+            File.Move(proxy, backup);
+        }
+
         public static void LaunchGame(
             DisplaySettingsData settings,
             ModernizationFixesData fixes,
@@ -807,6 +828,7 @@ namespace PsychonautsLauncher
                     psi.EnvironmentVariables[kv.Key] = kv.Value;
             }
 
+            PrepareSinglePlayer(psi);
             var proc = Process.Start(psi);
             if (proc == null)
                 throw new InvalidOperationException("Could not start Psychonauts.exe.");

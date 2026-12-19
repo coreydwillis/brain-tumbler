@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.coreydwillis.PsychonautsLauncher</id>
   <name>Psychonauts Launcher</name>
-  <summary>Display, enhanced graphics, and control launcher for Psychonauts (2005)</summary>
+  <summary>Configure graphics and controls for Psychonauts</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.coreydwillis">
@@ -19,6 +19,12 @@
     <p>You need your own legitimate copy of Psychonauts. No copyrighted game files are included.</p>
   </description>
   <launchable type="desktop-id">io.github.coreydwillis.PsychonautsLauncher.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Adjust resolution, gamma and graphics settings</caption>
+      <image type="source">https://raw.githubusercontent.com/coreydwillis/psychonauts-launcher/v0.9.9/packaging/linux.png</image>
+    </screenshot>
+  </screenshots>
   <branding>
     <color type="primary" scheme_preference="light">#dce9f7</color>
     <color type="primary" scheme_preference="dark">#1a3b6e</color>
@@ -26,6 +32,7 @@
   <url type="homepage">https://github.com/coreydwillis/psychonauts-launcher</url>
   <url type="bugtracker">https://github.com/coreydwillis/psychonauts-launcher/issues</url>
   <url type="vcs-browser">https://github.com/coreydwillis/psychonauts-launcher</url>
+  <url type="help">https://github.com/coreydwillis/psychonauts-launcher#readme</url>
   <categories>
     <category>Game</category>
   </categories>
@@ -45,6 +52,9 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.9" date="2026-12-19">
+      <description><p>Keep single-player launches separate from PsyCoopDX, preserve legacy multiplayer files and add section shortcuts on Windows and macOS.</p></description>
+    </release>
     <release version="0.9.8" date="2026-12-19">
       <description><p>Added Windows launcher menu actions, keyboard navigation, persistent appearance settings, and cross-platform parity checks.</p></description>
     </release>

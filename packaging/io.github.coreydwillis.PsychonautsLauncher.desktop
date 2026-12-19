@@ -7,3 +7,4 @@ Icon=io.github.coreydwillis.PsychonautsLauncher
 Terminal=false
 Categories=Game;
 StartupNotify=true
+Keywords=Psychonauts;Graphics;Controls;Gamepad;Camera;

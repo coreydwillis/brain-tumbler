@@ -381,7 +381,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.8"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.9"
     }
 
     static var psychonautsDataDir: URL {
@@ -1280,6 +1280,15 @@ struct ContentView: View {
         return "\(s.screen_width)×\(s.screen_height) · \(mode) · \(profileNote)"
     }
 
+    private var sectionMenu: some View {
+        Menu("Go to Section") {
+            Button("Display & Launch") { activeTab = .display }
+                .keyboardShortcut("1", modifiers: .command)
+            Button("Camera & Controls") { activeTab = .controls }
+                .keyboardShortcut("2", modifiers: .command)
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             Form {
@@ -1434,6 +1443,7 @@ struct ContentView: View {
             }
         }
         .toolbar {
+            sectionMenu
             Menu("Reset") {
                 Button("Restore Recommended Defaults") { restoreDefaults() }
                 Button("Reset to Original Game Defaults") { restoreGameDefaults() }

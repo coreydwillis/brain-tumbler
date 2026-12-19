@@ -29,3 +29,29 @@ foreach ($theme in "light", "dark") {
 }
 python (Join-Path $PSScriptRoot "check_snapshots.py") $captures
 if ($LASTEXITCODE -ne 0) { throw "Snapshot validation failed" }
+# Exercise the real pre-launch routine against fixtures, without starting the game.
+$assembly = [Reflection.Assembly]::LoadFrom($exe)
+$method = $assembly.GetType("PsychonautsLauncher.LauncherCore").GetMethod("PrepareSinglePlayer", [Reflection.BindingFlags]"NonPublic,Static")
+$fixture = Join-Path $OutputDirectory ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $fixture | Out-Null
+$proxy = Join-Path $fixture "dinput8.dll"
+$start = [System.Diagnostics.ProcessStartInfo]::new()
+$start.UseShellExecute = $false
+$start.WorkingDirectory = $fixture
+$start.EnvironmentVariables["PSYCOOP_MULTIPLAYER"] = "1"
+$start.EnvironmentVariables["PSYCOOP_PASSWORD"] = "fixture"
+$legacy = "MZ psycoopdx.ini psycoopdx.log PSYCOOP_MODS_DIR"
+foreach ($fixtureText in "MZ third-party", "$legacy PSYCOOP_MULTIPLAYER", $legacy) {
+    [IO.File]::WriteAllText($proxy, $fixtureText)
+    $method.Invoke($null, [object[]]@($start.PSObject.BaseObject))
+    if ($start.EnvironmentVariables.ContainsKey("PSYCOOP_MULTIPLAYER") -or $start.EnvironmentVariables.ContainsKey("PSYCOOP_PASSWORD")) {
+        throw "Single-player inherited multiplayer environment"
+    }
+    if ($fixtureText -eq $legacy) {
+        if ((Test-Path $proxy) -or [IO.File]::ReadAllText("$proxy.psycoopdx-disabled") -ne $legacy) {
+            throw "Legacy proxy was not preserved and disabled"
+        }
+    } elseif ([IO.File]::ReadAllText($proxy) -ne $fixtureText) {
+        throw "Unexpected change to third-party or current proxy"
+    }
+}

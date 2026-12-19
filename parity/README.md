@@ -13,3 +13,7 @@ The parity workflow also builds the SwiftUI frontend on macOS, compiles Linux fr
 ## Known platform differences
 
 Linux exposes HUD scale and widescreen HUD aspect correction through its graphics integration. The current Windows graphics configuration and macOS UI do not expose these controls. Treat this as an open parity gap until the corresponding platform integration supports them. The feature contract covers the shared controls listed in the manifest.
+
+## Linux baseline
+
+The Linux UI job runs GTK under Xvfb with an empty home directory. It checks startup, uncaught Python exceptions, window dimensions and rendered colors, and uploads a screenshot and log. Compare the GTK artifact with the Windows captures and review the SwiftUI build when a page changes. AppStream and desktop validation run in the same job.
