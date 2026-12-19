@@ -332,7 +332,10 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
 
     std::string objective_footer;
     const auto& gst = net.session().global_sync_table();
-    if (mode == GameMode::KingOfTheMind && rs == RoundState::Active) {
+    const std::string arena_lvl = read_sync_str(gst, "arenaLevel");
+    const bool in_menu_lvl = (my_lvl.empty() || my_lvl == "STMU" || my_lvl == "MENU" || my_lvl == "INIT" || my_lvl == "ST00");
+    const bool in_arena_lvl = !in_menu_lvl && (arena_lvl.empty() || arena_lvl == my_lvl);
+    if (mode == GameMode::KingOfTheMind && rs == RoundState::Active && in_arena_lvl) {
         Vec3 beacon{
             static_cast<float>(read_sync_double(gst, "kothX")),
             static_cast<float>(read_sync_double(gst, "kothY")),
@@ -347,7 +350,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         std::snprintf(obuf, sizeof(obuf), "BEACON %.0fm", blip.dist_meters);
         objective_footer = obuf;
         panel.radar_blips.push_back(std::move(blip));
-    } else if (mode == GameMode::MentalRace && rs == RoundState::Active) {
+    } else if (mode == GameMode::MentalRace && rs == RoundState::Active && in_arena_lvl) {
         const std::int64_t cp = read_sync_int(net.session().player_sync_table(me_idx), "checkpoint");
         const std::int64_t total_cp = read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount);
         if (cp >= 0 && cp < total_cp) {
@@ -1044,6 +1047,7 @@ struct GameModeFxState {
     bool controls_paused = false;
     bool censor_morph_active = false;
     bool objective_beacon_active = false;
+    int active_beacon_slot = 0;
     GameMode last_mode = GameMode::Coop;
     RoundState last_round_state = RoundState::Waiting;
     std::int64_t last_round_number = 0;
@@ -1075,6 +1079,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         }
         if (fx.objective_beacon_active) {
             fx.objective_beacon_active = false;
+            fx.active_beacon_slot = 0;
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90); __psycoop_hide_ping(91) end");
         }
         fx.initialized = false;
@@ -1116,12 +1121,20 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     }
 
     // 1c. 3D Thought Bubble in-world objective beacons for King of the Mind (slot 90) & Mental Race (slot 91)
-    const bool want_koth_beacon = (mode == GameMode::KingOfTheMind && rs == RoundState::Active);
-    const bool want_race_beacon = (mode == GameMode::MentalRace && rs == RoundState::Active &&
+    const std::string local_lvl = net.session().network_players()[me_idx].level_code;
+    const std::string arena_lvl = read_sync_str(gst, "arenaLevel");
+    const bool in_menu_lvl = (local_lvl.empty() || local_lvl == "STMU" || local_lvl == "MENU" ||
+                              local_lvl == "INIT" || local_lvl == "ST00");
+    const bool in_arena_lvl = !in_menu_lvl && (arena_lvl.empty() || arena_lvl == local_lvl);
+    const bool want_koth_beacon = in_arena_lvl && (mode == GameMode::KingOfTheMind && rs == RoundState::Active);
+    const bool want_race_beacon = in_arena_lvl && (mode == GameMode::MentalRace && rs == RoundState::Active &&
                                    checkpoint >= 0 &&
                                    checkpoint < read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount));
     if (want_koth_beacon) {
-        if (!fx.objective_beacon_active || timer != fx.last_timer || koth_zone != fx.last_koth_zone) {
+        if (fx.active_beacon_slot == 91) {
+            adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
+        }
+        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer || koth_zone != fx.last_koth_zone) {
             char lua_buf[256];
             std::snprintf(lua_buf, sizeof(lua_buf),
                           "if __psycoop_show_ping then __psycoop_show_ping(90, %.2f, %.2f, %.2f, 'KING BEACON') end",
@@ -1130,9 +1143,13 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
                           read_sync_double(gst, "kothZ"));
             adapter.execute_game_lua(lua_buf);
             fx.objective_beacon_active = true;
+            fx.active_beacon_slot = 90;
         }
     } else if (want_race_beacon) {
-        if (!fx.objective_beacon_active || timer != fx.last_timer || checkpoint != fx.last_local_checkpoint) {
+        if (fx.active_beacon_slot == 90) {
+            adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90) end");
+        }
+        if (!fx.objective_beacon_active || fx.active_beacon_slot != 91 || timer != fx.last_timer || checkpoint != fx.last_local_checkpoint) {
             const std::string pfx = "raceCp" + std::to_string(checkpoint);
             const std::int64_t total_cp = read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount);
             char lua_buf[256];
@@ -1145,9 +1162,11 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
                           static_cast<long long>(total_cp));
             adapter.execute_game_lua(lua_buf);
             fx.objective_beacon_active = true;
+            fx.active_beacon_slot = 91;
         }
     } else if (fx.objective_beacon_active) {
         fx.objective_beacon_active = false;
+        fx.active_beacon_slot = 0;
         adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90); __psycoop_hide_ping(91) end");
     }
 
@@ -1491,12 +1510,12 @@ if __psycoop_helpers_loaded == 1 then return end
     function __psycoop_install_cutscene_hooks()
         if PlayVideo and not __psycoop_orig_playvideo then
             __psycoop_orig_playvideo = PlayVideo
-            function PlayVideo(a1, a2, a3, a4)
+            function PlayVideo(...)
                 if __psycoop_keep_cutscenes == 0 then
-                    if GamePrint then GamePrint('[psycoopdx] Open-world skipped video: ' .. (a1 or '')) end
+                    if GamePrint then GamePrint('[psycoopdx] Open-world skipped video: ' .. (arg[1] or '')) end
                     return
                 end
-                return __psycoop_call_exact(__psycoop_orig_playvideo, a1, a2, a3, a4)
+                return __psycoop_call_exact(__psycoop_orig_playvideo, arg)
             end
         end
 
@@ -1778,43 +1797,42 @@ if __psycoop_helpers_loaded == 1 then return end
             end
         end
 
-        -- Capture exact full .jan paths for player punches, melee combos, PSI Blast, TK, Pyro, Shield, Jumps
+        -- Capture exact full .jan paths for player actions and NPC/enemy animation sync
+        if not __psycoop_npc_anim_paths then __psycoop_npc_anim_paths = {} end
+        function __psycoop_record_anim_path(ent, animPath, ticks)
+            if type(animPath) ~= "string" or animPath == "" then return end
+            if Global and Global.player and ent == Global.player then
+                if __psycoop_is_action_anim(animPath) == 1 then
+                    __psycoop_last_action_anim = animPath
+                    __psycoop_last_action_ticks = ticks
+                    __psycoop_action_seq = __psycoop_action_seq + 1
+                end
+            elseif ent and type(ent) == "table" and type(ent.Name) == "string" and ent.Name ~= "" then
+                local norm = animPath
+                if gsub then norm = gsub(norm, "\\", "/") end
+                if strfind and strfind(norm, "/", 1, 1) then
+                    __psycoop_npc_anim_paths[ent.Name] = norm
+                end
+            end
+        end
         if LoadAnim and not __psycoop_orig_load_anim then
             __psycoop_orig_load_anim = LoadAnim
             LoadAnim = function(...)
-                if Global and Global.player and arg[1] == Global.player and type(arg[2]) == "string" and arg[2] ~= "" then
-                    if __psycoop_is_action_anim(arg[2]) == 1 then
-                        __psycoop_last_action_anim = arg[2]
-                        __psycoop_last_action_ticks = 22
-                        __psycoop_action_seq = __psycoop_action_seq + 1
-                    end
-                end
+                __psycoop_record_anim_path(arg[1], arg[2], 22)
                 return __psycoop_call_exact(__psycoop_orig_load_anim, arg)
             end
         end
         if LoadBlendAnim and not __psycoop_orig_load_blend_anim then
             __psycoop_orig_load_blend_anim = LoadBlendAnim
             LoadBlendAnim = function(...)
-                if Global and Global.player and arg[1] == Global.player and type(arg[2]) == "string" and arg[2] ~= "" then
-                    if __psycoop_is_action_anim(arg[2]) == 1 then
-                        __psycoop_last_action_anim = arg[2]
-                        __psycoop_last_action_ticks = 22
-                        __psycoop_action_seq = __psycoop_action_seq + 1
-                    end
-                end
+                __psycoop_record_anim_path(arg[1], arg[2], 22)
                 return __psycoop_call_exact(__psycoop_orig_load_blend_anim, arg)
             end
         end
         if LoadPriorityAnim and not __psycoop_orig_load_priority_anim then
             __psycoop_orig_load_priority_anim = LoadPriorityAnim
             LoadPriorityAnim = function(...)
-                if Global and Global.player and arg[1] == Global.player and type(arg[2]) == "string" and arg[2] ~= "" then
-                    if __psycoop_is_action_anim(arg[2]) == 1 then
-                        __psycoop_last_action_anim = arg[2]
-                        __psycoop_last_action_ticks = 24
-                        __psycoop_action_seq = __psycoop_action_seq + 1
-                    end
-                end
+                __psycoop_record_anim_path(arg[1], arg[2], 24)
                 return __psycoop_call_exact(__psycoop_orig_load_priority_anim, arg)
             end
         end
@@ -2707,6 +2725,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             __psycoop_npc_tracked = {}
             __psycoop_npc_last_host = {}
             __psycoop_npc_last_client_anim = {}
+            __psycoop_npc_anim_paths = {}
             __psycoop_npc_cache = {}
             __psycoop_npc_scan_ticks = 0
         end
@@ -2733,7 +2752,11 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                 local rx, ry, rz = GetOrientation(ent)
                 if x and ry then
                     local anim = ""
-                    if GetCurrentAnimName then anim = GetCurrentAnimName(ent) or "" end
+                    if __psycoop_npc_anim_paths and type(__psycoop_npc_anim_paths[k]) == "string" then
+                        anim = __psycoop_npc_anim_paths[k]
+                    elseif GetCurrentAnimName then
+                        anim = GetCurrentAnimName(ent) or ""
+                    end
                     local prev = __psycoop_npc_last_host[k]
                     local changed = force_all
                     if type(prev) ~= "table" then
@@ -2998,7 +3021,8 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             end
         end
 
-        -- Fallback when .plb isn't available: keep full animated Raz with signature tint
+        -- Fallback when .plb isn't available: keep full animated Raz with signature tint and Raz vocals
+        __psycoop_hook_player_vocals(1)
         __psycoop_set_ent_visible(Global.player, 1)
         if SetEntityColor then SetEntityColor(Global.player, r, g, b) end
         __psycoop_local_char_applied = 1
@@ -3109,35 +3133,33 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                 __psycoop_local_emote_ticks = 0
             end
         end
+        local is_new_aseq = (aseq ~= "" and aseq ~= __psycoop_local_avatar_action_seq)
         if hurting then
-            if __psycoop_local_sfx_cd == 0 and (aseq == "" or aseq ~= __psycoop_local_avatar_action_seq) then
+            if __psycoop_local_sfx_cd == 0 and (aseq == "" or is_new_aseq) then
                 __psycoop_play_action_sfx(__psycoop_anim, __psycoop_local_sfx_hurt, __psycoop_local_sfx_hurt, __psycoop_local_is_raz)
                 __psycoop_local_sfx_cd = 16
             end
             if __psycoop_local_avatar_hurt_anim ~= "" then
                 target_anim = __psycoop_local_avatar_hurt_anim
                 target_loop = 0
-                if aseq ~= "" and aseq ~= __psycoop_local_avatar_action_seq then
+                if is_new_aseq then
                     want_retrigger = 1
-                    __psycoop_local_avatar_action_seq = aseq
                 end
             end
+            if is_new_aseq then __psycoop_local_avatar_action_seq = aseq end
         elseif acting then
-            if __psycoop_local_sfx_cd == 0 and (aseq == "" or aseq ~= __psycoop_local_avatar_action_seq) then
+            if __psycoop_local_sfx_cd == 0 and (aseq == "" or is_new_aseq) then
                 __psycoop_play_action_sfx(__psycoop_anim, __psycoop_local_sfx_attack, __psycoop_local_sfx_hurt, __psycoop_local_is_raz)
                 __psycoop_local_sfx_cd = 14
             end
             if __psycoop_local_avatar_action_anim ~= "" then
                 target_anim = __psycoop_local_avatar_action_anim
                 target_loop = 0
-                if aseq ~= "" and aseq ~= __psycoop_local_avatar_action_seq then
+                if is_new_aseq then
                     want_retrigger = 1
-                    __psycoop_local_avatar_action_seq = aseq
                 end
-            else
-                target_anim = "__raz_action__"
-                want_retrigger = 1
             end
+            if is_new_aseq then __psycoop_local_avatar_action_seq = aseq end
         elseif jumping then
             if djump and (aseq == "" or aseq ~= __psycoop_local_avatar_djump_seq) then
                 __psycoop_local_avatar_djump_seq = aseq

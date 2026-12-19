@@ -448,6 +448,29 @@ int main() {
     PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/unban"));
     PSY_CHECK(host.ban_count() == 0);
 
+    // Case-insensitive slash commands (/CUTSCENES ON, /MODE COOP) & player names with spaces
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/CUTSCENES ON"));
+    {
+        auto kc = host.session().global_sync_table().get("keep_cutscenes");
+        PSY_CHECK(kc.has_value() && std::holds_alternative<bool>(*kc) && std::get<bool>(*kc));
+    }
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/MODE COOP"));
+    PSY_CHECK(gm.current_mode(host) == GameMode::Coop);
+    {
+        CoopNetworkManager space_cli;
+        ExpansionAdapter space_ad;
+        PSY_CHECK(space_cli.start_client("127.0.0.1", host.local_port(), "Coach Oleander"));
+        for (int i = 0; i < 14; ++i) {
+            host.tick(host_ad, 0.04f);
+            space_cli.tick(space_ad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+        PSY_CHECK(space_cli.is_connected());
+        PSY_CHECK(host.find_connected_player_by_name("Coach Oleander", true) != 0xFF);
+        PSY_CHECK(host.find_connected_player_by_name("coach", true) != 0xFF);
+        space_cli.stop();
+    }
+
     host.stop();
     client.stop();
     std::cout << "All test_relay_server and multiplayer expansion assertions passed!\n";

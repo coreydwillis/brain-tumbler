@@ -1,7 +1,9 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
+#include "mods/world_registry.h"
 #include "net/content_filter.h"
+#include "net/lan_discovery.h"
 #include "net/network_manager.h"
 #include "net/relay_server.h"
 #include "net/security_utils.h"
@@ -249,6 +251,8 @@ int main() {
             lua_src += part;
         }
         PSY_CHECK(lua_src.find("if __psycoop_keep_cutscenes == nil then __psycoop_keep_cutscenes = 1 end") != std::string::npos);
+        PSY_CHECK(lua_src.find("function PlayVideo(...)") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_call_exact(__psycoop_orig_playvideo, arg)") != std::string::npos);
         PSY_CHECK(lua_src.find("local function ") == std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_is_gameplay_transition_cs") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_install_cutscene_hooks") != std::string::npos);
@@ -476,6 +480,20 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         PSY_CHECK(relay.relay_rate_limited_drop_count() >= 5);
+
+        // LanDiscovery::parse_beacon must reject negative, overflowing, and non-digit ports/counts
+        DiscoveredLobby parsed_beacon{};
+        PSY_CHECK(LanDiscovery::parse_beacon("PSYCOOP1|27777|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
+        PSY_CHECK(parsed_beacon.game_port == 27777);
+        PSY_CHECK(!LanDiscovery::parse_beacon("PSYCOOP1|-1|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
+        PSY_CHECK(!LanDiscovery::parse_beacon("PSYCOOP1|65537|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
+        PSY_CHECK(!LanDiscovery::parse_beacon("PSYCOOP1|27777abc|2|16|coop|CAMA|Host", "192.168.1.5", parsed_beacon));
+
+        // WorldRegistry::resolve_level_code must reject ambiguous prefixes & typos while accepting valid aliases/codes
+        PSY_CHECK(WorldRegistry::resolve_level_code("milkman") == std::optional<std::string>("MMI1"));
+        PSY_CHECK(WorldRegistry::resolve_level_code("CALE") == std::optional<std::string>("CALE"));
+        PSY_CHECK(!WorldRegistry::resolve_level_code("mil").has_value());
+        PSY_CHECK(!WorldRegistry::resolve_level_code("milkmn").has_value());
     }
 
     std::cout << "test_security passed\n";

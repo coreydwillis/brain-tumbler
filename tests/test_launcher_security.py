@@ -418,6 +418,20 @@ class LauncherSecurityTests(unittest.TestCase):
         ps1_text = (repo_root / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
         self.assertIn("https://github.com/coreydwillis/psycoopdx/releases/", ps1_text)
         self.assertIn("Sanitize-IniValue $invClean 160", ps1_text)
+        # Ensure PowerShell 5.1 1-element array unrolling bug and 0-port fallback bug stay fixed
+        self.assertIn("return ,@($arr", ps1_text)
+        self.assertIn("function Get-ValidPort(", ps1_text)
+
+        # Ensure Linux 32-bit OpenAL detector rejects ELF64 libraries and accepts ELF32 libraries
+        from psycoopdx_launcher.launcher_sync import _is_elf32_file
+
+        with tempfile.TemporaryDirectory() as tmp:
+            elf32 = Path(tmp) / "lib32.so"
+            elf64 = Path(tmp) / "lib64.so"
+            elf32.write_bytes(b"\x7fELF\x01" + b"\x00" * 16)
+            elf64.write_bytes(b"\x7fELF\x02" + b"\x00" * 16)
+            self.assertTrue(_is_elf32_file(elf32))
+            self.assertFalse(_is_elf32_file(elf64))
 
 
 if __name__ == "__main__":

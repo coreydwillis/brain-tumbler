@@ -116,9 +116,9 @@ private:
     void fire_event_no_args(LuaHookEvent ev);
     void fire_event_int(LuaHookEvent ev, int arg1);
     void fire_event_two_ints(LuaHookEvent ev, int arg1, int arg2);
-    void fire_event_string(LuaHookEvent ev, const std::string& arg1);
-    void fire_event_int_string(LuaHookEvent ev, int arg1, const std::string& arg2);
-    bool invoke_lua_ref(int lua_ref, int nargs, const std::string& context, bool* out_bool = nullptr);
+    void fire_event_string(LuaHookEvent ev, std::string arg1);
+    void fire_event_int_string(LuaHookEvent ev, int arg1, std::string arg2);
+    bool invoke_lua_ref(int lua_ref, int nargs, std::string context, bool* out_bool = nullptr);
 
     static void parse_mod_metadata(const std::string& source, LuaModInfo& info);
 
@@ -130,7 +130,7 @@ private:
     std::array<bool, kMaxPlayers> prev_connected_{};
     std::string prev_level_;
     std::int64_t prev_round_state_ = 0;
-    std::size_t last_chat_seen_ = 0;
+    std::uint64_t last_chat_seq_seen_ = 0;
     float update_accum_ = 0.0f;
     std::array<std::array<float, kMaxPlayers>, kMaxPlayers> touch_cooldowns_{};
 };

@@ -1028,7 +1028,9 @@ public enum GameLauncher {
         env["PSYCOOP_START_LEVEL"] = cleanEnv(config.startLevel, maxLen: 16)
         env["PSYCOOP_RELAY_HOST"] = cleanEnv(config.relayHost, maxLen: 64)
         env["PSYCOOP_RELAY_PORT"] = String(config.relayPort)
-        env["PSYCOOP_ROOM_CODE"] = cleanEnv(config.roomCode, maxLen: 32)
+        let allowedRoomChars = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+        let safeRoomCode = String(config.roomCode.unicodeScalars.filter { allowedRoomChars.contains($0) }).prefix(32)
+        env["PSYCOOP_ROOM_CODE"] = String(safeRoomCode)
         env["PSYCOOP_SERVER_NAME"] = cleanEnv(config.serverName, maxLen: 48).replacingOccurrences(of: "|", with: "-")
         env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
         env["PSYCOOP_PUBLIC"] = config.publicListing ? "1" : "0"

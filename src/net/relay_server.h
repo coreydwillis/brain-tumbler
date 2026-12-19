@@ -347,8 +347,9 @@ private:
                 return;
             }
             auto& room = it->second;
-            add_client_unique(room, dgram.from);
-            // Coordinate simultaneous NAT hole-punching between Client and Host
+            // Coordinate simultaneous NAT hole-punching between Client and Host.
+            // Clients are added to room.clients only if/when they actually send PSYR relay packets,
+            // so direct-P2P clients never receive unwanted relayed traffic from other peers.
             send_text(transport_, dgram.from,
                       "PSYRELAY1|PEER|" + room.room_code + "|" +
                       room.host_endpoint.ip + "|" + std::to_string(room.host_endpoint.port));

@@ -647,6 +647,7 @@ private:
             HBRUSH me_br = CreateSolidBrush(RGB(166, 255, 77));
             SelectObject(target_dc, me_br);
             Polygon(target_dc, tri, 3);
+            SelectObject(target_dc, GetStockObject(NULL_BRUSH));
             DeleteObject(me_br);
 
             // Teammate / Objective / Seeker blips
@@ -661,6 +662,7 @@ private:
                 HBRUSH bbr = CreateSolidBrush(bcol);
                 SelectObject(target_dc, bbr);
                 Ellipse(target_dc, bx - br, by - br, bx + br, by + br);
+                SelectObject(target_dc, GetStockObject(NULL_BRUSH));
                 DeleteObject(bbr);
             }
 

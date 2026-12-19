@@ -162,12 +162,18 @@ def run_gui(
             self.word_filter.load_cached()
             threading.Thread(target=self.word_filter.refresh_async_safe, daemon=True).start()
             self._lan_rows: list[Gtk.Widget] = []
+            self._lan_snapshot: list[tuple] | None = None
             self._online_rooms_cache: list[RelayLobby] = []
             self._online_relay_target: tuple[str, int] = ("", 27779)
+            self._online_last_reachable: bool | None = None
             self._char_buttons: dict[str, Gtk.Button] = {}
             self._pending_update: ReleaseUpdate | None = None
             self._syncing_char = False
             self._syncing_relay = False
+            self._syncing_mode = False
+            self._host_ping_seq = 0
+            self._join_ping_seq = 0
+            self._online_query_seq = 0
             saved_conn = prefs.get("host_conn_mode", "")
             if saved_conn in ("lan", "direct", "relay"):
                 self._host_conn_mode = saved_conn
@@ -195,6 +201,17 @@ def run_gui(
             self._build_sidebar()
             self._build_content()
 
+            # Restore saved character selections BEFORE toggling mode widgets so prefs are never overwritten
+            self._select_character_by_id(prefs.get("character", "raz"), silent=True)
+            join_cid = prefs.get("join_character", "lili")
+            cids = [c[0] for c in CHARACTERS]
+            if join_cid in cids:
+                self._syncing_char = True
+                try:
+                    self.join_char_row.set_selected(cids.index(join_cid))
+                finally:
+                    self._syncing_char = False
+
             # Select initial page
             self.nav_list.select_row(self.nav_rows["host"])
             self._apply_host_conn_mode(self._host_conn_mode, save=False)
@@ -205,15 +222,6 @@ def run_gui(
             self._refresh_join_code_classification()
             self._refresh_game_install_status()
             self._refresh_hero_badges()
-            self._select_character_by_id(prefs.get("character", "raz"), silent=True)
-            join_cid = prefs.get("join_character", "lili")
-            cids = [c[0] for c in CHARACTERS]
-            if join_cid in cids:
-                self._syncing_char = True
-                try:
-                    self.join_char_row.set_selected(cids.index(join_cid))
-                finally:
-                    self._syncing_char = False
 
             GLib.timeout_add(1000, self._poll_lan_lobbies)
             self._check_updates_async(silent=True)
@@ -1050,7 +1058,7 @@ def run_gui(
                 pill.add_css_class(style)
 
         def _on_host_conn_toggled(self, btn: Gtk.ToggleButton, mode: str) -> None:
-            if not btn.get_active():
+            if self._syncing_mode or not btn.get_active():
                 return
             self._apply_host_conn_mode(mode, save=True)
 
@@ -1060,7 +1068,11 @@ def run_gui(
             self._host_conn_mode = mode
             btn = self._host_mode_btns.get(mode)
             if btn and not btn.get_active():
-                btn.set_active(True)
+                self._syncing_mode = True
+                try:
+                    btn.set_active(True)
+                finally:
+                    self._syncing_mode = False
 
             hints = {
                 "lan": "Zero setup: friends on the same Wi-Fi or local network click your lobby automatically under Join Lobby.",
@@ -1165,12 +1177,14 @@ def run_gui(
                 self.show_toast(err, timeout=5)
                 return
             rhost, rport = parsed
+            self._host_ping_seq += 1
+            req_seq = self._host_ping_seq
             self.host_relay_status_row.set_subtitle(esc(f"Testing {rhost}:{rport}…"))
             self._set_pill_style(self.host_relay_status_pill, "Testing…", "psy-pill-accent")
 
             def worker():
                 res = ping_relay_server(rhost, rport)
-                GLib.idle_add(self._apply_host_relay_ping, res)
+                GLib.idle_add(self._apply_host_relay_ping, req_seq, rhost, rport, res)
 
             threading.Thread(target=worker, daemon=True).start()
 
@@ -1221,10 +1235,12 @@ def run_gui(
             info = self._refresh_join_code_classification()
             self.show_toast(f"Loaded invite: {info.summary}", timeout=5)
 
-        def _apply_host_relay_ping(self, res: RelayPingResult) -> bool:
+        def _apply_host_relay_ping(self, req_seq: int, rhost: str, rport: int, res: RelayPingResult) -> bool:
+            if req_seq != self._host_ping_seq:
+                return False
             self.host_relay_status_row.set_subtitle(esc(res.message))
             if res.reachable:
-                self._record_recent_relay(self.host_relay_row.get_text().strip())
+                self._record_recent_relay(f"{rhost}:{rport}")
                 self._set_pill_style(self.host_relay_status_pill, f"Online ({res.latency_ms} ms)", "psy-pill-ready")
                 self.show_toast(f"Relay connected! {res.message}")
             else:
@@ -1242,19 +1258,23 @@ def run_gui(
                 self.show_toast(err, timeout=5)
                 return
             rhost, rport = parsed
+            self._join_ping_seq += 1
+            req_seq = self._join_ping_seq
             self.online_status_row.set_subtitle(esc(f"Testing {rhost}:{rport}…"))
             self._set_pill_style(self.online_status_pill, "Testing…", "psy-pill-accent")
 
             def worker():
                 res = ping_relay_server(rhost, rport)
-                GLib.idle_add(self._apply_join_relay_ping, res)
+                GLib.idle_add(self._apply_join_relay_ping, req_seq, rhost, rport, res)
 
             threading.Thread(target=worker, daemon=True).start()
 
-        def _apply_join_relay_ping(self, res: RelayPingResult) -> bool:
+        def _apply_join_relay_ping(self, req_seq: int, rhost: str, rport: int, res: RelayPingResult) -> bool:
+            if req_seq != self._join_ping_seq:
+                return False
             self.online_status_row.set_subtitle(esc(res.message))
             if res.reachable:
-                self._record_recent_relay(self.join_relay_row.get_text().strip())
+                self._record_recent_relay(f"{rhost}:{rport}")
                 self._set_pill_style(self.online_status_pill, f"Online ({res.latency_ms} ms)", "psy-pill-ready")
                 self.show_toast(f"Relay connected! {res.message}")
             else:
@@ -1593,6 +1613,21 @@ def run_gui(
 
         def _poll_lan_lobbies(self) -> bool:
             lobbies = self.scanner.poll()
+            snapshot = [
+                (
+                    l.host_ip,
+                    l.game_port,
+                    l.player_count,
+                    l.max_players,
+                    l.gamemode,
+                    l.host_level,
+                    l.host_name,
+                )
+                for l in lobbies
+            ]
+            if snapshot == self._lan_snapshot:
+                return True
+            self._lan_snapshot = snapshot
             for row in self._lan_rows:
                 self.lan_group.remove(row)
             self._lan_rows.clear()
@@ -1647,21 +1682,27 @@ def run_gui(
                 self.show_toast(err, timeout=5)
                 return
             rhost, rport = parsed
+            self._online_query_seq += 1
+            req_seq = self._online_query_seq
             self.online_status_row.set_subtitle(esc(f"Querying {rhost}:{rport}…"))
             self._set_pill_style(self.online_status_pill, "Scanning…", "psy-pill-accent")
             self.show_toast(f"Querying PsyNet relay {rhost}:{rport}…")
 
             def worker():
                 res = query_relay_lobbies_ex(rhost, rport)
-                GLib.idle_add(self._apply_online_lobbies, rhost, rport, res)
+                GLib.idle_add(self._apply_online_lobbies, req_seq, rhost, rport, res)
 
             threading.Thread(target=worker, daemon=True).start()
 
-        def _apply_online_lobbies(self, rhost: str, rport: int, res: RelayQueryResult) -> bool:
+        def _apply_online_lobbies(self, req_seq: int, rhost: str, rport: int, res: RelayQueryResult) -> bool:
+            if req_seq != self._online_query_seq:
+                return False
             self._online_rooms_cache = list(res.lobbies)
             self._online_relay_target = (rhost, rport)
+            self._online_last_reachable = res.reachable
             self.online_status_row.set_subtitle(esc(res.message))
             if res.reachable:
+                self._record_recent_relay(f"{rhost}:{rport}")
                 self._set_pill_style(self.online_status_pill, f"Online ({res.latency_ms} ms)", "psy-pill-ready")
             else:
                 self._set_pill_style(self.online_status_pill, "Unreachable", "psy-pill-error")
@@ -1670,6 +1711,8 @@ def run_gui(
             return False
 
         def _render_filtered_online_lobbies(self, reachable: bool | None = None) -> None:
+            if reachable is None:
+                reachable = self._online_last_reachable
             for row in self._online_rows:
                 self.online_group.remove(row)
             self._online_rows.clear()
@@ -1901,9 +1944,13 @@ def run_gui(
                 self.show_toast(f"Launch failed: {exc}", timeout=6)
 
     class PsyCoopApp(Adw.Application):
-        def __init__(self, game_dir: Path):
-            super().__init__(application_id=APP_ID)
+        def __init__(self, game_dir: Path, pending_join: str | None = None):
+            super().__init__(
+                application_id=APP_ID,
+                flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
+            )
             self.game_dir = game_dir
+            self._pending_join = pending_join
 
         def _apply_theme_and_css(self, prefs: dict) -> None:
             display = Gdk.Display.get_default()
@@ -1928,18 +1975,50 @@ def run_gui(
             }.get(theme, Adw.ColorScheme.DEFAULT)
             Adw.StyleManager.get_default().set_color_scheme(scheme)
 
-        def do_activate(self):
+        def _ensure_window(self) -> PsyCoopWindow:
             win = self.props.active_window
             if not win:
                 prefs = load_launcher_prefs()
                 self._apply_theme_and_css(prefs)
                 win = PsyCoopWindow(self, self.game_dir, prefs)
-            if initial_join:
-                win.apply_join_invite(initial_join)
+            return win
+
+        def do_activate(self):
+            win = self._ensure_window()
+            if self._pending_join:
+                inv = self._pending_join
+                self._pending_join = None
+                win.apply_join_invite(inv)
             win.present()
 
-    app = PsyCoopApp(resolve_game_dir(initial_game_dir))
-    return app.run([])
+        def do_command_line(self, command_line):
+            cli_args = command_line.get_arguments()[1:]
+            forwarded_join: str | None = None
+            i = 0
+            while i < len(cli_args):
+                tok = cli_args[i]
+                if tok == "--join" and i + 1 < len(cli_args):
+                    forwarded_join = cli_args[i + 1]
+                    i += 2
+                    continue
+                if tok.startswith("--join="):
+                    forwarded_join = tok.split("=", 1)[1]
+                elif not tok.startswith("-"):
+                    forwarded_join = tok
+                i += 1
+            win = self._ensure_window()
+            invite_to_apply = forwarded_join or self._pending_join
+            self._pending_join = None
+            if invite_to_apply:
+                win.apply_join_invite(invite_to_apply)
+            win.present()
+            return 0
+
+    app = PsyCoopApp(resolve_game_dir(initial_game_dir), pending_join=initial_join)
+    app_argv = [sys.argv[0]]
+    if initial_join:
+        app_argv.extend(["--join", initial_join])
+    return app.run(app_argv)
 
 
 def main(argv: list[str] | None = None) -> int:
