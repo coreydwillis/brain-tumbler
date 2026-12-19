@@ -535,6 +535,10 @@ def launch_psychonauts(
     env.update(env_overrides)
 
     if Path("/.flatpak-info").exists():
+        # Point Psychonauts to ~/.local/share/Psychonauts so it reads the launcher's
+        # DisplaySettings.ini and the user's real Profiles instead of ~/.var/app/.../data.
+        env["XDG_DATA_HOME"] = str(Path.home() / ".local" / "share")
+        env.pop("GSK_RENDERER", None)
         # Run 32-bit Psychonauts directly inside the Flatpak sandbox via Compat.i386 + GL32 + bundled sdl12-compat
         compat_sdl_dir = Path("/app/share/psychonauts-launcher/lib32")
         has_sdl_compat = (compat_sdl_dir / "libSDL-1.2.so.0").is_file()
