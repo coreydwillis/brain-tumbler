@@ -2143,7 +2143,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             local a = strlower(animName)
             if strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1) or strfind(a, "hurt", 1, 1) then
                 if hurtCue and hurtCue ~= "" then cue = hurtCue
-                else cue = "raz_melee_hit" end
+                elseif use_raz then cue = "raz_melee_hit"
+                else cue = "MeleeFistImpact" end
             elseif strfind(a, "palmbomb_end", 1, 1) or strfind(a, "landhard", 1, 1) then
                 cue = "MeleeAir_LandBoom"
             elseif strfind(a, "palmbomb", 1, 1) or strfind(a, "bubblebomb", 1, 1) then
