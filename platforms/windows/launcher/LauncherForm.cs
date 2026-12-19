@@ -163,8 +163,8 @@ namespace PsyCoopDX
                     Process.Start(new ProcessStartInfo(log) { UseShellExecute = true });
                 else MessageDialog.Show(this, ProductInfo.Name, "No network log found in the selected game folder.", Severity.Info);
             });
-            menu.Closed += (o, e) => menu.Dispose();
-            menu.Show(anchor, new Point(0, anchor.Height));
+            FluentMenu.Apply(menu, this);
+            menu.Show(anchor, new Point(0, anchor.Height + Theme.S(2)));
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

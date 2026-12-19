@@ -1117,7 +1117,11 @@ namespace PsyCoopDX
                 }
             };
             drop.Opened += (o, e) => Theme.RoundPopup(drop.Handle);
-            drop.Closed += (o, e) => BeginInvoke(new Action(() => { drop.Dispose(); if (!IsDisposed) Focus(); }));
+            drop.Closed += (o, e) =>
+            {
+                if (!IsDisposed && IsHandleCreated)
+                    BeginInvoke(new Action(() => { if (!drop.IsDisposed) drop.Dispose(); if (!IsDisposed) Focus(); }));
+            };
             drop.Show(this, new Point(0, Height + Theme.S(2)));
             list.Focus();
         }

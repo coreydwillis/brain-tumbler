@@ -11,6 +11,12 @@ namespace PsyCoopDX
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (o, e) =>
+            {
+                try { MessageDialog.Show(Form.ActiveForm, ProductInfo.Name, e.Exception.Message, Severity.Error); }
+                catch (Exception) { }
+            };
 
             var theme = Arg(args, "/theme=");
             if (theme != null)
