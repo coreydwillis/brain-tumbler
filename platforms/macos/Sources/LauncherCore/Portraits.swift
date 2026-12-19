@@ -266,47 +266,51 @@ public enum CharacterPortraitExtractor {
                 Array("heads\\\(baseLow)".utf8),
                 Array("heads/\(baseLow)".utf8),
             ]
+            var decoded = false
             for needle in needles {
-                guard let hit = findBytes(needle, in: lowBytes, start: 0, end: tpakEnd) else {
-                    continue
-                }
-                let searchStart = max(0, hit - 40)
-                let s0 = rfindBytes(texturesBackslash, in: lowBytes, start: searchStart, end: hit)
-                    ?? rfindBytes(texturesSlash, in: lowBytes, start: searchStart, end: hit)
-                guard let nameStart = s0, nameStart >= 2 else { continue }
+                var scanPos = 0
+                while scanPos < tpakEnd, let hit = findBytes(needle, in: lowBytes, start: scanPos, end: tpakEnd) {
+                    scanPos = hit + 1
+                    let searchStart = max(0, hit - 40)
+                    let s0 = rfindBytes(texturesBackslash, in: lowBytes, start: searchStart, end: hit)
+                        ?? rfindBytes(texturesSlash, in: lowBytes, start: searchStart, end: hit)
+                    guard let nameStart = s0, nameStart >= 2 else { continue }
 
-                let slen = Int(readU16LE(ppfData, at: nameStart - 2))
-                if slen < 14 || slen > 256 || nameStart + slen + 44 > tpakEnd {
-                    continue
-                }
-                if ppfData[nameStart + slen - 1] != 0 {
-                    continue
-                }
+                    let slen = Int(readU16LE(ppfData, at: nameStart - 2))
+                    if slen < 14 || slen > 256 || nameStart + slen + 44 > tpakEnd {
+                        continue
+                    }
+                    if ppfData[nameStart + slen - 1] != 0 {
+                        continue
+                    }
 
-                let hdrOff = nameStart + slen
-                let fmt = readU32LE(ppfData, at: hdrOff + 4)
-                let f1  = readU32LE(ppfData, at: hdrOff + 8)
-                let w   = Int(readU32LE(ppfData, at: hdrOff + 16))
-                let h   = Int(readU32LE(ppfData, at: hdrOff + 20))
-                if f1 == 1 || w < 16 || h < 16 || w > 512 || h > 512 {
-                    continue
-                }
+                    let hdrOff = nameStart + slen
+                    let fmt = readU32LE(ppfData, at: hdrOff + 4)
+                    let f1  = readU32LE(ppfData, at: hdrOff + 8)
+                    let w   = Int(readU32LE(ppfData, at: hdrOff + 16))
+                    let h   = Int(readU32LE(ppfData, at: hdrOff + 20))
+                    if f1 == 1 || w < 16 || h < 16 || w > 512 || h > 512 {
+                        continue
+                    }
 
-                let dataOff = hdrOff + 44
-                let rgba: [UInt8]?
-                if fmt == 9 || fmt == 10 || fmt == 11 {
-                    let bsz = (fmt == 9) ? 8 : 16
-                    let needed = max(1, (w + 3) / 4) * max(1, (h + 3) / 4) * bsz
-                    if dataOff + needed > tpakEnd { continue }
-                    rgba = decodeDXT(data: ppfData, offset: dataOff, width: w, height: h, fmt: fmt)
-                } else {
-                    rgba = decodeRaw(data: ppfData, offset: dataOff, width: w, height: h, fmt: fmt)
-                }
+                    let dataOff = hdrOff + 44
+                    let rgba: [UInt8]?
+                    if fmt == 9 || fmt == 10 || fmt == 11 {
+                        let bsz = (fmt == 9) ? 8 : 16
+                        let needed = max(1, (w + 3) / 4) * max(1, (h + 3) / 4) * bsz
+                        if dataOff + needed > tpakEnd { continue }
+                        rgba = decodeDXT(data: ppfData, offset: dataOff, width: w, height: h, fmt: fmt)
+                    } else {
+                        rgba = decodeRaw(data: ppfData, offset: dataOff, width: w, height: h, fmt: fmt)
+                    }
 
-                if let pixels = rgba, let png = encodePNG(width: w, height: h, rgba: pixels) {
-                    results[baseLow] = png
-                    break
+                    if let pixels = rgba, let png = encodePNG(width: w, height: h, rgba: pixels) {
+                        results[baseLow] = png
+                        decoded = true
+                        break
+                    }
                 }
+                if decoded { break }
             }
         }
         return results

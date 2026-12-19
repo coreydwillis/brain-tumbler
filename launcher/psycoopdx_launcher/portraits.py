@@ -250,37 +250,44 @@ def _extract_head_dds_from_ppf(ppf_bytes: bytes, wanted_basenames: set[str]) -> 
     low_buf = ppf_bytes[:tpak_end].lower()
 
     for base in list(wanted_basenames):
+        found = False
         for sep in (b"heads\\" + base.encode("ascii"), b"heads/" + base.encode("ascii")):
-            hit = low_buf.find(sep)
-            if hit < 0:
-                continue
-            s0 = low_buf.rfind(b"textures\\", max(0, hit - 40), hit)
-            if s0 < 0:
-                s0 = low_buf.rfind(b"textures/", max(0, hit - 40), hit)
-            if s0 < 2:
-                continue
-            slen = struct.unpack_from("<H", ppf_bytes, s0 - 2)[0]
-            if slen < 14 or slen > 256 or s0 + slen + 44 > tpak_end:
-                continue
-            if ppf_bytes[s0 + slen - 1] != 0:
-                continue
-            hdr_off = s0 + slen
-            fmt, f1, _f2, w, h, _mips = struct.unpack_from("<6I", ppf_bytes, hdr_off + 4)
-            if f1 == 1 or w < 16 or h < 16 or w > 512 or h > 512:
-                continue
-            data_off = hdr_off + 44
-            if fmt in (9, 10, 11):
-                bsz = 8 if fmt == 9 else 16
-                needed = max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * bsz
-                if data_off + needed > tpak_end:
+            scan_pos = 0
+            while scan_pos < tpak_end:
+                hit = low_buf.find(sep, scan_pos)
+                if hit < 0:
+                    break
+                scan_pos = hit + 1
+                s0 = low_buf.rfind(b"textures\\", max(0, hit - 40), hit)
+                if s0 < 0:
+                    s0 = low_buf.rfind(b"textures/", max(0, hit - 40), hit)
+                if s0 < 2:
                     continue
-                rgba = _decode_dxt_rgba(ppf_bytes, data_off, w, h, fmt)
-            else:
-                rgba = _decode_raw_rgba(ppf_bytes, data_off, w, h, fmt)
-                if rgba is None:
+                slen = struct.unpack_from("<H", ppf_bytes, s0 - 2)[0]
+                if slen < 14 or slen > 256 or s0 + slen + 44 > tpak_end:
                     continue
-            results[base] = _encode_png_rgba(w, h, rgba)
-            break
+                if ppf_bytes[s0 + slen - 1] != 0:
+                    continue
+                hdr_off = s0 + slen
+                fmt, f1, _f2, w, h, _mips = struct.unpack_from("<6I", ppf_bytes, hdr_off + 4)
+                if f1 == 1 or w < 16 or h < 16 or w > 512 or h > 512:
+                    continue
+                data_off = hdr_off + 44
+                if fmt in (9, 10, 11):
+                    bsz = 8 if fmt == 9 else 16
+                    needed = max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * bsz
+                    if data_off + needed > tpak_end:
+                        continue
+                    rgba = _decode_dxt_rgba(ppf_bytes, data_off, w, h, fmt)
+                else:
+                    rgba = _decode_raw_rgba(ppf_bytes, data_off, w, h, fmt)
+                    if rgba is None:
+                        continue
+                results[base] = _encode_png_rgba(w, h, rgba)
+                found = True
+                break
+            if found:
+                break
     return results
 
 
@@ -290,6 +297,8 @@ def find_packfiles_dir(game_dir: Path | None) -> Path | None:
     for cand in (
         game_dir / "WorkResource" / "PCLevelPackFiles",
         game_dir / "game" / "WorkResource" / "PCLevelPackFiles",
+        game_dir / "Contents" / "Resources" / "WorkResource" / "PCLevelPackFiles",
+        game_dir / "Contents" / "MacOS" / "WorkResource" / "PCLevelPackFiles",
         game_dir.parent / "WorkResource" / "PCLevelPackFiles",
     ):
         if cand.is_dir():
