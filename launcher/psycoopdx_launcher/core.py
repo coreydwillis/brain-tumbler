@@ -114,60 +114,99 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     ),
 }
 
-START_LEVELS: tuple[tuple[str, str], ...] = (
-    # Whispering Rock Campgrounds (Day)
-    ("CAMA", "Campgrounds: Main Grounds (CAMA)"),
-    ("CAGP", "Campgrounds: GPC & Wilderness (CAGP)"),
-    ("CAKC", "Campgrounds: Kids' Cabins (CAKC)"),
-    ("CABH", "Campgrounds: Boathouse & Beach (CABH)"),
-    ("CARE", "Campgrounds: Reception Area (CARE)"),
-    ("CALI", "Campgrounds: Main Lodge (CALI)"),
-    ("CABU", "Campgrounds: Bunkhouse (CABU)"),
-    ("CAJA", "Campgrounds: Ford's Sanctuary (CAJA)"),
-    ("CASA", "Campgrounds: Sasha's Underground Lab (CASA)"),
-    ("LLLL", "Lake: Lair of the Lungfish (LLLL)"),
-    # Whispering Rock Campgrounds (Night)
-    ("CAMA_NIGHT", "Campgrounds (Night): Main Grounds (CAMA_NIGHT)"),
-    ("CAGP_NIGHT", "Campgrounds (Night): GPC & Wilderness (CAGP_NIGHT)"),
-    ("CAKC_NIGHT", "Campgrounds (Night): Kids' Cabins (CAKC_NIGHT)"),
-    ("CABH_NIGHT", "Campgrounds (Night): Boathouse & Beach (CABH_NIGHT)"),
-    ("CARE_NIGHT", "Campgrounds (Night): Reception Area (CARE_NIGHT)"),
-    ("CALI_NIGHT", "Campgrounds (Night): Main Lodge (CALI_NIGHT)"),
-    # Thorney Towers Asylum
-    ("ASGR", "Asylum: Grounds (ASGR)"),
-    ("ASCO", "Asylum: Lower Floors (ASCO)"),
-    ("ASUP", "Asylum: Upper Floors (ASUP)"),
-    ("ASLB", "Asylum: Dr. Loboto's Lab (ASLB)"),
-    ("ASRU", "Asylum: Ruins (ASRU)"),
-    # Mental Worlds
-    ("BBA1", "Basic Braining: Course 1 (BBA1)"),
-    ("BBA2", "Basic Braining: Course 2 (BBA2)"),
-    ("BBLT", "Basic Braining: Finale (BBLT)"),
-    ("SACU", "Sasha's Shooting Gallery (SACU)"),
-    ("NIMP", "Brain Tumbler: The Woods (NIMP)"),
-    ("NIBA", "Brain Tumbler: Brain Tank (NIBA)"),
-    ("MIFL", "Milla's Dance Party: Lounge (MIFL)"),
-    ("MIMM", "Milla's Dance Party: Race (MIMM)"),
-    ("MILL", "Milla's Dance Party: Party (MILL)"),
-    ("LOMA", "Lungfishopolis (LOMA)"),
-    ("LOCB", "Lungfishopolis: Kochamara (LOCB)"),
-    ("MMI1", "The Milkman Conspiracy: Neighborhood (MMI1)"),
-    ("MMI2", "The Milkman Conspiracy: Book Depository (MMI2)"),
-    ("MMDM", "The Milkman Conspiracy: Den Mother (MMDM)"),
-    ("THMS", "Gloria's Theater: Stage (THMS)"),
-    ("THCW", "Gloria's Theater: Catwalks (THCW)"),
-    ("THFB", "Gloria's Theater: Boss (THFB)"),
-    ("WWMA", "Waterloo World (WWMA)"),
-    ("BVES", "Black Velvetopia: Sanctuary (BVES)"),
-    ("BVRB", "Black Velvetopia: Bull Run (BVRB)"),
-    ("BVMA", "Black Velvetopia: Matador Arena (BVMA)"),
-    ("BVWT", "Black Velvetopia: El Tiger (BVWT)"),
-    ("BVWE", "Black Velvetopia: El Eagle (BVWE)"),
-    ("BVWD", "Black Velvetopia: El Dragon (BVWD)"),
-    ("BVWC", "Black Velvetopia: El Cobra (BVWC)"),
-    ("MCTC", "Meat Circus: Tent City (MCTC)"),
-    ("MCBB", "Meat Circus: The Big Top (MCBB)"),
+START_LEVEL_CATEGORIES: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    (
+        "Campgrounds (Day)",
+        (
+            ("CAMA", "Main Grounds (CAMA)"),
+            ("CAGP", "GPC & Wilderness (CAGP)"),
+            ("CAKC", "Kids' Cabins (CAKC)"),
+            ("CABH", "Boathouse & Beach (CABH)"),
+            ("CARE", "Reception Area (CARE)"),
+            ("CALI", "Main Lodge (CALI)"),
+            ("CABU", "Bunkhouse (CABU)"),
+            ("CAJA", "Ford's Sanctuary (CAJA)"),
+            ("CASA", "Sasha's Lab (CASA)"),
+            ("LLLL", "Lair of the Lungfish (LLLL)"),
+        ),
+    ),
+    (
+        "Campgrounds (Night)",
+        (
+            ("CAMA_NIGHT", "Main Grounds - Night (CAMA_NIGHT)"),
+            ("CAGP_NIGHT", "GPC & Wilderness - Night (CAGP_NIGHT)"),
+            ("CAKC_NIGHT", "Kids' Cabins - Night (CAKC_NIGHT)"),
+            ("CABH_NIGHT", "Boathouse & Beach - Night (CABH_NIGHT)"),
+            ("CARE_NIGHT", "Reception Area - Night (CARE_NIGHT)"),
+            ("CALI_NIGHT", "Main Lodge - Night (CALI_NIGHT)"),
+        ),
+    ),
+    (
+        "Thorney Towers Asylum",
+        (
+            ("ASGR", "Asylum Grounds (ASGR)"),
+            ("ASCO", "Asylum Lower Floors (ASCO)"),
+            ("ASUP", "Asylum Upper Floors (ASUP)"),
+            ("ASLB", "Dr. Loboto's Lab (ASLB)"),
+            ("ASRU", "Asylum Ruins (ASRU)"),
+        ),
+    ),
+    (
+        "Mental Worlds I",
+        (
+            ("BBA1", "Basic Braining: Course 1 (BBA1)"),
+            ("BBA2", "Basic Braining: Course 2 (BBA2)"),
+            ("BBLT", "Basic Braining: Finale (BBLT)"),
+            ("SACU", "Sasha's Shooting Gallery (SACU)"),
+            ("NIMP", "Brain Tumbler: Woods (NIMP)"),
+            ("NIBA", "Brain Tumbler: Brain Tank (NIBA)"),
+            ("MIFL", "Milla's Dance Party: Lounge (MIFL)"),
+            ("MIMM", "Milla's Dance Party: Race (MIMM)"),
+            ("MILL", "Milla's Dance Party: Party (MILL)"),
+            ("LOMA", "Lungfishopolis (LOMA)"),
+            ("LOCB", "Lungfishopolis: Kochamara (LOCB)"),
+            ("MMI1", "Milkman: Neighborhood (MMI1)"),
+        ),
+    ),
+    (
+        "Mental Worlds II",
+        (
+            ("MMI2", "Milkman: Book Depository (MMI2)"),
+            ("MMDM", "Milkman: Den Mother (MMDM)"),
+            ("THMS", "Gloria's Theater: Stage (THMS)"),
+            ("THCW", "Gloria's Theater: Catwalks (THCW)"),
+            ("THFB", "Gloria's Theater: Boss (THFB)"),
+            ("WWMA", "Waterloo World (WWMA)"),
+            ("MCTC", "Meat Circus: Tent City (MCTC)"),
+            ("MCBB", "Meat Circus: The Big Top (MCBB)"),
+        ),
+    ),
+    (
+        "Black Velvetopia",
+        (
+            ("BVES", "Edgar's Sanctuary (BVES)"),
+            ("BVRB", "Bull Run (BVRB)"),
+            ("BVMA", "Matador Arena (BVMA)"),
+            ("BVWT", "Wrestler: El Tiger (BVWT)"),
+            ("BVWE", "Wrestler: El Eagle (BVWE)"),
+            ("BVWD", "Wrestler: El Dragon (BVWD)"),
+            ("BVWC", "Wrestler: El Cobra (BVWC)"),
+        ),
+    ),
 )
+
+START_LEVELS: tuple[tuple[str, str], ...] = tuple(
+    item for _cat, items in START_LEVEL_CATEGORIES for item in items
+)
+
+
+def find_level_category_and_index(level_code: str) -> tuple[int, int]:
+    code = (level_code or "CAMA").upper()
+    for ci, (_cat, items) in enumerate(START_LEVEL_CATEGORIES):
+        for li, (lc, _lbl) in enumerate(items):
+            if lc == code:
+                return ci, li
+    return 0, 0
 
 
 @dataclass
@@ -189,6 +228,77 @@ class LauncherConfig:
     public_listing: bool = True
     unlock_all_powers: bool = False
     hub_warp_portal: bool = True
+    show_story_intro: bool = False
+    free_roam_override: bool = False
+    coop_save_slot: str = ""
+    hide_time_sec: int = 20
+    round_time_sec: int = 180
+    caught_join_seekers: bool = True
+    initial_seekers: int = 1
+    seeker_start_map: str = "CAMA"
+    tag_shield_sec: int = 3
+    score_goal: int = 200
+
+
+COOP_SAVES_DIR = Path.home() / ".local" / "share" / "psycoopdx" / "saves"
+
+
+def read_coop_save_summary(slot_id: str, saves_dir: Path = COOP_SAVES_DIR) -> dict | None:
+    """Reads lightweight header metadata from a .psycoop Co-op save file for launcher display."""
+    clean = "".join(ch for ch in (slot_id or "").lower() if ch.isalnum() or ch in "_-")[:24]
+    if not clean or clean in ("new", "none", "unsaved"):
+        return None
+    p = saves_dir / f"{clean}.psycoop"
+    if not p.is_file():
+        return None
+    try:
+        lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        return None
+    if not lines or lines[0].strip() != "PSYCOOPSAVE1":
+        return None
+    meta: dict = {"slot": clean, "last_level": "CAMA", "psi_rank": 0, "collected_count": 0}
+    for line in lines[1:20]:
+        if "=" not in line or line.startswith(("C|", "E|")):
+            break
+        k, v = line.split("=", 1)
+        if k == "last_level" and v.strip():
+            meta["last_level"] = v.strip()
+        elif k in ("psi_rank", "collected_count", "saved_at"):
+            try:
+                meta[k] = int(v.strip())
+            except ValueError:
+                pass
+    return meta
+
+
+def list_coop_save_slot_options(saves_dir: Path = COOP_SAVES_DIR) -> list[tuple[str, str]]:
+    """Returns selectable (slot_id, label) choices for Co-op Campaign saves."""
+    level_names = {code: name.split(" (")[0] for code, name in START_LEVELS}
+    opts: list[tuple[str, str]] = [("", "New Co-op Adventure (No Save Slot)")]
+    for idx in (1, 2, 3):
+        sid = f"slot{idx}"
+        info = read_coop_save_summary(sid, saves_dir)
+        if info:
+            lvl = level_names.get(info["last_level"], info["last_level"])
+            opts.append((sid, f"Slot {idx} - {lvl} (Rank {info['psi_rank']})"))
+        else:
+            opts.append((sid, f"Slot {idx} - New Save"))
+    return opts
+
+
+def delete_coop_save_slot(slot_id: str, saves_dir: Path = COOP_SAVES_DIR) -> bool:
+    clean = "".join(ch for ch in (slot_id or "").lower() if ch.isalnum() or ch in "_-")[:24]
+    if not clean or clean in ("new", "none", "unsaved"):
+        return False
+    p = saves_dir / f"{clean}.psycoop"
+    try:
+        if p.is_file():
+            p.unlink()
+            return True
+    except OSError:
+        pass
+    return False
 
 
 def parse_steam_library_folders(vdf_path: Path) -> list[Path]:
@@ -297,6 +407,13 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
     room_code = "".join(ch for ch in (cfg.room_code or "") if ch.isalnum() or ch in "-_")[:32]
     server_name = sanitize_ini_value(cfg.server_name, 48).replace("|", "-")
     lobby_password = sanitize_ini_value(cfg.lobby_password, 64)
+    save_slot = "".join(ch for ch in (cfg.coop_save_slot or "").lower() if ch.isalnum() or ch in "_-")[:24]
+    seeker_map = "".join(ch for ch in (cfg.seeker_start_map or "CAMA") if ch.isalnum() or ch == "_")[:16] or "CAMA"
+    hide_time = max(5, min(120, int(cfg.hide_time_sec)))
+    round_time = max(30, min(600, int(cfg.round_time_sec)))
+    init_seekers = max(1, min(3, int(cfg.initial_seekers)))
+    tag_shield = max(1, min(10, int(cfg.tag_shield_sec)))
+    score_goal = max(50, min(1000, int(cfg.score_goal)))
     content = (
         "; Generated by psycoopdx Lobby Launcher\n"
         "[psycoopdx]\n"
@@ -316,6 +433,16 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"public_listing = {'true' if cfg.public_listing else 'false'}\n"
         f"unlock_all_powers = {'true' if cfg.unlock_all_powers else 'false'}\n"
         f"hub_warp_portal = {'true' if cfg.hub_warp_portal else 'false'}\n"
+        f"show_story_intro = {'true' if cfg.show_story_intro else 'false'}\n"
+        f"free_roam_override = {'true' if cfg.free_roam_override else 'false'}\n"
+        f"coop_save_slot = {save_slot}\n"
+        f"hide_time_sec = {hide_time}\n"
+        f"round_time_sec = {round_time}\n"
+        f"caught_join_seekers = {'true' if cfg.caught_join_seekers else 'false'}\n"
+        f"initial_seekers = {init_seekers}\n"
+        f"seeker_start_map = {seeker_map}\n"
+        f"tag_shield_sec = {tag_shield}\n"
+        f"score_goal = {score_goal}\n"
     )
     ini_path.write_text(content, encoding="utf-8")
     return ini_path
@@ -467,6 +594,16 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_PUBLIC={'1' if cfg.public_listing else '0'}",
         f"PSYCOOP_UNLOCK_ALL_POWERS={'1' if cfg.unlock_all_powers else '0'}",
         f"PSYCOOP_HUB_PORTAL={'1' if cfg.hub_warp_portal else '0'}",
+        f"PSYCOOP_SHOW_STORY_INTRO={'1' if cfg.show_story_intro else '0'}",
+        f"PSYCOOP_FREE_ROAM={'1' if cfg.free_roam_override else '0'}",
+        f"PSYCOOP_SAVE_SLOT={''.join(ch for ch in (cfg.coop_save_slot or '').lower() if ch.isalnum() or ch in '_-')[:24]}",
+        f"PSYCOOP_HIDE_TIME={max(5, min(120, int(cfg.hide_time_sec)))}",
+        f"PSYCOOP_ROUND_TIME={max(30, min(600, int(cfg.round_time_sec)))}",
+        f"PSYCOOP_CAUGHT_SEEKERS={'1' if cfg.caught_join_seekers else '0'}",
+        f"PSYCOOP_INITIAL_SEEKERS={max(1, min(3, int(cfg.initial_seekers)))}",
+        f"PSYCOOP_SEEKER_MAP={''.join(ch for ch in (cfg.seeker_start_map or 'CAMA') if ch.isalnum() or ch == '_')[:16] or 'CAMA'}",
+        f"PSYCOOP_TAG_SHIELD={max(1, min(10, int(cfg.tag_shield_sec)))}",
+        f"PSYCOOP_SCORE_GOAL={max(50, min(1000, int(cfg.score_goal)))}",
     ]
     if is_steam_install:
         env_prefix.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])

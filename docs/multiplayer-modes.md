@@ -5,13 +5,20 @@
 Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows) / **`⌥-`** (macOS), and start/restart competitive rounds with **`F10`** / **`⌥0`**:
 
 ### 1. Co-op Campaign (`coop`)
-Explore Whispering Rock and Mental Worlds together or independently while sharing PSI powers, PSI rank, arrowheads, collectibles, broken objects, quest goals, doors/switches, shared inventory items, and 10 Hz Area-Host NPC/enemy sync. Choose **Open-World** (cutscenes skipped) or **Story Co-op** (keep all cutscenes).
+Explore Whispering Rock and Mental Worlds together or independently while sharing PSI powers, PSI rank, arrowheads, collectibles, broken objects, quest goals, doors/switches, shared inventory items, and 10 Hz Area-Host NPC/enemy sync.
+- **Natural Gated Progression (Default):** Co-op Campaign starts at Whispering Rock Main Grounds (`CAMA`) and respects Psychonauts' natural gated world progression unless the Host enables **Override Gated Progression (Free-Roam)** in the launcher or live via `/freeroam on` (which unlocks all 48 maps and the Hub Psychic Warp Portal).
+- **Multiplayer Co-op Saves:** Choose **Save Slot 1, 2, or 3** in the launcher to persist your team's shared PSI rank, arrowheads, unlocked powers, collected items, synced world flags, and last visited map across sessions (auto-saved on map transitions, progression updates, and session exit, or manually anytime via `/save` or `F2`/`⌥2`).
+- **Opening Story Cutscene & In-Game Cutscenes:** Toggle whether to play the opening story intro movie (`INTRO.bik`) before starting, and choose whether to skip or keep in-game cutscenes.
+- **Map Join / Leave Notifications:** Players automatically get a chime and HUD alert whenever a teammate joins or leaves the map they are currently in.
 - **Co-op Discovery Feed:** Automatically celebrates with HUD banners and native sound cues whenever a teammate reaches a new PSI Rank (`RankUpPsi`) or unlocks a new PSI Power (`Find_PSI`).
 - **Psychic Rally (`F4` / `⌥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
 
+### Party & Competitive Modes (All 8 PSI Powers & All 48 Maps Unlocked)
+All six party modes below automatically unlock all 8 PSI powers, all 48 playable Psychonauts maps, and the Hub Psychic Warp Portal so players can jump straight into any arena with full abilities. Every rule below can be customized from the Host launcher or live via slash commands.
+
 ### 2. Hide & Seek (`hide_and_seek`)
-- Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) and warps everyone to the arena.
-- The initial **Seeker** is frozen during the hiding countdown while **Hiders** scatter.
+- Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
+- When the Seeker Start Map differs from the Arena Map, Seekers hold in the Seeker Start Map while Hiders scatter in the Arena, and Seekers automatically warp into the Arena the moment the hiding countdown ends!
 - The bottom-right **Psychic Radar** automatically hides opposing teams during active Hide & Seek so Seekers cannot cheat!
 - Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**.
 
@@ -90,6 +97,10 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/scores` / `/resetscores` - Display or reset scoreboard
 - `/warp <LEVEL>` - Warp all players to a level code (`CAMA`, `CAGP`, `CAKC`, `CASA`, `MMI1`, `BVES`, `NIMP`, `MIFL`, etc.) (Host)
 - `/cutscenes [on|off]` - Toggle Story Co-op vs Open-World cutscene skipping (Host)
+- `/save` - Save current Co-op Campaign team progress to the active save slot (Host)
+- `/freeroam [on|off]` - Toggle Co-op Free-Roam Override to unlock gated areas and the Hub Psychic Warp Portal (Host)
+- `/hidetime <5-120>` / `/roundtime <30-600>` - Customize Hide & Seek hiding countdown or competitive round length in seconds (Host)
+- `/seekers <1|2|3>` / `/caughtjoin [on|off]` / `/seekermap <world>` - Customize starting seekers, whether caught Hiders become Seekers, and the Seeker Start Map (Host)
 - `/invite` - Display your active Online Room Code or LAN UDP port and player count
 - `/mods` / `/reloadmods` - List or live hot-reload sandboxed Lua 5.4 community mods
 - `/leave` - Cleanly leave the multiplayer session and return to Main Menu

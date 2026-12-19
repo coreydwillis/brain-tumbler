@@ -1,6 +1,7 @@
 #pragma once
 
 #include "adapter/engine_adapter.h"
+#include "core/coop_save_store.h"
 #include "core/session.h"
 #include "net/lan_discovery.h"
 #include "net/udp_transport.h"
@@ -10,6 +11,7 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -92,6 +94,7 @@ public:
     bool toggle_local_ready(EngineAdapter& adapter);
     bool summon_all_to_local_level(EngineAdapter& adapter);
     void broadcast_warp(const std::string& level_code, EngineAdapter* adapter = nullptr);
+    void warp_player_to_level(std::uint8_t target_index, const std::string& level_code, EngineAdapter* adapter = nullptr);
     void send_chat(const std::string& text);
     bool send_whisper(const std::string& target_query, const std::string& text, EngineAdapter& adapter);
     bool send_ping(EngineAdapter& adapter);
@@ -127,6 +130,23 @@ public:
     void configure_hub_portal(bool enabled) {
         hub_warp_portal_ = enabled;
     }
+    void configure_coop_options(bool show_story_intro,
+                                bool free_roam_override,
+                                const std::string& save_slot,
+                                const std::filesystem::path& saves_dir = CoopSaveStore::default_saves_dir()) {
+        show_story_intro_ = show_story_intro;
+        free_roam_override_ = free_roam_override;
+        coop_save_slot_ = CoopSaveStore::sanitize_slot_id(save_slot);
+        coop_saves_dir_ = saves_dir;
+    }
+    bool show_story_intro() const { return show_story_intro_; }
+    bool free_roam_override() const { return free_roam_override_; }
+    void set_free_roam_override(bool enabled, EngineAdapter* adapter = nullptr);
+    bool is_coop_gated() const;
+    bool are_all_areas_unlocked() const { return !is_coop_gated(); }
+    const std::string& coop_save_slot() const { return coop_save_slot_; }
+    bool loaded_from_save() const { return loaded_from_save_; }
+    bool save_coop_progress(EngineAdapter* adapter = nullptr, bool silent = false);
     bool hub_warp_portal() const { return hub_warp_portal_; }
     void set_hub_warp_portal(bool enabled, EngineAdapter* adapter = nullptr);
     bool unlock_all_powers() const { return unlock_all_powers_; }
@@ -200,6 +220,12 @@ private:
     bool keep_cutscenes_ = true;
     bool unlock_all_powers_ = false;
     bool hub_warp_portal_ = true;
+    bool show_story_intro_ = false;
+    bool story_intro_played_ = false;
+    bool free_roam_override_ = false;
+    bool loaded_from_save_ = false;
+    std::string coop_save_slot_;
+    std::filesystem::path coop_saves_dir_;
     bool intro_warp_sent_ = false;
     bool client_joined_host_level_ = false;
     bool status_announced_ = false;

@@ -133,9 +133,60 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     np.character = local_character_;
     np.is_server_host = true;
     session_.recompute_area_hosts();
+
+    const bool is_coop = (gamemode_.empty() || gamemode_ == "coop");
+    loaded_from_save_ = false;
+    story_intro_played_ = false;
+
+    if (is_coop) {
+        // Co-op Campaign respects natural Psychonauts area gating unless Free-Roam Override is enabled!
+        if (!coop_save_slot_.empty()) {
+            const auto dir = coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_;
+            CoopSaveData loaded{};
+            if (CoopSaveStore::load(dir, coop_save_slot_, loaded)) {
+                loaded_from_save_ = true;
+                saved_ = loaded.progression;
+                if (!loaded.last_level.empty() && is_safe_level_name(loaded.last_level)) {
+                    start_level_ = loaded.last_level;
+                }
+                for (const auto& [lvl, ent_name] : loaded.collected_entities) {
+                    EntityState es{};
+                    es.entity_id = hash_entity_name(ent_name);
+                    es.level_code = lvl;
+                    es.flags = kEntityCollected;
+                    es.revision = 1;
+                    es.entity_name = ent_name;
+                    entity_store_.apply(es);
+                }
+                for (auto ev : loaded.world_events) {
+                    if (!sanitize_world_event(ev)) continue;
+                    const std::string dkey = world_event_dedup_key(ev);
+                    if (world_events_.find(dkey) == world_events_.end()) {
+                        world_event_order_.push_back(dkey);
+                    }
+                    world_events_[dkey] = std::move(ev);
+                }
+            }
+        }
+        if (!free_roam_override_) {
+            hub_warp_portal_ = false;
+            if (!loaded_from_save_) {
+                start_level_ = "CAMA";
+            }
+        } else {
+            hub_warp_portal_ = true;
+        }
+    } else {
+        // Party / Competitive modes automatically unlock ALL 8 PSI powers and ALL 48 maps + Hub Warp Portal!
+        unlock_all_powers_ = true;
+        hub_warp_portal_ = true;
+        keep_cutscenes_ = false;
+    }
+
     session_.global_sync_table().set("gamemode", gamemode_);
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     session_.global_sync_table().set("unlock_all_powers", unlock_all_powers_);
+    session_.global_sync_table().set("free_roam_override", free_roam_override_);
     session_.global_sync_table().set("hub_warp_portal", hub_warp_portal_);
     if (unlock_all_powers_) {
         saved_.unlocked_powers |= kPsiAll;
@@ -197,6 +248,95 @@ void CoopNetworkManager::set_hub_warp_portal(bool enabled, EngineAdapter* adapte
     send_chat(hub_warp_portal_
                   ? "Host enabled the Hub Psychic Warp Portal in Main Campgrounds!"
                   : "Host disabled the Hub Psychic Warp Portal.");
+}
+
+bool CoopNetworkManager::is_coop_gated() const {
+    std::string mode = gamemode_;
+    if (auto mv = session_.global_sync_table().get("gamemode");
+        mv && std::holds_alternative<std::string>(*mv)) {
+        mode = std::get<std::string>(*mv);
+    }
+    const bool is_coop = (mode.empty() || mode == "coop");
+    if (!is_coop) return false;
+    if (auto fv = session_.global_sync_table().get("free_roam_override");
+        fv && std::holds_alternative<bool>(*fv)) {
+        return !std::get<bool>(*fv);
+    }
+    return !free_roam_override_;
+}
+
+void CoopNetworkManager::set_free_roam_override(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    free_roam_override_ = enabled;
+    session_.global_sync_table().set("free_roam_override", free_roam_override_);
+    if (gamemode_.empty() || gamemode_ == "coop") {
+        hub_warp_portal_ = free_roam_override_;
+        session_.global_sync_table().set("hub_warp_portal", hub_warp_portal_);
+        if (adapter) {
+            adapter->set_hub_portal_enabled(hub_warp_portal_);
+        }
+    }
+    if (adapter) {
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message(free_roam_override_
+                                      ? "[psycoopdx] Co-op Free-Roam Override ON: All 48 levels & Hub Warp Portal unlocked!"
+                                      : "[psycoopdx] Co-op Gated Mode ON: Areas unlock through normal campaign progression.");
+    }
+    send_chat(free_roam_override_
+                  ? "Host unlocked Co-op Free-Roam Override (All 48 levels & Hub Warp Portal enabled)!"
+                  : "Host switched Co-op back to Gated Campaign Progression.");
+}
+
+bool CoopNetworkManager::save_coop_progress(EngineAdapter* adapter, bool silent) {
+    if (role_ != NetworkRole::Host) {
+        if (adapter && !silent) {
+            adapter->show_hud_message("[psycoopdx] Only the Host can save Co-op campaign progress.");
+        }
+        return false;
+    }
+    std::string active_mode = gamemode_;
+    if (auto mv = session_.global_sync_table().get("gamemode");
+        mv && std::holds_alternative<std::string>(*mv)) {
+        active_mode = std::get<std::string>(*mv);
+    }
+    if (!active_mode.empty() && active_mode != "coop") {
+        if (adapter && !silent) {
+            adapter->show_hud_message("[psycoopdx] Co-op saves are only available in Co-op Campaign mode.");
+        }
+        return false;
+    }
+    if (coop_save_slot_.empty()) {
+        if (silent) return false;
+        coop_save_slot_ = "slot1";
+    }
+    const auto dir = coop_saves_dir_.empty() ? CoopSaveStore::default_saves_dir() : coop_saves_dir_;
+    CoopSaveData data{};
+    data.slot_id = coop_save_slot_;
+    data.last_level = (!last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_))
+                          ? last_local_level_
+                          : (start_level_.empty() ? std::string("CAMA") : start_level_);
+    data.progression = saved_;
+    data.collected_entities = entity_store_.list_all_collected();
+    data.world_events.reserve(world_event_order_.size());
+    for (const auto& dkey : world_event_order_) {
+        auto it = world_events_.find(dkey);
+        if (it != world_events_.end()) {
+            data.world_events.push_back(it->second);
+        }
+    }
+    const bool ok = CoopSaveStore::save(dir, data);
+    if (adapter && !silent) {
+        if (ok) {
+            adapter->play_sound_cue("MenuPopup");
+            adapter->show_hud_message("[psycoopdx] Saved Co-op progress (" + coop_save_slot_ + ": " +
+                                      WorldRegistry::friendly_name(data.last_level) + ", Rank " +
+                                      std::to_string(data.progression.psi_rank) + ")!");
+        } else {
+            adapter->play_sound_cue("Negative_no_beep");
+            adapter->show_hud_message("[psycoopdx] Could not write Co-op save file.");
+        }
+    }
+    return ok;
 }
 
 CharacterId CoopNetworkManager::effective_character_for_player(std::uint8_t global_index) const {
@@ -361,6 +501,9 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
 }
 
 void CoopNetworkManager::stop() {
+    if (connected_ && role_ == NetworkRole::Host && !coop_save_slot_.empty()) {
+        save_coop_progress(nullptr, true);
+    }
     if (connected_ && role_ == NetworkRole::Host) {
         PacketWriter w;
         w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, 0, 0});
@@ -579,7 +722,18 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 if (role_ == NetworkRole::Client && host_has_gameplay_level) {
                     client_joined_host_level_ = true;
                 }
-                adapter.show_hud_message("[psycoopdx] Loading " + target_lvl + "...");
+                const bool is_coop_new = (role_ == NetworkRole::Host) &&
+                                         (gamemode_.empty() || gamemode_ == "coop") &&
+                                         show_story_intro_ && !story_intro_played_ && !loaded_from_save_;
+                if (is_coop_new) {
+                    story_intro_played_ = true;
+                    adapter.show_hud_message("[psycoopdx] Playing Psychonauts opening story cutscene...");
+                    adapter.play_story_intro_video();
+                }
+                adapter.show_hud_message(loaded_from_save_
+                                             ? ("[psycoopdx] Resuming Co-op Save (" + coop_save_slot_ + ") in " +
+                                                WorldRegistry::friendly_name(target_lvl) + "...")
+                                             : ("[psycoopdx] Loading " + WorldRegistry::friendly_name(target_lvl) + "..."));
                 adapter.warp_to_level(target_lvl);
             } else {
                 intro_retry_accum_ += dt_seconds;
@@ -758,6 +912,22 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     adapter.apply_remote_world_event(ev);
                 }
             }
+            if (role_ == NetworkRole::Host && !coop_save_slot_.empty()) {
+                save_coop_progress(nullptr, true);
+            }
+            // Announce any teammates already present in this map!
+            std::string present_mates;
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (i == local_global_index_ || !session_.network_players()[i].connected) continue;
+                if (session_.network_players()[i].level_code == current_level) {
+                    if (!present_mates.empty()) present_mates += ", ";
+                    present_mates += session_.network_players()[i].display_name;
+                }
+            }
+            if (!present_mates.empty()) {
+                adapter.show_hud_message("[psycoopdx] Entered " + WorldRegistry::friendly_name(current_level) +
+                                         " (with " + present_mates + ")");
+            }
         }
     }
 
@@ -820,6 +990,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 announce_progression_milestones(before, saved_,
                                                 local_name_.empty() ? std::string("Team") : local_name_,
                                                 adapter);
+                if (role_ == NetworkRole::Host && !coop_save_slot_.empty()) {
+                    save_coop_progress(nullptr, true);
+                }
             }
         }
     }
@@ -1273,16 +1446,24 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
         adapter.show_hud_message("[psycoopdx] Connect to a lobby before using /goto.");
         return false;
     }
-    std::string blocked_mode;
-    if (is_teleport_blocked_by_mode(&blocked_mode)) {
-        adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] World travel (/goto) is disabled during active " + blocked_mode + " rounds!");
-        return false;
-    }
     const auto resolved = WorldRegistry::resolve_level_code(world_query);
     if (!resolved || !is_safe_level_name(*resolved)) {
         adapter.play_sound_cue("MenuCancel");
         adapter.show_hud_message("[psycoopdx] Unknown world '" + world_query + "'. Type /worlds to list destinations.");
+        return false;
+    }
+    if (*resolved == "CAMA") {
+        return return_to_main_hub(adapter);
+    }
+    if (is_coop_gated()) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: unlock areas by playing, or enable Free-Roam Override (/freeroam on).");
+        return false;
+    }
+    std::string blocked_mode;
+    if (is_teleport_blocked_by_mode(&blocked_mode)) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] World travel (/goto) is disabled during active " + blocked_mode + " rounds!");
         return false;
     }
     pending_arrival_target_ = 0xFF;
@@ -1572,6 +1753,31 @@ void CoopNetworkManager::broadcast_warp(const std::string& level_code, EngineAda
     w.write_string(level_code);
     w.finalize_header();
     broadcast_from_host(w.bytes());
+}
+
+void CoopNetworkManager::warp_player_to_level(std::uint8_t target_index,
+                                              const std::string& level_code,
+                                              EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host || level_code.empty() || target_index >= kMaxPlayers) {
+        return;
+    }
+    if (target_index == local_global_index_) {
+        if (adapter) {
+            adapter->warp_to_level(level_code);
+        }
+        return;
+    }
+    if (!session_.network_players()[target_index].connected) {
+        return;
+    }
+    PacketWriter w;
+    w.write_header(PacketHeader{0x5043, 1, PacketType::WarpCommand, 0, 0});
+    w.write_string(level_code);
+    w.write_bool(false); // level warp only, keep default spawn position
+    w.write_vec3(Vec3{});
+    w.write_u8(target_index);
+    w.finalize_header();
+    send_packet_to_peer(target_index, w.bytes());
 }
 
 void CoopNetworkManager::send_chat(const std::string& raw_text) {
@@ -1874,6 +2080,7 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     if (!np.connected) return;
 
     const std::string departing_name = np.display_name.empty() ? ("Player " + std::to_string(peer_index)) : np.display_name;
+    const bool was_in_my_map = !last_local_level_.empty() && np.level_code == last_local_level_;
     np.connected = false;
     np.level_code.clear();
     np.is_area_host = false;
@@ -1896,7 +2103,9 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
 
     session_.recompute_area_hosts();
     adapter.play_sound_cue("JournalDown");
-    adapter.show_hud_message("[psycoopdx] " + departing_name + " disconnected.");
+    adapter.show_hud_message(was_in_my_map
+                                 ? ("[psycoopdx] " + departing_name + " left your map (disconnected).")
+                                 : ("[psycoopdx] " + departing_name + " disconnected."));
 
     if (notify_others && role_ == NetworkRole::Host) {
         PacketWriter w;
@@ -2038,8 +2247,10 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         const std::uint16_t hport = static_cast<std::uint16_t>(std::atoi(parts[4].c_str()));
         if (!hip.empty() && hport > 0) {
             host_endpoint_ = Endpoint{hip, hport};
-            relay_peer_resolved_ = true;
-            relay_direct_wait_sec_ = 0.0f;
+            if (!relay_peer_resolved_) {
+                relay_peer_resolved_ = true;
+                relay_direct_wait_sec_ = 0.0f;
+            }
             send_handshake_hello();
         }
     } else if (cmd == "NOTFOUND" && role_ == NetworkRole::Client) {
@@ -2525,7 +2736,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (!raw_level.empty() && !is_safe_level_name(raw_level)) return;
             const std::string& level = raw_level;
-            const bool changed = (players[hdr.sender_global_index].level_code != level);
+            const std::string prev_level = players[hdr.sender_global_index].level_code;
+            const bool changed = (prev_level != level);
             players[hdr.sender_global_index].level_code = level;
             if (changed && hdr.sender_global_index != local_global_index_) {
                 interpolators_[hdr.sender_global_index].reset();
@@ -2533,8 +2745,25 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             session_.recompute_area_hosts();
 
-            if (changed && hdr.sender_global_index != local_global_index_ && !level.empty()) {
-                adapter.show_hud_message("[psycoopdx] " + players[hdr.sender_global_index].display_name + " entered " + level);
+            if (changed && hdr.sender_global_index != local_global_index_) {
+                const std::string& pname = players[hdr.sender_global_index].display_name;
+                const bool has_local_map = !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_);
+                if (has_local_map && level == last_local_level_) {
+                    adapter.play_sound_cue("PopUpWindow");
+                    adapter.show_hud_message("[psycoopdx] " + pname + " joined your map (" +
+                                             WorldRegistry::friendly_name(level) + ")!");
+                } else if (has_local_map && prev_level == last_local_level_) {
+                    adapter.play_sound_cue("MenuLetterToggle");
+                    if (!level.empty() && !is_intro_or_menu_level(level)) {
+                        adapter.show_hud_message("[psycoopdx] " + pname + " left your map -> " +
+                                                 WorldRegistry::friendly_name(level));
+                    } else {
+                        adapter.show_hud_message("[psycoopdx] " + pname + " left your map.");
+                    }
+                } else if (!level.empty() && !is_intro_or_menu_level(level)) {
+                    adapter.show_hud_message("[psycoopdx] " + pname + " entered " +
+                                             WorldRegistry::friendly_name(level));
+                }
             }
             // If Host enters its initial gameplay level before Client has joined it, immediately warp Client there!
             if (role_ == NetworkRole::Client && hdr.sender_global_index == 0 &&
@@ -2775,6 +3004,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                         adapter.set_cutscenes_enabled(keep_cutscenes_);
                     } else if (change.key == "unlock_all_powers" && std::holds_alternative<bool>(change.value)) {
                         unlock_all_powers_ = std::get<bool>(change.value);
+                    } else if (change.key == "free_roam_override" && std::holds_alternative<bool>(change.value)) {
+                        free_roam_override_ = std::get<bool>(change.value);
                     }
                 }
                 if (role_ == NetworkRole::Client && pending_mid_round_notice_ &&

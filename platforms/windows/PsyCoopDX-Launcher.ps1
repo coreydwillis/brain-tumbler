@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.46"
+$AppVersion = "0.9.47"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -626,6 +626,16 @@ function Launch-PsyCoop([hashtable]$opts) {
     $keepVal = if ($opts.KeepCutscenes) { "true" } else { "false" }
     $allPowVal = if ($opts.UnlockAllPowers) { "true" } else { "false" }
     $portalVal = if ($null -ne $opts.HubWarpPortal -and -not $opts.HubWarpPortal) { "false" } else { "true" }
+    $storyIntroVal = if ($opts.ShowStoryIntro) { "true" } else { "false" }
+    $freeRoamVal = if ($opts.FreeRoamOverride) { "true" } else { "false" }
+    $saveSlotVal = if ($opts.CoopSaveSlot) { [Regex]::Replace("$($opts.CoopSaveSlot)".ToLower(), '[^a-z0-9_-]', '') } else { "" }
+    $hideTimeVal = if ($opts.HideTimeSec) { [Math]::Max(5, [Math]::Min(120, [int]$opts.HideTimeSec)) } else { 20 }
+    $roundTimeVal = if ($opts.RoundTimeSec) { [Math]::Max(30, [Math]::Min(600, [int]$opts.RoundTimeSec)) } else { 180 }
+    $caughtVal = if ($null -ne $opts.CaughtJoinSeekers -and -not $opts.CaughtJoinSeekers) { "false" } else { "true" }
+    $initSeekVal = if ($opts.InitialSeekers) { [Math]::Max(1, [Math]::Min(3, [int]$opts.InitialSeekers)) } else { 1 }
+    $seekerMapVal = if ($opts.SeekerStartMap) { Sanitize-IniValue $opts.SeekerStartMap 16 } else { "CAMA" }
+    $tagShieldVal = if ($opts.TagShieldSec) { [Math]::Max(1, [Math]::Min(10, [int]$opts.TagShieldSec)) } else { 3 }
+    $scoreGoalVal = if ($opts.ScoreGoal) { [Math]::Max(50, [Math]::Min(1000, [int]$opts.ScoreGoal)) } else { 200 }
 
     $iniLines = @(
         "[psycoopdx]"
@@ -645,6 +655,16 @@ function Launch-PsyCoop([hashtable]$opts) {
         "public_listing = $pubVal"
         "unlock_all_powers = $allPowVal"
         "hub_warp_portal = $portalVal"
+        "show_story_intro = $storyIntroVal"
+        "free_roam_override = $freeRoamVal"
+        "coop_save_slot = $saveSlotVal"
+        "hide_time_sec = $hideTimeVal"
+        "round_time_sec = $roundTimeVal"
+        "caught_join_seekers = $caughtVal"
+        "initial_seekers = $initSeekVal"
+        "seeker_start_map = $seekerMapVal"
+        "tag_shield_sec = $tagShieldVal"
+        "score_goal = $scoreGoalVal"
     )
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($iniPath, ($iniLines -join "`r`n") + "`r`n", $utf8NoBom)
@@ -808,6 +828,49 @@ $tabOnline.BackColor = $bgCard
 $tabOnline.ForeColor = $fgText
 $tabs.TabPages.Add($tabOnline)
 
+$tabProfile = New-Object System.Windows.Forms.TabPage
+$tabProfile.Text = "  Your Profile  "
+$tabProfile.BackColor = $bgCard
+$tabProfile.ForeColor = $fgText
+$tabs.TabPages.Add($tabProfile)
+
+# --- PROFILE TAB (Single Player Name & Character used everywhere!) ---
+$lblProfIntro = New-Object System.Windows.Forms.Label
+$lblProfIntro.Text = "Set your display name and playable character once here. Used automatically whenever you Host or Join (or swap live in-game with F6)."
+$lblProfIntro.ForeColor = $fgMuted
+$lblProfIntro.Location = New-Object System.Drawing.Point(16, 16)
+$lblProfIntro.Size = New-Object System.Drawing.Size(504, 38)
+$tabProfile.Controls.Add($lblProfIntro)
+
+$lblProfName = New-Object System.Windows.Forms.Label
+$lblProfName.Text = "Display Name:"
+$lblProfName.Location = New-Object System.Drawing.Point(16, 68)
+$lblProfName.AutoSize = $true
+$tabProfile.Controls.Add($lblProfName)
+
+$txtHostName = New-Object System.Windows.Forms.TextBox
+$txtHostName.Text = "Raz"
+$txtHostName.Location = New-Object System.Drawing.Point(150, 65)
+$txtHostName.Size = New-Object System.Drawing.Size(370, 25)
+$txtHostName.BackColor = $bgInput; $txtHostName.ForeColor = $fgText; $txtHostName.BorderStyle = "FixedSingle"
+$tabProfile.Controls.Add($txtHostName)
+
+$lblProfChar = New-Object System.Windows.Forms.Label
+$lblProfChar.Text = "Playable Character:"
+$lblProfChar.Location = New-Object System.Drawing.Point(16, 106)
+$lblProfChar.AutoSize = $true
+$tabProfile.Controls.Add($lblProfChar)
+
+$cmbHostChar = New-Object System.Windows.Forms.ComboBox
+$cmbHostChar.DropDownStyle = "DropDownList"
+$cmbHostChar.DropDownWidth = 370
+$cmbHostChar.Location = New-Object System.Drawing.Point(150, 103)
+$cmbHostChar.Size = New-Object System.Drawing.Size(370, 25)
+$cmbHostChar.BackColor = $bgInput; $cmbHostChar.ForeColor = $fgText
+foreach ($c in $Characters) { [void]$cmbHostChar.Items.Add($c.Name) }
+$cmbHostChar.SelectedIndex = 0
+$tabProfile.Controls.Add($cmbHostChar)
+
 # --- HOST TAB ---
 $lanIp = Get-LocalLanIp
 function Add-FieldLabel($parent, [string]$text, [int]$x, [int]$y) {
@@ -819,15 +882,15 @@ function Add-FieldLabel($parent, [string]$text, [int]$x, [int]$y) {
     return $l
 }
 
-Add-FieldLabel $tabHost "Connection Mode:" 16 14 | Out-Null
+Add-FieldLabel $tabHost "How Friends Join:" 16 14 | Out-Null
 $cmbHostConn = New-Object System.Windows.Forms.ComboBox
 $cmbHostConn.DropDownStyle = "DropDownList"
+$cmbHostConn.DropDownWidth = 370
 $cmbHostConn.Location = New-Object System.Drawing.Point(150, 11)
 $cmbHostConn.Size = New-Object System.Drawing.Size(370, 25)
 $cmbHostConn.BackColor = $bgInput; $cmbHostConn.ForeColor = $fgText
-[void]$cmbHostConn.Items.Add("Same Wi-Fi / LAN (Automatic Discovery)")
-[void]$cmbHostConn.Items.Add("Online - Tailscale / Direct IP (Invite Code)")
-[void]$cmbHostConn.Items.Add("Online - PsyNet Relay (Public Browser or Room Code)")
+[void]$cmbHostConn.Items.Add("Wi-Fi / LAN & Direct Invite Code")
+[void]$cmbHostConn.Items.Add("Online Relay Server (Public Browser or Room Code)")
 $cmbHostConn.SelectedIndex = 0
 $tabHost.Controls.Add($cmbHostConn)
 
@@ -839,7 +902,7 @@ $lblInvite.Size = New-Object System.Drawing.Size(400, 22)
 $tabHost.Controls.Add($lblInvite)
 
 $btnCopyInvite = New-Object System.Windows.Forms.Button
-$btnCopyInvite.Text = "Copy Code"
+$btnCopyInvite.Text = "Copy Invite"
 $btnCopyInvite.Location = New-Object System.Drawing.Point(424, 42)
 $btnCopyInvite.Size = New-Object System.Drawing.Size(96, 26)
 $btnCopyInvite.BackColor = $bgInput
@@ -847,51 +910,93 @@ $btnCopyInvite.ForeColor = $fgText
 $btnCopyInvite.FlatStyle = "Flat"
 $tabHost.Controls.Add($btnCopyInvite)
 
-Add-FieldLabel $tabHost "Player Name:" 16 80 | Out-Null
-$txtHostName = New-Object System.Windows.Forms.TextBox
-$txtHostName.Text = "Raz"
-$txtHostName.Location = New-Object System.Drawing.Point(150, 77)
-$txtHostName.Size = New-Object System.Drawing.Size(170, 25)
-$txtHostName.BackColor = $bgInput; $txtHostName.ForeColor = $fgText; $txtHostName.BorderStyle = "FixedSingle"
-$tabHost.Controls.Add($txtHostName)
-
-$lblHostPort = Add-FieldLabel $tabHost "UDP Port:" 336 80
-$txtHostPort = New-Object System.Windows.Forms.TextBox
-$txtHostPort.Text = "27777"
-$txtHostPort.Location = New-Object System.Drawing.Point(412, 77)
-$txtHostPort.Size = New-Object System.Drawing.Size(108, 25)
-$txtHostPort.BackColor = $bgInput; $txtHostPort.ForeColor = $fgText; $txtHostPort.BorderStyle = "FixedSingle"
-$tabHost.Controls.Add($txtHostPort)
-
-Add-FieldLabel $tabHost "Playable Character:" 16 114 | Out-Null
-$cmbHostChar = New-Object System.Windows.Forms.ComboBox
-$cmbHostChar.DropDownStyle = "DropDownList"
-$cmbHostChar.Location = New-Object System.Drawing.Point(150, 111)
-$cmbHostChar.Size = New-Object System.Drawing.Size(370, 25)
-$cmbHostChar.BackColor = $bgInput; $cmbHostChar.ForeColor = $fgText
-foreach ($c in $Characters) { [void]$cmbHostChar.Items.Add($c.Name) }
-$cmbHostChar.SelectedIndex = 0
-$tabHost.Controls.Add($cmbHostChar)
-
-Add-FieldLabel $tabHost "Gamemode:" 16 148 | Out-Null
+Add-FieldLabel $tabHost "Game Mode:" 16 80 | Out-Null
 $cmbHostMode = New-Object System.Windows.Forms.ComboBox
 $cmbHostMode.DropDownStyle = "DropDownList"
-$cmbHostMode.Location = New-Object System.Drawing.Point(150, 145)
+$cmbHostMode.DropDownWidth = 370
+$cmbHostMode.Location = New-Object System.Drawing.Point(150, 77)
 $cmbHostMode.Size = New-Object System.Drawing.Size(370, 25)
 $cmbHostMode.BackColor = $bgInput; $cmbHostMode.ForeColor = $fgText
 foreach ($m in $Modes) { [void]$cmbHostMode.Items.Add($m.Name) }
 $cmbHostMode.SelectedIndex = 0
 $tabHost.Controls.Add($cmbHostMode)
 
-Add-FieldLabel $tabHost "Starting World:" 16 182 | Out-Null
+$lblHostWorld = Add-FieldLabel $tabHost "Arena / Map:" 16 114
 $cmbHostWorld = New-Object System.Windows.Forms.ComboBox
 $cmbHostWorld.DropDownStyle = "DropDownList"
-$cmbHostWorld.Location = New-Object System.Drawing.Point(150, 179)
+$cmbHostWorld.DropDownWidth = 380
+$cmbHostWorld.Location = New-Object System.Drawing.Point(150, 111)
 $cmbHostWorld.Size = New-Object System.Drawing.Size(370, 25)
 $cmbHostWorld.BackColor = $bgInput; $cmbHostWorld.ForeColor = $fgText
 foreach ($w in $Worlds) { [void]$cmbHostWorld.Items.Add($w.Name) }
 $cmbHostWorld.SelectedIndex = 0
 $tabHost.Controls.Add($cmbHostWorld)
+
+$lblSaveSlot = Add-FieldLabel $tabHost "Co-op Save Slot:" 16 148
+$cmbSaveSlot = New-Object System.Windows.Forms.ComboBox
+$cmbSaveSlot.DropDownStyle = "DropDownList"
+$cmbSaveSlot.DropDownWidth = 340
+$cmbSaveSlot.Location = New-Object System.Drawing.Point(150, 145)
+$cmbSaveSlot.Size = New-Object System.Drawing.Size(210, 25)
+$cmbSaveSlot.BackColor = $bgInput; $cmbSaveSlot.ForeColor = $fgText
+$SaveSlotIds = @("", "slot1", "slot2", "slot3")
+[void]$cmbSaveSlot.Items.Add("New Adventure (Unsaved)")
+[void]$cmbSaveSlot.Items.Add("Co-op Save Slot 1")
+[void]$cmbSaveSlot.Items.Add("Co-op Save Slot 2")
+[void]$cmbSaveSlot.Items.Add("Co-op Save Slot 3")
+$cmbSaveSlot.SelectedIndex = 0
+$tabHost.Controls.Add($cmbSaveSlot)
+
+$lblHideTime = Add-FieldLabel $tabHost "Hide / Round (s):" 16 148
+$cmbHideTime = New-Object System.Windows.Forms.ComboBox
+$cmbHideTime.DropDownStyle = "DropDownList"
+$cmbHideTime.Location = New-Object System.Drawing.Point(150, 145)
+$cmbHideTime.Size = New-Object System.Drawing.Size(100, 25)
+$cmbHideTime.BackColor = $bgInput; $cmbHideTime.ForeColor = $fgText
+$HideTimeVals = @(10, 15, 20, 30, 45, 60)
+foreach ($ht in $HideTimeVals) { [void]$cmbHideTime.Items.Add("${ht}s hide") }
+$cmbHideTime.SelectedIndex = 2
+$tabHost.Controls.Add($cmbHideTime)
+
+$cmbRoundTime = New-Object System.Windows.Forms.ComboBox
+$cmbRoundTime.DropDownStyle = "DropDownList"
+$cmbRoundTime.Location = New-Object System.Drawing.Point(258, 145)
+$cmbRoundTime.Size = New-Object System.Drawing.Size(102, 25)
+$cmbRoundTime.BackColor = $bgInput; $cmbRoundTime.ForeColor = $fgText
+$RoundTimeVals = @(60, 90, 120, 180, 240, 300)
+foreach ($rt in $RoundTimeVals) { [void]$cmbRoundTime.Items.Add("${rt}s round") }
+$cmbRoundTime.SelectedIndex = 3
+$tabHost.Controls.Add($cmbRoundTime)
+
+$lblHostPort = Add-FieldLabel $tabHost "Port:" 370 148
+$txtHostPort = New-Object System.Windows.Forms.TextBox
+$txtHostPort.Text = "27777"
+$txtHostPort.Location = New-Object System.Drawing.Point(412, 145)
+$txtHostPort.Size = New-Object System.Drawing.Size(108, 25)
+$txtHostPort.BackColor = $bgInput; $txtHostPort.ForeColor = $fgText; $txtHostPort.BorderStyle = "FixedSingle"
+$tabHost.Controls.Add($txtHostPort)
+
+$lblSeekerMap = Add-FieldLabel $tabHost "Seeker Start Map:" 16 182
+$cmbSeekerMap = New-Object System.Windows.Forms.ComboBox
+$cmbSeekerMap.DropDownStyle = "DropDownList"
+$cmbSeekerMap.DropDownWidth = 380
+$cmbSeekerMap.Location = New-Object System.Drawing.Point(150, 179)
+$cmbSeekerMap.Size = New-Object System.Drawing.Size(250, 25)
+$cmbSeekerMap.BackColor = $bgInput; $cmbSeekerMap.ForeColor = $fgText
+foreach ($w in $Worlds) { [void]$cmbSeekerMap.Items.Add($w.Name) }
+$cmbSeekerMap.SelectedIndex = 0
+$tabHost.Controls.Add($cmbSeekerMap)
+
+$cmbInitSeekers = New-Object System.Windows.Forms.ComboBox
+$cmbInitSeekers.DropDownStyle = "DropDownList"
+$cmbInitSeekers.Location = New-Object System.Drawing.Point(408, 179)
+$cmbInitSeekers.Size = New-Object System.Drawing.Size(112, 25)
+$cmbInitSeekers.BackColor = $bgInput; $cmbInitSeekers.ForeColor = $fgText
+[void]$cmbInitSeekers.Items.Add("1 Seeker")
+[void]$cmbInitSeekers.Items.Add("2 Seekers")
+[void]$cmbInitSeekers.Items.Add("3 Seekers")
+$cmbInitSeekers.SelectedIndex = 0
+$tabHost.Controls.Add($cmbInitSeekers)
 
 Add-FieldLabel $tabHost "Password (Opt):" 16 216 | Out-Null
 $txtHostPass = New-Object System.Windows.Forms.TextBox
@@ -908,26 +1013,59 @@ $chkUnlockPowers.Location = New-Object System.Drawing.Point(332, 215)
 $chkUnlockPowers.AutoSize = $true
 $tabHost.Controls.Add($chkUnlockPowers)
 
-$chkSkipIntro = New-Object System.Windows.Forms.CheckBox
-$chkSkipIntro.Text = "Start Directly in World (skip logos/menus)"
-$chkSkipIntro.Checked = $true
-$chkSkipIntro.Location = New-Object System.Drawing.Point(16, 246)
-$chkSkipIntro.AutoSize = $true
-$tabHost.Controls.Add($chkSkipIntro)
+$chkCaughtJoin = New-Object System.Windows.Forms.CheckBox
+$chkCaughtJoin.Text = "Caught Become Seekers"
+$chkCaughtJoin.Checked = $true
+$chkCaughtJoin.Location = New-Object System.Drawing.Point(332, 215)
+$chkCaughtJoin.AutoSize = $true
+$tabHost.Controls.Add($chkCaughtJoin)
+
+$chkStoryIntro = New-Object System.Windows.Forms.CheckBox
+$chkStoryIntro.Text = "Play Opening Story Cutscene"
+$chkStoryIntro.Checked = $false
+$chkStoryIntro.Location = New-Object System.Drawing.Point(16, 246)
+$chkStoryIntro.AutoSize = $true
+$tabHost.Controls.Add($chkStoryIntro)
 
 $chkKeepCutscenes = New-Object System.Windows.Forms.CheckBox
-$chkKeepCutscenes.Text = "Story Co-op (keep cutscenes)"
+$chkKeepCutscenes.Text = "Keep In-Game Cutscenes"
 $chkKeepCutscenes.Checked = $false
 $chkKeepCutscenes.Location = New-Object System.Drawing.Point(290, 246)
 $chkKeepCutscenes.AutoSize = $true
 $tabHost.Controls.Add($chkKeepCutscenes)
 
-$chkHubPortal = New-Object System.Windows.Forms.CheckBox
-$chkHubPortal.Text = "Hub Psychic Warp Portal in Main Grounds (direct jump to all 48 levels)"
-$chkHubPortal.Checked = $true
-$chkHubPortal.Location = New-Object System.Drawing.Point(16, 268)
-$chkHubPortal.AutoSize = $true
-$tabHost.Controls.Add($chkHubPortal)
+$chkFreeRoam = New-Object System.Windows.Forms.CheckBox
+$chkFreeRoam.Text = "Override Gated Areas (Unlock All 48 Maps & Hub Warp Portal)"
+$chkFreeRoam.Checked = $false
+$chkFreeRoam.Location = New-Object System.Drawing.Point(16, 268)
+$chkFreeRoam.AutoSize = $true
+$tabHost.Controls.Add($chkFreeRoam)
+
+$chkSkipIntro = New-Object System.Windows.Forms.CheckBox
+$chkSkipIntro.Checked = $true
+$chkSkipIntro.Visible = $false
+$tabHost.Controls.Add($chkSkipIntro)
+
+function Update-HostModeUI {
+    $isCoop = ($cmbHostMode.SelectedIndex -eq 0)
+    $freeRoam = $chkFreeRoam.Checked
+    $lblHostWorld.Visible = (-not $isCoop) -or $freeRoam
+    $cmbHostWorld.Visible = (-not $isCoop) -or $freeRoam
+    $lblSaveSlot.Visible = $isCoop
+    $cmbSaveSlot.Visible = $isCoop
+    $chkUnlockPowers.Visible = $isCoop
+    $chkStoryIntro.Visible = $isCoop
+    $chkKeepCutscenes.Visible = $isCoop
+    $chkFreeRoam.Visible = $isCoop
+    $lblHideTime.Visible = (-not $isCoop)
+    $cmbHideTime.Visible = (-not $isCoop)
+    $cmbRoundTime.Visible = (-not $isCoop)
+    $lblSeekerMap.Visible = (-not $isCoop)
+    $cmbSeekerMap.Visible = (-not $isCoop)
+    $cmbInitSeekers.Visible = (-not $isCoop)
+    $chkCaughtJoin.Visible = (-not $isCoop)
+}
+$chkFreeRoam.Add_CheckedChanged({ Update-HostModeUI })
 
 # Online Relay Panel (visible ONLY when "Online - PsyNet Relay" is selected)
 $pnlHostRelay = New-Object System.Windows.Forms.Panel
@@ -1024,7 +1162,7 @@ function Update-HostConnUI {
     if (-not ([int]::TryParse($txtHostPort.Text.Trim(), [ref]$hp) -and $hp -ge 1 -and $hp -le 65535)) { $hp = 27777 }
     $code = Encode-InviteCode $lanIp $hp
     $idx = $cmbHostConn.SelectedIndex
-    if ($idx -eq 2) {
+    if ($idx -eq 1) {
         $pnlHostRelay.Visible = $true
         $pnlHostHint.Visible = $false
         $pnlModePreview.Visible = $false
@@ -1038,24 +1176,15 @@ function Update-HostConnUI {
             $lblInvite.Text = "Online Room Code:  $rc   (Enter Relay Server below)"
         }
         $btnCopyInvite.Text = "Copy Invite"
-    } elseif ($idx -eq 1) {
-        $pnlHostRelay.Visible = $false
-        $pnlHostHint.Visible = $true
-        $pnlModePreview.Visible = $true
-        $lblHostPort.Visible = $true
-        $txtHostPort.Visible = $true
-        $lblInvite.Text = "Shareable Invite Code:  $code   (IP: ${lanIp}:$hp)"
-        $lblHostConnHint.Text = "Online (Tailscale / Direct IP): Share the Invite Code above with friends on Tailscale, ZeroTier, or port-forwarded UDP $hp. No relay server required."
-        $btnCopyInvite.Text = "Copy Code"
     } else {
         $pnlHostRelay.Visible = $false
         $pnlHostHint.Visible = $true
         $pnlModePreview.Visible = $true
         $lblHostPort.Visible = $true
         $txtHostPort.Visible = $true
-        $lblInvite.Text = "LAN Auto-Discovery:  ${lanIp}:$hp   (Code: $code)"
-        $lblHostConnHint.Text = "Same Wi-Fi / LAN: Zero setup! Friends on your local network simply open Join LAN / Code and click Scan LAN to join automatically."
-        $btnCopyInvite.Text = "Copy Code"
+        $lblInvite.Text = "LAN & Direct Invite:  $code   (${lanIp}:$hp)"
+        $lblHostConnHint.Text = "Wi-Fi / LAN & Direct: Friends on Wi-Fi see your lobby automatically under Join LAN / Code, or share the Invite Code over Tailscale / Direct UDP."
+        $btnCopyInvite.Text = "Copy Invite"
     }
 }
 
@@ -1107,7 +1236,7 @@ $btnTestHostRelay.Add_Click({
     $btnTestHostRelay.Enabled = $true
 })
 $btnCopyInvite.Add_Click({
-    if ($cmbHostConn.SelectedIndex -eq 2) {
+    if ($cmbHostConn.SelectedIndex -eq 1) {
         $rc = if ($txtHostRoom.Text.Trim()) { $txtHostRoom.Text.Trim() } else { "CAMP-101" }
         $parsed = Parse-RelayHostPort $txtHostRelay.Text 27779
         $shareVal = if ($parsed) { "$rc@$($parsed.Host):$($parsed.Port)" } else { $rc }
@@ -1124,6 +1253,7 @@ $cmbHostMode.Add_SelectedIndexChanged({
     if ($cmbHostMode.SelectedIndex -ge 0 -and $cmbHostMode.SelectedIndex -lt $Modes.Count) {
         $lblModePreview.Text = $Modes[$cmbHostMode.SelectedIndex].Summary + "  [F10 Start | F11 Switch Live]"
     }
+    Update-HostModeUI
 })
 
 $btnHostLaunch = New-Object System.Windows.Forms.Button
@@ -1137,7 +1267,7 @@ $btnHostLaunch.FlatStyle = "Flat"
 $btnHostLaunch.Add_Click({
     $p = Get-ValidPort $txtHostPort.Text 27777
     $rHost = ""; $rPort = 27779; $rCode = ""; $isPublic = $false
-    if ($cmbHostConn.SelectedIndex -eq 2) {
+    if ($cmbHostConn.SelectedIndex -eq 1) {
         $parsed = Parse-RelayHostPort $txtHostRelay.Text 27779
         if (-not $parsed) {
             [System.Windows.Forms.MessageBox]::Show((Get-RelayError $txtHostRelay.Text), "Invalid PsyNet Relay Server", "OK", "Warning") | Out-Null
@@ -1154,56 +1284,54 @@ $btnHostLaunch.Add_Click({
         }
         $isPublic = $chkPublicListing.Checked
     }
+    $isCoop = ($cmbHostMode.SelectedIndex -eq 0)
     Launch-PsyCoop @{
-        GameDir       = $txtDir.Text
-        Mode          = "host"
-        HostIp        = "127.0.0.1"
-        Port          = $p
-        PlayerName    = $txtHostName.Text
-        Character     = $Characters[$cmbHostChar.SelectedIndex].Id
-        Gamemode      = $Modes[$cmbHostMode.SelectedIndex].Id
-        StartLevel    = $Worlds[$cmbHostWorld.SelectedIndex].Code
-        SkipIntro     = $chkSkipIntro.Checked
-        KeepCutscenes = $chkKeepCutscenes.Checked
-        RelayHost     = $rHost
-        RelayPort     = $rPort
-        RoomCode      = $rCode
-        ServerName    = $txtServerName.Text
-        Password        = $txtHostPass.Text
-        PublicListing   = $isPublic
-        UnlockAllPowers = $chkUnlockPowers.Checked
-        HubWarpPortal   = $chkHubPortal.Checked
+        GameDir           = $txtDir.Text
+        Mode              = "host"
+        HostIp            = "127.0.0.1"
+        Port              = $p
+        PlayerName        = $txtHostName.Text
+        Character         = $Characters[$cmbHostChar.SelectedIndex].Id
+        Gamemode          = $Modes[$cmbHostMode.SelectedIndex].Id
+        StartLevel        = if ($isCoop -and -not $chkFreeRoam.Checked) { "CAMA" } else { $Worlds[$cmbHostWorld.SelectedIndex].Code }
+        SkipIntro         = $true
+        KeepCutscenes     = if ($isCoop) { $chkKeepCutscenes.Checked } else { $false }
+        RelayHost         = $rHost
+        RelayPort         = $rPort
+        RoomCode          = $rCode
+        ServerName        = $txtServerName.Text
+        Password          = $txtHostPass.Text
+        PublicListing     = $isPublic
+        UnlockAllPowers   = if ($isCoop) { $chkUnlockPowers.Checked } else { $true }
+        HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
+        ShowStoryIntro    = if ($isCoop) { $chkStoryIntro.Checked } else { $false }
+        FreeRoamOverride  = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
+        CoopSaveSlot      = if ($isCoop) { $SaveSlotIds[$cmbSaveSlot.SelectedIndex] } else { "" }
+        HideTimeSec       = $HideTimeVals[$cmbHideTime.SelectedIndex]
+        RoundTimeSec      = $RoundTimeVals[$cmbRoundTime.SelectedIndex]
+        CaughtJoinSeekers = $chkCaughtJoin.Checked
+        InitialSeekers    = $cmbInitSeekers.SelectedIndex + 1
+        SeekerStartMap    = $Worlds[$cmbSeekerMap.SelectedIndex].Code
     }
 })
 $tabHost.Controls.Add($btnHostLaunch)
+Update-HostModeUI
 Update-HostConnUI
 
-# --- JOIN TAB ---
-Add-FieldLabel $tabJoin "Player Name:" 16 18 | Out-Null
-$txtJoinName = New-Object System.Windows.Forms.TextBox
-$txtJoinName.Text = "Lili"
-$txtJoinName.Location = New-Object System.Drawing.Point(170, 15)
-$txtJoinName.Size = New-Object System.Drawing.Size(150, 25)
-$txtJoinName.BackColor = $bgInput; $txtJoinName.ForeColor = $fgText; $txtJoinName.BorderStyle = "FixedSingle"
-$tabJoin.Controls.Add($txtJoinName)
+# --- JOIN TAB (Uses single profile from Your Profile tab!) ---
+$lblJoinProfileNote = Add-FieldLabel $tabJoin "Joining with your name & character from the 'Your Profile' tab." 16 18
+$lblJoinProfileNote.ForeColor = $fgMuted
 
-Add-FieldLabel $tabJoin "Password:" 332 18 | Out-Null
+Add-FieldLabel $tabJoin "Password (Opt):" 16 52 | Out-Null
 $txtJoinPass = New-Object System.Windows.Forms.TextBox
 $txtJoinPass.UseSystemPasswordChar = $true
-$txtJoinPass.Location = New-Object System.Drawing.Point(404, 15)
-$txtJoinPass.Size = New-Object System.Drawing.Size(116, 25)
+$txtJoinPass.Location = New-Object System.Drawing.Point(170, 49)
+$txtJoinPass.Size = New-Object System.Drawing.Size(220, 25)
 $txtJoinPass.BackColor = $bgInput; $txtJoinPass.ForeColor = $fgText; $txtJoinPass.BorderStyle = "FixedSingle"
 $tabJoin.Controls.Add($txtJoinPass)
 
-Add-FieldLabel $tabJoin "Character:" 16 54 | Out-Null
-$cmbJoinChar = New-Object System.Windows.Forms.ComboBox
-$cmbJoinChar.DropDownStyle = "DropDownList"
-$cmbJoinChar.Location = New-Object System.Drawing.Point(170, 51)
-$cmbJoinChar.Size = New-Object System.Drawing.Size(350, 25)
-$cmbJoinChar.BackColor = $bgInput; $cmbJoinChar.ForeColor = $fgText
-foreach ($c in $Characters) { [void]$cmbJoinChar.Items.Add($c.Name) }
-$cmbJoinChar.SelectedIndex = 1
-$tabJoin.Controls.Add($cmbJoinChar)
+$txtJoinName = $txtHostName
+$cmbJoinChar = $cmbHostChar
 
 Add-FieldLabel $tabJoin "Invite Code, IP, or Room:" 16 90 | Out-Null
 $txtJoinTarget = New-Object System.Windows.Forms.TextBox

@@ -26,6 +26,16 @@ enum class RoundState : std::int64_t {
     Ended   = 3,
 };
 
+struct GameModeRules {
+    float hide_time_sec = 20.0f;           // Hide & Seek hiding duration (5..120s)
+    float round_time_sec = 180.0f;         // Active round length (30..600s)
+    bool caught_join_seekers = true;       // Hide & Seek: caught Hiders become Seekers over time
+    int initial_seekers = 1;               // Starting Seekers / Alpha Censors (1..3)
+    std::string seeker_start_map = "CAMA"; // Seeker starting/holding map (defaults to Main Hub CAMA)
+    float tag_shield_sec = 3.0f;           // Psychic Tag tag-back immunity shield (1..10s)
+    std::int64_t score_goal = 200;         // Target score for Figment Hunt / King of the Mind
+};
+
 // Host-authoritative gamemode engine built directly on gGlobalSyncTable & gPlayerSyncTable
 // supporting Co-op, Hide & Seek, Psychic Tag, Figment Hunt, King of the Mind, Mental Race, and Censor Infection.
 class GameModeManager {
@@ -33,7 +43,10 @@ public:
     static constexpr int kRaceCheckpointCount = 5;
     static constexpr int kKothZoneCount = 5;
 
-    void set_mode(CoopNetworkManager& net, GameMode mode);
+    void configure_rules(const GameModeRules& rules);
+    const GameModeRules& rules() const { return rules_; }
+
+    void set_mode(CoopNetworkManager& net, GameMode mode, EngineAdapter* adapter = nullptr);
     void start_hide_and_seek(CoopNetworkManager& net,
                              EngineAdapter* adapter,
                              const std::string& arena_level = "CAMA",
@@ -75,7 +88,7 @@ public:
     bool handle_chat_command(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& text);
 
     // Advances timers, scores, collectible points, objectives, and proximity tags (host-authoritative)
-    void tick(CoopNetworkManager& net, float dt_seconds);
+    void tick(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter = nullptr);
 
     void set_tag_radius(float radius) { tag_radius_ = radius; }
     void set_koth_radius(float radius) { koth_radius_ = radius; }
@@ -96,14 +109,17 @@ private:
     void publish_koth_zone(CoopNetworkManager& net, int zone_idx);
 
     void tick_coop(CoopNetworkManager& net);
-    void tick_hide_and_seek(CoopNetworkManager& net, float dt_seconds);
+    void tick_hide_and_seek(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_tag(CoopNetworkManager& net, float dt_seconds);
     void tick_figment_hunt(CoopNetworkManager& net, float dt_seconds);
     void tick_king_of_the_mind(CoopNetworkManager& net, float dt_seconds);
     void tick_mental_race(CoopNetworkManager& net, float dt_seconds);
     void tick_infection(CoopNetworkManager& net, float dt_seconds);
+    std::vector<std::uint8_t> pick_initial_seekers(const CoopNetworkManager& net, int desired_count, bool first_round);
 
     GameMode mode_ = GameMode::Coop;
+    GameModeRules rules_{};
+    std::string active_arena_level_;
     float timer_sec_ = 0.0f;
     float round_duration_sec_ = 180.0f;
     float hide_duration_sec_ = 20.0f;

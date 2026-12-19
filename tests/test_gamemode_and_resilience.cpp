@@ -89,6 +89,7 @@ int main() {
 
     host.set_peer_timeout_sec(0.5f);
     host.configure_world_entry(true, false, "CASA");
+    host.configure_coop_options(false, true, "");
     host_ad.level_code = "ST00"; // Simulates starting on opening title/menu screen
 
     assert(host.start_host(0, "HostRaz"));
@@ -229,7 +230,7 @@ int main() {
     bool host_was_frozen_during_hide = false;
     for (int i = 0; i < 10; ++i) {
         host.tick(host_ad, 0.04f);
-        gm.tick(host, 0.04f);
+        gm.tick(host, 0.04f, &host_ad);
         c1.tick(c1_ad, 0.04f);
         c2.tick(c2_ad, 0.04f);
         tick_gamemode_effects(host, gm, host_ad, host_fx);
@@ -262,7 +263,7 @@ int main() {
     c2_ad.local_state.position = Vec3{20.0f, 0.0f, 0.0f};
     for (int i = 0; i < 10; ++i) {
         host.tick(host_ad, 0.04f);
-        gm.tick(host, 0.04f);
+        gm.tick(host, 0.04f, &host_ad);
         c1.tick(c1_ad, 0.04f);
         c2.tick(c2_ad, 0.04f);
         tick_gamemode_effects(host, gm, host_ad, host_fx);
@@ -427,6 +428,7 @@ int main() {
         CoopNetworkManager rcli;
         rhost.set_lan_broadcast_enabled(false);
         rhost.configure_world_entry(true, false, "BVES");
+        rhost.configure_coop_options(false, true, "");
         rhost.configure_relay("127.0.0.1", rport, "CAMP-99");
         assert(rhost.start_host(0, "RelayHost"));
 

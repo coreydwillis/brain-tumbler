@@ -273,6 +273,7 @@ static std::string& g_log_role() {
 static std::atomic<bool> g_mp_active{false};
 static std::atomic<bool> g_skip_intro{false};
 static std::atomic<bool> g_keep_cutscenes{true};
+static std::atomic<bool> g_show_story_intro{false};
 
 std::filesystem::path resolve_linux_exe_path() {
     char buf[4096] = {};
@@ -795,6 +796,8 @@ static void init_from_config() {
     g_mp_active.store(mp_active, std::memory_order_relaxed);
     g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
     g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+    g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
+                             std::memory_order_relaxed);
     if (mp_active && cfg.skip_intro && is_psychonauts_linux_exe()) {
         *reinterpret_cast<volatile std::uint8_t*>(linux_syms().main_page_seen_logos) = 1;
     }
@@ -818,6 +821,18 @@ static void init_from_config() {
     s.adapter.set_hub_portal_enabled(cfg.hub_warp_portal);
     s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers);
     s.net.configure_hub_portal(cfg.hub_warp_portal);
+    s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);
+    {
+        GameModeRules gr{};
+        gr.hide_time_sec = static_cast<float>(cfg.hide_time_sec);
+        gr.round_time_sec = static_cast<float>(cfg.round_time_sec);
+        gr.caught_join_seekers = cfg.caught_join_seekers;
+        gr.initial_seekers = cfg.initial_seekers;
+        gr.seeker_start_map = cfg.seeker_start_map;
+        gr.tag_shield_sec = static_cast<float>(cfg.tag_shield_sec);
+        gr.score_goal = cfg.score_goal;
+        s.gamemode.configure_rules(gr);
+    }
     s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
     s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
@@ -906,7 +921,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     s.net.tick(s.adapter, dt);
     psycoop::tick_host_gamemode_automation(s.net, s.gamemode, s.adapter,
                                            s.configured_gamemode, s.gamemode_auto_started);
-    s.gamemode.tick(s.net, dt);
+    s.gamemode.tick(s.net, dt, &s.adapter);
     s.mods.tick(s.net, s.adapter, dt);
 
     using SdlGetKeyStateFn = std::uint8_t* (*)(int*);
@@ -997,6 +1012,8 @@ static void psycoop_linux_on_load() {
     psycoop::g_mp_active.store(mp_active, std::memory_order_relaxed);
     psycoop::g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
     psycoop::g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+    psycoop::g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
+                                      std::memory_order_relaxed);
     // Skip C++ EMainPage::RenderMenu() opening Double Fine logo (dflogo.bik) BEFORE main() runs.
     if (mp_active && cfg.skip_intro) {
         *reinterpret_cast<volatile std::uint8_t*>(psycoop::linux_syms().main_page_seen_logos) = 1;
@@ -1010,7 +1027,8 @@ extern "C" int access(const char* pathname, int mode) noexcept {
             pathname,
             psycoop::g_mp_active.load(std::memory_order_relaxed),
             psycoop::g_skip_intro.load(std::memory_order_relaxed),
-            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed))) {
+            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed),
+            psycoop::g_show_story_intro.load(std::memory_order_relaxed))) {
         errno = ENOENT;
         return -1;
     }
@@ -1024,7 +1042,8 @@ extern "C" int open(const char* pathname, int flags, ...) {
             pathname,
             psycoop::g_mp_active.load(std::memory_order_relaxed),
             psycoop::g_skip_intro.load(std::memory_order_relaxed),
-            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed))) {
+            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed),
+            psycoop::g_show_story_intro.load(std::memory_order_relaxed))) {
         errno = ENOENT;
         return -1;
     }

@@ -433,6 +433,69 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertTrue(_is_elf32_file(elf32))
             self.assertFalse(_is_elf32_file(elf64))
 
+    def test_v0947_level_categories_coop_saves_and_rules_ini(self):
+        from psycoopdx_launcher.core import (
+            LauncherConfig,
+            START_LEVELS,
+            START_LEVEL_CATEGORIES,
+            delete_coop_save_slot,
+            find_level_category_and_index,
+            list_coop_save_slot_options,
+            read_coop_save_summary,
+            write_ini,
+        )
+
+        # Every level in START_LEVELS must appear exactly once across START_LEVEL_CATEGORIES
+        cat_codes = [code for _, levels in START_LEVEL_CATEGORIES for code, _ in levels]
+        all_codes = [code for code, _ in START_LEVELS]
+        self.assertEqual(len(all_codes), 48)
+        self.assertEqual(len(cat_codes), len(set(cat_codes)))
+        self.assertEqual(set(cat_codes), set(all_codes))
+        self.assertEqual(find_level_category_and_index("MMI1")[0], 3)
+        self.assertEqual(find_level_category_and_index("CAMA"), (0, 0))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            saves_dir = Path(tmp) / "saves"
+            saves_dir.mkdir()
+            (saves_dir / "slot1.psycoop").write_text(
+                "PSYCOOPSAVE1\nslot_id=slot1\nsaved_at=1766000000\nlast_level=MMI1\npsi_rank=18\narrowheads=250\n",
+                encoding="utf-8",
+            )
+            summary = read_coop_save_summary("slot1", saves_dir)
+            self.assertIsNotNone(summary)
+            self.assertEqual(summary["last_level"], "MMI1")
+            self.assertEqual(summary["psi_rank"], 18)
+
+            opts = list_coop_save_slot_options(saves_dir)
+            self.assertEqual(opts[0][0], "")
+            self.assertIn("Milkman", opts[1][1])
+            self.assertIn("Rank 18", opts[1][1])
+            self.assertTrue(delete_coop_save_slot("slot1", saves_dir))
+            self.assertIsNone(read_coop_save_summary("slot1", saves_dir))
+
+            cfg = LauncherConfig(
+                mode="host",
+                gamemode="hide_and_seek",
+                show_story_intro=True,
+                free_roam_override=False,
+                coop_save_slot="slot2",
+                hide_time_sec=45,
+                round_time_sec=240,
+                caught_join_seekers=False,
+                initial_seekers=2,
+                seeker_start_map="CAGP",
+                tag_shield_sec=4,
+                score_goal=300,
+            )
+            ini_path = write_ini(Path(tmp), cfg)
+            ini_text = ini_path.read_text(encoding="utf-8")
+            self.assertIn("show_story_intro = true", ini_text)
+            self.assertIn("coop_save_slot = slot2", ini_text)
+            self.assertIn("hide_time_sec = 45", ini_text)
+            self.assertIn("caught_join_seekers = false", ini_text)
+            self.assertIn("seeker_start_map = CAGP", ini_text)
+            self.assertIn("score_goal = 300", ini_text)
+
 
 if __name__ == "__main__":
     unittest.main()

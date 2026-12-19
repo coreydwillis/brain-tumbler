@@ -1306,18 +1306,19 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
     }
 
     auto_started = true;
+    const auto& r = gm.rules();
     if (parsed == GameMode::HideAndSeek) {
-        gm.start_hide_and_seek(net, &adapter, host_lvl, 20.0f, 180.0f);
+        gm.start_hide_and_seek(net, &adapter, host_lvl, r.hide_time_sec, r.round_time_sec);
     } else if (parsed == GameMode::Tag) {
-        gm.start_tag(net, &adapter, host_lvl, 120.0f);
+        gm.start_tag(net, &adapter, host_lvl, r.round_time_sec);
     } else if (parsed == GameMode::FigmentHunt) {
-        gm.start_figment_hunt(net, &adapter, host_lvl, 180.0f, 200);
+        gm.start_figment_hunt(net, &adapter, host_lvl, r.round_time_sec, r.score_goal);
     } else if (parsed == GameMode::KingOfTheMind) {
-        gm.start_king_of_the_mind(net, &adapter, host_lvl, 120.0f, 150);
+        gm.start_king_of_the_mind(net, &adapter, host_lvl, r.round_time_sec, std::min<std::int64_t>(r.score_goal, 500));
     } else if (parsed == GameMode::MentalRace) {
-        gm.start_mental_race(net, &adapter, host_lvl, 120.0f);
+        gm.start_mental_race(net, &adapter, host_lvl, r.round_time_sec);
     } else if (parsed == GameMode::Infection) {
-        gm.start_infection(net, &adapter, host_lvl, 90.0f);
+        gm.start_infection(net, &adapter, host_lvl, r.round_time_sec);
     }
 }
 
@@ -1531,6 +1532,19 @@ if __psycoop_helpers_loaded == 1 then return end
             __psycoop_skipped_cs_log[key] = 1
             if GamePrint then GamePrint('[psycoopdx] Open-world skipped cutscene: ' .. key) end
         end
+    end
+
+    function __psycoop_play_story_intro()
+        if __psycoop_story_intro_done == 1 then return end
+        __psycoop_story_intro_done = 1
+        local prevKeep = __psycoop_keep_cutscenes
+        __psycoop_keep_cutscenes = 1
+        if __psycoop_orig_playvideo then
+            __psycoop_orig_playvideo('cutscenes/prerendered/INTRO.bik', 1)
+        elseif PlayVideo then
+            PlayVideo('cutscenes/prerendered/INTRO.bik', 1)
+        end
+        __psycoop_keep_cutscenes = prevKeep
     end
 
     -- Hooks PlayVideo and the active level's Global.cutsceneScript methods.

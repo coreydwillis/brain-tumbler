@@ -244,7 +244,7 @@ public:
                 reset_tab_cycle();
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuPopup");
-            } else if (e_pressed && net.hub_warp_portal() && adapter.is_in_hub_portal()) {
+            } else if (e_pressed && net.hub_warp_portal() && net.are_all_areas_unlocked() && adapter.is_in_hub_portal()) {
                 portal_picker_open_ = true;
                 portal_category_ = static_cast<int>(WorldCategory::MentalWorldsI);
                 portal_selected_ = 0;
@@ -263,6 +263,7 @@ private:
         SwitchCharacter,
         OpenWarpPortal,
         ReturnToHub,
+        SaveCoopProgress,
         OpenChat,
         DropPing,
         QuickEmote,
@@ -275,8 +276,11 @@ private:
         StopRound,
         SummonAll,
         ToggleCutscenes,
+        ToggleFreeRoam,
         ToggleAllPowers,
         ToggleHubPortal,
+        CycleHideTime,
+        ToggleCaughtSeekers,
         ToggleLobbyLock,
         ResetScores,
         LeaveMultiplayer,
@@ -362,13 +366,18 @@ private:
         const auto& me = net.session().network_players()[net.local_global_index()];
         items.push_back({MenuActionId::SwitchCharacter,
                          "Switch Character (" + cdef.display_name + ")", kCharKey});
-        if (net.hub_warp_portal() || is_host) {
+        if (net.are_all_areas_unlocked() && (net.hub_warp_portal() || is_host)) {
             items.push_back({MenuActionId::OpenWarpPortal,
                              "Psychic Warp Portal (Jump to Any Level)", "48 MAPS"});
         }
         if (me.level_code != "CAMA") {
             items.push_back({MenuActionId::ReturnToHub,
                              "Exit Map -> Return to Main Hub (Campgrounds)", "/hub"});
+        }
+        if (is_host && mode == GameMode::Coop) {
+            const std::string slot_tag = net.coop_save_slot().empty() ? "slot1" : net.coop_save_slot();
+            items.push_back({MenuActionId::SaveCoopProgress,
+                             "Save Co-op Progress (" + slot_tag + ")", "/save"});
         }
         items.push_back({MenuActionId::OpenChat, "Open In-Game Chat & Commands", kChatKey});
         items.push_back({MenuActionId::DropPing, "Drop Psychic Waypoint Ping", kPingKey});
@@ -403,20 +412,38 @@ private:
             }
             items.push_back({MenuActionId::SummonAll, "Summon All Players Here", kSummonKey});
             const bool keep_cs = read_keep_cutscenes(net);
-            items.push_back({MenuActionId::ToggleCutscenes,
-                             keep_cs ? "Cutscenes: Story Co-op (Toggle Open-World)"
-                                     : "Cutscenes: Open-World (Toggle Story Co-op)",
-                             "/cutscenes"});
-            items.push_back({MenuActionId::ToggleAllPowers,
-                             net.unlock_all_powers()
-                                 ? "PSI Powers: All 8 Unlocked (Toggle)"
-                                 : "PSI Powers: Progression (Unlock All)",
-                             "/allpowers"});
-            items.push_back({MenuActionId::ToggleHubPortal,
-                             net.hub_warp_portal()
-                                 ? "Hub Warp Portal: ON (Disable)"
-                                 : "Hub Warp Portal: OFF (Enable)",
-                             "/portal"});
+            if (mode == GameMode::Coop) {
+                items.push_back({MenuActionId::ToggleFreeRoam,
+                                 net.free_roam_override()
+                                     ? "Co-op Areas: Free-Roam ON (Restore Gates)"
+                                     : "Co-op Areas: Gated (Unlock All & Portal)",
+                                 "/freeroam"});
+                items.push_back({MenuActionId::ToggleCutscenes,
+                                 keep_cs ? "Cutscenes: Story Co-op (Toggle Skip)"
+                                         : "Cutscenes: Skipped (Toggle Story Co-op)",
+                                 "/cutscenes"});
+                items.push_back({MenuActionId::ToggleAllPowers,
+                                 net.unlock_all_powers()
+                                     ? "PSI Powers: All 8 Unlocked (Toggle)"
+                                     : "PSI Powers: Progression (Unlock All)",
+                                 "/allpowers"});
+            } else {
+                items.push_back({MenuActionId::ToggleHubPortal,
+                                 net.hub_warp_portal()
+                                     ? "Hub Warp Portal: ON (Disable)"
+                                     : "Hub Warp Portal: OFF (Enable)",
+                                 "/portal"});
+                if (mode == GameMode::HideAndSeek) {
+                    items.push_back({MenuActionId::CycleHideTime,
+                                     "Hide Countdown: " + std::to_string(static_cast<int>(gm.rules().hide_time_sec)) + "s (Cycle)",
+                                     "/hidetime"});
+                    items.push_back({MenuActionId::ToggleCaughtSeekers,
+                                     gm.rules().caught_join_seekers
+                                         ? "Caught Hiders Join Seekers: ON"
+                                         : "Caught Hiders Join Seekers: OFF",
+                                     "/caughtjoin"});
+                }
+            }
             items.push_back({MenuActionId::ToggleLobbyLock,
                              net.lobby_locked()
                                  ? "Lobby Access: LOCKED (Unlock)"
@@ -456,6 +483,10 @@ private:
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
                 net.return_to_main_hub(adapter);
+                break;
+            case MenuActionId::SaveCoopProgress:
+                net.save_coop_progress(&adapter, false);
+                menu_open_ = false;
                 break;
             case MenuActionId::OpenChat:
                 menu_open_ = false;
@@ -511,12 +542,36 @@ private:
                 adapter.play_sound_cue("MenuPopup");
                 break;
             }
+            case MenuActionId::ToggleFreeRoam: {
+                net.set_free_roam_override(!net.free_roam_override(), &adapter);
+                break;
+            }
             case MenuActionId::ToggleAllPowers: {
                 net.set_unlock_all_powers(!net.unlock_all_powers(), &adapter);
                 break;
             }
             case MenuActionId::ToggleHubPortal: {
                 net.set_hub_warp_portal(!net.hub_warp_portal(), &adapter);
+                break;
+            }
+            case MenuActionId::CycleHideTime: {
+                static constexpr int kHideSteps[] = {10, 15, 20, 30, 45, 60};
+                const int cur = static_cast<int>(gm.rules().hide_time_sec);
+                int next_sec = kHideSteps[0];
+                for (int step : kHideSteps) {
+                    if (step > cur) {
+                        next_sec = step;
+                        break;
+                    }
+                }
+                gm.handle_chat_command(net, &adapter, "/hidetime " + std::to_string(next_sec));
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::ToggleCaughtSeekers: {
+                gm.handle_chat_command(net, &adapter,
+                                       gm.rules().caught_join_seekers ? "/caughtjoin off" : "/caughtjoin on");
+                adapter.play_sound_cue("MenuPopup");
                 break;
             }
             case MenuActionId::ToggleLobbyLock: {
@@ -714,11 +769,12 @@ private:
             return matches;
         }
 
-        static const std::array<const char*, 34> kCommands = {
-            "/char ", "/goto ", "/hub", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
+        static const std::array<const char*, 41> kCommands = {
+            "/char ", "/goto ", "/hub", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
             "/w ", "/ready", "/players",
             "/mode ", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart",
+            "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ",
             "/lock ", "/kick ", "/ban ", "/unban",
             "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"
