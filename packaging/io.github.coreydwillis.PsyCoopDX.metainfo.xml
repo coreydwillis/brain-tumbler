@@ -22,6 +22,12 @@
     <p>You need your own legitimate copy of Psychonauts. No copyrighted game files are included.</p>
   </description>
   <launchable type="desktop-id">io.github.coreydwillis.PsyCoopDX.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Configure a co-op game and choose a save slot</caption>
+      <image type="source">https://raw.githubusercontent.com/coreydwillis/psycoopdx/v0.9.727/packaging/linux.png</image>
+    </screenshot>
+  </screenshots>
   <branding>
     <color type="primary" scheme_preference="light">#d6f5e6</color>
     <color type="primary" scheme_preference="dark">#2b144d</color>
