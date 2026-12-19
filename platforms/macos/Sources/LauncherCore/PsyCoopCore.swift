@@ -252,6 +252,18 @@ public enum PsyCoopCatalog {
         .init(id: "butcher", displayName: "The Butcher"),
         .init(id: "fredtshirt", displayName: "Casual Fred (Unused)"),
         .init(id: "crystal", displayName: "Crystal Flowers"),
+        .init(id: "elton", displayName: "Elton Fir"),
+        .init(id: "nils", displayName: "Nils Lutefisk"),
+        .init(id: "jt", displayName: "J.T. Hoofburger"),
+        .init(id: "kitty", displayName: "Kitty Bubai"),
+        .init(id: "franke", displayName: "Franke Athens"),
+        .init(id: "clem", displayName: "Clem Foote"),
+        .init(id: "scoutford", displayName: "Scoutmaster Ford"),
+        .init(id: "skipperford", displayName: "Admiral Ford"),
+        .init(id: "tiger", displayName: "El Tiger (Luchador)"),
+        .init(id: "dragon", displayName: "El Dragon (Luchador)"),
+        .init(id: "eagle", displayName: "El Eagle (Luchador)"),
+        .init(id: "edgar", displayName: "Edgar Teglee"),
     ]
 
     public static let gamemodes: [GameModeOption] = [

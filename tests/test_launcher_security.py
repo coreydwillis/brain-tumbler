@@ -510,13 +510,15 @@ class LauncherSecurityTests(unittest.TestCase):
                 bad_lines.append(f"L{idx}: {line.strip()}")
         self.assertEqual(bad_lines, [], f"Unescaped '&' in GTK4 Adw markup: {bad_lines}")
 
-        # 33 playable characters including rare & unused models (Velvetopia Raz, Ninja Ford, Casual Fred, Butcher, El Cobra)
-        self.assertEqual(len(CHARACTERS), 33)
-        self.assertEqual(len(CHARACTER_DETAILS), 33)
+        # 45 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Edgar, and rare/unused models
+        self.assertEqual(len(CHARACTERS), 45)
+        self.assertEqual(len(CHARACTER_DETAILS), 45)
         char_ids = {cid for cid, _ in CHARACTERS}
         for required in ("raz", "lili", "sheegor", "loboto", "gman", "gloria", "fred", "chloe",
                          "benny", "maloof", "mikhail", "phoebe", "quentin", "vernon", "matador", "napoleon",
-                         "bvraz", "ninjaford", "chefford", "kidcoach", "cobra", "butcher", "fredtshirt", "crystal"):
+                         "bvraz", "ninjaford", "chefford", "kidcoach", "cobra", "butcher", "fredtshirt", "crystal",
+                         "elton", "nils", "jt", "kitty", "franke", "clem", "scoutford", "skipperford",
+                         "tiger", "dragon", "eagle", "edgar"):
             self.assertIn(required, char_ids)
 
         # Verify LAN beacon parser extracts password-protected flag & server name backward-compatibly

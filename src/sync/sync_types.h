@@ -49,6 +49,18 @@ enum class CharacterId : std::uint16_t {
     Butcher = 30,
     CasualFred = 31,
     Crystal = 32,
+    Elton = 33,
+    Nils = 34,
+    JT = 35,
+    Kitty = 36,
+    Franke = 37,
+    Clem = 38,
+    ScoutmasterFord = 39,
+    AdmiralFord = 40,
+    ElTiger = 41,
+    ElDragon = 42,
+    ElEagle = 43,
+    Edgar = 44,
     CustomBase = 1000,
 };
 

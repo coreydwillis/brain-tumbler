@@ -1092,7 +1092,7 @@ int main() {
 
     // 15. v0.9.49 Expanded 17-character roster (Sheegor..Chloe), Music Watchdog, Player Collision & Friendly Fire
     {
-        PSY_CHECK(CharacterRegistry::builtins().size() == 33);
+        PSY_CHECK(CharacterRegistry::builtins().size() == 45);
         const auto sheegor = CharacterRegistry::find_by_short_name("sheegor");
         const auto loboto = CharacterRegistry::find_by_short_name("loboto");
         const auto gman = CharacterRegistry::find_by_short_name("gman");
@@ -1722,8 +1722,10 @@ int main() {
         PSY_CHECK(all_lua.find("bDisableTutorialBoxes") != std::string::npos);
         PSY_CHECK(all_lua.find("AddTutorialBox") != std::string::npos);
 
-        // Verify all 8 new rare/unused characters resolve cleanly (total 33)
-        for (const char* cname : {"bvraz", "ninjaford", "chefford", "kidcoach", "cobra", "butcher", "fredtshirt", "crystal"}) {
+        // Verify all 20 rare, unused, Luchador, Ford disguise, and Camp Kid additions resolve cleanly (total 45)
+        for (const char* cname : {"bvraz", "ninjaford", "chefford", "kidcoach", "cobra", "butcher", "fredtshirt", "crystal",
+                                  "elton", "nils", "jt", "kitty", "franke", "clem", "scoutford", "skipperford",
+                                  "tiger", "dragon", "eagle", "edgar"}) {
             const auto def = CharacterRegistry::find_by_short_name(cname);
             PSY_CHECK(def.has_value());
             PSY_CHECK(!def->mesh_path.empty() && !def->sfx_spawn_lines.empty());

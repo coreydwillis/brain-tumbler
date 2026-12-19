@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.55"
+$AppVersion = "0.9.56"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -50,7 +50,19 @@ $Characters = @(
     @{ Id = "cobra";        Name = "El Cobra / Luchador (All Levels)" },
     @{ Id = "butcher";      Name = "The Butcher (All Levels)" },
     @{ Id = "fredtshirt";   Name = "Casual Fred (Unused Model)" },
-    @{ Id = "crystal";      Name = "Crystal Flowers (All Levels)" }
+    @{ Id = "crystal";      Name = "Crystal Flowers (All Levels)" },
+    @{ Id = "elton";        Name = "Elton Fir (All Levels)" },
+    @{ Id = "nils";         Name = "Nils Lutefisk (All Levels)" },
+    @{ Id = "jt";           Name = "J.T. Hoofburger (All Levels)" },
+    @{ Id = "kitty";        Name = "Kitty Bubai (All Levels)" },
+    @{ Id = "franke";       Name = "Franke Athens (All Levels)" },
+    @{ Id = "clem";         Name = "Clem Foote (All Levels)" },
+    @{ Id = "scoutford";    Name = "Scoutmaster Ford (All Levels)" },
+    @{ Id = "skipperford";  Name = "Admiral Ford (All Levels)" },
+    @{ Id = "tiger";        Name = "El Tiger / Luchador (All Levels)" },
+    @{ Id = "dragon";       Name = "El Dragon / Luchador (All Levels)" },
+    @{ Id = "eagle";        Name = "El Eagle / Luchador (All Levels)" },
+    @{ Id = "edgar";        Name = "Edgar Teglee (All Levels)" }
 )
 
 $Worlds = @(

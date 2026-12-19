@@ -53,9 +53,9 @@ All six party modes below automatically unlock all 8 PSI powers, all key Psychon
 
 ---
 
-## All 33 Playable Characters (Available in Every Level)
+## All 45 Playable Characters (Available in Every Level)
 
-On first launch, `psycoopdx` extracts all 32 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched (or XAJP v201 retargeted) `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native walking/jumping animations (including walking atop the Levitation Thought Bubble ball), visible held items (including the Cobweb Duster, Dowsing Rod, Smelling Salts, Bacon, and Brainer), authentic character-specific voice & action sound effects, radial wheel emotes, and synced native Psychonauts particle FX across all 50 levels on Linux, macOS, and Windows.
+On first launch, `psycoopdx` extracts all 44 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched (or XAJP v201 retargeted) `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native walking/jumping animations (including walking atop the Levitation Thought Bubble ball), visible held items (including the Cobweb Duster, Dowsing Rod, Smelling Salts, Bacon, and Brainer), authentic character-specific voice & action sound effects, radial wheel emotes, and synced native Psychonauts particle FX across all 50 levels on Linux, macOS, and Windows.
 
 Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS), or via `/char <name>`:
 
@@ -94,13 +94,25 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 | `/char butcher` | The Butcher | `characters/butcher.plb` |
 | `/char fredtshirt` | Casual Fred (Unused Model) | `characters/fredbonaparte_tshirt.plb` |
 | `/char crystal` | Crystal Flowers | `characters/crystal.plb` |
+| `/char elton` | Elton Fir | `characters/elton.plb` |
+| `/char nils` | Nils Lutefisk | `characters/nils.plb` |
+| `/char jt` | J.T. Hoofburger | `characters/jt.plb` |
+| `/char kitty` | Kitty Bubai | `characters/kitty.plb` |
+| `/char franke` | Franke Athens | `characters/franke.plb` |
+| `/char clem` | Clem Foote | `characters/flounder.plb` |
+| `/char scoutford` | Scoutmaster Ford | `characters/janitorscoutmaster.plb` |
+| `/char skipperford` | Admiral Ford | `characters/janitorskipper.plb` |
+| `/char tiger` | El Tiger (Luchador) | `characters/luchalibre_tiger.plb` |
+| `/char dragon` | El Dragon (Luchador) | `characters/luchalibre_dragon.plb` |
+| `/char eagle` | El Eagle (Luchador) | `characters/luchalibre_eagle.plb` |
+| `/char edgar` | Edgar Teglee | `characters/edgarteglee.plb` |
 
 ## Synced Animations, Radial Emote Wheel, Native Particle FX & Held Items
 - **Interactive 8-Slice Radial Emote Wheel (`B` key or `F2 -> Open Emote Wheel`):** Choose from **Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, and GG** via `1`-`8` or Arrows/`WASD` + `Enter`. Each slice plays a character-specific animation (including Raz's native `idle_bowandwave.jan`, `etherdance.jan`, `dance01.jan`, `dartidleshrug.jan`, `kissbrain_idle.jan`, and NPC/Camp Kid dances & gestures) paired with an authentic character voiceline synced to nearby teammates!
 - **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus native `Global.Effects.PsiBlastHitFX` ground shockwaves and `Global.Effects.RazDamageFX` hit sparks.
 - **Thought Bubble & Levitation:** Double-jump burst (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball (`Global.Effects.PsiBallRingsFX`), Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
 - **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionEmitterObject` swirling clouds for Confusion, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and psychic ring pulses + auras for Telekinesis & Clairvoyance.
-- **Cobweb Duster & Held Items:** Visible on ALL 33 characters locally AND replicated to remote players with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles!
+- **Cobweb Duster & Held Items:** Visible on ALL 45 characters locally AND replicated to remote players with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles!
 - **Psychic Waypoint Pings (`F5` / `⌥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.
 
 ## Interactive In-Game Chat & Quick Menu
