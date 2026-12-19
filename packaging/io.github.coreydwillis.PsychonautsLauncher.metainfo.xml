@@ -2,21 +2,21 @@
 <component type="desktop-application">
   <id>io.github.coreydwillis.PsychonautsLauncher</id>
   <name>Psychonauts Launcher</name>
-  <summary>Display, graphics, and Gamescope launcher for Psychonauts</summary>
+  <summary>Display, enhanced graphics, and control launcher for Psychonauts (2005)</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.coreydwillis">
     <name>Corey Willis</name>
   </developer>
   <description>
-    <p>Psychonauts Launcher lets you configure resolution, fullscreen, VSync, anti-aliasing, shadows, full-screen effects, gamma, and Gamescope scaling before launching Psychonauts.</p>
+    <p>Psychonauts Launcher lets you configure resolution, display options, enhanced runtime graphics, and modern camera and controller bindings before launching Psychonauts (2005).</p>
     <ul>
-      <li>Writes DisplaySettings.ini cleanly before launching the game</li>
-      <li>Applies universal modernization fixes (un-inverted camera controls, modern controller right-stick fix, optional Smart Camera toggle)</li>
-      <li>Uses Gamescope, system OpenAL, and SDL audio fixes on Linux, plus native compatibility fixes on macOS and Windows</li>
-      <li>Supports automatic updates from official GitHub Releases</li>
+      <li>Writes DisplaySettings.ini and syncs profile control bindings automatically across all saved profiles</li>
+      <li>Adds optional Enhanced Graphics: draw distance, mesh LOD, shadow resolution, NPC shadow distance, menu blur quality, anisotropic filtering, MSAA, Alpha-to-Coverage foliage anti-aliasing, forced trilinear filtering, camera FOV, HUD scaling, and post-processing toggles</li>
+      <li>Applies universal modernization fixes including un-inverted camera controls, modern controller right-stick mapping, and auto-center camera options</li>
+      <li>Runs Psychonauts natively inside a hardened Linux Flatpak sandbox with automatic GitHub Releases update checks</li>
     </ul>
-    <p>You need your own copy of Psychonauts. No game files are included.</p>
+    <p>You need your own legitimate copy of Psychonauts. No copyrighted game files are included.</p>
   </description>
   <launchable type="desktop-id">io.github.coreydwillis.PsychonautsLauncher.desktop</launchable>
   <branding>
@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.7" date="2026-12-19">
+      <description>
+        <p>Fixed empty AppStream catalog XML in CI Flatpak builds so Bazaar and GNOME Software display the proper app title, GPL-3.0-or-later license, OARS All Ages rating, description, and release notes.</p>
+      </description>
+    </release>
     <release version="0.8.6" date="2026-12-19">
       <description>
         <p>Fixed Linux Psychonauts startup crash with libpsygraphics.so inside Flatpak by gating frame enhancements on GameApp::RenderFrame() instead of the early ERenderer::initPlatform() swap.</p>

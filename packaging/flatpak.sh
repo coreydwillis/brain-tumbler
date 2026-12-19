@@ -56,26 +56,26 @@ if command -v desktop-file-validate >/dev/null 2>&1; then
 fi
 if command -v appstreamcli >/dev/null 2>&1; then
     appstreamcli validate --no-net --explain "$files/share/metainfo/$id.metainfo.xml"
-    # Compose AppStream catalog into files/share/app-info/xmls/$id.xml.gz so offline .flatpak bundles
-    # carry full license (GPL-3.0-or-later), description, icon, and OARS age rating for Bazaar / GNOME Software.
-    appstreamcli compose --components="$id" --prefix=/app --origin="$id" \
-        --result-root="$files" --data-dir="$files/share/app-info/xmls" \
-        --icons-dir="$files/share/app-info/icons/flatpak" "$files" 2>/dev/null || true
 fi
-if [ ! -f "$files/share/app-info/xmls/$id.xml.gz" ] && [ ! -f "$files/share/app-info/xmls/flatpak.xml.gz" ]; then
-    mkdir -p "$files/share/app-info/xmls" \
-        "$files/share/app-info/icons/flatpak/256x256" \
-        "$files/share/app-info/icons/flatpak/128x128"
-    if [ -f "packaging/psychonauts-launcher-256.png" ]; then
-        cp "packaging/psychonauts-launcher-256.png" "$files/share/app-info/icons/flatpak/256x256/$id.png"
-        cp "packaging/psychonauts-launcher-256.png" "$files/share/app-info/icons/flatpak/128x128/$id.png"
-    fi
-    python3 - "$files/share/metainfo/$id.metainfo.xml" "$files/share/app-info/xmls/$id.xml.gz" "$id" <<'PY'
+
+# Always build a complete, valid AppStream catalog into files/share/app-info/xmls/$id.xml.gz
+# (note: appstreamcli compose --prefix=/app produces a 20-byte empty gzip when $files has no /app/ subdir).
+rm -rf "$files/share/app-info"
+mkdir -p "$files/share/app-info/xmls" \
+    "$files/share/app-info/icons/flatpak/256x256" \
+    "$files/share/app-info/icons/flatpak/128x128"
+if [ -f "packaging/psychonauts-launcher-256.png" ]; then
+    cp "packaging/psychonauts-launcher-256.png" "$files/share/app-info/icons/flatpak/256x256/$id.png"
+    cp "packaging/psychonauts-launcher-256.png" "$files/share/app-info/icons/flatpak/128x128/$id.png"
+fi
+python3 - "$files/share/metainfo/$id.metainfo.xml" "$files/share/app-info/xmls/$id.xml.gz" "$id" <<'PY'
 import gzip, sys, xml.etree.ElementTree as ET
 src, dst, app_id = sys.argv[1], sys.argv[2], sys.argv[3]
 comp = ET.parse(src).getroot()
-icon = ET.SubElement(comp, "icon", {"type": "cached", "width": "256", "height": "256"})
-icon.text = f"{app_id}.png"
+icon256 = ET.SubElement(comp, "icon", {"type": "cached", "width": "256", "height": "256"})
+icon256.text = f"{app_id}.png"
+icon128 = ET.SubElement(comp, "icon", {"type": "cached", "width": "128", "height": "128"})
+icon128.text = f"{app_id}.png"
 stock = ET.SubElement(comp, "icon", {"type": "stock"})
 stock.text = app_id
 root = ET.Element("components", {"version": "0.14", "origin": "flatpak"})
@@ -83,8 +83,12 @@ root.append(comp)
 xml_bytes = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8") + b"\n"
 with gzip.open(dst, "wb") as fh:
     fh.write(xml_bytes)
+# Sanity-check the generated catalog so an empty or malformed XML can never ship
+check = gzip.open(dst, "rb").read().decode("utf-8")
+assert f"<id>{app_id}</id>" in check and "<project_license>" in check and "<content_rating" in check, (
+    "Generated AppStream catalog XML is incomplete"
+)
 PY
-fi
 
 # Fully sandboxed least-privilege permissions (no host-spawn portal escape, no forced X11 socket):
 #   - 32-bit Psychonauts runs directly inside the sandbox via Compat.i386 + GL32 + bundled sdl12-compat (native Wayland)
