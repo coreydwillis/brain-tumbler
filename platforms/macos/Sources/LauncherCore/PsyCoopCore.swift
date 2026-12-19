@@ -1333,8 +1333,8 @@ public enum GameLauncher {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"
         }
-        if pl.found && !pl.graphicsEnv.isEmpty, let gfxDylib = pl.graphicsDylibPath {
-            for (k, v) in pl.graphicsEnv {
+        if plSettings.found && !plSettings.graphicsEnv.isEmpty, let gfxDylib = plSettings.graphicsDylibPath {
+            for (k, v) in plSettings.graphicsEnv {
                 env[k] = v
             }
             env["DYLD_INSERT_LIBRARIES"] = "\(dylibURL.path):\(gfxDylib)"
