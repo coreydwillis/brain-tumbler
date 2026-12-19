@@ -107,6 +107,15 @@ public:
             }
         }
 
+        if (mode_panel.photo_mode) {
+            status.clear();
+            active_msgs.clear();
+            roster.clear();
+            mode_panel.visible = false;
+            mode_panel.show_radar = false;
+            mode_panel.hotkey_strip.clear();
+        }
+
         if (status.empty() && active_msgs.empty() && roster.empty() && !mode_panel.visible &&
             !chat_overlay.open && !quick_menu.open && !quick_menu.emote_wheel.open) {
             return;

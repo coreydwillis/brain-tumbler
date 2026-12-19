@@ -315,6 +315,12 @@ public enum PsyCoopCatalog {
             badge: "BOSS RUSH",
             summary: "Fight all 7 Psychonauts bosses back-to-back with your team (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher). All PSI Powers, Revive & Shared Healing ON!"
         ),
+        .init(
+            id: "keep_away",
+            displayName: "Psychic Crown (Golden Relic Keep-Away)",
+            badge: "PSYCHIC CROWN",
+            summary: "Grab the golden relic spawned in the arena and keep it away from rivals (+10 pts/s). Tag the crown holder after their 2.5s shield to steal (+25 pts); first to target score wins!"
+        ),
     ]
 
     public static let levelCategories: [LevelCategory] = [

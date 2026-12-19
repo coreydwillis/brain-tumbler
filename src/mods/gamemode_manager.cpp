@@ -267,6 +267,10 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     } else if (mode == GameMode::BossRush) {
         mode_name = "boss_rush";
         mode_brief = "Co-op Boss Rush: Defeat all 7 Psychonauts bosses back-to-back! All PSI powers, items, Revive & Shared Healing ON. Host presses F10!";
+    } else if (mode == GameMode::PsychicCrown) {
+        mode_name = "keep_away";
+        mode_brief = "Psychic Crown (Keep-Away): Grab the Golden Crown (+10 pts/s) and evade rivals! Tagging the holder steals it (+25 pts). First to " +
+                     std::to_string(crown_score_goal_) + " pts wins! Host presses F10!";
     }
 
     auto& g = net.session().global_sync_table();
@@ -298,6 +302,12 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     g.set("kothRotateIn", static_cast<std::int64_t>(0));
     g.set("kothZoneIdx", static_cast<std::int64_t>(-1));
     g.set("raceCount", static_cast<std::int64_t>(0));
+    crown_holder_idx_ = 0xFF;
+    crown_cooldown_sec_ = 0.0f;
+    crown_score_accum_ = 0.0f;
+    g.set("crownHolder", std::string(""));
+    g.set("crownHolderIdx", static_cast<std::int64_t>(-1));
+    g.set("crownCooldown", static_cast<std::int64_t>(0));
 
     // Party/competitive modes unlock all 8 PSI powers, key items & all 48 maps + Hub Warp Portal automatically;
     // Co-op Campaign respects natural area gating unless Free-Roam Override is enabled!
@@ -361,6 +371,9 @@ GameMode GameModeManager::cycle_mode(CoopNetworkManager& net, EngineAdapter* ada
     } else if (cur == GameMode::Infection) {
         next = GameMode::BossRush;
         label = "Boss Rush Gauntlet (F10 to start 7-boss run)";
+    } else if (cur == GameMode::BossRush) {
+        next = GameMode::PsychicCrown;
+        label = "Psychic Crown Keep-Away (F10 to start round)";
     } else {
         next = GameMode::Coop;
         label = "Co-op Campaign";
@@ -1027,6 +1040,10 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
         start_boss_rush(net, adapter, 0);
         return true;
     }
+    if (active == GameMode::PsychicCrown) {
+        start_psychic_crown(net, adapter, lvl, crown_round_duration_sec_, crown_score_goal_);
+        return true;
+    }
     return false;
 }
 
@@ -1058,6 +1075,12 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
     g.set("kothContested", false);
     g.set("kothZoneIdx", static_cast<std::int64_t>(-1));
     g.set("raceCount", static_cast<std::int64_t>(0));
+    crown_holder_idx_ = 0xFF;
+    crown_cooldown_sec_ = 0.0f;
+    crown_score_accum_ = 0.0f;
+    g.set("crownHolder", std::string(""));
+    g.set("crownHolderIdx", static_cast<std::int64_t>(-1));
+    g.set("crownCooldown", static_cast<std::int64_t>(0));
 
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -1252,6 +1275,53 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (!advance_boss_rush_stage(net, adapter, true) && adapter) {
             adapter->show_hud_message("[psycoopdx] No active Boss Rush run. Use /bossstart or F10 in Boss Rush mode.");
         }
+        return true;
+    }
+
+    if (cmd == "/crownstart" || cmd == "/keepawaystart") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Psychic Crown.");
+            return true;
+        }
+        std::string arena;
+        float dur = crown_round_duration_sec_;
+        std::int64_t goal = crown_score_goal_;
+        std::string tok1, tok2, tok3;
+        iss >> tok1 >> tok2 >> tok3;
+        auto is_num = [](const std::string& s) {
+            return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+        };
+        if (!tok1.empty()) {
+            if (is_num(tok1)) {
+                dur = std::clamp(static_cast<float>(std::atoi(tok1.c_str())), 30.0f, 600.0f);
+                if (is_num(tok2)) goal = std::clamp<std::int64_t>(std::atoi(tok2.c_str()), 30, 1000);
+            } else {
+                if (!resolve_optional_arena(tok1)) return true;
+                arena = tok1;
+                if (is_num(tok2)) dur = std::clamp(static_cast<float>(std::atoi(tok2.c_str())), 30.0f, 600.0f);
+                if (is_num(tok3)) goal = std::clamp<std::int64_t>(std::atoi(tok3.c_str()), 30, 1000);
+            }
+        }
+        if (current_mode(net) != GameMode::PsychicCrown) set_mode(net, GameMode::PsychicCrown, adapter);
+        start_psychic_crown(net, adapter, arena, dur, goal);
+        return true;
+    }
+
+    if (cmd == "/spectate" || cmd == "/spec") {
+        std::string arg;
+        iss >> arg;
+        if (adapter) net.toggle_spectate(*adapter, arg);
+        return true;
+    }
+
+    if (cmd == "/photo" || cmd == "/hud") {
+        std::string arg;
+        iss >> arg;
+        const std::string low = to_lower_ascii(arg);
+        bool next_state = !net.photo_mode();
+        if (low == "on" || low == "hide" || low == "1") next_state = true;
+        else if (low == "off" || low == "show" || low == "0") next_state = false;
+        net.set_photo_mode(next_state, adapter);
         return true;
     }
 
@@ -1839,11 +1909,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else if (m == "boss_rush" || m == "bossrush" || m == "boss") {
                 set_mode(net, GameMode::BossRush, adapter);
                 net.send_chat("Mode switched to Co-op Boss Rush! (Press F10 or /bossstart to begin 7-boss gauntlet)");
+            } else if (m == "keep_away" || m == "keepaway" || m == "crown" || m == "psychic_crown") {
+                set_mode(net, GameMode::PsychicCrown, adapter);
+                net.send_chat("Mode switched to Psychic Crown Keep-Away! (Press F10 or /crownstart to start)");
             } else if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect, bossrush");
+                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect, bossrush, crown");
             }
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect|bossrush>");
+            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect|bossrush|crown>");
         }
         return true;
     }
@@ -1944,6 +2017,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             else if (m == GameMode::MentalRace) mname = "Mental Race";
             else if (m == GameMode::Infection) mname = "Censor Infection";
             else if (m == GameMode::BossRush) mname = "Boss Rush";
+            else if (m == GameMode::PsychicCrown) mname = "Psychic Crown";
 
             auto kc = net.session().global_sync_table().get("keep_cutscenes");
             const bool keep_cs = (kc.has_value() && std::holds_alternative<bool>(*kc)) ? std::get<bool>(*kc) : false;
@@ -2080,9 +2154,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/help") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /goto <world> | /cp | /returncp | /tp <p> | /emote <id> | /unstuck | /ready | /rules");
+            adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /goto <world> | /cp | /spectate [p] | /photo | /tp <p> | /emote <id> | /unstuck | /ready | /rules");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /bossstart | /nextboss | /gravity | /moon | /speed | /turbo | /difficulty | /collision | /ff | /lock");
+                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /crownstart | /bossstart | /gravity | /speed | /difficulty | /collision | /ff | /lock");
             }
         }
         return true;
@@ -2110,6 +2184,7 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
         if (m == "mental_race" || m == "race") return GameMode::MentalRace;
         if (m == "infection" || m == "censor_infection" || m == "infect") return GameMode::Infection;
         if (m == "boss_rush" || m == "bossrush" || m == "boss") return GameMode::BossRush;
+        if (m == "keep_away" || m == "keepaway" || m == "crown" || m == "psychic_crown") return GameMode::PsychicCrown;
         return GameMode::Coop;
     }
     return mode_;
@@ -2128,6 +2203,12 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         if (pending_arena_reanchor_mode_ == GameMode::KingOfTheMind && mode_ == GameMode::KingOfTheMind) {
             rebuild_koth_zones(net, adapter, pending_arena_reanchor_level_);
             publish_koth_zone(net, 0);
+        } else if (pending_arena_reanchor_mode_ == GameMode::PsychicCrown && mode_ == GameMode::PsychicCrown) {
+            rebuild_koth_zones(net, adapter, pending_arena_reanchor_level_);
+            crown_pos_ = (koth_zones_.size() >= 2) ? koth_zones_[1] : (koth_zones_.empty() ? anchor : koth_zones_[0]);
+            g.set("crownX", static_cast<double>(crown_pos_.x));
+            g.set("crownY", static_cast<double>(crown_pos_.y));
+            g.set("crownZ", static_cast<double>(crown_pos_.z));
         } else if (pending_arena_reanchor_mode_ == GameMode::MentalRace && mode_ == GameMode::MentalRace) {
             static constexpr std::array<Vec3, kRaceCheckpointCount> kRaceOffsets = {{
                 Vec3{350.0f, 0.0f, 100.0f},
@@ -2169,6 +2250,8 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_infection(net, dt_seconds);
     } else if (mode_ == GameMode::BossRush) {
         tick_boss_rush(net, dt_seconds, adapter);
+    } else if (mode_ == GameMode::PsychicCrown) {
+        tick_psychic_crown(net, dt_seconds);
     }
 
     const RoundState cur_rs = round_state(net);
@@ -3087,6 +3170,215 @@ void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, 
                 advance_boss_rush_stage(net, adapter, false);
             }
         }
+    }
+}
+
+void GameModeManager::start_psychic_crown(CoopNetworkManager& net,
+                                          EngineAdapter* adapter,
+                                          const std::string& arena_level,
+                                          float round_seconds,
+                                          std::int64_t score_goal) {
+    if (net.role() != NetworkRole::Host) return;
+    if (mode_ != GameMode::PsychicCrown) {
+        round_number_ = 0;
+    }
+    mode_ = GameMode::PsychicCrown;
+    pending_arena_reanchor_level_.clear();
+    crown_round_duration_sec_ = std::max(20.0f, round_seconds);
+    crown_score_goal_ = std::max<std::int64_t>(20, score_goal);
+    timer_sec_ = crown_round_duration_sec_;
+    crown_cooldown_sec_ = 0.0f;
+    crown_score_accum_ = 0.0f;
+    crown_holder_idx_ = 0xFF;
+    last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
+    last_published_cooldown_ = 0;
+    ++round_number_;
+
+    const auto& players = net.session().network_players();
+    const std::string target_lvl = arena_level.empty() ? players[0].level_code : arena_level;
+    rebuild_koth_zones(net, adapter, target_lvl);
+    if (koth_zones_.size() >= 2) {
+        crown_pos_ = koth_zones_[1];
+    } else if (!koth_zones_.empty()) {
+        crown_pos_ = koth_zones_[0];
+    } else {
+        const Vec3 anchor = net.latest_player_state(0).position;
+        crown_pos_ = Vec3{anchor.x + 380.0f, anchor.y, anchor.z + 180.0f};
+    }
+
+    auto& g = net.session().global_sync_table();
+    g.set("gamemode", std::string("keep_away"));
+    g.set("arenaLevel", target_lvl);
+    g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+    g.set("roundNumber", round_number_);
+    g.set("timer", last_published_timer_);
+    g.set("scoreGoal", crown_score_goal_);
+    g.set("winner", std::string(""));
+    g.set("crownHolder", std::string(""));
+    g.set("crownHolderIdx", static_cast<std::int64_t>(-1));
+    g.set("crownCooldown", static_cast<std::int64_t>(0));
+    g.set("crownX", static_cast<double>(crown_pos_.x));
+    g.set("crownY", static_cast<double>(crown_pos_.y));
+    g.set("crownZ", static_cast<double>(crown_pos_.z));
+
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        auto& pst = net.session().player_sync_table(i);
+        pst.set("isSeeker", false);
+        pst.set("isCaught", false);
+        pst.set("score", static_cast<std::int64_t>(0));
+    }
+
+    if (!arena_level.empty()) {
+        bool any_other_level = false;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (players[i].connected && players[i].level_code != arena_level) {
+                any_other_level = true;
+                break;
+            }
+        }
+        if (any_other_level) {
+            if (players[0].level_code != arena_level) {
+                pending_arena_reanchor_level_ = arena_level;
+                pending_arena_reanchor_mode_ = GameMode::PsychicCrown;
+            }
+            net.broadcast_warp(arena_level, players[0].level_code != arena_level ? adapter : nullptr);
+        }
+    }
+    net.send_chat("Psychic Crown Round #" + std::to_string(round_number_) + "! Grab the Golden Crown (+10 pts/s) - first to " +
+                  std::to_string(crown_score_goal_) + " pts wins!");
+}
+
+void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_seconds) {
+    (void)net.drain_collected_records();
+    const RoundState state = round_state(net);
+    auto& g = net.session().global_sync_table();
+    const auto& players = net.session().network_players();
+
+    if (state == RoundState::Ended) {
+        timer_sec_ -= dt_seconds;
+        const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+        if (sec_left != last_published_timer_) {
+            last_published_timer_ = sec_left;
+            g.set("timer", sec_left);
+        }
+        if (timer_sec_ <= 0.0f) {
+            g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+            g.set("timer", static_cast<std::int64_t>(0));
+        }
+        return;
+    }
+    if (state != RoundState::Active) return;
+
+    timer_sec_ -= dt_seconds;
+    const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+    if (sec_left != last_published_timer_) {
+        last_published_timer_ = sec_left;
+        g.set("timer", sec_left);
+    }
+
+    if (crown_cooldown_sec_ > 0.0f) {
+        crown_cooldown_sec_ = std::max(0.0f, crown_cooldown_sec_ - dt_seconds);
+    }
+    const std::int64_t cd_i = static_cast<std::int64_t>(std::ceil(crown_cooldown_sec_));
+    if (cd_i != last_published_cooldown_) {
+        last_published_cooldown_ = cd_i;
+        g.set("crownCooldown", cd_i);
+    }
+
+    const std::string& host_lvl = players[0].level_code;
+    if (crown_holder_idx_ < kMaxPlayers) {
+        if (!players[crown_holder_idx_].connected ||
+            (!host_lvl.empty() && players[crown_holder_idx_].level_code != host_lvl)) {
+            crown_holder_idx_ = 0xFF;
+            crown_score_accum_ = 0.0f;
+            g.set("crownHolder", std::string(""));
+            g.set("crownHolderIdx", static_cast<std::int64_t>(-1));
+            net.send_chat("The Psychic Crown was dropped! Follow the golden beacon to grab it!");
+        }
+    }
+
+    if (crown_holder_idx_ == 0xFF) {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            if (!host_lvl.empty() && players[i].level_code != host_lvl) continue;
+            if (distance_3d(net.latest_player_state(i).position, crown_pos_) <= crown_radius_) {
+                crown_holder_idx_ = i;
+                crown_cooldown_sec_ = 2.5f;
+                crown_score_accum_ = 0.0f;
+                g.set("crownHolder", players[i].display_name);
+                g.set("crownHolderIdx", static_cast<std::int64_t>(i));
+                net.send_chat(players[i].display_name + " CLAIMED THE PSYCHIC CROWN! (+10 pts/s)");
+                break;
+            }
+        }
+    } else {
+        crown_pos_ = net.latest_player_state(crown_holder_idx_).position;
+        g.set("crownX", static_cast<double>(crown_pos_.x));
+        g.set("crownY", static_cast<double>(crown_pos_.y));
+        g.set("crownZ", static_cast<double>(crown_pos_.z));
+
+        if (crown_cooldown_sec_ <= 0.0f) {
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (i == crown_holder_idx_ || !players[i].connected) continue;
+                if (!host_lvl.empty() && players[i].level_code != host_lvl) continue;
+                if (distance_3d(net.latest_player_state(i).position, crown_pos_) <= crown_radius_) {
+                    const std::string prev_name = players[crown_holder_idx_].display_name;
+                    crown_holder_idx_ = i;
+                    crown_cooldown_sec_ = 2.5f;
+                    crown_score_accum_ = 0.0f;
+                    add_player_int(net, i, "score", 25);
+                    g.set("crownHolder", players[i].display_name);
+                    g.set("crownHolderIdx", static_cast<std::int64_t>(i));
+                    net.send_chat(players[i].display_name + " STOLE THE PSYCHIC CROWN from " + prev_name + " (+25 pts)!");
+                    const std::int64_t steal_sc = read_player_int(net, i, "score");
+                    if (steal_sc >= crown_score_goal_) {
+                        add_player_int(net, i, "wins", 1);
+                        g.set("winner", players[i].display_name);
+                        g.set("podiumSummary", build_podium_summary(net));
+                        g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+                        timer_sec_ = 10.0f;
+                        last_published_timer_ = 10;
+                        g.set("timer", static_cast<std::int64_t>(10));
+                        net.send_chat("PSYCHIC CROWN CHAMPION: " + players[i].display_name +
+                                      " reached " + std::to_string(steal_sc) + " pts!");
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+
+        crown_score_accum_ += dt_seconds;
+        while (crown_score_accum_ >= 1.0f) {
+            crown_score_accum_ -= 1.0f;
+            add_player_int(net, crown_holder_idx_, "score", 10);
+            const std::int64_t sc = read_player_int(net, crown_holder_idx_, "score");
+            if (sc >= crown_score_goal_) {
+                add_player_int(net, crown_holder_idx_, "wins", 1);
+                g.set("winner", players[crown_holder_idx_].display_name);
+                g.set("podiumSummary", build_podium_summary(net));
+                g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+                timer_sec_ = 10.0f;
+                last_published_timer_ = 10;
+                g.set("timer", static_cast<std::int64_t>(10));
+                net.send_chat("PSYCHIC CROWN CHAMPION: " + players[crown_holder_idx_].display_name +
+                              " reached " + std::to_string(sc) + " pts!");
+                return;
+            }
+        }
+    }
+
+    if (timer_sec_ <= 0.0f) {
+        std::int64_t best_sc = 0;
+        const std::string champ = find_top_scorer_and_award_win(net, best_sc);
+        g.set("winner", champ);
+        g.set("podiumSummary", build_podium_summary(net));
+        g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+        timer_sec_ = 10.0f;
+        last_published_timer_ = 10;
+        g.set("timer", static_cast<std::int64_t>(10));
+        net.send_chat("Time's up! Psychic Crown winner: " + champ + " (" + std::to_string(best_sc) + " pts)!");
     }
 }
 

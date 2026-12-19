@@ -337,7 +337,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.57"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.58"
         return "v\(ver)"
     }()
 
@@ -1275,7 +1275,7 @@ struct ContentView: View {
                                     Text("8 seconds").tag(8)
                                 }
                             }
-                            if model.hostGamemode == "figment_hunt" || model.hostGamemode == "king_of_the_mind" {
+                            if model.hostGamemode == "figment_hunt" || model.hostGamemode == "king_of_the_mind" || model.hostGamemode == "keep_away" {
                                 Picker("Target Score", selection: $model.scoreGoal) {
                                     Text("100 points").tag(100)
                                     Text("150 points").tag(150)
@@ -1977,7 +1977,10 @@ struct ContentView: View {
                     Text("Private whisper, toggle match Ready check ([RDY]), or list connected players").font(.caption)
                 }
                 LabeledContent("/mode <mode>") {
-                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush").font(.caption.monospaced())
+                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away").font(.caption.monospaced())
+                }
+                LabeledContent("/spectate [player] | /photo") {
+                    Text("Ghost-cam spectate a teammate (/spectate next/off) or hide HUD for screenshots").font(.caption)
                 }
                 LabeledContent("/hidestart .. /infectstart [world]") {
                     Text("Start any competitive round in a named world or code with Top-3 Podium (Host)").font(.caption)

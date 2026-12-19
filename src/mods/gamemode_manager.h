@@ -18,6 +18,7 @@ enum class GameMode : std::uint8_t {
     MentalRace = 5,
     Infection = 6,
     BossRush = 7,
+    PsychicCrown = 8,
 };
 
 struct BossRushStage {
@@ -90,6 +91,11 @@ public:
     bool advance_boss_rush_stage(CoopNetworkManager& net,
                                  EngineAdapter* adapter,
                                  bool manual_skip = false);
+    void start_psychic_crown(CoopNetworkManager& net,
+                             EngineAdapter* adapter,
+                             const std::string& arena_level = "",
+                             float round_seconds = 120.0f,
+                             std::int64_t score_goal = 150);
 
     // Starts or restarts a round for the currently active competitive/challenge mode (Host F10 shortcut)
     bool start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter);
@@ -133,6 +139,7 @@ private:
     void tick_mental_race(CoopNetworkManager& net, float dt_seconds);
     void tick_infection(CoopNetworkManager& net, float dt_seconds);
     void tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void tick_psychic_crown(CoopNetworkManager& net, float dt_seconds);
     std::vector<std::uint8_t> pick_initial_seekers(const CoopNetworkManager& net, int desired_count, bool first_round);
 
     GameMode mode_ = GameMode::Coop;
@@ -172,6 +179,13 @@ private:
     float boss_rush_stage_elapsed_sec_ = 0.0f;
     float boss_rush_advance_delay_sec_ = 0.0f;
     bool boss_rush_boss_seen_ = false;
+    float crown_round_duration_sec_ = 120.0f;
+    std::int64_t crown_score_goal_ = 150;
+    float crown_radius_ = 155.0f;
+    float crown_cooldown_sec_ = 0.0f;
+    float crown_score_accum_ = 0.0f;
+    std::uint8_t crown_holder_idx_ = 0xFF;
+    Vec3 crown_pos_{};
     RoundState last_observed_round_state_ = RoundState::Waiting;
     std::string pending_arena_reanchor_level_;
     GameMode pending_arena_reanchor_mode_ = GameMode::Coop;

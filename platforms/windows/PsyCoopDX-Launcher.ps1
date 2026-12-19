@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.57"
+$AppVersion = "0.9.58"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -123,8 +123,9 @@ $Modes = @(
     @{ Id = "figment_hunt";     Name = "Figment Hunt (Collectible Race to 200 Pts)";        Summary = "FIGMENT HUNT: First to 200 pts wins (Figments +10, First Find +15, Cards/Vaults/Baggage +25)." },
     @{ Id = "king_of_the_mind"; Name = "King of the Mind (Hold Rotating Psychic Beacon)";   Summary = "KING OF THE MIND: Hold rotating golden 3D beacon (+10/s solo, +5/s contested). First to 150 pts wins." },
     @{ Id = "mental_race";      Name = "Mental Race (5-Checkpoint Circuit Race)";           Summary = "MENTAL RACE: Follow personal cyan 3D & radar beacons through 5 checkpoints (+25 each, +100 finish)." },
-    @{ Id = "infection";        Name = "Censor Infection (Survive the Growing Censor Swarm)"; Summary = "CENSOR INFECTION: Alpha Censor morphs & hunts Survivors (+15/3s). Survive 90s (+250) or infect all." }
-    @{ Id = "boss_rush";        Name = "Boss Rush (7-Boss Co-op Speedrun Gauntlet)"; Summary = "BOSS RUSH: Defeat all 7 Psychonauts bosses back-to-back with speedrun timer, All PSI Powers & Revive!" }
+    @{ Id = "infection";        Name = "Censor Infection (Survive the Growing Censor Swarm)"; Summary = "CENSOR INFECTION: Alpha Censor morphs & hunts Survivors (+15/3s). Survive 90s (+250) or infect all." },
+    @{ Id = "boss_rush";        Name = "Boss Rush (7-Boss Co-op Speedrun Gauntlet)"; Summary = "BOSS RUSH: Defeat all 7 Psychonauts bosses back-to-back with speedrun timer, All PSI Powers & Revive!" },
+    @{ Id = "keep_away";        Name = "Psychic Crown (Golden Relic Keep-Away)"; Summary = "PSYCHIC CROWN: Hold the golden relic (+10 pts/s) and evade rivals; tag holder after 2.5s shield to steal (+25 pts)!" }
 )
 
 function Sanitize-IniValue([string]$val, [int]$maxLen = 64) {

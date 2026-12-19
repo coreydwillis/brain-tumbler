@@ -47,9 +47,16 @@ All six party modes below automatically unlock all 8 PSI powers, all key Psychon
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
 - Automatically advances to the next arena when a boss falls, and the Host can also advance manually with `/nextboss` or `F2 -> Boss Rush: Next Boss Stage`.
 
-## Fun Physics Modifiers & Shared Team Checkpoints
+### 9. Psychic Crown Keep-Away (`keep_away`)
+- A golden 3D **Psychic Crown** relic spawns at a varied map landmark (tracked by a golden `CROWN` radar blip and 3D beacon while unclaimed).
+- Touch the relic to claim the crown, surround yourself with a golden/psychic aura, and earn **+10 pts/s** while evading rivals.
+- Rivals can tag the crown holder (`<= 1.55m`) after the **2.5-second steal shield** expires to steal the crown immediately for **+25 pts**! If the holder leaves or disconnects, the crown drops right where they stood. First to **150 pts** (or customizable score goal) wins!
+
+## Fun Physics Modifiers, Shared Checkpoints, Spectate & Photo Mode
 - **Server-Wide Gravity & Player Speed:** Scale gravity (`25%`..`200%`, including **50% Moon Gravity**) and player movement/levitation/grind speed (`50%`..`250%`, including **150% Turbo Speed**) across the entire lobby from any launcher, `F2` Quick Menu, or `/gravity`, `/moon`, `/speed`, and `/turbo`.
 - **Shared Team Psychic Checkpoints:** Drop a glowing emerald 3D Checkpoint Beacon + radar marker anywhere in a map (`/checkpoint`, `/cp`, or `F2 -> Drop Team Checkpoint Here`) so any teammate can warp right back with `/returncp` or `F2 -> Warp to Team Checkpoint`.
+- **Teammate Spectate Mode (Ghost Cam):** Toggle invisible third-person ghost camera behind any teammate in your current level via `/spectate [player|next|off]` (alias `/spec`) or `F2 -> Spectate Teammate`. Auto-switches if your target leaves and restores your saved position and visibility cleanly when exiting.
+- **Multiplayer Photo Mode:** Hide the status bar, toast feed, mode scoreboard, radar, roster, and hotkey strip for spotless multiplayer group screenshots via `/photo [on|off]` (alias `/hud`) or `F2 -> Photo Mode`, while keeping `F2`, `B` (Emote Wheel), and `F3` interactive whenever opened.
 
 ---
 
@@ -149,7 +156,10 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
 - `/ready` - Toggle Ready status (`[RDY]` in roster and waiting HUD; notifies Host when all players are ready)
 - `/players` (alias `/who`) - Print connected players with slot, character, world, ping, and role flags
-- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush>` - Change lobby gamemode (Host; broadcasts a synced objective briefing and chime to all players)
+- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush|keep_away>` - Change lobby gamemode (Host; broadcasts a synced objective briefing and chime to all players)
+- `/crownstart [world] [seconds] [goal]` (alias `/keepawaystart`) - Start a Psychic Crown Keep-Away round (Host)
+- `/spectate [player|next|off]` (alias `/spec`) - Enter, cycle, or exit invisible Ghost Cam following a teammate in your current level
+- `/photo [on|off]` (alias `/hud`) - Toggle Multiplayer Photo Mode (hide HUD overlays for screenshots while keeping `F2`, `B`, and `F3` interactive)
 - `/bossstart [1-7]` / `/nextboss` - Start the 7-stage Co-op Boss Rush Gauntlet (optionally at a specific stage) or manually advance to the next boss arena (Host)
 - `/gravity <25-200|moon|low|normal|heavy>` / `/moon` - Change server-wide gravity or toggle 50% Moon Gravity (Host)
 - `/speed <50-250|slow|normal|fast|turbo|hyper>` / `/turbo` - Change server-wide player movement speed or toggle 150% Turbo Speed (Host)

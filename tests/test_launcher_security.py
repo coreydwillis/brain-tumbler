@@ -557,10 +557,11 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("coop_revive = true", ini_text)
             self.assertIn("shared_healing = false", ini_text)
 
-        # Ensure GAMEMODES includes boss_rush and dropdown labels stay short so GTK4 Adw.ComboRow never truncates them with "..."
+        # Ensure GAMEMODES includes boss_rush & keep_away and dropdown labels stay short so GTK4 Adw.ComboRow never truncates them with "..."
         from psycoopdx_launcher.core import GAMEMODES
         mode_ids = {gid for gid, _ in GAMEMODES}
         self.assertIn("boss_rush", mode_ids)
+        self.assertIn("keep_away", mode_ids)
         for _gid, glabel in GAMEMODES:
             self.assertLessEqual(len(glabel), 22, f"Game Mode label too long for ComboRow: {glabel}")
 

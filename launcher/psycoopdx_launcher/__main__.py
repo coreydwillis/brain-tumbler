@@ -1766,6 +1766,7 @@ def run_gui(
                 "mental_race": "5-checkpoint circuit race across the map",
                 "infection": "Survive the growing swarm of infected Censors",
                 "boss_rush": "7-boss Co-op Gauntlet with speedrun timer, all powers & revive",
+                "keep_away": "Hold the golden Psychic Crown (+10/s) and evade rivals; tag to steal (+25)",
             }
             self.host_mode_row.set_subtitle(esc(mode_subtitles.get(mode_id, "")))
             is_coop = mode_id == "coop"
@@ -1784,7 +1785,7 @@ def run_gui(
                 self.seeker_map_row.set_visible(mode_id == "hide_and_seek")
                 self.initial_seekers_row.set_visible(mode_id in ("hide_and_seek", "infection"))
                 self.tag_shield_row.set_visible(mode_id == "tag")
-                self.score_goal_row.set_visible(mode_id in ("figment_hunt", "king_of_the_mind"))
+                self.score_goal_row.set_visible(mode_id in ("figment_hunt", "king_of_the_mind", "keep_away"))
                 self._set_pill_style(self.mode_unlock_pill, "All 8 Powers & 48 Maps Unlocked", "psy-pill-ready")
             else:
                 if free_roam:
