@@ -3,7 +3,9 @@
 // MIT-licensed, zero-dependency UDP matchmaking & NAT hole-punching relay server
 // for online Psychonauts multiplayer without manual router port forwarding (#5).
 //
-// Control protocol (UTF-8 pipe-delimited):
+// PsyNet 2 registers with REGISTER2 and lists with LIST2. It uses PSY2
+// unicast routes and never publishes host addresses in the browser.
+// Legacy control protocol (UTF-8 pipe-delimited):
 //   Host   -> Relay: PSYRELAY1|REGISTER|<room_code>|<players>|<max>|<gamemode>|<level>|<host_name>
 //   Relay  -> Host : PSYRELAY1|REGISTERED|<room_code>|<public_ip>|<public_port>
 //   Host   -> Relay: PSYRELAY1|UNREGISTER|<room_code>

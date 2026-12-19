@@ -28,6 +28,8 @@ struct Link {
     hydro_kx_keypair host_key{};
     hydro_kx_session_keypair keys{};
     Bytes response;
+    // Key exchange establishes per-direction session keys. Host identity
+    // depends on the trusted directory (see docs/psynet-2.md).
     bool ready = false, accepted = false, remote = false, acknowledged = false;
     uint64_t tx = 0, highest = 0, window = 0;
     Clock::time_point seen = Clock::now(), next_signal{}, next_ping{}, last_direct{}, next_probe{};
@@ -95,6 +97,8 @@ struct Link {
         return out;
     }
 
+    // Keep one replay window across ICE and directory traffic. Advance
+    // it only after authentication, allowing UDP delivery out of order.
     Bytes open(const Bytes& packet) {
         if (!ready || packet.size() <= overhead || packet.size() > 2176) return {};
         uint64_t seq = 0;

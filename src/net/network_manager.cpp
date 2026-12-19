@@ -219,7 +219,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     if (unlock_all_powers_) {
         saved_.unlocked_powers |= kPsiAll;
     }
-    if (lan_broadcast_enabled_) {
+    if (lan_broadcast_enabled_ && !relay_enabled_) {
         lan_discovery_.open_broadcaster();
         lan_beacon_accum_ = kLanBeaconPeriodSec; // Broadcast immediately on first tick
     }
@@ -1130,7 +1130,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (role_ == NetworkRole::Host) {
             adapter.show_hud_message("[psycoopdx] Hosting on UDP " + std::to_string(transport_.local_port()) + " as " + local_name_);
         } else if (role_ == NetworkRole::Client && !connected_) {
-            adapter.show_hud_message("[psycoopdx] Connecting to " + host_endpoint_.ip + ":" + std::to_string(host_endpoint_.port) + "...");
+            if (relay_enabled_) adapter.show_hud_message("[psycoopdx] Connecting to PsyNet 2 room " + relay_room_code_);
+            else adapter.show_hud_message("[psycoopdx] Connecting to " + host_endpoint_.ip + ":" + std::to_string(host_endpoint_.port) + "...");
         }
     }
     // Keep Client's server rules (cutscenes & unlock_all_powers) synchronized with Host's GlobalSyncTable
@@ -1328,7 +1329,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
     if (role_ == NetworkRole::Host) {
         check_peer_timeouts(adapter);
-        if (lan_broadcast_enabled_) {
+        if (lan_broadcast_enabled_ && !relay_enabled_) {
             lan_beacon_accum_ += dt_seconds;
             if (lan_beacon_accum_ >= kLanBeaconPeriodSec) {
                 lan_beacon_accum_ = 0.0f;
@@ -3522,9 +3523,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
     }
 
     // Strict source-endpoint authentication:
-    // - Clients ONLY accept packets from host_endpoint_ (or relay_endpoint_ when relayed).
+    // - Online endpoints are unique link IDs assigned after the encrypted handshake.
     // - Hosts ONLY accept non-HandshakeHello packets from the connected peer whose
-    //   peer_endpoints_[sender_global_index] matches dgram.from (or relay_endpoint_ if relayed).
+    //   peer_endpoints_[sender_global_index] matches dgram.from.
     auto& players = session_.network_players();
     if (role_ == NetworkRole::Client) {
         const bool multi_nic_welcome = (!relay_enabled_ && !connected_ &&

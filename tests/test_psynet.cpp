@@ -21,6 +21,20 @@ int main(int argc, char**) {
     REQUIRE(links[0].start(sockets[0],ep,"TEST",true));
     std::this_thread::sleep_for(10ms);
     relay.poll_once();
+    UdpTransport browser;
+    REQUIRE(browser.bind(0));
+    auto list = [&](const std::string& cmd) {
+        browser.send_to(ep,{cmd.begin(),cmd.end()});
+        for (int i=0;i<100;i++) {
+            relay.poll_once();
+            ReceivedDatagram reply;
+            if (browser.poll_receive(reply)) return std::string(reply.payload.begin(),reply.payload.end());
+            std::this_thread::sleep_for(1ms);
+        }
+        return std::string{};
+    };
+    REQUIRE(list("PSYRELAY1|LIST")=="PSYRELAY1|LIST_END|0");
+    REQUIRE(list("PSYRELAY1|LIST2").starts_with("PSYRELAY1|LOBBY|TEST|0.0.0.0|"));
     for (int i=1;i<=2;++i) REQUIRE(links[i].start(sockets[i],ep,"TEST",false));
 
     bool sent[3]{}, received[3]{};

@@ -364,6 +364,7 @@ class LauncherConfig:
     server_name: str = ""
     lobby_password: str = ""
     public_listing: bool = True
+    relay_only: bool = False
     unlock_all_powers: bool = False
     unlock_all_items: bool = False
     hub_warp_portal: bool = True
@@ -804,6 +805,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_ROOM_CODE={safe_room_code}",
         f"PSYCOOP_SERVER_NAME={safe_server_name}",
         f"PSYCOOP_PASSWORD={safe_password}",
+        f"PSYCOOP_RELAY_ONLY={'1' if cfg.relay_only or os.environ.get('PSYCOOP_RELAY_ONLY') == '1' else '0'}",
         f"PSYCOOP_PUBLIC={'1' if cfg.public_listing else '0'}",
         f"PSYCOOP_UNLOCK_ALL_POWERS={'1' if cfg.unlock_all_powers else '0'}",
         f"PSYCOOP_UNLOCK_ALL_ITEMS={'1' if cfg.unlock_all_items else '0'}",

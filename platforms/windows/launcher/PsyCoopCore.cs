@@ -29,6 +29,7 @@ namespace PsyCoopDX
         public int RelayPort = 27779;
         public string RoomCode = "";
         public string ServerName = "";
+        public bool RelayOnly;
         public bool PublicListing = true;
         public string Password = "";
         public bool UnlockAllPowers = false;
@@ -887,6 +888,7 @@ namespace PsyCoopDX
 
             // Password is passed ONLY via environment variable so plaintext is never written to psycoopdx.ini.
             psi.EnvironmentVariables["PSYCOOP_MULTIPLAYER"] = "1";
+            if (opts.RelayOnly) psi.EnvironmentVariables["PSYCOOP_RELAY_ONLY"] = "1";
             psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = SanitizeIniValue(opts.Password, 64);
 
             bool isSteam = gameDir.ToLowerInvariant().Contains("steamapps") ||

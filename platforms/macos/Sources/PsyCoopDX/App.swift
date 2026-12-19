@@ -373,6 +373,9 @@ final class LauncherModel: ObservableObject {
         didSet { UserDefaults.standard.set(serverName, forKey: "psycoop.serverName") }
     }
     @Published var hostPassword: String = ""
+    @Published var relayOnly = UserDefaults.standard.bool(forKey: "psycoop.relayOnly") {
+        didSet { UserDefaults.standard.set(relayOnly, forKey: "psycoop.relayOnly") }
+    }
     @Published var publicListing: Bool = (UserDefaults.standard.object(forKey: "psycoop.publicListing") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(publicListing, forKey: "psycoop.publicListing") }
     }
@@ -945,7 +948,10 @@ final class LauncherModel: ObservableObject {
         launch(cfg)
     }
 
-    private func launch(_ cfg: CoopLaunchConfig) {
+    private func launch(_ input: CoopLaunchConfig) {
+        var settings = input
+        settings.relayOnly = relayOnly
+        let cfg = settings
         guard !isLaunching else { return }
         isLaunching = true
         let targetURL = URL(fileURLWithPath: appPath)
@@ -1681,6 +1687,9 @@ struct ContentView: View {
                     Text(model.lanLobbies.isEmpty ? "LAN & Invite Code" : "LAN & Invite Code (\(model.lanLobbies.count))").tag(JoinViewMode.lan)
                     Text("Online Browser").tag(JoinViewMode.online)
                 }
+                .onChange(of: model.joinViewMode) { method in
+                    if method == .online && !model.relayServer.isEmpty { model.refreshOnlineLobbies() }
+                }
                 .pickerStyle(.segmented)
                 .labelsHidden()
 
@@ -1986,6 +1995,8 @@ struct ContentView: View {
                 Form {
                     Section("Player Identity & Installation") {
                         TextField("Display Name", text: $model.hostName)
+                        Toggle("PsyNet 2 relay only", isOn: $model.relayOnly)
+                            .help("Skip direct connections to keep your network addresses private from other players.")
                         HStack {
                             Image(systemName: model.isGameInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                                 .foregroundColor(model.isGameInstalled ? .green : .orange)

@@ -346,7 +346,7 @@ class LauncherSecurityTests(unittest.TestCase):
                     srv.sendto(b"PSYRELAY1|PONG|1|2|Camp Dedicated Relay", addr)
                 elif msg == "PSYRELAY1|LIST2":
                     srv.sendto(
-                        b"PSYRELAY1|LOBBY|CAMP-482|127.0.0.1|27777|2|16|coop|CAMA|RazHost|0|Camp Fun",
+                        b"PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|RazHost|0|Camp Fun",
                         addr,
                     )
                     srv.sendto(b"PSYRELAY1|LIST_END|1", addr)

@@ -1,4 +1,6 @@
-# PsyNet - Dedicated Online Server & Relay Guide
+# PsyNet server reference
+
+**For 1.1.0, use the [PsyNet 2 setup guide](psynet-2.md).** The original protocol below is for 1.0 clients. Upgrade all players and the relay together to use encrypted rooms and automatic ICE.
 
 Inspired by **`sm64coopdx`'s CoopNet**, `psycoopdx` includes an open-source, MIT-licensed, zero-dependency dedicated UDP matchmaking, NAT hole-punching, and symmetric-NAT relay server (`psycoop_relay`).
 

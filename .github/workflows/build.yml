@@ -50,7 +50,7 @@ jobs:
             echo "ERROR: libpsycoopdx.so exported lua_* symbols that could collide with Psychonauts' Lua 4.0!"
             exit 1
           fi
-          if objdump -T build-linux32/libpsycoopdx.so | grep -E 'GLIBC_2\.(4[2-9]|[5-9])'; then
+          if objdump -T build-linux32/libpsycoopdx.so | grep -E 'GLIBC_2\.(4[2-9]|[5-9][0-9]|[1-9][0-9]{2,})([^0-9]|$)'; then
             echo "ERROR: libpsycoopdx.so requires glibc >= 2.42, which is incompatible with Flatpak Compat.i386 25.08!"
             exit 1
           fi

@@ -207,6 +207,62 @@
           "CheckUpdatesAsync"
         ]
       ]
+    },
+    "PsyNet 2 online play": {
+      "windows": [
+        [
+          "platforms/windows/launcher/PsyCoopCore.cs",
+          "PSYCOOP_DIRECTORY"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "PsyNet 2 relay only"
+        ],
+        [
+          "platforms/windows/launcher/PsyCoopCore.cs",
+          "PSYRELAY1|LIST2"
+        ],
+        [
+          "platforms/windows/launcher/PsyCoopCore.cs",
+          "PSYCOOP_RELAY_ONLY"
+        ]
+      ],
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "PSYCOOP_DIRECTORY"
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "PsyNet 2 relay only"
+        ],
+        [
+          "launcher/psycoopdx_launcher/network_helpers.py",
+          "PSYRELAY1|LIST2"
+        ],
+        [
+          "launcher/psycoopdx_launcher/core.py",
+          "PSYCOOP_RELAY_ONLY"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "PSYCOOP_DIRECTORY"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "PsyNet 2 relay only"
+        ],
+        [
+          "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift",
+          "PSYRELAY1|LIST2"
+        ],
+        [
+          "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift",
+          "PSYCOOP_RELAY_ONLY"
+        ]
+      ]
     }
   }
 }

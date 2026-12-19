@@ -358,7 +358,7 @@ def ping_relay_server(relay_host: str, relay_port: int = 27779, timeout_sec: flo
 
 
 def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec: float = 1.2) -> RelayQueryResult:
-    """Queries an open-source PsyNet (psycoop_relay) server via PSYRELAY1|LIST with reachability info."""
+    """Queries an open-source PsyNet (psycoop_relay) server via PSYRELAY1|LIST2 with reachability info."""
     if not relay_host or not _is_valid_host(relay_host):
         return RelayQueryResult(False, 0, [], explain_relay_error(relay_host))
     found: dict[str, RelayLobby] = {}
@@ -436,7 +436,7 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
 
 
 def query_relay_lobbies(relay_host: str, relay_port: int = 27779, timeout_sec: float = 1.2) -> list[RelayLobby]:
-    """Queries an open-source PsyNet (psycoop_relay) server via PSYRELAY1|LIST."""
+    """Queries an open-source PsyNet (psycoop_relay) server via PSYRELAY1|LIST2."""
     return query_relay_lobbies_ex(relay_host, relay_port, timeout_sec).lobbies
 
 

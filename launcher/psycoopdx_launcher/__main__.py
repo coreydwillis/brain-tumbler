@@ -1401,6 +1401,13 @@ def run_gui(
             self.profile_name_row = Adw.EntryRow(title="Display Name", text=default_name)
             self.profile_name_row.connect("changed", self._on_profile_name_changed)
             ident_group.add(self.profile_name_row)
+            self.relay_only_row = Adw.SwitchRow(
+                title="PsyNet 2 relay only",
+                subtitle="Skip direct connections to keep your network addresses private from other players.",
+            )
+            self.relay_only_row.set_active(bool(self.prefs.get("relay_only", False)))
+            self.relay_only_row.connect("notify::active", self._save_prefs_from_ui)
+            ident_group.add(self.relay_only_row)
 
             self.dir_row = Adw.EntryRow(title="Psychonauts Game Folder", text=str(self.game_dir))
             self.dir_row.connect("changed", lambda *_: self._refresh_game_install_status())
@@ -1769,6 +1776,8 @@ def run_gui(
             self.lan_group.set_visible(view == "lan")
             self.direct_group.set_visible(view == "lan")
             self.online_group.set_visible(view == "online")
+            if view == "online" and self.join_relay_row.get_text().strip():
+                self._on_refresh_online_lobbies()
 
         def _sync_relay_text(self, value: str, source: str) -> None:
             if self._syncing_relay:
@@ -2209,6 +2218,8 @@ def run_gui(
         def _save_prefs_from_ui(self, *_args) -> None:
             pname = self._get_player_name()
             self.prefs["player_name"] = pname
+            if hasattr(self, "relay_only_row"):
+                self.prefs["relay_only"] = self.relay_only_row.get_active()
             self.prefs["host_name"] = pname
             self.prefs["join_name"] = pname
             self.prefs["port"] = self._current_host_port()
@@ -2983,6 +2994,7 @@ def run_gui(
         def _do_launch(self, cfg: LauncherConfig) -> None:
             game_dir = resolve_game_dir(self.dir_row.get_text().strip())
             try:
+                cfg.relay_only = self.relay_only_row.get_active()
                 proc = launch_psychonauts(game_dir, cfg)
                 log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
                 log_path = Path.home() / ".local" / "share" / "psycoopdx" / f"game-{log_role}.log"
