@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build-linux-x86:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +27,10 @@ jobs:
           cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
           cmake --build build-linux32 --parallel
           ctest --test-dir build-linux32 --output-on-failure
+          if objdump -T build-linux32/libpsycoopdx.so | grep -E 'GLIBC_2\.(4[2-9]|[5-9])'; then
+            echo "ERROR: libpsycoopdx.so requires glibc >= 2.42, which is incompatible with Flatpak Compat.i386 25.08!"
+            exit 1
+          fi
 
       - name: Build 32-bit sdl12-compat (native Wayland support for Flatpak)
         run: |

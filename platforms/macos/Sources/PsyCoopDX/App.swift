@@ -145,8 +145,12 @@ final class LauncherModel: ObservableObject {
 
     @Published var lanIP: String = NetworkUtils.detectLanIP()
     @Published var appPath: String = UserDefaults.standard.string(forKey: "psycoop.appPath") ?? GameLauncher.defaultAppURL().path {
-        didSet { UserDefaults.standard.set(appPath, forKey: "psycoop.appPath") }
+        didSet {
+            UserDefaults.standard.set(appPath, forKey: "psycoop.appPath")
+            refreshPortraits(force: false)
+        }
     }
+    @Published var characterPortraits: [String: URL] = [:]
     @Published var launcherFixesSynced: Bool = PsychonautsLauncherBridge.load().found
     @Published var isLaunching: Bool = false
 
@@ -378,7 +382,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.710"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.711"
         return "v\(ver)"
     }()
 
@@ -406,6 +410,22 @@ final class LauncherModel: ObservableObject {
             }
         }
         checkForUpdates(silent: true)
+        refreshPortraits(force: false)
+    }
+
+    func refreshPortraits(force: Bool = false) {
+        let cached = CharacterPortraitExtractor.cachedPortraits()
+        if !cached.isEmpty {
+            characterPortraits = cached
+        }
+        let targetApp = URL(fileURLWithPath: appPath)
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let extracted = CharacterPortraitExtractor.extractPortraits(gameAppURL: targetApp, force: force)
+            guard !extracted.isEmpty else { return }
+            DispatchQueue.main.async {
+                self?.characterPortraits = extracted
+            }
+        }
     }
 
     deinit {
@@ -1166,12 +1186,12 @@ struct ContentView: View {
                 // Compact Profile Summary Bar
                 let hostVis = CharacterVisualInfo.info(for: model.hostCharacter)
                 HStack(spacing: 10) {
-                    ZStack {
-                        Circle().fill(hostVis.color).frame(width: 26, height: 26)
-                        Text(String(model.activeCharacterName.prefix(1)).uppercased())
-                            .font(.caption.bold())
-                            .foregroundColor(Color(red: 0.06, green: 0.08, blue: 0.11))
-                    }
+                    CharacterAvatarView(
+                        displayName: model.activeCharacterName,
+                        portraitURL: model.characterPortraits[model.hostCharacter],
+                        color: hostVis.color,
+                        size: 28
+                    )
                     Text("Playing as \(model.activePlayerName) · \(model.activeCharacterName)")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
@@ -1570,12 +1590,12 @@ struct ContentView: View {
                 // Compact Profile Summary Bar
                 let joinVis = CharacterVisualInfo.info(for: model.hostCharacter)
                 HStack(spacing: 10) {
-                    ZStack {
-                        Circle().fill(joinVis.color).frame(width: 26, height: 26)
-                        Text(String(model.activeCharacterName.prefix(1)).uppercased())
-                            .font(.caption.bold())
-                            .foregroundColor(Color(red: 0.06, green: 0.08, blue: 0.11))
-                    }
+                    CharacterAvatarView(
+                        displayName: model.activeCharacterName,
+                        portraitURL: model.characterPortraits[model.hostCharacter],
+                        color: joinVis.color,
+                        size: 28
+                    )
                     Text("Joining as \(model.activePlayerName) · \(model.activeCharacterName)")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
@@ -1999,12 +2019,12 @@ struct ContentView: View {
                                 model.selectCharacter(c.id, displayName: c.displayName)
                             } label: {
                                 HStack(spacing: 12) {
-                                    ZStack {
-                                        Circle().fill(vis.color).frame(width: 40, height: 40)
-                                        Text(String(c.displayName.prefix(1)).uppercased())
-                                            .font(.headline.bold())
-                                            .foregroundColor(Color(red: 0.06, green: 0.08, blue: 0.11))
-                                    }
+                                    CharacterAvatarView(
+                                        displayName: c.displayName,
+                                        portraitURL: model.characterPortraits[c.id],
+                                        color: vis.color,
+                                        size: 44
+                                    )
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(c.displayName)
                                             .font(.headline)
@@ -2221,6 +2241,31 @@ struct ContentView: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+struct CharacterAvatarView: View {
+    let displayName: String
+    let portraitURL: URL?
+    let color: Color
+    let size: CGFloat
+
+    var body: some View {
+        if let url = portraitURL, let nsImage = NSImage(contentsOf: url) {
+            Image(nsImage: nsImage)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Color.primary.opacity(0.15), lineWidth: 1))
+        } else {
+            ZStack {
+                Circle().fill(color).frame(width: size, height: size)
+                Text(String(displayName.prefix(1)).uppercased())
+                    .font(size >= 36 ? .headline.bold() : .caption.bold())
+                    .foregroundColor(Color(red: 0.06, green: 0.08, blue: 0.11))
+            }
+        }
     }
 }
 

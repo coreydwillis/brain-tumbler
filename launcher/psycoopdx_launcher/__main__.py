@@ -2800,7 +2800,10 @@ def run_gui(
         def _do_launch(self, cfg: LauncherConfig) -> None:
             game_dir = resolve_game_dir(self.dir_row.get_text().strip())
             try:
-                launch_psychonauts(game_dir, cfg)
+                proc = launch_psychonauts(game_dir, cfg)
+                log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
+                log_path = Path.home() / ".local" / "share" / "psycoopdx" / f"game-{log_role}.log"
+                GLib.timeout_add(750, self._check_launch_health, proc, log_path)
                 if cfg.mode == "host":
                     if cfg.relay_host and cfg.room_code:
                         self.show_toast(
@@ -2819,6 +2822,20 @@ def run_gui(
                         self.show_toast(f"Joining {cfg.host}:{cfg.port} - Psychonauts launched!", timeout=4)
             except Exception as exc:
                 self.show_toast(f"Launch failed: {exc}", timeout=6)
+
+        def _check_launch_health(self, proc, log_path: Path) -> bool:
+            rc = proc.poll()
+            if rc is not None and rc != 0:
+                detail = ""
+                try:
+                    if log_path.is_file():
+                        lines = [ln.strip() for ln in log_path.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+                        if lines:
+                            detail = f": {lines[-1][:180]}"
+                except OSError:
+                    pass
+                self.show_toast(f"Psychonauts failed to start (exit {rc}){detail}", timeout=8)
+            return False
 
     class PsyCoopApp(Adw.Application):
         def __init__(self, game_dir: Path, pending_join: str | None = None):

@@ -834,6 +834,27 @@ class LauncherSecurityTests(unittest.TestCase):
             ini_peaceful = core.write_ini(Path(tmp), core.LauncherConfig(mode="host", gamemode="freeroam", enemies_attack=False)).read_text(encoding="utf-8")
             self.assertIn("enemies_attack = false", ini_peaceful)
 
+    def test_v09711_linux_glibc_pin_and_macos_portraits(self) -> None:
+        repo = Path(__file__).resolve().parent.parent
+        build_yml = (repo / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+        release_yml = (repo / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        main_py = (repo / "launcher" / "psycoopdx_launcher" / "__main__.py").read_text(encoding="utf-8")
+        swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
+        swift_portraits = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "Portraits.swift").read_text(encoding="utf-8")
+
+        # Linux 32-bit CI/Release builds must stay pinned to ubuntu-24.04 for Flatpak Compat.i386 glibc compatibility
+        self.assertIn("runs-on: ubuntu-24.04", build_yml)
+        self.assertIn("runs-on: ubuntu-24.04", release_yml)
+        self.assertIn("GLIBC_2\\.(4[2-9]|[5-9])", build_yml)
+        self.assertIn("GLIBC_2\\.(4[2-9]|[5-9])", release_yml)
+        self.assertIn("_check_launch_health", main_py)
+
+        # macOS portrait extractor wired into Profile, Host, and Join views
+        self.assertIn("CharacterPortraitExtractor", swift_portraits)
+        self.assertIn("Contents/Resources/WorkResource/PCLevelPackFiles", swift_portraits)
+        self.assertIn("CharacterAvatarView", swift_app)
+        self.assertIn("refreshPortraits", swift_app)
+
 
 if __name__ == "__main__":
     unittest.main()
