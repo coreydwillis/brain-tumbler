@@ -5091,6 +5091,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_fx_p_cd = {}
             __psycoop_fx_live = {}
             __psycoop_fx_exp = {}
+            __psycoop_fx_pool = {}
             __psycoop_fx_ring = 0
             __psycoop_held_item_ent = nil
             __psycoop_ping_ents = {}
@@ -6086,6 +6087,7 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
     if __psycoop_fx_duster_ticks == nil then __psycoop_fx_duster_ticks = {} end
     if __psycoop_fx_live == nil then __psycoop_fx_live = {} end
     if __psycoop_fx_exp == nil then __psycoop_fx_exp = {} end
+    if __psycoop_fx_pool == nil then __psycoop_fx_pool = {} end
     if __psycoop_fx_ring == nil then __psycoop_fx_ring = 0 end
     if __psycoop_held_item_ent == nil then __psycoop_held_item_ent = nil end
 
@@ -6265,10 +6267,10 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
             __psycoop_burst_fx('Global.Effects.ConfusionEmitterObject', x + fxv * 95, y + 95, z + fzv * 95, ry)
         end
         -- Levitation ball rolling rings & Double-Jump / Bounce pop burst
-        if (hb(f, 512) == 1 or (strfind and (strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)))) and __psycoop_fx_ready(key, "djmp", 14) == 1 then
+        if (hb(f, 512) == 1 or (strfind and (strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)))) and __psycoop_fx_ready(key, "djmp", 18) == 1 then
             __psycoop_burst_fx('Global.Effects.PsiBallRingsBounceFX', x, y + 20, z, ry)
             __psycoop_burst_fx('Global.Effects.BallPopFX', x, y + 25, z, ry)
-        elseif hb(f, 32) == 1 and __psycoop_fx_ready(key, "roll", 16) == 1 then
+        elseif hb(f, 32) == 1 and __psycoop_fx_ready(key, "roll", 36) == 1 then
             __psycoop_burst_fx('Global.Effects.PsiBallRingsFX', x, y + 15, z, ry)
         end
         -- Telekinesis / Clairvoyance psychic ring pulse
@@ -7069,16 +7071,35 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
         __psycoop_ohko_prev_hp = hp
     end
 
+    function __psycoop_stop_fx_slot(slot)
+        local fx = __psycoop_fx_live and __psycoop_fx_live[slot]
+        local pool = __psycoop_fx_pool and __psycoop_fx_pool[slot]
+        if fx then
+            if not IsDead or IsDead(fx) ~= 1 then
+                if fx.stop then fx:stop() end
+                if fx.attachTo then fx:attachTo(nil) end
+                if pool and pool.put then
+                    pool:put(fx)
+                elseif fx.killSelf then
+                    fx:killSelf()
+                elseif KillScript then
+                    KillScript(fx)
+                end
+            end
+        end
+        if __psycoop_fx_live then __psycoop_fx_live[slot] = nil end
+        if __psycoop_fx_exp then __psycoop_fx_exp[slot] = nil end
+        if __psycoop_fx_pool then __psycoop_fx_pool[slot] = nil end
+    end
+
     function __psycoop_reap_fx(forceAll)
         if not __psycoop_fx_live then return end
         local age = __psycoop_level_age or 0
         local i = 1
-        while i <= 6 do
+        while i <= 4 do
             local fx = __psycoop_fx_live[i]
             if fx and (forceAll == 1 or age >= (__psycoop_fx_exp[i] or 0)) then
-                if KillScript and (not IsDead or IsDead(fx) ~= 1) then KillScript(fx) end
-                __psycoop_fx_live[i] = nil
-                __psycoop_fx_exp[i] = nil
+                __psycoop_stop_fx_slot(i)
             end
             i = i + 1
         end
@@ -7087,34 +7108,37 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
     function __psycoop_burst_fx(fxClass, x, y, z, ry)
         if not fxClass or fxClass == "" then return end
         __psycoop_reap_fx(0)
+        if not __psycoop_fx_live then __psycoop_fx_live = {} end
+        if not __psycoop_fx_exp then __psycoop_fx_exp = {} end
+        if not __psycoop_fx_pool then __psycoop_fx_pool = {} end
+        local slot = (__psycoop_fx_ring or 0) + 1
+        if slot > 4 then slot = 1 end
+        __psycoop_fx_ring = slot
+        -- Always stop and recycle/kill the previous occupant of this ring slot so
+        -- continuous emitters (PsiBallRingsFX, FireStartFX, etc.) NEVER leak on the ground.
+        __psycoop_stop_fx_slot(slot)
         local fx = nil
-        local pooled = 0
+        local pool = nil
         if Global and Global.levelScript and Global.levelScript.getPool then
-            local pool = Global.levelScript:getPool(fxClass)
-            if pool and pool.get then
-                fx = pool:get()
-                if fx then pooled = 1 end
+            local p = Global.levelScript:getPool(fxClass)
+            if p and p.get then
+                fx = p:get()
+                if fx then pool = p end
             end
         end
         if (not fx) and SpawnScript then
-            local slot = (__psycoop_fx_ring or 0) + 1
-            if slot > 6 then slot = 1 end
-            __psycoop_fx_ring = slot
-            local old = __psycoop_fx_live[slot]
-            if old and KillScript and (not IsDead or IsDead(old) ~= 1) then KillScript(old) end
             fx = SpawnScript(fxClass, 'PsyCoopPFX')
-            if fx then
-                __psycoop_fx_live[slot] = fx
-                __psycoop_fx_exp[slot] = (__psycoop_level_age or 0) + 45
-            end
         end
         if not fx then return end
+        __psycoop_fx_live[slot] = fx
+        __psycoop_fx_pool[slot] = pool
+        __psycoop_fx_exp[slot] = (__psycoop_level_age or 0) + 26
         if SetPosition then SetPosition(fx, x, y, z) end
         if SetOrientation and ry then SetOrientation(fx, 0, ry, 0) end
-        if pooled == 1 and fx.runThenPool then
-            fx:runThenPool()
-        elseif fx.run then
+        if fx.run then
             fx:run()
+        elseif fx.runThenPool then
+            fx:runThenPool()
         end
     end
 
@@ -7882,6 +7906,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         __psycoop_hook_player_damage_scale()
         if __psycoop_tick_one_hit_ko then __psycoop_tick_one_hit_ko() end
         if __psycoop_tick_power_loadout then __psycoop_tick_power_loadout() end
+        if __psycoop_reap_fx then __psycoop_reap_fx(0) end
         if __psycoop_tick_sky_drop then __psycoop_tick_sky_drop() end
         __psycoop_tick_coop_revive()
         __psycoop_phys_ticks = (__psycoop_phys_ticks or 0) + 1
