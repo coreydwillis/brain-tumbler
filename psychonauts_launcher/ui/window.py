@@ -1367,14 +1367,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         def worker() -> None:
             try:
-                install_update(
+                result = install_update(
                     upd,
                     on_progress=lambda msg: GLib.idle_add(self.update_banner.set_title, msg),
                 )
             except Exception as exc:
                 GLib.idle_add(self._on_update_failed, str(exc))
                 return
-            GLib.idle_add(self._on_update_installed, upd.tag)
+            GLib.idle_add(self._on_update_installed, result if result.startswith("MANUAL_INSTALL|") else upd.tag)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1387,13 +1387,45 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _on_update_installed(self, tag: str) -> bool:
         self._updating = False
+        if tag.startswith("MANUAL_INSTALL|"):
+            parts = tag.split("|", 2)
+            ver = parts[1] if len(parts) > 1 else "latest"
+            bundle_path = parts[2] if len(parts) > 2 else ""
+            reinstall_cmd = f'flatpak install --user -y --reinstall "{bundle_path}"'
+            self.update_banner.set_revealed(False)
+            dlg = Adw.AlertDialog(
+                heading=f"{APP_NAME} {ver} Downloaded",
+                body=(
+                    f"Saved to:\n{bundle_path}\n\n"
+                    "Because Flatpak Software Centers cannot overwrite an existing single-file bundle directly, "
+                    "copy and paste this command in your terminal to finish updating (or click Update inside Nebula):\n\n"
+                    f"{reinstall_cmd}"
+                ),
+            )
+            dlg.add_response("close", "Close")
+            dlg.add_response("copy", "Copy Update Command")
+            dlg.set_response_appearance("copy", Adw.ResponseAppearance.SUGGESTED)
+            dlg.set_default_response("copy")
+
+            def _on_resp(_d, resp_id: str) -> None:
+                if resp_id == "copy":
+                    disp = Gdk.Display.get_default()
+                    if disp is not None:
+                        disp.get_clipboard().set(reinstall_cmd)
+                    self.toast_overlay.add_toast(
+                        Adw.Toast.new("Update command copied! Paste in Terminal to finish updating.")
+                    )
+
+            dlg.connect("response", _on_resp)
+            dlg.present(self)
+            return False
         if relaunch_after_update(APP_ID):
             self.toast_overlay.add_toast(Adw.Toast.new(f"Updated to {tag}. Restarting…"))
             app = self.get_application()
             if app:
                 GLib.timeout_add(300, lambda: (app.quit(), False)[1])
         else:
-            self.toast_overlay.add_toast(Adw.Toast.new(f"Opened {tag} in Software Center to complete the update."))
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Downloaded {tag}. Restart after installing."))
         return False
 
     def _open_about(self) -> None:

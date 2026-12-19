@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.2" date="2026-12-19">
+      <description>
+        <p>Improved sandboxed Flatpak update UX: downloads the .flatpak bundle and presents a one-click Copy Update Command dialog (--reinstall) instead of handing off to Software Centers that reject already-installed single-file bundles.</p>
+      </description>
+    </release>
     <release version="0.8.1" date="2026-12-19">
       <description>
         <p>Polished Enhanced Graphics status pills, default dropdown states, and helper descriptions across Linux, macOS, and Windows.</p>

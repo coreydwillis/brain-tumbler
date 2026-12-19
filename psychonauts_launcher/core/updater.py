@@ -269,23 +269,13 @@ def install_update(
 
         if plat == "linux" and fname.lower().endswith(".flatpak"):
             if is_flatpak():
-                # Sandboxed Flatpak: stage the .flatpak and open it via XDG Portal (Bazaar / GNOME Software)
+                # Sandboxed Flatpak: stage the .flatpak bundle and let the UI offer a one-click
+                # --reinstall command (Software Centers reject single-file bundles when already installed).
                 dest = stage_dir / fname
                 shutil.copy2(bundle_path, dest)
                 if on_progress:
-                    on_progress(f"Opening {update.tag} in Software Center…")
-                opener = shutil.which("xdg-open") or shutil.which("gio")
-                if opener:
-                    open_cmd = [opener, "open", str(dest)] if Path(opener).name == "gio" else [opener, str(dest)]
-                    subprocess.Popen(
-                        open_cmd,
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        start_new_session=True,
-                    )
-                    return f"Opened {APP_NAME} {update.tag} in Software Center to finish updating."
-                return f"Downloaded {APP_NAME} {update.tag} to {dest}."
+                    on_progress(f"Downloaded {update.tag} Flatpak bundle.")
+                return f"MANUAL_INSTALL|{update.tag}|{dest}"
             if on_progress:
                 on_progress(f"Installing {update.tag} Flatpak…")
             install_args = [
