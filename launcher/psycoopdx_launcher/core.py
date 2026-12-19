@@ -387,6 +387,8 @@ class LauncherConfig:
     player_scale_pct: int = 100
     one_hit_ko: bool = False
     enemies_attack: bool = True
+    attack_passive_animals: bool = True
+    peaceful_aggressive_animals: bool = False
     coop_revive: bool = True
     shared_healing: bool = True
     show_radar: bool = True
@@ -613,6 +615,8 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"player_scale_pct = {pscale_pct}\n"
         f"one_hit_ko = {'true' if cfg.one_hit_ko else 'false'}\n"
         f"enemies_attack = {'true' if cfg.enemies_attack else 'false'}\n"
+        f"attack_passive_animals = {'true' if cfg.attack_passive_animals else 'false'}\n"
+        f"peaceful_aggressive_animals = {'true' if cfg.peaceful_aggressive_animals else 'false'}\n"
         f"coop_revive = {'true' if cfg.coop_revive else 'false'}\n"
         f"shared_healing = {'true' if cfg.shared_healing else 'false'}\n"
         f"show_radar = {'true' if cfg.show_radar else 'false'}\n"
@@ -824,6 +828,8 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_PLAYER_SCALE_PCT={max(50, min(175, int(cfg.player_scale_pct)))}",
         f"PSYCOOP_ONE_HIT_KO={'1' if cfg.one_hit_ko else '0'}",
         f"PSYCOOP_ENEMIES_ATTACK={'1' if cfg.enemies_attack else '0'}",
+        f"PSYCOOP_ATTACK_PASSIVE_ANIMALS={'1' if cfg.attack_passive_animals else '0'}",
+        f"PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS={'1' if cfg.peaceful_aggressive_animals else '0'}",
         f"PSYCOOP_COOP_REVIVE={'1' if cfg.coop_revive else '0'}",
         f"PSYCOOP_SHARED_HEALING={'1' if cfg.shared_healing else '0'}",
         f"PSYCOOP_SHOW_RADAR={'1' if cfg.show_radar else '0'}",

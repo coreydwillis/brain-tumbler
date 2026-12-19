@@ -928,6 +928,22 @@ def run_gui(
             )
             self.enemies_attack_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
             self.diff_group.add(self.enemies_attack_row)
+
+            self.attack_passive_animals_row = Adw.SwitchRow(
+                title=esc("Attack Passive Animals"),
+                subtitle=esc("Allow attacking non-aggressive wildlife like squirrels, birds, crows, bunnies & fish (OFF = cannot harm them; also /passiveanimals)"),
+                active=bool(self.prefs.get("attack_passive_animals", True)),
+            )
+            self.attack_passive_animals_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.diff_group.add(self.attack_passive_animals_row)
+
+            self.peaceful_aggressive_animals_row = Adw.SwitchRow(
+                title=esc("Peaceful Aggressive Animals"),
+                subtitle=esc("Aggressive wildlife (bears, cougars, rats, etc.) will not attack players and cannot be attacked (also /peacefulanimals)"),
+                active=bool(self.prefs.get("peaceful_aggressive_animals", False)),
+            )
+            self.peaceful_aggressive_animals_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.diff_group.add(self.peaceful_aggressive_animals_row)
             body.append(self.diff_group)
 
             # Server-Wide Fun Physics Modifiers (Gravity, Player Speed & Character Scale)
@@ -1610,7 +1626,7 @@ def run_gui(
                 ("/merits  |  /title <name|next|clear>", "Inspect your 10 session Psychic Merit Badges and equip an unlocked title on the TAB Roster"),
                 ("/mode <coop|freeroam|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava|freeze|potato|bounty|battle_royale>", "Switch across all 15 gamemodes live with synced briefings and chimes (Host)"),
                 ("/bountystart [world]  |  /potatostart [world]  |  /freezestart [world]  |  /lavastart [world]  |  /brstart [world]  |  /bossstart [1..7]", "Start Psychic Bounty Hunt, Hot Potato, Freeze Tag, Floor Is Lava, Battle Royale Sky-Drop, or 7-boss Co-op Gauntlet (Host)"),
-                ("/freeroam  |  /hangout  |  /peaceful <on|off>  |  /loadout", "Switch to Free-Roam Hangout, toggle Peaceful Mode (enemies do not attack), or reapply your mode's PSI Power Loadout"),
+                ("/freeroam  |  /hangout  |  /peaceful <on|off>  |  /passiveanimals  |  /peacefulanimals  |  /loadout", "Switch to Free-Roam Hangout, toggle Peaceful Mode, protect passive or aggressive animals, or reapply your PSI Power Loadout"),
                 ("/chaos [roll|off|1..5]  |  /playlist [on|chaos|off]  |  /nextmode  |  /randommode", "Roll Party Chaos Mutators, auto-rotate party modes each round, or shuffle modes (Host)"),
                 ("/vote <mode|world>  |  /yes  |  /no  |  /duel <player>  |  /accept  |  /decline", "Vote on next mode/world, or challenge a same-level teammate to a 1v1 Psychic Duel (+50 pts, 1W)"),
                 ("/radar [on|off]  |  /compacthud [on|off]  |  /photo [on|off]", "Toggle Psychic Compass Radar, Compact HUD layout, or Photo Mode for screenshots (All)"),
@@ -2146,6 +2162,8 @@ def run_gui(
             self.prefs["player_scale_pct"] = self._player_scale_opts[self.player_scale_row.get_selected()][0]
             self.prefs["one_hit_ko"] = self.one_hit_ko_row.get_active()
             self.prefs["enemies_attack"] = self.enemies_attack_row.get_active()
+            self.prefs["attack_passive_animals"] = self.attack_passive_animals_row.get_active()
+            self.prefs["peaceful_aggressive_animals"] = self.peaceful_aggressive_animals_row.get_active()
             self.prefs["coop_revive"] = self.coop_revive_row.get_active()
             self.prefs["shared_healing"] = self.shared_healing_row.get_active()
             self.prefs["show_radar"] = self.show_radar_row.get_active()
@@ -2812,6 +2830,8 @@ def run_gui(
                 player_scale_pct=self._player_scale_opts[self.player_scale_row.get_selected()][0],
                 one_hit_ko=self.one_hit_ko_row.get_active(),
                 enemies_attack=self.enemies_attack_row.get_active(),
+                attack_passive_animals=self.attack_passive_animals_row.get_active(),
+                peaceful_aggressive_animals=self.peaceful_aggressive_animals_row.get_active(),
                 coop_revive=self.coop_revive_row.get_active() if (is_coop or mode_id == "boss_rush") else False,
                 shared_healing=self.shared_healing_row.get_active() if (is_coop or mode_id == "boss_rush") else False,
                 show_radar=self.show_radar_row.get_active(),

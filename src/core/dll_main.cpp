@@ -820,6 +820,7 @@ void ensure_win_runtime_initialized() {
         s.net.configure_player_scale(cfg.player_scale_pct);
         s.net.configure_one_hit_ko(cfg.one_hit_ko);
         s.net.configure_enemies_attack(cfg.enemies_attack);
+        s.net.configure_wildlife_rules(cfg.attack_passive_animals, cfg.peaceful_aggressive_animals);
         s.net.configure_hud_prefs(cfg.show_radar, cfg.compact_hud);
         s.net.configure_coop_support(cfg.coop_revive, cfg.shared_healing);
         s.net.configure_hub_portal(cfg.hub_warp_portal);

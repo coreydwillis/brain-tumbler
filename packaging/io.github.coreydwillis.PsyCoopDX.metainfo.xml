@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.721" date="2026-12-19">
+      <description>
+        <p>Added two wildlife protection toggles synced across Host, Clients, F2 Quick Menu, chat commands, and all three launchers (Linux, macOS, Windows): Attack Passive Animals (turn OFF so non-aggressive animals like squirrels, birds, crows, bunnies, and fish cannot be attacked or harmed; /passiveanimals) and Peaceful Aggressive Animals (turn ON so aggressive wildlife like bears, cougars, and rats will not attack players and cannot be attacked either; /peacefulanimals).</p>
+      </description>
+    </release>
     <release version="0.9.720" date="2026-12-19">
       <description>
         <p>Ship-day release hardening and stability pass across engine bridge, gamemodes, packaging, and all three launchers: fixed level-transition frame-1 HUD/dead-entity ordering and guarded all 13 KillScript calls in the Lua 4.0 bridge; fixed Freeze Tag all-runners-disconnect soft-lock, Battle Royale cross-level elimination guards, Hot Potato mid-round disconnect fuse grace, client HandshakeWelcome slot-0 rejection, and non-finite teleport float sanitization; fixed standalone Linux release launch_linux_gog.sh path discovery and added Lua symbol-leak and Python test guards to release.yml; hardened fresh-install launch validation, save-slot reset confirmations, corrupt prefs parsing, UAC write error handling, and LAN/Relay beacon sanitization across Linux, macOS, and Windows; updated psy_gamemode_count() to 15 and brought all docs, desktop metadata, and troubleshooting guides up to date.</p>

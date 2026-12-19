@@ -200,6 +200,10 @@ public:
     void configure_enemies_attack(bool enabled) {
         enemies_attack_ = enabled;
     }
+    void configure_wildlife_rules(bool attack_passive_animals, bool peaceful_aggressive_animals) {
+        attack_passive_animals_ = attack_passive_animals;
+        peaceful_aggressive_animals_ = peaceful_aggressive_animals;
+    }
     void configure_hud_prefs(bool show_radar, bool compact_hud) {
         show_radar_ = show_radar;
         compact_hud_ = compact_hud;
@@ -248,6 +252,10 @@ public:
     void set_one_hit_ko(bool enabled, EngineAdapter* adapter = nullptr);
     bool enemies_attack() const;
     void set_enemies_attack(bool enabled, EngineAdapter* adapter = nullptr);
+    bool attack_passive_animals() const;
+    void set_attack_passive_animals(bool enabled, EngineAdapter* adapter = nullptr);
+    bool peaceful_aggressive_animals() const;
+    void set_peaceful_aggressive_animals(bool enabled, EngineAdapter* adapter = nullptr);
     void start_countdown(int seconds = 3, EngineAdapter* adapter = nullptr);
     int countdown_seconds_left() const;
     bool coop_revive() const;
@@ -453,6 +461,8 @@ private:
     int player_scale_pct_ = 100;
     bool one_hit_ko_ = false;
     bool enemies_attack_ = true;
+    bool attack_passive_animals_ = true;
+    bool peaceful_aggressive_animals_ = false;
     std::string pending_spawn_voice_cues_;
     float pending_spawn_voice_delay_sec_ = 0.0f;
     bool countdown_active_ = false;

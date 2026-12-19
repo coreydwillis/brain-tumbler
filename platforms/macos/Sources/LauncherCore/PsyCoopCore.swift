@@ -164,6 +164,8 @@ public struct CoopLaunchConfig: Sendable {
     public var playerScalePct: Int
     public var oneHitKo: Bool
     public var enemiesAttack: Bool
+    public var attackPassiveAnimals: Bool
+    public var peacefulAggressiveAnimals: Bool
     public var coopRevive: Bool
     public var sharedHealing: Bool
     public var showRadar: Bool
@@ -182,6 +184,7 @@ public struct CoopLaunchConfig: Sendable {
                 enemyDamagePct: Int = 100, enemyHealthPct: Int = 100, enemySpeedPct: Int = 100,
                 gravityPct: Int = 100, playerSpeedPct: Int = 100,
                 playerScalePct: Int = 100, oneHitKo: Bool = false, enemiesAttack: Bool = true,
+                attackPassiveAnimals: Bool = true, peacefulAggressiveAnimals: Bool = false,
                 coopRevive: Bool = true, sharedHealing: Bool = true,
                 showRadar: Bool = true, compactHud: Bool = false) {
         self.mode = mode
@@ -222,6 +225,8 @@ public struct CoopLaunchConfig: Sendable {
         self.playerScalePct = playerScalePct
         self.oneHitKo = oneHitKo
         self.enemiesAttack = enemiesAttack
+        self.attackPassiveAnimals = attackPassiveAnimals
+        self.peacefulAggressiveAnimals = peacefulAggressiveAnimals
         self.coopRevive = coopRevive
         self.sharedHealing = sharedHealing
         self.showRadar = showRadar
@@ -1333,6 +1338,8 @@ public enum GameLauncher {
         env["PSYCOOP_PLAYER_SCALE_PCT"] = String(max(50, min(175, config.playerScalePct)))
         env["PSYCOOP_ONE_HIT_KO"] = config.oneHitKo ? "1" : "0"
         env["PSYCOOP_ENEMIES_ATTACK"] = config.enemiesAttack ? "1" : "0"
+        env["PSYCOOP_ATTACK_PASSIVE_ANIMALS"] = config.attackPassiveAnimals ? "1" : "0"
+        env["PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS"] = config.peacefulAggressiveAnimals ? "1" : "0"
         // Give macOS OpenAL Soft generous voice/source headroom & CoreAudio streaming buffers
         // so streamed character voice lines never starve or cut off mid-sentence
         let supportDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
