@@ -1882,6 +1882,135 @@ int main() {
         hnet.stop();
     }
 
+    // 22. v0.9.58 New Features: Psychic Crown Keep-Away (9th gamemode), Teammate Spectate Mode, and Photo Mode
+    {
+        class Feature58Adapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState state{};
+            std::string koth_csv = "1200,10,400;-1400,25,900;650,15,-1300;-900,30,-1100;2100,40,150";
+            std::vector<std::string> played_sfx;
+            std::vector<std::string> ran_lua;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string& code) override { ran_lua.push_back(code); return true; }
+            void play_sound_cue(const std::string& cue) override { played_sfx.push_back(cue); }
+            std::string read_koth_map_spots() const override { return koth_csv; }
+        };
+
+        Feature58Adapter had, cad;
+        had.state.position = Vec3{0.0f, 10.0f, 0.0f};
+        cad.state.position = Vec3{500.0f, 10.0f, 500.0f};
+        CoopNetworkManager hnet, cnet;
+        GameModeManager gm;
+        hnet.set_lan_broadcast_enabled(false);
+        PSY_CHECK(hnet.start_host(0, "CrownHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "CrownGuest"));
+        for (int i = 0; i < 20; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+
+        // Switch to Psychic Crown via /mode keep_away and start a 45-pt match
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/mode keep_away"));
+        PSY_CHECK(gm.current_mode(hnet) == GameMode::PsychicCrown);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/crownstart CAMA 120 45"));
+        PSY_CHECK(gm.round_state(hnet) == RoundState::Active);
+
+        const auto& gst = hnet.session().global_sync_table();
+        PSY_CHECK(std::get<std::int64_t>(*gst.get("crownHolderIdx")) == -1);
+        const float cx = static_cast<float>(std::get<double>(*gst.get("crownX")));
+        const float cy = static_cast<float>(std::get<double>(*gst.get("crownY")));
+        const float cz = static_cast<float>(std::get<double>(*gst.get("crownZ")));
+
+        // Host walks onto the unclaimed crown -> claims it & earns +10 pts/s
+        had.state.position = Vec3{cx, cy, cz};
+        hnet.tick(had, 0.04f);
+        gm.tick(hnet, 0.10f, &had);
+        PSY_CHECK(std::get<std::int64_t>(*gst.get("crownHolderIdx")) == 0);
+        PSY_CHECK(std::get<std::string>(*gst.get("crownHolder")) == "CrownHost");
+        gm.tick(hnet, 1.10f, &had);
+        const std::int64_t host_pts = std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("score"));
+        PSY_CHECK(host_pts >= 10);
+
+        // Sync state to Client and verify Psychic Crown HUD & golden CROWN radar blip
+        for (int i = 0; i < 12; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        const ModeHudPanel host_crown_hud = build_mode_hud_panel(hnet, gm);
+        PSY_CHECK(host_crown_hud.title.find("PSYCHIC CROWN") != std::string::npos);
+        PSY_CHECK(host_crown_hud.role_banner.find("YOU HOLD THE CROWN") != std::string::npos);
+        const ModeHudPanel cli_crown_hud = build_mode_hud_panel(cnet, gm);
+        bool saw_crown_blip = false;
+        for (const auto& bl : cli_crown_hud.radar_blips) {
+            if (bl.label == "CROWN") saw_crown_blip = true;
+        }
+        PSY_CHECK(saw_crown_blip);
+
+        // Wait out 2.5s steal shield, then Client tags Host -> steals crown (+25 pts) and wins at 40 pts!
+        gm.tick(hnet, 2.6f, &had);
+        cad.state.position = Vec3{cx + 20.0f, cy, cz};
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        gm.tick(hnet, 0.10f, &had);
+        PSY_CHECK(std::get<std::int64_t>(*gst.get("crownHolderIdx")) == 1);
+        const std::int64_t cli_pts = std::get<std::int64_t>(*hnet.session().player_sync_table(1).get("score"));
+        PSY_CHECK(cli_pts >= 25);
+        gm.tick(hnet, 2.1f, &had);
+        PSY_CHECK(gm.round_state(hnet) == RoundState::Ended);
+        PSY_CHECK(std::get<std::string>(*gst.get("winner")) == "CrownGuest");
+
+        // Teammate Spectate Mode (/spectate -> follows CrownGuest, /spectate off -> stops cleanly)
+        had.ran_lua.clear();
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/spectate"));
+        PSY_CHECK(hnet.is_spectating());
+        PSY_CHECK(hnet.spectate_target_slot() == 1);
+        PSY_CHECK(hnet.spectate_target_name() == "CrownGuest");
+        hnet.tick(had, 0.04f);
+        bool saw_spec_tick = false;
+        for (const auto& l : had.ran_lua) {
+            if (l.find("__psycoop_spectate_tick(") != std::string::npos) saw_spec_tick = true;
+        }
+        PSY_CHECK(saw_spec_tick);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/spectate off"));
+        PSY_CHECK(!hnet.is_spectating());
+        bool saw_spec_stop = false;
+        for (const auto& l : had.ran_lua) {
+            if (l.find("__psycoop_spectate_stop") != std::string::npos) saw_spec_stop = true;
+        }
+        PSY_CHECK(saw_spec_stop);
+
+        // Multiplayer Photo Mode (/photo on|off -> toggles ModeHudPanel.photo_mode)
+        PSY_CHECK(!hnet.photo_mode());
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/photo on"));
+        PSY_CHECK(hnet.photo_mode());
+        PSY_CHECK(build_mode_hud_panel(hnet, gm).photo_mode);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/photo off"));
+        PSY_CHECK(!hnet.photo_mode());
+        PSY_CHECK(!build_mode_hud_panel(hnet, gm).photo_mode);
+
+        // Verify Lua 4.0 spectate helpers exist in shared helper chunks
+        const std::string lua4 = std::string(kSharedLuaHelperChunk4);
+        PSY_CHECK(lua4.find("function __psycoop_spectate_tick(") != std::string::npos);
+        PSY_CHECK(lua4.find("function __psycoop_spectate_stop()") != std::string::npos);
+
+        cnet.stop();
+        hnet.stop();
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }

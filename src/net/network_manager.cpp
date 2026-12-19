@@ -838,6 +838,9 @@ void CoopNetworkManager::stop() {
     char_switch_cooldown_sec_ = 0.0f;
     coop_rally_cooldown_sec_ = 0.0f;
     emote_voice_cooldown_sec_ = 0.0f;
+    photo_mode_ = false;
+    spectate_target_slot_ = 0xFF;
+    spectate_saved_level_.clear();
     unstuck_cooldown_sec_ = 0.0f;
     snapshot_accum_ = 0.0f;
     npc_sync_accum_ = 0.0f;
@@ -1383,6 +1386,35 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             spawned_puppets_[i] = false;
             puppet_low_hp_[i] = false;
             interpolators_[i].reset();
+        }
+    }
+
+    // 7b. Teammate Spectate Follow: float invisibly behind target teammate in the same level
+    if (spectate_target_slot_ != 0xFF && lua_ready) {
+        auto valid_target = [&](std::uint8_t s) -> bool {
+            return s < kMaxPlayers && s != local_global_index_ &&
+                   players[s].connected && players[s].level_code == current_level &&
+                   has_player_state(s);
+        };
+        if (!valid_target(spectate_target_slot_)) {
+            std::uint8_t fallback = 0xFF;
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (valid_target(i)) { fallback = i; break; }
+            }
+            if (fallback != 0xFF) {
+                spectate_target_slot_ = fallback;
+                adapter.show_hud_message("[psycoopdx] Spectating " + players[fallback].display_name + ".");
+            } else {
+                stop_spectate(&adapter, true);
+            }
+        }
+        if (spectate_target_slot_ != 0xFF && has_player_state(spectate_target_slot_)) {
+            const PlayerState& tgt = latest_states_[spectate_target_slot_];
+            char cmd[192];
+            std::snprintf(cmd, sizeof(cmd),
+                          "if __psycoop_spectate_tick then __psycoop_spectate_tick(%.2f, %.2f, %.2f, %.2f) end",
+                          tgt.position.x, tgt.position.y, tgt.position.z, tgt.rotation.y);
+            adapter.execute_game_lua(cmd);
         }
     }
 
@@ -2449,6 +2481,102 @@ bool CoopNetworkManager::send_tactical_emote(const std::string& emote_id, Engine
         return true;
     }
     return false;
+}
+
+void CoopNetworkManager::set_photo_mode(bool enabled, EngineAdapter* adapter) {
+    photo_mode_ = enabled;
+    if (adapter) {
+        adapter->play_sound_cue(enabled ? "MenuPopup" : "MenuCancel");
+        if (!enabled) {
+            adapter->show_hud_message("[psycoopdx] Photo Mode OFF - HUD restored.");
+        }
+    }
+}
+
+std::string CoopNetworkManager::spectate_target_name() const {
+    if (spectate_target_slot_ >= kMaxPlayers) return {};
+    const auto& p = session_.network_players()[spectate_target_slot_];
+    return p.connected ? p.display_name : std::string{};
+}
+
+void CoopNetworkManager::stop_spectate(EngineAdapter* adapter, bool restore_position) {
+    const bool was_spec = (spectate_target_slot_ != 0xFF);
+    spectate_target_slot_ = 0xFF;
+    if (!was_spec) return;
+    if (adapter) {
+        adapter->execute_game_lua("if __psycoop_spectate_stop then __psycoop_spectate_stop() end");
+        if (restore_position && !spectate_saved_level_.empty() && spectate_saved_level_ == last_local_level_) {
+            adapter->teleport_local_player(spectate_saved_pos_);
+        }
+        adapter->play_sound_cue("MenuCancel");
+        adapter->show_hud_message("[psycoopdx] Exited Spectate Mode.");
+    }
+    spectate_saved_level_.clear();
+}
+
+bool CoopNetworkManager::toggle_spectate(EngineAdapter& adapter, const std::string& target_query) {
+    if (!connected_ || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
+        return false;
+    }
+    std::string q = target_query;
+    for (char& c : q) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (q == "off" || q == "stop" || q == "exit") {
+        stop_spectate(&adapter, true);
+        return true;
+    }
+    const auto& players = session_.network_players();
+    std::vector<std::uint8_t> candidates;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (i == local_global_index_ || !players[i].connected) continue;
+        if (players[i].level_code == last_local_level_) {
+            candidates.push_back(i);
+        }
+    }
+    if (candidates.empty()) {
+        if (spectate_target_slot_ != 0xFF) {
+            stop_spectate(&adapter, true);
+            return true;
+        }
+        adapter.show_hud_message("[psycoopdx] No teammates in your current level to spectate.");
+        return false;
+    }
+    std::uint8_t chosen = 0xFF;
+    if (!q.empty() && q != "next") {
+        const std::uint8_t by_name = find_connected_player_by_name(target_query, true);
+        if (by_name < kMaxPlayers && players[by_name].level_code == last_local_level_) {
+            chosen = by_name;
+        } else {
+            adapter.show_hud_message("[psycoopdx] Player '" + target_query + "' is not in your current level.");
+            return false;
+        }
+    } else if (spectate_target_slot_ != 0xFF) {
+        if (q != "next" && candidates.size() == 1) {
+            stop_spectate(&adapter, true);
+            return true;
+        }
+        auto it = std::find(candidates.begin(), candidates.end(), spectate_target_slot_);
+        if (it == candidates.end() || (it + 1) == candidates.end()) {
+            if (q == "next") {
+                chosen = candidates.front();
+            } else {
+                stop_spectate(&adapter, true);
+                return true;
+            }
+        } else {
+            chosen = *(it + 1);
+        }
+    } else {
+        chosen = candidates.front();
+    }
+    if (spectate_target_slot_ == 0xFF && has_player_state(local_global_index_)) {
+        spectate_saved_pos_ = latest_states_[local_global_index_].position;
+        spectate_saved_level_ = last_local_level_;
+    }
+    spectate_target_slot_ = chosen;
+    adapter.play_sound_cue("Clairvoyance");
+    adapter.show_hud_message("[psycoopdx] Spectating " + players[chosen].display_name +
+                             " (/spectate next to switch, /spectate off to return).");
+    return true;
 }
 
 bool CoopNetworkManager::summon_all_to_local_level(EngineAdapter& adapter) {

@@ -44,6 +44,7 @@ struct ModeHudPanel {
     std::vector<std::string> scoreboard_lines;
     std::string hotkey_strip;
     bool show_radar = false;
+    bool photo_mode = false;
     std::string radar_footer;
     std::vector<RadarBlip> radar_blips;
 
@@ -56,7 +57,8 @@ struct ModeHudPanel {
                local_rank_index == o.local_rank_index &&
                scoreboard_lines == o.scoreboard_lines &&
                hotkey_strip == o.hotkey_strip &&
-               show_radar == o.show_radar && radar_footer == o.radar_footer &&
+               show_radar == o.show_radar && photo_mode == o.photo_mode &&
+               radar_footer == o.radar_footer &&
                radar_blips == o.radar_blips;
     }
     bool operator!=(const ModeHudPanel& o) const { return !(*this == o); }

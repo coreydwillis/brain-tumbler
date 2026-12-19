@@ -129,11 +129,13 @@ public:
                 }
             }
 
-            const int roster_count = show_roster_ ? static_cast<int>(roster_lines_.size()) : 0;
-            const bool has_bar = mode_panel_.visible && mode_panel_.progress_fraction >= 0.0f;
-            const bool has_radar = mode_panel_.visible && mode_panel_.show_radar && !mode_panel_.radar_blips.empty();
+            const bool photo_hide = mode_panel_.photo_mode;
+            const bool show_mp = mode_panel_.visible && !photo_hide;
+            const int roster_count = (!photo_hide && show_roster_) ? static_cast<int>(roster_lines_.size()) : 0;
+            const bool has_bar = show_mp && mode_panel_.progress_fraction >= 0.0f;
+            const bool has_radar = show_mp && mode_panel_.show_radar && !mode_panel_.radar_blips.empty();
             const bool has_wheel = quick_menu_.emote_wheel.open && !quick_menu_.emote_wheel.labels.empty();
-            const bool has_hotkeys = mode_panel_.visible && !show_roster_ && !chat_overlay_.open &&
+            const bool has_hotkeys = show_mp && !show_roster_ && !chat_overlay_.open &&
                                      !quick_menu_.open && !has_wheel && !mode_panel_.hotkey_strip.empty();
             const int chat_lines = chat_overlay_.open
                                        ? (3 + static_cast<int>(chat_overlay_.recent_lines.size()))
@@ -144,7 +146,7 @@ public:
                                        : 0;
             const int wheel_extra_h = has_wheel ? 270 : 0;
             int mode_lines = 0;
-            if (mode_panel_.visible) {
+            if (show_mp) {
                 mode_lines = (mode_panel_.title.empty() ? 0 : 1) +
                              (mode_panel_.subtitle.empty() ? 0 : 1) +
                              (mode_panel_.role_banner.empty() ? 0 : 1) +
@@ -152,12 +154,14 @@ public:
                              (has_bar ? 1 : 0) +
                              static_cast<int>(mode_panel_.scoreboard_lines.size());
             }
-            const int total_lines = (status_line_.empty() ? 0 : 1) + mode_lines +
-                                    static_cast<int>(messages_.size()) + roster_count +
+            const int status_lines = (!photo_hide && !status_line_.empty()) ? 1 : 0;
+            const int toast_lines = photo_hide ? 0 : static_cast<int>(messages_.size());
+            const int total_lines = status_lines + mode_lines +
+                                    toast_lines + roster_count +
                                     chat_lines + menu_lines + (has_hotkeys ? 1 : 0);
             has_content = total_lines > 0 || has_radar || has_wheel;
-            std::size_t max_chars = status_line_.size();
-            if (mode_panel_.visible) {
+            std::size_t max_chars = photo_hide ? 0 : status_line_.size();
+            if (show_mp) {
                 max_chars = std::max(max_chars, mode_panel_.title.size());
                 max_chars = std::max(max_chars, mode_panel_.subtitle.size());
                 max_chars = std::max(max_chars, mode_panel_.role_banner.size());
@@ -169,12 +173,14 @@ public:
                     max_chars = std::max(max_chars, s.size());
                 }
             }
-            for (const auto& m : messages_) {
-                max_chars = std::max(max_chars, m.text.size());
-            }
-            if (show_roster_) {
-                for (const auto& r : roster_lines_) {
-                    max_chars = std::max(max_chars, r.size());
+            if (!photo_hide) {
+                for (const auto& m : messages_) {
+                    max_chars = std::max(max_chars, m.text.size());
+                }
+                if (show_roster_) {
+                    for (const auto& r : roster_lines_) {
+                        max_chars = std::max(max_chars, r.size());
+                    }
                 }
             }
             if (chat_overlay_.open) {
@@ -425,6 +431,14 @@ private:
             if (show_roster_) {
                 roster = roster_lines_;
             }
+        }
+        if (mp.photo_mode) {
+            status.clear();
+            lines.clear();
+            roster.clear();
+            mp.visible = false;
+            mp.show_radar = false;
+            mp.hotkey_strip.clear();
         }
 
         RECT bg{};

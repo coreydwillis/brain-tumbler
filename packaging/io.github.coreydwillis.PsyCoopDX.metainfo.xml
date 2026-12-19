@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.58" date="2026-12-18">
+      <description>
+        <p>Adds 3 major new multiplayer features across Linux, macOS, and Windows: (1) 9th Playable Gamemode: Psychic Crown Keep-Away (keep_away), where a golden relic spawns at varied map landmarks, holding it earns +10 pts/s with a live golden radar blip and aura, tagging the holder after their 2.5s steal shield steals the crown for +25 pts, and first to the target score wins; (2) Teammate Spectate Mode (/spectate [player|next|off] and F2 Quick Menu), letting any player invisibly ghost-cam follow a teammate in the same level with automatic target switching and clean position/visibility restore on exit; and (3) Multiplayer Photo Mode (/photo [on|off], /hud, and F2 Quick Menu), hiding the status pill, toasts, mode panel, radar, and hotkey strip for clean group screenshots while keeping the F2 Quick Menu, B Emote Wheel, and F3 Chat interactive when opened.</p>
+      </description>
+    </release>
     <release version="0.9.57" date="2026-12-18">
       <description>
         <p>UX and Gameplay Polish Pass across all platforms: adds a scrollable In-Game 45-Character Browser (F2 -> Browse All 45 Characters, with page jump and TAB randomizer) plus /char random and /randomchar commands, adds instant character search bars and Random character buttons to the Linux GTK4, macOS SwiftUI, and Windows WinForms launchers (fixing dynamic character counts and adding the B Radial Emote Wheel to the in-app hotkey guides), adds radial spoke dividers, active hub pointer notch, bonus tags, and a 1.2s emote voice-overlap guard to the Emote Wheel, and displays the live SPOT X/N indicator on the King of the Mind HUD.</p>

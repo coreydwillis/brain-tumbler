@@ -414,6 +414,8 @@ private:
         DropPing,
         QuickEmote,
         WarpToTeammate,
+        ToggleSpectate,
+        TogglePhotoMode,
         Unstuck,
         ToggleReady,
         ShowInvite,
@@ -481,6 +483,7 @@ private:
             case GameMode::MentalRace: return "Mental Race";
             case GameMode::Infection: return "Censor Infection";
             case GameMode::BossRush: return "Boss Rush";
+            case GameMode::PsychicCrown: return "Psychic Crown";
             case GameMode::Coop:
             default: return "Co-op Campaign";
         }
@@ -569,6 +572,16 @@ private:
                          "Open Emote Wheel (Anim & Voice)",
                          "B"});
         items.push_back({MenuActionId::WarpToTeammate, "Warp to Teammate", kWarpKey});
+        items.push_back({MenuActionId::ToggleSpectate,
+                         net.is_spectating()
+                             ? "Stop Spectating (" + net.spectate_target_name() + ")"
+                             : "Spectate Teammate (Ghost Cam)",
+                         "/spectate"});
+        items.push_back({MenuActionId::TogglePhotoMode,
+                         net.photo_mode()
+                             ? "Photo Mode: ON (Restore HUD)"
+                             : "Photo Mode (Hide HUD for Screenshots)",
+                         "/photo"});
         items.push_back({MenuActionId::Unstuck, "Unstuck / Safe Reposition", "/unstuck"});
         items.push_back({MenuActionId::ToggleReady,
                          net.local_ready() ? "Ready Check: READY (Click to Cancel)"
@@ -809,6 +822,14 @@ private:
                 net.teleport_to_teammate(adapter);
                 menu_open_ = false;
                 break;
+            case MenuActionId::ToggleSpectate:
+                net.toggle_spectate(adapter, "");
+                menu_open_ = false;
+                break;
+            case MenuActionId::TogglePhotoMode:
+                net.set_photo_mode(!net.photo_mode(), &adapter);
+                menu_open_ = false;
+                break;
             case MenuActionId::Unstuck:
                 net.unstuck_local_player(adapter);
                 menu_open_ = false;
@@ -1040,8 +1061,8 @@ private:
         const std::string low = to_lower_copy(raw_input);
 
         if (net) {
-            static const std::array<const char*, 5> kPlayerCmds = {
-                "/tp ", "/bring ", "/kick ", "/ban ", "/w "
+            static const std::array<const char*, 6> kPlayerCmds = {
+                "/tp ", "/bring ", "/kick ", "/ban ", "/w ", "/spectate "
             };
             for (const char* pcmd : kPlayerCmds) {
                 const std::string cs(pcmd);
@@ -1074,9 +1095,9 @@ private:
         }
 
         if (low.rfind("/mode ", 0) == 0) {
-            static const std::array<const char*, 8> kModes = {
+            static const std::array<const char*, 9> kModes = {
                 "coop", "hide_and_seek", "tag", "figment_hunt",
-                "king_of_the_mind", "mental_race", "infection", "boss_rush"
+                "king_of_the_mind", "mental_race", "infection", "boss_rush", "keep_away"
             };
             const std::string prefix = low.substr(6);
             for (const char* m : kModes) {
@@ -1142,7 +1163,7 @@ private:
             low.rfind("/caughtjoin ", 0) == 0 || low.rfind("/allitems ", 0) == 0 ||
             low.rfind("/collision ", 0) == 0 || low.rfind("/friendlyfire ", 0) == 0 ||
             low.rfind("/ff ", 0) == 0 || low.rfind("/revive ", 0) == 0 ||
-            low.rfind("/sharedheal ", 0) == 0) {
+            low.rfind("/sharedheal ", 0) == 0 || low.rfind("/photo ", 0) == 0) {
             std::string base = "/portal ";
             if (low.rfind("/freeroam ", 0) == 0) base = "/freeroam ";
             else if (low.rfind("/caughtjoin ", 0) == 0) base = "/caughtjoin ";
@@ -1152,6 +1173,7 @@ private:
             else if (low.rfind("/ff ", 0) == 0) base = "/ff ";
             else if (low.rfind("/revive ", 0) == 0) base = "/revive ";
             else if (low.rfind("/sharedheal ", 0) == 0) base = "/sharedheal ";
+            else if (low.rfind("/photo ", 0) == 0) base = "/photo ";
             const std::string prefix = low.substr(base.size());
             for (const char* opt : {"on", "off"}) {
                 const std::string os(opt);
@@ -1207,11 +1229,11 @@ private:
         }
 
         static constexpr const char* kCommands[] = {
-            "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
+            "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/unstuck",
             "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/stopround", "/hidestart", "/tagstart",
-            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss",
+            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",

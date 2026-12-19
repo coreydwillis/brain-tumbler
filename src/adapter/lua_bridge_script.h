@@ -102,6 +102,7 @@ inline GameMode parse_gamemode_name(const std::string& name) {
     if (name == "mental_race" || name == "race") return GameMode::MentalRace;
     if (name == "infection" || name == "censor_infection" || name == "infect") return GameMode::Infection;
     if (name == "boss_rush" || name == "bossrush" || name == "boss") return GameMode::BossRush;
+    if (name == "keep_away" || name == "keepaway" || name == "crown" || name == "psychic_crown") return GameMode::PsychicCrown;
     return GameMode::Coop;
 }
 
@@ -233,6 +234,17 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         } else {
             mode_suffix = " | BOSS RUSH:WAIT";
         }
+    } else if (mode == "keep_away" || mode == "keepaway" || mode == "crown" || mode == "psychic_crown") {
+        const RoundState rs = gm.round_state(net);
+        const std::string holder = read_sync_str(gst, "crownHolder");
+        if (rs == RoundState::Active) {
+            mode_suffix = " | CROWN " + format_mmss(read_sync_int(gst, "timer")) +
+                          (holder.empty() ? " [FREE]" : (" [" + holder + "]"));
+        } else if (rs == RoundState::Ended) {
+            mode_suffix = " | CROWN:OVER";
+        } else {
+            mode_suffix = " | CROWN:WAIT";
+        }
     } else {
         mode_suffix = " | CO-OP";
     }
@@ -363,6 +375,27 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         std::snprintf(obuf, sizeof(obuf), "BEACON %.0fm", blip.dist_meters);
         objective_footer = obuf;
         panel.radar_blips.push_back(std::move(blip));
+    } else if (mode == GameMode::PsychicCrown && rs == RoundState::Active && in_arena_lvl) {
+        const std::int64_t holder_idx = read_sync_int(gst, "crownHolderIdx", -1);
+        const bool i_hold_crown = (holder_idx == static_cast<std::int64_t>(me_idx));
+        if (!i_hold_crown) {
+            Vec3 crown_pos{
+                static_cast<float>(read_sync_double(gst, "crownX")),
+                static_cast<float>(read_sync_double(gst, "crownY")),
+                static_cast<float>(read_sync_double(gst, "crownZ")),
+            };
+            RadarBlip blip{};
+            project_point(crown_pos, blip.rel_x, blip.rel_y, blip.dist_meters);
+            blip.is_ping = true;
+            blip.r = 1.0f; blip.g = 0.85f; blip.b = 0.12f;
+            blip.label = "CROWN";
+            char obuf[64];
+            std::snprintf(obuf, sizeof(obuf), "CROWN %.0fm", blip.dist_meters);
+            objective_footer = obuf;
+            panel.radar_blips.push_back(std::move(blip));
+        } else {
+            objective_footer = "HOLDING CROWN!";
+        }
     } else if (mode == GameMode::MentalRace && rs == RoundState::Active && in_arena_lvl) {
         const std::int64_t cp = read_sync_int(net.session().player_sync_table(me_idx), "checkpoint");
         const std::int64_t total_cp = read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount);
@@ -433,6 +466,9 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         panel.radar_blips.push_back(std::move(blip));
     }
 
+    if (net.is_spectating() && panel.center_alert.empty()) {
+        panel.center_alert = "SPECTATING: " + net.spectate_target_name() + "  (/spectate next | /spectate off)";
+    }
     if (!panel.radar_blips.empty()) {
         panel.show_radar = true;
         if (!objective_footer.empty()) {
@@ -463,6 +499,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
     if (!net.is_connected()) {
         return panel;
     }
+    panel.photo_mode = net.photo_mode();
 
 #ifdef __APPLE__
     constexpr const char* kStartRoundHint = "PRESS OPT+0 TO START";
@@ -854,6 +891,62 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         return panel;
     }
 
+    if (mode == GameMode::PsychicCrown) {
+        const std::int64_t goal = read_sync_int(gst, "scoreGoal", 150);
+        const std::string holder = read_sync_str(gst, "crownHolder");
+        const std::int64_t holder_idx = read_sync_int(gst, "crownHolderIdx", -1);
+        const std::int64_t cd = read_sync_int(gst, "crownCooldown", 0);
+        const bool i_hold = (holder_idx == static_cast<std::int64_t>(me_idx));
+        panel.title = "PSYCHIC CROWN" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
+        if (rs == RoundState::Waiting) {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "HOLD THE GOLDEN CROWN (+10/s)  |  TAG TO STEAL (+25)";
+            panel.role_banner = (net.role() == NetworkRole::Host)
+                                    ? kStartRoundHint
+                                    : "WAIT FOR HOST TO START";
+        } else if (rs == RoundState::Active) {
+            panel.accent = i_hold ? ModeHudAccent::Gold
+                                  : (holder_idx >= 0 ? ModeHudAccent::Cyan : ModeHudAccent::Gold);
+            panel.subtitle = "TIME: " + format_mmss(timer) + "  |  HOLDER: " +
+                             (holder.empty() ? "UNCLAIMED" : holder);
+            if (cd > 0 && holder_idx >= 0) {
+                panel.subtitle += " (SHIELD " + std::to_string(cd) + "s)";
+            }
+            const std::int64_t lead = rows.empty() ? 0 : rows.front().score;
+            panel.progress_fraction = (goal > 0) ? std::max(0.0f, std::min(1.0f, static_cast<float>(lead) / static_cast<float>(goal))) : 0.0f;
+            panel.progress_label = "CROWN " + std::to_string(lead) + "/" + std::to_string(goal);
+            if (i_hold) {
+                panel.role_banner = "YOU HOLD THE CROWN! EVADE RIVALS (+10 PTS/s)";
+                panel.center_alert = (cd > 0)
+                                         ? ("CROWN CLAIMED! STEAL SHIELD " + std::to_string(cd) + "s")
+                                         : "YOU HOLD THE GOLDEN CROWN! KEEP RUNNING!";
+            } else if (!holder.empty()) {
+                panel.role_banner = "CHASE & TAG " + holder + " TO STEAL (+25)!";
+            } else {
+                panel.role_banner = "RACE TO THE GOLDEN CROWN BEACON!";
+                panel.center_alert = "PSYCHIC CROWN UNCLAIMED! GRAB IT FIRST!";
+            }
+        } else {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "MATCH OVER  |  NEXT IN " + std::to_string(timer) + "s";
+            panel.role_banner = "CROWN CHAMPION: " + (winner.empty() ? "DONE" : winner);
+            panel.center_alert = "PSYCHIC CROWN WINNER: " + (winner.empty() ? "DONE" : winner) +
+                                 " (" + std::to_string(timer) + "s)";
+        }
+        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
+        for (std::size_t k = 0; k < limit; ++k) {
+            const auto& r = rows[k];
+            std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
+                               std::to_string(r.score) + "/" + std::to_string(goal) +
+                               "PTS " + std::to_string(r.wins) + "W";
+            if (holder_idx == static_cast<std::int64_t>(r.idx)) line += " [CROWN]";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
+            panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
     // Censor Infection
     panel.title = "CENSOR INFECTION" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
     int survivors_left = 0;
@@ -944,6 +1037,9 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         } else if (mode == GameMode::KingOfTheMind) {
             const std::string holder = read_sync_str(net.session().global_sync_table(), "kothHolder");
             if (!holder.empty() && holder == p.display_name) row += " [KING]";
+        } else if (mode == GameMode::PsychicCrown) {
+            const std::int64_t hidx = read_sync_int(net.session().global_sync_table(), "crownHolderIdx", -1);
+            if (hidx == static_cast<std::int64_t>(i)) row += " [CROWN]";
         }
         lines.push_back(row);
     }
@@ -1191,6 +1287,7 @@ struct GameModeFxState {
     std::int64_t last_local_wins = 0;
     std::int64_t last_local_checkpoint = 0;
     std::int64_t last_koth_zone = -1;
+    std::int64_t last_crown_holder = -1;
     bool last_local_seeker = false;
     bool last_hub_portal_enabled = true;
     bool hub_portal_synced = false;
@@ -1293,6 +1390,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     const std::int64_t wins = read_sync_int(me_pst, "wins");
     const std::int64_t checkpoint = read_sync_int(me_pst, "checkpoint");
     const std::int64_t koth_zone = read_sync_int(gst, "kothZoneIdx", -1);
+    const std::int64_t crown_holder = read_sync_int(gst, "crownHolderIdx", -1);
 
     // 1. Freeze Seeker during Hide & Seek Hiding phase, or pause movement while In-Game Chat / Quick Menu is open
     const bool should_freeze = force_pause_controls ||
@@ -1462,6 +1560,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
                               local_lvl == "INIT" || local_lvl == "ST00");
     const bool in_arena_lvl = !in_menu_lvl && (arena_lvl.empty() || arena_lvl == local_lvl);
     const bool want_koth_beacon = in_arena_lvl && (mode == GameMode::KingOfTheMind && rs == RoundState::Active);
+    const bool want_crown_beacon = in_arena_lvl && (mode == GameMode::PsychicCrown && rs == RoundState::Active && crown_holder < 0);
     const bool want_race_beacon = in_arena_lvl && (mode == GameMode::MentalRace && rs == RoundState::Active &&
                                    checkpoint >= 0 &&
                                    checkpoint < read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount));
@@ -1476,6 +1575,21 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
                           read_sync_double(gst, "kothX"),
                           read_sync_double(gst, "kothY"),
                           read_sync_double(gst, "kothZ"));
+            adapter.execute_game_lua(lua_buf);
+            fx.objective_beacon_active = true;
+            fx.active_beacon_slot = 90;
+        }
+    } else if (want_crown_beacon) {
+        if (fx.active_beacon_slot == 91) {
+            adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
+        }
+        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer || crown_holder != fx.last_crown_holder) {
+            char lua_buf[256];
+            std::snprintf(lua_buf, sizeof(lua_buf),
+                          "if __psycoop_show_ping then __psycoop_show_ping(90, %.2f, %.2f, %.2f, 'PSYCHIC CROWN') end",
+                          read_sync_double(gst, "crownX"),
+                          read_sync_double(gst, "crownY"),
+                          read_sync_double(gst, "crownZ"));
             adapter.execute_game_lua(lua_buf);
             fx.objective_beacon_active = true;
             fx.active_beacon_slot = 90;
@@ -1505,13 +1619,15 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90); __psycoop_hide_ping(91) end");
     }
 
-    // 2. Apply/clear red psychic aura on remote puppets for Seeker / IT / Censor
+    // 2. Apply/clear psychic aura on remote puppets for Seeker / IT / Censor / Psychic Crown holder
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (i == me_idx || !players[i].connected) continue;
-        const bool show_aura = (mode == GameMode::HideAndSeek || mode == GameMode::Tag ||
-                                mode == GameMode::Infection) &&
-                               read_sync_bool(net.session().player_sync_table(i), "isSeeker");
+        const bool show_aura = ((mode == GameMode::HideAndSeek || mode == GameMode::Tag ||
+                                 mode == GameMode::Infection) &&
+                                read_sync_bool(net.session().player_sync_table(i), "isSeeker")) ||
+                               (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
+                                crown_holder == static_cast<std::int64_t>(i));
         adapter.set_remote_puppet_seeker(i, show_aura);
     }
 
@@ -1527,6 +1643,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.last_local_wins = wins;
         fx.last_local_checkpoint = checkpoint;
         fx.last_koth_zone = koth_zone;
+        fx.last_crown_holder = crown_holder;
         fx.last_local_seeker = me_seeker;
         return;
     }
@@ -1556,6 +1673,9 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
                    koth_zone >= 0 && fx.last_koth_zone >= 0 && koth_zone != fx.last_koth_zone) {
             // King of the Mind beacon rotated to a new zone
             adapter.play_sound_cue("CensorPortalSwoosh");
+        } else if (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
+                   crown_holder != fx.last_crown_holder && crown_holder >= 0) {
+            adapter.play_sound_cue(crown_holder == static_cast<std::int64_t>(me_idx) ? "RankUpPsi" : "CensorAlert");
         }
 
         // Round ended: victory fanfare if we won, fail buzz otherwise
@@ -1594,6 +1714,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     fx.last_local_wins = wins;
     fx.last_local_checkpoint = checkpoint;
     fx.last_koth_zone = koth_zone;
+    fx.last_crown_holder = crown_holder;
     fx.last_local_seeker = me_seeker;
 }
 
@@ -1643,6 +1764,8 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
         gm.start_infection(net, &adapter, host_lvl, r.round_time_sec);
     } else if (parsed == GameMode::BossRush) {
         gm.start_boss_rush(net, &adapter, 0);
+    } else if (parsed == GameMode::PsychicCrown) {
+        gm.start_psychic_crown(net, &adapter, host_lvl, r.round_time_sec, std::min<std::int64_t>(r.score_goal, 500));
     }
 }
 
@@ -5895,6 +6018,52 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     function __psycoop_enemy_scan_cb(ent)
         if __psycoop_is_combat_enemy(ent) == 1 then
             __psycoop_hook_enemy_combat(ent)
+        end
+    end
+
+    -- Teammate Spectate Mode (Ghost Follow Camera, Lua 4.0: sin/cos take DEGREES)
+    __psycoop_spectating = 0
+
+    function __psycoop_spectate_tick(tx, ty, tz, tryaw)
+        local p = Global and Global.player
+        if not p then return end
+        __psycoop_spectating = 1
+        if __psycoop_set_ent_visible then
+            __psycoop_set_ent_visible(p, 0)
+            if __psycoop_local_avatar then
+                __psycoop_set_ent_visible(__psycoop_local_avatar, 0)
+            end
+        end
+        if SetPhysicsFlag and PHYSICS_APPLYGRAVITY then
+            SetPhysicsFlag(p, PHYSICS_APPLYGRAVITY, 0)
+        end
+        local yaw = tryaw or 0
+        local sx = tx
+        local sz = tz
+        if sin and cos then
+            sx = tx - sin(yaw) * 220
+            sz = tz - cos(yaw) * 220
+        end
+        local sy = ty + 140
+        if SetPosition then SetPosition(p, sx, sy, sz) end
+        if SetVelocity then SetVelocity(p, 0, 0, 0) end
+        if SetOrientation then SetOrientation(p, 0, yaw, 0) end
+    end
+
+    function __psycoop_spectate_stop()
+        __psycoop_spectating = 0
+        local p = Global and Global.player
+        if not p then return end
+        if SetPhysicsFlag and PHYSICS_APPLYGRAVITY then
+            SetPhysicsFlag(p, PHYSICS_APPLYGRAVITY, 1)
+        end
+        if __psycoop_set_ent_visible then
+            if __psycoop_local_avatar then
+                __psycoop_set_ent_visible(p, 0)
+                __psycoop_set_ent_visible(__psycoop_local_avatar, 1)
+            else
+                __psycoop_set_ent_visible(p, 1)
+            end
         end
     end
 )lua";

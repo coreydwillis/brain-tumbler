@@ -234,6 +234,13 @@ public:
     bool shared_healing() const;
     void set_shared_healing(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
+    bool photo_mode() const { return photo_mode_; }
+    void set_photo_mode(bool enabled, EngineAdapter* adapter = nullptr);
+    bool is_spectating() const { return spectate_target_slot_ != 0xFF; }
+    std::uint8_t spectate_target_slot() const { return spectate_target_slot_; }
+    std::string spectate_target_name() const;
+    bool toggle_spectate(EngineAdapter& adapter, const std::string& target_query = "");
+    void stop_spectate(EngineAdapter* adapter = nullptr, bool restore_position = true);
     bool relay_enabled() const { return relay_enabled_; }
     const std::string& room_code() const { return relay_room_code_; }
 
@@ -410,6 +417,10 @@ private:
     std::uint16_t retry_relay_port_ = 27779;
     std::string retry_room_code_;
     std::string retry_display_name_;
+    bool photo_mode_ = false;
+    std::uint8_t spectate_target_slot_ = 0xFF;
+    Vec3 spectate_saved_pos_{};
+    std::string spectate_saved_level_;
 };
 
 } // namespace psycoop

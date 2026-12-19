@@ -150,6 +150,7 @@ GAMEMODES: tuple[tuple[str, str], ...] = (
     ("mental_race", "Mental Race"),
     ("infection", "Censor Infection"),
     ("boss_rush", "Boss Rush"),
+    ("keep_away", "Psychic Crown"),
 )
 
 GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
@@ -184,6 +185,10 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     "boss_rush": (
         "BOSS RUSH GAUNTLET",
         "Fight all 7 Psychonauts bosses back-to-back with your co-op team (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher). Speedrun timer, All PSI Powers, Revive & Shared Healing ON!",
+    ),
+    "keep_away": (
+        "PSYCHIC CROWN",
+        "Grab the golden relic spawned in the arena and keep it away from rivals (+10 pts/s). Tag the crown holder after their 2.5s shield to steal it (+25 pts); first to target score wins!",
     ),
 }
 
