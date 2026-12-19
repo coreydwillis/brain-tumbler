@@ -1103,7 +1103,7 @@ int main() {
                 MockAdapter nf_ad;
                 assert(nf_cli.start_client_via_relay("127.0.0.1", relay.local_port(), "NO-SUCH-ROOM-999", "Guest"));
                 for (int i = 0; i < 40 && nf_cli.role() != NetworkRole::Disconnected; ++i) {
-                    relay.tick(0.02f);
+                    relay.poll_once();
                     nf_cli.tick(nf_ad, 0.02f);
                     std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 }
