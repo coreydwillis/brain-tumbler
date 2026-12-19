@@ -606,12 +606,27 @@ class LauncherSecurityTests(unittest.TestCase):
         with mock.patch.object(updater, "is_flatpak", return_value=True), \
              mock.patch.object(updater.shutil, "which", return_value=None):
             self.assertFalse(updater.has_flatpak_host_spawn())
-        # Ensure relaunch_after_update exits cleanly without spawning when host spawn is absent
+        # Ensure relaunch_after_update returns False without spawning when host spawn is absent
         with mock.patch.object(updater, "is_flatpak", return_value=True), \
              mock.patch.object(updater, "has_flatpak_host_spawn", return_value=False), \
              mock.patch.object(updater.subprocess, "run") as mrun:
-            updater.relaunch_after_update()
+            self.assertFalse(updater.relaunch_after_update())
             mrun.assert_not_called()
+        with mock.patch.object(updater, "is_flatpak", return_value=True), \
+             mock.patch.object(updater, "has_flatpak_host_spawn", return_value=True), \
+             mock.patch.object(updater.subprocess, "run") as mrun:
+            self.assertTrue(updater.relaunch_after_update())
+            mrun.assert_called_once()
+
+    def test_v0967_launcher_regression_guards(self):
+        """Regression checks for Windows invite whitespace & Host row labels and macOS manual password prompt."""
+        repo = Path(__file__).resolve().parent.parent
+        ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        self.assertIn("[-\\s]+", ps1_text, "Windows Decode-InviteCode must strip whitespace as well as hyphens")
+        self.assertIn("$lblHideTime.Visible = $isParty", ps1_text, "Round Length label must remain visible for party modes")
+        self.assertIn("$lblSeekerMap.Visible = $hasSeekers", ps1_text, "Starting Seekers label must remain visible for seeker modes")
+        swift_text = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
+        self.assertIn("caseInsensitiveCompare(info.roomCode)", swift_text, "macOS joinByCode must check onlineLobbies for password-protected room codes")
 
 
 if __name__ == "__main__":

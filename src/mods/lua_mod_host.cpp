@@ -113,7 +113,11 @@ SyncValue read_sync_value(lua_State* L, int idx) {
         if (lua_isinteger(L, idx)) {
             return static_cast<std::int64_t>(lua_tointeger(L, idx));
         }
-        return static_cast<double>(lua_tonumber(L, idx));
+        const double d = static_cast<double>(lua_tonumber(L, idx));
+        if (!std::isfinite(d)) {
+            return std::monostate{};
+        }
+        return d;
     }
     if (t == LUA_TSTRING) {
         std::size_t len = 0;
@@ -145,6 +149,10 @@ int l_global_sync_newindex(lua_State* L) {
     auto* host = get_host(L);
     const char* key = luaL_checkstring(L, 2);
     if (!host || !host->active_net_ || !key) {
+        return 0;
+    }
+    // Enforce Host authority: Clients cannot mutate gGlobalSyncTable
+    if (host->active_net_->role() != NetworkRole::Host) {
         return 0;
     }
     const std::string k = sanitize_text(key, 64);
@@ -188,7 +196,18 @@ int l_player_sync_entry_newindex(lua_State* L) {
     }
     const std::string k = sanitize_text(key, 64);
     if (k.empty()) return 0;
-    host->active_net_->session().player_sync_table(static_cast<std::uint8_t>(ud->index)).set(k, read_sync_value(L, 3));
+    const auto idx = static_cast<std::uint8_t>(ud->index);
+    if (host->active_net_->role() != NetworkRole::Host) {
+        if (idx != host->active_net_->local_global_index()) {
+            return 0;
+        }
+        if (k == "isSeeker" || k == "isCaught" || k == "score" ||
+            k == "wins" || k == "tags" || k == "items" ||
+            k == "checkpoint" || k == "streak" || k == "isDowned") {
+            return 0;
+        }
+    }
+    host->active_net_->session().player_sync_table(idx).set(k, read_sync_value(L, 3));
     return 0;
 }
 
@@ -293,7 +312,12 @@ int l_hook_chat_command(lua_State* L) {
     // Replace existing entry if same command re-registered
     for (std::size_t i = 0; i < host->command_entries_.size(); ++i) {
         if (host->command_entries_[i].command == cmd) {
-            luaL_unref(L, LUA_REGISTRYINDEX, host->command_entries_[i].lua_ref);
+            if (!host->loading_mod_id_.empty()) {
+                host->pending_replaced_cmds_.push_back(LuaModHost::ReplacedCommandBackup{
+                    i, host->command_entries_[i], host->commands_[i]});
+            } else if (host->command_entries_[i].lua_ref != LUA_NOREF) {
+                luaL_unref(L, LUA_REGISTRYINDEX, host->command_entries_[i].lua_ref);
+            }
             host->command_entries_[i].lua_ref = ref;
             host->command_entries_[i].description = desc;
             host->command_entries_[i].mod_id = host->loading_mod_id_;
@@ -455,6 +479,18 @@ int l_psy_teleport(lua_State* L) {
     return 1;
 }
 
+bool read_clamped_int_arg(lua_State* L, int idx, int min_v, int max_v, int& out) {
+    const double raw = static_cast<double>(luaL_checknumber(L, idx));
+    if (!std::isfinite(raw)) {
+        return false;
+    }
+    const double clamped = std::clamp(std::round(raw),
+                                      static_cast<double>(min_v),
+                                      static_cast<double>(max_v));
+    out = static_cast<int>(clamped);
+    return true;
+}
+
 int l_psy_get_gravity(lua_State* L) {
     auto* host = get_host(L);
     const int g = (host && host->active_net_) ? host->active_net_->gravity_pct() : 100;
@@ -464,8 +500,9 @@ int l_psy_get_gravity(lua_State* L) {
 
 int l_psy_set_gravity(lua_State* L) {
     auto* host = get_host(L);
-    const int pct = static_cast<int>(luaL_checkinteger(L, 1));
-    if (!host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
+    int pct = 100;
+    if (!read_clamped_int_arg(L, 1, 25, 250, pct) ||
+        !host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
         lua_pushboolean(L, 0);
         return 1;
     }
@@ -483,8 +520,9 @@ int l_psy_get_speed(lua_State* L) {
 
 int l_psy_set_speed(lua_State* L) {
     auto* host = get_host(L);
-    const int pct = static_cast<int>(luaL_checkinteger(L, 1));
-    if (!host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
+    int pct = 100;
+    if (!read_clamped_int_arg(L, 1, 50, 250, pct) ||
+        !host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
         lua_pushboolean(L, 0);
         return 1;
     }
@@ -502,8 +540,9 @@ int l_psy_get_scale(lua_State* L) {
 
 int l_psy_set_scale(lua_State* L) {
     auto* host = get_host(L);
-    const int pct = static_cast<int>(luaL_checkinteger(L, 1));
-    if (!host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
+    int pct = 100;
+    if (!read_clamped_int_arg(L, 1, 50, 200, pct) ||
+        !host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
         lua_pushboolean(L, 0);
         return 1;
     }
@@ -533,7 +572,13 @@ int l_psy_set_one_hit_ko(lua_State* L) {
 
 int l_psy_start_countdown(lua_State* L) {
     auto* host = get_host(L);
-    const int sec = (lua_gettop(L) >= 1) ? static_cast<int>(luaL_checkinteger(L, 1)) : 3;
+    int sec = 3;
+    if (lua_gettop(L) >= 1 && !lua_isnoneornil(L, 1)) {
+        if (!read_clamped_int_arg(L, 1, 1, 10, sec)) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+    }
     if (!host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
         lua_pushboolean(L, 0);
         return 1;
@@ -791,6 +836,7 @@ bool LuaModHost::load_mod_string(const std::string& mod_id,
 
     const std::size_t prev_hooks_size = hooks_.size();
     const std::size_t prev_cmds_size = command_entries_.size();
+    pending_replaced_cmds_.clear();
 
     lua_sethook(L, &instruction_limit_hook, LUA_MASKCOUNT, kInstructionBudgetPerCall);
     const int call_rc = lua_pcall(L, 0, 0, 0);
@@ -818,10 +864,28 @@ bool LuaModHost::load_mod_string(const std::string& mod_id,
         if (commands_.size() > prev_cmds_size) {
             commands_.resize(prev_cmds_size);
         }
+        for (auto it = pending_replaced_cmds_.rbegin(); it != pending_replaced_cmds_.rend(); ++it) {
+            if (it->index < command_entries_.size()) {
+                if (command_entries_[it->index].lua_ref != LUA_NOREF) {
+                    luaL_unref(L, LUA_REGISTRYINDEX, command_entries_[it->index].lua_ref);
+                }
+                command_entries_[it->index] = std::move(it->entry);
+            }
+            if (it->index < commands_.size()) {
+                commands_[it->index] = std::move(it->info);
+            }
+        }
+        pending_replaced_cmds_.clear();
         mods_.push_back(std::move(info));
         return false;
     }
 
+    for (const auto& replaced : pending_replaced_cmds_) {
+        if (replaced.entry.lua_ref != LUA_NOREF) {
+            luaL_unref(L, LUA_REGISTRYINDEX, replaced.entry.lua_ref);
+        }
+    }
+    pending_replaced_cmds_.clear();
     info.loaded = true;
     mods_.push_back(std::move(info));
     return true;

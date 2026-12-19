@@ -1,8 +1,10 @@
 #include "adapter/decomp_engine_adapter.h"
 
 #include <cassert>
+#include <cmath>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -179,7 +181,32 @@ int main() {
     adapter.warp_to_level("MMI1");
     assert(adapter.execute_game_lua("Global.player = Global.player"));
 
-    // Clean shutdown disables lua readiness
+    // NaN/Inf teleport coordinates must sanitize cleanly to finite numbers
+    adapter.teleport_local_player(Vec3{
+        std::numeric_limits<float>::quiet_NaN(),
+        std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity()});
+    assert(!vm.executed_scripts.empty());
+    assert(vm.executed_scripts.back() == "__psycoop_teleport_local(0.000, 0.000, 0.000)");
+
+    // Non-finite / negative VM globals must clamp safely without UB
+    vm.globals["__psycoop_hp"] = {2, std::numeric_limits<float>::quiet_NaN(), {}};
+    vm.globals["__psycoop_fx_flags"] = {2, -5.0f, {}};
+    vm.globals["__psycoop_rank"] = {2, std::numeric_limits<float>::infinity(), {}};
+    const PlayerState bad_st = adapter.read_local_player_state();
+    assert(bad_st.health == 0u && bad_st.active_psi_power == 0u);
+    const SavedProgression bad_prog = adapter.read_local_saved_progression();
+    assert(bad_prog.psi_rank == 0u);
+
+    // Replacing hooks with an incomplete table must invalidate readiness immediately
+    DecompEngineHooks broken_hooks = hooks;
+    broken_hooks.lua_dostring = nullptr;
+    adapter.set_hooks(broken_hooks);
+    assert(!adapter.is_lua_ready());
+
+    // Restore hooks & re-initialize, then clean shutdown disables lua readiness
+    adapter.set_hooks(hooks);
+    assert(adapter.initialize() && adapter.is_lua_ready());
     adapter.shutdown();
     assert(!adapter.is_lua_ready());
 

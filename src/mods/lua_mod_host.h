@@ -103,6 +103,11 @@ public:
         int lua_ref = -2;
         std::string mod_id;
     };
+    struct ReplacedCommandBackup {
+        std::size_t index = 0;
+        CommandEntry entry;
+        LuaChatCommandInfo info;
+    };
 
     CoopNetworkManager* active_net_ = nullptr;
     EngineAdapter* active_adapter_ = nullptr;
@@ -110,6 +115,7 @@ public:
     std::vector<HookEntry> hooks_;
     std::vector<CommandEntry> command_entries_;
     std::vector<LuaChatCommandInfo> commands_;
+    std::vector<ReplacedCommandBackup> pending_replaced_cmds_;
     std::string last_error_;
 
 private:

@@ -338,7 +338,9 @@ public:
                 const std::size_t body_lines = (mode_panel.subtitle.empty() ? 0 : 1) +
                                                (mode_panel.role_banner.empty() ? 0 : 1) +
                                                mode_panel.scoreboard_lines.size();
-                const float mw = std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.2f + 6.0f);
+                const float mw = std::min(static_cast<float>(vp[2]) - 28.0f,
+                                          std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.2f + 6.0f));
+                const float mode_text_w = std::max(60.0f, mw - pad * 2.0f - 8.0f);
                 mh = header_h + static_cast<float>(body_lines) * line_h + bar_h + div_h + pad * 1.4f;
                 mx = std::max(x0, static_cast<float>(vp[2]) - mw - 14.0f);
 
@@ -348,15 +350,15 @@ public:
                 draw_rect(mx + 3.0f, my + header_h, mw - 4.0f, 1.0f, ar, ag, ab, 0.42f);
 
                 float cy = my + pad * 0.65f;
-                draw_string_shadow(mx + pad + 4.0f, cy, px, mode_panel.title, ar, ag, ab, 1.0f);
+                draw_string_shadow(mx + pad + 4.0f, cy, px, fit_text(mode_panel.title, mode_text_w, char_w), ar, ag, ab, 1.0f);
                 cy = my + header_h + pad * 0.55f;
 
                 if (!mode_panel.subtitle.empty()) {
-                    draw_string_shadow(mx + pad + 4.0f, cy, px, mode_panel.subtitle, 0.95f, 0.97f, 1.0f, 1.0f);
+                    draw_string_shadow(mx + pad + 4.0f, cy, px, fit_text(mode_panel.subtitle, mode_text_w, char_w), 0.95f, 0.97f, 1.0f, 1.0f);
                     cy += line_h;
                 }
                 if (!mode_panel.role_banner.empty()) {
-                    draw_string_shadow(mx + pad + 4.0f, cy, px, mode_panel.role_banner, ar, ag, ab, 1.0f);
+                    draw_string_shadow(mx + pad + 4.0f, cy, px, fit_text(mode_panel.role_banner, mode_text_w, char_w), ar, ag, ab, 1.0f);
                     cy += line_h;
                 }
                 if (has_bar) {
@@ -399,7 +401,7 @@ public:
                         } else if (is_local) {
                             sr = 0.96f; sg = 1.0f; sb = 0.92f;
                         }
-                        draw_string_shadow(mx + pad + 4.0f, cy, px, sline, sr, sg, sb, 0.98f);
+                        draw_string_shadow(mx + pad + 4.0f, cy, px, fit_text(sline, mode_text_w, char_w), sr, sg, sb, 0.98f);
                         cy += line_h;
                     }
                 }
@@ -411,7 +413,8 @@ public:
                 const float acw = 6.0f * apx;
                 const float alh = 10.0f * apx;
                 const float apad = 6.0f * apx / 2.0f;
-                const float aw = static_cast<float>(mode_panel.center_alert.size()) * acw + apad * 2.4f;
+                const float aw = std::min(static_cast<float>(vp[2]) - 28.0f,
+                                          static_cast<float>(mode_panel.center_alert.size()) * acw + apad * 2.4f);
                 const float ah = alh + apad * 1.9f;
                 const float ax = std::max(14.0f, (static_cast<float>(vp[2]) - aw) * 0.5f);
                 const bool overlaps_card = (mh > 0.0f && (ax + aw) > (mx - 12.0f));
@@ -423,7 +426,9 @@ public:
                 draw_rect(ax, ay, aw, 2.5f * apx / 2.0f, ar, ag, ab, 0.98f * pulse);
                 draw_rect(ax, ay + ah - 2.0f, aw, 2.0f, ar, ag, ab, 0.72f * pulse);
                 draw_border_rect(ax, ay, aw, ah, ar, ag, ab, 0.65f * pulse);
-                draw_string_shadow(ax + apad * 1.2f, ay + apad + 1.0f, apx, mode_panel.center_alert, ar, ag, ab, 1.0f);
+                draw_string_shadow(ax + apad * 1.2f, ay + apad + 1.0f, apx,
+                                   fit_text(mode_panel.center_alert, std::max(40.0f, aw - apad * 2.4f), acw),
+                                   ar, ag, ab, 1.0f);
             }
 
             // Bottom-Right Psychic Compass Radar (rotates with local yaw; up = forward)
@@ -473,9 +478,11 @@ public:
                     }
                     draw_filled_circle(bx, by, br, blip.r, blip.g, blip.b, 1.0f, 14);
                     draw_circle_ring(bx, by, br, 1.0f, 1.0f, 1.0f, 0.45f, 14);
-                    if (blip.is_ping && !blip.label.empty()) {
-                        const std::string tag = blip.label.size() > 5 ? blip.label.substr(0, 5) : blip.label;
-                        draw_string_shadow(bx + br + 3.0f, by - 3.5f * b_lbl_px, b_lbl_px, tag,
+                    if ((blip.is_ping || blip.is_seeker) && !blip.label.empty()) {
+                        const std::string tag = blip.label.size() > 6 ? blip.label.substr(0, 6) : blip.label;
+                        const float tag_w = static_cast<float>(tag.size()) * 6.0f * b_lbl_px;
+                        const float lbl_x = std::max(rx0 + 4.0f, std::min(bx + br + 3.0f, rx0 + r_size - tag_w - 4.0f));
+                        draw_string_shadow(lbl_x, by - 3.5f * b_lbl_px, b_lbl_px, tag,
                                            blip.r, blip.g, blip.b, 0.96f);
                     }
                 }
@@ -485,11 +492,14 @@ public:
                 draw_rect(rx0 + 1.0f, ry0 + r_size, r_size - 2.0f, 1.0f, ar, ag, ab, 0.35f);
                 const std::string& foot = mode_panel.radar_footer.empty() ? "RADAR" : mode_panel.radar_footer;
                 const float fpx = std::max(1.5f, px * 0.82f);
-                draw_string_shadow(rx0 + r_pad * 0.7f, ry0 + r_size + 4.0f, fpx, foot, ar, ag, ab, 0.98f);
+                draw_string_shadow(rx0 + r_pad * 0.7f, ry0 + r_size + 4.0f, fpx,
+                                   fit_text(foot, std::max(40.0f, r_size - r_pad * 1.4f), 6.0f * fpx),
+                                   ar, ag, ab, 0.98f);
             }
 
-            // Bottom-Left Subtle Hotkey Strip (only when roster, chat, and quick menu are closed)
-            if (roster.empty() && !chat_overlay.open && !quick_menu.open && !mode_panel.hotkey_strip.empty()) {
+            // Bottom-Left Subtle Hotkey Strip (only when roster, chat, quick menu, and emote wheel are closed)
+            if (roster.empty() && !chat_overlay.open && !quick_menu.open && !quick_menu.emote_wheel.open &&
+                !mode_panel.hotkey_strip.empty()) {
                 const float hpx = std::max(1.5f, px * 0.76f);
                 const float hcw = 6.0f * hpx;
                 const float hlh = 8.0f * hpx;
@@ -532,21 +542,24 @@ public:
             draw_rect(rx + 3.0f, ry + rlh + rpad * 0.7f, rw - 4.0f, 1.0f, ar, ag, ab, 0.45f);
 
             float cy = ry + rpad * 0.75f;
+            const float roster_text_w = std::max(80.0f, rw - rpad * 2.0f);
             for (std::size_t idx = 0; idx < roster.size(); ++idx) {
                 const bool is_header = (idx == 0);
                 const bool is_footer = (idx + 1 == roster.size() && roster.size() > 1);
                 if (is_footer) {
+                    const float rfpx = std::max(1.5f, rpx * 0.86f);
                     draw_rect(rx + rpad * 0.6f, cy - 3.0f, rw - rpad * 1.2f, 1.0f, 0.55f, 0.70f, 0.85f, 0.30f);
-                    draw_string_shadow(rx + rpad, cy + 2.0f, std::max(1.5f, rpx * 0.86f), roster[idx],
+                    draw_string_shadow(rx + rpad, cy + 2.0f, rfpx,
+                                       fit_text(roster[idx], roster_text_w, 6.0f * rfpx),
                                        0.72f, 0.88f, 1.0f, 0.92f);
                 } else if (is_header) {
-                    draw_string_shadow(rx + rpad, cy, rpx, roster[idx], ar, ag, ab, 1.0f);
+                    draw_string_shadow(rx + rpad, cy, rpx, fit_text(roster[idx], roster_text_w, rcw), ar, ag, ab, 1.0f);
                     cy += rpad * 0.35f;
                 } else {
                     if (idx % 2 == 0) {
                         draw_rect(rx + 5.0f, cy - 2.0f, rw - 10.0f, rlh - 1.0f, 1.0f, 1.0f, 1.0f, 0.04f);
                     }
-                    draw_string_shadow(rx + rpad, cy, rpx, roster[idx], 0.92f, 0.96f, 1.0f, 0.98f);
+                    draw_string_shadow(rx + rpad, cy, rpx, fit_text(roster[idx], roster_text_w, rcw), 0.92f, 0.96f, 1.0f, 0.98f);
                 }
                 cy += rlh;
             }

@@ -2549,7 +2549,153 @@ int main() {
         PSY_CHECK(std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("score")) == score_before_duel + 50);
         PSY_CHECK(std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("wins")) == wins_before_duel + 1);
 
+        // 29. v0.9.67 Deep Bug-Audit Regressions
+        {
+            // (a) start_host() must preserve configured player_scale_pct from psycoopdx.ini
+            CoopNetworkManager scale_host;
+            scale_host.configure_player_scale(160);
+            PSY_CHECK(scale_host.start_host(0, "ScaleHost"));
+            PSY_CHECK(scale_host.player_scale_pct() == 160);
+            scale_host.stop();
+        }
+
+        // (b) Client cannot spoof "isDowned" via SyncTableDelta
+        hnet.session().player_sync_table(1).set("isDowned", false);
+        cnet.session().player_sync_table(1).set("isDowned", true);
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        {
+            auto dv = hnet.session().player_sync_table(1).get("isDowned");
+            PSY_CHECK(!dv.has_value() || !std::holds_alternative<bool>(*dv) || !std::get<bool>(*dv));
+        }
+
+        // (c) Duplicate /vote is rejected while a vote is active, and vote banner shows on STMU
+        // Drain the 3-2-1-GO! duel countdown from section 28 so countdown does not shadow the vote banner
+        for (int i = 0; i < 12; ++i) {
+            hnet.tick(had, 0.45f);
+            cnet.tick(cad, 0.45f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(hnet.countdown_seconds_left() < 0);
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/vote lava"));
+        for (int i = 0; i < 6; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(std::get<bool>(*hnet.session().global_sync_table().get("voteActive")));
+        const std::int64_t first_vid = std::get<std::int64_t>(*hnet.session().global_sync_table().get("voteId"));
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/vote freeze"));
+        had.level = "STMU";
+        hnet.tick(had, 0.04f);
+        {
+            ModeHudPanel stmu_p{};
+            populate_teammate_radar(stmu_p, hnet, hgm);
+            PSY_CHECK(stmu_p.center_alert.find("VOTE:") != std::string::npos);
+        }
+        had.level = "CAMA";
+        // Guest votes /no -> vote fails cleanly and no queued duplicate vote fires
+        PSY_CHECK(cgm.handle_chat_command(cnet, &cad, "/no"));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(!std::get<bool>(*hnet.session().global_sync_table().get("voteActive")));
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("voteId")) == first_vid);
+
+        // (d) Non-numeric duelReq ("abc:99") is rejected; pending duel cancels cleanly if player changes area
+        cad.state.health = 10;
+        cnet.session().player_sync_table(1).set("duelReq", std::string("abc:99"));
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("duelState")) == 0);
+        const std::string host_name = hnet.session().network_players()[0].display_name;
+        PSY_CHECK(cgm.handle_chat_command(cnet, &cad, "/duel " + host_name));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("duelState")) == 1);
+        cad.level = "MMI1";
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("duelState")) == 0);
+        cad.level = "CAMA";
+
+        // (e) stop_round() clears Boss Rush sync keys cleanly
+        hgm.start_boss_rush(hnet, &had, 0);
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("bossStage")) >= 1);
+        PSY_CHECK(hgm.stop_round(hnet, &had));
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("bossStage")) == 0);
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("bossStageName")).empty());
+        // Drain Boss Rush warp packet on Client before returning both to CAMA
+        for (int i = 0; i < 4; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+
+        // (f) Hot Potato roster has no duplicate [SEEKER] [BOMB], and < 2 players returns cleanly to Waiting
+        had.level = "CAMA";
+        cad.level = "CAMA";
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        hgm.start_hot_potato(hnet, &had, "CAMA", 15.0f);
+        for (int i = 0; i < 6; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        {
+            const auto rlines = build_coop_roster_lines(hnet, hgm);
+            bool saw_bomb = false;
+            for (const auto& rl : rlines) {
+                if (rl.find("[BOMB]") != std::string::npos) saw_bomb = true;
+                PSY_CHECK(rl.find("[SEEKER] [BOMB]") == std::string::npos);
+            }
+            PSY_CHECK(saw_bomb);
+        }
         cnet.stop();
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(hgm.round_state(hnet) == RoundState::Waiting);
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("potatoHolder")).empty());
+
+        // (g) /leave resets GameModeManager session state (playlist, votes, duels)
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/playlist on"));
+        PSY_CHECK(hgm.is_party_playlist_enabled());
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/leave"));
+        PSY_CHECK(!hgm.is_party_playlist_enabled());
+        PSY_CHECK(hnet.role() == NetworkRole::Disconnected);
+
+        // (h) Lua 4.0 bridge chunks contain no __psycoop_local_fx typo
+        for (const char* chunk : kSharedLuaHelperChunks) {
+            PSY_CHECK(std::strstr(chunk, "__psycoop_local_fx") == nullptr);
+        }
+
         hnet.stop();
     }
 

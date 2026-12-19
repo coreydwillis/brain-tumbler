@@ -257,11 +257,16 @@ def download_and_install_flatpak_update(
     return update.tag
 
 
-def relaunch_after_update(app_id: str = "io.github.coreydwillis.PsyCoopDX") -> None:
-    """Spawns a host-detached relaunch of the updated Linux launcher so the old window can exit cleanly."""
+def relaunch_after_update(app_id: str = "io.github.coreydwillis.PsyCoopDX") -> bool:
+    """Spawns a host-detached relaunch of the updated Linux launcher.
+
+    Returns True if a relaunch was scheduled (caller may quit cleanly), or False when
+    running under a portal-only sandbox handoff where the user finishes installation
+    in their Software Center and restarts manually.
+    """
     if is_flatpak():
         if not has_flatpak_host_spawn():
-            return
+            return False
         # Daemonize on the host via nohup & wait for flatpak-spawn to return before quitting the sandbox
         subprocess.run(
             [
@@ -278,6 +283,7 @@ def relaunch_after_update(app_id: str = "io.github.coreydwillis.PsyCoopDX") -> N
             stderr=subprocess.DEVNULL,
             check=False,
         )
+        return True
     else:
         import os
         import sys
@@ -293,3 +299,4 @@ def relaunch_after_update(app_id: str = "io.github.coreydwillis.PsyCoopDX") -> N
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
+        return True

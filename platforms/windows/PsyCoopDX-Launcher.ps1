@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.66"
+$AppVersion = "0.9.67"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -319,7 +319,7 @@ function Encode-InviteCode([string]$ip, [int]$port) {
 }
 
 function Decode-InviteCode([string]$code) {
-    $clean = ($code.Trim().ToUpper() -replace '^PSY-', '' -replace '-', '')
+    $clean = ($code.Trim().ToUpper() -replace '^PSY-', '' -replace '[-\s]+', '')
     if ($clean -notmatch '^[0-9A-F]{12}$') { return $null }
     $ip = "{0}.{1}.{2}.{3}" -f [Convert]::ToInt32($clean.Substring(0,2),16),
                                [Convert]::ToInt32($clean.Substring(2,2),16),
@@ -1304,12 +1304,16 @@ function Update-HostModeUI {
     $isParty = (-not $isCoop) -and (-not $isBossRush)
     $isHideSeek = ($selId -eq "hide_and_seek")
     $hasSeekers = ($selId -eq "hide_and_seek") -or ($selId -eq "infection") -or ($selId -eq "freeze_tag")
-    $lblHideTime.Visible = $isHideSeek
+    $lblHideTime.Visible = $isParty
+    $lblHideTime.Text = if ($isHideSeek) { "Hide / Round (s):" } else { "Round Length (s):" }
     $cmbHideTime.Visible = $isHideSeek
     $cmbRoundTime.Visible = $isParty
-    $lblSeekerMap.Visible = $isHideSeek
+    $cmbRoundTime.Location = if ($isHideSeek) { New-Object System.Drawing.Point(258, 145) } else { New-Object System.Drawing.Point(150, 145) }
+    $lblSeekerMap.Visible = $hasSeekers
+    $lblSeekerMap.Text = if ($isHideSeek) { "Seeker Start Map:" } else { "Starting Seekers:" }
     $cmbSeekerMap.Visible = $isHideSeek
     $cmbInitSeekers.Visible = $hasSeekers
+    $cmbInitSeekers.Location = if ($isHideSeek) { New-Object System.Drawing.Point(408, 179) } else { New-Object System.Drawing.Point(150, 179) }
     $chkCaughtJoin.Visible = $isHideSeek
 }
 $chkFreeRoam.Add_CheckedChanged({ Update-HostModeUI })
@@ -1765,6 +1769,17 @@ $btnJoinLaunch.Add_Click({
     }
     $bundledInvite = Parse-OnlineInvite $target
     if ($bundledInvite) {
+        $invitePw = $txtJoinPass.Text.Trim()
+        if (-not $invitePw) {
+            foreach ($ol in $script:OnlineResults) {
+                if ($ol.RoomCode -and ($ol.RoomCode -ieq $bundledInvite.RoomCode) -and $ol.HasPassword) {
+                    $prompted = Show-PasswordPromptDialog $ol.ServerName
+                    if (-not $prompted) { return }
+                    $invitePw = $prompted
+                    break
+                }
+            }
+        }
         Save-RecentRelay "$($bundledInvite.Host):$($bundledInvite.Port)"
         if ($script:RefreshRecentRelaysUi) { & $script:RefreshRecentRelaysUi }
         Launch-PsyCoop @{
@@ -1781,7 +1796,7 @@ $btnJoinLaunch.Add_Click({
             RelayHost     = $bundledInvite.Host
             RelayPort     = $bundledInvite.Port
             RoomCode      = $bundledInvite.RoomCode
-            Password      = $txtJoinPass.Text
+            Password      = $invitePw
         }
         return
     }
@@ -1813,6 +1828,17 @@ $btnJoinLaunch.Add_Click({
             $tabs.SelectedTab = $tabOnline
             return
         }
+        $roomPw = $txtJoinPass.Text.Trim()
+        if (-not $roomPw) {
+            foreach ($ol in $script:OnlineResults) {
+                if ($ol.RoomCode -and ($ol.RoomCode -ieq $target) -and $ol.HasPassword) {
+                    $prompted = Show-PasswordPromptDialog $ol.ServerName
+                    if (-not $prompted) { return }
+                    $roomPw = $prompted
+                    break
+                }
+            }
+        }
         Save-RecentRelay "$($pRelay.Host):$($pRelay.Port)"
         if ($script:RefreshRecentRelaysUi) { & $script:RefreshRecentRelaysUi }
         Launch-PsyCoop @{
@@ -1829,7 +1855,7 @@ $btnJoinLaunch.Add_Click({
             RelayHost     = $pRelay.Host
             RelayPort     = $pRelay.Port
             RoomCode      = $target
-            Password      = $txtJoinPass.Text
+            Password      = $roomPw
         }
         return
     } else {
@@ -2009,6 +2035,17 @@ $btnJoinOnline.Add_Click({
             [System.Windows.Forms.MessageBox]::Show((Get-RelayError $txtOnlineRelay.Text), "Invalid PsyNet Relay Server", "OK", "Warning") | Out-Null
             return
         }
+        $manualPw = $txtOnlinePass.Text.Trim()
+        if (-not $manualPw) {
+            foreach ($ol in $script:OnlineResults) {
+                if ($ol.RoomCode -and ($ol.RoomCode -ieq $manualRoom) -and $ol.HasPassword) {
+                    $prompted = Show-PasswordPromptDialog $ol.ServerName
+                    if (-not $prompted) { return }
+                    $manualPw = $prompted
+                    break
+                }
+            }
+        }
         Launch-PsyCoop @{
             GameDir       = $txtDir.Text
             Mode          = "client"
@@ -2023,7 +2060,7 @@ $btnJoinOnline.Add_Click({
             RelayHost     = $pRelay.Host
             RelayPort     = $pRelay.Port
             RoomCode      = $manualRoom
-            Password      = $txtOnlinePass.Text.Trim()
+            Password      = $manualPw
         }
         return
     }

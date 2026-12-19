@@ -328,14 +328,59 @@ int main() {
         )lua", &host, &host_ad));
         assert(host.countdown_seconds_left() >= 3);
 
-        // Client mod must be rejected from Host-only v2 modifier setters
+        // Client mod must be rejected from Host-only v2 modifier setters and authoritative SyncTables
         assert(cli_mods.load_mod_string("v2-api-client", R"lua(
             assert(psy_set_gravity(50) == false, "client cannot set gravity")
             assert(psy_set_speed(150) == false, "client cannot set speed")
             assert(psy_set_scale(165) == false, "client cannot set scale")
             assert(psy_set_one_hit_ko(true) == false, "client cannot set one-hit KO")
             assert(psy_start_countdown(3) == false, "client cannot start countdown")
+            gGlobalSyncTable.clientSpoof = "blocked"
+            gPlayerSyncTable[0].clientSpoof = "blocked"
+            gPlayerSyncTable[network_local_index()].score = 9999
+            gPlayerSyncTable[network_local_index()].isDowned = true
+            gPlayerSyncTable[network_local_index()].clientNote = "allowed"
         )lua", &cli, &cli_ad));
+        assert(!cli.session().global_sync_table().get("clientSpoof").has_value());
+        assert(!cli.session().player_sync_table(0).get("clientSpoof").has_value());
+        assert(!cli.session().player_sync_table(cli.local_global_index()).get("isDowned").has_value());
+        {
+            auto note = cli.session().player_sync_table(cli.local_global_index()).get("clientNote");
+            assert(note.has_value() && std::holds_alternative<std::string>(*note) &&
+                   std::get<std::string>(*note) == "allowed");
+        }
+
+        // Verify v0.9.67 Mod API v2 float/extreme/NaN clamping & nil countdown default
+        assert(host_mods.load_mod_string("v2-api-edge", R"lua(
+            assert(psy_set_scale(100 * 1.15) == true and psy_get_scale() == 115)
+            assert(psy_set_gravity(1e12) == true and psy_get_gravity() == 250)
+            assert(psy_set_scale(0 / 0) == false)
+            assert(psy_start_countdown(nil) == true)
+            gGlobalSyncTable.nanBlocked = 0 / 0
+            assert(psy_set_gravity(100) == true and psy_set_scale(100) == true)
+        )lua", &host, &host_ad));
+        assert(!host.session().global_sync_table().get("nanBlocked").has_value());
+
+        // Verify failed mod rollback restores overwritten chat command cleanly
+        assert(host_mods.load_mod_string("keepme-owner", R"lua(
+            hook_chat_command("keepme", "Original handler", function()
+                gGlobalSyncTable.keepmeOwner = "original"
+                return true
+            end)
+        )lua", &host, &host_ad));
+        assert(!host_mods.load_mod_string("keepme-breaker", R"lua(
+            hook_chat_command("keepme", "Broken override", function()
+                gGlobalSyncTable.keepmeOwner = "broken"
+                return true
+            end)
+            error("rollback override")
+        )lua", &host, &host_ad));
+        assert(host_mods.dispatch_chat_command(host, host_ad, "/keepme"));
+        {
+            auto ko = host.session().global_sync_table().get("keepmeOwner");
+            assert(ko.has_value() && std::holds_alternative<std::string>(*ko) &&
+                   std::get<std::string>(*ko) == "original");
+        }
 
         // Verify bundled mods/ scripts parse and execute cleanly if repo mods/ is adjacent
         for (const char* rel : {"mods/psychic-greeter/main.lua", "mods/party-announcer/main.lua",

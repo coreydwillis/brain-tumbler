@@ -33,6 +33,7 @@ int main(int argc, char** argv) {
     std::string motd;
     std::string status_json_path;
     std::string config_path;
+    bool run_health_check = false;
     std::string health_check_target;
     std::size_t max_rooms = psycoop::PsyCoopRelayServer::kMaxRooms;
 
@@ -45,6 +46,10 @@ int main(int argc, char** argv) {
     }
     if (!config_path.empty()) {
         std::ifstream cfg(config_path);
+        if (!cfg.is_open()) {
+            std::cerr << "[psycoop-relay] Failed to open config file: " << config_path << "\n";
+            return 1;
+        }
         std::string line;
         std::size_t lines_read = 0;
         while (lines_read < 1024 && std::getline(cfg, line)) {
@@ -109,9 +114,10 @@ int main(int argc, char** argv) {
         } else if ((arg == "--blocklist" || arg == "-b") && i + 1 < argc) {
             blocklist_path = argv[++i];
         } else if (arg == "--health-check") {
-            health_check_target = (i + 1 < argc && argv[i + 1][0] != '-')
-                                      ? std::string(argv[++i])
-                                      : std::string("127.0.0.1:" + std::to_string(port));
+            run_health_check = true;
+            if (i + 1 < argc && argv[i + 1][0] != '\0' && argv[i + 1][0] != '-') {
+                health_check_target = argv[++i];
+            }
         } else if (arg == "--help" || arg == "-h") {
             std::cout << "psycoop-relay - MIT Dedicated UDP Matchmaking & NAT Hole-Punching Server\n"
                       << "Usage: psycoop_relay [port] [--port 27779] [--name \"My Relay\"]\n"
@@ -128,7 +134,10 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (!health_check_target.empty()) {
+    if (run_health_check) {
+        if (health_check_target.empty()) {
+            health_check_target = "127.0.0.1:" + std::to_string(port);
+        }
         std::string host = health_check_target;
         std::uint16_t hc_port = port;
         const auto colon = host.rfind(':');

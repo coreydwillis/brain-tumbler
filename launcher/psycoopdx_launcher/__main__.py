@@ -2115,10 +2115,15 @@ def run_gui(
             threading.Thread(target=worker, daemon=True).start()
 
         def _on_update_installed_relaunch(self, tag: str) -> bool:
-            self.show_toast(f"Updated to {tag}! Relaunching {APP_NAME}…", timeout=4)
             try:
-                relaunch_after_update(APP_ID)
-                GLib.timeout_add(450, self._quit_after_update)
+                if relaunch_after_update(APP_ID):
+                    self.show_toast(f"Updated to {tag}! Relaunching {APP_NAME}…", timeout=4)
+                    GLib.timeout_add(450, self._quit_after_update)
+                else:
+                    self.show_toast(
+                        f"Opened {tag} in your Software Center. Restart {APP_NAME} after installing.",
+                        timeout=7,
+                    )
             except Exception as exc:
                 self.show_toast(
                     f"Updated to {tag}! Please restart {APP_NAME} manually ({exc}).",

@@ -833,6 +833,7 @@ bool CoopNetworkManager::submit_retry_password(const std::string& password, Engi
     password_prompt_needed_ = false;
     password_prompt_reason_.clear();
     password_hash_ = hash_lobby_password(password);
+    skip_intro_ = retry_skip_intro_;
     const std::string name = retry_display_name_.empty() ? (local_name_.empty() ? "Player" : local_name_) : retry_display_name_;
     adapter.show_hud_message("[psycoopdx] Submitting server password and reconnecting...");
     if (retry_via_relay_ && !retry_relay_host_.empty() && !retry_room_code_.empty()) {
@@ -934,7 +935,6 @@ void CoopNetworkManager::stop() {
     coop_rally_cooldown_sec_ = 0.0f;
     emote_voice_cooldown_sec_ = 0.0f;
     photo_mode_ = false;
-    player_scale_pct_ = 100;
     countdown_active_ = false;
     countdown_remaining_sec_ = 0.0f;
     countdown_go_hold_sec_ = 0.0f;
@@ -3187,9 +3187,10 @@ void CoopNetworkManager::flush_dirty_sync_tables() {
         }
     };
 
-    send_changes(kGlobalSyncTableId, session_.global_sync_table().drain_dirty());
-    // Host may update any player's sync table (e.g., setting Seeker/Hider roles)
+    auto global_changes = session_.global_sync_table().drain_dirty();
+    // Host is authoritative for gGlobalSyncTable and any player's sync table
     if (role_ == NetworkRole::Host) {
+        send_changes(kGlobalSyncTableId, global_changes);
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
             send_changes(i, session_.player_sync_table(i).drain_dirty());
         }
@@ -3571,10 +3572,12 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             const bool is_pw_reject = (low.find("password") != std::string::npos) &&
                                       (low.find("too many") == std::string::npos);
+            const bool saved_skip_intro = skip_intro_;
             cleanup_to_main_menu(adapter, "[psycoopdx] Join rejected: " + msg, "AlertDefault");
             if (is_pw_reject) {
                 password_prompt_needed_ = true;
                 password_prompt_reason_ = msg;
+                retry_skip_intro_ = saved_skip_intro;
             }
             return;
         }
@@ -4176,7 +4179,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (table_id != hdr.sender_global_index) return;
                 if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "score" ||
                     change.key == "wins" || change.key == "tags" || change.key == "items" ||
-                    change.key == "checkpoint" || change.key == "streak") {
+                    change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned") {
                     return;
                 }
             }
@@ -4187,11 +4190,6 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     if (change.key == "hub_warp_portal" && std::holds_alternative<bool>(change.value)) {
                         hub_warp_portal_ = std::get<bool>(change.value);
                         adapter.set_hub_portal_enabled(hub_warp_portal_);
-                    } else if (change.key == "keep_cutscenes" && std::holds_alternative<bool>(change.value)) {
-                        keep_cutscenes_ = std::get<bool>(change.value);
-                        adapter.set_cutscenes_enabled(keep_cutscenes_);
-                    } else if (change.key == "unlock_all_powers" && std::holds_alternative<bool>(change.value)) {
-                        unlock_all_powers_ = std::get<bool>(change.value);
                     } else if (change.key == "free_roam_override" && std::holds_alternative<bool>(change.value)) {
                         free_roam_override_ = std::get<bool>(change.value);
                     }
