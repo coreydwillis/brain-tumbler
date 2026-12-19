@@ -13,12 +13,14 @@ from pathlib import Path
 from typing import Any
 
 
+from .controls import ControlSettings, read_controls_from_profile_ini
 from .fixes import (
     ModernizationFixes,
     apply_linux_openal_fix,
     apply_profile_fixes,
     apply_windows_cpu_affinity,
     build_os_env_overrides,
+    find_profile_inis,
 )
 
 
@@ -92,6 +94,42 @@ def load_modernization_fixes(cfg: dict[str, Any] | None = None) -> Modernization
     source = cfg if cfg is not None else load_launcher_config()
     raw = source.get("fixes") if isinstance(source, dict) else None
     return ModernizationFixes.from_dict(raw if isinstance(raw, dict) else None)
+
+
+def load_control_settings(
+    cfg: dict[str, Any] | None = None,
+    *,
+    data_dir: Path | None = None,
+    game_dir: Path | str | None = None,
+) -> ControlSettings:
+    """Loads ControlSettings from config.json, or seeds from the newest existing Profile .ini."""
+    source = cfg if cfg is not None else load_launcher_config()
+    raw_ctrl = source.get("controls") if isinstance(source, dict) else None
+    if isinstance(raw_ctrl, dict):
+        return ControlSettings.from_dict(raw_ctrl)
+
+    fixes = load_modernization_fixes(source)
+    inis = find_profile_inis(data_dir=data_dir, game_dir=game_dir)
+    if inis:
+        newest = max(inis, key=lambda p: p.stat().st_mtime if p.exists() else 0.0)
+        ctrl = read_controls_from_profile_ini(newest)
+    else:
+        ctrl = ControlSettings()
+        ctrl.auto_center_camera = not fixes.disable_smart_camera
+
+    if fixes.uninvert_camera:
+        ctrl.modern_cam_horiz = True
+        ctrl.modern_cam_vert = True
+        ctrl.invert_fp_vert = False
+    if fixes.disable_smart_camera:
+        ctrl.auto_center_camera = False
+    return ctrl
+
+
+def sync_fixes_from_controls(fixes: ModernizationFixes, controls: ControlSettings) -> None:
+    """Keeps legacy ModernizationFixes booleans aligned with ControlSettings for psycoopdx sync."""
+    fixes.uninvert_camera = bool(controls.modern_cam_horiz and controls.modern_cam_vert and not controls.invert_fp_vert)
+    fixes.disable_smart_camera = not bool(controls.auto_center_camera)
 
 
 def save_launcher_config(cfg: dict[str, Any]) -> None:
@@ -347,16 +385,22 @@ def launch_psychonauts(
     output_size: tuple[int, int] | None = None,
     extra_args: str = "",
     fixes: ModernizationFixes | None = None,
+    controls: ControlSettings | None = None,
 ) -> subprocess.Popen:
     game_dir = Path(game_dir)
     os_name = current_os()
-    active_fixes = fixes if fixes is not None else load_modernization_fixes()
+    cfg = load_launcher_config()
+    active_fixes = fixes if fixes is not None else load_modernization_fixes(cfg)
+    active_controls = controls
+    if active_controls is None and isinstance(cfg.get("controls"), dict):
+        active_controls = ControlSettings.from_dict(cfg["controls"])
 
-    # Apply universal profile .ini modernization fixes before launching
+    # Apply universal profile .ini modernization fixes & control bindings before launching
     apply_profile_fixes(
         active_fixes,
         data_dir=display_settings_path(game_dir).parent,
         game_dir=game_dir,
+        controls=active_controls,
     )
 
     os_env_set, os_env_unset = build_os_env_overrides(

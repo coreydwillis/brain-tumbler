@@ -5,7 +5,10 @@ import os
 import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .controls import ControlSettings
 
 
 @dataclass
@@ -91,29 +94,41 @@ def find_profile_inis(
     return found
 
 
-def patch_profile_ini(ini_path: Path, fixes: ModernizationFixes) -> bool:
-    """Apply universal modernization fixes to a Psychonauts profile .ini file.
+def patch_profile_ini(
+    ini_path: Path,
+    fixes: ModernizationFixes,
+    controls: "ControlSettings | None" = None,
+) -> bool:
+    """Apply universal modernization fixes and optional control bindings to a Profile .ini file.
 
     Preserves existing formatting, line endings, comments, and unrelated bindings.
     Returns True if the file was modified.
     """
-    global_updates: dict[str, str] = {}
-    if fixes.uninvert_camera:
-        # Psychonauts (2005) defaults to an "orbital" camera when false (move right -> view left,
-        # move up -> look down). Setting InvertCamVert/Horiz=true and InvertFPCam=false gives
-        # standard modern third-person and first-person camera controls.
-        global_updates["InvertCamVert"] = "true"
-        global_updates["InvertCamHoriz"] = "true"
-        global_updates["InvertFPCam"] = "false"
-    if fixes.disable_smart_camera:
-        global_updates["SmartCamera"] = "false"
+    if controls is not None:
+        from .controls import build_profile_updates_from_controls
 
-    input_updates: dict[str, str] = {}
-    if fixes.fix_controller_spin:
-        input_updates["LookUp_Alt"] = "JoyRotY"
-        input_updates["LookDown_Alt"] = "JoyRotY"
-        input_updates["LookLeft_Alt"] = "JoyRotX"
-        input_updates["LookRight_Alt"] = "JoyRotX"
+        global_updates, input_updates = build_profile_updates_from_controls(
+            controls,
+            fix_controller_spin=fixes.fix_controller_spin,
+        )
+    else:
+        global_updates = {}
+        if fixes.uninvert_camera:
+            # Psychonauts (2005) defaults to an "orbital" camera when false (move right -> view left,
+            # move up -> look down). Setting InvertCamVert/Horiz=true and InvertFPCam=false gives
+            # standard modern third-person and first-person camera controls.
+            global_updates["InvertCamVert"] = "true"
+            global_updates["InvertCamHoriz"] = "true"
+            global_updates["InvertFPCam"] = "false"
+        if fixes.disable_smart_camera:
+            global_updates["SmartCamera"] = "false"
+
+        input_updates = {}
+        if fixes.fix_controller_spin:
+            input_updates["LookUp_Alt"] = "JoyRotY"
+            input_updates["LookDown_Alt"] = "JoyRotY"
+            input_updates["LookLeft_Alt"] = "JoyRotX"
+            input_updates["LookRight_Alt"] = "JoyRotX"
 
     if not global_updates and not input_updates:
         return False
@@ -205,6 +220,7 @@ def apply_profile_fixes(
     *,
     data_dir: Path | None = None,
     game_dir: Path | str | None = None,
+    controls: "ControlSettings | None" = None,
 ) -> tuple[int, int]:
     """Patch all discovered Psychonauts profile .ini files.
 
@@ -214,7 +230,7 @@ def apply_profile_fixes(
     modified = 0
     for ini in inis:
         try:
-            if patch_profile_ini(ini, fixes):
+            if patch_profile_ini(ini, fixes, controls=controls):
                 modified += 1
         except OSError:
             pass

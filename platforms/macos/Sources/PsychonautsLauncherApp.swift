@@ -3,6 +3,13 @@ import ApplicationServices
 import CoreGraphics
 import SwiftUI
 
+enum LauncherTab: String, CaseIterable, Identifiable {
+    case display = "Display & Launch"
+    case controls = "Camera & Controls"
+
+    var id: String { rawValue }
+}
+
 struct DisplaySettingsData: Codable, Equatable {
     var screen_width: Int = 1920
     var screen_height: Int = 1080
@@ -23,6 +30,82 @@ struct ModernizationFixesData: Codable, Equatable {
     var macos_disable_steam_overlay: Bool = true
 }
 
+struct ControlSettingsData: Codable, Equatable {
+    var modern_cam_horiz: Bool = true
+    var modern_cam_vert: Bool = true
+    var invert_fp_vert: Bool = false
+    var auto_center_camera: Bool = false
+    var auto_level_camera_pitch: Bool = true
+    var enable_rumble: Bool = true
+    var mouse_sensitivity: Double = 0.50
+    var joystick_deadzone: Double = 0.15
+    var keyboard_bindings: [String: String] = ControlPresets.modernKeyboard
+    var gamepad_bindings: [String: String] = ControlPresets.modernGamepad
+}
+
+struct ActionCatalogItem: Codable, Identifiable, Equatable {
+    let key: String
+    let label: String
+    let group: String
+    var id: String { key }
+}
+
+struct TokenOptionItem: Codable, Identifiable, Equatable {
+    let token: String
+    let label: String
+    var id: String { token }
+}
+
+struct ControlCatalogData: Codable, Equatable {
+    let actions: [ActionCatalogItem]
+    let keyboard_options: [TokenOptionItem]
+    let gamepad_options: [TokenOptionItem]
+}
+
+enum ControlPresets {
+    static let modernKeyboard: [String: String] = [
+        "MoveForward": "W", "MoveBackward": "S", "MoveLeft": "A", "MoveRight": "D",
+        "Jump": "Spacebar", "Attack": "LeftMouse", "Use": "E", "Cancel": "C",
+        "LockOn/Float": "LShift", "FirstPerson": "V",
+        "PsiPower1": "RightMouse", "PsiPower2": "Q", "PsiPower3": "F",
+        "InventoryMenu": "1", "PsiPowersMenu": "2", "Stats": "Tab", "Journal": "Escape",
+    ]
+
+    static let classicKeyboard: [String: String] = [
+        "MoveForward": "W", "MoveBackward": "S", "MoveLeft": "A", "MoveRight": "D",
+        "Jump": "Spacebar", "Attack": "LeftMouse", "Use": "F", "Cancel": "X",
+        "LockOn/Float": "LShift", "FirstPerson": "Z",
+        "PsiPower1": "RightMouse", "PsiPower2": "Q", "PsiPower3": "E",
+        "InventoryMenu": "1", "PsiPowersMenu": "2", "Stats": "Tab", "Journal": "Escape",
+    ]
+
+    static let esdfKeyboard: [String: String] = [
+        "MoveForward": "E", "MoveBackward": "D", "MoveLeft": "S", "MoveRight": "F",
+        "Jump": "Spacebar", "Attack": "LeftMouse", "Use": "R", "Cancel": "C",
+        "LockOn/Float": "LShift", "FirstPerson": "V",
+        "PsiPower1": "RightMouse", "PsiPower2": "W", "PsiPower3": "G",
+        "InventoryMenu": "1", "PsiPowersMenu": "2", "Stats": "Tab", "Journal": "Escape",
+    ]
+
+    static let modernGamepad: [String: String] = [
+        "MoveForward": "Up", "MoveBackward": "Down", "MoveLeft": "Left", "MoveRight": "Right",
+        "Jump": "Joy1", "Attack": "Joy3", "Use": "Joy4", "Cancel": "Joy2",
+        "LockOn/Float": "Joy5", "FirstPerson": "Joy10",
+        "PsiPower1": "Joy6", "PsiPower2": "DPadUp", "PsiPower3": "DPadDown",
+        "InventoryMenu": "DPadLeft", "PsiPowersMenu": "DPadRight",
+        "Stats": "Joy7", "Journal": "Joy8",
+    ]
+
+    static let classicGamepad: [String: String] = [
+        "MoveForward": "Up", "MoveBackward": "Down", "MoveLeft": "Left", "MoveRight": "Right",
+        "Jump": "Joy2", "Attack": "Joy1", "Use": "Joy4", "Cancel": "Joy3",
+        "LockOn/Float": "Joy5", "FirstPerson": "Joy12",
+        "PsiPower1": "Joy6", "PsiPower2": "Joy7", "PsiPower3": "Joy8",
+        "InventoryMenu": "DPadLeft", "PsiPowersMenu": "DPadRight",
+        "Stats": "Joy11", "Journal": "Joy9",
+    ]
+}
+
 struct ResolutionOption: Identifiable, Hashable {
     let id: String
     let label: String
@@ -40,9 +123,6 @@ struct ResolutionOption: Identifiable, Hashable {
 }
 
 enum MacDisplayModes {
-    /// Returns deduplicated hardware display modes supported by the main macOS display
-    /// (sorted largest first), plus a recommended fullscreen mode (preferring a mode matching
-    /// NSScreen.main if it is in CGDisplayCopyAllDisplayModes, otherwise 1280x800 or the largest).
     static func detect() -> (recommended: (Int, Int)?, supported: [(Int, Int)]) {
         var screenSize: (Int, Int)? = nil
         if let screen = NSScreen.main {
@@ -139,6 +219,8 @@ struct LauncherConfigData: Decodable {
 struct LoadPayload: Decodable {
     let settings: DisplaySettingsData
     let fixes: ModernizationFixesData?
+    let controls: ControlSettingsData?
+    let control_catalog: ControlCatalogData?
     let config: LauncherConfigData
     let ini_path: String
     let valid_game: Bool
@@ -261,8 +343,11 @@ struct StatusPill: View {
 struct ContentView: View {
     private let displayInfo = MacDisplayModes.buildOptions()
 
+    @State private var activeTab: LauncherTab = .display
     @State private var s = DisplaySettingsData()
     @State private var fixes = ModernizationFixesData()
+    @State private var controls = ControlSettingsData()
+    @State private var catalog = ControlCatalogData(actions: [], keyboard_options: [], gamepad_options: [])
     @State private var selectedResID: String = "custom"
     @State private var customWidthText = "1920"
     @State private var customHeightText = "1080"
@@ -310,118 +395,58 @@ struct ContentView: View {
 
                 // Hero Header Card (PsyCoopDX / Nebula-aligned)
                 Section {
-                    HStack(spacing: 16) {
-                        if let appIcon = NSApp.applicationIconImage {
-                            Image(nsImage: appIcon)
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 56, height: 56)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Psychonauts Launcher")
-                                .font(.title2.weight(.bold))
-                            Text("Pre-launch display, graphics, and modernization configurator for Psychonauts (2005).")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            HStack(spacing: 6) {
-                                StatusPill(
-                                    text: validGame ? "Game Ready" : "Select Game Folder",
-                                    tint: validGame ? .green : .orange
-                                )
-                                StatusPill(
-                                    text: profilesFound > 0
-                                        ? "\(profilesFound) Profile\(profilesFound == 1 ? "" : "s") Synced"
-                                        : "Auto-Sync Ready",
-                                    tint: .accentColor
-                                )
-                                if let rec = displayInfo.recommended {
-                                    StatusPill(
-                                        text: "Display \(rec.0)×\(rec.1)",
-                                        tint: .secondary
-                                    )
-                                }
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 16) {
+                            if let appIcon = NSApp.applicationIconImage {
+                                Image(nsImage: appIcon)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .frame(width: 56, height: 56)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
-                            .padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Psychonauts Launcher")
+                                    .font(.title2.weight(.bold))
+                                Text("Pre-launch display, graphics, camera, and control configurator for Psychonauts (2005).")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                HStack(spacing: 6) {
+                                    StatusPill(
+                                        text: validGame ? "Game Ready" : "Select Game Folder",
+                                        tint: validGame ? .green : .orange
+                                    )
+                                    StatusPill(
+                                        text: profilesFound > 0
+                                            ? "\(profilesFound) Profile\(profilesFound == 1 ? "" : "s") Synced"
+                                            : "Auto-Sync Ready",
+                                        tint: .accentColor
+                                    )
+                                    if let rec = displayInfo.recommended {
+                                        StatusPill(
+                                            text: "Display \(rec.0)×\(rec.1)",
+                                            tint: .secondary
+                                        )
+                                    }
+                                }
+                                .padding(.top, 2)
+                            }
                         }
+
+                        Picker("Section", selection: $activeTab) {
+                            ForEach(LauncherTab.allCases) { tab in
+                                Text(tab.rawValue).tag(tab)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
                     }
                     .padding(.vertical, 6)
                 }
 
-                Section("Display") {
-                    Picker("Resolution", selection: $selectedResID) {
-                        ForEach(displayInfo.options) { opt in
-                            Text(opt.label).tag(opt.id)
-                        }
-                    }
-                    if selectedResID == ResolutionOption.custom.id {
-                        TextField("Custom Width", text: $customWidthText)
-                            .onChange(of: customWidthText) { _, val in
-                                if let w = Int(val), w >= 640 {
-                                    s.screen_width = w
-                                }
-                            }
-                        TextField("Custom Height", text: $customHeightText)
-                            .onChange(of: customHeightText) { _, val in
-                                if let h = Int(val), h >= 480 {
-                                    s.screen_height = h
-                                }
-                            }
-                    }
-                    Toggle("Fullscreen", isOn: $s.fullscreen)
-                    if s.fullscreen && !isSelectedResFullscreenSupported && !displayInfo.supportedSet.isEmpty {
-                        HStack(spacing: 8) {
-                            Text("macOS fullscreen requires a display-supported mode (marked ★) or Psychonauts falls back to 800×600 windowed.")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                            if let rec = displayInfo.recommended {
-                                Button("Use \(rec.0)×\(rec.1)") {
-                                    applyNativeDisplayResolution(rec)
-                                }
-                                .controlSize(.small)
-                            }
-                        }
-                    }
-                    Toggle("Vertical Sync (VSync, disable to fix mouse lag)", isOn: $s.vsync)
-                    Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {
-                        Text(String(format: "Gamma (%.2f)", s.gamma_correction))
-                    }
-                }
-
-                Section("Graphics Quality") {
-                    Toggle("Shadows", isOn: $s.shadows)
-                    Toggle("Anti-Aliasing (FSAA)", isOn: $s.fsaa)
-                    Toggle("Full-Screen Effects (FSFX)", isOn: $s.fsfx)
-                    Toggle("Advanced Shading", isOn: $s.advanced_shading)
-                }
-
-                Section("Modernization Fixes") {
-                    Toggle("Modern Camera Controls (Disable Inverted Camera)", isOn: $fixes.uninvert_camera)
-                    Toggle("Fix Modern Controller Camera Spin", isOn: $fixes.fix_controller_spin)
-                    Toggle("Disable Auto-Centering Smart Camera", isOn: $fixes.disable_smart_camera)
-                    Text(
-                        profilesFound > 0
-                            ? "Synced automatically with \(profilesFound) saved profile(s)."
-                            : "Fixes apply automatically to player profiles when you change settings or launch."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-
-                Section("macOS Compatibility") {
-                    Toggle("Disable Retina HiDPI Scaling (Optional, enable if cursor is offset)", isOn: $fixes.macos_disable_retina_hidpi)
-                    Toggle("Disable Steam Overlay Injection (Prevents Startup Crashes)", isOn: $fixes.macos_disable_steam_overlay)
-                }
-
-                Section("Game") {
-                    HStack {
-                        TextField("Psychonauts Folder or .app", text: $gameDir)
-                        Button("Choose…") { chooseGameDir() }
-                    }
-                    TextField("Extra Launch Arguments", text: $extraArgs)
-                    if !iniPath.isEmpty {
-                        Text("Settings: \(iniPath)").font(.caption).foregroundStyle(.secondary)
-                    }
+                if activeTab == .display {
+                    displayTabSections
+                } else {
+                    controlsTabSections
                 }
             }
             .formStyle(.grouped)
@@ -468,8 +493,208 @@ struct ContentView: View {
         }
         .onChange(of: s) { _, _ in scheduleAutoSave() }
         .onChange(of: fixes) { _, _ in scheduleAutoSave() }
+        .onChange(of: controls) { _, _ in scheduleAutoSave() }
         .onChange(of: gameDir) { _, _ in scheduleAutoSave() }
         .onChange(of: extraArgs) { _, _ in scheduleAutoSave() }
+    }
+
+    @ViewBuilder
+    private var displayTabSections: some View {
+        Section("Display") {
+            Picker("Resolution", selection: $selectedResID) {
+                ForEach(displayInfo.options) { opt in
+                    Text(opt.label).tag(opt.id)
+                }
+            }
+            if selectedResID == ResolutionOption.custom.id {
+                TextField("Custom Width", text: $customWidthText)
+                    .onChange(of: customWidthText) { _, val in
+                        if let w = Int(val), w >= 640 {
+                            s.screen_width = w
+                        }
+                    }
+                TextField("Custom Height", text: $customHeightText)
+                    .onChange(of: customHeightText) { _, val in
+                        if let h = Int(val), h >= 480 {
+                            s.screen_height = h
+                        }
+                    }
+            }
+            Toggle("Fullscreen", isOn: $s.fullscreen)
+            if s.fullscreen && !isSelectedResFullscreenSupported && !displayInfo.supportedSet.isEmpty {
+                HStack(spacing: 8) {
+                    Text("macOS fullscreen requires a display-supported mode (marked ★) or Psychonauts falls back to 800×600 windowed.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    if let rec = displayInfo.recommended {
+                        Button("Use \(rec.0)×\(rec.1)") {
+                            applyNativeDisplayResolution(rec)
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            }
+            Toggle("Vertical Sync (VSync, disable to fix mouse lag)", isOn: $s.vsync)
+            Slider(value: $s.gamma_correction, in: 0.5...2.0, step: 0.05) {
+                Text(String(format: "Gamma (%.2f)", s.gamma_correction))
+            }
+        }
+
+        Section("Graphics Quality") {
+            Toggle("Shadows", isOn: $s.shadows)
+            Toggle("Anti-Aliasing (FSAA)", isOn: $s.fsaa)
+            Toggle("Full-Screen Effects (FSFX)", isOn: $s.fsfx)
+            Toggle("Advanced Shading", isOn: $s.advanced_shading)
+        }
+
+        Section("macOS Compatibility") {
+            Toggle("Disable Retina HiDPI Scaling (Optional, enable if cursor is offset)", isOn: $fixes.macos_disable_retina_hidpi)
+            Toggle("Disable Steam Overlay Injection (Prevents Startup Crashes)", isOn: $fixes.macos_disable_steam_overlay)
+        }
+
+        Section("Game") {
+            HStack {
+                TextField("Psychonauts Folder or .app", text: $gameDir)
+                Button("Choose…") { chooseGameDir() }
+            }
+            TextField("Extra Launch Arguments", text: $extraArgs)
+            if !iniPath.isEmpty {
+                Text("Settings: \(iniPath)").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var controlsTabSections: some View {
+        Section("Camera Behavior & Feel") {
+            Picker("Horizontal Camera Look (X)", selection: $controls.modern_cam_horiz) {
+                Text("Modern (Push Right to Look Right)").tag(true)
+                Text("Classic 2005 Orbital (Inverted X)").tag(false)
+            }
+            Picker("Vertical Camera Look (Y)", selection: $controls.modern_cam_vert) {
+                Text("Modern (Push Up to Look Up)").tag(true)
+                Text("Inverted Vertical (Flight Style)").tag(false)
+            }
+            Picker("First-Person Vertical Aim", selection: $controls.invert_fp_vert) {
+                Text("Standard (Push Up to Aim Up)").tag(false)
+                Text("Inverted Vertical (Flight Style)").tag(true)
+            }
+            Toggle("Auto-Center Camera Behind Raz While Moving", isOn: $controls.auto_center_camera)
+            Toggle("Auto-Level Vertical Camera Pitch While Running", isOn: $controls.auto_level_camera_pitch)
+            Slider(value: $controls.mouse_sensitivity, in: 0.10...2.00, step: 0.05) {
+                Text(String(format: "Mouse Sensitivity (%.2f)", controls.mouse_sensitivity))
+            }
+            Slider(value: $controls.joystick_deadzone, in: 0.05...0.40, step: 0.01) {
+                Text(String(format: "Controller Deadzone (%.2f)", controls.joystick_deadzone))
+            }
+            Toggle("Controller Vibration (Rumble)", isOn: $controls.enable_rumble)
+            Toggle("Fix Modern Controller Camera Spin (Remap Right Stick)", isOn: $fixes.fix_controller_spin)
+            Text(
+                profilesFound > 0
+                    ? "Synced automatically with \(profilesFound) saved profile(s)."
+                    : "Synced automatically to player profiles as soon as one is created."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+
+        Section("Keyboard & Mouse Bindings") {
+            HStack {
+                Text("Layout Preset")
+                Spacer()
+                Button("Modern PC (E Interact)") {
+                    controls.keyboard_bindings = ControlPresets.modernKeyboard
+                    showToast("Applied Modern PC keyboard & mouse preset.")
+                }
+                .controlSize(.small)
+                Button("Classic PC (F Interact)") {
+                    controls.keyboard_bindings = ControlPresets.classicKeyboard
+                    showToast("Applied Classic Psychonauts keyboard preset.")
+                }
+                .controlSize(.small)
+                Button("ESDF") {
+                    controls.keyboard_bindings = ControlPresets.esdfKeyboard
+                    showToast("Applied ESDF keyboard preset.")
+                }
+                .controlSize(.small)
+            }
+
+            ForEach(catalog.actions) { act in
+                Picker(act.label, selection: bindingForAction(act.key, isGamepad: false)) {
+                    ForEach(catalog.keyboard_options) { opt in
+                        Text(opt.label).tag(opt.token)
+                    }
+                }
+            }
+        }
+
+        Section("Controller / Gamepad Bindings") {
+            HStack {
+                Text("Controller Preset")
+                Spacer()
+                Button("Modern Controller (Xbox / PS / Deck)") {
+                    controls.gamepad_bindings = ControlPresets.modernGamepad
+                    showToast("Applied Modern Controller layout.")
+                }
+                .controlSize(.small)
+                Button("Classic Gamepad") {
+                    controls.gamepad_bindings = ControlPresets.classicGamepad
+                    showToast("Applied Classic Psychonauts gamepad layout.")
+                }
+                .controlSize(.small)
+            }
+
+            ForEach(catalog.actions) { act in
+                Picker(act.label, selection: bindingForAction(act.key, isGamepad: true)) {
+                    ForEach(catalog.gamepad_options) { opt in
+                        Text(opt.label).tag(opt.token)
+                    }
+                }
+            }
+        }
+    }
+
+    private func bindingForAction(_ actionKey: String, isGamepad: Bool) -> Binding<String> {
+        Binding(
+            get: {
+                let map = isGamepad ? controls.gamepad_bindings : controls.keyboard_bindings
+                let fallbackOpts = isGamepad ? catalog.gamepad_options : catalog.keyboard_options
+                let current = map[actionKey] ?? fallbackOpts.first?.token ?? ""
+                if let match = fallbackOpts.first(where: { $0.token.caseInsensitiveCompare(current) == .orderedSame }) {
+                    return match.token
+                }
+                return fallbackOpts.first?.token ?? current
+            },
+            set: { newToken in
+                setBindingWithSwap(action: actionKey, newToken: newToken, isGamepad: isGamepad)
+            }
+        )
+    }
+
+    private func setBindingWithSwap(action: String, newToken: String, isGamepad: Bool) {
+        var map = isGamepad ? controls.gamepad_bindings : controls.keyboard_bindings
+        let oldToken = map[action] ?? ""
+        if oldToken.caseInsensitiveCompare(newToken) == .orderedSame {
+            return
+        }
+        var swappedAction: String? = nil
+        for (otherKey, otherVal) in map where otherKey != action {
+            if otherVal.caseInsensitiveCompare(newToken) == .orderedSame {
+                map[otherKey] = oldToken
+                swappedAction = otherKey
+                break
+            }
+        }
+        map[action] = newToken
+        if isGamepad {
+            controls.gamepad_bindings = map
+        } else {
+            controls.keyboard_bindings = map
+        }
+        if let swapped = swappedAction {
+            let label = catalog.actions.first(where: { $0.key == swapped })?.label ?? swapped
+            showToast("Swapped binding with \(label).")
+        }
     }
 
     private func showToast(_ message: String) {
@@ -510,6 +735,12 @@ struct ContentView: View {
             if let loadedFixes = res.fixes {
                 fixes = loadedFixes
             }
+            if let loadedControls = res.controls {
+                controls = loadedControls
+            }
+            if let loadedCatalog = res.control_catalog {
+                catalog = loadedCatalog
+            }
             gameDir = res.config.game_dir ?? ""
             validGame = res.valid_game
             extraArgs = res.config.extra_args ?? ""
@@ -530,11 +761,12 @@ struct ContentView: View {
             s.screen_height = rec.1
         }
         fixes = ModernizationFixesData()
+        controls = ControlSettingsData()
         syncResolutionSelection()
         DispatchQueue.main.async {
             isLoading = false
             saveImmediate()
-            showToast("Restored recommended defaults.")
+            showToast("Restored recommended display, camera, and control defaults.")
         }
     }
 
@@ -549,6 +781,8 @@ struct ContentView: View {
     private func saveImmediate() {
         pendingSave?.cancel()
         pendingSave = nil
+        let uninvert = controls.modern_cam_horiz && controls.modern_cam_vert && !controls.invert_fp_vert
+        let disableSmart = !controls.auto_center_camera
         let dict: [String: Any] = [
             "screen_width": s.screen_width, "screen_height": s.screen_height,
             "fullscreen": s.fullscreen, "vsync": s.vsync, "fsaa": s.fsaa,
@@ -556,11 +790,23 @@ struct ContentView: View {
             "shadows": s.shadows, "gamma_correction": s.gamma_correction,
             "game_dir": gameDir, "extra_args": extraArgs,
             "fixes": [
-                "uninvert_camera": fixes.uninvert_camera,
-                "disable_smart_camera": fixes.disable_smart_camera,
+                "uninvert_camera": uninvert,
+                "disable_smart_camera": disableSmart,
                 "fix_controller_spin": fixes.fix_controller_spin,
                 "macos_disable_retina_hidpi": fixes.macos_disable_retina_hidpi,
                 "macos_disable_steam_overlay": fixes.macos_disable_steam_overlay,
+            ],
+            "controls": [
+                "modern_cam_horiz": controls.modern_cam_horiz,
+                "modern_cam_vert": controls.modern_cam_vert,
+                "invert_fp_vert": controls.invert_fp_vert,
+                "auto_center_camera": controls.auto_center_camera,
+                "auto_level_camera_pitch": controls.auto_level_camera_pitch,
+                "enable_rumble": controls.enable_rumble,
+                "mouse_sensitivity": controls.mouse_sensitivity,
+                "joystick_deadzone": controls.joystick_deadzone,
+                "keyboard_bindings": controls.keyboard_bindings,
+                "gamepad_bindings": controls.gamepad_bindings,
             ],
         ]
         do {
@@ -639,7 +885,6 @@ struct ContentView: View {
                 var btnObj: CFTypeRef?
                 if AXUIElementCopyAttributeValue(win, "AXFullScreenButton" as CFString, &btnObj) == .success,
                    let btn = btnObj {
-                    // CFTypeRef to AXUIElement is guaranteed for AXFullScreenButton
                     let btnEl = btn as! AXUIElement
                     if AXUIElementPerformAction(btnEl, "AXPress" as CFString) == .success {
                         return
@@ -715,7 +960,7 @@ struct ContentView: View {
 struct PsychonautsLauncherApp: App {
     var body: some Scene {
         WindowGroup("Psychonauts Launcher") {
-            ContentView().frame(minWidth: 580, minHeight: 680)
+            ContentView().frame(minWidth: 620, minHeight: 720)
         }
     }
 }

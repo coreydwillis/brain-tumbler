@@ -11,6 +11,12 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .. import APP_ID, APP_NAME, VERSION  # noqa: E402
+from ..core.controls import (  # noqa: E402
+    GAMEPAD_OPTIONS,
+    INPUT_ACTIONS,
+    KEYBOARD_MOUSE_OPTIONS,
+    ControlSettings,
+)
 from ..core.fixes import (  # noqa: E402
     ModernizationFixes,
     apply_linux_openal_fix,
@@ -26,11 +32,13 @@ from ..core.settings import (  # noqa: E402
     gamescope_available,
     is_valid_game_dir,
     launch_psychonauts,
+    load_control_settings,
     load_display_settings,
     load_launcher_config,
     load_modernization_fixes,
     save_display_settings,
     save_launcher_config,
+    sync_fixes_from_controls,
 )
 from ..core.updater import (  # noqa: E402
     ReleaseUpdate,
@@ -45,11 +53,20 @@ def _esc(text: str) -> str:
     return GLib.markup_escape_text(text or "")
 
 
+_ACTION_LABELS = {k: lbl for k, lbl, _ in INPUT_ACTIONS}
+_KB_TOKENS = [tok for tok, _ in KEYBOARD_MOUSE_OPTIONS]
+_KB_LABELS = [lbl for _, lbl in KEYBOARD_MOUSE_OPTIONS]
+_GP_TOKENS = [tok for tok, _ in GAMEPAD_OPTIONS]
+_GP_LABELS = [lbl for _, lbl in GAMEPAD_OPTIONS]
+_KB_PRESET_KEYS = ("modern", "classic", "esdf", "custom")
+_GP_PRESET_KEYS = ("modern", "classic", "custom")
+
+
 class PsychonautsWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, initial_game_dir: Path | None = None):
         super().__init__(application=app, title=APP_NAME)
-        self.set_default_size(680, 700)
-        self.set_size_request(360, 480)
+        self.set_default_size(740, 740)
+        self.set_size_request(380, 500)
         self._load_css()
 
         self.cfg = load_launcher_config()
@@ -67,6 +84,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.monitor_size = self._detect_monitor_size()
         self.settings = load_display_settings()
         self.fixes = load_modernization_fixes(self.cfg)
+        self.controls = load_control_settings(
+            self.cfg,
+            data_dir=display_settings_path().parent,
+            game_dir=self.cfg.get("game_dir") or None,
+        )
         self._pending_update: ReleaseUpdate | None = None
         self._updating = False
         self._loading = False
@@ -77,8 +99,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.toast_overlay.set_child(toolbar)
         self.set_content(self.toast_overlay)
 
+        # ViewStack for Display & Launch vs Camera & Controls
+        self.view_stack = Adw.ViewStack()
+        switcher = Adw.ViewSwitcher(stack=self.view_stack, policy=Adw.ViewSwitcherPolicy.WIDE)
+
         # Header bar
-        header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title=APP_NAME, subtitle="Display & Graphics Settings"))
+        header = Adw.HeaderBar(title_widget=switcher)
         play_btn = Gtk.Button()
         play_btn.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Play"))
         play_btn.add_css_class("suggested-action")
@@ -98,11 +124,20 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.update_banner.connect("button-clicked", lambda *_: self._on_update_clicked())
         toolbar.add_top_bar(self.update_banner)
 
-        # Main preferences page
-        page = Adw.PreferencesPage()
-        toolbar.set_content(page)
+        toolbar.set_content(self.view_stack)
 
-        # ---- Hero Header Card (Nebula / PsyCoopDX-aligned) ----
+        switcher_bar = Adw.ViewSwitcherBar(stack=self.view_stack)
+        toolbar.add_bottom_bar(switcher_bar)
+
+        # =====================================================================
+        # TAB 1: Display & Launch
+        # =====================================================================
+        display_page = Adw.PreferencesPage()
+        self.view_stack.add_titled_with_icon(
+            display_page, "display", "Display & Launch", "video-display-symbolic"
+        )
+
+        # ---- Hero Header Card ----
         hero_group = Adw.PreferencesGroup()
         hero_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
         hero_card.add_css_class("psy-hero-card")
@@ -117,7 +152,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         hero_title = Gtk.Label(label=APP_NAME, xalign=0, css_classes=["title-2"])
         hero_sub = Gtk.Label(
-            label="Pre-launch display, graphics, and modernization configurator for Psychonauts (2005).",
+            label="Pre-launch display, graphics, camera, and control configurator for Psychonauts (2005).",
             xalign=0,
             wrap=True,
             css_classes=["dim-label"],
@@ -137,7 +172,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         hero_card.append(hero_text)
         hero_group.add(hero_card)
-        page.add(hero_group)
+        display_page.add(hero_group)
 
         # ---- Display group ----
         display_group = Adw.PreferencesGroup(
@@ -173,7 +208,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         self.vsync_row = Adw.SwitchRow(
             title="Vertical Sync (VSync)",
-            subtitle="Prevents screen tearing; disable if you notice mouse lag.",
+            subtitle="Prevents screen tearing; keep off if you notice mouse lag.",
         )
         self.vsync_row.connect("notify::active", lambda *_: self._save_from_ui())
         display_group.add(self.vsync_row)
@@ -188,7 +223,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         gamma_row.add_suffix(gamma_scale)
         gamma_row.add_suffix(self.gamma_label)
         display_group.add(gamma_row)
-        page.add(display_group)
+        display_page.add(display_group)
 
         # ---- Graphics group ----
         gfx_group = Adw.PreferencesGroup(title="Graphics Quality")
@@ -217,38 +252,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self.shading_row.connect("notify::active", lambda *_: self._save_from_ui())
         gfx_group.add(self.shading_row)
-        page.add(gfx_group)
-
-        # ---- Modernization Fixes group (Universal) ----
-        fixes_group = Adw.PreferencesGroup(
-            title="Modernization Fixes",
-            description="Applied automatically to Psychonauts player profiles whenever you change a setting.",
-        )
-
-        self.uninvert_cam_row = Adw.SwitchRow(
-            title="Modern Camera Controls",
-            subtitle="Replaces Psychonauts's inverted 2005 orbital camera with modern look controls (move right/up to look right/up).",
-        )
-        self.uninvert_cam_row.connect("notify::active", lambda *_: self._save_fixes())
-        fixes_group.add(self.uninvert_cam_row)
-
-        self.controller_spin_row = Adw.SwitchRow(
-            title="Fix Modern Controller Camera Spin",
-            subtitle="Remaps right-stick look axes so triggers on Xbox/PlayStation/Steam Deck controllers don't spin the camera.",
-        )
-        self.controller_spin_row.connect("notify::active", lambda *_: self._save_fixes())
-        fixes_group.add(self.controller_spin_row)
-
-        self.smart_cam_row = Adw.SwitchRow(
-            title="Disable Auto-Centering Smart Camera",
-            subtitle="Stops the camera from swinging behind Raz automatically and fighting mouse look.",
-        )
-        self.smart_cam_row.connect("notify::active", lambda *_: self._save_fixes())
-        fixes_group.add(self.smart_cam_row)
-
-        self.profiles_row = Adw.ActionRow(title="Player Profiles")
-        fixes_group.add(self.profiles_row)
-        page.add(fixes_group)
+        display_page.add(gfx_group)
 
         # ---- Game & Linux Compatibility group ----
         game_group = Adw.PreferencesGroup(title="Game &amp; Linux Compatibility")
@@ -280,7 +284,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             ),
             sensitive=self.has_system_openal,
         )
-        self.openal_row.connect("notify::active", lambda *_: self._save_fixes())
+        self.openal_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
         game_group.add(self.openal_row)
 
         self.audio_driver_row = Adw.ComboRow(
@@ -288,7 +292,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             subtitle="Leave on Auto unless you have audio issues (uses SDL 1.2 driver names).",
             model=Gtk.StringList.new(["Auto (Default)", "PulseAudio (pulse)", "ALSA (alsa)"]),
         )
-        self.audio_driver_row.connect("notify::selected", lambda *_: self._save_fixes())
+        self.audio_driver_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
         game_group.add(self.audio_driver_row)
 
         self.driver_row = Adw.ComboRow(
@@ -308,10 +312,192 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             subtitle=_esc(str(display_settings_path())),
         )
         game_group.add(ini_row)
-        page.add(game_group)
+        display_page.add(game_group)
+
+        # =====================================================================
+        # TAB 2: Camera & Controls
+        # =====================================================================
+        controls_page = Adw.PreferencesPage()
+        self.view_stack.add_titled_with_icon(
+            controls_page, "controls", "Camera & Controls", "input-gaming-symbolic"
+        )
+
+        # ---- Camera Behavior & Feel ----
+        cam_group = Adw.PreferencesGroup(
+            title="Camera Behavior &amp; Feel",
+            description="Synced automatically across all Psychonauts player profiles.",
+        )
+
+        self.cam_horiz_row = Adw.ComboRow(
+            title="Horizontal Camera Look (X-Axis)",
+            subtitle="Controls left and right third-person camera rotation.",
+            model=Gtk.StringList.new([
+                "Modern (Push Right to Look Right)",
+                "Classic 2005 Orbital (Inverted X)",
+            ]),
+        )
+        self.cam_horiz_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
+        cam_group.add(self.cam_horiz_row)
+
+        self.cam_vert_row = Adw.ComboRow(
+            title="Vertical Camera Look (Y-Axis)",
+            subtitle="Controls up and down third-person camera pitch.",
+            model=Gtk.StringList.new([
+                "Modern (Push Up to Look Up)",
+                "Inverted Vertical (Flight Style)",
+            ]),
+        )
+        self.cam_vert_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
+        cam_group.add(self.cam_vert_row)
+
+        self.fp_vert_row = Adw.ComboRow(
+            title="First-Person Vertical Aim",
+            subtitle="Controls vertical aim when using First-Person look or PSI Blast aiming.",
+            model=Gtk.StringList.new([
+                "Standard (Push Up to Aim Up)",
+                "Inverted Vertical (Flight Style)",
+            ]),
+        )
+        self.fp_vert_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
+        cam_group.add(self.fp_vert_row)
+
+        self.auto_center_row = Adw.SwitchRow(
+            title="Auto-Center Camera Behind Raz",
+            subtitle="Turn off for free mouse and stick look so the camera stops swinging behind Raz while moving.",
+        )
+        self.auto_center_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
+        cam_group.add(self.auto_center_row)
+
+        self.auto_level_row = Adw.SwitchRow(
+            title="Auto-Level Camera Pitch",
+            subtitle="Gently returns vertical camera angle toward the horizon while running.",
+        )
+        self.auto_level_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
+        cam_group.add(self.auto_level_row)
+
+        sens_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.10, 2.00, 0.05)
+        sens_scale.set_size_request(160, -1)
+        sens_scale.set_valign(Gtk.Align.CENTER)
+        self.sens_label = Gtk.Label(width_chars=5, xalign=1, css_classes=["numeric", "dim-label"])
+        sens_scale.connect("value-changed", self._on_sens_changed)
+        self.sens_scale = sens_scale
+        sens_row = Adw.ActionRow(title="Mouse Look Sensitivity", subtitle="In-game mouse camera speed (default 0.50).")
+        sens_row.add_suffix(sens_scale)
+        sens_row.add_suffix(self.sens_label)
+        cam_group.add(sens_row)
+
+        dz_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.05, 0.40, 0.01)
+        dz_scale.set_size_request(160, -1)
+        dz_scale.set_valign(Gtk.Align.CENTER)
+        self.dz_label = Gtk.Label(width_chars=5, xalign=1, css_classes=["numeric", "dim-label"])
+        dz_scale.connect("value-changed", self._on_deadzone_changed)
+        self.dz_scale = dz_scale
+        dz_row = Adw.ActionRow(title="Controller Stick Deadzone", subtitle="Increase if analog sticks drift (default 0.15).")
+        dz_row.add_suffix(dz_scale)
+        dz_row.add_suffix(self.dz_label)
+        cam_group.add(dz_row)
+
+        self.rumble_row = Adw.SwitchRow(
+            title="Controller Vibration (Rumble)",
+            subtitle="Haptic feedback on supported controllers.",
+        )
+        self.rumble_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
+        cam_group.add(self.rumble_row)
+
+        self.controller_spin_row = Adw.SwitchRow(
+            title="Fix Modern Controller Camera Spin",
+            subtitle="Remaps right-stick look axes so triggers on Xbox, PlayStation, and Steam Deck controllers do not spin the camera.",
+        )
+        self.controller_spin_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
+        cam_group.add(self.controller_spin_row)
+
+        self.profiles_row = Adw.ActionRow(title="Player Profiles")
+        cam_group.add(self.profiles_row)
+        controls_page.add(cam_group)
+
+        # ---- Keyboard & Mouse Bindings ----
+        kb_group = Adw.PreferencesGroup(
+            title="Keyboard &amp; Mouse Bindings",
+            description="Choosing a key already used by another action swaps them automatically.",
+        )
+        self.kb_preset_row = Adw.ComboRow(
+            title="Keyboard &amp; Mouse Layout Preset",
+            subtitle="Quickly switch between ergonomic modern PC bindings and classic defaults.",
+            model=Gtk.StringList.new([
+                "Modern PC (WASD + E Interact, Q/F/Right-Click PSI)",
+                "Classic Psychonauts (WASD + F Interact, Q/E/Right-Click PSI)",
+                "ESDF Ergonomic (ESDF + R Interact)",
+                "Custom",
+            ]),
+        )
+        self.kb_preset_row.connect("notify::selected", self._on_kb_preset_changed)
+        kb_group.add(self.kb_preset_row)
+
+        self.kb_rows: dict[str, Adw.ComboRow] = {}
+        for action_key, action_label, _grp in INPUT_ACTIONS:
+            row = Adw.ComboRow(
+                title=action_label,
+                model=Gtk.StringList.new(_KB_LABELS),
+            )
+            row.connect("notify::selected", self._make_binding_handler(action_key, gamepad=False))
+            kb_group.add(row)
+            self.kb_rows[action_key] = row
+        controls_page.add(kb_group)
+
+        # ---- Controller / Gamepad Bindings ----
+        gp_group = Adw.PreferencesGroup(
+            title="Controller / Gamepad Bindings",
+            description="Secondary bindings mapped to modern Xbox, PlayStation, and Steam Deck button layouts.",
+        )
+        self.gp_preset_row = Adw.ComboRow(
+            title="Controller Layout Preset",
+            subtitle="Modern Controller puts Jump on A/Cross, Attack on X/Square, Cancel on B/Circle, and PSI Powers on RB + D-Pad.",
+            model=Gtk.StringList.new([
+                "Modern Controller (Xbox / PlayStation / Steam Deck)",
+                "Classic Psychonauts Gamepad",
+                "Custom",
+            ]),
+        )
+        self.gp_preset_row.connect("notify::selected", self._on_gp_preset_changed)
+        gp_group.add(self.gp_preset_row)
+
+        self.gp_rows: dict[str, Adw.ComboRow] = {}
+        for action_key, action_label, _grp in INPUT_ACTIONS:
+            row = Adw.ComboRow(
+                title=action_label,
+                model=Gtk.StringList.new(_GP_LABELS),
+            )
+            row.connect("notify::selected", self._make_binding_handler(action_key, gamepad=True))
+            gp_group.add(row)
+            self.gp_rows[action_key] = row
+        controls_page.add(gp_group)
 
         self._populate_ui()
         self._check_updates_async(manual=False)
+
+    def _make_binding_handler(self, action_key: str, *, gamepad: bool):
+        def _handler(row: Adw.ComboRow, *_args) -> None:
+            if self._loading:
+                return
+            tokens = _GP_TOKENS if gamepad else _KB_TOKENS
+            idx = row.get_selected()
+            if idx < 0 or idx >= len(tokens):
+                return
+            chosen = tokens[idx]
+            swapped = self.controls.set_binding_with_swap(action_key, chosen, gamepad=gamepad)
+            self._loading = True
+            try:
+                self._refresh_binding_rows()
+            finally:
+                self._loading = False
+            self._save_controls_and_fixes()
+            if swapped:
+                other_lbl = _ACTION_LABELS.get(swapped, swapped)
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new(f"Swapped binding with {other_lbl}.")
+                )
+
+        return _handler
 
     def _register_actions(self) -> None:
         for name, cb in (
@@ -323,6 +509,25 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             act = Gio.SimpleAction.new(name, None)
             act.connect("activate", cb)
             self.add_action(act)
+
+    def _refresh_binding_rows(self) -> None:
+        kb_preset = self.controls.detect_keyboard_preset()
+        self.kb_preset_row.set_selected(
+            _KB_PRESET_KEYS.index(kb_preset) if kb_preset in _KB_PRESET_KEYS else 3
+        )
+        for act, row in self.kb_rows.items():
+            tok = self.controls.keyboard_bindings.get(act, "")
+            idx = next((i for i, t in enumerate(_KB_TOKENS) if t.lower() == tok.lower()), 0)
+            row.set_selected(idx)
+
+        gp_preset = self.controls.detect_gamepad_preset()
+        self.gp_preset_row.set_selected(
+            _GP_PRESET_KEYS.index(gp_preset) if gp_preset in _GP_PRESET_KEYS else 2
+        )
+        for act, row in self.gp_rows.items():
+            tok = self.controls.gamepad_bindings.get(act, "")
+            idx = next((i for i, t in enumerate(_GP_TOKENS) if t.lower() == tok.lower()), 0)
+            row.set_selected(idx)
 
     def _populate_ui(self) -> None:
         self._loading = True
@@ -359,12 +564,24 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.args_row.set_text(self.cfg.get("extra_args", ""))
 
             f = self.fixes
-            self.uninvert_cam_row.set_active(f.uninvert_camera)
+            c = self.controls
+            self.cam_horiz_row.set_selected(0 if c.modern_cam_horiz else 1)
+            self.cam_vert_row.set_selected(0 if c.modern_cam_vert else 1)
+            self.fp_vert_row.set_selected(1 if c.invert_fp_vert else 0)
+            self.auto_center_row.set_active(c.auto_center_camera)
+            self.auto_level_row.set_active(c.auto_level_camera_pitch)
+            self.sens_scale.set_value(c.mouse_sensitivity)
+            self.sens_label.set_label(f"{c.mouse_sensitivity:.2f}")
+            self.dz_scale.set_value(c.joystick_deadzone)
+            self.dz_label.set_label(f"{c.joystick_deadzone:.2f}")
+            self.rumble_row.set_active(c.enable_rumble)
             self.controller_spin_row.set_active(f.fix_controller_spin)
-            self.smart_cam_row.set_active(f.disable_smart_camera)
+
             self.openal_row.set_active(f.linux_use_system_openal and self.has_system_openal)
             audio_idx = {"auto": 0, "pulse": 1, "alsa": 2}.get(f.linux_audio_driver, 0)
             self.audio_driver_row.set_selected(audio_idx)
+
+            self._refresh_binding_rows()
 
             profiles = find_profile_inis(data_dir=display_settings_path().parent, game_dir=gdir or None)
             if profiles:
@@ -440,6 +657,46 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not self._loading:
             self._save_from_ui()
 
+    def _on_sens_changed(self, *_args) -> None:
+        val = self.sens_scale.get_value()
+        self.sens_label.set_label(f"{val:.2f}")
+        if not self._loading:
+            self._save_controls_and_fixes()
+
+    def _on_deadzone_changed(self, *_args) -> None:
+        val = self.dz_scale.get_value()
+        self.dz_label.set_label(f"{val:.2f}")
+        if not self._loading:
+            self._save_controls_and_fixes()
+
+    def _on_kb_preset_changed(self, *_args) -> None:
+        if self._loading:
+            return
+        idx = self.kb_preset_row.get_selected()
+        if idx < 0 or idx >= 3:
+            return
+        self.controls.apply_keyboard_preset(_KB_PRESET_KEYS[idx])
+        self._loading = True
+        try:
+            self._refresh_binding_rows()
+        finally:
+            self._loading = False
+        self._save_controls_and_fixes()
+
+    def _on_gp_preset_changed(self, *_args) -> None:
+        if self._loading:
+            return
+        idx = self.gp_preset_row.get_selected()
+        if idx < 0 or idx >= 2:
+            return
+        self.controls.apply_gamepad_preset(_GP_PRESET_KEYS[idx])
+        self._loading = True
+        try:
+            self._refresh_binding_rows()
+        finally:
+            self._loading = False
+        self._save_controls_and_fixes()
+
     def _save_from_ui(self) -> None:
         if self._loading:
             return
@@ -465,23 +722,35 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         save_launcher_config(self.cfg)
         self._update_status_pills()
 
-    def _save_fixes(self) -> None:
+    def _save_controls_and_fixes(self) -> None:
         if self._loading:
             return
-        self.fixes.uninvert_camera = self.uninvert_cam_row.get_active()
+        self.controls.modern_cam_horiz = self.cam_horiz_row.get_selected() == 0
+        self.controls.modern_cam_vert = self.cam_vert_row.get_selected() == 0
+        self.controls.invert_fp_vert = self.fp_vert_row.get_selected() == 1
+        self.controls.auto_center_camera = self.auto_center_row.get_active()
+        self.controls.auto_level_camera_pitch = self.auto_level_row.get_active()
+        self.controls.mouse_sensitivity = round(float(self.sens_scale.get_value()), 2)
+        self.controls.joystick_deadzone = round(float(self.dz_scale.get_value()), 2)
+        self.controls.enable_rumble = self.rumble_row.get_active()
+
         self.fixes.fix_controller_spin = self.controller_spin_row.get_active()
-        self.fixes.disable_smart_camera = self.smart_cam_row.get_active()
         self.fixes.linux_use_system_openal = self.openal_row.get_active()
         self.fixes.linux_audio_driver = ("auto", "pulse", "alsa")[
             self.audio_driver_row.get_selected()
         ]
+        sync_fixes_from_controls(self.fixes, self.controls)
+
         self.cfg["fixes"] = self.fixes.to_dict()
+        self.cfg["controls"] = self.controls.to_dict()
         save_launcher_config(self.cfg)
+
         gdir = self.cfg.get("game_dir") or None
         apply_profile_fixes(
             self.fixes,
             data_dir=display_settings_path().parent,
             game_dir=gdir,
+            controls=self.controls,
         )
         if gdir and is_valid_game_dir(gdir) and self.has_system_openal:
             apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
@@ -523,7 +792,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _restore_defaults(self) -> None:
         self.settings = DisplaySettings()
         self.fixes = ModernizationFixes()
+        self.controls = ControlSettings()
+        self.controls.apply_keyboard_preset("modern")
+        self.controls.apply_gamepad_preset("modern")
+        sync_fixes_from_controls(self.fixes, self.controls)
         self.cfg["fixes"] = self.fixes.to_dict()
+        self.cfg["controls"] = self.controls.to_dict()
         save_launcher_config(self.cfg)
         save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
         gdir = self.cfg.get("game_dir") or None
@@ -531,11 +805,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.fixes,
             data_dir=display_settings_path().parent,
             game_dir=gdir,
+            controls=self.controls,
         )
         if gdir and is_valid_game_dir(gdir) and self.has_system_openal:
             apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
         self._populate_ui()
-        self.toast_overlay.add_toast(Adw.Toast.new("Restored recommended display and modernization defaults"))
+        self.toast_overlay.add_toast(Adw.Toast.new("Restored recommended display, camera, and control defaults"))
 
     def _open_config_folder(self) -> None:
         folder = display_settings_path().parent
@@ -545,7 +820,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_play(self) -> None:
         self._save_from_ui()
         self._save_launcher_opts()
-        self._save_fixes()
+        self._save_controls_and_fixes()
         gdir = self.cfg.get("game_dir", "")
         if not is_valid_game_dir(gdir):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
@@ -559,6 +834,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 output_size=None,
                 extra_args=self.cfg.get("extra_args", ""),
                 fixes=self.fixes,
+                controls=self.controls,
             )
             self.toast_overlay.add_toast(Adw.Toast.new("Launching Psychonauts…"))
         except Exception as exc:
@@ -641,7 +917,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             application_icon=APP_ID,
             version=VERSION,
             developer_name="Corey Willis",
-            comments="Pre-launch graphics, display, and modernization configurator for Psychonauts.",
+            comments="Pre-launch graphics, display, camera, and control configurator for Psychonauts.",
             license_type=Gtk.License.GPL_3_0,
             website="https://github.com/coreydwillis/psychonauts-launcher",
         )

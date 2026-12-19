@@ -7,6 +7,12 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from .controls import (
+    GAMEPAD_OPTIONS,
+    INPUT_ACTIONS,
+    KEYBOARD_MOUSE_OPTIONS,
+    ControlSettings,
+)
 from .fixes import (
     ModernizationFixes,
     apply_linux_openal_fix,
@@ -20,11 +26,13 @@ from .settings import (
     find_game_dir,
     is_valid_game_dir,
     launch_psychonauts,
+    load_control_settings,
     load_display_settings,
     load_launcher_config,
     load_modernization_fixes,
     save_display_settings,
     save_launcher_config,
+    sync_fixes_from_controls,
 )
 from .updater import ReleaseUpdate, can_self_install, check_for_update, install_update
 
@@ -45,10 +53,24 @@ def _cmd_load(_args: argparse.Namespace) -> Any:
     ini = display_settings_path(gdir)
     s = load_display_settings(ini)
     fixes = load_modernization_fixes(cfg)
+    controls = load_control_settings(cfg, data_dir=ini.parent, game_dir=gdir)
     profiles = find_profile_inis(data_dir=ini.parent, game_dir=gdir)
     return {
         "settings": asdict(s),
         "fixes": fixes.to_dict(),
+        "controls": controls.to_dict(),
+        "control_catalog": {
+            "actions": [
+                {"key": key, "label": label, "group": grp}
+                for key, label, grp in INPUT_ACTIONS
+            ],
+            "keyboard_options": [
+                {"token": tok, "label": lbl} for tok, lbl in KEYBOARD_MOUSE_OPTIONS
+            ],
+            "gamepad_options": [
+                {"token": tok, "label": lbl} for tok, lbl in GAMEPAD_OPTIONS
+            ],
+        },
         "config": cfg,
         "os": current_os(),
         "ini_path": str(ini),
@@ -64,10 +86,32 @@ def _cmd_save(args: argparse.Namespace) -> Any:
         cfg["game_dir"] = str(payload["game_dir"] or "")
     if "extra_args" in payload:
         cfg["extra_args"] = str(payload["extra_args"] or "")
+
+    merged_fixes = ModernizationFixes.from_dict(
+        cfg.get("fixes") if isinstance(cfg.get("fixes"), dict) else None
+    )
     if isinstance(payload.get("fixes"), dict):
-        merged = dict(cfg.get("fixes") or {})
-        merged.update(payload["fixes"])
-        cfg["fixes"] = ModernizationFixes.from_dict(merged).to_dict()
+        raw_merged = merged_fixes.to_dict()
+        raw_merged.update(payload["fixes"])
+        merged_fixes = ModernizationFixes.from_dict(raw_merged)
+
+    saved_controls: ControlSettings | None = None
+    if isinstance(payload.get("controls"), dict):
+        saved_controls = ControlSettings.from_dict(payload["controls"])
+        sync_fixes_from_controls(merged_fixes, saved_controls)
+        cfg["controls"] = saved_controls.to_dict()
+    elif isinstance(cfg.get("controls"), dict):
+        saved_controls = ControlSettings.from_dict(cfg["controls"])
+        if isinstance(payload.get("fixes"), dict):
+            if "uninvert_camera" in payload["fixes"]:
+                uninv = bool(payload["fixes"]["uninvert_camera"])
+                saved_controls.modern_cam_horiz = uninv
+                saved_controls.modern_cam_vert = uninv
+            if "disable_smart_camera" in payload["fixes"]:
+                saved_controls.auto_center_camera = not bool(payload["fixes"]["disable_smart_camera"])
+            cfg["controls"] = saved_controls.to_dict()
+
+    cfg["fixes"] = merged_fixes.to_dict()
     save_launcher_config(cfg)
 
     s = DisplaySettings(
@@ -83,8 +127,12 @@ def _cmd_save(args: argparse.Namespace) -> Any:
     )
     gdir = cfg.get("game_dir") or None
     ini = save_display_settings(s, path=display_settings_path(gdir), game_dir=gdir)
-    fixes = load_modernization_fixes(cfg)
-    modified, total = apply_profile_fixes(fixes, data_dir=ini.parent, game_dir=gdir)
+    modified, total = apply_profile_fixes(
+        merged_fixes,
+        data_dir=ini.parent,
+        game_dir=gdir,
+        controls=saved_controls,
+    )
     return {
         "ini_path": str(ini),
         "valid_game": is_valid_game_dir(gdir),
@@ -98,7 +146,17 @@ def _cmd_apply_fixes(_args: argparse.Namespace) -> Any:
     gdir = cfg.get("game_dir") or None
     ini = display_settings_path(gdir)
     fixes = load_modernization_fixes(cfg)
-    modified, total = apply_profile_fixes(fixes, data_dir=ini.parent, game_dir=gdir)
+    saved_controls = (
+        ControlSettings.from_dict(cfg["controls"])
+        if isinstance(cfg.get("controls"), dict)
+        else None
+    )
+    modified, total = apply_profile_fixes(
+        fixes,
+        data_dir=ini.parent,
+        game_dir=gdir,
+        controls=saved_controls,
+    )
     openal_msg = ""
     if current_os() == "linux" and gdir and is_valid_game_dir(gdir):
         _, openal_msg = apply_linux_openal_fix(gdir, fixes.linux_use_system_openal)
