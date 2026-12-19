@@ -1402,8 +1402,9 @@ def run_gui(
                 ("/portal <on|off>", "Toggle the 3D Psychic Warp Portal in Main Campgrounds (Host)"),
                 ("/tp [player]  |  /unstuck", "Teleport/warp beside a teammate (with auto-arrival) or safely unstuck from geometry"),
                 ("/w <player> <msg>  |  /ready  |  /players", "Private whisper, toggle match Ready check ([RDY]), or list connected players and ping"),
-                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away>", "Switch across all 9 gamemodes live with synced briefings and chimes (Host)"),
-                ("/crownstart [world]  |  /bossstart [1..7]  |  /nextboss", "Start Psychic Crown Keep-Away or 7-boss Co-op Gauntlet, or advance to next boss arena (Host)"),
+                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava>", "Switch across all 10 gamemodes live with synced briefings and chimes (Host)"),
+                ("/lavastart [world]  |  /crownstart [world]  |  /bossstart [1..7]", "Start Floor Is Lava, Psychic Crown Keep-Away, or 7-boss Co-op Gauntlet (Host)"),
+                ("/scale <tiny|normal|giant>  |  /tiny  |  /giant  |  /countdown [3-10]", "Scale every player character (50%-175%) or trigger a synced 3-2-1-GO! countdown (Host)"),
                 ("/spectate [player|next|off]  |  /photo [on|off]", "Ghost-cam spectate a teammate in your map, or toggle Photo Mode to hide HUD for screenshots"),
                 ("/gravity <moon|low|normal|heavy>  |  /moon", "Change server gravity or toggle 50% Moon Gravity (Host)"),
                 ("/speed <normal|fast|turbo|hyper>  |  /turbo", "Change player speed or toggle 150% Turbo Speed (Host)"),
@@ -1768,6 +1769,7 @@ def run_gui(
                 "infection": "Survive the growing swarm of infected Censors",
                 "boss_rush": "7-boss Co-op Gauntlet with speedrun timer, all powers & revive",
                 "keep_away": "Hold the golden Psychic Crown (+10/s) and evade rivals; tag to steal (+25)",
+                "floor_is_lava": "Climb above rising Psychic Lava waves (+30/wave); last standing wins (+150)",
             }
             self.host_mode_row.set_subtitle(esc(mode_subtitles.get(mode_id, "")))
             is_coop = mode_id == "coop"

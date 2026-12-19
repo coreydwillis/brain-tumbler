@@ -413,6 +413,57 @@ void CoopNetworkManager::set_physics_modifiers(int gravity_pct, int player_speed
     send_chat(summary);
 }
 
+int CoopNetworkManager::player_scale_pct() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("player_scale_pct");
+        if (v && std::holds_alternative<std::int64_t>(*v)) {
+            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 50, 175));
+        }
+    }
+    return player_scale_pct_;
+}
+
+void CoopNetworkManager::set_player_scale_pct(int scale_pct, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    player_scale_pct_ = std::clamp(scale_pct, 50, 175);
+    session_.global_sync_table().set("player_scale_pct", static_cast<std::int64_t>(player_scale_pct_));
+    std::string tag = std::to_string(player_scale_pct_) + "%";
+    if (player_scale_pct_ <= 60) tag += " (Tiny)";
+    else if (player_scale_pct_ < 95) tag += " (Small)";
+    else if (player_scale_pct_ == 100) tag += " (Normal)";
+    else if (player_scale_pct_ >= 150) tag += " (Giant)";
+    else tag += " (Big)";
+    const std::string summary = "Character Scale: " + tag;
+    if (adapter) {
+        adapter->set_player_scale(player_scale_pct_);
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message("[psycoopdx] " + summary);
+    }
+    send_chat(summary);
+}
+
+void CoopNetworkManager::start_countdown(int seconds, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    const int sec = std::clamp(seconds, 3, 10);
+    countdown_active_ = true;
+    countdown_remaining_sec_ = static_cast<float>(sec);
+    countdown_go_hold_sec_ = 0.0f;
+    last_published_countdown_ = sec;
+    session_.global_sync_table().set("countdownSec", static_cast<std::int64_t>(sec));
+    if (adapter) {
+        adapter->play_sound_cue("MenuLetterToggle");
+    }
+    send_chat("Psychic Countdown started: " + std::to_string(sec) + "... 2... 1... GO!");
+}
+
+int CoopNetworkManager::countdown_seconds_left() const {
+    const auto v = session_.global_sync_table().get("countdownSec");
+    if (v && std::holds_alternative<std::int64_t>(*v)) {
+        return static_cast<int>(std::get<std::int64_t>(*v));
+    }
+    return -1;
+}
+
 bool CoopNetworkManager::coop_revive() const {
     if (role_ == NetworkRole::Client) {
         const auto v = session_.global_sync_table().get("coop_revive");
@@ -839,6 +890,14 @@ void CoopNetworkManager::stop() {
     coop_rally_cooldown_sec_ = 0.0f;
     emote_voice_cooldown_sec_ = 0.0f;
     photo_mode_ = false;
+    player_scale_pct_ = 100;
+    countdown_active_ = false;
+    countdown_remaining_sec_ = 0.0f;
+    countdown_go_hold_sec_ = 0.0f;
+    last_published_countdown_ = -1;
+    pending_cu_entry_ = false;
+    pending_cu_delay_sec_ = 0.0f;
+    pending_cu_timeout_sec_ = 0.0f;
     spectate_target_slot_ = 0xFF;
     spectate_saved_level_.clear();
     unstuck_cooldown_sec_ = 0.0f;
@@ -1418,6 +1477,44 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
+    // 7c. Host-authoritative Synced Psychic Countdown (3..2..1..GO!)
+    if (role_ == NetworkRole::Host && countdown_active_) {
+        if (countdown_remaining_sec_ > 0.0f) {
+            countdown_remaining_sec_ = std::max(0.0f, countdown_remaining_sec_ - dt_seconds);
+            const int sec_i = static_cast<int>(std::ceil(countdown_remaining_sec_));
+            if (sec_i != last_published_countdown_) {
+                last_published_countdown_ = sec_i;
+                session_.global_sync_table().set("countdownSec", static_cast<std::int64_t>(sec_i));
+                if (sec_i == 0) {
+                    countdown_go_hold_sec_ = 1.6f;
+                    send_chat("GO!! GO!! GO!!");
+                }
+            }
+        } else {
+            countdown_go_hold_sec_ -= dt_seconds;
+            if (countdown_go_hold_sec_ <= 0.0f) {
+                countdown_active_ = false;
+                last_published_countdown_ = -1;
+                session_.global_sync_table().set("countdownSec", static_cast<std::int64_t>(-1));
+            }
+        }
+    }
+
+    // 7d. Pending Collective Unconscious Room Entry (persisted in C++ across CASA level reload!)
+    if (pending_cu_entry_) {
+        pending_cu_timeout_sec_ -= dt_seconds;
+        if (pending_cu_timeout_sec_ <= 0.0f) {
+            pending_cu_entry_ = false;
+        } else if (lua_ready && current_level == "CASA") {
+            pending_cu_delay_sec_ -= dt_seconds;
+            if (pending_cu_delay_sec_ <= 0.0f) {
+                pending_cu_entry_ = false;
+                adapter.set_unlock_cu_doors(true);
+                adapter.execute_game_lua("if __psycoop_finish_cu_entry then __psycoop_finish_cu_entry() end");
+            }
+        }
+    }
+
     // 8. Smooth post-warp arrival spacing: once a cross-level /tp or F7 warp finishes loading,
     //    gently place the player right beside the teammate they warped to!
     if (pending_arrival_target_ < kMaxPlayers) {
@@ -1845,6 +1942,13 @@ bool CoopNetworkManager::enter_collective_unconscious(EngineAdapter& adapter) {
     }
     pending_arrival_target_ = 0xFF;
     pending_arrival_level_.clear();
+    if (last_local_level_ != "CASA") {
+        pending_cu_entry_ = true;
+        pending_cu_delay_sec_ = 0.70f;
+        pending_cu_timeout_sec_ = 15.0f;
+    } else {
+        pending_cu_entry_ = false;
+    }
     adapter.set_unlock_cu_doors(true);
     adapter.play_sound_cue("CensorPortalSwoosh");
     adapter.show_hud_message("[psycoopdx] Entering the Collective Unconscious (10 Mental World Doors)...");

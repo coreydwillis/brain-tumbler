@@ -229,6 +229,10 @@ public:
     int gravity_pct() const;
     int player_speed_pct() const;
     void set_physics_modifiers(int gravity_pct, int player_speed_pct, EngineAdapter* adapter = nullptr);
+    int player_scale_pct() const;
+    void set_player_scale_pct(int scale_pct, EngineAdapter* adapter = nullptr);
+    void start_countdown(int seconds = 3, EngineAdapter* adapter = nullptr);
+    int countdown_seconds_left() const;
     bool coop_revive() const;
     void set_coop_revive(bool enabled, EngineAdapter* adapter = nullptr);
     bool shared_healing() const;
@@ -418,6 +422,14 @@ private:
     std::string retry_room_code_;
     std::string retry_display_name_;
     bool photo_mode_ = false;
+    int player_scale_pct_ = 100;
+    bool countdown_active_ = false;
+    float countdown_remaining_sec_ = 0.0f;
+    float countdown_go_hold_sec_ = 0.0f;
+    int last_published_countdown_ = -1;
+    bool pending_cu_entry_ = false;
+    float pending_cu_delay_sec_ = 0.0f;
+    float pending_cu_timeout_sec_ = 0.0f;
     std::uint8_t spectate_target_slot_ = 0xFF;
     Vec3 spectate_saved_pos_{};
     std::string spectate_saved_level_;

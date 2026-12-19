@@ -435,6 +435,8 @@ private:
         ToggleSharedHealing,
         CycleGravity,
         CyclePlayerSpeed,
+        CyclePlayerScale,
+        StartCountdown,
         CycleDifficultyPreset,
         CycleEnemyDamage,
         CycleEnemyHealth,
@@ -485,6 +487,7 @@ private:
             case GameMode::Infection: return "Censor Infection";
             case GameMode::BossRush: return "Boss Rush";
             case GameMode::PsychicCrown: return "Psychic Crown";
+            case GameMode::FloorIsLava: return "Floor Is Lava";
             case GameMode::Coop:
             default: return "Co-op Campaign";
         }
@@ -704,6 +707,17 @@ private:
             items.push_back({MenuActionId::CyclePlayerSpeed,
                              "Player Speed: " + spd_lbl + " (Cycle)",
                              "/speed"});
+            const int scpct = net.player_scale_pct();
+            std::string scl_lbl = std::to_string(scpct) + "%";
+            if (scpct <= 60) scl_lbl = std::to_string(scpct) + "% Tiny";
+            else if (scpct == 100) scl_lbl = "100% Normal";
+            else if (scpct >= 150) scl_lbl = std::to_string(scpct) + "% Giant";
+            items.push_back({MenuActionId::CyclePlayerScale,
+                             "Character Scale: " + scl_lbl + " (Cycle)",
+                             "/scale"});
+            items.push_back({MenuActionId::StartCountdown,
+                             "Start 3-2-1-GO! Psychic Countdown",
+                             "/countdown"});
             const int edmg = net.enemy_damage_pct();
             const int ehp = net.enemy_health_pct();
             const int espd = net.enemy_speed_pct();
@@ -929,6 +943,18 @@ private:
                 net.set_physics_modifiers(net.gravity_pct(), nxt, &adapter);
                 break;
             }
+            case MenuActionId::CyclePlayerScale: {
+                static constexpr int kSteps[] = {55, 75, 100, 135, 165};
+                const int cur = net.player_scale_pct();
+                int nxt = kSteps[0];
+                for (int st : kSteps) { if (st > cur) { nxt = st; break; } }
+                net.set_player_scale_pct(nxt, &adapter);
+                break;
+            }
+            case MenuActionId::StartCountdown:
+                net.start_countdown(3, &adapter);
+                menu_open_ = false;
+                break;
             case MenuActionId::CycleDifficultyPreset: {
                 const int d = net.enemy_damage_pct();
                 const int h = net.enemy_health_pct();
@@ -1113,9 +1139,9 @@ private:
         }
 
         if (low.rfind("/mode ", 0) == 0) {
-            static const std::array<const char*, 9> kModes = {
+            static const std::array<const char*, 10> kModes = {
                 "coop", "hide_and_seek", "tag", "figment_hunt",
-                "king_of_the_mind", "mental_race", "infection", "boss_rush", "keep_away"
+                "king_of_the_mind", "mental_race", "infection", "boss_rush", "keep_away", "floor_is_lava"
             };
             const std::string prefix = low.substr(6);
             for (const char* m : kModes) {
@@ -1246,17 +1272,28 @@ private:
             return matches;
         }
 
+        if (low.rfind("/scale ", 0) == 0) {
+            const std::string prefix = low.substr(7);
+            for (const char* opt : {"tiny", "small", "normal", "big", "giant"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/scale " + os);
+                }
+            }
+            return matches;
+        }
+
         static constexpr const char* kCommands[] = {
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/unstuck",
             "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/stopround", "/hidestart", "/tagstart",
-            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart",
+            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
             "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ",
-            "/gravity ", "/moon", "/speed ", "/turbo",
+            "/gravity ", "/moon", "/speed ", "/turbo", "/scale ", "/tiny", "/giant", "/countdown",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",
             "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"

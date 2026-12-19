@@ -14,7 +14,7 @@ Explore Whispering Rock and Mental Worlds together or independently while sharin
 - **Psychic Rally (`F4` / `⌥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
 
 ### Party & Competitive Modes (All 8 PSI Powers, Key Items & All 48 Maps Unlocked)
-All seven party and competitive modes below automatically unlock all 8 PSI powers, all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), all 10 Collective Unconscious mental doors, all 48 playable Psychonauts maps, and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
+All eight party and competitive modes below automatically unlock all 8 PSI powers, all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), all 10 Collective Unconscious mental doors, all 48 playable Psychonauts maps, and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
@@ -52,8 +52,13 @@ All seven party and competitive modes below automatically unlock all 8 PSI power
 - Touch the relic to claim the crown, surround yourself with a golden/psychic aura, and earn **+10 pts/s** while evading rivals.
 - Rivals can tag the crown holder (`<= 1.55m`) after the **2.5-second steal shield** expires to steal the crown immediately for **+25 pts**! If the holder leaves or disconnects, the crown drops right where they stood. First to **150 pts** (or customizable score goal) wins!
 
-## Fun Physics Modifiers, Shared Checkpoints, Spectate & Photo Mode
-- **Server-Wide Gravity & Player Speed:** Scale gravity (`25%`..`200%`, including **50% Moon Gravity**) and player movement/levitation/grind speed (`50%`..`250%`, including **150% Turbo Speed**) across the entire lobby from any launcher, `F2` Quick Menu, or `/gravity`, `/moon`, `/speed`, and `/turbo`.
+### 10. Floor Is Lava (`floor_is_lava` / `lava`)
+- Climb to high ground before each 5-second **Psychic Lava** wave erupts! Your live HUD displays your exact altitude above or below the rising lava line (`ALTITUDE: +1.8m (SAFE)` vs `DANGER - CLIMB!`).
+- Anyone caught below the lava plane during an active wave is eliminated (and can immediately `/spectate` remaining survivors); surviving each wave awards **+30 pts** as the lava rises higher each wave, and the last Psychonaut standing wins **+150 pts**!
+
+## Fun Physics Modifiers, Character Scale, Countdown, Shared Checkpoints, Spectate & Photo Mode
+- **Server-Wide Gravity, Player Speed & Character Scale:** Scale gravity (`25%`..`200%`, including **50% Moon Gravity**), player movement/animation/levitation/grind speed (`50%`..`250%`, including **150% Turbo Speed**), and character size (`50%`..`175%`, including **Tiny** and **Giant** modes) across the entire lobby from any launcher, `F2` Quick Menu, or `/gravity`, `/moon`, `/speed`, `/turbo`, `/scale`, `/tiny`, and `/giant`.
+- **Synced Psychic Countdown (`3... 2... 1... GO!`):** Host can trigger a synchronized countdown (`/countdown [3-10]`, `/cd`, or `F2 -> Start 3-2-1-GO! Psychic Countdown`) with a big pulsing banner and synchronized audio chimes for impromptu races, boss pulls, and group photos.
 - **Shared Team Psychic Checkpoints:** Drop a glowing emerald 3D Checkpoint Beacon + radar marker anywhere in a map (`/checkpoint`, `/cp`, or `F2 -> Drop Team Checkpoint Here`) so any teammate can warp right back with `/returncp` or `F2 -> Warp to Team Checkpoint`.
 - **Teammate Spectate Mode (Ghost Cam):** Toggle invisible third-person ghost camera behind any teammate in your current level via `/spectate [player|next|off]` (alias `/spec`) or `F2 -> Spectate Teammate`. Auto-switches if your target leaves and restores your saved position and visibility cleanly when exiting.
 - **Multiplayer Photo Mode:** Hide the status bar, toast feed, mode scoreboard, radar, roster, and hotkey strip for spotless multiplayer group screenshots via `/photo [on|off]` (alias `/hud`) or `F2 -> Photo Mode`, while keeping `F2`, `B` (Emote Wheel), and `F3` interactive whenever opened.
@@ -156,8 +161,11 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
 - `/ready` - Toggle Ready status (`[RDY]` in roster and waiting HUD; notifies Host when all players are ready)
 - `/players` (alias `/who`) - Print connected players with slot, character, world, ping, and role flags
-- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush|keep_away>` - Change lobby gamemode (Host; broadcasts a synced objective briefing and chime to all players)
+- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush|keep_away|floor_is_lava>` - Change lobby gamemode (Host; broadcasts a synced objective briefing and chime to all players)
+- `/lavastart [world] [seconds]` (alias `/floorislava`) - Start a Floor Is Lava survival round (Host)
 - `/crownstart [world] [seconds] [goal]` (alias `/keepawaystart`) - Start a Psychic Crown Keep-Away round (Host)
+- `/scale <50-175|tiny|small|normal|big|giant>` / `/tiny` / `/giant` - Change server-wide character scale across all players (Host)
+- `/countdown [3-10]` (alias `/cd`) - Trigger a synchronized `3... 2... 1... GO!` banner & chime countdown across the whole lobby (Host)
 - `/spectate [player|next|off]` (alias `/spec`) - Enter, cycle, or exit invisible Ghost Cam following a teammate in your current level
 - `/photo [on|off]` (alias `/hud`) - Toggle Multiplayer Photo Mode (hide HUD overlays for screenshots while keeping `F2`, `B`, and `F3` interactive)
 - `/bossstart [1-7]` / `/nextboss` - Start the 7-stage Co-op Boss Rush Gauntlet (optionally at a specific stage) or manually advance to the next boss arena (Host)
