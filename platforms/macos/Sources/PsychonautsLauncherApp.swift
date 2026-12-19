@@ -378,7 +378,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.1"
     }
 
     static var psychonautsDataDir: URL {
@@ -1164,6 +1164,76 @@ struct StatusPill: View {
     }
 }
 
+struct PlayButtonPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .brightness(configuration.isPressed ? -0.06 : 0.0)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+struct ProminentPlayButton: View {
+    let isEnabled: Bool
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 14, weight: .bold))
+                Text("Play Psychonauts")
+                    .font(.system(size: 15, weight: .semibold))
+            }
+            .foregroundStyle(isEnabled ? Color.white : Color.secondary)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 11)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(
+                        isEnabled
+                            ? AnyShapeStyle(
+                                LinearGradient(
+                                    colors: [
+                                        Color.accentColor.opacity(isHovered ? 1.0 : 0.96),
+                                        Color.accentColor.opacity(isHovered ? 0.88 : 0.78)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            : AnyShapeStyle(Color.secondary.opacity(0.18))
+                    )
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(
+                        isEnabled
+                            ? Color.white.opacity(isHovered ? 0.35 : 0.22)
+                            : Color.secondary.opacity(0.25),
+                        lineWidth: 1
+                    )
+            }
+            .shadow(
+                color: isEnabled ? Color.accentColor.opacity(isHovered ? 0.42 : 0.28) : .clear,
+                radius: isHovered ? 10 : 6,
+                y: 3
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(PlayButtonPressStyle())
+        .disabled(!isEnabled)
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.14)) {
+                isHovered = hovering
+            }
+        }
+        .keyboardShortcut(.return, modifiers: .command)
+        .help(isEnabled ? "Launch Psychonauts (⌘Return)" : "Select a valid Psychonauts folder to launch")
+    }
+}
+
 struct ContentView: View {
     private let displayInfo = MacDisplayModes.buildOptions()
 
@@ -1190,6 +1260,17 @@ struct ContentView: View {
 
     private var isSelectedResFullscreenSupported: Bool {
         displayInfo.supportedSet.contains("\(s.screen_width)x\(s.screen_height)")
+    }
+
+    private var launchBarSubtitle: String {
+        guard validGame else {
+            return "Choose your Psychonauts folder or .app under Game Location."
+        }
+        let mode = s.fullscreen ? "Fullscreen" : "Windowed"
+        let profileNote = profilesFound > 0
+            ? "\(profilesFound) profile\(profilesFound == 1 ? "" : "s") synced"
+            : "Auto-sync ready"
+        return "\(s.screen_width)×\(s.screen_height) · \(mode) · \(profileNote)"
     }
 
     var body: some View {
@@ -1294,12 +1375,39 @@ struct ContentView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                Divider()
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(validGame ? Color.green : Color.orange)
+                                .frame(width: 8, height: 8)
+                            Text(validGame ? "Ready to Play" : "Game Folder Required")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        Text(launchBarSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 12)
+
+                    ProminentPlayButton(isEnabled: validGame) {
+                        saveImmediate()
+                        play()
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(.bar)
+            }
+        }
         .toolbar {
             Button("Defaults") { restoreDefaults() }
             Button("Check Updates") { checkUpdates(manual: true) }
-            Button("Play") { saveImmediate(); play() }
-                .buttonStyle(.borderedProminent)
-                .disabled(!validGame)
         }
         .onAppear {
             load()

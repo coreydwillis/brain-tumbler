@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.1" date="2026-12-19">
+      <description>
+        <p>Made the macOS launcher Play button significantly more prominent with a persistent docked launch bar, live launch status summary, accented Play Psychonauts CTA, hover/press feedback, and Command+Return shortcut.</p>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-12-19">
       <description>
         <p>Fixed missing keyboard input (A, S, D, C, and other letter keys) on Wayland / KDE Plasma 6 by preventing SDL3 zwp_text_input_v3 interception while preserving ASCII text entry; added default camera pitch hold so moving Raz no longer tilts the camera back down; and hardened libpsygraphics.so pointer guards and atomic library staging to eliminate frame-hook segfaults.</p>
