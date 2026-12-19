@@ -381,7 +381,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.3"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.4"
     }
 
     static var psychonautsDataDir: URL {
@@ -1318,8 +1318,11 @@ struct ContentView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             VStack(alignment: .leading, spacing: 5) {
-                                Text("Psychonauts Launcher")
-                                    .font(.title2.weight(.bold))
+                                HStack(spacing: 8) {
+                                    Text("Psychonauts Launcher")
+                                        .font(.title2.weight(.bold))
+                                    StatusPill(text: "Experimental", tint: .orange)
+                                }
                                 Text("Pre-launch display, graphics, camera, and control configurator for Psychonauts (2005).")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
@@ -1360,6 +1363,24 @@ struct ContentView: View {
                         .labelsHidden()
                     }
                     .padding(.vertical, 6)
+                }
+
+                // Experimental macOS notice
+                Section {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.orange)
+                            .padding(.top, 1)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Experimental macOS Build")
+                                .font(.subheadline.weight(.semibold))
+                            Text("The macOS version of Psychonauts Launcher is experimental and most settings are not applying right now.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 3)
                 }
 
                 if activeTab == .display {
