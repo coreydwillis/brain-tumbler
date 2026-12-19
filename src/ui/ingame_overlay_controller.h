@@ -275,24 +275,9 @@ public:
                 }
             }
         } else if (emote_wheel_open_) {
-            int digit_pick = -1;
-            if (!keys.alt) {
-                for (int d = 1; d <= CoopNetworkManager::kEmoteWheelCount; ++d) {
-                    const auto idx = static_cast<std::size_t>(d);
-                    if (keys.digits[idx] && !prev_.digits[idx]) {
-                        digit_pick = d - 1;
-                        break;
-                    }
-                }
-            }
             if (esc_pressed || b_pressed) {
                 emote_wheel_open_ = false;
                 adapter.play_sound_cue("MenuCancel");
-            } else if (digit_pick >= 0) {
-                emote_wheel_selected_ = digit_pick;
-                emote_wheel_open_ = false;
-                net.send_wheel_emote(digit_pick, adapter);
-                GameModeManager::award_merit(net, net.local_global_index(), MeritId::CampLegend, &adapter);
             } else if (enter_pressed || space_pressed) {
                 emote_wheel_open_ = false;
                 net.send_wheel_emote(emote_wheel_selected_, adapter);
@@ -360,7 +345,7 @@ public:
                 execute_menu_action(actions[static_cast<std::size_t>(menu_selected_)].id, net, gm, adapter);
             }
         } else {
-            if (f2_pressed) {
+            if (f2_pressed || (esc_pressed && net.role() != NetworkRole::Disconnected)) {
                 menu_open_ = true;
                 menu_selected_ = 0;
                 leave_confirm_armed_ = false;
@@ -465,6 +450,7 @@ private:
         ToggleCaughtSeekers,
         ToggleLobbyLock,
         ResetScores,
+        OpenJournal,
         LeaveMultiplayer,
     };
 
@@ -880,6 +866,9 @@ private:
             }
         }
 
+        items.push_back({MenuActionId::OpenJournal,
+                         "Open Native Journal / Pause Menu",
+                         "J"});
         items.push_back({MenuActionId::LeaveMultiplayer,
                          leave_confirm_armed_
                              ? "CONFIRM: Leave Multiplayer -> Main Menu"
@@ -1217,6 +1206,14 @@ private:
                 gm.reset_scores(net);
                 adapter.play_sound_cue("MenuPopup");
                 menu_open_ = false;
+                break;
+            case MenuActionId::OpenJournal:
+                menu_open_ = false;
+                adapter.execute_game_lua(
+                    "if Global and Global.levelScript and Global.levelScript.openJournal then "
+                    "Global.levelScript:openJournal() "
+                    "elseif Global and Global.player and Global.player.openJournal then "
+                    "Global.player:openJournal() end");
                 break;
             case MenuActionId::LeaveMultiplayer:
                 if (leave_confirm_armed_) {
@@ -1832,7 +1829,7 @@ private:
             st.emote_wheel.selected_index = std::clamp(emote_wheel_selected_, 0, CoopNetworkManager::kEmoteWheelCount - 1);
             const auto& cdef = CharacterRegistry::find_by_id(net.local_character());
             st.emote_wheel.character_name = cdef.display_name;
-            st.emote_wheel.footer_hint = "1-8 PICK | ARROWS/WASD SPIN | ENTER PERFORM | ESC/B CLOSE";
+            st.emote_wheel.footer_hint = "ARROWS/WASD SPIN | ENTER/SPACE PERFORM | ESC/B CLOSE";
             st.emote_wheel.labels.reserve(CoopNetworkManager::kEmoteWheelCount);
             st.emote_wheel.subtitles.reserve(CoopNetworkManager::kEmoteWheelCount);
             for (int i = 0; i < CoopNetworkManager::kEmoteWheelCount; ++i) {
@@ -1947,6 +1944,7 @@ private:
                 case MenuActionId::StartReadyCheck:
                 case MenuActionId::StartCountdown:
                     return 2; // HOST CONTROLS
+                case MenuActionId::OpenJournal:
                 case MenuActionId::LeaveMultiplayer:
                     return 4; // SESSION
                 default:

@@ -3335,7 +3335,15 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 if __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
                     StopSoundInstance(__psycoop_priority_voice_inst)
                 end
+                if __psycoop_priority_voice_cue and __psycoop_priority_voice_cue ~= "" and StopBabbleForLine then
+                    if call then
+                        call(StopBabbleForLine, {__psycoop_priority_voice_cue}, "x", function() end)
+                    else
+                        StopBabbleForLine(__psycoop_priority_voice_cue)
+                    end
+                end
                 __psycoop_priority_voice_snd = snd
+                __psycoop_priority_voice_cue = cue or ""
                 __psycoop_priority_voice_ticks = 240
             elseif puppetId ~= nil then
                 -- Remote puppet vocal: let short clips finish naturally without calling StopSound()
@@ -3352,7 +3360,25 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
         __psycoop_last_sfx_cue = cue or ""
         __psycoop_last_sfx_age = age
-        local inst = PlaySound(nil, snd, 0)
+        local inst = nil
+        if is_voice == 1 and PlaySoundWithBabble and cue and cue ~= "" then
+            local speaker = nil
+            if puppetId ~= nil then
+                speaker = (__psycoop_puppets and __psycoop_puppets[puppetId]) or nil
+            else
+                speaker = __psycoop_local_avatar or (Global and Global.player) or nil
+            end
+            if speaker then
+                if call then
+                    inst = call(PlaySoundWithBabble, {speaker, snd, cue}, "x", function() end)
+                else
+                    inst = PlaySoundWithBabble(speaker, snd, cue)
+                end
+            end
+        end
+        if not inst or inst == 0 then
+            inst = PlaySound(nil, snd, 0)
+        end
         if is_voice == 1 and prio == 1 then
             __psycoop_priority_voice_inst = inst
         end
@@ -3580,7 +3606,9 @@ R"lua(        __psycoop_local_emote_override = (type(animPath) == "string") and 
             end
         end
     end
+)lua";
 
+constexpr const char* kSharedLuaHelperChunk1a = R"lua(
     function __psycoop_remote_emote_fx(id, animPath)
         local puppet = __psycoop_puppets[id]
         if not puppet or (IsDead and IsDead(puppet) == 1) then return end
@@ -8126,6 +8154,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk0,
     kSharedLuaHelperChunk0b,
     kSharedLuaHelperChunk1,
+    kSharedLuaHelperChunk1a,
     kSharedLuaHelperChunk1b,
     kSharedLuaHelperChunk2,
     kSharedLuaHelperChunk2b,

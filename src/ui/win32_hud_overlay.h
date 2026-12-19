@@ -1052,29 +1052,30 @@ private:
         }
         if (mp.visible && roster.empty() && !chat.open && !qmenu.open && !qmenu.emote_wheel.open && !mp.hotkey_strip.empty()) {
             if (small_font_) SelectObject(target_dc, small_font_);
+            const int hy = std::max(y + 2, h - kLineHeight - 4);
             int sx = kPad + 4;
             const std::string& strip = mp.hotkey_strip;
             std::size_t pos = 0;
             while (pos < strip.size() && sx < content_right - 8) {
                 const std::size_t lb = strip.find('[', pos);
                 if (lb == std::string::npos) {
-                    draw_shadow_text(target_dc, sx, y + 2, strip.substr(pos), RGB(182, 206, 230), content_right);
+                    draw_shadow_text(target_dc, sx, hy, strip.substr(pos), RGB(182, 206, 230), content_right);
                     break;
                 }
                 if (lb > pos) {
                     const std::string pre = strip.substr(pos, lb - pos);
-                    draw_shadow_text(target_dc, sx, y + 2, pre, RGB(182, 206, 230), content_right);
+                    draw_shadow_text(target_dc, sx, hy, pre, RGB(182, 206, 230), content_right);
                     SIZE ssz{};
                     GetTextExtentPoint32A(target_dc, pre.c_str(), static_cast<int>(pre.size()), &ssz);
                     sx += static_cast<int>(ssz.cx);
                 }
                 const std::size_t rb = strip.find(']', lb);
                 if (rb == std::string::npos) {
-                    draw_shadow_text(target_dc, sx, y + 2, strip.substr(lb), accent_rgb, content_right);
+                    draw_shadow_text(target_dc, sx, hy, strip.substr(lb), accent_rgb, content_right);
                     break;
                 }
                 const std::string kc = strip.substr(lb, rb - lb + 1);
-                draw_shadow_text(target_dc, sx, y + 2, kc, accent_rgb, content_right);
+                draw_shadow_text(target_dc, sx, hy, kc, accent_rgb, content_right);
                 SIZE ksz{};
                 GetTextExtentPoint32A(target_dc, kc.c_str(), static_cast<int>(kc.size()), &ksz);
                 sx += static_cast<int>(ksz.cx);
@@ -1083,11 +1084,11 @@ private:
             if (font_) SelectObject(target_dc, font_);
         }
 
-        // Graphical Psychic Compass Mini-Radar on the right side
+        // Graphical Psychic Compass Mini-Radar on the bottom-right (matching Linux/macOS)
         if (has_radar) {
             const int rx0 = w - kRadarSize - 12;
             const int radar_min_y = status.empty() ? (kPad + 4) : (kPad + kLineHeight + 10);
-            const int ry0 = std::max(radar_min_y, (h - kRadarSize - 24) / 2);
+            const int ry0 = std::max(radar_min_y, h - kRadarSize - 24);
             const int rcx = rx0 + kRadarSize / 2;
             const int rcy = ry0 + kRadarSize / 2;
             const int rad = kRadarSize / 2 - 6;

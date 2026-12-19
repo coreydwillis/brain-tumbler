@@ -1837,7 +1837,8 @@ int main() {
         PSY_CHECK(cnet.is_connected());
         PSY_CHECK(!cnet.needs_password_prompt());
 
-        // Press B -> opens 8-slice Radial Emote Wheel, press 3 (Dance) -> plays character anim + voiceline!
+        // Press B -> opens 8-slice Radial Emote Wheel; number keys 1-9 must NOT hijack PSI power hotkeys,
+        // while Arrows/WASD + Enter/Space spins and performs the emote (index 2 = Dance)!
         OverlayKeySnapshot kb{};
         kb.letters['b' - 'a'] = true;
         overlay.tick(kb, 0.04f, hnet, gm, had, chat_st, menu_st);
@@ -1848,6 +1849,15 @@ int main() {
         OverlayKeySnapshot k3{};
         k3.digits[3] = true;
         overlay.tick(k3, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(overlay.is_emote_wheel_open());
+        OverlayKeySnapshot kemote_right{};
+        kemote_right.right = true;
+        overlay.tick(kemote_right, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(k0, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(kemote_right, 0.04f, hnet, gm, had, chat_st, menu_st);
+        OverlayKeySnapshot kemote_enter{};
+        kemote_enter.enter = true;
+        overlay.tick(kemote_enter, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(!overlay.is_emote_wheel_open());
         PSY_CHECK(!had.played_sfx.empty());
         bool saw_dance_anim = false;
