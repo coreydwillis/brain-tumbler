@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.9.62 LANGUAGES C CXX)
+project(psycoopdx VERSION 0.9.63 LANGUAGES C CXX)
 
 include(FetchContent)
 
@@ -164,4 +164,8 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_lua_mod_host tests/test_lua_mod_host.cpp)
     target_link_libraries(test_lua_mod_host PRIVATE psycoopdx_core)
     add_test(NAME test_lua_mod_host COMMAND test_lua_mod_host)
+
+    add_executable(test_decomp_adapter tests/test_decomp_adapter.cpp)
+    target_link_libraries(test_decomp_adapter PRIVATE psycoopdx_core)
+    add_test(NAME test_decomp_adapter COMMAND test_decomp_adapter)
 endif()

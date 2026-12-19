@@ -310,26 +310,42 @@ class Win32Adapter final : public EngineAdapter {
 public:
     bool initialize() override {
         offsets_ = load_win32_offsets(resolve_win_path("psycoopdx.ini"));
-        if (!offsets_.is_complete()) {
-            if (HMODULE exe = GetModuleHandleA(nullptr)) {
-                const auto* base = reinterpret_cast<const std::uint8_t*>(exe);
-                const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-                if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
-                    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
-                    if (nt->Signature == IMAGE_NT_SIGNATURE) {
-                        offsets_ = detect_steam_win32_offsets_in_image(
-                            base,
-                            reinterpret_cast<std::uintptr_t>(exe),
-                            static_cast<std::size_t>(nt->OptionalHeader.SizeOfImage));
+        std::uint32_t pe_timestamp = 0;
+        std::size_t pe_image_size = 0;
+        std::uintptr_t pe_base = 0;
+        if (HMODULE exe = GetModuleHandleA(nullptr)) {
+            const auto* base = reinterpret_cast<const std::uint8_t*>(exe);
+            pe_base = reinterpret_cast<std::uintptr_t>(exe);
+            const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+            if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
+                const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+                if (nt->Signature == IMAGE_NT_SIGNATURE) {
+                    pe_timestamp = static_cast<std::uint32_t>(nt->FileHeader.TimeDateStamp);
+                    pe_image_size = static_cast<std::size_t>(nt->OptionalHeader.SizeOfImage);
+                    if (!offsets_.is_complete()) {
+                        offsets_ = detect_win32_offsets_in_image(base, pe_base, pe_image_size);
                     }
                 }
             }
         }
+        std::ostringstream log;
+        log << std::hex;
         if (offsets_.is_complete()) {
-            write_win_log("[psycoopdx] Win32Adapter initialized with Lua 4.0 VM bridge active");
+            log << "[psycoopdx] Win32Adapter initialized (build="
+                << (offsets_.detected_build.empty() ? "unknown" : offsets_.detected_build)
+                << ", base=0x" << pe_base
+                << ", size=0x" << pe_image_size
+                << ", ts=0x" << pe_timestamp
+                << ", g_game=0x" << offsets_.script_vm_singleton
+                << ", m_L=0x" << offsets_.lua_state_member_offset
+                << ", preload=0x" << offsets_.game_app_preload_flag_offset
+                << ", lua_dostring=0x" << offsets_.lua_dostring << ")";
         } else {
-            write_win_log("[psycoopdx] Win32Adapter initialized (UDP netcode + 2D HUD active; configure [win32_offsets] for non-Steam builds)");
+            log << "[psycoopdx] Win32Adapter initialized (UDP netcode + 2D HUD active; unrecognized PE base=0x"
+                << pe_base << ", size=0x" << pe_image_size << ", ts=0x" << pe_timestamp
+                << " - configure [win32_offsets] in psycoopdx.ini)";
         }
+        write_win_log(log.str());
         return true;
     }
 

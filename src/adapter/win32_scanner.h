@@ -57,7 +57,7 @@ inline std::optional<std::size_t> find_byte_pattern(const std::uint8_t* data,
 }
 
 // Optional explicit Windows Psychonauts.exe virtual addresses from [win32_offsets] in psycoopdx.ini
-// Allows immediate testing across Steam / GOG Windows builds as psychonauts-decomp matches more symbols.
+// Allows immediate testing across Steam / GOG / Retail Windows builds.
 struct Win32LuaOffsets {
     std::uintptr_t script_vm_singleton = 0;
     std::uintptr_t lua_state_member_offset = 0x218;
@@ -69,6 +69,7 @@ struct Win32LuaOffsets {
     std::uintptr_t lua_tonumber = 0;
     std::uintptr_t lua_tostring = 0;
     std::uintptr_t lua_type = 0;
+    std::string detected_build;
 
     bool is_complete() const {
         return script_vm_singleton != 0 &&
@@ -133,74 +134,229 @@ inline Win32LuaOffsets load_win32_offsets(const std::string& ini_path = "psycoop
         else if (key == "lua_type") out.lua_type = addr;
         else if (key == "game_app_preload_flag_offset") out.game_app_preload_flag_offset = addr;
     }
+    if (out.is_complete()) {
+        out.detected_build = "ini-override";
+    }
     return out;
 }
 
-// Verified Steam Windows Psychonauts.exe (sha1 21e9b89c80347c8360a8ce4b17ce45e7cd1d4a07)
-// factual addresses documented by DrDecki/psychonauts-decomp (engine/functions.csv & engine.h).
-// Validates x86 function prologues and extracts g_game from LoadNewLevel_impl safely so
-// non-Steam builds are never misidentified.
+namespace detail {
+
+inline std::uint32_t read_u32_le(const std::uint8_t* p) {
+    return static_cast<std::uint32_t>(p[0]) |
+           (static_cast<std::uint32_t>(p[1]) << 8) |
+           (static_cast<std::uint32_t>(p[2]) << 16) |
+           (static_cast<std::uint32_t>(p[3]) << 24);
+}
+
+inline bool looks_like_msvc_fn(const std::uint8_t* image_bytes,
+                               std::uintptr_t image_base,
+                               std::size_t image_size,
+                               std::uintptr_t va) {
+    if (va < image_base || (va - image_base) + 8 > image_size) return false;
+    const std::uint8_t* p = image_bytes + (va - image_base);
+    // VC++ 2005/2008/2012 (/Od /Oy): push ebp/mov ebp,esp OR sub esp,imm OR mov eax,[esp+4] OR push reg
+    return (p[0] == 0x55 && p[1] == 0x8B && p[2] == 0xEC) ||
+           (p[0] == 0x83 && p[1] == 0xEC) ||
+           (p[0] == 0x81 && p[1] == 0xEC) ||
+           (p[0] == 0x8B && p[1] == 0x44 && p[2] == 0x24) ||
+           (p[0] == 0x53 || p[0] == 0x56 || p[0] == 0x57);
+}
+
+inline std::uintptr_t find_ascii_string_va(const std::uint8_t* image_bytes,
+                                           std::uintptr_t image_base,
+                                           std::size_t image_size,
+                                           const char* needle) {
+    const std::size_t len = std::strlen(needle);
+    if (len == 0 || image_size <= len) return 0;
+    for (std::size_t i = 0; i + len < image_size; ++i) {
+        if (std::memcmp(image_bytes + i, needle, len) == 0 && image_bytes[i + len] == 0x00) {
+            return image_base + i;
+        }
+    }
+    return 0;
+}
+
+inline std::uintptr_t extract_g_game_in_window(const std::uint8_t* image_bytes,
+                                               std::uintptr_t image_base,
+                                               std::size_t image_size,
+                                               std::size_t start_off,
+                                               std::size_t end_off) {
+    if (start_off >= end_off || end_off + 6 > image_size) return 0;
+    const std::uintptr_t min_data_va = image_base + 0x00280000u;
+    const std::uintptr_t max_data_va = image_base + image_size;
+    for (std::size_t i = start_off; i < end_off; ++i) {
+        std::uintptr_t candidate = 0;
+        if (image_bytes[i] == 0xA1) { // mov eax, [imm32]
+            candidate = static_cast<std::uintptr_t>(read_u32_le(image_bytes + i + 1));
+        } else if (image_bytes[i] == 0x8B &&
+                   (image_bytes[i + 1] == 0x0D || image_bytes[i + 1] == 0x15 ||
+                    image_bytes[i + 1] == 0x35 || image_bytes[i + 1] == 0x3D)) {
+            // mov ecx/edx/esi/edi, [imm32]
+            candidate = static_cast<std::uintptr_t>(read_u32_le(image_bytes + i + 2));
+        }
+        if (candidate >= min_data_va && candidate < max_data_va && (candidate & 3u) == 0u) {
+            return candidate;
+        }
+    }
+    return 0;
+}
+
+// Locate GameApp::m_prefs.bRequirePreload offset near "Mesh preload error" reference
+// Works identically across Steam, GOG, and Retail Windows builds.
+inline std::uintptr_t detect_preload_flag_offset(const std::uint8_t* image_bytes,
+                                                 std::uintptr_t image_base,
+                                                 std::size_t image_size) {
+    const std::uintptr_t msg_va = find_ascii_string_va(
+        image_bytes, image_base, image_size, "Mesh preload error: '%s' <%s>");
+    if (msg_va == 0) return 0;
+
+    const std::uint8_t push_pat[5] = {
+        0x68,
+        static_cast<std::uint8_t>(msg_va & 0xFFu),
+        static_cast<std::uint8_t>((msg_va >> 8) & 0xFFu),
+        static_cast<std::uint8_t>((msg_va >> 16) & 0xFFu),
+        static_cast<std::uint8_t>((msg_va >> 24) & 0xFFu),
+    };
+    for (std::size_t i = 96; i + 5 < image_size; ++i) {
+        if (std::memcmp(image_bytes + i, push_pat, 5) == 0) {
+            for (std::size_t j = i - 96; j + 7 <= i; ++j) {
+                // Case 1: Inlined GetPrefs: cmp byte ptr [reg+disp32], 0 (80 B8..BF <disp32> 00)
+                // or movzx r32, byte ptr [reg+disp32] (0F B6 80..BF <disp32>)
+                // or test byte ptr [reg+disp32], 1 (F6 80..87 <disp32> 01)
+                // Skip (modrm & 7) == 4 (SIB byte present) so disp32 is never misaligned.
+                std::uint32_t disp = 0;
+                if (image_bytes[j] == 0x80 && image_bytes[j + 1] >= 0xB8 && image_bytes[j + 1] <= 0xBF &&
+                    (image_bytes[j + 1] & 7u) != 4u && image_bytes[j + 6] == 0x00) {
+                    disp = read_u32_le(image_bytes + j + 2);
+                } else if (image_bytes[j] == 0xF6 && image_bytes[j + 1] >= 0x80 && image_bytes[j + 1] <= 0x87 &&
+                           (image_bytes[j + 1] & 7u) != 4u && image_bytes[j + 6] == 0x01) {
+                    disp = read_u32_le(image_bytes + j + 2);
+                } else if (image_bytes[j] == 0x0F && image_bytes[j + 1] == 0xB6 &&
+                           image_bytes[j + 2] >= 0x80 && image_bytes[j + 2] <= 0xBF &&
+                           (image_bytes[j + 2] & 7u) != 4u) {
+                    disp = read_u32_le(image_bytes + j + 3);
+                } else if (image_bytes[j] == 0xE8 && j + 12 <= i) {
+                    // Case 2: Non-inlined call GameApp::GetPrefs() followed by [eax+0x10] test/cmp
+                    const std::int32_t rel = static_cast<std::int32_t>(read_u32_le(image_bytes + j + 1));
+                    const std::ptrdiff_t target = static_cast<std::ptrdiff_t>(j + 5) + rel;
+                    bool tests_off_10 = false;
+                    for (std::size_t k = j + 5; k + 3 <= i && k <= j + 20; ++k) {
+                        if ((image_bytes[k] == 0x80 && image_bytes[k + 1] == 0x78 && image_bytes[k + 2] == 0x10) ||
+                            (image_bytes[k] == 0xF6 && image_bytes[k + 1] == 0x40 && image_bytes[k + 2] == 0x10) ||
+                            (image_bytes[k] == 0x0F && image_bytes[k + 1] == 0xB6 && image_bytes[k + 2] == 0x40 &&
+                             k + 3 < i && image_bytes[k + 3] == 0x10)) {
+                            tests_off_10 = true;
+                            break;
+                        }
+                    }
+                    if (tests_off_10 && target > 0 && static_cast<std::size_t>(target) + 24 < image_size) {
+                        for (std::size_t t = static_cast<std::size_t>(target);
+                             t + 6 <= static_cast<std::size_t>(target) + 24; ++t) {
+                            std::uint32_t base_disp = 0;
+                            if (image_bytes[t] == 0x8D && image_bytes[t + 1] >= 0x80 && image_bytes[t + 1] <= 0x87 &&
+                                (image_bytes[t + 1] & 7u) != 4u) {
+                                base_disp = read_u32_le(image_bytes + t + 2);
+                            } else if (image_bytes[t] == 0x05) {
+                                base_disp = read_u32_le(image_bytes + t + 1);
+                            } else if (image_bytes[t] == 0x81 && image_bytes[t + 1] >= 0xC0 && image_bytes[t + 1] <= 0xC7) {
+                                base_disp = read_u32_le(image_bytes + t + 2);
+                            }
+                            if (base_disp >= 0x6000u && base_disp <= 0xD000u) {
+                                disp = base_disp + 0x10u;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (disp >= 0x6000u && disp <= 0xD000u) {
+                    return static_cast<std::uintptr_t>(disp);
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+// Locate g_game pointer across any Windows build via string cross-references
+// ("Mesh preload error", "GameApp::StartUp InitLua2()", "SetupLevelMenu").
+inline std::uintptr_t detect_g_game_via_string_xrefs(const std::uint8_t* image_bytes,
+                                                     std::uintptr_t image_base,
+                                                     std::size_t image_size) {
+    static constexpr const char* kAnchors[] = {
+        "Mesh preload error: '%s' <%s>",
+        "GameApp::StartUp InitLua2() completed in %.2f seconds",
+        "SetupLevelMenu",
+    };
+    for (const char* anchor : kAnchors) {
+        const std::uintptr_t str_va = find_ascii_string_va(image_bytes, image_base, image_size, anchor);
+        if (str_va == 0) continue;
+        const std::uint8_t push_pat[5] = {
+            0x68,
+            static_cast<std::uint8_t>(str_va & 0xFFu),
+            static_cast<std::uint8_t>((str_va >> 8) & 0xFFu),
+            static_cast<std::uint8_t>((str_va >> 16) & 0xFFu),
+            static_cast<std::uint8_t>((str_va >> 24) & 0xFFu),
+        };
+        for (std::size_t i = 128; i + 128 < image_size; ++i) {
+            if (std::memcmp(image_bytes + i, push_pat, 5) == 0) {
+                const std::uintptr_t g = extract_g_game_in_window(
+                    image_bytes, image_base, image_size, i - 128, i + 96);
+                if (g != 0) return g;
+            }
+        }
+    }
+    return 0;
+}
+
+} // namespace detail
+
+// Strategy A: Verified Steam Windows Psychonauts.exe (sha1 21e9b89c80347c8360a8ce4b17ce45e7cd1d4a07)
+// factual RVAs documented by DrDecki/psychonauts-decomp (engine/functions.csv & engine.h).
+// Dynamically rebased by `image_base` so ASLR / Wine relocation works cleanly.
 inline Win32LuaOffsets detect_steam_win32_offsets_in_image(const std::uint8_t* image_bytes,
                                                            std::uintptr_t image_base,
                                                            std::size_t image_size) {
     Win32LuaOffsets out{};
-    if (!image_bytes || image_base != 0x00400000u || image_size < 0x00300000u) {
+    if (!image_bytes || image_base == 0 || image_size < 0x00300000u) {
         return out;
     }
 
-    constexpr std::uintptr_t kLoadNewLevelImpl = 0x005bbaf0u;
-    constexpr std::uintptr_t kLuaGetTop        = 0x006aef20u;
-    constexpr std::uintptr_t kLuaSetTop        = 0x006aef40u;
-    constexpr std::uintptr_t kLuaType          = 0x006af080u;
-    constexpr std::uintptr_t kLuaToNumber      = 0x006af380u;
-    constexpr std::uintptr_t kLuaToString      = 0x006af410u;
-    constexpr std::uintptr_t kLuaGetGlobal     = 0x006af8c0u;
-    constexpr std::uintptr_t kLuaDoString      = 0x006b0ca0u;
+    constexpr std::uintptr_t kSteamDefaultBase = 0x00400000u;
+    const auto rebase = [&](std::uintptr_t steam_va) -> std::uintptr_t {
+        return image_base + (steam_va - kSteamDefaultBase);
+    };
+
+    const std::uintptr_t kLoadNewLevelImpl = rebase(0x005bbaf0u);
+    const std::uintptr_t kLuaGetTop        = rebase(0x006aef20u);
+    const std::uintptr_t kLuaSetTop        = rebase(0x006aef40u);
+    const std::uintptr_t kLuaType          = rebase(0x006af080u);
+    const std::uintptr_t kLuaToNumber      = rebase(0x006af380u);
+    const std::uintptr_t kLuaToString      = rebase(0x006af410u);
+    const std::uintptr_t kLuaGetGlobal     = rebase(0x006af8c0u);
+    const std::uintptr_t kLuaDoString      = rebase(0x006b0ca0u);
     // GameApp::m_scripts (0x9a34) + EScriptManager::m_L (0x08)
     constexpr std::uintptr_t kGameAppLuaStateOffset = 0x9a3cu;
 
-    auto looks_like_fn = [&](std::uintptr_t va) -> bool {
-        if (va < image_base || (va - image_base) + 8 > image_size) return false;
-        const std::uint8_t* p = image_bytes + (va - image_base);
-        // VC++ 2008 (/Od /Oy): push ebp/mov ebp,esp OR sub esp,imm8 OR mov eax,[esp+4] OR push esi/edi/ebx
-        return (p[0] == 0x55 && p[1] == 0x8B && p[2] == 0xEC) ||
-               (p[0] == 0x83 && p[1] == 0xEC) ||
-               (p[0] == 0x81 && p[1] == 0xEC) ||
-               (p[0] == 0x8B && p[1] == 0x44 && p[2] == 0x24) ||
-               (p[0] == 0x53 || p[0] == 0x56 || p[0] == 0x57);
-    };
-
-    if (!looks_like_fn(kLoadNewLevelImpl) || !looks_like_fn(kLuaGetTop) ||
-        !looks_like_fn(kLuaSetTop) || !looks_like_fn(kLuaType) ||
-        !looks_like_fn(kLuaToNumber) || !looks_like_fn(kLuaToString) ||
-        !looks_like_fn(kLuaGetGlobal) || !looks_like_fn(kLuaDoString)) {
+    if (!detail::looks_like_msvc_fn(image_bytes, image_base, image_size, kLoadNewLevelImpl) ||
+        !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, kLuaGetTop) ||
+        !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, kLuaSetTop) ||
+        !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, kLuaType) ||
+        !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, kLuaToNumber) ||
+        !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, kLuaToString) ||
+        !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, kLuaGetGlobal) ||
+        !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, kLuaDoString)) {
         return out;
     }
 
-    // Extract g_game global pointer from LoadNewLevel_impl (mov eax/ecx/edx, [g_game])
+    // Extract g_game global pointer from LoadNewLevel_impl (mov reg, [g_game])
     const std::size_t fn_off = kLoadNewLevelImpl - image_base;
     const std::size_t scan_end = (fn_off + 256 < image_size - 6) ? (fn_off + 256) : (image_size - 6);
-    std::uintptr_t found_g_game = 0;
-    for (std::size_t i = fn_off; i < scan_end; ++i) {
-        std::uint32_t candidate = 0;
-        if (image_bytes[i] == 0xA1) { // mov eax, [imm32]
-            candidate = static_cast<std::uint32_t>(image_bytes[i + 1]) |
-                        (static_cast<std::uint32_t>(image_bytes[i + 2]) << 8) |
-                        (static_cast<std::uint32_t>(image_bytes[i + 3]) << 16) |
-                        (static_cast<std::uint32_t>(image_bytes[i + 4]) << 24);
-        } else if (image_bytes[i] == 0x8B && (image_bytes[i + 1] == 0x0D || image_bytes[i + 1] == 0x15)) {
-            // mov ecx/edx, [imm32]
-            candidate = static_cast<std::uint32_t>(image_bytes[i + 2]) |
-                        (static_cast<std::uint32_t>(image_bytes[i + 3]) << 8) |
-                        (static_cast<std::uint32_t>(image_bytes[i + 4]) << 16) |
-                        (static_cast<std::uint32_t>(image_bytes[i + 5]) << 24);
-        }
-        if (candidate >= 0x00700000u && candidate < (image_base + image_size)) {
-            found_g_game = static_cast<std::uintptr_t>(candidate);
-            break;
-        }
+    std::uintptr_t found_g_game =
+        detail::extract_g_game_in_window(image_bytes, image_base, image_size, fn_off, scan_end);
+    if (found_g_game == 0) {
+        found_g_game = detail::detect_g_game_via_string_xrefs(image_bytes, image_base, image_size);
     }
-
     if (found_g_game == 0) {
         return out;
     }
@@ -214,109 +370,107 @@ inline Win32LuaOffsets detect_steam_win32_offsets_in_image(const std::uint8_t* i
     out.lua_tostring = kLuaToString;
     out.lua_getglobal = kLuaGetGlobal;
     out.lua_dostring = kLuaDoString;
+    out.game_app_preload_flag_offset = detail::detect_preload_flag_offset(image_bytes, image_base, image_size);
+    out.detected_build = "steam-v2011";
+    return out;
+}
 
-    // Locate GameApp::m_prefs.bRequirePreload offset near "Mesh preload error" reference
-    constexpr const char kPreloadMsg[] = "Mesh preload error: '%s' <%s>";
-    constexpr std::size_t msg_len = sizeof(kPreloadMsg) - 1;
-    std::uintptr_t msg_va = 0;
-    for (std::size_t i = 0; i + msg_len < image_size; ++i) {
-        if (std::memcmp(image_bytes + i, kPreloadMsg, msg_len) == 0) {
-            msg_va = image_base + i;
-            break;
-        }
+// Strategy B: GOG / Retail / Humble / Shifted Windows Psychonauts.exe Auto-Detector.
+// Locates the contiguous Lua 4.0 lapi.obj + ldo.obj block via `lua_gettop(L)`'s signature
+// (`(L->top - L->Cbase) >> 3` -> `sar reg, 3`) and verifies all 6 sibling Lua 4.0 C API
+// function prologues (`lua_settop`..`lua_dostring`), then resolves `g_game` and
+// `bRequirePreload` via PE string cross-references.
+inline Win32LuaOffsets detect_shifted_win32_offsets_in_image(const std::uint8_t* image_bytes,
+                                                             std::uintptr_t image_base,
+                                                             std::size_t image_size) {
+    Win32LuaOffsets out{};
+    if (!image_bytes || image_base == 0 || image_size < 0x00200000u) {
+        return out;
     }
-    if (msg_va != 0) {
-        const std::uint8_t push_pat[5] = {
-            0x68,
-            static_cast<std::uint8_t>(msg_va & 0xFFu),
-            static_cast<std::uint8_t>((msg_va >> 8) & 0xFFu),
-            static_cast<std::uint8_t>((msg_va >> 16) & 0xFFu),
-            static_cast<std::uint8_t>((msg_va >> 24) & 0xFFu),
-        };
-        for (std::size_t i = 96; i + 5 < image_size; ++i) {
-            if (std::memcmp(image_bytes + i, push_pat, 5) == 0) {
-                for (std::size_t j = i - 96; j + 7 <= i; ++j) {
-                    // Case 1: Inlined GetPrefs: cmp byte ptr [reg+disp32], 0 (80 B8..BF <disp32> 00)
-                    // or movzx r32, byte ptr [reg+disp32] (0F B6 80..BF <disp32>)
-                    // or test byte ptr [reg+disp32], 1 (F6 80..87 <disp32> 01)
-                    // Skip (modrm & 7) == 4 (SIB byte present) so disp32 is never misaligned.
-                    std::uint32_t disp = 0;
-                    if (image_bytes[j] == 0x80 && image_bytes[j + 1] >= 0xB8 && image_bytes[j + 1] <= 0xBF &&
-                        (image_bytes[j + 1] & 7u) != 4u && image_bytes[j + 6] == 0x00) {
-                        disp = static_cast<std::uint32_t>(image_bytes[j + 2]) |
-                               (static_cast<std::uint32_t>(image_bytes[j + 3]) << 8) |
-                               (static_cast<std::uint32_t>(image_bytes[j + 4]) << 16) |
-                               (static_cast<std::uint32_t>(image_bytes[j + 5]) << 24);
-                    } else if (image_bytes[j] == 0xF6 && image_bytes[j + 1] >= 0x80 && image_bytes[j + 1] <= 0x87 &&
-                               (image_bytes[j + 1] & 7u) != 4u && image_bytes[j + 6] == 0x01) {
-                        disp = static_cast<std::uint32_t>(image_bytes[j + 2]) |
-                               (static_cast<std::uint32_t>(image_bytes[j + 3]) << 8) |
-                               (static_cast<std::uint32_t>(image_bytes[j + 4]) << 16) |
-                               (static_cast<std::uint32_t>(image_bytes[j + 5]) << 24);
-                    } else if (image_bytes[j] == 0x0F && image_bytes[j + 1] == 0xB6 &&
-                               image_bytes[j + 2] >= 0x80 && image_bytes[j + 2] <= 0xBF &&
-                               (image_bytes[j + 2] & 7u) != 4u) {
-                        disp = static_cast<std::uint32_t>(image_bytes[j + 3]) |
-                               (static_cast<std::uint32_t>(image_bytes[j + 4]) << 8) |
-                               (static_cast<std::uint32_t>(image_bytes[j + 5]) << 16) |
-                               (static_cast<std::uint32_t>(image_bytes[j + 6]) << 24);
-                    } else if (image_bytes[j] == 0xE8 && j + 12 <= i) {
-                        // Case 2: Non-inlined call GameApp::GetPrefs() followed by [eax+0x10] test/cmp
-                        const std::int32_t rel = static_cast<std::int32_t>(
-                            static_cast<std::uint32_t>(image_bytes[j + 1]) |
-                            (static_cast<std::uint32_t>(image_bytes[j + 2]) << 8) |
-                            (static_cast<std::uint32_t>(image_bytes[j + 3]) << 16) |
-                            (static_cast<std::uint32_t>(image_bytes[j + 4]) << 24));
-                        const std::ptrdiff_t target = static_cast<std::ptrdiff_t>(j + 5) + rel;
-                        bool tests_off_10 = false;
-                        for (std::size_t k = j + 5; k + 3 <= i && k <= j + 20; ++k) {
-                            if ((image_bytes[k] == 0x80 && image_bytes[k + 1] == 0x78 && image_bytes[k + 2] == 0x10) ||
-                                (image_bytes[k] == 0xF6 && image_bytes[k + 1] == 0x40 && image_bytes[k + 2] == 0x10) ||
-                                (image_bytes[k] == 0x0F && image_bytes[k + 1] == 0xB6 && image_bytes[k + 2] == 0x40 &&
-                                 k + 3 < i && image_bytes[k + 3] == 0x10)) {
-                                tests_off_10 = true;
-                                break;
-                            }
-                        }
-                        if (tests_off_10 && target > 0 && static_cast<std::size_t>(target) + 24 < image_size) {
-                            // Inspect GameApp::GetPrefs() body for lea eax, [reg+disp32] (8D 80..87 <disp32>)
-                            // or add eax, disp32 (05 <disp32>) or add reg, disp32 (81 C0..C7 <disp32>)
-                            for (std::size_t t = static_cast<std::size_t>(target); t + 6 <= static_cast<std::size_t>(target) + 24; ++t) {
-                                std::uint32_t base_disp = 0;
-                                if (image_bytes[t] == 0x8D && image_bytes[t + 1] >= 0x80 && image_bytes[t + 1] <= 0x87 &&
-                                    (image_bytes[t + 1] & 7u) != 4u) {
-                                    base_disp = static_cast<std::uint32_t>(image_bytes[t + 2]) |
-                                                (static_cast<std::uint32_t>(image_bytes[t + 3]) << 8) |
-                                                (static_cast<std::uint32_t>(image_bytes[t + 4]) << 16) |
-                                                (static_cast<std::uint32_t>(image_bytes[t + 5]) << 24);
-                                } else if (image_bytes[t] == 0x05) {
-                                    base_disp = static_cast<std::uint32_t>(image_bytes[t + 1]) |
-                                                (static_cast<std::uint32_t>(image_bytes[t + 2]) << 8) |
-                                                (static_cast<std::uint32_t>(image_bytes[t + 3]) << 16) |
-                                                (static_cast<std::uint32_t>(image_bytes[t + 4]) << 24);
-                                } else if (image_bytes[t] == 0x81 && image_bytes[t + 1] >= 0xC0 && image_bytes[t + 1] <= 0xC7) {
-                                    base_disp = static_cast<std::uint32_t>(image_bytes[t + 2]) |
-                                                (static_cast<std::uint32_t>(image_bytes[t + 3]) << 8) |
-                                                (static_cast<std::uint32_t>(image_bytes[t + 4]) << 16) |
-                                                (static_cast<std::uint32_t>(image_bytes[t + 5]) << 24);
-                                }
-                                if (base_disp >= 0x6000u && base_disp <= 0xD000u) {
-                                    disp = base_disp + 0x10u;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    if (disp >= 0x6000u && disp <= 0xD000u) {
-                        out.game_app_preload_flag_offset = static_cast<std::uintptr_t>(disp);
-                        break;
-                    }
-                }
-                if (out.game_app_preload_flag_offset != 0) break;
+
+    // Relative Lua 4.0 lapi.obj + ldo.obj spacing from lua_gettop in Double Fine's MSVC build
+    constexpr std::uintptr_t kOffSetTop    = 0x0020u;
+    constexpr std::uintptr_t kOffType      = 0x0160u;
+    constexpr std::uintptr_t kOffToNumber  = 0x0460u;
+    constexpr std::uintptr_t kOffToString  = 0x04F0u;
+    constexpr std::uintptr_t kOffGetGlobal = 0x09A0u;
+    constexpr std::uintptr_t kOffDoString  = 0x1D80u;
+
+    const std::size_t scan_limit = (image_size > (kOffDoString + 64u)) ? (image_size - (kOffDoString + 64u)) : 0;
+    for (std::size_t off = 0x1000u; off < scan_limit; off += 0x10u) {
+        const std::uintptr_t cand = image_base + off;
+        if (!detail::looks_like_msvc_fn(image_bytes, image_base, image_size, cand)) continue;
+
+        // Verify lua_gettop body: computes `(L->top - L->Cbase) >> 3` (sar reg, 3: C1 F8..FA 03)
+        // and returns (`C3`) within 32 bytes.
+        bool has_sar3 = false;
+        bool has_ret = false;
+        for (std::size_t k = 0; k + 3 <= 32 && off + k + 3 < image_size; ++k) {
+            if (image_bytes[off + k] == 0xC1 &&
+                (image_bytes[off + k + 1] == 0xF8 || image_bytes[off + k + 1] == 0xF9 ||
+                 image_bytes[off + k + 1] == 0xFA) &&
+                image_bytes[off + k + 2] == 0x03) {
+                has_sar3 = true;
+            }
+            if (image_bytes[off + k] == 0xC3) {
+                has_ret = true;
+                break;
             }
         }
+        if (!has_sar3 || !has_ret) continue;
+
+        // Verify all 6 sibling Lua 4.0 C API entrypoints land on MSVC function prologues
+        if (!detail::looks_like_msvc_fn(image_bytes, image_base, image_size, cand + kOffSetTop) ||
+            !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, cand + kOffType) ||
+            !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, cand + kOffToNumber) ||
+            !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, cand + kOffToString) ||
+            !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, cand + kOffGetGlobal) ||
+            !detail::looks_like_msvc_fn(image_bytes, image_base, image_size, cand + kOffDoString)) {
+            continue;
+        }
+
+        // Verify lua_dostring calls lua_dobuffer (`E8 rel32`) within its first 64 bytes
+        bool dostring_has_call = false;
+        const std::size_t ds_off = off + kOffDoString;
+        for (std::size_t k = 0; k + 5 <= 64 && ds_off + k + 5 < image_size; ++k) {
+            if (image_bytes[ds_off + k] == 0xE8) {
+                dostring_has_call = true;
+                break;
+            }
+        }
+        if (!dostring_has_call) continue;
+
+        const std::uintptr_t g_game = detail::detect_g_game_via_string_xrefs(image_bytes, image_base, image_size);
+        if (g_game == 0) {
+            return out;
+        }
+
+        out.script_vm_singleton = g_game;
+        out.lua_state_member_offset = 0x9a3cu;
+        out.lua_gettop = cand;
+        out.lua_settop = cand + kOffSetTop;
+        out.lua_type = cand + kOffType;
+        out.lua_tonumber = cand + kOffToNumber;
+        out.lua_tostring = cand + kOffToString;
+        out.lua_getglobal = cand + kOffGetGlobal;
+        out.lua_dostring = cand + kOffDoString;
+        out.game_app_preload_flag_offset = detail::detect_preload_flag_offset(image_bytes, image_base, image_size);
+        out.detected_build = "gog-or-shifted-pe";
+        return out;
     }
+
     return out;
+}
+
+// Unified Windows Psychonauts.exe PE auto-detector (tries Steam first, then GOG/shifted PE scanner).
+inline Win32LuaOffsets detect_win32_offsets_in_image(const std::uint8_t* image_bytes,
+                                                     std::uintptr_t image_base,
+                                                     std::size_t image_size) {
+    Win32LuaOffsets steam = detect_steam_win32_offsets_in_image(image_bytes, image_base, image_size);
+    if (steam.is_complete()) {
+        return steam;
+    }
+    return detect_shifted_win32_offsets_in_image(image_bytes, image_base, image_size);
 }
 
 } // namespace psycoop

@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.63" date="2026-12-19">
+      <description>
+        <p>Milestone progress across Issues #1, #6, and #9: upgrades Windows PE auto-detection in win32_scanner.h and dinput8.dll with ASLR-rebased Steam detection, a signature + string-xref auto-detector for GOG and shifted Windows Psychonauts.exe builds, cross-edition bRequirePreload offset scanning, and detailed PE diagnostics (#1); adds a header-only, 64-bit clean DecompEngineAdapter and test_decomp_adapter CTest suite ready to link directly into DrDecki/psychonauts-decomp with zero runtime injection (#6); and adds a sandboxed XDG Portal Software Center fallback in the Linux Flatpak updater when org.freedesktop.Flatpak host-spawn is unavailable (#9), alongside updated roadmap and internals documentation.</p>
+      </description>
+    </release>
     <release version="0.9.62" date="2026-12-19">
       <description>
         <p>Critical cross-platform startup crash hotfix + expanded multiplayer party features across Linux, macOS, and Windows: fixes the immediate v0.9.60/v0.9.61 host/launch SIGSEGV on all OSes caused by calling Lua_GetPlayerPsiBlastCharge() during GameApp::StartUp before EPsiBlastManager is initialized (and guards physics/FX polling on INIT/MENU/STMU); fixes literal &amp;amp; entity text appearing on GTK4/libadwaita Adw.ComboRow titles and subtitles (such as Enemy &amp; Boss Health/Speed and Game Mode subtitles) on libadwaita 1.8+; adds the 12th built-in gamemode Psychic Hot Potato (hot_potato / /potatostart), where a ticking Psychic Bomb shrinks from 15s down to 8s per wave, passing on contact after a 1.5s shield earns +20 pts, detonation eliminates the holder with FirestartingDetonate SFX, surviving waves earn +30 pts, and last standing wins +150 pts; adds 5 one-click Party Chaos Mutator presets (/chaos [roll|off|1..5] and F2 Quick Menu: Moon Giants, Tiny Turbo, Heavy Brawlers, Glass Cannon, and Psychic Anarchy) plus Random Party Mode rolling (/randommode / /shuffle and F2 Quick Menu); and adds Multiplayer Lobby Map &amp; Mode Voting (/vote &lt;mode|world&gt;, /yes, /no, live HUD countdown banner, and dynamic F2 Vote YES/NO Quick Menu buttons) allowing any connected player to propose a world warp or mode change that auto-executes on majority vote.</p>

@@ -592,6 +592,23 @@ class LauncherSecurityTests(unittest.TestCase):
         factory_count = len(_re.findall(r"\.set_list_factory\(self\._wide_list_factory\)", main_py))
         self.assertGreaterEqual(factory_count, combo_count, "Every Adw.ComboRow must attach _wide_list_factory")
 
+    def test_flatpak_portal_updater_fallback(self):
+        """Issue #9: updater degrades cleanly to XDG Portal handoff when org.freedesktop.Flatpak is unavailable."""
+        from unittest import mock
+        from psycoopdx_launcher import updater
+
+        with mock.patch.object(updater, "is_flatpak", return_value=False):
+            self.assertFalse(updater.has_flatpak_host_spawn())
+        with mock.patch.object(updater, "is_flatpak", return_value=True), \
+             mock.patch.object(updater.shutil, "which", return_value=None):
+            self.assertFalse(updater.has_flatpak_host_spawn())
+        # Ensure relaunch_after_update exits cleanly without spawning when host spawn is absent
+        with mock.patch.object(updater, "is_flatpak", return_value=True), \
+             mock.patch.object(updater, "has_flatpak_host_spawn", return_value=False), \
+             mock.patch.object(updater.subprocess, "run") as mrun:
+            updater.relaunch_after_update()
+            mrun.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
