@@ -48,7 +48,7 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.9.725" date="2026-12-19">
+    <release version="0.9.726" date="2026-12-19">
       <description><p>Added Windows launcher menu actions, keyboard navigation, persistent appearance settings, and cross-platform parity checks.</p></description>
     </release>
     <release version="0.9.723" date="2026-12-19">

@@ -1,6 +1,6 @@
 # Maintainer: Corey Willis <coreydwillis@users.noreply.github.com>
 pkgname=psycoopdx
-pkgver=0.9.725
+pkgver=0.9.726
 pkgrel=1
 pkgdesc="Online cooperative and multiplayer mod for Psychonauts (2005)"
 arch=('x86_64')

@@ -1,12 +1,23 @@
 using System;
+using System.Drawing;
 
 namespace PsyCoopDX
 {
     sealed class CharacterEntry
     {
         public readonly string Id;
-        public readonly string Name;
-        public CharacterEntry(string id, string name) { Id = id; Name = name; }
+        public readonly string DisplayName;
+        public readonly string Role;
+        public readonly Color AccentColor;
+        public string Name { get { return DisplayName + " - " + Role; } }
+
+        public CharacterEntry(string id, string displayName, string role, string accentHex)
+        {
+            Id = id;
+            DisplayName = displayName;
+            Role = role;
+            AccentColor = ColorTranslator.FromHtml(accentHex);
+        }
         public override string ToString() { return Name; }
     }
 
@@ -31,66 +42,66 @@ namespace PsyCoopDX
     {
         public static readonly CharacterEntry[] Characters =
         {
-            new CharacterEntry("raz", "Razputin Aquato - Psychic Acrobat"),
-            new CharacterEntry("lili", "Lili Zanotto - Campground Rebel"),
-            new CharacterEntry("dogen", "Dogen Boole - Telekinetic Tin-Foil Kid"),
-            new CharacterEntry("sasha", "Sasha Nein - PSI-Blast Agent"),
-            new CharacterEntry("milla", "Milla Vodello - Levitation Agent"),
-            new CharacterEntry("ford", "Ford Cruller - Campground Grand Head"),
-            new CharacterEntry("oleander", "Coach Oleander - Basic Braining Coach"),
-            new CharacterEntry("boyd", "Boyd Cooper - Milkman Security Guard"),
-            new CharacterEntry("straitjacket", "Straitjacket Raz - Asylum Disguise"),
-            new CharacterEntry("bobby", "Bobby Zilch - Campground Bully"),
-            new CharacterEntry("censor", "Censor - Mental Stamp Enforcer"),
-            new CharacterEntry("sheegor", "Sheegor - Turtle Lady"),
-            new CharacterEntry("loboto", "Dr. Loboto - Mad Brain Dentist"),
-            new CharacterEntry("gman", "G-Man - Undercover Road Crew Agent"),
-            new CharacterEntry("gloria", "Gloria Von Gouton - Theater Diva"),
-            new CharacterEntry("fred", "Fred Bonaparte - Asylum Orderly"),
-            new CharacterEntry("chloe", "Chloe Barge - Cosmic Stargazer"),
-            new CharacterEntry("benny", "Benny Fideleo - Bobby's Sidekick"),
-            new CharacterEntry("maloof", "Maloof Canola - Timid Camper"),
-            new CharacterEntry("mikhail", "Mikhail Bulgakov - Bear Wrestler"),
-            new CharacterEntry("phoebe", "Phoebe Love - Pyrokinetic Drummer"),
-            new CharacterEntry("quentin", "Quentin Hedgemouse - Groovy Bassist"),
-            new CharacterEntry("vernon", "Vernon Tripe - Storyteller Camper"),
-            new CharacterEntry("matador", "El Odio - Velvetopia Matador"),
-            new CharacterEntry("napoleon", "Napoleon Bonaparte - Waterloo Strategist"),
-            new CharacterEntry("bvraz", "Velvetopia Raz - Blacklight Raz"),
-            new CharacterEntry("ninjaford", "Ninja Ford - Stealth Master"),
-            new CharacterEntry("chefford", "Chef Ford - Lodge Kitchen Cook"),
-            new CharacterEntry("kidcoach", "Young Oleander - Boyhood Coach"),
-            new CharacterEntry("cobra", "El Cobra - Velvetopia Luchador"),
-            new CharacterEntry("butcher", "The Butcher - Meat Circus Boss"),
-            new CharacterEntry("fredtshirt", "Casual Fred - Off-Duty Orderly"),
-            new CharacterEntry("crystal", "Crystal Flowers - Cheerleader Camper"),
-            new CharacterEntry("elton", "Elton Fir - Canoe Enthusiast"),
-            new CharacterEntry("nils", "Nils Lutefisk - Romantic Camper"),
-            new CharacterEntry("jt", "J.T. Hoofburger - Banjo Cowboy"),
-            new CharacterEntry("kitty", "Kitty Bubai - Cheerleader Camper"),
-            new CharacterEntry("franke", "Franke Athens - Cheerleader Camper"),
-            new CharacterEntry("clem", "Clem Foote - Camp Cheer Captain"),
-            new CharacterEntry("scoutford", "Scoutmaster Ford - Camp Badge Guide"),
-            new CharacterEntry("skipperford", "Admiral Ford - Lake Boathouse Captain"),
-            new CharacterEntry("tiger", "El Tiger - Velvetopia Luchador"),
-            new CharacterEntry("dragon", "El Dragon - Velvetopia Luchador"),
-            new CharacterEntry("eagle", "El Eagle - Velvetopia Luchador"),
-            new CharacterEntry("edgar", "Edgar Teglee - Velvetopia Artist"),
-            new CharacterEntry("crispin", "Crispin Whytehead - Asylum Gatekeeper"),
-            new CharacterEntry("becky", "Becky - Theater Stagehand"),
-            new CharacterEntry("jasper", "Jasper Rolls - Theater Critic"),
-            new CharacterEntry("phantom", "The Phantom - Theater Saboteur"),
-            new CharacterEntry("denmother", "Den Mother - Rainbow Scout Leader"),
-            new CharacterEntry("squirt", "Rainbow Squirt - Girl Scout Agent"),
-            new CharacterEntry("kochamara", "Kochamara - Ultra Coach Hero"),
-            new CharacterEntry("knifethrower", "Knife Thrower - Meat Circus Performer"),
-            new CharacterEntry("augustus", "Augustus Aquato - Circus Ringmaster"),
-            new CharacterEntry("demonbunny", "Meat Circus Bunny - Haunted Plush"),
-            new CharacterEntry("burlycensor", "Burly Censor - Heavy Mental Brawler"),
-            new CharacterEntry("bulldog", "Bulldog Painter - Velvetopia Artist"),
-            new CharacterEntry("knight", "Hearty Knight - Waterloo Vanguard"),
-            new CharacterEntry("milka", "Milka Phage - Invisible Camper"),
-            new CharacterEntry("chops", "James Chops - Camp DJ"),
+            new CharacterEntry("raz", "Razputin Aquato", "Psychic Cadet", "#5ee06a"),
+            new CharacterEntry("lili", "Lili Zanotto", "Psychic Camper", "#e85698"),
+            new CharacterEntry("dogen", "Dogen Boole", "Tin-Foil Telepath", "#5ca4f6"),
+            new CharacterEntry("sasha", "Sasha Nein", "Psychonauts Agent", "#8fa3b8"),
+            new CharacterEntry("milla", "Milla Vodello", "Levitation Master", "#3ad4a2"),
+            new CharacterEntry("ford", "Ford Cruller", "Camp Leader", "#d99a4e"),
+            new CharacterEntry("oleander", "Coach Oleander", "Basic Braining Coach", "#7ea85a"),
+            new CharacterEntry("boyd", "Boyd Cooper", "The Milkman", "#b57ee0"),
+            new CharacterEntry("straitjacket", "Straitjacket Raz", "Asylum Disguise", "#c8cee0"),
+            new CharacterEntry("bobby", "Bobby Zilch", "Camp Bully", "#f27c38"),
+            new CharacterEntry("censor", "Censor", "Mental Security", "#e64855"),
+            new CharacterEntry("sheegor", "Sheegor (Turtle Lady)", "Turtle Lady", "#b07ae8"),
+            new CharacterEntry("loboto", "Dr. Loboto", "Mad Dentist", "#6be39a"),
+            new CharacterEntry("gman", "G-Man", "Road Crew Agent", "#7b93ad"),
+            new CharacterEntry("gloria", "Gloria Von Gouton", "Theater Star", "#f2b85c"),
+            new CharacterEntry("fred", "Fred Bonaparte", "Asylum Orderly", "#5e8ff2"),
+            new CharacterEntry("chloe", "Chloe Barge", "Space Believer", "#73e6b8"),
+            new CharacterEntry("benny", "Benny Fideleo", "Bobby's Sidekick", "#eb9e57"),
+            new CharacterEntry("maloof", "Maloof Canola", "Whispering Rock Camper", "#d984c7"),
+            new CharacterEntry("mikhail", "Mikhail Bulgakov", "Bear Fighter", "#e05c52"),
+            new CharacterEntry("phoebe", "Phoebe Love", "Camp Drummer", "#f570ad"),
+            new CharacterEntry("quentin", "Quentin Hedgemouse", "Camp DJ", "#57d6f5"),
+            new CharacterEntry("vernon", "Vernon Tripe", "Camp Storyteller", "#b8d170"),
+            new CharacterEntry("matador", "El Odio (Matador)", "Velvetopia Boss", "#f53d57"),
+            new CharacterEntry("napoleon", "Napoleon Bonaparte", "Waterloo General", "#527af5"),
+            new CharacterEntry("bvraz", "Velvetopia Raz", "Neon Blacklight Raz", "#fa47e0"),
+            new CharacterEntry("ninjaford", "Ninja Ford", "Secret Ninja Disguise", "#38dbba"),
+            new CharacterEntry("chefford", "Chef Ford", "Lodge Chef", "#f5efdb"),
+            new CharacterEntry("kidcoach", "Young Oleander", "Meat Circus Kid", "#eb7547"),
+            new CharacterEntry("cobra", "El Cobra (Luchador)", "Velvetopia Wrestler", "#3de06b"),
+            new CharacterEntry("butcher", "The Butcher", "Meat Circus Boss", "#db3d3d"),
+            new CharacterEntry("fredtshirt", "Casual Fred", "Off-Duty Orderly", "#b8d6f5"),
+            new CharacterEntry("crystal", "Crystal Flowers", "Camp Cheerleader", "#fa8fd1"),
+            new CharacterEntry("elton", "Elton Fir", "Lake Explorer", "#70db9e"),
+            new CharacterEntry("nils", "Nils Lutefisk", "Whispering Rock Camper", "#8fb8f5"),
+            new CharacterEntry("jt", "J.T. Hoofburger", "Camp Guitarist", "#ebad57"),
+            new CharacterEntry("kitty", "Kitty Bubai", "Camp Cheerleader", "#f56bb8"),
+            new CharacterEntry("franke", "Franke Athens", "Camp Cheerleader", "#b87af5"),
+            new CharacterEntry("clem", "Clem Foote", "Camp Cheerleader", "#5ce0c7"),
+            new CharacterEntry("scoutford", "Scoutmaster Ford", "Camp Ranger", "#9ed670"),
+            new CharacterEntry("skipperford", "Admiral Ford", "Boathouse Captain", "#47a3f5"),
+            new CharacterEntry("tiger", "El Tiger (Luchador)", "Velvetopia Wrestler", "#fa9e2e"),
+            new CharacterEntry("dragon", "El Dragon (Luchador)", "Velvetopia Wrestler", "#f54747"),
+            new CharacterEntry("eagle", "El Eagle (Luchador)", "Velvetopia Wrestler", "#f5db47"),
+            new CharacterEntry("edgar", "Edgar Teglee", "Velvetopia Artist", "#e0579e"),
+            new CharacterEntry("crispin", "Crispin Whytehead", "Asylum Orderly", "#d1e6f5"),
+            new CharacterEntry("becky", "Becky (Stagehand)", "Gloria's Theater", "#b38feb"),
+            new CharacterEntry("jasper", "Jasper Rolls (Critic)", "Theater Critic", "#e6a35c"),
+            new CharacterEntry("phantom", "The Phantom", "Masked Saboteur", "#9e47c7"),
+            new CharacterEntry("denmother", "Den Mother", "Milkman Boss", "#db578f"),
+            new CharacterEntry("squirt", "Rainbow Squirt", "Milkman Scout", "#57db85"),
+            new CharacterEntry("kochamara", "Kochamara (Ultra Coach)", "Lungfishopolis Boss", "#fa5238"),
+            new CharacterEntry("knifethrower", "Knife Thrower", "Meat Circus Troupe", "#f0705c"),
+            new CharacterEntry("augustus", "Augustus Aquato", "Circus Acrobat", "#e03d6b"),
+            new CharacterEntry("demonbunny", "Meat Circus Bunny", "Flaming Menace", "#fa6b8f"),
+            new CharacterEntry("burlycensor", "Burly Censor", "Heavy Enforcer", "#eb3342"),
+            new CharacterEntry("bulldog", "Bulldog Painter", "Velvetopia Painter", "#eb8a57"),
+            new CharacterEntry("knight", "Hearty Knight", "Waterloo Champion", "#c7d1e6"),
+            new CharacterEntry("milka", "Milka Phage", "Camp Secret Agent", "#a36be0"),
+            new CharacterEntry("chops", "James Chops", "Whispering Rock Camper", "#f09e66"),
         };
 
         public static readonly WorldEntry[] Worlds =
