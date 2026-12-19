@@ -2,4 +2,4 @@
 
 APP_ID = "io.github.coreydwillis.PsychonautsLauncher"
 APP_NAME = "Psychonauts Launcher"
-VERSION = "0.9.9"
+VERSION = "1.0.0"

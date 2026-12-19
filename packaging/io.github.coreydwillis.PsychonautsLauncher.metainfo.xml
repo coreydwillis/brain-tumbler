@@ -52,6 +52,9 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.0" date="2026-12-19">
+      <description><p>Configure Psychonauts graphics and controls and start single-player separately from PsyCoopDX on Windows.</p></description>
+    </release>
     <release version="0.9.9" date="2026-12-19">
       <description><p>Keep single-player launches separate from PsyCoopDX, preserve legacy multiplayer files and add section shortcuts on Windows and macOS.</p></description>
     </release>
