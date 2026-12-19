@@ -4719,10 +4719,60 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         __psycoop_keep_cutscenes = prevKeep
     end
 
-    -- Silent Unlock All Items: pre-marks tutorial flags and suppresses popup dialogs + Ford's Bacon intro conversation
+    -- Silent Unlock All Items / Powers: pre-marks every verified common.ppf/CAMA.ppf tutorial flag
+    -- and installs a 4-second suppression window over AddTutorialBox, ls.addTutorialBox, PopUpWindow,
+    -- and bDisableTutorialBoxes so neither synchronous nor next-frame item popups ever interrupt play.
+    if __psycoop_tut_suppress_ticks == nil then __psycoop_tut_suppress_ticks = 0 end
+
+    function __psycoop_begin_silent_tutorial_window(ticks)
+        local dur = ticks or 120
+        if (__psycoop_tut_suppress_ticks or 0) < dur then
+            __psycoop_tut_suppress_ticks = dur
+        end
+        if saved and saved.Global then saved.Global.bDisableTutorialBoxes = 1 end
+        if Global and Global.saveGlobal then Global:saveGlobal('bDisableTutorialBoxes', 1) end
+        if AddTutorialBox and not __psycoop_orig_add_tut_box then
+            __psycoop_orig_add_tut_box = AddTutorialBox
+            AddTutorialBox = function(a, b, c, d, e, f)
+                if (__psycoop_tut_suppress_ticks or 0) > 0 then return nil end
+                return __psycoop_orig_add_tut_box(a, b, c, d, e, f)
+            end
+        end
+        if PopUpWindow and not __psycoop_orig_popup_win then
+            __psycoop_orig_popup_win = PopUpWindow
+            PopUpWindow = function(a, b, c, d, e, f)
+                if (__psycoop_tut_suppress_ticks or 0) > 0 then return nil end
+                return __psycoop_orig_popup_win(a, b, c, d, e, f)
+            end
+        end
+        local ls = Global and Global.levelScript
+        if ls and ls.addTutorialBox and not ls.__psycoop_orig_ls_tut then
+            ls.__psycoop_orig_ls_tut = ls.addTutorialBox
+            ls.addTutorialBox = function(self, a, b, c, d, e, f)
+                if (__psycoop_tut_suppress_ticks or 0) > 0 then return nil end
+                return self:__psycoop_orig_ls_tut(a, b, c, d, e, f)
+            end
+        end
+    end
+
+    function __psycoop_tick_silent_tutorial_window()
+        if (__psycoop_tut_suppress_ticks or 0) > 0 then
+            __psycoop_tut_suppress_ticks = __psycoop_tut_suppress_ticks - 1
+            if __psycoop_tut_suppress_ticks <= 0 then
+                if saved and saved.Global then saved.Global.bDisableTutorialBoxes = 0 end
+                if Global and Global.saveGlobal then Global:saveGlobal('bDisableTutorialBoxes', 0) end
+            end
+        end
+    end
+
     function __psycoop_mark_item_tutorials_seen()
         local flags = {
-            'SeenDusterTutorial', 'bCobwebIntroductionPlayed', 'bShowedInvReplacementHint',
+            'SeenDusterTutorial', 'SeenDowsingRodTutorial', 'SeenMentalMagnetTutorial', 'SeenColorizerTutorial',
+            'SeenMarkerTutorialPopup', 'SeenCardTutorialPopup', 'SeenFigmentTutorialPopup',
+            'SeenArrowheadTutorialPopup', 'SeenMentalArrowheadTutorialPopup', 'SeenMentalLivePopup',
+            'SeenMaxAmmoUpPopup', 'SeenMaxConfusionUpPopup', 'SeenMaxLivesUpPopup', 'SeenOneUpPopup',
+            'SeenHealthAmmoPopup', 'SeenConfusionAmmoPopup',
+            'bCobwebIntroductionPlayed', 'bShowedInvReplacementHint',
             'CobwebDusterCollected', 'CobwebDusterAnnounced',
             'DowsingRodCollected', 'DowsingRodAnnounced',
             'DreamFluffCollected', 'DreamFluffAnnounced',
@@ -4746,45 +4796,39 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
             local has = p:isInInventory(itemName)
             if has and has ~= 0 then return end
         end
+        local prev_re = __psycoop_remote_event or 0
+        __psycoop_remote_event = 1
+        __psycoop_begin_silent_tutorial_window(120)
         local ent = nil
         if FindScriptObject then ent = FindScriptObject(itemName) end
         if (not ent) and SpawnScript then
             ent = SpawnScript(scriptPath, itemName)
         end
         if ent and p.addToInventory then
-            local prev_re = __psycoop_remote_event or 0
-            __psycoop_remote_event = 1
-            -- Suppress tutorial boxes, inventory pickup banners, and Bacon's Ford tutorial conversation
-            local ls = Global.levelScript
-            local orig_tut = ls and ls.addTutorialBox
-            local orig_pop = PopUpWindow
             local inv_disp = p.invDisplayer
             local orig_inv_add = inv_disp and inv_disp.invItemAdded
             local orig_on_add = ent.onAddedToInventory
             local orig_on_sel = ent.onSelected
             local orig_on_act = ent.onActivateFromInventory
-            if ls and orig_tut then ls.addTutorialBox = function() end end
-            if orig_pop then PopUpWindow = function() end end
             if inv_disp and orig_inv_add then inv_disp.invItemAdded = function() end end
             ent.onAddedToInventory = function() end
             ent.onSelected = function() end
             if itemName == 'Bacon' then ent.onActivateFromInventory = function() end end
             -- Pass 0 so item is NOT auto-selected and never opens tutorial/conversation prompts
             p:addToInventory(ent, 0)
-            if ls and orig_tut then ls.addTutorialBox = orig_tut end
-            if orig_pop then PopUpWindow = orig_pop end
             if inv_disp and orig_inv_add then inv_disp.invItemAdded = orig_inv_add end
             ent.onAddedToInventory = orig_on_add
             ent.onSelected = orig_on_sel
             if itemName == 'Bacon' and orig_on_act then ent.onActivateFromInventory = orig_on_act end
-            __psycoop_remote_event = prev_re
         end
+        __psycoop_remote_event = prev_re
     end
 
     function __psycoop_grant_all_items()
         if not Global or not Global.player then return end
         local p = Global.player
         __psycoop_mark_item_tutorials_seen()
+        __psycoop_begin_silent_tutorial_window(120)
         -- Verified common.ppf key Psychonauts inventory items (available across all 50 levels)
         __psycoop_grant_item_safe('Brainer', 'Global.Props.Brainer')
         __psycoop_grant_item_safe('SmellingSalts', 'Global.Collectibles.SmellingSalts')
@@ -4926,6 +4970,7 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
                 end
             end
         end
+        if __psycoop_tick_silent_tutorial_window then __psycoop_tick_silent_tutorial_window() end
         if __psycoop_install_item_hooks then __psycoop_install_item_hooks() end
         if __psycoop_unlock_all_items == 1 and __psycoop_items_granted_lvl ~= lvl then
             __psycoop_items_granted_lvl = lvl

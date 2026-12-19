@@ -482,6 +482,7 @@ public:
         // Second arg is bTrainerActive: passing 1 causes DrawPowerLayout (pressing '2') to
         // dereference NULL trainer-icon textures for powers without an active tutorial trainer!
         if (progression.unlocked_powers != kPsiNone) {
+            oss << "if __psycoop_begin_silent_tutorial_window then __psycoop_begin_silent_tutorial_window(90) end ";
             for (int bit = 0; bit < 8; ++bit) {
                 if (progression.unlocked_powers & (1u << bit)) {
                     oss << "if EnablePower then EnablePower(" << bit << ", 0) end ";

@@ -866,7 +866,7 @@ int main() {
     // 13. Levitation ball walk animation invariants & Diablo-style droppable synced 3D World Portals + /stats
     {
         const std::string lua_src = std::string(kSharedLuaHelperChunk1) + kSharedLuaHelperChunk1b +
-                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3;
+                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3 + kSharedLuaHelperChunk3b;
         PSY_CHECK(lua_src.find("__psycoop_is_levitate_ball_anim") != std::string::npos);
         PSY_CHECK(lua_src.find("elseif lev_ball and not jump_anim then") != std::string::npos);
         PSY_CHECK(lua_src.find("elseif lev_ball and not is_jump_anim then") != std::string::npos);
@@ -991,7 +991,7 @@ int main() {
     // 14. v0.9.48 Collective Unconscious door-room travel (/cu, /cuportal) & Unlock All Items (/allitems)
     {
         const std::string lua_src = std::string(kSharedLuaHelperChunk1) + kSharedLuaHelperChunk1b +
-                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3;
+                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3 + kSharedLuaHelperChunk3b;
         PSY_CHECK(lua_src.find("__psycoop_grant_all_items") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_open_all_cu_doors") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_enter_collective_unconscious") != std::string::npos);
@@ -1107,7 +1107,7 @@ int main() {
         PSY_CHECK(chloe.has_value() && chloe->mesh_path == "characters/chloe.plb" && chloe->npc_move_anim == "anims/campkids/run01.jan");
 
         const std::string lua_src = std::string(kSharedLuaHelperChunk1) + kSharedLuaHelperChunk1b +
-                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3;
+                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3 + kSharedLuaHelperChunk3b;
         PSY_CHECK(lua_src.find("__psycoop_music_watch_ticks") != std::string::npos);
         PSY_CHECK(lua_src.find("resumeLevelTheme") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_tick_player_collision") != std::string::npos);
@@ -1294,7 +1294,7 @@ int main() {
     //     Collision/PvP subtractHealth, Client Enemy Lock) & Features (Co-op Revive, Shared Heal, Boss HUD, Emotes)
     {
         const std::string lua_all = std::string(kSharedLuaHelperChunk1b) + kSharedLuaHelperChunk3 +
-                                    kSharedLuaHelperChunk4 + kSharedLuaHelperChunk4b;
+                                    kSharedLuaHelperChunk3b + kSharedLuaHelperChunk4 + kSharedLuaHelperChunk4b;
         // Verify Lua 4.0 truthiness fix for isInInventory (0 is truthy in Lua 4.0!)
         PSY_CHECK(lua_all.find("if has and has ~= 0 then return end") != std::string::npos);
         // Verify Mover-first 3D portal mesh with SetScale & beam pillar

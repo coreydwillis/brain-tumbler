@@ -467,6 +467,7 @@ public:
             << "if st.websInInv and st.websInInv < " << progression.cobwebs << " then st.websInInv = " << progression.cobwebs << " end "
             << "end ";
         if (progression.unlocked_powers != kPsiNone) {
+            oss << "if __psycoop_begin_silent_tutorial_window then __psycoop_begin_silent_tutorial_window(90) end ";
             for (int bit = 0; bit < 8; ++bit) {
                 if (progression.unlocked_powers & (1u << bit)) {
                     oss << "if EnablePower then EnablePower(" << bit << ", 0) end ";
