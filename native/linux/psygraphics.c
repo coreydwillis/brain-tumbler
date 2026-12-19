@@ -12,6 +12,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
 
 #define SDL_GL_MULTISAMPLESAMPLES_ATTR 14
 #define GL_TEXTURE_FILTER_CONTROL_ENUM 0x8500u
@@ -45,6 +47,8 @@ typedef float (*fn_ECamera_GetViewportFarZ)(void *cam);
 typedef void  (*fn_ECamera_SetViewportFarZ)(void *cam, float farz);
 typedef float (*fn_ECamera_GetFieldOfView)(void *cam);
 typedef void  (*fn_ECamera_SetFieldOfView)(void *cam, float fov, float secs, float a, float b);
+typedef void *(*fn_SpriteDataArray_ElementGet)(void *arr, uint32_t id);
+typedef void  (*fn_HudRender)(void *self);
 
 static int g_initialized = 0;
 static int g_is_psychonauts = 0;
@@ -57,6 +61,8 @@ static int   g_af_level = 0;
 static int   g_msaa_samples = 0;
 static float g_mip_bias = 0.0f;
 static int   g_fov_override = 0;
+static float g_hud_scale = 1.0f;
+static int   g_hud_fix_aspect = 0;
 
 /* Resolved real SDL / GL functions */
 static fn_SDL_GL_SetAttribute   real_SDL_GL_SetAttribute = NULL;
@@ -75,6 +81,13 @@ static fn_ECamera_GetViewportFarZ        sym_GetViewportFarZ = NULL;
 static fn_ECamera_SetViewportFarZ        sym_SetViewportFarZ = NULL;
 static fn_ECamera_GetFieldOfView         sym_GetFieldOfView = NULL;
 static fn_ECamera_SetFieldOfView         sym_SetFieldOfView = NULL;
+static fn_SpriteDataArray_ElementGet     sym_SpriteElementGet = NULL;
+
+static fn_HudRender orig_PersistentHUD_Render = NULL;
+static fn_HudRender orig_HUDCounter_Render = NULL;
+static uint8_t *g_trampoline_page = NULL;
+static size_t g_trampoline_used = 0;
+static int g_hud_hooks_installed = 0;
 
 /* Per-scene / per-camera tracking so multipliers never compound frame-over-frame */
 static void *g_last_cam = NULL;
@@ -131,6 +144,151 @@ static void parse_env_config(void) {
         int n = atoi(v);
         if (n >= 75 && n <= 120) g_fov_override = n;
     }
+
+    v = getenv("PSY_GFX_HUD_SCALE");
+    if (v && *v) {
+        float f = strtof(v, NULL);
+        if (f >= 0.50f && f <= 1.00f) g_hud_scale = f;
+    }
+
+    v = getenv("PSY_GFX_HUD_ASPECT");
+    if (v && *v) {
+        g_hud_fix_aspect = (atoi(v) != 0) ? 1 : 0;
+    }
+}
+
+static void scale_hud_sprites_range(void *app, void *sprite_mgr, uint32_t start_idx) {
+    if (!app || !sprite_mgr || !sym_SpriteElementGet) return;
+    void *data_arr = *(void **)sprite_mgr;
+    uint32_t *ids  = *(uint32_t **)((char *)sprite_mgr + 0x04);
+    uint32_t count = *(uint32_t *)((char *)sprite_mgr + 0x0c);
+    if (!data_arr || !ids || count <= start_idx) return;
+
+    float sx = g_hud_scale;
+    float sy = g_hud_scale;
+    if (g_hud_fix_aspect) {
+        void *renderer = *(void **)((char *)app + 0x208);
+        if (renderer) {
+            int sw = *(int *)((char *)renderer + 0x2c4);
+            int sh = *(int *)((char *)renderer + 0x2c8);
+            if (sw > 0 && sh > 0) {
+                float aspect = (float)sw / (float)sh;
+                float ratio = (4.0f / 3.0f) / aspect;
+                if (ratio > 0.35f && ratio < 0.995f) {
+                    sx *= ratio;
+                }
+            }
+        }
+    }
+
+    if (fabsf(sx - 1.0f) < 0.005f && fabsf(sy - 1.0f) < 0.005f) return;
+
+    const float margin_x = 12.0f;
+    const float margin_y = 10.0f;
+
+    for (uint32_t i = start_idx; i < count; i++) {
+        void *sp = sym_SpriteElementGet(data_arr, ids[i]);
+        if (!sp) continue;
+        /* ESprite quad vertices: v0, v1, v2, v3 at +0x24 (4 x EVec2) */
+        float *v = (float *)((char *)sp + 0x24);
+        float cx = 0.25f * (v[0] + v[2] + v[4] + v[6]);
+        float cy = 0.25f * (v[1] + v[3] + v[5] + v[7]);
+        float ax = (cx < 320.0f) ? margin_x : (640.0f - margin_x);
+        float ay = (cy < 240.0f) ? margin_y : (480.0f - margin_y);
+        for (int k = 0; k < 4; k++) {
+            v[k * 2 + 0] = ax + (v[k * 2 + 0] - ax) * sx;
+            v[k * 2 + 1] = ay + (v[k * 2 + 1] - ay) * sy;
+        }
+    }
+}
+
+static void hook_PersistentHUD_Render(void *self) {
+    if (!orig_PersistentHUD_Render) return;
+    void *app = (sym_gGameApp) ? *sym_gGameApp : NULL;
+    void *sprite_mgr = app ? *(void **)((char *)app + 0x218) : NULL;
+    uint32_t start_idx = sprite_mgr ? *(uint32_t *)((char *)sprite_mgr + 0x0c) : 0;
+    orig_PersistentHUD_Render(self);
+    if (app && sprite_mgr) {
+        scale_hud_sprites_range(app, sprite_mgr, start_idx);
+    }
+}
+
+static void hook_HUDCounter_Render(void *self) {
+    if (!orig_HUDCounter_Render) return;
+    void *app = (sym_gGameApp) ? *sym_gGameApp : NULL;
+    void *sprite_mgr = app ? *(void **)((char *)app + 0x218) : NULL;
+    uint32_t start_idx = sprite_mgr ? *(uint32_t *)((char *)sprite_mgr + 0x0c) : 0;
+    orig_HUDCounter_Render(self);
+    if (app && sprite_mgr) {
+        scale_hud_sprites_range(app, sprite_mgr, start_idx);
+    }
+}
+
+static void *install_x86_hook(void *target, const uint8_t *expected, size_t nbytes, void *detour) {
+    if (!target || !detour || nbytes < 5 || nbytes > 16) return NULL;
+    if (memcmp(target, expected, nbytes) != 0) return NULL;
+
+    if (!g_trampoline_page) {
+        g_trampoline_page = (uint8_t *)mmap(
+            NULL, 4096, PROT_READ | PROT_WRITE | PROT_EXEC,
+            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0
+        );
+        if (g_trampoline_page == MAP_FAILED) {
+            g_trampoline_page = NULL;
+            return NULL;
+        }
+        g_trampoline_used = 0;
+    }
+    if (g_trampoline_used + nbytes + 5 > 4096) return NULL;
+
+    uint8_t *tramp = g_trampoline_page + g_trampoline_used;
+    memcpy(tramp, target, nbytes);
+    tramp[nbytes] = 0xE9;
+    int32_t back_rel = (int32_t)(((uintptr_t)target + nbytes) - ((uintptr_t)tramp + nbytes + 5));
+    memcpy(tramp + nbytes + 1, &back_rel, 4);
+    g_trampoline_used += (nbytes + 5 + 15) & ~(size_t)15;
+
+    long page_sz = sysconf(_SC_PAGESIZE);
+    if (page_sz <= 0) page_sz = 4096;
+    uintptr_t page_start = (uintptr_t)target & ~(uintptr_t)(page_sz - 1);
+    size_t protect_len = (size_t)(((uintptr_t)target + nbytes) - page_start);
+    if (mprotect((void *)page_start, protect_len, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
+        return NULL;
+    }
+
+    uint8_t *dst = (uint8_t *)target;
+    dst[0] = 0xE9;
+    int32_t fwd_rel = (int32_t)((uintptr_t)detour - ((uintptr_t)target + 5));
+    memcpy(dst + 1, &fwd_rel, 4);
+    for (size_t i = 5; i < nbytes; i++) dst[i] = 0x90;
+
+    mprotect((void *)page_start, protect_len, PROT_READ | PROT_EXEC);
+    return (void *)tramp;
+}
+
+static void install_hud_hooks_if_needed(void) {
+    if (g_hud_hooks_installed) return;
+    g_hud_hooks_installed = 1;
+    if (g_hud_scale >= 0.995f && !g_hud_fix_aspect) return;
+    if (!sym_SpriteElementGet) return;
+
+    void *p_hud = dlsym(RTLD_DEFAULT, "_ZN14EPersistentHUD6RenderEv");
+    if (p_hud) {
+        /* push ebp; mov ebp,esp; push edi; push esi; push ebx */
+        static const uint8_t expected_hud[6] = { 0x55, 0x89, 0xE5, 0x57, 0x56, 0x53 };
+        orig_PersistentHUD_Render = (fn_HudRender)install_x86_hook(
+            p_hud, expected_hud, sizeof(expected_hud), (void *)hook_PersistentHUD_Render
+        );
+    }
+
+    void *p_cnt = dlsym(RTLD_DEFAULT, "_ZN11EHUDCounter6RenderEv");
+    if (p_cnt) {
+        /* push ebp; mov ebp,esp; push esi; push ebx */
+        static const uint8_t expected_cnt[5] = { 0x55, 0x89, 0xE5, 0x56, 0x53 };
+        orig_HUDCounter_Render = (fn_HudRender)install_x86_hook(
+            p_cnt, expected_cnt, sizeof(expected_cnt), (void *)hook_HUDCounter_Render
+        );
+    }
 }
 
 static void init_once(void) {
@@ -159,6 +317,8 @@ static void init_once(void) {
     sym_SetViewportFarZ    = (fn_ECamera_SetViewportFarZ)dlsym(RTLD_DEFAULT, "_ZN7ECamera15SetViewportFarZEf");
     sym_GetFieldOfView     = (fn_ECamera_GetFieldOfView)dlsym(RTLD_DEFAULT, "_ZN7ECamera14GetFieldOfViewEv");
     sym_SetFieldOfView     = (fn_ECamera_SetFieldOfView)dlsym(RTLD_DEFAULT, "_ZN7ECamera14SetFieldOfViewEffff");
+    sym_SpriteElementGet   = (fn_SpriteDataArray_ElementGet)dlsym(RTLD_DEFAULT, "_ZN10EDataArrayI7ESpriteE10ElementGetEj");
+    install_hud_hooks_if_needed();
 }
 
 static void apply_frame_enhancements(void) {

@@ -363,6 +363,29 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         fov_row.add_suffix(self.fov_label)
         enh_group.add(fov_row)
 
+        hud_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.50, 1.00, 0.05)
+        hud_scale.set_size_request(160, -1)
+        hud_scale.set_valign(Gtk.Align.CENTER)
+        hud_scale.set_sensitive(self.has_graphics_mod)
+        self.hud_scale_label = Gtk.Label(width_chars=6, xalign=1, css_classes=["numeric", "dim-label"])
+        hud_scale.connect("value-changed", self._on_hud_scale_changed)
+        self.hud_scale = hud_scale
+        hud_scale_row = Adw.ActionRow(
+            title="HUD / UI Scale",
+            subtitle="Shrink in-game HUD icons, health bar, PSI wheel, and counters into the corners on high-res screens.",
+        )
+        hud_scale_row.add_suffix(hud_scale)
+        hud_scale_row.add_suffix(self.hud_scale_label)
+        enh_group.add(hud_scale_row)
+
+        self.hud_aspect_row = Adw.SwitchRow(
+            title="Fix Widescreen HUD Aspect Ratio",
+            subtitle="Un-stretch circular HUD icons and meters from 4:3 to true 1:1 proportions on 16:9 / 16:10 / ultrawide screens.",
+        )
+        self.hud_aspect_row.set_sensitive(self.has_graphics_mod)
+        self.hud_aspect_row.connect("notify::active", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.hud_aspect_row)
+
         display_page.add(enh_group)
 
         # ---- Game & Linux Compatibility group ----
@@ -700,6 +723,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             else:
                 self.fov_scale.set_value(eg.fov_override)
                 self.fov_label.set_label(f"{eg.fov_override}°")
+            self.hud_scale.set_value(eg.hud_scale)
+            self.hud_scale_label.set_label(f"{int(round(eg.hud_scale * 100))}%")
+            self.hud_aspect_row.set_active(eg.hud_fix_aspect)
 
             gdir = self.cfg.get("game_dir", "")
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
@@ -817,6 +843,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not self._loading:
             self._save_enhanced_graphics()
 
+    def _on_hud_scale_changed(self, *_args) -> None:
+        val = round(self.hud_scale.get_value() * 20.0) / 20.0
+        self.hud_scale_label.set_label(f"{int(round(val * 100))}%")
+        if not self._loading:
+            self._save_enhanced_graphics()
+
     def _save_enhanced_graphics(self) -> None:
         if self._loading:
             return
@@ -829,6 +861,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             msaa_samples=MSAA_LEVELS[self.msaa_row.get_selected()][0],
             texture_lod_bias=SHARPNESS_LEVELS[self.sharpness_row.get_selected()][0],
             fov_override=0 if fov_raw <= 74 else fov_raw,
+            hud_scale=round(self.hud_scale.get_value() * 20.0) / 20.0,
+            hud_fix_aspect=self.hud_aspect_row.get_active(),
         )
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)

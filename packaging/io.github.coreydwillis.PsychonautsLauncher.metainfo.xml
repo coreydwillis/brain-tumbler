@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.6.1" date="2026-12-19">
+      <description>
+        <p>Add corner-anchored HUD / UI Scale (50% to 100%) and Widescreen HUD Aspect Ratio correction to Linux Enhanced Graphics.</p>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-19">
       <description>
         <p>Add Linux Enhanced Graphics powered by libpsygraphics.so: Object Detail Distance (LOD / zero pop-in), Draw Distance Multiplier, Distance Fog control, 2x-16x Anisotropic Filtering, 2x-8x MSAA override, Texture Sharpness mipmap bias, and custom Camera Field of View (FOV).</p>

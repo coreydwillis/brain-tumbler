@@ -60,6 +60,8 @@ class EnhancedGraphicsSettings:
     msaa_samples: int = 0
     texture_lod_bias: float = 0.0
     fov_override: int = 0
+    hud_scale: float = 1.0
+    hud_fix_aspect: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -74,6 +76,8 @@ class EnhancedGraphicsSettings:
             and self.msaa_samples == 0
             and abs(self.texture_lod_bias) < 0.01
             and self.fov_override == 0
+            and abs(self.hud_scale - 1.0) < 0.01
+            and not self.hud_fix_aspect
         )
 
     @classmethod
@@ -123,6 +127,14 @@ class EnhancedGraphicsSettings:
         except (TypeError, ValueError):
             fov = defaults.fov_override
 
+        try:
+            hs = float(raw.get("hud_scale", defaults.hud_scale))
+            hs = round(max(0.50, min(1.00, hs)) * 20.0) / 20.0
+        except (TypeError, ValueError):
+            hs = defaults.hud_scale
+
+        hud_aspect = bool(raw.get("hud_fix_aspect", defaults.hud_fix_aspect))
+
         return cls(
             lod_mode=lod,
             draw_distance_scale=dd,
@@ -131,6 +143,8 @@ class EnhancedGraphicsSettings:
             msaa_samples=msaa,
             texture_lod_bias=bias,
             fov_override=fov,
+            hud_scale=hs,
+            hud_fix_aspect=hud_aspect,
         )
 
 
@@ -192,6 +206,8 @@ def build_linux_graphics_env(
         "PSY_GFX_MSAA": str(enh.msaa_samples),
         "PSY_GFX_MIP_BIAS": f"{enh.texture_lod_bias:.2f}",
         "PSY_GFX_FOV": str(enh.fov_override),
+        "PSY_GFX_HUD_SCALE": f"{enh.hud_scale:.2f}",
+        "PSY_GFX_HUD_ASPECT": "1" if enh.hud_fix_aspect else "0",
     }
 
     preload = str(so_path)
