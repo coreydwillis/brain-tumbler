@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import tempfile
 import urllib.parse
@@ -155,6 +156,39 @@ def check_for_update(current_tag: str = f"v{VERSION}", include_prereleases: bool
     return parse_latest_release(releases, current_tag, include_prereleases=include_prereleases, asset_suffix=suffix)
 
 
+def has_flatpak_host_spawn() -> bool:
+    """Returns True when inside Flatpak AND org.freedesktop.Flatpak host-spawn is allowed."""
+    if not is_flatpak() or not shutil.which("flatpak-spawn"):
+        return False
+    try:
+        res = subprocess.run(
+            ["flatpak-spawn", "--host", "true"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+            check=False,
+        )
+        return res.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _open_bundle_via_portal(bundle_path: Path) -> bool:
+    """Hands a downloaded .flatpak bundle to the desktop Software Center via XDG Desktop Portal (#9)."""
+    for opener in ("gio", "xdg-open"):
+        exe = shutil.which(opener)
+        if not exe:
+            continue
+        cmd = [exe, "open", str(bundle_path)] if opener == "gio" else [exe, str(bundle_path)]
+        try:
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
+            if res.returncode == 0:
+                return True
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return False
+
+
 def download_and_install_flatpak_update(
     update: ReleaseUpdate,
     on_progress: Callable[[str], None] | None = None,
@@ -163,17 +197,40 @@ def download_and_install_flatpak_update(
         raise RuntimeError(f"No trusted downloadable Flatpak asset found for {update.tag}.")
 
     # Stage inside ~/.local/share/psycoopdx which is mounted :create on the host
-    # in packaging/flatpak.sh so flatpak-spawn --host can read the downloaded bundle.
+    # in packaging/flatpak.sh so flatpak-spawn --host (or XDG Portal handoff) can read the bundle.
     stage_dir = Path.home() / ".local" / "share" / "psycoopdx"
     stage_dir.mkdir(parents=True, exist_ok=True)
 
     safe_tag = re.sub(r"[^A-Za-z0-9._-]", "", update.tag) or "latest"
     fname = safe_asset_filename(update.asset_name, f"PsyCoopDX_{safe_tag}.flatpak")
 
+    use_portal_handoff = is_flatpak() and not has_flatpak_host_spawn()
+    if use_portal_handoff:
+        # Persist the bundle outside a TemporaryDirectory so Bazaar / GNOME Software can read it asynchronously
+        bundle_path = stage_dir / fname
+        if on_progress:
+            on_progress(f"Downloading {update.tag}...")
+        req = urllib.request.Request(update.asset_url, headers={"User-Agent": USER_AGENT})
+        total = 0
+        with _trusted_opener().open(req, timeout=60) as resp, open(bundle_path, "wb") as out:
+            while True:
+                chunk = resp.read(128 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_UPDATE_BYTES:
+                    raise RuntimeError("Update download exceeded maximum allowed size.")
+                out.write(chunk)
+        if on_progress:
+            on_progress(f"Opening {update.tag} in Software Center...")
+        if not _open_bundle_via_portal(bundle_path):
+            raise RuntimeError(f"Saved {fname} to {stage_dir}; open it in your Software Center to install.")
+        return f"{update.tag} (Software Center)"
+
     with tempfile.TemporaryDirectory(prefix=".psycoopdx-update-", dir=str(stage_dir)) as tmp:
         bundle_path = Path(tmp) / fname
         if on_progress:
-            on_progress(f"Downloading {update.tag}…")
+            on_progress(f"Downloading {update.tag}...")
 
         req = urllib.request.Request(update.asset_url, headers={"User-Agent": USER_AGENT})
         total = 0
@@ -188,7 +245,7 @@ def download_and_install_flatpak_update(
                 out.write(chunk)
 
         if on_progress:
-            on_progress(f"Installing {update.tag} Flatpak…")
+            on_progress(f"Installing {update.tag} Flatpak...")
 
         install_args = ["flatpak", "install", "--user", "-y", "--noninteractive", "--reinstall", str(bundle_path)]
         cmd = ["flatpak-spawn", "--host", *install_args] if is_flatpak() else install_args
@@ -203,6 +260,8 @@ def download_and_install_flatpak_update(
 def relaunch_after_update(app_id: str = "io.github.coreydwillis.PsyCoopDX") -> None:
     """Spawns a host-detached relaunch of the updated Linux launcher so the old window can exit cleanly."""
     if is_flatpak():
+        if not has_flatpak_host_spawn():
+            return
         # Daemonize on the host via nohup & wait for flatpak-spawn to return before quitting the sandbox
         subprocess.run(
             [

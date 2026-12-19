@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 
@@ -42,44 +43,112 @@ int main() {
     std::remove(tmp_ini.c_str());
 
     assert(offsets.is_complete());
+    assert(offsets.detected_build == "ini-override");
     assert(offsets.script_vm_singleton == 0x008A1234);
     assert(offsets.lua_state_member_offset == 0x218);
     assert(offsets.lua_dostring == 0x00501000);
     assert(offsets.lua_type == 0x00501600);
 
-    // 3. Test Steam Windows Psychonauts.exe image auto-detection
+    // 3. Test Steam Windows Psychonauts.exe image auto-detection (default base 0x00400000)
     std::vector<std::uint8_t> fake_img(0x00380000u, 0xCC);
-    auto write_prologue = [&](std::uintptr_t va) {
-        const std::size_t off = va - 0x00400000u;
-        fake_img[off] = 0x55;     // push ebp
-        fake_img[off + 1] = 0x8B; // mov ebp, esp
-        fake_img[off + 2] = 0xEC;
+    auto write_prologue_at = [](std::vector<std::uint8_t>& buf, std::size_t off) {
+        buf[off] = 0x55;     // push ebp
+        buf[off + 1] = 0x8B; // mov ebp, esp
+        buf[off + 2] = 0xEC;
     };
-    write_prologue(0x005bbaf0u); // LoadNewLevel_impl
-    write_prologue(0x006aef20u); // lua_gettop
-    write_prologue(0x006aef40u); // lua_settop
-    write_prologue(0x006af080u); // lua_type
-    write_prologue(0x006af380u); // lua_tonumber
-    write_prologue(0x006af410u); // lua_tostring
-    write_prologue(0x006af8c0u); // lua_getglobal
-    write_prologue(0x006b0ca0u); // lua_dostring
+    write_prologue_at(fake_img, 0x001bbaf0u); // LoadNewLevel_impl
+    write_prologue_at(fake_img, 0x002aef20u); // lua_gettop
+    write_prologue_at(fake_img, 0x002aef40u); // lua_settop
+    write_prologue_at(fake_img, 0x002af080u); // lua_type
+    write_prologue_at(fake_img, 0x002af380u); // lua_tonumber
+    write_prologue_at(fake_img, 0x002af410u); // lua_tostring
+    write_prologue_at(fake_img, 0x002af8c0u); // lua_getglobal
+    write_prologue_at(fake_img, 0x002b0ca0u); // lua_dostring
     // Embed `mov eax, [0x00741234]` inside LoadNewLevel_impl
-    const std::size_t lnl = 0x005bbaf0u - 0x00400000u;
+    const std::size_t lnl = 0x001bbaf0u;
     fake_img[lnl + 10] = 0xA1;
     fake_img[lnl + 11] = 0x34;
     fake_img[lnl + 12] = 0x12;
     fake_img[lnl + 13] = 0x74;
     fake_img[lnl + 14] = 0x00;
 
-    Win32LuaOffsets steam = detect_steam_win32_offsets_in_image(fake_img.data(), 0x00400000u, fake_img.size());
+    Win32LuaOffsets steam = detect_win32_offsets_in_image(fake_img.data(), 0x00400000u, fake_img.size());
     assert(steam.is_complete());
+    assert(steam.detected_build == "steam-v2011");
     assert(steam.script_vm_singleton == 0x00741234u);
     assert(steam.lua_state_member_offset == 0x9a3cu);
     assert(steam.lua_dostring == 0x006b0ca0u);
 
-    // Non-Steam image must cleanly return incomplete offsets
+    // 4. Test ASLR-relocated Steam Windows image at base 0x01200000
+    std::vector<std::uint8_t> aslr_img = fake_img;
+    // Relocate `mov eax, [0x01541234]` inside LoadNewLevel_impl
+    aslr_img[lnl + 11] = 0x34;
+    aslr_img[lnl + 12] = 0x12;
+    aslr_img[lnl + 13] = 0x54;
+    aslr_img[lnl + 14] = 0x01;
+    Win32LuaOffsets aslr = detect_win32_offsets_in_image(aslr_img.data(), 0x01200000u, aslr_img.size());
+    assert(aslr.is_complete());
+    assert(aslr.detected_build == "steam-v2011");
+    assert(aslr.script_vm_singleton == 0x01541234u);
+    assert(aslr.lua_dostring == 0x014b0ca0u);
+
+    // 5. Test GOG / Shifted Windows Psychonauts.exe auto-detection (non-Steam offsets + string xrefs)
+    std::vector<std::uint8_t> gog_img(0x00380000u, 0xCC);
+    const std::size_t gog_gettop = 0x00294300u; // Shifted from Steam's 0x002aef20
+    write_prologue_at(gog_img, gog_gettop);
+    // lua_gettop body: mov eax, [ebp+8]; ...; sar eax, 3; pop ebp; ret
+    gog_img[gog_gettop + 3] = 0xC1;
+    gog_img[gog_gettop + 4] = 0xF8;
+    gog_img[gog_gettop + 5] = 0x03;
+    gog_img[gog_gettop + 6] = 0x5D;
+    gog_img[gog_gettop + 7] = 0xC3;
+    write_prologue_at(gog_img, gog_gettop + 0x0020u); // lua_settop
+    write_prologue_at(gog_img, gog_gettop + 0x0160u); // lua_type
+    write_prologue_at(gog_img, gog_gettop + 0x0460u); // lua_tonumber
+    write_prologue_at(gog_img, gog_gettop + 0x04F0u); // lua_tostring
+    write_prologue_at(gog_img, gog_gettop + 0x09A0u); // lua_getglobal
+    write_prologue_at(gog_img, gog_gettop + 0x1D80u); // lua_dostring
+    gog_img[gog_gettop + 0x1D80u + 12] = 0xE8;        // call lua_dobuffer
+
+    // Embed "Mesh preload error: '%s' <%s>" string in .rdata + xref with g_game + bRequirePreload disp
+    const std::size_t str_off = 0x00310000u;
+    const char* preload_str = "Mesh preload error: '%s' <%s>";
+    std::memcpy(gog_img.data() + str_off, preload_str, std::strlen(preload_str) + 1);
+    const std::uint32_t str_va = static_cast<std::uint32_t>(0x00400000u + str_off);
+
+    const std::size_t xref_off = 0x00120000u;
+    // mov eax, [0x00742800] (g_game)
+    gog_img[xref_off - 30] = 0xA1;
+    gog_img[xref_off - 29] = 0x00;
+    gog_img[xref_off - 28] = 0x28;
+    gog_img[xref_off - 27] = 0x74;
+    gog_img[xref_off - 26] = 0x00;
+    // cmp byte ptr [eax+0x9810], 0 (GameApp::m_prefs.bRequirePreload)
+    gog_img[xref_off - 16] = 0x80;
+    gog_img[xref_off - 15] = 0xB8;
+    gog_img[xref_off - 14] = 0x10;
+    gog_img[xref_off - 13] = 0x98;
+    gog_img[xref_off - 12] = 0x00;
+    gog_img[xref_off - 11] = 0x00;
+    gog_img[xref_off - 10] = 0x00;
+    // push str_va
+    gog_img[xref_off] = 0x68;
+    gog_img[xref_off + 1] = static_cast<std::uint8_t>(str_va & 0xFFu);
+    gog_img[xref_off + 2] = static_cast<std::uint8_t>((str_va >> 8) & 0xFFu);
+    gog_img[xref_off + 3] = static_cast<std::uint8_t>((str_va >> 16) & 0xFFu);
+    gog_img[xref_off + 4] = static_cast<std::uint8_t>((str_va >> 24) & 0xFFu);
+
+    Win32LuaOffsets gog = detect_win32_offsets_in_image(gog_img.data(), 0x00400000u, gog_img.size());
+    assert(gog.is_complete());
+    assert(gog.detected_build == "gog-or-shifted-pe");
+    assert(gog.script_vm_singleton == 0x00742800u);
+    assert(gog.lua_gettop == 0x00400000u + gog_gettop);
+    assert(gog.lua_dostring == 0x00400000u + gog_gettop + 0x1D80u);
+    assert(gog.game_app_preload_flag_offset == 0x9810u);
+
+    // 6. Non-Psychonauts image must cleanly return incomplete offsets
     std::vector<std::uint8_t> non_steam(0x00380000u, 0x00);
-    assert(!detect_steam_win32_offsets_in_image(non_steam.data(), 0x00400000u, non_steam.size()).is_complete());
+    assert(!detect_win32_offsets_in_image(non_steam.data(), 0x00400000u, non_steam.size()).is_complete());
 
     std::cout << "All test_win32_scanner assertions passed!\n";
     return 0;
