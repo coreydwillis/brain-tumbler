@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.717"
+$AppVersion = "0.9.718"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -1742,11 +1742,16 @@ $btnHostLaunch.Add_Click({
         $rPort = $parsed.Port
         Save-RecentRelay "$($parsed.Host):$($parsed.Port)"
         if ($script:RefreshRecentRelaysUi) { & $script:RefreshRecentRelaysUi }
-        $rCode = $txtHostRoom.Text.Trim()
+        $rCode = ($txtHostRoom.Text -replace '[^A-Za-z0-9_-]', '')
+        if ($rCode.Length -gt 32) { $rCode = $rCode.Substring(0, 32) }
         if (-not $rCode) {
             $rCode = New-PsyRoomCode
             $txtHostRoom.Text = $rCode
+        } elseif ($rCode.Length -lt 2 -or $rCode -match '^\d+$') {
+            [System.Windows.Forms.MessageBox]::Show("Room Code must be 2-32 letters/numbers (not digits only), e.g. CAMP-482.", "psycoopdx", "OK", "Warning") | Out-Null
+            return
         }
+        $txtHostRoom.Text = $rCode
         $isPublic = $chkPublicListing.Checked
     }
     $selModeId = $Modes[$cmbHostMode.SelectedIndex].Id
@@ -1784,8 +1789,8 @@ $btnHostLaunch.Add_Click({
         PlayerScalePct    = $PlayerScaleVals[$cmbPlayerScale.SelectedIndex]
         OneHitKo          = $chkOneHitKo.Checked
         EnemiesAttack     = $chkEnemiesAttack.Checked
-        CoopRevive        = if ($isCoop -or $isBossRush) { $chkCoopRevive.Checked } else { $false }
-        SharedHealing     = if ($isCoop -or $isBossRush) { $chkSharedHeal.Checked } else { $false }
+        CoopRevive        = if ($isCoop -or $isBossRush -or ($selModeId -eq "freeroam")) { $chkCoopRevive.Checked } else { $false }
+        SharedHealing     = if ($isCoop -or $isBossRush -or ($selModeId -eq "freeroam")) { $chkSharedHeal.Checked } else { $false }
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
         ShowStoryIntro    = if ($isCoop) { $chkStoryIntro.Checked } else { $false }
         FreeRoamOverride  = if ($isCoop) { $chkFreeRoam.Checked } else { $true }

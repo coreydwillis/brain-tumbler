@@ -382,7 +382,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.717"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.718"
         return "v\(ver)"
     }()
 
@@ -1401,7 +1401,7 @@ struct ContentView: View {
                                     Text("8 seconds").tag(8)
                                 }
                             }
-                            if model.hostGamemode == "figment_hunt" || model.hostGamemode == "king_of_the_mind" || model.hostGamemode == "keep_away" {
+                            if model.hostGamemode == "figment_hunt" || model.hostGamemode == "king_of_the_mind" || model.hostGamemode == "keep_away" || model.hostGamemode == "bounty_hunt" {
                                 Picker("Target Score", selection: $model.scoreGoal) {
                                     Text("100 points").tag(100)
                                     Text("150 points").tag(150)
@@ -2144,7 +2144,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Start / Restart Match Round (Host)").font(.headline)
-                        Text("Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag, Hot Potato, Bounty Hunt).").font(.caption).foregroundColor(.secondary)
+                        Text("Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag, Hot Potato, Bounty Hunt, Battle Royale).").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥0 / F10")
@@ -2152,7 +2152,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Switch Gamemode Live (Host)").font(.headline)
-                        Text("Cycle across all 13 gameplay modes live without restarting the game.").font(.caption).foregroundColor(.secondary)
+                        Text("Cycle across all 15 gameplay modes live without restarting the game.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥- / F11")
@@ -2197,7 +2197,7 @@ struct ContentView: View {
                     Text("View all 10 Psychic Merit Badges and equip an unlocked title on the TAB Roster").font(.caption)
                 }
                 LabeledContent("/mode <mode>") {
-                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away | lava | freeze | hot_potato | bounty_hunt").font(.caption.monospaced())
+                    Text("coop | freeroam | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away | lava | freeze | hot_potato | bounty_hunt | battle_royale").font(.caption.monospaced())
                 }
                 LabeledContent("/chaos | /playlist | /nextmode | /vote") {
                     Text("Roll Chaos Mutators, auto-rotate party modes (Host), or vote on next mode/world (/yes, /no)").font(.caption)

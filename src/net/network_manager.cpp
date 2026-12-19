@@ -1827,6 +1827,10 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
         if (out_mode_label) *out_mode_label = "Psychic Bounty Hunt";
         return true;
     }
+    if (mode == "battle_royale" || mode == "battleroyale" || mode == "br" || mode == "royale") {
+        if (out_mode_label) *out_mode_label = "Psychic Battle Royale";
+        return true;
+    }
     return false;
 }
 
