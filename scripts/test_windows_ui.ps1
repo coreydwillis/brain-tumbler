@@ -1,0 +1,31 @@
+param([string]$OutputDirectory = (Join-Path ([System.IO.Path]::GetTempPath()) "launcher-parity"))
+
+$ErrorActionPreference = "Stop"
+$root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+$vs = & $vswhere -latest -products * -property installationPath
+$csc = Join-Path $vs "MSBuild/Current/Bin/Roslyn/csc.exe"
+if (!(Test-Path $csc)) { throw "Roslyn compiler not found" }
+New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+$version = (Get-Content (Join-Path $root "platforms/shared/product.json") -Raw | ConvertFrom-Json).version
+$versionFile = Join-Path $OutputDirectory "Version.generated.cs"
+"namespace PsychonautsLauncher { static partial class ProductInfo { public const string Version = `"$version`"; } }" |
+    Set-Content -Encoding UTF8 $versionFile
+$fw = Join-Path $env:WINDIR "Microsoft.NET/Framework/v4.0.30319"
+$refs = @("System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll",
+    "Microsoft.CSharp.dll", "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll") |
+    ForEach-Object { "/reference:$fw/$_" }
+$source = @(Get-ChildItem (Join-Path $root "platforms/windows/common/*.cs"),
+    (Join-Path $root "platforms/windows/launcher/*.cs") | ForEach-Object FullName)
+$exe = Join-Path $OutputDirectory "LauncherTest.exe"
+& $csc /nologo /target:winexe /langversion:7.3 /warnaserror+ "/out:$exe" @refs @source $versionFile
+if ($LASTEXITCODE -ne 0) { throw "Compilation failed" }
+$p = Start-Process $exe -ArgumentList "--navigation-test" -Wait -PassThru
+if ($p.ExitCode -ne 0) { throw "Navigation test failed" }
+$captures = Join-Path $OutputDirectory "captures"
+foreach ($theme in "light", "dark") {
+    $p = Start-Process $exe -ArgumentList "/theme=$theme", "/snapshot=`"$captures`"" -Wait -PassThru
+    if ($p.ExitCode -ne 0) { throw "Snapshot failed: $theme" }
+}
+python (Join-Path $PSScriptRoot "check_snapshots.py") $captures
+if ($LASTEXITCODE -ne 0) { throw "Snapshot validation failed" }

@@ -9,6 +9,8 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+from tests.isolation import IsolatedHome
+
 from psychonauts_launcher.core.cli_bridge import main as bridge_main
 from psychonauts_launcher.core.settings import (
     DisplaySettings,
@@ -19,7 +21,7 @@ from psychonauts_launcher.core.settings import (
 )
 
 
-class TestSettings(unittest.TestCase):
+class TestSettings(IsolatedHome, unittest.TestCase):
     def test_cli_bridge_load_and_save(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             old_ini = os.environ.get("PSYCHONAUTS_INI_PATH")

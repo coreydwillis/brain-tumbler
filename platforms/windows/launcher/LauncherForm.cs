@@ -12,6 +12,7 @@ namespace PsychonautsLauncher
 {
     class LauncherForm : Form
     {
+        public static bool AutomaticChecks = true;
         const int W = 960, H = 700, NavW = 220, M = 20, CardW = 676;
 
         static readonly Tuple<int, int>[] Presets =
@@ -106,7 +107,8 @@ namespace PsychonautsLauncher
             ShowPage(0);
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
-            Shown += (o, e) => BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
+            if (AutomaticChecks)
+                Shown += (o, e) => BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
             Activated += (o, e) => { if (!loading) SyncProfiles(false); };
         }
 
@@ -131,6 +133,79 @@ namespace PsychonautsLauncher
             Invalidate(true);
         }
 
+        readonly Stack<int> pageHistory = new Stack<int>();
+        bool navigatingBack;
+
+        void ShowLauncherMenu(Control anchor)
+        {
+            var menu = new ContextMenuStrip();
+            var appearance = new ToolStripMenuItem("Appearance");
+            foreach (var choice in new[] { "system", "light", "dark" })
+            {
+                var value = choice;
+                var item = new ToolStripMenuItem(value == "system" ? "Follow System" : value == "light" ? "Light" : "Dark");
+                item.Checked = (string.IsNullOrEmpty(Theme.Forced) ? "system" : Theme.Forced) == value;
+                item.Click += (o, e) => { Theme.SetAppearance(value); };
+                appearance.DropDownItems.Add(item);
+            }
+            menu.Items.Add(appearance);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Check for Updates", null, (o, e) => CheckUpdatesAsync(true));
+            menu.Items.Add("Restore Recommended Defaults", null, (o, e) => ApplyRecommendedDefaults());
+            menu.Items.Add("Reset to Original Game Defaults", null, (o, e) => ApplyGameDefaults());
+            menu.Items.Add("Open Settings Folder", null, (o, e) =>
+                WindowsFiles.OpenFolder(Path.GetDirectoryName(LauncherCore.ConfigPath)));
+            menu.Closed += (o, e) => menu.Dispose();
+            menu.Show(anchor, new Point(0, anchor.Height));
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Alt | Keys.Left) && pageHistory.Count > 0)
+            {
+                navigatingBack = true;
+                try { ShowPage(pageHistory.Pop()); }
+                finally { navigatingBack = false; }
+                return true;
+            }
+            if (keyData == (Keys.Control | Keys.Tab) || keyData == (Keys.Control | Keys.Shift | Keys.Tab))
+            {
+                int delta = (keyData & Keys.Shift) == Keys.Shift ? -1 : 1;
+                ShowPage((currentPage + delta + pages.Count) % pages.Count);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        public void VerifyNavigation()
+        {
+            int original = currentPage;
+            var originalSize = Size;
+            navigatingBack = true;
+            try
+            {
+                foreach (var size in new[] { originalSize, MinimumSize })
+                {
+                    Size = size;
+                    PerformLayout();
+                    for (int i = 0; i < pages.Count; i++)
+                    {
+                        ShowPage(i);
+                        for (int j = 0; j < pages.Count; j++)
+                            if (pages[j].Visible != (i == j) || navItems[j].Selected != (i == j))
+                                throw new InvalidOperationException("Navigation failed at page " + i + ", item " + j);
+                        foreach (Control child in pages[i].Controls)
+                            if (child is Surface && child.Right > pages[i].ClientSize.Width + 2)
+                                throw new InvalidOperationException("Page " + i + " has clipped content: " + child.Bounds + " in " + pages[i].ClientSize);
+                    }
+                }
+            }
+            finally { Size = originalSize; navigatingBack = false; }
+            navigatingBack = true;
+            try { ShowPage(original); }
+            finally { navigatingBack = false; }
+        }
+
         void BuildLayout()
         {
             hero.Bounds = new Rectangle(M, 14, W - 2 * M, 84);
@@ -139,6 +214,12 @@ namespace PsychonautsLauncher
                 ProductInfo.Kicker, ProductInfo.Name,
                 "Display, graphics, camera, and controls configurator - v" + ProductInfo.Version);
             Controls.Add(hero);
+            var menuButton = Theme.Button("Menu", false, Theme.GlyphChevronDown).Fit(90);
+            menuButton.Location = new Point(hero.Width - menuButton.Width - 12, 24);
+            menuButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            menuButton.AccessibleName = "Launcher menu";
+            menuButton.Click += (o, e) => ShowLauncherMenu(menuButton);
+            hero.Controls.Add(menuButton);
 
             nav.Bounds = new Rectangle(12, 110, NavW, H - 110 - 68);
             nav.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
@@ -199,6 +280,8 @@ namespace PsychonautsLauncher
             var item = new NavItem
             {
                 Text = title,
+                AccessibleName = title,
+                AccessibleRole = AccessibleRole.PageTab,
                 Glyph = glyph,
                 Bounds = new Rectangle(4, idx * 42, NavW - 8, 36),
             };
@@ -217,6 +300,7 @@ namespace PsychonautsLauncher
         public void ShowPage(int idx)
         {
             if (idx < 0 || idx >= pages.Count) return;
+            if (idx != currentPage && !navigatingBack) pageHistory.Push(currentPage);
             currentPage = idx;
             for (int i = 0; i < pages.Count; i++)
             {
@@ -827,7 +911,7 @@ namespace PsychonautsLauncher
         {
             loading = true;
             cbResolution.SelectedIndex = 2;
-            customResCard.Visible = false;
+            customResCard.Enabled = false;
             tbWidth.Text = "1920";
             tbHeight.Text = "1080";
             tgFullscreen.Checked = true;
@@ -866,7 +950,7 @@ namespace PsychonautsLauncher
         {
             loading = true;
             cbResolution.SelectedIndex = 2;
-            customResCard.Visible = false;
+            customResCard.Enabled = false;
             tbWidth.Text = "1920";
             tbHeight.Text = "1080";
             tgFullscreen.Checked = true;
@@ -1029,8 +1113,11 @@ namespace PsychonautsLauncher
             {
                 ShowPage(i);
                 for (int n = 0; n < 6; n++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
-                using (var bmp = Theme.CaptureWindow(this))
+                using (var bmp = new Bitmap(Width, Height))
+                {
+                    DrawToBitmap(bmp, new Rectangle(Point.Empty, Size));
                     bmp.Save(Path.Combine(folder, "launcher-" + pageNames[i] + "-" + mode + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
             }
         }
 

@@ -1,0 +1,208 @@
+{
+  "features": {
+    "display settings": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Display & Launch"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Fullscreen"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Gamma Correction"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "displayTabSections"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Fullscreen"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Gamma"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "BuildDisplayPage"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Fullscreen"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Gamma Correction"
+        ]
+      ]
+    },
+    "graphics settings": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Enhanced Graphics"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Draw Distance"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Camera Field of View"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Enhanced Graphics"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Camera FOV"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Enhanced Graphics (Direct3D 9)"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Draw Distance"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Camera FOV"
+        ]
+      ]
+    },
+    "camera settings": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Camera Behavior"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Mouse Look Sensitivity"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Camera Behavior & Feel"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Mouse Sensitivity"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "BuildControlsPage"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Mouse Sensitivity"
+        ]
+      ]
+    },
+    "input bindings": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Keyboard &amp; Mouse Bindings"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Controller / Gamepad Bindings"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Keyboard & Mouse Bindings"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Controller / Gamepad Bindings"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Keyboard & Mouse Bindings"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Controller / Gamepad Bindings"
+        ]
+      ]
+    },
+    "profile sync": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Sync Profiles"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Save Profiles"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Sync Profiles"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "SyncProfiles"
+        ]
+      ]
+    },
+    "launch and updates": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/window.py",
+          "_on_play"
+        ],
+        [
+          "psychonauts_launcher/ui/window.py",
+          "check-updates"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "checkUpdates"
+        ],
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "ProminentPlayButton"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "LaunchGame"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "CheckUpdatesAsync"
+        ]
+      ]
+    }
+  }
+}

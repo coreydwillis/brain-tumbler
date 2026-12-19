@@ -9,6 +9,8 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+from tests.isolation import IsolatedHome
+
 from psychonauts_launcher.core.cli_bridge import main as bridge_main
 from psychonauts_launcher.core.fixes import (
     ModernizationFixes,
@@ -37,7 +39,7 @@ LookRight_Alt=JoyZ
 """
 
 
-class TestModernizationFixes(unittest.TestCase):
+class TestModernizationFixes(IsolatedHome, unittest.TestCase):
     def test_patch_profile_ini_uninvert_and_controller_spin(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ini = Path(tmp) / "Profile 1- Raz.ini"

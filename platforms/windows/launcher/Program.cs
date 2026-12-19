@@ -32,7 +32,21 @@ namespace PsychonautsLauncher
                 }
             }
 
+            LauncherForm.AutomaticChecks = !args.Any(a => a.StartsWith("/snapshot=", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(a, "--navigation-test", StringComparison.OrdinalIgnoreCase));
             var form = new LauncherForm(gameDir);
+            int exitCode = 0;
+            if (args.Any(a => string.Equals(a, "--navigation-test", StringComparison.OrdinalIgnoreCase)))
+            {
+                form.Shown += (o, e) =>
+                {
+                    try { form.VerifyNavigation(); }
+                    catch (Exception ex) { Console.Error.WriteLine(ex); exitCode = 1; }
+                    form.Close();
+                };
+                Application.Run(form);
+                return exitCode;
+            }
             var snapshot = Arg(args, "/snapshot=");
             if (snapshot != null)
             {

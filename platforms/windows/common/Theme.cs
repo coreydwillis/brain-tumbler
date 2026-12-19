@@ -32,7 +32,25 @@ namespace PsychonautsLauncher
 
         static Theme()
         {
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\PsychonautsLauncher"))
+                    Forced = (key == null ? "" : key.GetValue("Appearance", "") as string) ?? "";
+            }
+            catch (Exception) { }
             Load();
+        }
+
+        public static void SetAppearance(string value)
+        {
+            Forced = value == "system" ? "" : value;
+            try
+            {
+                using (var key = Registry.CurrentUser.CreateSubKey(@"Software\PsychonautsLauncher"))
+                    if (key != null) key.SetValue("Appearance", Forced);
+            }
+            catch (Exception) { }
+            Reload();
         }
 
         static string signature;

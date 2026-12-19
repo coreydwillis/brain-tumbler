@@ -9,6 +9,8 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+from tests.isolation import IsolatedHome
+
 from psychonauts_launcher.core.cli_bridge import main as bridge_main
 from psychonauts_launcher.core.controls import (
     CLASSIC_KB_BINDINGS,
@@ -63,7 +65,7 @@ LookRight_Alt=JoyZ
 """
 
 
-class TestControls(unittest.TestCase):
+class TestControls(IsolatedHome, unittest.TestCase):
     def test_read_controls_from_profile_ini(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ini = Path(tmp) / "Profile 1- Raz.ini"
