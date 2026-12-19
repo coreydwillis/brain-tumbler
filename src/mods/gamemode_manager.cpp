@@ -4565,18 +4565,24 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
     if (state != RoundState::Active) return;
 
     const std::string& host_lvl = players[0].level_code;
-    auto is_alive_in_arena = [&](std::uint8_t i) -> bool {
+    auto is_alive_connected = [&](std::uint8_t i) -> bool {
         if (!players[i].connected) return false;
-        if (!host_lvl.empty() && players[i].level_code != host_lvl) return false;
         auto cv = net.session().player_sync_table(i).get("isCaught");
         return !(cv && std::holds_alternative<bool>(*cv) && std::get<bool>(*cv));
     };
+    auto is_alive_in_arena = [&](std::uint8_t i) -> bool {
+        if (!is_alive_connected(i)) return false;
+        if (!host_lvl.empty() && players[i].level_code != host_lvl) return false;
+        return true;
+    };
 
     int connected_count = 0;
+    std::vector<std::uint8_t> alive_connected;
     std::vector<std::uint8_t> alive_in_arena;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!players[i].connected) continue;
         ++connected_count;
+        if (is_alive_connected(i)) alive_connected.push_back(i);
         if (is_alive_in_arena(i)) alive_in_arena.push_back(i);
     }
     if (connected_count < 2) {
@@ -4600,10 +4606,10 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
         net.send_chat("Hot Potato paused: waiting for at least 2 players.");
         return;
     }
-    if (alive_in_arena.size() <= 1) {
+    if (alive_connected.size() <= 1) {
         std::string winner_str = "PSYCHIC BOMB";
-        if (alive_in_arena.size() == 1) {
-            const std::uint8_t wi = alive_in_arena.front();
+        if (alive_connected.size() == 1) {
+            const std::uint8_t wi = alive_connected.front();
             add_player_int(net, wi, "score", 150);
             add_player_int(net, wi, "wins", 1);
             winner_str = players[wi].display_name;
@@ -4627,6 +4633,10 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
         last_published_timer_ = 10;
         g.set("timer", static_cast<std::int64_t>(10));
         net.send_chat("Psychic Hot Potato Over! Winner: " + winner_str + " (+150 pts)!");
+        return;
+    }
+    if (alive_in_arena.size() < 2) {
+        // Wait while warping players finish loading into the arena before ticking the bomb fuse
         return;
     }
 

@@ -2644,6 +2644,12 @@ int main() {
         PSY_CHECK(hgm.stop_round(hnet, &had));
         PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("bossStage")) == 0);
         PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("bossStageName")).empty());
+        // Drain Boss Rush warp packet on Client before returning both to CAMA
+        for (int i = 0; i < 4; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
 
         // (f) Hot Potato roster has no duplicate [SEEKER] [BOMB], and < 2 players returns cleanly to Waiting
         had.level = "CAMA";
