@@ -98,7 +98,7 @@ PY
 flatpak build-finish "$app" --command=psychonauts-launcher \
     --socket=wayland --socket=fallback-x11 --socket=pulseaudio \
     --share=ipc --share=network \
-    --device=dri --allow=multiarch \
+    --device=dri --device=input --allow=multiarch \
     --env=LD_LIBRARY_PATH=/app/lib:/app/lib/i386-linux-gnu \
     --filesystem=~/Games:create --filesystem="~/GOG Games:rw" --filesystem=/run/media:rw \
     --filesystem=~/.local/share/Psychonauts:create \

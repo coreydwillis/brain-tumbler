@@ -86,7 +86,7 @@ struct ControlSettingsData: Codable, Equatable {
     var enable_rumble: Bool = true
     var mouse_sensitivity: Double = 0.50
     var joystick_deadzone: Double = 0.15
-    var keyboard_bindings: [String: String] = ControlPresets.classicKeyboard
+    var keyboard_bindings: [String: String] = ControlPresets.modernKeyboard
     var gamepad_bindings: [String: String] = ControlPresets.modernGamepad
 }
 
@@ -378,7 +378,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.7"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.8"
     }
 
     static var psychonautsDataDir: URL {

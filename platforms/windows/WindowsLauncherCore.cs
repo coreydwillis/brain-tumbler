@@ -43,7 +43,7 @@ public sealed class ControlSettingsData
     public bool EnableRumble { get; set; } = true;
     public double MouseSensitivity { get; set; } = 0.50;
     public double JoystickDeadzone { get; set; } = 0.15;
-    public Dictionary<string, string> KeyboardBindings { get; set; } = new(WindowsLauncherCore.ClassicKbPreset);
+    public Dictionary<string, string> KeyboardBindings { get; set; } = new(WindowsLauncherCore.ModernKbPreset);
     public Dictionary<string, string> GamepadBindings { get; set; } = new(WindowsLauncherCore.ModernGpPreset);
 }
 
@@ -406,8 +406,9 @@ public static class WindowsLauncherCore
 
         var globalTargets = new List<(string Key, string Val)>
         {
-            ("InvertCamHoriz", c.ModernCamHoriz ? "false" : "true"),
-            ("InvertCamVert", c.ModernCamVert ? "false" : "true"),
+            // In Psychonauts (2005), InvertCamHoriz=true and InvertCamVert=true give modern non-inverted camera look.
+            ("InvertCamHoriz", c.ModernCamHoriz ? "true" : "false"),
+            ("InvertCamVert", c.ModernCamVert ? "true" : "false"),
             ("InvertFPCam", c.InvertFpVert ? "true" : "false"),
             ("SmartCamera", c.AutoCenterCamera ? "true" : "false"),
             ("CameraAltitudeDampening", c.AutoLevelCameraPitch ? "true" : "false"),

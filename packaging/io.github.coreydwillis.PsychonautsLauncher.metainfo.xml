@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.8" date="2026-12-19">
+      <description>
+        <p>Fixed HUD / UI Scale by hooking ESpriteManager::DrawAll() directly so all 2D HUD and UI sprites scale cleanly; fixed default keyboard bindings to use Modern PC controls across all platforms; fixed Windows camera inversion polarity; and added --device=input to the Linux Flatpak for native gamepad/controller support.</p>
+      </description>
+    </release>
     <release version="0.8.7" date="2026-12-19">
       <description>
         <p>Fixed empty AppStream catalog XML in CI Flatpak builds so Bazaar and GNOME Software display the proper app title, GPL-3.0-or-later license, OARS All Ages rating, description, and release notes.</p>

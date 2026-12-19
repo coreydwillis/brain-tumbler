@@ -282,7 +282,7 @@ class ControlSettings:
     mouse_sensitivity: float = 0.50         # Maps to MouseSensitivity (0.10 - 2.00)
     joystick_deadzone: float = 0.15         # Maps to JoystickDeadzone (0.05 - 0.40)
 
-    keyboard_bindings: dict[str, str] = field(default_factory=lambda: dict(CLASSIC_KB_BINDINGS))
+    keyboard_bindings: dict[str, str] = field(default_factory=lambda: dict(MODERN_KB_BINDINGS))
     gamepad_bindings: dict[str, str] = field(default_factory=lambda: dict(MODERN_GAMEPAD_BINDINGS))
 
     @classmethod

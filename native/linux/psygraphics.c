@@ -59,6 +59,7 @@ typedef float (*fn_ECamera_GetFieldOfView)(void *cam);
 typedef void  (*fn_ECamera_SetFieldOfView)(void *cam, float fov, float secs, float a, float b);
 typedef void *(*fn_SpriteDataArray_ElementGet)(void *arr, uint32_t id);
 typedef void  (*fn_HudRender)(void *self);
+typedef void  (*fn_SpriteDrawAll)(void *self, const void *trans, const void *scale);
 typedef uint32_t (*fn_CreateBitmapTexture)(
     void *self, uint32_t fmt, uint32_t w, uint32_t h, uint32_t levels, uint32_t flags, uint32_t extra
 );
@@ -109,8 +110,7 @@ static fn_ECamera_GetFieldOfView         sym_GetFieldOfView = NULL;
 static fn_ECamera_SetFieldOfView         sym_SetFieldOfView = NULL;
 static fn_SpriteDataArray_ElementGet     sym_SpriteElementGet = NULL;
 
-static fn_HudRender orig_PersistentHUD_Render = NULL;
-static fn_HudRender orig_HUDCounter_Render = NULL;
+static fn_SpriteDrawAll orig_SpriteManager_DrawAll = NULL;
 static fn_HudRender orig_RenderFrame = NULL;
 static fn_CreateBitmapTexture orig_CreateBitmapTexture = NULL;
 static uint8_t *g_trampoline_page = NULL;
@@ -264,20 +264,12 @@ static void parse_env_config(void) {
     if (v && *v) g_no_distortion = (atoi(v) != 0) ? 1 : 0;
 }
 
-static uint32_t get_sprite_data_hwm(void *sprite_mgr) {
-    if (!sprite_mgr) return 0;
-    void *data_arr = *(void **)sprite_mgr;
-    if (!data_arr) return 0;
-    return *(uint32_t *)((char *)data_arr + 0x0c);
-}
-
-static void scale_hud_sprites_range(void *app, void *sprite_mgr, uint32_t start_hwm) {
-    if (!app || !sprite_mgr) return;
-    void *data_arr = *(void **)sprite_mgr;
-    if (!data_arr) return;
-    uint32_t end_hwm = *(uint32_t *)((char *)data_arr + 0x0c);
-    uint8_t *base    = *(uint8_t **)((char *)data_arr + 0x18);
-    if (!base || end_hwm <= start_hwm) return;
+static void scale_active_ui_sprites(void *app, void *sprite_mgr) {
+    if (!app || !sprite_mgr || !sym_SpriteElementGet) return;
+    void     *data_arr = *(void **)sprite_mgr;
+    uint32_t *id_list  = *(uint32_t **)((char *)sprite_mgr + 0x04);
+    uint32_t  count    = *(uint32_t *)((char *)sprite_mgr + 0x0c);
+    if (!data_arr || !id_list || count == 0 || count > 4096) return;
 
     float sx = g_hud_scale;
     float sy = g_hud_scale;
@@ -302,15 +294,36 @@ static void scale_hud_sprites_range(void *app, void *sprite_mgr, uint32_t start_
     const float margin_y = 10.0f;
     int scaled = 0;
 
-    /* ESprite stride in EDataArray<ESprite> is 0x48 (72) bytes; first uint32 != 0 means active */
-    for (uint32_t i = start_hwm; i < end_hwm; i++) {
-        uint8_t *sp = base + (size_t)i * 0x48u;
-        if (*(uint32_t *)sp == 0) continue;
+    for (uint32_t i = 0; i < count; i++) {
+        uint8_t *sp = (uint8_t *)sym_SpriteElementGet(data_arr, id_list[i]);
+        if (!sp) continue;
         float *v = (float *)(sp + 0x24);
-        float cx = 0.25f * (v[0] + v[2] + v[4] + v[6]);
-        float cy = 0.25f * (v[1] + v[3] + v[5] + v[7]);
-        float ax = (cx < 320.0f) ? margin_x : (640.0f - margin_x);
-        float ay = (cy < 240.0f) ? margin_y : (480.0f - margin_y);
+        float min_x = v[0], max_x = v[0];
+        float min_y = v[1], max_y = v[1];
+        for (int k = 1; k < 4; k++) {
+            float vx = v[k * 2 + 0];
+            float vy = v[k * 2 + 1];
+            if (vx < min_x) min_x = vx;
+            if (vx > max_x) max_x = vx;
+            if (vy < min_y) min_y = vy;
+            if (vy > max_y) max_y = vy;
+        }
+        float bw = max_x - min_x;
+        float bh = max_y - min_y;
+        /* Keep full-screen fades, blur overlays, backgrounds, and letterbox bars untouched */
+        if ((bw > 560.0f && bh > 360.0f) || (bw > 620.0f && bh > 180.0f)) continue;
+
+        float cx = 0.5f * (min_x + max_x);
+        float cy = 0.5f * (min_y + max_y);
+        float ax, ay;
+        /* Edge/HUD elements anchor into their nearest screen corner; centered popups scale around center */
+        if (cx < 210.0f || cx > 430.0f || cy < 150.0f || cy > 330.0f) {
+            ax = (cx < 320.0f) ? margin_x : (640.0f - margin_x);
+            ay = (cy < 240.0f) ? margin_y : (480.0f - margin_y);
+        } else {
+            ax = 320.0f;
+            ay = 240.0f;
+        }
         for (int k = 0; k < 4; k++) {
             v[k * 2 + 0] = ax + (v[k * 2 + 0] - ax) * sx;
             v[k * 2 + 1] = ay + (v[k * 2 + 1] - ay) * sy;
@@ -321,31 +334,18 @@ static void scale_hud_sprites_range(void *app, void *sprite_mgr, uint32_t start_
     if (scaled > 0 && !g_logged_hud_scale) {
         g_logged_hud_scale = 1;
         char buf[256];
-        snprintf(buf, sizeof(buf), "[psygraphics] HUD scaling active: scaled %d sprites (sx=%.3f, sy=%.3f)\n", scaled, sx, sy);
+        snprintf(buf, sizeof(buf), "[psygraphics] HUD/UI scaling active: scaled %d sprites (sx=%.3f, sy=%.3f)\n", scaled, sx, sy);
         write_diag_log(buf);
     }
 }
 
-static void hook_PersistentHUD_Render(void *self) {
-    if (!orig_PersistentHUD_Render) return;
+static void hook_SpriteManager_DrawAll(void *self, const void *trans, const void *scale) {
+    if (!orig_SpriteManager_DrawAll) return;
     void *app = (sym_gGameApp) ? *sym_gGameApp : NULL;
-    void *sprite_mgr = app ? *(void **)((char *)app + 0x218) : NULL;
-    uint32_t start_hwm = get_sprite_data_hwm(sprite_mgr);
-    orig_PersistentHUD_Render(self);
-    if (app && sprite_mgr) {
-        scale_hud_sprites_range(app, sprite_mgr, start_hwm);
+    if (app && self) {
+        scale_active_ui_sprites(app, self);
     }
-}
-
-static void hook_HUDCounter_Render(void *self) {
-    if (!orig_HUDCounter_Render) return;
-    void *app = (sym_gGameApp) ? *sym_gGameApp : NULL;
-    void *sprite_mgr = app ? *(void **)((char *)app + 0x218) : NULL;
-    uint32_t start_hwm = get_sprite_data_hwm(sprite_mgr);
-    orig_HUDCounter_Render(self);
-    if (app && sprite_mgr) {
-        scale_hud_sprites_range(app, sprite_mgr, start_hwm);
-    }
+    orig_SpriteManager_DrawAll(self, trans, scale);
 }
 
 static uint32_t hook_CreateBitmapTexture(
@@ -435,21 +435,12 @@ static void install_hud_hooks_if_needed(void) {
     if (g_hud_scale >= 0.995f && !g_hud_fix_aspect) return;
     if (!sym_SpriteElementGet) return;
 
-    void *p_hud = dlsym(RTLD_DEFAULT, "_ZN14EPersistentHUD6RenderEv");
-    if (p_hud) {
-        /* push ebp; mov ebp,esp; push edi; push esi; push ebx */
-        static const uint8_t expected_hud[6] = { 0x55, 0x89, 0xE5, 0x57, 0x56, 0x53 };
-        orig_PersistentHUD_Render = (fn_HudRender)install_x86_hook(
-            p_hud, expected_hud, sizeof(expected_hud), (void *)hook_PersistentHUD_Render
-        );
-    }
-
-    void *p_cnt = dlsym(RTLD_DEFAULT, "_ZN11EHUDCounter6RenderEv");
-    if (p_cnt) {
+    void *p_draw = dlsym(RTLD_DEFAULT, "_ZN14ESpriteManager7DrawAllEPK5EVec2S2_");
+    if (p_draw) {
         /* push ebp; mov ebp,esp; push esi; push ebx */
-        static const uint8_t expected_cnt[5] = { 0x55, 0x89, 0xE5, 0x56, 0x53 };
-        orig_HUDCounter_Render = (fn_HudRender)install_x86_hook(
-            p_cnt, expected_cnt, sizeof(expected_cnt), (void *)hook_HUDCounter_Render
+        static const uint8_t expected_draw[5] = { 0x55, 0x89, 0xE5, 0x56, 0x53 };
+        orig_SpriteManager_DrawAll = (fn_SpriteDrawAll)install_x86_hook(
+            p_draw, expected_draw, sizeof(expected_draw), (void *)hook_SpriteManager_DrawAll
         );
     }
 }
@@ -773,10 +764,9 @@ static void apply_frame_enhancements(void) {
         char buf[512];
         snprintf(
             buf, sizeof(buf),
-            "[psygraphics] first frame active: cam=%p hudHook=%d cntHook=%d rtHook=%d blurTex=%d shadowTex=%d shadowDistPatched=%d farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f)\n",
+            "[psygraphics] first frame active: cam=%p spriteDrawHook=%d rtHook=%d blurTex=%d shadowTex=%d shadowDistPatched=%d farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f)\n",
             cam,
-            orig_PersistentHUD_Render != NULL ? 1 : 0,
-            orig_HUDCounter_Render != NULL ? 1 : 0,
+            orig_SpriteManager_DrawAll != NULL ? 1 : 0,
             orig_CreateBitmapTexture != NULL ? 1 : 0,
             g_blur_textures_upscaled,
             g_shadow_textures_upscaled,
