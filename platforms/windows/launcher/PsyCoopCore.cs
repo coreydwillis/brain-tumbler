@@ -723,10 +723,12 @@ namespace PsyCoopDX
             if (TestWordBlocked(pName) || TestWordBlocked(sName) || TestWordBlocked(rCode))
                 throw new InvalidOperationException("Player Name, Server Name, or Room Code contains blocked language. Please choose a different name.");
 
+            var normalizedMode = SanitizeIniValue(opts.Mode, 16).ToLowerInvariant();
+            if (normalizedMode == "join") normalizedMode = "client";
             var iniLines = new[]
             {
                 "[psycoopdx]",
-                "mode = " + SanitizeIniValue(opts.Mode, 16),
+                "mode = " + normalizedMode,
                 "host = " + SanitizeIniValue(opts.HostIp, 64),
                 "port = " + Clamp(opts.Port, 1, 65535),
                 "name = " + pName,

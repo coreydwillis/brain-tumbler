@@ -26,9 +26,16 @@ namespace PsyCoopDX
         InfoBar updateBar, gameStatusBar;
         FluentButton btnInstallUpdate;
         TextField tbGameDir, tbPlayerName, tbCharSearch;
-        FluentCombo cbCharacter;
-        List<CharacterEntry> filteredCharacters = new List<CharacterEntry>(PsyCoopData.Characters);
+        CharacterEntry selectedCharacter = PsyCoopData.Characters[0];
+        readonly List<CharacterCard> charCards = new List<CharacterCard>();
+        readonly Dictionary<string, Image> portraitImages = new Dictionary<string, Image>(StringComparer.OrdinalIgnoreCase);
+        readonly ToolTip charTooltips = new ToolTip();
+        Panel charGridPanel;
+        InkLabel lblCharMatchCount, lblCharEmpty;
+        FluentButton btnClearCharSearch;
+        ProfileSummaryBar hostProfileBar, joinProfileBar;
         ToggleSwitch tgShowRadar, tgCompactHud;
+        string lastExtractedGameDir = "";
 
         // Host page
         FluentCombo cbMode, cbWorld, cbHostTransport, cbSaveSlot, cbSeekerMap;
@@ -321,35 +328,20 @@ namespace PsyCoopDX
             var page = NewPage();
             int y = 4;
 
-            y = AddHeading(page, "Your Player Profile", y);
-            var profCard = AddCard(page, y, 160);
-            var ln = Theme.Label("Player Name", Theme.BodyStrong);
-            ln.Location = new Point(16, 14);
+            y = AddHeading(page, "Your Psychonaut Profile", y);
+            var profCard = AddCard(page, y, 88);
+            var ln = Theme.Label("Display Name", Theme.BodyStrong);
+            ln.Location = new Point(16, 12);
             profCard.Controls.Add(ln);
-            tbPlayerName = new TextField { Bounds = new Rectangle(16, 38, 280, 32), Text = Environment.UserName };
+            tbPlayerName = new TextField { Bounds = new Rectangle(16, 36, 300, 32), Text = Environment.UserName };
+            tbPlayerName.Box.TextChanged += (o, e) => UpdateProfileBars();
             profCard.Controls.Add(tbPlayerName);
 
-            var lcs = Theme.Label("Filter 60 Playable Characters", Theme.BodyStrong);
-            lcs.Location = new Point(320, 14);
-            profCard.Controls.Add(lcs);
-            tbCharSearch = new TextField { Bounds = new Rectangle(320, 38, profCard.Width - 336, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            tbCharSearch.Box.TextChanged += (o, e) => FilterCharacters();
-            profCard.Controls.Add(tbCharSearch);
+            var lHint = Theme.Label("Used automatically whenever you Host or Join. Swap live in-game with F6.", Theme.Caption, Ink.Secondary);
+            lHint.Location = new Point(334, 42);
+            profCard.Controls.Add(lHint);
+            y += 96;
 
-            var lc = Theme.Label("Character", Theme.BodyStrong);
-            lc.Location = new Point(16, 86);
-            profCard.Controls.Add(lc);
-            cbCharacter = new FluentCombo { Bounds = new Rectangle(16, 110, profCard.Width - 32, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            foreach (var ch in PsyCoopData.Characters) cbCharacter.Items.Add(ch);
-            cbCharacter.SelectedIndex = 0;
-            profCard.Controls.Add(cbCharacter);
-            y += 170;
-
-            y = AddHeading(page, "In-Game HUD Overlay", y);
-            y = AddToggleRow(page, y, "Show Teammate & Objective Radar", "Yaw-rotated HUD radar showing peers, beacons, and Safe Zone", true, out tgShowRadar);
-            y = AddToggleRow(page, y, "Compact HUD Mode", "Minimal banner and compact roster overlay", false, out tgCompactHud);
-
-            y += 8;
             y = AddHeading(page, "Psychonauts Installation", y);
             var dirCard = AddCard(page, y, 64);
             tbGameDir = new TextField { Bounds = new Rectangle(14, 16, dirCard.Width - 150, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -364,6 +356,79 @@ namespace PsyCoopDX
                 if (!string.IsNullOrEmpty(picked)) tbGameDir.Text = picked;
             };
             dirCard.Controls.Add(btnBrowse);
+            y += 72;
+
+            y = AddHeading(page, "In-Game HUD Overlay", y);
+            y = AddToggleRow(page, y, "Show Teammate & Objective Radar", "Yaw-rotated HUD radar showing peers, beacons, and Safe Zone", true, out tgShowRadar);
+            y = AddToggleRow(page, y, "Compact HUD Mode", "Minimal banner and compact roster overlay", false, out tgCompactHud);
+            y += 6;
+
+            // Playable Character (60 Verified Models) header + match count + Surprise Me
+            var charHdr = new Surface { Bounds = new Rectangle(4, y, CardW, 36), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            var lCharTitle = Theme.Label("Playable Character (" + PsyCoopData.Characters.Length + " Verified Models)", Theme.BodyStrong);
+            lCharTitle.Location = new Point(0, 4);
+            charHdr.Controls.Add(lCharTitle);
+
+            var btnRandom = Theme.Button("Surprise Me (Random)", false).Fit(166);
+            btnRandom.Location = new Point(charHdr.Width - btnRandom.Width, 2);
+            btnRandom.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnRandom.Click += (o, e) => PickRandomCharacter();
+            charHdr.Controls.Add(btnRandom);
+
+            lblCharMatchCount = Theme.Label(PsyCoopData.Characters.Length + " of " + PsyCoopData.Characters.Length, Theme.Caption, Ink.Secondary);
+            lblCharMatchCount.Location = new Point(btnRandom.Left - 80, 10);
+            lblCharMatchCount.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            charHdr.Controls.Add(lblCharMatchCount);
+            page.Controls.Add(charHdr);
+            y += 42;
+
+            var searchCard = AddCard(page, y, 56);
+            tbCharSearch = new TextField { Bounds = new Rectangle(14, 12, searchCard.Width - 126, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            tbCharSearch.Box.TextChanged += (o, e) => FilterCharacters();
+            searchCard.Controls.Add(tbCharSearch);
+            btnClearCharSearch = Theme.Button("Clear").Fit(92);
+            btnClearCharSearch.Location = new Point(searchCard.Width - btnClearCharSearch.Width - 14, 12);
+            btnClearCharSearch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnClearCharSearch.Click += (o, e) => tbCharSearch.Text = "";
+            searchCard.Controls.Add(btnClearCharSearch);
+            y += 64;
+
+            lblCharEmpty = Theme.Label("No matching characters found. Try clearing your search.", Theme.Body, Ink.Secondary);
+            lblCharEmpty.Location = new Point(8, y + 6);
+            lblCharEmpty.Visible = false;
+            page.Controls.Add(lblCharEmpty);
+
+            charGridPanel = new Panel
+            {
+                Bounds = new Rectangle(4, y, CardW, 400),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                BackColor = Color.Transparent,
+            };
+            charGridPanel.SizeChanged += (o, e) => LayoutCharacterGrid();
+            page.Controls.Add(charGridPanel);
+
+            charCards.Clear();
+            foreach (var ch in PsyCoopData.Characters)
+            {
+                var card = new CharacterCard(ch);
+                var captured = ch;
+                card.Chosen += (o, e) => SelectCharacter(captured);
+                card.Selected = ch.Id == selectedCharacter.Id;
+                charTooltips.SetToolTip(card, ch.DisplayName + " - " + ch.Role);
+                var cached = PortraitExtractor.GetCachedPortraitPath(ch.Id);
+                if (cached != null)
+                {
+                    var img = LoadPortraitBitmap(cached);
+                    if (img != null)
+                    {
+                        portraitImages[ch.Id] = img;
+                        card.SetPortrait(img);
+                    }
+                }
+                charCards.Add(card);
+                charGridPanel.Controls.Add(card);
+            }
+            LayoutCharacterGrid();
 
             return page;
         }
@@ -394,6 +459,15 @@ namespace PsyCoopDX
             };
             page.Controls.Add(gameStatusBar);
             y += 58;
+
+            hostProfileBar = new ProfileSummaryBar
+            {
+                Bounds = new Rectangle(4, y, CardW, 56),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            };
+            hostProfileBar.EditRequested += (o, e) => ShowPage(2);
+            page.Controls.Add(hostProfileBar);
+            y += 66;
 
             y = AddHeading(page, "Mode & Starting World", y);
             var modeCard = AddCard(page, y, 108);
@@ -575,6 +649,15 @@ namespace PsyCoopDX
         {
             var page = NewPage();
             int y = 4;
+
+            joinProfileBar = new ProfileSummaryBar
+            {
+                Bounds = new Rectangle(4, y, CardW, 56),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            };
+            joinProfileBar.EditRequested += (o, e) => ShowPage(2);
+            page.Controls.Add(joinProfileBar);
+            y += 66;
 
             y = AddHeading(page, "Join by Invite Code, Direct IP, or Online Room", y);
             var joinCard = AddCard(page, y, 120);
@@ -775,26 +858,129 @@ namespace PsyCoopDX
                 bool hasDll = File.Exists(Path.Combine(d, "dinput8.dll"));
                 gameStatusBar.Severity = Severity.Success;
                 gameStatusBar.Text = "Psychonauts ready: " + d + (hasDll ? " (dinput8.dll staged)" : " (dinput8.dll will stage on launch)");
+                StartPortraitExtractionAsync(d);
             }
             else
             {
                 gameStatusBar.Severity = Severity.Warning;
                 gameStatusBar.Text = "Psychonauts.exe not found yet. Click Browse to locate your Steam or GOG install.";
             }
+            UpdateProfileBars();
+        }
+
+        static Image LoadPortraitBitmap(string path)
+        {
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                using (var ms = new MemoryStream(bytes))
+                using (var tmp = Image.FromStream(ms))
+                    return new Bitmap(tmp);
+            }
+            catch (Exception) { return null; }
+        }
+
+        void StartPortraitExtractionAsync(string gameDir)
+        {
+            if (string.IsNullOrWhiteSpace(gameDir)) return;
+            if (string.Equals(lastExtractedGameDir, gameDir, StringComparison.OrdinalIgnoreCase) && portraitImages.Count >= 50)
+                return;
+            lastExtractedGameDir = gameDir;
+
+            Task.Factory.StartNew(() => PortraitExtractor.ExtractAll(gameDir)).ContinueWith(t =>
+            {
+                if (IsDisposed || t.IsFaulted || t.Result == null || t.Result.Count == 0) return;
+                var loaded = new Dictionary<string, Image>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in t.Result)
+                {
+                    var img = LoadPortraitBitmap(kv.Value);
+                    if (img != null) loaded[kv.Key] = img;
+                }
+                if (loaded.Count == 0 || IsDisposed) return;
+                try
+                {
+                    BeginInvoke(new Action(() =>
+                    {
+                        if (IsDisposed) return;
+                        foreach (var kv in loaded)
+                            portraitImages[kv.Key] = kv.Value;
+                        foreach (var card in charCards)
+                        {
+                            Image img;
+                            if (portraitImages.TryGetValue(card.Entry.Id, out img))
+                                card.SetPortrait(img);
+                        }
+                        UpdateProfileBars();
+                    }));
+                }
+                catch (Exception) { }
+            });
+        }
+
+        void SelectCharacter(CharacterEntry ch)
+        {
+            if (ch == null) return;
+            selectedCharacter = ch;
+            foreach (var card in charCards)
+                card.Selected = card.Entry.Id == ch.Id;
+            UpdateProfileBars();
+            statusLabel.Text = "Character set to " + ch.DisplayName + " (" + ch.Role + ").";
+        }
+
+        void PickRandomCharacter()
+        {
+            var rng = new Random();
+            var pool = PsyCoopData.Characters.Where(c => c.Id != selectedCharacter.Id).ToArray();
+            var pick = pool.Length > 0 ? pool[rng.Next(pool.Length)] : PsyCoopData.Characters[0];
+            SelectCharacter(pick);
+        }
+
+        void UpdateProfileBars()
+        {
+            Image img = null;
+            if (selectedCharacter != null) portraitImages.TryGetValue(selectedCharacter.Id, out img);
+            var pname = tbPlayerName != null ? tbPlayerName.Text : Environment.UserName;
+            if (hostProfileBar != null) hostProfileBar.UpdateProfile(pname, selectedCharacter, img);
+            if (joinProfileBar != null) joinProfileBar.UpdateProfile(pname, selectedCharacter, img);
         }
 
         void FilterCharacters()
         {
-            var q = (tbCharSearch.Text ?? "").Trim().ToLowerInvariant();
-            var prev = cbCharacter.SelectedItem as CharacterEntry;
-            cbCharacter.Items.Clear();
-            filteredCharacters = PsyCoopData.Characters
-                .Where(c => string.IsNullOrEmpty(q) || c.Name.ToLowerInvariant().Contains(q) || c.Id.ToLowerInvariant().Contains(q))
-                .ToList();
-            if (filteredCharacters.Count == 0) filteredCharacters.Add(PsyCoopData.Characters[0]);
-            foreach (var c in filteredCharacters) cbCharacter.Items.Add(c);
-            int idx = prev != null ? filteredCharacters.FindIndex(c => c.Id == prev.Id) : 0;
-            cbCharacter.SelectedIndex = idx >= 0 ? idx : 0;
+            LayoutCharacterGrid();
+        }
+
+        void LayoutCharacterGrid()
+        {
+            if (charGridPanel == null) return;
+            var q = tbCharSearch != null ? (tbCharSearch.Text ?? "").Trim().ToLowerInvariant() : "";
+            int availW = Math.Max(Theme.S(420), charGridPanel.Width);
+            int gap = Theme.S(10);
+            int cols = availW >= Theme.S(640) ? 3 : 2;
+            int cardW = (availW - gap * (cols - 1)) / cols;
+            int cardH = Theme.S(64);
+
+            charGridPanel.SuspendLayout();
+            int shown = 0;
+            foreach (var card in charCards)
+            {
+                bool match = string.IsNullOrEmpty(q) || card.SearchKey.Contains(q);
+                card.Visible = match;
+                if (match)
+                {
+                    int col = shown % cols;
+                    int row = shown / cols;
+                    card.Bounds = new Rectangle(col * (cardW + gap), row * (cardH + gap), cardW, cardH);
+                    shown++;
+                }
+            }
+            int rows = shown > 0 ? (shown + cols - 1) / cols : 0;
+            charGridPanel.Height = rows > 0 ? rows * (cardH + gap) + Theme.S(12) : Theme.S(12);
+            charGridPanel.ResumeLayout(true);
+
+            if (lblCharMatchCount != null)
+                lblCharMatchCount.Text = shown + " of " + PsyCoopData.Characters.Length;
+            if (lblCharEmpty != null)
+                lblCharEmpty.Visible = shown == 0;
         }
 
         void UpdateModeSummary()
@@ -828,7 +1014,7 @@ namespace PsyCoopDX
 
         LaunchOptions CollectBaseOptions(string mode)
         {
-            var ch = cbCharacter.SelectedItem as CharacterEntry ?? PsyCoopData.Characters[0];
+            var ch = selectedCharacter ?? PsyCoopData.Characters[0];
             var gm = cbMode.SelectedItem as ModeEntry ?? PsyCoopData.Modes[0];
             var wr = cbWorld.SelectedItem as WorldEntry ?? PsyCoopData.Worlds[0];
             var sm = cbSeekerMap.SelectedItem as WorldEntry ?? PsyCoopData.Worlds[0];
@@ -905,7 +1091,7 @@ namespace PsyCoopDX
                 MessageDialog.Show(this, ProductInfo.Name, "Enter an Invite Code (PSY-...), Direct IP:Port, or Online Room (ROOM@relay:27779).", Severity.Warning);
                 return;
             }
-            var opts = CollectBaseOptions("join");
+            var opts = CollectBaseOptions("client");
             opts.Password = tbJoinPassword.Text;
 
             var online = PsyCoopCore.ParseOnlineInvite(raw);
@@ -943,7 +1129,7 @@ namespace PsyCoopDX
         {
             if (lanList.SelectedIndex < 0 || lanList.SelectedIndex >= lanLobbies.Count) return;
             var lob = lanLobbies[lanList.SelectedIndex];
-            var opts = CollectBaseOptions("join");
+            var opts = CollectBaseOptions("client");
             opts.HostIp = lob.Ip;
             opts.Port = lob.Port;
             opts.Password = lob.HasPassword ? PromptPassword(lob.ServerName) : "";
@@ -955,7 +1141,7 @@ namespace PsyCoopDX
         {
             if (onlineList.SelectedIndex < 0 || onlineList.SelectedIndex >= filteredOnlineLobbies.Count) return;
             var lob = filteredOnlineLobbies[onlineList.SelectedIndex];
-            var opts = CollectBaseOptions("join");
+            var opts = CollectBaseOptions("client");
             opts.RelayHost = lob.RelayHost;
             opts.RelayPort = lob.RelayPort;
             opts.RoomCode = lob.RoomCode;

@@ -149,6 +149,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     }
 
     if (const char* v = std::getenv("PSYCOOP_MODE")) cfg.mode = v;
+    if (cfg.mode == "join") cfg.mode = "client";
     if (const char* v = std::getenv("PSYCOOP_HOST")) cfg.host_ip = v;
     if (const char* v = std::getenv("PSYCOOP_PORT")) cfg.port = parse_port_str(v, cfg.port);
     if (const char* v = std::getenv("PSYCOOP_NAME")) cfg.player_name = v;
