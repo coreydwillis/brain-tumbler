@@ -317,6 +317,7 @@ public:
 
         // 2. Top-Right Gamemode Card, Progress Bar, Top-Center Urgent Banner, Radar & Bottom-Left Hotkey Strip
         if (mode_panel.visible && (!mode_panel.title.empty() || !mode_panel.center_alert.empty())) {
+            float mx = static_cast<float>(vp[2]);
             float my = 14.0f;
             float mh = 0.0f;
             if (!mode_panel.title.empty()) {
@@ -339,7 +340,7 @@ public:
                                                mode_panel.scoreboard_lines.size();
                 const float mw = std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.2f + 6.0f);
                 mh = header_h + static_cast<float>(body_lines) * line_h + bar_h + div_h + pad * 1.4f;
-                const float mx = std::max(x0, static_cast<float>(vp[2]) - mw - 14.0f);
+                mx = std::max(x0, static_cast<float>(vp[2]) - mw - 14.0f);
 
                 draw_panel(mx, my, mw, mh, ar, ag, ab, 0.96f);
                 // Accent-tinted header strip
