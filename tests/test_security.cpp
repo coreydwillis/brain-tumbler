@@ -231,14 +231,14 @@ int main() {
     // 5. CharacterRegistry NPC locomotion retargeting metadata sanity
     {
         const auto& lili = CharacterRegistry::find_by_id(CharacterId::Lili);
-        PSY_CHECK(lili.npc_move_anim == "anims/campkids/run01.jan");
-        PSY_CHECK(lili.npc_jump_anim == "anims/campkids/jumpjoy01.jan");
+        PSY_CHECK(lili.npc_move_anim == "anims/lili/psycoop_walk.jan");
+        PSY_CHECK(lili.npc_jump_anim == "anims/lili/psycoop_jump.jan");
         const auto& sasha = CharacterRegistry::find_by_id(CharacterId::SashaNein);
-        PSY_CHECK(sasha.npc_move_anim == "anims/gman/walk.jan");
+        PSY_CHECK(sasha.npc_move_anim == "anims/sasha/psycoop_walk.jan");
         const auto& milla = CharacterRegistry::find_by_id(CharacterId::MillaVodello);
-        PSY_CHECK(milla.npc_move_anim == "anims/shegore/walk.jan");
+        PSY_CHECK(milla.npc_move_anim == "anims/milla/psycoop_walk.jan");
         const auto& coach = CharacterRegistry::find_by_id(CharacterId::CoachOleander);
-        PSY_CHECK(coach.npc_move_anim == "anims/kid_coach/kidcoach_run.jan");
+        PSY_CHECK(coach.npc_move_anim == "anims/coach/psycoop_walk.jan");
         const auto& bobby = CharacterRegistry::find_by_id(CharacterId::BobbyZilch);
         PSY_CHECK(!bobby.uses_raz_rig);
         PSY_CHECK(bobby.npc_move_anim == "anims/bobby/run.jan");
