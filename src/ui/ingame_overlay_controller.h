@@ -418,10 +418,14 @@ private:
         NextSpectateTarget,
         TogglePhotoMode,
         ShowLeaderboard,
+        VoteYes,
+        VoteNo,
         Unstuck,
         ToggleReady,
         ShowInvite,
         CycleMode,
+        RollRandomMode,
+        CycleChaosMutator,
         StartRound,
         NextBossStage,
         StopRound,
@@ -491,6 +495,7 @@ private:
             case GameMode::PsychicCrown: return "Psychic Crown";
             case GameMode::FloorIsLava: return "Floor Is Lava";
             case GameMode::FreezeTag: return "Psychic Freeze Tag";
+            case GameMode::HotPotato: return "Psychic Hot Potato";
             case GameMode::Coop:
             default: return "Co-op Campaign";
         }
@@ -606,6 +611,15 @@ private:
         items.push_back({MenuActionId::ShowLeaderboard,
                          "Session Leaderboard & MVP",
                          "/mvp"});
+        {
+            auto va = net.session().global_sync_table().get("voteActive");
+            if (va && std::holds_alternative<bool>(*va) && std::get<bool>(*va)) {
+                auto vl = net.session().global_sync_table().get("voteLabel");
+                const std::string lbl = (vl && std::holds_alternative<std::string>(*vl)) ? std::get<std::string>(*vl) : "Vote";
+                items.push_back({MenuActionId::VoteYes, "Vote YES: " + lbl, "/yes"});
+                items.push_back({MenuActionId::VoteNo,  "Vote NO: " + lbl,  "/no"});
+            }
+        }
         items.push_back({MenuActionId::Unstuck, "Unstuck / Safe Reposition", "/unstuck"});
         items.push_back({MenuActionId::ToggleReady,
                          net.local_ready() ? "Ready Check: READY (Click to Cancel)"
@@ -623,6 +637,16 @@ private:
         if (is_host) {
             items.push_back({MenuActionId::CycleMode,
                              "Cycle Gamemode (" + mode_display_name(mode) + ")", kModeKey});
+            items.push_back({MenuActionId::RollRandomMode,
+                             "Roll Random Party Mode (Shuffle)", "/randommode"});
+            {
+                auto cm = net.session().global_sync_table().get("chaosMutator");
+                const std::string cstr = (cm && std::holds_alternative<std::string>(*cm)) ? std::get<std::string>(*cm) : "";
+                items.push_back({MenuActionId::CycleChaosMutator,
+                                 cstr.empty() ? "Chaos Mutator: OFF (Roll Fun Preset)"
+                                              : ("Chaos Mutator: " + cstr.substr(0, 18) + " (Next)"),
+                                 "/chaos"});
+            }
             if (mode != GameMode::Coop) {
                 items.push_back({MenuActionId::StartRound,
                                  mode == GameMode::BossRush ? "Start / Restart Boss Rush (Stage 1)"
@@ -877,6 +901,14 @@ private:
                 gm.handle_chat_command(net, &adapter, "/mvp");
                 menu_open_ = false;
                 break;
+            case MenuActionId::VoteYes:
+                gm.handle_chat_command(net, &adapter, "/yes");
+                menu_open_ = false;
+                break;
+            case MenuActionId::VoteNo:
+                gm.handle_chat_command(net, &adapter, "/no");
+                menu_open_ = false;
+                break;
             case MenuActionId::Unstuck:
                 net.unstuck_local_player(adapter);
                 menu_open_ = false;
@@ -891,6 +923,12 @@ private:
                 break;
             case MenuActionId::CycleMode:
                 gm.cycle_mode(net, &adapter);
+                break;
+            case MenuActionId::RollRandomMode:
+                gm.pick_random_party_mode(net, &adapter);
+                break;
+            case MenuActionId::CycleChaosMutator:
+                gm.apply_chaos_mutator(net, &adapter, -1);
                 break;
             case MenuActionId::StartRound:
                 gm.start_active_mode_round(net, &adapter);
@@ -1165,16 +1203,26 @@ private:
             return matches;
         }
 
-        if (low.rfind("/mode ", 0) == 0) {
-            static const std::array<const char*, 11> kModes = {
+        if (low.rfind("/mode ", 0) == 0 || low.rfind("/vote ", 0) == 0) {
+            const bool is_vote = (low.rfind("/vote ", 0) == 0);
+            const std::string base = is_vote ? "/vote " : "/mode ";
+            static const std::array<const char*, 12> kModes = {
                 "coop", "hide_and_seek", "tag", "figment_hunt",
-                "king_of_the_mind", "mental_race", "infection", "boss_rush", "keep_away", "floor_is_lava", "freeze_tag"
+                "king_of_the_mind", "mental_race", "infection", "boss_rush",
+                "keep_away", "floor_is_lava", "freeze_tag", "hot_potato"
             };
-            const std::string prefix = low.substr(6);
+            const std::string prefix = low.substr(base.size());
             for (const char* m : kModes) {
                 const std::string ms(m);
                 if (ms.rfind(prefix, 0) == 0) {
-                    matches.push_back("/mode " + ms);
+                    matches.push_back(base + ms);
+                }
+            }
+            if (is_vote) {
+                for (const auto& w : WorldRegistry::builtins()) {
+                    if (w.short_alias.rfind(prefix, 0) == 0) {
+                        matches.push_back(base + w.short_alias);
+                    }
                 }
             }
             return matches;
@@ -1312,12 +1360,23 @@ private:
             return matches;
         }
 
+        if (low.rfind("/chaos ", 0) == 0) {
+            const std::string prefix = low.substr(7);
+            for (const char* opt : {"roll", "off", "1", "2", "3", "4", "5"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/chaos " + os);
+                }
+            }
+            return matches;
+        }
+
         static constexpr const char* kCommands[] = {
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/unstuck",
-            "/checkpoint", "/cp", "/returncp", "/clearcp",
+            "/vote ", "/yes", "/no", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/players", "/emote ", "/helpme", "/followme", "/gg",
-            "/mode ", "/stopround", "/hidestart", "/tagstart",
-            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart",
+            "/mode ", "/randommode", "/chaos ", "/stopround", "/hidestart", "/tagstart",
+            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",

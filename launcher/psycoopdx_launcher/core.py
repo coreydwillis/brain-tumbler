@@ -153,6 +153,7 @@ GAMEMODES: tuple[tuple[str, str], ...] = (
     ("keep_away", "Psychic Crown"),
     ("floor_is_lava", "Floor Is Lava"),
     ("freeze_tag", "Psychic Freeze Tag"),
+    ("hot_potato", "Psychic Hot Potato"),
 )
 
 GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
@@ -199,6 +200,10 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     "freeze_tag": (
         "PSYCHIC FREEZE TAG",
         "Taggers freeze Runners in psychic stasis (+25 pts)! Unfrozen teammates touch frozen allies to thaw them (+25 pts & 2.5s thaw shield)!",
+    ),
+    "hot_potato": (
+        "PSYCHIC HOT POTATO",
+        "A ticking Psychic Bomb shrinks from 15s down to 8s each wave! Touch an alive rival after the 1.5s shield to pass it (+20 pts); detonation eliminates the holder and last standing wins (+150 pts)!",
     ),
 }
 

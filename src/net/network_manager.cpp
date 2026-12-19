@@ -1771,6 +1771,10 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
         if (out_mode_label) *out_mode_label = "Psychic Freeze Tag";
         return true;
     }
+    if (mode == "hot_potato" || mode == "hotpotato" || mode == "potato" || mode == "bomb") {
+        if (out_mode_label) *out_mode_label = "Psychic Hot Potato";
+        return true;
+    }
     return false;
 }
 

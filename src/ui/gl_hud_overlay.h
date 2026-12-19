@@ -1167,6 +1167,8 @@ private:
                    low.find("stole the ") != std::string::npos ||
                    low.find("claimed the ") != std::string::npos ||
                    low.find("thawed ") != std::string::npos ||
+                   low.find("vote passed") != std::string::npos ||
+                   low.find("chaos mutator") != std::string::npos ||
                    low.find("session leaderboard") != std::string::npos ||
                    low.find("mvp #1") != std::string::npos ||
                    low.find("double ") != std::string::npos ||

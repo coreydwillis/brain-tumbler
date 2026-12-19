@@ -15,7 +15,7 @@
     </p>
     <ul>
       <li>Explore Whispering Rock and different Mental Worlds independently while sharing PSI powers, rank, and campaign progress</li>
-      <li>Play 11 built-in multiplayer modes (Co-op Campaign, Hide &amp; Seek, Psychic Tag, Figment Hunt, King of the Mind, Mental Race, Censor Infection, Boss Rush, Psychic Crown, Floor Is Lava, and Psychic Freeze Tag) with 45 playable Psychonauts characters</li>
+      <li>Play 12 built-in multiplayer modes (Co-op Campaign, Hide &amp; Seek, Psychic Tag, Figment Hunt, King of the Mind, Mental Race, Censor Infection, Boss Rush, Psychic Crown, Floor Is Lava, Psychic Freeze Tag, and Psychic Hot Potato) with 45 playable Psychonauts characters</li>
       <li>Discover LAN lobbies automatically or share short PSY invite codes across Linux, macOS, and Windows</li>
       <li>Start directly in the game world or keep all story cutscenes for Story Co-op</li>
     </ul>
@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.62" date="2026-12-19">
+      <description>
+        <p>Critical cross-platform startup crash hotfix + expanded multiplayer party features across Linux, macOS, and Windows: fixes the immediate v0.9.60/v0.9.61 host/launch SIGSEGV on all OSes caused by calling Lua_GetPlayerPsiBlastCharge() during GameApp::StartUp before EPsiBlastManager is initialized (and guards physics/FX polling on INIT/MENU/STMU); fixes literal &amp;amp; entity text appearing on GTK4/libadwaita Adw.ComboRow titles and subtitles (such as Enemy &amp; Boss Health/Speed and Game Mode subtitles) on libadwaita 1.8+; adds the 12th built-in gamemode Psychic Hot Potato (hot_potato / /potatostart), where a ticking Psychic Bomb shrinks from 15s down to 8s per wave, passing on contact after a 1.5s shield earns +20 pts, detonation eliminates the holder with FirestartingDetonate SFX, surviving waves earn +30 pts, and last standing wins +150 pts; adds 5 one-click Party Chaos Mutator presets (/chaos [roll|off|1..5] and F2 Quick Menu: Moon Giants, Tiny Turbo, Heavy Brawlers, Glass Cannon, and Psychic Anarchy) plus Random Party Mode rolling (/randommode / /shuffle and F2 Quick Menu); and adds Multiplayer Lobby Map &amp; Mode Voting (/vote &lt;mode|world&gt;, /yes, /no, live HUD countdown banner, and dynamic F2 Vote YES/NO Quick Menu buttons) allowing any connected player to propose a world warp or mode change that auto-executes on majority vote.</p>
+      </description>
+    </release>
     <release version="0.9.61" date="2026-12-19">
       <description>
         <p>Major bug-fix, polish, and new-feature release across Linux, macOS, and Windows: adds the 11th gamemode Psychic Freeze Tag (freeze_tag / /freezestart, where unfrozen teammates touch frozen allies to thaw them for +25 pts and a 2.5s shield), Server-Wide One-Hit KO Hardcore Mode (/onehit, F2 Quick Menu, and all 3 launchers), and Session Leaderboard &amp; MVP tracker (/mvp); adds Character Scale (50%-175% Tiny/Giant) controls to all 3 launchers and psycoopdx.ini; fixes a Windows password prompt crash ($bgPanel), Windows Boss Rush starting map, macOS Boss Rush Revive/Heal toggles, /lavastart and /crownstart world alias resolution, Floor Is Lava score reset and arena-only rewards, Spectate Mode competitive exploit and clean disconnect restore, leave_multiplayer rule/physics resets, isCaught sync authority, Lua 4.0 _lh_checkArgs vararg hooks for AddTutorialBox and AttachInventoryEntityToPlayer, 12 characters' missing .isb voice banks and 22 missing voice-overlap suffixes, NPC proxy cleanup on Area-Host promotion and KILL events, Photo Mode 3D DrawText suppression and F12 leave-confirm visibility, and Win32 HUD scrollbar/radar label/text-clipping parity.</p>
