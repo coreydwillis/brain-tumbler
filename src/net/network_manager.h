@@ -197,6 +197,10 @@ public:
     void configure_one_hit_ko(bool enabled) {
         one_hit_ko_ = enabled;
     }
+    void configure_hud_prefs(bool show_radar, bool compact_hud) {
+        show_radar_ = show_radar;
+        compact_hud_ = compact_hud;
+    }
     void configure_coop_support(bool coop_revive, bool shared_healing) {
         coop_revive_ = coop_revive;
         shared_healing_ = shared_healing;
@@ -248,6 +252,10 @@ public:
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
     bool photo_mode() const { return photo_mode_; }
     void set_photo_mode(bool enabled, EngineAdapter* adapter = nullptr);
+    bool show_radar() const { return show_radar_; }
+    void set_show_radar(bool enabled, EngineAdapter* adapter = nullptr);
+    bool compact_hud() const { return compact_hud_; }
+    void set_compact_hud(bool enabled, EngineAdapter* adapter = nullptr);
     bool is_spectating() const { return spectate_target_slot_ != 0xFF; }
     std::uint8_t spectate_target_slot() const { return spectate_target_slot_; }
     std::string spectate_target_name() const;
@@ -431,6 +439,8 @@ private:
     std::string retry_room_code_;
     std::string retry_display_name_;
     bool photo_mode_ = false;
+    bool show_radar_ = true;
+    bool compact_hud_ = false;
     int player_scale_pct_ = 100;
     bool one_hit_ko_ = false;
     bool countdown_active_ = false;

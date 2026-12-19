@@ -1771,6 +1771,28 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/radar") {
+        std::string arg;
+        iss >> arg;
+        const std::string low = to_lower_ascii(arg);
+        bool next_state = !net.show_radar();
+        if (low == "on" || low == "show" || low == "1" || low == "true") next_state = true;
+        else if (low == "off" || low == "hide" || low == "0" || low == "false") next_state = false;
+        net.set_show_radar(next_state, adapter);
+        return true;
+    }
+
+    if (cmd == "/compacthud" || cmd == "/compact" || cmd == "/hudcompact") {
+        std::string arg;
+        iss >> arg;
+        const std::string low = to_lower_ascii(arg);
+        bool next_state = !net.compact_hud();
+        if (low == "on" || low == "1" || low == "true") next_state = true;
+        else if (low == "off" || low == "0" || low == "false") next_state = false;
+        net.set_compact_hud(next_state, adapter);
+        return true;
+    }
+
     if (cmd == "/stopround") {
         stop_round(net, adapter);
         return true;
@@ -2611,9 +2633,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/help") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Commands: /char | /goto | /vote <m/w> | /yes | /no | /spectate | /photo | /mvp | /tp | /emote | /ready");
+            adapter->show_hud_message("[psycoopdx] Commands: /char | /goto | /vote <m/w> | /yes | /no | /spectate | /radar | /compacthud | /photo | /mvp | /tp");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode | /randommode | /chaos | /potatostart | /freezestart | /lavastart | /scale | /onehit | /countdown");
+                adapter->show_hud_message("[psycoopdx] Host: /mode | /playlist | /nextmode | /randommode | /chaos | /potatostart | /freezestart | /scale | /onehit");
             }
         }
         return true;

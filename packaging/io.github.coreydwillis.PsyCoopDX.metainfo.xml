@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.65" date="2026-12-19">
+      <description>
+        <p>In-game HUD polish and customizable HUD preferences (#67) across Linux, macOS, and Windows: adds /radar [on|off] to show or hide the Psychic Compass Radar independently of Photo Mode and /compacthud [on|off] to hide the bottom hotkey strip and trim the status pill; adds matching F2 Quick Menu toggles, TAB autocomplete for /radar, /compacthud, and /playlist, updated /help output, psycoopdx.ini persistence (show_radar, compact_hud), and Profile HUD toggles in all three native launchers.</p>
+      </description>
+    </release>
     <release version="0.9.64" date="2026-12-19">
       <description>
         <p>Ships two v1.0 Roadmap milestones (#65 and #66) across Linux, macOS, and Windows: adds Party Playlist Auto-Rotation (/playlist [on|chaos|off], /nextmode, F2 Quick Menu toggle, and live PLAYLIST / PLAYLIST+CHAOS status-bar indicator) so lobbies automatically cycle through all 11 competitive party modes (and optionally roll fresh Chaos Mutators) after each round's podium countdown; and upgrades the embedded sandboxed Lua 5.4 Mod API to v2 with Host-guarded psy_get_gravity/psy_set_gravity, psy_get_speed/psy_set_speed, psy_get_scale/psy_set_scale, psy_is_one_hit_ko/psy_set_one_hit_ko, psy_start_countdown, psy_character_count, and psy_gamemode_count plus a new bundled mods/party-announcer/main.lua community mod (/lowg, /bighead, /hype, and round win-streak cheers).</p>

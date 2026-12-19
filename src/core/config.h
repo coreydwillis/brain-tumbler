@@ -49,6 +49,8 @@ struct CoopConfig {
     bool one_hit_ko = false;          // Server-wide One-Hit KO challenge modifier (any hit triggers KO / Downed stasis)
     bool coop_revive = true;          // Co-op Psychic Revive: downed stasis & teammate rescue instead of instant KO
     bool shared_healing = true;       // Shared Co-op Healing: health pickups share +1 HP with teammates in the same map
+    bool show_radar = true;           // Show circular Psychic Compass Radar HUD overlay (#67)
+    bool compact_hud = false;         // Compact HUD layout: hides bottom hotkey strip & trims status bar (#67)
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
@@ -120,6 +122,8 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "one_hit_ko" || key == "hardcore") cfg.one_hit_ko = parse_bool_str(val, cfg.one_hit_ko);
             else if (key == "coop_revive" || key == "revive") cfg.coop_revive = parse_bool_str(val, cfg.coop_revive);
             else if (key == "shared_healing" || key == "shared_heal") cfg.shared_healing = parse_bool_str(val, cfg.shared_healing);
+            else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
+            else if (key == "compact_hud" || key == "compact") cfg.compact_hud = parse_bool_str(val, cfg.compact_hud);
         }
     }
 
@@ -138,6 +142,8 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_ROOM_CODE")) cfg.room_code = v;
     if (const char* v = std::getenv("PSYCOOP_SERVER_NAME")) cfg.server_name = v;
     if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
+    if (const char* v = std::getenv("PSYCOOP_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
+    if (const char* v = std::getenv("PSYCOOP_COMPACT_HUD")) cfg.compact_hud = parse_bool_str(v, cfg.compact_hud);
     if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_ITEMS")) cfg.unlock_all_items = parse_bool_str(v, cfg.unlock_all_items);

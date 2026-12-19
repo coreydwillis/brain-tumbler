@@ -77,4 +77,6 @@ player_scale_pct = 100      ; 50..175 server character scale % (55 = Tiny, 165 =
 one_hit_ko = false          ; true = One-Hit KO hardcore modifier
 coop_revive = true          ; true = Co-op Psychic Revive stasis
 shared_healing = true       ; true = Shared Co-op Healing
+show_radar = true           ; true = show Psychic Compass Radar HUD (/radar)
+compact_hud = false         ; true = Compact HUD layout (/compacthud)
 ```

@@ -190,6 +190,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/countdown [3-10]` (alias `/cd`) - Trigger a synchronized `3... 2... 1... GO!` banner & chime countdown across the whole lobby (Host)
 - `/spectate [player|next|off]` (alias `/spec`) - Enter, cycle, or exit invisible Ghost Cam following a teammate in your current level
 - `/photo [on|off]` (alias `/hud`) - Toggle Multiplayer Photo Mode (hide HUD overlays for screenshots while keeping `F2`, `B`, and `F3` interactive)
+- `/radar [on|off]` / `/compacthud [on|off]` (alias `/compact`) - Show or hide the Psychic Compass Radar independently of Photo Mode, or toggle Compact HUD layout (hides bottom hotkey strip and trims the status pill)
 - `/bossstart [1-7]` / `/nextboss` - Start the 7-stage Co-op Boss Rush Gauntlet (optionally at a specific stage) or manually advance to the next boss arena (Host)
 - `/gravity <25-200|moon|low|normal|heavy>` / `/moon` - Change server-wide gravity or toggle 50% Moon Gravity (Host)
 - `/speed <50-250|slow|normal|fast|turbo|hyper>` / `/turbo` - Change server-wide player movement speed or toggle 150% Turbo Speed (Host)

@@ -560,6 +560,8 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("one_hit_ko = true", ini_text)
             self.assertIn("coop_revive = true", ini_text)
             self.assertIn("shared_healing = false", ini_text)
+            self.assertIn("show_radar = true", ini_text)
+            self.assertIn("compact_hud = false", ini_text)
 
         # Ensure GAMEMODES includes boss_rush, keep_away, floor_is_lava, freeze_tag & hot_potato and labels stay <= 22 chars
         from psycoopdx_launcher.core import GAMEMODES
@@ -579,6 +581,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("hot_potato", ps1_text)
         self.assertIn("player_scale_pct", ps1_text)
         self.assertIn("one_hit_ko", ps1_text)
+        self.assertIn("show_radar", ps1_text)
+        self.assertIn("compact_hud", ps1_text)
 
         # Ensure Adw.Toast disables Pango markup and every Adw.ComboRow uses the non-ellipsizing list factory
         # and never passes esc() into Adw.ComboRow (which defaults to use_markup=False in libadwaita 1.8+)

@@ -2689,6 +2689,26 @@ void CoopNetworkManager::set_photo_mode(bool enabled, EngineAdapter* adapter) {
     }
 }
 
+void CoopNetworkManager::set_show_radar(bool enabled, EngineAdapter* adapter) {
+    show_radar_ = enabled;
+    if (adapter) {
+        adapter->play_sound_cue(enabled ? "MenuPopup" : "MenuCancel");
+        adapter->show_hud_message(enabled
+                                      ? "[psycoopdx] Psychic Compass Radar: ON (/radar off to hide)."
+                                      : "[psycoopdx] Psychic Compass Radar: OFF (/radar on to restore).");
+    }
+}
+
+void CoopNetworkManager::set_compact_hud(bool enabled, EngineAdapter* adapter) {
+    compact_hud_ = enabled;
+    if (adapter) {
+        adapter->play_sound_cue(enabled ? "MenuPopup" : "MenuCancel");
+        adapter->show_hud_message(enabled
+                                      ? "[psycoopdx] HUD Layout: COMPACT (bottom hotkey bar hidden; /compacthud off for Standard)."
+                                      : "[psycoopdx] HUD Layout: STANDARD (full status bar and hotkey strip).");
+    }
+}
+
 std::string CoopNetworkManager::spectate_target_name() const {
     if (spectate_target_slot_ >= kMaxPlayers) return {};
     const auto& p = session_.network_players()[spectate_target_slot_];

@@ -165,6 +165,8 @@ public struct CoopLaunchConfig: Sendable {
     public var oneHitKo: Bool
     public var coopRevive: Bool
     public var sharedHealing: Bool
+    public var showRadar: Bool
+    public var compactHud: Bool
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
@@ -179,7 +181,8 @@ public struct CoopLaunchConfig: Sendable {
                 enemyDamagePct: Int = 100, enemyHealthPct: Int = 100, enemySpeedPct: Int = 100,
                 gravityPct: Int = 100, playerSpeedPct: Int = 100,
                 playerScalePct: Int = 100, oneHitKo: Bool = false,
-                coopRevive: Bool = true, sharedHealing: Bool = true) {
+                coopRevive: Bool = true, sharedHealing: Bool = true,
+                showRadar: Bool = true, compactHud: Bool = false) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -219,6 +222,8 @@ public struct CoopLaunchConfig: Sendable {
         self.oneHitKo = oneHitKo
         self.coopRevive = coopRevive
         self.sharedHealing = sharedHealing
+        self.showRadar = showRadar
+        self.compactHud = compactHud
     }
 }
 
@@ -1275,6 +1280,8 @@ public enum GameLauncher {
         env["PSYCOOP_ONE_HIT_KO"] = config.oneHitKo ? "1" : "0"
         env["PSYCOOP_COOP_REVIVE"] = config.coopRevive ? "1" : "0"
         env["PSYCOOP_SHARED_HEALING"] = config.sharedHealing ? "1" : "0"
+        env["PSYCOOP_SHOW_RADAR"] = config.showRadar ? "1" : "0"
+        env["PSYCOOP_COMPACT_HUD"] = config.compactHud ? "1" : "0"
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"
