@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.60"
+$AppVersion = "0.9.61"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -126,7 +126,8 @@ $Modes = @(
     @{ Id = "infection";        Name = "Censor Infection (Survive the Growing Censor Swarm)"; Summary = "CENSOR INFECTION: Alpha Censor morphs & hunts Survivors (+15/3s). Survive 90s (+250) or infect all." },
     @{ Id = "boss_rush";        Name = "Boss Rush (7-Boss Co-op Speedrun Gauntlet)"; Summary = "BOSS RUSH: Defeat all 7 Psychonauts bosses back-to-back with speedrun timer, All PSI Powers & Revive!" },
     @{ Id = "keep_away";        Name = "Psychic Crown (Golden Relic Keep-Away)"; Summary = "PSYCHIC CROWN: Hold the golden relic (+10 pts/s) and evade rivals; tag holder after 2.5s shield to steal (+25 pts)!" },
-    @{ Id = "floor_is_lava";    Name = "Floor Is Lava (Rising Psychic Lava Survival)"; Summary = "FLOOR IS LAVA: Climb to high ground before each rising lava wave erupts! +30 pts/wave, +150 pts last standing!" }
+    @{ Id = "floor_is_lava";    Name = "Floor Is Lava (Rising Psychic Lava Survival)"; Summary = "FLOOR IS LAVA: Climb to high ground before each rising lava wave erupts! +30 pts/wave, +150 pts last standing!" },
+    @{ Id = "freeze_tag";       Name = "Psychic Freeze Tag (Team Stasis & Thaw)"; Summary = "FREEZE TAG: Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25 pts & 2.5s shield)!" }
 )
 
 function Sanitize-IniValue([string]$val, [int]$maxLen = 64) {
@@ -674,6 +675,8 @@ function Launch-PsyCoop([hashtable]$opts) {
     $eSpdVal = if ($opts.EnemySpeedPct) { [Math]::Max(50, [Math]::Min(250, [int]$opts.EnemySpeedPct)) } else { 100 }
     $gravVal = if ($opts.GravityPct) { [Math]::Max(25, [Math]::Min(200, [int]$opts.GravityPct)) } else { 100 }
     $pSpdVal = if ($opts.PlayerSpeedPct) { [Math]::Max(50, [Math]::Min(250, [int]$opts.PlayerSpeedPct)) } else { 100 }
+    $pScaleVal = if ($opts.PlayerScalePct) { [Math]::Max(50, [Math]::Min(175, [int]$opts.PlayerScalePct)) } else { 100 }
+    $oneHitVal = if ($opts.OneHitKo) { "true" } else { "false" }
     $reviveVal = if ($null -ne $opts.CoopRevive -and -not $opts.CoopRevive) { "false" } else { "true" }
     $sharedHealVal = if ($null -ne $opts.SharedHealing -and -not $opts.SharedHealing) { "false" } else { "true" }
     $portalVal = if ($null -ne $opts.HubWarpPortal -and -not $opts.HubWarpPortal) { "false" } else { "true" }
@@ -713,6 +716,8 @@ function Launch-PsyCoop([hashtable]$opts) {
         "enemy_speed_pct = $eSpdVal"
         "gravity_pct = $gravVal"
         "player_speed_pct = $pSpdVal"
+        "player_scale_pct = $pScaleVal"
+        "one_hit_ko = $oneHitVal"
         "coop_revive = $reviveVal"
         "shared_healing = $sharedHealVal"
         "hub_warp_portal = $portalVal"
@@ -923,6 +928,7 @@ $lblProfChar.Location = New-Object System.Drawing.Point(16, 106)
 $lblProfChar.AutoSize = $true
 $tabProfile.Controls.Add($lblProfChar)
 
+$script:FilteredCharacters = @($Characters)
 $cmbHostChar = New-Object System.Windows.Forms.ComboBox
 $cmbHostChar.DropDownStyle = "DropDownList"
 $cmbHostChar.DropDownWidth = 340
@@ -939,13 +945,43 @@ $btnRandChar.Location = New-Object System.Drawing.Point(438, 102)
 $btnRandChar.Size = New-Object System.Drawing.Size(82, 26)
 $btnRandChar.BackColor = $bgInput; $btnRandChar.ForeColor = $fgText; $btnRandChar.FlatStyle = "Flat"
 $btnRandChar.Add_Click({
-    if ($Characters.Count -gt 1) {
-        $nextIdx = Get-Random -Minimum 0 -Maximum $Characters.Count
-        if ($nextIdx -eq $cmbHostChar.SelectedIndex) { $nextIdx = ($nextIdx + 1) % $Characters.Count }
+    if ($script:FilteredCharacters.Count -gt 1) {
+        $nextIdx = Get-Random -Minimum 0 -Maximum $script:FilteredCharacters.Count
+        if ($nextIdx -eq $cmbHostChar.SelectedIndex) { $nextIdx = ($nextIdx + 1) % $script:FilteredCharacters.Count }
         $cmbHostChar.SelectedIndex = $nextIdx
     }
 })
 $tabProfile.Controls.Add($btnRandChar)
+
+$lblCharSearch = New-Object System.Windows.Forms.Label
+$lblCharSearch.Text = "Filter Roster:"
+$lblCharSearch.Location = New-Object System.Drawing.Point(16, 142)
+$lblCharSearch.AutoSize = $true
+$tabProfile.Controls.Add($lblCharSearch)
+
+$txtCharSearch = New-Object System.Windows.Forms.TextBox
+$txtCharSearch.Location = New-Object System.Drawing.Point(150, 139)
+$txtCharSearch.Size = New-Object System.Drawing.Size(370, 25)
+$txtCharSearch.BackColor = $bgInput; $txtCharSearch.ForeColor = $fgText; $txtCharSearch.BorderStyle = "FixedSingle"
+$txtCharSearch.Add_TextChanged({
+    $q = $txtCharSearch.Text.Trim().ToLower()
+    $curId = if ($cmbHostChar.SelectedIndex -ge 0 -and $cmbHostChar.SelectedIndex -lt $script:FilteredCharacters.Count) {
+        $script:FilteredCharacters[$cmbHostChar.SelectedIndex].Id
+    } else { "raz" }
+    $matches = @($Characters | Where-Object { (-not $q) -or $_.Name.ToLower().Contains($q) -or $_.Id.ToLower().Contains($q) })
+    if ($matches.Count -eq 0) { $matches = @($Characters) }
+    $script:FilteredCharacters = $matches
+    $cmbHostChar.BeginUpdate()
+    $cmbHostChar.Items.Clear()
+    $selIdx = 0
+    for ($i = 0; $i -lt $matches.Count; $i++) {
+        [void]$cmbHostChar.Items.Add($matches[$i].Name)
+        if ($matches[$i].Id -eq $curId) { $selIdx = $i }
+    }
+    $cmbHostChar.SelectedIndex = $selIdx
+    $cmbHostChar.EndUpdate()
+})
+$tabProfile.Controls.Add($txtCharSearch)
 
 # --- HOST TAB ---
 $lanIp = Get-LocalLanIp
@@ -1118,7 +1154,7 @@ $chkKeepCutscenes.AutoSize = $true
 $tabHost.Controls.Add($chkKeepCutscenes)
 
 $chkFreeRoam = New-Object System.Windows.Forms.CheckBox
-$chkFreeRoam.Text = "Override Gated Areas (48 Maps && Portal)"
+$chkFreeRoam.Text = "Override Gated Areas (48 Maps)"
 $chkFreeRoam.Checked = $false
 $chkFreeRoam.Location = New-Object System.Drawing.Point(16, 266)
 $chkFreeRoam.AutoSize = $true
@@ -1139,7 +1175,7 @@ $chkSharedHeal.AutoSize = $true
 $tabHost.Controls.Add($chkSharedHeal)
 
 $chkPlayerCollision = New-Object System.Windows.Forms.CheckBox
-$chkPlayerCollision.Text = "Player Collision (Solid)"
+$chkPlayerCollision.Text = "Collision"
 $chkPlayerCollision.Checked = $false
 $chkPlayerCollision.Location = New-Object System.Drawing.Point(16, 310)
 $chkPlayerCollision.AutoSize = $true
@@ -1148,9 +1184,16 @@ $tabHost.Controls.Add($chkPlayerCollision)
 $chkFriendlyFire = New-Object System.Windows.Forms.CheckBox
 $chkFriendlyFire.Text = "Friendly Fire (PvP)"
 $chkFriendlyFire.Checked = $false
-$chkFriendlyFire.Location = New-Object System.Drawing.Point(306, 310)
+$chkFriendlyFire.Location = New-Object System.Drawing.Point(150, 310)
 $chkFriendlyFire.AutoSize = $true
 $tabHost.Controls.Add($chkFriendlyFire)
+
+$chkOneHitKo = New-Object System.Windows.Forms.CheckBox
+$chkOneHitKo.Text = "One-Hit KO (Hardcore)"
+$chkOneHitKo.Checked = $false
+$chkOneHitKo.Location = New-Object System.Drawing.Point(324, 310)
+$chkOneHitKo.AutoSize = $true
+$tabHost.Controls.Add($chkOneHitKo)
 
 Add-FieldLabel $tabHost "Enemy Scaling:" 16 338 | Out-Null
 $EnemyDmgVals = @(50, 100, 150, 200, 300, 400)
@@ -1188,21 +1231,31 @@ $GravityVals = @(50, 75, 100, 150)
 $cmbGravity = New-Object System.Windows.Forms.ComboBox
 $cmbGravity.DropDownStyle = "DropDownList"
 $cmbGravity.Location = New-Object System.Drawing.Point(130, 365)
-$cmbGravity.Size = New-Object System.Drawing.Size(188, 24)
+$cmbGravity.Size = New-Object System.Drawing.Size(124, 24)
 $cmbGravity.BackColor = $bgInput; $cmbGravity.ForeColor = $fgText
-@("Gravity: 50% Moon", "Gravity: 75% Low", "Gravity: 100% Normal", "Gravity: 150% Heavy") | ForEach-Object { [void]$cmbGravity.Items.Add($_) }
+@("Grav: 50% Moon", "Grav: 75% Low", "Grav: 100%", "Grav: 150% Hvy") | ForEach-Object { [void]$cmbGravity.Items.Add($_) }
 $cmbGravity.SelectedIndex = 2
 $tabHost.Controls.Add($cmbGravity)
 
 $PlayerSpdVals = @(75, 100, 125, 150, 200)
 $cmbPlayerSpd = New-Object System.Windows.Forms.ComboBox
 $cmbPlayerSpd.DropDownStyle = "DropDownList"
-$cmbPlayerSpd.Location = New-Object System.Drawing.Point(324, 365)
-$cmbPlayerSpd.Size = New-Object System.Drawing.Size(196, 24)
+$cmbPlayerSpd.Location = New-Object System.Drawing.Point(260, 365)
+$cmbPlayerSpd.Size = New-Object System.Drawing.Size(124, 24)
 $cmbPlayerSpd.BackColor = $bgInput; $cmbPlayerSpd.ForeColor = $fgText
-@("Speed: 75% Slow", "Speed: 100% Normal", "Speed: 125% Fast", "Speed: 150% Turbo", "Speed: 200% Hyper") | ForEach-Object { [void]$cmbPlayerSpd.Items.Add($_) }
+@("Spd: 75% Slow", "Spd: 100%", "Spd: 125% Fast", "Spd: 150% Turbo", "Spd: 200% Hyper") | ForEach-Object { [void]$cmbPlayerSpd.Items.Add($_) }
 $cmbPlayerSpd.SelectedIndex = 1
 $tabHost.Controls.Add($cmbPlayerSpd)
+
+$PlayerScaleVals = @(55, 75, 100, 135, 165)
+$cmbPlayerScale = New-Object System.Windows.Forms.ComboBox
+$cmbPlayerScale.DropDownStyle = "DropDownList"
+$cmbPlayerScale.Location = New-Object System.Drawing.Point(390, 365)
+$cmbPlayerScale.Size = New-Object System.Drawing.Size(130, 24)
+$cmbPlayerScale.BackColor = $bgInput; $cmbPlayerScale.ForeColor = $fgText
+@("Size: 55% Tiny", "Size: 75% Sm", "Size: 100%", "Size: 135% Big", "Size: 165% Giant") | ForEach-Object { [void]$cmbPlayerScale.Items.Add($_) }
+$cmbPlayerScale.SelectedIndex = 2
+$tabHost.Controls.Add($cmbPlayerScale)
 
 $chkSkipIntro = New-Object System.Windows.Forms.CheckBox
 $chkSkipIntro.Checked = $true
@@ -1214,8 +1267,9 @@ function Update-HostModeUI {
     $isCoop = ($selId -eq "coop")
     $isBossRush = ($selId -eq "boss_rush")
     $freeRoam = $chkFreeRoam.Checked
-    $lblHostWorld.Visible = ((-not $isCoop) -and (-not $isBossRush)) -or $freeRoam
-    $cmbHostWorld.Visible = ((-not $isCoop) -and (-not $isBossRush)) -or $freeRoam
+    $showMap = (-not $isBossRush) -and ((-not $isCoop) -or $freeRoam)
+    $lblHostWorld.Visible = $showMap
+    $cmbHostWorld.Visible = $showMap
     $lblSaveSlot.Visible = $isCoop
     $cmbSaveSlot.Visible = $isCoop
     $chkUnlockPowers.Visible = $isCoop
@@ -1226,20 +1280,22 @@ function Update-HostModeUI {
     $chkCoopRevive.Visible = $isCoop -or $isBossRush
     $chkSharedHeal.Visible = $isCoop -or $isBossRush
     $isParty = (-not $isCoop) -and (-not $isBossRush)
-    $lblHideTime.Visible = $isParty
-    $cmbHideTime.Visible = $isParty
+    $isHideSeek = ($selId -eq "hide_and_seek")
+    $hasSeekers = ($selId -eq "hide_and_seek") -or ($selId -eq "infection") -or ($selId -eq "freeze_tag")
+    $lblHideTime.Visible = $isHideSeek
+    $cmbHideTime.Visible = $isHideSeek
     $cmbRoundTime.Visible = $isParty
-    $lblSeekerMap.Visible = $isParty
-    $cmbSeekerMap.Visible = $isParty
-    $cmbInitSeekers.Visible = $isParty
-    $chkCaughtJoin.Visible = $isParty
+    $lblSeekerMap.Visible = $isHideSeek
+    $cmbSeekerMap.Visible = $isHideSeek
+    $cmbInitSeekers.Visible = $hasSeekers
+    $chkCaughtJoin.Visible = $isHideSeek
 }
 $chkFreeRoam.Add_CheckedChanged({ Update-HostModeUI })
 
 # Online Relay Panel (visible ONLY when "Online - PsyNet Relay" is selected)
 $pnlHostRelay = New-Object System.Windows.Forms.Panel
 $pnlHostRelay.Location = New-Object System.Drawing.Point(16, 396)
-$pnlHostRelay.Size = New-Object System.Drawing.Size(504, 108)
+$pnlHostRelay.Size = New-Object System.Drawing.Size(504, 114)
 $pnlHostRelay.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
 $pnlHostRelay.BorderStyle = "FixedSingle"
 $pnlHostRelay.Visible = $false
@@ -1453,16 +1509,21 @@ $btnHostLaunch.Add_Click({
         }
         $isPublic = $chkPublicListing.Checked
     }
-    $isCoop = ($cmbHostMode.SelectedIndex -eq 0)
+    $selModeId = $Modes[$cmbHostMode.SelectedIndex].Id
+    $isCoop = ($selModeId -eq "coop")
+    $isBossRush = ($selModeId -eq "boss_rush")
+    $selChar = if ($cmbHostChar.SelectedIndex -ge 0 -and $cmbHostChar.SelectedIndex -lt $script:FilteredCharacters.Count) {
+        $script:FilteredCharacters[$cmbHostChar.SelectedIndex].Id
+    } else { "raz" }
     Launch-PsyCoop @{
         GameDir           = $txtDir.Text
         Mode              = "host"
         HostIp            = "127.0.0.1"
         Port              = $p
         PlayerName        = $txtHostName.Text
-        Character         = $Characters[$cmbHostChar.SelectedIndex].Id
-        Gamemode          = $Modes[$cmbHostMode.SelectedIndex].Id
-        StartLevel        = if ($isCoop -and -not $chkFreeRoam.Checked) { "CAMA" } else { $Worlds[$cmbHostWorld.SelectedIndex].Code }
+        Character         = $selChar
+        Gamemode          = $selModeId
+        StartLevel        = if ($isBossRush) { "LLLL" } elseif ($isCoop -and -not $chkFreeRoam.Checked) { "CAMA" } else { $Worlds[$cmbHostWorld.SelectedIndex].Code }
         SkipIntro         = $true
         KeepCutscenes     = if ($isCoop) { $chkKeepCutscenes.Checked } else { $false }
         RelayHost         = $rHost
@@ -1480,8 +1541,10 @@ $btnHostLaunch.Add_Click({
         EnemySpeedPct     = $EnemySpdVals[$cmbEnemySpd.SelectedIndex]
         GravityPct        = $GravityVals[$cmbGravity.SelectedIndex]
         PlayerSpeedPct    = $PlayerSpdVals[$cmbPlayerSpd.SelectedIndex]
-        CoopRevive        = if ($isCoop -or $Modes[$cmbHostMode.SelectedIndex].Id -eq "boss_rush") { $chkCoopRevive.Checked } else { $false }
-        SharedHealing     = if ($isCoop -or $Modes[$cmbHostMode.SelectedIndex].Id -eq "boss_rush") { $chkSharedHeal.Checked } else { $false }
+        PlayerScalePct    = $PlayerScaleVals[$cmbPlayerScale.SelectedIndex]
+        OneHitKo          = $chkOneHitKo.Checked
+        CoopRevive        = if ($isCoop -or $isBossRush) { $chkCoopRevive.Checked } else { $false }
+        SharedHealing     = if ($isCoop -or $isBossRush) { $chkSharedHeal.Checked } else { $false }
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
         ShowStoryIntro    = if ($isCoop) { $chkStoryIntro.Checked } else { $false }
         FreeRoamOverride  = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
@@ -1594,7 +1657,7 @@ function Show-PasswordPromptDialog([string]$ServerLabel) {
     $dlg.FormBorderStyle = "FixedDialog"
     $dlg.MaximizeBox = $false
     $dlg.MinimizeBox = $false
-    $dlg.BackColor = $bgPanel
+    $dlg.BackColor = $bgCard
     $dlg.ForeColor = $fgText
 
     $lbl = New-Object System.Windows.Forms.Label
@@ -1688,7 +1751,7 @@ $btnJoinLaunch.Add_Click({
             HostIp        = $bundledInvite.Host
             Port          = $bundledInvite.Port
             PlayerName    = $txtJoinName.Text
-            Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
+            Character     = if ($cmbJoinChar.SelectedIndex -ge 0 -and $cmbJoinChar.SelectedIndex -lt $script:FilteredCharacters.Count) { $script:FilteredCharacters[$cmbJoinChar.SelectedIndex].Id } else { "raz" }
             Gamemode      = "coop"
             StartLevel    = ""
             SkipIntro     = $chkSkipIntro.Checked
@@ -1736,7 +1799,7 @@ $btnJoinLaunch.Add_Click({
             HostIp        = $pRelay.Host
             Port          = $pRelay.Port
             PlayerName    = $txtJoinName.Text
-            Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
+            Character     = if ($cmbJoinChar.SelectedIndex -ge 0 -and $cmbJoinChar.SelectedIndex -lt $script:FilteredCharacters.Count) { $script:FilteredCharacters[$cmbJoinChar.SelectedIndex].Id } else { "raz" }
             Gamemode      = "coop"
             StartLevel    = ""
             SkipIntro     = $chkSkipIntro.Checked
@@ -1768,7 +1831,7 @@ $btnJoinLaunch.Add_Click({
         HostIp        = $target
         Port          = $p
         PlayerName    = $txtJoinName.Text
-        Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
+        Character     = if ($cmbJoinChar.SelectedIndex -ge 0 -and $cmbJoinChar.SelectedIndex -lt $script:FilteredCharacters.Count) { $script:FilteredCharacters[$cmbJoinChar.SelectedIndex].Id } else { "raz" }
         Gamemode      = "coop"
         StartLevel    = ""
         SkipIntro     = $chkSkipIntro.Checked
@@ -1930,7 +1993,7 @@ $btnJoinOnline.Add_Click({
             HostIp        = $pRelay.Host
             Port          = $pRelay.Port
             PlayerName    = $txtJoinName.Text
-            Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
+            Character     = if ($cmbJoinChar.SelectedIndex -ge 0 -and $cmbJoinChar.SelectedIndex -lt $script:FilteredCharacters.Count) { $script:FilteredCharacters[$cmbJoinChar.SelectedIndex].Id } else { "raz" }
             Gamemode      = "coop"
             StartLevel    = ""
             SkipIntro     = $chkSkipIntro.Checked
@@ -1959,7 +2022,7 @@ $btnJoinOnline.Add_Click({
         HostIp        = $sel.Ip
         Port          = $sel.Port
         PlayerName    = $txtJoinName.Text
-        Character     = $Characters[$cmbJoinChar.SelectedIndex].Id
+        Character     = if ($cmbJoinChar.SelectedIndex -ge 0 -and $cmbJoinChar.SelectedIndex -lt $script:FilteredCharacters.Count) { $script:FilteredCharacters[$cmbJoinChar.SelectedIndex].Id } else { "raz" }
         Gamemode      = "coop"
         StartLevel    = ""
         SkipIntro     = $chkSkipIntro.Checked

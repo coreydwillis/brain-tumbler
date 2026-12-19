@@ -205,6 +205,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.global_sync_table().set("enemy_speed_pct", static_cast<std::int64_t>(enemy_speed_pct_));
     session_.global_sync_table().set("gravity_pct", static_cast<std::int64_t>(gravity_pct_));
     session_.global_sync_table().set("player_speed_pct", static_cast<std::int64_t>(player_speed_pct_));
+    session_.global_sync_table().set("player_scale_pct", static_cast<std::int64_t>(player_scale_pct_));
+    session_.global_sync_table().set("one_hit_ko", one_hit_ko_);
     session_.global_sync_table().set("coop_revive", coop_revive_);
     session_.global_sync_table().set("shared_healing", shared_healing_);
     session_.global_sync_table().set("free_roam_override", free_roam_override_);
@@ -357,10 +359,6 @@ void CoopNetworkManager::set_enemy_difficulty(int damage_pct, int health_pct, in
     session_.global_sync_table().set("enemy_damage_pct", static_cast<std::int64_t>(enemy_damage_pct_));
     session_.global_sync_table().set("enemy_health_pct", static_cast<std::int64_t>(enemy_health_pct_));
     session_.global_sync_table().set("enemy_speed_pct", static_cast<std::int64_t>(enemy_speed_pct_));
-    session_.global_sync_table().set("gravity_pct", static_cast<std::int64_t>(gravity_pct_));
-    session_.global_sync_table().set("player_speed_pct", static_cast<std::int64_t>(player_speed_pct_));
-    session_.global_sync_table().set("coop_revive", coop_revive_);
-    session_.global_sync_table().set("shared_healing", shared_healing_);
     const std::string summary = "Enemy Difficulty: DMG " + std::to_string(enemy_damage_pct_) +
                                 "% | HP " + std::to_string(enemy_health_pct_) +
                                 "% | SPD " + std::to_string(enemy_speed_pct_) + "%";
@@ -442,7 +440,30 @@ void CoopNetworkManager::set_player_scale_pct(int scale_pct, EngineAdapter* adap
     send_chat(summary);
 }
 
-void CoopNetworkManager::start_countdown(int seconds, EngineAdapter* adapter) {
+bool CoopNetworkManager::one_hit_ko() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("one_hit_ko");
+        if (v && std::holds_alternative<bool>(*v)) return std::get<bool>(*v);
+    }
+    return one_hit_ko_;
+}
+
+void CoopNetworkManager::set_one_hit_ko(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    one_hit_ko_ = enabled;
+    session_.global_sync_table().set("one_hit_ko", one_hit_ko_);
+    const std::string summary = one_hit_ko_
+        ? "One-Hit KO Mode: ON (any enemy or PvP hit is an instant KO!)"
+        : "One-Hit KO Mode: OFF (normal health restored)";
+    if (adapter) {
+        adapter->set_one_hit_ko(one_hit_ko_);
+        adapter->play_sound_cue(one_hit_ko_ ? "CensorAlert" : "MenuPopup");
+        adapter->show_hud_message("[psycoopdx] " + summary);
+    }
+    send_chat(summary);
+}
+
+void CoopNetworkManager::start_countdown(int seconds, EngineAdapter* /*adapter*/) {
     if (role_ != NetworkRole::Host) return;
     const int sec = std::clamp(seconds, 3, 10);
     countdown_active_ = true;
@@ -450,10 +471,7 @@ void CoopNetworkManager::start_countdown(int seconds, EngineAdapter* adapter) {
     countdown_go_hold_sec_ = 0.0f;
     last_published_countdown_ = sec;
     session_.global_sync_table().set("countdownSec", static_cast<std::int64_t>(sec));
-    if (adapter) {
-        adapter->play_sound_cue("MenuLetterToggle");
-    }
-    send_chat("Psychic Countdown started: " + std::to_string(sec) + "... 2... 1... GO!");
+    send_chat("Psychic Countdown started: " + std::to_string(sec) + "s... Get ready!");
 }
 
 int CoopNetworkManager::countdown_seconds_left() const {
@@ -729,6 +747,7 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
 void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
                                               const std::string& hud_message,
                                               const std::string& sound_cue) {
+    stop_spectate(&adapter, false);
     for (std::size_t i = 0; i < kMaxPlayers; ++i) {
         if (spawned_puppets_[i]) {
             adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
@@ -738,6 +757,17 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     adapter.set_local_controls_paused(false);
     adapter.set_local_character(CharacterId::Raz);
     adapter.set_hub_portal_enabled(false);
+    adapter.set_photo_mode(false);
+    adapter.set_player_scale(100);
+    adapter.set_one_hit_ko(false);
+    adapter.set_physics_modifiers(100, 100);
+    adapter.set_enemy_difficulty(100, 100, 100);
+    adapter.set_player_collision(false);
+    adapter.set_friendly_fire(false);
+    adapter.set_coop_revive(false);
+    adapter.set_shared_healing(false);
+    adapter.set_unlock_all_items(false);
+    adapter.set_unlock_cu_doors(false);
     keep_cutscenes_ = true;
     adapter.set_cutscenes_enabled(true);
     if (!sound_cue.empty()) {
@@ -864,6 +894,20 @@ void CoopNetworkManager::stop() {
     if (tearing_down_session) {
         // Prevent previous lobby rules/relay state from leaking into a subsequent new session
         unlock_all_powers_ = false;
+        unlock_all_items_ = false;
+        player_collision_ = false;
+        friendly_fire_ = false;
+        enemy_damage_pct_ = 100;
+        enemy_health_pct_ = 100;
+        enemy_speed_pct_ = 100;
+        gravity_pct_ = 100;
+        player_speed_pct_ = 100;
+        player_scale_pct_ = 100;
+        one_hit_ko_ = false;
+        coop_revive_ = true;
+        shared_healing_ = true;
+        free_roam_override_ = false;
+        hub_warp_portal_ = true;
         relay_enabled_ = false;
         relay_endpoint_ = {};
         relay_room_code_.clear();
@@ -898,6 +942,7 @@ void CoopNetworkManager::stop() {
     pending_cu_entry_ = false;
     pending_cu_delay_sec_ = 0.0f;
     pending_cu_timeout_sec_ = 0.0f;
+    pending_cu_attempts_ = 0;
     spectate_target_slot_ = 0xFF;
     spectate_saved_level_.clear();
     unstuck_cooldown_sec_ = 0.0f;
@@ -1199,6 +1244,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     // 4. Check local level transitions
     if (current_level != last_local_level_) {
+        if (spectate_target_slot_ != 0xFF) {
+            stop_spectate(&adapter, false);
+        }
         // Despawn all puppets from the previous level before updating level_code
         for (std::size_t i = 0; i < kMaxPlayers; ++i) {
             if (spawned_puppets_[i]) {
@@ -1398,6 +1446,29 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
+    // 5b. Host-authoritative Synced Psychic Countdown (3..2..1..GO!) - tick before flush for zero-frame lag
+    if (role_ == NetworkRole::Host && countdown_active_) {
+        if (countdown_remaining_sec_ > 0.0f) {
+            countdown_remaining_sec_ = std::max(0.0f, countdown_remaining_sec_ - dt_seconds);
+            const int sec_i = static_cast<int>(std::ceil(countdown_remaining_sec_));
+            if (sec_i != last_published_countdown_) {
+                last_published_countdown_ = sec_i;
+                session_.global_sync_table().set("countdownSec", static_cast<std::int64_t>(sec_i));
+                if (sec_i == 0) {
+                    countdown_go_hold_sec_ = 1.6f;
+                    send_chat("GO!! GO!! GO!!");
+                }
+            }
+        } else {
+            countdown_go_hold_sec_ -= dt_seconds;
+            if (countdown_go_hold_sec_ <= 0.0f) {
+                countdown_active_ = false;
+                last_published_countdown_ = -1;
+                session_.global_sync_table().set("countdownSec", static_cast<std::int64_t>(-1));
+            }
+        }
+    }
+
     // 6. Replicate dirty SyncTable keys
     flush_dirty_sync_tables();
 
@@ -1450,6 +1521,11 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     // 7b. Teammate Spectate Follow: float invisibly behind target teammate in the same level
     if (spectate_target_slot_ != 0xFF && lua_ready) {
+        if (!is_spectate_allowed_by_mode()) {
+            stop_spectate(&adapter, true);
+        }
+    }
+    if (spectate_target_slot_ != 0xFF && lua_ready) {
         auto valid_target = [&](std::uint8_t s) -> bool {
             return s < kMaxPlayers && s != local_global_index_ &&
                    players[s].connected && players[s].level_code == current_level &&
@@ -1477,40 +1553,24 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
-    // 7c. Host-authoritative Synced Psychic Countdown (3..2..1..GO!)
-    if (role_ == NetworkRole::Host && countdown_active_) {
-        if (countdown_remaining_sec_ > 0.0f) {
-            countdown_remaining_sec_ = std::max(0.0f, countdown_remaining_sec_ - dt_seconds);
-            const int sec_i = static_cast<int>(std::ceil(countdown_remaining_sec_));
-            if (sec_i != last_published_countdown_) {
-                last_published_countdown_ = sec_i;
-                session_.global_sync_table().set("countdownSec", static_cast<std::int64_t>(sec_i));
-                if (sec_i == 0) {
-                    countdown_go_hold_sec_ = 1.6f;
-                    send_chat("GO!! GO!! GO!!");
-                }
-            }
-        } else {
-            countdown_go_hold_sec_ -= dt_seconds;
-            if (countdown_go_hold_sec_ <= 0.0f) {
-                countdown_active_ = false;
-                last_published_countdown_ = -1;
-                session_.global_sync_table().set("countdownSec", static_cast<std::int64_t>(-1));
-            }
-        }
-    }
-
-    // 7d. Pending Collective Unconscious Room Entry (persisted in C++ across CASA level reload!)
+    // 7d. Pending Collective Unconscious Room Entry (persisted in C++ across CASA level reload with retries!)
     if (pending_cu_entry_) {
         pending_cu_timeout_sec_ -= dt_seconds;
         if (pending_cu_timeout_sec_ <= 0.0f) {
             pending_cu_entry_ = false;
+            pending_cu_attempts_ = 0;
         } else if (lua_ready && current_level == "CASA") {
             pending_cu_delay_sec_ -= dt_seconds;
             if (pending_cu_delay_sec_ <= 0.0f) {
-                pending_cu_entry_ = false;
                 adapter.set_unlock_cu_doors(true);
                 adapter.execute_game_lua("if __psycoop_finish_cu_entry then __psycoop_finish_cu_entry() end");
+                ++pending_cu_attempts_;
+                if (pending_cu_attempts_ >= 3) {
+                    pending_cu_entry_ = false;
+                    pending_cu_attempts_ = 0;
+                } else {
+                    pending_cu_delay_sec_ = 0.55f;
+                }
             }
         }
     }
@@ -1689,6 +1749,26 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
     }
     if (mode == "infection" || mode == "censor_infection" || mode == "infect") {
         if (out_mode_label) *out_mode_label = "Censor Infection";
+        return true;
+    }
+    if (mode == "koth" || mode == "king_of_the_mind" || mode == "king") {
+        if (out_mode_label) *out_mode_label = "King of the Mind";
+        return true;
+    }
+    if (mode == "race" || mode == "mental_race") {
+        if (out_mode_label) *out_mode_label = "Mental Race";
+        return true;
+    }
+    if (mode == "keep_away" || mode == "crown" || mode == "psychic_crown") {
+        if (out_mode_label) *out_mode_label = "Psychic Crown";
+        return true;
+    }
+    if (mode == "floor_is_lava" || mode == "lava") {
+        if (out_mode_label) *out_mode_label = "Floor Is Lava";
+        return true;
+    }
+    if (mode == "freeze_tag" || mode == "freeze" || mode == "freezetag") {
+        if (out_mode_label) *out_mode_label = "Psychic Freeze Tag";
         return true;
     }
     return false;
@@ -1903,6 +1983,8 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
         adapter.show_hud_message("[psycoopdx] World travel (/goto) is disabled during active " + blocked_mode + " rounds!");
         return false;
     }
+    pending_cu_entry_ = false;
+    pending_cu_attempts_ = 0;
     pending_arrival_target_ = 0xFF;
     pending_arrival_level_.clear();
     adapter.play_sound_cue("CensorPortalSwoosh");
@@ -1916,6 +1998,8 @@ bool CoopNetworkManager::return_to_main_hub(EngineAdapter& adapter) {
         adapter.show_hud_message("[psycoopdx] Connect to a lobby before returning to the Main Hub.");
         return false;
     }
+    pending_cu_entry_ = false;
+    pending_cu_attempts_ = 0;
     pending_arrival_target_ = 0xFF;
     pending_arrival_level_.clear();
     adapter.play_sound_cue("CensorPortalSwoosh");
@@ -1940,14 +2024,17 @@ bool CoopNetworkManager::enter_collective_unconscious(EngineAdapter& adapter) {
         adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: enable Free-Roam (/freeroam on) or All Items (/allitems on) to jump directly to the Collective Unconscious.");
         return false;
     }
+    stop_spectate(&adapter, false);
     pending_arrival_target_ = 0xFF;
     pending_arrival_level_.clear();
     if (last_local_level_ != "CASA") {
         pending_cu_entry_ = true;
-        pending_cu_delay_sec_ = 0.70f;
+        pending_cu_delay_sec_ = 0.65f;
         pending_cu_timeout_sec_ = 15.0f;
+        pending_cu_attempts_ = 0;
     } else {
         pending_cu_entry_ = false;
+        pending_cu_attempts_ = 0;
     }
     adapter.set_unlock_cu_doors(true);
     adapter.play_sound_cue("CensorPortalSwoosh");
@@ -2590,6 +2677,7 @@ bool CoopNetworkManager::send_tactical_emote(const std::string& emote_id, Engine
 void CoopNetworkManager::set_photo_mode(bool enabled, EngineAdapter* adapter) {
     photo_mode_ = enabled;
     if (adapter) {
+        adapter->set_photo_mode(enabled);
         adapter->play_sound_cue(enabled ? "MenuPopup" : "MenuCancel");
         if (!enabled) {
             adapter->show_hud_message("[psycoopdx] Photo Mode OFF - HUD restored.");
@@ -2603,12 +2691,27 @@ std::string CoopNetworkManager::spectate_target_name() const {
     return p.connected ? p.display_name : std::string{};
 }
 
+bool CoopNetworkManager::is_spectate_allowed_by_mode(std::string* out_mode_label) const {
+    std::string blocked_mode;
+    if (!is_teleport_blocked_by_mode(&blocked_mode)) {
+        return true;
+    }
+    // Eliminated / caught players (Floor Is Lava, classic Hide & Seek) may spectate surviving teammates!
+    const auto caught = session_.player_sync_table(local_global_index_).get("isCaught");
+    if (caught && std::holds_alternative<bool>(*caught) && std::get<bool>(*caught)) {
+        return true;
+    }
+    if (out_mode_label) *out_mode_label = blocked_mode;
+    return false;
+}
+
 void CoopNetworkManager::stop_spectate(EngineAdapter* adapter, bool restore_position) {
     const bool was_spec = (spectate_target_slot_ != 0xFF);
     spectate_target_slot_ = 0xFF;
     if (!was_spec) return;
     if (adapter) {
         adapter->execute_game_lua("if __psycoop_spectate_stop then __psycoop_spectate_stop() end");
+        adapter->set_local_controls_paused(false);
         if (restore_position && !spectate_saved_level_.empty() && spectate_saved_level_ == last_local_level_) {
             adapter->teleport_local_player(spectate_saved_pos_);
         }
@@ -2628,11 +2731,17 @@ bool CoopNetworkManager::toggle_spectate(EngineAdapter& adapter, const std::stri
         stop_spectate(&adapter, true);
         return true;
     }
+    std::string blocked_mode;
+    if (!is_spectate_allowed_by_mode(&blocked_mode)) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Spectate is disabled for active players during " + blocked_mode + " rounds.");
+        return false;
+    }
     const auto& players = session_.network_players();
     std::vector<std::uint8_t> candidates;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (i == local_global_index_ || !players[i].connected) continue;
-        if (players[i].level_code == last_local_level_) {
+        if (players[i].level_code == last_local_level_ && has_player_state(i)) {
             candidates.push_back(i);
         }
     }
@@ -2647,7 +2756,7 @@ bool CoopNetworkManager::toggle_spectate(EngineAdapter& adapter, const std::stri
     std::uint8_t chosen = 0xFF;
     if (!q.empty() && q != "next") {
         const std::uint8_t by_name = find_connected_player_by_name(target_query, true);
-        if (by_name < kMaxPlayers && players[by_name].level_code == last_local_level_) {
+        if (by_name < kMaxPlayers && players[by_name].level_code == last_local_level_ && has_player_state(by_name)) {
             chosen = by_name;
         } else {
             adapter.show_hud_message("[psycoopdx] Player '" + target_query + "' is not in your current level.");
@@ -2677,6 +2786,7 @@ bool CoopNetworkManager::toggle_spectate(EngineAdapter& adapter, const std::stri
         spectate_saved_level_ = last_local_level_;
     }
     spectate_target_slot_ = chosen;
+    adapter.set_local_controls_paused(true);
     adapter.play_sound_cue("Clairvoyance");
     adapter.show_hud_message("[psycoopdx] Spectating " + players[chosen].display_name +
                              " (/spectate next to switch, /spectate off to return).");
@@ -2705,6 +2815,8 @@ void CoopNetworkManager::broadcast_warp(const std::string& level_code, EngineAda
     if (role_ != NetworkRole::Host || level_code.empty()) {
         return;
     }
+    pending_cu_entry_ = false;
+    pending_cu_attempts_ = 0;
     if (adapter) {
         adapter->warp_to_level(level_code);
     }
@@ -2723,6 +2835,8 @@ void CoopNetworkManager::warp_player_to_level(std::uint8_t target_index,
         return;
     }
     if (target_index == local_global_index_) {
+        pending_cu_entry_ = false;
+        pending_cu_attempts_ = 0;
         if (adapter) {
             adapter->warp_to_level(level_code);
         }
@@ -4036,7 +4150,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ == NetworkRole::Host) {
                 // Enforce Host authority: clients may only mutate their own non-gamemode player sync keys
                 if (table_id != hdr.sender_global_index) return;
-                if (change.key == "isSeeker" || change.key == "score" ||
+                if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "score" ||
                     change.key == "wins" || change.key == "tags" || change.key == "items" ||
                     change.key == "checkpoint" || change.key == "streak") {
                     return;
@@ -4210,6 +4324,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 adapter.teleport_local_player(dest);
                 adapter.show_hud_message("[psycoopdx] Summoned beside Host!");
             } else {
+                pending_cu_entry_ = false;
+                pending_cu_attempts_ = 0;
                 if (has_pos) {
                     pending_arrival_target_ = 0;
                     pending_arrival_level_ = level;

@@ -10,8 +10,9 @@ Welcome to the `psycoopdx` documentation hub.
 - [Troubleshooting](troubleshooting.md) - Common issues, firewalls, Wine overrides, and bug reporting.
 
 ## Gameplay & Multiplayer
+- [Online Relay & Dedicated Server](online-relay.md) - Self-host a `psycoop_relay` server with Docker, systemd, or Fly.io for 1-step online play.
 - [Multiplayer Architecture](multiplayer.md) - Independent levels, Area-Host authority, shared progression, and chat commands.
-- [Game Modes & Characters](multiplayer-modes.md) - All 7 Game Modes, Co-op Discovery Feed & Psychic Rally, and 11 Playable Characters.
+- [Game Modes & Characters](multiplayer-modes.md) - All 11 Game Modes, Fun Modifiers, and 45 Playable Characters.
 - [Lua 5.4 Modding API](modding-api.md) - Write and hot-reload sandboxed `sm64coopdx`-style community `mods/*.lua` scripts.
 
 ## Development & Planning

@@ -92,6 +92,13 @@ inline bool write_file_bytes(const std::filesystem::path& path, const std::uint8
     }
     std::filesystem::rename(tmp, path, ec);
     if (ec) {
+        // On Windows, rename fails if target already exists; remove then retry
+        std::error_code ec2;
+        std::filesystem::remove(path, ec2);
+        ec.clear();
+        std::filesystem::rename(tmp, path, ec);
+    }
+    if (ec) {
         std::filesystem::remove(tmp, ec);
         return false;
     }
@@ -1284,6 +1291,10 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         };
         for (const auto& job : kRetargets) {
             const auto out_path = work_resource_dir / job.out_rel;
+            if (std::filesystem::is_regular_file(out_path, ec) &&
+                std::filesystem::file_size(out_path, ec) > 64) {
+                continue;
+            }
             std::vector<std::uint8_t> tgt_b, src_i, src_m, retargeted;
             if (detail::read_file_bytes(work_resource_dir / job.target_idle_rel, tgt_b) &&
                 detail::read_file_bytes(work_resource_dir / job.src_idle_rel, src_i) &&
@@ -1317,9 +1328,12 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "edgarteglee.plb", ec);
     const bool has_anims =
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_walk.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_jump.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "sasha" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "milla" / "psycoop_walk.jan", ec) &&
-        std::filesystem::is_regular_file(work_resource_dir / "anims" / "coach" / "psycoop_walk.jan", ec);
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "coach" / "psycoop_walk.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "fred_bonaparte" / "psycoop_walk.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "edgar_teglee" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims) {
         const std::string tag = "psycoopdx-character-cache-v11\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());

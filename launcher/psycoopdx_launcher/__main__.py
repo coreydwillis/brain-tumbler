@@ -83,9 +83,9 @@ ROUND_TIME_OPTIONS: tuple[tuple[int, str], ...] = (
 )
 
 SEEKER_COUNT_OPTIONS: tuple[tuple[int, str], ...] = (
-    (1, "1 Starting Seeker / Alpha"),
-    (2, "2 Starting Seekers / Alphas"),
-    (3, "3 Starting Seekers / Alphas"),
+    (1, "1 Seeker / Alpha"),
+    (2, "2 Seekers / Alphas"),
+    (3, "3 Seekers / Alphas"),
 )
 
 TAG_SHIELD_OPTIONS: tuple[tuple[int, str], ...] = (
@@ -889,6 +889,33 @@ def run_gui(
             self.player_spd_row.set_selected(pspd_vals.index(saved_pspd) if saved_pspd in pspd_vals else 1)
             self.player_spd_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             phys_group.add(self.player_spd_row)
+
+            self._player_scale_opts = [
+                (55, "55% (Tiny Mode)"),
+                (75, "75% (Small)"),
+                (100, "100% (Normal Size)"),
+                (135, "135% (Big)"),
+                (165, "165% (Giant Mode)"),
+            ]
+            self.player_scale_row = Adw.ComboRow(
+                title=esc("Character Scale"),
+                subtitle=esc("Scale all player characters tiny or giant (also /scale, /tiny, /giant)"),
+                model=Gtk.StringList.new([lbl for _, lbl in self._player_scale_opts]),
+            )
+            self.player_scale_row.set_list_factory(self._wide_list_factory)
+            pscl_vals = [v for v, _ in self._player_scale_opts]
+            saved_pscl = int(self.prefs.get("player_scale_pct", 100))
+            self.player_scale_row.set_selected(pscl_vals.index(saved_pscl) if saved_pscl in pscl_vals else 2)
+            self.player_scale_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            phys_group.add(self.player_scale_row)
+
+            self.one_hit_ko_row = Adw.SwitchRow(
+                title=esc("One-Hit KO Challenge"),
+                subtitle=esc("Hardcore modifier: any enemy or PvP hit triggers instant KO / Revive stasis (also /onehit)"),
+                active=bool(self.prefs.get("one_hit_ko", False)),
+            )
+            self.one_hit_ko_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            phys_group.add(self.one_hit_ko_row)
             body.append(phys_group)
 
             # Step 2: Simple 2-Way Connection Selector (Wi-Fi / Direct Invite vs Online Relay Server)
@@ -1365,8 +1392,8 @@ def run_gui(
                 ("F7", "Teleport / Warp to Teammate", "Cycle through connected teammates, warping to their level or beside them."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
                 ("TAB / F9", "Centered Roster, Ping & Scores Modal", "Hold TAB or press F9 to open the centered live player list, RTT ping (ms), scores, and roles."),
-                ("F10", "Start / Restart Round (Host)", "Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection)."),
-                ("F11", "Switch Gamemode Live (Host)", "Cycle across all 7 gameplay modes live without restarting the game."),
+                ("F10", "Start / Restart Round (Host)", "Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag)."),
+                ("F11", "Switch Gamemode Live (Host)", "Cycle across all 11 gameplay modes live without restarting the game."),
                 ("F12", "Leave Multiplayer (2x Press)", "Press F12 twice within 5s to cleanly disconnect and return to Main Menu."),
             ]:
                 row = Adw.ActionRow(title=esc(title), subtitle=esc(sub))
@@ -1379,11 +1406,11 @@ def run_gui(
             for title, sub in [
                 (
                     "1. Same Wi-Fi / LAN (Automatic)",
-                    "Host clicks 'Host & Launch'. Friends open 'Join Lobby' and click the lobby that appears automatically.",
+                    "Host clicks 'Host & Launch'. Friends open 'Join Game' and click the lobby that appears automatically.",
                 ),
                 (
                     "2. Seamless Online (Dedicated PsyNet Relay - No Tailscale Needed)",
-                    "Pick 'Online (PsyNet Relay)' in Host Lobby, enter a psycoop_relay server (Docker, Fly.io, or VPS), and copy your 1-step invite (CAMP-482@host:27779 or psycoop:// link) or browse the Online Server Browser.",
+                    "Pick 'Online Relay Server' in Host Game, enter a psycoop_relay server (Docker, Fly.io, or VPS), and copy your 1-step invite (CAMP-482@host:27779 or psycoop:// link) or browse Online Browser.",
                 ),
                 (
                     "3. Crossplay: Linux ↔ macOS ↔ Windows",
@@ -1402,9 +1429,9 @@ def run_gui(
                 ("/portal <on|off>", "Toggle the 3D Psychic Warp Portal in Main Campgrounds (Host)"),
                 ("/tp [player]  |  /unstuck", "Teleport/warp beside a teammate (with auto-arrival) or safely unstuck from geometry"),
                 ("/w <player> <msg>  |  /ready  |  /players", "Private whisper, toggle match Ready check ([RDY]), or list connected players and ping"),
-                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava>", "Switch across all 10 gamemodes live with synced briefings and chimes (Host)"),
-                ("/lavastart [world]  |  /crownstart [world]  |  /bossstart [1..7]", "Start Floor Is Lava, Psychic Crown Keep-Away, or 7-boss Co-op Gauntlet (Host)"),
-                ("/scale <tiny|normal|giant>  |  /tiny  |  /giant  |  /countdown [3-10]", "Scale every player character (50%-175%) or trigger a synced 3-2-1-GO! countdown (Host)"),
+                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava|freeze>", "Switch across all 11 gamemodes live with synced briefings and chimes (Host)"),
+                ("/freezestart [world]  |  /lavastart [world]  |  /crownstart [world]  |  /bossstart [1..7]", "Start Psychic Freeze Tag, Floor Is Lava, Psychic Crown Keep-Away, or 7-boss Co-op Gauntlet (Host)"),
+                ("/scale <tiny|normal|giant>  |  /onehit <on|off>  |  /countdown [3-10]  |  /mvp", "Scale characters (50%-175%), toggle One-Hit KO, run a synced 3-2-1-GO! countdown, or view Session MVP"),
                 ("/spectate [player|next|off]  |  /photo [on|off]", "Ghost-cam spectate a teammate in your map, or toggle Photo Mode to hide HUD for screenshots"),
                 ("/gravity <moon|low|normal|heavy>  |  /moon", "Change server gravity or toggle 50% Moon Gravity (Host)"),
                 ("/speed <normal|fast|turbo|hyper>  |  /turbo", "Change player speed or toggle 150% Turbo Speed (Host)"),
@@ -1770,6 +1797,7 @@ def run_gui(
                 "boss_rush": "7-boss Co-op Gauntlet with speedrun timer, all powers & revive",
                 "keep_away": "Hold the golden Psychic Crown (+10/s) and evade rivals; tag to steal (+25)",
                 "floor_is_lava": "Climb above rising Psychic Lava waves (+30/wave); last standing wins (+150)",
+                "freeze_tag": "Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25)",
             }
             self.host_mode_row.set_subtitle(esc(mode_subtitles.get(mode_id, "")))
             is_coop = mode_id == "coop"
@@ -1777,8 +1805,9 @@ def run_gui(
             free_roam = self.free_roam_override_row.get_active()
             self.coop_rules_group.set_visible(is_coop)
             self.party_rules_group.set_visible((not is_coop) and (not is_boss_rush))
-            self.start_cat_row.set_visible((not is_coop and not is_boss_rush) or free_roam)
-            self.start_level_row.set_visible((not is_coop and not is_boss_rush) or free_roam)
+            show_map_picker = (not is_boss_rush) and ((not is_coop) or free_roam)
+            self.start_cat_row.set_visible(show_map_picker)
+            self.start_level_row.set_visible(show_map_picker)
             if is_boss_rush:
                 self._set_pill_style(self.mode_unlock_pill, "7-Boss Gauntlet (All Powers & Revive)", "psy-pill-ready")
             elif not is_coop:
@@ -1786,7 +1815,7 @@ def run_gui(
                 self.caught_join_row.set_visible(mode_id == "hide_and_seek")
                 self.seeker_cat_row.set_visible(mode_id == "hide_and_seek")
                 self.seeker_map_row.set_visible(mode_id == "hide_and_seek")
-                self.initial_seekers_row.set_visible(mode_id in ("hide_and_seek", "infection"))
+                self.initial_seekers_row.set_visible(mode_id in ("hide_and_seek", "infection", "freeze_tag"))
                 self.tag_shield_row.set_visible(mode_id == "tag")
                 self.score_goal_row.set_visible(mode_id in ("figment_hunt", "king_of_the_mind", "keep_away"))
                 self._set_pill_style(self.mode_unlock_pill, "All 8 Powers & 48 Maps Unlocked", "psy-pill-ready")
@@ -1847,6 +1876,8 @@ def run_gui(
             self.prefs["enemy_speed_pct"] = self._enemy_spd_opts[self.enemy_spd_row.get_selected()][0]
             self.prefs["gravity_pct"] = self._gravity_opts[self.gravity_row.get_selected()][0]
             self.prefs["player_speed_pct"] = self._player_spd_opts[self.player_spd_row.get_selected()][0]
+            self.prefs["player_scale_pct"] = self._player_scale_opts[self.player_scale_row.get_selected()][0]
+            self.prefs["one_hit_ko"] = self.one_hit_ko_row.get_active()
             self.prefs["coop_revive"] = self.coop_revive_row.get_active()
             self.prefs["shared_healing"] = self.shared_healing_row.get_active()
             self.prefs["show_story_intro"] = self.show_story_intro_row.get_active()
@@ -1893,7 +1924,7 @@ def run_gui(
             mode_id, mode_full = GAMEMODES[self.host_mode_row.get_selected()]
             mode_lbl = mode_full.split(" (")[0]
             is_coop = mode_id == "coop"
-            lvl_code = "CAMA" if (is_coop and not self.free_roam_override_row.get_active()) else self._current_start_level_code()
+            lvl_code = "LLLL" if mode_id == "boss_rush" else ("CAMA" if (is_coop and not self.free_roam_override_row.get_active()) else self._current_start_level_code())
             conn_lbl = "Online Relay" if self._host_conn_mode == "relay" else f"LAN {port}"
             self.hero_badges_box.append(make_pill(conn_lbl, "psy-pill-accent"))
             self.hero_badges_box.append(make_pill(mode_lbl))
@@ -2431,6 +2462,8 @@ def run_gui(
                 enemy_speed_pct=self._enemy_spd_opts[self.enemy_spd_row.get_selected()][0],
                 gravity_pct=self._gravity_opts[self.gravity_row.get_selected()][0],
                 player_speed_pct=self._player_spd_opts[self.player_spd_row.get_selected()][0],
+                player_scale_pct=self._player_scale_opts[self.player_scale_row.get_selected()][0],
+                one_hit_ko=self.one_hit_ko_row.get_active(),
                 coop_revive=self.coop_revive_row.get_active() if is_coop else (mode_id == "boss_rush"),
                 shared_healing=self.shared_healing_row.get_active() if is_coop else (mode_id == "boss_rush"),
             )

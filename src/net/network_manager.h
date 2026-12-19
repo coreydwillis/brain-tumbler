@@ -191,6 +191,12 @@ public:
         gravity_pct_ = (gravity_pct < 25) ? 25 : ((gravity_pct > 200) ? 200 : gravity_pct);
         player_speed_pct_ = (player_speed_pct < 50) ? 50 : ((player_speed_pct > 250) ? 250 : player_speed_pct);
     }
+    void configure_player_scale(int player_scale_pct) {
+        player_scale_pct_ = (player_scale_pct < 50) ? 50 : ((player_scale_pct > 175) ? 175 : player_scale_pct);
+    }
+    void configure_one_hit_ko(bool enabled) {
+        one_hit_ko_ = enabled;
+    }
     void configure_coop_support(bool coop_revive, bool shared_healing) {
         coop_revive_ = coop_revive;
         shared_healing_ = shared_healing;
@@ -231,6 +237,8 @@ public:
     void set_physics_modifiers(int gravity_pct, int player_speed_pct, EngineAdapter* adapter = nullptr);
     int player_scale_pct() const;
     void set_player_scale_pct(int scale_pct, EngineAdapter* adapter = nullptr);
+    bool one_hit_ko() const;
+    void set_one_hit_ko(bool enabled, EngineAdapter* adapter = nullptr);
     void start_countdown(int seconds = 3, EngineAdapter* adapter = nullptr);
     int countdown_seconds_left() const;
     bool coop_revive() const;
@@ -245,6 +253,7 @@ public:
     std::string spectate_target_name() const;
     bool toggle_spectate(EngineAdapter& adapter, const std::string& target_query = "");
     void stop_spectate(EngineAdapter* adapter = nullptr, bool restore_position = true);
+    bool is_spectate_allowed_by_mode(std::string* out_mode_label = nullptr) const;
     bool relay_enabled() const { return relay_enabled_; }
     const std::string& room_code() const { return relay_room_code_; }
 
@@ -423,6 +432,7 @@ private:
     std::string retry_display_name_;
     bool photo_mode_ = false;
     int player_scale_pct_ = 100;
+    bool one_hit_ko_ = false;
     bool countdown_active_ = false;
     float countdown_remaining_sec_ = 0.0f;
     float countdown_go_hold_sec_ = 0.0f;
@@ -430,6 +440,7 @@ private:
     bool pending_cu_entry_ = false;
     float pending_cu_delay_sec_ = 0.0f;
     float pending_cu_timeout_sec_ = 0.0f;
+    int pending_cu_attempts_ = 0;
     std::uint8_t spectate_target_slot_ = 0xFF;
     Vec3 spectate_saved_pos_{};
     std::string spectate_saved_level_;
