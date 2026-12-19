@@ -531,7 +531,7 @@ public partial class MainWindow : Window
         CamVertCombo.SelectedIndex = 0;
         FpVertCombo.SelectedIndex = 0;
         AutoCenterCamCheck.IsChecked = false;
-        AutoLevelCamCheck.IsChecked = true;
+        AutoLevelCamCheck.IsChecked = false;
         RumbleCheck.IsChecked = true;
         ControllerSpinCheck.IsChecked = true;
         MouseSensSlider.Value = 0.50;
@@ -549,6 +549,81 @@ public partial class MainWindow : Window
 
         SaveImmediate();
         StatusText.Text = "Restored recommended defaults.";
+    }
+
+    private void GameDefaultsButton_Click(object sender, RoutedEventArgs e)
+    {
+        _loading = true;
+        ResolutionCombo.SelectedIndex = 2;
+        CustomResolutionPanel.Visibility = Visibility.Collapsed;
+        WidthBox.Text = "1920";
+        HeightBox.Text = "1080";
+        FullscreenCheck.IsChecked = true;
+        VSyncCheck.IsChecked = false;
+        ShadowsCheck.IsChecked = true;
+        FsaaCheck.IsChecked = true;
+        FsfxCheck.IsChecked = true;
+        ShadingCheck.IsChecked = true;
+        GammaSlider.Value = 1.0;
+        GammaValueText.Text = "1.00";
+
+        DrawDistSlider.Value = 1.0;
+        DrawDistValueText.Text = "1.0x";
+        FogCombo.SelectedIndex = 0;
+        AfCombo.SelectedIndex = 0;
+        MsaaCombo.SelectedIndex = 0;
+        SharpnessCombo.SelectedIndex = 0;
+        FovSlider.Value = 74;
+        FovValueText.Text = "Default";
+        BlurQualityCombo.SelectedIndex = 0;
+        ShadowResCombo.SelectedIndex = 0;
+        AlphaToCovCheck.IsChecked = false;
+        TrilinearCheck.IsChecked = false;
+
+        CamHorizCombo.SelectedIndex = 1;
+        CamVertCombo.SelectedIndex = 1;
+        FpVertCombo.SelectedIndex = 0;
+        AutoCenterCamCheck.IsChecked = true;
+        AutoLevelCamCheck.IsChecked = true;
+        RumbleCheck.IsChecked = true;
+        ControllerSpinCheck.IsChecked = false;
+        MouseSensSlider.Value = 0.50;
+        MouseSensValueText.Text = "0.50";
+        DeadzoneSlider.Value = 0.15;
+        DeadzoneValueText.Text = "0.15";
+        foreach (var kv in WindowsLauncherCore.ClassicKbPreset) _kbBindings[kv.Key] = kv.Value;
+        foreach (var kv in WindowsLauncherCore.ClassicGpPreset) _gpBindings[kv.Key] = kv.Value;
+        SyncBindingCombos();
+
+        WinHighDpiCheck.IsChecked = false;
+        WinCompatCheck.IsChecked = false;
+        WinCpuLimitCheck.IsChecked = false;
+        ArgsBox.Text = "";
+        _loading = false;
+
+        SaveImmediate();
+        StatusText.Text = "Reset to original Psychonauts (2005) defaults.";
+    }
+
+    private void ResetGraphicsButton_Click(object sender, RoutedEventArgs e)
+    {
+        _loading = true;
+        DrawDistSlider.Value = 1.0;
+        DrawDistValueText.Text = "1.0x";
+        FogCombo.SelectedIndex = 0;
+        AfCombo.SelectedIndex = 0;
+        MsaaCombo.SelectedIndex = 0;
+        SharpnessCombo.SelectedIndex = 0;
+        FovSlider.Value = 74;
+        FovValueText.Text = "Default";
+        BlurQualityCombo.SelectedIndex = 0;
+        ShadowResCombo.SelectedIndex = 0;
+        AlphaToCovCheck.IsChecked = false;
+        TrilinearCheck.IsChecked = false;
+        _loading = false;
+
+        SaveImmediate();
+        StatusText.Text = "Reset Enhanced Graphics to original game defaults.";
     }
 
     private async Task CheckUpdatesAsync(bool manual)

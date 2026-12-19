@@ -322,6 +322,27 @@ static HRESULT STDMETHODCALLTYPE hook_SetTransform(
     return orig_SetTransform(dev, state, mat);
 }
 
+static bool g_d3d_alpha_test_on = false;
+static bool g_d3d_alpha_blend_on = false;
+static bool g_d3d_zwrite_on = true;
+static DWORD g_d3d_alpha_func = D3DCMP_GREATER;
+static DWORD g_d3d_alpha_ref = 0;
+static bool g_d3d_atoc_active = false;
+
+static void sync_d3d_atoc(IDirect3DDevice9 *dev) {
+    if (!g_alpha_to_cov || !orig_SetRenderState) return;
+    bool want = g_d3d_alpha_test_on &&
+                !g_d3d_alpha_blend_on &&
+                g_d3d_zwrite_on &&
+                (g_d3d_alpha_func == D3DCMP_GREATER || g_d3d_alpha_func == D3DCMP_GREATEREQUAL) &&
+                g_d3d_alpha_ref >= 64;
+    if (want != g_d3d_atoc_active) {
+        g_d3d_atoc_active = want;
+        DWORD atoc = want ? MAKEFOURCC('A', 'T', 'O', 'C') : 0;
+        orig_SetRenderState(dev, D3DRS_ADAPTIVETESS_Y, atoc);
+    }
+}
+
 static HRESULT STDMETHODCALLTYPE hook_SetRenderState(
     IDirect3DDevice9 *dev, D3DRENDERSTATETYPE state, DWORD value
 ) {
@@ -336,10 +357,31 @@ static HRESULT STDMETHODCALLTYPE hook_SetRenderState(
     }
 
     HRESULT hr = orig_SetRenderState(dev, state, value);
-    if (g_alpha_to_cov && state == D3DRS_ALPHATESTENABLE) {
-        /* Standard NVIDIA/Intel ATOC toggle on D3D9 */
-        DWORD atoc = value ? MAKEFOURCC('A', 'T', 'O', 'C') : 0;
-        orig_SetRenderState(dev, D3DRS_ADAPTIVETESS_Y, atoc);
+    if (g_alpha_to_cov) {
+        switch (state) {
+        case D3DRS_ALPHATESTENABLE:
+            g_d3d_alpha_test_on = (value != FALSE);
+            sync_d3d_atoc(dev);
+            break;
+        case D3DRS_ALPHABLENDENABLE:
+            g_d3d_alpha_blend_on = (value != FALSE);
+            sync_d3d_atoc(dev);
+            break;
+        case D3DRS_ZWRITEENABLE:
+            g_d3d_zwrite_on = (value != FALSE);
+            sync_d3d_atoc(dev);
+            break;
+        case D3DRS_ALPHAFUNC:
+            g_d3d_alpha_func = value;
+            sync_d3d_atoc(dev);
+            break;
+        case D3DRS_ALPHAREF:
+            g_d3d_alpha_ref = value;
+            sync_d3d_atoc(dev);
+            break;
+        default:
+            break;
+        }
     }
     return hr;
 }

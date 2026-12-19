@@ -40,7 +40,10 @@ if [ -f AppIcon.png ]; then
     rm -rf "$iconset"
 fi
 
-# Ad-hoc sign the app bundle
+# Ad-hoc sign embedded dylib first, then the app bundle (inside-out)
+if [ -f "$app/Contents/Resources/libpsygraphics.dylib" ]; then
+    codesign --force --sign - "$app/Contents/Resources/libpsygraphics.dylib"
+fi
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 

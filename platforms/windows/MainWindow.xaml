@@ -50,8 +50,9 @@
 
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#5A6475"/>
-            <Button Content="Defaults" Padding="12,6" Margin="0,0,8,0" Click="DefaultsButton_Click"/>
-            <Button Content="Check Updates" Padding="12,6" Margin="0,0,8,0" Click="CheckUpdatesButton_Click"/>
+            <Button Content="Game Defaults" Padding="10,6" Margin="0,0,8,0" Click="GameDefaultsButton_Click"/>
+            <Button Content="Recommended" Padding="10,6" Margin="0,0,8,0" Click="DefaultsButton_Click"/>
+            <Button Content="Check Updates" Padding="10,6" Margin="0,0,8,0" Click="CheckUpdatesButton_Click"/>
             <Button x:Name="PlayButton" Content="Play" Padding="22,6" IsDefault="True"
                     Background="#1A3B6E" Foreground="White" FontWeight="SemiBold"
                     BorderBrush="#132B52" Click="PlayButton_Click"/>
@@ -168,8 +169,11 @@
                                 </StackPanel>
                                 <CheckBox x:Name="AlphaToCovCheck" Content="Alpha-to-Coverage (Foliage Anti-Aliasing with MSAA)" IsChecked="False" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>
                                 <CheckBox x:Name="TrilinearCheck" Content="Force Trilinear Texture Filtering" IsChecked="False" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>
-                                <TextBlock Text="Managed automatically via d3d9.dll. Removed when all options are Default; never overwrites ReShade or other custom wrappers."
-                                           FontSize="11.5" Foreground="#666666" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                <DockPanel Margin="0,6,0,0">
+                                    <Button DockPanel.Dock="Right" Content="Reset Graphics" Padding="10,4" Margin="8,0,0,0" VerticalAlignment="Center" Click="ResetGraphicsButton_Click"/>
+                                    <TextBlock Text="Managed automatically via d3d9.dll. Removed when all options are Default; never overwrites ReShade or other custom wrappers."
+                                               FontSize="11.5" Foreground="#666666" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
                             </StackPanel>
                         </GroupBox>
 

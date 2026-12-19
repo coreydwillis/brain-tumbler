@@ -19,7 +19,12 @@
 #define GL_TEXTURE_FILTER_CONTROL_ENUM 0x8500u
 #define GL_TEXTURE_LOD_BIAS_ENUM       0x8501u
 #define GL_ALPHA_TEST_ENUM             0x0BC0u
+#define GL_BLEND_ENUM                  0x0BE2u
 #define GL_SAMPLE_ALPHA_TO_COV_ENUM    0x809Eu
+#define GL_GREATER_ENUM                0x0204u
+#define GL_GEQUAL_ENUM                 0x0206u
+#define GL_FRAMEBUFFER_EXT_ENUM        0x8D40u
+#define GL_DRAW_FRAMEBUFFER_EXT_ENUM   0x8CA9u
 #define GL_TEXTURE_MIN_FILTER_ENUM     0x2801u
 #define GL_LINEAR_MIPMAP_NEAREST_ENUM  0x2701u
 #define GL_LINEAR_MIPMAP_LINEAR_ENUM   0x2703u
@@ -51,6 +56,9 @@ typedef uint8_t (*fn_SDL3_StopTextInput)(void *window);
 typedef void  (*fn_glTexEnvf)(unsigned int target, unsigned int pname, float param);
 typedef void  (*fn_glEnable)(unsigned int cap);
 typedef void  (*fn_glDisable)(unsigned int cap);
+typedef void  (*fn_glAlphaFunc)(unsigned int func, float ref);
+typedef void  (*fn_glDepthMask)(unsigned char flag);
+typedef void  (*fn_glBindFramebuffer)(unsigned int target, unsigned int framebuffer);
 typedef void  (*fn_glTexParameteri)(unsigned int target, unsigned int pname, int param);
 
 typedef void *(*fn_GameApp_GetRenderCamera)(void *app);
@@ -112,7 +120,19 @@ static int g_textinput_stopped_count = 0;
 static fn_glTexEnvf             real_glTexEnvf = NULL;
 static fn_glEnable              real_glEnable = NULL;
 static fn_glDisable             real_glDisable = NULL;
+static fn_glAlphaFunc           real_glAlphaFunc = NULL;
+static fn_glDepthMask           real_glDepthMask = NULL;
+static fn_glBindFramebuffer     real_glBindFramebuffer = NULL;
 static fn_glTexParameteri       real_glTexParameteri = NULL;
+
+/* Tracked OpenGL state so Alpha-to-Coverage only applies to opaque cutout geometry */
+static int g_gl_alpha_test_on = 0;
+static int g_gl_blend_on = 0;
+static int g_gl_depth_mask_on = 1;
+static unsigned int g_gl_alpha_func = GL_GREATER_ENUM;
+static float g_gl_alpha_ref = 0.0f;
+static unsigned int g_gl_draw_fbo = 0;
+static int g_gl_a2c_active = 0;
 
 /* Resolved Psychonauts engine symbols */
 static void **sym_gGameApp = NULL;
@@ -903,11 +923,39 @@ static void apply_frame_enhancements(void *self_app) {
     }
 }
 
+static void sync_alpha_to_coverage(void) {
+    if (!g_is_psychonauts || !g_alpha_to_cov || !real_glEnable || !real_glDisable) return;
+    /*
+     * Only activate GL_SAMPLE_ALPHA_TO_COVERAGE for opaque cutout geometry (foliage/grass/fences):
+     * - GL_ALPHA_TEST enabled with a real cutout reference (>= 0.25)
+     * - GL_BLEND disabled (never dither semi-transparent glass, water, figments, ghosts, particles)
+     * - Depth writes enabled (opaque pass)
+     * - Drawing to the main MSAA backbuffer (FBO 0), not offscreen blur/shadow/glare FBOs
+     */
+    int want = (g_gl_alpha_test_on &&
+                !g_gl_blend_on &&
+                g_gl_depth_mask_on &&
+                g_gl_draw_fbo == 0u &&
+                (g_gl_alpha_func == GL_GREATER_ENUM || g_gl_alpha_func == GL_GEQUAL_ENUM) &&
+                g_gl_alpha_ref >= 0.25f) ? 1 : 0;
+    if (want != g_gl_a2c_active) {
+        g_gl_a2c_active = want;
+        if (want) real_glEnable(GL_SAMPLE_ALPHA_TO_COV_ENUM);
+        else      real_glDisable(GL_SAMPLE_ALPHA_TO_COV_ENUM);
+    }
+}
+
 static void wrap_glEnable(unsigned int cap) {
     if (real_glEnable) {
         real_glEnable(cap);
-        if (g_is_psychonauts && g_alpha_to_cov && cap == GL_ALPHA_TEST_ENUM) {
-            real_glEnable(GL_SAMPLE_ALPHA_TO_COV_ENUM);
+        if (g_is_psychonauts && g_alpha_to_cov) {
+            if (cap == GL_ALPHA_TEST_ENUM) {
+                g_gl_alpha_test_on = 1;
+                sync_alpha_to_coverage();
+            } else if (cap == GL_BLEND_ENUM) {
+                g_gl_blend_on = 1;
+                sync_alpha_to_coverage();
+            }
         }
     }
 }
@@ -915,8 +963,46 @@ static void wrap_glEnable(unsigned int cap) {
 static void wrap_glDisable(unsigned int cap) {
     if (real_glDisable) {
         real_glDisable(cap);
-        if (g_is_psychonauts && g_alpha_to_cov && cap == GL_ALPHA_TEST_ENUM) {
-            real_glDisable(GL_SAMPLE_ALPHA_TO_COV_ENUM);
+        if (g_is_psychonauts && g_alpha_to_cov) {
+            if (cap == GL_ALPHA_TEST_ENUM) {
+                g_gl_alpha_test_on = 0;
+                sync_alpha_to_coverage();
+            } else if (cap == GL_BLEND_ENUM) {
+                g_gl_blend_on = 0;
+                sync_alpha_to_coverage();
+            }
+        }
+    }
+}
+
+static void wrap_glAlphaFunc(unsigned int func, float ref) {
+    if (real_glAlphaFunc) {
+        real_glAlphaFunc(func, ref);
+        if (g_is_psychonauts && g_alpha_to_cov) {
+            g_gl_alpha_func = func;
+            g_gl_alpha_ref = ref;
+            sync_alpha_to_coverage();
+        }
+    }
+}
+
+static void wrap_glDepthMask(unsigned char flag) {
+    if (real_glDepthMask) {
+        real_glDepthMask(flag);
+        if (g_is_psychonauts && g_alpha_to_cov) {
+            g_gl_depth_mask_on = (flag != 0) ? 1 : 0;
+            sync_alpha_to_coverage();
+        }
+    }
+}
+
+static void wrap_glBindFramebuffer(unsigned int target, unsigned int framebuffer) {
+    if (real_glBindFramebuffer) {
+        real_glBindFramebuffer(target, framebuffer);
+        if (g_is_psychonauts && g_alpha_to_cov &&
+            (target == GL_FRAMEBUFFER_EXT_ENUM || target == GL_DRAW_FRAMEBUFFER_EXT_ENUM)) {
+            g_gl_draw_fbo = framebuffer;
+            sync_alpha_to_coverage();
         }
     }
 }
@@ -935,13 +1021,27 @@ void *SDL_GL_GetProcAddress(const char *proc) {
     init_once();
     void *fn = real_SDL_GL_GetProcAddress ? real_SDL_GL_GetProcAddress(proc) : NULL;
     if (g_is_psychonauts && proc && fn) {
-        if (g_alpha_to_cov && strcmp(proc, "glEnable") == 0) {
-            real_glEnable = (fn_glEnable)fn;
-            return (void *)wrap_glEnable;
-        }
-        if (g_alpha_to_cov && strcmp(proc, "glDisable") == 0) {
-            real_glDisable = (fn_glDisable)fn;
-            return (void *)wrap_glDisable;
+        if (g_alpha_to_cov) {
+            if (strcmp(proc, "glEnable") == 0) {
+                real_glEnable = (fn_glEnable)fn;
+                return (void *)wrap_glEnable;
+            }
+            if (strcmp(proc, "glDisable") == 0) {
+                real_glDisable = (fn_glDisable)fn;
+                return (void *)wrap_glDisable;
+            }
+            if (strcmp(proc, "glAlphaFunc") == 0) {
+                real_glAlphaFunc = (fn_glAlphaFunc)fn;
+                return (void *)wrap_glAlphaFunc;
+            }
+            if (strcmp(proc, "glDepthMask") == 0) {
+                real_glDepthMask = (fn_glDepthMask)fn;
+                return (void *)wrap_glDepthMask;
+            }
+            if (strcmp(proc, "glBindFramebufferEXT") == 0 || strcmp(proc, "glBindFramebuffer") == 0) {
+                real_glBindFramebuffer = (fn_glBindFramebuffer)fn;
+                return (void *)wrap_glBindFramebuffer;
+            }
         }
         if (g_trilinear && strcmp(proc, "glTexParameteri") == 0) {
             real_glTexParameteri = (fn_glTexParameteri)fn;

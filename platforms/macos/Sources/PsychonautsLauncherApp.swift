@@ -31,6 +31,7 @@ struct ModernizationFixesData: Codable, Equatable {
 }
 
 struct EnhancedGraphicsData: Codable, Equatable {
+    var lod_mode: String = "default"
     var draw_distance_scale: Double = 1.0
     var fog_mode: String = "default"
     var anisotropic_filtering: Int = 0
@@ -45,7 +46,8 @@ struct EnhancedGraphicsData: Codable, Equatable {
     var disable_screen_distortion: Bool = false
 
     var isDefault: Bool {
-        abs(draw_distance_scale - 1.0) < 0.01
+        lod_mode == "default"
+            && abs(draw_distance_scale - 1.0) < 0.01
             && fog_mode == "default"
             && anisotropic_filtering == 0
             && abs(texture_lod_bias) < 0.01
@@ -61,6 +63,7 @@ struct EnhancedGraphicsData: Codable, Equatable {
 
     func envVars() -> [String: String] {
         [
+            "PSY_GFX_LOD": lod_mode,
             "PSY_GFX_DRAW_DIST": String(format: "%.2f", draw_distance_scale),
             "PSY_GFX_FOG": fog_mode,
             "PSY_GFX_AF": "\(anisotropic_filtering)",
@@ -378,7 +381,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.2"
     }
 
     static var psychonautsDataDir: URL {
@@ -824,6 +827,9 @@ enum MacLauncherCore {
                 loadedControls = decoded
             }
             if let eg = json["enhanced_graphics"] as? [String: Any] {
+                if let v = eg["lod_mode"] as? String, ["default", "extended", "ultra", "max"].contains(v) {
+                    enhancedGraphics.lod_mode = v
+                }
                 if let v = eg["draw_distance_scale"] as? Double { enhancedGraphics.draw_distance_scale = max(1.0, min(4.0, v)) }
                 if let v = eg["fog_mode"] as? String { enhancedGraphics.fog_mode = v }
                 if let v = eg["anisotropic_filtering"] as? Int { enhancedGraphics.anisotropic_filtering = v }
@@ -903,6 +909,7 @@ enum MacLauncherCore {
                 "gamepad_bindings": controls.gamepad_bindings,
             ],
             "enhanced_graphics": [
+                "lod_mode": enhancedGraphics.lod_mode,
                 "draw_distance_scale": enhancedGraphics.draw_distance_scale,
                 "fog_mode": enhancedGraphics.fog_mode,
                 "anisotropic_filtering": enhancedGraphics.anisotropic_filtering,
@@ -1406,7 +1413,12 @@ struct ContentView: View {
             }
         }
         .toolbar {
-            Button("Defaults") { restoreDefaults() }
+            Menu("Reset") {
+                Button("Restore Recommended Defaults") { restoreDefaults() }
+                Button("Reset to Original Game Defaults") { restoreGameDefaults() }
+                Divider()
+                Button("Reset Enhanced Graphics Only") { resetEnhancedGraphics() }
+            }
             Button("Check Updates") { checkUpdates(manual: true) }
         }
         .onAppear {
@@ -1500,7 +1512,13 @@ struct ContentView: View {
             Toggle("Advanced Shading", isOn: $s.advanced_shading)
         }
 
-        Section("Enhanced Graphics") {
+        Section {
+            Picker("Object Detail Distance (LOD)", selection: $enhancedGraphics.lod_mode) {
+                Text("Default").tag("default")
+                Text("Extended (2x)").tag("extended")
+                Text("Ultra (3x)").tag("ultra")
+                Text("Maximum (No Fade / Full Detail)").tag("max")
+            }
             HStack {
                 Text("Draw Distance")
                 Slider(value: $enhancedGraphics.draw_distance_scale, in: 1.0...4.0, step: 0.5)
@@ -1560,6 +1578,17 @@ struct ContentView: View {
             Text("Applied at launch via libpsygraphics.dylib. When all options are Default, Psychonauts launches untouched.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        } header: {
+            HStack {
+                Text("Enhanced Graphics")
+                Spacer()
+                if !enhancedGraphics.isDefault {
+                    Button("Reset to Default") {
+                        resetEnhancedGraphics()
+                    }
+                    .controlSize(.small)
+                }
+            }
         }
 
         Section("macOS Compatibility") {
@@ -1842,6 +1871,48 @@ struct ContentView: View {
             saveImmediate()
             showToast("Restored recommended display, camera, and control defaults.")
         }
+    }
+
+    private func restoreGameDefaults() {
+        isLoading = true
+        s = DisplaySettingsData()
+        if let rec = displayInfo.recommended {
+            s.screen_width = rec.0
+            s.screen_height = rec.1
+        }
+        fixes = ModernizationFixesData(
+            uninvert_camera: false,
+            disable_smart_camera: false,
+            fix_controller_spin: false,
+            macos_disable_retina_hidpi: false,
+            macos_disable_steam_overlay: false
+        )
+        enhancedGraphics = EnhancedGraphicsData()
+        controls = ControlSettingsData(
+            modern_cam_horiz: false,
+            modern_cam_vert: false,
+            invert_fp_vert: false,
+            auto_center_camera: true,
+            auto_level_camera_pitch: true,
+            enable_rumble: true,
+            mouse_sensitivity: 0.50,
+            joystick_deadzone: 0.15,
+            keyboard_bindings: ControlPresets.classicKeyboard,
+            gamepad_bindings: ControlPresets.classicGamepad
+        )
+        extraArgs = ""
+        syncResolutionSelection()
+        DispatchQueue.main.async {
+            isLoading = false
+            saveImmediate()
+            showToast("Reset all settings to original Psychonauts (2005) defaults.")
+        }
+    }
+
+    private func resetEnhancedGraphics() {
+        enhancedGraphics = EnhancedGraphicsData()
+        saveImmediate()
+        showToast("Reset Enhanced Graphics to original game defaults.")
     }
 
     private func scheduleAutoSave() {

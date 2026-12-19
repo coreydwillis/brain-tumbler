@@ -203,6 +203,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         menu = Gio.Menu()
         menu.append("Check for Updates", "win.check-updates")
         menu.append("Restore Recommended Defaults", "win.defaults")
+        menu.append("Reset to Original Game Defaults", "win.game-defaults")
         menu.append("Open Settings Folder", "win.open-config")
         menu.append(f"About {APP_NAME}", "win.about")
         header.pack_start(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
@@ -355,6 +356,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             title="Enhanced Graphics",
             description=enh_desc,
         )
+        reset_gfx_btn = Gtk.Button(label="Reset Graphics", css_classes=["flat"])
+        reset_gfx_btn.set_valign(Gtk.Align.CENTER)
+        reset_gfx_btn.set_tooltip_text("Reset all Enhanced Graphics options to original game defaults")
+        reset_gfx_btn.connect("clicked", lambda *_: self._reset_enhanced_graphics())
+        enh_group.set_header_suffix(reset_gfx_btn)
 
         self.lod_row = _make_combo_row(
             "Object Detail Distance (LOD)",
@@ -773,6 +779,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         for name, cb in (
             ("check-updates", lambda *_: self._check_updates_async(manual=True)),
             ("defaults", lambda *_: self._restore_defaults()),
+            ("game-defaults", lambda *_: self._restore_game_defaults()),
             ("open-config", lambda *_: self._open_config_folder()),
             ("about", lambda *_: self._open_about()),
         ):
@@ -1219,6 +1226,56 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
         self._populate_ui()
         self.toast_overlay.add_toast(Adw.Toast.new("Restored recommended display, camera, and control defaults"))
+
+    def _restore_game_defaults(self) -> None:
+        self.settings = DisplaySettings()
+        self.enhanced_graphics = EnhancedGraphicsSettings()
+        self.fixes = ModernizationFixes(
+            uninvert_camera=False,
+            disable_smart_camera=False,
+            fix_controller_spin=False,
+            linux_use_system_openal=False,
+            linux_audio_driver="auto",
+        )
+        self.controls = ControlSettings(
+            modern_cam_horiz=False,
+            modern_cam_vert=False,
+            invert_fp_vert=False,
+            auto_center_camera=True,
+            auto_level_camera_pitch=True,
+            enable_rumble=True,
+            mouse_sensitivity=0.50,
+            joystick_deadzone=0.15,
+        )
+        self.controls.apply_keyboard_preset("classic")
+        self.controls.apply_gamepad_preset("classic")
+        sync_fixes_from_controls(self.fixes, self.controls)
+        self.cfg["video_driver"] = "auto"
+        self.cfg["use_gamescope"] = False
+        self.cfg["extra_args"] = ""
+        self.cfg["fixes"] = self.fixes.to_dict()
+        self.cfg["controls"] = self.controls.to_dict()
+        self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
+        save_launcher_config(self.cfg)
+        save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
+        gdir = self.cfg.get("game_dir") or None
+        apply_profile_fixes(
+            self.fixes,
+            data_dir=display_settings_path().parent,
+            game_dir=gdir,
+            controls=self.controls,
+        )
+        if gdir and is_valid_game_dir(gdir) and self.has_system_openal:
+            apply_linux_openal_fix(gdir, False, has_system_openal=True)
+        self._populate_ui()
+        self.toast_overlay.add_toast(Adw.Toast.new("Reset all settings to original Psychonauts (2005) defaults"))
+
+    def _reset_enhanced_graphics(self) -> None:
+        self.enhanced_graphics = EnhancedGraphicsSettings()
+        self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
+        save_launcher_config(self.cfg)
+        self._populate_ui()
+        self.toast_overlay.add_toast(Adw.Toast.new("Reset Enhanced Graphics to original game defaults"))
 
     def _open_config_folder(self) -> None:
         folder = display_settings_path().parent
