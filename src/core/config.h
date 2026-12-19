@@ -55,8 +55,20 @@ struct CoopConfig {
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
-    if (val == "1" || val == "true" || val == "yes" || val == "on") return true;
-    if (val == "0" || val == "false" || val == "no" || val == "off") return false;
+    std::string low;
+    low.reserve(val.size());
+    for (unsigned char c : val) {
+        if (c >= 'A' && c <= 'Z') low.push_back(static_cast<char>(c - 'A' + 'a'));
+        else low.push_back(static_cast<char>(c));
+    }
+    if (low == "1" || low == "true" || low == "yes" || low == "on") return true;
+    if (low == "0" || low == "false" || low == "no" || low == "off") return false;
+    return fallback;
+}
+
+inline std::uint16_t parse_port_str(const std::string& val, std::uint16_t fallback) {
+    const int p = std::atoi(val.c_str());
+    if (p >= 1 && p <= 65535) return static_cast<std::uint16_t>(p);
     return fallback;
 }
 
@@ -87,7 +99,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
 
             if (key == "mode") cfg.mode = val;
             else if (key == "host") cfg.host_ip = val;
-            else if (key == "port") cfg.port = static_cast<std::uint16_t>(std::atoi(val.c_str()));
+            else if (key == "port") cfg.port = parse_port_str(val, cfg.port);
             else if (key == "name" || key == "player_name") cfg.player_name = val;
             else if (key == "character") cfg.character = val;
             else if (key == "gamemode") cfg.gamemode = val;
@@ -95,7 +107,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "keep_cutscenes") cfg.keep_cutscenes = parse_bool_str(val, cfg.keep_cutscenes);
             else if (key == "start_level") cfg.start_level = val;
             else if (key == "relay_host") cfg.relay_host = val;
-            else if (key == "relay_port") cfg.relay_port = static_cast<std::uint16_t>(std::atoi(val.c_str()));
+            else if (key == "relay_port") cfg.relay_port = parse_port_str(val, cfg.relay_port);
             else if (key == "room_code") cfg.room_code = val;
             else if (key == "server_name") cfg.server_name = val;
             else if (key == "password" || key == "lobby_password") cfg.lobby_password = val;
@@ -133,7 +145,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
 
     if (const char* v = std::getenv("PSYCOOP_MODE")) cfg.mode = v;
     if (const char* v = std::getenv("PSYCOOP_HOST")) cfg.host_ip = v;
-    if (const char* v = std::getenv("PSYCOOP_PORT")) cfg.port = static_cast<std::uint16_t>(std::atoi(v));
+    if (const char* v = std::getenv("PSYCOOP_PORT")) cfg.port = parse_port_str(v, cfg.port);
     if (const char* v = std::getenv("PSYCOOP_NAME")) cfg.player_name = v;
     if (const char* v = std::getenv("PSYCOOP_CHAR")) cfg.character = v;
     if (const char* v = std::getenv("PSYCOOP_CHARACTER")) cfg.character = v;
@@ -142,7 +154,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_KEEP_CUTSCENES")) cfg.keep_cutscenes = parse_bool_str(v, cfg.keep_cutscenes);
     if (const char* v = std::getenv("PSYCOOP_START_LEVEL")) cfg.start_level = v;
     if (const char* v = std::getenv("PSYCOOP_RELAY_HOST")) cfg.relay_host = v;
-    if (const char* v = std::getenv("PSYCOOP_RELAY_PORT")) cfg.relay_port = static_cast<std::uint16_t>(std::atoi(v));
+    if (const char* v = std::getenv("PSYCOOP_RELAY_PORT")) cfg.relay_port = parse_port_str(v, cfg.relay_port);
     if (const char* v = std::getenv("PSYCOOP_ROOM_CODE")) cfg.room_code = v;
     if (const char* v = std::getenv("PSYCOOP_SERVER_NAME")) cfg.server_name = v;
     if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
@@ -190,6 +202,16 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (cfg.player_speed_pct > 250) cfg.player_speed_pct = 250;
     if (cfg.player_scale_pct < 50) cfg.player_scale_pct = 50;
     if (cfg.player_scale_pct > 175) cfg.player_scale_pct = 175;
+    if (cfg.hide_time_sec < 5) cfg.hide_time_sec = 5;
+    if (cfg.hide_time_sec > 120) cfg.hide_time_sec = 120;
+    if (cfg.round_time_sec < 30) cfg.round_time_sec = 30;
+    if (cfg.round_time_sec > 1800) cfg.round_time_sec = 1800;
+    if (cfg.initial_seekers < 1) cfg.initial_seekers = 1;
+    if (cfg.initial_seekers > 3) cfg.initial_seekers = 3;
+    if (cfg.tag_shield_sec < 0) cfg.tag_shield_sec = 0;
+    if (cfg.tag_shield_sec > 15) cfg.tag_shield_sec = 15;
+    if (cfg.score_goal < 10) cfg.score_goal = 10;
+    if (cfg.score_goal > 5000) cfg.score_goal = 5000;
 
     return cfg;
 }

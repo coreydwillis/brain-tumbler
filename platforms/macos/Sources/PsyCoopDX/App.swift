@@ -152,6 +152,7 @@ final class LauncherModel: ObservableObject {
     }
     @Published var characterPortraits: [String: URL] = [:]
     @Published var launcherFixesSynced: Bool = PsychonautsLauncherBridge.load().found
+    @Published var launcherEnhancedGraphics: Bool = !PsychonautsLauncherBridge.load().graphicsEnv.isEmpty
     @Published var isLaunching: Bool = false
 
     // Host tab
@@ -382,7 +383,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.718"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.719"
         return "v\(ver)"
     }()
 
@@ -1045,7 +1046,7 @@ struct ContentView: View {
                     Button {
                         model.hostAndLaunch()
                     } label: {
-                        Label(model.isLaunching ? "Launching..." : "Quick Host", systemImage: "play.fill")
+                        Label(model.isLaunching ? "Launching…" : "Quick Host", systemImage: "play.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -1137,6 +1138,14 @@ struct ContentView: View {
         .onOpenURL { url in
             model.handleIncomingInvite(url.absoluteString)
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            let bridge = PsychonautsLauncherBridge.load()
+            model.launcherFixesSynced = bridge.found
+            model.launcherEnhancedGraphics = !bridge.graphicsEnv.isEmpty
+            if model.characterPortraits.isEmpty {
+                model.refreshPortraits(force: false)
+            }
+        }
     }
 
     private var hostView: some View {
@@ -1166,6 +1175,9 @@ struct ContentView: View {
                             if model.launcherFixesSynced {
                                 PillBadge(text: "Fixes Synced", tint: .green)
                             }
+                            if model.launcherEnhancedGraphics {
+                                PillBadge(text: "Enhanced Graphics", tint: .green)
+                            }
                         }
                         .padding(.top, 2)
                     }
@@ -1173,7 +1185,7 @@ struct ContentView: View {
                     Button {
                         model.hostAndLaunch()
                     } label: {
-                        Label(model.isLaunching ? "Launching..." : "Host & Launch", systemImage: "play.fill")
+                        Label(model.isLaunching ? "Launching…" : "Host & Launch", systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
@@ -1284,10 +1296,12 @@ struct ContentView: View {
                                     PillBadge(text: activeMode.badge, tint: .accentColor)
                                     if model.hostGamemode == "boss_rush" {
                                         PillBadge(text: "7-Boss Gauntlet (All Powers & Revive)", tint: .green)
+                                    } else if model.hostGamemode == "freeroam" {
+                                        PillBadge(text: "Free-Roam Sandbox (All Powers, Items & 48 Maps)", tint: .green)
                                     } else if model.hostGamemode != "coop" {
                                         PillBadge(text: "All 8 Powers & 48 Maps Unlocked", tint: .green)
                                     } else {
-                                        PillBadge(text: model.freeRoamOverride ? "Free-Roam Override" : "Gated Progression", tint: model.freeRoamOverride ? .accentColor : .secondary)
+                                        PillBadge(text: model.freeRoamOverride ? "Free-Roam Override" : "Story Co-op", tint: model.freeRoamOverride ? .accentColor : .secondary)
                                     }
                                     Spacer()
                                     Text("⌥0 Start  |  ⌥- Switch")
@@ -1320,6 +1334,7 @@ struct ContentView: View {
 
                     if model.hostGamemode == "coop" {
                         Section("Co-op Campaign Settings") {
+                            let selectedHasSave = model.coopSaveSlots.first(where: { $0.id == model.coopSaveSlot })?.hasSave ?? false
                             HStack {
                                 Picker("Co-op Save Slot", selection: $model.coopSaveSlot) {
                                     ForEach(model.coopSaveSlots) { slot in
@@ -1329,9 +1344,8 @@ struct ContentView: View {
                                 Button("Reset") {
                                     model.resetSelectedCoopSaveSlot()
                                 }
-                                .disabled(model.coopSaveSlot.isEmpty)
+                                .disabled(!selectedHasSave)
                             }
-                            let selectedHasSave = model.coopSaveSlots.first(where: { $0.id == model.coopSaveSlot })?.hasSave ?? false
                             if !selectedHasSave {
                                 Toggle("Play Opening Story Cutscene", isOn: $model.showStoryIntro)
                             }
@@ -1652,7 +1666,9 @@ struct ContentView: View {
                                         if lobby.hasPassword {
                                             PillBadge(text: "Locked", tint: .orange)
                                         }
-                                        PillBadge(text: lobby.gamemode.replacingOccurrences(of: "_", with: " ").capitalized, tint: .accentColor)
+                                        let lanModeName = PsyCoopCatalog.gamemodes.first(where: { $0.id == lobby.gamemode })?.displayName
+                                            ?? lobby.gamemode.replacingOccurrences(of: "_", with: " ").capitalized
+                                        PillBadge(text: lanModeName.components(separatedBy: " (").first ?? lanModeName, tint: .accentColor)
                                         PillBadge(text: "\(lobby.playerCount)/\(lobby.maxPlayers)")
                                         Button("Join") {
                                             let existingPw = model.joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1772,7 +1788,9 @@ struct ContentView: View {
                                         if room.hasPassword {
                                             PillBadge(text: "Locked", tint: .orange)
                                         }
-                                        PillBadge(text: room.gamemode.replacingOccurrences(of: "_", with: " ").capitalized, tint: .accentColor)
+                                        let onlineModeName = PsyCoopCatalog.gamemodes.first(where: { $0.id == room.gamemode })?.displayName
+                                            ?? room.gamemode.replacingOccurrences(of: "_", with: " ").capitalized
+                                        PillBadge(text: onlineModeName.components(separatedBy: " (").first ?? onlineModeName, tint: .accentColor)
                                         PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
                                         Button("Join") {
                                             let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779)
@@ -1978,7 +1996,7 @@ struct ContentView: View {
                 }
 
                 HStack(spacing: 6) {
-                    TextField("Search all \(PsyCoopCatalog.characters.count) characters by name or role (e.g. Luchador, Ford, Unused)…", text: $model.characterSearch)
+                    TextField("Search all \(PsyCoopCatalog.characters.count) characters by name or role (e.g. Luchador, Ford, Boss)…", text: $model.characterSearch)
                         .textFieldStyle(.roundedBorder)
                     if !model.characterSearch.isEmpty {
                         Button {
@@ -2220,8 +2238,14 @@ struct ContentView: View {
                 LabeledContent("/spectate [player|next|off]") {
                     Text("Ghost-cam spectate a teammate in your map, cycle targets, or return to your body").font(.caption)
                 }
-                LabeledContent("/bountystart .. /lavastart [world]") {
-                    Text("Start any competitive round (Bounty Hunt, Hot Potato, Freeze Tag, Lava, Crown, Boss Rush, Hide & Seek, etc.) with Top-3 Podium (Host)").font(.caption)
+                LabeledContent("/bountystart .. /brstart [world]") {
+                    Text("Start any competitive round (Bounty Hunt, Battle Royale Sky-Drop, Hot Potato, Freeze Tag, Lava, Crown, Boss Rush, Hide & Seek, etc.) with Top-3 Podium (Host)").font(.caption)
+                }
+                LabeledContent("/freeroam | /hangout | /peaceful | /loadout") {
+                    Text("Switch to Free-Roam Hangout, toggle Peaceful Mode (enemies do not attack), or reapply your mode's PSI Power Loadout").font(.caption)
+                }
+                LabeledContent("/townportal | /cu | /allitems") {
+                    Text("Drop a shared Town Portal, jump to the Collective Unconscious (10 Doors), or unlock all Key Items").font(.caption)
                 }
                 LabeledContent("/stopround | /scores | /resetscores") {
                     Text("Cancel an active round back to Waiting, or show/reset session scores").font(.caption)

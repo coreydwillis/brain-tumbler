@@ -396,7 +396,11 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
                                  ? ("READY CHECK: YOU ARE READY! (" + std::to_string(rcnt) + "/" +
                                     std::to_string(rtot) + ", " + std::to_string(rsec) + "s)")
                                  : ("READY CHECK (" + std::to_string(rcnt) + "/" + std::to_string(rtot) +
+#ifdef __APPLE__
+                                    ") - Type /ready or open OPT+2! (" + std::to_string(rsec) + "s)");
+#else
                                     ") - Type /ready or open F2! (" + std::to_string(rsec) + "s)");
+#endif
     } else if (read_sync_bool(gst, "voteActive") &&
                (panel.center_alert.empty() || rs == RoundState::Ended)) {
         const std::string vlbl = read_sync_str(gst, "voteLabel");
@@ -565,6 +569,22 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             objective_footer = obuf;
             panel.radar_blips.push_back(std::move(blip));
         }
+    } else if (mode == GameMode::BattleRoyale &&
+               (rs == RoundState::Hiding || rs == RoundState::Active) && in_arena_lvl) {
+        Vec3 zone_pos{
+            static_cast<float>(read_sync_double(gst, "brZoneX")),
+            static_cast<float>(read_sync_double(gst, "brZoneY")),
+            static_cast<float>(read_sync_double(gst, "brZoneZ")),
+        };
+        RadarBlip blip{};
+        project_point(zone_pos, blip.rel_x, blip.rel_y, blip.dist_meters);
+        blip.is_ping = true;
+        blip.r = 1.0f; blip.g = 0.85f; blip.b = 0.15f;
+        blip.label = "ZONE";
+        char obuf[64];
+        std::snprintf(obuf, sizeof(obuf), "ZONE %.0fm", blip.dist_meters);
+        objective_footer = obuf;
+        panel.radar_blips.push_back(std::move(blip));
     }
 
     for (const auto& ping : net.active_pings()) {
@@ -1404,10 +1424,10 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
                 const double dx = ps.position.x - zx;
                 const double dz = ps.position.z - zz;
                 const double dist = std::sqrt(dx * dx + dz * dz);
-                dist_m = static_cast<int>(dist / 40.0);
+                dist_m = static_cast<int>(dist / 100.0);
                 outside_storm = (dist > zrad);
             }
-            const int rad_m = std::max(1, static_cast<int>(zrad / 40.0));
+            const int rad_m = std::max(1, static_cast<int>(zrad / 100.0));
             panel.accent = me_caught ? ModeHudAccent::Red : (outside_storm ? ModeHudAccent::Red : ModeHudAccent::Gold);
             panel.subtitle = "ALIVE: " + std::to_string(alive) + "  |  ZONE: " + std::to_string(rad_m) +
                              "m  |  TIME " + format_mmss(timer);
@@ -1501,7 +1521,12 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
     }
     const bool locked = read_sync_bool(net.session().global_sync_table(), "lobby_locked") || net.lobby_locked();
     lines.push_back("PLAYERS & SCORES (" + std::to_string(connected_cnt) + "/16)" +
-                    (locked ? " [LOBBY LOCKED]" : "") + "  |  HOLD TAB / F9 TO TOGGLE");
+                    (locked ? " [LOBBY LOCKED]" : "") +
+#ifdef __APPLE__
+                    "  |  HOLD TAB / OPT+9 TO TOGGLE");
+#else
+                    "  |  HOLD TAB / F9 TO TOGGLE");
+#endif
     const GameMode mode = gm.current_mode(net);
     const std::uint8_t local_idx = net.local_global_index();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -1518,9 +1543,11 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         if (!merit_title.empty()) {
             row += " <" + merit_title + ">";
         }
-        if (mode == GameMode::Coop) {
-            const std::int64_t items = read_sync_int(pst, "items");
-            if (items > 0) row += " (" + std::to_string(items) + " ITEMS)";
+        if (mode == GameMode::Coop || mode == GameMode::FreeRoam) {
+            if (mode == GameMode::Coop) {
+                const std::int64_t items = read_sync_int(pst, "items");
+                if (items > 0) row += " (" + std::to_string(items) + " ITEMS)";
+            }
         } else {
             row += " | " + std::to_string(read_sync_int(pst, "score")) + "PTS " +
                    std::to_string(read_sync_int(pst, "wins")) + "W";
@@ -1557,6 +1584,10 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
             else row += read_sync_bool(pst, "isCaught") ? " [OUT]" : " [ALIVE]";
         } else if (mode == GameMode::BountyHunt) {
             if (read_sync_bool(pst, "isSeeker")) row += " [WANTED]";
+        } else if (mode == GameMode::BattleRoyale) {
+            row += read_sync_bool(pst, "isCaught") ? " [OUT]" : " [ALIVE]";
+        } else if (mode == GameMode::Coop || mode == GameMode::BossRush) {
+            if (read_sync_bool(pst, "isDowned")) row += " [DOWNED!]";
         }
         lines.push_back(row);
     }
@@ -1595,6 +1626,11 @@ struct CoopHotkeyState {
                  bool f10_down = false, GameModeManager* gm = nullptr,
                  bool f12_down = false, float dt_seconds = 0.016f,
                  bool f4_down = false, bool f5_down = false, bool f11_down = false) {
+        if (net.role() == NetworkRole::Disconnected) {
+            roster_pinned = false;
+            leave_confirm_sec = 0.0f;
+            return false;
+        }
         if (leave_confirm_sec > 0.0f) {
             leave_confirm_sec = std::max(0.0f, leave_confirm_sec - std::max(0.0f, dt_seconds));
         }
@@ -1624,7 +1660,12 @@ struct CoopHotkeyState {
             gm->cycle_mode(net, &adapter);
         }
         if (f12_down && !prev_f12 && net.role() != NetworkRole::Disconnected) {
-            if (leave_confirm_sec > 0.0f) {
+            if (net.role() == NetworkRole::Disconnected) {
+            roster_pinned = false;
+            leave_confirm_sec = 0.0f;
+            return false;
+        }
+        if (leave_confirm_sec > 0.0f) {
                 leave_confirm_sec = 0.0f;
                 if (gm) gm->reset_session();
                 net.leave_multiplayer(adapter);
@@ -1835,6 +1876,7 @@ struct GameModeFxState {
     int last_countdown_sec = -1;
     bool last_lava_active = false;
     std::int64_t last_lava_phase = -1;
+    std::int64_t last_potato_fuse = -1;
     std::string last_team_cp_sig;
     std::int64_t last_bosses_cleared = 0;
     bool last_is_area_host = false;
@@ -1901,6 +1943,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.last_countdown_sec = -1;
         fx.last_lava_active = false;
         fx.last_lava_phase = -1;
+        fx.last_potato_fuse = -1;
         if (!fx.last_team_cp_sig.empty()) {
             fx.last_team_cp_sig.clear();
             adapter.clear_team_checkpoint();
@@ -1981,6 +2024,8 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         if (level_changed) {
             fx.last_synced_level = cur_lvl_for_sync;
             fx.sky_drop_active = false;
+            fx.objective_beacon_active = false;
+            fx.active_beacon_slot = 0;
         }
     }
 
@@ -2244,7 +2289,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
         }
         if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer) {
-            const int rad_m = std::max(1, static_cast<int>(read_sync_double(gst, "brZoneRadius", 2800.0) / 40.0));
+            const int rad_m = std::max(1, static_cast<int>(read_sync_double(gst, "brZoneRadius", 2800.0) / 100.0));
             char lua_buf[256];
             std::snprintf(lua_buf, sizeof(lua_buf),
                           "if __psycoop_show_ping then __psycoop_show_ping(90, %.2f, %.2f, %.2f, 'SAFE ZONE (%dm)') end",
@@ -2353,6 +2398,15 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
             }
             fx.last_lava_active = lava_on;
             fx.last_lava_phase = lphase;
+        }
+        if (mode == GameMode::HotPotato && rs == RoundState::Active) {
+            const std::int64_t pfuse = read_sync_int(gst, "potatoFuse", -1);
+            if (pfuse != fx.last_potato_fuse && pfuse >= 1 && pfuse <= 3) {
+                adapter.play_sound_cue("MenuLetterToggle");
+            }
+            fx.last_potato_fuse = pfuse;
+        } else {
+            fx.last_potato_fuse = -1;
         }
         if (rs == RoundState::Active && me_caught != fx.last_local_caught) {
             if (me_caught) {

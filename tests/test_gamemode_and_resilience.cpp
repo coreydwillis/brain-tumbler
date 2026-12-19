@@ -1,5 +1,6 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
+#include "core/config.h"
 #include "core/profile_settings_sync.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
@@ -1066,6 +1067,35 @@ int main() {
             assert(lua_cmd.find("SetCamFirstPersonInvertPitch(0)") != std::string::npos);
             assert(lua_cmd.find("EnableRumble(0)") != std::string::npos);
             std::filesystem::remove_all(tmp_prof, ec);
+        }
+
+        // --- Verify v0.9.719 polish & resilience invariants ---
+        {
+            // 1. Case-insensitive CoopConfig booleans & safe port fallback
+            assert(parse_bool_str("TRUE", false) == true);
+            assert(parse_bool_str("False", true) == false);
+            assert(parse_bool_str("ON", false) == true);
+            assert(parse_bool_str("Off", true) == false);
+            assert(parse_port_str("0", 27777) == 27777);
+            assert(parse_port_str("abc", 27777) == 27777);
+            assert(parse_port_str("27888", 27777) == 27888);
+
+            // 2. All Raz-rigged characters include bbvoice for Raz's signature taunt cue
+            for (const auto& c : CharacterRegistry::builtins()) {
+                if (c.uses_raz_rig) {
+                    assert(c.voice_banks.find("bbvoice") != std::string::npos);
+                }
+            }
+
+            // 3. /help, /?, and /commands aliases all succeed
+            CoopNetworkManager hnet;
+            MockAdapter had;
+            GameModeManager hgm;
+            assert(hnet.start_host(0, "Host"));
+            assert(hgm.handle_chat_command(hnet, &had, "/help"));
+            assert(hgm.handle_chat_command(hnet, &had, "/?"));
+            assert(hgm.handle_chat_command(hnet, &had, "/commands"));
+            hnet.stop();
         }
 
         rhost.stop();

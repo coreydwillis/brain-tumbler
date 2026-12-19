@@ -51,7 +51,7 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
     ("kidcoach", "Young Oleander"),
     ("cobra", "El Cobra (Luchador)"),
     ("butcher", "The Butcher"),
-    ("fredtshirt", "Casual Fred (Unused)"),
+    ("fredtshirt", "Casual Fred"),
     ("crystal", "Crystal Flowers"),
     ("elton", "Elton Fir"),
     ("nils", "Nils Lutefisk"),

@@ -762,6 +762,8 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     }
     host_endpoint_ = relay_endpoint_;
     handshake_retry_accum_ = 0.0f;
+    initial_connect_elapsed_sec_ = 0.0f;
+    relay_notfound_warned_ = false;
     send_relay_join();
     return true;
 }
@@ -777,6 +779,11 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
         }
     }
     adapter.set_local_controls_paused(false);
+    adapter.set_sky_drop_mode(false);
+    adapter.clear_team_checkpoint();
+    for (std::uint8_t s = 0; s < kMaxPlayers; ++s) {
+        adapter.clear_world_portal(s);
+    }
     adapter.set_local_character(CharacterId::Raz);
     adapter.set_hub_portal_enabled(false);
     adapter.set_photo_mode(false);
@@ -847,6 +854,8 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
     }
     host_endpoint_ = Endpoint{resolved_ip, host_port};
     handshake_retry_accum_ = 0.0f;
+    initial_connect_elapsed_sec_ = 0.0f;
+    relay_notfound_warned_ = false;
 
     send_handshake_hello();
     return true;
@@ -905,6 +914,8 @@ void CoopNetworkManager::stop() {
     peer_client_nonces_.fill(0);
     local_state_valid_for_level_ = false;
     pending_mid_round_notice_ = false;
+    initial_connect_elapsed_sec_ = 0.0f;
+    relay_notfound_warned_ = false;
     peer_chat_window_start_sec_.fill(0.0f);
     peer_chat_window_count_.fill(0);
     peer_ping_window_start_sec_.fill(0.0f);
@@ -1154,6 +1165,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 last_disconnect_reason_ = "Host disconnected";
                 cleanup_to_main_menu(adapter,
                                      "[psycoopdx] Host disconnected - returning to Main Menu",
+                                     "AlertDefault");
+                return;
+            }
+        } else {
+            initial_connect_elapsed_sec_ += dt;
+            if (initial_connect_elapsed_sec_ >= initial_connect_timeout_sec_) {
+                last_disconnect_reason_ = "Connection timed out (host unreachable)";
+                cleanup_to_main_menu(adapter,
+                                     "[psycoopdx] Connection timed out - host unreachable",
                                      "AlertDefault");
                 return;
             }
@@ -3454,7 +3474,18 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
             send_handshake_hello();
         }
     } else if (cmd == "NOTFOUND" && role_ == NetworkRole::Client) {
-        adapter.show_hud_message("[psycoopdx] PsyNet room not found: " + relay_room_code_);
+        if (!host_reconnecting_) {
+            const std::string room = relay_room_code_;
+            last_disconnect_reason_ = "PsyNet room not found: " + room;
+            cleanup_to_main_menu(adapter,
+                                 "[psycoopdx] PsyNet room not found: " + room + " - returning to Main Menu",
+                                 "AlertDefault");
+            return;
+        }
+        if (!relay_notfound_warned_) {
+            relay_notfound_warned_ = true;
+            adapter.show_hud_message("[psycoopdx] Waiting for PsyNet room " + relay_room_code_ + " to return...");
+        }
     } else if (cmd == "TAKEN" && role_ == NetworkRole::Host) {
         adapter.show_hud_message("[psycoopdx] PsyNet room code already in use: " + relay_room_code_);
     } else if (cmd == "BLOCKED_NAME") {

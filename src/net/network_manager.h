@@ -423,6 +423,9 @@ private:
     float keepalive_accum_ = 0.0f;
     float lan_beacon_accum_ = 0.0f;
     float handshake_retry_accum_ = 0.0f;
+    float initial_connect_elapsed_sec_ = 0.0f;
+    float initial_connect_timeout_sec_ = 15.0f;
+    bool relay_notfound_warned_ = false;
     struct AuthFailureWindow {
         int count = 0;
         float window_start_sec = 0.0f;

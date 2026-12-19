@@ -262,7 +262,7 @@ public enum PsyCoopCatalog {
         .init(id: "kidcoach", displayName: "Young Oleander"),
         .init(id: "cobra", displayName: "El Cobra (Luchador)"),
         .init(id: "butcher", displayName: "The Butcher"),
-        .init(id: "fredtshirt", displayName: "Casual Fred (Unused)"),
+        .init(id: "fredtshirt", displayName: "Casual Fred"),
         .init(id: "crystal", displayName: "Crystal Flowers"),
         .init(id: "elton", displayName: "Elton Fir"),
         .init(id: "nils", displayName: "Nils Lutefisk"),
@@ -376,7 +376,7 @@ public enum PsyCoopCatalog {
             id: "bounty_hunt",
             displayName: "Psychic Bounty Hunt (Most Wanted PvP)",
             badge: "BOUNTY HUNT",
-            summary: "Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; survive as Most Wanted (+5 pts/5s) or claim bounties to reach 250 pts!"
+            summary: "Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; survive as Most Wanted (+5 pts/5s) or claim bounties - first to target score wins!"
         ),
         .init(
             id: "battle_royale",

@@ -148,7 +148,7 @@ public:
             const int menu_lines = (quick_menu_.open && !quick_menu_.items.empty())
                                        ? ((quick_menu_.subtitle.empty() ? 2 : 3) + menu_vis_items)
                                        : 0;
-            const int wheel_extra_h = has_wheel ? 270 : 0;
+            const int wheel_extra_h = has_wheel ? 284 : 0;
             int mode_lines = 0;
             if (show_mp) {
                 mode_lines = (mode_panel_.title.empty() ? 0 : 1) +
@@ -217,16 +217,26 @@ public:
             }
             if (has_wheel) {
                 max_chars = std::max(max_chars, quick_menu_.emote_wheel.footer_hint.size());
+                const std::size_t name_extra = quick_menu_.emote_wheel.character_name.size() + 4;
                 for (const auto& sub : quick_menu_.emote_wheel.subtitles) {
-                    max_chars = std::max(max_chars, sub.size() + 2);
+                    max_chars = std::max(max_chars, sub.size() + name_extra);
                 }
                 max_chars = std::max<std::size_t>(max_chars, 42);
             }
             const int radar_extra_w = has_radar ? (kRadarSize + 24) : 0;
             desired_w = std::max(340, std::min(1240, static_cast<int>(max_chars) * 9 + kPad * 2 + 18 + radar_extra_w));
-            const int text_h = total_lines * kLineHeight + kPad * 2 + (mode_lines > 0 ? 12 : 0) + wheel_extra_h;
-            const int radar_min_h = has_radar ? (kRadarSize + 44) : 0;
+            const int text_h = total_lines * kLineHeight + kPad * 2 + (mode_lines > 0 ? 24 : 0) + wheel_extra_h;
+            const int radar_min_h = has_radar ? (kRadarSize + 44 + (status_lines > 0 ? kLineHeight + 6 : 0)) : 0;
             desired_h = std::max(40, std::max(text_h, radar_min_h));
+            if (game_hwnd) {
+                RECT grc{};
+                if (GetClientRect(game_hwnd, &grc)) {
+                    const int gw = static_cast<int>(grc.right - grc.left);
+                    const int gh = static_cast<int>(grc.bottom - grc.top);
+                    if (gw > 368) desired_w = std::min(desired_w, gw - 28);
+                    if (gh > 80)  desired_h = std::min(desired_h, gh - 28);
+                }
+            }
 
             need_redraw = dirty_;
             dirty_ = false;
@@ -382,11 +392,19 @@ private:
             low.find("disabled during active") != std::string::npos ||
             low.find("fell into the psychic lava") != std::string::npos ||
             low.find("lava erupted") != std::string::npos ||
+            low.find("detonated") != std::string::npos ||
+            low.find("eliminated") != std::string::npos ||
+            low.find("psychic storm") != std::string::npos ||
+            low.find("final circle") != std::string::npos ||
             low.find("join rejected") != std::string::npos) {
             return RGB(255, 96, 96);
         }
         if (low.find("win") != std::string::npos ||
             low.find("champion") != std::string::npos ||
+            low.find("victory royale") != std::string::npos ||
+            low.find("bounty claimed") != std::string::npos ||
+            low.find("bounty escalation") != std::string::npos ||
+            low.find("touchdown!") != std::string::npos ||
             low.find("podium:") != std::string::npos ||
             low.find("all 8 psi powers") != std::string::npos ||
             low.find("all players are ready") != std::string::npos ||
@@ -1068,7 +1086,8 @@ private:
         // Graphical Psychic Compass Mini-Radar on the right side
         if (has_radar) {
             const int rx0 = w - kRadarSize - 12;
-            const int ry0 = std::max(kPad + 4, (h - kRadarSize - 24) / 2);
+            const int radar_min_y = status.empty() ? (kPad + 4) : (kPad + kLineHeight + 10);
+            const int ry0 = std::max(radar_min_y, (h - kRadarSize - 24) / 2);
             const int rcx = rx0 + kRadarSize / 2;
             const int rcy = ry0 + kRadarSize / 2;
             const int rad = kRadarSize / 2 - 6;
