@@ -163,6 +163,7 @@ public struct CoopLaunchConfig: Sendable {
     public var playerSpeedPct: Int
     public var playerScalePct: Int
     public var oneHitKo: Bool
+    public var enemiesAttack: Bool
     public var coopRevive: Bool
     public var sharedHealing: Bool
     public var showRadar: Bool
@@ -180,7 +181,7 @@ public struct CoopLaunchConfig: Sendable {
                 scoreGoal: Int = 200, playerCollision: Bool = false, friendlyFire: Bool = false,
                 enemyDamagePct: Int = 100, enemyHealthPct: Int = 100, enemySpeedPct: Int = 100,
                 gravityPct: Int = 100, playerSpeedPct: Int = 100,
-                playerScalePct: Int = 100, oneHitKo: Bool = false,
+                playerScalePct: Int = 100, oneHitKo: Bool = false, enemiesAttack: Bool = true,
                 coopRevive: Bool = true, sharedHealing: Bool = true,
                 showRadar: Bool = true, compactHud: Bool = false) {
         self.mode = mode
@@ -220,6 +221,7 @@ public struct CoopLaunchConfig: Sendable {
         self.playerSpeedPct = playerSpeedPct
         self.playerScalePct = playerScalePct
         self.oneHitKo = oneHitKo
+        self.enemiesAttack = enemiesAttack
         self.coopRevive = coopRevive
         self.sharedHealing = sharedHealing
         self.showRadar = showRadar
@@ -299,6 +301,12 @@ public enum PsyCoopCatalog {
             summary: "Explore Whispering Rock or split across Mental Worlds with shared PSI powers, collectibles, breakables, Option+4 Psychic Rally (+2 health), and team Discovery Feed."
         ),
         .init(
+            id: "freeroam",
+            displayName: "Free-Roam Hangout (Open Sandbox)",
+            badge: "FREE-ROAM",
+            summary: "Chill open sandbox with all 8 PSI powers, key items, Collective Unconscious doors, and 48 maps unlocked! Drop portals (/townportal), emote (B), or take photos (/photo)."
+        ),
+        .init(
             id: "hide_and_seek",
             displayName: "Hide & Seek (Seeker Freeze, Tags & Scores)",
             badge: "HIDE & SEEK",
@@ -369,6 +377,12 @@ public enum PsyCoopCatalog {
             displayName: "Psychic Bounty Hunt (Most Wanted PvP)",
             badge: "BOUNTY HUNT",
             summary: "Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; survive as Most Wanted (+5 pts/5s) or claim bounties to reach 250 pts!"
+        ),
+        .init(
+            id: "battle_royale",
+            displayName: "Psychic Battle Royale (Sky-Drop Survival)",
+            badge: "BATTLE ROYALE",
+            summary: "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle to be Last Mind Standing (+150 pts)!"
         ),
     ]
 
@@ -1301,6 +1315,16 @@ public enum GameLauncher {
         env["PSYCOOP_PLAYER_SPEED_PCT"] = String(max(50, min(250, config.playerSpeedPct)))
         env["PSYCOOP_PLAYER_SCALE_PCT"] = String(max(50, min(175, config.playerScalePct)))
         env["PSYCOOP_ONE_HIT_KO"] = config.oneHitKo ? "1" : "0"
+        env["PSYCOOP_ENEMIES_ATTACK"] = config.enemiesAttack ? "1" : "0"
+        // Give macOS OpenAL Soft generous voice/source headroom & CoreAudio streaming buffers
+        // so streamed character voice lines never starve or cut off mid-sentence
+        let supportDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("psycoopdx", isDirectory: true)
+        try? fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
+        let alsoftURL = supportDir.appendingPathComponent("alsoft.conf")
+        let alsoftBody = "[general]\nsources = 1024\nperiods = 4\nperiod_size = 1024\n"
+        try? alsoftBody.write(to: alsoftURL, atomically: true, encoding: .utf8)
+        env["ALSOFT_CONF"] = alsoftURL.path
         env["PSYCOOP_COOP_REVIVE"] = config.coopRevive ? "1" : "0"
         env["PSYCOOP_SHARED_HEALING"] = config.sharedHealing ? "1" : "0"
         env["PSYCOOP_SHOW_RADAR"] = config.showRadar ? "1" : "0"

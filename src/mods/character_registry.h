@@ -65,7 +65,7 @@ public:
                 "FS_Dirt_Land",
                 "raz_melee_hit",
                 "GLRA055RA|GLRA056RA|GLAA004RA",
-                "",
+                "bbvoice",
                 {"GLAA004RA", "GLRA030RA", "GLRA035RA", "GLRA067RA", "GLRA075RA", "GLAG018RA", "GLGO055RA"}},
             {CharacterId::Lili,            "lili",         "Lili Zanotto",     "characters/lili.plb",                "",                                   "anims/lili/lili_waitcycle.jan",       "anims/lili/psycoop_walk.jan",        "anims/lili/psycoop_jump.jan",       "anims/lili/punch.jan",                "",                           "anims/lili/flinch.jan",                "anims/lili/smellflower.jan",       "",                              false, 0.45f, 0.95f, 0.55f,
                 "GLGO032LI",
@@ -729,7 +729,7 @@ public:
                 "anims/dartnew/idle_bowandwave.jan",      // 0: Wave
                 "anims/dartnew/dance02.jan",              // 1: Cheer
                 "anims/dartnew/etherdance.jan",           // 2: Dance
-                "anims/dartnew/dartidleshrug.jan",        // 3: Taunt
+                "anims/dartnew/rail_taunt_spineja_1.jan", // 3: Taunt ("Eh, eh-eh!")
                 "anims/dartnew/dance01.jan",              // 4: Laugh
                 "anims/dartnew/gogglesup_spineja.jan",    // 5: Help
                 "anims/dartnew/givecard_idle.jan",        // 6: Follow
@@ -751,6 +751,9 @@ public:
                 default: break;
             }
         }
+        if (cdef.id == CharacterId::BobbyZilch && s == 3) {
+            return "anims/bobby/a_taunt01.jan"; // Iconic Bobby Zilch mocking taunt ("Eh, eh-heh!")
+        }
         // Unique NPC skeleton: rotate through verified native gesture/action/jump/hurt/emote .jan files
         const std::string primary_emote = !cdef.npc_emote_anim.empty() ? cdef.npc_emote_anim : cdef.npc_idle_anim;
         const std::string action = !cdef.npc_action_anim.empty() ? cdef.npc_action_anim : primary_emote;
@@ -771,6 +774,12 @@ public:
 
     // Selects a distinct character-specific voice cue for each Emote Wheel slot (0..7).
     static std::string select_emote_voice_cue(const CharacterDefinition& cdef, int slot) {
+        const int s = ((slot % 8) + 8) % 8;
+        // Signature "Eh, eh-eh!" mocking taunt voice lines for Bobby Zilch & Raz (bbvoice.isb)
+        if (s == 3) {
+            if (cdef.id == CharacterId::BobbyZilch) return "BBLI009BZ";
+            if (cdef.uses_raz_rig) return "BBAP008RA";
+        }
         std::vector<std::string> pool;
         auto push_pipe = [&](const std::string& pipe_str) {
             std::size_t start = 0;

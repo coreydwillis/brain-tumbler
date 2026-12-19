@@ -47,6 +47,7 @@ struct CoopConfig {
     int player_speed_pct = 100;       // Server-wide player movement speed percentage (50..250, 150 = Turbo, 100 = Normal)
     int player_scale_pct = 100;       // Server-wide character scale percentage (50..175, 55 = Tiny, 100 = Normal, 165 = Giant)
     bool one_hit_ko = false;          // Server-wide One-Hit KO challenge modifier (any hit triggers KO / Downed stasis)
+    bool enemies_attack = true;       // Whether enemies & bosses attack players (OFF = Peaceful Mode, ideal for Free-Roam Hangout)
     bool coop_revive = true;          // Co-op Psychic Revive: downed stasis & teammate rescue instead of instant KO
     bool shared_healing = true;       // Shared Co-op Healing: health pickups share +1 HP with teammates in the same map
     bool show_radar = true;           // Show circular Psychic Compass Radar HUD overlay (#67)
@@ -69,6 +70,7 @@ inline std::string trim_copy(const std::string& s) {
 // Loads psycoopdx.ini if present, then overlays PSYCOOP_* environment variables
 inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini") {
     CoopConfig cfg;
+    bool enemies_attack_explicit = false;
 
     std::ifstream in(ini_path);
     if (in.is_open()) {
@@ -120,6 +122,8 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "player_speed_pct" || key == "player_speed" || key == "speed_pct") cfg.player_speed_pct = std::atoi(val.c_str());
             else if (key == "player_scale_pct" || key == "player_scale" || key == "scale_pct") cfg.player_scale_pct = std::atoi(val.c_str());
             else if (key == "one_hit_ko" || key == "hardcore") cfg.one_hit_ko = parse_bool_str(val, cfg.one_hit_ko);
+            else if (key == "enemies_attack") { cfg.enemies_attack = parse_bool_str(val, cfg.enemies_attack); enemies_attack_explicit = true; }
+            else if (key == "peaceful") { cfg.enemies_attack = !parse_bool_str(val, !cfg.enemies_attack); enemies_attack_explicit = true; }
             else if (key == "coop_revive" || key == "revive") cfg.coop_revive = parse_bool_str(val, cfg.coop_revive);
             else if (key == "shared_healing" || key == "shared_heal") cfg.shared_healing = parse_bool_str(val, cfg.shared_healing);
             else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
@@ -167,6 +171,10 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_PLAYER_SPEED_PCT")) cfg.player_speed_pct = std::atoi(v);
     if (const char* v = std::getenv("PSYCOOP_PLAYER_SCALE_PCT")) cfg.player_scale_pct = std::atoi(v);
     if (const char* v = std::getenv("PSYCOOP_ONE_HIT_KO")) cfg.one_hit_ko = parse_bool_str(v, cfg.one_hit_ko);
+    if (const char* v = std::getenv("PSYCOOP_ENEMIES_ATTACK")) { cfg.enemies_attack = parse_bool_str(v, cfg.enemies_attack); enemies_attack_explicit = true; }
+    if (!enemies_attack_explicit && (cfg.gamemode == "freeroam" || cfg.gamemode == "free_roam" || cfg.gamemode == "hangout")) {
+        cfg.enemies_attack = false;
+    }
     if (const char* v = std::getenv("PSYCOOP_COOP_REVIVE")) cfg.coop_revive = parse_bool_str(v, cfg.coop_revive);
     if (const char* v = std::getenv("PSYCOOP_SHARED_HEALING")) cfg.shared_healing = parse_bool_str(v, cfg.shared_healing);
 

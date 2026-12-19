@@ -13,71 +13,71 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.70"
+$AppVersion = "0.9.710"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
 $Characters = @(
-    @{ Id = "raz";          Name = "Razputin Aquato (All Levels)" },
-    @{ Id = "lili";         Name = "Lili Zanotto (All Levels)" },
-    @{ Id = "dogen";        Name = "Dogen Boole (All Levels)" },
-    @{ Id = "sasha";        Name = "Sasha Nein (All Levels)" },
-    @{ Id = "milla";        Name = "Milla Vodello (All Levels)" },
-    @{ Id = "ford";         Name = "Ford Cruller (All Levels)" },
-    @{ Id = "oleander";     Name = "Coach Oleander (All Levels)" },
-    @{ Id = "boyd";         Name = "Boyd Cooper (All Levels)" },
-    @{ Id = "straitjacket"; Name = "Straitjacket Raz (All Levels)" },
-    @{ Id = "bobby";        Name = "Bobby Zilch (All Levels)" },
-    @{ Id = "censor";       Name = "Censor (All Levels)" },
-    @{ Id = "sheegor";      Name = "Sheegor (Turtle Lady)" },
-    @{ Id = "loboto";       Name = "Dr. Loboto (All Levels)" },
-    @{ Id = "gman";         Name = "G-Man (All Levels)" },
-    @{ Id = "gloria";       Name = "Gloria Von Gouton (All Levels)" },
-    @{ Id = "fred";         Name = "Fred Bonaparte (All Levels)" },
-    @{ Id = "chloe";        Name = "Chloe Barge (All Levels)" },
-    @{ Id = "benny";        Name = "Benny Fideleo (All Levels)" },
-    @{ Id = "maloof";       Name = "Maloof Canola (All Levels)" },
-    @{ Id = "mikhail";      Name = "Mikhail Bulgakov (All Levels)" },
-    @{ Id = "phoebe";       Name = "Phoebe Love (All Levels)" },
-    @{ Id = "quentin";      Name = "Quentin Hedgemouse (All Levels)" },
-    @{ Id = "vernon";       Name = "Vernon Tripe (All Levels)" },
-    @{ Id = "matador";      Name = "El Odio / Matador (All Levels)" },
-    @{ Id = "napoleon";     Name = "Napoleon Bonaparte (All Levels)" },
-    @{ Id = "bvraz";        Name = "Velvetopia Raz (Neon Rig)" },
-    @{ Id = "ninjaford";    Name = "Ninja Ford (All Levels)" },
-    @{ Id = "chefford";     Name = "Chef Ford (All Levels)" },
-    @{ Id = "kidcoach";     Name = "Young Oleander (All Levels)" },
-    @{ Id = "cobra";        Name = "El Cobra / Luchador (All Levels)" },
-    @{ Id = "butcher";      Name = "The Butcher (All Levels)" },
-    @{ Id = "fredtshirt";   Name = "Casual Fred (Unused Model)" },
-    @{ Id = "crystal";      Name = "Crystal Flowers (All Levels)" },
-    @{ Id = "elton";        Name = "Elton Fir (All Levels)" },
-    @{ Id = "nils";         Name = "Nils Lutefisk (All Levels)" },
-    @{ Id = "jt";           Name = "J.T. Hoofburger (All Levels)" },
-    @{ Id = "kitty";        Name = "Kitty Bubai (All Levels)" },
-    @{ Id = "franke";       Name = "Franke Athens (All Levels)" },
-    @{ Id = "clem";         Name = "Clem Foote (All Levels)" },
-    @{ Id = "scoutford";    Name = "Scoutmaster Ford (All Levels)" },
-    @{ Id = "skipperford";  Name = "Admiral Ford (All Levels)" },
-    @{ Id = "tiger";        Name = "El Tiger / Luchador (All Levels)" },
-    @{ Id = "dragon";       Name = "El Dragon / Luchador (All Levels)" },
-    @{ Id = "eagle";        Name = "El Eagle / Luchador (All Levels)" },
-    @{ Id = "edgar";        Name = "Edgar Teglee (All Levels)" },
-    @{ Id = "crispin";      Name = "Crispin Whytehead (All Levels)" },
-    @{ Id = "becky";        Name = "Becky / Stagehand (All Levels)" },
-    @{ Id = "jasper";       Name = "Jasper Rolls / Critic (All Levels)" },
-    @{ Id = "phantom";      Name = "The Phantom (All Levels)" },
-    @{ Id = "denmother";    Name = "Den Mother (All Levels)" },
-    @{ Id = "squirt";       Name = "Rainbow Squirt (All Levels)" },
-    @{ Id = "kochamara";    Name = "Kochamara / Ultra Coach (All Levels)" },
-    @{ Id = "knifethrower"; Name = "Knife Thrower (All Levels)" },
-    @{ Id = "augustus";     Name = "Augustus Aquato (All Levels)" },
-    @{ Id = "demonbunny";   Name = "Meat Circus Bunny (All Levels)" },
-    @{ Id = "burlycensor";  Name = "Burly Censor (All Levels)" },
-    @{ Id = "bulldog";      Name = "Bulldog Painter (All Levels)" },
-    @{ Id = "knight";       Name = "Hearty Knight (All Levels)" },
-    @{ Id = "milka";        Name = "Milka Phage (All Levels)" },
-    @{ Id = "chops";        Name = "James Chops (All Levels)" }
+    @{ Id = "raz";          Name = "Razputin Aquato - Psychic Acrobat" },
+    @{ Id = "lili";         Name = "Lili Zanotto - Campground Rebel" },
+    @{ Id = "dogen";        Name = "Dogen Boole - Telekinetic Tin-Foil Kid" },
+    @{ Id = "sasha";        Name = "Sasha Nein - PSI-Blast Agent" },
+    @{ Id = "milla";        Name = "Milla Vodello - Levitation Agent" },
+    @{ Id = "ford";         Name = "Ford Cruller - Campground Grand Head" },
+    @{ Id = "oleander";     Name = "Coach Oleander - Basic Braining Coach" },
+    @{ Id = "boyd";         Name = "Boyd Cooper - Milkman Security Guard" },
+    @{ Id = "straitjacket"; Name = "Straitjacket Raz - Asylum Disguise" },
+    @{ Id = "bobby";        Name = "Bobby Zilch - Campground Bully" },
+    @{ Id = "censor";       Name = "Censor - Mental Stamp Enforcer" },
+    @{ Id = "sheegor";      Name = "Sheegor - Turtle Lady" },
+    @{ Id = "loboto";       Name = "Dr. Loboto - Mad Brain Dentist" },
+    @{ Id = "gman";         Name = "G-Man - Undercover Road Crew Agent" },
+    @{ Id = "gloria";       Name = "Gloria Von Gouton - Theater Diva" },
+    @{ Id = "fred";         Name = "Fred Bonaparte - Asylum Orderly" },
+    @{ Id = "chloe";        Name = "Chloe Barge - Cosmic Stargazer" },
+    @{ Id = "benny";        Name = "Benny Fideleo - Bobby's Sidekick" },
+    @{ Id = "maloof";       Name = "Maloof Canola - Timid Camper" },
+    @{ Id = "mikhail";      Name = "Mikhail Bulgakov - Bear Wrestler" },
+    @{ Id = "phoebe";       Name = "Phoebe Love - Pyrokinetic Drummer" },
+    @{ Id = "quentin";      Name = "Quentin Hedgemouse - Groovy Bassist" },
+    @{ Id = "vernon";       Name = "Vernon Tripe - Storyteller Camper" },
+    @{ Id = "matador";      Name = "El Odio - Velvetopia Matador" },
+    @{ Id = "napoleon";     Name = "Napoleon Bonaparte - Waterloo Strategist" },
+    @{ Id = "bvraz";        Name = "Velvetopia Raz - Blacklight Raz" },
+    @{ Id = "ninjaford";    Name = "Ninja Ford - Stealth Master" },
+    @{ Id = "chefford";     Name = "Chef Ford - Lodge Kitchen Cook" },
+    @{ Id = "kidcoach";     Name = "Young Oleander - Boyhood Coach" },
+    @{ Id = "cobra";        Name = "El Cobra - Velvetopia Luchador" },
+    @{ Id = "butcher";      Name = "The Butcher - Meat Circus Boss" },
+    @{ Id = "fredtshirt";   Name = "Casual Fred - Off-Duty Orderly" },
+    @{ Id = "crystal";      Name = "Crystal Flowers - Cheerleader Camper" },
+    @{ Id = "elton";        Name = "Elton Fir - Canoe Enthusiast" },
+    @{ Id = "nils";         Name = "Nils Lutefisk - Romantic Camper" },
+    @{ Id = "jt";           Name = "J.T. Hoofburger - Banjo Cowboy" },
+    @{ Id = "kitty";        Name = "Kitty Bubai - Cheerleader Camper" },
+    @{ Id = "franke";       Name = "Franke Athens - Cheerleader Camper" },
+    @{ Id = "clem";         Name = "Clem Foote - Camp Cheer Captain" },
+    @{ Id = "scoutford";    Name = "Scoutmaster Ford - Camp Badge Guide" },
+    @{ Id = "skipperford";  Name = "Admiral Ford - Lake Boathouse Captain" },
+    @{ Id = "tiger";        Name = "El Tiger - Velvetopia Luchador" },
+    @{ Id = "dragon";       Name = "El Dragon - Velvetopia Luchador" },
+    @{ Id = "eagle";        Name = "El Eagle - Velvetopia Luchador" },
+    @{ Id = "edgar";        Name = "Edgar Teglee - Velvetopia Artist" },
+    @{ Id = "crispin";      Name = "Crispin Whytehead - Asylum Gatekeeper" },
+    @{ Id = "becky";        Name = "Becky - Theater Stagehand" },
+    @{ Id = "jasper";       Name = "Jasper Rolls - Theater Critic" },
+    @{ Id = "phantom";      Name = "The Phantom - Theater Saboteur" },
+    @{ Id = "denmother";    Name = "Den Mother - Rainbow Scout Leader" },
+    @{ Id = "squirt";       Name = "Rainbow Squirt - Girl Scout Agent" },
+    @{ Id = "kochamara";    Name = "Kochamara - Ultra Coach Hero" },
+    @{ Id = "knifethrower"; Name = "Knife Thrower - Meat Circus Performer" },
+    @{ Id = "augustus";     Name = "Augustus Aquato - Circus Ringmaster" },
+    @{ Id = "demonbunny";   Name = "Meat Circus Bunny - Haunted Plush" },
+    @{ Id = "burlycensor";  Name = "Burly Censor - Heavy Mental Brawler" },
+    @{ Id = "bulldog";      Name = "Bulldog Painter - Velvetopia Artist" },
+    @{ Id = "knight";       Name = "Hearty Knight - Waterloo Vanguard" },
+    @{ Id = "milka";        Name = "Milka Phage - Invisible Camper" },
+    @{ Id = "chops";        Name = "James Chops - Camp DJ" }
 )
 
 $Worlds = @(
@@ -133,6 +133,7 @@ $Worlds = @(
 
 $Modes = @(
     @{ Id = "coop";             Name = "Co-op Campaign (Shared World & Progression)";       Summary = "CO-OP: Shared PSI powers, collectibles, breakables, F4 Psychic Rally (+2 health), and team Discovery Feed." },
+    @{ Id = "freeroam";         Name = "Free-Roam Hangout (Open Sandbox)";                  Summary = "FREE-ROAM: Chill sandbox with all 8 PSI powers, key items & 48 maps unlocked! Drop portals (/townportal), emote (B), or /photo." },
     @{ Id = "hide_and_seek";    Name = "Hide & Seek (Seeker Freeze, Tags & Scores)";        Summary = "HIDE & SEEK: 20s Seeker freeze countdown, hidden radar opponents, +100/tag, +250 hider survival win." },
     @{ Id = "tag";              Name = "Psychic Tag (Timed Hot-Potato & Survival Points)";  Summary = "PSYCHIC TAG: 120s chase with 3s shield, +10 pts/2s survival, +25 pts to transfer IT." },
     @{ Id = "figment_hunt";     Name = "Figment Hunt (Collectible Race to 200 Pts)";        Summary = "FIGMENT HUNT: First to 200 pts wins (Figments +10, First Find +15, Cards/Vaults/Baggage +25)." },
@@ -144,7 +145,8 @@ $Modes = @(
     @{ Id = "floor_is_lava";    Name = "Floor Is Lava (Rising Psychic Lava Survival)"; Summary = "FLOOR IS LAVA: Climb to high ground before each rising lava wave erupts! +30 pts/wave, +150 pts last standing!" },
     @{ Id = "freeze_tag";       Name = "Psychic Freeze Tag (Team Stasis & Thaw)"; Summary = "FREEZE TAG: Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25 pts & 2.5s shield)!" },
     @{ Id = "hot_potato";       Name = "Psychic Hot Potato (Ticking Bomb Survival)"; Summary = "HOT POTATO: Pass the shrinking-fuse Psychic Bomb (+20 pts) before detonation eliminates the holder! Last standing wins (+150 pts)!" },
-    @{ Id = "bounty_hunt";      Name = "Psychic Bounty Hunt (Most Wanted PvP)"; Summary = "BOUNTY HUNT: Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; first to 250 pts wins!" }
+    @{ Id = "bounty_hunt";      Name = "Psychic Bounty Hunt (Most Wanted PvP)"; Summary = "BOUNTY HUNT: Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; first to 250 pts wins!" },
+    @{ Id = "battle_royale";    Name = "Psychic Battle Royale (Sky-Drop Survival)"; Summary = "BATTLE ROYALE: Float slowly from the sky into the map (WASD to steer), stay inside the shrinking Safe Zone, and be Last Mind Standing (+150 pts)!" }
 )
 
 function Sanitize-IniValue([string]$val, [int]$maxLen = 64) {
@@ -695,6 +697,7 @@ function Launch-PsyCoop([hashtable]$opts) {
     $pSpdVal = if ($opts.PlayerSpeedPct) { [Math]::Max(50, [Math]::Min(250, [int]$opts.PlayerSpeedPct)) } else { 100 }
     $pScaleVal = if ($opts.PlayerScalePct) { [Math]::Max(50, [Math]::Min(175, [int]$opts.PlayerScalePct)) } else { 100 }
     $oneHitVal = if ($opts.OneHitKo) { "true" } else { "false" }
+    $enemiesAtkVal = if ($null -ne $opts.EnemiesAttack -and -not $opts.EnemiesAttack) { "false" } else { "true" }
     $reviveVal = if ($null -ne $opts.CoopRevive -and -not $opts.CoopRevive) { "false" } else { "true" }
     $sharedHealVal = if ($null -ne $opts.SharedHealing -and -not $opts.SharedHealing) { "false" } else { "true" }
     $radarOn = if ($null -ne $opts.ShowRadar) { [bool]$opts.ShowRadar } elseif ($null -ne $script:chkShowRadar) { [bool]$script:chkShowRadar.Checked } else { $true }
@@ -740,6 +743,7 @@ function Launch-PsyCoop([hashtable]$opts) {
         "player_speed_pct = $pSpdVal"
         "player_scale_pct = $pScaleVal"
         "one_hit_ko = $oneHitVal"
+        "enemies_attack = $enemiesAtkVal"
         "coop_revive = $reviveVal"
         "shared_healing = $sharedHealVal"
         "show_radar = $showRadarVal"
@@ -1026,7 +1030,7 @@ F7         Teleport / Warp to Teammate
 F8         Summon All Players to Your Map (Host)
 TAB / F9   Centered Player Roster, Ping (ms) & Scores
 F10        Start / Restart Competitive Round (Host)
-F11        Switch Across All 13 Gamemodes Live (Host)
+F11        Switch Across All 15 Gamemodes Live (Host)
 F12 (x2)   Leave Multiplayer -> Return to Main Menu
 
 POPULAR CHAT COMMANDS
@@ -1034,7 +1038,11 @@ POPULAR CHAT COMMANDS
 /char <name|random>     Swap across all 60 playable models
 /goto <world> | /hub    Warp to any of 48 levels or Hub
 /cu | /townportal       Collective Unconscious / Town Portal
-/mode <mode>            Switch across all 13 modes (Host)
+/mode <mode>            Switch across all 15 modes (Host)
+/brstart [world]        Start Psychic Battle Royale (Sky Drop)
+/freeroam | /hangout    Free-Roam Hangout open sandbox (Host)
+/peaceful [on|off]      Toggle Enemies Attack / Peaceful Mode
+/loadout                Re-equip recommended 3-slot PSI kit
 /bountystart [world]    Start Psychic Bounty Hunt (Host)
 /readycheck [sec|cancel]20s Lobby Ready-Check w/ auto-start
 /merits | /title <name> 10 Psychic Merit Badges & Roster Title
@@ -1370,11 +1378,18 @@ $chkFriendlyFire.AutoSize = $true
 $tabHost.Controls.Add($chkFriendlyFire)
 
 $chkOneHitKo = New-Object System.Windows.Forms.CheckBox
-$chkOneHitKo.Text = "One-Hit KO (Hardcore)"
+$chkOneHitKo.Text = "One-Hit KO"
 $chkOneHitKo.Checked = $false
-$chkOneHitKo.Location = New-Object System.Drawing.Point(324, 310)
+$chkOneHitKo.Location = New-Object System.Drawing.Point(298, 310)
 $chkOneHitKo.AutoSize = $true
 $tabHost.Controls.Add($chkOneHitKo)
+
+$chkEnemiesAttack = New-Object System.Windows.Forms.CheckBox
+$chkEnemiesAttack.Text = "Enemies Attack"
+$chkEnemiesAttack.Checked = $true
+$chkEnemiesAttack.Location = New-Object System.Drawing.Point(404, 310)
+$chkEnemiesAttack.AutoSize = $true
+$tabHost.Controls.Add($chkEnemiesAttack)
 
 Add-FieldLabel $tabHost "Enemy Scaling:" 16 338 | Out-Null
 $EnemyDmgVals = @(50, 100, 150, 200, 300, 400)
@@ -1446,6 +1461,7 @@ $tabHost.Controls.Add($chkSkipIntro)
 function Update-HostModeUI {
     $selId = $Modes[$cmbHostMode.SelectedIndex].Id
     $isCoop = ($selId -eq "coop")
+    $isFreeRoam = ($selId -eq "freeroam")
     $isBossRush = ($selId -eq "boss_rush")
     $freeRoam = $chkFreeRoam.Checked
     $showMap = (-not $isBossRush) -and ((-not $isCoop) -or $freeRoam)
@@ -1458,9 +1474,9 @@ function Update-HostModeUI {
     $chkStoryIntro.Visible = $isCoop
     $chkKeepCutscenes.Visible = $isCoop
     $chkFreeRoam.Visible = $isCoop
-    $chkCoopRevive.Visible = $isCoop -or $isBossRush
-    $chkSharedHeal.Visible = $isCoop -or $isBossRush
-    $isParty = (-not $isCoop) -and (-not $isBossRush)
+    $chkCoopRevive.Visible = $isCoop -or $isBossRush -or $isFreeRoam
+    $chkSharedHeal.Visible = $isCoop -or $isBossRush -or $isFreeRoam
+    $isParty = (-not $isCoop) -and (-not $isBossRush) -and (-not $isFreeRoam)
     $isHideSeek = ($selId -eq "hide_and_seek")
     $hasSeekers = ($selId -eq "hide_and_seek") -or ($selId -eq "infection") -or ($selId -eq "freeze_tag")
     $lblHideTime.Visible = $isParty
@@ -1676,6 +1692,10 @@ $btnCopyInvite.Add_Click({
 $cmbHostMode.Add_SelectedIndexChanged({
     if ($cmbHostMode.SelectedIndex -ge 0 -and $cmbHostMode.SelectedIndex -lt $Modes.Count) {
         $lblModePreview.Text = $Modes[$cmbHostMode.SelectedIndex].Summary + "  [F10 Start | F11 Switch Live]"
+        $newModeId = $Modes[$cmbHostMode.SelectedIndex].Id
+        if ($newModeId -eq "freeroam") { $chkEnemiesAttack.Checked = $false }
+        elseif ($script:LastHostModeId -eq "freeroam") { $chkEnemiesAttack.Checked = $true }
+        $script:LastHostModeId = $newModeId
     }
     Update-HostModeUI
 })
@@ -1742,6 +1762,7 @@ $btnHostLaunch.Add_Click({
         PlayerSpeedPct    = $PlayerSpdVals[$cmbPlayerSpd.SelectedIndex]
         PlayerScalePct    = $PlayerScaleVals[$cmbPlayerScale.SelectedIndex]
         OneHitKo          = $chkOneHitKo.Checked
+        EnemiesAttack     = $chkEnemiesAttack.Checked
         CoopRevive        = if ($isCoop -or $isBossRush) { $chkCoopRevive.Checked } else { $false }
         SharedHealing     = if ($isCoop -or $isBossRush) { $chkSharedHeal.Checked } else { $false }
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }

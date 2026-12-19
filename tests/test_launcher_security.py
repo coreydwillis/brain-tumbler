@@ -662,9 +662,13 @@ class LauncherSecurityTests(unittest.TestCase):
         from psycoopdx_launcher.core import GAMEMODES, GAMEMODE_SUMMARIES
 
         mode_ids = [m[0] for m in GAMEMODES]
-        self.assertEqual(len(mode_ids), 13)
+        self.assertEqual(len(mode_ids), 15)
         self.assertIn("bounty_hunt", mode_ids)
+        self.assertIn("battle_royale", mode_ids)
+        self.assertIn("freeroam", mode_ids)
         self.assertIn("bounty_hunt", GAMEMODE_SUMMARIES)
+        self.assertIn("battle_royale", GAMEMODE_SUMMARIES)
+        self.assertIn("freeroam", GAMEMODE_SUMMARIES)
 
         repo = Path(__file__).resolve().parent.parent
         main_py = (repo / "launcher" / "psycoopdx_launcher" / "__main__.py").read_text(encoding="utf-8")
@@ -723,13 +727,21 @@ class LauncherSecurityTests(unittest.TestCase):
         for m in _re.finditer(r'constexpr const char\* (kSharedLuaHelperChunk\w+)\s*=\s*R"lua\((.*?)\)lua";', bridge_text, _re.S):
             self.assertLess(len(m.group(2)), 32768, f"{m.group(1)} exceeded Lua 4.0 32KB chunk limit")
 
-        # Issue #9: Flatpak properly sandboxed via Compat.i386 + GL32 without org.freedesktop.Flatpak sandbox escape
+        # Issue #9 & v0.9.71: Flatpak properly sandboxed via Compat.i386 + GL32 + native Wayland (sdl12-compat)
+        # without org.freedesktop.Flatpak sandbox escape, legacy --socket=x11, or --device=all
         self.assertNotIn("org.freedesktop.Flatpak", flatpak_sh)
         self.assertIn("org.freedesktop.Platform.Compat.i386", flatpak_sh)
         self.assertIn("org.freedesktop.Platform.GL32", flatpak_sh)
         self.assertIn("--allow=multiarch", flatpak_sh)
-        self.assertIn("--socket=x11", flatpak_sh)
+        self.assertIn("--socket=wayland", flatpak_sh)
+        self.assertIn("--socket=fallback-x11", flatpak_sh)
+        self.assertNotIn("--socket=x11", flatpak_sh)
+        self.assertIn("--device=dri", flatpak_sh)
+        self.assertNotIn("--device=all", flatpak_sh)
         self.assertIn("--socket=pulseaudio", flatpak_sh)
+        self.assertIn("app-info/icons/flatpak/256x256", flatpak_sh)
+        self.assertIn("libSDL-1.2.so.0", flatpak_sh)
+        self.assertIn("ERROR: build-linux32/libpsycoopdx.so not found", flatpak_sh)
         self.assertNotIn("flatpak-spawn", core_py)
         self.assertNotIn("flatpak-spawn", sync_py)
 
@@ -738,6 +750,89 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn(f'id: "{cid}"', swift_core)
             self.assertIn(f'case "{cid}":', swift_app)
             self.assertIn(f'Id = "{cid}"', ps1_text)
+
+    def test_v0971_modes_portraits_ui_and_emotes(self):
+        """Verify v0.9.71: 15 modes (Battle Royale & Free-Roam), local portrait extractor, clean roles, UI polish, and Bobby/Raz taunt."""
+        import struct
+        from psycoopdx_launcher import core, portraits
+
+        repo = Path(__file__).resolve().parent.parent
+
+        # 1. Exact 60-character parity between CHARACTER_DETAILS and CHARACTER_PORTRAIT_SOURCES, with zero technical tags
+        detail_ids = {c[0] for c in core.CHARACTER_DETAILS}
+        portrait_ids = set(portraits.CHARACTER_PORTRAIT_SOURCES.keys())
+        self.assertEqual(len(detail_ids), 60)
+        self.assertEqual(detail_ids, portrait_ids)
+        banned_tags = ("All Levels", "Auto-Cached", "NPC Avatar", "Camp Kid Rig", "Neon Rig", "Unused Model")
+        for cid, cname, crole, *_ in core.CHARACTER_DETAILS:
+            for tag in banned_tags:
+                self.assertNotIn(tag, crole, f"Technical tag '{tag}' must not appear in {cid} role: {crole}")
+                self.assertNotIn(tag, cname, f"Technical tag '{tag}' must not appear in {cid} name: {cname}")
+
+        # 2. Pure-stdlib DXT5/DXT1 & PNG encoder round-trip sanity (valid PNG signature + IHDR + IEND)
+        dxt1_block = struct.pack("<HHI", 0xF800, 0x001F, 0x00000000)  # 4x4 pure red block (fmt=9 is DXT1)
+        rgba = portraits._decode_dxt_rgba(dxt1_block, 0, 4, 4, 9)
+        self.assertEqual(len(rgba), 4 * 4 * 4)
+        self.assertEqual(rgba[0], 255)
+        self.assertEqual(rgba[1], 0)
+        self.assertEqual(rgba[3], 255)
+        png = portraits._encode_png_rgba(4, 4, rgba)
+        self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertIn(b"IHDR", png)
+        self.assertIn(b"IEND", png)
+
+        # 3. Linux GTK4 UI polish: Advanced Co-op toggle, One-Hit KO in Difficulty (not Physics), natural popover width, no NPC Avatar pills
+        main_py = (repo / "launcher" / "psycoopdx_launcher" / "__main__.py").read_text(encoding="utf-8")
+        style_css = (repo / "launcher" / "psycoopdx_launcher" / "style.css").read_text(encoding="utf-8")
+        self.assertIn("self.coop_advanced_row", main_py)
+        self.assertIn("self.diff_group.add(self.one_hit_ko_row)", main_py)
+        self.assertNotIn("self.physics_group.add(self.one_hit_ko_row)", main_py)
+        self.assertNotIn('"NPC Avatar"', main_py)
+        self.assertNotIn('"Full Anims"', main_py)
+        self.assertIn("extract_character_portraits", main_py)
+        self.assertIn("min-width: 0;", style_css)
+        self.assertNotIn("min-width: 340px;", style_css)
+
+        # 4. macOS & Windows launcher parity for battle_royale, freeroam, clean character roles, and Advanced Co-op / One-Hit KO placement
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
+        swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
+        ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        self.assertIn('id: "battle_royale"', swift_core)
+        self.assertIn('id: "freeroam"', swift_core)
+        self.assertIn("showAdvancedCoop", swift_app)
+        self.assertNotIn('"NPC Avatar"', swift_app)
+        self.assertIn('Id = "battle_royale"', ps1_text)
+        self.assertIn('Id = "freeroam"', ps1_text)
+        self.assertNotIn("(All Levels)", ps1_text)
+
+        # 5. Bobby Zilch & Raz "Eh, eh-eh!" Taunt cues + Battle Royale & Power Loadout Lua bridge hooks
+        reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
+        bridge_text = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
+        self.assertIn("BBLI009BZ", reg_text)
+        self.assertIn("BBAP008RA", reg_text)
+        self.assertIn("anims/bobby/a_taunt01.jan", reg_text)
+        self.assertIn("anims/dartnew/rail_taunt_spineja_1.jan", reg_text)
+        self.assertIn('"bbvoice"', reg_text)
+        self.assertIn("__psycoop_set_power_loadout", bridge_text)
+        self.assertIn("MapPowerToButton", bridge_text)
+        self.assertIn("__psycoop_set_sky_drop", bridge_text)
+        self.assertIn("SAFE ZONE", bridge_text)
+
+        # 6. Enemies Attack / Peaceful Mode + voice-cutoff fix + macOS ALSOFT_CONF + 0.9.710 SemVer > 0.9.70
+        from psycoopdx_launcher.updater import is_version_outdated
+        self.assertTrue(is_version_outdated("v0.9.70", "v0.9.710"))
+        self.assertIn("__psycoop_set_enemies_attack", bridge_text)
+        self.assertIn("__psycoop_pacify_enemy", bridge_text)
+        self.assertIn("__psycoop_priority_voice_snd", bridge_text)
+        self.assertIn("StopSoundInstance", bridge_text)
+        self.assertIn("__psycoop_puppet_voice_snd", bridge_text)
+        self.assertIn("ALSOFT_CONF", swift_core)
+        self.assertIn("enemies_attack", main_py)
+        self.assertIn("enemiesAttack", swift_app)
+        self.assertIn("enemies_attack", ps1_text)
+        with tempfile.TemporaryDirectory() as tmp:
+            ini_peaceful = core.write_ini(Path(tmp), core.LauncherConfig(mode="host", gamemode="freeroam", enemies_attack=False)).read_text(encoding="utf-8")
+            self.assertIn("enemies_attack = false", ini_peaceful)
 
 
 if __name__ == "__main__":

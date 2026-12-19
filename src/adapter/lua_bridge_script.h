@@ -107,6 +107,8 @@ inline GameMode parse_gamemode_name(const std::string& name) {
     if (name == "freeze_tag" || name == "freezetag" || name == "freeze") return GameMode::FreezeTag;
     if (name == "hot_potato" || name == "hotpotato" || name == "potato" || name == "bomb") return GameMode::HotPotato;
     if (name == "bounty_hunt" || name == "bountyhunt" || name == "bounty") return GameMode::BountyHunt;
+    if (name == "battle_royale" || name == "battleroyale" || name == "br" || name == "royale") return GameMode::BattleRoyale;
+    if (name == "freeroam" || name == "free_roam" || name == "hangout" || name == "chill") return GameMode::FreeRoam;
     return GameMode::Coop;
 }
 
@@ -290,6 +292,20 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         } else {
             mode_suffix = " | BOUNTY:WAIT";
         }
+    } else if (mode == "battle_royale" || mode == "battleroyale" || mode == "br" || mode == "royale") {
+        const RoundState rs = gm.round_state(net);
+        const std::int64_t alive = read_sync_int(gst, "brAliveCount", 0);
+        if (rs == RoundState::Hiding) {
+            mode_suffix = " | BR SKY-DROP " + std::to_string(read_sync_int(gst, "timer")) + "s";
+        } else if (rs == RoundState::Active) {
+            mode_suffix = " | BR " + std::to_string(alive) + " ALIVE " + format_mmss(read_sync_int(gst, "timer"));
+        } else if (rs == RoundState::Ended) {
+            mode_suffix = " | BR:VICTORY";
+        } else {
+            mode_suffix = " | BR:WAIT";
+        }
+    } else if (mode == "freeroam" || mode == "free_roam" || mode == "hangout" || mode == "chill") {
+        mode_suffix = " | FREE-ROAM";
     } else {
         mode_suffix = " | CO-OP";
     }
@@ -323,7 +339,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     const GameMode mode = gm.current_mode(net);
     const RoundState rs = gm.round_state(net);
     const auto& gst = net.session().global_sync_table();
-    if (mode != GameMode::Coop) {
+    if (mode != GameMode::Coop && mode != GameMode::FreeRoam) {
         if (rs == RoundState::Ended) {
             const std::string podium = read_sync_str(gst, "podiumSummary");
             if (!podium.empty()) {
@@ -340,6 +356,26 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             if (tot >= 2 && rdy > 0) {
                 panel.subtitle += "  |  READY " + std::to_string(rdy) + "/" + std::to_string(tot);
             }
+        }
+        if (mode == GameMode::BountyHunt) {
+            panel.hotkey_strip = "[RMB/E/Q] POWERS  [LMB] ATTACK  |  " + panel.hotkey_strip;
+        } else if (mode == GameMode::BattleRoyale) {
+            panel.hotkey_strip = (rs == RoundState::Hiding)
+                ? ("[WASD] STEER SKY-DROP  [RMB/E/Q] BLAST/LEV/SHIELD  |  " + panel.hotkey_strip)
+                : ("[RMB/E/Q] BLAST/LEV/SHIELD  [LMB] FIGHT  |  " + panel.hotkey_strip);
+        } else if (mode == GameMode::FloorIsLava) {
+            panel.hotkey_strip = "[RMB] LEVITATE HIGH  [SPACE] JUMP  [E] SHIELD  |  " + panel.hotkey_strip;
+        } else if (mode == GameMode::HideAndSeek) {
+            const bool is_s = read_sync_bool(net.session().player_sync_table(me_idx), "isSeeker");
+            panel.hotkey_strip = is_s
+                ? ("[RMB] CLAIRVOYANCE  [E] LEVITATE  [TOUCH] CATCH  |  " + panel.hotkey_strip)
+                : ("[RMB] INVISIBILITY  [E] LEVITATE  [Q] CONFUSE  |  " + panel.hotkey_strip);
+        } else if (mode == GameMode::Tag || mode == GameMode::FreezeTag || mode == GameMode::HotPotato || mode == GameMode::Infection || mode == GameMode::PsychicCrown) {
+            panel.hotkey_strip = "[RMB/E/Q] MODE POWERS  [TOUCH] TAG/PASS  |  " + panel.hotkey_strip;
+        } else if (mode == GameMode::MentalRace || mode == GameMode::KingOfTheMind || mode == GameMode::FigmentHunt) {
+            panel.hotkey_strip = "[RMB] LEVITATE/SHIELD  [E] BLAST  FOLLOW 3D BEACON  |  " + panel.hotkey_strip;
+        } else if (mode == GameMode::FreeRoam) {
+            panel.hotkey_strip = "[RMB/E/Q] LEV/BLAST/TK  [B] EMOTE  /townportal  |  " + panel.hotkey_strip;
         }
     }
     const int cd_sec_early = net.countdown_seconds_left();
@@ -1324,6 +1360,88 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         return panel;
     }
 
+    if (mode == GameMode::FreeRoam) {
+        panel.title = "FREE-ROAM HANGOUT";
+        panel.accent = ModeHudAccent::Cyan;
+        panel.subtitle = "ALL 8 PSI POWERS, ITEMS & 48 MAPS UNLOCKED";
+        panel.role_banner = "CHILL SANDBOX: [B] EMOTE  |  /townportal  |  /photo  |  /loadout";
+        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
+        for (std::size_t k = 0; k < limit; ++k) {
+            const auto& r = rows[k];
+            std::string line = std::to_string(k + 1) + ". " + r.name + "  (" +
+                               WorldRegistry::friendly_name(players[r.idx].level_code) + ")";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
+            panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
+    if (mode == GameMode::BattleRoyale) {
+        const std::int64_t alive = read_sync_int(gst, "brAliveCount", static_cast<std::int64_t>(rows.size()));
+        const double zrad = read_sync_double(gst, "brZoneRadius", 2800.0);
+        const double zx = read_sync_double(gst, "brZoneX", 0.0);
+        const double zz = read_sync_double(gst, "brZoneZ", 0.0);
+        panel.title = "PSYCHIC BATTLE ROYALE" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
+        if (rs == RoundState::Waiting) {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "SKY-DROP INTO THE MAP & OUTLAST THE SHRINKING STORM";
+            panel.role_banner = (net.role() == NetworkRole::Host)
+                                    ? kStartRoundHint
+                                    : "WAIT FOR HOST TO LAUNCH SKY-DROP";
+        } else if (rs == RoundState::Hiding) {
+            panel.accent = ModeHudAccent::Cyan;
+            panel.subtitle = "SKY DROP: " + std::to_string(timer) + "s  |  " + std::to_string(alive) + " DROPPING";
+            panel.role_banner = "STEER WITH [WASD] TOWARD GOLDEN SAFE ZONE - PVP ON LANDING!";
+            panel.center_alert = "SKY DROP! GLIDE INTO THE MAP (" + std::to_string(timer) + "s)";
+            panel.progress_fraction = std::clamp(static_cast<float>(timer) / 12.0f, 0.0f, 1.0f);
+            panel.progress_label = "DROP " + std::to_string(timer) + "s";
+        } else if (rs == RoundState::Active) {
+            bool outside_storm = false;
+            int dist_m = 0;
+            if (net.has_player_state(me_idx)) {
+                const auto& ps = net.latest_player_state(me_idx);
+                const double dx = ps.position.x - zx;
+                const double dz = ps.position.z - zz;
+                const double dist = std::sqrt(dx * dx + dz * dz);
+                dist_m = static_cast<int>(dist / 40.0);
+                outside_storm = (dist > zrad);
+            }
+            const int rad_m = std::max(1, static_cast<int>(zrad / 40.0));
+            panel.accent = me_caught ? ModeHudAccent::Red : (outside_storm ? ModeHudAccent::Red : ModeHudAccent::Gold);
+            panel.subtitle = "ALIVE: " + std::to_string(alive) + "  |  ZONE: " + std::to_string(rad_m) +
+                             "m  |  TIME " + format_mmss(timer);
+            panel.progress_fraction = std::clamp(static_cast<float>((zrad - 260.0) / (2800.0 - 260.0)), 0.0f, 1.0f);
+            panel.progress_label = "SAFE ZONE " + std::to_string(rad_m) + "m";
+            if (me_caught) {
+                panel.role_banner = "ELIMINATED! SPECTATE (/spectate) UNTIL NEXT DROP";
+            } else if (outside_storm) {
+                panel.role_banner = "OUTSIDE STORM (" + std::to_string(dist_m) + "m)! RUN TO GOLDEN BEACON!";
+                panel.center_alert = "WARNING: PSYCHIC STORM! GET INSIDE THE SAFE ZONE!";
+            } else {
+                panel.role_banner = "IN SAFE ZONE (" + std::to_string(dist_m) + "m) - [LMB/RMB] BATTLE RIVALS!";
+            }
+        } else {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "MATCH OVER  |  NEXT IN " + std::to_string(timer) + "s";
+            panel.role_banner = "VICTORY ROYALE: " + (winner.empty() ? "DONE" : winner);
+            panel.center_alert = "VICTORY ROYALE: " + (winner.empty() ? "DONE" : winner) +
+                                 " (" + std::to_string(timer) + "s)";
+        }
+        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
+        for (std::size_t k = 0; k < limit; ++k) {
+            const auto& r = rows[k];
+            const bool r_out = read_sync_bool(net.session().player_sync_table(r.idx), "isCaught");
+            std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
+                               std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
+            line += r_out ? " [OUT]" : " [ALIVE]";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
+            panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
     // Censor Infection
     panel.title = "CENSOR INFECTION" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
     int survivors_left = 0;
@@ -1711,6 +1829,8 @@ struct GameModeFxState {
     bool player_scale_synced = false;
     bool last_one_hit_ko = false;
     bool one_hit_ko_synced = false;
+    bool last_enemies_attack = true;
+    bool enemies_attack_synced = false;
     bool last_local_caught = false;
     int last_countdown_sec = -1;
     bool last_lava_active = false;
@@ -1727,6 +1847,9 @@ struct GameModeFxState {
     bool shared_healing_synced = false;
     std::string last_synced_level;
     int resync_tick_counter = 0;
+    std::string last_loadout_sig;
+    bool sky_drop_active = false;
+    int br_client_storm_ticks = 0;
     std::array<std::string, kMaxPlayers> last_world_portal_sig{};
 };
 
@@ -1773,6 +1896,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.physics_modifiers_synced = false;
         fx.player_scale_synced = false;
         fx.one_hit_ko_synced = false;
+        fx.enemies_attack_synced = false;
         fx.last_local_caught = false;
         fx.last_countdown_sec = -1;
         fx.last_lava_active = false;
@@ -1787,6 +1911,12 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.shared_healing_synced = false;
         fx.last_synced_level.clear();
         fx.resync_tick_counter = 0;
+        fx.last_loadout_sig.clear();
+        if (fx.sky_drop_active) {
+            fx.sky_drop_active = false;
+            adapter.set_sky_drop_mode(false);
+        }
+        fx.br_client_storm_ticks = 0;
         fx.initialized = false;
         return;
     }
@@ -1839,6 +1969,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.physics_modifiers_synced = false;
         fx.player_scale_synced = false;
         fx.one_hit_ko_synced = false;
+        fx.enemies_attack_synced = false;
         fx.last_team_cp_sig.clear();
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
@@ -1913,6 +2044,12 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.one_hit_ko_synced = true;
         fx.last_one_hit_ko = want_one_hit;
         adapter.set_one_hit_ko(want_one_hit);
+    }
+    const bool want_enemies_atk = net.enemies_attack();
+    if (!fx.enemies_attack_synced || want_enemies_atk != fx.last_enemies_attack) {
+        fx.enemies_attack_synced = true;
+        fx.last_enemies_attack = want_enemies_atk;
+        adapter.set_enemies_attack(want_enemies_atk);
     }
     const int cd_sec = net.countdown_seconds_left();
     if (cd_sec != fx.last_countdown_sec) {
@@ -1996,14 +2133,78 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         adapter.set_local_character(should_censor ? CharacterId::Censor : net.local_character());
     }
 
-    // 1c. 3D Thought Bubble in-world objective beacons for King of the Mind (slot 90) & Mental Race (slot 91)
+    // 1b2. Automatic per-mode & per-role 3-slot PSI Power Loadout (respects manual tweaks & Gated Story Co-op!)
     const std::string local_lvl = net.session().network_players()[me_idx].level_code;
     const std::string arena_lvl = read_sync_str(gst, "arenaLevel");
     const bool in_menu_lvl = (local_lvl.empty() || local_lvl == "STMU" || local_lvl == "MENU" ||
                               local_lvl == "INIT" || local_lvl == "ST00");
+    if (!in_menu_lvl) {
+        const bool is_special_role = (mode == GameMode::PsychicCrown)
+            ? (crown_holder == static_cast<std::int64_t>(me_idx))
+            : me_seeker;
+        const bool can_unlock_powers = (mode != GameMode::Coop) || net.unlock_all_powers();
+        const std::string loadout_sig = std::to_string(static_cast<int>(mode)) + "|" +
+                                        (is_special_role ? "1" : "0") + "|" +
+                                        (can_unlock_powers ? "1" : "0") + "|" + local_lvl;
+        if (loadout_sig != fx.last_loadout_sig) {
+            fx.last_loadout_sig = loadout_sig;
+            if (can_unlock_powers) {
+                const auto kit = GameModeManager::recommended_loadout(mode, is_special_role);
+                adapter.set_power_loadout(static_cast<int>(kit.primary),
+                                          static_cast<int>(kit.slot2),
+                                          static_cast<int>(kit.slot3),
+                                          true);
+                adapter.show_hud_message(std::string("[psycoopdx] ") + kit.role_label +
+                                         " Powers: [RMB] " + GameModeManager::power_name(kit.primary) +
+                                         " | [E] " + GameModeManager::power_name(kit.slot2) +
+                                         " | [Q] " + GameModeManager::power_name(kit.slot3));
+            }
+        }
+    }
+
+    // 1b3. Battle Royale Slow Sky-Drop + Client Psychic Storm damage
+    const bool want_sky_drop = !in_menu_lvl && (mode == GameMode::BattleRoyale) && (rs == RoundState::Hiding);
+    if (want_sky_drop && !fx.sky_drop_active) {
+        fx.sky_drop_active = true;
+        const double zx = read_sync_double(gst, "brZoneX", 0.0);
+        const double zy = read_sync_double(gst, "brZoneY", 0.0);
+        const double zz = read_sync_double(gst, "brZoneZ", 0.0);
+        const double ang = static_cast<double>(me_idx) * 1.15;
+        const Vec3 drop_pos{
+            static_cast<float>(zx + std::cos(ang) * 520.0),
+            static_cast<float>(zy + 1350.0),
+            static_cast<float>(zz + std::sin(ang) * 520.0),
+        };
+        adapter.set_sky_drop_mode(true, drop_pos);
+        adapter.play_sound_cue("CensorPortalSwoosh");
+    } else if (!want_sky_drop && fx.sky_drop_active) {
+        fx.sky_drop_active = false;
+        adapter.set_sky_drop_mode(false);
+    }
+    if (!in_menu_lvl && mode == GameMode::BattleRoyale && rs == RoundState::Active && !me_caught &&
+        net.role() != NetworkRole::Host && net.has_player_state(me_idx)) {
+        const auto& ps = net.latest_player_state(me_idx);
+        const double dx = ps.position.x - read_sync_double(gst, "brZoneX", 0.0);
+        const double dz = ps.position.z - read_sync_double(gst, "brZoneZ", 0.0);
+        const double zrad = read_sync_double(gst, "brZoneRadius", 2800.0);
+        if (std::sqrt(dx * dx + dz * dz) > zrad) {
+            if (++fx.br_client_storm_ticks >= 60) {
+                fx.br_client_storm_ticks = 0;
+                adapter.execute_game_lua("if __psycoop_apply_player_damage then __psycoop_apply_player_damage(1, 0) end");
+                adapter.play_sound_cue("AlertDefault");
+            }
+        } else {
+            fx.br_client_storm_ticks = 0;
+        }
+    } else {
+        fx.br_client_storm_ticks = 0;
+    }
+
+    // 1c. 3D Thought Bubble in-world objective beacons for King of the Mind, Crown, Race & Battle Royale Safe Zone
     const bool in_arena_lvl = !in_menu_lvl && (arena_lvl.empty() || arena_lvl == local_lvl);
     const bool want_koth_beacon = in_arena_lvl && (mode == GameMode::KingOfTheMind && rs == RoundState::Active);
     const bool want_crown_beacon = in_arena_lvl && (mode == GameMode::PsychicCrown && rs == RoundState::Active && crown_holder < 0);
+    const bool want_br_beacon = in_arena_lvl && (mode == GameMode::BattleRoyale && (rs == RoundState::Hiding || rs == RoundState::Active));
     const bool want_race_beacon = in_arena_lvl && (mode == GameMode::MentalRace && rs == RoundState::Active &&
                                    checkpoint >= 0 &&
                                    checkpoint < read_sync_int(gst, "raceCount", GameModeManager::kRaceCheckpointCount));
@@ -2033,6 +2234,23 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
                           read_sync_double(gst, "crownX"),
                           read_sync_double(gst, "crownY"),
                           read_sync_double(gst, "crownZ"));
+            adapter.execute_game_lua(lua_buf);
+            fx.objective_beacon_active = true;
+            fx.active_beacon_slot = 90;
+        }
+    } else if (want_br_beacon) {
+        if (fx.active_beacon_slot == 91) {
+            adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(91) end");
+        }
+        if (!fx.objective_beacon_active || fx.active_beacon_slot != 90 || timer != fx.last_timer) {
+            const int rad_m = std::max(1, static_cast<int>(read_sync_double(gst, "brZoneRadius", 2800.0) / 40.0));
+            char lua_buf[256];
+            std::snprintf(lua_buf, sizeof(lua_buf),
+                          "if __psycoop_show_ping then __psycoop_show_ping(90, %.2f, %.2f, %.2f, 'SAFE ZONE (%dm)') end",
+                          read_sync_double(gst, "brZoneX"),
+                          read_sync_double(gst, "brZoneY"),
+                          read_sync_double(gst, "brZoneZ"),
+                          rad_m);
             adapter.execute_game_lua(lua_buf);
             fx.objective_beacon_active = true;
             fx.active_beacon_slot = 90;
@@ -2122,13 +2340,13 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         }
         if (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
             crown_holder != fx.last_crown_holder && crown_holder >= 0) {
-            adapter.play_sound_cue(crown_holder == static_cast<std::int64_t>(me_idx) ? "RankUpPsi" : "CensorAlert");
+            adapter.play_sound_cue(crown_holder == static_cast<std::int64_t>(me_idx) ? "RankUpPsi" : "AlertDefault");
         }
         if (mode == GameMode::FloorIsLava && rs == RoundState::Active) {
             const bool lava_on = read_sync_bool(gst, "lavaActive");
             const std::int64_t lphase = read_sync_int(gst, "lavaPhaseSec", -1);
             if (!fx.last_lava_active && lava_on) {
-                adapter.play_sound_cue("CensorAlert");
+                adapter.play_sound_cue("AlertDefault");
             } else if (!lava_on && lphase != fx.last_lava_phase && lphase >= 1 && lphase <= 3) {
                 adapter.play_sound_cue("MenuLetterToggle");
             }
@@ -2137,7 +2355,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         }
         if (rs == RoundState::Active && me_caught != fx.last_local_caught) {
             if (me_caught) {
-                adapter.play_sound_cue(mode == GameMode::HotPotato ? "FirestartingDetonate" : "CensorAlert");
+                adapter.play_sound_cue(mode == GameMode::HotPotato ? "FireBlast" : "AlertDefault");
             } else if (mode == GameMode::FreezeTag) {
                 adapter.play_sound_cue("MentalCobweb");
             }
@@ -2161,7 +2379,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
 
         // Role / tag / checkpoint / score SFX
         if (!fx.last_local_seeker && me_seeker && rs == RoundState::Active) {
-            adapter.play_sound_cue(mode == GameMode::Infection ? "CensorScream" : "CensorAlert");
+            adapter.play_sound_cue(mode == GameMode::Infection ? "censor_no4" : "AlertDefault");
         } else if (tags > fx.last_local_tags) {
             adapter.play_sound_cue("PsiBlast"); // Tagged/infected another player!
         } else if (mode == GameMode::MentalRace && checkpoint > fx.last_local_checkpoint) {
@@ -2240,6 +2458,8 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
         gm.start_hot_potato(net, &adapter, host_lvl, 15.0f);
     } else if (parsed == GameMode::BountyHunt) {
         gm.start_bounty_hunt(net, &adapter, host_lvl, r.round_time_sec, std::max<std::int64_t>(r.score_goal, 200));
+    } else if (parsed == GameMode::BattleRoyale) {
+        gm.start_battle_royale(net, &adapter, host_lvl, r.round_time_sec);
     }
 }
 
@@ -2385,6 +2605,10 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_prev_near_portal = -1
     __psycoop_loaded_voice_banks = {}
     __psycoop_active_voice_snd = nil
+    __psycoop_priority_voice_snd = nil
+    __psycoop_priority_voice_inst = nil
+    __psycoop_priority_voice_ticks = 0
+    __psycoop_puppet_voice_snd = {}
     __psycoop_voice_cd_ticks = 0
     __psycoop_last_sfx_cue = ""
     __psycoop_last_sfx_age = -999
@@ -3022,27 +3246,73 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         return 0
     end
 
-    function __psycoop_play_handle(cue, snd)
+    function __psycoop_is_priority_voice_active()
+        if (__psycoop_priority_voice_ticks or 0) <= 0 then return 0 end
+        if __psycoop_priority_voice_snd and __psycoop_priority_voice_snd ~= 0 and IsSoundPlaying then
+            -- Allow 15 ticks (~0.25s) grace for streamed voice banks to spin up before checking IsSoundPlaying
+            if (__psycoop_priority_voice_ticks or 0) < 225 and IsSoundPlaying(__psycoop_priority_voice_snd) == 0 then
+                __psycoop_priority_voice_ticks = 0
+                __psycoop_priority_voice_snd = nil
+                __psycoop_priority_voice_inst = nil
+                return 0
+            end
+        end
+        return 1
+    end
+
+    function __psycoop_play_handle(cue, snd, isPriority, puppetId)
         if not snd or snd == 0 or not PlaySound then return 0 end
         local age = __psycoop_level_age or 0
         if cue and cue ~= "" and cue == __psycoop_last_sfx_cue and (age - (__psycoop_last_sfx_age or -999)) < 8 then
             return 0
         end
         local is_voice = __psycoop_is_voice_cue(cue)
+        local prio = (isPriority == 1) and 1 or 0
         if is_voice == 1 then
-            if __psycoop_active_voice_snd and __psycoop_active_voice_snd ~= 0 and StopSound then
-                StopSound(__psycoop_active_voice_snd)
+            if prio == 1 then
+                -- Priority voice line (spawn greeting, Emote Wheel, Quick-Chat): only stop a previous priority line
+                if __psycoop_priority_voice_snd and __psycoop_priority_voice_snd ~= 0 then
+                    local still_playing = (not IsSoundPlaying) or (IsSoundPlaying(__psycoop_priority_voice_snd) ~= 0)
+                    if still_playing then
+                        if __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
+                            StopSoundInstance(__psycoop_priority_voice_inst)
+                        elseif StopSound then
+                            StopSound(__psycoop_priority_voice_snd)
+                        end
+                    end
+                end
+                __psycoop_priority_voice_snd = snd
+                __psycoop_priority_voice_ticks = 240
+            elseif puppetId ~= nil then
+                -- Remote puppet vocal: isolated per puppet so teammates NEVER cut off local voice lines!
+                __psycoop_puppet_voice_snd = __psycoop_puppet_voice_snd or {}
+                local prev = __psycoop_puppet_voice_snd[puppetId]
+                if prev and prev ~= 0 and prev ~= __psycoop_priority_voice_snd and StopSound then
+                    StopSound(prev)
+                end
+                __psycoop_puppet_voice_snd[puppetId] = snd
+            else
+                -- Local action vocal (jump/land/attack/hurt): NEVER cut off an active spawn/emote voiceline!
+                if __psycoop_is_priority_voice_active() == 1 then
+                    return 0
+                end
+                if __psycoop_active_voice_snd and __psycoop_active_voice_snd ~= 0 and __psycoop_active_voice_snd ~= __psycoop_priority_voice_snd and StopSound then
+                    StopSound(__psycoop_active_voice_snd)
+                end
+                __psycoop_active_voice_snd = snd
+                __psycoop_voice_cd_ticks = 30
             end
-            __psycoop_active_voice_snd = snd
-            __psycoop_voice_cd_ticks = 30
         end
         __psycoop_last_sfx_cue = cue or ""
         __psycoop_last_sfx_age = age
-        PlaySound(nil, snd, 0)
+        local inst = PlaySound(nil, snd, 0)
+        if is_voice == 1 and prio == 1 then
+            __psycoop_priority_voice_inst = inst
+        end
         return 1
     end
 
-    function __psycoop_play_sfx(cue)
+    function __psycoop_play_sfx(cue, isPriority)
         if not cue or cue == "" or not LoadSound or not PlaySound then return 0 end
         local snd = __psycoop_sfx_cache[cue]
         if snd == nil then
@@ -3052,7 +3322,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             end
         end
         if snd and snd ~= 0 then
-            return __psycoop_play_handle(cue, snd)
+            return __psycoop_play_handle(cue, snd, isPriority)
         end
         return 0
     end
@@ -3064,6 +3334,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             if age > 120 and (__psycoop_last_bank_load_age or -999) > age - 180 then return end
             if (__psycoop_last_bank_load_age or -999) > age - 45 then return end
         end
+        -- Never force-reload already-loaded sound banks while a priority voice line is playing (prevents OpenAL stream cutoff)
+        local allow_reload = (forceReload == 1 and __psycoop_is_priority_voice_active() == 0)
         local pos = 1
         local slen = strlen and strlen(pipeList) or 0
         while pos <= slen do
@@ -3076,7 +3348,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 tok = strsub(pipeList, pos, slen)
                 pos = slen + 1
             end
-            if tok ~= "" and (forceReload == 1 or not __psycoop_loaded_voice_banks[tok]) then
+            if tok ~= "" and (allow_reload or not __psycoop_loaded_voice_banks[tok]) then
                 __psycoop_loaded_voice_banks[tok] = 1
                 __psycoop_last_bank_load_age = age
                 LoadSoundData(tok, 0, 1)
@@ -3085,7 +3357,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
-    function __psycoop_play_random_sfx(pipeList, didRetry)
+    function __psycoop_play_random_sfx(pipeList, didRetry, isPriority, puppetId)
         if not pipeList or pipeList == "" or not LoadSound or not PlaySound then return 0 end
         local avail = {}
         local avail_names = {}
@@ -3138,17 +3410,17 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 pick = r + 1
             end
             if pick < 1 or pick > n then pick = 1 end
-            return __psycoop_play_handle(avail_names[pick], avail[pick])
+            return __psycoop_play_handle(avail_names[pick], avail[pick], isPriority, puppetId)
         elseif fallback_snd then
-            return __psycoop_play_handle(fallback_name, fallback_snd)
+            return __psycoop_play_handle(fallback_name, fallback_snd, isPriority, puppetId)
         elseif didRetry ~= 1 and __psycoop_local_voice_banks and __psycoop_local_voice_banks ~= "" then
             __psycoop_preload_voice_banks(__psycoop_local_voice_banks, 1, 1)
-            return __psycoop_play_random_sfx(pipeList, 1)
+            return __psycoop_play_random_sfx(pipeList, 1, isPriority, puppetId)
         end
         return 0
     end
 
-    function __psycoop_play_action_sfx(animName, defaultAttackCue, hurtCue, isRaz)
+    function __psycoop_play_action_sfx(animName, defaultAttackCue, hurtCue, isRaz, puppetId)
         local cue = defaultAttackCue or ""
         local use_raz = (isRaz == 1)
         if animName and animName ~= "" and strlower and strfind then
@@ -3200,7 +3472,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             end
         end
         if cue ~= "" then
-            __psycoop_play_random_sfx(cue)
+            __psycoop_play_random_sfx(cue, 0, 0, puppetId)
         end
     end
 
@@ -3441,6 +3713,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             __psycoop_player_scale_pct = 100
             __psycoop_gravity_pct = 100
             __psycoop_player_speed_pct = 100
+            __psycoop_pending_loadout = nil
+            __psycoop_sky_drop = 0
             if Global and Global.player then
                 __psycoop_set_ent_visible(Global.player, 1)
                 __psycoop_hook_player_vocals(1)
@@ -4757,6 +5031,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_loaded_voice_banks = {}
             __psycoop_last_bank_load_age = -999
             __psycoop_active_voice_snd = nil
+            __psycoop_priority_voice_snd = nil
+            __psycoop_priority_voice_inst = nil
+            __psycoop_priority_voice_ticks = 0
+            __psycoop_puppet_voice_snd = {}
             __psycoop_voice_cd_ticks = 0
             __psycoop_last_sfx_cue = ""
             __psycoop_last_sfx_age = -999
@@ -4833,6 +5111,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_level_age = __psycoop_level_age + 1
             if (__psycoop_voice_cd_ticks or 0) > 0 then
                 __psycoop_voice_cd_ticks = __psycoop_voice_cd_ticks - 1
+            end
+            if (__psycoop_priority_voice_ticks or 0) > 0 then
+                __psycoop_priority_voice_ticks = __psycoop_priority_voice_ticks - 1
             end
         end
         __psycoop_in_cutscene = (Global and Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1) and 1 or 0
@@ -5154,27 +5435,27 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 if p_land and strfind and strlower and strfind(strlower(p_asig), "landhard", 1, 1) then
                     __psycoop_play_sfx("MeleeAir_LandBoom")
                 elseif (__psycoop_puppet_sfx_land[id] or "") ~= "" then
-                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_land[id])
+                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_land[id], 0, 0, id)
                 end
             elseif (__psycoop_puppet_sfx_cd[id] or 0) == 0 then
                 if p_hurt and p_asig ~= "" and __psycoop_puppet_last_act_seq[id] ~= p_asig then
                     __psycoop_puppet_last_act_seq[id] = p_asig
-                    __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_hurt[id], __psycoop_puppet_sfx_hurt[id], p_is_raz)
+                    __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_hurt[id], __psycoop_puppet_sfx_hurt[id], p_is_raz, id)
                     __psycoop_puppet_sfx_cd[id] = 18
                 elseif p_act and p_asig ~= "" and __psycoop_puppet_last_act_seq[id] ~= p_asig then
                     __psycoop_puppet_last_act_seq[id] = p_asig
-                    __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_attack[id], __psycoop_puppet_sfx_hurt[id], p_is_raz)
+                    __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_attack[id], __psycoop_puppet_sfx_hurt[id], p_is_raz, id)
                     __psycoop_puppet_sfx_cd[id] = 16
                 elseif p_djmp and p_asig ~= "" and (__psycoop_puppet_djump_seq[id] or "") ~= p_asig then
                     __psycoop_puppet_djump_seq[id] = p_asig
                     if (__psycoop_puppet_sfx_djump[id] or "") ~= "" then
-                        __psycoop_play_random_sfx(__psycoop_puppet_sfx_djump[id])
+                        __psycoop_play_random_sfx(__psycoop_puppet_sfx_djump[id], 0, 0, id)
                     else
                         __psycoop_play_sfx("DoubleJumpBubble")
                     end
                     __psycoop_puppet_sfx_cd[id] = 14
                 elseif p_jmp and (__psycoop_puppet_was_jumping[id] or 0) == 0 and (__psycoop_puppet_sfx_jump[id] or "") ~= "" then
-                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_jump[id])
+                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_jump[id], 0, 0, id)
                     __psycoop_puppet_sfx_cd[id] = 18
                 end
             end
@@ -6262,6 +6543,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
 
     function __psycoop_scale_incoming_dmg(posDmg)
         if not posDmg or posDmg <= 0 then return 0 end
+        if (__psycoop_in_ff_dmg or 0) ~= 1 and (__psycoop_enemies_attack == 0) then return 0 end
         if (__psycoop_one_hit_ko or 0) == 1 then return 9999 end
         if (__psycoop_in_ff_dmg or 0) == 1 then return posDmg end
         local pct = __psycoop_enemy_dmg_pct or 100
@@ -6580,6 +6862,9 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     function __psycoop_enemy_scan_cb(ent)
         if __psycoop_is_combat_enemy(ent) == 1 then
             __psycoop_hook_enemy_combat(ent)
+            if __psycoop_enemies_attack == 0 and __psycoop_pacify_enemy then
+                __psycoop_pacify_enemy(ent)
+            end
         end
     end
 
@@ -6843,6 +7128,132 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
             fx:run()
         end
     end
+
+    -- Per-Mode / Per-Role 3-Slot PSI Power Loadout (binary-verified MapPowerToButton + kQUICKPICK_*)
+    if __psycoop_pending_loadout == nil then __psycoop_pending_loadout = nil end
+    if __psycoop_sky_drop == nil then __psycoop_sky_drop = 0 end
+    if __psycoop_sky_drop_ticks == nil then __psycoop_sky_drop_ticks = 0 end
+
+    function __psycoop_tick_power_loadout()
+        local lo = __psycoop_pending_loadout
+        if not lo or not MapPowerToButton then return end
+        local lvl = __psycoop_level or ""
+        if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
+        if (__psycoop_level_age or 0) < 15 then return end
+        local slots = { kQUICKPICK_TRIGR or 2, kQUICKPICK_WHITE or 1, kQUICKPICK_BLACK or 0 }
+        local pwrs = { lo[1], lo[2], lo[3] }
+        local forceUnlock = lo[4] or 0
+        local i = 1
+        while i <= 3 do
+            local p = pwrs[i]
+            if type(p) == "number" and p >= 0 and p <= 7 then
+                if forceUnlock == 1 and EnablePower then
+                    if not IsPowerEnabled or IsPowerEnabled(p) ~= 1 then
+                        EnablePower(p, 0)
+                    end
+                end
+                MapPowerToButton(p, slots[i])
+            end
+            i = i + 1
+        end
+        __psycoop_pending_loadout = nil
+    end
+
+    function __psycoop_set_power_loadout(p1, p2, p3, forceUnlock)
+        __psycoop_pending_loadout = { p1, p2, p3, forceUnlock or 0 }
+        __psycoop_tick_power_loadout()
+    end
+
+    -- Battle Royale Slow Sky-Drop: lifts player above drop zone and slows fall velocity so everyone glides in!
+    function __psycoop_set_sky_drop(active, dx, dy, dz)
+        if active == 1 then
+            __psycoop_sky_drop = 1
+            __psycoop_sky_drop_ticks = 0
+            if Global and Global.player then
+                local p = Global.player
+                if SetPosition and dx and dy and dz and (dx ~= 0 or dy ~= 0 or dz ~= 0) then
+                    SetPosition(p, dx, dy, dz)
+                end
+                if SetVelocity then SetVelocity(p, 0, -90, 0) end
+                if SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
+                    SetPhysicsFlag(p, PHYSICS_ENHANCED_GRAVITY, 0)
+                end
+                if SetPhysicsConstant and PHYSICS_GRAVITY then
+                    SetPhysicsConstant(p, PHYSICS_GRAVITY, -210.0)
+                end
+            end
+        else
+            if __psycoop_sky_drop == 1 then
+                __psycoop_sky_drop = 0
+                __psycoop_phys_dirty = 1
+                if __psycoop_apply_player_physics then __psycoop_apply_player_physics() end
+            end
+        end
+    end
+
+    function __psycoop_tick_sky_drop()
+        if (__psycoop_sky_drop or 0) ~= 1 then return end
+        if not Global or not Global.player then return end
+        local p = Global.player
+        __psycoop_sky_drop_ticks = (__psycoop_sky_drop_ticks or 0) + 1
+        if SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
+            SetPhysicsFlag(p, PHYSICS_ENHANCED_GRAVITY, 0)
+        end
+        if SetPhysicsConstant and PHYSICS_GRAVITY then
+            SetPhysicsConstant(p, PHYSICS_GRAVITY, -210.0)
+        end
+        if GetVelocity and SetVelocity then
+            local vx, vy, vz = GetVelocity(p)
+            if vy then
+                if vy < -150.0 then
+                    SetVelocity(p, vx or 0, -150.0, vz or 0)
+                elseif __psycoop_sky_drop_ticks > 35 and vy > -8.0 and vy < 8.0 then
+                    -- Landed cleanly on terrain: release slow-fall early so player can fight immediately!
+                    __psycoop_set_sky_drop(0, 0, 0, 0)
+                end
+            end
+        end
+    end
+
+    if __psycoop_enemies_attack == nil then __psycoop_enemies_attack = 1 end
+
+    function __psycoop_set_enemies_attack(enabled)
+        __psycoop_enemies_attack = (enabled == 1) and 1 or 0
+    end
+
+    function __psycoop_pacify_enemy(ent)
+        if not ent or (__psycoop_enemies_attack ~= 0) then return 0 end
+        if ent.rTarget ~= nil then ent.rTarget = nil end
+        if ent.target ~= nil then ent.target = nil end
+        if type(ent.currentMode) == "table" then
+            ent.currentMode.rTarget = nil
+            if ent.currentMode.target ~= nil then ent.currentMode.target = nil end
+        end
+        if type(ent.modes) == "table" and next then
+            local mk, mv = next(ent.modes, nil)
+            while mk ~= nil do
+                if type(mv) == "table" then
+                    mv.rTarget = nil
+                    if mv.target ~= nil then mv.target = nil end
+                end
+                mk, mv = next(ent.modes, mk)
+            end
+        end
+        local st = ""
+        if ent.stateName and type(ent.stateName) == "string" then
+            st = strlower and strlower(ent.stateName) or ent.stateName
+        end
+        if st ~= "" and st ~= "idle" and st ~= "stand" and st ~= "patrol" and strfind then
+            if strfind(st, "attack", 1, 1) or strfind(st, "chase", 1, 1) or strfind(st, "pursue", 1, 1)
+               or strfind(st, "combat", 1, 1) or strfind(st, "alert", 1, 1) or strfind(st, "charge", 1, 1)
+               or strfind(st, "shoot", 1, 1) or strfind(st, "strike", 1, 1) or strfind(st, "lunge", 1, 1)
+               or strfind(st, "aggro", 1, 1) or strfind(st, "fight", 1, 1) or strfind(st, "battle", 1, 1) then
+                if ent.setState then ent:setState('Idle')
+                elseif SetState then SetState(ent, 'Idle') end
+            end
+        end
+        return 1
+    end
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk4b = R"lua(
@@ -7058,6 +7469,9 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local k, ent = next(__psycoop_tracked_enemies, nil)
         while k ~= nil do
             if ent and (not IsDead or IsDead(ent) ~= 1) then
+                if __psycoop_enemies_attack == 0 and __psycoop_pacify_enemy then
+                    __psycoop_pacify_enemy(ent)
+                else
                 local chosen_slot = -1
                 if remote_cnt == 0 then
                     __psycoop_assign_enemy_target(ent, Global.player)
@@ -7101,6 +7515,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
                     end
                     boss_hud = __psycoop_clean_field(k) .. "|" .. tostring(hp_pct) .. "|" .. __psycoop_clean_field(tname)
                 end
+                end
             else
                 __psycoop_tracked_enemies[k] = nil
                 __psycoop_enemy_target_slot[k] = nil
@@ -7129,7 +7544,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     end
 
     function __psycoop_tick_boss_steer()
-        if __psycoop_is_area_host ~= 1 or __psycoop_in_cutscene == 1 then return end
+        if __psycoop_is_area_host ~= 1 or __psycoop_in_cutscene == 1 or __psycoop_enemies_attack == 0 then return end
         if not GetPosition or not GetOrientation or not SetOrientation then return end
         local k, slot = next(__psycoop_enemy_target_slot, nil)
         while k ~= nil do
@@ -7477,6 +7892,8 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         end
         __psycoop_hook_player_damage_scale()
         if __psycoop_tick_one_hit_ko then __psycoop_tick_one_hit_ko() end
+        if __psycoop_tick_power_loadout then __psycoop_tick_power_loadout() end
+        if __psycoop_tick_sky_drop then __psycoop_tick_sky_drop() end
         __psycoop_tick_coop_revive()
         __psycoop_phys_ticks = (__psycoop_phys_ticks or 0) + 1
         if __psycoop_phys_dirty == 1 or __psycoop_phys_ticks >= 30 then

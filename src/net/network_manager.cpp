@@ -85,11 +85,8 @@ int match_emote_wheel_slot(const std::string& text) {
     if (text == "Nice job!") return 1;
     if (text == "Watch out! Enemy ahead!") return 5;
     if (text == "Ready for the next world!") return 7;
+    if (text == "Eh, eh-eh! Eh, eh, eheh!") return 3;
     return -1;
-}
-
-bool is_quick_emote_text(const std::string& text) {
-    return match_emote_wheel_slot(text) >= 0;
 }
 
 void announce_progression_milestones(const SavedProgression& before,
@@ -207,6 +204,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.global_sync_table().set("player_speed_pct", static_cast<std::int64_t>(player_speed_pct_));
     session_.global_sync_table().set("player_scale_pct", static_cast<std::int64_t>(player_scale_pct_));
     session_.global_sync_table().set("one_hit_ko", one_hit_ko_);
+    session_.global_sync_table().set("enemies_attack", enemies_attack_);
     session_.global_sync_table().set("coop_revive", coop_revive_);
     session_.global_sync_table().set("shared_healing", shared_healing_);
     session_.global_sync_table().set("free_roam_override", free_roam_override_);
@@ -452,12 +450,36 @@ void CoopNetworkManager::set_one_hit_ko(bool enabled, EngineAdapter* adapter) {
     if (role_ != NetworkRole::Host) return;
     one_hit_ko_ = enabled;
     session_.global_sync_table().set("one_hit_ko", one_hit_ko_);
+    session_.global_sync_table().set("enemies_attack", enemies_attack_);
     const std::string summary = one_hit_ko_
         ? "One-Hit KO Mode: ON (any enemy or PvP hit is an instant KO!)"
         : "One-Hit KO Mode: OFF (normal health restored)";
     if (adapter) {
         adapter->set_one_hit_ko(one_hit_ko_);
-        adapter->play_sound_cue(one_hit_ko_ ? "CensorAlert" : "MenuPopup");
+        adapter->play_sound_cue(one_hit_ko_ ? "AlertDefault" : "MenuPopup");
+        adapter->show_hud_message("[psycoopdx] " + summary);
+    }
+    send_chat(summary);
+}
+
+bool CoopNetworkManager::enemies_attack() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("enemies_attack");
+        if (v && std::holds_alternative<bool>(*v)) return std::get<bool>(*v);
+    }
+    return enemies_attack_;
+}
+
+void CoopNetworkManager::set_enemies_attack(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    enemies_attack_ = enabled;
+    session_.global_sync_table().set("enemies_attack", enemies_attack_);
+    const std::string summary = enemies_attack_
+        ? "Enemies Attack: ON (Enemies & bosses attack normally)"
+        : "Peaceful Mode: ON (Enemies will not attack or damage players!)";
+    if (adapter) {
+        adapter->set_enemies_attack(enemies_attack_);
+        adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message("[psycoopdx] " + summary);
     }
     send_chat(summary);
@@ -760,6 +782,7 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     adapter.set_photo_mode(false);
     adapter.set_player_scale(100);
     adapter.set_one_hit_ko(false);
+    adapter.set_enemies_attack(true);
     adapter.set_physics_modifiers(100, 100);
     adapter.set_enemy_difficulty(100, 100, 100);
     adapter.set_player_collision(false);
@@ -905,6 +928,9 @@ void CoopNetworkManager::stop() {
         player_speed_pct_ = 100;
         player_scale_pct_ = 100;
         one_hit_ko_ = false;
+        enemies_attack_ = true;
+        pending_spawn_voice_cues_.clear();
+        pending_spawn_voice_delay_sec_ = 0.0f;
         coop_revive_ = true;
         shared_healing_ = true;
         free_roam_override_ = false;
@@ -1325,13 +1351,32 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         bool applied = true;
         if (local_character_ != CharacterId::Raz) {
             applied = adapter.set_local_character(local_character_);
+        } else {
+            adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('bbvoice', 1) end");
         }
         if (applied) {
             local_character_applied_ = true;
             const auto& cdef = CharacterRegistry::find_by_id(local_character_);
-            adapter.play_random_sound_cue(cdef.joined_spawn_cues());
+            // Short 0.45s settle delay lets Psychonauts finish SetDelayedStartMusic / level bank init
+            // so initial spawn voicelines never get cut off mid-sentence on macOS/Linux/Windows!
+            pending_spawn_voice_cues_ = cdef.joined_spawn_cues();
+            pending_spawn_voice_delay_sec_ = 0.45f;
             if (local_global_index_ > 0) {
                 adapter.execute_game_lua("__psycoop_apply_spawn_offset(" + std::to_string(local_global_index_) + ")");
+            }
+        }
+    }
+    if (!pending_spawn_voice_cues_.empty()) {
+        if (last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
+            pending_spawn_voice_cues_.clear();
+            pending_spawn_voice_delay_sec_ = 0.0f;
+        } else {
+            pending_spawn_voice_delay_sec_ -= dt_seconds;
+            if (pending_spawn_voice_delay_sec_ <= 0.0f) {
+                const std::string cues = pending_spawn_voice_cues_;
+                pending_spawn_voice_cues_.clear();
+                pending_spawn_voice_delay_sec_ = 0.0f;
+                adapter.play_priority_random_sound_cue(cues);
             }
         }
     }
@@ -1707,7 +1752,8 @@ bool CoopNetworkManager::try_switch_local_character(CharacterId character, Engin
     char_switch_cooldown_sec_ = char_switch_cooldown_duration_sec_;
     set_local_character(character, &adapter);
     const auto& next = CharacterRegistry::find_by_id(character);
-    adapter.play_random_sound_cue(next.joined_spawn_cues());
+    pending_spawn_voice_cues_.clear();
+    adapter.play_priority_random_sound_cue(next.joined_spawn_cues());
     adapter.show_hud_message("[psycoopdx] Character: " + next.display_name + " (F6 to cycle)");
     return true;
 }
@@ -2602,7 +2648,10 @@ bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
     const std::string voice_cue = CharacterRegistry::select_emote_voice_cue(cdef, idx);
     const std::string anim_path = CharacterRegistry::select_emote_anim(cdef, idx);
     if (emote_voice_cooldown_sec_ <= 0.0f) {
-        adapter.play_sound_cue(voice_cue);
+        if (voice_cue.size() >= 2 && voice_cue[0] == 'B' && voice_cue[1] == 'B') {
+            adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('bbvoice', 1) end");
+        }
+        adapter.play_priority_sound_cue(voice_cue);
         emote_voice_cooldown_sec_ = 1.2f;
     }
     if (!anim_path.empty()) {
@@ -2647,7 +2696,11 @@ bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
     if (info.drop_ping) {
         send_ping(adapter);
     }
-    send_chat(info.chat_msg);
+    if (idx == 3 && (cdef.id == CharacterId::BobbyZilch || cdef.uses_raz_rig)) {
+        send_chat("Eh, eh-eh! Eh, eh, eheh!");
+    } else {
+        send_chat(info.chat_msg);
+    }
     return true;
 }
 

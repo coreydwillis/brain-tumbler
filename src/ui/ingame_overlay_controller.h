@@ -452,6 +452,7 @@ private:
         CyclePlayerSpeed,
         CyclePlayerScale,
         ToggleOneHitKo,
+        ToggleEnemiesAttack,
         StartCountdown,
         CycleDifficultyPreset,
         CycleEnemyDamage,
@@ -507,6 +508,8 @@ private:
             case GameMode::FreezeTag: return "Psychic Freeze Tag";
             case GameMode::HotPotato: return "Psychic Hot Potato";
             case GameMode::BountyHunt: return "Psychic Bounty Hunt";
+            case GameMode::BattleRoyale: return "Psychic Battle Royale";
+            case GameMode::FreeRoam: return "Free-Roam Hangout";
             case GameMode::Coop:
             default: return "Co-op Campaign";
         }
@@ -822,6 +825,11 @@ private:
                                  ? "One-Hit KO Challenge: ON (Hardcore!)"
                                  : "One-Hit KO Challenge: OFF (Normal HP)",
                              "/onehit"});
+            items.push_back({MenuActionId::ToggleEnemiesAttack,
+                             net.enemies_attack()
+                                 ? "Enemies Attack: ON (Normal Hostility)"
+                                 : "Enemies Attack: OFF (Peaceful Mode)",
+                             "/peaceful"});
             items.push_back({MenuActionId::StartCountdown,
                              "Start 3-2-1-GO! Psychic Countdown",
                              "/countdown"});
@@ -1112,6 +1120,9 @@ private:
             }
             case MenuActionId::ToggleOneHitKo:
                 net.set_one_hit_ko(!net.one_hit_ko(), &adapter);
+                break;
+            case MenuActionId::ToggleEnemiesAttack:
+                net.set_enemies_attack(!net.enemies_attack(), &adapter);
                 break;
             case MenuActionId::StartCountdown:
                 net.start_countdown(3, &adapter);
@@ -1518,11 +1529,11 @@ private:
             "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/stopround", "/hidestart", "/tagstart",
-            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/bounty",
+            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/bounty", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
-            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ",
+            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ",
             "/gravity ", "/moon", "/speed ", "/turbo", "/scale ", "/tiny", "/giant", "/countdown",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",
@@ -1795,7 +1806,9 @@ private:
             for (int i = 0; i < CoopNetworkManager::kEmoteWheelCount; ++i) {
                 const auto& slot = CoopNetworkManager::emote_wheel_slot(i);
                 st.emote_wheel.labels.push_back(slot.label);
-                std::string sub = slot.chat_msg;
+                std::string sub = (i == 3 && (cdef.id == CharacterId::BobbyZilch || cdef.uses_raz_rig))
+                                      ? std::string("Eh, eh-eh! Eh, eh, eheh!")
+                                      : std::string(slot.chat_msg);
                 if (slot.coop_rally) sub += "  [+2 HP Rally]";
                 if (slot.drop_ping) sub += "  [Ping Beacon]";
                 st.emote_wheel.subtitles.push_back(sub);

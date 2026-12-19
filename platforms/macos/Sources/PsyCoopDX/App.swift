@@ -60,66 +60,66 @@ struct CharacterVisualInfo {
 
     static func info(for id: String) -> CharacterVisualInfo {
         switch id {
-        case "raz": return .init(role: "All Levels · Full Anims & FX", usesRazRig: true, color: Color(red: 0.37, green: 0.88, blue: 0.42))
-        case "lili": return .init(role: "All Levels · Walk, Jump & Punch", usesRazRig: false, color: Color(red: 0.91, green: 0.34, blue: 0.60))
-        case "dogen": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.36, green: 0.64, blue: 0.96))
-        case "sasha": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.56, green: 0.64, blue: 0.72))
-        case "milla": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.23, green: 0.83, blue: 0.64))
-        case "ford": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.85, green: 0.60, blue: 0.31))
-        case "oleander": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.49, green: 0.66, blue: 0.35))
-        case "boyd": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.71, green: 0.49, blue: 0.88))
-        case "straitjacket": return .init(role: "All Levels · Full Raz Rig", usesRazRig: true, color: Color(red: 0.78, green: 0.81, blue: 0.88))
-        case "bobby": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.95, green: 0.49, blue: 0.22))
-        case "censor": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.90, green: 0.28, blue: 0.33))
-        case "sheegor": return .init(role: "All Levels · Turtle Lady", usesRazRig: false, color: Color(red: 0.44, green: 0.78, blue: 0.52))
-        case "loboto": return .init(role: "All Levels · Dr. Loboto", usesRazRig: false, color: Color(red: 0.76, green: 0.88, blue: 0.94))
-        case "gman": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.32, green: 0.38, blue: 0.48))
-        case "gloria": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.86, green: 0.42, blue: 0.72))
-        case "fred": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.34, green: 0.56, blue: 0.86))
-        case "chloe": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.94, green: 0.76, blue: 0.30))
-        case "benny": return .init(role: "All Levels · Native Run & Punch", usesRazRig: false, color: Color(red: 0.92, green: 0.62, blue: 0.34))
-        case "maloof": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.85, green: 0.52, blue: 0.78))
-        case "mikhail": return .init(role: "All Levels · Bear Fighter", usesRazRig: false, color: Color(red: 0.88, green: 0.36, blue: 0.32))
-        case "phoebe": return .init(role: "All Levels · Camp Drummer", usesRazRig: false, color: Color(red: 0.96, green: 0.44, blue: 0.68))
-        case "quentin": return .init(role: "All Levels · Camp DJ", usesRazRig: false, color: Color(red: 0.34, green: 0.84, blue: 0.96))
-        case "vernon": return .init(role: "All Levels · Storyteller", usesRazRig: false, color: Color(red: 0.72, green: 0.82, blue: 0.44))
-        case "matador": return .init(role: "All Levels · Velvetopia Boss", usesRazRig: false, color: Color(red: 0.96, green: 0.24, blue: 0.34))
-        case "napoleon": return .init(role: "All Levels · Waterloo General", usesRazRig: false, color: Color(red: 0.32, green: 0.48, blue: 0.96))
-        case "bvraz": return .init(role: "All Levels · Neon Blacklight Rig", usesRazRig: true, color: Color(red: 0.98, green: 0.28, blue: 0.88))
-        case "ninjaford": return .init(role: "All Levels · Secret Ford Disguise", usesRazRig: false, color: Color(red: 0.22, green: 0.86, blue: 0.72))
-        case "chefford": return .init(role: "All Levels · Lodge Chef Disguise", usesRazRig: false, color: Color(red: 0.96, green: 0.94, blue: 0.86))
-        case "kidcoach": return .init(role: "All Levels · Rare Meat Circus Rig", usesRazRig: false, color: Color(red: 0.92, green: 0.46, blue: 0.28))
-        case "cobra": return .init(role: "All Levels · Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.24, green: 0.88, blue: 0.42))
-        case "butcher": return .init(role: "All Levels · Meat Circus Boss", usesRazRig: false, color: Color(red: 0.86, green: 0.24, blue: 0.24))
-        case "fredtshirt": return .init(role: "All Levels · Hidden Cut Model", usesRazRig: false, color: Color(red: 0.72, green: 0.84, blue: 0.96))
-        case "crystal": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.98, green: 0.56, blue: 0.82))
-        case "elton": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.44, green: 0.86, blue: 0.62))
-        case "nils": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.56, green: 0.72, blue: 0.96))
-        case "jt": return .init(role: "All Levels · Camp Guitarist", usesRazRig: false, color: Color(red: 0.92, green: 0.68, blue: 0.34))
-        case "kitty": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.96, green: 0.42, blue: 0.72))
-        case "franke": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.72, green: 0.48, blue: 0.96))
-        case "clem": return .init(role: "All Levels · Camp Cheerleader", usesRazRig: false, color: Color(red: 0.36, green: 0.88, blue: 0.78))
-        case "scoutford": return .init(role: "All Levels · Ranger Disguise", usesRazRig: false, color: Color(red: 0.62, green: 0.84, blue: 0.44))
-        case "skipperford": return .init(role: "All Levels · Boathouse Disguise", usesRazRig: false, color: Color(red: 0.28, green: 0.64, blue: 0.96))
-        case "tiger": return .init(role: "All Levels · Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.98, green: 0.62, blue: 0.18))
-        case "dragon": return .init(role: "All Levels · Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.96, green: 0.28, blue: 0.28))
-        case "eagle": return .init(role: "All Levels · Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.96, green: 0.86, blue: 0.28))
-        case "edgar": return .init(role: "All Levels · Velvetopia Artist", usesRazRig: false, color: Color(red: 0.88, green: 0.34, blue: 0.62))
-        case "crispin": return .init(role: "All Levels · Asylum Orderly", usesRazRig: false, color: Color(red: 0.82, green: 0.90, blue: 0.96))
-        case "becky": return .init(role: "All Levels · Gloria's Theater", usesRazRig: false, color: Color(red: 0.70, green: 0.56, blue: 0.92))
-        case "jasper": return .init(role: "All Levels · Theater Boss", usesRazRig: false, color: Color(red: 0.90, green: 0.64, blue: 0.36))
-        case "phantom": return .init(role: "All Levels · Masked Saboteur", usesRazRig: false, color: Color(red: 0.62, green: 0.28, blue: 0.78))
-        case "denmother": return .init(role: "All Levels · Milkman Boss", usesRazRig: false, color: Color(red: 0.86, green: 0.34, blue: 0.56))
-        case "squirt": return .init(role: "All Levels · Milkman Scout", usesRazRig: false, color: Color(red: 0.34, green: 0.86, blue: 0.52))
-        case "kochamara": return .init(role: "All Levels · Lungfishopolis Boss", usesRazRig: false, color: Color(red: 0.98, green: 0.32, blue: 0.22))
-        case "knifethrower": return .init(role: "All Levels · Meat Circus Troupe", usesRazRig: false, color: Color(red: 0.94, green: 0.44, blue: 0.36))
-        case "augustus": return .init(role: "All Levels · Meat Circus Acrobat", usesRazRig: false, color: Color(red: 0.88, green: 0.24, blue: 0.42))
-        case "demonbunny": return .init(role: "All Levels · Flaming Menace", usesRazRig: false, color: Color(red: 0.98, green: 0.42, blue: 0.56))
-        case "burlycensor": return .init(role: "All Levels · Heavy Stamp Brute", usesRazRig: false, color: Color(red: 0.92, green: 0.20, blue: 0.26))
-        case "bulldog": return .init(role: "All Levels · Velvetopia Painter", usesRazRig: false, color: Color(red: 0.92, green: 0.54, blue: 0.34))
-        case "knight": return .init(role: "All Levels · Waterloo Piece", usesRazRig: false, color: Color(red: 0.78, green: 0.82, blue: 0.90))
-        case "milka": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.64, green: 0.42, blue: 0.88))
-        case "chops": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.94, green: 0.62, blue: 0.40))
+        case "raz": return .init(role: "Psychic Cadet", usesRazRig: true, color: Color(red: 0.37, green: 0.88, blue: 0.42))
+        case "lili": return .init(role: "Psychic Camper", usesRazRig: false, color: Color(red: 0.91, green: 0.34, blue: 0.60))
+        case "dogen": return .init(role: "Tin-Foil Telepath", usesRazRig: false, color: Color(red: 0.36, green: 0.64, blue: 0.96))
+        case "sasha": return .init(role: "Psychonauts Agent", usesRazRig: false, color: Color(red: 0.56, green: 0.64, blue: 0.72))
+        case "milla": return .init(role: "Levitation Master", usesRazRig: false, color: Color(red: 0.23, green: 0.83, blue: 0.64))
+        case "ford": return .init(role: "Camp Leader", usesRazRig: false, color: Color(red: 0.85, green: 0.60, blue: 0.31))
+        case "oleander": return .init(role: "Basic Braining Coach", usesRazRig: false, color: Color(red: 0.49, green: 0.66, blue: 0.35))
+        case "boyd": return .init(role: "The Milkman", usesRazRig: false, color: Color(red: 0.71, green: 0.49, blue: 0.88))
+        case "straitjacket": return .init(role: "Asylum Disguise", usesRazRig: true, color: Color(red: 0.78, green: 0.81, blue: 0.88))
+        case "bobby": return .init(role: "Camp Bully", usesRazRig: false, color: Color(red: 0.95, green: 0.49, blue: 0.22))
+        case "censor": return .init(role: "Mental Security", usesRazRig: false, color: Color(red: 0.90, green: 0.28, blue: 0.33))
+        case "sheegor": return .init(role: "Turtle Lady", usesRazRig: false, color: Color(red: 0.44, green: 0.78, blue: 0.52))
+        case "loboto": return .init(role: "Mad Dentist", usesRazRig: false, color: Color(red: 0.76, green: 0.88, blue: 0.94))
+        case "gman": return .init(role: "Road Crew Agent", usesRazRig: false, color: Color(red: 0.32, green: 0.38, blue: 0.48))
+        case "gloria": return .init(role: "Theater Star", usesRazRig: false, color: Color(red: 0.86, green: 0.42, blue: 0.72))
+        case "fred": return .init(role: "Asylum Orderly", usesRazRig: false, color: Color(red: 0.34, green: 0.56, blue: 0.86))
+        case "chloe": return .init(role: "Space Believer", usesRazRig: false, color: Color(red: 0.94, green: 0.76, blue: 0.30))
+        case "benny": return .init(role: "Bobby's Sidekick", usesRazRig: false, color: Color(red: 0.92, green: 0.62, blue: 0.34))
+        case "maloof": return .init(role: "Whispering Rock Camper", usesRazRig: false, color: Color(red: 0.85, green: 0.52, blue: 0.78))
+        case "mikhail": return .init(role: "Bear Fighter", usesRazRig: false, color: Color(red: 0.88, green: 0.36, blue: 0.32))
+        case "phoebe": return .init(role: "Camp Drummer", usesRazRig: false, color: Color(red: 0.96, green: 0.44, blue: 0.68))
+        case "quentin": return .init(role: "Camp DJ", usesRazRig: false, color: Color(red: 0.34, green: 0.84, blue: 0.96))
+        case "vernon": return .init(role: "Camp Storyteller", usesRazRig: false, color: Color(red: 0.72, green: 0.82, blue: 0.44))
+        case "matador": return .init(role: "Velvetopia Boss", usesRazRig: false, color: Color(red: 0.96, green: 0.24, blue: 0.34))
+        case "napoleon": return .init(role: "Waterloo General", usesRazRig: false, color: Color(red: 0.32, green: 0.48, blue: 0.96))
+        case "bvraz": return .init(role: "Neon Blacklight Raz", usesRazRig: true, color: Color(red: 0.98, green: 0.28, blue: 0.88))
+        case "ninjaford": return .init(role: "Secret Ninja Disguise", usesRazRig: false, color: Color(red: 0.22, green: 0.86, blue: 0.72))
+        case "chefford": return .init(role: "Lodge Chef", usesRazRig: false, color: Color(red: 0.96, green: 0.94, blue: 0.86))
+        case "kidcoach": return .init(role: "Meat Circus Kid", usesRazRig: false, color: Color(red: 0.92, green: 0.46, blue: 0.28))
+        case "cobra": return .init(role: "Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.24, green: 0.88, blue: 0.42))
+        case "butcher": return .init(role: "Meat Circus Boss", usesRazRig: false, color: Color(red: 0.86, green: 0.24, blue: 0.24))
+        case "fredtshirt": return .init(role: "Off-Duty Orderly", usesRazRig: false, color: Color(red: 0.72, green: 0.84, blue: 0.96))
+        case "crystal": return .init(role: "Camp Cheerleader", usesRazRig: false, color: Color(red: 0.98, green: 0.56, blue: 0.82))
+        case "elton": return .init(role: "Lake Explorer", usesRazRig: false, color: Color(red: 0.44, green: 0.86, blue: 0.62))
+        case "nils": return .init(role: "Whispering Rock Camper", usesRazRig: false, color: Color(red: 0.56, green: 0.72, blue: 0.96))
+        case "jt": return .init(role: "Camp Guitarist", usesRazRig: false, color: Color(red: 0.92, green: 0.68, blue: 0.34))
+        case "kitty": return .init(role: "Camp Cheerleader", usesRazRig: false, color: Color(red: 0.96, green: 0.42, blue: 0.72))
+        case "franke": return .init(role: "Camp Cheerleader", usesRazRig: false, color: Color(red: 0.72, green: 0.48, blue: 0.96))
+        case "clem": return .init(role: "Camp Cheerleader", usesRazRig: false, color: Color(red: 0.36, green: 0.88, blue: 0.78))
+        case "scoutford": return .init(role: "Camp Ranger", usesRazRig: false, color: Color(red: 0.62, green: 0.84, blue: 0.44))
+        case "skipperford": return .init(role: "Boathouse Captain", usesRazRig: false, color: Color(red: 0.28, green: 0.64, blue: 0.96))
+        case "tiger": return .init(role: "Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.98, green: 0.62, blue: 0.18))
+        case "dragon": return .init(role: "Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.96, green: 0.28, blue: 0.28))
+        case "eagle": return .init(role: "Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.96, green: 0.86, blue: 0.28))
+        case "edgar": return .init(role: "Velvetopia Artist", usesRazRig: false, color: Color(red: 0.88, green: 0.34, blue: 0.62))
+        case "crispin": return .init(role: "Asylum Orderly", usesRazRig: false, color: Color(red: 0.82, green: 0.90, blue: 0.96))
+        case "becky": return .init(role: "Gloria's Theater", usesRazRig: false, color: Color(red: 0.70, green: 0.56, blue: 0.92))
+        case "jasper": return .init(role: "Theater Critic", usesRazRig: false, color: Color(red: 0.90, green: 0.64, blue: 0.36))
+        case "phantom": return .init(role: "Masked Saboteur", usesRazRig: false, color: Color(red: 0.62, green: 0.28, blue: 0.78))
+        case "denmother": return .init(role: "Milkman Boss", usesRazRig: false, color: Color(red: 0.86, green: 0.34, blue: 0.56))
+        case "squirt": return .init(role: "Milkman Scout", usesRazRig: false, color: Color(red: 0.34, green: 0.86, blue: 0.52))
+        case "kochamara": return .init(role: "Lungfishopolis Boss", usesRazRig: false, color: Color(red: 0.98, green: 0.32, blue: 0.22))
+        case "knifethrower": return .init(role: "Meat Circus Troupe", usesRazRig: false, color: Color(red: 0.94, green: 0.44, blue: 0.36))
+        case "augustus": return .init(role: "Circus Acrobat", usesRazRig: false, color: Color(red: 0.88, green: 0.24, blue: 0.42))
+        case "demonbunny": return .init(role: "Flaming Menace", usesRazRig: false, color: Color(red: 0.98, green: 0.42, blue: 0.56))
+        case "burlycensor": return .init(role: "Heavy Enforcer", usesRazRig: false, color: Color(red: 0.92, green: 0.20, blue: 0.26))
+        case "bulldog": return .init(role: "Velvetopia Painter", usesRazRig: false, color: Color(red: 0.92, green: 0.54, blue: 0.34))
+        case "knight": return .init(role: "Waterloo Champion", usesRazRig: false, color: Color(red: 0.78, green: 0.82, blue: 0.90))
+        case "milka": return .init(role: "Camp Secret Agent", usesRazRig: false, color: Color(red: 0.64, green: 0.42, blue: 0.88))
+        case "chops": return .init(role: "Whispering Rock Camper", usesRazRig: false, color: Color(red: 0.94, green: 0.62, blue: 0.40))
         default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
         }
     }
@@ -161,7 +161,14 @@ final class LauncherModel: ObservableObject {
         didSet { UserDefaults.standard.set(hostCharacter, forKey: "psycoop.hostChar") }
     }
     @Published var hostGamemode: String = UserDefaults.standard.string(forKey: "psycoop.gamemode") ?? "coop" {
-        didSet { UserDefaults.standard.set(hostGamemode, forKey: "psycoop.gamemode") }
+        didSet {
+            UserDefaults.standard.set(hostGamemode, forKey: "psycoop.gamemode")
+            if hostGamemode == "freeroam" && oldValue != "freeroam" {
+                enemiesAttack = false
+            } else if oldValue == "freeroam" && hostGamemode != "freeroam" {
+                enemiesAttack = true
+            }
+        }
     }
     @Published var skipIntro: Bool = (UserDefaults.standard.object(forKey: "psycoop.skipIntro") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(skipIntro, forKey: "psycoop.skipIntro") }
@@ -278,8 +285,12 @@ final class LauncherModel: ObservableObject {
     }() {
         didSet { UserDefaults.standard.set(playerScalePct, forKey: "psycoop.playerScalePct") }
     }
+    @Published var showAdvancedCoop: Bool = false
     @Published var oneHitKo: Bool = (UserDefaults.standard.object(forKey: "psycoop.oneHitKo") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(oneHitKo, forKey: "psycoop.oneHitKo") }
+    }
+    @Published var enemiesAttack: Bool = (UserDefaults.standard.object(forKey: "psycoop.enemiesAttack") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(enemiesAttack, forKey: "psycoop.enemiesAttack") }
     }
 
     // Join tab
@@ -367,7 +378,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.70"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.710"
         return "v\(ver)"
     }()
 
@@ -746,6 +757,7 @@ final class LauncherModel: ObservableObject {
             playerSpeedPct: playerSpeedPct,
             playerScalePct: playerScalePct,
             oneHitKo: oneHitKo,
+            enemiesAttack: enemiesAttack,
             coopRevive: (isCoop || isBossRush) ? coopRevive : false,
             sharedHealing: (isCoop || isBossRush) ? sharedHealing : false,
             showRadar: showRadar,
@@ -1269,7 +1281,7 @@ struct ContentView: View {
                             }
                             .padding(.vertical, 4)
                         }
-                        if model.hostGamemode != "boss_rush" && (model.hostGamemode != "coop" || model.freeRoamOverride) {
+                        if model.hostGamemode != "boss_rush" && (model.hostGamemode != "coop" || (model.showAdvancedCoop && model.freeRoamOverride)) {
                             Picker("Starting / Arena Map", selection: $model.startLevel) {
                                 ForEach(PsyCoopCatalog.levelCategories) { cat in
                                     Section(cat.name) {
@@ -1304,10 +1316,19 @@ struct ContentView: View {
                                 Toggle("Play Opening Story Cutscene", isOn: $model.showStoryIntro)
                             }
                             Toggle("Keep In-Game Story Cutscenes", isOn: $model.keepCutscenes)
-                            Toggle("Override Gated Progression (Unlock All 48 Areas & Hub Portal)", isOn: $model.freeRoamOverride)
-                            Toggle("Unlock All 8 PSI Powers in Co-op", isOn: $model.unlockAllPowers)
-                            Toggle("Unlock All Key Items & Collective Unconscious Doors", isOn: $model.unlockAllItems)
-                            Toggle("Skip Title Menus on Launch", isOn: $model.skipIntro)
+                            Toggle("Advanced Co-op Settings", isOn: $model.showAdvancedCoop)
+                            if model.showAdvancedCoop {
+                                Toggle("Override Gated Progression (Unlock All 48 Areas & Hub Portal)", isOn: $model.freeRoamOverride)
+                                Toggle("Unlock All 8 PSI Powers in Co-op", isOn: $model.unlockAllPowers)
+                                Toggle("Unlock All Key Items & Collective Unconscious Doors", isOn: $model.unlockAllItems)
+                                Toggle("Skip Title Menus on Launch", isOn: $model.skipIntro)
+                            }
+                        }
+                    } else if model.hostGamemode == "freeroam" {
+                        Section("Free-Roam Hangout (All 8 Powers, Key Items & 48 Maps Unlocked)") {
+                            Text("Chill sandbox mode with everything unlocked automatically. Drop 3D Town Portals (/townportal), emote (B), or take screenshots (/photo).")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
                         }
                     } else if model.hostGamemode == "boss_rush" {
                         Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
@@ -1371,59 +1392,65 @@ struct ContentView: View {
                         }
                     }
 
-                    Section("Player Interaction & Physics") {
-                        Toggle("Player-to-Player Collision (Solid Blocking)", isOn: $model.playerCollision)
-                        Toggle("Friendly Fire (PvP Damage & Knockback)", isOn: $model.friendlyFire)
-                        if model.hostGamemode == "coop" || model.hostGamemode == "boss_rush" {
-                            Toggle("Co-op Psychic Revive (Rescue Downed Teammates)", isOn: $model.coopRevive)
-                            Toggle("Shared Co-op Healing (Health Orbs Heal Team)", isOn: $model.sharedHealing)
+                    if model.hostGamemode != "coop" || model.showAdvancedCoop {
+                        Section("Player Interaction") {
+                            Toggle("Player-to-Player Collision (Solid Blocking)", isOn: $model.playerCollision)
+                            Toggle("Friendly Fire (PvP Damage & Knockback)", isOn: $model.friendlyFire)
+                            if model.hostGamemode == "coop" || model.hostGamemode == "boss_rush" {
+                                Toggle("Co-op Psychic Revive (Rescue Downed Teammates)", isOn: $model.coopRevive)
+                                Toggle("Shared Co-op Healing (Health Orbs Heal Team)", isOn: $model.sharedHealing)
+                            }
                         }
-                        Picker("Server Gravity", selection: $model.gravityPct) {
-                            Text("50% (Moon Gravity)").tag(50)
-                            Text("75% (Low Gravity)").tag(75)
-                            Text("100% (Normal Gravity)").tag(100)
-                            Text("150% (Heavy Gravity)").tag(150)
-                        }
-                        Picker("Player Speed", selection: $model.playerSpeedPct) {
-                            Text("75% (Slow)").tag(75)
-                            Text("100% (Normal Speed)").tag(100)
-                            Text("125% (Fast)").tag(125)
-                            Text("150% (Turbo Speed)").tag(150)
-                            Text("200% (Hyper Speed)").tag(200)
-                        }
-                        Picker("Character Scale", selection: $model.playerScalePct) {
-                            Text("55% (Tiny Mode)").tag(55)
-                            Text("75% (Small)").tag(75)
-                            Text("100% (Normal Size)").tag(100)
-                            Text("135% (Big)").tag(135)
-                            Text("165% (Giant Mode)").tag(165)
-                        }
-                        Toggle("One-Hit KO Challenge (Hardcore)", isOn: $model.oneHitKo)
-                    }
 
-                    Section("Enemy & Boss Difficulty") {
-                        Picker("Enemy Damage", selection: $model.enemyDamagePct) {
-                            Text("0.5x (Easy - 50%)").tag(50)
-                            Text("1.0x (Normal - 100%)").tag(100)
-                            Text("1.5x (Hard - 150%)").tag(150)
-                            Text("2.0x (Nightmare - 200%)").tag(200)
-                            Text("3.0x (Brutal - 300%)").tag(300)
-                            Text("4.0x (One-Hit - 400%)").tag(400)
+                        Section("Difficulty & Challenge") {
+                            Picker("Enemy Damage", selection: $model.enemyDamagePct) {
+                                Text("0.5x (Easy - 50%)").tag(50)
+                                Text("1.0x (Normal - 100%)").tag(100)
+                                Text("1.5x (Hard - 150%)").tag(150)
+                                Text("2.0x (Nightmare - 200%)").tag(200)
+                                Text("3.0x (Brutal - 300%)").tag(300)
+                                Text("4.0x (One-Hit - 400%)").tag(400)
+                            }
+                            Picker("Enemy & Boss Health", selection: $model.enemyHealthPct) {
+                                Text("0.5x (Easy - 50%)").tag(50)
+                                Text("1.0x (Normal - 100%)").tag(100)
+                                Text("1.5x (Hard - 150%)").tag(150)
+                                Text("2.0x (Co-op 2P - 200%)").tag(200)
+                                Text("3.0x (Co-op 4P - 300%)").tag(300)
+                                Text("5.0x (Boss Raid - 500%)").tag(500)
+                            }
+                            Picker("Enemy & Boss Speed", selection: $model.enemySpeedPct) {
+                                Text("0.75x (Slower - 75%)").tag(75)
+                                Text("1.0x (Normal - 100%)").tag(100)
+                                Text("1.25x (Fast - 125%)").tag(125)
+                                Text("1.5x (Turbo - 150%)").tag(150)
+                                Text("2.0x (Hyper - 200%)").tag(200)
+                            }
+                            Toggle("One-Hit KO Challenge (Hardcore)", isOn: $model.oneHitKo)
+                            Toggle("Enemies Attack (Off = Peaceful Mode)", isOn: $model.enemiesAttack)
                         }
-                        Picker("Enemy & Boss Health", selection: $model.enemyHealthPct) {
-                            Text("0.5x (Easy - 50%)").tag(50)
-                            Text("1.0x (Normal - 100%)").tag(100)
-                            Text("1.5x (Hard - 150%)").tag(150)
-                            Text("2.0x (Co-op 2P - 200%)").tag(200)
-                            Text("3.0x (Co-op 4P - 300%)").tag(300)
-                            Text("5.0x (Boss Raid - 500%)").tag(500)
-                        }
-                        Picker("Enemy & Boss Speed", selection: $model.enemySpeedPct) {
-                            Text("0.75x (Slower - 75%)").tag(75)
-                            Text("1.0x (Normal - 100%)").tag(100)
-                            Text("1.25x (Fast - 125%)").tag(125)
-                            Text("1.5x (Turbo - 150%)").tag(150)
-                            Text("2.0x (Hyper - 200%)").tag(200)
+
+                        Section("Fun Physics Modifiers") {
+                            Picker("Server Gravity", selection: $model.gravityPct) {
+                                Text("50% (Moon Gravity)").tag(50)
+                                Text("75% (Low Gravity)").tag(75)
+                                Text("100% (Normal Gravity)").tag(100)
+                                Text("150% (Heavy Gravity)").tag(150)
+                            }
+                            Picker("Player Speed", selection: $model.playerSpeedPct) {
+                                Text("75% (Slow)").tag(75)
+                                Text("100% (Normal Speed)").tag(100)
+                                Text("125% (Fast)").tag(125)
+                                Text("150% (Turbo Speed)").tag(150)
+                                Text("200% (Hyper Speed)").tag(200)
+                            }
+                            Picker("Character Scale", selection: $model.playerScalePct) {
+                                Text("55% (Tiny Mode)").tag(55)
+                                Text("75% (Small)").tag(75)
+                                Text("100% (Normal Size)").tag(100)
+                                Text("135% (Big)").tag(135)
+                                Text("165% (Giant Mode)").tag(165)
+                            }
                         }
                     }
 
@@ -1986,10 +2013,6 @@ struct ContentView: View {
                                             .font(.caption)
                                             .foregroundColor(.secondary)
                                             .lineLimit(1)
-                                        PillBadge(
-                                            text: vis.usesRazRig ? "Full Anims" : "NPC Avatar",
-                                            tint: vis.usesRazRig ? .green : .accentColor
-                                        )
                                     }
                                     Spacer(minLength: 0)
                                     if selected {

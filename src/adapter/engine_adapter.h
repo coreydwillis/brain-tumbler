@@ -166,6 +166,29 @@ public:
                              ? "if __psycoop_set_one_hit_ko then __psycoop_set_one_hit_ko(1) end"
                              : "if __psycoop_set_one_hit_ko then __psycoop_set_one_hit_ko(0) end");
     }
+    // Toggle whether enemies & bosses attack players (false = Peaceful Mode, ideal for Free-Roam Hangout)
+    virtual void set_enemies_attack(bool enabled) {
+        execute_game_lua(enabled
+                             ? "if __psycoop_set_enemies_attack then __psycoop_set_enemies_attack(1) end"
+                             : "if __psycoop_set_enemies_attack then __psycoop_set_enemies_attack(0) end");
+    }
+    // Assign the 3 Psychonauts PSI power quick-slots (kQUICKPICK_TRIGR=2, kQUICKPICK_WHITE=1, kQUICKPICK_BLACK=0)
+    // EPsiPower IDs: 0=Levitation, 1=TK, 2=Invisibility, 3=Pyrokinesis, 4=Clairvoyance, 5=Confusion, 6=Shield, 7=PsiBlast
+    virtual void set_power_loadout(int primary_power, int slot2_power, int slot3_power, bool force_unlock = true) {
+        execute_game_lua("if __psycoop_set_power_loadout then __psycoop_set_power_loadout(" +
+                         std::to_string(primary_power) + ", " + std::to_string(slot2_power) + ", " +
+                         std::to_string(slot3_power) + ", " + (force_unlock ? "1" : "0") + ") end");
+    }
+    // Battle Royale slow sky-drop descent (lifts player to drop_x/y/z and clamps fall velocity until landing)
+    virtual void set_sky_drop_mode(bool active, const Vec3& drop_pos = Vec3{}) {
+        if (active) {
+            execute_game_lua("if __psycoop_set_sky_drop then __psycoop_set_sky_drop(1, " +
+                             std::to_string(drop_pos.x) + ", " + std::to_string(drop_pos.y) + ", " +
+                             std::to_string(drop_pos.z) + ") end");
+        } else {
+            execute_game_lua("if __psycoop_set_sky_drop then __psycoop_set_sky_drop(0, 0, 0, 0) end");
+        }
+    }
     // Live active boss status string from Area-Host: "BossName|hp_pct|TargetName" (empty if no live boss)
     virtual std::string read_active_boss_status() const { return {}; }
     // Semicolon-separated grounded map-wide King of the Mind candidate spots ("x,y,z;x,y,z;...")
@@ -228,7 +251,18 @@ public:
                             (c >= '0' && c <= '9') || c == '_';
             if (!ok) return;
         }
-        execute_game_lua("if __psycoop_play_sfx then __psycoop_play_sfx('" + cue_name + "') end");
+        execute_game_lua("if __psycoop_play_sfx then __psycoop_play_sfx('" + cue_name + "', 0) end");
+    }
+
+    // Plays a priority voice line (spawn greeting, Emote Wheel, Quick-Chat) protected from action-vocal / puppet cutoffs
+    virtual void play_priority_sound_cue(const std::string& cue_name) {
+        if (cue_name.empty() || cue_name.size() > 64) return;
+        for (unsigned char c : cue_name) {
+            const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                            (c >= '0' && c <= '9') || c == '_';
+            if (!ok) return;
+        }
+        execute_game_lua("if __psycoop_play_sfx then __psycoop_play_sfx('" + cue_name + "', 1) end");
     }
 
     // Plays a random available cue from a pipe-delimited list (e.g. "GLAA004RA|GLRA030RA|GLRA067RA")
@@ -239,7 +273,18 @@ public:
                             (c >= '0' && c <= '9') || c == '_' || c == '|';
             if (!ok) return;
         }
-        execute_game_lua("if __psycoop_play_random_sfx then __psycoop_play_random_sfx('" + pipe_cues + "') end");
+        execute_game_lua("if __psycoop_play_random_sfx then __psycoop_play_random_sfx('" + pipe_cues + "', 0, 0) end");
+    }
+
+    // Plays a priority random character voice line (spawn greetings) protected from cutoffs
+    virtual void play_priority_random_sound_cue(const std::string& pipe_cues) {
+        if (pipe_cues.empty() || pipe_cues.size() > 256) return;
+        for (unsigned char c : pipe_cues) {
+            const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                            (c >= '0' && c <= '9') || c == '_' || c == '|';
+            if (!ok) return;
+        }
+        execute_game_lua("if __psycoop_play_random_sfx then __psycoop_play_random_sfx('" + pipe_cues + "', 0, 1) end");
     }
 
     // Lua 4.0 bridge for game-side helpers
