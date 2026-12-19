@@ -9,12 +9,10 @@ swift build -c release
 
 app="out/Psychonauts Launcher.app"
 rm -rf out
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/core"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 cp .build/release/PsychonautsLauncher "$app/Contents/MacOS/PsychonautsLauncher"
 sed "s/@VERSION@/$version/g" Info.plist.in > "$app/Contents/Info.plist"
-cp -R ../../psychonauts_launcher "$app/Contents/Resources/core/"
-find "$app/Contents/Resources/core" -name '__pycache__' -type d -exec rm -rf {} +
 
 # Generate AppIcon.icns from 1024x1024 AppIcon.png
 if [ -f AppIcon.png ]; then

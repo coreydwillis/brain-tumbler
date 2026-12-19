@@ -1,6 +1,6 @@
 import AppKit
-import ApplicationServices
 import CoreGraphics
+import Foundation
 import SwiftUI
 
 enum LauncherTab: String, CaseIterable, Identifiable {
@@ -11,8 +11,8 @@ enum LauncherTab: String, CaseIterable, Identifiable {
 }
 
 struct DisplaySettingsData: Codable, Equatable {
-    var screen_width: Int = 1920
-    var screen_height: Int = 1080
+    var screen_width: Int = 1280
+    var screen_height: Int = 800
     var fullscreen: Bool = true
     var vsync: Bool = false
     var fsaa: Bool = true
@@ -24,7 +24,7 @@ struct DisplaySettingsData: Codable, Equatable {
 
 struct ModernizationFixesData: Codable, Equatable {
     var uninvert_camera: Bool = true
-    var disable_smart_camera: Bool = false
+    var disable_smart_camera: Bool = true
     var fix_controller_spin: Bool = true
     var macos_disable_retina_hidpi: Bool = false
     var macos_disable_steam_overlay: Bool = true
@@ -39,30 +39,126 @@ struct ControlSettingsData: Codable, Equatable {
     var enable_rumble: Bool = true
     var mouse_sensitivity: Double = 0.50
     var joystick_deadzone: Double = 0.15
-    var keyboard_bindings: [String: String] = ControlPresets.modernKeyboard
+    var keyboard_bindings: [String: String] = ControlPresets.classicKeyboard
     var gamepad_bindings: [String: String] = ControlPresets.modernGamepad
 }
 
-struct ActionCatalogItem: Codable, Identifiable, Equatable {
+struct ActionCatalogItem: Identifiable, Equatable {
     let key: String
     let label: String
     let group: String
     var id: String { key }
 }
 
-struct TokenOptionItem: Codable, Identifiable, Equatable {
+struct TokenOptionItem: Identifiable, Equatable {
     let token: String
     let label: String
     var id: String { token }
 }
 
-struct ControlCatalogData: Codable, Equatable {
-    let actions: [ActionCatalogItem]
-    let keyboard_options: [TokenOptionItem]
-    let gamepad_options: [TokenOptionItem]
-}
-
 enum ControlPresets {
+    static let actions: [ActionCatalogItem] = [
+        .init(key: "MoveForward", label: "Move Forward", group: "movement"),
+        .init(key: "MoveBackward", label: "Move Backward", group: "movement"),
+        .init(key: "MoveLeft", label: "Strafe Left", group: "movement"),
+        .init(key: "MoveRight", label: "Strafe Right", group: "movement"),
+        .init(key: "Jump", label: "Jump / Double Jump / Glide", group: "actions"),
+        .init(key: "Attack", label: "Melee Attack / PSI-Punch", group: "actions"),
+        .init(key: "Use", label: "Interact / Talk / Pick Up", group: "actions"),
+        .init(key: "Cancel", label: "Cancel / Put Away", group: "actions"),
+        .init(key: "LockOn/Float", label: "Lock-On / Levitation Ball", group: "actions"),
+        .init(key: "FirstPerson", label: "First-Person Look / Aim", group: "actions"),
+        .init(key: "PsiPower1", label: "PSI Power Slot 1", group: "psi"),
+        .init(key: "PsiPower2", label: "PSI Power Slot 2", group: "psi"),
+        .init(key: "PsiPower3", label: "PSI Power Slot 3", group: "psi"),
+        .init(key: "InventoryMenu", label: "Inventory Ring", group: "menus"),
+        .init(key: "PsiPowersMenu", label: "PSI Powers Ring", group: "menus"),
+        .init(key: "Stats", label: "Cadet Stats", group: "menus"),
+        .init(key: "Journal", label: "Pause / Journal", group: "menus"),
+    ]
+
+    static let keyboardOptions: [TokenOptionItem] = [
+        .init(token: "LeftMouse", label: "Left Mouse"),
+        .init(token: "RightMouse", label: "Right Mouse"),
+        .init(token: "MiddleMouse", label: "Middle Mouse"),
+        .init(token: "W", label: "W"), .init(token: "A", label: "A"),
+        .init(token: "S", label: "S"), .init(token: "D", label: "D"),
+        .init(token: "E", label: "E"), .init(token: "F", label: "F"),
+        .init(token: "Q", label: "Q"), .init(token: "R", label: "R"),
+        .init(token: "C", label: "C"), .init(token: "V", label: "V"),
+        .init(token: "X", label: "X"), .init(token: "Z", label: "Z"),
+        .init(token: "G", label: "G"), .init(token: "T", label: "T"),
+        .init(token: "B", label: "B"),
+        .init(token: "Spacebar", label: "Spacebar"),
+        .init(token: "LShift", label: "Left Shift"),
+        .init(token: "LCtrl", label: "Left Ctrl"),
+        .init(token: "LAlt", label: "Left Alt"),
+        .init(token: "Tab", label: "Tab"),
+        .init(token: "Escape", label: "Escape"),
+        .init(token: "Enter", label: "Enter"),
+        .init(token: "Backspace", label: "Backspace"),
+        .init(token: "1", label: "1"), .init(token: "2", label: "2"),
+        .init(token: "3", label: "3"), .init(token: "4", label: "4"),
+        .init(token: "5", label: "5"), .init(token: "6", label: "6"),
+        .init(token: "7", label: "7"), .init(token: "8", label: "8"),
+        .init(token: "9", label: "9"), .init(token: "0", label: "0"),
+        .init(token: "RShift", label: "Right Shift"),
+        .init(token: "RCtrl", label: "Right Ctrl"),
+        .init(token: "RAlt", label: "Right Alt"),
+        .init(token: "Up", label: "Arrow Up"),
+        .init(token: "Down", label: "Arrow Down"),
+        .init(token: "Left", label: "Arrow Left"),
+        .init(token: "Right", label: "Arrow Right"),
+        .init(token: "H", label: "H"), .init(token: "I", label: "I"),
+        .init(token: "J", label: "J"), .init(token: "K", label: "K"),
+        .init(token: "L", label: "L"), .init(token: "M", label: "M"),
+        .init(token: "N", label: "N"), .init(token: "O", label: "O"),
+        .init(token: "P", label: "P"), .init(token: "U", label: "U"),
+        .init(token: "Y", label: "Y"),
+        .init(token: "F1", label: "F1"), .init(token: "F2", label: "F2"),
+        .init(token: "F3", label: "F3"), .init(token: "F4", label: "F4"),
+        .init(token: "F5", label: "F5"), .init(token: "F6", label: "F6"),
+        .init(token: "F7", label: "F7"), .init(token: "F8", label: "F8"),
+        .init(token: "F9", label: "F9"), .init(token: "F10", label: "F10"),
+        .init(token: "Numpad0", label: "Numpad 0"),
+        .init(token: "Numpad1", label: "Numpad 1"),
+        .init(token: "Numpad2", label: "Numpad 2"),
+        .init(token: "Numpad3", label: "Numpad 3"),
+        .init(token: "Numpad4", label: "Numpad 4"),
+        .init(token: "Numpad5", label: "Numpad 5"),
+        .init(token: "Numpad6", label: "Numpad 6"),
+        .init(token: "Numpad7", label: "Numpad 7"),
+        .init(token: "Numpad8", label: "Numpad 8"),
+        .init(token: "Numpad9", label: "Numpad 9"),
+    ]
+
+    static let gamepadOptions: [TokenOptionItem] = [
+        .init(token: "Joy1", label: "A / Cross (Joy1)"),
+        .init(token: "Joy2", label: "B / Circle (Joy2)"),
+        .init(token: "Joy3", label: "X / Square (Joy3)"),
+        .init(token: "Joy4", label: "Y / Triangle (Joy4)"),
+        .init(token: "Joy5", label: "LB / L1 Bumper (Joy5)"),
+        .init(token: "Joy6", label: "RB / R1 Bumper (Joy6)"),
+        .init(token: "DPadUp", label: "D-Pad Up"),
+        .init(token: "DPadDown", label: "D-Pad Down"),
+        .init(token: "DPadLeft", label: "D-Pad Left"),
+        .init(token: "DPadRight", label: "D-Pad Right"),
+        .init(token: "Joy7", label: "View / Select (Joy7)"),
+        .init(token: "Joy8", label: "Menu / Start (Joy8)"),
+        .init(token: "Joy9", label: "L3 / Guide (Joy9)"),
+        .init(token: "Joy10", label: "Stick Click (Joy10)"),
+        .init(token: "Joy11", label: "Stick Click (Joy11)"),
+        .init(token: "Joy12", label: "Stick Click (Joy12)"),
+        .init(token: "Joy13", label: "Joy13"),
+        .init(token: "Joy14", label: "Joy14"),
+        .init(token: "Joy15", label: "Joy15"),
+        .init(token: "Joy16", label: "Joy16"),
+        .init(token: "Up", label: "Arrow Up"),
+        .init(token: "Down", label: "Arrow Down"),
+        .init(token: "Left", label: "Arrow Left"),
+        .init(token: "Right", label: "Arrow Right"),
+    ]
+
     static let modernKeyboard: [String: String] = [
         "MoveForward": "W", "MoveBackward": "S", "MoveLeft": "A", "MoveRight": "D",
         "Jump": "Spacebar", "Attack": "LeftMouse", "Use": "E", "Cancel": "C",
@@ -211,118 +307,639 @@ enum MacDisplayModes {
     }
 }
 
-struct LauncherConfigData: Decodable {
-    let game_dir: String?
-    let extra_args: String?
-}
-
-struct LoadPayload: Decodable {
-    let settings: DisplaySettingsData
-    let fixes: ModernizationFixesData?
-    let controls: ControlSettingsData?
-    let control_catalog: ControlCatalogData?
-    let config: LauncherConfigData
-    let ini_path: String
-    let valid_game: Bool
-    let profiles_found: Int?
-}
-
-struct SaveResult: Decodable {
-    let ini_path: String
-    let valid_game: Bool
-    let profiles_patched: Int?
-    let profiles_found: Int?
-}
-
-struct UpdateInfo: Codable {
-    let available: Bool
-    let tag: String?
-    let title: String?
-    let notes: String?
-    let html_url: String?
-    let asset_name: String?
-    let asset_url: String?
-    let prerelease: Bool?
-    let can_self_install: Bool?
-}
-
-struct InstallUpdateResult: Decodable {
-    let message: String
+struct ReleaseUpdate: Equatable {
     let tag: String
+    let title: String
+    let htmlURL: String
+    let assetName: String
+    let assetURL: String
+
+    var canSelfInstall: Bool {
+        !assetURL.isEmpty && assetName.lowercased().hasSuffix(".dmg")
+    }
 }
 
-private struct Envelope<T: Decodable>: Decodable {
-    let ok: Bool
-    let data: T?
-    let error: String?
-}
+/// 100% pure native Swift backend for macOS (zero Python dependency, zero Accessibility prompts).
+enum MacLauncherCore {
+    static let repo = "coreydwillis/psychonauts-launcher"
+    static let allowedHosts: Set<String> = [
+        "github.com",
+        "api.github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com",
+    ]
 
-final class Bridge {
-    static let shared = Bridge()
-
-    private var corePath: String {
-        if let res = Bundle.main.resourcePath {
-            let bundled = (res as NSString).appendingPathComponent("core")
-            if FileManager.default.fileExists(atPath: bundled) { return bundled }
-        }
-        return URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .deletingLastPathComponent().deletingLastPathComponent().path
+    static var currentVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.5.1"
     }
 
-    private func resolvePython() -> (URL, [String]) {
+    static var psychonautsDataDir: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Psychonauts", isDirectory: true)
+    }
+
+    static var displaySettingsURL: URL {
+        psychonautsDataDir.appendingPathComponent("DisplaySettings.ini")
+    }
+
+    static var launcherConfigURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Psychonauts Launcher/config.json")
+    }
+
+    static func isValidGameDir(_ path: String) -> Bool {
+        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let url = URL(fileURLWithPath: trimmed)
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { return false }
+        if url.pathExtension.lowercased() == "app" { return true }
+        return fm.fileExists(atPath: url.appendingPathComponent("Psychonauts.app").path)
+    }
+
+    static func findGameDir() -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser
         let candidates = [
-            "/opt/homebrew/bin/python3",
-            "/usr/local/bin/python3",
-            "/Library/Frameworks/Python.framework/Versions/Current/bin/python3",
-            "/usr/bin/python3",
+            "/Applications/Psychonauts.app",
+            home.appendingPathComponent("Applications/Psychonauts.app").path,
+            home.appendingPathComponent("Library/Application Support/Steam/steamapps/common/Psychonauts/Psychonauts.app").path,
+            home.appendingPathComponent("Library/Application Support/Steam/steamapps/common/Psychonauts").path,
+            home.appendingPathComponent("Games/GOG/Psychonauts").path,
         ]
-        for path in candidates {
-            if FileManager.default.isExecutableFile(atPath: path) {
-                return (URL(fileURLWithPath: path), [])
+        for cand in candidates where isValidGameDir(cand) {
+            return cand
+        }
+        return ""
+    }
+
+    static func resolveAppBundle(from gameDir: String) -> URL? {
+        let url = URL(fileURLWithPath: gameDir)
+        let bundle = url.pathExtension.lowercased() == "app"
+            ? url
+            : url.appendingPathComponent("Psychonauts.app")
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: bundle.path, isDirectory: &isDir), isDir.boolValue else {
+            return nil
+        }
+        return bundle
+    }
+
+    static func resolveBundleExecutable(in appBundle: URL) -> URL? {
+        let macOSDir = appBundle.appendingPathComponent("Contents/MacOS", isDirectory: true)
+        let plistURL = appBundle.appendingPathComponent("Contents/Info.plist")
+        if let data = try? Data(contentsOf: plistURL),
+           let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+           let exeName = plist["CFBundleExecutable"] as? String, !exeName.isEmpty {
+            let cand = macOSDir.appendingPathComponent(exeName)
+            if FileManager.default.isExecutableFile(atPath: cand.path) { return cand }
+        }
+        for name in ["Psychonauts", "psychonauts"] {
+            let cand = macOSDir.appendingPathComponent(name)
+            if FileManager.default.isExecutableFile(atPath: cand.path) { return cand }
+        }
+        return nil
+    }
+
+    private static func parseBool(_ raw: String, fallback: Bool) -> Bool {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "true", "1", "yes": return true
+        case "false", "0", "no": return false
+        default: return fallback
+        }
+    }
+
+    static func loadDisplaySettings() -> DisplaySettingsData {
+        var s = DisplaySettingsData()
+        guard let raw = try? String(contentsOf: displaySettingsURL, encoding: .utf8) else {
+            return s
+        }
+        var kv: [String: String] = [:]
+        for line in raw.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed.hasPrefix("#") || trimmed.hasPrefix(";") || trimmed.hasPrefix("[") { continue }
+            guard let eq = trimmed.firstIndex(of: "=") else { continue }
+            let k = trimmed[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
+            let v = trimmed[trimmed.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            kv[k] = v
+        }
+        if let v = kv["screenwidth"], let n = Int(v) { s.screen_width = max(640, n) }
+        if let v = kv["screenheight"], let n = Int(v) { s.screen_height = max(480, n) }
+        if let v = kv["gammacorrection"], let d = Double(v) { s.gamma_correction = max(0.5, min(2.0, d)) }
+        if let v = kv["fullscreen"] { s.fullscreen = parseBool(v, fallback: s.fullscreen) }
+        if let v = kv["vsync"] { s.vsync = parseBool(v, fallback: s.vsync) }
+        if let v = kv["fsaa"] { s.fsaa = parseBool(v, fallback: s.fsaa) }
+        if let v = kv["fsfx"] { s.fsfx = parseBool(v, fallback: s.fsfx) }
+        if let v = kv["advancedshading"] { s.advanced_shading = parseBool(v, fallback: s.advanced_shading) }
+        if let v = kv["shadows"] { s.shadows = parseBool(v, fallback: s.shadows) }
+        return s
+    }
+
+    static func saveDisplaySettings(_ s: DisplaySettingsData) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: psychonautsDataDir, withIntermediateDirectories: true)
+        let b: (Bool) -> String = { $0 ? "true" : "false" }
+        let content = [
+            "[DisplaySettings]",
+            "ScreenWidth=\(s.screen_width)",
+            "ScreenHeight=\(s.screen_height)",
+            "FullScreen=\(b(s.fullscreen))",
+            "VSync=\(b(s.vsync))",
+            "FSAA=\(b(s.fsaa))",
+            "FSFX=\(b(s.fsfx))",
+            "AdvancedShading=\(b(s.advanced_shading))",
+            "Shadows=\(b(s.shadows))",
+            String(format: "GammaCorrection=%.6f", s.gamma_correction),
+            "",
+        ].joined(separator: "\n")
+        try content.write(to: displaySettingsURL, atomically: true, encoding: .utf8)
+    }
+
+    static func findProfileINIs(gameDir: String) -> [URL] {
+        let fm = FileManager.default
+        var roots = [psychonautsDataDir.appendingPathComponent("Profiles", isDirectory: true)]
+        if !gameDir.isEmpty {
+            let g = URL(fileURLWithPath: gameDir)
+            if g.pathExtension.lowercased() != "app" {
+                roots.append(g.appendingPathComponent("Profiles", isDirectory: true))
             }
         }
-        return (URL(fileURLWithPath: "/usr/bin/env"), ["python3"])
+        var found: [URL] = []
+        var seen = Set<String>()
+        for root in roots {
+            guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { continue }
+            for case let fileURL as URL in enumerator {
+                guard fileURL.pathExtension.lowercased() == "ini" else { continue }
+                let resolved = fileURL.resolvingSymlinksInPath().path
+                if seen.insert(resolved).inserted {
+                    found.append(fileURL)
+                }
+            }
+        }
+        return found.sorted { $0.path < $1.path }
     }
 
-    func run<T: Decodable>(_ args: [String], as type: T.Type) throws -> T {
-        let (execURL, prefixArgs) = resolvePython()
-        let proc = Process()
-        proc.executableURL = execURL
-        proc.arguments = prefixArgs + ["-m", "psychonauts_launcher.core.cli_bridge"] + args
-        var env = ProcessInfo.processInfo.environment
-        let extraPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-        env["PATH"] = env["PATH"].map { "\($0):\(extraPath)" } ?? extraPath
-        env["PYTHONPATH"] = corePath
-        env["PYTHONDONTWRITEBYTECODE"] = "1"
-        if Bundle.main.bundlePath.hasSuffix(".app") {
-            env["PSYCHONAUTS_LAUNCHER_APP_BUNDLE"] = Bundle.main.bundlePath
+    static func readControlsFromProfile(_ iniURL: URL) -> ControlSettingsData {
+        var ctrl = ControlSettingsData(
+            keyboard_bindings: ControlPresets.classicKeyboard,
+            gamepad_bindings: ControlPresets.classicGamepad
+        )
+        guard let raw = try? String(contentsOf: iniURL, encoding: .utf8) else { return ctrl }
+        let actionByLow = Dictionary(uniqueKeysWithValues: ControlPresets.actions.map { ($0.key.lowercased(), $0.key) })
+        let altByLow = Dictionary(uniqueKeysWithValues: ControlPresets.actions.map { ("\($0.key.lowercased())_alt", $0.key) })
+        var section = ""
+        for line in raw.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed.hasPrefix("#") || trimmed.hasPrefix(";") { continue }
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                section = String(trimmed.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces).lowercased()
+                continue
+            }
+            guard let eq = trimmed.firstIndex(of: "=") else { continue }
+            let kLow = trimmed[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
+            let val = trimmed[trimmed.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            if section == "global" {
+                switch kLow {
+                case "invertcamhoriz": ctrl.modern_cam_horiz = parseBool(val, fallback: ctrl.modern_cam_horiz)
+                case "invertcamvert": ctrl.modern_cam_vert = parseBool(val, fallback: ctrl.modern_cam_vert)
+                case "invertfpcam": ctrl.invert_fp_vert = parseBool(val, fallback: ctrl.invert_fp_vert)
+                case "smartcamera": ctrl.auto_center_camera = parseBool(val, fallback: ctrl.auto_center_camera)
+                case "cameraaltitudedampening": ctrl.auto_level_camera_pitch = parseBool(val, fallback: ctrl.auto_level_camera_pitch)
+                case "enablerumble": ctrl.enable_rumble = parseBool(val, fallback: ctrl.enable_rumble)
+                case "mousesensitivity":
+                    if let d = Double(val) { ctrl.mouse_sensitivity = max(0.05, min(2.0, (d * 100).rounded() / 100)) }
+                case "joystickdeadzone":
+                    if let d = Double(val) { ctrl.joystick_deadzone = max(0.0, min(0.5, (d * 100).rounded() / 100)) }
+                default: break
+                }
+            } else if section == "input" {
+                if let act = actionByLow[kLow], !val.isEmpty {
+                    ctrl.keyboard_bindings[act] = val
+                } else if let act = altByLow[kLow], !val.isEmpty {
+                    ctrl.gamepad_bindings[act] = val
+                }
+            }
         }
-        proc.environment = env
+        return ctrl
+    }
 
-        let outPipe = Pipe()
-        let errPipe = Pipe()
-        proc.standardOutput = outPipe
-        proc.standardError = errPipe
-        try proc.run()
-        let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-        proc.waitUntilExit()
+    @discardableResult
+    static func patchProfileINI(_ iniURL: URL, controls: ControlSettingsData, fixControllerSpin: Bool) -> Bool {
+        guard let rawData = try? Data(contentsOf: iniURL),
+              let raw = String(data: rawData, encoding: .utf8) ?? String(data: rawData, encoding: .isoLatin1) else {
+            return false
+        }
+        let b: (Bool) -> String = { $0 ? "true" : "false" }
+        let globalUpdates: [(String, String)] = [
+            ("InvertCamVert", b(controls.modern_cam_vert)),
+            ("InvertCamHoriz", b(controls.modern_cam_horiz)),
+            ("InvertFPCam", b(controls.invert_fp_vert)),
+            ("SmartCamera", b(controls.auto_center_camera)),
+            ("CameraAltitudeDampening", b(controls.auto_level_camera_pitch)),
+            ("EnableRumble", b(controls.enable_rumble)),
+            ("MouseSensitivity", String(format: "%.6f", controls.mouse_sensitivity)),
+            ("JoystickDeadzone", String(format: "%.6f", controls.joystick_deadzone)),
+        ]
+        var inputUpdates: [(String, String)] = []
+        for act in ControlPresets.actions {
+            if let kb = controls.keyboard_bindings[act.key], !kb.isEmpty {
+                inputUpdates.append((act.key, kb))
+            }
+        }
+        for act in ControlPresets.actions {
+            if let gp = controls.gamepad_bindings[act.key], !gp.isEmpty {
+                inputUpdates.append(("\(act.key)_Alt", gp))
+            }
+        }
+        if fixControllerSpin {
+            inputUpdates.append(("LookUp_Alt", "JoyRotY"))
+            inputUpdates.append(("LookDown_Alt", "JoyRotY"))
+            inputUpdates.append(("LookLeft_Alt", "JoyRotX"))
+            inputUpdates.append(("LookRight_Alt", "JoyRotX"))
+        }
 
-        guard !outData.isEmpty else {
-            let errMsg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let newline = raw.contains("\r\n") ? "\r\n" : "\n"
+        let trailingNL = raw.hasSuffix("\n") || raw.hasSuffix("\r")
+        let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        var lines = normalized.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if trailingNL && lines.last == "" { lines.removeLast() }
+
+        let targets: [String: [(String, String)]] = ["global": globalUpdates, "input": inputUpdates]
+        var lowerMaps: [String: [String: (String, String)]] = [:]
+        for (sec, pairs) in targets {
+            var m: [String: (String, String)] = [:]
+            for (k, v) in pairs { m[k.lowercased()] = (k, v) }
+            lowerMaps[sec] = m
+        }
+        var applied: [String: Set<String>] = ["global": [], "input": []]
+        var outLines: [String] = []
+        var curSec = ""
+
+        func flushMissing(_ sec: String) {
+            guard let pairs = targets[sec] else { return }
+            let missing = pairs.filter { !(applied[sec]?.contains($0.0.lowercased()) ?? false) }
+                .map { "\($0.0)=\($0.1)" }
+            guard !missing.isEmpty else { return }
+            var insertAt = outLines.count
+            while insertAt > 0 && outLines[insertAt - 1].trimmingCharacters(in: .whitespaces).isEmpty {
+                insertAt -= 1
+            }
+            for (idx, entry) in missing.enumerated() {
+                outLines.insert(entry, at: insertAt + idx)
+            }
+            for (k, _) in pairs { applied[sec, default: []].insert(k.lowercased()) }
+        }
+
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+                flushMissing(curSec)
+                curSec = String(trimmed.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces).lowercased()
+                outLines.append(line)
+                continue
+            }
+            if let lmap = lowerMaps[curSec], !trimmed.hasPrefix("#"), !trimmed.hasPrefix(";"),
+               let eq = line.firstIndex(of: "=") {
+                let kLow = line[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
+                if let (canonKey, newVal) = lmap[kLow] {
+                    outLines.append("\(canonKey)=\(newVal)")
+                    applied[curSec, default: []].insert(kLow)
+                    continue
+                }
+            }
+            outLines.append(line)
+        }
+        flushMissing(curSec)
+
+        for (sec, header) in [("global", "[Global]"), ("input", "[Input]")] {
+            let pairs = targets[sec] ?? []
+            let remaining = pairs.filter { !(applied[sec]?.contains($0.0.lowercased()) ?? false) }
+                .map { "\($0.0)=\($0.1)" }
+            if !remaining.isEmpty {
+                if let last = outLines.last, !last.trimmingCharacters(in: .whitespaces).isEmpty {
+                    outLines.append("")
+                }
+                outLines.append(header)
+                outLines.append(contentsOf: remaining)
+            }
+        }
+
+        var updated = outLines.joined(separator: newline)
+        if trailingNL || raw.isEmpty { updated += newline }
+        if updated == raw { return false }
+        try? updated.data(using: .utf8)?.write(to: iniURL, options: .atomic)
+        return true
+    }
+
+    static func applyProfileFixes(controls: ControlSettingsData, fixControllerSpin: Bool, gameDir: String) -> (Int, Int) {
+        let inis = findProfileINIs(gameDir: gameDir)
+        var modified = 0
+        for ini in inis {
+            if patchProfileINI(ini, controls: controls, fixControllerSpin: fixControllerSpin) {
+                modified += 1
+            }
+        }
+        return (modified, inis.count)
+    }
+
+    static func loadAll() -> (
+        settings: DisplaySettingsData,
+        fixes: ModernizationFixesData,
+        controls: ControlSettingsData,
+        gameDir: String,
+        extraArgs: String,
+        profilesFound: Int
+    ) {
+        var gameDir = ""
+        var extraArgs = ""
+        var fixes = ModernizationFixesData()
+        var loadedControls: ControlSettingsData? = nil
+
+        if let data = try? Data(contentsOf: launcherConfigURL),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            gameDir = (json["game_dir"] as? String) ?? ""
+            extraArgs = (json["extra_args"] as? String) ?? ""
+            if let f = json["fixes"] as? [String: Any] {
+                if let v = f["uninvert_camera"] as? Bool { fixes.uninvert_camera = v }
+                if let v = f["disable_smart_camera"] as? Bool { fixes.disable_smart_camera = v }
+                if let v = f["fix_controller_spin"] as? Bool { fixes.fix_controller_spin = v }
+                if let v = f["macos_disable_retina_hidpi"] as? Bool { fixes.macos_disable_retina_hidpi = v }
+                if let v = f["macos_disable_steam_overlay"] as? Bool { fixes.macos_disable_steam_overlay = v }
+            }
+            if let cDict = json["controls"] as? [String: Any],
+               let cData = try? JSONSerialization.data(withJSONObject: cDict),
+               let decoded = try? JSONDecoder().decode(ControlSettingsData.self, from: cData) {
+                loadedControls = decoded
+            }
+        }
+
+        if !isValidGameDir(gameDir) {
+            let detected = findGameDir()
+            if !detected.isEmpty { gameDir = detected }
+        }
+
+        let settings = loadDisplaySettings()
+        let inis = findProfileINIs(gameDir: gameDir)
+        let controls: ControlSettingsData
+        if let existing = loadedControls {
+            controls = existing
+        } else if let newest = inis.max(by: {
+            let d0 = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let d1 = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return d0 < d1
+        }) {
+            controls = readControlsFromProfile(newest)
+        } else {
+            controls = ControlSettingsData()
+        }
+
+        return (settings, fixes, controls, gameDir, extraArgs, inis.count)
+    }
+
+    static func saveAll(
+        settings: DisplaySettingsData,
+        fixes: ModernizationFixesData,
+        controls: ControlSettingsData,
+        gameDir: String,
+        extraArgs: String
+    ) throws -> (modified: Int, total: Int) {
+        let fm = FileManager.default
+        try fm.createDirectory(at: launcherConfigURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        var syncedFixes = fixes
+        syncedFixes.uninvert_camera = controls.modern_cam_horiz && controls.modern_cam_vert && !controls.invert_fp_vert
+        syncedFixes.disable_smart_camera = !controls.auto_center_camera
+
+        let configDict: [String: Any] = [
+            "game_dir": gameDir,
+            "extra_args": extraArgs,
+            "fixes": [
+                "uninvert_camera": syncedFixes.uninvert_camera,
+                "disable_smart_camera": syncedFixes.disable_smart_camera,
+                "fix_controller_spin": syncedFixes.fix_controller_spin,
+                "macos_disable_retina_hidpi": syncedFixes.macos_disable_retina_hidpi,
+                "macos_disable_steam_overlay": syncedFixes.macos_disable_steam_overlay,
+            ],
+            "controls": [
+                "modern_cam_horiz": controls.modern_cam_horiz,
+                "modern_cam_vert": controls.modern_cam_vert,
+                "invert_fp_vert": controls.invert_fp_vert,
+                "auto_center_camera": controls.auto_center_camera,
+                "auto_level_camera_pitch": controls.auto_level_camera_pitch,
+                "enable_rumble": controls.enable_rumble,
+                "mouse_sensitivity": controls.mouse_sensitivity,
+                "joystick_deadzone": controls.joystick_deadzone,
+                "keyboard_bindings": controls.keyboard_bindings,
+                "gamepad_bindings": controls.gamepad_bindings,
+            ],
+        ]
+        let jsonData = try JSONSerialization.data(withJSONObject: configDict, options: [.prettyPrinted, .sortedKeys])
+        try jsonData.write(to: launcherConfigURL, options: .atomic)
+
+        try saveDisplaySettings(settings)
+        return applyProfileFixes(controls: controls, fixControllerSpin: syncedFixes.fix_controller_spin, gameDir: gameDir)
+    }
+
+    private static func splitShellArgs(_ raw: String) -> [String] {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        var args: [String] = []
+        var cur = ""
+        var quote: Character? = nil
+        var escaped = false
+        for ch in trimmed {
+            if escaped { cur.append(ch); escaped = false; continue }
+            if ch == "\\" && quote != "'" { escaped = true; continue }
+            if let q = quote {
+                if ch == q { quote = nil } else { cur.append(ch) }
+            } else if ch == "\"" || ch == "'" {
+                quote = ch
+            } else if ch.isWhitespace {
+                if !cur.isEmpty { args.append(cur); cur = "" }
+            } else {
+                cur.append(ch)
+            }
+        }
+        if !cur.isEmpty { args.append(cur) }
+        return args
+    }
+
+    static func launchGame(
+        gameDir: String,
+        settings: DisplaySettingsData,
+        fixes: ModernizationFixesData,
+        controls: ControlSettingsData,
+        extraArgs: String
+    ) throws -> pid_t {
+        _ = try saveAll(settings: settings, fixes: fixes, controls: controls, gameDir: gameDir, extraArgs: extraArgs)
+        guard let appBundle = resolveAppBundle(from: gameDir) else {
             throw NSError(
-                domain: "PsychonautsBridge",
-                code: Int(proc.terminationStatus),
-                userInfo: [NSLocalizedDescriptionKey: errMsg.isEmpty ? "Python bridge returned no output." : errMsg]
+                domain: "PsychonautsLauncher",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Choose your Psychonauts.app or install folder first."]
             )
         }
-        let decoded = try JSONDecoder().decode(Envelope<T>.self, from: outData)
-        if decoded.ok, let val = decoded.data { return val }
-        throw NSError(
-            domain: "PsychonautsBridge",
-            code: 1,
-            userInfo: [NSLocalizedDescriptionKey: decoded.error ?? "Bridge error"]
-        )
+
+        var env = ProcessInfo.processInfo.environment
+        if fixes.macos_disable_retina_hidpi {
+            env["SDL_VIDEO_HIGHDPI_DISABLED"] = "1"
+        } else {
+            env.removeValue(forKey: "SDL_VIDEO_HIGHDPI_DISABLED")
+        }
+        if fixes.macos_disable_steam_overlay {
+            env["SteamNoOverlayUIDrawing"] = "1"
+            env.removeValue(forKey: "DYLD_INSERT_LIBRARIES")
+        }
+
+        var gameArgs = ["-width", "\(settings.screen_width)", "-height", "\(settings.screen_height)"]
+        if settings.fullscreen {
+            gameArgs.append("-fullscreen")
+        }
+        gameArgs.append(contentsOf: splitShellArgs(extraArgs))
+
+        let proc = Process()
+        if let exeURL = resolveBundleExecutable(in: appBundle) {
+            proc.executableURL = exeURL
+            proc.currentDirectoryURL = exeURL.deletingLastPathComponent()
+            proc.arguments = gameArgs
+        } else {
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            proc.arguments = ["-a", appBundle.path, "--args"] + gameArgs
+        }
+        proc.environment = env
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        try proc.run()
+        return proc.processIdentifier
+    }
+
+    static func isTrustedGitHubURL(_ urlString: String) -> Bool {
+        guard let url = URL(string: urlString),
+              url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased() else { return false }
+        return allowedHosts.contains(host)
+    }
+
+    static func parseSemver(_ tag: String) -> (Int, Int, Int, Int, Int) {
+        let clean = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
+        let parts = clean.split(separator: "-", maxSplits: 1)
+        let nums = parts.first?.split(separator: ".").compactMap { Int($0) } ?? []
+        let major = nums.count > 0 ? nums[0] : 0
+        let minor = nums.count > 1 ? nums[1] : 0
+        let patch = nums.count > 2 ? nums[2] : 0
+        if parts.count < 2 { return (major, minor, patch, 3, 0) }
+        let pre = String(parts[1]).lowercased()
+        let rank = pre.hasPrefix("rc") ? 2 : (pre.hasPrefix("beta") ? 1 : 0)
+        let digits = pre.filter { $0.isNumber }
+        return (major, minor, patch, rank, Int(digits) ?? 0)
+    }
+
+    static func checkForUpdate() async throws -> ReleaseUpdate? {
+        guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=10") else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 15
+        req.setValue("PsychonautsLauncher/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        guard let releases = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
+
+        let currentTuple = parseSemver("v\(currentVersion)")
+        for rel in releases {
+            if (rel["draft"] as? Bool) == true { continue }
+            guard let tag = (rel["tag_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tag.isEmpty else { continue }
+            if !(parseSemver(tag) > currentTuple) { return nil }
+
+            let rawHTML = (rel["html_url"] as? String) ?? ""
+            let htmlURL = isTrustedGitHubURL(rawHTML) ? rawHTML : "https://github.com/\(repo)/releases"
+            var assetName = ""
+            var assetURL = ""
+            if let assets = rel["assets"] as? [[String: Any]] {
+                for asset in assets {
+                    let name = (asset["name"] as? String) ?? ""
+                    let dl = (asset["browser_download_url"] as? String) ?? ""
+                    if name.lowercased().hasSuffix(".dmg"), isTrustedGitHubURL(dl) {
+                        assetName = name
+                        assetURL = dl
+                        break
+                    }
+                }
+            }
+            return ReleaseUpdate(
+                tag: tag,
+                title: (rel["name"] as? String) ?? "Psychonauts Launcher \(tag)",
+                htmlURL: htmlURL,
+                assetName: assetName,
+                assetURL: assetURL
+            )
+        }
+        return nil
+    }
+
+    static func installDMGUpdate(_ upd: ReleaseUpdate) async throws -> String {
+        guard isTrustedGitHubURL(upd.assetURL), let url = URL(string: upd.assetURL) else {
+            throw NSError(domain: "PsychonautsLauncher", code: 2, userInfo: [NSLocalizedDescriptionKey: "No trusted DMG asset found."])
+        }
+        let fm = FileManager.default
+        let tmpDir = fm.temporaryDirectory.appendingPathComponent("psychonauts-launcher-update-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmpDir) }
+
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 60
+        req.setValue("PsychonautsLauncher/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        let dmgURL = tmpDir.appendingPathComponent("update.dmg")
+        try data.write(to: dmgURL)
+
+        let mntURL = tmpDir.appendingPathComponent("mnt", isDirectory: true)
+        try fm.createDirectory(at: mntURL, withIntermediateDirectories: true)
+
+        func runTool(_ path: String, _ args: [String]) throws {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: path)
+            p.arguments = args
+            let errPipe = Pipe()
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = errPipe
+            try p.run()
+            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            if p.terminationStatus != 0 {
+                let msg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Command failed"
+                throw NSError(domain: "PsychonautsLauncher", code: Int(p.terminationStatus), userInfo: [NSLocalizedDescriptionKey: msg])
+            }
+        }
+
+        try runTool("/usr/bin/hdiutil", ["attach", "-nobrowse", "-quiet", "-mountpoint", mntURL.path, dmgURL.path])
+        defer { try? runTool("/usr/bin/hdiutil", ["detach", "-quiet", mntURL.path]) }
+
+        var srcApp = mntURL.appendingPathComponent("Psychonauts Launcher.app")
+        if !fm.fileExists(atPath: srcApp.path),
+           let firstApp = (try? fm.contentsOfDirectory(at: mntURL, includingPropertiesForKeys: nil))?.first(where: { $0.pathExtension.lowercased() == "app" }) {
+            srcApp = firstApp
+        }
+        guard fm.fileExists(atPath: srcApp.path) else {
+            throw NSError(domain: "PsychonautsLauncher", code: 3, userInfo: [NSLocalizedDescriptionKey: "Update DMG did not contain Psychonauts Launcher.app."])
+        }
+
+        let targetApp = Bundle.main.bundlePath.hasSuffix(".app")
+            ? URL(fileURLWithPath: Bundle.main.bundlePath)
+            : URL(fileURLWithPath: "/Applications/Psychonauts Launcher.app")
+        let stagedApp = targetApp.deletingLastPathComponent().appendingPathComponent(".\(targetApp.lastPathComponent).new")
+        let backupApp = targetApp.deletingLastPathComponent().appendingPathComponent(".\(targetApp.lastPathComponent).old")
+
+        try? fm.removeItem(at: stagedApp)
+        try runTool("/usr/bin/ditto", [srcApp.path, stagedApp.path])
+        try? fm.removeItem(at: backupApp)
+        if fm.fileExists(atPath: targetApp.path) {
+            try fm.moveItem(at: targetApp, to: backupApp)
+        }
+        try fm.moveItem(at: stagedApp, to: targetApp)
+        try? fm.removeItem(at: backupApp)
+        return "Updated to Psychonauts Launcher \(upd.tag). Restarting…"
     }
 }
 
@@ -347,18 +964,16 @@ struct ContentView: View {
     @State private var s = DisplaySettingsData()
     @State private var fixes = ModernizationFixesData()
     @State private var controls = ControlSettingsData()
-    @State private var catalog = ControlCatalogData(actions: [], keyboard_options: [], gamepad_options: [])
     @State private var selectedResID: String = "custom"
-    @State private var customWidthText = "1920"
-    @State private var customHeightText = "1080"
+    @State private var customWidthText = "1280"
+    @State private var customHeightText = "800"
     @State private var gameDir = ""
     @State private var validGame = false
     @State private var extraArgs = ""
-    @State private var iniPath = ""
     @State private var profilesFound = 0
     @State private var toastMessage: String? = nil
     @State private var toastWorkItem: DispatchWorkItem?
-    @State private var availableUpdate: UpdateInfo?
+    @State private var availableUpdate: ReleaseUpdate?
     @State private var isUpdating = false
     @State private var isLoading = true
     @State private var pendingSave: DispatchWorkItem?
@@ -370,22 +985,22 @@ struct ContentView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             Form {
-                if let upd = availableUpdate, upd.available, let tag = upd.tag {
+                if let upd = availableUpdate {
                     Section {
                         HStack(spacing: 12) {
                             Image(systemName: "arrow.down.circle.fill")
                                 .font(.title3)
                                 .foregroundStyle(Color.accentColor)
-                            Text("Psychonauts Launcher \(tag) is available.")
+                            Text("Psychonauts Launcher \(upd.tag) is available.")
                                 .font(.subheadline.weight(.medium))
                             Spacer()
-                            if upd.can_self_install == true {
+                            if upd.canSelfInstall {
                                 Button(isUpdating ? "Updating…" : "Install Update") {
                                     installUpdate(upd)
                                 }
                                 .disabled(isUpdating)
                                 .buttonStyle(.borderedProminent)
-                            } else if let urlStr = upd.html_url, let url = URL(string: urlStr) {
+                            } else if let url = URL(string: upd.htmlURL) {
                                 Link("View Release", destination: url)
                             }
                         }
@@ -393,7 +1008,7 @@ struct ContentView: View {
                     }
                 }
 
-                // Hero Header Card (PsyCoopDX / Nebula-aligned)
+                // Hero Header Card
                 Section {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 16) {
@@ -558,9 +1173,9 @@ struct ContentView: View {
                 Button("Choose…") { chooseGameDir() }
             }
             TextField("Extra Launch Arguments", text: $extraArgs)
-            if !iniPath.isEmpty {
-                Text("Settings: \(iniPath)").font(.caption).foregroundStyle(.secondary)
-            }
+            Text("Settings: \(MacLauncherCore.displaySettingsURL.path)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -619,9 +1234,9 @@ struct ContentView: View {
                 .controlSize(.small)
             }
 
-            ForEach(catalog.actions) { act in
+            ForEach(ControlPresets.actions) { act in
                 Picker(act.label, selection: bindingForAction(act.key, isGamepad: false)) {
-                    ForEach(catalog.keyboard_options) { opt in
+                    ForEach(ControlPresets.keyboardOptions) { opt in
                         Text(opt.label).tag(opt.token)
                     }
                 }
@@ -644,9 +1259,9 @@ struct ContentView: View {
                 .controlSize(.small)
             }
 
-            ForEach(catalog.actions) { act in
+            ForEach(ControlPresets.actions) { act in
                 Picker(act.label, selection: bindingForAction(act.key, isGamepad: true)) {
-                    ForEach(catalog.gamepad_options) { opt in
+                    ForEach(ControlPresets.gamepadOptions) { opt in
                         Text(opt.label).tag(opt.token)
                     }
                 }
@@ -658,7 +1273,7 @@ struct ContentView: View {
         Binding(
             get: {
                 let map = isGamepad ? controls.gamepad_bindings : controls.keyboard_bindings
-                let fallbackOpts = isGamepad ? catalog.gamepad_options : catalog.keyboard_options
+                let fallbackOpts = isGamepad ? ControlPresets.gamepadOptions : ControlPresets.keyboardOptions
                 let current = map[actionKey] ?? fallbackOpts.first?.token ?? ""
                 if let match = fallbackOpts.first(where: { $0.token.caseInsensitiveCompare(current) == .orderedSame }) {
                     return match.token
@@ -692,7 +1307,7 @@ struct ContentView: View {
             controls.keyboard_bindings = map
         }
         if let swapped = swappedAction {
-            let label = catalog.actions.first(where: { $0.key == swapped })?.label ?? swapped
+            let label = ControlPresets.actions.first(where: { $0.key == swapped })?.label ?? swapped
             showToast("Swapped binding with \(label).")
         }
     }
@@ -729,27 +1344,15 @@ struct ContentView: View {
 
     private func load() {
         isLoading = true
-        do {
-            let res = try Bridge.shared.run(["load"], as: LoadPayload.self)
-            s = res.settings
-            if let loadedFixes = res.fixes {
-                fixes = loadedFixes
-            }
-            if let loadedControls = res.controls {
-                controls = loadedControls
-            }
-            if let loadedCatalog = res.control_catalog {
-                catalog = loadedCatalog
-            }
-            gameDir = res.config.game_dir ?? ""
-            validGame = res.valid_game
-            extraArgs = res.config.extra_args ?? ""
-            iniPath = res.ini_path
-            profilesFound = res.profiles_found ?? 0
-            syncResolutionSelection()
-        } catch {
-            showToast("Could not load settings: \(error.localizedDescription)")
-        }
+        let loaded = MacLauncherCore.loadAll()
+        s = loaded.settings
+        fixes = loaded.fixes
+        controls = loaded.controls
+        gameDir = loaded.gameDir
+        validGame = MacLauncherCore.isValidGameDir(gameDir)
+        extraArgs = loaded.extraArgs
+        profilesFound = loaded.profilesFound
+        syncResolutionSelection()
         DispatchQueue.main.async { isLoading = false }
     }
 
@@ -761,7 +1364,10 @@ struct ContentView: View {
             s.screen_height = rec.1
         }
         fixes = ModernizationFixesData()
-        controls = ControlSettingsData()
+        controls = ControlSettingsData(
+            keyboard_bindings: ControlPresets.modernKeyboard,
+            gamepad_bindings: ControlPresets.modernGamepad
+        )
         syncResolutionSelection()
         DispatchQueue.main.async {
             isLoading = false
@@ -775,47 +1381,22 @@ struct ContentView: View {
         pendingSave?.cancel()
         let work = DispatchWorkItem { saveImmediate() }
         pendingSave = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
     }
 
     private func saveImmediate() {
         pendingSave?.cancel()
         pendingSave = nil
-        let uninvert = controls.modern_cam_horiz && controls.modern_cam_vert && !controls.invert_fp_vert
-        let disableSmart = !controls.auto_center_camera
-        let dict: [String: Any] = [
-            "screen_width": s.screen_width, "screen_height": s.screen_height,
-            "fullscreen": s.fullscreen, "vsync": s.vsync, "fsaa": s.fsaa,
-            "fsfx": s.fsfx, "advanced_shading": s.advanced_shading,
-            "shadows": s.shadows, "gamma_correction": s.gamma_correction,
-            "game_dir": gameDir, "extra_args": extraArgs,
-            "fixes": [
-                "uninvert_camera": uninvert,
-                "disable_smart_camera": disableSmart,
-                "fix_controller_spin": fixes.fix_controller_spin,
-                "macos_disable_retina_hidpi": fixes.macos_disable_retina_hidpi,
-                "macos_disable_steam_overlay": fixes.macos_disable_steam_overlay,
-            ],
-            "controls": [
-                "modern_cam_horiz": controls.modern_cam_horiz,
-                "modern_cam_vert": controls.modern_cam_vert,
-                "invert_fp_vert": controls.invert_fp_vert,
-                "auto_center_camera": controls.auto_center_camera,
-                "auto_level_camera_pitch": controls.auto_level_camera_pitch,
-                "enable_rumble": controls.enable_rumble,
-                "mouse_sensitivity": controls.mouse_sensitivity,
-                "joystick_deadzone": controls.joystick_deadzone,
-                "keyboard_bindings": controls.keyboard_bindings,
-                "gamepad_bindings": controls.gamepad_bindings,
-            ],
-        ]
         do {
-            let json = try JSONSerialization.data(withJSONObject: dict)
-            let str = String(data: json, encoding: .utf8) ?? "{}"
-            let res = try Bridge.shared.run(["save", str], as: SaveResult.self)
-            iniPath = res.ini_path
-            validGame = res.valid_game
-            profilesFound = res.profiles_found ?? profilesFound
+            let (_, total) = try MacLauncherCore.saveAll(
+                settings: s,
+                fixes: fixes,
+                controls: controls,
+                gameDir: gameDir,
+                extraArgs: extraArgs
+            )
+            validGame = MacLauncherCore.isValidGameDir(gameDir)
+            profilesFound = total
         } catch {
             showToast("Could not apply settings: \(error.localizedDescription)")
         }
@@ -834,84 +1415,35 @@ struct ContentView: View {
 
     private func play() {
         do {
-            let res = try Bridge.shared.run(["play"], as: [String: Int].self)
+            let pid = try MacLauncherCore.launchGame(
+                gameDir: gameDir,
+                settings: s,
+                fixes: fixes,
+                controls: controls,
+                extraArgs: extraArgs
+            )
             showToast("Launching Psychonauts…")
-            if let pid = res["pid"] {
-                let targetPid = pid_t(pid)
-                let wantFullscreen = s.fullscreen
-                let activateGame = {
-                    if let running = NSRunningApplication(processIdentifier: targetPid) {
-                        running.activate(options: [.activateIgnoringOtherApps])
-                    }
-                }
-                activateGame()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: activateGame)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: activateGame)
-                if wantFullscreen {
-                    requestMacFullscreen(for: targetPid)
+            let activateGame = {
+                if let running = NSRunningApplication(processIdentifier: pid) {
+                    running.activate(options: [.activateIgnoringOtherApps])
                 }
             }
+            activateGame()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: activateGame)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: activateGame)
         } catch {
             showToast(error.localizedDescription)
-        }
-    }
-
-    private func requestMacFullscreen(for pid: pid_t) {
-        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        if !AXIsProcessTrusted() {
-            let opts = [promptKey: true] as CFDictionary
-            _ = AXIsProcessTrustedWithOptions(opts)
-            showToast("Grant Accessibility permission in System Settings to auto-fullscreen on macOS.")
-            return
-        }
-
-        let appEl = AXUIElementCreateApplication(pid)
-        let attempts = 24
-        func tryFullscreen(_ remaining: Int) {
-            guard remaining > 0 else { return }
-            guard NSRunningApplication(processIdentifier: pid) != nil else { return }
-
-            var windowsObj: CFTypeRef?
-            let err = AXUIElementCopyAttributeValue(appEl, "AXWindows" as CFString, &windowsObj)
-            if err == .success, let windows = windowsObj as? [AXUIElement], let win = windows.first {
-                var fsObj: CFTypeRef?
-                if AXUIElementCopyAttributeValue(win, "AXFullScreen" as CFString, &fsObj) == .success,
-                   let isFS = fsObj as? Bool, isFS {
-                    return
-                }
-                if AXUIElementSetAttributeValue(win, "AXFullScreen" as CFString, kCFBooleanTrue) == .success {
-                    return
-                }
-                var btnObj: CFTypeRef?
-                if AXUIElementCopyAttributeValue(win, "AXFullScreenButton" as CFString, &btnObj) == .success,
-                   let btn = btnObj {
-                    let btnEl = btn as! AXUIElement
-                    if AXUIElementPerformAction(btnEl, "AXPress" as CFString) == .success {
-                        return
-                    }
-                }
-            }
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                tryFullscreen(remaining - 1)
-            }
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-            tryFullscreen(attempts)
         }
     }
 
     private func checkUpdates(manual: Bool) {
         Task.detached {
             do {
-                let info = try Bridge.shared.run(["check-update"], as: UpdateInfo.self)
+                let info = try await MacLauncherCore.checkForUpdate()
                 await MainActor.run {
-                    if info.available {
-                        availableUpdate = info
-                    } else {
-                        availableUpdate = nil
-                        if manual { showToast("Psychonauts Launcher is up to date.") }
+                    availableUpdate = info
+                    if info == nil && manual {
+                        showToast("Psychonauts Launcher is up to date.")
                     }
                 }
             } catch {
@@ -922,19 +1454,17 @@ struct ContentView: View {
         }
     }
 
-    private func installUpdate(_ upd: UpdateInfo) {
+    private func installUpdate(_ upd: ReleaseUpdate) {
         guard !isUpdating else { return }
         isUpdating = true
-        showToast("Downloading & installing \(upd.tag ?? "update")…")
+        showToast("Downloading & installing \(upd.tag)…")
         Task.detached {
             do {
-                let encoded = try JSONEncoder().encode(upd)
-                let str = String(data: encoded, encoding: .utf8) ?? "{}"
-                let res = try Bridge.shared.run(["install-update", str], as: InstallUpdateResult.self)
+                let msg = try await MacLauncherCore.installDMGUpdate(upd)
                 await MainActor.run {
                     isUpdating = false
                     availableUpdate = nil
-                    showToast(res.message)
+                    showToast(msg)
                     let targetApp = Bundle.main.bundlePath.hasSuffix(".app")
                         ? Bundle.main.bundlePath
                         : "/Applications/Psychonauts Launcher.app"

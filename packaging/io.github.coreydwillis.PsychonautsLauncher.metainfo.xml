@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.1" date="2026-12-18">
+      <description>
+        <p>Replaced the macOS Python bridge with a 100% pure native Swift core (no Python dependency, direct DisplaySettings.ini and Profile .ini read/write, native URLSession updater) and removed macOS Accessibility calls so the Device Control and Data Access permission prompt never appears.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-18">
       <description>
         <p>Added a dedicated Camera and Controls tab across Linux, macOS, and Windows with auto-center and pitch-leveling camera toggles, independent X/Y and first-person look direction, mouse sensitivity and controller deadzone sliders, Modern PC and Modern Controller presets, and full per-action keyboard, mouse, and gamepad remapping with automatic conflict swapping.</p>

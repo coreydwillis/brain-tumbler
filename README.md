@@ -43,7 +43,7 @@ flatpak run io.github.coreydwillis.PsychonautsLauncher
 
 ## Install on macOS
 
-Download `Psychonauts_Launcher_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psychonauts-launcher/releases), open it, and drag **Psychonauts Launcher** to **Applications**. Requires macOS 14+ and Python 3.
+Download `Psychonauts_Launcher_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psychonauts-launcher/releases), open it, and drag **Psychonauts Launcher** to **Applications**. Requires macOS 14+ (fully native Swift app; no Python required).
 
 ## Install on Windows
 
