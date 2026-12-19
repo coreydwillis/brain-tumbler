@@ -14,7 +14,7 @@ Explore Whispering Rock and Mental Worlds together or independently while sharin
 - **Psychic Rally (`F4` / `⌥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
 
 ### Party & Competitive Modes (All 8 PSI Powers, Key Items & All 48 Maps Unlocked)
-All six party modes below automatically unlock all 8 PSI powers, all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), all 10 Collective Unconscious mental doors, all 48 playable Psychonauts maps, and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
+All seven party and competitive modes below automatically unlock all 8 PSI powers, all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), all 10 Collective Unconscious mental doors, all 48 playable Psychonauts maps, and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
@@ -132,7 +132,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), worlds (`/goto `, `/warp `, `/dropportal `, `/seekermap `), modes (`/mode `), `/portal on|off`, `/freeroam on|off`, `/caughtjoin on|off`, and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
 
 ## Chat Commands Reference
-- `/char <name>` - Switch playable character (type `/char` alone to list all 25 short names)
+- `/char <name>` - Switch playable character (type `/char` alone to list all 45 short names, or `/char random` for a surprise pick)
 - `/goto <world>` - Travel independently to any of the 48 playable levels using friendly names (`camp`, `cabins`, `beach`, `lodge`, `sasha`, `tumbler`, `milla`, `lungfish`, `milkman`, `theater`, `waterloo`, `velvetopia`, `asylum`, `loboto`, `meat`, etc.) or codes (`SACU`, `MMI1`, `CAMA_NIGHT`, etc.); blocked during active competitive rounds
 - `/hub` (alias `/camp`) - Always exit the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`)
 - `/cu` (aliases `/unconscious`, `/doors`) - Enter Psychonauts' Collective Unconscious door room with all 10 Mental World doors unlocked

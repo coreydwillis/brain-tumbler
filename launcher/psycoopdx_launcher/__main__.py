@@ -1395,15 +1395,16 @@ def run_gui(
 
             cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
             for cmd, desc in [
-                ("/char <name>", "Switch across 25 characters: raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, censor, sheegor, loboto, gman, gloria, fred, chloe, benny, maloof, mikhail, phoebe, quentin, vernon, matador, or napoleon"),
+                ("/char <name>  |  /char random", "Switch across all 45 playable characters (raz, lili, dogen, sasha, milla, ford, sheegor, loboto, bvraz, ninjaford, butcher, edgar, etc.) or open F2 -> Browse All 45 Characters"),
                 ("/goto <world>  |  /hub  |  /worlds", "Jump directly to any of the 48 playable levels (Party Modes / Free-Roam), or exit any map back to Main Campgrounds"),
                 ("/save  |  /freeroam <on|off>", "Save Co-op Campaign progress to your active slot, or toggle Gated vs Free-Roam Override (Host)"),
                 ("/hidetime <sec>  |  /roundtime <sec>  |  /seekers <1-3>  |  /caughtjoin <on|off>  |  /seekermap <world>", "Customize Hide & Seek / Tag / Infection timers, seeker counts, caught-become-seekers, and Seeker Start Map (Host)"),
                 ("/portal <on|off>", "Toggle the 3D Psychic Warp Portal in Main Campgrounds (Host)"),
                 ("/tp [player]  |  /unstuck", "Teleport/warp beside a teammate (with auto-arrival) or safely unstuck from geometry"),
                 ("/w <player> <msg>  |  /ready  |  /players", "Private whisper, toggle match Ready check ([RDY]), or list connected players and ping"),
-                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush>", "Switch active gamemode live with synced briefings and chimes (Host)"),
-                ("/bossstart [1..7]  |  /nextboss", "Start 7-boss Co-op Gauntlet or advance to next boss arena (Host)"),
+                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away>", "Switch across all 9 gamemodes live with synced briefings and chimes (Host)"),
+                ("/crownstart [world]  |  /bossstart [1..7]  |  /nextboss", "Start Psychic Crown Keep-Away or 7-boss Co-op Gauntlet, or advance to next boss arena (Host)"),
+                ("/spectate [player|next|off]  |  /photo [on|off]", "Ghost-cam spectate a teammate in your map, or toggle Photo Mode to hide HUD for screenshots"),
                 ("/gravity <moon|low|normal|heavy>  |  /moon", "Change server gravity or toggle 50% Moon Gravity (Host)"),
                 ("/speed <normal|fast|turbo|hyper>  |  /turbo", "Change player speed or toggle 150% Turbo Speed (Host)"),
                 ("/checkpoint (/cp)  |  /returncp  |  /clearcp", "Drop or warp back to a shared Team Psychic Checkpoint beacon"),

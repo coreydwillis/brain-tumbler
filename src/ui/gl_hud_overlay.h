@@ -681,17 +681,18 @@ public:
                 }
                 std::string badge;
                 float badge_reserve = 0.0f;
+                const float sb_reserve = (total_items > max_vis) ? 8.0f : 0.0f;
                 if (idx < quick_menu.shortcuts.size() && !quick_menu.shortcuts[idx].empty()) {
                     badge = "[" + quick_menu.shortcuts[idx] + "]";
                     const float bw = static_cast<float>(badge.size()) * bcw + 10.0f;
                     const float bh = 7.0f * bpx + 5.0f;
-                    const float bx = qx + qw - qpad - bw;
+                    const float bx = qx + qw - qpad - bw - sb_reserve;
                     const float by = cy + (qlh - bh) * 0.35f - 1.5f;
                     draw_rect(bx, by, bw, bh, 0.08f, 0.12f, 0.20f, sel ? 0.92f : 0.72f);
                     draw_border_rect(bx, by, bw, bh, ar, ag, ab, sel ? 0.65f : 0.30f);
                     draw_string_shadow(bx + 5.0f, by + 2.5f, bpx, badge,
                                        sel ? ar : 0.76f, sel ? ag : 0.86f, sel ? ab : 0.96f, 0.96f);
-                    badge_reserve = bw + 12.0f;
+                    badge_reserve = bw + 12.0f + sb_reserve;
                 }
                 const std::string num_pfx = (idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
                 const std::string row_text = (sel ? "> " : "  ") + num_pfx + quick_menu.items[idx];
@@ -705,6 +706,19 @@ public:
                                    fit_text(row_text, std::max(80.0f, row_max_w - badge_reserve), qcw),
                                    tr, tg, tb, 1.0f);
                 cy += qlh;
+            }
+
+            if (total_items > max_vis) {
+                const float sb_x = qx + qw - 8.0f;
+                const float sb_y = qy + header_h + qpad * 0.35f;
+                const float sb_h = static_cast<float>(max_vis) * qlh;
+                draw_rect(sb_x, sb_y, 4.0f, sb_h, 0.10f, 0.14f, 0.24f, 0.85f);
+                const float vis_ratio = static_cast<float>(max_vis) / static_cast<float>(total_items);
+                const float thumb_h = std::max(18.0f, sb_h * vis_ratio);
+                const float scroll_denom = static_cast<float>(total_items - max_vis);
+                const float scroll_frac = (scroll_denom > 0.0f) ? (static_cast<float>(win_start) / scroll_denom) : 0.0f;
+                const float thumb_y = sb_y + (sb_h - thumb_h) * scroll_frac;
+                draw_rect(sb_x, thumb_y, 4.0f, thumb_h, ar, ag, ab, 0.88f);
             }
 
             draw_rect(qx + qpad * 0.6f, cy + 2.0f, qw - qpad * 1.2f, 1.0f, 0.55f, 0.70f, 0.85f, 0.30f);
@@ -1126,6 +1140,9 @@ private:
                    low.find("new king") != std::string::npos ||
                    low.find("first find") != std::string::npos ||
                    low.find("cleared checkpoint") != std::string::npos ||
+                   low.find("psychic crown") != std::string::npos ||
+                   low.find("stole the ") != std::string::npos ||
+                   low.find("claimed the ") != std::string::npos ||
                    low.find("double ") != std::string::npos ||
                    low.find("unstoppable") != std::string::npos) {
             r = 1.0f; g = 0.86f; b = 0.28f; // Celebration Gold
@@ -1136,6 +1153,9 @@ private:
                    low.find("traveling to") != std::string::npos ||
                    low.find("arrived beside") != std::string::npos ||
                    low.find("unstuck") != std::string::npos ||
+                   low.find("spectating") != std::string::npos ||
+                   low.find("exited spectate") != std::string::npos ||
+                   low.find("photo mode") != std::string::npos ||
                    low.find("you are ready") != std::string::npos ||
                    low.find("server rules:") != std::string::npos ||
                    low.find("gamemode") != std::string::npos ||

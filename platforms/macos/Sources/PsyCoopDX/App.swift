@@ -337,7 +337,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.58"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.59"
         return "v\(ver)"
     }()
 
@@ -1963,8 +1963,8 @@ struct ContentView: View {
             }
 
             Section("In-Game Chat Commands") {
-                LabeledContent("/char <name>") {
-                    Text("raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, censor, sheegor, loboto, gman, gloria, fred, chloe, benny, maloof, mikhail, phoebe, quentin, vernon, matador, napoleon")
+                LabeledContent("/char <name> | /char random") {
+                    Text("All 45 playable characters (raz, lili, dogen, sasha, milla, ford, sheegor, loboto, bvraz, ninjaford, butcher, edgar, luchadores, camp kids, etc.) or Option+2 -> Browse All 45 Characters")
                         .font(.caption.monospaced())
                 }
                 LabeledContent("/goto <world> | /worlds") {
@@ -1982,8 +1982,8 @@ struct ContentView: View {
                 LabeledContent("/spectate [player] | /photo") {
                     Text("Ghost-cam spectate a teammate (/spectate next/off) or hide HUD for screenshots").font(.caption)
                 }
-                LabeledContent("/hidestart .. /infectstart [world]") {
-                    Text("Start any competitive round in a named world or code with Top-3 Podium (Host)").font(.caption)
+                LabeledContent("/hidestart .. /crownstart [world]") {
+                    Text("Start any competitive round (including Psychic Crown & Boss Rush) in a named world with Top-3 Podium (Host)").font(.caption)
                 }
                 LabeledContent("/stopround | /scores | /resetscores") {
                     Text("Cancel an active round back to Waiting, or show/reset session scores").font(.caption)

@@ -467,7 +467,19 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     }
 
     if (net.is_spectating() && panel.center_alert.empty()) {
-        panel.center_alert = "SPECTATING: " + net.spectate_target_name() + "  (/spectate next | /spectate off)";
+        int spec_pos = 0;
+        int spec_tot = 0;
+        const std::uint8_t tgt_slot = net.spectate_target_slot();
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (i == me_idx || !players[i].connected || players[i].level_code != my_lvl) continue;
+            ++spec_tot;
+            if (i == tgt_slot) spec_pos = spec_tot;
+        }
+        const std::string idx_tag = (spec_tot >= 2 && spec_pos > 0)
+                                        ? (" (" + std::to_string(spec_pos) + "/" + std::to_string(spec_tot) + ")")
+                                        : "";
+        panel.center_alert = "SPECTATING: " + net.spectate_target_name() + idx_tag +
+                             "  (/spectate next | /spectate off)";
     }
     if (!panel.radar_blips.empty()) {
         panel.show_radar = true;
@@ -920,11 +932,18 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
                 panel.center_alert = (cd > 0)
                                          ? ("CROWN CLAIMED! STEAL SHIELD " + std::to_string(cd) + "s")
                                          : "YOU HOLD THE GOLDEN CROWN! KEEP RUNNING!";
-            } else if (!holder.empty()) {
-                panel.role_banner = "CHASE & TAG " + holder + " TO STEAL (+25)!";
             } else {
-                panel.role_banner = "RACE TO THE GOLDEN CROWN BEACON!";
-                panel.center_alert = "PSYCHIC CROWN UNCLAIMED! GRAB IT FIRST!";
+                const PlayerState& my_ps = net.latest_player_state(me_idx);
+                const float cdx = static_cast<float>(read_sync_double(gst, "crownX")) - my_ps.position.x;
+                const float cdy = static_cast<float>(read_sync_double(gst, "crownY")) - my_ps.position.y;
+                const float cdz = static_cast<float>(read_sync_double(gst, "crownZ")) - my_ps.position.z;
+                const int dist_m = static_cast<int>(std::sqrt(cdx * cdx + cdy * cdy + cdz * cdz) / 100.0f + 0.5f);
+                if (!holder.empty()) {
+                    panel.role_banner = "CHASE & TAG " + holder + " (" + std::to_string(dist_m) + "m) TO STEAL (+25)!";
+                } else {
+                    panel.role_banner = "RACE TO THE GOLDEN CROWN (" + std::to_string(dist_m) + "m)!";
+                    panel.center_alert = "PSYCHIC CROWN UNCLAIMED! GRAB IT FIRST!";
+                }
             }
         } else {
             panel.accent = ModeHudAccent::Gold;

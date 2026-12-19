@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.58"
+$AppVersion = "0.9.59"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -2043,7 +2043,7 @@ $btnRemove.Add_Click({
 $form.Controls.Add($btnRemove)
 
 $lblHotkeys = New-Object System.Windows.Forms.Label
-$lblHotkeys.Text = "In-Game: F2 Menu  |  F3 or / Chat  |  F4 Rally  |  F5 Ping  |  F6 Char  |  F7 Warp  |  TAB Roster  |  F11 Mode  |  F12 Leave"
+$lblHotkeys.Text = "In-Game: F2 Menu  |  F3 Chat  |  B Emotes  |  F5 Ping  |  F6 Char  |  F7 Warp  |  TAB Roster  |  F11 Mode  |  F12 Leave"
 $lblHotkeys.Font = New-Object System.Drawing.Font("Segoe UI", 8.0)
 $lblHotkeys.ForeColor = $fgMuted
 $lblHotkeys.Location = New-Object System.Drawing.Point(20, 778)
