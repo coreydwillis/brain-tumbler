@@ -4572,7 +4572,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_local_emote_ticks = 0
         __psycoop_local_voice_banks = voiceBanks or ""
         if voiceBanks and voiceBanks ~= "" then
-            __psycoop_preload_voice_banks(voiceBanks, 1, 0)
+            __psycoop_preload_voice_banks(voiceBanks, 1)
         end
     end
 
@@ -4586,7 +4586,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_puppet_djump_seq[id] = ""
         __psycoop_puppet_emote_ticks[id] = 0
         if voiceBanks and voiceBanks ~= "" then
-            __psycoop_preload_voice_banks(voiceBanks, 1, 0)
+            __psycoop_preload_voice_banks(voiceBanks, 1)
         end
     end
 
