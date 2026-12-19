@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.1" date="2026-12-19">
+      <description>
+        <p>Polished Enhanced Graphics status pills, default dropdown states, and helper descriptions across Linux, macOS, and Windows.</p>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-19">
       <description>
         <p>Added cross-platform Enhanced Graphics (shadow resolution, NPC shadow distance, menu/effects blur upscaling, Alpha-to-Coverage foliage AA, forced trilinear filtering, and individual post-processing toggles) across Linux, macOS, and Windows, and replaced the Windows Python bridge with a pure native C# backend to fix blank window startup.</p>

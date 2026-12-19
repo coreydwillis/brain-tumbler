@@ -378,7 +378,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.1"
     }
 
     static var psychonautsDataDir: URL {
@@ -1242,6 +1242,12 @@ struct ContentView: View {
                                             : "Auto-Sync Ready",
                                         tint: .accentColor
                                     )
+                                    if !enhancedGraphics.isDefault {
+                                        StatusPill(
+                                            text: "Enhanced Graphics",
+                                            tint: .purple
+                                        )
+                                    }
                                     if let rec = displayInfo.recommended {
                                         StatusPill(
                                             text: "Display \(rec.0)×\(rec.1)",
@@ -1439,6 +1445,9 @@ struct ContentView: View {
             Toggle("Disable Bloom / Glare", isOn: $enhancedGraphics.disable_bloom)
             Toggle("Disable Motion Blur", isOn: $enhancedGraphics.disable_motion_blur)
             Toggle("Disable Screen Distortion / Psychedelic Warp", isOn: $enhancedGraphics.disable_screen_distortion)
+            Text("Applied at launch via libpsygraphics.dylib. When all options are Default, Psychonauts launches untouched.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
 
         Section("macOS Compatibility") {

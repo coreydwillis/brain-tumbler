@@ -226,7 +226,7 @@ public partial class MainWindow : Window
             GameDirBox.Text = loaded.GameDir;
             ArgsBox.Text = loaded.ExtraArgs;
 
-            UpdateStatusPills(loaded.ValidGame, loaded.ProfilesFound);
+            UpdateStatusPills(loaded.ValidGame, loaded.ProfilesFound, !eg.IsDefault);
             UpdateProfilesSummary(loaded.ProfileNames, loaded.ProfilesFound);
         }
         catch (Exception ex)
@@ -317,7 +317,7 @@ public partial class MainWindow : Window
             var (settings, fixes, controls, enh) = ReadUiState();
             var (validGame, profilesFound, names) = WindowsLauncherCore.SaveAll(
                 settings, fixes, controls, enh, GameDirBox.Text, ArgsBox.Text);
-            UpdateStatusPills(validGame, profilesFound);
+            UpdateStatusPills(validGame, profilesFound, !enh.IsDefault);
             UpdateProfilesSummary(names, profilesFound);
             StatusText.Text = "";
         }
@@ -374,7 +374,7 @@ public partial class MainWindow : Window
 
     private void SyncProfiles_Click(object sender, RoutedEventArgs e) => SyncProfiles(showStatus: true);
 
-    private void UpdateStatusPills(bool validGame, int profilesFound)
+    private void UpdateStatusPills(bool validGame, int profilesFound, bool enhancedActive)
     {
         PlayButton.IsEnabled = validGame;
         if (validGame)
@@ -392,6 +392,7 @@ public partial class MainWindow : Window
         ProfilesPillText.Text = profilesFound > 0
             ? $"{profilesFound} Profile{(profilesFound == 1 ? "" : "s")} Synced"
             : "Auto-Sync Ready";
+        EnhancedGfxPillBorder.Visibility = enhancedActive ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ResolutionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

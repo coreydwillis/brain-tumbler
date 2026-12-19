@@ -253,9 +253,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.game_pill = Gtk.Label(label="Checking install…", css_classes=["psy-pill-badge"])
         self.profiles_pill = Gtk.Label(label="Profiles", css_classes=["psy-pill-badge", "psy-pill-accent"])
         self.gamescope_pill = Gtk.Label(label="Gamescope", css_classes=["psy-pill-badge", "psy-pill-accent"])
+        self.enh_gfx_pill = Gtk.Label(label="Enhanced Graphics", css_classes=["psy-pill-badge", "psy-pill-accent"])
+        self.enh_gfx_pill.set_visible(False)
         pills_box.append(self.game_pill)
         pills_box.append(self.profiles_pill)
         pills_box.append(self.gamescope_pill)
+        pills_box.append(self.enh_gfx_pill)
         hero_text.append(pills_box)
 
         hero_card.append(hero_text)
@@ -944,6 +947,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if gs_on:
             self.gamescope_pill.set_label("Gamescope Active")
 
+        enh_on = self.has_graphics_mod and self.enhanced_graphics.needs_native_hook()
+        self.enh_gfx_pill.set_visible(enh_on)
+
     def _on_res_preset_changed(self, *_args) -> None:
         if self._loading:
             return
@@ -1030,6 +1036,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
         self._refresh_dynamic_subtitles()
+        self._update_status_pills()
 
     @staticmethod
     def _set_subtitle_if_changed(row: Adw.PreferencesRow, text: str) -> None:
