@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.714" date="2026-12-19">
+      <description>
+        <p>Full Psychonauts Launcher settings and Enhanced Graphics inheritance across Linux, macOS, and Windows: set XDG_DATA_HOME to ~/.local/share inside the Linux Flatpak so Psychonauts shares DisplaySettings.ini, Profiles, and saves with native installs and Psychonauts Launcher, and automatically inherit Enhanced Graphics (PSY_GFX_* env vars + libpsygraphics.so / libpsygraphics.dylib) when configured in Psychonauts Launcher.</p>
+      </description>
+    </release>
     <release version="0.9.713" date="2026-12-19">
       <description>
         <p>Fixed Linux startup SIGSEGV in EUIMenu::IsInGameMenuActive during ERenderer::initPlatform (guarded behind EScriptVM / Lua readiness before querying EUIMenu). Also fixed macOS character portrait discovery by recursively scanning Psychonauts.app (and its APFS clone) for any directory containing .ppf packfiles, added an in-memory NSImage cache, and added portrait diagnostic logging to ~/Library/Logs/psycoopdx-launcher.log.</p>

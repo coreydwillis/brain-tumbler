@@ -1333,7 +1333,14 @@ public enum GameLauncher {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"
         }
-        env["DYLD_INSERT_LIBRARIES"] = dylibURL.path
+        if plSettings.found && !plSettings.graphicsEnv.isEmpty, let gfxDylib = plSettings.graphicsDylibPath {
+            for (k, v) in plSettings.graphicsEnv {
+                env[k] = v
+            }
+            env["DYLD_INSERT_LIBRARIES"] = "\(dylibURL.path):\(gfxDylib)"
+        } else {
+            env["DYLD_INSERT_LIBRARIES"] = dylibURL.path
+        }
         proc.environment = env
         try proc.run()
     }
@@ -1518,6 +1525,8 @@ public struct PsychonautsLauncherSettings: Sendable {
     public let fixControllerSpin: Bool
     public let macosDisableRetinaHiDPI: Bool
     public let macosDisableSteamOverlay: Bool
+    public let graphicsEnv: [String: String]
+    public let graphicsDylibPath: String?
 }
 
 public enum PsychonautsLauncherBridge {
@@ -1533,10 +1542,13 @@ public enum PsychonautsLauncherBridge {
             return PsychonautsLauncherSettings(
                 found: false, gameDir: "", extraArgs: "",
                 uninvertCamera: true, disableSmartCamera: false, fixControllerSpin: true,
-                macosDisableRetinaHiDPI: true, macosDisableSteamOverlay: true
+                macosDisableRetinaHiDPI: true, macosDisableSteamOverlay: true,
+                graphicsEnv: [:], graphicsDylibPath: nil
             )
         }
         let fixes = (json["fixes"] as? [String: Any]) ?? [:]
+        let gfxEnv = parseEnhancedGraphicsEnv(json["enhanced_graphics"] as? [String: Any])
+        let gfxDylib = gfxEnv.isEmpty ? nil : findMacGraphicsDylib()
         return PsychonautsLauncherSettings(
             found: true,
             gameDir: (json["game_dir"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1545,8 +1557,84 @@ public enum PsychonautsLauncherBridge {
             disableSmartCamera: (fixes["disable_smart_camera"] as? Bool) ?? false,
             fixControllerSpin: (fixes["fix_controller_spin"] as? Bool) ?? true,
             macosDisableRetinaHiDPI: (fixes["macos_disable_retina_hidpi"] as? Bool) ?? true,
-            macosDisableSteamOverlay: (fixes["macos_disable_steam_overlay"] as? Bool) ?? true
+            macosDisableSteamOverlay: (fixes["macos_disable_steam_overlay"] as? Bool) ?? true,
+            graphicsEnv: gfxEnv,
+            graphicsDylibPath: gfxDylib
         )
+    }
+
+    public static func findMacGraphicsDylib() -> String? {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        let candidates = [
+            home.appendingPathComponent("Library/Application Support/Psychonauts Launcher/libpsygraphics.dylib"),
+            URL(fileURLWithPath: "/Applications/Psychonauts Launcher.app/Contents/Resources/libpsygraphics.dylib"),
+            home.appendingPathComponent("Applications/Psychonauts Launcher.app/Contents/Resources/libpsygraphics.dylib"),
+        ]
+        for url in candidates {
+            if fm.fileExists(atPath: url.path) {
+                return url.path
+            }
+        }
+        return nil
+    }
+
+    public static func parseEnhancedGraphicsEnv(_ raw: [String: Any]?) -> [String: String] {
+        guard let raw else { return [:] }
+        let lodRaw = (raw["lod_mode"] as? String ?? "default").lowercased()
+        let lod = ["default", "extended", "ultra", "max"].contains(lodRaw) ? lodRaw : "default"
+        let fogRaw = (raw["fog_mode"] as? String ?? "default").lowercased()
+        let fog = ["default", "far", "minimal", "off"].contains(fogRaw) ? fogRaw : "default"
+        let drawDist = min(4.0, max(1.0, (raw["draw_distance_scale"] as? NSNumber)?.doubleValue ?? 1.0))
+        let afRaw = (raw["anisotropic_filtering"] as? NSNumber)?.intValue ?? 0
+        let af = [0, 2, 4, 8, 16].contains(afRaw) ? afRaw : 0
+        let msaaRaw = (raw["msaa_samples"] as? NSNumber)?.intValue ?? 0
+        let msaa = [0, 2, 4, 8].contains(msaaRaw) ? msaaRaw : 0
+        let mipBias = min(0.0, max(-2.0, (raw["texture_lod_bias"] as? NSNumber)?.doubleValue ?? 0.0))
+        let fovRaw = (raw["fov_override"] as? NSNumber)?.intValue ?? 0
+        let fov = fovRaw == 0 ? 0 : min(120, max(60, fovRaw))
+        let hudScale = min(1.0, max(0.5, (raw["hud_scale"] as? NSNumber)?.doubleValue ?? 1.0))
+        let hudAspect = (raw["hud_fix_aspect"] as? Bool) ?? false
+        let blurRaw = (raw["blur_quality"] as? NSNumber)?.intValue ?? 1
+        let blurQ = [1, 2, 4, 8].contains(blurRaw) ? blurRaw : 1
+        let shadowResRaw = (raw["shadow_resolution"] as? NSNumber)?.intValue ?? 1
+        let shadowRes = [1, 2, 4, 8].contains(shadowResRaw) ? shadowResRaw : 1
+        let shadowDist = min(10.0, max(1.0, (raw["shadow_distance_scale"] as? NSNumber)?.doubleValue ?? 1.0))
+        let a2c = (raw["alpha_to_coverage"] as? Bool) ?? false
+        let trilinear = (raw["trilinear_filtering"] as? Bool) ?? false
+        let noBloom = (raw["disable_bloom"] as? Bool) ?? false
+        let noMotionBlur = (raw["disable_motion_blur"] as? Bool) ?? false
+        let noVolFog = (raw["disable_volume_fog"] as? Bool) ?? false
+        let noDistort = (raw["disable_screen_distortion"] as? Bool) ?? false
+
+        let isDefault = (
+            lod == "default" && abs(drawDist - 1.0) < 0.001 && fog == "default" &&
+            af == 0 && msaa == 0 && abs(mipBias) < 0.001 && fov == 0 &&
+            abs(hudScale - 1.0) < 0.001 && !hudAspect && blurQ == 1 &&
+            shadowRes == 1 && abs(shadowDist - 1.0) < 0.001 && !a2c &&
+            !trilinear && !noBloom && !noMotionBlur && !noVolFog && !noDistort
+        )
+        if isDefault { return [:] }
+        return [
+            "PSY_GFX_LOD": lod,
+            "PSY_GFX_DRAW_DIST": String(format: "%.2f", drawDist),
+            "PSY_GFX_FOG": fog,
+            "PSY_GFX_AF": String(af),
+            "PSY_GFX_MSAA": String(msaa),
+            "PSY_GFX_MIP_BIAS": String(format: "%.2f", mipBias),
+            "PSY_GFX_FOV": String(fov),
+            "PSY_GFX_HUD_SCALE": String(format: "%.2f", hudScale),
+            "PSY_GFX_HUD_ASPECT": hudAspect ? "1" : "0",
+            "PSY_GFX_BLUR_QUALITY": String(blurQ),
+            "PSY_GFX_SHADOW_RES": String(shadowRes),
+            "PSY_GFX_SHADOW_DIST": String(format: "%.2f", shadowDist),
+            "PSY_GFX_ALPHA_TO_COV": a2c ? "1" : "0",
+            "PSY_GFX_TRILINEAR": trilinear ? "1" : "0",
+            "PSY_GFX_NO_BLOOM": noBloom ? "1" : "0",
+            "PSY_GFX_NO_MOTION_BLUR": noMotionBlur ? "1" : "0",
+            "PSY_GFX_NO_VOLUME_FOG": noVolFog ? "1" : "0",
+            "PSY_GFX_NO_DISTORTION": noDistort ? "1" : "0",
+        ]
     }
 
     public static func parseExtraArgs(_ raw: String) -> [String] {

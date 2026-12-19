@@ -34,6 +34,10 @@ class PsychonautsLauncherSettings:
     linux_use_system_openal: bool = False
     linux_audio_driver: str = "auto"  # SDL 1.2 drivers: "auto" | "pulse" | "alsa"
 
+    # Enhanced Graphics env vars inherited from Psychonauts Launcher (PSY_GFX_*)
+    graphics_env: dict[str, str] | None = None
+    graphics_lib_path: Path | None = None
+
 
 def candidate_launcher_config_paths() -> list[Path]:
     """Returns native & Flatpak config.json locations for Psychonauts Launcher on Linux."""
@@ -105,6 +109,8 @@ def load_psychonauts_launcher_settings(
             audio = "auto"
         elif audio not in ("auto", "pulse", "alsa"):
             audio = "auto"
+        gfx_env = build_inherited_graphics_env(data.get("enhanced_graphics"))
+        gfx_lib = find_inherited_linux_graphics_so() if gfx_env else None
         return PsychonautsLauncherSettings(
             found=True,
             source_path=path,
@@ -117,6 +123,8 @@ def load_psychonauts_launcher_settings(
             fix_controller_spin=bool(fixes.get("fix_controller_spin", True)),
             linux_use_system_openal=bool(fixes.get("linux_use_system_openal", False)),
             linux_audio_driver=audio,
+            graphics_env=gfx_env or None,
+            graphics_lib_path=gfx_lib,
         )
     return PsychonautsLauncherSettings(found=False)
 
@@ -348,7 +356,131 @@ def build_inherited_linux_env(
                 env["ALSOFT_CONF"] = str(fallback_alsoft)
             except OSError:
                 pass
+    if settings.graphics_env and settings.graphics_lib_path:
+        env.update(settings.graphics_env)
     return env
+
+
+def build_inherited_graphics_env(raw: Any) -> dict[str, str]:
+    """Converts Psychonauts Launcher's enhanced_graphics config dict into PSY_GFX_* env vars."""
+    if not isinstance(raw, dict):
+        return {}
+    lod = str(raw.get("lod_mode", "default") or "default").strip().lower()
+    if lod not in ("default", "extended", "ultra", "max"):
+        lod = "default"
+    fog = str(raw.get("fog_mode", "default") or "default").strip().lower()
+    if fog not in ("default", "far", "minimal", "off"):
+        fog = "default"
+    try:
+        draw_dist = max(1.0, min(4.0, float(raw.get("draw_distance_scale", 1.0))))
+    except (TypeError, ValueError):
+        draw_dist = 1.0
+    try:
+        af = int(raw.get("anisotropic_filtering", 0))
+        if af not in (0, 2, 4, 8, 16):
+            af = 0
+    except (TypeError, ValueError):
+        af = 0
+    try:
+        msaa = int(raw.get("msaa_samples", 0))
+        if msaa not in (0, 2, 4, 8):
+            msaa = 0
+    except (TypeError, ValueError):
+        msaa = 0
+    try:
+        mip_bias = max(-2.0, min(0.0, float(raw.get("texture_lod_bias", 0.0))))
+    except (TypeError, ValueError):
+        mip_bias = 0.0
+    try:
+        fov = int(raw.get("fov_override", 0))
+        if fov != 0:
+            fov = max(60, min(120, fov))
+    except (TypeError, ValueError):
+        fov = 0
+    try:
+        hud_scale = max(0.5, min(1.0, float(raw.get("hud_scale", 1.0))))
+    except (TypeError, ValueError):
+        hud_scale = 1.0
+    hud_aspect = bool(raw.get("hud_fix_aspect", False))
+    try:
+        blur_q = int(raw.get("blur_quality", 1))
+        if blur_q not in (1, 2, 4, 8):
+            blur_q = 1
+    except (TypeError, ValueError):
+        blur_q = 1
+    try:
+        shadow_res = int(raw.get("shadow_resolution", 1))
+        if shadow_res not in (1, 2, 4, 8):
+            shadow_res = 1
+    except (TypeError, ValueError):
+        shadow_res = 1
+    try:
+        shadow_dist = max(1.0, min(10.0, float(raw.get("shadow_distance_scale", 1.0))))
+    except (TypeError, ValueError):
+        shadow_dist = 1.0
+    a2c = bool(raw.get("alpha_to_coverage", False))
+    trilinear = bool(raw.get("trilinear_filtering", False))
+    no_bloom = bool(raw.get("disable_bloom", False))
+    no_motion_blur = bool(raw.get("disable_motion_blur", False))
+    no_vol_fog = bool(raw.get("disable_volume_fog", False))
+    no_distort = bool(raw.get("disable_screen_distortion", False))
+
+    is_default = (
+        lod == "default"
+        and abs(draw_dist - 1.0) < 1e-3
+        and fog == "default"
+        and af == 0
+        and msaa == 0
+        and abs(mip_bias) < 1e-3
+        and fov == 0
+        and abs(hud_scale - 1.0) < 1e-3
+        and not hud_aspect
+        and blur_q == 1
+        and shadow_res == 1
+        and abs(shadow_dist - 1.0) < 1e-3
+        and not a2c
+        and not trilinear
+        and not no_bloom
+        and not no_motion_blur
+        and not no_vol_fog
+        and not no_distort
+    )
+    if is_default:
+        return {}
+    return {
+        "PSY_GFX_LOD": lod,
+        "PSY_GFX_DRAW_DIST": f"{draw_dist:.2f}",
+        "PSY_GFX_FOG": fog,
+        "PSY_GFX_AF": str(af),
+        "PSY_GFX_MSAA": str(msaa),
+        "PSY_GFX_MIP_BIAS": f"{mip_bias:.2f}",
+        "PSY_GFX_FOV": str(fov),
+        "PSY_GFX_HUD_SCALE": f"{hud_scale:.2f}",
+        "PSY_GFX_HUD_ASPECT": "1" if hud_aspect else "0",
+        "PSY_GFX_BLUR_QUALITY": str(blur_q),
+        "PSY_GFX_SHADOW_RES": str(shadow_res),
+        "PSY_GFX_SHADOW_DIST": f"{shadow_dist:.2f}",
+        "PSY_GFX_ALPHA_TO_COV": "1" if a2c else "0",
+        "PSY_GFX_TRILINEAR": "1" if trilinear else "0",
+        "PSY_GFX_NO_BLOOM": "1" if no_bloom else "0",
+        "PSY_GFX_NO_MOTION_BLUR": "1" if no_motion_blur else "0",
+        "PSY_GFX_NO_VOLUME_FOG": "1" if no_vol_fog else "0",
+        "PSY_GFX_NO_DISTORTION": "1" if no_distort else "0",
+    }
+
+
+def find_inherited_linux_graphics_so() -> Path | None:
+    """Finds Psychonauts Launcher's staged 32-bit libpsygraphics.so if installed."""
+    for cand in (
+        Path.home() / ".local" / "share" / "Psychonauts" / "libpsygraphics.so",
+        Path.home() / ".local" / "share" / "psychonauts-launcher" / "libpsygraphics.so",
+    ):
+        try:
+            if cand.is_file() and _is_elf32_file(cand):
+                return cand
+        except OSError:
+            continue
+    return None
 
 
 def parse_safe_extra_args(extra_args: str) -> list[str]:

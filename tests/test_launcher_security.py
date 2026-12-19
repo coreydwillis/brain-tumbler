@@ -855,6 +855,29 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("CharacterAvatarView", swift_app)
         self.assertIn("refreshPortraits", swift_app)
 
+    def test_v09714_launcher_settings_and_enhanced_graphics_inheritance(self) -> None:
+        from psycoopdx_launcher.launcher_sync import build_inherited_graphics_env
+
+        repo = Path(__file__).resolve().parent.parent
+        core_py = (repo / "launcher" / "psycoopdx_launcher" / "core.py").read_text(encoding="utf-8")
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
+        ps1 = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+
+        # Default enhanced_graphics returns empty dict; non-default emits all PSY_GFX_* vars
+        self.assertEqual(build_inherited_graphics_env({}), {})
+        env = build_inherited_graphics_env({"lod_mode": "ultra", "anisotropic_filtering": 16, "hud_fix_aspect": True})
+        self.assertEqual(env["PSY_GFX_LOD"], "ultra")
+        self.assertEqual(env["PSY_GFX_AF"], "16")
+        self.assertEqual(env["PSY_GFX_HUD_ASPECT"], "1")
+
+        # Linux Flatpak shares ~/.local/share/Psychonauts via XDG_DATA_HOME + preloads libpsygraphics.so
+        self.assertIn('inherited_env["XDG_DATA_HOME"]', core_py)
+        self.assertIn("graphics_lib_path", core_py)
+        # macOS & Windows also inherit PSY_GFX_*
+        self.assertIn("parseEnhancedGraphicsEnv", swift_core)
+        self.assertIn("libpsygraphics.dylib", swift_core)
+        self.assertIn("PSY_GFX_LOD", ps1)
+
 
 if __name__ == "__main__":
     unittest.main()

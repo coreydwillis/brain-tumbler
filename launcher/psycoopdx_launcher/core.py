@@ -762,6 +762,9 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         # SDL2/SDL3 via sdl12-compat uses pipewire/pulseaudio automatically (SDL 1.2 "pulse" is invalid)
         if inherited_env.get("SDL_AUDIODRIVER") == "pulse":
             inherited_env.pop("SDL_AUDIODRIVER", None)
+    if is_flatpak():
+        # Share ~/.local/share/Psychonauts (DisplaySettings.ini, Profiles, saves) with native & Psychonauts Launcher
+        inherited_env["XDG_DATA_HOME"] = str(Path.home() / ".local" / "share")
 
     env_prefix = [
         "env",
@@ -813,9 +816,13 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     if is_steam_install:
         env_prefix.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])
     if staged_so:
+        preload_parts = [str(staged_so)]
+        if pl_settings.found and pl_settings.graphics_env and pl_settings.graphics_lib_path:
+            preload_parts.append(str(pl_settings.graphics_lib_path))
         existing = os.environ.get("LD_PRELOAD", "")
-        preload = f"{staged_so}:{existing}" if existing else str(staged_so)
-        env_prefix.append(f"LD_PRELOAD={preload}")
+        if existing:
+            preload_parts.append(existing)
+        env_prefix.append(f"LD_PRELOAD={':'.join(preload_parts)}")
 
     extra_cli = parse_safe_extra_args(pl_settings.extra_args) if pl_settings.found else []
     raw_cmd = [*env_prefix, "./Psychonauts", *extra_cli]
