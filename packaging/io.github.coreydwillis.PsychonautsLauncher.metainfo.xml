@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.3" date="2026-12-18">
+      <description>
+        <p>Auto-sync newly created in-game save profiles across Linux, macOS, and Windows, display discovered profile names, strip UTF-8 BOM and duplicate keys in profile INIs, and add macOS fullscreen startup guidance.</p>
+      </description>
+    </release>
     <release version="0.5.2" date="2026-12-18">
       <description>
         <p>Support GOG macOS Psychonauts.app/DisplaySettings.ini and bundled Profiles alongside ~/Library/Application Support/Psychonauts.</p>

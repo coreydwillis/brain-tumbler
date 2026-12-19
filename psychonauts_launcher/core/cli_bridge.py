@@ -18,6 +18,7 @@ from .fixes import (
     apply_linux_openal_fix,
     apply_profile_fixes,
     find_profile_inis,
+    list_profile_names,
 )
 from .settings import (
     DisplaySettings,
@@ -54,7 +55,10 @@ def _cmd_load(_args: argparse.Namespace) -> Any:
     s = load_display_settings(ini)
     fixes = load_modernization_fixes(cfg)
     controls = load_control_settings(cfg, data_dir=ini.parent, game_dir=gdir)
+    if isinstance(cfg.get("controls"), dict):
+        apply_profile_fixes(fixes, data_dir=ini.parent, game_dir=gdir, controls=controls)
     profiles = find_profile_inis(data_dir=ini.parent, game_dir=gdir)
+    profile_names = list_profile_names(data_dir=ini.parent, game_dir=gdir)
     return {
         "settings": asdict(s),
         "fixes": fixes.to_dict(),
@@ -76,6 +80,7 @@ def _cmd_load(_args: argparse.Namespace) -> Any:
         "ini_path": str(ini),
         "valid_game": is_valid_game_dir(gdir),
         "profiles_found": len(profiles),
+        "profile_names": profile_names,
     }
 
 
@@ -138,6 +143,7 @@ def _cmd_save(args: argparse.Namespace) -> Any:
         "valid_game": is_valid_game_dir(gdir),
         "profiles_patched": modified,
         "profiles_found": total,
+        "profile_names": list_profile_names(data_dir=ini.parent, game_dir=gdir),
     }
 
 
@@ -160,7 +166,12 @@ def _cmd_apply_fixes(_args: argparse.Namespace) -> Any:
     openal_msg = ""
     if current_os() == "linux" and gdir and is_valid_game_dir(gdir):
         _, openal_msg = apply_linux_openal_fix(gdir, fixes.linux_use_system_openal)
-    return {"modified": modified, "total": total, "openal": openal_msg}
+    return {
+        "modified": modified,
+        "total": total,
+        "profile_names": list_profile_names(data_dir=ini.parent, game_dir=gdir),
+        "openal": openal_msg,
+    }
 
 
 def _cmd_play(_args: argparse.Namespace) -> Any:

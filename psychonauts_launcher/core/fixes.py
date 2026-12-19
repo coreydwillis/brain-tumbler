@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -63,6 +64,38 @@ class ModernizationFixes:
         return asdict(self)
 
 
+_IGNORED_INI_NAMES = frozenset({
+    "displaysettings.ini",
+    "psycoopdx.ini",
+    "savegameprefs.ini",
+})
+
+
+def format_profile_name(ini_path: Path) -> str:
+    """Return a clean human-readable display name for a profile .ini file."""
+    stem = ini_path.stem.strip()
+    if stem:
+        # Normalize Psychonauts's "Profile 1- Raz" to "Profile 1 - Raz"
+        return stem.replace("- ", " - ") if " - " not in stem and "- " in stem else stem
+    return ini_path.parent.name or "Profile"
+
+
+def list_profile_names(
+    data_dir: Path | None = None,
+    game_dir: Path | str | None = None,
+) -> list[str]:
+    """Return deduplicated display names of all discovered Psychonauts profiles."""
+    names: list[str] = []
+    seen: set[str] = set()
+    for ini in find_profile_inis(data_dir=data_dir, game_dir=game_dir):
+        label = format_profile_name(ini)
+        low = label.lower()
+        if low not in seen:
+            seen.add(low)
+            names.append(label)
+    return names
+
+
 def find_profile_inis(
     data_dir: Path | None = None,
     game_dir: Path | str | None = None,
@@ -75,6 +108,18 @@ def find_profile_inis(
         g = Path(game_dir)
         roots.append(g / "Profiles")
         roots.append(g / "game" / "Profiles")
+        if g.suffix.lower() == ".app":
+            roots.append(g / "Contents" / "Profiles")
+            roots.append(g / "Contents" / "Resources" / "Profiles")
+
+    if sys.platform.startswith("win"):
+        home = Path.home()
+        for env_key in ("LOCALAPPDATA", "APPDATA"):
+            base = os.environ.get(env_key)
+            if base:
+                roots.append(Path(base) / "Psychonauts" / "Profiles")
+        roots.append(home / "Documents" / "Psychonauts" / "Profiles")
+        roots.append(home / "Saved Games" / "Psychonauts" / "Profiles")
 
     found: list[Path] = []
     seen: set[Path] = set()
@@ -83,6 +128,8 @@ def find_profile_inis(
             continue
         for ini in sorted(root.rglob("*.ini")):
             if not ini.is_file():
+                continue
+            if ini.name.lower() in _IGNORED_INI_NAMES:
                 continue
             try:
                 resolved = ini.resolve()
@@ -134,9 +181,10 @@ def patch_profile_ini(
         return False
 
     raw = ini_path.read_bytes().decode("utf-8", errors="replace")
-    newline = "\r\n" if "\r\n" in raw else "\n"
-    trailing_nl = raw.endswith(("\n", "\r"))
-    lines = raw.splitlines()
+    clean_raw = raw.lstrip("\ufeff")
+    newline = "\r\n" if "\r\n" in clean_raw else "\n"
+    trailing_nl = clean_raw.endswith(("\n", "\r"))
+    lines = clean_raw.splitlines()
 
     section_targets: dict[str, dict[str, str]] = {
         "global": global_updates,
@@ -182,6 +230,9 @@ def patch_profile_ini(
             key_part, _ = line.split("=", 1)
             key_low = key_part.strip().lower()
             if key_low in lower_maps[current_sec]:
+                if key_low in applied[current_sec]:
+                    # Drop duplicate managed key so the game never reads a stale value
+                    continue
                 canon_key, new_val = lower_maps[current_sec][key_low]
                 new_lines.append(f"{canon_key}={new_val}")
                 applied[current_sec].add(key_low)

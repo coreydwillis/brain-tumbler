@@ -331,7 +331,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.5.2"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.5.3"
     }
 
     static var psychonautsDataDir: URL {
@@ -515,6 +515,35 @@ enum MacLauncherCore {
         }
     }
 
+    static let ignoredININames: Set<String> = [
+        "displaysettings.ini",
+        "psycoopdx.ini",
+        "savegameprefs.ini",
+    ]
+
+    static func formatProfileName(_ iniURL: URL) -> String {
+        let stem = iniURL.deletingPathExtension().lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !stem.isEmpty {
+            if !stem.contains(" - ") && stem.contains("- ") {
+                return stem.replacingOccurrences(of: "- ", with: " - ")
+            }
+            return stem
+        }
+        return iniURL.deletingLastPathComponent().lastPathComponent
+    }
+
+    static func listProfileNames(gameDir: String) -> [String] {
+        var names: [String] = []
+        var seen = Set<String>()
+        for ini in findProfileINIs(gameDir: gameDir) {
+            let label = formatProfileName(ini)
+            if seen.insert(label.lowercased()).inserted {
+                names.append(label)
+            }
+        }
+        return names
+    }
+
     static func findProfileINIs(gameDir: String) -> [URL] {
         let fm = FileManager.default
         var roots: [URL] = []
@@ -536,6 +565,7 @@ enum MacLauncherCore {
             guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { continue }
             for case let fileURL as URL in enumerator {
                 guard fileURL.pathExtension.lowercased() == "ini" else { continue }
+                if ignoredININames.contains(fileURL.lastPathComponent.lowercased()) { continue }
                 let resolved = fileURL.resolvingSymlinksInPath().path
                 if seen.insert(resolved).inserted {
                     found.append(fileURL)
@@ -550,7 +580,8 @@ enum MacLauncherCore {
             keyboard_bindings: ControlPresets.classicKeyboard,
             gamepad_bindings: ControlPresets.classicGamepad
         )
-        guard let raw = try? String(contentsOf: iniURL, encoding: .utf8) else { return ctrl }
+        guard let rawOrig = try? String(contentsOf: iniURL, encoding: .utf8) else { return ctrl }
+        let raw = rawOrig.hasPrefix("\u{FEFF}") ? String(rawOrig.dropFirst()) : rawOrig
         let actionByLow = Dictionary(uniqueKeysWithValues: ControlPresets.actions.map { ($0.key.lowercased(), $0.key) })
         let altByLow = Dictionary(uniqueKeysWithValues: ControlPresets.actions.map { ("\($0.key.lowercased())_alt", $0.key) })
         var section = ""
@@ -592,9 +623,10 @@ enum MacLauncherCore {
     @discardableResult
     static func patchProfileINI(_ iniURL: URL, controls: ControlSettingsData, fixControllerSpin: Bool) -> Bool {
         guard let rawData = try? Data(contentsOf: iniURL),
-              let raw = String(data: rawData, encoding: .utf8) ?? String(data: rawData, encoding: .isoLatin1) else {
+              let rawOrig = String(data: rawData, encoding: .utf8) ?? String(data: rawData, encoding: .isoLatin1) else {
             return false
         }
+        let raw = rawOrig.hasPrefix("\u{FEFF}") ? String(rawOrig.dropFirst()) : rawOrig
         let b: (Bool) -> String = { $0 ? "true" : "false" }
         let globalUpdates: [(String, String)] = [
             ("InvertCamVert", b(controls.modern_cam_vert)),
@@ -668,6 +700,10 @@ enum MacLauncherCore {
                let eq = line.firstIndex(of: "=") {
                 let kLow = line[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
                 if let (canonKey, newVal) = lmap[kLow] {
+                    if applied[curSec]?.contains(kLow) == true {
+                        // Drop duplicate managed key so the game never reads a stale value
+                        continue
+                    }
                     outLines.append("\(canonKey)=\(newVal)")
                     applied[curSec, default: []].insert(kLow)
                     continue
@@ -714,7 +750,8 @@ enum MacLauncherCore {
         controls: ControlSettingsData,
         gameDir: String,
         extraArgs: String,
-        profilesFound: Int
+        profilesFound: Int,
+        profileNames: [String]
     ) {
         var gameDir = ""
         var extraArgs = ""
@@ -749,6 +786,8 @@ enum MacLauncherCore {
         let controls: ControlSettingsData
         if let existing = loadedControls {
             controls = existing
+            // Auto-sync any newly created or out-of-sync profiles on startup
+            _ = applyProfileFixes(controls: controls, fixControllerSpin: fixes.fix_controller_spin, gameDir: gameDir)
         } else if let newest = inis.max(by: {
             let d0 = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             let d1 = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
@@ -759,7 +798,8 @@ enum MacLauncherCore {
             controls = ControlSettingsData()
         }
 
-        return (settings, fixes, controls, gameDir, extraArgs, inis.count)
+        let names = listProfileNames(gameDir: gameDir)
+        return (settings, fixes, controls, gameDir, extraArgs, inis.count, names)
     }
 
     static func saveAll(
@@ -1036,12 +1076,14 @@ struct ContentView: View {
     @State private var validGame = false
     @State private var extraArgs = ""
     @State private var profilesFound = 0
+    @State private var profileNames: [String] = []
     @State private var toastMessage: String? = nil
     @State private var toastWorkItem: DispatchWorkItem?
     @State private var availableUpdate: ReleaseUpdate?
     @State private var isUpdating = false
     @State private var isLoading = true
     @State private var pendingSave: DispatchWorkItem?
+    @State private var profileWatchTimer: Timer? = nil
 
     private var isSelectedResFullscreenSupported: Bool {
         displayInfo.supportedSet.contains("\(s.screen_width)x\(s.screen_height)")
@@ -1176,6 +1218,14 @@ struct ContentView: View {
         .onChange(of: controls) { _, _ in scheduleAutoSave() }
         .onChange(of: gameDir) { _, _ in scheduleAutoSave() }
         .onChange(of: extraArgs) { _, _ in scheduleAutoSave() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard !isLoading else { return }
+            syncProfilesNow(showFeedback: false)
+        }
+        .onDisappear {
+            profileWatchTimer?.invalidate()
+            profileWatchTimer = nil
+        }
     }
 
     @ViewBuilder
@@ -1201,6 +1251,11 @@ struct ContentView: View {
                     }
             }
             Toggle("Fullscreen", isOn: $s.fullscreen)
+            if s.fullscreen {
+                Text("Note: The 64-bit macOS port ignores FullScreen=true on startup on Apple Silicon. Press Control + Command + F once the window opens, or toggle Fullscreen in-game.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if s.fullscreen && !isSelectedResFullscreenSupported && !displayInfo.supportedSet.isEmpty {
                 HStack(spacing: 8) {
                     Text("macOS fullscreen requires a display-supported mode (marked ★) or Psychonauts falls back to 800×600 windowed.")
@@ -1246,6 +1301,31 @@ struct ContentView: View {
 
     @ViewBuilder
     private var controlsTabSections: some View {
+        Section("Save Profiles") {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if profileNames.isEmpty {
+                        Text("No save profiles found yet")
+                            .font(.subheadline.weight(.medium))
+                        Text("Create a profile in-game and the launcher will auto-sync your camera and controls to it.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Auto-synced to \(profileNames.count) profile\(profileNames.count == 1 ? "" : "s")")
+                            .font(.subheadline.weight(.medium))
+                        Text(profileNames.joined(separator: ", "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Button("Sync Profiles") {
+                    syncProfilesNow(showFeedback: true)
+                }
+                .controlSize(.small)
+            }
+        }
+
         Section("Camera Behavior & Feel") {
             Picker("Horizontal Camera Look (X)", selection: $controls.modern_cam_horiz) {
                 Text("Modern (Push Right to Look Right)").tag(true)
@@ -1417,8 +1497,49 @@ struct ContentView: View {
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
         profilesFound = loaded.profilesFound
+        profileNames = loaded.profileNames
         syncResolutionSelection()
         DispatchQueue.main.async { isLoading = false }
+    }
+
+    private func syncProfilesNow(showFeedback: Bool) {
+        let (modified, total) = MacLauncherCore.applyProfileFixes(
+            controls: controls,
+            fixControllerSpin: fixes.fix_controller_spin,
+            gameDir: gameDir
+        )
+        profilesFound = total
+        profileNames = MacLauncherCore.listProfileNames(gameDir: gameDir)
+        if showFeedback {
+            if total == 0 {
+                showToast("No save profiles found yet. Launch Psychonauts and create a profile first.")
+            } else if modified > 0 {
+                showToast("Synced controls to \(modified) of \(total) profile\(total == 1 ? "" : "s").")
+            } else {
+                showToast("All \(total) profile\(total == 1 ? "" : "s") are already up to date.")
+            }
+        }
+    }
+
+    private func startProfileWatcher(pid: pid_t) {
+        profileWatchTimer?.invalidate()
+        profileWatchTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { timer in
+            let alive = (kill(pid, 0) == 0)
+            let (modified, total) = MacLauncherCore.applyProfileFixes(
+                controls: controls,
+                fixControllerSpin: fixes.fix_controller_spin,
+                gameDir: gameDir
+            )
+            profilesFound = total
+            profileNames = MacLauncherCore.listProfileNames(gameDir: gameDir)
+            if modified > 0 {
+                showToast("Auto-synced new profile controls (\(total) total).")
+            }
+            if !alive {
+                timer.invalidate()
+                profileWatchTimer = nil
+            }
+        }
     }
 
     private func restoreDefaults() {
@@ -1462,6 +1583,7 @@ struct ContentView: View {
             )
             validGame = MacLauncherCore.isValidGameDir(gameDir)
             profilesFound = total
+            profileNames = MacLauncherCore.listProfileNames(gameDir: gameDir)
         } catch {
             showToast("Could not apply settings: \(error.localizedDescription)")
         }
@@ -1488,6 +1610,7 @@ struct ContentView: View {
                 extraArgs: extraArgs
             )
             showToast("Launching Psychonauts…")
+            startProfileWatcher(pid: pid)
             let activateGame = {
                 if let running = NSRunningApplication(processIdentifier: pid) {
                     running.activate(options: [.activateIgnoringOtherApps])

@@ -22,6 +22,7 @@ from ..core.fixes import (  # noqa: E402
     apply_linux_openal_fix,
     apply_profile_fixes,
     find_profile_inis,
+    list_profile_names,
     system_openal_32bit_available,
 )
 from ..core.settings import (  # noqa: E402
@@ -89,10 +90,20 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             data_dir=display_settings_path().parent,
             game_dir=self.cfg.get("game_dir") or None,
         )
+        if isinstance(self.cfg.get("controls"), dict):
+            apply_profile_fixes(
+                self.fixes,
+                data_dir=display_settings_path().parent,
+                game_dir=self.cfg.get("game_dir") or None,
+                controls=self.controls,
+            )
         self._pending_update: ReleaseUpdate | None = None
         self._updating = False
         self._loading = False
+        self._watched_game_proc = None
+        self._profile_watch_source: int | None = None
         self._register_actions()
+        self.connect("notify::is-active", self._on_window_active_changed)
 
         self.toast_overlay = Adw.ToastOverlay()
         toolbar = Adw.ToolbarView()
@@ -321,6 +332,21 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.view_stack.add_titled_with_icon(
             controls_page, "controls", "Camera & Controls", "input-gaming-symbolic"
         )
+
+        # ---- Save Profiles Sync Status ----
+        profiles_group = Adw.PreferencesGroup(
+            title="Save Profiles",
+            description="Controls and camera fixes are applied automatically to every profile, including new ones created in-game.",
+        )
+        self.profiles_status_row = Adw.ActionRow(
+            title="No save profiles found yet",
+            subtitle="Create a profile in-game and the launcher will auto-sync your controls to it.",
+        )
+        sync_btn = Gtk.Button(label="Sync Profiles", valign=Gtk.Align.CENTER)
+        sync_btn.connect("clicked", lambda *_: self._sync_profiles_now(show_toast=True))
+        self.profiles_status_row.add_suffix(sync_btn)
+        profiles_group.add(self.profiles_status_row)
+        controls_page.add(profiles_group)
 
         # ---- Camera Behavior & Feel ----
         cam_group = Adw.PreferencesGroup(
@@ -578,6 +604,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.controller_spin_row.set_active(f.fix_controller_spin)
 
             self.openal_row.set_active(f.linux_use_system_openal and self.has_system_openal)
+            self._refresh_profile_status_row()
             audio_idx = {"auto": 0, "pulse": 1, "alsa": 2}.get(f.linux_audio_driver, 0)
             self.audio_driver_row.set_selected(audio_idx)
 
@@ -826,7 +853,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
             return
         try:
-            launch_psychonauts(
+            proc = launch_psychonauts(
                 Path(gdir),
                 settings=self.settings,
                 video_driver=self.cfg.get("video_driver", "auto"),
@@ -836,9 +863,82 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 fixes=self.fixes,
                 controls=self.controls,
             )
+            self._start_profile_watcher(proc)
             self.toast_overlay.add_toast(Adw.Toast.new("Launching Psychonauts…"))
         except Exception as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
+
+    def _refresh_profile_status_row(self) -> None:
+        gdir = self.cfg.get("game_dir") or None
+        names = list_profile_names(data_dir=display_settings_path().parent, game_dir=gdir)
+        if not names:
+            self.profiles_status_row.set_title("No save profiles found yet")
+            self.profiles_status_row.set_subtitle(
+                "Create a profile in-game and the launcher will auto-sync your controls to it."
+            )
+        else:
+            plural = "" if len(names) == 1 else "s"
+            self.profiles_status_row.set_title(f"Auto-synced to {len(names)} profile{plural}")
+            self.profiles_status_row.set_subtitle(_esc(", ".join(names)))
+
+    def _sync_profiles_now(self, *, show_toast: bool = False) -> None:
+        gdir = self.cfg.get("game_dir") or None
+        modified, total = apply_profile_fixes(
+            self.fixes,
+            data_dir=display_settings_path().parent,
+            game_dir=gdir,
+            controls=self.controls,
+        )
+        self._refresh_profile_status_row()
+        self._refresh_hero_pills()
+        if show_toast:
+            if total == 0:
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new("No save profiles found yet. Launch Psychonauts and create a profile first.")
+                )
+            elif modified > 0:
+                plural = "" if total == 1 else "s"
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new(f"Synced controls to {modified} of {total} profile{plural}.")
+                )
+            else:
+                plural = "" if total == 1 else "s"
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new(f"All {total} profile{plural} are already up to date.")
+                )
+
+    def _on_window_active_changed(self, *_args) -> None:
+        if self.is_active() and not self._loading:
+            self._sync_profiles_now(show_toast=False)
+
+    def _start_profile_watcher(self, proc) -> None:
+        self._watched_game_proc = proc
+        if self._profile_watch_source is not None:
+            GLib.source_remove(self._profile_watch_source)
+            self._profile_watch_source = None
+
+        def _tick() -> bool:
+            alive = self._watched_game_proc is not None and self._watched_game_proc.poll() is None
+            gdir = self.cfg.get("game_dir") or None
+            modified, total = apply_profile_fixes(
+                self.fixes,
+                data_dir=display_settings_path().parent,
+                game_dir=gdir,
+                controls=self.controls,
+            )
+            self._refresh_profile_status_row()
+            self._refresh_hero_pills()
+            if modified > 0:
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new(f"Auto-synced new profile controls ({total} total).")
+                )
+            if not alive:
+                self._profile_watch_source = None
+                self._watched_game_proc = None
+                return False
+            return True
+
+        self._profile_watch_source = GLib.timeout_add_seconds(3, _tick)
 
     def _check_updates_async(self, *, manual: bool) -> None:
         if self._updating:

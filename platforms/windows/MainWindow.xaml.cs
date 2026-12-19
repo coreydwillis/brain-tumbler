@@ -87,6 +87,13 @@ public partial class MainWindow : Window
             await LoadAsync();
             _ = CheckUpdatesAsync(manual: false);
         };
+        Activated += async (_, _) =>
+        {
+            if (!_loading)
+            {
+                await SyncProfilesAsync(showStatus: false);
+            }
+        };
     }
 
     private static string ResolveCorePath()
@@ -307,6 +314,7 @@ public partial class MainWindow : Window
             var validGame = data.TryGetProperty("valid_game", out var vg) && vg.GetBoolean();
             var profilesFound = data.TryGetProperty("profiles_found", out var pf) ? pf.GetInt32() : 0;
             UpdateStatusPills(validGame, profilesFound);
+            UpdateProfilesSummary(data, profilesFound);
         }
         catch (Exception ex)
         {
@@ -365,7 +373,66 @@ public partial class MainWindow : Window
         var validGame = res.TryGetProperty("valid_game", out var vg) && vg.GetBoolean();
         var profilesFound = res.TryGetProperty("profiles_found", out var pf) ? pf.GetInt32() : 0;
         UpdateStatusPills(validGame, profilesFound);
+        UpdateProfilesSummary(res, profilesFound);
         StatusText.Text = "";
+    }
+
+    private void UpdateProfilesSummary(JsonElement payload, int profilesFound)
+    {
+        var names = new List<string>();
+        if (payload.TryGetProperty("profile_names", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in arr.EnumerateArray())
+            {
+                var s = item.GetString();
+                if (!string.IsNullOrWhiteSpace(s)) names.Add(s);
+            }
+        }
+        if (names.Count == 0 && profilesFound == 0)
+        {
+            ProfilesTitleText.Text = "No save profiles found yet";
+            ProfilesListText.Text = "Create a profile in-game and the launcher will auto-sync your controls to it.";
+        }
+        else
+        {
+            var count = names.Count > 0 ? names.Count : profilesFound;
+            ProfilesTitleText.Text = $"Auto-synced to {count} profile{(count == 1 ? "" : "s")}";
+            ProfilesListText.Text = names.Count > 0
+                ? string.Join(", ", names)
+                : $"{count} profile file{(count == 1 ? "" : "s")} detected.";
+        }
+    }
+
+    private async Task SyncProfilesAsync(bool showStatus)
+    {
+        try
+        {
+            var res = await RunBridgeAsync("apply-fixes");
+            var total = res.TryGetProperty("total", out var t) ? t.GetInt32() : 0;
+            var modified = res.TryGetProperty("modified", out var m) ? m.GetInt32() : 0;
+            ProfilesPillText.Text = total > 0
+                ? $"{total} Profile{(total == 1 ? "" : "s")} Synced"
+                : "Auto-Sync Ready";
+            UpdateProfilesSummary(res, total);
+            if (showStatus)
+            {
+                if (total == 0)
+                    StatusText.Text = "No save profiles found yet. Launch Psychonauts and create a profile first.";
+                else if (modified > 0)
+                    StatusText.Text = $"Synced controls to {modified} of {total} profile{(total == 1 ? "" : "s")}.";
+                else
+                    StatusText.Text = $"All {total} profile{(total == 1 ? "" : "s")} are already up to date.";
+            }
+        }
+        catch (Exception ex)
+        {
+            if (showStatus) StatusText.Text = ex.Message;
+        }
+    }
+
+    private async void SyncProfiles_Click(object sender, RoutedEventArgs e)
+    {
+        await SyncProfilesAsync(showStatus: true);
     }
 
     private void UpdateStatusPills(bool validGame, int profilesFound)

@@ -124,6 +124,16 @@
             <TabItem Header="  Camera &amp; Controls  " Padding="10,6">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,10,4,0">
                     <StackPanel>
+                        <GroupBox Header="Save Profiles">
+                            <DockPanel LastChildFill="True">
+                                <Button DockPanel.Dock="Right" Content="Sync Profiles" Padding="10,4" VerticalAlignment="Center" Margin="10,0,0,0" Click="SyncProfiles_Click"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="ProfilesTitleText" Text="No save profiles found yet" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="ProfilesListText" Text="Create a profile in-game and the launcher will auto-sync your controls to it." FontSize="11.5" Foreground="#666666" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </GroupBox>
+
                         <GroupBox Header="Camera Behavior &amp; Feel">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">

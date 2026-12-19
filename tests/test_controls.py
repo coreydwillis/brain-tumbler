@@ -187,6 +187,26 @@ class TestControls(unittest.TestCase):
                 self.assertTrue(loaded["fixes"]["uninvert_camera"])
                 self.assertTrue(loaded["fixes"]["disable_smart_camera"])
                 self.assertGreaterEqual(len(loaded["control_catalog"]["actions"]), 17)
+                self.assertEqual(loaded["profile_names"], ["Profile 1 - Raz"])
+
+                # Simulate creating a second profile in-game after initial save
+                profile2 = Path(tmp) / "Profiles" / "Profile 2" / "Profile 2- Lili.ini"
+                profile2.parent.mkdir(parents=True)
+                profile2.write_text("\ufeff[Global]\nInvertCamVert=false\nInvertCamVert=false\nSmartCamera=true\n", encoding="utf-8")
+
+                # Loading again auto-syncs the newly created profile and deduplicates keys
+                buf3 = io.StringIO()
+                with redirect_stdout(buf3):
+                    rc3 = bridge_main(["load"])
+                self.assertEqual(rc3, 0)
+                loaded3 = json.loads(buf3.getvalue())["data"]
+                self.assertEqual(loaded3["profiles_found"], 2)
+                self.assertEqual(loaded3["profile_names"], ["Profile 1 - Raz", "Profile 2 - Lili"])
+                p2_text = profile2.read_text(encoding="utf-8")
+                self.assertEqual(p2_text.count("InvertCamVert="), 1)
+                self.assertIn("InvertCamVert=true", p2_text)
+                self.assertIn("SmartCamera=false", p2_text)
+                self.assertIn("Use=E", p2_text)
             finally:
                 if old_ini is None:
                     os.environ.pop("PSYCHONAUTS_INI_PATH", None)

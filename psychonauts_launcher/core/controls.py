@@ -409,7 +409,7 @@ def read_controls_from_profile_ini(ini_path: Path) -> ControlSettings:
     if not ini_path.is_file():
         return ctrl
 
-    raw = ini_path.read_bytes().decode("utf-8", errors="replace")
+    raw = ini_path.read_bytes().decode("utf-8", errors="replace").lstrip("\ufeff")
     section = ""
     action_by_low = {act.lower(): act for act, _, _ in INPUT_ACTIONS}
     alt_by_low = {f"{act.lower()}_alt": act for act, _, _ in INPUT_ACTIONS}
