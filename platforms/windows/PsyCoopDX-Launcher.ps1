@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.713"
+$AppVersion = "0.9.714"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -774,6 +774,27 @@ function Launch-PsyCoop([hashtable]$opts) {
         if ($plCfg.extra_args) { $psi.Arguments = "$($plCfg.extra_args)".Trim() }
         $fixesObj = if ($plCfg.fixes) { $plCfg.fixes } else { @{} }
         $uninv = ($null -eq $fixesObj.uninvert_camera -or $fixesObj.uninvert_camera)
+        if ($plCfg.enhanced_graphics) {
+            $eg = $plCfg.enhanced_graphics
+            if ($eg.lod_mode) { $psi.EnvironmentVariables["PSY_GFX_LOD"] = "$($eg.lod_mode)" }
+            if ($null -ne $eg.draw_distance_scale) { $psi.EnvironmentVariables["PSY_GFX_DRAW_DIST"] = ([double]$eg.draw_distance_scale).ToString("0.00", [System.Globalization.CultureInfo]::InvariantCulture) }
+            if ($eg.fog_mode) { $psi.EnvironmentVariables["PSY_GFX_FOG"] = "$($eg.fog_mode)" }
+            if ($null -ne $eg.anisotropic_filtering) { $psi.EnvironmentVariables["PSY_GFX_AF"] = "$([int]$eg.anisotropic_filtering)" }
+            if ($null -ne $eg.msaa_samples) { $psi.EnvironmentVariables["PSY_GFX_MSAA"] = "$([int]$eg.msaa_samples)" }
+            if ($null -ne $eg.texture_lod_bias) { $psi.EnvironmentVariables["PSY_GFX_MIP_BIAS"] = ([double]$eg.texture_lod_bias).ToString("0.00", [System.Globalization.CultureInfo]::InvariantCulture) }
+            if ($null -ne $eg.fov_override) { $psi.EnvironmentVariables["PSY_GFX_FOV"] = "$([int]$eg.fov_override)" }
+            if ($null -ne $eg.hud_scale) { $psi.EnvironmentVariables["PSY_GFX_HUD_SCALE"] = ([double]$eg.hud_scale).ToString("0.00", [System.Globalization.CultureInfo]::InvariantCulture) }
+            if ($null -ne $eg.hud_fix_aspect) { $psi.EnvironmentVariables["PSY_GFX_HUD_ASPECT"] = if ($eg.hud_fix_aspect) { "1" } else { "0" } }
+            if ($null -ne $eg.blur_quality) { $psi.EnvironmentVariables["PSY_GFX_BLUR_QUALITY"] = "$([int]$eg.blur_quality)" }
+            if ($null -ne $eg.shadow_resolution) { $psi.EnvironmentVariables["PSY_GFX_SHADOW_RES"] = "$([int]$eg.shadow_resolution)" }
+            if ($null -ne $eg.shadow_distance_scale) { $psi.EnvironmentVariables["PSY_GFX_SHADOW_DIST"] = ([double]$eg.shadow_distance_scale).ToString("0.00", [System.Globalization.CultureInfo]::InvariantCulture) }
+            if ($null -ne $eg.alpha_to_coverage) { $psi.EnvironmentVariables["PSY_GFX_ALPHA_TO_COV"] = if ($eg.alpha_to_coverage) { "1" } else { "0" } }
+            if ($null -ne $eg.trilinear_filtering) { $psi.EnvironmentVariables["PSY_GFX_TRILINEAR"] = if ($eg.trilinear_filtering) { "1" } else { "0" } }
+            if ($null -ne $eg.disable_bloom) { $psi.EnvironmentVariables["PSY_GFX_NO_BLOOM"] = if ($eg.disable_bloom) { "1" } else { "0" } }
+            if ($null -ne $eg.disable_motion_blur) { $psi.EnvironmentVariables["PSY_GFX_NO_MOTION_BLUR"] = if ($eg.disable_motion_blur) { "1" } else { "0" } }
+            if ($null -ne $eg.disable_volume_fog) { $psi.EnvironmentVariables["PSY_GFX_NO_VOLUME_FOG"] = if ($eg.disable_volume_fog) { "1" } else { "0" } }
+            if ($null -ne $eg.disable_screen_distortion) { $psi.EnvironmentVariables["PSY_GFX_NO_DISTORTION"] = if ($eg.disable_screen_distortion) { "1" } else { "0" } }
+        }
         $psi.EnvironmentVariables["PSYCOOP_UNINVERT_CAMERA"] = if ($uninv) { "1" } else { "0" }
         $psi.EnvironmentVariables["PSYCOOP_DISABLE_SMART_CAMERA"] = if ($fixesObj.disable_smart_camera) { "1" } else { "0" }
         $layers = New-Object 'System.Collections.Generic.List[string]'
