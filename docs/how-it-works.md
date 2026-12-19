@@ -1,0 +1,212 @@
+# How psycoopdx Works
+
+This page is for the curious. It explains what psycoopdx does behind the scenes to turn a single-player game from 2005 into an online multiplayer game. If you just want to play, the [main README](../README.md) and [Getting Started](getting-started.md) are all you need.
+
+Each section links to a more detailed reference if you want to go deeper still.
+
+## Contents
+
+- [The Big Picture](#the-big-picture)
+- [Getting Inside the Game](#getting-inside-the-game)
+- [Talking to the Game's Lua Scripts](#talking-to-the-games-lua-scripts)
+- [Keeping Everyone in Sync](#keeping-everyone-in-sync)
+- [Networking](#networking)
+- [Playable Characters](#playable-characters)
+- [Game Modes and the Mod API](#game-modes-and-the-mod-api)
+- [The In-Game Overlay](#the-in-game-overlay)
+- [The Launchers and Packaging](#the-launchers-and-packaging)
+- [Working with Psychonauts Launcher and Nebula](#working-with-psychonauts-launcher-and-nebula)
+- [The Long-Term Plan: Native Decomp Support](#the-long-term-plan-native-decomp-support)
+- [Source Code Map](#source-code-map)
+
+---
+
+## The Big Picture
+
+*Psychonauts* was never built for multiplayer, and its source code is not public. psycoopdx works by **loading a small library into the retail game process** at startup. Once inside, it:
+
+1. Hooks the game's once-per-frame render call so it gets a chance to run every frame.
+2. Finds the game's built-in **Lua 4.0** scripting engine and uses it to read Raz's position, spawn "puppet" entities for other players, play animations, and read or write save progress.
+3. Sends and receives that state over **UDP** to the other players.
+4. Draws its own HUD (chat, radar, roster) on top of the game.
+
+The multiplayer design is modeled directly on [sm64coopdx](https://github.com/coop-deluxe/sm64coopdx): independent levels, a per-level "Area Host", shared sync tables, and Lua mods.
+
+```mermaid
+flowchart LR
+    L["Launcher app"] -->|"starts game with mod loaded"| G["Psychonauts process"]
+    subgraph G["Psychonauts process"]
+        H["Frame hook"] --> A["Engine adapter"]
+        A <--> VM["Game's Lua 4.0 VM"]
+        A <--> S["Sync engine"]
+        S <--> N["UDP networking"]
+        S <--> M["Lua 5.4 mods"]
+        S --> UI["HUD overlay"]
+    end
+    N <-->|"LAN, direct, or relay"| P["Other players"]
+```
+
+## Getting Inside the Game
+
+Each platform needs a different trick to load psycoopdx into the game. No game files are modified on disk.
+
+| Platform | Game binary | How psycoopdx loads | Per-frame hook |
+| :--- | :--- | :--- | :--- |
+| **Linux** | GOG or Steam 32-bit x86 ELF | `LD_PRELOAD` of the psycoopdx shared library | Intercepts `SDL_GL_SwapBuffers` |
+| **macOS** | GOG native 64-bit `Psychonauts.app` (runs under Rosetta 2 on Apple Silicon) | `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` | Swizzles `-[NSOpenGLContext flushBuffer]` plus a `CFRunLoopTimer` |
+| **Windows** | Steam or GOG 32-bit `Psychonauts.exe` | Drop-in `dinput8.dll` proxy placed next to the game | Hooks Direct3D 9 `Present` |
+| **Wine / Proton / CrossOver** | Windows build | Same `dinput8.dll`, with the `dinput8=n,b` DLL override | Same as Windows |
+
+On Windows, game builds differ between Steam and GOG and Windows randomizes memory addresses (ASLR). psycoopdx uses a multi-strategy PE auto-detector (`detect_win32_offsets_in_image()`) that combines known Steam offsets with signature and string-reference scanning to find the functions it needs. Advanced users can override offsets in the `[win32_offsets]` section of `psycoopdx.ini`.
+
+Full details, including verified addresses: [Game Internals: Cross-Platform Binary Hook Map](game-internals.md#4-cross-platform-binary-hook-map).
+
+## Talking to the Game's Lua Scripts
+
+*Psychonauts* runs most of its gameplay logic in a customized **Lua 4.0** interpreter. psycoopdx locates that interpreter (`EScriptVM::m_spScriptVM`) and calls the game's own script functions, such as:
+
+- `SpawnScript` / `KillScript` to create and remove other players' puppets.
+- `LoadMesh` / `LoadAnim` to give those puppets the right model and animation.
+- `SetPhysics` and `SetEntityCollideIgnoreEntity` so puppets float where the network says, without bumping into you.
+- The game's `Saved` tables to read and write campaign progress.
+
+A few quirks matter here. The game's Lua is version 4.0 with `float` numbers and different type constants from modern Lua, and a model can only be loaded if it is packed into the current level's `.ppf` packfile. See [Game Internals](game-internals.md) for the verified function signatures, packfile rules, and the crash-avoidance tricks psycoopdx uses.
+
+## Keeping Everyone in Sync
+
+### Independent levels
+
+Every player has a current **level code** (for example `CASA` for Whispering Rock, `MMI1` for the Milkman Conspiracy, `BVES` for Black Velvetopia). You only see puppets for players in the same level as you. Puppets are created when someone enters your level and removed when they leave.
+
+- Player positions and animations are sent at **30 Hz** and smoothly interpolated.
+- NPC and enemy movement in a shared level is sent at **10 Hz**.
+
+### Area Host
+
+For each occupied level, the lowest-numbered connected player in that level becomes its **Area Host**. The Area Host is the "source of truth" for collectibles, breakable props, doors, switches, and NPCs and enemies in that level. Their `EntitySnapshot` updates go only to players in the same level to save bandwidth. If the Area Host leaves, authority moves to the next player automatically.
+
+### Shared progression
+
+Even when players are in different minds, progression is merged across the whole lobby through `SavedProgression` deltas. This includes:
+
+- PSI powers, PSI rank, and arrowheads
+- PSI cards and cores, cobwebs, figments, and other collectibles
+- Unlocked minds, Camper Brains, Scavenger Hunt items, baggage, and vaults
+- Quest objectives and shared inventory items
+
+### Sync tables and late joiners
+
+Like sm64coopdx, psycoopdx provides `gGlobalSyncTable` (lobby-wide state) and `gPlayerSyncTable[i]` (per-player state). Changes replicate automatically with revision-based conflict resolution. Players who join late receive a full snapshot of both tables during the handshake. A 1 Hz keep-alive heartbeat detects dropped players, who are removed after 5 seconds.
+
+More: [Multiplayer Architecture](multiplayer.md) and [Technical Architecture](architecture.md).
+
+## Networking
+
+psycoopdx uses a custom fixed-width, little-endian **UDP** protocol that works the same on Linux, macOS, and Windows, which is what makes crossplay possible.
+
+| Port | Purpose |
+| :--- | :--- |
+| UDP `27777` | Game traffic between players |
+| UDP `27778` | LAN discovery broadcasts (how lobbies show up on the same Wi-Fi) |
+| UDP `27779` | PsyNet relay server (`psycoop_relay`) |
+
+### Ways to connect
+
+- **LAN:** the host broadcasts its lobby on `27778`, and the Join tab lists it automatically.
+- **Invite codes:** a `PSY-XXXX-XXXX-XXXX` code encodes the host's address and port. This works over LAN, Tailscale, ZeroTier, or a forwarded port.
+- **PsyNet relay:** a small dedicated server (`psycoop_relay`) that anyone can self-host with Docker, `systemd`, or Fly.io. It provides room codes (like `CAMP-482`), one-string invites (`CAMP-482@relay.example.com:27779` or `psycoop://` links), and a public server browser.
+
+### NAT traversal
+
+When a player joins through the relay, the relay tells both sides about each other and they attempt a direct connection with **3-probe UDP hole punching**. If that fails within **1.5 seconds** (common with strict or carrier-grade NAT), traffic falls back to being tunneled through the relay automatically.
+
+### Security
+
+- Lobby passwords are **SHA-256 hashed with a salt**. No plaintext password is sent over UDP or stored in `psycoopdx.ini`.
+- The relay has brute-force rate limiting and flood protection.
+- The optional offensive-word chat filter downloads the community LDNOOBW list at runtime and caches it locally. No word lists are stored in this repository.
+
+More: [Online Relay & Dedicated Server Guide](online-relay.md) and [Online Matchmaking Design](online-matchmaking-design.md).
+
+## Playable Characters
+
+All 60 characters are built from **your own installed copy of the game**. The first time you play, psycoopdx reads the character models, animations, and voice lines out of your game's packfiles and caches what it needs locally (portraits go in `~/.cache/psycoopdx/portraits/` on Linux and macOS). Nothing copyrighted is stored in this repository or in the release downloads.
+
+Because Raz's player entity crashes if you give it another character's skeleton, psycoopdx uses a different approach. It spawns a physics-disabled visual avatar with the chosen character's model, hides Raz's mesh, and drives the avatar's animations from Raz's movement. Animations are native where available and retargeted otherwise. If a character's model isn't available in the current level, it falls back to a tinted Raz model.
+
+More: [Game Modes & Characters](multiplayer-modes.md#all-60-playable-characters-available-in-every-level) and [Game Internals: Packfile Mesh & Skeleton Rules](game-internals.md#2-packfile-mesh--skeleton-rules-playable-characters).
+
+## Game Modes and the Mod API
+
+### Built-in modes
+
+There are 15 modes: Co-op Campaign, Free-Roam Hangout, Psychic Battle Royale, Hide & Seek, Psychic Tag, Figment Hunt, King of the Mind, Mental Race, Censor Infection, Boss Rush Gauntlet, Psychic Crown Keep-Away, Floor Is Lava, Psychic Freeze Tag, Psychic Hot Potato, and Psychic Bounty Hunt. The host can switch modes live (`F11`, `/randommode`, or `/playlist`). Each mode and role gets an automatic 3-slot PSI power loadout (`/loadout`).
+
+Extras include Psychic Merit Badges (`/merits`, `/title`), ready-checks (`/readycheck`), Chaos Mutators (`/chaos`), map and mode voting (`/vote`), 1v1 duels (`/duel`), gravity, speed, and size modifiers, a one-hit KO mode (`/onehit`), countdowns, an MVP leaderboard, spectating, photo mode, and droppable world portals (`/townportal`, `/cu`).
+
+Full reference: [Game Modes & Characters](multiplayer-modes.md), including the complete chat command list.
+
+### Lua 5.4 mods
+
+psycoopdx embeds its own **Lua 5.4** runtime, kept separate from the game's Lua 4.0 so the two never collide. Community scripts in `mods/*.lua` get an sm64coopdx-style API (`gGlobalSyncTable`, `gPlayerSyncTable`, `gNetworkPlayers`, `hook_event`, `hook_chat_command`). Mods run in a strict sandbox with an instruction budget, so a runaway script can't freeze the game. `/mods` lists loaded mods and `/reloadmods` hot-reloads them.
+
+Full reference: [Lua 5.4 Modding API](modding-api.md).
+
+## The In-Game Overlay
+
+The HUD (chat, quick menu, radar, roster, pings, and alerts) is drawn by psycoopdx itself:
+
+- **Linux and macOS:** an OpenGL 2.1 overlay drawn inside the frame hook.
+- **Windows:** a double-buffered, layered Win32 GDI overlay window.
+
+The radar rotates with your camera and shows teammates and objectives. Ping in the `TAB` roster is real UDP round-trip time. Settings such as `show_radar` and `compact_hud` are saved to `psycoopdx.ini`. While chat is open, game movement input is locked so typing doesn't move Raz.
+
+## The Launchers and Packaging
+
+Each platform has a native launcher app that finds your game, writes `psycoopdx.ini`, and starts the game with psycoopdx loaded.
+
+| Platform | Launcher | Package |
+| :--- | :--- | :--- |
+| Linux | GTK4 / libadwaita | Flatpak (`io.github.coreydwillis.PsyCoopDX`) using `org.freedesktop.Platform.Compat.i386` and `GL32` for the 32-bit game. Also a plain `.tar.gz` with `launch_linux_gog.sh`. |
+| macOS | SwiftUI | `.dmg` (ad hoc signed, not notarized). Also a CLI `.tar.gz` with `launch_macos_gog.sh`. |
+| Windows | Native Fluent app | Single-file `PsyCoopDX_<version>_Windows_Setup.exe` that installs the launcher, `dinput8.dll`, `psycoop_relay.exe`, and sample mods, with a normal uninstaller. |
+
+**Game detection on Linux** checks native GOG installs, `~/.local/share/Steam`, Flatpak Steam, and extra Steam library folders listed in `libraryfolders.vdf` (including SD cards). Proton installs work with the launch option `WINEDLLOVERRIDES="dinput8=n,b" %command%`. **On Windows**, Steam is found through the registry and `libraryfolders.vdf`.
+
+The Linux Flatpak runs sandboxed without `org.freedesktop.Flatpak` access. Updates are handed off to your software center through the XDG portal.
+
+Every setting is documented in [Using the Launcher](launcher.md#psycoopdxini-reference). Platform-specific notes are in the [macOS Guide](macos-guide.md).
+
+## Working with Psychonauts Launcher and Nebula
+
+- **[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher):** when installed on the same system, psycoopdx detects it and inherits its display, compatibility, and control fixes, so you only configure them once. See [Using the Launcher: Psychonauts Launcher Fixes & Settings Sync](launcher.md#psychonauts-launcher-fixes--settings-sync).
+- **[Nebula](https://github.com/coreydwillis/nebula-gog):** psycoopdx's Flatpak can be registered as an optional add-on for *Psychonauts* in Nebula. See [Nebula GOG Integration](nebula-integration.md).
+
+## The Long-Term Plan: Native Decomp Support
+
+psycoopdx uses a **two-phase architecture**:
+
+- **Phase 1 (today):** inject into the retail game, as described above.
+- **Phase 2 (future):** link directly into [psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp), the community decompilation, once it builds a playable game. That would mean native 64-bit builds with no injection needed.
+
+All game-specific calls go through an **engine adapter** layer (`src/adapter/`), so the sync, networking, and mod code don't care which phase they're running on. A header-only `DecompEngineAdapter` with its own tests is already in place for Phase 2. See [Technical Architecture](architecture.md) and the [Roadmap](roadmap.md).
+
+## Source Code Map
+
+| Directory | What's in it |
+| :--- | :--- |
+| `src/adapter/` | Engine adapter: retail game hooks and the Lua 4.0 bridge (Phase 1), plus the decomp adapter (Phase 2) |
+| `src/sync/` | Player state, network players, shared progression, and sync tables |
+| `src/net/` | UDP transport and packet serialization |
+| `src/core/` | Session management, level presence, and Area Host election |
+| `src/mods/` | Sandboxed Lua 5.4 mod runtime |
+| `src/ui/` | HUD overlay, chat, and quick menu |
+| `launcher/` | Linux GTK4 launcher |
+| `platforms/` | macOS and Windows launcher apps |
+| `tools/` | `psycoop_relay` dedicated server source |
+| `deploy/`, `docker/` | Relay deployment configs (Fly.io, `systemd`, Docker Compose) |
+| `scripts/` | Command-line launch scripts and the `psychonauts-decomp` sync tool |
+| `mods/` | Bundled sample Lua mods |
+| `tests/` | Unit and regression tests (run with CTest) |
+
+Ready to build it yourself? See the [Development Guide](development.md).

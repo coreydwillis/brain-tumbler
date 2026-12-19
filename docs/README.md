@@ -1,21 +1,31 @@
 # psycoopdx Documentation
 
-Welcome to the `psycoopdx` documentation hub.
+Welcome! The guides are split into two groups. **Player guides** are for anyone who wants to install psycoopdx and play. **Under the hood** is for modders, server hosts, and anyone curious about how it all works.
 
-## Playing & Setup
-- [Getting Started](getting-started.md) - Install, host, join, and play online with friends.
-- [Using the Launcher](launcher.md) - Every tab, setting, LAN Browser, Invite Codes, and `psycoopdx.ini`.
-- [macOS Guide](macos-guide.md) - Native 64-bit `psycoopdx.app` `.dmg` setup and crossplay with Linux & Windows friends.
-- [Nebula GOG Integration](nebula-integration.md) - Installing and launching `psycoopdx` as an optional add-on in `nebula-gog`.
-- [Troubleshooting](troubleshooting.md) - Common issues, firewalls, Wine overrides, and bug reporting.
+## Player Guides
 
-## Gameplay & Multiplayer
-- [Online Relay & Dedicated Server](online-relay.md) - Self-host a `psycoop_relay` server with Docker, systemd, or Fly.io for 1-step online play.
-- [Multiplayer Architecture](multiplayer.md) - Independent levels, Area-Host authority, shared progression, and chat commands.
-- [Game Modes & Characters](multiplayer-modes.md) - All 15 Game Modes, Psychic Merits, Lobby Ready-Check, Chaos Mutators, Lobby Voting, Fun Modifiers, and 60 Playable Characters.
-- [Lua 5.4 Modding API](modding-api.md) - Write and hot-reload sandboxed `sm64coopdx`-style community `mods/*.lua` scripts.
+Start here if you just want to play.
 
-## Development & Planning
-- [Roadmap](roadmap.md) - What works today, what is in progress, and upcoming milestones.
-- [Development Guide](development.md) - Building from source, running CTest, and syncing findings from `DrDecki/psychonauts-decomp`.
-- [Technical Architecture](architecture.md) - Internal layers, adapter decoupling, and Phase 1 -> Phase 2 native decomp path.
+- [Getting Started](getting-started.md): install psycoopdx, host a game, and join your friends.
+- [Using the Launcher](launcher.md): every tab and setting in the psycoopdx app.
+- [Game Modes & Characters](multiplayer-modes.md): all 15 modes, all 60 characters, and every chat command.
+- [macOS Guide](macos-guide.md): playing on a Mac, including crossplay with Windows and Linux friends.
+- [Nebula Integration](nebula-integration.md): adding psycoopdx to the Nebula GOG app.
+- [Troubleshooting](troubleshooting.md): fixes for common problems and how to report a bug.
+
+## Under the Hood
+
+For the technically curious, modders, and server hosts.
+
+- **[How psycoopdx Works](how-it-works.md): the best place to start.** A guided tour of how psycoopdx hooks into the game, syncs players, and connects over the internet.
+- [Multiplayer Architecture](multiplayer.md): independent levels, Area Host authority, shared progression, and sync tables.
+- [Technical Architecture](architecture.md): code layers and the two-phase plan for native decomp support.
+- [Game Internals](game-internals.md): the game's Lua 4.0 engine, packfiles, and per-platform binary hooks.
+- [Online Relay & Dedicated Server](online-relay.md): run your own `psycoop_relay` server with Docker, `systemd`, or Fly.io.
+- [Online Matchmaking Design](online-matchmaking-design.md): design notes for online lobbies and matchmaking.
+- [Lua 5.4 Modding API](modding-api.md): write and hot-reload your own `mods/*.lua` scripts.
+
+## Contributing & Planning
+
+- [Development Guide](development.md): build from source, run the tests, and sync findings from `psychonauts-decomp`.
+- [Roadmap](roadmap.md): what works today and what's coming next.
