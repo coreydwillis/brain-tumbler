@@ -85,21 +85,104 @@ public enum CharacterPortraitExtractor {
 
     public static func findPackfilesDirectory(gameAppURL: URL) -> URL? {
         let fm = FileManager.default
-        let candidates: [URL] = [
+        let fastCandidates: [URL] = [
             gameAppURL.appendingPathComponent("Contents/Resources/WorkResource/PCLevelPackFiles", isDirectory: true),
+            gameAppURL.appendingPathComponent("Contents/Resources/WorkResource/MacLevelPackFiles", isDirectory: true),
+            gameAppURL.appendingPathComponent("Contents/Resources/WorkResource/LevelPackFiles", isDirectory: true),
             gameAppURL.appendingPathComponent("Contents/MacOS/WorkResource/PCLevelPackFiles", isDirectory: true),
+            gameAppURL.appendingPathComponent("Contents/MacOS/WorkResource/MacLevelPackFiles", isDirectory: true),
+            gameAppURL.appendingPathComponent("Contents/MacOS/WorkResource/LevelPackFiles", isDirectory: true),
+            gameAppURL.appendingPathComponent("Contents/Resources/PCLevelPackFiles", isDirectory: true),
+            gameAppURL.appendingPathComponent("Contents/Resources/MacLevelPackFiles", isDirectory: true),
             gameAppURL.appendingPathComponent("Contents/Resources/game/WorkResource/PCLevelPackFiles", isDirectory: true),
             gameAppURL.appendingPathComponent("WorkResource/PCLevelPackFiles", isDirectory: true),
             gameAppURL.appendingPathComponent("game/WorkResource/PCLevelPackFiles", isDirectory: true),
             gameAppURL.deletingLastPathComponent().appendingPathComponent("WorkResource/PCLevelPackFiles", isDirectory: true),
         ]
-        for cand in candidates {
-            var isDir: ObjCBool = false
-            if fm.fileExists(atPath: cand.path, isDirectory: &isDir), isDir.boolValue {
+        for cand in fastCandidates {
+            if directoryHasPackfiles(cand, fm: fm) {
                 return cand
             }
         }
+        // Bounded recursive scan inside Psychonauts.app (and APFS clone fallback) so any macOS
+        // bundle layout (Steam, GOG, Humble, MacLevelPackFiles, Resources/Data, etc.) is found.
+        var scanRoots: [URL] = [gameAppURL]
+        if let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            let cloneApp = support.appendingPathComponent("psycoopdx/Psychonauts.app", isDirectory: true)
+            if fm.fileExists(atPath: cloneApp.path) && cloneApp.standardizedFileURL != gameAppURL.standardizedFileURL {
+                scanRoots.append(cloneApp)
+            }
+        }
+        for root in scanRoots {
+            if let found = scanForPackfilesDirectory(under: root, maxDepth: 5, fm: fm) {
+                return found
+            }
+        }
         return nil
+    }
+
+    private static func directoryHasPackfiles(_ dir: URL, fm: FileManager) -> Bool {
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else {
+            return false
+        }
+        guard let entries = try? fm.contentsOfDirectory(atPath: dir.path) else {
+            return false
+        }
+        var ppfCount = 0
+        for name in entries {
+            let low = name.lowercased()
+            if low == "common.ppf" || low == "cama.ppf" || low == "asco.ppf" {
+                return true
+            }
+            if low.hasSuffix(".ppf") {
+                ppfCount += 1
+                if ppfCount >= 3 { return true }
+            }
+        }
+        return false
+    }
+
+    private static func scanForPackfilesDirectory(under root: URL, maxDepth: Int, fm: FileManager) -> URL? {
+        var queue: [(URL, Int)] = [(root, 0)]
+        var idx = 0
+        while idx < queue.count {
+            let (dir, depth) = queue[idx]
+            idx += 1
+            if directoryHasPackfiles(dir, fm: fm) {
+                return dir
+            }
+            if depth >= maxDepth { continue }
+            guard let children = try? fm.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for child in children {
+                let vals = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                if vals?.isDirectory == true && vals?.isSymbolicLink != true {
+                    queue.append((child, depth + 1))
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func appendPortraitLog(_ line: String) {
+        let fm = FileManager.default
+        let logsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
+        try? fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        let logURL = logsDir.appendingPathComponent("psycoopdx-launcher.log")
+        let entry = "\(ISO8601DateFormatter().string(from: Date())) [portraits] \(line)\n"
+        if let data = entry.data(using: .utf8) {
+            if fm.fileExists(atPath: logURL.path), let handle = try? FileHandle(forWritingTo: logURL) {
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: data)
+                try? handle.close()
+            } else {
+                try? data.write(to: logURL)
+            }
+        }
     }
 
     public static func portraitURL(for charId: String, cacheDir: URL? = nil) -> URL? {
@@ -139,6 +222,7 @@ public enum CharacterPortraitExtractor {
         }
 
         guard let packDir = findPackfilesDirectory(gameAppURL: gameAppURL) else {
+            appendPortraitLog("no packfiles directory found under \(gameAppURL.path)")
             return out
         }
 
@@ -228,6 +312,7 @@ public enum CharacterPortraitExtractor {
         if out.count >= 20 {
             try? "ok\n".data(using: .utf8)?.write(to: marker, options: .atomic)
         }
+        appendPortraitLog("packDir=\(packDir.path) ppfs=\(ppfMap.count) extracted=\(out.count)")
         return out
     }
 

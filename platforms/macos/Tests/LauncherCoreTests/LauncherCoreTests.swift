@@ -258,11 +258,12 @@ final class LauncherCoreTests: XCTestCase {
         let png = try XCTUnwrap(decoded["raz.dds"])
         XCTAssertTrue(png.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
 
-        // Verify macOS .app bundle Contents/Resources/WorkResource/PCLevelPackFiles discovery
+        // Verify macOS .app bundle discovery (standard PCLevelPackFiles + arbitrary nested MacLevelPackFiles)
         let fm = FileManager.default
         let fakeApp = fm.temporaryDirectory.appendingPathComponent("FakePsy-\(UUID().uuidString).app", isDirectory: true)
-        let packDir = fakeApp.appendingPathComponent("Contents/Resources/WorkResource/PCLevelPackFiles", isDirectory: true)
+        let packDir = fakeApp.appendingPathComponent("Contents/Resources/Data/MacLevelPackFiles", isDirectory: true)
         try fm.createDirectory(at: packDir, withIntermediateDirectories: true)
+        try Data("TPAK".utf8).write(to: packDir.appendingPathComponent("common.ppf"))
         defer { try? fm.removeItem(at: fakeApp) }
         XCTAssertEqual(CharacterPortraitExtractor.findPackfilesDirectory(gameAppURL: fakeApp)?.standardizedFileURL, packDir.standardizedFileURL)
     }
