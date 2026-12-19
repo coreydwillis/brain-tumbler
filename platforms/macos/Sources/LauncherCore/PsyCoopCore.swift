@@ -349,6 +349,12 @@ public enum PsyCoopCatalog {
             badge: "HOT POTATO",
             summary: "Pass the ticking Psychic Bomb before its shrinking fuse detonates (+20 pts/pass)! Detonation eliminates the holder; last standing wins (+150 pts)!"
         ),
+        .init(
+            id: "bounty_hunt",
+            displayName: "Psychic Bounty Hunt (Most Wanted PvP)",
+            badge: "BOUNTY HUNT",
+            summary: "Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; survive as Most Wanted (+5 pts/5s) or claim bounties to reach 250 pts!"
+        ),
     ]
 
     public static let levelCategories: [LevelCategory] = [

@@ -312,10 +312,16 @@ int main() {
             assert(std::get<std::string>(*last_chat_val) == "0:seq_msg_209");
         }
 
-        // Verify Lua 5.4 Mod API v2 (#66): physics, scale, one-hit KO, countdown & catalog counts
+        // Verify Lua 5.4 Mod API v2 (#66) & v0.9.69 Psychic Merits API
         assert(host_mods.load_mod_string("v2-api-host", R"lua(
             assert(psy_character_count() == 45, "45 playable characters")
-            assert(psy_gamemode_count() == 12, "12 gamemodes")
+            assert(psy_gamemode_count() == 13, "13 gamemodes")
+            assert(psy_merit_count() == 10, "10 psychic merits")
+            assert(psy_get_merit_count(0) == 0, "0 initial merits")
+            assert(psy_award_merit(0, "bounty_hunter") == true, "award bounty_hunter merit")
+            assert(psy_award_merit(0, "bounty_hunter") == false, "merit award is idempotent")
+            assert(psy_get_merit_count(0) == 1, "1 merit unlocked")
+            assert(psy_award_merit(0, "not_a_real_merit") == false, "unknown merit rejected")
             assert(psy_get_gravity() == 100 and psy_get_speed() == 100 and psy_get_scale() == 100)
             assert(psy_is_one_hit_ko() == false)
             assert(psy_set_gravity(50) == true and psy_get_gravity() == 50)

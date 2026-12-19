@@ -1486,8 +1486,8 @@ def run_gui(
                 ("F7", "Teleport / Warp to Teammate", "Cycle through connected teammates, warping to their level or beside them."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
                 ("TAB / F9", "Centered Roster, Ping & Scores Modal", "Hold TAB or press F9 to open the centered live player list, RTT ping (ms), scores, and roles."),
-                ("F10", "Start / Restart Round (Host)", "Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag, Hot Potato)."),
-                ("F11", "Switch Gamemode Live (Host)", "Cycle across all 12 gameplay modes live without restarting the game."),
+                ("F10", "Start / Restart Round (Host)", "Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag, Hot Potato, Bounty Hunt)."),
+                ("F11", "Switch Gamemode Live (Host)", "Cycle across all 13 gameplay modes live without restarting the game."),
                 ("F12", "Leave Multiplayer (2x Press)", "Press F12 twice within 5s to cleanly disconnect and return to Main Menu."),
             ]:
                 row = Adw.ActionRow(title=esc(title), subtitle=esc(sub))
@@ -1522,9 +1522,10 @@ def run_gui(
                 ("/hidetime <sec>  |  /roundtime <sec>  |  /seekers <1-3>  |  /caughtjoin <on|off>  |  /seekermap <world>", "Customize Hide & Seek / Tag / Infection timers, seeker counts, caught-become-seekers, and Seeker Start Map (Host)"),
                 ("/portal <on|off>", "Toggle the 3D Psychic Warp Portal in Main Campgrounds (Host)"),
                 ("/tp [player]  |  /unstuck", "Teleport/warp beside a teammate (with auto-arrival) or safely unstuck from geometry"),
-                ("/w <player> <msg>  |  /ready  |  /players", "Private whisper, toggle match Ready check ([RDY]), or list connected players and ping"),
-                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava|freeze|potato>", "Switch across all 12 gamemodes live with synced briefings and chimes (Host)"),
-                ("/potatostart [world]  |  /freezestart [world]  |  /lavastart [world]  |  /crownstart [world]  |  /bossstart [1..7]", "Start Psychic Hot Potato, Freeze Tag, Floor Is Lava, Psychic Crown, or 7-boss Co-op Gauntlet (Host)"),
+                ("/w <player> <msg>  |  /ready  |  /readycheck [sec|cancel]  |  /players", "Private whisper, toggle Ready ([RDY]), run a 20s Lobby Ready-Check with auto-start (Host), or list players"),
+                ("/merits  |  /title <name|next|clear>", "Inspect your 10 session Psychic Merit Badges and equip an unlocked title on the TAB Roster"),
+                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava|freeze|potato|bounty>", "Switch across all 13 gamemodes live with synced briefings and chimes (Host)"),
+                ("/bountystart [world]  |  /potatostart [world]  |  /freezestart [world]  |  /lavastart [world]  |  /bossstart [1..7]", "Start Psychic Bounty Hunt, Hot Potato, Freeze Tag, Floor Is Lava, or 7-boss Co-op Gauntlet (Host)"),
                 ("/chaos [roll|off|1..5]  |  /playlist [on|chaos|off]  |  /nextmode  |  /randommode", "Roll Party Chaos Mutators, auto-rotate party modes each round, or shuffle modes (Host)"),
                 ("/vote <mode|world>  |  /yes  |  /no  |  /duel <player>  |  /accept  |  /decline", "Vote on next mode/world, or challenge a same-level teammate to a 1v1 Psychic Duel (+50 pts, 1W)"),
                 ("/radar [on|off]  |  /compacthud [on|off]  |  /photo [on|off]", "Toggle Psychic Compass Radar, Compact HUD layout, or Photo Mode for screenshots (All)"),
@@ -1911,6 +1912,7 @@ def run_gui(
                 "floor_is_lava": "Climb above rising Psychic Lava waves (+30/wave); last standing wins (+150)",
                 "freeze_tag": "Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25)",
                 "hot_potato": "Pass the ticking Psychic Bomb before detonation (+20); last standing wins (+150)",
+                "bounty_hunt": "Hunt the Most Wanted target for escalating 50-150 PT bounties; auto-PvP ON",
             }
             self.host_mode_row.set_subtitle(mode_subtitles.get(mode_id, ""))
             is_coop = mode_id == "coop"

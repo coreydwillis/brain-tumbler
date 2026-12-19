@@ -1,6 +1,7 @@
 #include "mods/lua_mod_host.h"
 
 #include "mods/character_registry.h"
+#include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
 
 #include <algorithm>
@@ -594,7 +595,54 @@ int l_psy_character_count(lua_State* L) {
 }
 
 int l_psy_gamemode_count(lua_State* L) {
-    lua_pushinteger(L, 12);
+    lua_pushinteger(L, 13);
+    return 1;
+}
+
+int l_psy_merit_count(lua_State* L) {
+    lua_pushinteger(L, GameModeManager::kMeritCount);
+    return 1;
+}
+
+int l_psy_get_merit_count(lua_State* L) {
+    auto* host = get_host(L);
+    if (!host || !host->active_net_) {
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    int idx = static_cast<int>(host->active_net_->local_global_index());
+    if (lua_gettop(L) >= 1 && lua_isinteger(L, 1)) {
+        idx = static_cast<int>(lua_tointeger(L, 1));
+    }
+    if (idx < 0 || idx >= static_cast<int>(kMaxPlayers)) {
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    lua_pushinteger(L, static_cast<lua_Integer>(
+                           GameModeManager::count_player_merits(*host->active_net_, static_cast<std::uint8_t>(idx))));
+    return 1;
+}
+
+int l_psy_award_merit(lua_State* L) {
+    auto* host = get_host(L);
+    if (!host || !host->active_net_) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const int idx = static_cast<int>(luaL_checkinteger(L, 1));
+    const char* slug = luaL_checkstring(L, 2);
+    if (idx < 0 || idx >= static_cast<int>(kMaxPlayers) || !slug) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const PsychicMeritDef* def = GameModeManager::find_merit_by_slug(slug);
+    if (!def) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const bool awarded = GameModeManager::award_merit(
+        *host->active_net_, static_cast<std::uint8_t>(idx), def->id, host->active_adapter_);
+    lua_pushboolean(L, awarded ? 1 : 0);
     return 1;
 }
 
@@ -746,6 +794,9 @@ void LuaModHost::initialize() {
     lua_register(L, "psy_start_countdown", l_psy_start_countdown);
     lua_register(L, "psy_character_count", l_psy_character_count);
     lua_register(L, "psy_gamemode_count", l_psy_gamemode_count);
+    lua_register(L, "psy_merit_count", l_psy_merit_count);
+    lua_register(L, "psy_get_merit_count", l_psy_get_merit_count);
+    lua_register(L, "psy_award_merit", l_psy_award_merit);
     lua_register(L, "print", l_sandbox_print);
 }
 

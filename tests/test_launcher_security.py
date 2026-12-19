@@ -654,6 +654,32 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("$tabGuide", ps1_text)
         self.assertIn("AutoScaleMode", ps1_text)
 
+    def test_v0969_bounty_merits_readycheck_parity(self):
+        """Verify 13th mode (Psychic Bounty Hunt), Psychic Merits, and Ready-Check parity across all 3 launchers."""
+        from psycoopdx_launcher.core import GAMEMODES, GAMEMODE_SUMMARIES
+
+        mode_ids = [m[0] for m in GAMEMODES]
+        self.assertEqual(len(mode_ids), 13)
+        self.assertIn("bounty_hunt", mode_ids)
+        self.assertIn("bounty_hunt", GAMEMODE_SUMMARIES)
+
+        repo = Path(__file__).resolve().parent.parent
+        main_py = (repo / "launcher" / "psycoopdx_launcher" / "__main__.py").read_text(encoding="utf-8")
+        self.assertIn("bounty_hunt", main_py)
+        self.assertIn("/readycheck", main_py)
+        self.assertIn("/merits", main_py)
+
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
+        self.assertIn('id: "bounty_hunt"', swift_core)
+        swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
+        self.assertIn("/readycheck", swift_app)
+        self.assertIn("/merits", swift_app)
+
+        ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        self.assertIn('Id = "bounty_hunt"', ps1_text)
+        self.assertIn("/readycheck", ps1_text)
+        self.assertIn("/merits", ps1_text)
+
 
 if __name__ == "__main__":
     unittest.main()

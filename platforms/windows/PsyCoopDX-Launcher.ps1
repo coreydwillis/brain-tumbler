@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.68"
+$AppVersion = "0.9.69"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -128,7 +128,8 @@ $Modes = @(
     @{ Id = "keep_away";        Name = "Psychic Crown (Golden Relic Keep-Away)"; Summary = "PSYCHIC CROWN: Hold the golden relic (+10 pts/s) and evade rivals; tag holder after 2.5s shield to steal (+25 pts)!" },
     @{ Id = "floor_is_lava";    Name = "Floor Is Lava (Rising Psychic Lava Survival)"; Summary = "FLOOR IS LAVA: Climb to high ground before each rising lava wave erupts! +30 pts/wave, +150 pts last standing!" },
     @{ Id = "freeze_tag";       Name = "Psychic Freeze Tag (Team Stasis & Thaw)"; Summary = "FREEZE TAG: Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25 pts & 2.5s shield)!" },
-    @{ Id = "hot_potato";       Name = "Psychic Hot Potato (Ticking Bomb Survival)"; Summary = "HOT POTATO: Pass the shrinking-fuse Psychic Bomb (+20 pts) before detonation eliminates the holder! Last standing wins (+150 pts)!" }
+    @{ Id = "hot_potato";       Name = "Psychic Hot Potato (Ticking Bomb Survival)"; Summary = "HOT POTATO: Pass the shrinking-fuse Psychic Bomb (+20 pts) before detonation eliminates the holder! Last standing wins (+150 pts)!" },
+    @{ Id = "bounty_hunt";      Name = "Psychic Bounty Hunt (Most Wanted PvP)"; Summary = "BOUNTY HUNT: Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; first to 250 pts wins!" }
 )
 
 function Sanitize-IniValue([string]$val, [int]$maxLen = 64) {
@@ -1010,7 +1011,7 @@ F7         Teleport / Warp to Teammate
 F8         Summon All Players to Your Map (Host)
 TAB / F9   Centered Player Roster, Ping (ms) & Scores
 F10        Start / Restart Competitive Round (Host)
-F11        Switch Across All 12 Gamemodes Live (Host)
+F11        Switch Across All 13 Gamemodes Live (Host)
 F12 (x2)   Leave Multiplayer -> Return to Main Menu
 
 POPULAR CHAT COMMANDS
@@ -1018,7 +1019,10 @@ POPULAR CHAT COMMANDS
 /char <name|random>     Swap across all 45 playable models
 /goto <world> | /hub    Warp to any of 48 levels or Hub
 /cu | /townportal       Collective Unconscious / Town Portal
-/mode <mode>            Switch across all 12 modes (Host)
+/mode <mode>            Switch across all 13 modes (Host)
+/bountystart [world]    Start Psychic Bounty Hunt (Host)
+/readycheck [sec|cancel]20s Lobby Ready-Check w/ auto-start
+/merits | /title <name> 10 Psychic Merit Badges & Roster Title
 /chaos [roll|off|1..5]  Party Chaos Mutator presets (Host)
 /playlist [on|chaos|off]Auto-rotate party modes (Host)
 /vote <mode|world>      Start a lobby vote (/yes or /no)

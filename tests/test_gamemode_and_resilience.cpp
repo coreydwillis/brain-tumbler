@@ -937,6 +937,97 @@ int main() {
                     assert(ft_panel.progress_fraction >= 0.0f && ft_panel.progress_fraction <= 1.0f);
                     assert(ft_panel.progress_label.find("TIME ") == 0);
                 }
+
+                // Verify v0.9.69 features: Psychic Bounty Hunt (13th mode), Psychic Merit Badges & Smart Lobby Ready-Check
+                {
+                    mgm.stop_round(mhost, &mhost_ad);
+                    mhost.set_friendly_fire(false, &mhost_ad);
+                    assert(!mhost.friendly_fire());
+
+                    // 1. Smart Lobby Ready-Check: Host starts -> HUD shows Ready-Check -> Guest marks Ready -> auto-starts!
+                    assert(mgm.handle_chat_command(mhost, &mhost_ad, "/mode bounty_hunt"));
+                    assert(mgm.current_mode(mhost) == GameMode::BountyHunt);
+                    assert(mgm.handle_chat_command(mhost, &mhost_ad, "/readycheck 15"));
+                    assert(mgm.is_ready_check_active());
+                    mgm.tick(mhost, 0.1f, &mhost_ad);
+                    {
+                        const ModeHudPanel rc_panel = build_mode_hud_panel(mhost, mgm);
+                        assert(rc_panel.center_alert.find("READY CHECK") != std::string::npos);
+                    }
+                    // Simulate Guest confirming Ready on host's player_sync_table -> auto-launches Bounty Hunt + countdown!
+                    mhost.session().player_sync_table(1).set("ready", true);
+                    mgm.tick(mhost, 0.1f, &mhost_ad);
+                    assert(!mgm.is_ready_check_active());
+                    assert(mgm.round_state(mhost) == RoundState::Active);
+                    assert(mhost.countdown_seconds_left() >= 2);
+                    assert(mhost.friendly_fire()); // Auto-PvP enabled for Bounty Hunt!
+
+                    // Drain countdown while keeping peer heartbeats fresh & moving players apart
+                    mhost_ad.level_code = "CAMA";
+                    mcli_ad.level_code = "CAMA";
+                    mhost_ad.local_state.position = Vec3{0.0f, 0.0f, 0.0f};
+                    mcli_ad.local_state.position = Vec3{2000.0f, 0.0f, 0.0f};
+                    mhost_ad.local_state.health = 100;
+                    mcli_ad.local_state.health = 100;
+                    for (int k = 0; k < 20; ++k) {
+                        mhost.tick(mhost_ad, 0.25f);
+                        mcli.tick(mcli_ad, 0.25f);
+                        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+                    }
+
+                    // 2. Psychic Bounty Hunt: verify escalation (50 -> 110+ PTS), survival points, Untouchable merit,
+                    //    takedown claim, BountyHunter merit, HUD panel, and FF restoration on stop_round
+                    const std::uint8_t initial_target =
+                        static_cast<std::uint8_t>(read_sync_int(mhost.session().global_sync_table(), "bountyTargetIdx", 0));
+                    const std::uint8_t hunter = (initial_target == 0) ? 1 : 0;
+                    for (int s = 0; s < 40; ++s) {
+                        mhost.tick(mhost_ad, 0.05f);
+                        mcli.tick(mcli_ad, 0.05f);
+                        mgm.tick(mhost, 1.0f, &mhost_ad);
+                    }
+                    assert(read_sync_int(mhost.session().global_sync_table(), "bountyValue", 0) >= 100);
+                    assert(GameModeManager::has_player_merit(mhost, initial_target, MeritId::Untouchable));
+                    {
+                        const ModeHudPanel bh_panel = build_mode_hud_panel(mhost, mgm);
+                        assert(bh_panel.title.find("PSYCHIC BOUNTY HUNT") != std::string::npos);
+                        assert(bh_panel.subtitle.find("BOUNTY:") != std::string::npos);
+                        const std::string st_line = build_coop_status_line(mhost, mgm);
+                        assert(st_line.find("BOUNTY") != std::string::npos);
+                    }
+
+                    // Move Hunter into takedown range -> claims 100+ PT bounty + FirstCatch & BountyHunter merits!
+                    mcli_ad.local_state.position = Vec3{20.0f, 0.0f, 0.0f};
+                    for (int s = 0; s < 10; ++s) {
+                        mhost.tick(mhost_ad, 0.05f);
+                        mcli.tick(mcli_ad, 0.05f);
+                        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                    }
+                    mgm.tick(mhost, 0.2f, &mhost_ad);
+                    assert(GameModeManager::has_player_merit(mhost, hunter, MeritId::FirstCatch));
+                    assert(GameModeManager::has_player_merit(mhost, hunter, MeritId::BountyHunter));
+                    assert(read_sync_int(mhost.session().global_sync_table(), "bountyTargetIdx", -1) == static_cast<std::int64_t>(hunter));
+
+                    // Stopping Bounty Hunt cleanly restores Friendly Fire to false
+                    mgm.stop_round(mhost, &mhost_ad);
+                    assert(!mhost.friendly_fire());
+
+                    // 3. Psychic Merits & Roster Title commands (/merits, /title next, /title clear)
+                    assert(GameModeManager::award_merit(mhost, 0, MeritId::CampLegend, &mhost_ad));
+                    assert(!GameModeManager::award_merit(mhost, 0, MeritId::CampLegend, &mhost_ad)); // idempotent
+                    assert(GameModeManager::count_player_merits(mhost, 0) >= 1);
+                    assert(mgm.handle_chat_command(mhost, &mhost_ad, "/merits"));
+                    assert(mgm.handle_chat_command(mhost, &mhost_ad, "/title camp_legend"));
+                    {
+                        const auto rlines = build_coop_roster_lines(mhost, mgm);
+                        bool saw_title = false;
+                        for (const auto& rl : rlines) {
+                            if (rl.find("<Camp Legend>") != std::string::npos) saw_title = true;
+                        }
+                        assert(saw_title);
+                    }
+                    assert(mgm.handle_chat_command(mhost, &mhost_ad, "/title clear"));
+                    assert(read_sync_str(mhost.session().player_sync_table(0), "meritTitle").empty());
+                }
             }
 
             mcli.stop();

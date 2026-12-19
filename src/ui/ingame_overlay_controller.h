@@ -292,9 +292,11 @@ public:
                 emote_wheel_selected_ = digit_pick;
                 emote_wheel_open_ = false;
                 net.send_wheel_emote(digit_pick, adapter);
+                GameModeManager::award_merit(net, net.local_global_index(), MeritId::CampLegend, &adapter);
             } else if (enter_pressed || space_pressed) {
                 emote_wheel_open_ = false;
                 net.send_wheel_emote(emote_wheel_selected_, adapter);
+                GameModeManager::award_merit(net, net.local_global_index(), MeritId::CampLegend, &adapter);
             } else if (right_pressed || d_pressed) {
                 emote_wheel_selected_ = (emote_wheel_selected_ + 1) % CoopNetworkManager::kEmoteWheelCount;
                 adapter.play_sound_cue("MenuLetterToggle");
@@ -420,6 +422,9 @@ private:
         ToggleRadar,
         ToggleCompactHud,
         ShowLeaderboard,
+        ShowMerits,
+        CycleMeritTitle,
+        StartReadyCheck,
         VoteYes,
         VoteNo,
         AcceptDuel,
@@ -501,6 +506,7 @@ private:
             case GameMode::FloorIsLava: return "Floor Is Lava";
             case GameMode::FreezeTag: return "Psychic Freeze Tag";
             case GameMode::HotPotato: return "Psychic Hot Potato";
+            case GameMode::BountyHunt: return "Psychic Bounty Hunt";
             case GameMode::Coop:
             default: return "Co-op Campaign";
         }
@@ -627,6 +633,29 @@ private:
                          "Session Leaderboard & MVP",
                          "/mvp"});
         {
+            const std::int64_t mcnt = GameModeManager::count_player_merits(net, net.local_global_index());
+            items.push_back({MenuActionId::ShowMerits,
+                             "Psychic Merits (" + std::to_string(mcnt) + "/" +
+                                 std::to_string(GameModeManager::kMeritCount) + ")",
+                             "/merits"});
+            if (mcnt > 0) {
+                auto tv = net.session().player_sync_table(net.local_global_index()).get("meritTitle");
+                const std::string cur_t = (tv && std::holds_alternative<std::string>(*tv)) ? std::get<std::string>(*tv) : "";
+                items.push_back({MenuActionId::CycleMeritTitle,
+                                 "Cycle Merit Title" + (cur_t.empty() ? std::string(" (None)") : (" [" + cur_t + "]")),
+                                 "/title"});
+            }
+        }
+        {
+            auto rca = net.session().global_sync_table().get("readyCheckActive");
+            if (rca && std::holds_alternative<bool>(*rca) && std::get<bool>(*rca)) {
+                items.push_back({MenuActionId::ToggleReady,
+                                 net.local_ready() ? "Ready-Check Active: YOU ARE READY"
+                                                   : "Confirm Ready-Check [READY UP]",
+                                 "/ready"});
+            }
+        }
+        {
             auto va = net.session().global_sync_table().get("voteActive");
             if (va && std::holds_alternative<bool>(*va) && std::get<bool>(*va)) {
                 auto vl = net.session().global_sync_table().get("voteLabel");
@@ -696,6 +725,14 @@ private:
                 }
             }
             items.push_back({MenuActionId::SummonAll, "Summon All Players Here", kSummonKey});
+            {
+                auto rca = net.session().global_sync_table().get("readyCheckActive");
+                const bool rc_on = rca && std::holds_alternative<bool>(*rca) && std::get<bool>(*rca);
+                items.push_back({MenuActionId::StartReadyCheck,
+                                 rc_on ? "Cancel Lobby Ready-Check [ACTIVE]"
+                                       : "Start Lobby Ready-Check (20s)",
+                                 "/readycheck"});
+            }
             const bool keep_cs = read_keep_cutscenes(net);
             if (mode == GameMode::Coop) {
                 items.push_back({MenuActionId::ToggleFreeRoam,
@@ -942,6 +979,20 @@ private:
                 gm.handle_chat_command(net, &adapter, "/mvp");
                 menu_open_ = false;
                 break;
+            case MenuActionId::ShowMerits:
+                gm.handle_chat_command(net, &adapter, "/merits");
+                menu_open_ = false;
+                break;
+            case MenuActionId::CycleMeritTitle:
+                gm.handle_chat_command(net, &adapter, "/title next");
+                break;
+            case MenuActionId::StartReadyCheck: {
+                auto rca = net.session().global_sync_table().get("readyCheckActive");
+                const bool rc_on = rca && std::holds_alternative<bool>(*rca) && std::get<bool>(*rca);
+                gm.handle_chat_command(net, &adapter, rc_on ? "/readycheck cancel" : "/readycheck");
+                menu_open_ = false;
+                break;
+            }
             case MenuActionId::VoteYes:
                 gm.handle_chat_command(net, &adapter, "/yes");
                 menu_open_ = false;
@@ -1264,7 +1315,7 @@ private:
             static const std::array<const char*, 12> kModes = {
                 "coop", "hide_and_seek", "tag", "figment_hunt",
                 "king_of_the_mind", "mental_race", "infection", "boss_rush",
-                "keep_away", "floor_is_lava", "freeze_tag", "hot_potato"
+                "keep_away", "floor_is_lava", "freeze_tag", "hot_potato", "bounty_hunt"
             };
             const std::string prefix = low.substr(base.size());
             for (const char* m : kModes) {
@@ -1440,12 +1491,34 @@ private:
             return matches;
         }
 
+        if (low.rfind("/title ", 0) == 0) {
+            const std::string prefix = low.substr(7);
+            for (const char* opt : {"next", "clear"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) matches.push_back("/title " + os);
+            }
+            for (const auto& m : GameModeManager::merit_catalog()) {
+                const std::string os(m.slug);
+                if (os.rfind(prefix, 0) == 0) matches.push_back("/title " + os);
+            }
+            return matches;
+        }
+
+        if (low.rfind("/readycheck ", 0) == 0) {
+            const std::string prefix = low.substr(12);
+            for (const char* opt : {"cancel", "15", "20", "30"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) matches.push_back("/readycheck " + os);
+            }
+            return matches;
+        }
+
         static constexpr const char* kCommands[] = {
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/radar ", "/compacthud ", "/unstuck",
             "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
-            "/w ", "/ready", "/players", "/emote ", "/helpme", "/followme", "/gg",
+            "/w ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/stopround", "/hidestart", "/tagstart",
-            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart",
+            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/bounty",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
@@ -1808,6 +1881,8 @@ private:
                 case MenuActionId::ToggleRadar:
                 case MenuActionId::ToggleCompactHud:
                 case MenuActionId::ShowLeaderboard:
+                case MenuActionId::ShowMerits:
+                case MenuActionId::CycleMeritTitle:
                 case MenuActionId::Unstuck:
                 case MenuActionId::ToggleReady:
                 case MenuActionId::ShowInvite:
@@ -1824,6 +1899,7 @@ private:
                 case MenuActionId::NextBossStage:
                 case MenuActionId::StopRound:
                 case MenuActionId::SummonAll:
+                case MenuActionId::StartReadyCheck:
                 case MenuActionId::StartCountdown:
                     return 2; // HOST CONTROLS
                 case MenuActionId::LeaveMultiplayer:

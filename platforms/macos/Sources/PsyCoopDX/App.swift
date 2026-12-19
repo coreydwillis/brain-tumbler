@@ -352,7 +352,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.68"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.69"
         return "v\(ver)"
     }()
 
@@ -2086,7 +2086,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Start / Restart Match Round (Host)").font(.headline)
-                        Text("Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag, Hot Potato).").font(.caption).foregroundColor(.secondary)
+                        Text("Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag, Hot Potato, Bounty Hunt).").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥0 / F10")
@@ -2094,7 +2094,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Switch Gamemode Live (Host)").font(.headline)
-                        Text("Cycle across all 12 gameplay modes live without restarting the game.").font(.caption).foregroundColor(.secondary)
+                        Text("Cycle across all 13 gameplay modes live without restarting the game.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥- / F11")
@@ -2132,11 +2132,14 @@ struct ContentView: View {
                 LabeledContent("/tp [player] | /unstuck") {
                     Text("Warp beside a teammate (with auto-arrival) or safely unstuck from geometry").font(.caption)
                 }
-                LabeledContent("/w <p> <msg> | /ready | /players") {
-                    Text("Private whisper, toggle match Ready check ([RDY]), or list connected players").font(.caption)
+                LabeledContent("/w <p> <msg> | /ready | /readycheck") {
+                    Text("Private whisper, toggle Ready ([RDY]), or run a 20s Lobby Ready-Check with auto-start (Host)").font(.caption)
+                }
+                LabeledContent("/merits | /title <name|next|clear>") {
+                    Text("View all 10 Psychic Merit Badges and equip an unlocked title on the TAB Roster").font(.caption)
                 }
                 LabeledContent("/mode <mode>") {
-                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away | lava | freeze | hot_potato").font(.caption.monospaced())
+                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away | lava | freeze | hot_potato | bounty_hunt").font(.caption.monospaced())
                 }
                 LabeledContent("/chaos | /playlist | /nextmode | /vote") {
                     Text("Roll Chaos Mutators, auto-rotate party modes (Host), or vote on next mode/world (/yes, /no)").font(.caption)
@@ -2159,8 +2162,8 @@ struct ContentView: View {
                 LabeledContent("/spectate [player|next|off]") {
                     Text("Ghost-cam spectate a teammate in your map, cycle targets, or return to your body").font(.caption)
                 }
-                LabeledContent("/potatostart .. /lavastart [world]") {
-                    Text("Start any competitive round (Hot Potato, Freeze Tag, Lava, Crown, Boss Rush, Hide & Seek, etc.) with Top-3 Podium (Host)").font(.caption)
+                LabeledContent("/bountystart .. /lavastart [world]") {
+                    Text("Start any competitive round (Bounty Hunt, Hot Potato, Freeze Tag, Lava, Crown, Boss Rush, Hide & Seek, etc.) with Top-3 Podium (Host)").font(.caption)
                 }
                 LabeledContent("/stopround | /scores | /resetscores") {
                     Text("Cancel an active round back to Waiting, or show/reset session scores").font(.caption)
