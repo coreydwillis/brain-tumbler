@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.0" date="2026-12-19">
+      <description>
+        <p>Added cross-platform Enhanced Graphics (shadow resolution, NPC shadow distance, menu/effects blur upscaling, Alpha-to-Coverage foliage AA, forced trilinear filtering, and individual post-processing toggles) across Linux, macOS, and Windows, and replaced the Windows Python bridge with a pure native C# backend to fix blank window startup.</p>
+      </description>
+    </release>
     <release version="0.7.1" date="2026-12-19">
       <description>
         <p>Hardens the Linux Flatpak sandbox to remove --talk-name=org.freedesktop.Flatpak (no arbitrary permissions warning) and runs 32-bit Psychonauts cleanly inside the sandbox via org.freedesktop.Platform.Compat.i386, org.freedesktop.Platform.GL32, and bundled 32-bit sdl12-compat for native Wayland support (--socket=wayland --socket=fallback-x11 --device=dri); switches Flatpak self-updates to XDG Portal Software Center handoff; bundles 256x256 and 128x128 cached + stock AppStream icons and THIRD_PARTY_NOTICES.md; and fails loudly during packaging if libpsygraphics.so is missing.</p>

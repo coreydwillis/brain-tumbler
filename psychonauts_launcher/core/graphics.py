@@ -63,10 +63,19 @@ _VALID_SHARPNESS = {k for k, _ in SHARPNESS_LEVELS}
 BLUR_QUALITY_LEVELS: tuple[int, ...] = (1, 2, 4, 8)
 _VALID_BLUR_QUALITY = set(BLUR_QUALITY_LEVELS)
 
+SHADOW_RESOLUTION_LEVELS: tuple[int, ...] = (1, 2, 4, 8)
+_VALID_SHADOW_RESOLUTION = set(SHADOW_RESOLUTION_LEVELS)
+
+SHADOW_DISTANCE_LEVELS: tuple[float, ...] = (1.0, 2.0, 4.0, 10.0)
+_VALID_SHADOW_DISTANCE = set(SHADOW_DISTANCE_LEVELS)
+
+RENDER_SCALE_LEVELS: tuple[float, ...] = (1.0, 1.25, 1.5, 2.0)
+_VALID_RENDER_SCALE = set(RENDER_SCALE_LEVELS)
+
 
 @dataclass
 class EnhancedGraphicsSettings:
-    """Optional runtime graphics enhancements applied via libpsygraphics on Linux."""
+    """Optional runtime graphics enhancements applied via native graphics hooks."""
 
     lod_mode: str = "default"
     draw_distance_scale: float = 1.0
@@ -78,6 +87,15 @@ class EnhancedGraphicsSettings:
     hud_scale: float = 1.0
     hud_fix_aspect: bool = False
     blur_quality: int = 1
+    shadow_resolution: int = 1
+    shadow_distance_scale: float = 1.0
+    alpha_to_coverage: bool = False
+    trilinear_filtering: bool = False
+    disable_bloom: bool = False
+    disable_motion_blur: bool = False
+    disable_volume_fog: bool = False
+    disable_screen_distortion: bool = False
+    render_scale: float = 1.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -95,6 +113,38 @@ class EnhancedGraphicsSettings:
             and abs(self.hud_scale - 1.0) < 0.01
             and not self.hud_fix_aspect
             and self.blur_quality == 1
+            and self.shadow_resolution == 1
+            and abs(self.shadow_distance_scale - 1.0) < 0.01
+            and not self.alpha_to_coverage
+            and not self.trilinear_filtering
+            and not self.disable_bloom
+            and not self.disable_motion_blur
+            and not self.disable_volume_fog
+            and not self.disable_screen_distortion
+            and abs(self.render_scale - 1.0) < 0.01
+        )
+
+    def needs_native_hook(self) -> bool:
+        """Return True when at least one runtime graphics hook option is non-default."""
+        return (
+            self.lod_mode != "default"
+            or abs(self.draw_distance_scale - 1.0) >= 0.01
+            or self.fog_mode != "default"
+            or self.anisotropic_filtering != 0
+            or self.msaa_samples != 0
+            or abs(self.texture_lod_bias) >= 0.01
+            or self.fov_override != 0
+            or abs(self.hud_scale - 1.0) >= 0.01
+            or self.hud_fix_aspect
+            or self.blur_quality != 1
+            or self.shadow_resolution != 1
+            or abs(self.shadow_distance_scale - 1.0) >= 0.01
+            or self.alpha_to_coverage
+            or self.trilinear_filtering
+            or self.disable_bloom
+            or self.disable_motion_blur
+            or self.disable_volume_fog
+            or self.disable_screen_distortion
         )
 
     @classmethod
@@ -159,6 +209,32 @@ class EnhancedGraphicsSettings:
         except (TypeError, ValueError):
             bq = defaults.blur_quality
 
+        try:
+            sr = int(raw.get("shadow_resolution", defaults.shadow_resolution))
+            if sr not in _VALID_SHADOW_RESOLUTION:
+                sr = min(_VALID_SHADOW_RESOLUTION, key=lambda x: abs(x - sr))
+        except (TypeError, ValueError):
+            sr = defaults.shadow_resolution
+
+        try:
+            sd = float(raw.get("shadow_distance_scale", defaults.shadow_distance_scale))
+            sd = min(_VALID_SHADOW_DISTANCE, key=lambda x: abs(x - sd))
+        except (TypeError, ValueError):
+            sd = defaults.shadow_distance_scale
+
+        a2c = bool(raw.get("alpha_to_coverage", defaults.alpha_to_coverage))
+        trilinear = bool(raw.get("trilinear_filtering", defaults.trilinear_filtering))
+        no_bloom = bool(raw.get("disable_bloom", defaults.disable_bloom))
+        no_motion_blur = bool(raw.get("disable_motion_blur", defaults.disable_motion_blur))
+        no_volume_fog = bool(raw.get("disable_volume_fog", defaults.disable_volume_fog))
+        no_distortion = bool(raw.get("disable_screen_distortion", defaults.disable_screen_distortion))
+
+        try:
+            rscale = float(raw.get("render_scale", defaults.render_scale))
+            rscale = min(_VALID_RENDER_SCALE, key=lambda x: abs(x - rscale))
+        except (TypeError, ValueError):
+            rscale = defaults.render_scale
+
         return cls(
             lod_mode=lod,
             draw_distance_scale=dd,
@@ -170,6 +246,15 @@ class EnhancedGraphicsSettings:
             hud_scale=hs,
             hud_fix_aspect=hud_aspect,
             blur_quality=bq,
+            shadow_resolution=sr,
+            shadow_distance_scale=sd,
+            alpha_to_coverage=a2c,
+            trilinear_filtering=trilinear,
+            disable_bloom=no_bloom,
+            disable_motion_blur=no_motion_blur,
+            disable_volume_fog=no_volume_fog,
+            disable_screen_distortion=no_distortion,
+            render_scale=rscale,
         )
 
 
@@ -210,20 +295,9 @@ def stage_linux_graphics_library(data_dir: Path | None = None) -> Path | None:
         return src
 
 
-def build_linux_graphics_env(
-    enh: EnhancedGraphicsSettings | None,
-    *,
-    data_dir: Path | None = None,
-    existing_ld_preload: str | None = None,
-) -> dict[str, str]:
-    """Build environment variables to activate libpsygraphics.so on Linux."""
-    if not sys.platform.startswith("linux") or enh is None or enh.is_default():
-        return {}
-    so_path = stage_linux_graphics_library(data_dir=data_dir)
-    if so_path is None:
-        return {}
-
-    env: dict[str, str] = {
+def build_graphics_env_vars(enh: EnhancedGraphicsSettings) -> dict[str, str]:
+    """Build cross-platform PSY_GFX_* environment variables from EnhancedGraphicsSettings."""
+    return {
         "PSY_GFX_LOD": enh.lod_mode,
         "PSY_GFX_DRAW_DIST": f"{enh.draw_distance_scale:.2f}",
         "PSY_GFX_FOG": enh.fog_mode,
@@ -234,7 +308,31 @@ def build_linux_graphics_env(
         "PSY_GFX_HUD_SCALE": f"{enh.hud_scale:.2f}",
         "PSY_GFX_HUD_ASPECT": "1" if enh.hud_fix_aspect else "0",
         "PSY_GFX_BLUR_QUALITY": str(enh.blur_quality),
+        "PSY_GFX_SHADOW_RES": str(enh.shadow_resolution),
+        "PSY_GFX_SHADOW_DIST": f"{enh.shadow_distance_scale:.2f}",
+        "PSY_GFX_ALPHA_TO_COV": "1" if enh.alpha_to_coverage else "0",
+        "PSY_GFX_TRILINEAR": "1" if enh.trilinear_filtering else "0",
+        "PSY_GFX_NO_BLOOM": "1" if enh.disable_bloom else "0",
+        "PSY_GFX_NO_MOTION_BLUR": "1" if enh.disable_motion_blur else "0",
+        "PSY_GFX_NO_VOLUME_FOG": "1" if enh.disable_volume_fog else "0",
+        "PSY_GFX_NO_DISTORTION": "1" if enh.disable_screen_distortion else "0",
     }
+
+
+def build_linux_graphics_env(
+    enh: EnhancedGraphicsSettings | None,
+    *,
+    data_dir: Path | None = None,
+    existing_ld_preload: str | None = None,
+) -> dict[str, str]:
+    """Build environment variables to activate libpsygraphics.so on Linux."""
+    if not sys.platform.startswith("linux") or enh is None or not enh.needs_native_hook():
+        return {}
+    so_path = stage_linux_graphics_library(data_dir=data_dir)
+    if so_path is None:
+        return {}
+
+    env = build_graphics_env_vars(enh)
 
     preload = str(so_path)
     existing = (existing_ld_preload if existing_ld_preload is not None else os.environ.get("LD_PRELOAD", "")).strip()
@@ -245,3 +343,78 @@ def build_linux_graphics_env(
     else:
         env["LD_PRELOAD"] = preload
     return env
+
+
+_WINDOWS_PROXY_MARKER = b"PSYGRAPHICS_D3D9_PROXY_V1"
+
+
+def find_windows_d3d9_proxy() -> Path | None:
+    """Locate the bundled 32-bit Windows d3d9.dll graphics proxy."""
+    pkg_dir = Path(__file__).resolve().parent.parent
+    candidates = (
+        pkg_dir / "native" / "psygraphics_d3d9.dll",
+        pkg_dir.parent / "native" / "windows" / "psygraphics_d3d9.dll",
+        pkg_dir.parent.parent / "native" / "psygraphics_d3d9.dll",
+    )
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _is_our_windows_proxy(dll_path: Path) -> bool:
+    try:
+        return _WINDOWS_PROXY_MARKER in dll_path.read_bytes()
+    except OSError:
+        return False
+
+
+def sync_windows_d3d9_proxy(game_dir: Path | str | None, enh: EnhancedGraphicsSettings | None) -> bool:
+    """Install or remove the Windows d3d9.dll proxy and psygraphics.ini inside game_dir.
+
+    Never overwrites or removes a third-party d3d9.dll (such as ReShade or dgVoodoo2).
+    Returns True if the proxy is active after sync.
+    """
+    if not game_dir:
+        return False
+    gdir = Path(game_dir)
+    if not gdir.is_dir():
+        return False
+    dst_dll = gdir / "d3d9.dll"
+    dst_ini = gdir / "psygraphics.ini"
+
+    if enh is None or not enh.needs_native_hook():
+        if dst_dll.is_file() and _is_our_windows_proxy(dst_dll):
+            try:
+                dst_dll.unlink()
+            except OSError:
+                pass
+        if dst_ini.is_file():
+            try:
+                dst_ini.unlink()
+            except OSError:
+                pass
+        return False
+
+    src_dll = find_windows_d3d9_proxy()
+    if src_dll is None:
+        return False
+
+    if dst_dll.exists() and not _is_our_windows_proxy(dst_dll):
+        # Respect user's custom third-party d3d9.dll
+        return False
+
+    try:
+        if (
+            not dst_dll.exists()
+            or dst_dll.stat().st_size != src_dll.stat().st_size
+            or dst_dll.stat().st_mtime < src_dll.stat().st_mtime
+        ):
+            shutil.copy2(src_dll, dst_dll)
+        lines = ["[EnhancedGraphics]"]
+        for k, v in build_graphics_env_vars(enh).items():
+            lines.append(f"{k}={v}")
+        dst_ini.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return True
+    except OSError:
+        return False

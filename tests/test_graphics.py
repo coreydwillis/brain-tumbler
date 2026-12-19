@@ -8,9 +8,12 @@ from pathlib import Path
 
 from psychonauts_launcher.core.graphics import (
     EnhancedGraphicsSettings,
+    build_graphics_env_vars,
     build_linux_graphics_env,
     load_enhanced_graphics,
+    sync_windows_d3d9_proxy,
 )
+import tempfile
 
 
 class TestEnhancedGraphics(unittest.TestCase):
@@ -103,6 +106,51 @@ class TestEnhancedGraphics(unittest.TestCase):
         self.assertEqual(env["PSY_GFX_HUD_ASPECT"], "1")
         self.assertEqual(env["PSY_GFX_BLUR_QUALITY"], "4")
         self.assertEqual(env["LD_PRELOAD"], "/tmp/libpsygraphics.so:/usr/lib/libmangohud.so")
+
+    def test_new_graphics_fields_and_env_vars(self) -> None:
+        eg = EnhancedGraphicsSettings.from_dict({
+            "shadow_resolution": 8,
+            "shadow_distance_scale": 10.0,
+            "alpha_to_coverage": True,
+            "trilinear_filtering": True,
+            "disable_bloom": True,
+            "disable_motion_blur": True,
+            "disable_screen_distortion": True,
+        })
+        self.assertFalse(eg.is_default())
+        self.assertTrue(eg.needs_native_hook())
+        env = build_graphics_env_vars(eg)
+        self.assertEqual(env["PSY_GFX_SHADOW_RES"], "8")
+        self.assertEqual(env["PSY_GFX_SHADOW_DIST"], "10.00")
+        self.assertEqual(env["PSY_GFX_ALPHA_TO_COV"], "1")
+        self.assertEqual(env["PSY_GFX_TRILINEAR"], "1")
+        self.assertEqual(env["PSY_GFX_NO_BLOOM"], "1")
+        self.assertEqual(env["PSY_GFX_NO_MOTION_BLUR"], "1")
+        self.assertEqual(env["PSY_GFX_NO_DISTORTION"], "1")
+
+    def test_sync_windows_d3d9_proxy_respects_third_party_dll(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir = Path(tmp) / "game"
+            gdir.mkdir()
+            fake_src = Path(tmp) / "psygraphics_d3d9.dll"
+            fake_src.write_bytes(b"MZ...PSYGRAPHICS_D3D9_PROXY_V1...")
+            eg = EnhancedGraphicsSettings(anisotropic_filtering=16, shadow_resolution=4)
+
+            with patch("psychonauts_launcher.core.graphics.find_windows_d3d9_proxy", return_value=fake_src):
+                # Install when active
+                self.assertTrue(sync_windows_d3d9_proxy(gdir, eg))
+                self.assertTrue((gdir / "d3d9.dll").is_file())
+                self.assertIn("PSY_GFX_SHADOW_RES=4", (gdir / "psygraphics.ini").read_text(encoding="utf-8"))
+
+                # Remove cleanly when back to default
+                self.assertFalse(sync_windows_d3d9_proxy(gdir, EnhancedGraphicsSettings()))
+                self.assertFalse((gdir / "d3d9.dll").exists())
+                self.assertFalse((gdir / "psygraphics.ini").exists())
+
+                # Never overwrite a third-party d3d9.dll (e.g. ReShade)
+                (gdir / "d3d9.dll").write_bytes(b"MZ...RESHADE_CUSTOM_DLL...")
+                self.assertFalse(sync_windows_d3d9_proxy(gdir, eg))
+                self.assertIn(b"RESHADE_CUSTOM_DLL", (gdir / "d3d9.dll").read_bytes())
 
 
 if __name__ == "__main__":

@@ -30,6 +30,53 @@ struct ModernizationFixesData: Codable, Equatable {
     var macos_disable_steam_overlay: Bool = true
 }
 
+struct EnhancedGraphicsData: Codable, Equatable {
+    var draw_distance_scale: Double = 1.0
+    var fog_mode: String = "default"
+    var anisotropic_filtering: Int = 0
+    var texture_lod_bias: Double = 0.0
+    var fov_override: Int = 0
+    var blur_quality: Int = 1
+    var shadow_resolution: Int = 1
+    var alpha_to_coverage: Bool = false
+    var trilinear_filtering: Bool = false
+    var disable_bloom: Bool = false
+    var disable_motion_blur: Bool = false
+    var disable_screen_distortion: Bool = false
+
+    var isDefault: Bool {
+        abs(draw_distance_scale - 1.0) < 0.01
+            && fog_mode == "default"
+            && anisotropic_filtering == 0
+            && abs(texture_lod_bias) < 0.01
+            && fov_override == 0
+            && blur_quality == 1
+            && shadow_resolution == 1
+            && !alpha_to_coverage
+            && !trilinear_filtering
+            && !disable_bloom
+            && !disable_motion_blur
+            && !disable_screen_distortion
+    }
+
+    func envVars() -> [String: String] {
+        [
+            "PSY_GFX_DRAW_DIST": String(format: "%.2f", draw_distance_scale),
+            "PSY_GFX_FOG": fog_mode,
+            "PSY_GFX_AF": "\(anisotropic_filtering)",
+            "PSY_GFX_MIP_BIAS": String(format: "%.2f", texture_lod_bias),
+            "PSY_GFX_FOV": "\(fov_override)",
+            "PSY_GFX_BLUR_QUALITY": "\(blur_quality)",
+            "PSY_GFX_SHADOW_RES": "\(shadow_resolution)",
+            "PSY_GFX_ALPHA_TO_COV": alpha_to_coverage ? "1" : "0",
+            "PSY_GFX_TRILINEAR": trilinear_filtering ? "1" : "0",
+            "PSY_GFX_NO_BLOOM": disable_bloom ? "1" : "0",
+            "PSY_GFX_NO_MOTION_BLUR": disable_motion_blur ? "1" : "0",
+            "PSY_GFX_NO_DISTORTION": disable_screen_distortion ? "1" : "0",
+        ]
+    }
+}
+
 struct ControlSettingsData: Codable, Equatable {
     var modern_cam_horiz: Bool = true
     var modern_cam_vert: Bool = true
@@ -331,7 +378,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.7.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.0"
     }
 
     static var psychonautsDataDir: URL {
@@ -748,6 +795,7 @@ enum MacLauncherCore {
         settings: DisplaySettingsData,
         fixes: ModernizationFixesData,
         controls: ControlSettingsData,
+        enhancedGraphics: EnhancedGraphicsData,
         gameDir: String,
         extraArgs: String,
         profilesFound: Int,
@@ -757,6 +805,7 @@ enum MacLauncherCore {
         var extraArgs = ""
         var fixes = ModernizationFixesData()
         var loadedControls: ControlSettingsData? = nil
+        var enhancedGraphics = EnhancedGraphicsData()
 
         if let data = try? Data(contentsOf: launcherConfigURL),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -773,6 +822,20 @@ enum MacLauncherCore {
                let cData = try? JSONSerialization.data(withJSONObject: cDict),
                let decoded = try? JSONDecoder().decode(ControlSettingsData.self, from: cData) {
                 loadedControls = decoded
+            }
+            if let eg = json["enhanced_graphics"] as? [String: Any] {
+                if let v = eg["draw_distance_scale"] as? Double { enhancedGraphics.draw_distance_scale = max(1.0, min(4.0, v)) }
+                if let v = eg["fog_mode"] as? String { enhancedGraphics.fog_mode = v }
+                if let v = eg["anisotropic_filtering"] as? Int { enhancedGraphics.anisotropic_filtering = v }
+                if let v = eg["texture_lod_bias"] as? Double { enhancedGraphics.texture_lod_bias = v }
+                if let v = eg["fov_override"] as? Int { enhancedGraphics.fov_override = v }
+                if let v = eg["blur_quality"] as? Int { enhancedGraphics.blur_quality = v }
+                if let v = eg["shadow_resolution"] as? Int { enhancedGraphics.shadow_resolution = v }
+                if let v = eg["alpha_to_coverage"] as? Bool { enhancedGraphics.alpha_to_coverage = v }
+                if let v = eg["trilinear_filtering"] as? Bool { enhancedGraphics.trilinear_filtering = v }
+                if let v = eg["disable_bloom"] as? Bool { enhancedGraphics.disable_bloom = v }
+                if let v = eg["disable_motion_blur"] as? Bool { enhancedGraphics.disable_motion_blur = v }
+                if let v = eg["disable_screen_distortion"] as? Bool { enhancedGraphics.disable_screen_distortion = v }
             }
         }
 
@@ -799,13 +862,14 @@ enum MacLauncherCore {
         }
 
         let names = listProfileNames(gameDir: gameDir)
-        return (settings, fixes, controls, gameDir, extraArgs, inis.count, names)
+        return (settings, fixes, controls, enhancedGraphics, gameDir, extraArgs, inis.count, names)
     }
 
     static func saveAll(
         settings: DisplaySettingsData,
         fixes: ModernizationFixesData,
         controls: ControlSettingsData,
+        enhancedGraphics: EnhancedGraphicsData,
         gameDir: String,
         extraArgs: String
     ) throws -> (modified: Int, total: Int) {
@@ -837,6 +901,20 @@ enum MacLauncherCore {
                 "joystick_deadzone": controls.joystick_deadzone,
                 "keyboard_bindings": controls.keyboard_bindings,
                 "gamepad_bindings": controls.gamepad_bindings,
+            ],
+            "enhanced_graphics": [
+                "draw_distance_scale": enhancedGraphics.draw_distance_scale,
+                "fog_mode": enhancedGraphics.fog_mode,
+                "anisotropic_filtering": enhancedGraphics.anisotropic_filtering,
+                "texture_lod_bias": enhancedGraphics.texture_lod_bias,
+                "fov_override": enhancedGraphics.fov_override,
+                "blur_quality": enhancedGraphics.blur_quality,
+                "shadow_resolution": enhancedGraphics.shadow_resolution,
+                "alpha_to_coverage": enhancedGraphics.alpha_to_coverage,
+                "trilinear_filtering": enhancedGraphics.trilinear_filtering,
+                "disable_bloom": enhancedGraphics.disable_bloom,
+                "disable_motion_blur": enhancedGraphics.disable_motion_blur,
+                "disable_screen_distortion": enhancedGraphics.disable_screen_distortion,
             ],
         ]
         let jsonData = try JSONSerialization.data(withJSONObject: configDict, options: [.prettyPrinted, .sortedKeys])
@@ -875,9 +953,17 @@ enum MacLauncherCore {
         settings: DisplaySettingsData,
         fixes: ModernizationFixesData,
         controls: ControlSettingsData,
+        enhancedGraphics: EnhancedGraphicsData,
         extraArgs: String
     ) throws -> pid_t {
-        _ = try saveAll(settings: settings, fixes: fixes, controls: controls, gameDir: gameDir, extraArgs: extraArgs)
+        _ = try saveAll(
+            settings: settings,
+            fixes: fixes,
+            controls: controls,
+            enhancedGraphics: enhancedGraphics,
+            gameDir: gameDir,
+            extraArgs: extraArgs
+        )
         guard let appBundle = resolveAppBundle(from: gameDir) else {
             throw NSError(
                 domain: "PsychonautsLauncher",
@@ -895,6 +981,18 @@ enum MacLauncherCore {
         if fixes.macos_disable_steam_overlay {
             env["SteamNoOverlayUIDrawing"] = "1"
             env.removeValue(forKey: "DYLD_INSERT_LIBRARIES")
+        }
+        if !enhancedGraphics.isDefault,
+           let dylibURL = Bundle.main.resourceURL?.appendingPathComponent("libpsygraphics.dylib"),
+           FileManager.default.fileExists(atPath: dylibURL.path) {
+            for (k, v) in enhancedGraphics.envVars() {
+                env[k] = v
+            }
+            if let existing = env["DYLD_INSERT_LIBRARIES"], !existing.isEmpty {
+                env["DYLD_INSERT_LIBRARIES"] = "\(dylibURL.path):\(existing)"
+            } else {
+                env["DYLD_INSERT_LIBRARIES"] = dylibURL.path
+            }
         }
 
         var gameArgs = ["-width", "\(settings.screen_width)", "-height", "\(settings.screen_height)"]
@@ -1069,6 +1167,7 @@ struct ContentView: View {
     @State private var s = DisplaySettingsData()
     @State private var fixes = ModernizationFixesData()
     @State private var controls = ControlSettingsData()
+    @State private var enhancedGraphics = EnhancedGraphicsData()
     @State private var selectedResID: String = "custom"
     @State private var customWidthText = "1280"
     @State private var customHeightText = "800"
@@ -1216,6 +1315,7 @@ struct ContentView: View {
         .onChange(of: s) { _, _ in scheduleAutoSave() }
         .onChange(of: fixes) { _, _ in scheduleAutoSave() }
         .onChange(of: controls) { _, _ in scheduleAutoSave() }
+        .onChange(of: enhancedGraphics) { _, _ in scheduleAutoSave() }
         .onChange(of: gameDir) { _, _ in scheduleAutoSave() }
         .onChange(of: extraArgs) { _, _ in scheduleAutoSave() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -1280,6 +1380,65 @@ struct ContentView: View {
             Toggle("Anti-Aliasing (FSAA)", isOn: $s.fsaa)
             Toggle("Full-Screen Effects (FSFX)", isOn: $s.fsfx)
             Toggle("Advanced Shading", isOn: $s.advanced_shading)
+        }
+
+        Section("Enhanced Graphics") {
+            HStack {
+                Text("Draw Distance")
+                Slider(value: $enhancedGraphics.draw_distance_scale, in: 1.0...4.0, step: 0.5)
+                Text(String(format: "%.1fx", enhancedGraphics.draw_distance_scale))
+                    .monospacedDigit()
+                    .frame(width: 44, alignment: .trailing)
+            }
+            Picker("Distance Fog", selection: $enhancedGraphics.fog_mode) {
+                Text("Default").tag("default")
+                Text("2x Farther").tag("far")
+                Text("4x Farther").tag("minimal")
+                Text("Disabled").tag("off")
+            }
+            Picker("Anisotropic Filtering", selection: $enhancedGraphics.anisotropic_filtering) {
+                Text("Default").tag(0)
+                Text("2x").tag(2)
+                Text("4x").tag(4)
+                Text("8x").tag(8)
+                Text("16x (Best)").tag(16)
+            }
+            Picker("Texture Sharpness (Mipmap Bias)", selection: $enhancedGraphics.texture_lod_bias) {
+                Text("Default (0.0)").tag(0.0)
+                Text("Sharp (-0.5)").tag(-0.5)
+                Text("Extra Sharp (-1.0)").tag(-1.0)
+            }
+            HStack {
+                Text("Camera FOV")
+                Slider(
+                    value: Binding(
+                        get: { Double(enhancedGraphics.fov_override == 0 ? 74 : enhancedGraphics.fov_override) },
+                        set: { let v = Int($0.rounded()); enhancedGraphics.fov_override = v <= 74 ? 0 : v }
+                    ),
+                    in: 74...120,
+                    step: 1
+                )
+                Text(enhancedGraphics.fov_override == 0 ? "Default" : "\(enhancedGraphics.fov_override)°")
+                    .monospacedDigit()
+                    .frame(width: 52, alignment: .trailing)
+            }
+            Picker("Menu Blur / Effects Quality", selection: $enhancedGraphics.blur_quality) {
+                Text("Default (1x)").tag(1)
+                Text("2x").tag(2)
+                Text("4x").tag(4)
+                Text("8x").tag(8)
+            }
+            Picker("Character Shadow Resolution", selection: $enhancedGraphics.shadow_resolution) {
+                Text("Default (1x)").tag(1)
+                Text("2x (256 / 128)").tag(2)
+                Text("4x (512 / 256)").tag(4)
+                Text("8x (1024 / 512)").tag(8)
+            }
+            Toggle("Alpha-to-Coverage (Foliage Anti-Aliasing)", isOn: $enhancedGraphics.alpha_to_coverage)
+            Toggle("Force Trilinear Texture Filtering", isOn: $enhancedGraphics.trilinear_filtering)
+            Toggle("Disable Bloom / Glare", isOn: $enhancedGraphics.disable_bloom)
+            Toggle("Disable Motion Blur", isOn: $enhancedGraphics.disable_motion_blur)
+            Toggle("Disable Screen Distortion / Psychedelic Warp", isOn: $enhancedGraphics.disable_screen_distortion)
         }
 
         Section("macOS Compatibility") {
@@ -1493,6 +1652,7 @@ struct ContentView: View {
         s = loaded.settings
         fixes = loaded.fixes
         controls = loaded.controls
+        enhancedGraphics = loaded.enhancedGraphics
         gameDir = loaded.gameDir
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
@@ -1550,6 +1710,7 @@ struct ContentView: View {
             s.screen_height = rec.1
         }
         fixes = ModernizationFixesData()
+        enhancedGraphics = EnhancedGraphicsData()
         controls = ControlSettingsData(
             keyboard_bindings: ControlPresets.modernKeyboard,
             gamepad_bindings: ControlPresets.modernGamepad
@@ -1578,6 +1739,7 @@ struct ContentView: View {
                 settings: s,
                 fixes: fixes,
                 controls: controls,
+                enhancedGraphics: enhancedGraphics,
                 gameDir: gameDir,
                 extraArgs: extraArgs
             )
@@ -1607,6 +1769,7 @@ struct ContentView: View {
                 settings: s,
                 fixes: fixes,
                 controls: controls,
+                enhancedGraphics: enhancedGraphics,
                 extraArgs: extraArgs
             )
             showToast("Launching Psychonauts…")

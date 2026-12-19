@@ -16,8 +16,10 @@ from typing import Any
 from .controls import ControlSettings, read_controls_from_profile_ini
 from .graphics import (
     EnhancedGraphicsSettings,
+    build_graphics_env_vars,
     build_linux_graphics_env,
     load_enhanced_graphics,
+    sync_windows_d3d9_proxy,
 )
 from .fixes import (
     ModernizationFixes,
@@ -426,6 +428,8 @@ def launch_psychonauts(
         for k in os_env_unset:
             env.pop(k, None)
         env.update(os_env_set)
+        if sync_windows_d3d9_proxy(game_dir, active_gfx):
+            env.update(build_graphics_env_vars(active_gfx))
         proc = subprocess.Popen(
             cmd,
             cwd=str(game_dir),

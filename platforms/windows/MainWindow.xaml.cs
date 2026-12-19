@@ -1,10 +1,9 @@
 using Microsoft.Win32;
 using System.Diagnostics;
-using System.IO;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace PsychonautsLauncher;
 
@@ -19,128 +18,59 @@ public partial class MainWindow : Window
         (3840, 2160),
     ];
 
-    private static readonly Dictionary<string, string> ModernKbPreset = new()
-    {
-        ["MoveForward"] = "W", ["MoveBackward"] = "S", ["MoveLeft"] = "A", ["MoveRight"] = "D",
-        ["Jump"] = "Spacebar", ["Attack"] = "LeftMouse", ["Use"] = "E", ["Cancel"] = "C",
-        ["LockOn/Float"] = "LShift", ["FirstPerson"] = "V",
-        ["PsiPower1"] = "RightMouse", ["PsiPower2"] = "Q", ["PsiPower3"] = "F",
-        ["InventoryMenu"] = "1", ["PsiPowersMenu"] = "2", ["Stats"] = "Tab", ["Journal"] = "Escape",
-    };
-
-    private static readonly Dictionary<string, string> ClassicKbPreset = new()
-    {
-        ["MoveForward"] = "W", ["MoveBackward"] = "S", ["MoveLeft"] = "A", ["MoveRight"] = "D",
-        ["Jump"] = "Spacebar", ["Attack"] = "LeftMouse", ["Use"] = "F", ["Cancel"] = "X",
-        ["LockOn/Float"] = "LShift", ["FirstPerson"] = "Z",
-        ["PsiPower1"] = "RightMouse", ["PsiPower2"] = "Q", ["PsiPower3"] = "E",
-        ["InventoryMenu"] = "1", ["PsiPowersMenu"] = "2", ["Stats"] = "Tab", ["Journal"] = "Escape",
-    };
-
-    private static readonly Dictionary<string, string> EsdfKbPreset = new()
-    {
-        ["MoveForward"] = "E", ["MoveBackward"] = "D", ["MoveLeft"] = "S", ["MoveRight"] = "F",
-        ["Jump"] = "Spacebar", ["Attack"] = "LeftMouse", ["Use"] = "R", ["Cancel"] = "C",
-        ["LockOn/Float"] = "LShift", ["FirstPerson"] = "V",
-        ["PsiPower1"] = "RightMouse", ["PsiPower2"] = "W", ["PsiPower3"] = "G",
-        ["InventoryMenu"] = "1", ["PsiPowersMenu"] = "2", ["Stats"] = "Tab", ["Journal"] = "Escape",
-    };
-
-    private static readonly Dictionary<string, string> ModernGpPreset = new()
-    {
-        ["MoveForward"] = "Up", ["MoveBackward"] = "Down", ["MoveLeft"] = "Left", ["MoveRight"] = "Right",
-        ["Jump"] = "Joy1", ["Attack"] = "Joy3", ["Use"] = "Joy4", ["Cancel"] = "Joy2",
-        ["LockOn/Float"] = "Joy5", ["FirstPerson"] = "Joy10",
-        ["PsiPower1"] = "Joy6", ["PsiPower2"] = "DPadUp", ["PsiPower3"] = "DPadDown",
-        ["InventoryMenu"] = "DPadLeft", ["PsiPowersMenu"] = "DPadRight",
-        ["Stats"] = "Joy7", ["Journal"] = "Joy8",
-    };
-
-    private static readonly Dictionary<string, string> ClassicGpPreset = new()
-    {
-        ["MoveForward"] = "Up", ["MoveBackward"] = "Down", ["MoveLeft"] = "Left", ["MoveRight"] = "Right",
-        ["Jump"] = "Joy2", ["Attack"] = "Joy1", ["Use"] = "Joy4", ["Cancel"] = "Joy3",
-        ["LockOn/Float"] = "Joy5", ["FirstPerson"] = "Joy12",
-        ["PsiPower1"] = "Joy6", ["PsiPower2"] = "Joy7", ["PsiPower3"] = "Joy8",
-        ["InventoryMenu"] = "DPadLeft", ["PsiPowersMenu"] = "DPadRight",
-        ["Stats"] = "Joy11", ["Journal"] = "Joy9",
-    };
+    private static readonly string[] FogModes = ["default", "far", "minimal", "off"];
+    private static readonly int[] AfLevels = [0, 2, 4, 8, 16];
+    private static readonly int[] MsaaLevels = [0, 2, 4, 8];
+    private static readonly double[] SharpnessLevels = [0.0, -0.5, -1.0];
+    private static readonly int[] BlurLevels = [1, 2, 4, 8];
+    private static readonly int[] ShadowResLevels = [1, 2, 4, 8];
 
     private bool _loading = true;
-    private string? _pendingUpdateJson;
-    private bool _canSelfInstallUpdate;
-    private string? _pendingUpdateUrl;
+    private ReleaseUpdateInfo? _pendingUpdate;
+    private readonly DispatcherTimer _saveDebounceTimer;
 
-    private readonly List<(string Key, string Label)> _actions = [];
-    private readonly List<(string Token, string Label)> _kbOptions = [];
-    private readonly List<(string Token, string Label)> _gpOptions = [];
-    private readonly Dictionary<string, string> _kbBindings = new(ClassicKbPreset);
-    private readonly Dictionary<string, string> _gpBindings = new(ModernGpPreset);
+    private readonly Dictionary<string, string> _kbBindings = new(WindowsLauncherCore.ClassicKbPreset);
+    private readonly Dictionary<string, string> _gpBindings = new(WindowsLauncherCore.ModernGpPreset);
     private readonly Dictionary<string, ComboBox> _kbCombos = new();
     private readonly Dictionary<string, ComboBox> _gpCombos = new();
 
     public MainWindow()
     {
         InitializeComponent();
-        Loaded += async (_, _) =>
+
+        _saveDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _saveDebounceTimer.Tick += (_, _) =>
         {
-            await LoadAsync();
+            _saveDebounceTimer.Stop();
+            SaveImmediate();
+        };
+
+        Loaded += (_, _) =>
+        {
+            LoadState();
             _ = CheckUpdatesAsync(manual: false);
         };
-        Activated += async (_, _) =>
+        Activated += (_, _) =>
         {
             if (!_loading)
             {
-                await SyncProfilesAsync(showStatus: false);
+                SyncProfiles(showStatus: false);
             }
         };
     }
 
-    private static string ResolveCorePath()
-    {
-        var bundled = Path.Combine(AppContext.BaseDirectory, "core");
-        if (Directory.Exists(bundled)) return bundled;
-        return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-    }
-
-    private static async Task<JsonElement> RunBridgeAsync(params string[] args)
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = "python",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        psi.ArgumentList.Add("-m");
-        psi.ArgumentList.Add("psychonauts_launcher.core.cli_bridge");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        psi.Environment["PYTHONPATH"] = ResolveCorePath();
-        psi.Environment["PSYCHONAUTS_LAUNCHER_APP_DIR"] = AppContext.BaseDirectory;
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Python not found.");
-        var stdout = await proc.StandardOutput.ReadToEndAsync();
-        await proc.WaitForExitAsync();
-
-        var doc = JsonDocument.Parse(stdout);
-        if (!doc.RootElement.GetProperty("ok").GetBoolean())
-            throw new InvalidOperationException(doc.RootElement.GetProperty("error").GetString() ?? "Bridge failed");
-        return doc.RootElement.GetProperty("data").Clone();
-    }
-
     private void BuildBindingRowsIfNeeded()
     {
-        if (_kbCombos.Count > 0 || _actions.Count == 0) return;
+        if (_kbCombos.Count > 0) return;
 
         KeyboardBindingsPanel.Children.Clear();
         GamepadBindingsPanel.Children.Clear();
 
-        foreach (var (actKey, actLabel) in _actions)
+        foreach (var (actKey, actLabel) in WindowsLauncherCore.InputActions)
         {
             var kbRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
             var kbCombo = new ComboBox { Width = 230, Tag = actKey };
-            foreach (var (_, lbl) in _kbOptions) kbCombo.Items.Add(lbl);
+            foreach (var (_, lbl) in WindowsLauncherCore.KeyboardOptions) kbCombo.Items.Add(lbl);
             kbCombo.SelectionChanged += KbBindingCombo_SelectionChanged;
             DockPanel.SetDock(kbCombo, Dock.Right);
             kbRow.Children.Add(kbCombo);
@@ -150,7 +80,7 @@ public partial class MainWindow : Window
 
             var gpRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
             var gpCombo = new ComboBox { Width = 230, Tag = actKey };
-            foreach (var (_, lbl) in _gpOptions) gpCombo.Items.Add(lbl);
+            foreach (var (_, lbl) in WindowsLauncherCore.GamepadOptions) gpCombo.Items.Add(lbl);
             gpCombo.SelectionChanged += GpBindingCombo_SelectionChanged;
             DockPanel.SetDock(gpCombo, Dock.Right);
             gpRow.Children.Add(gpCombo);
@@ -165,34 +95,36 @@ public partial class MainWindow : Window
         foreach (var (actKey, combo) in _kbCombos)
         {
             var tok = _kbBindings.TryGetValue(actKey, out var v) ? v : "";
-            var idx = _kbOptions.FindIndex(o => string.Equals(o.Token, tok, StringComparison.OrdinalIgnoreCase));
+            var idx = Array.FindIndex(WindowsLauncherCore.KeyboardOptions, o =>
+                string.Equals(o.Token, tok, StringComparison.OrdinalIgnoreCase));
             combo.SelectedIndex = idx >= 0 ? idx : 0;
         }
         foreach (var (actKey, combo) in _gpCombos)
         {
             var tok = _gpBindings.TryGetValue(actKey, out var v) ? v : "";
-            var idx = _gpOptions.FindIndex(o => string.Equals(o.Token, tok, StringComparison.OrdinalIgnoreCase));
+            var idx = Array.FindIndex(WindowsLauncherCore.GamepadOptions, o =>
+                string.Equals(o.Token, tok, StringComparison.OrdinalIgnoreCase));
             combo.SelectedIndex = idx >= 0 ? idx : 0;
         }
     }
 
-    private async void KbBindingCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void KbBindingCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || sender is not ComboBox combo || combo.Tag is not string actKey) return;
         var idx = combo.SelectedIndex;
-        if (idx < 0 || idx >= _kbOptions.Count) return;
-        await ApplyBindingWithSwapAsync(actKey, _kbOptions[idx].Token, isGamepad: false);
+        if (idx < 0 || idx >= WindowsLauncherCore.KeyboardOptions.Length) return;
+        ApplyBindingWithSwap(actKey, WindowsLauncherCore.KeyboardOptions[idx].Token, isGamepad: false);
     }
 
-    private async void GpBindingCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void GpBindingCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || sender is not ComboBox combo || combo.Tag is not string actKey) return;
         var idx = combo.SelectedIndex;
-        if (idx < 0 || idx >= _gpOptions.Count) return;
-        await ApplyBindingWithSwapAsync(actKey, _gpOptions[idx].Token, isGamepad: true);
+        if (idx < 0 || idx >= WindowsLauncherCore.GamepadOptions.Length) return;
+        ApplyBindingWithSwap(actKey, WindowsLauncherCore.GamepadOptions[idx].Token, isGamepad: true);
     }
 
-    private async Task ApplyBindingWithSwapAsync(string action, string newToken, bool isGamepad)
+    private void ApplyBindingWithSwap(string action, string newToken, bool isGamepad)
     {
         var map = isGamepad ? _gpBindings : _kbBindings;
         var oldToken = map.TryGetValue(action, out var cur) ? cur : "";
@@ -214,34 +146,29 @@ public partial class MainWindow : Window
         try { SyncBindingCombos(); }
         finally { _loading = false; }
 
-        try
+        SaveImmediate();
+        if (swappedWith != null)
         {
-            await SaveAsync();
-            if (swappedWith != null)
-            {
-                var otherLbl = _actions.FirstOrDefault(a => a.Key == swappedWith).Label ?? swappedWith;
-                StatusText.Text = $"Swapped binding with {otherLbl}.";
-            }
+            var otherLbl = WindowsLauncherCore.InputActions.FirstOrDefault(a => a.Key == swappedWith).Label ?? swappedWith;
+            StatusText.Text = $"Swapped binding with {otherLbl}.";
         }
-        catch (Exception ex) { StatusText.Text = ex.Message; }
     }
 
-    private async Task LoadAsync()
+    private void LoadState()
     {
         _loading = true;
         try
         {
-            var data = await RunBridgeAsync("load");
-            var s = data.GetProperty("settings");
-            var w = s.GetProperty("screen_width").GetInt32();
-            var h = s.GetProperty("screen_height").GetInt32();
-            WidthBox.Text = w.ToString();
-            HeightBox.Text = h.ToString();
+            BuildBindingRowsIfNeeded();
+            var loaded = WindowsLauncherCore.LoadAll();
+            var s = loaded.Settings;
 
+            WidthBox.Text = s.ScreenWidth.ToString();
+            HeightBox.Text = s.ScreenHeight.ToString();
             var presetIdx = Presets.Length;
             for (var i = 0; i < Presets.Length; i++)
             {
-                if (Presets[i].Width == w && Presets[i].Height == h)
+                if (Presets[i].Width == s.ScreenWidth && Presets[i].Height == s.ScreenHeight)
                 {
                     presetIdx = i;
                     break;
@@ -250,71 +177,57 @@ public partial class MainWindow : Window
             ResolutionCombo.SelectedIndex = presetIdx;
             CustomResolutionPanel.Visibility = presetIdx == Presets.Length ? Visibility.Visible : Visibility.Collapsed;
 
-            FullscreenCheck.IsChecked = s.GetProperty("fullscreen").GetBoolean();
-            VSyncCheck.IsChecked = s.GetProperty("vsync").GetBoolean();
-            FsaaCheck.IsChecked = s.GetProperty("fsaa").GetBoolean();
-            FsfxCheck.IsChecked = s.GetProperty("fsfx").GetBoolean();
-            ShadingCheck.IsChecked = s.GetProperty("advanced_shading").GetBoolean();
-            ShadowsCheck.IsChecked = s.GetProperty("shadows").GetBoolean();
-            GammaSlider.Value = s.GetProperty("gamma_correction").GetDouble();
+            FullscreenCheck.IsChecked = s.Fullscreen;
+            VSyncCheck.IsChecked = s.VSync;
+            FsaaCheck.IsChecked = s.Fsaa;
+            FsfxCheck.IsChecked = s.Fsfx;
+            ShadingCheck.IsChecked = s.AdvancedShading;
+            ShadowsCheck.IsChecked = s.Shadows;
+            GammaSlider.Value = s.GammaCorrection;
             GammaValueText.Text = $"{GammaSlider.Value:0.00}";
 
-            if (data.TryGetProperty("control_catalog", out var cat))
-            {
-                _actions.Clear();
-                foreach (var item in cat.GetProperty("actions").EnumerateArray())
-                    _actions.Add((item.GetProperty("key").GetString() ?? "", item.GetProperty("label").GetString() ?? ""));
-                _kbOptions.Clear();
-                foreach (var item in cat.GetProperty("keyboard_options").EnumerateArray())
-                    _kbOptions.Add((item.GetProperty("token").GetString() ?? "", item.GetProperty("label").GetString() ?? ""));
-                _gpOptions.Clear();
-                foreach (var item in cat.GetProperty("gamepad_options").EnumerateArray())
-                    _gpOptions.Add((item.GetProperty("token").GetString() ?? "", item.GetProperty("label").GetString() ?? ""));
-                BuildBindingRowsIfNeeded();
-            }
+            var eg = loaded.EnhancedGraphics;
+            DrawDistSlider.Value = eg.DrawDistanceScale;
+            DrawDistValueText.Text = $"{eg.DrawDistanceScale:0.0}x";
+            FogCombo.SelectedIndex = Math.Max(0, Array.IndexOf(FogModes, eg.FogMode));
+            AfCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AfLevels, eg.AnisotropicFiltering));
+            MsaaCombo.SelectedIndex = Math.Max(0, Array.IndexOf(MsaaLevels, eg.MsaaSamples));
+            SharpnessCombo.SelectedIndex = Enumerable.Range(0, SharpnessLevels.Length)
+                .MinBy(i => Math.Abs(SharpnessLevels[i] - eg.TextureLodBias));
+            FovSlider.Value = eg.FovOverride == 0 ? 74 : Math.Clamp(eg.FovOverride, 75, 120);
+            FovValueText.Text = eg.FovOverride == 0 ? "Default" : $"{eg.FovOverride}°";
+            BlurQualityCombo.SelectedIndex = Math.Max(0, Array.IndexOf(BlurLevels, eg.BlurQuality));
+            ShadowResCombo.SelectedIndex = Math.Max(0, Array.IndexOf(ShadowResLevels, eg.ShadowResolution));
+            AlphaToCovCheck.IsChecked = eg.AlphaToCoverage;
+            TrilinearCheck.IsChecked = eg.TrilinearFiltering;
 
-            if (data.TryGetProperty("fixes", out var f))
-            {
-                if (f.TryGetProperty("fix_controller_spin", out var cs)) ControllerSpinCheck.IsChecked = cs.GetBoolean();
-                if (f.TryGetProperty("windows_high_dpi_fix", out var hd)) WinHighDpiCheck.IsChecked = hd.GetBoolean();
-                if (f.TryGetProperty("windows_compat_mode", out var cm)) WinCompatCheck.IsChecked = cm.GetBoolean();
-                if (f.TryGetProperty("windows_limit_cpu_cores", out var cc)) WinCpuLimitCheck.IsChecked = cc.GetBoolean();
-            }
+            var f = loaded.Fixes;
+            ControllerSpinCheck.IsChecked = f.FixControllerSpin;
+            WinHighDpiCheck.IsChecked = f.WindowsHighDpiFix;
+            WinCompatCheck.IsChecked = f.WindowsCompatMode;
+            WinCpuLimitCheck.IsChecked = f.WindowsLimitCpuCores;
 
-            if (data.TryGetProperty("controls", out var c))
-            {
-                CamHorizCombo.SelectedIndex = c.GetProperty("modern_cam_horiz").GetBoolean() ? 0 : 1;
-                CamVertCombo.SelectedIndex = c.GetProperty("modern_cam_vert").GetBoolean() ? 0 : 1;
-                FpVertCombo.SelectedIndex = c.GetProperty("invert_fp_vert").GetBoolean() ? 1 : 0;
-                AutoCenterCamCheck.IsChecked = c.GetProperty("auto_center_camera").GetBoolean();
-                AutoLevelCamCheck.IsChecked = c.GetProperty("auto_level_camera_pitch").GetBoolean();
-                RumbleCheck.IsChecked = c.GetProperty("enable_rumble").GetBoolean();
-                MouseSensSlider.Value = c.GetProperty("mouse_sensitivity").GetDouble();
-                MouseSensValueText.Text = $"{MouseSensSlider.Value:0.00}";
-                DeadzoneSlider.Value = c.GetProperty("joystick_deadzone").GetDouble();
-                DeadzoneValueText.Text = $"{DeadzoneSlider.Value:0.00}";
+            var c = loaded.Controls;
+            CamHorizCombo.SelectedIndex = c.ModernCamHoriz ? 0 : 1;
+            CamVertCombo.SelectedIndex = c.ModernCamVert ? 0 : 1;
+            FpVertCombo.SelectedIndex = c.InvertFpVert ? 1 : 0;
+            AutoCenterCamCheck.IsChecked = c.AutoCenterCamera;
+            AutoLevelCamCheck.IsChecked = c.AutoLevelCameraPitch;
+            RumbleCheck.IsChecked = c.EnableRumble;
+            MouseSensSlider.Value = c.MouseSensitivity;
+            MouseSensValueText.Text = $"{MouseSensSlider.Value:0.00}";
+            DeadzoneSlider.Value = c.JoystickDeadzone;
+            DeadzoneValueText.Text = $"{DeadzoneSlider.Value:0.00}";
 
-                if (c.TryGetProperty("keyboard_bindings", out var kbb))
-                {
-                    foreach (var prop in kbb.EnumerateObject())
-                        _kbBindings[prop.Name] = prop.Value.GetString() ?? "";
-                }
-                if (c.TryGetProperty("gamepad_bindings", out var gpb))
-                {
-                    foreach (var prop in gpb.EnumerateObject())
-                        _gpBindings[prop.Name] = prop.Value.GetString() ?? "";
-                }
-                SyncBindingCombos();
-            }
+            foreach (var kv in c.KeyboardBindings) _kbBindings[kv.Key] = kv.Value;
+            foreach (var kv in c.GamepadBindings) _gpBindings[kv.Key] = kv.Value;
+            SyncBindingCombos();
 
-            var cfg = data.GetProperty("config");
-            if (cfg.TryGetProperty("game_dir", out var gd)) GameDirBox.Text = gd.GetString() ?? "";
-            if (cfg.TryGetProperty("extra_args", out var ea)) ArgsBox.Text = ea.GetString() ?? "";
+            GameDirBox.Text = loaded.GameDir;
+            ArgsBox.Text = loaded.ExtraArgs;
 
-            var validGame = data.TryGetProperty("valid_game", out var vg) && vg.GetBoolean();
-            var profilesFound = data.TryGetProperty("profiles_found", out var pf) ? pf.GetInt32() : 0;
-            UpdateStatusPills(validGame, profilesFound);
-            UpdateProfilesSummary(data, profilesFound);
+            UpdateStatusPills(loaded.ValidGame, loaded.ProfilesFound);
+            UpdateProfilesSummary(loaded.ProfileNames, loaded.ProfilesFound);
         }
         catch (Exception ex)
         {
@@ -326,68 +239,96 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task SaveAsync()
+    private (DisplaySettingsData Settings, ModernizationFixesData Fixes, ControlSettingsData Controls, EnhancedGraphicsData Enh) ReadUiState()
     {
         var modernHoriz = CamHorizCombo.SelectedIndex != 1;
         var modernVert = CamVertCombo.SelectedIndex != 1;
         var invertFp = FpVertCombo.SelectedIndex == 1;
         var autoCenter = AutoCenterCamCheck.IsChecked == true;
+        var fovRaw = (int)Math.Round(FovSlider.Value);
 
-        var payload = new
+        var settings = new DisplaySettingsData
         {
-            screen_width = int.TryParse(WidthBox.Text, out var w) ? w : 1920,
-            screen_height = int.TryParse(HeightBox.Text, out var h) ? h : 1080,
-            fullscreen = FullscreenCheck.IsChecked == true,
-            vsync = VSyncCheck.IsChecked == true,
-            fsaa = FsaaCheck.IsChecked == true,
-            fsfx = FsfxCheck.IsChecked == true,
-            advanced_shading = ShadingCheck.IsChecked == true,
-            shadows = ShadowsCheck.IsChecked == true,
-            gamma_correction = GammaSlider.Value,
-            game_dir = GameDirBox.Text,
-            extra_args = ArgsBox.Text,
-            fixes = new
-            {
-                uninvert_camera = modernHoriz && modernVert && !invertFp,
-                fix_controller_spin = ControllerSpinCheck.IsChecked == true,
-                disable_smart_camera = !autoCenter,
-                windows_high_dpi_fix = WinHighDpiCheck.IsChecked == true,
-                windows_compat_mode = WinCompatCheck.IsChecked == true,
-                windows_limit_cpu_cores = WinCpuLimitCheck.IsChecked == true,
-            },
-            controls = new
-            {
-                modern_cam_horiz = modernHoriz,
-                modern_cam_vert = modernVert,
-                invert_fp_vert = invertFp,
-                auto_center_camera = autoCenter,
-                auto_level_camera_pitch = AutoLevelCamCheck.IsChecked == true,
-                enable_rumble = RumbleCheck.IsChecked == true,
-                mouse_sensitivity = MouseSensSlider.Value,
-                joystick_deadzone = DeadzoneSlider.Value,
-                keyboard_bindings = _kbBindings,
-                gamepad_bindings = _gpBindings,
-            },
+            ScreenWidth = int.TryParse(WidthBox.Text, out var w) ? Math.Clamp(w, 640, 7680) : 1920,
+            ScreenHeight = int.TryParse(HeightBox.Text, out var h) ? Math.Clamp(h, 480, 4320) : 1080,
+            Fullscreen = FullscreenCheck.IsChecked == true,
+            VSync = VSyncCheck.IsChecked == true,
+            Fsaa = FsaaCheck.IsChecked == true,
+            Fsfx = FsfxCheck.IsChecked == true,
+            AdvancedShading = ShadingCheck.IsChecked == true,
+            Shadows = ShadowsCheck.IsChecked == true,
+            GammaCorrection = GammaSlider.Value,
         };
-        var res = await RunBridgeAsync("save", JsonSerializer.Serialize(payload));
-        var validGame = res.TryGetProperty("valid_game", out var vg) && vg.GetBoolean();
-        var profilesFound = res.TryGetProperty("profiles_found", out var pf) ? pf.GetInt32() : 0;
-        UpdateStatusPills(validGame, profilesFound);
-        UpdateProfilesSummary(res, profilesFound);
-        StatusText.Text = "";
+
+        var fixes = new ModernizationFixesData
+        {
+            UninvertCamera = modernHoriz && modernVert && !invertFp,
+            FixControllerSpin = ControllerSpinCheck.IsChecked == true,
+            DisableSmartCamera = !autoCenter,
+            WindowsHighDpiFix = WinHighDpiCheck.IsChecked == true,
+            WindowsCompatMode = WinCompatCheck.IsChecked == true,
+            WindowsLimitCpuCores = WinCpuLimitCheck.IsChecked == true,
+        };
+
+        var controls = new ControlSettingsData
+        {
+            ModernCamHoriz = modernHoriz,
+            ModernCamVert = modernVert,
+            InvertFpVert = invertFp,
+            AutoCenterCamera = autoCenter,
+            AutoLevelCameraPitch = AutoLevelCamCheck.IsChecked == true,
+            EnableRumble = RumbleCheck.IsChecked == true,
+            MouseSensitivity = MouseSensSlider.Value,
+            JoystickDeadzone = DeadzoneSlider.Value,
+            KeyboardBindings = new Dictionary<string, string>(_kbBindings),
+            GamepadBindings = new Dictionary<string, string>(_gpBindings),
+        };
+
+        var enh = new EnhancedGraphicsData
+        {
+            DrawDistanceScale = Math.Round(DrawDistSlider.Value * 2.0) / 2.0,
+            FogMode = FogModes[Math.Clamp(FogCombo.SelectedIndex, 0, FogModes.Length - 1)],
+            AnisotropicFiltering = AfLevels[Math.Clamp(AfCombo.SelectedIndex, 0, AfLevels.Length - 1)],
+            MsaaSamples = MsaaLevels[Math.Clamp(MsaaCombo.SelectedIndex, 0, MsaaLevels.Length - 1)],
+            TextureLodBias = SharpnessLevels[Math.Clamp(SharpnessCombo.SelectedIndex, 0, SharpnessLevels.Length - 1)],
+            FovOverride = fovRaw <= 74 ? 0 : fovRaw,
+            BlurQuality = BlurLevels[Math.Clamp(BlurQualityCombo.SelectedIndex, 0, BlurLevels.Length - 1)],
+            ShadowResolution = ShadowResLevels[Math.Clamp(ShadowResCombo.SelectedIndex, 0, ShadowResLevels.Length - 1)],
+            AlphaToCoverage = AlphaToCovCheck.IsChecked == true,
+            TrilinearFiltering = TrilinearCheck.IsChecked == true,
+        };
+
+        return (settings, fixes, controls, enh);
     }
 
-    private void UpdateProfilesSummary(JsonElement payload, int profilesFound)
+    private void ScheduleDebouncedSave()
     {
-        var names = new List<string>();
-        if (payload.TryGetProperty("profile_names", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        if (_loading) return;
+        _saveDebounceTimer.Stop();
+        _saveDebounceTimer.Start();
+    }
+
+    private void SaveImmediate()
+    {
+        if (_loading) return;
+        _saveDebounceTimer.Stop();
+        try
         {
-            foreach (var item in arr.EnumerateArray())
-            {
-                var s = item.GetString();
-                if (!string.IsNullOrWhiteSpace(s)) names.Add(s);
-            }
+            var (settings, fixes, controls, enh) = ReadUiState();
+            var (validGame, profilesFound, names) = WindowsLauncherCore.SaveAll(
+                settings, fixes, controls, enh, GameDirBox.Text, ArgsBox.Text);
+            UpdateStatusPills(validGame, profilesFound);
+            UpdateProfilesSummary(names, profilesFound);
+            StatusText.Text = "";
         }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+        }
+    }
+
+    private void UpdateProfilesSummary(List<string> names, int profilesFound)
+    {
         if (names.Count == 0 && profilesFound == 0)
         {
             ProfilesTitleText.Text = "No save profiles found yet";
@@ -403,17 +344,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task SyncProfilesAsync(bool showStatus)
+    private void SyncProfiles(bool showStatus)
     {
         try
         {
-            var res = await RunBridgeAsync("apply-fixes");
-            var total = res.TryGetProperty("total", out var t) ? t.GetInt32() : 0;
-            var modified = res.TryGetProperty("modified", out var m) ? m.GetInt32() : 0;
+            var (_, fixes, controls, _) = ReadUiState();
+            var (modified, total) = WindowsLauncherCore.ApplyProfileFixes(
+                controls, fixes.FixControllerSpin, GameDirBox.Text);
+            var names = WindowsLauncherCore.ListProfileNames(GameDirBox.Text);
             ProfilesPillText.Text = total > 0
                 ? $"{total} Profile{(total == 1 ? "" : "s")} Synced"
                 : "Auto-Sync Ready";
-            UpdateProfilesSummary(res, total);
+            UpdateProfilesSummary(names, total);
             if (showStatus)
             {
                 if (total == 0)
@@ -430,10 +372,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void SyncProfiles_Click(object sender, RoutedEventArgs e)
-    {
-        await SyncProfilesAsync(showStatus: true);
-    }
+    private void SyncProfiles_Click(object sender, RoutedEventArgs e) => SyncProfiles(showStatus: true);
 
     private void UpdateStatusPills(bool validGame, int profilesFound)
     {
@@ -455,7 +394,7 @@ public partial class MainWindow : Window
             : "Auto-Sync Ready";
     }
 
-    private async void ResolutionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ResolutionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
         var idx = ResolutionCombo.SelectedIndex;
@@ -468,84 +407,78 @@ public partial class MainWindow : Window
             HeightBox.Text = Presets[idx].Height.ToString();
             _loading = false;
         }
-        try { await SaveAsync(); }
-        catch (Exception ex) { StatusText.Text = ex.Message; }
+        SaveImmediate();
     }
 
-    private async void ControlSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading) return;
-        try { await SaveAsync(); }
-        catch (Exception ex) { StatusText.Text = ex.Message; }
-    }
+    private void ControlSelectionChanged(object sender, SelectionChangedEventArgs e) => SaveImmediate();
+    private void SettingChanged(object sender, RoutedEventArgs e) => SaveImmediate();
 
-    private async void SettingChanged(object sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-        try { await SaveAsync(); }
-        catch (Exception ex) { StatusText.Text = ex.Message; }
-    }
-
-    private async void GammaSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void GammaSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (GammaValueText != null) GammaValueText.Text = $"{GammaSlider.Value:0.00}";
-        if (_loading) return;
-        try { await SaveAsync(); }
-        catch (Exception ex) { StatusText.Text = ex.Message; }
+        ScheduleDebouncedSave();
     }
 
-    private async void MouseSensSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void DrawDistSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (DrawDistValueText != null) DrawDistValueText.Text = $"{DrawDistSlider.Value:0.0}x";
+        ScheduleDebouncedSave();
+    }
+
+    private void FovSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (FovValueText != null)
+        {
+            var v = (int)Math.Round(FovSlider.Value);
+            FovValueText.Text = v <= 74 ? "Default" : $"{v}°";
+        }
+        ScheduleDebouncedSave();
+    }
+
+    private void MouseSensSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (MouseSensValueText != null) MouseSensValueText.Text = $"{MouseSensSlider.Value:0.00}";
-        if (_loading) return;
-        try { await SaveAsync(); }
-        catch (Exception ex) { StatusText.Text = ex.Message; }
+        ScheduleDebouncedSave();
     }
 
-    private async void DeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void DeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (DeadzoneValueText != null) DeadzoneValueText.Text = $"{DeadzoneSlider.Value:0.00}";
-        if (_loading) return;
-        try { await SaveAsync(); }
-        catch (Exception ex) { StatusText.Text = ex.Message; }
+        ScheduleDebouncedSave();
     }
 
-    private async Task ApplyPresetDictAsync(Dictionary<string, string> preset, bool isGamepad, string label)
+    private void ApplyPresetDict(Dictionary<string, string> preset, bool isGamepad, string label)
     {
         var target = isGamepad ? _gpBindings : _kbBindings;
         foreach (var kv in preset) target[kv.Key] = kv.Value;
         _loading = true;
         try { SyncBindingCombos(); }
         finally { _loading = false; }
-        try
-        {
-            await SaveAsync();
-            StatusText.Text = label;
-        }
-        catch (Exception ex) { StatusText.Text = ex.Message; }
+        SaveImmediate();
+        StatusText.Text = label;
     }
 
-    private async void KbPresetModern_Click(object sender, RoutedEventArgs e) =>
-        await ApplyPresetDictAsync(ModernKbPreset, false, "Applied Modern PC preset.");
+    private void KbPresetModern_Click(object sender, RoutedEventArgs e) =>
+        ApplyPresetDict(WindowsLauncherCore.ModernKbPreset, false, "Applied Modern PC preset.");
 
-    private async void KbPresetClassic_Click(object sender, RoutedEventArgs e) =>
-        await ApplyPresetDictAsync(ClassicKbPreset, false, "Applied Classic PC preset.");
+    private void KbPresetClassic_Click(object sender, RoutedEventArgs e) =>
+        ApplyPresetDict(WindowsLauncherCore.ClassicKbPreset, false, "Applied Classic PC preset.");
 
-    private async void KbPresetEsdf_Click(object sender, RoutedEventArgs e) =>
-        await ApplyPresetDictAsync(EsdfKbPreset, false, "Applied ESDF preset.");
+    private void KbPresetEsdf_Click(object sender, RoutedEventArgs e) =>
+        ApplyPresetDict(WindowsLauncherCore.EsdfKbPreset, false, "Applied ESDF preset.");
 
-    private async void GpPresetModern_Click(object sender, RoutedEventArgs e) =>
-        await ApplyPresetDictAsync(ModernGpPreset, true, "Applied Modern Controller preset.");
+    private void GpPresetModern_Click(object sender, RoutedEventArgs e) =>
+        ApplyPresetDict(WindowsLauncherCore.ModernGpPreset, true, "Applied Modern Controller preset.");
 
-    private async void GpPresetClassic_Click(object sender, RoutedEventArgs e) =>
-        await ApplyPresetDictAsync(ClassicGpPreset, true, "Applied Classic Gamepad preset.");
+    private void GpPresetClassic_Click(object sender, RoutedEventArgs e) =>
+        ApplyPresetDict(WindowsLauncherCore.ClassicGpPreset, true, "Applied Classic Gamepad preset.");
 
-    private async void PlayButton_Click(object sender, RoutedEventArgs e)
+    private void PlayButton_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            await SaveAsync();
-            await RunBridgeAsync("play");
+            var (settings, fixes, controls, enh) = ReadUiState();
+            WindowsLauncherCore.LaunchGame(settings, fixes, controls, enh, GameDirBox.Text, ArgsBox.Text);
             StatusText.Text = "Launching Psychonauts…";
         }
         catch (Exception ex)
@@ -560,10 +493,11 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.FolderName))
         {
             GameDirBox.Text = dlg.FolderName;
+            SaveImmediate();
         }
     }
 
-    private async void DefaultsButton_Click(object sender, RoutedEventArgs e)
+    private void DefaultsButton_Click(object sender, RoutedEventArgs e)
     {
         _loading = true;
         ResolutionCombo.SelectedIndex = 2;
@@ -579,6 +513,19 @@ public partial class MainWindow : Window
         GammaSlider.Value = 1.0;
         GammaValueText.Text = "1.00";
 
+        DrawDistSlider.Value = 1.0;
+        DrawDistValueText.Text = "1.0x";
+        FogCombo.SelectedIndex = 0;
+        AfCombo.SelectedIndex = 0;
+        MsaaCombo.SelectedIndex = 0;
+        SharpnessCombo.SelectedIndex = 0;
+        FovSlider.Value = 74;
+        FovValueText.Text = "Default";
+        BlurQualityCombo.SelectedIndex = 0;
+        ShadowResCombo.SelectedIndex = 0;
+        AlphaToCovCheck.IsChecked = false;
+        TrilinearCheck.IsChecked = false;
+
         CamHorizCombo.SelectedIndex = 0;
         CamVertCombo.SelectedIndex = 0;
         FpVertCombo.SelectedIndex = 0;
@@ -590,38 +537,29 @@ public partial class MainWindow : Window
         MouseSensValueText.Text = "0.50";
         DeadzoneSlider.Value = 0.15;
         DeadzoneValueText.Text = "0.15";
-        foreach (var kv in ModernKbPreset) _kbBindings[kv.Key] = kv.Value;
-        foreach (var kv in ModernGpPreset) _gpBindings[kv.Key] = kv.Value;
+        foreach (var kv in WindowsLauncherCore.ModernKbPreset) _kbBindings[kv.Key] = kv.Value;
+        foreach (var kv in WindowsLauncherCore.ModernGpPreset) _gpBindings[kv.Key] = kv.Value;
         SyncBindingCombos();
 
         WinHighDpiCheck.IsChecked = true;
         WinCompatCheck.IsChecked = false;
         WinCpuLimitCheck.IsChecked = false;
         _loading = false;
-        try
-        {
-            await SaveAsync();
-            StatusText.Text = "Restored recommended defaults.";
-        }
-        catch (Exception ex)
-        {
-            StatusText.Text = ex.Message;
-        }
+
+        SaveImmediate();
+        StatusText.Text = "Restored recommended defaults.";
     }
 
     private async Task CheckUpdatesAsync(bool manual)
     {
         try
         {
-            var data = await RunBridgeAsync("check-update");
-            if (data.TryGetProperty("available", out var avail) && avail.GetBoolean())
+            var upd = await WindowsLauncherCore.CheckForUpdateAsync();
+            if (upd != null)
             {
-                var tag = data.TryGetProperty("tag", out var t) ? t.GetString() ?? "" : "";
-                _pendingUpdateJson = data.GetRawText();
-                _canSelfInstallUpdate = data.TryGetProperty("can_self_install", out var c) && c.GetBoolean();
-                _pendingUpdateUrl = data.TryGetProperty("html_url", out var u) ? u.GetString() : null;
-                UpdateBannerText.Text = $"Psychonauts Launcher {tag} is available.";
-                UpdateButton.Content = _canSelfInstallUpdate ? "Update Now" : "View Release";
+                _pendingUpdate = upd;
+                UpdateBannerText.Text = $"Psychonauts Launcher {upd.Tag} is available.";
+                UpdateButton.Content = upd.CanSelfInstall ? "Update Now" : "View Release";
                 UpdateBanner.Visibility = Visibility.Visible;
             }
             else
@@ -636,18 +574,16 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
-    {
+    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e) =>
         await CheckUpdatesAsync(manual: true);
-    }
 
     private async void UpdateButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrEmpty(_pendingUpdateJson)) return;
-        if (!_canSelfInstallUpdate)
+        if (_pendingUpdate == null) return;
+        if (!_pendingUpdate.CanSelfInstall)
         {
-            if (!string.IsNullOrEmpty(_pendingUpdateUrl))
-                Process.Start(new ProcessStartInfo(_pendingUpdateUrl) { UseShellExecute = true });
+            if (!string.IsNullOrEmpty(_pendingUpdate.HtmlUrl))
+                Process.Start(new ProcessStartInfo(_pendingUpdate.HtmlUrl) { UseShellExecute = true });
             return;
         }
         try
@@ -655,8 +591,7 @@ public partial class MainWindow : Window
             UpdateButton.IsEnabled = false;
             UpdateButton.Content = "Updating…";
             StatusText.Text = "Downloading and installing update…";
-            var res = await RunBridgeAsync("install-update", _pendingUpdateJson);
-            StatusText.Text = res.TryGetProperty("message", out var m) ? m.GetString() ?? "Updated." : "Updated.";
+            await WindowsLauncherCore.InstallUpdateAsync(_pendingUpdate);
             Application.Current.Shutdown();
         }
         catch (Exception ex)

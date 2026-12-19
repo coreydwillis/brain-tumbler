@@ -33,6 +33,8 @@ from ..core.graphics import (  # noqa: E402
     LOD_MODE_DESCRIPTIONS,
     LOD_MODES,
     MSAA_LEVELS,
+    SHADOW_DISTANCE_LEVELS,
+    SHADOW_RESOLUTION_LEVELS,
     SHARPNESS_LEVELS,
     EnhancedGraphicsSettings,
     find_linux_graphics_library,
@@ -461,12 +463,70 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         blur_scale.connect("value-changed", self._on_blur_quality_changed)
         self.blur_scale = blur_scale
         blur_row = Adw.ActionRow(
-            title="Menu Blur / Depth-of-Field Quality",
-            subtitle="Upscale the low-res 160x120 menu blur and 320x240 bloom textures (1x Default up to 8x).",
+            title="Menu Blur / Effects Quality",
+            subtitle="Upscale low-res menu blur, pause backdrop, bloom, and psychic projection buffers (1x Default up to 8x).",
         )
         blur_row.add_suffix(blur_scale)
         blur_row.add_suffix(self.blur_label)
         enh_group.add(blur_row)
+
+        self.shadow_res_row = _make_combo_row(
+            "Character Shadow Resolution",
+            "Upscale Raz (128x128) and NPC (64x64) projected shadow maps for crisper shadows.",
+            ["Default (1x)", "2x (256 / 128)", "4x (512 / 256)", "8x (1024 / 512)"],
+            sensitive=self.has_graphics_mod,
+            on_changed=self._save_enhanced_graphics,
+        )
+        enh_group.add(self.shadow_res_row)
+
+        self.shadow_dist_row = _make_combo_row(
+            "NPC Shadow Draw Distance",
+            "Extend the distance at which NPC projected shadows remain visible.",
+            ["Default (1x)", "2x Farther", "4x Farther", "10x (Match Player)"],
+            sensitive=self.has_graphics_mod,
+            on_changed=self._save_enhanced_graphics,
+        )
+        enh_group.add(self.shadow_dist_row)
+
+        self.a2c_row = Adw.SwitchRow(
+            title="Alpha-to-Coverage (Foliage Anti-Aliasing)",
+            subtitle="Smooth jagged edges on grass, leaves, and fences when MSAA is enabled.",
+            sensitive=self.has_graphics_mod,
+        )
+        self.a2c_row.connect("notify::active", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.a2c_row)
+
+        self.trilinear_row = Adw.SwitchRow(
+            title="Force Trilinear Texture Filtering",
+            subtitle="Smooth mipmap transition seams across ground and distant surfaces.",
+            sensitive=self.has_graphics_mod,
+        )
+        self.trilinear_row.connect("notify::active", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.trilinear_row)
+
+        self.no_bloom_row = Adw.SwitchRow(
+            title="Disable Bloom / Glare",
+            subtitle="Turn off the glare bloom pass while keeping other full-screen effects active.",
+            sensitive=self.has_graphics_mod,
+        )
+        self.no_bloom_row.connect("notify::active", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.no_bloom_row)
+
+        self.no_mblur_row = Adw.SwitchRow(
+            title="Disable Motion Blur",
+            subtitle="Turn off the motion blur overlay without disabling FSFX.",
+            sensitive=self.has_graphics_mod,
+        )
+        self.no_mblur_row.connect("notify::active", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.no_mblur_row)
+
+        self.no_distort_row = Adw.SwitchRow(
+            title="Disable Screen Distortion / Psychedelic Warp",
+            subtitle="Turn off full-screen warping effects for visual clarity or motion comfort.",
+            sensitive=self.has_graphics_mod,
+        )
+        self.no_distort_row.connect("notify::active", lambda *_: self._save_enhanced_graphics())
+        enh_group.add(self.no_distort_row)
 
         display_page.add(enh_group)
 
@@ -787,6 +847,18 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             blur_idx = BLUR_QUALITY_LEVELS.index(eg.blur_quality) if eg.blur_quality in BLUR_QUALITY_LEVELS else 0
             self.blur_scale.set_value(blur_idx)
             self.blur_label.set_label("Default" if eg.blur_quality == 1 else f"{eg.blur_quality}x")
+            sres_idx = SHADOW_RESOLUTION_LEVELS.index(eg.shadow_resolution) if eg.shadow_resolution in SHADOW_RESOLUTION_LEVELS else 0
+            self.shadow_res_row.set_selected(sres_idx)
+            sdist_idx = min(
+                range(len(SHADOW_DISTANCE_LEVELS)),
+                key=lambda i: abs(SHADOW_DISTANCE_LEVELS[i] - eg.shadow_distance_scale),
+            )
+            self.shadow_dist_row.set_selected(sdist_idx)
+            self.a2c_row.set_active(eg.alpha_to_coverage)
+            self.trilinear_row.set_active(eg.trilinear_filtering)
+            self.no_bloom_row.set_active(eg.disable_bloom)
+            self.no_mblur_row.set_active(eg.disable_motion_blur)
+            self.no_distort_row.set_active(eg.disable_screen_distortion)
 
             gdir = self.cfg.get("game_dir", "")
             self.game_dir_row.set_subtitle(_esc(gdir) if gdir else "Not found. Choose your Psychonauts folder.")
@@ -947,6 +1019,13 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             hud_scale=round(self.hud_scale.get_value() * 20.0) / 20.0,
             hud_fix_aspect=self.hud_aspect_row.get_active(),
             blur_quality=BLUR_QUALITY_LEVELS[blur_idx],
+            shadow_resolution=SHADOW_RESOLUTION_LEVELS[self.shadow_res_row.get_selected()],
+            shadow_distance_scale=SHADOW_DISTANCE_LEVELS[self.shadow_dist_row.get_selected()],
+            alpha_to_coverage=self.a2c_row.get_active(),
+            trilinear_filtering=self.trilinear_row.get_active(),
+            disable_bloom=self.no_bloom_row.get_active(),
+            disable_motion_blur=self.no_mblur_row.get_active(),
+            disable_screen_distortion=self.no_distort_row.get_active(),
         )
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)

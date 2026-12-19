@@ -14,6 +14,14 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp .build/release/PsychonautsLauncher "$app/Contents/MacOS/PsychonautsLauncher"
 sed "s/@VERSION@/$version/g" Info.plist.in > "$app/Contents/Info.plist"
 
+# Build universal (x86_64 + arm64) macOS runtime graphics enhancer dylib
+if [ -f ../../native/macos/psygraphics.c ]; then
+    clang -dynamiclib -arch x86_64 -arch arm64 -O2 -Wall -Wextra \
+        ../../native/macos/psygraphics.c \
+        -framework OpenGL -ldl -lm \
+        -o "$app/Contents/Resources/libpsygraphics.dylib"
+fi
+
 # Generate AppIcon.icns from 1024x1024 AppIcon.png
 if [ -f AppIcon.png ]; then
     iconset=out/AppIcon.iconset

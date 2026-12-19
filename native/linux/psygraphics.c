@@ -18,6 +18,11 @@
 #define SDL_GL_MULTISAMPLESAMPLES_ATTR 14
 #define GL_TEXTURE_FILTER_CONTROL_ENUM 0x8500u
 #define GL_TEXTURE_LOD_BIAS_ENUM       0x8501u
+#define GL_ALPHA_TEST_ENUM             0x0BC0u
+#define GL_SAMPLE_ALPHA_TO_COV_ENUM    0x809Eu
+#define GL_TEXTURE_MIN_FILTER_ENUM     0x2801u
+#define GL_LINEAR_MIPMAP_NEAREST_ENUM  0x2701u
+#define GL_LINEAR_MIPMAP_LINEAR_ENUM   0x2703u
 
 enum LodMode {
     LOD_DEFAULT = 0,
@@ -37,6 +42,9 @@ typedef int   (*fn_SDL_GL_SetAttribute)(int attr, int value);
 typedef void  (*fn_SDL_GL_SwapBuffers)(void);
 typedef void *(*fn_SDL_GL_GetProcAddress)(const char *proc);
 typedef void  (*fn_glTexEnvf)(unsigned int target, unsigned int pname, float param);
+typedef void  (*fn_glEnable)(unsigned int cap);
+typedef void  (*fn_glDisable)(unsigned int cap);
+typedef void  (*fn_glTexParameteri)(unsigned int target, unsigned int pname, int param);
 
 typedef void *(*fn_GameApp_GetRenderCamera)(void *app);
 typedef void *(*fn_GameApp_GetCurrentCamera)(void *app);
@@ -69,12 +77,22 @@ static int   g_fov_override = 0;
 static float g_hud_scale = 1.0f;
 static int   g_hud_fix_aspect = 0;
 static int   g_blur_quality = 1;
+static int   g_shadow_res = 1;
+static float g_shadow_dist_scale = 1.0f;
+static int   g_alpha_to_cov = 0;
+static int   g_trilinear = 0;
+static int   g_no_bloom = 0;
+static int   g_no_motion_blur = 0;
+static int   g_no_distortion = 0;
 
 /* Resolved real SDL / GL functions */
 static fn_SDL_GL_SetAttribute   real_SDL_GL_SetAttribute = NULL;
 static fn_SDL_GL_SwapBuffers    real_SDL_GL_SwapBuffers = NULL;
 static fn_SDL_GL_GetProcAddress real_SDL_GL_GetProcAddress = NULL;
 static fn_glTexEnvf             real_glTexEnvf = NULL;
+static fn_glEnable              real_glEnable = NULL;
+static fn_glDisable             real_glDisable = NULL;
+static fn_glTexParameteri       real_glTexParameteri = NULL;
 
 /* Resolved Psychonauts engine symbols */
 static void **sym_gGameApp = NULL;
@@ -99,6 +117,9 @@ static size_t g_trampoline_used = 0;
 static int g_hud_hooks_installed = 0;
 static int g_blur_hook_installed = 0;
 static int g_blur_textures_upscaled = 0;
+static int g_shadow_textures_upscaled = 0;
+static int g_shadow_dist_patched = 0;
+static int g_postfx_patched = 0;
 static int g_logged_hud_scale = 0;
 
 /* Per-scene / per-camera tracking so multipliers never compound frame-over-frame */
@@ -135,10 +156,12 @@ static void reset_diag_log(void) {
     if (!fp) return;
     fprintf(
         fp,
-        "[psygraphics] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d hud_scale=%.2f hud_aspect=%d blur=%dx\n",
+        "[psygraphics] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d hud_scale=%.2f hud_aspect=%d blur=%dx shadow_res=%dx shadow_dist=%.1fx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d\n",
         (int)getpid(), g_lod_mode, g_draw_dist_scale, g_fog_mode,
         g_af_level, g_msaa_samples, g_mip_bias, g_fov_override,
-        g_hud_scale, g_hud_fix_aspect, g_blur_quality
+        g_hud_scale, g_hud_fix_aspect, g_blur_quality,
+        g_shadow_res, g_shadow_dist_scale, g_alpha_to_cov, g_trilinear,
+        g_no_bloom, g_no_motion_blur, g_no_distortion
     );
     fclose(fp);
 }
@@ -208,6 +231,33 @@ static void parse_env_config(void) {
         int n = atoi(v);
         if (n == 2 || n == 4 || n == 8) g_blur_quality = n;
     }
+
+    v = getenv("PSY_GFX_SHADOW_RES");
+    if (v && *v) {
+        int n = atoi(v);
+        if (n == 2 || n == 4 || n == 8) g_shadow_res = n;
+    }
+
+    v = getenv("PSY_GFX_SHADOW_DIST");
+    if (v && *v) {
+        float f = strtof(v, NULL);
+        if (f >= 1.0f && f <= 10.0f) g_shadow_dist_scale = f;
+    }
+
+    v = getenv("PSY_GFX_ALPHA_TO_COV");
+    if (v && *v) g_alpha_to_cov = (atoi(v) != 0) ? 1 : 0;
+
+    v = getenv("PSY_GFX_TRILINEAR");
+    if (v && *v) g_trilinear = (atoi(v) != 0) ? 1 : 0;
+
+    v = getenv("PSY_GFX_NO_BLOOM");
+    if (v && *v) g_no_bloom = (atoi(v) != 0) ? 1 : 0;
+
+    v = getenv("PSY_GFX_NO_MOTION_BLUR");
+    if (v && *v) g_no_motion_blur = (atoi(v) != 0) ? 1 : 0;
+
+    v = getenv("PSY_GFX_NO_DISTORTION");
+    if (v && *v) g_no_distortion = (atoi(v) != 0) ? 1 : 0;
 }
 
 static uint32_t get_sprite_data_hwm(void *sprite_mgr) {
@@ -298,14 +348,32 @@ static uint32_t hook_CreateBitmapTexture(
     void *self, uint32_t fmt, uint32_t w, uint32_t h, uint32_t levels, uint32_t flags, uint32_t extra
 ) {
     if (!orig_CreateBitmapTexture) return 0;
-    if (g_blur_quality > 1 && levels <= 1) {
-        /* Upscale the 160x120 menu/DOF motion-blur targets and 320x240 glare/bloom targets */
-        if ((w == 160 && h == 120) || (w == 320 && h == 240)) {
+    if (levels <= 1 && (flags & 0x8u) != 0) {
+        /* 1. Projected character & NPC shadow maps (128x128 Raz, 64x64 NPCs) */
+        if (g_shadow_res > 1 && flags == 0x8u &&
+            ((w == 128 && h == 128) || (w == 64 && h == 64))) {
+            uint32_t nw = w * (uint32_t)g_shadow_res;
+            uint32_t nh = h * (uint32_t)g_shadow_res;
+            if (nw > 2048) nw = 2048;
+            if (nh > 2048) nh = 2048;
+            g_shadow_textures_upscaled++;
+            w = nw;
+            h = nh;
+        }
+        /* 2. Menu blur/DOF, pause snapshot (256x256), glare/bloom (320x240), downsampled blur chain (80x60, 32x32) */
+        else if (g_blur_quality > 1 &&
+                 ((w == 160 && h == 120) || (w == 320 && h == 240) ||
+                  (w == 256 && h == 256) || (w == 80 && h == 60) ||
+                  (w == 32 && h == 32))) {
             uint32_t nw = w * (uint32_t)g_blur_quality;
             uint32_t nh = h * (uint32_t)g_blur_quality;
             if (nw > 2560) {
                 nh = (nh * 2560u) / nw;
                 nw = 2560;
+            }
+            if (nh > 2560) {
+                nw = (nw * 2560u) / nh;
+                nh = 2560;
             }
             g_blur_textures_upscaled++;
             w = nw;
@@ -382,10 +450,78 @@ static void install_hud_hooks_if_needed(void) {
     }
 }
 
+static int patch_function_ret(void *target) {
+    if (!target) return 0;
+    const uint8_t *p = (const uint8_t *)target;
+    /* Verify standard cdecl prologue: push ebp; mov ebp,esp (55 89 E5) */
+    if (p[0] != 0x55 || p[1] != 0x89 || p[2] != 0xE5) return 0;
+    long page_sz = sysconf(_SC_PAGESIZE);
+    if (page_sz <= 0) page_sz = 4096;
+    uintptr_t page_start = (uintptr_t)target & ~(uintptr_t)(page_sz - 1);
+    if (mprotect((void *)page_start, (size_t)page_sz, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
+        return 0;
+    }
+    *(uint8_t *)target = 0xC3; /* ret */
+    mprotect((void *)page_start, (size_t)page_sz, PROT_READ | PROT_EXEC);
+    return 1;
+}
+
+static void patch_npc_shadow_distance_if_needed(void) {
+    if (g_shadow_dist_scale <= 1.01f) return;
+    void *fn = dlsym(RTLD_DEFAULT, "_ZN7GameApp31renderProjectedShadowsToTextureEv");
+    if (!fn) return;
+    const uint8_t *code = (const uint8_t *)fn;
+    /* Scan for mov [player_dist=1000.0f], eax followed closely by mov [npc_dist=100.0f], eax */
+    for (size_t i = 0; i < 0x900; i++) {
+        if (code[i] == 0xA1 && code[i + 5] == 0xEB && code[i + 7] == 0xA1) {
+            uint32_t addr_player = 0, addr_npc = 0;
+            memcpy(&addr_player, code + i + 1, 4);
+            memcpy(&addr_npc, code + i + 8, 4);
+            if (addr_player > 0x08048000u && addr_npc > 0x08048000u &&
+                addr_player < 0x09000000u && addr_npc < 0x09000000u) {
+                float pval = *(const float *)(uintptr_t)addr_player;
+                float nval = *(const float *)(uintptr_t)addr_npc;
+                if (fabsf(pval - 1000.0f) < 1.0f && fabsf(nval - 100.0f) < 1.0f) {
+                    long page_sz = sysconf(_SC_PAGESIZE);
+                    if (page_sz <= 0) page_sz = 4096;
+                    uintptr_t page_start = (uintptr_t)addr_npc & ~(uintptr_t)(page_sz - 1);
+                    if (mprotect((void *)page_start, (size_t)page_sz, PROT_READ | PROT_WRITE) == 0) {
+                        float target = 100.0f * g_shadow_dist_scale;
+                        if (target > 1000.0f) target = 1000.0f;
+                        *(float *)(uintptr_t)addr_npc = target;
+                        mprotect((void *)page_start, (size_t)page_sz, PROT_READ);
+                        g_shadow_dist_patched = 1;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+}
+
+static void install_postfx_and_texture_patches(void) {
+    if (g_postfx_patched) return;
+    g_postfx_patched = 1;
+
+    /* Always prevent legacy low-VRAM automatic texture downscaling when enhanced graphics are active */
+    patch_function_ret(dlsym(RTLD_DEFAULT, "_ZN19EGameTextureManager18AutoReduceTexturesEj"));
+
+    if (g_no_bloom) {
+        patch_function_ret(dlsym(RTLD_DEFAULT, "_ZN7GameApp19renderGlareToScreenEPK5EVec2S2_"));
+    }
+    if (g_no_motion_blur) {
+        patch_function_ret(dlsym(RTLD_DEFAULT, "_ZN7GameApp24renderMotionBlurToScreenEv"));
+    }
+    if (g_no_distortion) {
+        patch_function_ret(dlsym(RTLD_DEFAULT, "_ZN7GameApp25renderPsychedelicToScreenEv"));
+        patch_function_ret(dlsym(RTLD_DEFAULT, "_ZN7GameApp23ApplyDistortionToScreenEjfRK5EVec3P5ERect"));
+    }
+}
+
 static void install_blur_hook_if_needed(void) {
     if (g_blur_hook_installed) return;
     g_blur_hook_installed = 1;
-    if (g_blur_quality <= 1) return;
+    if (g_blur_quality <= 1 && g_shadow_res <= 1) return;
 
     void *p_cbt = dlsym(RTLD_DEFAULT, "_ZN9ERenderer19CreateBitmapTextureE13TEXTUREFORMATjjjjj");
     if (p_cbt) {
@@ -429,6 +565,8 @@ static void init_once(void) {
     reset_diag_log();
     install_hud_hooks_if_needed();
     install_blur_hook_if_needed();
+    patch_npc_shadow_distance_if_needed();
+    install_postfx_and_texture_patches();
 }
 
 static void apply_frame_enhancements(void) {
@@ -607,18 +745,68 @@ static void apply_frame_enhancements(void) {
         char buf[512];
         snprintf(
             buf, sizeof(buf),
-            "[psygraphics] first frame active: cam=%p hudHook=%d cntHook=%d blurHook=%d blurTex=%d farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f)\n",
+            "[psygraphics] first frame active: cam=%p hudHook=%d cntHook=%d rtHook=%d blurTex=%d shadowTex=%d shadowDistPatched=%d farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f)\n",
             cam,
             orig_PersistentHUD_Render != NULL ? 1 : 0,
             orig_HUDCounter_Render != NULL ? 1 : 0,
             orig_CreateBitmapTexture != NULL ? 1 : 0,
             g_blur_textures_upscaled,
+            g_shadow_textures_upscaled,
+            g_shadow_dist_patched,
             g_last_applied_farz,
             g_last_cull_max, g_last_cull_min,
             g_last_thaw_sq, g_last_freeze_sq
         );
         write_diag_log(buf);
     }
+}
+
+static void wrap_glEnable(unsigned int cap) {
+    if (real_glEnable) {
+        real_glEnable(cap);
+        if (g_is_psychonauts && g_alpha_to_cov && cap == GL_ALPHA_TEST_ENUM) {
+            real_glEnable(GL_SAMPLE_ALPHA_TO_COV_ENUM);
+        }
+    }
+}
+
+static void wrap_glDisable(unsigned int cap) {
+    if (real_glDisable) {
+        real_glDisable(cap);
+        if (g_is_psychonauts && g_alpha_to_cov && cap == GL_ALPHA_TEST_ENUM) {
+            real_glDisable(GL_SAMPLE_ALPHA_TO_COV_ENUM);
+        }
+    }
+}
+
+static void wrap_glTexParameteri(unsigned int target, unsigned int pname, int param) {
+    if (real_glTexParameteri) {
+        if (g_is_psychonauts && g_trilinear &&
+            pname == GL_TEXTURE_MIN_FILTER_ENUM && param == (int)GL_LINEAR_MIPMAP_NEAREST_ENUM) {
+            param = (int)GL_LINEAR_MIPMAP_LINEAR_ENUM;
+        }
+        real_glTexParameteri(target, pname, param);
+    }
+}
+
+void *SDL_GL_GetProcAddress(const char *proc) {
+    init_once();
+    void *fn = real_SDL_GL_GetProcAddress ? real_SDL_GL_GetProcAddress(proc) : NULL;
+    if (g_is_psychonauts && proc && fn) {
+        if (g_alpha_to_cov && strcmp(proc, "glEnable") == 0) {
+            real_glEnable = (fn_glEnable)fn;
+            return (void *)wrap_glEnable;
+        }
+        if (g_alpha_to_cov && strcmp(proc, "glDisable") == 0) {
+            real_glDisable = (fn_glDisable)fn;
+            return (void *)wrap_glDisable;
+        }
+        if (g_trilinear && strcmp(proc, "glTexParameteri") == 0) {
+            real_glTexParameteri = (fn_glTexParameteri)fn;
+            return (void *)wrap_glTexParameteri;
+        }
+    }
+    return fn;
 }
 
 int SDL_GL_SetAttribute(int attr, int value) {

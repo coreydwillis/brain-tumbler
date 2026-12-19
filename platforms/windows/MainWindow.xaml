@@ -97,6 +97,77 @@
                             </StackPanel>
                         </GroupBox>
 
+                        <GroupBox Header="Enhanced Graphics (Direct3D 9)">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Draw Distance:" Width="180" VerticalAlignment="Center"/>
+                                    <Slider x:Name="DrawDistSlider" Minimum="1.0" Maximum="4.0" Value="1.0" Width="190" TickFrequency="0.5" IsSnapToTickEnabled="True" ValueChanged="DrawDistSlider_ValueChanged"/>
+                                    <TextBlock x:Name="DrawDistValueText" Text="1.0x" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Distance Fog:" Width="180" VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="FogCombo" Width="210" SelectionChanged="ControlSelectionChanged">
+                                        <ComboBoxItem Content="Default"/>
+                                        <ComboBoxItem Content="2x Farther"/>
+                                        <ComboBoxItem Content="4x Farther"/>
+                                        <ComboBoxItem Content="Disabled"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Anisotropic Filtering:" Width="180" VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="AfCombo" Width="210" SelectionChanged="ControlSelectionChanged">
+                                        <ComboBoxItem Content="Default"/>
+                                        <ComboBoxItem Content="2x"/>
+                                        <ComboBoxItem Content="4x"/>
+                                        <ComboBoxItem Content="8x"/>
+                                        <ComboBoxItem Content="16x (Best)"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Anti-Aliasing (MSAA):" Width="180" VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="MsaaCombo" Width="210" SelectionChanged="ControlSelectionChanged">
+                                        <ComboBoxItem Content="Default"/>
+                                        <ComboBoxItem Content="2x MSAA"/>
+                                        <ComboBoxItem Content="4x MSAA"/>
+                                        <ComboBoxItem Content="8x MSAA"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Texture Sharpness:" Width="180" VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="SharpnessCombo" Width="210" SelectionChanged="ControlSelectionChanged">
+                                        <ComboBoxItem Content="Default (0.0)"/>
+                                        <ComboBoxItem Content="Sharp (-0.5)"/>
+                                        <ComboBoxItem Content="Extra Sharp (-1.0)"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Camera FOV:" Width="180" VerticalAlignment="Center"/>
+                                    <Slider x:Name="FovSlider" Minimum="74" Maximum="120" Value="74" Width="190" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="FovSlider_ValueChanged"/>
+                                    <TextBlock x:Name="FovValueText" Text="Default" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Menu Blur / Effects Quality:" Width="180" VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="BlurQualityCombo" Width="210" SelectionChanged="ControlSelectionChanged">
+                                        <ComboBoxItem Content="Default (1x)"/>
+                                        <ComboBoxItem Content="2x"/>
+                                        <ComboBoxItem Content="4x"/>
+                                        <ComboBoxItem Content="8x"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Character Shadow Resolution:" Width="180" VerticalAlignment="Center"/>
+                                    <ComboBox x:Name="ShadowResCombo" Width="210" SelectionChanged="ControlSelectionChanged">
+                                        <ComboBoxItem Content="Default (1x)"/>
+                                        <ComboBoxItem Content="2x (256 / 128)"/>
+                                        <ComboBoxItem Content="4x (512 / 256)"/>
+                                        <ComboBoxItem Content="8x (1024 / 512)"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <CheckBox x:Name="AlphaToCovCheck" Content="Alpha-to-Coverage (Foliage Anti-Aliasing with MSAA)" IsChecked="False" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>
+                                <CheckBox x:Name="TrilinearCheck" Content="Force Trilinear Texture Filtering" IsChecked="False" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>
+                            </StackPanel>
+                        </GroupBox>
+
                         <GroupBox Header="Windows Compatibility">
                             <StackPanel>
                                 <CheckBox x:Name="WinHighDpiCheck" Content="High-DPI Scaling Fix (Prevents Zoomed Screen &amp; Cursor Offset)" IsChecked="True" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>
