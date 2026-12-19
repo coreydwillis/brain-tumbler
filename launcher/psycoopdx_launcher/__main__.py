@@ -1392,8 +1392,8 @@ def run_gui(
                 ("F7", "Teleport / Warp to Teammate", "Cycle through connected teammates, warping to their level or beside them."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
                 ("TAB / F9", "Centered Roster, Ping & Scores Modal", "Hold TAB or press F9 to open the centered live player list, RTT ping (ms), scores, and roles."),
-                ("F10", "Start / Restart Round (Host)", "Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag)."),
-                ("F11", "Switch Gamemode Live (Host)", "Cycle across all 11 gameplay modes live without restarting the game."),
+                ("F10", "Start / Restart Round (Host)", "Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag, Hot Potato)."),
+                ("F11", "Switch Gamemode Live (Host)", "Cycle across all 12 gameplay modes live without restarting the game."),
                 ("F12", "Leave Multiplayer (2x Press)", "Press F12 twice within 5s to cleanly disconnect and return to Main Menu."),
             ]:
                 row = Adw.ActionRow(title=esc(title), subtitle=esc(sub))
@@ -1429,8 +1429,9 @@ def run_gui(
                 ("/portal <on|off>", "Toggle the 3D Psychic Warp Portal in Main Campgrounds (Host)"),
                 ("/tp [player]  |  /unstuck", "Teleport/warp beside a teammate (with auto-arrival) or safely unstuck from geometry"),
                 ("/w <player> <msg>  |  /ready  |  /players", "Private whisper, toggle match Ready check ([RDY]), or list connected players and ping"),
-                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava|freeze>", "Switch across all 11 gamemodes live with synced briefings and chimes (Host)"),
-                ("/freezestart [world]  |  /lavastart [world]  |  /crownstart [world]  |  /bossstart [1..7]", "Start Psychic Freeze Tag, Floor Is Lava, Psychic Crown Keep-Away, or 7-boss Co-op Gauntlet (Host)"),
+                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava|freeze|potato>", "Switch across all 12 gamemodes live with synced briefings and chimes (Host)"),
+                ("/potatostart [world]  |  /freezestart [world]  |  /lavastart [world]  |  /crownstart [world]  |  /bossstart [1..7]", "Start Psychic Hot Potato, Freeze Tag, Floor Is Lava, Psychic Crown, or 7-boss Co-op Gauntlet (Host)"),
+                ("/chaos [roll|off|1..5]  |  /randommode  |  /vote <mode|world>  |  /yes  |  /no", "Roll 5 Party Chaos Mutators, pick a random party mode (Host), or start/cast a lobby mode or map vote (All)"),
                 ("/scale <tiny|normal|giant>  |  /onehit <on|off>  |  /countdown [3-10]  |  /mvp", "Scale characters (50%-175%), toggle One-Hit KO, run a synced 3-2-1-GO! countdown, or view Session MVP"),
                 ("/spectate [player|next|off]  |  /photo [on|off]", "Ghost-cam spectate a teammate in your map, or toggle Photo Mode to hide HUD for screenshots"),
                 ("/gravity <moon|low|normal|heavy>  |  /moon", "Change server gravity or toggle 50% Moon Gravity (Host)"),
@@ -1798,6 +1799,7 @@ def run_gui(
                 "keep_away": "Hold the golden Psychic Crown (+10/s) and evade rivals; tag to steal (+25)",
                 "floor_is_lava": "Climb above rising Psychic Lava waves (+30/wave); last standing wins (+150)",
                 "freeze_tag": "Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25)",
+                "hot_potato": "Pass the ticking Psychic Bomb before detonation (+20); last standing wins (+150)",
             }
             self.host_mode_row.set_subtitle(esc(mode_subtitles.get(mode_id, "")))
             is_coop = mode_id == "coop"

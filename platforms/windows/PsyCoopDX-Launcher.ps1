@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.61"
+$AppVersion = "0.9.62"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -127,7 +127,8 @@ $Modes = @(
     @{ Id = "boss_rush";        Name = "Boss Rush (7-Boss Co-op Speedrun Gauntlet)"; Summary = "BOSS RUSH: Defeat all 7 Psychonauts bosses back-to-back with speedrun timer, All PSI Powers & Revive!" },
     @{ Id = "keep_away";        Name = "Psychic Crown (Golden Relic Keep-Away)"; Summary = "PSYCHIC CROWN: Hold the golden relic (+10 pts/s) and evade rivals; tag holder after 2.5s shield to steal (+25 pts)!" },
     @{ Id = "floor_is_lava";    Name = "Floor Is Lava (Rising Psychic Lava Survival)"; Summary = "FLOOR IS LAVA: Climb to high ground before each rising lava wave erupts! +30 pts/wave, +150 pts last standing!" },
-    @{ Id = "freeze_tag";       Name = "Psychic Freeze Tag (Team Stasis & Thaw)"; Summary = "FREEZE TAG: Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25 pts & 2.5s shield)!" }
+    @{ Id = "freeze_tag";       Name = "Psychic Freeze Tag (Team Stasis & Thaw)"; Summary = "FREEZE TAG: Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25 pts & 2.5s shield)!" },
+    @{ Id = "hot_potato";       Name = "Psychic Hot Potato (Ticking Bomb Survival)"; Summary = "HOT POTATO: Pass the shrinking-fuse Psychic Bomb (+20 pts) before detonation eliminates the holder! Last standing wins (+150 pts)!" }
 )
 
 function Sanitize-IniValue([string]$val, [int]$maxLen = 64) {

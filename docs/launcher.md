@@ -14,7 +14,7 @@
   3. **Online Relay (PsyNet):** Reveals the Online Play section with **PsyNet Relay Server (`hostname:27779`)**, a one-click **Test** button (measuring live ping, dedicated server name & active room count), an auto-generated **Room Code** with a **Generate** button (e.g. `CAMP-482`), **Public / Private** browser toggle, **Server Name**, and a **Dedicated Relay Server** helper for Docker / Fly.io / `./psycoop_relay 27779`.
 - **Dynamic Share Card:** Automatically updates at the top of Host Lobby to show your LAN address, `PSY-...` Direct Invite Code, or a **1-Step Online Invite** (`CAMP-482@relay.example.com:27779`) with 1-click Copy.
 - **Player Name & Playable Character:** Set once in **Your Profile** across all **45 playable characters** (with instant search filtering), each with authentic character-specific action sounds, animations, radial wheel emotes, and spawn voice lines.
-- **Gamemode, Starting World & Server Rules:** Pick any of the **11 built-in modes** (`Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, or `Psychic Freeze Tag`), customize Co-op Save Slots 1-3, Gated vs Free-Roam progression, Unlock All Powers/Items, Player Collision, Friendly Fire, Co-op Revive, Shared Healing, Enemy Difficulty Scaling, Gravity, Player Speed, Character Scale (50%-175%), and One-Hit KO Challenge.
+- **Gamemode, Starting World & Server Rules:** Pick any of the **12 built-in modes** (`Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, or `Psychic Hot Potato`), customize Co-op Save Slots 1-3, Gated vs Free-Roam progression, Unlock All Powers/Items, Player Collision, Friendly Fire, Co-op Revive, Shared Healing, Enemy Difficulty Scaling, Gravity, Player Speed, Character Scale (50%-175%), and One-Hit KO Challenge.
 - **Lobby Password (Optional):** Protected with salted SHA-256 hashing before UDP transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
 
 ### Join Lobby & Online Server Browser
@@ -55,7 +55,7 @@ host = 127.0.0.1         ; Host IP (used when mode = client)
 port = 27777             ; UDP lobby port
 name = Raz               ; Display name
 character = raz          ; Any of the 45 playable character IDs (raz, lili, dogen, sasha, milla, ford, sheegor, loboto, ...)
-gamemode = coop          ; coop | hide_and_seek | tag | figment_hunt | king_of_the_mind | mental_race | infection | boss_rush | keep_away | floor_is_lava | freeze_tag
+gamemode = coop          ; coop | hide_and_seek | tag | figment_hunt | king_of_the_mind | mental_race | infection | boss_rush | keep_away | floor_is_lava | freeze_tag | hot_potato
 skip_intro = true        ; Skip opening logos & title menus
 keep_cutscenes = false   ; false = Open-World | true = Story Co-op
 start_level = CAMA       ; Any of the 48 playable level codes (CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL, ...)

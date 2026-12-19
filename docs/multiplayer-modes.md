@@ -61,7 +61,15 @@ All ten party and competitive modes below automatically unlock all 8 PSI powers,
 - **Team Thaw Rescue:** Any unfrozen Runner who runs up to a frozen teammate (`<= 2.4m`) immediately **thaws** them back into the match (**+25 pts** rescue bonus + **2.5-second thaw shield**)!
 - Taggers win (**+150 pts** + Win) if every Runner is frozen at the same time; unfrozen Runners win (**+100 pts** + Win) if at least one Runner stays free when the round timer expires!
 
-## Fun Physics Modifiers, Character Scale, One-Hit KO, Countdown, MVP, Shared Checkpoints, Spectate & Photo Mode
+### 12. Psychic Hot Potato (`hot_potato` / `potato` / `bomb`)
+- One player starts holding a ticking **Psychic Bomb** with a shrinking fuse (`15s -> 12.5s -> 10s -> 8s` across waves) and a pulsing red `BOMB` radar marker.
+- Run into any alive rival (`<= 1.45m`) after the **1.5-second pass shield** expires to hand off the bomb for **+20 pts**!
+- When the fuse hits zero, the Psychic Bomb detonates (`FirestartingDetonate` SFX), eliminating the holder! Every surviving player earns **+30 pts** per wave, and the last Psychonaut standing wins **+150 pts** + Win!
+
+## Party Chaos Mutators, Random Party Mode, Lobby Voting, Fun Physics & Quality of Life
+- **Party Chaos Mutators (`/chaos [roll|off|1..5]`):** Host can roll or apply 5 curated party rule combinations with one click from `/chaos` or `F2 -> Roll Party Chaos Mutator`: **1. Moon Giants** (50% Gravity + 160% Giant), **2. Tiny Turbo** (55% Tiny + 165% Turbo Speed), **3. Heavy Brawlers** (150% Gravity + 125% Big + Collision + PvP), **4. Glass Cannon** (150% Turbo + One-Hit KO), and **5. Psychic Anarchy** (75% Low-G + 135% Big + 135% Speed + Collision + PvP), plus `/chaos off` to restore normal rules cleanly.
+- **Random Party Mode (`/randommode` / `/shuffle`):** Host can spin a non-repeating random selection across all 11 competitive party modes via `/randommode` or `F2 -> Roll Random Party Mode`.
+- **Multiplayer Lobby Map & Mode Voting (`/vote <mode|world>`, `/yes`, `/no`):** Any connected player (Host or Client) can propose switching modes (e.g. `/vote potato`, `/vote lava`) or warping the lobby to a map (`/vote milkman`, respects Co-op Gated mode and active competitive round locks). A live 20-second countdown banner (`VOTE: <label> (X/Y YES, Zs) - /yes or /no`) and dynamic `F2` Quick Menu **Vote YES / Vote NO** buttons appear for everyone; strict majority (`> 50%`) executes automatically!
 - **Server-Wide Gravity, Player Speed, Character Scale & One-Hit KO:** Scale gravity (`25%`..`200%`, including **50% Moon Gravity**), player movement/animation/levitation/grind speed (`50%`..`250%`, including **150% Turbo Speed**), character size (`50%`..`175%`, including **Tiny** and **Giant** modes), or enable **One-Hit KO Hardcore Mode** (`/onehit on|off`) across the entire lobby from any launcher, `F2` Quick Menu, or `/gravity`, `/moon`, `/speed`, `/turbo`, `/scale`, `/tiny`, `/giant`, and `/onehit`.
 - **Session Leaderboard & MVP (`/mvp`):** View cumulative session wins and points across all rounds played with top-3 podium rankings (`/mvp`, `/leaderboard`, or `F2 -> Session Leaderboard & MVP`).
 - **Synced Psychic Countdown (`3... 2... 1... GO!`):** Host can trigger a synchronized countdown (`/countdown [3-10]`, `/cd`, or `F2 -> Start 3-2-1-GO! Psychic Countdown`) with a big pulsing banner and synchronized audio chimes for impromptu races, boss pulls, and group photos.
@@ -167,9 +175,16 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
 - `/ready` - Toggle Ready status (`[RDY]` in roster and waiting HUD; notifies Host when all players are ready)
 - `/players` (alias `/who`) - Print connected players with slot, character, world, ping, and role flags
-- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush|keep_away|floor_is_lava>` - Change lobby gamemode (Host; broadcasts a synced objective briefing and chime to all players)
+- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush|keep_away|floor_is_lava|freeze_tag|hot_potato>` - Change lobby gamemode across all 12 modes (Host; broadcasts a synced objective briefing and chime to all players)
+- `/potatostart [world] [fuse_sec]` (aliases `/hotpotato`, `/bombstart`) - Start a Psychic Hot Potato bomb-passing elimination round (Host)
+- `/freezestart [world] [seconds]` - Start a Psychic Freeze Tag round (Host)
 - `/lavastart [world] [seconds]` (alias `/floorislava`) - Start a Floor Is Lava survival round (Host)
 - `/crownstart [world] [seconds] [goal]` (alias `/keepawaystart`) - Start a Psychic Crown Keep-Away round (Host)
+- `/chaos [roll|off|1..5]` (aliases `/mutators`, `/mutator`) - Roll or select one of 5 Party Chaos Mutator presets, or `/chaos off` to reset normal rules (Host)
+- `/randommode` (alias `/shuffle`) - Pick a random non-repeating competitive party mode (Host)
+- `/vote <mode|world>` / `/yes` / `/no` - Start a 20-second lobby vote to switch modes or warp worlds, or cast a YES/NO vote (All players)
+- `/onehit [on|off]` (alias `/hardcore`) - Toggle Server-Wide One-Hit KO Hardcore Mode (Host)
+- `/mvp` (alias `/leaderboard`) - Display cumulative Session Leaderboard & MVP top-3 rankings
 - `/scale <50-175|tiny|small|normal|big|giant>` / `/tiny` / `/giant` - Change server-wide character scale across all players (Host)
 - `/countdown [3-10]` (alias `/cd`) - Trigger a synchronized `3... 2... 1... GO!` banner & chime countdown across the whole lobby (Host)
 - `/spectate [player|next|off]` (alias `/spec`) - Enter, cycle, or exit invisible Ghost Cam following a teammate in your current level

@@ -2291,6 +2291,150 @@ int main() {
         hnet.stop();
     }
 
+    // 25. v0.9.62 Expanded Features: Psychic Hot Potato (12th Mode), Party Chaos Mutators,
+    //     Random Party Mode & Multiplayer Lobby Map/Mode Voting
+    {
+        class Expanded62Adapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState state{};
+            int last_scale = 100;
+            int last_grav = 100;
+            int last_spd = 100;
+            bool last_one_hit = false;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+            void warp_to_level(const std::string& code) override { level = code; }
+            void set_player_scale(int scale_pct) override { last_scale = scale_pct; }
+            void set_physics_modifiers(int g, int s) override { last_grav = g; last_spd = s; }
+            void set_one_hit_ko(bool enabled) override { last_one_hit = enabled; }
+        };
+
+        Expanded62Adapter had, cad;
+        CoopNetworkManager hnet, cnet;
+        GameModeManager hgm, cgm;
+        hnet.set_lan_broadcast_enabled(false);
+        cnet.set_lan_broadcast_enabled(false);
+        hnet.configure_world_entry(false, false, "CAMA", true, true);
+        PSY_CHECK(hnet.start_host(0, "PotatoHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "PotatoGuest"));
+        had.state.position = Vec3{0.0f, 0.0f, 0.0f};
+        cad.state.position = Vec3{600.0f, 0.0f, 0.0f};
+        for (int i = 0; i < 20; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+
+        // 25a. 12th Gamemode: Psychic Hot Potato (/potatostart CAMA 10)
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/potatostart CAMA 10"));
+        PSY_CHECK(hgm.current_mode(hnet) == GameMode::HotPotato);
+        PSY_CHECK(hgm.round_state(hnet) == RoundState::Active);
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("potatoHolder")) == "PotatoHost");
+        const ModeHudPanel hp_hud = build_mode_hud_panel(hnet, hgm);
+        PSY_CHECK(hp_hud.title.find("HOT POTATO") != std::string::npos);
+
+        // Expire 1.5s pass shield while apart, then move Guest within 145 units to pass the bomb!
+        hgm.tick(hnet, 1.6f, &had);
+        cad.state.position = Vec3{50.0f, 0.0f, 0.0f};
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        hgm.tick(hnet, 0.1f, &had);
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("potatoHolder")) == "PotatoGuest");
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("score")) == 20);
+        PSY_CHECK(std::get<bool>(*hnet.session().player_sync_table(1).get("isSeeker")) == true);
+
+        // Separate players and let remaining fuse (~8.3s) detonate Guest -> Host wins!
+        cad.state.position = Vec3{600.0f, 0.0f, 0.0f};
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        hgm.tick(hnet, 9.0f, &had);
+        PSY_CHECK(hgm.round_state(hnet) == RoundState::Ended);
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("winner")) == "PotatoHost");
+        PSY_CHECK(std::get<bool>(*hnet.session().player_sync_table(1).get("isCaught")) == true);
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("score")) == 200);
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("wins")) == 1);
+
+        // 25b. Party Chaos Mutators (/chaos 1 -> Moon Giants, /chaos 4 -> Glass Cannon, /chaos off)
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/chaos 1"));
+        PSY_CHECK(hnet.gravity_pct() == 50 && hnet.player_scale_pct() == 160);
+        PSY_CHECK(had.last_grav == 50 && had.last_scale == 160);
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("chaosMutator")).find("MOON GIANTS") != std::string::npos);
+
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/chaos 4"));
+        PSY_CHECK(hnet.player_speed_pct() == 150 && hnet.one_hit_ko() && had.last_one_hit);
+
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/chaos off"));
+        PSY_CHECK(hnet.gravity_pct() == 100 && hnet.player_speed_pct() == 100 && hnet.player_scale_pct() == 100);
+        PSY_CHECK(!hnet.one_hit_ko() && !had.last_one_hit);
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("chaosMutator")).empty());
+
+        // 25c. Random Party Mode (/randommode never repeats current mode and never picks Coop)
+        const GameMode before_roll = hgm.current_mode(hnet);
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/randommode"));
+        const GameMode after_roll = hgm.current_mode(hnet);
+        PSY_CHECK(after_roll != before_roll && after_roll != GameMode::Coop);
+
+        // 25d. Multiplayer Lobby Map & Mode Voting (with Host allowlist hardening)
+        // Untrusted raw mode name from client must be rejected
+        cnet.session().player_sync_table(cnet.local_global_index()).set("voteReq", std::string("mode:bogus_exploit:1"));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        {
+            auto va = hnet.session().global_sync_table().get("voteActive");
+            PSY_CHECK(!va || !std::holds_alternative<bool>(*va) || !std::get<bool>(*va));
+        }
+
+        // Client proposes a legitimate world warp vote: /vote milkman -> Host votes /yes -> both warp to MMI1!
+        PSY_CHECK(cgm.handle_chat_command(cnet, &cad, "/vote milkman"));
+        for (int i = 0; i < 12; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(std::get<bool>(*hnet.session().global_sync_table().get("voteActive")) == true);
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("voteYes")) == 1);
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("voteNeeded")) == 2);
+
+        HudOverlayState hud_vote{};
+        populate_teammate_radar(hnet, had, hud_vote);
+        PSY_CHECK(hud_vote.center_alert.find("VOTE:") != std::string::npos);
+
+        // Host votes YES -> majority reached (2/2) -> warps both Host and Client to MMI1!
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/yes"));
+        for (int i = 0; i < 14; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(std::get<bool>(*hnet.session().global_sync_table().get("voteActive")) == false);
+        PSY_CHECK(had.level == "MMI1");
+        PSY_CHECK(cad.level == "MMI1");
+
+        cnet.stop();
+        hnet.stop();
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }

@@ -105,6 +105,7 @@ inline GameMode parse_gamemode_name(const std::string& name) {
     if (name == "keep_away" || name == "keepaway" || name == "crown" || name == "psychic_crown") return GameMode::PsychicCrown;
     if (name == "floor_is_lava" || name == "floorislava" || name == "lava") return GameMode::FloorIsLava;
     if (name == "freeze_tag" || name == "freezetag" || name == "freeze") return GameMode::FreezeTag;
+    if (name == "hot_potato" || name == "hotpotato" || name == "potato" || name == "bomb") return GameMode::HotPotato;
     return GameMode::Coop;
 }
 
@@ -266,6 +267,16 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         } else {
             mode_suffix = " | FREEZE:WAIT";
         }
+    } else if (mode == "hot_potato" || mode == "hotpotato" || mode == "potato" || mode == "bomb") {
+        const RoundState rs = gm.round_state(net);
+        const std::int64_t fuse = read_sync_int(gst, "potatoFuse", 0);
+        if (rs == RoundState::Active) {
+            mode_suffix = " | BOMB " + std::to_string(fuse) + "s";
+        } else if (rs == RoundState::Ended) {
+            mode_suffix = " | BOMB:OVER";
+        } else {
+            mode_suffix = " | BOMB:WAIT";
+        }
     } else {
         mode_suffix = " | CO-OP";
     }
@@ -372,7 +383,8 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         RadarBlip blip{};
         project_point(ps.position, blip.rel_x, blip.rel_y, blip.dist_meters);
         blip.is_seeker = (mode == GameMode::HideAndSeek || mode == GameMode::Tag ||
-                          mode == GameMode::Infection || mode == GameMode::FreezeTag) && p_seeker;
+                          mode == GameMode::Infection || mode == GameMode::FreezeTag ||
+                          mode == GameMode::HotPotato) && p_seeker;
         if (blip.is_seeker) {
             blip.r = 1.0f; blip.g = 0.22f; blip.b = 0.22f;
         } else if (mode == GameMode::FreezeTag && p_caught) {
@@ -381,7 +393,13 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         } else {
             blip.r = cdef.tint_r; blip.g = cdef.tint_g; blip.b = cdef.tint_b;
         }
-        blip.label = (mode == GameMode::FreezeTag && p_caught) ? ("THAW:" + players[i].display_name) : players[i].display_name;
+        if (mode == GameMode::HotPotato && p_seeker) {
+            blip.label = "BOMB:" + players[i].display_name;
+        } else if (mode == GameMode::FreezeTag && p_caught) {
+            blip.label = "THAW:" + players[i].display_name;
+        } else {
+            blip.label = players[i].display_name;
+        }
         if (blip.dist_meters < nearest_m) {
             nearest_m = blip.dist_meters;
             nearest_name = blip.label;
@@ -511,6 +529,14 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     } else if (cd_sec == 0) {
         panel.accent = ModeHudAccent::Lime;
         panel.center_alert = "GO!! GO!! GO!!";
+    } else if (read_sync_bool(gst, "voteActive") && panel.center_alert.empty()) {
+        const std::string vlbl = read_sync_str(gst, "voteLabel");
+        const std::int64_t vyes = read_sync_int(gst, "voteYes", 1);
+        const std::int64_t vneed = std::max<std::int64_t>(1, read_sync_int(gst, "voteNeeded", 1));
+        const std::int64_t vsec = read_sync_int(gst, "voteSec", 0);
+        panel.accent = ModeHudAccent::Gold;
+        panel.center_alert = "VOTE: " + vlbl + " (" + std::to_string(vyes) + "/" +
+                             std::to_string(vneed) + " YES, " + std::to_string(vsec) + "s) - /yes or /no";
     } else if (net.is_spectating() && panel.center_alert.empty()) {
         int spec_pos = 0;
         int spec_tot = 0;
@@ -1143,6 +1169,62 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         return panel;
     }
 
+    if (mode == GameMode::HotPotato) {
+        const std::int64_t fuse = read_sync_int(gst, "potatoFuse", 0);
+        const std::int64_t wave = std::max<std::int64_t>(1, read_sync_int(gst, "potatoWave", 1));
+        const std::int64_t shield = read_sync_int(gst, "potatoShield", 0);
+        const std::string holder = read_sync_str(gst, "potatoHolder");
+        int alive_cnt = 0;
+        for (const auto& r : rows) {
+            if (!read_sync_bool(net.session().player_sync_table(r.idx), "isCaught")) ++alive_cnt;
+        }
+        panel.title = "PSYCHIC HOT POTATO" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
+        if (rs == RoundState::Waiting) {
+            panel.accent = ModeHudAccent::Red;
+            panel.subtitle = "PASS THE PSYCHIC BOMB BEFORE IT DETONATES!";
+            panel.role_banner = (net.role() == NetworkRole::Host)
+                                    ? kStartRoundHint
+                                    : "WAIT FOR HOST TO START";
+        } else if (rs == RoundState::Active) {
+            panel.accent = me_seeker ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Gold : ModeHudAccent::Cyan);
+            panel.subtitle = "WAVE " + std::to_string(wave) + "  |  FUSE: " + std::to_string(fuse) +
+                             "s  |  ALIVE: " + std::to_string(alive_cnt);
+            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(fuse) / 15.0f));
+            panel.progress_label = "FUSE " + std::to_string(fuse) + "s";
+            if (me_caught) {
+                panel.role_banner = "DETONATED! SPECTATE SURVIVORS (/spectate)";
+            } else if (me_seeker) {
+                panel.role_banner = (shield > 0)
+                                        ? ("YOU GOT THE BOMB! PASS READY IN " + std::to_string(shield) + "s!")
+                                        : "YOU HOLD THE PSYCHIC BOMB! TOUCH SOMEONE TO PASS (+20)!";
+                panel.center_alert = "PSYCHIC BOMB: " + std::to_string(fuse) + "s! PASS IT NOW!";
+            } else {
+                panel.role_banner = "AVOID " + (holder.empty() ? std::string("BOMB HOLDER") : holder) +
+                                    " (FUSE: " + std::to_string(fuse) + "s)!";
+            }
+        } else {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "MATCH OVER  |  NEXT IN " + std::to_string(timer) + "s";
+            panel.role_banner = "WINNER: " + (winner.empty() ? "DONE" : winner);
+            panel.center_alert = "HOT POTATO WINNER: " + (winner.empty() ? "DONE" : winner) +
+                                 " (" + std::to_string(timer) + "s)";
+        }
+        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
+        for (std::size_t k = 0; k < limit; ++k) {
+            const auto& r = rows[k];
+            const bool r_out = read_sync_bool(net.session().player_sync_table(r.idx), "isCaught");
+            std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
+                               std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
+            if (r.seeker) line += " [BOMB]";
+            else if (r_out) line += " [OUT]";
+            else line += " [ALIVE]";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
+            panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
     // Censor Infection
     panel.title = "CENSOR INFECTION" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
     int survivors_left = 0;
@@ -1241,6 +1323,9 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         } else if (mode == GameMode::FreezeTag) {
             if (read_sync_bool(pst, "isSeeker")) row += " [TAGGER]";
             else row += read_sync_bool(pst, "isCaught") ? " [FROZEN]" : " [FREE]";
+        } else if (mode == GameMode::HotPotato) {
+            if (read_sync_bool(pst, "isSeeker")) row += " [BOMB]";
+            else row += read_sync_bool(pst, "isCaught") ? " [OUT]" : " [ALIVE]";
         }
         lines.push_back(row);
     }
@@ -1936,7 +2021,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         }
         if (rs == RoundState::Active && me_caught != fx.last_local_caught) {
             if (me_caught) {
-                adapter.play_sound_cue("CensorAlert");
+                adapter.play_sound_cue(mode == GameMode::HotPotato ? "FirestartingDetonate" : "CensorAlert");
             } else if (mode == GameMode::FreezeTag) {
                 adapter.play_sound_cue("MentalCobweb");
             }
@@ -2035,6 +2120,8 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
         gm.start_floor_is_lava(net, &adapter, host_lvl, r.round_time_sec);
     } else if (parsed == GameMode::FreezeTag) {
         gm.start_freeze_tag(net, &adapter, host_lvl, r.round_time_sec);
+    } else if (parsed == GameMode::HotPotato) {
+        gm.start_hot_potato(net, &adapter, host_lvl, 15.0f);
     }
 }
 

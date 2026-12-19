@@ -338,6 +338,12 @@ public enum PsyCoopCatalog {
             badge: "FREEZE TAG",
             summary: "Taggers freeze Runners in psychic stasis (+25 pts)! Unfrozen teammates touch frozen allies to thaw them (+25 pts & 2.5s shield)!"
         ),
+        .init(
+            id: "hot_potato",
+            displayName: "Psychic Hot Potato (Ticking Bomb Survival)",
+            badge: "HOT POTATO",
+            summary: "Pass the ticking Psychic Bomb before its shrinking fuse detonates (+20 pts/pass)! Detonation eliminates the holder; last standing wins (+150 pts)!"
+        ),
     ]
 
     public static let levelCategories: [LevelCategory] = [

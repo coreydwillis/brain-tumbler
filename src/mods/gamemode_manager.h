@@ -21,6 +21,7 @@ enum class GameMode : std::uint8_t {
     PsychicCrown = 8,
     FloorIsLava = 9,
     FreezeTag = 10,
+    HotPotato = 11,
 };
 
 struct BossRushStage {
@@ -106,6 +107,12 @@ public:
                           EngineAdapter* adapter,
                           const std::string& arena_level = "",
                           float round_seconds = 150.0f);
+    void start_hot_potato(CoopNetworkManager& net,
+                          EngineAdapter* adapter,
+                          const std::string& arena_level = "",
+                          float fuse_seconds = 15.0f);
+    void apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter, int mutator_idx = -1);
+    GameMode pick_random_party_mode(CoopNetworkManager& net, EngineAdapter* adapter);
     void reset_session();
 
     // Starts or restarts a round for the currently active competitive/challenge mode (Host F10 shortcut)
@@ -153,6 +160,8 @@ private:
     void tick_psychic_crown(CoopNetworkManager& net, float dt_seconds);
     void tick_floor_is_lava(CoopNetworkManager& net, float dt_seconds);
     void tick_freeze_tag(CoopNetworkManager& net, float dt_seconds);
+    void tick_hot_potato(CoopNetworkManager& net, float dt_seconds);
+    void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     std::vector<std::uint8_t> pick_initial_seekers(const CoopNetworkManager& net, int desired_count, bool first_round);
 
     GameMode mode_ = GameMode::Coop;
@@ -210,6 +219,25 @@ private:
     float freeze_round_duration_sec_ = 150.0f;
     float freeze_rescue_radius_ = 240.0f;
     std::array<float, kMaxPlayers> freeze_grace_sec_{};
+    float potato_base_fuse_sec_ = 15.0f;
+    float potato_fuse_sec_ = 15.0f;
+    float potato_shield_sec_ = 0.0f;
+    float potato_pass_radius_ = 145.0f;
+    int potato_wave_ = 1;
+    std::uint8_t potato_holder_idx_ = 0xFF;
+    std::int64_t last_published_potato_fuse_ = -1;
+    int last_chaos_mutator_ = 0;
+    bool vote_active_ = false;
+    std::int64_t vote_id_ = 0;
+    std::string vote_kind_;
+    std::string vote_target_;
+    std::string vote_label_;
+    std::uint8_t vote_proposer_ = 0xFF;
+    float vote_remaining_sec_ = 0.0f;
+    std::int64_t last_published_vote_sec_ = -1;
+    std::int64_t local_vote_req_seq_ = 0;
+    std::array<std::string, kMaxPlayers> last_seen_vote_req_{};
+    std::array<float, kMaxPlayers> vote_propose_cd_sec_{};
     RoundState last_observed_round_state_ = RoundState::Waiting;
     std::string pending_arena_reanchor_level_;
     GameMode pending_arena_reanchor_mode_ = GameMode::Coop;

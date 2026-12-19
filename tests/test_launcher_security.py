@@ -561,13 +561,14 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("coop_revive = true", ini_text)
             self.assertIn("shared_healing = false", ini_text)
 
-        # Ensure GAMEMODES includes boss_rush, keep_away, floor_is_lava & freeze_tag and labels stay <= 22 chars
+        # Ensure GAMEMODES includes boss_rush, keep_away, floor_is_lava, freeze_tag & hot_potato and labels stay <= 22 chars
         from psycoopdx_launcher.core import GAMEMODES
         mode_ids = {gid for gid, _ in GAMEMODES}
         self.assertIn("boss_rush", mode_ids)
         self.assertIn("keep_away", mode_ids)
         self.assertIn("floor_is_lava", mode_ids)
         self.assertIn("freeze_tag", mode_ids)
+        self.assertIn("hot_potato", mode_ids)
         for _gid, glabel in GAMEMODES:
             self.assertLessEqual(len(glabel), 22, f"Game Mode label too long for ComboRow: {glabel}")
 
@@ -575,6 +576,7 @@ class LauncherSecurityTests(unittest.TestCase):
         ps1_text = (Path(__file__).resolve().parent.parent / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
         self.assertNotIn("$bgPanel", ps1_text, "Undefined $bgPanel causes WinForms crash in password prompt")
         self.assertIn("freeze_tag", ps1_text)
+        self.assertIn("hot_potato", ps1_text)
         self.assertIn("player_scale_pct", ps1_text)
         self.assertIn("one_hit_ko", ps1_text)
 

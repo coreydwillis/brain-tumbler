@@ -346,7 +346,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.61"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.62"
         return "v\(ver)"
     }()
 
@@ -1948,7 +1948,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Start / Restart Match Round (Host)").font(.headline)
-                        Text("Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag).").font(.caption).foregroundColor(.secondary)
+                        Text("Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag, Hot Potato).").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥0 / F10")
@@ -1956,7 +1956,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Switch Gamemode Live (Host)").font(.headline)
-                        Text("Cycle across all 11 gameplay modes live without restarting the game.").font(.caption).foregroundColor(.secondary)
+                        Text("Cycle across all 12 gameplay modes live without restarting the game.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥- / F11")
@@ -1998,7 +1998,10 @@ struct ContentView: View {
                     Text("Private whisper, toggle match Ready check ([RDY]), or list connected players").font(.caption)
                 }
                 LabeledContent("/mode <mode>") {
-                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away | lava | freeze").font(.caption.monospaced())
+                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away | lava | freeze | hot_potato").font(.caption.monospaced())
+                }
+                LabeledContent("/chaos | /randommode | /vote | /yes | /no") {
+                    Text("Roll 5 Party Chaos Mutators, pick a random party mode (Host), or vote on the next mode/world (All)").font(.caption)
                 }
                 LabeledContent("/scale | /onehit | /countdown | /mvp") {
                     Text("Scale characters (50%-175%), toggle One-Hit KO, run a synced 3-2-1-GO! countdown, or show Session MVP").font(.caption)
@@ -2012,8 +2015,8 @@ struct ContentView: View {
                 LabeledContent("/spectate [player] | /photo") {
                     Text("Ghost-cam spectate a teammate (/spectate next/off) or hide HUD for screenshots").font(.caption)
                 }
-                LabeledContent("/freezestart .. /lavastart [world]") {
-                    Text("Start any competitive round (Freeze Tag, Lava, Crown, Boss Rush, Hide & Seek, etc.) with Top-3 Podium (Host)").font(.caption)
+                LabeledContent("/potatostart .. /lavastart [world]") {
+                    Text("Start any competitive round (Hot Potato, Freeze Tag, Lava, Crown, Boss Rush, Hide & Seek, etc.) with Top-3 Podium (Host)").font(.caption)
                 }
                 LabeledContent("/stopround | /scores | /resetscores") {
                     Text("Cancel an active round back to Waiting, or show/reset session scores").font(.caption)

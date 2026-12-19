@@ -230,6 +230,24 @@ void GameModeManager::reset_session() {
     lava_phase_sec_ = 6.0f;
     last_published_lava_phase_ = -1;
     freeze_grace_sec_.fill(0.0f);
+    potato_base_fuse_sec_ = 15.0f;
+    potato_fuse_sec_ = 15.0f;
+    potato_shield_sec_ = 0.0f;
+    potato_wave_ = 1;
+    potato_holder_idx_ = 0xFF;
+    last_published_potato_fuse_ = -1;
+    last_chaos_mutator_ = 0;
+    vote_active_ = false;
+    vote_id_ = 0;
+    vote_kind_.clear();
+    vote_target_.clear();
+    vote_label_.clear();
+    vote_proposer_ = 0xFF;
+    vote_remaining_sec_ = 0.0f;
+    last_published_vote_sec_ = -1;
+    local_vote_req_seq_ = 0;
+    last_seen_vote_req_.fill("");
+    vote_propose_cd_sec_.fill(0.0f);
     last_observed_round_state_ = RoundState::Waiting;
     pending_arena_reanchor_level_.clear();
 }
@@ -317,6 +335,9 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     } else if (mode == GameMode::FreezeTag) {
         mode_name = "freeze_tag";
         mode_brief = "Psychic Freeze Tag: Taggers freeze Runners in stasis (+25 pts)! Unfrozen teammates touch frozen allies to thaw them (+25 pts)! Host presses F10!";
+    } else if (mode == GameMode::HotPotato) {
+        mode_name = "hot_potato";
+        mode_brief = "Psychic Hot Potato: Pass the ticking Psychic Bomb before it detonates (+20 pts)! Survivors earn +30 pts per blast; last standing wins (+150 pts)! Host presses F10!";
     }
 
     net.set_gamemode(mode_name);
@@ -362,6 +383,15 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     g.set("lavaActive", false);
     g.set("lavaWave", static_cast<std::int64_t>(0));
     g.set("lavaPhaseSec", static_cast<std::int64_t>(0));
+    potato_holder_idx_ = 0xFF;
+    potato_fuse_sec_ = 0.0f;
+    potato_shield_sec_ = 0.0f;
+    potato_wave_ = 0;
+    last_published_potato_fuse_ = 0;
+    g.set("potatoFuse", static_cast<std::int64_t>(0));
+    g.set("potatoWave", static_cast<std::int64_t>(0));
+    g.set("potatoHolder", std::string(""));
+    g.set("potatoShield", static_cast<std::int64_t>(0));
 
     // Party/competitive modes unlock all 8 PSI powers, key items & all 48 maps + Hub Warp Portal automatically;
     // Co-op Campaign respects natural area gating unless Free-Roam Override is enabled!
@@ -434,6 +464,9 @@ GameMode GameModeManager::cycle_mode(CoopNetworkManager& net, EngineAdapter* ada
     } else if (cur == GameMode::FloorIsLava) {
         next = GameMode::FreezeTag;
         label = "Psychic Freeze Tag (F10 to start round)";
+    } else if (cur == GameMode::FreezeTag) {
+        next = GameMode::HotPotato;
+        label = "Psychic Hot Potato (F10 to start round)";
     } else {
         next = GameMode::Coop;
         label = "Co-op Campaign";
@@ -1112,6 +1145,10 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
         start_freeze_tag(net, adapter, lvl, freeze_round_duration_sec_);
         return true;
     }
+    if (active == GameMode::HotPotato) {
+        start_hot_potato(net, adapter, lvl, potato_base_fuse_sec_);
+        return true;
+    }
     return false;
 }
 
@@ -1156,6 +1193,15 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
     g.set("lavaActive", false);
     g.set("lavaWave", static_cast<std::int64_t>(0));
     g.set("lavaPhaseSec", static_cast<std::int64_t>(0));
+    potato_holder_idx_ = 0xFF;
+    potato_fuse_sec_ = 0.0f;
+    potato_shield_sec_ = 0.0f;
+    potato_wave_ = 0;
+    last_published_potato_fuse_ = 0;
+    g.set("potatoFuse", static_cast<std::int64_t>(0));
+    g.set("potatoWave", static_cast<std::int64_t>(0));
+    g.set("potatoHolder", std::string(""));
+    g.set("potatoShield", static_cast<std::int64_t>(0));
 
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -1443,6 +1489,112 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         }
         if (current_mode(net) != GameMode::FreezeTag) set_mode(net, GameMode::FreezeTag, adapter);
         start_freeze_tag(net, adapter, arena, dur);
+        return true;
+    }
+
+    if (cmd == "/potatostart" || cmd == "/hotpotato" || cmd == "/bombstart") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Psychic Hot Potato.");
+            return true;
+        }
+        std::string arena;
+        float fuse = potato_base_fuse_sec_;
+        std::string tok1, tok2;
+        iss >> tok1 >> tok2;
+        auto is_num = [](const std::string& s) {
+            return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+        };
+        if (!tok1.empty()) {
+            if (is_num(tok1)) {
+                fuse = std::clamp(static_cast<float>(std::atoi(tok1.c_str())), 8.0f, 30.0f);
+            } else {
+                auto r = WorldRegistry::resolve_level_code(tok1);
+                if (!r) {
+                    if (adapter) adapter->show_hud_message("[psycoopdx] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
+                    return true;
+                }
+                arena = *r;
+                if (is_num(tok2)) fuse = std::clamp(static_cast<float>(std::atoi(tok2.c_str())), 8.0f, 30.0f);
+            }
+        }
+        if (current_mode(net) != GameMode::HotPotato) set_mode(net, GameMode::HotPotato, adapter);
+        start_hot_potato(net, adapter, arena, fuse);
+        return true;
+    }
+
+    if (cmd == "/chaos" || cmd == "/mutators" || cmd == "/mutator") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can trigger Chaos Mutators.");
+            return true;
+        }
+        std::string arg;
+        iss >> arg;
+        for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (arg == "off" || arg == "reset" || arg == "normal" || arg == "0") {
+            apply_chaos_mutator(net, adapter, 0);
+        } else if (arg == "1" || arg == "2" || arg == "3" || arg == "4" || arg == "5") {
+            apply_chaos_mutator(net, adapter, arg[0] - '0');
+        } else {
+            apply_chaos_mutator(net, adapter, -1);
+        }
+        return true;
+    }
+
+    if (cmd == "/randommode" || cmd == "/shuffle") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can roll a Random Party Mode.");
+            return true;
+        }
+        pick_random_party_mode(net, adapter);
+        return true;
+    }
+
+    if (cmd == "/vote") {
+        std::string target;
+        if (!(iss >> target)) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /vote <mode_or_world> (e.g. /vote lava, /vote potato, /vote milkman)");
+            return true;
+        }
+        std::string low = to_lower_ascii(target);
+        std::string kind;
+        std::string norm;
+        if (low == "coop" || low == "hide_and_seek" || low == "hideseek" || low == "tag" ||
+            low == "figment_hunt" || low == "hunt" || low == "king_of_the_mind" || low == "koth" ||
+            low == "mental_race" || low == "race" || low == "infection" || low == "infect" ||
+            low == "boss_rush" || low == "bossrush" || low == "keep_away" || low == "crown" ||
+            low == "floor_is_lava" || low == "lava" || low == "freeze_tag" || low == "freeze" ||
+            low == "hot_potato" || low == "potato" || low == "bomb") {
+            kind = "mode";
+            norm = low;
+        } else if (auto resolved = WorldRegistry::resolve_level_code(target)) {
+            kind = "world";
+            norm = *resolved;
+        } else {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Unknown vote target '" + target + "'. Try a mode (lava, potato, freeze) or world (milkman, camp).");
+            return true;
+        }
+        ++local_vote_req_seq_;
+        const std::string req = kind + ":" + norm + ":" + std::to_string(local_vote_req_seq_);
+        net.session().player_sync_table(net.local_global_index()).set("voteReq", req);
+        if (adapter) adapter->show_hud_message("[psycoopdx] Submitted lobby vote: " + norm + "...");
+        return true;
+    }
+
+    if (cmd == "/yes" || cmd == "/no") {
+        auto va = net.session().global_sync_table().get("voteActive");
+        const bool active = va && std::holds_alternative<bool>(*va) && std::get<bool>(*va);
+        if (!active) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] No active lobby vote. Start one with /vote <mode_or_world>!");
+            return true;
+        }
+        auto vid = net.session().global_sync_table().get("voteId");
+        const std::int64_t id = (vid && std::holds_alternative<std::int64_t>(*vid)) ? std::get<std::int64_t>(*vid) : 0;
+        const std::string choice = (cmd == "/yes" ? "Y:" : "N:") + std::to_string(id);
+        net.session().player_sync_table(net.local_global_index()).set("voteChoice", choice);
+        if (adapter) {
+            adapter->play_sound_cue(cmd == "/yes" ? "MenuPopup" : "MenuCancel");
+            adapter->show_hud_message(cmd == "/yes" ? "[psycoopdx] You voted YES!" : "[psycoopdx] You voted NO.");
+        }
         return true;
     }
 
@@ -2174,11 +2326,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else if (m == "freeze_tag" || m == "freezetag" || m == "freeze") {
                 set_mode(net, GameMode::FreezeTag, adapter);
                 net.send_chat("Mode switched to Psychic Freeze Tag! (Press F10 or /freezestart to start)");
+            } else if (m == "hot_potato" || m == "hotpotato" || m == "potato" || m == "bomb") {
+                set_mode(net, GameMode::HotPotato, adapter);
+                net.send_chat("Mode switched to Psychic Hot Potato! (Press F10 or /potatostart to start)");
             } else if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect, bossrush, crown, lava, freeze");
+                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect, bossrush, crown, lava, freeze, potato");
             }
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze>");
+            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze|potato>");
         }
         return true;
     }
@@ -2282,6 +2437,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             else if (m == GameMode::PsychicCrown) mname = "Psychic Crown";
             else if (m == GameMode::FloorIsLava) mname = "Floor Is Lava";
             else if (m == GameMode::FreezeTag) mname = "Freeze Tag";
+            else if (m == GameMode::HotPotato) mname = "Hot Potato";
 
             auto kc = net.session().global_sync_table().get("keep_cutscenes");
             const bool keep_cs = (kc.has_value() && std::holds_alternative<bool>(*kc)) ? std::get<bool>(*kc) : false;
@@ -2417,9 +2573,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/help") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Commands: /char | /goto | /cp | /spectate | /photo | /mvp | /tp | /emote | /unstuck | /ready | /rules");
+            adapter->show_hud_message("[psycoopdx] Commands: /char | /goto | /vote <m/w> | /yes | /no | /spectate | /photo | /mvp | /tp | /emote | /ready");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode | /freezestart | /lavastart | /crownstart | /bossstart | /scale | /onehit | /countdown | /gravity | /speed");
+                adapter->show_hud_message("[psycoopdx] Host: /mode | /randommode | /chaos | /potatostart | /freezestart | /lavastart | /scale | /onehit | /countdown");
             }
         }
         return true;
@@ -2450,6 +2606,7 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
         if (m == "keep_away" || m == "keepaway" || m == "crown" || m == "psychic_crown") return GameMode::PsychicCrown;
         if (m == "floor_is_lava" || m == "floorislava" || m == "lava") return GameMode::FloorIsLava;
         if (m == "freeze_tag" || m == "freezetag" || m == "freeze") return GameMode::FreezeTag;
+        if (m == "hot_potato" || m == "hotpotato" || m == "potato" || m == "bomb") return GameMode::HotPotato;
         return GameMode::Coop;
     }
     return mode_;
@@ -2525,7 +2682,10 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_floor_is_lava(net, dt_seconds);
     } else if (mode_ == GameMode::FreezeTag) {
         tick_freeze_tag(net, dt_seconds);
+    } else if (mode_ == GameMode::HotPotato) {
+        tick_hot_potato(net, dt_seconds);
     }
+    tick_lobby_vote(net, dt_seconds, adapter);
 
     const RoundState cur_rs = round_state(net);
     last_observed_round_state_ = cur_rs;
@@ -4082,6 +4242,427 @@ void GameModeManager::tick_freeze_tag(CoopNetworkManager& net, float dt_seconds)
         last_published_timer_ = 10;
         g.set("timer", static_cast<std::int64_t>(10));
         net.send_chat("TIME'S UP! Unfrozen Runners win Psychic Freeze Tag (+100 pts)!");
+    }
+}
+
+void GameModeManager::start_hot_potato(CoopNetworkManager& net,
+                                       EngineAdapter* adapter,
+                                       const std::string& arena_level,
+                                       float fuse_seconds) {
+    if (net.role() != NetworkRole::Host) return;
+    if (mode_ != GameMode::HotPotato) {
+        round_number_ = 0;
+    }
+    mode_ = GameMode::HotPotato;
+    pending_arena_reanchor_level_.clear();
+    potato_base_fuse_sec_ = std::clamp(fuse_seconds, 8.0f, 30.0f);
+    potato_fuse_sec_ = potato_base_fuse_sec_;
+    potato_shield_sec_ = 1.5f;
+    potato_wave_ = 1;
+    last_published_potato_fuse_ = static_cast<std::int64_t>(std::ceil(potato_fuse_sec_));
+    last_published_timer_ = last_published_potato_fuse_;
+    ++round_number_;
+
+    const auto& players = net.session().network_players();
+    const std::string target_lvl = arena_level.empty() ? players[0].level_code : arena_level;
+    const auto holders = pick_initial_seekers(net, 1, round_number_ == 1);
+    potato_holder_idx_ = holders.empty() ? 0 : holders.front();
+
+    auto& g = net.session().global_sync_table();
+    g.set("gamemode", std::string("hot_potato"));
+    g.set("arenaLevel", target_lvl);
+    g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+    g.set("roundNumber", round_number_);
+    g.set("timer", last_published_potato_fuse_);
+    g.set("winner", std::string(""));
+    g.set("potatoFuse", last_published_potato_fuse_);
+    g.set("potatoWave", static_cast<std::int64_t>(potato_wave_));
+    g.set("potatoHolder", players[potato_holder_idx_].display_name);
+    g.set("potatoShield", static_cast<std::int64_t>(2));
+
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        auto& pst = net.session().player_sync_table(i);
+        pst.set("isSeeker", i == potato_holder_idx_);
+        pst.set("isCaught", false);
+        pst.set("score", static_cast<std::int64_t>(0));
+    }
+
+    if (!arena_level.empty()) {
+        bool any_other_level = false;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (players[i].connected && players[i].level_code != arena_level) {
+                any_other_level = true;
+                break;
+            }
+        }
+        if (any_other_level) {
+            net.broadcast_warp(arena_level, players[0].level_code != arena_level ? adapter : nullptr);
+        }
+    }
+    net.send_chat("Psychic Hot Potato Round #" + std::to_string(round_number_) + "! " +
+                  players[potato_holder_idx_].display_name + " holds the Psychic Bomb (" +
+                  std::to_string(last_published_potato_fuse_) + "s fuse) - PASS IT QUICK!");
+}
+
+void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds) {
+    (void)net.drain_collected_records();
+    const RoundState state = round_state(net);
+    auto& g = net.session().global_sync_table();
+    const auto& players = net.session().network_players();
+
+    if (state == RoundState::Ended) {
+        timer_sec_ -= dt_seconds;
+        const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+        if (sec_left != last_published_timer_) {
+            last_published_timer_ = sec_left;
+            g.set("timer", sec_left);
+        }
+        if (timer_sec_ <= 0.0f) {
+            int connected_count = 0;
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (players[i].connected) ++connected_count;
+            }
+            if (connected_count >= 2) {
+                start_hot_potato(net, nullptr, "", potato_base_fuse_sec_);
+            } else {
+                g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+                g.set("timer", static_cast<std::int64_t>(0));
+            }
+        }
+        return;
+    }
+    if (state != RoundState::Active) return;
+
+    const std::string& host_lvl = players[0].level_code;
+    auto is_alive_in_arena = [&](std::uint8_t i) -> bool {
+        if (!players[i].connected) return false;
+        if (!host_lvl.empty() && players[i].level_code != host_lvl) return false;
+        auto cv = net.session().player_sync_table(i).get("isCaught");
+        return !(cv && std::holds_alternative<bool>(*cv) && std::get<bool>(*cv));
+    };
+
+    // If bomb holder disconnected or left arena, assign bomb to next alive player
+    if (potato_holder_idx_ >= kMaxPlayers || !is_alive_in_arena(potato_holder_idx_)) {
+        std::uint8_t next_h = 0xFF;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (is_alive_in_arena(i)) { next_h = i; break; }
+        }
+        potato_holder_idx_ = next_h;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            net.session().player_sync_table(i).set("isSeeker", i == potato_holder_idx_);
+        }
+        if (potato_holder_idx_ < kMaxPlayers) {
+            g.set("potatoHolder", players[potato_holder_idx_].display_name);
+        }
+    }
+
+    if (potato_shield_sec_ > 0.0f) {
+        potato_shield_sec_ = std::max(0.0f, potato_shield_sec_ - dt_seconds);
+    }
+    const std::int64_t sh_i = static_cast<std::int64_t>(std::ceil(potato_shield_sec_));
+    if (sh_i != last_published_cooldown_) {
+        last_published_cooldown_ = sh_i;
+        g.set("potatoShield", sh_i);
+    }
+
+    // Pass bomb on contact after shield expires
+    if (potato_holder_idx_ < kMaxPlayers && potato_shield_sec_ <= 0.0f && net.has_player_state(potato_holder_idx_)) {
+        const Vec3& hpos = net.latest_player_state(potato_holder_idx_).position;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (i == potato_holder_idx_ || !is_alive_in_arena(i) || !net.has_player_state(i)) continue;
+            if (distance_3d(hpos, net.latest_player_state(i).position) <= potato_pass_radius_) {
+                const std::uint8_t old_h = potato_holder_idx_;
+                potato_holder_idx_ = i;
+                potato_shield_sec_ = 1.5f;
+                net.session().player_sync_table(old_h).set("isSeeker", false);
+                net.session().player_sync_table(i).set("isSeeker", true);
+                add_player_int(net, old_h, "tags", 1);
+                add_player_int(net, old_h, "score", 20);
+                g.set("potatoHolder", players[i].display_name);
+                net.send_chat(players[old_h].display_name + " passed the Psychic Bomb to " +
+                              players[i].display_name + " (+20 pts)!");
+                break;
+            }
+        }
+    }
+
+    // Tick bomb fuse
+    potato_fuse_sec_ = std::max(0.0f, potato_fuse_sec_ - dt_seconds);
+    const std::int64_t fuse_i = static_cast<std::int64_t>(std::ceil(potato_fuse_sec_));
+    if (fuse_i != last_published_potato_fuse_) {
+        last_published_potato_fuse_ = fuse_i;
+        last_published_timer_ = fuse_i;
+        g.set("potatoFuse", fuse_i);
+        g.set("timer", fuse_i);
+    }
+
+    if (potato_fuse_sec_ <= 0.0f) {
+        if (potato_holder_idx_ < kMaxPlayers && players[potato_holder_idx_].connected) {
+            auto& hpst = net.session().player_sync_table(potato_holder_idx_);
+            hpst.set("isSeeker", false);
+            hpst.set("isCaught", true);
+            net.send_chat("BOOM!! " + players[potato_holder_idx_].display_name + " detonated!");
+        }
+        std::vector<std::uint8_t> survivors;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (is_alive_in_arena(i)) {
+                add_player_int(net, i, "score", 30);
+                survivors.push_back(i);
+            }
+        }
+        if (survivors.size() <= 1) {
+            std::string winner_str = "PSYCHIC BOMB";
+            if (survivors.size() == 1) {
+                const std::uint8_t wi = survivors.front();
+                add_player_int(net, wi, "score", 150);
+                add_player_int(net, wi, "wins", 1);
+                winner_str = players[wi].display_name;
+            }
+            potato_holder_idx_ = 0xFF;
+            g.set("potatoHolder", std::string(""));
+            g.set("winner", winner_str);
+            g.set("podiumSummary", build_podium_summary(net));
+            g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+            timer_sec_ = 10.0f;
+            last_published_timer_ = 10;
+            g.set("timer", static_cast<std::int64_t>(10));
+            net.send_chat("Psychic Hot Potato Over! Winner: " + winner_str + " (+150 pts)!");
+            return;
+        }
+        // Start next bomb wave with shorter fuse!
+        ++potato_wave_;
+        potato_fuse_sec_ = std::max(8.0f, potato_base_fuse_sec_ - static_cast<float>(potato_wave_ - 1) * 2.5f);
+        potato_shield_sec_ = 1.5f;
+        const std::size_t pick = static_cast<std::size_t>((potato_wave_ + round_number_) % static_cast<int>(survivors.size()));
+        potato_holder_idx_ = survivors[pick];
+        net.session().player_sync_table(potato_holder_idx_).set("isSeeker", true);
+        last_published_potato_fuse_ = static_cast<std::int64_t>(std::ceil(potato_fuse_sec_));
+        last_published_timer_ = last_published_potato_fuse_;
+        g.set("potatoWave", static_cast<std::int64_t>(potato_wave_));
+        g.set("potatoFuse", last_published_potato_fuse_);
+        g.set("timer", last_published_potato_fuse_);
+        g.set("potatoHolder", players[potato_holder_idx_].display_name);
+        net.send_chat("Wave " + std::to_string(potato_wave_) + " (+30 pts to survivors)! " +
+                      players[potato_holder_idx_].display_name + " got the new Psychic Bomb (" +
+                      std::to_string(last_published_potato_fuse_) + "s fuse)!");
+    }
+}
+
+void GameModeManager::apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter, int mutator_idx) {
+    if (net.role() != NetworkRole::Host) return;
+    int chosen = mutator_idx;
+    if (chosen < 0) {
+        // Cycle/roll across 1..5 without repeating the last mutator
+        chosen = (last_chaos_mutator_ % 5) + 1;
+    }
+    last_chaos_mutator_ = std::clamp(chosen, 0, 5);
+    auto& g = net.session().global_sync_table();
+    if (last_chaos_mutator_ == 0) {
+        net.set_physics_modifiers(100, 100, adapter);
+        net.set_player_scale_pct(100, adapter);
+        net.set_player_collision(false, adapter);
+        net.set_friendly_fire(false, adapter);
+        net.set_one_hit_ko(false, adapter);
+        g.set("chaosMutator", std::string(""));
+        net.send_chat("Chaos Mutators OFF - all physics, scale, and combat rules restored to Normal.");
+        return;
+    }
+    std::string label;
+    if (last_chaos_mutator_ == 1) {
+        label = "MOON GIANTS (50% Gravity + 160% Giant)";
+        net.set_physics_modifiers(50, 100, adapter);
+        net.set_player_scale_pct(160, adapter);
+        net.set_player_collision(false, adapter);
+        net.set_friendly_fire(false, adapter);
+        net.set_one_hit_ko(false, adapter);
+    } else if (last_chaos_mutator_ == 2) {
+        label = "TINY TURBO (55% Tiny + 165% Turbo Speed)";
+        net.set_physics_modifiers(100, 165, adapter);
+        net.set_player_scale_pct(55, adapter);
+        net.set_player_collision(false, adapter);
+        net.set_friendly_fire(false, adapter);
+        net.set_one_hit_ko(false, adapter);
+    } else if (last_chaos_mutator_ == 3) {
+        label = "HEAVY BRAWLERS (150% Gravity + Collision + PvP)";
+        net.set_physics_modifiers(150, 100, adapter);
+        net.set_player_scale_pct(125, adapter);
+        net.set_player_collision(true, adapter);
+        net.set_friendly_fire(true, adapter);
+        net.set_one_hit_ko(false, adapter);
+    } else if (last_chaos_mutator_ == 4) {
+        label = "GLASS CANNON (150% Turbo + One-Hit KO!)";
+        net.set_physics_modifiers(100, 150, adapter);
+        net.set_player_scale_pct(100, adapter);
+        net.set_player_collision(false, adapter);
+        net.set_friendly_fire(false, adapter);
+        net.set_one_hit_ko(true, adapter);
+    } else {
+        label = "PSYCHIC ANARCHY (75% Low-G + 135% Big + 135% Spd + PvP)";
+        net.set_physics_modifiers(75, 135, adapter);
+        net.set_player_scale_pct(135, adapter);
+        net.set_player_collision(true, adapter);
+        net.set_friendly_fire(true, adapter);
+        net.set_one_hit_ko(false, adapter);
+    }
+    g.set("chaosMutator", label);
+    if (adapter) {
+        adapter->play_sound_cue("GoalAppear");
+        adapter->show_hud_message("[psycoopdx] CHAOS MUTATOR: " + label);
+    }
+    net.send_chat("CHAOS MUTATOR ACTIVE: " + label + " (/chaos off to reset)");
+}
+
+GameMode GameModeManager::pick_random_party_mode(CoopNetworkManager& net, EngineAdapter* adapter) {
+    if (net.role() != NetworkRole::Host) return current_mode(net);
+    static constexpr GameMode kPartyModes[] = {
+        GameMode::HideAndSeek,
+        GameMode::Tag,
+        GameMode::FigmentHunt,
+        GameMode::KingOfTheMind,
+        GameMode::MentalRace,
+        GameMode::Infection,
+        GameMode::BossRush,
+        GameMode::PsychicCrown,
+        GameMode::FloorIsLava,
+        GameMode::FreezeTag,
+        GameMode::HotPotato,
+    };
+    const GameMode cur = current_mode(net);
+    static std::uint32_t s_rng = 0x5A3C91E7u;
+    s_rng = s_rng * 1664525u + 1013904223u;
+    std::size_t idx = s_rng % (sizeof(kPartyModes) / sizeof(kPartyModes[0]));
+    if (kPartyModes[idx] == cur) {
+        idx = (idx + 1) % (sizeof(kPartyModes) / sizeof(kPartyModes[0]));
+    }
+    const GameMode next = kPartyModes[idx];
+    set_mode(net, next, adapter);
+    if (adapter) adapter->play_sound_cue("GoalAppear");
+    net.send_chat("Random Party Mode rolled! Press F10 to start!");
+    return next;
+}
+
+void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    if (net.role() != NetworkRole::Host) return;
+    const auto& players = net.session().network_players();
+    auto& g = net.session().global_sync_table();
+
+    for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+        if (vote_propose_cd_sec_[i] > 0.0f) {
+            vote_propose_cd_sec_[i] = std::max(0.0f, vote_propose_cd_sec_[i] - dt_seconds);
+        }
+    }
+
+    // 1. Check for new vote proposals when no vote is currently active
+    if (!vote_active_) {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            auto rv = net.session().player_sync_table(i).get("voteReq");
+            if (!rv || !std::holds_alternative<std::string>(*rv)) continue;
+            const std::string& req = std::get<std::string>(*rv);
+            if (req.empty() || req == last_seen_vote_req_[i]) continue;
+            last_seen_vote_req_[i] = req;
+            if (vote_propose_cd_sec_[i] > 0.0f) continue;
+
+            const std::size_t c1 = req.find(':');
+            const std::size_t c2 = (c1 != std::string::npos) ? req.find(':', c1 + 1) : std::string::npos;
+            if (c1 == std::string::npos || c2 == std::string::npos) continue;
+            const std::string kind = req.substr(0, c1);
+            const std::string tgt = req.substr(c1 + 1, c2 - c1 - 1);
+            if (kind == "world") {
+                if (net.is_coop_gated() || net.is_teleport_blocked_by_mode()) continue;
+                auto resolved = WorldRegistry::resolve_level_code(tgt);
+                if (!resolved) continue;
+                vote_kind_ = "world";
+                vote_target_ = *resolved;
+                vote_label_ = "Warp to " + WorldRegistry::short_label(*resolved);
+            } else if (kind == "mode") {
+                const std::string low = to_lower_ascii(tgt);
+                if (low != "coop" && low != "hide_and_seek" && low != "hideseek" && low != "tag" &&
+                    low != "figment_hunt" && low != "hunt" && low != "king_of_the_mind" && low != "koth" &&
+                    low != "mental_race" && low != "race" && low != "infection" && low != "infect" &&
+                    low != "boss_rush" && low != "bossrush" && low != "keep_away" && low != "crown" &&
+                    low != "floor_is_lava" && low != "lava" && low != "freeze_tag" && low != "freeze" &&
+                    low != "hot_potato" && low != "potato" && low != "bomb") {
+                    continue;
+                }
+                vote_kind_ = "mode";
+                vote_target_ = low;
+                vote_label_ = "Switch mode to " + low;
+            } else {
+                continue;
+            }
+            vote_propose_cd_sec_[i] = 20.0f;
+            vote_active_ = true;
+            ++vote_id_;
+            vote_proposer_ = i;
+            vote_remaining_sec_ = 20.0f;
+            last_published_vote_sec_ = 20;
+            g.set("voteActive", true);
+            g.set("voteId", vote_id_);
+            g.set("voteLabel", vote_label_);
+            g.set("voteSec", static_cast<std::int64_t>(20));
+            g.set("voteYes", static_cast<std::int64_t>(1));
+            net.send_chat("VOTE STARTED by " + players[i].display_name + ": " + vote_label_ +
+                          " (Type /yes or /no - 20s)");
+            break;
+        }
+    }
+
+    if (!vote_active_) return;
+
+    // 2. Tally connected votes
+    int connected_cnt = 0;
+    int yes_cnt = 0;
+    int no_cnt = 0;
+    const std::string y_tag = "Y:" + std::to_string(vote_id_);
+    const std::string n_tag = "N:" + std::to_string(vote_id_);
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        ++connected_cnt;
+        auto cv = net.session().player_sync_table(i).get("voteChoice");
+        const std::string cstr = (cv && std::holds_alternative<std::string>(*cv)) ? std::get<std::string>(*cv) : "";
+        if (cstr == y_tag) {
+            ++yes_cnt;
+        } else if (cstr == n_tag) {
+            ++no_cnt;
+        } else if (i == vote_proposer_) {
+            ++yes_cnt;
+        }
+    }
+    const int needed = (connected_cnt / 2) + 1;
+    g.set("voteYes", static_cast<std::int64_t>(yes_cnt));
+    g.set("voteNeeded", static_cast<std::int64_t>(needed));
+
+    vote_remaining_sec_ = std::max(0.0f, vote_remaining_sec_ - dt_seconds);
+    const std::int64_t vsec = static_cast<std::int64_t>(std::ceil(vote_remaining_sec_));
+    if (vsec != last_published_vote_sec_) {
+        last_published_vote_sec_ = vsec;
+        g.set("voteSec", vsec);
+    }
+
+    if (yes_cnt >= needed) {
+        const std::string lbl = vote_label_;
+        const std::string knd = vote_kind_;
+        const std::string tgt = vote_target_;
+        vote_active_ = false;
+        g.set("voteActive", false);
+        net.send_chat("VOTE PASSED (" + std::to_string(yes_cnt) + "/" + std::to_string(connected_cnt) + "): " + lbl + "!");
+        if (knd == "world") {
+            net.broadcast_warp(tgt, adapter);
+        } else if (knd == "mode") {
+            handle_chat_command(net, adapter, "/mode " + tgt);
+        }
+        return;
+    }
+
+    const int undecided = connected_cnt - yes_cnt - no_cnt;
+    if (vote_remaining_sec_ <= 0.0f || (yes_cnt + undecided) < needed) {
+        const std::string lbl = vote_label_;
+        vote_active_ = false;
+        g.set("voteActive", false);
+        net.send_chat("VOTE FAILED: " + lbl + " (" + std::to_string(yes_cnt) + " YES / " + std::to_string(no_cnt) + " NO).");
     }
 }
 
