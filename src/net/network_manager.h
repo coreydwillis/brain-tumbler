@@ -170,7 +170,7 @@ public:
     void set_hub_warp_portal(bool enabled, EngineAdapter* adapter = nullptr);
     bool unlock_all_powers() const { return unlock_all_powers_; }
     void set_unlock_all_powers(bool enabled, EngineAdapter* adapter = nullptr);
-    bool unlock_all_items() const { return unlock_all_items_; }
+    bool unlock_all_items() const;
     void set_unlock_all_items(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
     bool relay_enabled() const { return relay_enabled_; }

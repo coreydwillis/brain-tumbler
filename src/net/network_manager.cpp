@@ -226,6 +226,16 @@ void CoopNetworkManager::set_unlock_all_powers(bool enabled, EngineAdapter* adap
     }
 }
 
+bool CoopNetworkManager::unlock_all_items() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("unlock_all_items");
+        if (v && std::holds_alternative<bool>(*v)) {
+            return std::get<bool>(*v);
+        }
+    }
+    return unlock_all_items_;
+}
+
 void CoopNetworkManager::set_unlock_all_items(bool enabled, EngineAdapter* adapter) {
     if (role_ != NetworkRole::Host) return;
     unlock_all_items_ = enabled;
@@ -1525,7 +1535,7 @@ bool CoopNetworkManager::enter_collective_unconscious(EngineAdapter& adapter) {
         adapter.show_hud_message("[psycoopdx] Collective Unconscious travel is disabled during active " + blocked_mode + " rounds.");
         return false;
     }
-    if (is_coop_gated() && !unlock_all_items_) {
+    if (is_coop_gated() && !unlock_all_items()) {
         adapter.play_sound_cue("MenuCancel");
         adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: enable Free-Roam (/freeroam on) or All Items (/allitems on) to jump directly to the Collective Unconscious.");
         return false;
@@ -1652,7 +1662,7 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
             adapter.show_hud_message("[psycoopdx] Destination portals are disabled during active " + blocking_mode + " rounds (Town Portal to Hub still works!).");
             return false;
         }
-        if (is_coop_gated() && !(dest_code == "CU" && unlock_all_items_)) {
+        if (is_coop_gated() && !(dest_code == "CU" && unlock_all_items())) {
             adapter.play_sound_cue("MenuCancel");
             adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: drop a Town Portal to Main Hub (/townportal) or enable /freeroam on for any-map portals.");
             return false;
