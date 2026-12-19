@@ -382,7 +382,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.712"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.713"
         return "v\(ver)"
     }()
 
@@ -2244,6 +2244,16 @@ struct ContentView: View {
     }
 }
 
+private enum PortraitImageCache {
+    static var cache: [URL: NSImage] = [:]
+    static func image(for url: URL) -> NSImage? {
+        if let hit = cache[url] { return hit }
+        guard let img = NSImage(contentsOfFile: url.path) else { return nil }
+        cache[url] = img
+        return img
+    }
+}
+
 struct CharacterAvatarView: View {
     let displayName: String
     let portraitURL: URL?
@@ -2251,7 +2261,7 @@ struct CharacterAvatarView: View {
     let size: CGFloat
 
     var body: some View {
-        if let url = portraitURL, let nsImage = NSImage(contentsOf: url) {
+        if let url = portraitURL, let nsImage = PortraitImageCache.image(for: url) {
             Image(nsImage: nsImage)
                 .resizable()
                 .scaledToFill()
