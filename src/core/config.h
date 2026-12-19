@@ -38,6 +38,8 @@ struct CoopConfig {
     std::string seeker_start_map = "CAMA"; // Seeker starting/holding map (defaults to Main Hub CAMA)
     int tag_shield_sec = 3;           // Psychic Tag immunity shield seconds
     int score_goal = 200;             // Target score for Figment Hunt / King of the Mind
+    bool player_collision = false;    // Solid player-to-player body collision / blocking
+    bool friendly_fire = false;       // Allow players to damage and knock back each other with melee & PSI powers
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
@@ -98,6 +100,8 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "seeker_start_map" || key == "seeker_map") cfg.seeker_start_map = val;
             else if (key == "tag_shield" || key == "tag_shield_sec") cfg.tag_shield_sec = std::atoi(val.c_str());
             else if (key == "score_goal") cfg.score_goal = std::atoi(val.c_str());
+            else if (key == "player_collision" || key == "collision") cfg.player_collision = parse_bool_str(val, cfg.player_collision);
+            else if (key == "friendly_fire" || key == "pvp") cfg.friendly_fire = parse_bool_str(val, cfg.friendly_fire);
         }
     }
 
@@ -130,6 +134,8 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_SEEKER_MAP")) cfg.seeker_start_map = v;
     if (const char* v = std::getenv("PSYCOOP_TAG_SHIELD")) cfg.tag_shield_sec = std::atoi(v);
     if (const char* v = std::getenv("PSYCOOP_SCORE_GOAL")) cfg.score_goal = std::atoi(v);
+    if (const char* v = std::getenv("PSYCOOP_PLAYER_COLLISION")) cfg.player_collision = parse_bool_str(v, cfg.player_collision);
+    if (const char* v = std::getenv("PSYCOOP_FRIENDLY_FIRE")) cfg.friendly_fire = parse_bool_str(v, cfg.friendly_fire);
 
     return cfg;
 }

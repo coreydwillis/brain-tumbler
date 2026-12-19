@@ -31,6 +31,12 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
     ("straitjacket", "Straitjacket Raz"),
     ("bobby", "Bobby Zilch"),
     ("censor", "Censor"),
+    ("sheegor", "Sheegor (Turtle Lady)"),
+    ("loboto", "Dr. Loboto"),
+    ("gman", "G-Man"),
+    ("gloria", "Gloria Von Gouton"),
+    ("fred", "Fred Bonaparte"),
+    ("chloe", "Chloe Barge"),
 )
 
 # (id, display_name, role_subtitle, uses_raz_rig, accent_hex)
@@ -46,6 +52,12 @@ CHARACTER_DETAILS: tuple[tuple[str, str, str, bool, str], ...] = (
     ("straitjacket", "Straitjacket Raz", "All Levels · Full Raz Rig", True, "#c8cee0"),
     ("bobby", "Bobby Zilch", "All Levels · Auto-Cached", False, "#f27c38"),
     ("censor", "Censor", "All Levels · Auto-Cached", False, "#e64855"),
+    ("sheegor", "Sheegor (Turtle Lady)", "All Levels · Native Run & Voice", False, "#b07ae8"),
+    ("loboto", "Dr. Loboto", "All Levels · Native Walk & Voice", False, "#6be39a"),
+    ("gman", "G-Man", "All Levels · Native Walk & Voice", False, "#7b93ad"),
+    ("gloria", "Gloria Von Gouton", "All Levels · Native Walk & Voice", False, "#f2b85c"),
+    ("fred", "Fred Bonaparte", "All Levels · Retargeted Walk", False, "#5e8ff2"),
+    ("chloe", "Chloe Barge", "All Levels · Camp Kid Rig", False, "#73e6b8"),
 )
 
 LAUNCHER_PREFS_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "launcher.json"
@@ -239,6 +251,8 @@ class LauncherConfig:
     seeker_start_map: str = "CAMA"
     tag_shield_sec: int = 3
     score_goal: int = 200
+    player_collision: bool = False
+    friendly_fire: bool = False
 
 
 COOP_SAVES_DIR = Path.home() / ".local" / "share" / "psycoopdx" / "saves"
@@ -445,6 +459,8 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"seeker_start_map = {seeker_map}\n"
         f"tag_shield_sec = {tag_shield}\n"
         f"score_goal = {score_goal}\n"
+        f"player_collision = {'true' if cfg.player_collision else 'false'}\n"
+        f"friendly_fire = {'true' if cfg.friendly_fire else 'false'}\n"
     )
     ini_path.write_text(content, encoding="utf-8")
     return ini_path
@@ -607,6 +623,8 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_SEEKER_MAP={''.join(ch for ch in (cfg.seeker_start_map or 'CAMA') if ch.isalnum() or ch == '_')[:16] or 'CAMA'}",
         f"PSYCOOP_TAG_SHIELD={max(1, min(10, int(cfg.tag_shield_sec)))}",
         f"PSYCOOP_SCORE_GOAL={max(50, min(1000, int(cfg.score_goal)))}",
+        f"PSYCOOP_PLAYER_COLLISION={'1' if cfg.player_collision else '0'}",
+        f"PSYCOOP_FRIENDLY_FIRE={'1' if cfg.friendly_fire else '0'}",
     ]
     if is_steam_install:
         env_prefix.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])

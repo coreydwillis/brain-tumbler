@@ -188,6 +188,8 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(flatCodes.count, 48)
         XCTAssertEqual(catCodes.count, Set(catCodes).count)
         XCTAssertEqual(Set(catCodes), Set(flatCodes))
+        XCTAssertEqual(PsyCoopCatalog.characters.count, 17)
+        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "sheegor" }))
 
         let fm = FileManager.default
         let tmp = fm.temporaryDirectory.appendingPathComponent("psycoop-save-test-\(UUID().uuidString)", isDirectory: true)

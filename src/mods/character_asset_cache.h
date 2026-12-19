@@ -862,7 +862,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v6";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v7";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -901,6 +901,12 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         {"CASA.ppf", "characters/sasha.plb"},
         {"CAKC.ppf", "characters/coach.plb"},
         {"MMI1.ppf", "characters/boyd.plb"},
+        {"ASLB.ppf", "characters/sheegor.plb"},
+        {"ASLB.ppf", "characters/drloboto.plb"},
+        {"MMI1.ppf", "characters/gman.plb"},
+        {"ASGR.ppf", "characters/gloria.plb"},
+        {"WWMA.ppf", "characters/fredbonaparte.plb"},
+        {"CAGP.ppf", "characters/chloe.plb"},
     };
 
     // Group by source .ppf so each packfile is only read once
@@ -1053,6 +1059,49 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"BVRB.apf", "anims/censor1l/melee2_scaled.jan"},
             {"BVRB.apf", "anims/censor1l/damagefront_med.jan"},
             {"BVRB.apf", "anims/censor1l/scold.jan"},
+            // Sheegor (Turtle Lady - native shegore skeleton)
+            {"ASLB.apf", "anims/shegore/posea_breathe.jan"},
+            {"ASLB.apf", "anims/shegore/shegore_run.jan"},
+            {"ASLB.apf", "anims/shegore/walk.jan"},
+            {"ASLB.apf", "anims/shegore/inawe_start.jan"},
+            {"ASLB.apf", "anims/shegore/inawe_idleloop.jan"},
+            {"ASLB.apf", "anims/shegore/inawe_yesnod.jan"},
+            {"ASLB.apf", "anims/shegore/posea_scream.jan"},
+            {"ASLB.apf", "anims/shegore/sheegor_threaten_loboto.jan"},
+            // Dr. Loboto (native lobato skeleton)
+            {"ASLB.apf", "anims/lobato/lobatoposea_breathe.jan"},
+            {"ASLB.apf", "anims/lobato/lobatowalk.jan"},
+            {"ASLB.apf", "anims/lobato/loboto_idle_brainjars.jan"},
+            {"ASLB.apf", "anims/lobato/loboto_cringe.jan"},
+            {"ASLB.apf", "anims/lobato/talk1.jan"},
+            {"ASLB.apf", "anims/lobato/talk2.jan"},
+            {"ASLB.apf", "anims/lobato/turnslowly.jan"},
+            // G-Man (native gman skeleton)
+            {"MMI1.apf", "anims/gman/arrestsequence_idle.jan"},
+            {"MMI1.apf", "anims/gman/clippers/flying.jan"},
+            {"MMI1.apf", "anims/gman/gun_start.jan"},
+            {"MMI1.apf", "anims/gman/riflescan_loop.jan"},
+            {"MMI1.apf", "anims/gman/gman_diebackflip.jan"},
+            {"MMI1.apf", "anims/gman/keypad.jan"},
+            // Gloria Von Gouton (native gloria skeleton)
+            {"ASGR.apf", "anims/gloria/gloriatalka.jan"},
+            {"ASGR.apf", "anims/gloria/gloriatalkb.jan"},
+            {"ASGR.apf", "anims/gloria/gloriawalkcycle.jan"},
+            {"ASGR.apf", "anims/gloria/asgtsurprise.jan"},
+            {"ASGR.apf", "anims/gloria/freakout_grabtrophy.jan"},
+            {"ASGR.apf", "anims/gloria/talkangry1.jan"},
+            // Fred Bonaparte (native fred_bonaparte skeleton)
+            {"WWMA.apf", "anims/fred_bonaparte/fred_wwidle.jan"},
+            {"WWMA.apf", "anims/fred_bonaparte/talk_loop.jan"},
+            {"WWMA.apf", "anims/fred_bonaparte/talk2_loop.jan"},
+            {"WWMA.apf", "anims/fred_bonaparte/talkdown_start.jan"},
+            {"WWMA.apf", "anims/fred_bonaparte/talkdown_loop.jan"},
+            {"WWMA.apf", "anims/fred_bonaparte/talkdown_end.jan"},
+            // Chloe Barge (shared campkids skeleton)
+            {"CAGP.apf", "anims/campkids/idle01.jan"},
+            {"CAGP.apf", "anims/campkids/angry_phoebe.jan"},
+            {"CAGP.apf", "anims/campkids/cower01.jan"},
+            {"CAGP.apf", "anims/campkids/hideseeklook1.jan"},
         };
 
         std::unordered_map<std::string, std::vector<std::string>> anims_by_apf;
@@ -1128,6 +1177,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/sasha/sasha_idle1.jan",   "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan",   "anims/sasha/psycoop_walk.jan"},
             {"anims/milla/idle01.jan",        "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan",   "anims/milla/psycoop_walk.jan"},
             {"anims/coach/coach_breathe.jan", "anims/kid_coach/kidcoach_idle.jan","anims/kid_coach/kidcoach_run.jan","anims/coach/psycoop_walk.jan"},
+            {"anims/fred_bonaparte/fred_wwidle.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/fred_bonaparte/psycoop_walk.jan"},
         };
         for (const auto& job : kRetargets) {
             const auto out_path = work_resource_dir / job.out_rel;
@@ -1156,7 +1206,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "milla" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "coach" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims) {
-        const std::string tag = "psycoopdx-character-cache-v6\n";
+        const std::string tag = "psycoopdx-character-cache-v7\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

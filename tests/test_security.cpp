@@ -1090,6 +1090,84 @@ int main() {
         hnet.stop();
     }
 
+    // 15. v0.9.49 Expanded 17-character roster (Sheegor..Chloe), Music Watchdog, Player Collision & Friendly Fire
+    {
+        PSY_CHECK(CharacterRegistry::builtins().size() == 17);
+        const auto sheegor = CharacterRegistry::find_by_short_name("sheegor");
+        const auto loboto = CharacterRegistry::find_by_short_name("loboto");
+        const auto gman = CharacterRegistry::find_by_short_name("gman");
+        const auto gloria = CharacterRegistry::find_by_short_name("gloria");
+        const auto fred = CharacterRegistry::find_by_short_name("fred");
+        const auto chloe = CharacterRegistry::find_by_short_name("chloe");
+        PSY_CHECK(sheegor.has_value() && sheegor->mesh_path == "characters/sheegor.plb" && sheegor->npc_move_anim == "anims/shegore/shegore_run.jan");
+        PSY_CHECK(loboto.has_value() && loboto->mesh_path == "characters/drloboto.plb" && loboto->npc_move_anim == "anims/lobato/lobatowalk.jan");
+        PSY_CHECK(gman.has_value() && gman->mesh_path == "characters/gman.plb" && gman->npc_move_anim == "anims/gman/walk.jan");
+        PSY_CHECK(gloria.has_value() && gloria->mesh_path == "characters/gloria.plb" && gloria->npc_move_anim == "anims/gloria/gloriawalkcycle.jan");
+        PSY_CHECK(fred.has_value() && fred->mesh_path == "characters/fredbonaparte.plb" && fred->npc_move_anim == "anims/fred_bonaparte/psycoop_walk.jan");
+        PSY_CHECK(chloe.has_value() && chloe->mesh_path == "characters/chloe.plb" && chloe->npc_move_anim == "anims/campkids/run01.jan");
+
+        const std::string lua_src = std::string(kSharedLuaHelperChunk1) + kSharedLuaHelperChunk1b +
+                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3;
+        PSY_CHECK(lua_src.find("__psycoop_music_watch_ticks") != std::string::npos);
+        PSY_CHECK(lua_src.find("resumeLevelTheme") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_tick_player_collision") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_check_friendly_fire") != std::string::npos);
+
+        class InteractAdapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            bool collision = false;
+            bool ff = false;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return {}; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+            void set_player_collision(bool enabled) override { collision = enabled; }
+            void set_friendly_fire(bool enabled) override { ff = enabled; }
+        };
+
+        InteractAdapter had;
+        InteractAdapter cad;
+        CoopNetworkManager hnet;
+        CoopNetworkManager cnet;
+        GameModeManager gm;
+        GameModeFxState hfx{};
+        GameModeFxState cfx{};
+        hnet.set_lan_broadcast_enabled(false);
+        hnet.configure_interaction_rules(false, false);
+        PSY_CHECK(hnet.start_host(0, "InteractHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "InteractPeer"));
+        for (int i = 0; i < 15; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+        PSY_CHECK(!had.collision && !cad.collision && !had.ff && !cad.ff);
+
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/collision on"));
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/ff on"));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(had.collision && cad.collision && cnet.player_collision());
+        PSY_CHECK(had.ff && cad.ff && cnet.friendly_fire());
+
+        cnet.leave_multiplayer(cad);
+        hnet.stop();
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }

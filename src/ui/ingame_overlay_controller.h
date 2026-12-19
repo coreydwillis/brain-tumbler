@@ -295,6 +295,8 @@ private:
         ToggleFreeRoam,
         ToggleAllPowers,
         ToggleAllItems,
+        TogglePlayerCollision,
+        ToggleFriendlyFire,
         ToggleHubPortal,
         CycleHideTime,
         ToggleCaughtSeekers,
@@ -480,6 +482,16 @@ private:
                                      "/caughtjoin"});
                 }
             }
+            items.push_back({MenuActionId::TogglePlayerCollision,
+                             net.player_collision()
+                                 ? "Player Collision: ON (Solid Blocking)"
+                                 : "Player Collision: OFF (Pass-Through)",
+                             "/collision"});
+            items.push_back({MenuActionId::ToggleFriendlyFire,
+                             net.friendly_fire()
+                                 ? "Friendly Fire (PvP): ON (Danger!)"
+                                 : "Friendly Fire (PvP): OFF (Safe)",
+                             "/ff"});
             items.push_back({MenuActionId::ToggleLobbyLock,
                              net.lobby_locked()
                                  ? "Lobby Access: LOCKED (Unlock)"
@@ -608,6 +620,14 @@ private:
             }
             case MenuActionId::ToggleAllItems: {
                 net.set_unlock_all_items(!net.unlock_all_items(), &adapter);
+                break;
+            }
+            case MenuActionId::TogglePlayerCollision: {
+                net.set_player_collision(!net.player_collision(), &adapter);
+                break;
+            }
+            case MenuActionId::ToggleFriendlyFire: {
+                net.set_friendly_fire(!net.friendly_fire(), &adapter);
                 break;
             }
             case MenuActionId::ToggleHubPortal: {
@@ -823,11 +843,16 @@ private:
         }
 
         if (low.rfind("/portal ", 0) == 0 || low.rfind("/freeroam ", 0) == 0 ||
-            low.rfind("/caughtjoin ", 0) == 0 || low.rfind("/allitems ", 0) == 0) {
+            low.rfind("/caughtjoin ", 0) == 0 || low.rfind("/allitems ", 0) == 0 ||
+            low.rfind("/collision ", 0) == 0 || low.rfind("/friendlyfire ", 0) == 0 ||
+            low.rfind("/ff ", 0) == 0) {
             std::string base = "/portal ";
             if (low.rfind("/freeroam ", 0) == 0) base = "/freeroam ";
             else if (low.rfind("/caughtjoin ", 0) == 0) base = "/caughtjoin ";
             else if (low.rfind("/allitems ", 0) == 0) base = "/allitems ";
+            else if (low.rfind("/collision ", 0) == 0) base = "/collision ";
+            else if (low.rfind("/friendlyfire ", 0) == 0) base = "/friendlyfire ";
+            else if (low.rfind("/ff ", 0) == 0) base = "/ff ";
             const std::string prefix = low.substr(base.size());
             for (const char* opt : {"on", "off"}) {
                 const std::string os(opt);
@@ -846,6 +871,7 @@ private:
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
+            "/collision ", "/friendlyfire ", "/ff ",
             "/lock ", "/kick ", "/ban ", "/unban",
             "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"
         };

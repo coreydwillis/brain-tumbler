@@ -632,8 +632,8 @@ def run_gui(
             self.coop_rules_group.add(self.keep_cutscenes_row)
 
             self.free_roam_override_row = Adw.SwitchRow(
-                title="Override Gated Progression (Unlock All 48 Areas & Hub Portal)",
-                subtitle="Off by default so Co-op respects story area unlocks; turn on to pick any level and spawn the Hub Warp Portal",
+                title=esc("Override Gated Progression (Unlock All 48 Areas & Hub Portal)"),
+                subtitle=esc("Off by default so Co-op respects story area unlocks; turn on to pick any level and spawn the Hub Warp Portal"),
                 active=bool(self.prefs.get("free_roam_override", False)),
             )
             self.free_roam_override_row.connect("notify::active", lambda *_: self._on_gamemode_changed())
@@ -648,8 +648,8 @@ def run_gui(
             self.coop_rules_group.add(self.unlock_all_powers_row)
 
             self.unlock_all_items_row = Adw.SwitchRow(
-                title="Unlock All Key Items & Collective Unconscious Doors",
-                subtitle="Grants Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet & Bacon, and unlocks all 10 Mental Doors",
+                title=esc("Unlock All Key Items & Collective Unconscious Doors"),
+                subtitle=esc("Grants Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet & Bacon, and unlocks all 10 Mental Doors"),
                 active=bool(self.prefs.get("unlock_all_items", False)),
             )
             self.unlock_all_items_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
@@ -737,6 +737,25 @@ def run_gui(
             self.score_goal_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.party_rules_group.add(self.score_goal_row)
             body.append(self.party_rules_group)
+
+            # Universal Player Interaction Rules (apply to ALL gamemodes)
+            interact_group = Adw.PreferencesGroup(title=esc("Player Interaction & Physics"))
+            self.player_collision_row = Adw.SwitchRow(
+                title=esc("Player-to-Player Collision"),
+                subtitle=esc("Turn on so players bump into and block each other instead of passing through"),
+                active=bool(self.prefs.get("player_collision", False)),
+            )
+            self.player_collision_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            interact_group.add(self.player_collision_row)
+
+            self.friendly_fire_row = Adw.SwitchRow(
+                title=esc("Friendly Fire (PvP Damage & Knockback)"),
+                subtitle=esc("Allow punches, Palm Bombs, and PSI Blasts to hurt and knock back other players"),
+                active=bool(self.prefs.get("friendly_fire", False)),
+            )
+            self.friendly_fire_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            interact_group.add(self.friendly_fire_row)
+            body.append(interact_group)
 
             # Step 2: Simple 2-Way Connection Selector (Wi-Fi / Direct Invite vs Online Relay Server)
             conn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1087,7 +1106,7 @@ def run_gui(
             intro.append(itext)
             body.append(intro)
 
-            ident_group = Adw.PreferencesGroup(title="Player Identity & Game Folder")
+            ident_group = Adw.PreferencesGroup(title=esc("Player Identity & Game Folder"))
             default_name = self.prefs.get("player_name") or self.prefs.get("host_name") or "Raz"
             self.profile_name_row = Adw.EntryRow(title="Display Name", text=default_name)
             self.profile_name_row.connect("changed", self._on_profile_name_changed)
@@ -1631,6 +1650,8 @@ def run_gui(
             self.prefs["keep_cutscenes"] = self.keep_cutscenes_row.get_active()
             self.prefs["unlock_all_powers"] = self.unlock_all_powers_row.get_active()
             self.prefs["unlock_all_items"] = self.unlock_all_items_row.get_active()
+            self.prefs["player_collision"] = self.player_collision_row.get_active()
+            self.prefs["friendly_fire"] = self.friendly_fire_row.get_active()
             self.prefs["show_story_intro"] = self.show_story_intro_row.get_active()
             self.prefs["free_roam_override"] = self.free_roam_override_row.get_active()
             slot_idx = self.save_slot_row.get_selected()
@@ -2181,6 +2202,8 @@ def run_gui(
                 seeker_start_map=self._current_seeker_map_code(),
                 tag_shield_sec=TAG_SHIELD_OPTIONS[self.tag_shield_row.get_selected()][0],
                 score_goal=SCORE_GOAL_OPTIONS[self.score_goal_row.get_selected()][0],
+                player_collision=self.player_collision_row.get_active(),
+                friendly_fire=self.friendly_fire_row.get_active(),
             )
             self._do_launch(cfg)
 

@@ -188,6 +188,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     session_.global_sync_table().set("unlock_all_powers", unlock_all_powers_);
     session_.global_sync_table().set("unlock_all_items", unlock_all_items_);
+    session_.global_sync_table().set("player_collision", player_collision_);
+    session_.global_sync_table().set("friendly_fire", friendly_fire_);
     session_.global_sync_table().set("free_roam_override", free_roam_override_);
     session_.global_sync_table().set("hub_warp_portal", hub_warp_portal_);
     if (unlock_all_powers_) {
@@ -252,6 +254,52 @@ void CoopNetworkManager::set_unlock_all_items(bool enabled, EngineAdapter* adapt
     send_chat(unlock_all_items_
                   ? "All Key Items (Brainer, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Bacon) are now UNLOCKED for everyone!"
                   : "Server Rule: Key Items switched back to normal progression mode.");
+}
+
+bool CoopNetworkManager::player_collision() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("player_collision");
+        if (v && std::holds_alternative<bool>(*v)) return std::get<bool>(*v);
+    }
+    return player_collision_;
+}
+
+void CoopNetworkManager::set_player_collision(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    player_collision_ = enabled;
+    session_.global_sync_table().set("player_collision", player_collision_);
+    if (adapter) {
+        adapter->set_player_collision(player_collision_);
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message(player_collision_
+                                      ? "[psycoopdx] Player Collision: ON (players bump & block each other)"
+                                      : "[psycoopdx] Player Collision: OFF (players pass through each other)");
+    }
+    send_chat(player_collision_ ? "Player-to-Player Collision is now ON!"
+                                : "Player-to-Player Collision is now OFF.");
+}
+
+bool CoopNetworkManager::friendly_fire() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("friendly_fire");
+        if (v && std::holds_alternative<bool>(*v)) return std::get<bool>(*v);
+    }
+    return friendly_fire_;
+}
+
+void CoopNetworkManager::set_friendly_fire(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    friendly_fire_ = enabled;
+    session_.global_sync_table().set("friendly_fire", friendly_fire_);
+    if (adapter) {
+        adapter->set_friendly_fire(friendly_fire_);
+        adapter->play_sound_cue(friendly_fire_ ? "AlertDefault" : "MenuPopup");
+        adapter->show_hud_message(friendly_fire_
+                                      ? "[psycoopdx] Friendly Fire (PvP): ON (melee & PSI powers hurt teammates!)"
+                                      : "[psycoopdx] Friendly Fire (PvP): OFF (teammates cannot damage each other)");
+    }
+    send_chat(friendly_fire_ ? "Friendly Fire (PvP) is now ON! Watch out for punches and PSI Blasts!"
+                             : "Friendly Fire (PvP) is now OFF.");
 }
 
 void CoopNetworkManager::set_keep_cutscenes(bool keep, EngineAdapter* adapter) {

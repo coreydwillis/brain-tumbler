@@ -44,9 +44,9 @@ All six party modes below automatically unlock all 8 PSI powers, all key Psychon
 
 ---
 
-## All 11 Playable Characters (Available in Every Level)
+## All 17 Playable Characters (Available in Every Level)
 
-On first launch, `psycoopdx` extracts the 10 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native animations, authentic character-specific voice & action sound effects (lazy-loading each character's native voice bank and intercepting Raz's native jump/pain vocals on non-Raz characters), and synced melee/PSI visual FX across all 50 levels on Linux, macOS, and Windows.
+On first launch, `psycoopdx` extracts all 16 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched (or XAJP v201 retargeted) `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native walking/jumping animations (including walking atop the Levitation Thought Bubble ball), authentic character-specific voice & action sound effects, and synced melee/PSI visual FX across all 50 levels on Linux, macOS, and Windows.
 
 Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS), or via `/char <name>`:
 
@@ -63,6 +63,12 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 | `/char straitjacket` | Straitjacket Raz | `characters/dart_straightjacket.plb` |
 | `/char bobby` | Bobby Zilch | `characters/bobbyziltch.plb` |
 | `/char censor` | Censor | `characters/censorlevel1.plb` |
+| `/char sheegor` | Sheegor (Turtle Lady) | `characters/sheegor.plb` |
+| `/char loboto` | Dr. Loboto | `characters/drloboto.plb` |
+| `/char gman` | G-Man | `characters/gman.plb` |
+| `/char gloria` | Gloria Von Gouton | `characters/gloria.plb` |
+| `/char fred` | Fred Bonaparte | `characters/fredbonaparte.plb` |
+| `/char chloe` | Chloe Barge | `characters/chloe.plb` |
 
 ## Synced Animations & Visual FX
 - **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb.
@@ -86,6 +92,8 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/cu` (aliases `/unconscious`, `/doors`) - Enter Psychonauts' Collective Unconscious door room with all 10 Mental World doors unlocked
 - `/cuportal` - Drop a glowing golden shared door right in front of you that warps any teammate pressing `E` straight into the Collective Unconscious
 - `/allitems [on|off]` - Toggle server-wide Unlock All Key Items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Ford's Bacon) and unlock all 10 Collective Unconscious doors (Host)
+- `/collision [on|off]` - Toggle solid player-to-player body collision & blocking (Host; synced server-wide)
+- `/friendlyfire [on|off]` (alias `/ff`) - Toggle PvP Friendly Fire damage and knockback for melee combos, Palm Bombs, and PSI powers (Host; synced server-wide)
 - `/townportal` (alias `/tpportal`) - Drop a glowing cyan Diablo-style shared Town Portal right in front of you so any player in the map can press `E` to return to Main Hub (`CAMA`)
 - `/dropportal <world>` (alias `/conjure`) - Drop a glowing violet shared Psychic Portal to any of the 48 playable worlds right in front of you for everyone in the map to walk through with `E`
 - `/closeportal` - Close your currently open world portal
