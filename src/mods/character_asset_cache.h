@@ -862,7 +862,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v7";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v8";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -907,6 +907,14 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         {"ASGR.ppf", "characters/gloria.plb"},
         {"WWMA.ppf", "characters/fredbonaparte.plb"},
         {"CAGP.ppf", "characters/chloe.plb"},
+        {"CABH.ppf", "characters/benny.plb"},
+        {"CABU.ppf", "characters/maloof.plb"},
+        {"CAGP.ppf", "characters/mikhail.plb"},
+        {"CABH.ppf", "characters/phoebe.plb"},
+        {"CABH.ppf", "characters/quentin.plb"},
+        {"BBA1.ppf", "characters/vernon.plb"},
+        {"BVMA.ppf", "characters/matador.plb"},
+        {"WWMA.ppf", "characters/napoleon.plb"},
     };
 
     // Group by source .ppf so each packfile is only read once
@@ -1097,11 +1105,40 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"WWMA.apf", "anims/fred_bonaparte/talkdown_start.jan"},
             {"WWMA.apf", "anims/fred_bonaparte/talkdown_loop.jan"},
             {"WWMA.apf", "anims/fred_bonaparte/talkdown_end.jan"},
-            // Chloe Barge (shared campkids skeleton)
+            // Chloe Barge + Campkids (Maloof, Mikhail, Phoebe, Quentin, Vernon)
             {"CAGP.apf", "anims/campkids/idle01.jan"},
+            {"CAGP.apf", "anims/campkids/idle02.jan"},
+            {"CAGP.apf", "anims/campkids/idle03.jan"},
             {"CAGP.apf", "anims/campkids/angry_phoebe.jan"},
             {"CAGP.apf", "anims/campkids/cower01.jan"},
             {"CAGP.apf", "anims/campkids/hideseeklook1.jan"},
+            {"CABU.apf", "anims/campkids/crying_maloof.jan"},
+            {"CABU.apf", "anims/campkids/dance01.jan"},
+            {"CABU.apf", "anims/campkids/dance07.jan"},
+            {"CABH.apf", "anims/campkids/drumming_phoebe.jan"},
+            {"CABH.apf", "anims/campkids/dj_quentinscratch.jan"},
+            // Benny Fideleo (native benny skeleton)
+            {"CABH.apf", "anims/benny/breathe.jan"},
+            {"CABH.apf", "anims/benny/run.jan"},
+            {"CABH.apf", "anims/benny/punch.jan"},
+            {"CABH.apf", "anims/benny/psi_react.jan"},
+            {"CABH.apf", "anims/benny/fishidle.jan"},
+            {"CABU.apf", "anims/benny/talk.jan"},
+            {"BBA1.apf", "anims/benny/tked.jan"},
+            // El Odio / Matador (native matador skeleton)
+            {"BVMA.apf", "anims/matador/matador_a_breathe.jan"},
+            {"BVMA.apf", "anims/matador/matador_a_walk.jan"},
+            {"BVMA.apf", "anims/matador/capetwirl_appear.jan"},
+            {"BVMA.apf", "anims/matador/capeout.jan"},
+            {"BVMA.apf", "anims/matador/capein.jan"},
+            {"BVMA.apf", "anims/matador/confusion_start.jan"},
+            // Napoleon Bonaparte (native napoleon skeleton)
+            {"WWMA.apf", "anims/napoleon/nap_stand_game_idle.jan"},
+            {"WWMA.apf", "anims/napoleon/nap_stand_game_breathe.jan"},
+            {"WWMA.apf", "anims/napoleon/napoleonchair_walk.jan"},
+            {"WWMA.apf", "anims/napoleon/firestarting.jan"},
+            {"WWMA.apf", "anims/napoleon/napoleon_shoutorders.jan"},
+            {"WWMA.apf", "anims/napoleon/damage_standing.jan"},
         };
 
         std::unordered_map<std::string, std::vector<std::string>> anims_by_apf;
@@ -1199,14 +1236,17 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "sasha.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "milla.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "coach.plb", ec) &&
-        std::filesystem::is_regular_file(work_resource_dir / "characters" / "bobbyziltch.plb", ec);
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "bobbyziltch.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "benny.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "matador.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "napoleon.plb", ec);
     const bool has_anims =
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "sasha" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "milla" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "coach" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims) {
-        const std::string tag = "psycoopdx-character-cache-v7\n";
+        const std::string tag = "psycoopdx-character-cache-v8\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

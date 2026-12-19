@@ -33,10 +33,18 @@ enum class CharacterId : std::uint16_t {
     Gloria = 14,
     FredBonaparte = 15,
     Chloe = 16,
+    Benny = 17,
+    Maloof = 18,
+    Mikhail = 19,
+    Phoebe = 20,
+    Quentin = 21,
+    Vernon = 22,
+    Matador = 23,
+    Napoleon = 24,
     CustomBase = 1000,
 };
 
-// Bitmask of unlocked PSI powers synced across progression
+// Bitmask of unlocked PSI powers (bits 0..7) and live synced visual/particle FX flags (bits 8..14)
 enum PsiPowerFlags : std::uint32_t {
     kPsiNone          = 0,
     kPsiMarksmanship  = 1u << 0,
@@ -48,6 +56,14 @@ enum PsiPowerFlags : std::uint32_t {
     kPsiShield        = 1u << 6,
     kPsiConfusion     = 1u << 7,
     kPsiAll           = 0xFFu,
+    // Extended live visual/particle FX bits transmitted in PlayerState::active_psi_power
+    kFxBalloonFloat   = 1u << 8,
+    kFxDoubleJump     = 1u << 9,
+    kFxMeleeSwing     = 1u << 10,
+    kFxPalmBomb       = 1u << 11,
+    kFxCobwebDuster   = 1u << 12,
+    kFxDamaged        = 1u << 13,
+    kFxEmoteSparkle   = 1u << 14,
 };
 
 // Mirrors sm64coopdx gMarioStates[] - gameplay state for one player

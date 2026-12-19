@@ -37,6 +37,14 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
     ("gloria", "Gloria Von Gouton"),
     ("fred", "Fred Bonaparte"),
     ("chloe", "Chloe Barge"),
+    ("benny", "Benny Fideleo"),
+    ("maloof", "Maloof Canola"),
+    ("mikhail", "Mikhail Bulgakov"),
+    ("phoebe", "Phoebe Love"),
+    ("quentin", "Quentin Hedgemouse"),
+    ("vernon", "Vernon Tripe"),
+    ("matador", "El Odio (Matador)"),
+    ("napoleon", "Napoleon Bonaparte"),
 )
 
 # (id, display_name, role_subtitle, uses_raz_rig, accent_hex)
@@ -58,6 +66,14 @@ CHARACTER_DETAILS: tuple[tuple[str, str, str, bool, str], ...] = (
     ("gloria", "Gloria Von Gouton", "All Levels · Native Walk & Voice", False, "#f2b85c"),
     ("fred", "Fred Bonaparte", "All Levels · Retargeted Walk", False, "#5e8ff2"),
     ("chloe", "Chloe Barge", "All Levels · Camp Kid Rig", False, "#73e6b8"),
+    ("benny", "Benny Fideleo", "All Levels · Native Run & Punch", False, "#eb9e57"),
+    ("maloof", "Maloof Canola", "All Levels · Camp Kid Rig", False, "#d984c7"),
+    ("mikhail", "Mikhail Bulgakov", "All Levels · Bear Fighter", False, "#e05c52"),
+    ("phoebe", "Phoebe Love", "All Levels · Camp Drummer", False, "#f570ad"),
+    ("quentin", "Quentin Hedgemouse", "All Levels · Camp DJ", False, "#57d6f5"),
+    ("vernon", "Vernon Tripe", "All Levels · Storyteller", False, "#b8d170"),
+    ("matador", "El Odio (Matador)", "All Levels · Velvetopia Boss", False, "#f53d57"),
+    ("napoleon", "Napoleon Bonaparte", "All Levels · Waterloo General", False, "#527af5"),
 )
 
 LAUNCHER_PREFS_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "launcher.json"

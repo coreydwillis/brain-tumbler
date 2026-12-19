@@ -1092,7 +1092,7 @@ int main() {
 
     // 15. v0.9.49 Expanded 17-character roster (Sheegor..Chloe), Music Watchdog, Player Collision & Friendly Fire
     {
-        PSY_CHECK(CharacterRegistry::builtins().size() == 17);
+        PSY_CHECK(CharacterRegistry::builtins().size() == 25);
         const auto sheegor = CharacterRegistry::find_by_short_name("sheegor");
         const auto loboto = CharacterRegistry::find_by_short_name("loboto");
         const auto gman = CharacterRegistry::find_by_short_name("gman");
@@ -1634,6 +1634,76 @@ int main() {
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/clearcp"));
         PSY_CHECK(!hnet.active_team_checkpoint().has_value());
 
+        cnet.stop();
+        hnet.stop();
+    }
+
+    // 20. v0.9.54 Live-Playtest Fixes & 25-Character Roster:
+    //     Silent item unlock + Bacon tutorial suppression, multi-handle Music Watchdog,
+    //     non-Raz Cobweb Duster / held-item visibility, real native particle FX & active_psi_power wire sync
+    {
+        std::string all_lua;
+        for (const char* ch : kSharedLuaHelperChunks) all_lua += ch;
+        // Strict Lua 4.0 guard: never use Lua 5 "local function" syntax
+        PSY_CHECK(all_lua.find("local function") == std::string::npos);
+        // Silent item unlock & Bacon conversation suppression
+        PSY_CHECK(all_lua.find("__psycoop_mark_item_tutorials_seen") != std::string::npos);
+        PSY_CHECK(all_lua.find("SeenDusterTutorial") != std::string::npos);
+        PSY_CHECK(all_lua.find("p:addToInventory(ent, 0)") != std::string::npos);
+        PSY_CHECK(all_lua.find("p:replaceSelectedItemInPsack()") != std::string::npos);
+        // Multi-handle gentle Music Watchdog (no 1.5s PlaySound restart loop!)
+        PSY_CHECK(all_lua.find("rLevelMusicInstance") != std::string::npos);
+        PSY_CHECK(all_lua.find("rCurrentlyPlayingMusic") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_music_silent_streak >= 4") != std::string::npos);
+        // Non-Raz Cobweb Duster & held item visibility + ENTITY_ALWAYS_POSE
+        PSY_CHECK(all_lua.find("ENTITY_ALWAYS_POSE") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_install_item_hooks") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_tick_held_item") != std::string::npos);
+        // Real Psychonauts native particle FX emitters & bitmask sync
+        PSY_CHECK(all_lua.find("Global.Effects.PsiBlastFX") != std::string::npos);
+        PSY_CHECK(all_lua.find("Global.Effects.FireStartFX") != std::string::npos);
+        PSY_CHECK(all_lua.find("Global.Effects.ConfusionEmitterObject") != std::string::npos);
+        PSY_CHECK(all_lua.find("Global.Effects.invisibilityShockwaveFX") != std::string::npos);
+        PSY_CHECK(all_lua.find("Global.Effects.PsiBallRingsBounceFX") != std::string::npos);
+        PSY_CHECK(all_lua.find("Global.Effects.DusterEndFX") != std::string::npos);
+        PSY_CHECK(all_lua.find("Duster_Spinners.plb") != std::string::npos);
+
+        // Verify all 8 new playable characters resolve cleanly (total 25)
+        for (const char* cname : {"benny", "maloof", "mikhail", "phoebe", "quentin", "vernon", "matador", "napoleon"}) {
+            const auto def = CharacterRegistry::find_by_short_name(cname);
+            PSY_CHECK(def.has_value());
+            PSY_CHECK(!def->mesh_path.empty() && !def->npc_move_anim.empty() && !def->sfx_spawn_lines.empty());
+        }
+
+        // Verify active_psi_power extended FX flags survive 30 Hz PlayerSnapshot Host <-> Client wire sync!
+        class FxSyncAdapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState local_state{};
+            std::uint32_t last_remote_fx = 0;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return local_state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState& st) override { last_remote_fx = st.active_psi_power; }
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+        };
+        FxSyncAdapter had, cad;
+        had.local_state.active_psi_power = kPsiPyrokinesis | kFxCobwebDuster | kFxPalmBomb;
+        CoopNetworkManager hnet, cnet;
+        hnet.set_lan_broadcast_enabled(false);
+        PSY_CHECK(hnet.start_host(0, "FxHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "FxPeer"));
+        for (int i = 0; i < 18; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+        PSY_CHECK(cad.last_remote_fx == (kPsiPyrokinesis | kFxCobwebDuster | kFxPalmBomb));
         cnet.stop();
         hnet.stop();
     }

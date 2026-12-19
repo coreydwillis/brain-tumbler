@@ -53,9 +53,9 @@ All six party modes below automatically unlock all 8 PSI powers, all key Psychon
 
 ---
 
-## All 17 Playable Characters (Available in Every Level)
+## All 25 Playable Characters (Available in Every Level)
 
-On first launch, `psycoopdx` extracts all 16 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched (or XAJP v201 retargeted) `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native walking/jumping animations (including walking atop the Levitation Thought Bubble ball), authentic character-specific voice & action sound effects, and synced melee/PSI visual FX across all 50 levels on Linux, macOS, and Windows.
+On first launch, `psycoopdx` extracts all 24 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched (or XAJP v201 retargeted) `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native walking/jumping animations (including walking atop the Levitation Thought Bubble ball), visible held items (including the Cobweb Duster, Dowsing Rod, Smelling Salts, Bacon, and Brainer), authentic character-specific voice & action sound effects, and synced native Psychonauts particle FX across all 50 levels on Linux, macOS, and Windows.
 
 Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS), or via `/char <name>`:
 
@@ -78,11 +78,20 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 | `/char gloria` | Gloria Von Gouton | `characters/gloria.plb` |
 | `/char fred` | Fred Bonaparte | `characters/fredbonaparte.plb` |
 | `/char chloe` | Chloe Barge | `characters/chloe.plb` |
+| `/char benny` | Benny Fideleo | `characters/benny.plb` |
+| `/char maloof` | Maloof Canola | `characters/maloof.plb` |
+| `/char mikhail` | Mikhail Bulgakov | `characters/mikhail.plb` |
+| `/char phoebe` | Phoebe Love | `characters/phoebe.plb` |
+| `/char quentin` | Quentin Hedgemouse | `characters/quentin.plb` |
+| `/char vernon` | Vernon Tripe | `characters/vernon.plb` |
+| `/char matador` | El Odio (Matador) | `characters/matador.plb` |
+| `/char napoleon` | Napoleon Bonaparte | `characters/napoleon.plb` |
 
-## Synced Animations & Visual FX
-- **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb.
-- **Thought Bubble:** Double-jump burst, Levitation rolling ball, Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
-- **PSI Powers:** PSI Blast beam (`psirail.plb`) + golden cast flash, Invisibility transparency fade, Pyrokinesis fiery aura, Confusion violet aura, Telekinesis cyan-green aura, and Clairvoyance indigo aura.
+## Synced Animations, Native Particle FX & Held Items
+- **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus native `Global.Effects.PsiBlastHitFX` ground shockwaves and `Global.Effects.RazDamageFX` hit sparks.
+- **Thought Bubble & Levitation:** Double-jump burst (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball (`Global.Effects.PsiBallRingsFX`), Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
+- **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionEmitterObject` swirling clouds for Confusion, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and psychic ring pulses + auras for Telekinesis & Clairvoyance.
+- **Cobweb Duster & Held Items:** Visible on ALL 25 characters locally AND replicated to remote players with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles!
 - **Psychic Waypoint Pings (`F5` / `⌥5`) & Quick Emotes (`F4` / `⌥4`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker, and quick co-op callouts with cyan sparkle aura.
 
 ## Interactive In-Game Chat & Quick Menu
@@ -95,7 +104,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), worlds (`/goto `, `/warp `, `/dropportal `, `/seekermap `), modes (`/mode `), `/portal on|off`, `/freeroam on|off`, `/caughtjoin on|off`, and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
 
 ## Chat Commands Reference
-- `/char <name>` - Switch playable character (type `/char` alone to list all 17 short names)
+- `/char <name>` - Switch playable character (type `/char` alone to list all 25 short names)
 - `/goto <world>` - Travel independently to any of the 48 playable levels using friendly names (`camp`, `cabins`, `beach`, `lodge`, `sasha`, `tumbler`, `milla`, `lungfish`, `milkman`, `theater`, `waterloo`, `velvetopia`, `asylum`, `loboto`, `meat`, etc.) or codes (`SACU`, `MMI1`, `CAMA_NIGHT`, etc.); blocked during active competitive rounds
 - `/hub` (alias `/camp`) - Always exit the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`)
 - `/cu` (aliases `/unconscious`, `/doors`) - Enter Psychonauts' Collective Unconscious door room with all 10 Mental World doors unlocked

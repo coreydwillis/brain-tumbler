@@ -228,6 +228,14 @@ public enum PsyCoopCatalog {
         .init(id: "gloria", displayName: "Gloria Von Gouton"),
         .init(id: "fred", displayName: "Fred Bonaparte"),
         .init(id: "chloe", displayName: "Chloe Barge"),
+        .init(id: "benny", displayName: "Benny Fideleo"),
+        .init(id: "maloof", displayName: "Maloof Canola"),
+        .init(id: "mikhail", displayName: "Mikhail Bulgakov"),
+        .init(id: "phoebe", displayName: "Phoebe Love"),
+        .init(id: "quentin", displayName: "Quentin Hedgemouse"),
+        .init(id: "vernon", displayName: "Vernon Tripe"),
+        .init(id: "matador", displayName: "El Odio (Matador)"),
+        .init(id: "napoleon", displayName: "Napoleon Bonaparte"),
     ]
 
     public static let gamemodes: [GameModeOption] = [

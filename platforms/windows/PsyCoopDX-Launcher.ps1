@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.53"
+$AppVersion = "0.9.54"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -34,7 +34,15 @@ $Characters = @(
     @{ Id = "gman";         Name = "G-Man (All Levels)" },
     @{ Id = "gloria";       Name = "Gloria Von Gouton (All Levels)" },
     @{ Id = "fred";         Name = "Fred Bonaparte (All Levels)" },
-    @{ Id = "chloe";        Name = "Chloe Barge (All Levels)" }
+    @{ Id = "chloe";        Name = "Chloe Barge (All Levels)" },
+    @{ Id = "benny";        Name = "Benny Fideleo (All Levels)" },
+    @{ Id = "maloof";       Name = "Maloof Canola (All Levels)" },
+    @{ Id = "mikhail";      Name = "Mikhail Bulgakov (All Levels)" },
+    @{ Id = "phoebe";       Name = "Phoebe Love (All Levels)" },
+    @{ Id = "quentin";      Name = "Quentin Hedgemouse (All Levels)" },
+    @{ Id = "vernon";       Name = "Vernon Tripe (All Levels)" },
+    @{ Id = "matador";      Name = "El Odio / Matador (All Levels)" },
+    @{ Id = "napoleon";     Name = "Napoleon Bonaparte (All Levels)" }
 )
 
 $Worlds = @(

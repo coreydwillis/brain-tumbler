@@ -76,7 +76,15 @@ struct CharacterVisualInfo {
         case "gman": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.32, green: 0.38, blue: 0.48))
         case "gloria": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.86, green: 0.42, blue: 0.72))
         case "fred": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.34, green: 0.56, blue: 0.86))
-        case "chloe": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.94, green: 0.76, blue: 0.30))
+        case "chloe": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.94, green: 0.76, blue: 0.30))
+        case "benny": return .init(role: "All Levels · Native Run & Punch", usesRazRig: false, color: Color(red: 0.92, green: 0.62, blue: 0.34))
+        case "maloof": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.85, green: 0.52, blue: 0.78))
+        case "mikhail": return .init(role: "All Levels · Bear Fighter", usesRazRig: false, color: Color(red: 0.88, green: 0.36, blue: 0.32))
+        case "phoebe": return .init(role: "All Levels · Camp Drummer", usesRazRig: false, color: Color(red: 0.96, green: 0.44, blue: 0.68))
+        case "quentin": return .init(role: "All Levels · Camp DJ", usesRazRig: false, color: Color(red: 0.34, green: 0.84, blue: 0.96))
+        case "vernon": return .init(role: "All Levels · Storyteller", usesRazRig: false, color: Color(red: 0.72, green: 0.82, blue: 0.44))
+        case "matador": return .init(role: "All Levels · Velvetopia Boss", usesRazRig: false, color: Color(red: 0.96, green: 0.24, blue: 0.34))
+        case "napoleon": return .init(role: "All Levels · Waterloo General", usesRazRig: false, color: Color(red: 0.32, green: 0.48, blue: 0.96))
         default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
         }
     }
@@ -296,7 +304,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.53"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.54"
         return "v\(ver)"
     }()
 
@@ -1857,7 +1865,7 @@ struct ContentView: View {
 
             Section("In-Game Chat Commands") {
                 LabeledContent("/char <name>") {
-                    Text("raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, censor, sheegor, loboto, gman, gloria, fred, chloe")
+                    Text("raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, censor, sheegor, loboto, gman, gloria, fred, chloe, benny, maloof, mikhail, phoebe, quentin, vernon, matador, napoleon")
                         .font(.caption.monospaced())
                 }
                 LabeledContent("/goto <world> | /worlds") {
