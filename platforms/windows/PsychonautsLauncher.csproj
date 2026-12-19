@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PsychonautsLauncher</AssemblyName>
     <ApplicationIcon>AppIcon.ico</ApplicationIcon>
-    <Version>0.8.8</Version>
+    <Version>0.8.9</Version>
     <Product>Psychonauts Launcher</Product>
     <Authors>Corey Willis</Authors>
   </PropertyGroup>

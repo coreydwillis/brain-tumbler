@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.9" date="2026-12-19">
+      <description>
+        <p>Fixed HUD / UI Scale by hooking ESpriteManager::DrawAll() directly so all 2D HUD and UI sprites scale cleanly; fixed default keyboard bindings to use Modern PC controls across all platforms; and fixed Windows camera inversion polarity.</p>
+      </description>
+    </release>
     <release version="0.8.8" date="2026-12-19">
       <description>
         <p>Fixed HUD / UI Scale by hooking ESpriteManager::DrawAll() directly so all 2D HUD and UI sprites scale cleanly; fixed default keyboard bindings to use Modern PC controls across all platforms; fixed Windows camera inversion polarity; and added --device=input to the Linux Flatpak for native gamepad/controller support.</p>
