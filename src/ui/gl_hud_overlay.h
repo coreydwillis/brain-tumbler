@@ -715,7 +715,8 @@ public:
             const float ccw = 6.0f * cpx;
             const float clh = 9.5f * cpx;
             const float cpad = pad * 0.95f;
-            const float radar_reserve = (mode_panel.visible && mode_panel.show_radar) ? 248.0f : 28.0f;
+            const float radar_reserve =
+                (mode_panel.visible && mode_panel.show_radar && !mode_panel.radar_blips.empty()) ? 248.0f : 28.0f;
             const float max_cw = std::max(320.0f, std::min(920.0f, static_cast<float>(vp[2]) - radar_reserve));
             const float cw = max_cw;
             const std::size_t log_rows = std::max<std::size_t>(1, chat_overlay.recent_lines.size());
@@ -1423,10 +1424,18 @@ private:
                    low.find("disabled during active") != std::string::npos ||
                    low.find("fell into the psychic lava") != std::string::npos ||
                    low.find("lava erupted") != std::string::npos ||
+                   low.find("detonated") != std::string::npos ||
+                   low.find("eliminated") != std::string::npos ||
+                   low.find("psychic storm") != std::string::npos ||
+                   low.find("final circle") != std::string::npos ||
                    low.find("join rejected") != std::string::npos) {
             r = 1.0f; g = 0.38f; b = 0.38f; // Alert Red
         } else if (low.find("win") != std::string::npos ||
                    low.find("champion") != std::string::npos ||
+                   low.find("victory royale") != std::string::npos ||
+                   low.find("bounty claimed") != std::string::npos ||
+                   low.find("bounty escalation") != std::string::npos ||
+                   low.find("touchdown!") != std::string::npos ||
                    low.find("podium:") != std::string::npos ||
                    low.find("all 8 psi powers") != std::string::npos ||
                    low.find("all players are ready") != std::string::npos ||

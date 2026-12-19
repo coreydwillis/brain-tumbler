@@ -583,7 +583,7 @@ private:
                                  "Warp to Team Checkpoint (" + cp->owner_name + ")", "/returncp"});
             }
         }
-        if (me.level_code != "CAMA") {
+        if (!me.level_code.empty() && me.level_code != "CAMA") {
             items.push_back({MenuActionId::ReturnToHub,
                              "Exit Map -> Return to Main Hub (Instant)", "/hub"});
         }
@@ -649,9 +649,11 @@ private:
                                  "/title"});
             }
         }
+        bool ready_check_shown = false;
         {
             auto rca = net.session().global_sync_table().get("readyCheckActive");
             if (rca && std::holds_alternative<bool>(*rca) && std::get<bool>(*rca)) {
+                ready_check_shown = true;
                 items.push_back({MenuActionId::ToggleReady,
                                  net.local_ready() ? "Ready-Check Active: YOU ARE READY"
                                                    : "Confirm Ready-Check [READY UP]",
@@ -680,10 +682,12 @@ private:
             }
         }
         items.push_back({MenuActionId::Unstuck, "Unstuck / Safe Reposition", "/unstuck"});
-        items.push_back({MenuActionId::ToggleReady,
-                         net.local_ready() ? "Ready Check: READY (Click to Cancel)"
-                                           : "Ready Check: Mark Ready",
-                         "/ready"});
+        if (!ready_check_shown) {
+            items.push_back({MenuActionId::ToggleReady,
+                             net.local_ready() ? "Ready Check: READY (Click to Cancel)"
+                                               : "Ready Check: Mark Ready",
+                             "/ready"});
+        }
         if (net.relay_enabled() && !net.room_code().empty()) {
             items.push_back({MenuActionId::ShowInvite,
                              "Show Room Code (" + net.room_code() + ")", "/invite"});
@@ -714,7 +718,7 @@ private:
                                               : ("Chaos Mutator: " + cstr.substr(0, 18) + " (Next)"),
                                  "/chaos"});
             }
-            if (mode != GameMode::Coop) {
+            if (mode != GameMode::Coop && mode != GameMode::FreeRoam) {
                 items.push_back({MenuActionId::StartRound,
                                  mode == GameMode::BossRush ? "Start / Restart Boss Rush (Stage 1)"
                                                             : "Start / Restart Round",
@@ -859,7 +863,7 @@ private:
                                  ? "Lobby Access: LOCKED (Unlock)"
                                  : "Lobby Access: Open (Lock Lobby)",
                              "/lock"});
-            if (mode != GameMode::Coop) {
+            if (mode != GameMode::Coop && mode != GameMode::FreeRoam) {
                 items.push_back({MenuActionId::ResetScores, "Reset Competitive Scores", "/resetscores"});
             }
         }
@@ -1312,6 +1316,9 @@ private:
 
         if (low.rfind("/char ", 0) == 0) {
             const std::string prefix = low.substr(6);
+            if (std::string("random").rfind(prefix, 0) == 0) {
+                matches.push_back("/char random");
+            }
             for (const auto& c : CharacterRegistry::builtins()) {
                 if (c.short_name.rfind(prefix, 0) == 0) {
                     matches.push_back("/char " + c.short_name);
@@ -1323,10 +1330,11 @@ private:
         if (low.rfind("/mode ", 0) == 0 || low.rfind("/vote ", 0) == 0) {
             const bool is_vote = (low.rfind("/vote ", 0) == 0);
             const std::string base = is_vote ? "/vote " : "/mode ";
-            static const std::array<const char*, 13> kModes = {
+            static const std::array<const char*, 15> kModes = {
                 "coop", "hide_and_seek", "tag", "figment_hunt",
                 "king_of_the_mind", "mental_race", "infection", "boss_rush",
-                "keep_away", "floor_is_lava", "freeze_tag", "hot_potato", "bounty_hunt"
+                "keep_away", "floor_is_lava", "freeze_tag", "hot_potato",
+                "bounty_hunt", "battle_royale", "freeroam"
             };
             const std::string prefix = low.substr(base.size());
             for (const char* m : kModes) {
@@ -1401,7 +1409,8 @@ private:
             low.rfind("/ff ", 0) == 0 || low.rfind("/revive ", 0) == 0 ||
             low.rfind("/sharedheal ", 0) == 0 || low.rfind("/photo ", 0) == 0 ||
             low.rfind("/radar ", 0) == 0 || low.rfind("/compacthud ", 0) == 0 ||
-            low.rfind("/onehit ", 0) == 0) {
+            low.rfind("/onehit ", 0) == 0 || low.rfind("/peaceful ", 0) == 0 ||
+            low.rfind("/enemiesattack ", 0) == 0) {
             std::string base = "/portal ";
             if (low.rfind("/freeroam ", 0) == 0) base = "/freeroam ";
             else if (low.rfind("/caughtjoin ", 0) == 0) base = "/caughtjoin ";
@@ -1415,6 +1424,8 @@ private:
             else if (low.rfind("/radar ", 0) == 0) base = "/radar ";
             else if (low.rfind("/compacthud ", 0) == 0) base = "/compacthud ";
             else if (low.rfind("/onehit ", 0) == 0) base = "/onehit ";
+            else if (low.rfind("/peaceful ", 0) == 0) base = "/peaceful ";
+            else if (low.rfind("/enemiesattack ", 0) == 0) base = "/enemiesattack ";
             const std::string prefix = low.substr(base.size());
             for (const char* opt : {"on", "off"}) {
                 const std::string os(opt);

@@ -1410,7 +1410,7 @@ def run_gui(
             body.append(char_hdr)
 
             self.char_search_entry = Gtk.SearchEntry(
-                placeholder_text=f"Search all {len(CHARACTER_DETAILS)} characters by name or role (e.g. Luchador, Ford, Unused)..."
+                placeholder_text=f"Search all {len(CHARACTER_DETAILS)} characters by name or role (e.g. Luchador, Ford, Boss)..."
             )
             self.char_search_entry.connect("search-changed", lambda *_: self._filter_character_cards())
             body.append(self.char_search_entry)
@@ -1609,7 +1609,8 @@ def run_gui(
                 ("/w <player> <msg>  |  /ready  |  /readycheck [sec|cancel]  |  /players", "Private whisper, toggle Ready ([RDY]), run a 20s Lobby Ready-Check with auto-start (Host), or list players"),
                 ("/merits  |  /title <name|next|clear>", "Inspect your 10 session Psychic Merit Badges and equip an unlocked title on the TAB Roster"),
                 ("/mode <coop|freeroam|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava|freeze|potato|bounty|battle_royale>", "Switch across all 15 gamemodes live with synced briefings and chimes (Host)"),
-                ("/bountystart [world]  |  /potatostart [world]  |  /freezestart [world]  |  /lavastart [world]  |  /bossstart [1..7]", "Start Psychic Bounty Hunt, Hot Potato, Freeze Tag, Floor Is Lava, or 7-boss Co-op Gauntlet (Host)"),
+                ("/bountystart [world]  |  /potatostart [world]  |  /freezestart [world]  |  /lavastart [world]  |  /brstart [world]  |  /bossstart [1..7]", "Start Psychic Bounty Hunt, Hot Potato, Freeze Tag, Floor Is Lava, Battle Royale Sky-Drop, or 7-boss Co-op Gauntlet (Host)"),
+                ("/freeroam  |  /hangout  |  /peaceful <on|off>  |  /loadout", "Switch to Free-Roam Hangout, toggle Peaceful Mode (enemies do not attack), or reapply your mode's PSI Power Loadout"),
                 ("/chaos [roll|off|1..5]  |  /playlist [on|chaos|off]  |  /nextmode  |  /randommode", "Roll Party Chaos Mutators, auto-rotate party modes each round, or shuffle modes (Host)"),
                 ("/vote <mode|world>  |  /yes  |  /no  |  /duel <player>  |  /accept  |  /decline", "Vote on next mode/world, or challenge a same-level teammate to a 1v1 Psychic Duel (+50 pts, 1W)"),
                 ("/radar [on|off]  |  /compacthud [on|off]  |  /photo [on|off]", "Toggle Psychic Compass Radar, Compact HUD layout, or Photo Mode for screenshots (All)"),
@@ -1911,15 +1912,18 @@ def run_gui(
 
         def _refresh_profile_summary_pills(self) -> None:
             cname = self._get_character_display_name()
-            summary = f"Playing as {self._get_player_name()}  ·  {cname}"
+            pname = self._get_player_name()
             initial = cname[0].upper() if cname else "R"
             cid = self._selected_char_id
             char_cls = f"psy-char-{cid}"
             ppath = self._char_portraits.get(cid) or portrait_path_for(cid)
-            for slot_attr, lbl_attr in (("host_profile_avatar_slot", "host_profile_lbl"), ("join_profile_avatar_slot", "join_profile_lbl")):
+            for slot_attr, lbl_attr, verb in (
+                ("host_profile_avatar_slot", "host_profile_lbl", "Playing as"),
+                ("join_profile_avatar_slot", "join_profile_lbl", "Joining as"),
+            ):
                 lbl = getattr(self, lbl_attr, None)
                 if lbl is not None:
-                    lbl.set_label(summary)
+                    lbl.set_label(f"{verb} {pname}  ·  {cname}")
                 slot = getattr(self, slot_attr, None)
                 if slot is not None:
                     while True:
@@ -2176,9 +2180,13 @@ def run_gui(
             if (not is_coop) or self.unlock_all_powers_row.get_active():
                 self.hero_badges_box.append(make_pill("All PSI Powers", "psy-pill-ready"))
             if not hasattr(self, "_launcher_fixes_synced"):
-                self._launcher_fixes_synced = load_psychonauts_launcher_settings().found
+                _ls = load_psychonauts_launcher_settings()
+                self._launcher_fixes_synced = _ls.found
+                self._launcher_enhanced_gfx = bool(_ls.graphics_env)
             if self._launcher_fixes_synced:
                 self.hero_badges_box.append(make_pill("Fixes Synced", "psy-pill-ready"))
+            if getattr(self, "_launcher_enhanced_gfx", False):
+                self.hero_badges_box.append(make_pill("Enhanced Graphics", "psy-pill-ready"))
             if hasattr(self, "mode_preview_badge") and hasattr(self, "mode_preview_desc"):
                 badge_txt, desc_txt = GAMEMODE_SUMMARIES.get(mode_id, (mode_lbl.upper(), ""))
                 self.mode_preview_badge.set_label(badge_txt)
@@ -2212,6 +2220,9 @@ def run_gui(
                 self.sidebar_install_pill.add_css_class("psy-pill-ready")
                 if hasattr(self, "sidebar_install_btn"):
                     self.sidebar_install_btn.set_tooltip_text(f"{edition} install ready: {d} (click to edit)")
+                if d and d != self.game_dir:
+                    self.game_dir = d
+                    self._start_portrait_extraction_async()
             else:
                 self.sidebar_install_pill.set_label("Game Not Found")
                 self.sidebar_install_pill.add_css_class("psy-pill-warn")
@@ -2371,6 +2382,8 @@ def run_gui(
 
                 dlg.connect("response", _on_resp)
                 dlg.present(self)
+                if getattr(self, "_pending_update", None) is not None and hasattr(self, "update_banner"):
+                    self.update_banner.set_revealed(True)
                 return False
             try:
                 if relaunch_after_update(APP_ID):
@@ -2435,16 +2448,11 @@ def run_gui(
                     self.invite_code_lbl.set_label(rcode)
                     self.invite_addr_lbl.set_label("Enter a valid PsyNet Relay Server below (hostname:27779) before launching.")
                     self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Room Code"))
-            elif self._host_conn_mode == "direct":
-                self.invite_caption_lbl.set_label("SHAREABLE INVITE CODE (TAILSCALE / DIRECT IP)")
-                self.invite_code_lbl.set_label(invite)
-                self.invite_addr_lbl.set_label(f"Address: {self.lan_ip}:{port}  |  Share with friends on Tailscale or port-forwarded UDP")
-                self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Code"))
             else:
                 self.invite_caption_lbl.set_label("LOCAL NETWORK (LAN) - AUTOMATIC DISCOVERY")
-                self.invite_code_lbl.set_label(f"{self.lan_ip}:{port}")
-                self.invite_addr_lbl.set_label(f"Friends on your Wi-Fi see this lobby automatically, or share Invite Code: {invite}")
-                self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Code"))
+                self.invite_code_lbl.set_label(invite)
+                self.invite_addr_lbl.set_label(f"Address: {self.lan_ip}:{port}  |  Friends on your Wi-Fi see this lobby automatically")
+                self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Invite"))
 
         def _on_copy_invite(self, *_args) -> None:
             port = self._current_host_port()
@@ -2513,7 +2521,8 @@ def run_gui(
                     lock_ic.set_tooltip_text("Password Protected")
                     badges.append(lock_ic)
                     badges.append(make_pill("Locked", "psy-pill-warn"))
-                badges.append(make_pill(lobby.gamemode.replace("_", " ").title(), "psy-pill-accent"))
+                _gm_names = {gid: glbl for gid, glbl in GAMEMODES}
+                badges.append(make_pill(_gm_names.get(lobby.gamemode, lobby.gamemode.replace("_", " ").title()), "psy-pill-accent"))
                 badges.append(make_pill(f"{lobby.player_count}/{lobby.max_players}"))
                 row.add_suffix(badges)
 
@@ -2613,7 +2622,8 @@ def run_gui(
                     lock_ic.set_tooltip_text("Password Protected")
                     badges.append(lock_ic)
                     badges.append(make_pill("Locked", "psy-pill-warn"))
-                badges.append(make_pill(room.gamemode.replace("_", " ").title(), "psy-pill-accent"))
+                _gm_names = {gid: glbl for gid, glbl in GAMEMODES}
+                badges.append(make_pill(_gm_names.get(room.gamemode, room.gamemode.replace("_", " ").title()), "psy-pill-accent"))
                 badges.append(make_pill(f"{room.player_count}/{room.max_players}"))
                 row.add_suffix(badges)
                 btn = make_button(

@@ -1950,7 +1950,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             low == "boss_rush" || low == "bossrush" || low == "keep_away" || low == "crown" ||
             low == "floor_is_lava" || low == "lava" || low == "freeze_tag" || low == "freeze" ||
             low == "hot_potato" || low == "potato" || low == "bomb" ||
-            low == "bounty_hunt" || low == "bountyhunt" || low == "bounty") {
+            low == "bounty_hunt" || low == "bountyhunt" || low == "bounty" ||
+            low == "battle_royale" || low == "battleroyale" || low == "br" || low == "royale" ||
+            low == "freeroam" || low == "free_roam" || low == "hangout" || low == "chill") {
             kind = "mode";
             norm = low;
         } else if (auto resolved = WorldRegistry::resolve_level_code(target)) {
@@ -3175,11 +3177,11 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
-    if (cmd == "/help") {
+    if (cmd == "/help" || cmd == "/?" || cmd == "/commands") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Commands: /char | /goto | /duel <p> | /vote <m/w> | /merits | /title | /radar | /compacthud | /photo | /mvp");
+            adapter->show_hud_message("[psycoopdx] Player: /players | /w <p> <msg> | /char | /emote | /tp | /goto | /worlds | /unstuck | /cp | /ready | /vote | /duel | /scores | /rules | /invite | /leave");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode | /bountystart | /readycheck | /playlist | /nextmode | /randommode | /chaos | /scale | /onehit");
+                adapter->show_hud_message("[psycoopdx] Host: /mode | /warp | /bring | /br | /stopround | /peaceful | /difficulty | /gravity | /speed | /scale | /onehit | /chaos | /playlist | /readycheck | /kick | /ban | /lock");
             }
         }
         return true;
@@ -5417,7 +5419,9 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
                     low != "boss_rush" && low != "bossrush" && low != "keep_away" && low != "crown" &&
                     low != "floor_is_lava" && low != "lava" && low != "freeze_tag" && low != "freeze" &&
                     low != "hot_potato" && low != "potato" && low != "bomb" &&
-                    low != "bounty_hunt" && low != "bountyhunt" && low != "bounty") {
+                    low != "bounty_hunt" && low != "bountyhunt" && low != "bounty" &&
+                    low != "battle_royale" && low != "battleroyale" && low != "br" && low != "royale" &&
+                    low != "freeroam" && low != "free_roam" && low != "hangout" && low != "chill") {
                     continue;
                 }
                 vote_kind_ = "mode";
@@ -5439,6 +5443,7 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
             g.set("voteYes", static_cast<std::int64_t>(1));
             net.send_chat("VOTE STARTED by " + players[i].display_name + ": " + vote_label_ +
                           " (Type /yes or /no - 20s)");
+            if (adapter) adapter->play_sound_cue("MenuPopup");
             break;
         }
     }
@@ -5482,6 +5487,7 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
         vote_active_ = false;
         g.set("voteActive", false);
         net.send_chat("VOTE PASSED (" + std::to_string(yes_cnt) + "/" + std::to_string(connected_cnt) + "): " + lbl + "!");
+        if (adapter) adapter->play_sound_cue("GoalAppear");
         if (knd == "world") {
             if (net.is_coop_gated() || net.is_teleport_blocked_by_mode()) {
                 net.send_chat("World warp vote skipped: warps are locked during active rounds or gated Co-op.");

@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.718"
+$AppVersion = "0.9.719"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -145,7 +145,7 @@ $Modes = @(
     @{ Id = "floor_is_lava";    Name = "Floor Is Lava (Rising Psychic Lava Survival)"; Summary = "FLOOR IS LAVA: Climb to high ground before each rising lava wave erupts! +30 pts/wave, +150 pts last standing!" },
     @{ Id = "freeze_tag";       Name = "Psychic Freeze Tag (Team Stasis & Thaw)"; Summary = "FREEZE TAG: Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25 pts & 2.5s shield)!" },
     @{ Id = "hot_potato";       Name = "Psychic Hot Potato (Ticking Bomb Survival)"; Summary = "HOT POTATO: Pass the shrinking-fuse Psychic Bomb (+20 pts) before detonation eliminates the holder! Last standing wins (+150 pts)!" },
-    @{ Id = "bounty_hunt";      Name = "Psychic Bounty Hunt (Most Wanted PvP)"; Summary = "BOUNTY HUNT: Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; first to 250 pts wins!" },
+    @{ Id = "bounty_hunt";      Name = "Psychic Bounty Hunt (Most Wanted PvP)"; Summary = "BOUNTY HUNT: Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; first to target score wins!" },
     @{ Id = "battle_royale";    Name = "Psychic Battle Royale (Sky-Drop Survival)"; Summary = "BATTLE ROYALE: Float slowly from the sky into the map (WASD to steer), stay inside the shrinking Safe Zone, and be Last Mind Standing (+150 pts)!" }
 )
 
@@ -1320,6 +1320,28 @@ $cmbInitSeekers.BackColor = $bgInput; $cmbInitSeekers.ForeColor = $fgText
 $cmbInitSeekers.SelectedIndex = 0
 $tabHost.Controls.Add($cmbInitSeekers)
 
+$ScoreGoalVals = @(100, 150, 200, 300)
+$cmbScoreGoal = New-Object System.Windows.Forms.ComboBox
+$cmbScoreGoal.DropDownStyle = "DropDownList"
+$cmbScoreGoal.Location = New-Object System.Drawing.Point(150, 179)
+$cmbScoreGoal.Size = New-Object System.Drawing.Size(140, 25)
+$cmbScoreGoal.BackColor = $bgInput; $cmbScoreGoal.ForeColor = $fgText
+foreach ($sg in $ScoreGoalVals) { [void]$cmbScoreGoal.Items.Add("${sg} pts goal") }
+$cmbScoreGoal.SelectedIndex = 2
+$cmbScoreGoal.Visible = $false
+$tabHost.Controls.Add($cmbScoreGoal)
+
+$TagShieldVals = @(1, 3, 5, 8)
+$cmbTagShield = New-Object System.Windows.Forms.ComboBox
+$cmbTagShield.DropDownStyle = "DropDownList"
+$cmbTagShield.Location = New-Object System.Drawing.Point(150, 179)
+$cmbTagShield.Size = New-Object System.Drawing.Size(140, 25)
+$cmbTagShield.BackColor = $bgInput; $cmbTagShield.ForeColor = $fgText
+foreach ($ts in $TagShieldVals) { [void]$cmbTagShield.Items.Add("${ts}s tag shield") }
+$cmbTagShield.SelectedIndex = 1
+$cmbTagShield.Visible = $false
+$tabHost.Controls.Add($cmbTagShield)
+
 Add-FieldLabel $tabHost "Password (Opt):" 16 216 | Out-Null
 $txtHostPass = New-Object System.Windows.Forms.TextBox
 $txtHostPass.UseSystemPasswordChar = $true
@@ -1412,6 +1434,12 @@ $chkEnemiesAttack.Location = New-Object System.Drawing.Point(404, 310)
 $chkEnemiesAttack.AutoSize = $true
 $tabHost.Controls.Add($chkEnemiesAttack)
 
+$hostTip = New-Object System.Windows.Forms.ToolTip
+$hostTip.SetToolTip($chkPlayerCollision, "Players bump into and can bounce off each other in-world.")
+$hostTip.SetToolTip($chkFriendlyFire, "Allow PSI powers and melee attacks to damage other players.")
+$hostTip.SetToolTip($chkOneHitKo, "Hardcore mode: any enemy or PvP hit causes instant KO / revive stasis.")
+$hostTip.SetToolTip($chkEnemiesAttack, "Uncheck for Peaceful Mode: enemies and bosses will not attack players (great for Free-Roam Hangout).")
+
 Add-FieldLabel $tabHost "Enemy Scaling:" 16 338 | Out-Null
 $EnemyDmgVals = @(50, 100, 150, 200, 300, 400)
 $cmbEnemyDmg = New-Object System.Windows.Forms.ComboBox
@@ -1495,21 +1523,25 @@ function Update-HostModeUI {
     $chkStoryIntro.Visible = $isCoop
     $chkKeepCutscenes.Visible = $isCoop
     $chkFreeRoam.Visible = $isCoop
-    $chkCoopRevive.Visible = $isCoop -or $isBossRush -or $isFreeRoam
-    $chkSharedHeal.Visible = $isCoop -or $isBossRush -or $isFreeRoam
+    $chkCoopRevive.Visible = $isCoop -or $isBossRush
+    $chkSharedHeal.Visible = $isCoop -or $isBossRush
     $isParty = (-not $isCoop) -and (-not $isBossRush) -and (-not $isFreeRoam)
     $isHideSeek = ($selId -eq "hide_and_seek")
     $hasSeekers = ($selId -eq "hide_and_seek") -or ($selId -eq "infection") -or ($selId -eq "freeze_tag")
+    $hasScoreGoal = ($selId -eq "figment_hunt") -or ($selId -eq "king_of_the_mind") -or ($selId -eq "keep_away") -or ($selId -eq "bounty_hunt")
+    $hasTagShield = ($selId -eq "tag")
     $lblHideTime.Visible = $isParty
     $lblHideTime.Text = if ($isHideSeek) { "Hide / Round (s):" } else { "Round Length (s):" }
     $cmbHideTime.Visible = $isHideSeek
     $cmbRoundTime.Visible = $isParty
     $cmbRoundTime.Location = if ($isHideSeek) { New-Object System.Drawing.Point(258, 145) } else { New-Object System.Drawing.Point(150, 145) }
-    $lblSeekerMap.Visible = $hasSeekers
-    $lblSeekerMap.Text = if ($isHideSeek) { "Seeker Start Map:" } else { "Starting Seekers:" }
+    $lblSeekerMap.Visible = $hasSeekers -or $hasScoreGoal -or $hasTagShield
+    $lblSeekerMap.Text = if ($isHideSeek) { "Seeker Start Map:" } elseif ($hasSeekers) { "Seekers / Alphas:" } elseif ($hasScoreGoal) { "Target Score:" } else { "Tag-Back Shield:" }
     $cmbSeekerMap.Visible = $isHideSeek
     $cmbInitSeekers.Visible = $hasSeekers
     $cmbInitSeekers.Location = if ($isHideSeek) { New-Object System.Drawing.Point(408, 179) } else { New-Object System.Drawing.Point(150, 179) }
+    $cmbScoreGoal.Visible = $hasScoreGoal
+    $cmbTagShield.Visible = $hasTagShield
     $chkCaughtJoin.Visible = $isHideSeek
 }
 $chkFreeRoam.Add_CheckedChanged({ Update-HostModeUI })
@@ -1789,8 +1821,8 @@ $btnHostLaunch.Add_Click({
         PlayerScalePct    = $PlayerScaleVals[$cmbPlayerScale.SelectedIndex]
         OneHitKo          = $chkOneHitKo.Checked
         EnemiesAttack     = $chkEnemiesAttack.Checked
-        CoopRevive        = if ($isCoop -or $isBossRush -or ($selModeId -eq "freeroam")) { $chkCoopRevive.Checked } else { $false }
-        SharedHealing     = if ($isCoop -or $isBossRush -or ($selModeId -eq "freeroam")) { $chkSharedHeal.Checked } else { $false }
+        CoopRevive        = if ($isCoop -or $isBossRush) { $chkCoopRevive.Checked } else { $false }
+        SharedHealing     = if ($isCoop -or $isBossRush) { $chkSharedHeal.Checked } else { $false }
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
         ShowStoryIntro    = if ($isCoop) { $chkStoryIntro.Checked } else { $false }
         FreeRoamOverride  = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
@@ -1800,6 +1832,8 @@ $btnHostLaunch.Add_Click({
         CaughtJoinSeekers = $chkCaughtJoin.Checked
         InitialSeekers    = $cmbInitSeekers.SelectedIndex + 1
         SeekerStartMap    = $Worlds[$cmbSeekerMap.SelectedIndex].Code
+        ScoreGoal         = $ScoreGoalVals[$cmbScoreGoal.SelectedIndex]
+        TagShieldSec      = $TagShieldVals[$cmbTagShield.SelectedIndex]
     }
 })
 $tabHost.Controls.Add($btnHostLaunch)
