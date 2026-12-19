@@ -14,14 +14,16 @@ files=$app/files
 rm -rf "$work"
 mkdir -p "$files" "$app/var"
 
-printf '[Application]\nname=%s\nruntime=org.gnome.Platform/x86_64/%s\nsdk=org.gnome.Sdk/x86_64/%s\n' \
+printf '[Application]\nname=%s\nruntime=org.gnome.Platform/x86_64/%s\nsdk=org.gnome.Sdk/x86_64/%s\n\n[Extension org.freedesktop.Platform.Compat.i386]\ndirectory=lib/i386-linux-gnu\nversion=25.08\n\n[Extension org.freedesktop.Platform.GL32]\ndirectory=lib/i386-linux-gnu/GL\nversion=1.4\nversions=25.08;25.08-extra;1.4\nsubdirectories=true\nno-autodownload=true\nadd-ld-path=lib\ndownload-if=active-gl-driver\nenable-if=active-gl-driver\nautoprune-unless=active-gl-driver\nmerge-dirs=vulkan/icd.d;glvnd/egl_vendor.d;egl/egl_external_platform.d;OpenCL/vendors;lib/dri;lib/d3d;lib/gbm;vulkan/explicit_layer.d;vulkan/implicit_layer.d;vdpau\n' \
     "$id" "$runtime" "$runtime" > "$app/metadata"
 
 lib=$files/share/psycoopdx
-mkdir -p "$lib" "$files/bin" "$files/share/applications" "$files/share/metainfo" \
+mkdir -p "$lib" "$files/bin" "$files/etc" "$files/lib/i386-linux-gnu/GL" \
+    "$files/share/applications" "$files/share/metainfo" \
     "$files/share/icons/hicolor/scalable/apps" \
     "$files/share/icons/hicolor/256x256/apps" \
     "$files/share/licenses/$id"
+printf '/app/lib/i386-linux-gnu\n' > "$files/etc/ld.so.conf"
 
 cp -R launcher/psycoopdx_launcher launcher/psycoopdx-launcher "$lib/"
 chmod +x "$lib/psycoopdx-launcher"
@@ -65,8 +67,10 @@ PYEOF
 fi
 
 flatpak build-finish "$app" --command=psycoopdx-launcher \
-    --socket=wayland --socket=fallback-x11 --share=ipc --share=network \
-    --talk-name=org.freedesktop.Flatpak \
+    --socket=wayland --socket=x11 --socket=pulseaudio \
+    --share=ipc --share=network \
+    --device=all --allow=multiarch \
+    --env=LD_LIBRARY_PATH=/app/lib:/app/lib/i386-linux-gnu \
     --filesystem=~/Games:create --filesystem="~/GOG Games:rw" --filesystem=/run/media:rw \
     --filesystem=~/.local/share/Psychonauts:create \
     --filesystem=~/.local/share/psycoopdx:create \

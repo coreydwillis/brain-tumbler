@@ -684,7 +684,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("/merits", ps1_text)
 
     def test_v0970_60_character_roster_parity(self):
-        """Verify all 15 new characters (total 60) exist across C++ registry, asset cache v12, and all 3 launchers."""
+        """Verify all 15 new characters (total 60), Clem mesh, SFX fixes, physics fixes, and Flatpak sandboxing."""
+        import re as _re
         repo = Path(__file__).resolve().parent.parent
         new_ids = (
             "crispin", "becky", "jasper", "phantom", "denmother", "squirt", "kochamara",
@@ -693,11 +694,45 @@ class LauncherSecurityTests(unittest.TestCase):
         )
         reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
         cache_text = (repo / "src" / "mods" / "character_asset_cache.h").read_text(encoding="utf-8")
+        bridge_text = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
+        flatpak_sh = (repo / "packaging" / "flatpak.sh").read_text(encoding="utf-8")
+        core_py = (repo / "launcher" / "psycoopdx_launcher" / "core.py").read_text(encoding="utf-8")
+        sync_py = (repo / "launcher" / "psycoopdx_launcher" / "launcher_sync.py").read_text(encoding="utf-8")
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
         swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
         ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
 
-        self.assertIn(".psycoopdx_cache_v12", cache_text)
+        self.assertIn(".psycoopdx_cache_v13", cache_text)
+        self.assertIn("characters/clem.plb", reg_text)
+        self.assertNotIn("characters/flounder.plb", reg_text)
+        self.assertIn("characters/clem.plb", cache_text)
+        self.assertNotIn("characters/flounder.plb", cache_text)
+        for bad_cue in ("CensorAlert", "CensorAttack", "MeatPlatformLand", "RazJumpVocals", "FirestartingDetonate", "CAAV001KI", "CAAV003FA"):
+            self.assertNotIn(bad_cue, reg_text, f"Invalid/unverified SFX cue {bad_cue} must not appear in character_registry.h")
+
+        # Verify Linux particle crash fix, combat audio, physics/scale/1-hit-KO fixes, and Lua 4.0 <32KB chunk limit
+        self.assertIn("__psycoop_reap_fx", bridge_text)
+        self.assertIn("__psycoop_fx_live", bridge_text)
+        self.assertIn("__psycoop_play_random_sfx(__psycoop_local_sfx_attack)", bridge_text)
+        self.assertIn("__psycoop_play_random_sfx(__psycoop_local_sfx_land)", bridge_text)
+        self.assertIn("SetPlayerMovementScale", bridge_text)
+        self.assertIn("SetEntityAnimationMovementScale", bridge_text)
+        self.assertIn("SetSkeletonScale", bridge_text)
+        self.assertIn("PHYSICS_PC_RUN", bridge_text)
+        self.assertIn("__psycoop_tick_one_hit_ko", bridge_text)
+        for m in _re.finditer(r'constexpr const char\* (kSharedLuaHelperChunk\w+)\s*=\s*R"lua\((.*?)\)lua";', bridge_text, _re.S):
+            self.assertLess(len(m.group(2)), 32768, f"{m.group(1)} exceeded Lua 4.0 32KB chunk limit")
+
+        # Issue #9: Flatpak properly sandboxed via Compat.i386 + GL32 without org.freedesktop.Flatpak sandbox escape
+        self.assertNotIn("org.freedesktop.Flatpak", flatpak_sh)
+        self.assertIn("org.freedesktop.Platform.Compat.i386", flatpak_sh)
+        self.assertIn("org.freedesktop.Platform.GL32", flatpak_sh)
+        self.assertIn("--allow=multiarch", flatpak_sh)
+        self.assertIn("--socket=x11", flatpak_sh)
+        self.assertIn("--socket=pulseaudio", flatpak_sh)
+        self.assertNotIn("flatpak-spawn", core_py)
+        self.assertNotIn("flatpak-spawn", sync_py)
+
         for cid in new_ids:
             self.assertIn(f'"{cid}"', reg_text)
             self.assertIn(f'id: "{cid}"', swift_core)

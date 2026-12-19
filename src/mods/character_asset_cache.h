@@ -869,7 +869,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v12";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v13";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -935,7 +935,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         {"CAGP.ppf", "characters/jt.plb"},
         {"CAKC.ppf", "characters/kitty.plb"},
         {"CAKC.ppf", "characters/franke.plb"},
-        {"CABH.ppf", "characters/flounder.plb"},
+        {"CABH.ppf", "characters/clem.plb"},
         {"CABH.ppf", "characters/janitorscoutmaster.plb"},
         {"CABH.ppf", "characters/janitorskipper.plb"},
         {"BVRB.ppf", "characters/luchalibre_tiger.plb"},

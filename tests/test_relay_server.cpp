@@ -197,6 +197,7 @@ int main() {
     PSY_CHECK(CharacterRegistry::find_by_short_name("straitjacket")->uses_raz_rig);
     PSY_CHECK(CharacterRegistry::find_by_short_name("bobby")->mesh_path == "characters/bobbyziltch.plb");
     PSY_CHECK(CharacterRegistry::find_by_short_name("censor")->mesh_path == "characters/censorlevel1.plb");
+    PSY_CHECK(CharacterRegistry::find_by_short_name("clem")->mesh_path == "characters/clem.plb");
     for (const auto& ch : CharacterRegistry::builtins()) {
         PSY_CHECK(!ch.sfx_jump.empty());
         PSY_CHECK(!ch.sfx_djump.empty());
@@ -206,6 +207,9 @@ int main() {
         PSY_CHECK(!ch.sfx_ping.empty());
         PSY_CHECK(!ch.sfx_emote.empty());
         PSY_CHECK(!ch.sfx_spawn_lines.empty());
+        PSY_CHECK(ch.sfx_land.find("MeatPlatformLand") == std::string::npos);
+        PSY_CHECK(ch.sfx_jump.find("RazJumpVocals") == std::string::npos);
+        PSY_CHECK(ch.sfx_select.find("CensorAlert") == std::string::npos);
         if (!ch.uses_raz_rig) {
             std::string all_cues = ch.sfx_jump + "|" + ch.sfx_djump + "|" + ch.sfx_attack + "|" +
                                    ch.sfx_hurt + "|" + ch.sfx_ping + "|" + ch.sfx_emote;
