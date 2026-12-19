@@ -1413,7 +1413,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             char cmd[192];
             std::snprintf(cmd, sizeof(cmd),
                           "if __psycoop_spectate_tick then __psycoop_spectate_tick(%.2f, %.2f, %.2f, %.2f) end",
-                          tgt.position.x, tgt.position.y, tgt.position.z, tgt.rotation.y);
+                          tgt.position.x, tgt.position.y, tgt.position.z, tgt.rotation_deg.y);
             adapter.execute_game_lua(cmd);
         }
     }
