@@ -73,12 +73,31 @@ jobs:
           ./packaging/flatpak.sh
           mv out/*.flatpak .
 
+      - name: Build and verify Debian/Ubuntu/Mint .deb package
+        run: |
+          chmod +x packaging/deb.sh
+          ./packaging/deb.sh
+          sudo apt-get install -y ./out/PsyCoopDX_*_Linux_amd64.deb
+          test -x /usr/bin/psycoopdx-launcher
+          test -f /usr/share/psycoopdx/libpsycoopdx.so
+          python3 -c "import sys; sys.path.insert(0, '/usr/share/psycoopdx'); import psycoopdx_launcher; print('Installed PsyCoopDX', psycoopdx_launcher.VERSION)"
+          sudo apt-get remove -y psycoopdx
+          mv out/*.deb .
+
+      - name: Build and verify Arch Linux .pkg.tar.zst package
+        run: |
+          chmod +x packaging/arch.sh
+          ./packaging/arch.sh
+          mv out/*.pkg.tar.zst .
+
       - uses: actions/upload-artifact@v4
         with:
           name: psycoopdx-linux-x86
           path: |
             psycoopdx-linux-x86.tar.gz
             *.flatpak
+            *.deb
+            *.pkg.tar.zst
 
   build-windows:
     runs-on: windows-latest

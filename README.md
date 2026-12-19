@@ -58,12 +58,20 @@ Download the right file for your computer from the **[Releases page](https://git
 
 ### Linux and Steam Deck
 
-1. Download **`PsyCoopDX_<version>_Linux.flatpak`**.
-2. Double-click it to install with your software center, or run:
-   ```bash
-   flatpak install --user -y PsyCoopDX_<version>_Linux.flatpak
-   ```
-3. Open **psycoopdx** from your app menu. If you use [Nebula](https://github.com/coreydwillis/nebula-gog), you can also launch it from there.
+- **Ubuntu, Debian, and Linux Mint:** Download **`PsyCoopDX_<version>_Linux_amd64.deb`** and double-click it, or run:
+  ```bash
+  sudo apt install ./PsyCoopDX_<version>_Linux_amd64.deb
+  ```
+- **Arch Linux:** Download **`psycoopdx-<version>-1-x86_64.pkg.tar.zst`** and run:
+  ```bash
+  sudo pacman -U psycoopdx-<version>-1-x86_64.pkg.tar.zst
+  ```
+- **Steam Deck, Bazzite, and other Flatpak desktops:** Download **`PsyCoopDX_<version>_Linux.flatpak`** and double-click it, or run:
+  ```bash
+  flatpak install --user -y PsyCoopDX_<version>_Linux.flatpak
+  ```
+
+Then open **psycoopdx** from your app menu. If you use [Nebula](https://github.com/coreydwillis/nebula-gog), you can also launch it from there.
 
 ### Mac
 
