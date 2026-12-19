@@ -259,8 +259,7 @@ static HRESULT STDMETHODCALLTYPE hook_CreateTexture(
             g_shadow_tex_upscaled++;
         } else if (g_blur_quality > 1 &&
                    ((w == 160 && h == 120) || (w == 320 && h == 240) ||
-                    (w == 256 && h == 256) || (w == 80 && h == 60) ||
-                    (w == 32 && h == 32))) {
+                    (w == 80 && h == 60) || (w == 32 && h == 32))) {
             UINT nw = w * (UINT)g_blur_quality;
             UINT nh = h * (UINT)g_blur_quality;
             if (nw > 2560) {

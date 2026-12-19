@@ -612,10 +612,9 @@ static uint32_t hook_CreateBitmapTexture(
             g_shadow_tex_upscaled++;
             w = nw;
             h = nh;
-        } else if (g_blur_quality > 1 &&
+        } else if (g_blur_quality > 1 && flags == 0xCu &&
                    ((w == 160 && h == 120) || (w == 320 && h == 240) ||
-                    (w == 256 && h == 256) || (w == 80 && h == 60) ||
-                    (w == 32 && h == 32))) {
+                    (w == 80 && h == 60) || (w == 32 && h == 32))) {
             uint32_t nw = w * (uint32_t)g_blur_quality;
             uint32_t nh = h * (uint32_t)g_blur_quality;
             if (nw > 2560) {

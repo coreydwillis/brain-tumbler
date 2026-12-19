@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.3" date="2026-12-19">
+      <description>
+        <p>Fixed black title-screen credit cards and offscreen procedural text/monitor textures when Menu Blur / Effects Quality is increased by restricting blur upscaling strictly to screen target textures (flags 0xC) and never touching 256x256 procedural text render targets.</p>
+      </description>
+    </release>
     <release version="0.9.2" date="2026-12-19">
       <description>
         <p>Rebuilt macOS libpsygraphics.dylib with real x86_64 engine hooks and dlsym OpenGL interposition plus Object Detail Distance (LOD) and object-fade controls; fixed Alpha-to-Coverage transparency glitches on Linux, Windows, and macOS by restricting A2C to opaque depth-writing alpha-cutout passes; and added Reset to Original Game Defaults and Reset Enhanced Graphics across all platforms.</p>
