@@ -1091,24 +1091,6 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["controls"] = self.controls.to_dict()
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
-        self._refresh_dynamic_subtitles()
-
-    def _refresh_dynamic_subtitles(self) -> None:
-        self.lod_row.set_subtitle(
-            LOD_MODE_DESCRIPTIONS.get(self.enhanced_graphics.lod_mode, LOD_MODE_DESCRIPTIONS["default"])
-        )
-        self.fog_row.set_subtitle(
-            FOG_MODE_DESCRIPTIONS.get(self.enhanced_graphics.fog_mode, FOG_MODE_DESCRIPTIONS["default"])
-        )
-        self.cam_horiz_row.set_subtitle(_CAM_HORIZ_DESCS[0 if self.controls.modern_cam_horiz else 1])
-        self.cam_vert_row.set_subtitle(_CAM_VERT_DESCS[0 if self.controls.modern_cam_vert else 1])
-        self.fp_vert_row.set_subtitle(_FP_VERT_DESCS[1 if self.controls.invert_fp_vert else 0])
-        kb_idx = self.kb_preset_row.get_selected()
-        if 0 <= kb_idx < len(_KB_PRESET_DESCS):
-            self.kb_preset_row.set_subtitle(_KB_PRESET_DESCS[kb_idx])
-        gp_idx = self.gp_preset_row.get_selected()
-        if 0 <= gp_idx < len(_GP_PRESET_DESCS):
-            self.gp_preset_row.set_subtitle(_GP_PRESET_DESCS[gp_idx])
         save_display_settings(self.settings, game_dir=self.cfg.get("game_dir"))
         gdir = self.cfg.get("game_dir") or None
         apply_profile_fixes(

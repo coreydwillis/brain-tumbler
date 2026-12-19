@@ -45,6 +45,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.6.6" date="2026-12-19">
+      <description>
+        <p>Fix duplicate _refresh_dynamic_subtitles method in Linux GTK4 window that caused infinite recursion when moving sliders or clicking Play.</p>
+      </description>
+    </release>
     <release version="0.6.5" date="2026-12-19">
       <description>
         <p>Fix Linux profile-sync AttributeError crash on window focus/launch and harden flatpak-spawn launch arguments.</p>
