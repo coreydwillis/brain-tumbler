@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run shared core tests
+        run: python -m unittest discover -s tests -v
+      - name: Build Windows Fluent launcher and Setup installer
+        shell: pwsh
+        run: ./platforms/windows/build.ps1
+      - name: Verify silent install and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-Item platforms/windows/out/Psychonauts_Launcher_*_Windows_Setup.exe).FullName
+          $testDir = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-install-test"
+          $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
+          foreach ($req in "PsychonautsLauncher.exe", "PsychonautsLauncher_Setup.exe", "native\psygraphics_d3d9.dll") {
+            if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
+          }
+          $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
+          if (Test-Path (Join-Path $testDir "PsychonautsLauncher.exe")) { throw "Executable left behind after uninstall" }

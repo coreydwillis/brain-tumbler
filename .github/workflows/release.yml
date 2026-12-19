@@ -65,17 +65,29 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
       - name: Run shared core tests
         run: python -m unittest discover -s tests -v
-      - name: Build Windows WPF release
+      - name: Build Windows Fluent launcher and Setup installer
         shell: pwsh
         run: ./platforms/windows/build.ps1
-      - name: Upload Windows release asset
+      - name: Verify silent install and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-Item platforms/windows/out/Psychonauts_Launcher_*_Windows_Setup.exe).FullName
+          $testDir = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-install-test"
+          $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
+          foreach ($req in "PsychonautsLauncher.exe", "PsychonautsLauncher_Setup.exe", "native\psygraphics_d3d9.dll") {
+            if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
+          }
+          $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
+          if (Test-Path (Join-Path $testDir "PsychonautsLauncher.exe")) { throw "Executable left behind after uninstall" }
+      - name: Upload Windows release assets
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
-          files: platforms/windows/out/*.zip
+          files: |
+            platforms/windows/out/*_Windows_Setup.exe
+            platforms/windows/out/*_Windows_Setup.exe.sha256

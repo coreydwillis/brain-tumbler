@@ -60,8 +60,8 @@ class TestUpdater(unittest.TestCase):
                         "browser_download_url": "https://github.com/coreydwillis/psychonauts-launcher/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_macOS.dmg",
                     },
                     {
-                        "name": "Psychonauts_Launcher_0.3.0_Windows.zip",
-                        "browser_download_url": "https://evil.example.com/Psychonauts_Launcher_0.3.0_Windows.zip",
+                        "name": "Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
+                        "browser_download_url": "https://evil.example.com/Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
                     },
                 ],
             },
@@ -81,11 +81,21 @@ class TestUpdater(unittest.TestCase):
         self.assertTrue(can_self_install(mac_upd, os_name="macos"))
 
         # Untrusted Windows asset URL must be rejected
-        win_upd = parse_latest_release(releases, "v0.2.0", asset_suffix=".zip")
+        win_upd = parse_latest_release(releases, "v0.2.0", asset_suffix="_windows_setup.exe")
         self.assertIsNotNone(win_upd)
         assert win_upd is not None
         self.assertEqual(win_upd.asset_url, "")
         self.assertFalse(can_self_install(win_upd, os_name="windows"))
+
+        trusted_win = ReleaseUpdate(
+            tag="v0.3.0",
+            title="Psychonauts Launcher 0.3.0",
+            notes="",
+            html_url="https://github.com/coreydwillis/psychonauts-launcher/releases/tag/v0.3.0",
+            asset_name="Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
+            asset_url="https://github.com/coreydwillis/psychonauts-launcher/releases/download/v0.3.0/Psychonauts_Launcher_0.3.0_Windows_Setup.exe",
+        )
+        self.assertTrue(can_self_install(trusted_win, os_name="windows"))
 
         # Up-to-date returns None
         self.assertIsNone(parse_latest_release(releases, "v0.3.0", asset_suffix=".flatpak"))

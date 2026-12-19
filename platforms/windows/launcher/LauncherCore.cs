@@ -1,0 +1,932 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+
+namespace PsychonautsLauncher
+{
+    sealed class DisplaySettingsData
+    {
+        public int ScreenWidth = 1920;
+        public int ScreenHeight = 1080;
+        public bool Fullscreen = true;
+        public bool VSync = false;
+        public bool Fsaa = true;
+        public bool Fsfx = true;
+        public bool AdvancedShading = true;
+        public bool Shadows = true;
+        public double GammaCorrection = 1.0;
+    }
+
+    sealed class ModernizationFixesData
+    {
+        public bool UninvertCamera = true;
+        public bool DisableSmartCamera = true;
+        public bool FixControllerSpin = true;
+        public bool WindowsHighDpiFix = true;
+        public bool WindowsCompatMode = false;
+        public bool WindowsLimitCpuCores = false;
+    }
+
+    sealed class ControlSettingsData
+    {
+        public bool ModernCamHoriz = true;
+        public bool ModernCamVert = true;
+        public bool InvertFpVert = false;
+        public bool AutoCenterCamera = false;
+        public bool AutoLevelCameraPitch = false;
+        public bool EnableRumble = true;
+        public double MouseSensitivity = 0.50;
+        public double JoystickDeadzone = 0.15;
+        public Dictionary<string, string> KeyboardBindings = new Dictionary<string, string>(LauncherCore.ModernKbPreset, StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> GamepadBindings = new Dictionary<string, string>(LauncherCore.ModernGpPreset, StringComparer.OrdinalIgnoreCase);
+    }
+
+    sealed class EnhancedGraphicsData
+    {
+        public double DrawDistanceScale = 1.0;
+        public string FogMode = "default";
+        public int AnisotropicFiltering = 0;
+        public int MsaaSamples = 0;
+        public double TextureLodBias = 0.0;
+        public int FovOverride = 0;
+        public int BlurQuality = 1;
+        public int ShadowResolution = 1;
+        public bool AlphaToCoverage = false;
+        public bool TrilinearFiltering = false;
+
+        public bool IsDefault
+        {
+            get
+            {
+                return Math.Abs(DrawDistanceScale - 1.0) < 0.01
+                    && FogMode == "default"
+                    && AnisotropicFiltering == 0
+                    && MsaaSamples == 0
+                    && Math.Abs(TextureLodBias) < 0.01
+                    && FovOverride == 0
+                    && BlurQuality == 1
+                    && ShadowResolution == 1
+                    && !AlphaToCoverage
+                    && !TrilinearFiltering;
+            }
+        }
+
+        public Dictionary<string, string> BuildEnvVars()
+        {
+            return new Dictionary<string, string>
+            {
+                { "PSY_GFX_DRAW_DIST", DrawDistanceScale.ToString("0.00", CultureInfo.InvariantCulture) },
+                { "PSY_GFX_FOG", FogMode },
+                { "PSY_GFX_AF", AnisotropicFiltering.ToString(CultureInfo.InvariantCulture) },
+                { "PSY_GFX_MSAA", MsaaSamples.ToString(CultureInfo.InvariantCulture) },
+                { "PSY_GFX_MIP_BIAS", TextureLodBias.ToString("0.00", CultureInfo.InvariantCulture) },
+                { "PSY_GFX_FOV", FovOverride.ToString(CultureInfo.InvariantCulture) },
+                { "PSY_GFX_BLUR_QUALITY", BlurQuality.ToString(CultureInfo.InvariantCulture) },
+                { "PSY_GFX_SHADOW_RES", ShadowResolution.ToString(CultureInfo.InvariantCulture) },
+                { "PSY_GFX_ALPHA_TO_COV", AlphaToCoverage ? "1" : "0" },
+                { "PSY_GFX_TRILINEAR", TrilinearFiltering ? "1" : "0" },
+            };
+        }
+    }
+
+    sealed class ReleaseUpdateInfo
+    {
+        public string Tag = "";
+        public string HtmlUrl = "";
+        public string AssetUrl = "";
+        public string AssetName = "";
+        public string Sha256 = "";
+        public long Size = 0;
+        public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase); } }
+    }
+
+    sealed class LoadedState
+    {
+        public DisplaySettingsData Settings = new DisplaySettingsData();
+        public ModernizationFixesData Fixes = new ModernizationFixesData();
+        public ControlSettingsData Controls = new ControlSettingsData();
+        public EnhancedGraphicsData EnhancedGraphics = new EnhancedGraphicsData();
+        public string GameDir = "";
+        public string ExtraArgs = "";
+        public bool ValidGame;
+        public int ProfilesFound;
+        public List<string> ProfileNames = new List<string>();
+    }
+
+    sealed class KeyChoice
+    {
+        public readonly string Key;
+        public readonly string Label;
+        public KeyChoice(string key, string label) { Key = key; Label = label; }
+        public override string ToString() { return Label; }
+    }
+
+    static class LauncherCore
+    {
+        static readonly byte[] ProxyMarker = Encoding.ASCII.GetBytes("PSYGRAPHICS_D3D9_PROXY_V1");
+        static readonly HashSet<string> AllowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "github.com",
+            "api.github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+            "github-releases.githubusercontent.com",
+        };
+
+        public static readonly KeyChoice[] InputActions =
+        {
+            new KeyChoice("MoveForward", "Move Forward"),
+            new KeyChoice("MoveBackward", "Move Backward"),
+            new KeyChoice("MoveLeft", "Strafe Left"),
+            new KeyChoice("MoveRight", "Strafe Right"),
+            new KeyChoice("Jump", "Jump / Double Jump / Glide"),
+            new KeyChoice("Attack", "Melee Attack / PSI-Punch"),
+            new KeyChoice("Use", "Interact / Talk / Pick Up"),
+            new KeyChoice("Cancel", "Cancel / Put Away"),
+            new KeyChoice("LockOn/Float", "Lock-On / Levitation Ball"),
+            new KeyChoice("FirstPerson", "First-Person Look / Aim"),
+            new KeyChoice("PsiPower1", "PSI Power Slot 1"),
+            new KeyChoice("PsiPower2", "PSI Power Slot 2"),
+            new KeyChoice("PsiPower3", "PSI Power Slot 3"),
+            new KeyChoice("InventoryMenu", "Inventory Ring"),
+            new KeyChoice("PsiPowersMenu", "PSI Powers Ring"),
+            new KeyChoice("Stats", "Cadet Stats"),
+            new KeyChoice("Journal", "Pause / Journal"),
+        };
+
+        public static readonly KeyChoice[] KeyboardOptions =
+        {
+            new KeyChoice("LeftMouse", "Left Mouse"), new KeyChoice("RightMouse", "Right Mouse"), new KeyChoice("MiddleMouse", "Middle Mouse"),
+            new KeyChoice("W", "W"), new KeyChoice("A", "A"), new KeyChoice("S", "S"), new KeyChoice("D", "D"),
+            new KeyChoice("E", "E"), new KeyChoice("F", "F"), new KeyChoice("Q", "Q"), new KeyChoice("R", "R"),
+            new KeyChoice("C", "C"), new KeyChoice("V", "V"), new KeyChoice("X", "X"), new KeyChoice("Z", "Z"),
+            new KeyChoice("G", "G"), new KeyChoice("T", "T"), new KeyChoice("B", "B"),
+            new KeyChoice("Spacebar", "Spacebar"), new KeyChoice("LShift", "Left Shift"), new KeyChoice("LCtrl", "Left Ctrl"), new KeyChoice("LAlt", "Left Alt"),
+            new KeyChoice("Tab", "Tab"), new KeyChoice("Escape", "Escape"), new KeyChoice("Enter", "Enter"), new KeyChoice("Backspace", "Backspace"),
+            new KeyChoice("1", "1"), new KeyChoice("2", "2"), new KeyChoice("3", "3"), new KeyChoice("4", "4"), new KeyChoice("5", "5"),
+            new KeyChoice("6", "6"), new KeyChoice("7", "7"), new KeyChoice("8", "8"), new KeyChoice("9", "9"), new KeyChoice("0", "0"),
+            new KeyChoice("RShift", "Right Shift"), new KeyChoice("RCtrl", "Right Ctrl"), new KeyChoice("RAlt", "Right Alt"),
+            new KeyChoice("Up", "Arrow Up"), new KeyChoice("Down", "Arrow Down"), new KeyChoice("Left", "Arrow Left"), new KeyChoice("Right", "Arrow Right"),
+            new KeyChoice("H", "H"), new KeyChoice("I", "I"), new KeyChoice("J", "J"), new KeyChoice("K", "K"), new KeyChoice("L", "L"),
+            new KeyChoice("M", "M"), new KeyChoice("N", "N"), new KeyChoice("O", "O"), new KeyChoice("P", "P"), new KeyChoice("U", "U"), new KeyChoice("Y", "Y"),
+            new KeyChoice("F1", "F1"), new KeyChoice("F2", "F2"), new KeyChoice("F3", "F3"), new KeyChoice("F4", "F4"), new KeyChoice("F5", "F5"), new KeyChoice("F6", "F6"),
+        };
+
+        public static readonly KeyChoice[] GamepadOptions =
+        {
+            new KeyChoice("Joy1", "A / Cross (Joy1)"), new KeyChoice("Joy2", "B / Circle (Joy2)"),
+            new KeyChoice("Joy3", "X / Square (Joy3)"), new KeyChoice("Joy4", "Y / Triangle (Joy4)"),
+            new KeyChoice("Joy5", "LB / L1 (Joy5)"), new KeyChoice("Joy6", "RB / R1 (Joy6)"),
+            new KeyChoice("Joy7", "Back / Select (Joy7)"), new KeyChoice("Joy8", "Start / Menu (Joy8)"),
+            new KeyChoice("Joy9", "Left Stick Click (Joy9)"), new KeyChoice("Joy10", "Right Stick Click (Joy10)"),
+            new KeyChoice("Joy11", "Left Trigger / L2 (Joy11)"), new KeyChoice("Joy12", "Right Trigger / R2 (Joy12)"),
+            new KeyChoice("DPadUp", "D-Pad Up"), new KeyChoice("DPadDown", "D-Pad Down"),
+            new KeyChoice("DPadLeft", "D-Pad Left"), new KeyChoice("DPadRight", "D-Pad Right"),
+            new KeyChoice("Up", "Left Stick Up"), new KeyChoice("Down", "Left Stick Down"),
+            new KeyChoice("Left", "Left Stick Left"), new KeyChoice("Right", "Left Stick Right"),
+        };
+
+        public static readonly Dictionary<string, string> ModernKbPreset = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "MoveForward", "W" }, { "MoveBackward", "S" }, { "MoveLeft", "A" }, { "MoveRight", "D" },
+            { "Jump", "Spacebar" }, { "Attack", "LeftMouse" }, { "Use", "E" }, { "Cancel", "C" },
+            { "LockOn/Float", "LShift" }, { "FirstPerson", "V" },
+            { "PsiPower1", "RightMouse" }, { "PsiPower2", "Q" }, { "PsiPower3", "F" },
+            { "InventoryMenu", "1" }, { "PsiPowersMenu", "2" }, { "Stats", "Tab" }, { "Journal", "Escape" },
+        };
+
+        public static readonly Dictionary<string, string> ClassicKbPreset = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "MoveForward", "W" }, { "MoveBackward", "S" }, { "MoveLeft", "A" }, { "MoveRight", "D" },
+            { "Jump", "Spacebar" }, { "Attack", "LeftMouse" }, { "Use", "F" }, { "Cancel", "X" },
+            { "LockOn/Float", "LShift" }, { "FirstPerson", "Z" },
+            { "PsiPower1", "RightMouse" }, { "PsiPower2", "Q" }, { "PsiPower3", "E" },
+            { "InventoryMenu", "1" }, { "PsiPowersMenu", "2" }, { "Stats", "Tab" }, { "Journal", "Escape" },
+        };
+
+        public static readonly Dictionary<string, string> EsdfKbPreset = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "MoveForward", "E" }, { "MoveBackward", "D" }, { "MoveLeft", "S" }, { "MoveRight", "F" },
+            { "Jump", "Spacebar" }, { "Attack", "LeftMouse" }, { "Use", "R" }, { "Cancel", "C" },
+            { "LockOn/Float", "LShift" }, { "FirstPerson", "V" },
+            { "PsiPower1", "RightMouse" }, { "PsiPower2", "W" }, { "PsiPower3", "G" },
+            { "InventoryMenu", "1" }, { "PsiPowersMenu", "2" }, { "Stats", "Tab" }, { "Journal", "Escape" },
+        };
+
+        public static readonly Dictionary<string, string> ModernGpPreset = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "MoveForward", "Up" }, { "MoveBackward", "Down" }, { "MoveLeft", "Left" }, { "MoveRight", "Right" },
+            { "Jump", "Joy1" }, { "Attack", "Joy3" }, { "Use", "Joy4" }, { "Cancel", "Joy2" },
+            { "LockOn/Float", "Joy5" }, { "FirstPerson", "Joy10" },
+            { "PsiPower1", "Joy6" }, { "PsiPower2", "DPadUp" }, { "PsiPower3", "DPadDown" },
+            { "InventoryMenu", "DPadLeft" }, { "PsiPowersMenu", "DPadRight" },
+            { "Stats", "Joy7" }, { "Journal", "Joy8" },
+        };
+
+        public static readonly Dictionary<string, string> ClassicGpPreset = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "MoveForward", "Up" }, { "MoveBackward", "Down" }, { "MoveLeft", "Left" }, { "MoveRight", "Right" },
+            { "Jump", "Joy2" }, { "Attack", "Joy1" }, { "Use", "Joy4" }, { "Cancel", "Joy3" },
+            { "LockOn/Float", "Joy5" }, { "FirstPerson", "Joy12" },
+            { "PsiPower1", "Joy6" }, { "PsiPower2", "Joy7" }, { "PsiPower3", "Joy8" },
+            { "InventoryMenu", "DPadLeft" }, { "PsiPowersMenu", "DPadRight" },
+            { "Stats", "Joy11" }, { "Journal", "Joy9" },
+        };
+
+        public static string ConfigPath
+        {
+            get
+            {
+                var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                var dir = Path.Combine(appData, "Psychonauts Launcher");
+                Directory.CreateDirectory(dir);
+                return Path.Combine(dir, "config.json");
+            }
+        }
+
+        public static string AppDataPsychonautsDir
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Psychonauts"); }
+        }
+
+        public static bool IsValidGameDir(string path)
+        {
+            return !string.IsNullOrWhiteSpace(path) && File.Exists(Path.Combine(path, "Psychonauts.exe"));
+        }
+
+        public static string FindGameDir()
+        {
+            var candidates = new List<string>
+            {
+                @"C:\GOG Games\Psychonauts",
+                @"C:\Program Files (x86)\GOG Galaxy\Games\Psychonauts",
+                @"C:\Program Files\GOG Galaxy\Games\Psychonauts",
+                @"C:\Program Files (x86)\Steam\steamapps\common\Psychonauts",
+                @"C:\Program Files\Steam\steamapps\common\Psychonauts",
+                @"C:\Program Files\Epic Games\Psychonauts",
+                @"C:\XboxGames\Psychonauts\Content",
+            };
+
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam"))
+                {
+                    var steam = k == null ? null : k.GetValue("SteamPath") as string;
+                    if (!string.IsNullOrWhiteSpace(steam))
+                    {
+                        steam = steam.Replace('/', '\\');
+                        candidates.Add(Path.Combine(steam, "steamapps", "common", "Psychonauts"));
+                        AddSteamLibraryCandidates(Path.Combine(steam, "steamapps", "libraryfolders.vdf"), candidates);
+                    }
+                }
+            }
+            catch (Exception) { }
+
+            AddSteamLibraryCandidates(@"C:\Program Files (x86)\Steam\steamapps\libraryfolders.vdf", candidates);
+
+            foreach (var c in candidates)
+            {
+                if (IsValidGameDir(c))
+                    return c;
+            }
+            return "";
+        }
+
+        static void AddSteamLibraryCandidates(string vdfPath, List<string> candidates)
+        {
+            if (!File.Exists(vdfPath))
+                return;
+            try
+            {
+                var text = File.ReadAllText(vdfPath);
+                foreach (Match m in Regex.Matches(text, "\"path\"\\s+\"([^\"]+)\""))
+                {
+                    var lib = m.Groups[1].Value.Replace(@"\\", @"\");
+                    candidates.Add(Path.Combine(lib, "steamapps", "common", "Psychonauts"));
+                }
+            }
+            catch (Exception) { }
+        }
+
+        public static string DisplaySettingsPath(string gameDir)
+        {
+            if (IsValidGameDir(gameDir))
+                return Path.Combine(gameDir, "DisplaySettings.ini");
+            return Path.Combine(AppDataPsychonautsDir, "DisplaySettings.ini");
+        }
+
+        static int ClampInt(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+        static double ClampDouble(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+        public static DisplaySettingsData LoadDisplaySettings(string gameDir)
+        {
+            var s = new DisplaySettingsData();
+            var path = DisplaySettingsPath(gameDir);
+            if (!File.Exists(path)) return s;
+            try
+            {
+                foreach (var raw in File.ReadAllLines(path))
+                {
+                    var line = raw.Trim().TrimStart('\uFEFF');
+                    var eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    var k = line.Substring(0, eq).Trim().ToLowerInvariant();
+                    var v = line.Substring(eq + 1).Trim();
+                    int n;
+                    double g;
+                    switch (k)
+                    {
+                        case "screenwidth": if (int.TryParse(v, out n)) s.ScreenWidth = ClampInt(n, 640, 7680); break;
+                        case "screenheight": if (int.TryParse(v, out n)) s.ScreenHeight = ClampInt(n, 480, 4320); break;
+                        case "fullscreen": s.Fullscreen = v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1"; break;
+                        case "vsync": s.VSync = v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1"; break;
+                        case "fsaa": s.Fsaa = v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1"; break;
+                        case "fsfx": s.Fsfx = v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1"; break;
+                        case "advancedshading": s.AdvancedShading = v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1"; break;
+                        case "shadows": s.Shadows = v.Equals("true", StringComparison.OrdinalIgnoreCase) || v == "1"; break;
+                        case "gammacorrection":
+                            if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out g))
+                                s.GammaCorrection = ClampDouble(g, 0.5, 2.0);
+                            break;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return s;
+        }
+
+        public static void SaveDisplaySettings(DisplaySettingsData s, string gameDir)
+        {
+            var path = DisplaySettingsPath(gameDir);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var sb = new StringBuilder();
+            sb.AppendLine("[DisplaySettings]");
+            sb.AppendLine("ScreenWidth=" + s.ScreenWidth);
+            sb.AppendLine("ScreenHeight=" + s.ScreenHeight);
+            sb.AppendLine("FullScreen=" + (s.Fullscreen ? "true" : "false"));
+            sb.AppendLine("VSync=" + (s.VSync ? "true" : "false"));
+            sb.AppendLine("FSAA=" + (s.Fsaa ? "true" : "false"));
+            sb.AppendLine("FSFX=" + (s.Fsfx ? "true" : "false"));
+            sb.AppendLine("AdvancedShading=" + (s.AdvancedShading ? "true" : "false"));
+            sb.AppendLine("Shadows=" + (s.Shadows ? "true" : "false"));
+            sb.AppendLine("GammaCorrection=" + s.GammaCorrection.ToString("0.000000", CultureInfo.InvariantCulture));
+            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        public static List<string> FindProfileInis(string gameDir)
+        {
+            var roots = new List<string>();
+            if (!string.IsNullOrWhiteSpace(gameDir))
+            {
+                roots.Add(Path.Combine(gameDir, "Profiles"));
+                roots.Add(Path.Combine(gameDir, "WorkResource", "SAVEDGAMES"));
+            }
+            roots.Add(Path.Combine(AppDataPsychonautsDir, "Profiles"));
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var result = new List<string>();
+            foreach (var root in roots)
+            {
+                if (!Directory.Exists(root)) continue;
+                try
+                {
+                    foreach (var ini in Directory.EnumerateFiles(root, "*.ini", SearchOption.AllDirectories))
+                    {
+                        var name = Path.GetFileName(ini);
+                        if (name.Equals("DisplaySettings.ini", StringComparison.OrdinalIgnoreCase) ||
+                            name.Equals("psygraphics.ini", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (seen.Add(Path.GetFullPath(ini)))
+                            result.Add(ini);
+                    }
+                }
+                catch (Exception) { }
+            }
+            return result;
+        }
+
+        public static List<string> ListProfileNames(string gameDir)
+        {
+            var names = new List<string>();
+            foreach (var ini in FindProfileInis(gameDir))
+            {
+                var stem = Path.GetFileNameWithoutExtension(ini);
+                if (!string.IsNullOrWhiteSpace(stem) && !names.Contains(stem))
+                    names.Add(stem);
+            }
+            return names;
+        }
+
+        public static int ApplyProfileFixes(ControlSettingsData controls, bool fixControllerSpin, string gameDir, out int total)
+        {
+            var inis = FindProfileInis(gameDir);
+            total = inis.Count;
+            int modified = 0;
+            foreach (var ini in inis)
+            {
+                if (PatchProfileIni(ini, controls, fixControllerSpin))
+                    modified++;
+            }
+            return modified;
+        }
+
+        static bool PatchProfileIni(string path, ControlSettingsData c, bool fixControllerSpin)
+        {
+            string raw;
+            try { raw = File.ReadAllText(path); }
+            catch (Exception) { return false; }
+
+            var cleaned = raw.TrimStart('\uFEFF');
+            var newline = cleaned.Contains("\r\n") ? "\r\n" : "\n";
+            var lines = cleaned.Replace("\r\n", "\n").Split('\n').ToList();
+            if (lines.Count > 0 && lines[lines.Count - 1] == "")
+                lines.RemoveAt(lines.Count - 1);
+
+            var globalTargets = new List<KeyValuePair<string, string>>
+            {
+                new KeyValuePair<string, string>("InvertCamHoriz", c.ModernCamHoriz ? "true" : "false"),
+                new KeyValuePair<string, string>("InvertCamVert", c.ModernCamVert ? "true" : "false"),
+                new KeyValuePair<string, string>("InvertFPCam", c.InvertFpVert ? "true" : "false"),
+                new KeyValuePair<string, string>("SmartCamera", c.AutoCenterCamera ? "true" : "false"),
+                new KeyValuePair<string, string>("CameraAltitudeDampening", c.AutoLevelCameraPitch ? "true" : "false"),
+                new KeyValuePair<string, string>("EnableRumble", c.EnableRumble ? "true" : "false"),
+                new KeyValuePair<string, string>("MouseSensitivity", c.MouseSensitivity.ToString("0.000000", CultureInfo.InvariantCulture)),
+                new KeyValuePair<string, string>("JoystickDeadzone", c.JoystickDeadzone.ToString("0.000000", CultureInfo.InvariantCulture)),
+            };
+
+            var inputTargets = new List<KeyValuePair<string, string>>();
+            foreach (var act in InputActions)
+            {
+                string kb, gp;
+                if (c.KeyboardBindings.TryGetValue(act.Key, out kb) && !string.IsNullOrWhiteSpace(kb))
+                    inputTargets.Add(new KeyValuePair<string, string>(act.Key, kb));
+                if (c.GamepadBindings.TryGetValue(act.Key, out gp) && !string.IsNullOrWhiteSpace(gp))
+                    inputTargets.Add(new KeyValuePair<string, string>(act.Key + "_Alt", gp));
+            }
+            if (fixControllerSpin)
+            {
+                inputTargets.Add(new KeyValuePair<string, string>("LookUp_Alt", "JoyRotY"));
+                inputTargets.Add(new KeyValuePair<string, string>("LookDown_Alt", "JoyRotY"));
+                inputTargets.Add(new KeyValuePair<string, string>("LookLeft_Alt", "JoyRotX"));
+                inputTargets.Add(new KeyValuePair<string, string>("LookRight_Alt", "JoyRotX"));
+            }
+
+            var gMap = globalTargets.ToDictionary(x => x.Key.ToLowerInvariant(), x => x);
+            var iMap = inputTargets.ToDictionary(x => x.Key.ToLowerInvariant(), x => x);
+            var appliedGlobal = new HashSet<string>();
+            var appliedInput = new HashSet<string>();
+
+            var outLines = new List<string>();
+            var curSec = "";
+            foreach (var line in lines)
+            {
+                var t = line.Trim();
+                if (t.StartsWith("[") && t.EndsWith("]"))
+                {
+                    curSec = t.Substring(1, t.Length - 2).Trim().ToLowerInvariant();
+                    outLines.Add(line);
+                    continue;
+                }
+                var eq = line.IndexOf('=');
+                if (eq > 0 && (curSec == "global" || curSec == "input"))
+                {
+                    var kLow = line.Substring(0, eq).Trim().ToLowerInvariant();
+                    var map = curSec == "global" ? gMap : iMap;
+                    var app = curSec == "global" ? appliedGlobal : appliedInput;
+                    KeyValuePair<string, string> kv;
+                    if (map.TryGetValue(kLow, out kv))
+                    {
+                        if (app.Add(kLow))
+                            outLines.Add(kv.Key + "=" + kv.Value);
+                        continue;
+                    }
+                }
+                outLines.Add(line);
+            }
+
+            AppendMissing(outLines, "[Global]", globalTargets, appliedGlobal);
+            AppendMissing(outLines, "[Input]", inputTargets, appliedInput);
+
+            var updated = string.Join(newline, outLines) + newline;
+            if (updated == raw) return false;
+            try
+            {
+                File.WriteAllText(path, updated, new UTF8Encoding(false));
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        static void AppendMissing(List<string> outLines, string header, List<KeyValuePair<string, string>> list, HashSet<string> applied)
+        {
+            var rem = list.Where(x => !applied.Contains(x.Key.ToLowerInvariant())).ToList();
+            if (rem.Count == 0) return;
+            if (outLines.Count > 0 && !string.IsNullOrWhiteSpace(outLines[outLines.Count - 1]))
+                outLines.Add("");
+            outLines.Add(header);
+            foreach (var kv in rem)
+                outLines.Add(kv.Key + "=" + kv.Value);
+        }
+
+        public static string FindBundledD3D9Proxy()
+        {
+            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string[] candidates =
+            {
+                Path.Combine(baseDir, "native", "psygraphics_d3d9.dll"),
+                Path.Combine(baseDir, "psygraphics_d3d9.dll"),
+            };
+            foreach (var c in candidates)
+            {
+                if (File.Exists(c)) return c;
+            }
+            return null;
+        }
+
+        static bool IsOurProxyDll(string path)
+        {
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                return IndexOfBytes(bytes, ProxyMarker) >= 0;
+            }
+            catch (Exception) { return false; }
+        }
+
+        static int IndexOfBytes(byte[] haystack, byte[] needle)
+        {
+            int limit = haystack.Length - needle.Length;
+            for (int i = 0; i <= limit; i++)
+            {
+                int j = 0;
+                for (; j < needle.Length; j++)
+                    if (haystack[i + j] != needle[j]) break;
+                if (j == needle.Length) return i;
+            }
+            return -1;
+        }
+
+        public static bool SyncD3D9Proxy(string gameDir, EnhancedGraphicsData enh)
+        {
+            if (!IsValidGameDir(gameDir)) return false;
+            var dstDll = Path.Combine(gameDir, "d3d9.dll");
+            var dstIni = Path.Combine(gameDir, "psygraphics.ini");
+
+            if (enh.IsDefault)
+            {
+                if (File.Exists(dstDll) && IsOurProxyDll(dstDll))
+                {
+                    try { File.Delete(dstDll); } catch (Exception) { }
+                }
+                if (File.Exists(dstIni))
+                {
+                    try { File.Delete(dstIni); } catch (Exception) { }
+                }
+                return false;
+            }
+
+            var srcDll = FindBundledD3D9Proxy();
+            if (srcDll == null) return false;
+            if (File.Exists(dstDll) && !IsOurProxyDll(dstDll))
+                return false;
+
+            try
+            {
+                File.Copy(srcDll, dstDll, true);
+                WindowsFiles.Unblock(dstDll);
+                var sb = new StringBuilder();
+                sb.AppendLine("[EnhancedGraphics]");
+                foreach (var kv in enh.BuildEnvVars())
+                    sb.AppendLine(kv.Key + "=" + kv.Value);
+                File.WriteAllText(dstIni, sb.ToString(), new UTF8Encoding(false));
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        public static LoadedState LoadAll(string overrideGameDir = null)
+        {
+            var gameDir = overrideGameDir ?? "";
+            var extraArgs = "";
+            var fixes = new ModernizationFixesData();
+            var controls = new ControlSettingsData();
+            var enh = new EnhancedGraphicsData();
+
+            if (File.Exists(ConfigPath))
+            {
+                try
+                {
+                    var root = MiniJson.Parse(File.ReadAllText(ConfigPath)) as IDictionary<string, object>;
+                    if (root != null)
+                    {
+                        if (string.IsNullOrWhiteSpace(gameDir))
+                            gameDir = MiniJson.Str(root, "game_dir", "") ?? "";
+                        extraArgs = MiniJson.Str(root, "extra_args", "") ?? "";
+
+                        var f = MiniJson.Dict(root, "fixes");
+                        if (f != null)
+                        {
+                            fixes.UninvertCamera = MiniJson.Bool(f, "uninvert_camera", fixes.UninvertCamera);
+                            fixes.DisableSmartCamera = MiniJson.Bool(f, "disable_smart_camera", fixes.DisableSmartCamera);
+                            fixes.FixControllerSpin = MiniJson.Bool(f, "fix_controller_spin", fixes.FixControllerSpin);
+                            fixes.WindowsHighDpiFix = MiniJson.Bool(f, "windows_high_dpi_fix", fixes.WindowsHighDpiFix);
+                            fixes.WindowsCompatMode = MiniJson.Bool(f, "windows_compat_mode", fixes.WindowsCompatMode);
+                            fixes.WindowsLimitCpuCores = MiniJson.Bool(f, "windows_limit_cpu_cores", fixes.WindowsLimitCpuCores);
+                        }
+
+                        var c = MiniJson.Dict(root, "controls");
+                        if (c != null)
+                        {
+                            controls.ModernCamHoriz = MiniJson.Bool(c, "modern_cam_horiz", controls.ModernCamHoriz);
+                            controls.ModernCamVert = MiniJson.Bool(c, "modern_cam_vert", controls.ModernCamVert);
+                            controls.InvertFpVert = MiniJson.Bool(c, "invert_fp_vert", controls.InvertFpVert);
+                            controls.AutoCenterCamera = MiniJson.Bool(c, "auto_center_camera", controls.AutoCenterCamera);
+                            controls.AutoLevelCameraPitch = MiniJson.Bool(c, "auto_level_camera_pitch", controls.AutoLevelCameraPitch);
+                            controls.EnableRumble = MiniJson.Bool(c, "enable_rumble", controls.EnableRumble);
+                            controls.MouseSensitivity = ClampDouble(MiniJson.Double(c, "mouse_sensitivity", controls.MouseSensitivity), 0.1, 2.0);
+                            controls.JoystickDeadzone = ClampDouble(MiniJson.Double(c, "joystick_deadzone", controls.JoystickDeadzone), 0.05, 0.4);
+                            var kb = MiniJson.Dict(c, "keyboard_bindings");
+                            if (kb != null)
+                                foreach (var kv in kb)
+                                    controls.KeyboardBindings[kv.Key] = kv.Value == null ? "" : kv.Value.ToString();
+                            var gp = MiniJson.Dict(c, "gamepad_bindings");
+                            if (gp != null)
+                                foreach (var kv in gp)
+                                    controls.GamepadBindings[kv.Key] = kv.Value == null ? "" : kv.Value.ToString();
+                        }
+
+                        var eg = MiniJson.Dict(root, "enhanced_graphics");
+                        if (eg != null)
+                        {
+                            enh.DrawDistanceScale = ClampDouble(MiniJson.Double(eg, "draw_distance_scale", enh.DrawDistanceScale), 1.0, 4.0);
+                            enh.FogMode = MiniJson.Str(eg, "fog_mode", enh.FogMode) ?? "default";
+                            enh.AnisotropicFiltering = MiniJson.Int(eg, "anisotropic_filtering", enh.AnisotropicFiltering);
+                            enh.MsaaSamples = MiniJson.Int(eg, "msaa_samples", enh.MsaaSamples);
+                            enh.TextureLodBias = MiniJson.Double(eg, "texture_lod_bias", enh.TextureLodBias);
+                            enh.FovOverride = MiniJson.Int(eg, "fov_override", enh.FovOverride);
+                            enh.BlurQuality = MiniJson.Int(eg, "blur_quality", enh.BlurQuality);
+                            enh.ShadowResolution = MiniJson.Int(eg, "shadow_resolution", enh.ShadowResolution);
+                            enh.AlphaToCoverage = MiniJson.Bool(eg, "alpha_to_coverage", enh.AlphaToCoverage);
+                            enh.TrilinearFiltering = MiniJson.Bool(eg, "trilinear_filtering", enh.TrilinearFiltering);
+                        }
+                    }
+                }
+                catch (Exception) { }
+            }
+
+            if (!IsValidGameDir(gameDir))
+            {
+                var found = FindGameDir();
+                if (!string.IsNullOrEmpty(found)) gameDir = found;
+            }
+
+            var settings = LoadDisplaySettings(gameDir);
+            int total;
+            ApplyProfileFixes(controls, fixes.FixControllerSpin, gameDir, out total);
+            return new LoadedState
+            {
+                Settings = settings,
+                Fixes = fixes,
+                Controls = controls,
+                EnhancedGraphics = enh,
+                GameDir = gameDir,
+                ExtraArgs = extraArgs,
+                ValidGame = IsValidGameDir(gameDir),
+                ProfilesFound = total,
+                ProfileNames = ListProfileNames(gameDir),
+            };
+        }
+
+        public static void SaveAll(
+            DisplaySettingsData settings,
+            ModernizationFixesData fixes,
+            ControlSettingsData controls,
+            EnhancedGraphicsData enh,
+            string gameDir,
+            string extraArgs,
+            out bool validGame,
+            out int profilesFound,
+            out List<string> profileNames)
+        {
+            fixes.UninvertCamera = controls.ModernCamHoriz && controls.ModernCamVert && !controls.InvertFpVert;
+            fixes.DisableSmartCamera = !controls.AutoCenterCamera;
+
+            var configObj = new Dictionary<string, object>
+            {
+                { "game_dir", gameDir ?? "" },
+                { "extra_args", extraArgs ?? "" },
+                { "fixes", new Dictionary<string, object>
+                    {
+                        { "uninvert_camera", fixes.UninvertCamera },
+                        { "disable_smart_camera", fixes.DisableSmartCamera },
+                        { "fix_controller_spin", fixes.FixControllerSpin },
+                        { "windows_high_dpi_fix", fixes.WindowsHighDpiFix },
+                        { "windows_compat_mode", fixes.WindowsCompatMode },
+                        { "windows_limit_cpu_cores", fixes.WindowsLimitCpuCores },
+                    }
+                },
+                { "controls", new Dictionary<string, object>
+                    {
+                        { "modern_cam_horiz", controls.ModernCamHoriz },
+                        { "modern_cam_vert", controls.ModernCamVert },
+                        { "invert_fp_vert", controls.InvertFpVert },
+                        { "auto_center_camera", controls.AutoCenterCamera },
+                        { "auto_level_camera_pitch", controls.AutoLevelCameraPitch },
+                        { "enable_rumble", controls.EnableRumble },
+                        { "mouse_sensitivity", controls.MouseSensitivity },
+                        { "joystick_deadzone", controls.JoystickDeadzone },
+                        { "keyboard_bindings", controls.KeyboardBindings },
+                        { "gamepad_bindings", controls.GamepadBindings },
+                    }
+                },
+                { "enhanced_graphics", new Dictionary<string, object>
+                    {
+                        { "draw_distance_scale", enh.DrawDistanceScale },
+                        { "fog_mode", enh.FogMode },
+                        { "anisotropic_filtering", enh.AnisotropicFiltering },
+                        { "msaa_samples", enh.MsaaSamples },
+                        { "texture_lod_bias", enh.TextureLodBias },
+                        { "fov_override", enh.FovOverride },
+                        { "blur_quality", enh.BlurQuality },
+                        { "shadow_resolution", enh.ShadowResolution },
+                        { "alpha_to_coverage", enh.AlphaToCoverage },
+                        { "trilinear_filtering", enh.TrilinearFiltering },
+                    }
+                },
+            };
+
+            File.WriteAllText(ConfigPath, MiniJson.Write(configObj), new UTF8Encoding(false));
+            SaveDisplaySettings(settings, gameDir);
+            SyncD3D9Proxy(gameDir, enh);
+            ApplyProfileFixes(controls, fixes.FixControllerSpin, gameDir, out profilesFound);
+            validGame = IsValidGameDir(gameDir);
+            profileNames = ListProfileNames(gameDir);
+        }
+
+        public static void LaunchGame(
+            DisplaySettingsData settings,
+            ModernizationFixesData fixes,
+            ControlSettingsData controls,
+            EnhancedGraphicsData enh,
+            string gameDir,
+            string extraArgs)
+        {
+            bool valid;
+            int total;
+            List<string> names;
+            SaveAll(settings, fixes, controls, enh, gameDir, extraArgs, out valid, out total, out names);
+            if (!valid)
+                throw new InvalidOperationException("Choose your Psychonauts install folder first.");
+
+            var exe = Path.Combine(gameDir, "Psychonauts.exe");
+            var psi = new ProcessStartInfo
+            {
+                FileName = exe,
+                WorkingDirectory = gameDir,
+                Arguments = extraArgs ?? "",
+                UseShellExecute = false,
+            };
+
+            var compat = new List<string>();
+            if (fixes.WindowsHighDpiFix) compat.Add("HIGHDPIAWARE");
+            if (fixes.WindowsCompatMode) compat.Add("WINXPSP3");
+            if (compat.Count > 0)
+                psi.EnvironmentVariables["__COMPAT_LAYER"] = string.Join(" ", compat);
+
+            if (!enh.IsDefault)
+            {
+                foreach (var kv in enh.BuildEnvVars())
+                    psi.EnvironmentVariables[kv.Key] = kv.Value;
+            }
+
+            var proc = Process.Start(psi);
+            if (proc == null)
+                throw new InvalidOperationException("Could not start Psychonauts.exe.");
+            if (fixes.WindowsLimitCpuCores)
+            {
+                try { proc.ProcessorAffinity = (IntPtr)0x3; } catch (Exception) { }
+            }
+        }
+
+        static bool IsTrustedUrl(string url)
+        {
+            Uri uri;
+            if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out uri))
+                return false;
+            return string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase) && AllowedHosts.Contains(uri.Host);
+        }
+
+        static Tuple<int, int, int, int, int> ParseSemver(string tag)
+        {
+            var clean = (tag ?? "").Trim().TrimStart('v', 'V');
+            var parts = clean.Split(new[] { '-' }, 2);
+            var nums = parts[0].Split('.').Select(p => { int n; return int.TryParse(p, out n) ? n : 0; }).ToArray();
+            int maj = nums.Length > 0 ? nums[0] : 0;
+            int min = nums.Length > 1 ? nums[1] : 0;
+            int pat = nums.Length > 2 ? nums[2] : 0;
+            if (parts.Length < 2) return Tuple.Create(maj, min, pat, 3, 0);
+            var pre = parts[1].ToLowerInvariant();
+            int rank = pre.StartsWith("rc") ? 2 : pre.StartsWith("beta") ? 1 : 0;
+            var digits = new string(pre.Where(char.IsDigit).ToArray());
+            int d;
+            return Tuple.Create(maj, min, pat, rank, int.TryParse(digits, out d) ? d : 0);
+        }
+
+        public static ReleaseUpdateInfo CheckForUpdate()
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            string raw;
+            using (var wc = new WebClient())
+            {
+                wc.Headers[HttpRequestHeader.UserAgent] = "PsychonautsLauncher/" + ProductInfo.Version;
+                wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+                wc.Encoding = Encoding.UTF8;
+                raw = wc.DownloadString("https://api.github.com/repos/" + ProductInfo.RepoSlug + "/releases?per_page=10");
+            }
+
+            var list = MiniJson.Parse(raw) as List<object>;
+            if (list == null) return null;
+            var cur = ParseSemver("v" + ProductInfo.Version);
+
+            foreach (var item in list)
+            {
+                var rel = item as IDictionary<string, object>;
+                if (rel == null || MiniJson.Bool(rel, "draft")) continue;
+                var tag = (MiniJson.Str(rel, "tag_name", "") ?? "").Trim();
+                if (string.IsNullOrEmpty(tag)) continue;
+                if (Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ParseSemver(tag), cur) <= 0) return null;
+
+                var htmlUrl = MiniJson.Str(rel, "html_url", ProductInfo.RepoUrl + "/releases");
+                if (!IsTrustedUrl(htmlUrl)) htmlUrl = ProductInfo.RepoUrl + "/releases";
+
+                var info = new ReleaseUpdateInfo { Tag = tag, HtmlUrl = htmlUrl };
+                foreach (var aObj in MiniJson.List(rel, "assets"))
+                {
+                    var a = aObj as IDictionary<string, object>;
+                    if (a == null) continue;
+                    var name = MiniJson.Str(a, "name", "") ?? "";
+                    var dl = MiniJson.Str(a, "browser_download_url", "") ?? "";
+                    if (name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase) && IsTrustedUrl(dl))
+                    {
+                        var digest = MiniJson.Str(a, "digest", "") ?? "";
+                        info.AssetName = name;
+                        info.AssetUrl = dl;
+                        info.Size = MiniJson.Long(a, "size", 0);
+                        info.Sha256 = digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest.Substring(7).ToLowerInvariant() : "";
+                        break;
+                    }
+                }
+                return info;
+            }
+            return null;
+        }
+
+        public static void DownloadAndRunUpdate(ReleaseUpdateInfo upd)
+        {
+            if (upd == null || !upd.CanSelfInstall || !IsTrustedUrl(upd.AssetUrl))
+                throw new InvalidOperationException("No trusted Windows Setup installer was found for this release.");
+
+            var tmpDir = Path.Combine(Path.GetTempPath(), "PsychonautsLauncher-update-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            var safeName = Regex.Replace(Path.GetFileName(upd.AssetName), @"[^A-Za-z0-9._-]", "_");
+            var setupPath = Path.Combine(tmpDir, safeName);
+
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            using (var wc = new WebClient())
+            {
+                wc.Headers[HttpRequestHeader.UserAgent] = "PsychonautsLauncher/" + ProductInfo.Version;
+                wc.DownloadFile(upd.AssetUrl, setupPath);
+            }
+
+            if (!string.IsNullOrEmpty(upd.Sha256))
+            {
+                using (var sha = SHA256.Create())
+                using (var fs = File.OpenRead(setupPath))
+                {
+                    var actual = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                    if (!string.Equals(actual, upd.Sha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(setupPath); } catch (Exception) { }
+                        throw new InvalidOperationException("Downloaded installer failed SHA-256 verification.");
+                    }
+                }
+            }
+
+            var appDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            var args = "/install /open /keepshortcuts /dir=\"" + appDir + "\" /waitpid=" + Process.GetCurrentProcess().Id;
+            Process.Start(new ProcessStartInfo(setupPath, args)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = tmpDir,
+            });
+        }
+    }
+}

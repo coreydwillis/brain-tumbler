@@ -28,7 +28,7 @@ Psychonauts Launcher lets you configure resolution, fullscreen, graphics quality
 - **Linux Compatibility Fixes** - Automatically detects `gamescope` on Bazzite and SteamOS for clean Wayland/HiDPI fullscreen and cursor grab, supports SDL 1.2 audio driver overrides (`auto` / `pulse` / `alsa`), and includes an opt-in System OpenAL workaround (with reversible `.bak` backup and raised `sources = 1024` config) for crackling or silent audio.
 - **Windows Compatibility Fixes** - Applies `HIGHDPIAWARE` scaling override to prevent zoomed/cropped windows and cursor offset on 125%–200% displays, plus optional Windows XP SP3 compatibility mode and 2-core CPU affinity limit for cutscene/startup stability.
 - **macOS Compatibility Fixes** - Disables Retina HiDPI backing-scale mismatches (`SDL_VIDEO_HIGHDPI_DISABLED=1`) and strips Steam Overlay injection (`DYLD_INSERT_LIBRARIES`) to prevent startup and fullscreen crashes.
-- **Automatic Updates** - Checks official GitHub Releases in the background (with strict GitHub host & redirect verification) and supports one-click self-updates for Linux Flatpak, macOS `.dmg`, and Windows `.zip` installs.
+- **Automatic Updates** - Checks official GitHub Releases in the background (with strict GitHub host & redirect verification) and supports one-click self-updates for Linux Flatpak, macOS `.dmg`, and Windows Setup `.exe` installs.
 - **Auto-Detection and Privacy** - Automatically finds GOG and Steam installs, uses network access only for GitHub Releases update checks, and writes directly to Psychonauts's native settings and profile files.
 - **Nebula Integration** - Recommended and updated automatically inside [Nebula](https://github.com/coreydwillis/nebula-gog).
 
@@ -47,7 +47,7 @@ Download `Psychonauts_Launcher_<version>_macOS.dmg` from [Releases](https://gith
 
 ## Install on Windows
 
-Download `Psychonauts_Launcher_<version>_Windows.zip` from [Releases](https://github.com/coreydwillis/psychonauts-launcher/releases), extract it, and run `PsychonautsLauncher.exe`. Requires .NET 8 Desktop Runtime and Python 3.
+Download `Psychonauts_Launcher_<version>_Windows_Setup.exe` from [Releases](https://github.com/coreydwillis/psychonauts-launcher/releases) and run it. The single-file Fluent installer bundles the native Windows launcher and Direct3D 9 graphics enhancer with zero extra runtimes required, adds Start Menu / Desktop shortcuts, and registers a clean uninstaller in Windows Apps & Features.
 
 ## Running Tests and Building
 

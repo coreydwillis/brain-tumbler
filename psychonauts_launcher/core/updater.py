@@ -107,7 +107,7 @@ def desired_asset_suffix(os_name: str | None = None) -> str:
     if plat == "macos":
         return ".dmg"
     if plat == "windows":
-        return ".zip"
+        return "_windows_setup.exe"
     return ".flatpak"
 
 
@@ -170,7 +170,7 @@ def can_self_install(update: ReleaseUpdate, *, os_name: str | None = None, flatp
     if plat == "macos":
         return lower.endswith(".dmg")
     if plat == "windows":
-        return lower.endswith(".zip")
+        return lower.endswith(".exe") or lower.endswith(".zip")
     return False
 
 
@@ -340,6 +340,16 @@ def install_update(
             finally:
                 subprocess.run(["hdiutil", "detach", "-quiet", str(mnt)], check=False)
             return f"Updated to {APP_NAME} {update.tag}. Restarting…"
+
+        if plat == "windows" and fname.lower().endswith(".exe"):
+            dest_exe = stage_dir / fname
+            shutil.copy2(bundle_path, dest_exe)
+            app_dir = os.environ.get("PSYCHONAUTS_LAUNCHER_APP_DIR", "").strip()
+            cmd = [str(dest_exe), "/install", "/open", "/keepshortcuts", f"/waitpid={os.getpid()}"]
+            if app_dir and Path(app_dir).is_dir():
+                cmd.append(f'/dir={app_dir}')
+            subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return f"Updating to {APP_NAME} {update.tag}. Restarting..."
 
         if plat == "windows" and fname.lower().endswith(".zip"):
             if on_progress:

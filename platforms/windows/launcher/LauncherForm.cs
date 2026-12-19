@@ -1,0 +1,1036 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace PsychonautsLauncher
+{
+    class LauncherForm : Form
+    {
+        const int W = 960, H = 700, NavW = 220, M = 20, CardW = 680;
+
+        static readonly Tuple<int, int>[] Presets =
+        {
+            Tuple.Create(1280, 720),
+            Tuple.Create(1280, 800),
+            Tuple.Create(1920, 1080),
+            Tuple.Create(2560, 1440),
+            Tuple.Create(3840, 2160),
+        };
+        static readonly string[] FogModes = { "default", "far", "minimal", "off" };
+        static readonly int[] AfLevels = { 0, 2, 4, 8, 16 };
+        static readonly int[] MsaaLevels = { 0, 2, 4, 8 };
+        static readonly double[] SharpnessLevels = { 0.0, -0.5, -1.0 };
+        static readonly int[] BlurLevels = { 1, 2, 4, 8 };
+        static readonly int[] ShadowResLevels = { 1, 2, 4, 8 };
+
+        readonly Surface nav = new Surface();
+        readonly Surface content = new Surface();
+        readonly Surface bottom = new Surface();
+        readonly List<NavItem> navItems = new List<NavItem>();
+        readonly List<Surface> pages = new List<Surface>();
+        readonly List<string> pageNames = new List<string>();
+        readonly InkLabel statusLabel = Theme.Label("", Theme.Body, Ink.Secondary);
+        readonly Timer saveDebounce = new Timer { Interval = 160 };
+
+        // Hero & update bar
+        readonly DoubleBufferedPanel hero = new DoubleBufferedPanel();
+        readonly InfoBar gameStatusBar = new InfoBar();
+        readonly InfoBar updateBar = new InfoBar();
+        readonly FluentButton btnInstallUpdate = Theme.Button("Update Now", true, Theme.GlyphDownload);
+
+        // Display controls
+        FluentCombo cbResolution;
+        Surface customResCard;
+        TextField tbWidth, tbHeight;
+        ToggleSwitch tgFullscreen, tgVSync, tgShadows, tgFsaa, tgFsfx, tgShading;
+        FluentSlider slGamma;
+        InkLabel lblGamma;
+
+        // Enhanced Graphics controls
+        FluentSlider slDrawDist, slFov;
+        InkLabel lblDrawDist, lblFov;
+        FluentCombo cbFog, cbAf, cbMsaa, cbSharpness, cbBlur, cbShadowRes;
+        ToggleSwitch tgAlphaToCov, tgTrilinear;
+
+        // Camera & Controls
+        InfoBar profilesBar;
+        FluentCombo cbCamHoriz, cbCamVert, cbFpVert;
+        ToggleSwitch tgAutoCenter, tgAutoLevel, tgRumble, tgSpinFix;
+        FluentSlider slMouseSens, slDeadzone;
+        InkLabel lblMouseSens, lblDeadzone;
+        readonly Dictionary<string, string> kbBindings = new Dictionary<string, string>(LauncherCore.ModernKbPreset, StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, string> gpBindings = new Dictionary<string, string>(LauncherCore.ModernGpPreset, StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, FluentCombo> kbCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, FluentCombo> gpCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
+
+        // Compatibility & Game
+        ToggleSwitch tgHighDpi, tgCompatMode, tgLimitCpu;
+        TextField tbGameDir, tbExtraArgs;
+
+        // Bottom buttons
+        FluentButton btnPlay, btnCheckUpdates;
+
+        bool loading = true;
+        int currentPage;
+        ReleaseUpdateInfo pendingUpdate;
+        readonly string overrideGameDir;
+
+        public LauncherForm(string overrideGameDir = null)
+        {
+            this.overrideGameDir = overrideGameDir;
+            Text = ProductInfo.Name;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MinimumSize = new Size(820, 580);
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Theme.Window;
+            ForeColor = Theme.Text;
+            Font = Theme.Body;
+            AutoScaleMode = AutoScaleMode.None;
+            ClientSize = new Size(W, H);
+            DoubleBuffered = true;
+
+            saveDebounce.Tick += (o, e) => { saveDebounce.Stop(); SaveImmediate(); };
+
+            BuildLayout();
+            LoadState();
+            ShowPage(0);
+            Theme.ScaleToDpi(this);
+            Theme.Changed += OnThemeChanged;
+            Shown += (o, e) => BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
+            Activated += (o, e) => { if (!loading) SyncProfiles(false); };
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Theme.StyleFrame(this);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if ((m.Msg == 0x001A || m.Msg == 0x0015 || m.Msg == 0x031A || m.Msg == 0x0320) && IsHandleCreated)
+                BeginInvoke(new Action(() => Theme.Reload()));
+        }
+
+        void OnThemeChanged()
+        {
+            BackColor = Theme.Window;
+            ForeColor = Theme.Text;
+            Theme.StyleFrame(this);
+            Invalidate(true);
+        }
+
+        void BuildLayout()
+        {
+            hero.Bounds = new Rectangle(M, 14, W - 2 * M, 84);
+            hero.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            hero.Paint += (o, e) => Banner.Paint(e.Graphics, hero.ClientRectangle, Theme.Window,
+                ProductInfo.Kicker, ProductInfo.Name,
+                "Display, graphics, camera, and controls configurator - v" + ProductInfo.Version);
+            Controls.Add(hero);
+
+            nav.Bounds = new Rectangle(12, 110, NavW, H - 110 - 68);
+            nav.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
+            Controls.Add(nav);
+
+            content.Bounds = new Rectangle(NavW + 20, 110, W - NavW - 36, H - 110 - 68);
+            content.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            Controls.Add(content);
+
+            bottom.Bounds = new Rectangle(0, H - 64, W, 64);
+            bottom.Dock = DockStyle.Bottom;
+            bottom.Paint += (o, e) =>
+            {
+                using (var p = new Pen(Theme.Divider))
+                    e.Graphics.DrawLine(p, 0, 0, bottom.Width, 0);
+            };
+            Controls.Add(bottom);
+
+            BuildBottomBar();
+            AddPage("Display", Theme.GlyphDisplay, "display", BuildDisplayPage());
+            AddPage("Enhanced Graphics", Theme.GlyphSparkle, "graphics", BuildGraphicsPage());
+            AddPage("Camera & Controls", Theme.GlyphGamepad, "controls", BuildControlsPage());
+            AddPage("Game & Compatibility", Theme.GlyphSettings, "game", BuildGamePage());
+        }
+
+        void BuildBottomBar()
+        {
+            statusLabel.Location = new Point(M, 22);
+            statusLabel.MaximumSize = new Size(310, 0);
+            bottom.Controls.Add(statusLabel);
+
+            btnPlay = Theme.Button("Play Psychonauts", true, Theme.GlyphPlay).Fit(170);
+            btnPlay.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnPlay.Location = new Point(W - M - btnPlay.Width, 16);
+            btnPlay.Click += (o, e) => LaunchGame();
+            bottom.Controls.Add(btnPlay);
+
+            btnCheckUpdates = Theme.Button("Check Updates", false, Theme.GlyphRefresh).Fit(138);
+            btnCheckUpdates.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnCheckUpdates.Location = new Point(btnPlay.Left - 8 - btnCheckUpdates.Width, 16);
+            btnCheckUpdates.Click += (o, e) => CheckUpdatesAsync(true);
+            bottom.Controls.Add(btnCheckUpdates);
+
+            var btnRecommended = Theme.Button("Recommended").Fit(126);
+            btnRecommended.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnRecommended.Location = new Point(btnCheckUpdates.Left - 8 - btnRecommended.Width, 16);
+            btnRecommended.Click += (o, e) => ApplyRecommendedDefaults();
+            bottom.Controls.Add(btnRecommended);
+
+            var btnGameDefaults = Theme.Button("Game Defaults").Fit(126);
+            btnGameDefaults.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnGameDefaults.Location = new Point(btnRecommended.Left - 8 - btnGameDefaults.Width, 16);
+            btnGameDefaults.Click += (o, e) => ApplyGameDefaults();
+            bottom.Controls.Add(btnGameDefaults);
+        }
+
+        void AddPage(string title, string glyph, string snapName, Surface page)
+        {
+            int idx = pages.Count;
+            var item = new NavItem
+            {
+                Text = title,
+                Glyph = glyph,
+                Bounds = new Rectangle(4, idx * 42, NavW - 8, 36),
+            };
+            item.Click += (o, e) => ShowPage(idx);
+            nav.Controls.Add(item);
+            navItems.Add(item);
+
+            page.Dock = DockStyle.Fill;
+            page.AutoScroll = true;
+            page.Visible = false;
+            content.Controls.Add(page);
+            pages.Add(page);
+            pageNames.Add(snapName);
+        }
+
+        public void ShowPage(int idx)
+        {
+            if (idx < 0 || idx >= pages.Count) return;
+            currentPage = idx;
+            for (int i = 0; i < pages.Count; i++)
+            {
+                pages[i].Visible = (i == idx);
+                navItems[i].Selected = (i == idx);
+            }
+        }
+
+        Surface NewPage()
+        {
+            return new Surface { Padding = new Padding(0, 0, 12, 16) };
+        }
+
+        int AddHeading(Surface page, string text, int y)
+        {
+            var lbl = Theme.Label(text, Theme.BodyStrong);
+            lbl.Location = new Point(4, y);
+            page.Controls.Add(lbl);
+            return y + 26;
+        }
+
+        Surface AddCard(Surface page, int y, int height)
+        {
+            var c = new Surface
+            {
+                IsCard = true,
+                Bounds = new Rectangle(4, y, CardW, height),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            };
+            page.Controls.Add(c);
+            return c;
+        }
+
+        int AddToggleRow(Surface page, int y, string title, string subtitle, out ToggleSwitch toggle)
+        {
+            var card = AddCard(page, y, 58);
+            var t = Theme.Label(title, Theme.BodyStrong);
+            t.Location = new Point(16, 10);
+            card.Controls.Add(t);
+            var sub = Theme.Label(subtitle, Theme.Caption, Ink.Secondary);
+            sub.Location = new Point(16, 32);
+            card.Controls.Add(sub);
+            toggle = new ToggleSwitch { Location = new Point(card.Width - 116, 13), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            toggle.CheckedChanged += (o, e) => ScheduleSave();
+            card.Controls.Add(toggle);
+            return y + 64;
+        }
+
+        int AddComboRow(Surface page, int y, string title, string subtitle, string[] items, out FluentCombo combo)
+        {
+            var card = AddCard(page, y, 58);
+            var t = Theme.Label(title, Theme.BodyStrong);
+            t.Location = new Point(16, 10);
+            card.Controls.Add(t);
+            var sub = Theme.Label(subtitle, Theme.Caption, Ink.Secondary);
+            sub.Location = new Point(16, 32);
+            card.Controls.Add(sub);
+            combo = new FluentCombo { Location = new Point(card.Width - 266, 13), Width = 250, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            foreach (var it in items) combo.Items.Add(it);
+            combo.SelectedIndex = 0;
+            combo.SelectedIndexChanged += (o, e) => ScheduleSave();
+            card.Controls.Add(combo);
+            return y + 64;
+        }
+
+        int AddSliderRow(Surface page, int y, string title, string subtitle, int min, int max, int initial, out FluentSlider slider, out InkLabel valLabel)
+        {
+            var card = AddCard(page, y, 60);
+            var t = Theme.Label(title, Theme.BodyStrong);
+            t.Location = new Point(16, 10);
+            card.Controls.Add(t);
+            var sub = Theme.Label(subtitle, Theme.Caption, Ink.Secondary);
+            sub.Location = new Point(16, 32);
+            card.Controls.Add(sub);
+
+            valLabel = Theme.Label("", Theme.BodyStrong, Ink.Accent);
+            valLabel.Location = new Point(card.Width - 74, 20);
+            valLabel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            card.Controls.Add(valLabel);
+
+            slider = new FluentSlider
+            {
+                Minimum = min,
+                Maximum = max,
+                Value = initial,
+                Location = new Point(card.Width - 304, 14),
+                Width = 220,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            };
+            card.Controls.Add(slider);
+            return y + 66;
+        }
+
+        Surface BuildDisplayPage()
+        {
+            var page = NewPage();
+            int y = 4;
+
+            updateBar.Bounds = new Rectangle(4, y, CardW, 48);
+            updateBar.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            updateBar.Severity = Severity.Info;
+            updateBar.Visible = false;
+            btnInstallUpdate.Fit(126);
+            btnInstallUpdate.Location = new Point(updateBar.Width - btnInstallUpdate.Width - 10, 8);
+            btnInstallUpdate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnInstallUpdate.Click += (o, e) => InstallUpdate();
+            updateBar.Controls.Add(btnInstallUpdate);
+            page.Controls.Add(updateBar);
+
+            gameStatusBar.Bounds = new Rectangle(4, y, CardW, 48);
+            gameStatusBar.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            page.Controls.Add(gameStatusBar);
+            y += 58;
+
+            y = AddHeading(page, "Display Settings", y);
+            y = AddComboRow(page, y, "Resolution", "Written directly to DisplaySettings.ini",
+                new[] { "1280 x 720 (720p)", "1280 x 800 (16:10 / Handheld)", "1920 x 1080 (1080p)", "2560 x 1440 (1440p)", "3840 x 2160 (4K)", "Custom" },
+                out cbResolution);
+            cbResolution.SelectedIndexChanged += (o, e) =>
+            {
+                if (loading) return;
+                bool custom = cbResolution.SelectedIndex == 5;
+                customResCard.Visible = custom;
+                if (!custom && cbResolution.SelectedIndex >= 0 && cbResolution.SelectedIndex < Presets.Length)
+                {
+                    var p = Presets[cbResolution.SelectedIndex];
+                    tbWidth.Text = p.Item1.ToString();
+                    tbHeight.Text = p.Item2.ToString();
+                }
+                ScheduleSave();
+            };
+
+            customResCard = AddCard(page, y, 56);
+            customResCard.Visible = false;
+            var lw = Theme.Label("Custom width", Theme.BodyStrong);
+            lw.Location = new Point(16, 18);
+            customResCard.Controls.Add(lw);
+            tbWidth = new TextField { Bounds = new Rectangle(130, 12, 96, 32), Text = "1920" };
+            tbWidth.Box.TextChanged += (o, e) => ScheduleSave();
+            customResCard.Controls.Add(tbWidth);
+            var lh = Theme.Label("Height", Theme.BodyStrong);
+            lh.Location = new Point(250, 18);
+            customResCard.Controls.Add(lh);
+            tbHeight = new TextField { Bounds = new Rectangle(312, 12, 96, 32), Text = "1080" };
+            tbHeight.Box.TextChanged += (o, e) => ScheduleSave();
+            customResCard.Controls.Add(tbHeight);
+            y += 62;
+
+            y = AddToggleRow(page, y, "Fullscreen", "Run Psychonauts in fullscreen mode", out tgFullscreen);
+            y = AddToggleRow(page, y, "Vertical Sync (VSync)", "Off by default to avoid mouse input lag", out tgVSync);
+            y = AddSliderRow(page, y, "Gamma Correction", "Adjust display brightness (0.50 to 2.00)", 50, 200, 100, out slGamma, out lblGamma);
+            slGamma.ValueChanged += (o, e) =>
+            {
+                lblGamma.Text = (slGamma.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+                ScheduleSave();
+            };
+
+            y += 8;
+            y = AddHeading(page, "Graphics Quality", y);
+            y = AddToggleRow(page, y, "Shadows", "Character and environment shadows", out tgShadows);
+            y = AddToggleRow(page, y, "Anti-Aliasing (FSAA)", "Hardware fullscreen anti-aliasing", out tgFsaa);
+            y = AddToggleRow(page, y, "Full-Screen Effects (FSFX)", "Bloom, mental-world post-processing, and blur", out tgFsfx);
+            y = AddToggleRow(page, y, "Advanced Shading", "Modern lighting and shader effects", out tgShading);
+
+            return page;
+        }
+
+        Surface BuildGraphicsPage()
+        {
+            var page = NewPage();
+            int y = 4;
+
+            var info = new InfoBar
+            {
+                Bounds = new Rectangle(4, y, CardW, 52),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Severity = Severity.Info,
+                Text = "Managed automatically via psygraphics_d3d9.dll (staged as d3d9.dll). Removed when all options are Default; never overwrites ReShade.",
+            };
+            page.Controls.Add(info);
+            y += 62;
+
+            y = AddHeading(page, "Enhanced Graphics (Direct3D 9)", y);
+            y = AddSliderRow(page, y, "Draw Distance", "Extend far clip plane (1.0x to 4.0x)", 10, 40, 10, out slDrawDist, out lblDrawDist);
+            slDrawDist.ValueChanged += (o, e) =>
+            {
+                double val = Math.Round((slDrawDist.Value / 10.0) * 2.0) / 2.0;
+                lblDrawDist.Text = val.ToString("0.0", CultureInfo.InvariantCulture) + "x";
+                ScheduleSave();
+            };
+
+            y = AddComboRow(page, y, "Distance Fog", "Push back or disable far fog",
+                new[] { "Default", "2x Farther", "4x Farther", "Disabled" }, out cbFog);
+            y = AddComboRow(page, y, "Anisotropic Filtering", "Sharpen angled ground and wall textures",
+                new[] { "Default", "2x", "4x", "8x", "16x (Best)" }, out cbAf);
+            y = AddComboRow(page, y, "Anti-Aliasing (MSAA)", "Multisample anti-aliasing via D3D9 proxy",
+                new[] { "Default", "2x MSAA", "4x MSAA", "8x MSAA" }, out cbMsaa);
+            y = AddComboRow(page, y, "Texture Sharpness", "Mipmap LOD bias for crisper textures",
+                new[] { "Default (0.0)", "Sharp (-0.5)", "Extra Sharp (-1.0)" }, out cbSharpness);
+
+            y = AddSliderRow(page, y, "Camera FOV", "Field of view override (74 = game default)", 74, 120, 74, out slFov, out lblFov);
+            slFov.ValueChanged += (o, e) =>
+            {
+                lblFov.Text = slFov.Value <= 74 ? "Default" : slFov.Value + " deg";
+                ScheduleSave();
+            };
+
+            y = AddComboRow(page, y, "Menu Blur / Effects Quality", "Upscale post-process render targets",
+                new[] { "Default (1x)", "2x", "4x", "8x" }, out cbBlur);
+            y = AddComboRow(page, y, "Character Shadow Resolution", "Higher resolution projected shadows",
+                new[] { "Default (1x)", "2x (256 / 128)", "4x (512 / 256)", "8x (1024 / 512)" }, out cbShadowRes);
+            y = AddToggleRow(page, y, "Alpha-to-Coverage", "Smooth foliage transparency when MSAA is enabled", out tgAlphaToCov);
+            y = AddToggleRow(page, y, "Force Trilinear Filtering", "Eliminate mipmap transition seams", out tgTrilinear);
+
+            var resetBtn = Theme.Button("Reset Enhanced Graphics to Default", false, Theme.GlyphRefresh).Fit(250);
+            resetBtn.Location = new Point(4, y + 4);
+            resetBtn.Click += (o, e) => ResetGraphicsDefaults();
+            page.Controls.Add(resetBtn);
+
+            return page;
+        }
+
+        Surface BuildControlsPage()
+        {
+            var page = NewPage();
+            int y = 4;
+
+            profilesBar = new InfoBar
+            {
+                Bounds = new Rectangle(4, y, CardW, 52),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Severity = Severity.Info,
+                Text = "Checking Psychonauts save profiles...",
+            };
+            var btnSync = Theme.Button("Sync Profiles", false, Theme.GlyphSync).Fit(126);
+            btnSync.Location = new Point(profilesBar.Width - btnSync.Width - 10, 10);
+            btnSync.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnSync.Click += (o, e) => SyncProfiles(true);
+            profilesBar.Controls.Add(btnSync);
+            page.Controls.Add(profilesBar);
+            y += 62;
+
+            y = AddHeading(page, "Camera Behavior & Feel", y);
+            y = AddComboRow(page, y, "Horizontal Camera (X)", "Left/right third-person look direction",
+                new[] { "Modern (Right = Look Right)", "Classic 2005 (Inverted X)" }, out cbCamHoriz);
+            y = AddComboRow(page, y, "Vertical Camera (Y)", "Up/down third-person look direction",
+                new[] { "Modern (Up = Look Up)", "Inverted (Flight Style)" }, out cbCamVert);
+            y = AddComboRow(page, y, "First-Person Vertical Aim", "Up/down aim in first-person view",
+                new[] { "Standard (Up = Aim Up)", "Inverted (Flight Style)" }, out cbFpVert);
+            y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "Original SmartCamera recentering while moving", out tgAutoCenter);
+            y = AddToggleRow(page, y, "Auto-Level Camera Pitch", "Off keeps your vertical camera angle while moving", out tgAutoLevel);
+            y = AddToggleRow(page, y, "Controller Vibration (Rumble)", "Enable force feedback on gamepads", out tgRumble);
+            y = AddToggleRow(page, y, "Fix Modern Controller Camera Spin", "Remaps right stick axes (JoyRotX / JoyRotY)", out tgSpinFix);
+
+            y = AddSliderRow(page, y, "Mouse Sensitivity", "Camera turn speed (0.10 to 2.00)", 10, 200, 50, out slMouseSens, out lblMouseSens);
+            slMouseSens.ValueChanged += (o, e) =>
+            {
+                lblMouseSens.Text = (slMouseSens.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+                ScheduleSave();
+            };
+
+            y = AddSliderRow(page, y, "Controller Deadzone", "Analog stick deadzone (0.05 to 0.40)", 5, 40, 15, out slDeadzone, out lblDeadzone);
+            slDeadzone.ValueChanged += (o, e) =>
+            {
+                lblDeadzone.Text = (slDeadzone.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+                ScheduleSave();
+            };
+
+            y += 8;
+            y = AddHeading(page, "Keyboard & Mouse Bindings", y);
+            var kbBar = AddCard(page, y, 52);
+            var kbModern = Theme.Button("Modern PC (E Interact)").Fit(170);
+            kbModern.Location = new Point(12, 10);
+            kbModern.Click += (o, e) => ApplyKbPreset(LauncherCore.ModernKbPreset, "Applied Modern PC keyboard preset.");
+            var kbClassic = Theme.Button("Classic PC (F Interact)").Fit(166);
+            kbClassic.Location = new Point(kbModern.Right + 8, 10);
+            kbClassic.Click += (o, e) => ApplyKbPreset(LauncherCore.ClassicKbPreset, "Applied Classic PC keyboard preset.");
+            var kbEsdf = Theme.Button("ESDF").Fit(86);
+            kbEsdf.Location = new Point(kbClassic.Right + 8, 10);
+            kbEsdf.Click += (o, e) => ApplyKbPreset(LauncherCore.EsdfKbPreset, "Applied ESDF keyboard preset.");
+            kbBar.Controls.AddRange(new Control[] { kbModern, kbClassic, kbEsdf });
+            y += 58;
+
+            var kbCard = AddCard(page, y, LauncherCore.InputActions.Length * 40 + 16);
+            int by = 10;
+            foreach (var act in LauncherCore.InputActions)
+            {
+                var actionKey = act.Key;
+                var lbl = Theme.Label(act.Label, Theme.Body);
+                lbl.Location = new Point(16, by + 6);
+                kbCard.Controls.Add(lbl);
+                var cb = new FluentCombo { Location = new Point(kbCard.Width - 256, by), Width = 240, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+                foreach (var opt in LauncherCore.KeyboardOptions) cb.Items.Add(opt);
+                cb.SelectedIndexChanged += (o, e) => OnBindingChanged(actionKey, cb, kbBindings, kbCombos, LauncherCore.KeyboardOptions);
+                kbCard.Controls.Add(cb);
+                kbCombos[actionKey] = cb;
+                by += 40;
+            }
+            y += kbCard.Height + 14;
+
+            y = AddHeading(page, "Controller / Gamepad Bindings", y);
+            var gpBar = AddCard(page, y, 52);
+            var gpModern = Theme.Button("Modern Controller (Xbox / PS / Deck)").Fit(260);
+            gpModern.Location = new Point(12, 10);
+            gpModern.Click += (o, e) => ApplyGpPreset(LauncherCore.ModernGpPreset, "Applied Modern Controller preset.");
+            var gpClassic = Theme.Button("Classic Gamepad").Fit(146);
+            gpClassic.Location = new Point(gpModern.Right + 8, 10);
+            gpClassic.Click += (o, e) => ApplyGpPreset(LauncherCore.ClassicGpPreset, "Applied Classic Gamepad preset.");
+            gpBar.Controls.AddRange(new Control[] { gpModern, gpClassic });
+            y += 58;
+
+            var gpCard = AddCard(page, y, LauncherCore.InputActions.Length * 40 + 16);
+            by = 10;
+            foreach (var act in LauncherCore.InputActions)
+            {
+                var actionKey = act.Key;
+                var lbl = Theme.Label(act.Label, Theme.Body);
+                lbl.Location = new Point(16, by + 6);
+                gpCard.Controls.Add(lbl);
+                var cb = new FluentCombo { Location = new Point(gpCard.Width - 256, by), Width = 240, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+                foreach (var opt in LauncherCore.GamepadOptions) cb.Items.Add(opt);
+                cb.SelectedIndexChanged += (o, e) => OnBindingChanged(actionKey, cb, gpBindings, gpCombos, LauncherCore.GamepadOptions);
+                gpCard.Controls.Add(cb);
+                gpCombos[actionKey] = cb;
+                by += 40;
+            }
+
+            return page;
+        }
+
+        Surface BuildGamePage()
+        {
+            var page = NewPage();
+            int y = 4;
+
+            y = AddHeading(page, "Psychonauts Install Folder", y);
+            var dirCard = AddCard(page, y, 64);
+            tbGameDir = new TextField { Bounds = new Rectangle(14, 16, dirCard.Width - 150, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            tbGameDir.Box.TextChanged += (o, e) => ScheduleSave();
+            dirCard.Controls.Add(tbGameDir);
+            var btnBrowse = Theme.Button("Browse...", false, Theme.GlyphFolder).Fit(116);
+            btnBrowse.Location = new Point(dirCard.Width - btnBrowse.Width - 14, 16);
+            btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnBrowse.Click += (o, e) =>
+            {
+                var picked = FolderPicker.Select(this, "Choose Psychonauts Install Folder", tbGameDir.Text.Trim());
+                if (!string.IsNullOrEmpty(picked))
+                {
+                    tbGameDir.Text = picked;
+                    SaveImmediate();
+                }
+            };
+            dirCard.Controls.Add(btnBrowse);
+            y += 74;
+
+            y = AddHeading(page, "Windows Compatibility Fixes", y);
+            y = AddToggleRow(page, y, "High-DPI Scaling Fix", "Prevents zoomed/cropped screen and cursor offset on 125%-200% displays", out tgHighDpi);
+            y = AddToggleRow(page, y, "Windows XP SP3 Compatibility Mode", "Helps resolve startup or cutscene crashes on some systems", out tgCompatMode);
+            y = AddToggleRow(page, y, "Limit CPU Affinity to 2 Cores", "Fixes cutscene freezes on high-core-count CPUs", out tgLimitCpu);
+
+            y += 8;
+            y = AddHeading(page, "Extra Launch Arguments", y);
+            var argsCard = AddCard(page, y, 64);
+            tbExtraArgs = new TextField { Bounds = new Rectangle(14, 16, argsCard.Width - 28, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            tbExtraArgs.Box.TextChanged += (o, e) => ScheduleSave();
+            argsCard.Controls.Add(tbExtraArgs);
+
+            return page;
+        }
+
+        void OnBindingChanged(string actionKey, FluentCombo combo, Dictionary<string, string> map, Dictionary<string, FluentCombo> combos, KeyChoice[] options)
+        {
+            if (loading || combo.SelectedIndex < 0 || combo.SelectedIndex >= options.Length) return;
+            var newTok = options[combo.SelectedIndex].Key;
+            string oldTok;
+            map.TryGetValue(actionKey, out oldTok);
+            if (string.Equals(oldTok, newTok, StringComparison.OrdinalIgnoreCase)) return;
+
+            // Automatic duplicate-key swap.
+            string conflict = null;
+            foreach (var kv in map)
+            {
+                if (!string.Equals(kv.Key, actionKey, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(kv.Value, newTok, StringComparison.OrdinalIgnoreCase))
+                {
+                    conflict = kv.Key;
+                    break;
+                }
+            }
+            map[actionKey] = newTok;
+            if (conflict != null && !string.IsNullOrEmpty(oldTok))
+            {
+                map[conflict] = oldTok;
+                loading = true;
+                SyncComboList(map, combos, options);
+                loading = false;
+            }
+            ScheduleSave();
+        }
+
+        void ApplyKbPreset(Dictionary<string, string> preset, string msg)
+        {
+            loading = true;
+            foreach (var kv in preset) kbBindings[kv.Key] = kv.Value;
+            SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
+            loading = false;
+            SaveImmediate();
+            statusLabel.Text = msg;
+        }
+
+        void ApplyGpPreset(Dictionary<string, string> preset, string msg)
+        {
+            loading = true;
+            foreach (var kv in preset) gpBindings[kv.Key] = kv.Value;
+            SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
+            loading = false;
+            SaveImmediate();
+            statusLabel.Text = msg;
+        }
+
+        static void SyncComboList(Dictionary<string, string> map, Dictionary<string, FluentCombo> combos, KeyChoice[] options)
+        {
+            foreach (var kv in combos)
+            {
+                string tok;
+                map.TryGetValue(kv.Key, out tok);
+                int idx = Array.FindIndex(options, o => string.Equals(o.Key, tok, StringComparison.OrdinalIgnoreCase));
+                kv.Value.SelectedIndex = idx >= 0 ? idx : 0;
+            }
+        }
+
+        void LoadState()
+        {
+            loading = true;
+            var st = LauncherCore.LoadAll(overrideGameDir);
+
+            int presetIdx = Array.FindIndex(Presets, p => p.Item1 == st.Settings.ScreenWidth && p.Item2 == st.Settings.ScreenHeight);
+            cbResolution.SelectedIndex = presetIdx >= 0 ? presetIdx : 5;
+            customResCard.Visible = presetIdx < 0;
+            tbWidth.Text = st.Settings.ScreenWidth.ToString();
+            tbHeight.Text = st.Settings.ScreenHeight.ToString();
+            tgFullscreen.Checked = st.Settings.Fullscreen;
+            tgVSync.Checked = st.Settings.VSync;
+            tgShadows.Checked = st.Settings.Shadows;
+            tgFsaa.Checked = st.Settings.Fsaa;
+            tgFsfx.Checked = st.Settings.Fsfx;
+            tgShading.Checked = st.Settings.AdvancedShading;
+            slGamma.Value = (int)Math.Round(st.Settings.GammaCorrection * 100);
+            lblGamma.Text = st.Settings.GammaCorrection.ToString("0.00", CultureInfo.InvariantCulture);
+
+            slDrawDist.Value = (int)Math.Round(st.EnhancedGraphics.DrawDistanceScale * 10);
+            lblDrawDist.Text = st.EnhancedGraphics.DrawDistanceScale.ToString("0.0", CultureInfo.InvariantCulture) + "x";
+            cbFog.SelectedIndex = Math.Max(0, Array.IndexOf(FogModes, st.EnhancedGraphics.FogMode));
+            cbAf.SelectedIndex = Math.Max(0, Array.IndexOf(AfLevels, st.EnhancedGraphics.AnisotropicFiltering));
+            cbMsaa.SelectedIndex = Math.Max(0, Array.IndexOf(MsaaLevels, st.EnhancedGraphics.MsaaSamples));
+            cbSharpness.SelectedIndex = Math.Max(0, Array.FindIndex(SharpnessLevels, v => Math.Abs(v - st.EnhancedGraphics.TextureLodBias) < 0.1));
+            slFov.Value = st.EnhancedGraphics.FovOverride >= 75 ? Math.Min(120, st.EnhancedGraphics.FovOverride) : 74;
+            lblFov.Text = slFov.Value <= 74 ? "Default" : slFov.Value + " deg";
+            cbBlur.SelectedIndex = Math.Max(0, Array.IndexOf(BlurLevels, st.EnhancedGraphics.BlurQuality));
+            cbShadowRes.SelectedIndex = Math.Max(0, Array.IndexOf(ShadowResLevels, st.EnhancedGraphics.ShadowResolution));
+            tgAlphaToCov.Checked = st.EnhancedGraphics.AlphaToCoverage;
+            tgTrilinear.Checked = st.EnhancedGraphics.TrilinearFiltering;
+
+            cbCamHoriz.SelectedIndex = st.Controls.ModernCamHoriz ? 0 : 1;
+            cbCamVert.SelectedIndex = st.Controls.ModernCamVert ? 0 : 1;
+            cbFpVert.SelectedIndex = st.Controls.InvertFpVert ? 1 : 0;
+            tgAutoCenter.Checked = st.Controls.AutoCenterCamera;
+            tgAutoLevel.Checked = st.Controls.AutoLevelCameraPitch;
+            tgRumble.Checked = st.Controls.EnableRumble;
+            tgSpinFix.Checked = st.Fixes.FixControllerSpin;
+            slMouseSens.Value = (int)Math.Round(st.Controls.MouseSensitivity * 100);
+            lblMouseSens.Text = st.Controls.MouseSensitivity.ToString("0.00", CultureInfo.InvariantCulture);
+            slDeadzone.Value = (int)Math.Round(st.Controls.JoystickDeadzone * 100);
+            lblDeadzone.Text = st.Controls.JoystickDeadzone.ToString("0.00", CultureInfo.InvariantCulture);
+
+            foreach (var kv in st.Controls.KeyboardBindings) kbBindings[kv.Key] = kv.Value;
+            foreach (var kv in st.Controls.GamepadBindings) gpBindings[kv.Key] = kv.Value;
+            SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
+            SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
+
+            tgHighDpi.Checked = st.Fixes.WindowsHighDpiFix;
+            tgCompatMode.Checked = st.Fixes.WindowsCompatMode;
+            tgLimitCpu.Checked = st.Fixes.WindowsLimitCpuCores;
+            tbGameDir.Text = st.GameDir;
+            tbExtraArgs.Text = st.ExtraArgs;
+
+            loading = false;
+            UpdateStatusBars(st.ValidGame, st.ProfilesFound, st.ProfileNames);
+        }
+
+        void Collect(out DisplaySettingsData s, out ModernizationFixesData f, out ControlSettingsData c, out EnhancedGraphicsData eg)
+        {
+            int w, h;
+            if (!int.TryParse(tbWidth.Text.Trim(), out w)) w = 1920;
+            if (!int.TryParse(tbHeight.Text.Trim(), out h)) h = 1080;
+            s = new DisplaySettingsData
+            {
+                ScreenWidth = Math.Max(640, Math.Min(7680, w)),
+                ScreenHeight = Math.Max(480, Math.Min(4320, h)),
+                Fullscreen = tgFullscreen.Checked,
+                VSync = tgVSync.Checked,
+                Shadows = tgShadows.Checked,
+                Fsaa = tgFsaa.Checked,
+                Fsfx = tgFsfx.Checked,
+                AdvancedShading = tgShading.Checked,
+                GammaCorrection = slGamma.Value / 100.0,
+            };
+            f = new ModernizationFixesData
+            {
+                FixControllerSpin = tgSpinFix.Checked,
+                WindowsHighDpiFix = tgHighDpi.Checked,
+                WindowsCompatMode = tgCompatMode.Checked,
+                WindowsLimitCpuCores = tgLimitCpu.Checked,
+            };
+            c = new ControlSettingsData
+            {
+                ModernCamHoriz = cbCamHoriz.SelectedIndex == 0,
+                ModernCamVert = cbCamVert.SelectedIndex == 0,
+                InvertFpVert = cbFpVert.SelectedIndex == 1,
+                AutoCenterCamera = tgAutoCenter.Checked,
+                AutoLevelCameraPitch = tgAutoLevel.Checked,
+                EnableRumble = tgRumble.Checked,
+                MouseSensitivity = slMouseSens.Value / 100.0,
+                JoystickDeadzone = slDeadzone.Value / 100.0,
+                KeyboardBindings = new Dictionary<string, string>(kbBindings, StringComparer.OrdinalIgnoreCase),
+                GamepadBindings = new Dictionary<string, string>(gpBindings, StringComparer.OrdinalIgnoreCase),
+            };
+            double drawDist = Math.Round((slDrawDist.Value / 10.0) * 2.0) / 2.0;
+            eg = new EnhancedGraphicsData
+            {
+                DrawDistanceScale = drawDist,
+                FogMode = FogModes[Math.Max(0, Math.Min(FogModes.Length - 1, cbFog.SelectedIndex))],
+                AnisotropicFiltering = AfLevels[Math.Max(0, Math.Min(AfLevels.Length - 1, cbAf.SelectedIndex))],
+                MsaaSamples = MsaaLevels[Math.Max(0, Math.Min(MsaaLevels.Length - 1, cbMsaa.SelectedIndex))],
+                TextureLodBias = SharpnessLevels[Math.Max(0, Math.Min(SharpnessLevels.Length - 1, cbSharpness.SelectedIndex))],
+                FovOverride = slFov.Value <= 74 ? 0 : slFov.Value,
+                BlurQuality = BlurLevels[Math.Max(0, Math.Min(BlurLevels.Length - 1, cbBlur.SelectedIndex))],
+                ShadowResolution = ShadowResLevels[Math.Max(0, Math.Min(ShadowResLevels.Length - 1, cbShadowRes.SelectedIndex))],
+                AlphaToCoverage = tgAlphaToCov.Checked,
+                TrilinearFiltering = tgTrilinear.Checked,
+            };
+        }
+
+        void ScheduleSave()
+        {
+            if (loading) return;
+            saveDebounce.Stop();
+            saveDebounce.Start();
+        }
+
+        void SaveImmediate()
+        {
+            if (loading) return;
+            DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg;
+            Collect(out s, out f, out c, out eg);
+            bool valid; int total; List<string> names;
+            LauncherCore.SaveAll(s, f, c, eg, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), out valid, out total, out names);
+            UpdateStatusBars(valid, total, names);
+            statusLabel.Text = "Saved.";
+        }
+
+        void UpdateStatusBars(bool validGame, int profiles, List<string> names)
+        {
+            var gameDir = tbGameDir.Text.Trim();
+            if (validGame)
+            {
+                gameStatusBar.Severity = Severity.Success;
+                gameStatusBar.Text = "Psychonauts detected: " + gameDir;
+            }
+            else
+            {
+                gameStatusBar.Severity = Severity.Warning;
+                gameStatusBar.Text = "Psychonauts.exe not found yet. Open Game & Compatibility to choose your install folder.";
+            }
+            btnPlay.Enabled = validGame;
+
+            if (profiles > 0)
+            {
+                profilesBar.Severity = Severity.Success;
+                profilesBar.Text = profiles + " profile" + (profiles == 1 ? "" : "s") + " synced: " + string.Join(", ", names);
+            }
+            else
+            {
+                profilesBar.Severity = Severity.Info;
+                profilesBar.Text = "No save profiles found yet. Create a profile in-game and controls will sync automatically.";
+            }
+        }
+
+        void SyncProfiles(bool showStatus)
+        {
+            DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg;
+            Collect(out s, out f, out c, out eg);
+            int total;
+            LauncherCore.ApplyProfileFixes(c, f.FixControllerSpin, tbGameDir.Text.Trim(), out total);
+            UpdateStatusBars(LauncherCore.IsValidGameDir(tbGameDir.Text.Trim()), total, LauncherCore.ListProfileNames(tbGameDir.Text.Trim()));
+            if (showStatus)
+                statusLabel.Text = total > 0 ? "Synced " + total + " profile(s)." : "No save profiles found yet.";
+        }
+
+        void ApplyRecommendedDefaults()
+        {
+            loading = true;
+            cbResolution.SelectedIndex = 2;
+            customResCard.Visible = false;
+            tbWidth.Text = "1920";
+            tbHeight.Text = "1080";
+            tgFullscreen.Checked = true;
+            tgVSync.Checked = false;
+            tgShadows.Checked = true;
+            tgFsaa.Checked = true;
+            tgFsfx.Checked = true;
+            tgShading.Checked = true;
+            slGamma.Value = 100;
+            lblGamma.Text = "1.00";
+            SetDefaultEnhancedGraphics();
+            cbCamHoriz.SelectedIndex = 0;
+            cbCamVert.SelectedIndex = 0;
+            cbFpVert.SelectedIndex = 0;
+            tgAutoCenter.Checked = false;
+            tgAutoLevel.Checked = false;
+            tgRumble.Checked = true;
+            tgSpinFix.Checked = true;
+            slMouseSens.Value = 50;
+            lblMouseSens.Text = "0.50";
+            slDeadzone.Value = 15;
+            lblDeadzone.Text = "0.15";
+            foreach (var kv in LauncherCore.ModernKbPreset) kbBindings[kv.Key] = kv.Value;
+            foreach (var kv in LauncherCore.ModernGpPreset) gpBindings[kv.Key] = kv.Value;
+            SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
+            SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
+            tgHighDpi.Checked = true;
+            tgCompatMode.Checked = false;
+            tgLimitCpu.Checked = false;
+            loading = false;
+            SaveImmediate();
+            statusLabel.Text = "Restored recommended defaults.";
+        }
+
+        void ApplyGameDefaults()
+        {
+            loading = true;
+            cbResolution.SelectedIndex = 2;
+            customResCard.Visible = false;
+            tbWidth.Text = "1920";
+            tbHeight.Text = "1080";
+            tgFullscreen.Checked = true;
+            tgVSync.Checked = false;
+            tgShadows.Checked = true;
+            tgFsaa.Checked = true;
+            tgFsfx.Checked = true;
+            tgShading.Checked = true;
+            slGamma.Value = 100;
+            lblGamma.Text = "1.00";
+            SetDefaultEnhancedGraphics();
+            cbCamHoriz.SelectedIndex = 1;
+            cbCamVert.SelectedIndex = 1;
+            cbFpVert.SelectedIndex = 0;
+            tgAutoCenter.Checked = true;
+            tgAutoLevel.Checked = true;
+            tgRumble.Checked = true;
+            tgSpinFix.Checked = false;
+            slMouseSens.Value = 50;
+            lblMouseSens.Text = "0.50";
+            slDeadzone.Value = 15;
+            lblDeadzone.Text = "0.15";
+            foreach (var kv in LauncherCore.ClassicKbPreset) kbBindings[kv.Key] = kv.Value;
+            foreach (var kv in LauncherCore.ClassicGpPreset) gpBindings[kv.Key] = kv.Value;
+            SyncComboList(kbBindings, kbCombos, LauncherCore.KeyboardOptions);
+            SyncComboList(gpBindings, gpCombos, LauncherCore.GamepadOptions);
+            tgHighDpi.Checked = false;
+            tgCompatMode.Checked = false;
+            tgLimitCpu.Checked = false;
+            tbExtraArgs.Text = "";
+            loading = false;
+            SaveImmediate();
+            statusLabel.Text = "Reset to original Psychonauts (2005) defaults.";
+        }
+
+        void ResetGraphicsDefaults()
+        {
+            loading = true;
+            SetDefaultEnhancedGraphics();
+            loading = false;
+            SaveImmediate();
+            statusLabel.Text = "Reset Enhanced Graphics to game defaults.";
+        }
+
+        void SetDefaultEnhancedGraphics()
+        {
+            slDrawDist.Value = 10;
+            lblDrawDist.Text = "1.0x";
+            cbFog.SelectedIndex = 0;
+            cbAf.SelectedIndex = 0;
+            cbMsaa.SelectedIndex = 0;
+            cbSharpness.SelectedIndex = 0;
+            slFov.Value = 74;
+            lblFov.Text = "Default";
+            cbBlur.SelectedIndex = 0;
+            cbShadowRes.SelectedIndex = 0;
+            tgAlphaToCov.Checked = false;
+            tgTrilinear.Checked = false;
+        }
+
+        void LaunchGame()
+        {
+            try
+            {
+                DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg;
+                Collect(out s, out f, out c, out eg);
+                LauncherCore.LaunchGame(s, f, c, eg, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim());
+                statusLabel.Text = "Psychonauts launched.";
+            }
+            catch (Exception ex)
+            {
+                MessageDialog.Show(this, ProductInfo.Name, ex.Message, Severity.Error);
+            }
+        }
+
+        void CheckUpdatesAsync(bool manual)
+        {
+            if (manual) statusLabel.Text = "Checking for updates...";
+            Task.Factory.StartNew(() => LauncherCore.CheckForUpdate()).ContinueWith(t =>
+            {
+                if (IsDisposed) return;
+                BeginInvoke(new Action(() =>
+                {
+                    if (t.IsFaulted)
+                    {
+                        if (manual) statusLabel.Text = "Update check failed.";
+                        return;
+                    }
+                    var upd = t.Result;
+                    if (upd != null)
+                    {
+                        pendingUpdate = upd;
+                        updateBar.Text = ProductInfo.Name + " " + upd.Tag + " is available.";
+                        btnInstallUpdate.Text = upd.CanSelfInstall ? "Update Now" : "View Release";
+                        updateBar.Visible = true;
+                        gameStatusBar.Top = updateBar.Bottom + Theme.S(8);
+                        if (manual)
+                        {
+                            var ans = MessageDialog.Choose(this, ProductInfo.Name,
+                                ProductInfo.Name + " " + upd.Tag + " is available (current: v" + ProductInfo.Version + ").",
+                                Severity.Info, upd.CanSelfInstall ? "Install Update" : "Open Releases", upd.CanSelfInstall ? "View Release" : null);
+                            if (ans == DialogResult.OK)
+                                InstallUpdate();
+                            else if (ans == DialogResult.No)
+                                OpenReleasePage();
+                        }
+                    }
+                    else if (manual)
+                    {
+                        statusLabel.Text = "You are up to date (v" + ProductInfo.Version + ").";
+                        MessageDialog.Show(this, ProductInfo.Name, "Psychonauts Launcher v" + ProductInfo.Version + " is up to date.", Severity.Success);
+                    }
+                }));
+            });
+        }
+
+        void OpenReleasePage()
+        {
+            var url = pendingUpdate != null && !string.IsNullOrEmpty(pendingUpdate.HtmlUrl) ? pendingUpdate.HtmlUrl : ProductInfo.RepoUrl + "/releases";
+            try { using (Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })) { } }
+            catch (Exception) { }
+        }
+
+        void InstallUpdate()
+        {
+            if (pendingUpdate == null) return;
+            if (!pendingUpdate.CanSelfInstall)
+            {
+                OpenReleasePage();
+                return;
+            }
+            btnInstallUpdate.Enabled = false;
+            btnInstallUpdate.Text = "Downloading...";
+            statusLabel.Text = "Downloading " + pendingUpdate.Tag + " installer...";
+            var upd = pendingUpdate;
+            Task.Factory.StartNew(() => LauncherCore.DownloadAndRunUpdate(upd)).ContinueWith(t =>
+            {
+                if (IsDisposed) return;
+                BeginInvoke(new Action(() =>
+                {
+                    if (t.IsFaulted)
+                    {
+                        btnInstallUpdate.Enabled = true;
+                        btnInstallUpdate.Text = "Retry";
+                        var msg = t.Exception != null && t.Exception.InnerException != null ? t.Exception.InnerException.Message : "Update failed.";
+                        statusLabel.Text = msg;
+                        MessageDialog.Show(this, ProductInfo.Name, msg, Severity.Error);
+                        return;
+                    }
+                    Close();
+                }));
+            });
+        }
+
+        public void SaveSnapshots(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            var mode = Theme.Dark ? "dark" : "light";
+            for (int i = 0; i < pages.Count; i++)
+            {
+                ShowPage(i);
+                for (int n = 0; n < 6; n++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
+                using (var bmp = Theme.CaptureWindow(this))
+                    bmp.Save(Path.Combine(folder, "launcher-" + pageNames[i] + "-" + mode + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            Theme.Changed -= OnThemeChanged;
+            saveDebounce.Dispose();
+            base.OnFormClosed(e);
+        }
+    }
+}
