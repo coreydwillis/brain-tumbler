@@ -3335,13 +3335,6 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 if __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
                     StopSoundInstance(__psycoop_priority_voice_inst)
                 end
-                if __psycoop_priority_voice_cue and __psycoop_priority_voice_cue ~= "" and StopBabbleForLine then
-                    if call then
-                        call(StopBabbleForLine, {__psycoop_priority_voice_cue}, "x", function() end)
-                    else
-                        StopBabbleForLine(__psycoop_priority_voice_cue)
-                    end
-                end
                 __psycoop_priority_voice_snd = snd
                 __psycoop_priority_voice_cue = cue or ""
                 __psycoop_priority_voice_ticks = 240
@@ -3368,11 +3361,11 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             else
                 speaker = __psycoop_local_avatar or (Global and Global.player) or nil
             end
-            if speaker then
+            if speaker and (not IsDead or IsDead(speaker) ~= 1) then
                 if call then
-                    inst = call(PlaySoundWithBabble, {speaker, snd, cue}, "x", function() end)
+                    inst = call(PlaySoundWithBabble, {cue, speaker, snd}, "x", function() end)
                 else
-                    inst = PlaySoundWithBabble(speaker, snd, cue)
+                    inst = PlaySoundWithBabble(cue, speaker, snd)
                 end
             end
         end

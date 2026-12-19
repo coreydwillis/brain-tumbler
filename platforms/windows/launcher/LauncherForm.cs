@@ -65,6 +65,8 @@ namespace PsyCoopDX
         ListBox onlineList;
         List<LobbyEntry> onlineLobbies = new List<LobbyEntry>();
         List<LobbyEntry> filteredOnlineLobbies = new List<LobbyEntry>();
+        FluentButton btnHostLocalRelay, btnBrowserLocalRelay;
+        Process localRelayProcess;
 
         // Bottom bar
         FluentButton btnPrimaryLaunch;
@@ -691,7 +693,7 @@ namespace PsyCoopDX
             netCard.Controls.Add(tbServerName);
             y += 172;
 
-            relayCard = AddCard(page, y, 114);
+            relayCard = AddCard(page, y, 146);
             relayCard.Visible = false;
             var lrh = Theme.Label("PsyNet Relay (host:port)", Theme.BodyStrong);
             lrh.Location = new Point(16, 16);
@@ -716,7 +718,16 @@ namespace PsyCoopDX
             btnNewRoom.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnNewRoom.Click += (o, e) => { tbRoomCode.Text = PsyCoopCore.NewRoomCode(); };
             relayCard.Controls.Add(btnNewRoom);
-            y += 122;
+            btnHostLocalRelay = Theme.Button("Start Local Relay", false).Fit(156);
+            btnHostLocalRelay.Location = new Point(btnNewRoom.Left - 8 - btnHostLocalRelay.Width, 60);
+            btnHostLocalRelay.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnHostLocalRelay.Click += (o, e) => ToggleLocalRelay();
+            relayCard.Controls.Add(btnHostLocalRelay);
+
+            var lRelayNote = Theme.Label("Local Relay starts psycoop_relay on UDP 27779 (LAN/testing, or internet with UDP 27779 forwarded).", Theme.Caption, Ink.Secondary);
+            lRelayNote.Location = new Point(16, 108);
+            relayCard.Controls.Add(lRelayNote);
+            y += 154;
 
             y = AddHeading(page, "Co-op & Session Rules", y);
             y = AddToggleRow(page, y, "Skip Opening Logos & Menu", "Jump straight into the selected starting world", true, out tgSkipIntro);
@@ -907,11 +918,11 @@ namespace PsyCoopDX
             tbOnlineSearch.Box.TextChanged += (o, e) => RenderOnlineLobbies();
             srvCard.Controls.Add(tbOnlineSearch);
 
-            var btnStartRelay = Theme.Button("Start Local Relay").Fit(156);
-            btnStartRelay.Location = new Point(srvCard.Width - btnStartRelay.Width - 12, 60);
-            btnStartRelay.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnStartRelay.Click += (o, e) => StartLocalRelay();
-            srvCard.Controls.Add(btnStartRelay);
+            btnBrowserLocalRelay = Theme.Button("Start Local Relay").Fit(156);
+            btnBrowserLocalRelay.Location = new Point(srvCard.Width - btnBrowserLocalRelay.Width - 12, 60);
+            btnBrowserLocalRelay.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnBrowserLocalRelay.Click += (o, e) => ToggleLocalRelay();
+            srvCard.Controls.Add(btnBrowserLocalRelay);
             y += 116;
 
             relayStatusBar = new InfoBar
@@ -1515,8 +1526,46 @@ namespace PsyCoopDX
             }
         }
 
-        void StartLocalRelay()
+        void UpdateLocalRelayButtons()
         {
+            bool running = false;
+            try { running = localRelayProcess != null && !localRelayProcess.HasExited; }
+            catch (Exception) { running = false; }
+            var label = running ? "Stop Local Relay" : "Start Local Relay";
+            if (btnHostLocalRelay != null && !btnHostLocalRelay.IsDisposed) btnHostLocalRelay.Text = label;
+            if (btnBrowserLocalRelay != null && !btnBrowserLocalRelay.IsDisposed) btnBrowserLocalRelay.Text = label;
+        }
+
+        void StopLocalRelay(bool updateUi = true)
+        {
+            if (localRelayProcess != null)
+            {
+                try
+                {
+                    if (!localRelayProcess.HasExited) localRelayProcess.Kill();
+                }
+                catch (Exception) { }
+                try { localRelayProcess.Dispose(); } catch (Exception) { }
+                localRelayProcess = null;
+            }
+            if (updateUi && !IsDisposed)
+            {
+                UpdateLocalRelayButtons();
+                statusLabel.Text = "Stopped local PsyNet relay.";
+            }
+        }
+
+        void ToggleLocalRelay()
+        {
+            bool running = false;
+            try { running = localRelayProcess != null && !localRelayProcess.HasExited; }
+            catch (Exception) { running = false; }
+            if (running)
+            {
+                StopLocalRelay(true);
+                return;
+            }
+
             var exe = Path.Combine(PsyCoopCore.AppDir, "psycoop_relay.exe");
             if (!File.Exists(exe))
             {
@@ -1525,9 +1574,33 @@ namespace PsyCoopDX
             }
             try
             {
-                Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = PsyCoopCore.AppDir, UseShellExecute = true });
-                tbBrowserRelay.Text = "127.0.0.1:27779";
-                statusLabel.Text = "Started local psycoop_relay.exe on UDP 27779.";
+                var proc = new Process();
+                proc.StartInfo = new ProcessStartInfo(exe, "27779")
+                {
+                    WorkingDirectory = PsyCoopCore.AppDir,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                proc.EnableRaisingEvents = true;
+                proc.Exited += (o, e) =>
+                {
+                    if (!IsDisposed)
+                    {
+                        try { BeginInvoke(new Action(() => UpdateLocalRelayButtons())); }
+                        catch (Exception) { }
+                    }
+                };
+                proc.Start();
+                localRelayProcess = proc;
+
+                var ip = PsyCoopCore.GetLocalLanIp();
+                if (string.IsNullOrWhiteSpace(ip)) ip = "127.0.0.1";
+                var addr = ip + ":27779";
+                tbRelayHost.Text = addr;
+                tbBrowserRelay.Text = addr;
+                RefreshInviteCode();
+                UpdateLocalRelayButtons();
+                statusLabel.Text = "Local PsyNet relay running on " + addr + " (UDP 27779).";
             }
             catch (Exception ex)
             {
@@ -1652,6 +1725,7 @@ namespace PsyCoopDX
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            StopLocalRelay(false);
             Theme.Changed -= OnThemeChanged;
             base.OnFormClosed(e);
         }

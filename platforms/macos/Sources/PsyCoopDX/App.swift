@@ -144,6 +144,8 @@ final class LauncherModel: ObservableObject {
     }
 
     @Published var lanIP: String = NetworkUtils.detectLanIP()
+    @Published var localRelayRunning: Bool = false
+    private var localRelayProcess: Process?
     @Published var appPath: String = UserDefaults.standard.string(forKey: "psycoop.appPath") ?? GameLauncher.defaultAppURL().path {
         didSet {
             UserDefaults.standard.set(appPath, forKey: "psycoop.appPath")
@@ -561,6 +563,70 @@ final class LauncherModel: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(cmd, forType: .string)
         showToast("Copied '\(cmd)' to clipboard")
+    }
+
+    private func findLocalRelayBinary() -> String? {
+        let fm = FileManager.default
+        var candidates: [String] = []
+        if let resURL = Bundle.main.resourceURL {
+            candidates.append(resURL.appendingPathComponent("psycoop_relay").path)
+        }
+        if let execURL = Bundle.main.executableURL {
+            candidates.append(execURL.deletingLastPathComponent().appendingPathComponent("psycoop_relay").path)
+        }
+        let bundleParent = Bundle.main.bundleURL.deletingLastPathComponent()
+        candidates.append(bundleParent.appendingPathComponent("psycoop_relay").path)
+        candidates.append("/usr/local/bin/psycoop_relay")
+        for path in candidates where fm.isExecutableFile(atPath: path) {
+            return path
+        }
+        return nil
+    }
+
+    func stopLocalRelay() {
+        if let proc = localRelayProcess {
+            if proc.isRunning {
+                proc.terminate()
+            }
+            localRelayProcess = nil
+        }
+        localRelayRunning = false
+    }
+
+    func toggleLocalRelay() {
+        if let proc = localRelayProcess, proc.isRunning {
+            stopLocalRelay()
+            showToast("Stopped local PsyNet relay")
+            return
+        }
+        guard let bin = findLocalRelayBinary() else {
+            showToast("psycoop_relay binary not found in this app bundle.")
+            return
+        }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: bin)
+        proc.arguments = ["27779"]
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        proc.terminationHandler = { [weak self] _ in
+            Task { @MainActor in
+                self?.localRelayRunning = false
+                self?.localRelayProcess = nil
+            }
+        }
+        do {
+            try proc.run()
+            localRelayProcess = proc
+            localRelayRunning = true
+            let ip = lanIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "127.0.0.1" : lanIP
+            let addr = "\(ip):27779"
+            relayServer = addr
+            relayTestStatus = nil
+            relayTestOnline = nil
+            showToast("Local PsyNet relay running on \(addr)")
+        } catch {
+            showToast("Could not start psycoop_relay: \(error.localizedDescription)")
+        }
     }
 
     func copyInviteCode() {
@@ -1601,12 +1667,16 @@ struct ContentView: View {
                             TextField("Lobby Display Name (Optional)", text: $model.serverName)
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Need a Relay Server?").font(.subheadline)
-                                    Text("Run './psycoop_relay 27779' or Docker Compose on any VPS / cloud host.")
+                                    Text("Local or Dedicated Relay Server").font(.subheadline)
+                                    Text("Start a local relay on UDP 27779 (LAN/testing or forwarded port), or run Docker Compose on a VPS.")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
                                 Spacer()
+                                Button(model.localRelayRunning ? "Stop Local Relay" : "Start Local Relay") {
+                                    model.toggleLocalRelay()
+                                }
+                                .buttonStyle(.borderedProminent)
                                 Button("Copy Command") {
                                     model.copyRelayCommand()
                                 }

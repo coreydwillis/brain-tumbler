@@ -20,6 +20,10 @@ elif [ "${PSYCOOP_ALLOW_NO_SO:-0}" != "1" ]; then
     echo "ERROR: build-linux32/libpsycoopdx.so not found! Build the 32-bit adapter before packaging the Flatpak." >&2
     exit 1
 fi
+if [ -f "build-linux32/psycoop_relay" ]; then
+    cp "build-linux32/psycoop_relay" "$files/bin/psycoop_relay"
+    chmod +x "$files/bin/psycoop_relay"
+fi
 if [ -f "build-sdl12-compat/libSDL-1.2.so.0" ]; then
     mkdir -p "$lib/lib32"
     cp -L "build-sdl12-compat/libSDL-1.2.so.0" "$lib/lib32/libSDL-1.2.so.0"

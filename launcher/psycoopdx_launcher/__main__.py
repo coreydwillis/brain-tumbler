@@ -215,6 +215,7 @@ def run_gui(
             saved_dir = prefs.get("game_dir")
             self.game_dir = resolve_game_dir(initial_game_dir or saved_dir or game_dir)
             self.lan_ip = detect_lan_ip()
+            self._local_relay_proc = None
             self.scanner = LanLobbyScanner()
             self.scanner.start()
             self.word_filter = CommunityWordFilter()
@@ -1159,9 +1160,17 @@ def run_gui(
             self.host_online_group.add(self.host_server_name_row)
 
             self.host_relay_help_row = Adw.ActionRow(
-                title=esc("Need a Relay Server?"),
-                subtitle=esc("Run './psycoop_relay 27779' or Docker Compose on any VPS / cloud host."),
+                title=esc("Local or Dedicated Relay Server"),
+                subtitle=esc("Start a local relay on UDP 27779 (LAN/testing or forwarded port), or run Docker Compose on a VPS."),
             )
+            self.host_local_relay_btn = make_button(
+                "Start Local Relay",
+                self._on_toggle_local_relay,
+                icon="media-playback-start-symbolic",
+                styles=("suggested-action",),
+            )
+            self.host_local_relay_btn.set_valign(Gtk.Align.CENTER)
+            self.host_relay_help_row.add_suffix(self.host_local_relay_btn)
             copy_cmd_btn = make_button(
                 "Copy Command", self._on_copy_relay_command, icon="edit-copy-symbolic", styles=("flat",)
             )
@@ -1826,6 +1835,67 @@ def run_gui(
             cmd = "./psycoop_relay 27779"
             Gdk.Display.get_default().get_clipboard().set(cmd)
             self.show_toast(f"Copied '{cmd}' to clipboard")
+
+        def _find_local_relay_binary(self) -> Optional[str]:
+            found = shutil.which("psycoop_relay")
+            if found:
+                return found
+            here = Path(__file__).resolve()
+            candidates = [
+                Path("/app/bin/psycoop_relay"),
+                Path("/usr/bin/psycoop_relay"),
+                Path("/usr/local/bin/psycoop_relay"),
+                here.parents[2] / "build-linux32" / "psycoop_relay",
+                here.parents[2] / "build" / "psycoop_relay",
+            ]
+            for c in candidates:
+                if c.is_file() and os.access(c, os.X_OK):
+                    return str(c)
+            return None
+
+        def _stop_local_relay(self, update_ui: bool = True) -> None:
+            proc = getattr(self, "_local_relay_proc", None)
+            self._local_relay_proc = None
+            if proc is not None:
+                try:
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:
+                            proc.wait(timeout=1.5)
+                        except Exception:
+                            proc.kill()
+                except Exception:
+                    pass
+            if update_ui and hasattr(self, "host_local_relay_btn"):
+                self.host_local_relay_btn.set_label("Start Local Relay")
+
+        def _on_toggle_local_relay(self, *_args) -> None:
+            proc = getattr(self, "_local_relay_proc", None)
+            if proc is not None and proc.poll() is None:
+                self._stop_local_relay(update_ui=True)
+                self.show_toast("Stopped local PsyNet relay")
+                return
+            exe = self._find_local_relay_binary()
+            if not exe:
+                self.show_toast("psycoop_relay binary not found in this install", timeout=5)
+                return
+            try:
+                self._local_relay_proc = subprocess.Popen(
+                    [exe, "27779"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except Exception as ex:
+                self.show_toast(f"Could not start psycoop_relay: {ex}", timeout=5)
+                return
+            ip = (self.lan_ip or "").strip() or "127.0.0.1"
+            addr = f"{ip}:27779"
+            self.host_relay_row.set_text(addr)
+            self.host_local_relay_btn.set_label("Stop Local Relay")
+            self._refresh_invite_code()
+            self._refresh_host_relay_status_hint()
+            self._save_prefs_from_ui()
+            self.show_toast(f"Local PsyNet relay running on {addr}")
 
         def _refresh_host_relay_status_hint(self) -> None:
             if not hasattr(self, "host_relay_status_row"):
@@ -2540,6 +2610,7 @@ def run_gui(
                     save_launcher_prefs(self.prefs)
             except Exception:
                 pass
+            self._stop_local_relay(update_ui=False)
             self.scanner.stop()
             return False
 

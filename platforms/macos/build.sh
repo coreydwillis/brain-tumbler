@@ -34,6 +34,10 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Resource
 
 cp "$bin/PsyCoopDX" "$app/Contents/MacOS/PsyCoopDX"
 cp "$root/build-macos/libpsycoopdx.dylib" "$app/Contents/Resources/libpsycoopdx.dylib"
+if [ -f "$root/build-macos/psycoop_relay" ]; then
+    cp "$root/build-macos/psycoop_relay" "$app/Contents/Resources/psycoop_relay"
+    chmod +x "$app/Contents/Resources/psycoop_relay"
+fi
 cp -R "$root/mods" "$app/Contents/Resources/mods"
 cp "$root/LICENSE" "$root/CREDITS.md" "$root/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/licenses/"
 
@@ -80,6 +84,9 @@ rm -rf "$iconset"
 
 # Sign from the inside out, matching DCotE-Launcher
 codesign --force --sign - "$app/Contents/Resources/libpsycoopdx.dylib"
+if [ -f "$app/Contents/Resources/psycoop_relay" ]; then
+    codesign --force --sign - "$app/Contents/Resources/psycoop_relay"
+fi
 codesign --force --sign - "$app/Contents/MacOS/PsyCoopDX"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"

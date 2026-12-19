@@ -311,6 +311,9 @@ int main() {
         // Single-channel voice gating & anti-echo deduplication must be present
         PSY_CHECK(lua_src.find("__psycoop_active_voice_snd") != std::string::npos);
         PSY_CHECK(lua_src.find("StopSoundInstance(__psycoop_priority_voice_inst)") != std::string::npos);
+        // PlaySoundWithBabble signature is (lineCode, speakerEntity, soundHandle) -- passing snd as arg 2 segfaults!
+        PSY_CHECK(lua_src.find("PlaySoundWithBabble(cue, speaker, snd)") != std::string::npos);
+        PSY_CHECK(lua_src.find("PlaySoundWithBabble(speaker, snd, cue)") == std::string::npos);
         // Slope/hill vertical delta must not falsely trigger jump animations or jump SFX
         PSY_CHECK(lua_src.find("(dy > 4.5)") == std::string::npos);
         PSY_CHECK(lua_src.find("(dy > 3.5)") == std::string::npos);
