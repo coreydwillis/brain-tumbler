@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -12,6 +13,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="psychonauts-launcher", description=APP_NAME)
     parser.add_argument("--game-dir", help="Path to your Psychonauts install directory.")
     args, remaining = parser.parse_known_args(argv)
+
+    # GTK4's default Vulkan renderer can render a blank window on KDE Plasma Wayland
+    # when --device=dri is enabled in the Flatpak for 3D game rendering. Cairo renders
+    # the settings UI reliably across all GPUs while Psychonauts still gets full DRI.
+    os.environ.setdefault("GSK_RENDERER", "cairo")
 
     import gi
 
