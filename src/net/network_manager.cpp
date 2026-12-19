@@ -1775,6 +1775,10 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
         if (out_mode_label) *out_mode_label = "Psychic Hot Potato";
         return true;
     }
+    if (mode == "bounty_hunt" || mode == "bountyhunt" || mode == "bounty") {
+        if (out_mode_label) *out_mode_label = "Psychic Bounty Hunt";
+        return true;
+    }
     return false;
 }
 

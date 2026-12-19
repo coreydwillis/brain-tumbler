@@ -106,6 +106,7 @@ inline GameMode parse_gamemode_name(const std::string& name) {
     if (name == "floor_is_lava" || name == "floorislava" || name == "lava") return GameMode::FloorIsLava;
     if (name == "freeze_tag" || name == "freezetag" || name == "freeze") return GameMode::FreezeTag;
     if (name == "hot_potato" || name == "hotpotato" || name == "potato" || name == "bomb") return GameMode::HotPotato;
+    if (name == "bounty_hunt" || name == "bountyhunt" || name == "bounty") return GameMode::BountyHunt;
     return GameMode::Coop;
 }
 
@@ -277,6 +278,18 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         } else {
             mode_suffix = " | BOMB:WAIT";
         }
+    } else if (mode == "bounty_hunt" || mode == "bountyhunt" || mode == "bounty") {
+        const RoundState rs = gm.round_state(net);
+        const std::string target = read_sync_str(gst, "bountyTarget");
+        const std::int64_t bval = read_sync_int(gst, "bountyValue", 50);
+        if (rs == RoundState::Active) {
+            mode_suffix = " | BOUNTY " + format_mmss(read_sync_int(gst, "timer")) +
+                          (target.empty() ? "" : (" [" + target + " " + std::to_string(bval) + "PT]"));
+        } else if (rs == RoundState::Ended) {
+            mode_suffix = " | BOUNTY:OVER";
+        } else {
+            mode_suffix = " | BOUNTY:WAIT";
+        }
     } else {
         mode_suffix = " | CO-OP";
     }
@@ -336,6 +349,18 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     } else if (cd_sec_early == 0) {
         panel.accent = ModeHudAccent::Lime;
         panel.center_alert = "GO!! GO!! GO!!";
+    } else if (read_sync_bool(gst, "readyCheckActive") &&
+               (panel.center_alert.empty() || rs == RoundState::Ended)) {
+        const std::int64_t rcnt = read_sync_int(gst, "readyCheckReady", 0);
+        const std::int64_t rtot = std::max<std::int64_t>(1, read_sync_int(gst, "readyCheckTotal", 1));
+        const std::int64_t rsec = read_sync_int(gst, "readyCheckSec", 0);
+        const bool me_rdy = read_sync_bool(net.session().player_sync_table(me_idx), "ready");
+        panel.accent = me_rdy ? ModeHudAccent::Lime : ModeHudAccent::Gold;
+        panel.center_alert = me_rdy
+                                 ? ("READY CHECK: YOU ARE READY! (" + std::to_string(rcnt) + "/" +
+                                    std::to_string(rtot) + ", " + std::to_string(rsec) + "s)")
+                                 : ("READY CHECK (" + std::to_string(rcnt) + "/" + std::to_string(rtot) +
+                                    ") - Type /ready or open F2! (" + std::to_string(rsec) + "s)");
     } else if (read_sync_bool(gst, "voteActive") &&
                (panel.center_alert.empty() || rs == RoundState::Ended)) {
         const std::string vlbl = read_sync_str(gst, "voteLabel");
@@ -413,7 +438,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         project_point(ps.position, blip.rel_x, blip.rel_y, blip.dist_meters);
         blip.is_seeker = (mode == GameMode::HideAndSeek || mode == GameMode::Tag ||
                           mode == GameMode::Infection || mode == GameMode::FreezeTag ||
-                          mode == GameMode::HotPotato) && p_seeker;
+                          mode == GameMode::HotPotato || mode == GameMode::BountyHunt) && p_seeker;
         if (blip.is_seeker) {
             blip.r = 1.0f; blip.g = 0.22f; blip.b = 0.22f;
         } else if (mode == GameMode::FreezeTag && p_caught) {
@@ -424,6 +449,8 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         }
         if (mode == GameMode::HotPotato && p_seeker) {
             blip.label = "BOMB:" + players[i].display_name;
+        } else if (mode == GameMode::BountyHunt && p_seeker) {
+            blip.label = "WANTED:" + players[i].display_name;
         } else if (mode == GameMode::FreezeTag && p_caught) {
             blip.label = "THAW:" + players[i].display_name;
         } else {
@@ -1248,6 +1275,55 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         return panel;
     }
 
+    if (mode == GameMode::BountyHunt) {
+        const std::int64_t goal = read_sync_int(gst, "scoreGoal", 250);
+        const std::int64_t bval = read_sync_int(gst, "bountyValue", 50);
+        const std::int64_t shield = read_sync_int(gst, "bountyShield", 0);
+        const std::string target = read_sync_str(gst, "bountyTarget");
+        panel.title = "PSYCHIC BOUNTY HUNT" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
+        if (rs == RoundState::Waiting) {
+            panel.accent = ModeHudAccent::Red;
+            panel.subtitle = "HUNT MOST WANTED FOR ESCALATING BOUNTIES (50-150 PTS)";
+            panel.role_banner = (net.role() == NetworkRole::Host)
+                                    ? kStartRoundHint
+                                    : "WAIT FOR HOST TO START";
+        } else if (rs == RoundState::Active) {
+            panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Gold;
+            panel.subtitle = "TIME " + format_mmss(timer) + "  |  BOUNTY: " + std::to_string(bval) +
+                             " PTS  |  GOAL: " + std::to_string(goal);
+            const std::int64_t lead = rows.empty() ? 0 : rows.front().score;
+            panel.progress_fraction = (goal > 0) ? std::clamp(static_cast<float>(lead) / static_cast<float>(goal), 0.0f, 1.0f) : 0.0f;
+            panel.progress_label = "LEAD " + std::to_string(lead) + "/" + std::to_string(goal);
+            if (me_seeker) {
+                panel.role_banner = (shield > 0)
+                                        ? ("YOU ARE MOST WANTED! SHIELD: " + std::to_string(shield) + "s (+5/5s)")
+                                        : ("YOU ARE MOST WANTED (" + std::to_string(bval) + " PTS)! EVADE HUNTERS (+5/5s)!");
+                panel.center_alert = "MOST WANTED! YOUR BOUNTY IS " + std::to_string(bval) + " PTS - SURVIVE!";
+            } else {
+                panel.role_banner = "HUNT " + (target.empty() ? std::string("MOST WANTED") : target) +
+                                    " ON RED RADAR FOR +" + std::to_string(bval) + " PTS!";
+            }
+        } else {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "MATCH OVER  |  NEXT IN " + std::to_string(timer) + "s";
+            panel.role_banner = "TOP HUNTER: " + (winner.empty() ? "DONE" : winner);
+            panel.center_alert = "BOUNTY HUNT WINNER: " + (winner.empty() ? "DONE" : winner) +
+                                 " (" + std::to_string(timer) + "s)";
+        }
+        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
+        for (std::size_t k = 0; k < limit; ++k) {
+            const auto& r = rows[k];
+            std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
+                               std::to_string(r.score) + "/" + std::to_string(goal) +
+                               "PTS " + std::to_string(r.wins) + "W";
+            if (r.seeker) line += " [WANTED]";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
+            panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
     // Censor Infection
     panel.title = "CENSOR INFECTION" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
     int survivors_left = 0;
@@ -1320,6 +1396,10 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         if (i == local_idx) {
             row += " [YOU]";
         }
+        const std::string merit_title = read_sync_str(pst, "meritTitle");
+        if (!merit_title.empty()) {
+            row += " <" + merit_title + ">";
+        }
         if (mode == GameMode::Coop) {
             const std::int64_t items = read_sync_int(pst, "items");
             if (items > 0) row += " (" + std::to_string(items) + " ITEMS)";
@@ -1357,6 +1437,8 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         } else if (mode == GameMode::HotPotato) {
             if (read_sync_bool(pst, "isSeeker")) row += " [BOMB]";
             else row += read_sync_bool(pst, "isCaught") ? " [OUT]" : " [ALIVE]";
+        } else if (mode == GameMode::BountyHunt) {
+            if (read_sync_bool(pst, "isSeeker")) row += " [WANTED]";
         }
         lines.push_back(row);
     }
@@ -1400,6 +1482,7 @@ struct CoopHotkeyState {
         }
         if (f4_down && !prev_f4) {
             net.send_quick_emote(adapter);
+            GameModeManager::award_merit(net, net.local_global_index(), MeritId::PsychicMedic, &adapter);
         }
         if (f5_down && !prev_f5) {
             net.send_ping(adapter);
@@ -1985,7 +2068,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         if (i == me_idx || !players[i].connected) continue;
         const bool show_aura = ((mode == GameMode::HideAndSeek || mode == GameMode::Tag ||
                                  mode == GameMode::Infection || mode == GameMode::FreezeTag ||
-                                 mode == GameMode::HotPotato) &&
+                                 mode == GameMode::HotPotato || mode == GameMode::BountyHunt) &&
                                 read_sync_bool(net.session().player_sync_table(i), "isSeeker")) ||
                                (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
                                 crown_holder == static_cast<std::int64_t>(i));
@@ -2155,6 +2238,8 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
         gm.start_freeze_tag(net, &adapter, host_lvl, r.round_time_sec);
     } else if (parsed == GameMode::HotPotato) {
         gm.start_hot_potato(net, &adapter, host_lvl, 15.0f);
+    } else if (parsed == GameMode::BountyHunt) {
+        gm.start_bounty_hunt(net, &adapter, host_lvl, r.round_time_sec, std::max<std::int64_t>(r.score_goal, 200));
     }
 }
 

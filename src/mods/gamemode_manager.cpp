@@ -48,6 +48,97 @@ const std::array<BossRushStage, GameModeManager::kBossRushStageCount>& GameModeM
     return kStages;
 }
 
+const std::array<PsychicMeritDef, GameModeManager::kMeritCount>& GameModeManager::merit_catalog() {
+    static const std::array<PsychicMeritDef, kMeritCount> kMerits = {{
+        {MeritId::FirstCatch, "first_catch", "First Catch", "Land a tag, catch, pass, or bounty takedown"},
+        {MeritId::BountyHunter, "bounty_hunter", "Bounty Hunter", "Claim a 100+ PT Most Wanted bounty"},
+        {MeritId::Untouchable, "untouchable", "Untouchable", "Hold Most Wanted for 30s or survive Hot Potato"},
+        {MeritId::MindDuelist, "mind_duelist", "Mind Duelist", "Win a 1v1 Psychic Duel"},
+        {MeritId::MindCollector, "mind_collector", "Mind Collector", "Collect 10+ items in a session"},
+        {MeritId::PsychicChampion, "psychic_champion", "Psychic Champion", "Win 2+ rounds or duels in a session"},
+        {MeritId::PsychicMedic, "psychic_medic", "Psychic Medic", "Rally teammates with F4 or revive an ally"},
+        {MeritId::AstralSprinter, "astral_sprinter", "Astral Sprinter", "Finish all 5 Mental Race checkpoints"},
+        {MeritId::BossSlayer, "boss_slayer", "Boss Slayer", "Clear a Boss Rush Gauntlet stage"},
+        {MeritId::CampLegend, "camp_legend", "Camp Legend", "Use the Emote Wheel or open a World Portal"},
+    }};
+    return kMerits;
+}
+
+const PsychicMeritDef* GameModeManager::find_merit_by_slug(const std::string& slug) {
+    const std::string low = to_lower_ascii(slug);
+    for (const auto& m : merit_catalog()) {
+        if (low == m.slug || low == to_lower_ascii(m.title)) {
+            return &m;
+        }
+    }
+    for (const auto& m : merit_catalog()) {
+        if (std::string(m.slug).find(low) != std::string::npos ||
+            to_lower_ascii(m.title).find(low) != std::string::npos) {
+            return &m;
+        }
+    }
+    return nullptr;
+}
+
+std::int64_t GameModeManager::count_player_merits(const CoopNetworkManager& net, std::uint8_t player_idx) {
+    if (player_idx >= kMaxPlayers) return 0;
+    const std::int64_t mask = read_player_int(net, player_idx, "meritMask");
+    std::int64_t cnt = 0;
+    for (int b = 0; b < kMeritCount; ++b) {
+        if ((mask & (static_cast<std::int64_t>(1) << b)) != 0) ++cnt;
+    }
+    return cnt;
+}
+
+bool GameModeManager::has_player_merit(const CoopNetworkManager& net, std::uint8_t player_idx, MeritId merit) {
+    if (player_idx >= kMaxPlayers) return false;
+    const int bit = static_cast<int>(merit);
+    if (bit < 0 || bit >= kMeritCount) return false;
+    const std::int64_t mask = read_player_int(net, player_idx, "meritMask");
+    return (mask & (static_cast<std::int64_t>(1) << bit)) != 0;
+}
+
+bool GameModeManager::award_merit(CoopNetworkManager& net,
+                                  std::uint8_t player_idx,
+                                  MeritId merit,
+                                  EngineAdapter* adapter) {
+    if (player_idx >= kMaxPlayers) return false;
+    const int bit = static_cast<int>(merit);
+    if (bit < 0 || bit >= kMeritCount) return false;
+    const auto& players = net.session().network_players();
+    if (!players[player_idx].connected) return false;
+    // Guests may only write their own player_sync_table; Host can award any connected player
+    if (net.role() != NetworkRole::Host && player_idx != net.local_global_index()) return false;
+
+    const std::int64_t cur_mask = read_player_int(net, player_idx, "meritMask");
+    const std::int64_t bit_flag = (static_cast<std::int64_t>(1) << bit);
+    if ((cur_mask & bit_flag) != 0) return false;
+
+    const std::int64_t new_mask = cur_mask | bit_flag;
+    std::int64_t new_cnt = 0;
+    for (int b = 0; b < kMeritCount; ++b) {
+        if ((new_mask & (static_cast<std::int64_t>(1) << b)) != 0) ++new_cnt;
+    }
+    const auto& def = merit_catalog()[static_cast<std::size_t>(bit)];
+    auto& pst = net.session().player_sync_table(player_idx);
+    pst.set("meritMask", new_mask);
+    pst.set("meritCount", new_cnt);
+    auto cur_title = pst.get("meritTitle");
+    if (!cur_title || !std::holds_alternative<std::string>(*cur_title) ||
+        std::get<std::string>(*cur_title).empty()) {
+        pst.set("meritTitle", std::string(def.title));
+    }
+    if (adapter && player_idx == net.local_global_index()) {
+        adapter->play_sound_cue("YouWin");
+        adapter->show_hud_message(std::string("[psycoopdx] MERIT UNLOCKED: [") + def.title + "] - " + def.description);
+    }
+    if (net.role() == NetworkRole::Host) {
+        net.send_chat("MERIT UNLOCKED: " + players[player_idx].display_name +
+                      " earned [" + def.title + "] (" + def.description + ")!");
+    }
+    return true;
+}
+
 float GameModeManager::distance_3d(const Vec3& a, const Vec3& b) {
     const float dx = a.x - b.x;
     const float dy = a.y - b.y;
@@ -70,7 +161,17 @@ void GameModeManager::add_player_int(CoopNetworkManager& net,
                                      const std::string& key,
                                      std::int64_t delta) {
     const std::int64_t cur = read_player_int(net, idx, key);
-    net.session().player_sync_table(idx).set(key, cur + delta);
+    const std::int64_t next = cur + delta;
+    net.session().player_sync_table(idx).set(key, next);
+    if (delta > 0 && net.role() == NetworkRole::Host) {
+        if (key == "tags" && next >= 1) {
+            award_merit(net, idx, MeritId::FirstCatch);
+        } else if (key == "wins" && next >= 2) {
+            award_merit(net, idx, MeritId::PsychicChampion);
+        } else if (key == "items" && next >= 10) {
+            award_merit(net, idx, MeritId::MindCollector);
+        }
+    }
 }
 
 std::int64_t GameModeManager::collectible_points_for_name(const std::string& entity_name) {
@@ -237,6 +338,20 @@ void GameModeManager::reset_session() {
     potato_wave_ = 1;
     potato_holder_idx_ = 0xFF;
     last_published_potato_fuse_ = -1;
+    bounty_round_duration_sec_ = 150.0f;
+    bounty_score_goal_ = 250;
+    bounty_target_idx_ = 0xFF;
+    bounty_value_ = 50;
+    bounty_escalate_accum_ = 0.0f;
+    bounty_survive_accum_ = 0.0f;
+    bounty_shield_sec_ = 0.0f;
+    bounty_saved_ff_ = false;
+    bounty_ff_override_active_ = false;
+    bounty_streak_sec_.fill(0.0f);
+    readycheck_active_ = false;
+    readycheck_id_ = 0;
+    readycheck_remaining_sec_ = 0.0f;
+    last_published_readycheck_sec_ = -1;
     last_chaos_mutator_ = 0;
     playlist_enabled_ = false;
     playlist_chaos_ = false;
@@ -333,6 +448,7 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     freeze_grace_sec_.fill(0.0f);
     if (net.role() != NetworkRole::Host) return;
     cancel_active_duel(net, adapter);
+    restore_bounty_friendly_fire(net, adapter);
 
     const char* mode_name = "coop";
     std::string mode_brief = "Co-op Campaign: Shared world, collectibles, PSI powers & F4 Psychic Rally!";
@@ -377,6 +493,10 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     } else if (mode == GameMode::HotPotato) {
         mode_name = "hot_potato";
         mode_brief = "Psychic Hot Potato: Pass the ticking Psychic Bomb before it detonates (+20 pts)! Survivors earn +30 pts per blast; last standing wins (+150 pts)! Host presses F10!";
+    } else if (mode == GameMode::BountyHunt) {
+        mode_name = "bounty_hunt";
+        mode_brief = "Psychic Bounty Hunt: Hunt the Most Wanted target for escalating bounties (50-150 pts)! PvP auto-enabled; first to " +
+                     std::to_string(bounty_score_goal_) + " pts wins! Host presses F10!";
     }
 
     net.set_gamemode(mode_name);
@@ -431,6 +551,16 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     g.set("potatoWave", static_cast<std::int64_t>(0));
     g.set("potatoHolder", std::string(""));
     g.set("potatoShield", static_cast<std::int64_t>(0));
+    bounty_target_idx_ = 0xFF;
+    bounty_value_ = 50;
+    bounty_escalate_accum_ = 0.0f;
+    bounty_survive_accum_ = 0.0f;
+    bounty_shield_sec_ = 0.0f;
+    bounty_streak_sec_.fill(0.0f);
+    g.set("bountyTarget", std::string(""));
+    g.set("bountyTargetIdx", static_cast<std::int64_t>(-1));
+    g.set("bountyValue", static_cast<std::int64_t>(0));
+    g.set("bountyShield", static_cast<std::int64_t>(0));
 
     // Party/competitive modes unlock all 8 PSI powers, key items & all 48 maps + Hub Warp Portal automatically;
     // Co-op Campaign respects natural area gating unless Free-Roam Override is enabled!
@@ -506,6 +636,9 @@ GameMode GameModeManager::cycle_mode(CoopNetworkManager& net, EngineAdapter* ada
     } else if (cur == GameMode::FreezeTag) {
         next = GameMode::HotPotato;
         label = "Psychic Hot Potato (F10 to start round)";
+    } else if (cur == GameMode::HotPotato) {
+        next = GameMode::BountyHunt;
+        label = "Psychic Bounty Hunt (F10 to start round)";
     } else {
         next = GameMode::Coop;
         label = "Co-op Campaign";
@@ -1094,6 +1227,7 @@ bool GameModeManager::advance_boss_rush_stage(CoopNetworkManager& net,
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!players[i].connected) continue;
         add_player_int(net, i, "score", 100);
+        award_merit(net, i, MeritId::BossSlayer, i == net.local_global_index() ? adapter : nullptr);
     }
 
     const int next_stage = cleared_stage + 1;
@@ -1188,6 +1322,10 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
         start_hot_potato(net, adapter, lvl, potato_base_fuse_sec_);
         return true;
     }
+    if (active == GameMode::BountyHunt) {
+        start_bounty_hunt(net, adapter, lvl, bounty_round_duration_sec_, bounty_score_goal_);
+        return true;
+    }
     return false;
 }
 
@@ -1211,6 +1349,7 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
     initial_seeker_mask_ = 0;
     freeze_grace_sec_.fill(0.0f);
     cancel_active_duel(net, adapter);
+    restore_bounty_friendly_fire(net, adapter);
 
     auto& g = net.session().global_sync_table();
     g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
@@ -1253,6 +1392,16 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
     g.set("potatoWave", static_cast<std::int64_t>(0));
     g.set("potatoHolder", std::string(""));
     g.set("potatoShield", static_cast<std::int64_t>(0));
+    bounty_target_idx_ = 0xFF;
+    bounty_value_ = 50;
+    bounty_escalate_accum_ = 0.0f;
+    bounty_survive_accum_ = 0.0f;
+    bounty_shield_sec_ = 0.0f;
+    bounty_streak_sec_.fill(0.0f);
+    g.set("bountyTarget", std::string(""));
+    g.set("bountyTargetIdx", static_cast<std::int64_t>(-1));
+    g.set("bountyValue", static_cast<std::int64_t>(0));
+    g.set("bountyShield", static_cast<std::int64_t>(0));
 
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -1573,6 +1722,39 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/bountystart" || cmd == "/bounty" || cmd == "/bountyhunt") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Psychic Bounty Hunt.");
+            return true;
+        }
+        std::string arena;
+        float duration = bounty_round_duration_sec_;
+        std::int64_t goal = bounty_score_goal_;
+        std::string tok1, tok2, tok3;
+        iss >> tok1 >> tok2 >> tok3;
+        auto is_num = [](const std::string& s) {
+            return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+        };
+        if (!tok1.empty()) {
+            if (is_num(tok1)) {
+                duration = std::clamp(static_cast<float>(std::atoi(tok1.c_str())), 45.0f, 360.0f);
+                if (is_num(tok2)) goal = std::clamp<std::int64_t>(std::atoi(tok2.c_str()), 100, 1000);
+            } else {
+                auto r = WorldRegistry::resolve_level_code(tok1);
+                if (!r) {
+                    if (adapter) adapter->show_hud_message("[psycoopdx] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
+                    return true;
+                }
+                arena = *r;
+                if (is_num(tok2)) duration = std::clamp(static_cast<float>(std::atoi(tok2.c_str())), 45.0f, 360.0f);
+                if (is_num(tok3)) goal = std::clamp<std::int64_t>(std::atoi(tok3.c_str()), 100, 1000);
+            }
+        }
+        if (current_mode(net) != GameMode::BountyHunt) set_mode(net, GameMode::BountyHunt, adapter);
+        start_bounty_hunt(net, adapter, arena, duration, goal);
+        return true;
+    }
+
     if (cmd == "/chaos" || cmd == "/mutators" || cmd == "/mutator") {
         if (net.role() != NetworkRole::Host) {
             if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can trigger Chaos Mutators.");
@@ -1654,7 +1836,8 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             low == "mental_race" || low == "race" || low == "infection" || low == "infect" ||
             low == "boss_rush" || low == "bossrush" || low == "keep_away" || low == "crown" ||
             low == "floor_is_lava" || low == "lava" || low == "freeze_tag" || low == "freeze" ||
-            low == "hot_potato" || low == "potato" || low == "bomb") {
+            low == "hot_potato" || low == "potato" || low == "bomb" ||
+            low == "bounty_hunt" || low == "bountyhunt" || low == "bounty") {
             kind = "mode";
             norm = low;
         } else if (auto resolved = WorldRegistry::resolve_level_code(target)) {
@@ -2376,6 +2559,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/townportal" || cmd == "/tpportal") {
         if (adapter) {
             net.drop_world_portal("CAMA", *adapter);
+            award_merit(net, net.local_global_index(), MeritId::CampLegend, adapter);
         }
         return true;
     }
@@ -2388,6 +2572,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else {
                 net.drop_world_portal("CAMA", *adapter);
             }
+            award_merit(net, net.local_global_index(), MeritId::CampLegend, adapter);
         }
         return true;
     }
@@ -2495,11 +2680,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else if (m == "hot_potato" || m == "hotpotato" || m == "potato" || m == "bomb") {
                 set_mode(net, GameMode::HotPotato, adapter);
                 net.send_chat("Mode switched to Psychic Hot Potato! (Press F10 or /potatostart to start)");
+            } else if (m == "bounty_hunt" || m == "bountyhunt" || m == "bounty") {
+                set_mode(net, GameMode::BountyHunt, adapter);
+                net.send_chat("Mode switched to Psychic Bounty Hunt! (Press F10 or /bountystart to start)");
             } else if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect, bossrush, crown, lava, freeze, potato");
+                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect, bossrush, crown, lava, freeze, potato, bounty");
             }
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze|potato>");
+            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze|potato|bounty>");
         }
         return true;
     }
@@ -2605,6 +2793,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             else if (m == GameMode::FloorIsLava) mname = "Floor Is Lava";
             else if (m == GameMode::FreezeTag) mname = "Freeze Tag";
             else if (m == GameMode::HotPotato) mname = "Hot Potato";
+            else if (m == GameMode::BountyHunt) mname = "Bounty Hunt";
 
             auto kc = net.session().global_sync_table().get("keep_cutscenes");
             const bool keep_cs = (kc.has_value() && std::holds_alternative<bool>(*kc)) ? std::get<bool>(*kc) : false;
@@ -2721,6 +2910,118 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/readycheck" || cmd == "/rc") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start a Lobby Ready-Check.");
+            return true;
+        }
+        std::string arg;
+        iss >> arg;
+        const std::string low = to_lower_ascii(arg);
+        if (low == "cancel" || low == "stop" || low == "off") {
+            if (!cancel_ready_check(net, adapter) && adapter) {
+                adapter->show_hud_message("[psycoopdx] No Lobby Ready-Check is currently active.");
+            }
+            return true;
+        }
+        float duration = 20.0f;
+        if (!low.empty() && std::all_of(low.begin(), low.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) {
+            duration = std::clamp(static_cast<float>(std::atoi(low.c_str())), 5.0f, 60.0f);
+        }
+        start_ready_check(net, adapter, duration);
+        return true;
+    }
+
+    if (cmd == "/merits" || cmd == "/badges" || cmd == "/achievements") {
+        const std::uint8_t me = net.local_global_index();
+        const std::int64_t mask = read_player_int(net, me, "meritMask");
+        const std::int64_t cnt = count_player_merits(net, me);
+        auto tv = net.session().player_sync_table(me).get("meritTitle");
+        const std::string cur_title = (tv && std::holds_alternative<std::string>(*tv)) ? std::get<std::string>(*tv) : "";
+        std::string unlocked;
+        std::string locked;
+        for (const auto& m : merit_catalog()) {
+            const bool has = (mask & (static_cast<std::int64_t>(1) << static_cast<int>(m.id))) != 0;
+            if (has) {
+                if (!unlocked.empty()) unlocked += ", ";
+                unlocked += m.title;
+            } else {
+                if (!locked.empty()) locked += ", ";
+                locked += m.title;
+            }
+        }
+        if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Psychic Merits (" + std::to_string(cnt) + "/" +
+                                      std::to_string(kMeritCount) + ") | Title: " +
+                                      (cur_title.empty() ? "None" : ("[" + cur_title + "]")) +
+                                      " (/title <name|next|clear>)");
+            adapter->show_hud_message("[psycoopdx] Unlocked: " + (unlocked.empty() ? "None yet - play modes & use emotes!" : unlocked));
+            if (!locked.empty()) {
+                adapter->show_hud_message("[psycoopdx] Locked: " + locked);
+            }
+        }
+        return true;
+    }
+
+    if (cmd == "/title" || cmd == "/badge") {
+        const std::uint8_t me = net.local_global_index();
+        std::string arg;
+        std::getline(iss, arg);
+        while (!arg.empty() && std::isspace(static_cast<unsigned char>(arg.front()))) arg.erase(arg.begin());
+        while (!arg.empty() && std::isspace(static_cast<unsigned char>(arg.back()))) arg.pop_back();
+        const std::string low = to_lower_ascii(arg);
+        auto& pst = net.session().player_sync_table(me);
+
+        if (low == "clear" || low == "none" || low == "off") {
+            pst.set("meritTitle", std::string(""));
+            if (adapter) adapter->show_hud_message("[psycoopdx] Cleared your Psychic Merit title.");
+            return true;
+        }
+        const std::int64_t mask = read_player_int(net, me, "meritMask");
+        std::vector<const PsychicMeritDef*> earned;
+        for (const auto& m : merit_catalog()) {
+            if ((mask & (static_cast<std::int64_t>(1) << static_cast<int>(m.id))) != 0) {
+                earned.push_back(&m);
+            }
+        }
+        if (earned.empty()) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] No Psychic Merits unlocked yet! Type /merits to see goals.");
+            return true;
+        }
+        if (low.empty() || low == "next" || low == "cycle") {
+            auto tv = pst.get("meritTitle");
+            const std::string cur = (tv && std::holds_alternative<std::string>(*tv)) ? std::get<std::string>(*tv) : "";
+            std::size_t next_idx = 0;
+            for (std::size_t k = 0; k < earned.size(); ++k) {
+                if (cur == earned[k]->title) {
+                    next_idx = (k + 1) % earned.size();
+                    break;
+                }
+            }
+            pst.set("meritTitle", std::string(earned[next_idx]->title));
+            if (adapter) {
+                adapter->play_sound_cue("MenuPopup");
+                adapter->show_hud_message(std::string("[psycoopdx] Equipped title: [") + earned[next_idx]->title + "]");
+            }
+            return true;
+        }
+        const PsychicMeritDef* match = find_merit_by_slug(low);
+        if (!match) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Unknown merit '" + arg + "'. Type /merits to list titles.");
+            return true;
+        }
+        if (!has_player_merit(net, me, match->id)) {
+            if (adapter) adapter->show_hud_message(std::string("[psycoopdx] Merit [") + match->title + "] is still locked: " + match->description);
+            return true;
+        }
+        pst.set("meritTitle", std::string(match->title));
+        if (adapter) {
+            adapter->play_sound_cue("MenuPopup");
+            adapter->show_hud_message(std::string("[psycoopdx] Equipped title: [") + match->title + "]");
+        }
+        return true;
+    }
+
     if (cmd == "/w" || cmd == "/whisper" || cmd == "/msg") {
         std::string target;
         if (adapter) {
@@ -2740,9 +3041,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/help") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Commands: /char | /goto | /duel <p> | /accept | /vote <m/w> | /yes | /radar | /compacthud | /photo | /mvp");
+            adapter->show_hud_message("[psycoopdx] Commands: /char | /goto | /duel <p> | /vote <m/w> | /merits | /title | /radar | /compacthud | /photo | /mvp");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode | /playlist | /nextmode | /randommode | /chaos | /potatostart | /freezestart | /scale | /onehit");
+                adapter->show_hud_message("[psycoopdx] Host: /mode | /bountystart | /readycheck | /playlist | /nextmode | /randommode | /chaos | /scale | /onehit");
             }
         }
         return true;
@@ -2774,6 +3075,7 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
         if (m == "floor_is_lava" || m == "floorislava" || m == "lava") return GameMode::FloorIsLava;
         if (m == "freeze_tag" || m == "freezetag" || m == "freeze") return GameMode::FreezeTag;
         if (m == "hot_potato" || m == "hotpotato" || m == "potato" || m == "bomb") return GameMode::HotPotato;
+        if (m == "bounty_hunt" || m == "bountyhunt" || m == "bounty") return GameMode::BountyHunt;
         return GameMode::Coop;
     }
     return mode_;
@@ -2846,6 +3148,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
             }
             advance_playlist_mode(net, adapter, connected_count >= 2);
         }
+        tick_ready_check(net, dt_seconds, adapter);
         tick_lobby_vote(net, dt_seconds, adapter);
         tick_psychic_duel(net, dt_seconds, adapter);
         last_observed_round_state_ = round_state(net);
@@ -2876,7 +3179,10 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_freeze_tag(net, dt_seconds);
     } else if (mode_ == GameMode::HotPotato) {
         tick_hot_potato(net, dt_seconds);
+    } else if (mode_ == GameMode::BountyHunt) {
+        tick_bounty_hunt(net, dt_seconds, adapter);
     }
+    tick_ready_check(net, dt_seconds, adapter);
     tick_lobby_vote(net, dt_seconds, adapter);
     tick_psychic_duel(net, dt_seconds, adapter);
 
@@ -3547,6 +3853,7 @@ void GameModeManager::tick_mental_race(CoopNetworkManager& net, float dt_seconds
             if (next_cp >= kRaceCheckpointCount) {
                 add_player_int(net, i, "score", 100);
                 add_player_int(net, i, "wins", 1);
+                award_merit(net, i, MeritId::AstralSprinter);
                 timer_sec_ = 10.0f;
                 last_published_timer_ = 10;
                 g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
@@ -4716,6 +5023,7 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
                 const std::uint8_t wi = survivors.front();
                 add_player_int(net, wi, "score", 150);
                 add_player_int(net, wi, "wins", 1);
+                award_merit(net, wi, MeritId::Untouchable);
                 winner_str = players[wi].display_name;
             }
             potato_holder_idx_ = 0xFF;
@@ -4836,6 +5144,7 @@ GameMode GameModeManager::pick_random_party_mode(CoopNetworkManager& net, Engine
         GameMode::FloorIsLava,
         GameMode::FreezeTag,
         GameMode::HotPotato,
+        GameMode::BountyHunt,
     };
     const GameMode cur = current_mode(net);
     static std::uint32_t s_rng = 0x5A3C91E7u;
@@ -4870,7 +5179,7 @@ void GameModeManager::set_party_playlist(CoopNetworkManager& net,
     if (adapter) adapter->play_sound_cue("GoalAppear");
     net.send_chat(playlist_chaos_
                       ? "PARTY PLAYLIST: CHAOS ON! Auto-rotating party modes + fresh Chaos Mutators every round! (/nextmode to skip)"
-                      : "PARTY PLAYLIST: ON! Auto-rotating through all 11 party modes after each round! (/nextmode to skip)");
+                      : "PARTY PLAYLIST: ON! Auto-rotating through all 12 party modes after each round! (/nextmode to skip)");
 }
 
 GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
@@ -4888,6 +5197,7 @@ GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
         GameMode::FloorIsLava,
         GameMode::FreezeTag,
         GameMode::HotPotato,
+        GameMode::BountyHunt,
         GameMode::BossRush,
     };
     constexpr std::size_t kCount = sizeof(kPlaylistModes) / sizeof(kPlaylistModes[0]);
@@ -4956,7 +5266,8 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
                     low != "mental_race" && low != "race" && low != "infection" && low != "infect" &&
                     low != "boss_rush" && low != "bossrush" && low != "keep_away" && low != "crown" &&
                     low != "floor_is_lava" && low != "lava" && low != "freeze_tag" && low != "freeze" &&
-                    low != "hot_potato" && low != "potato" && low != "bomb") {
+                    low != "hot_potato" && low != "potato" && low != "bomb" &&
+                    low != "bounty_hunt" && low != "bountyhunt" && low != "bounty") {
                     continue;
                 }
                 vote_kind_ = "mode";
@@ -5192,6 +5503,7 @@ void GameModeManager::tick_psychic_duel(CoopNetworkManager& net, float dt_second
         auto award_winner = [&](std::uint8_t win_idx, std::uint8_t lose_idx, const char* reason) {
             add_player_int(net, win_idx, "score", 50);
             add_player_int(net, win_idx, "wins", 1);
+            award_merit(net, win_idx, MeritId::MindDuelist, win_idx == net.local_global_index() ? adapter : nullptr);
             if (adapter) adapter->play_sound_cue("YouWin");
             net.send_chat("PSYCHIC DUEL WINNER: " + players[win_idx].display_name + " defeated " +
                           players[lose_idx].display_name + " (" + reason + ", +50 pts, 1W)!");
@@ -5228,6 +5540,397 @@ void GameModeManager::tick_psychic_duel(CoopNetworkManager& net, float dt_second
                 end_duel_clean(true);
             }
         }
+    }
+}
+
+void GameModeManager::restore_bounty_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter) {
+    if (!bounty_ff_override_active_) return;
+    bounty_ff_override_active_ = false;
+    if (net.role() == NetworkRole::Host) {
+        net.set_friendly_fire(bounty_saved_ff_, adapter);
+    }
+}
+
+void GameModeManager::start_bounty_hunt(CoopNetworkManager& net,
+                                        EngineAdapter* adapter,
+                                        const std::string& arena_level,
+                                        float round_seconds,
+                                        std::int64_t score_goal) {
+    if (net.role() != NetworkRole::Host) return;
+    if (mode_ != GameMode::BountyHunt) {
+        round_number_ = 0;
+    }
+    mode_ = GameMode::BountyHunt;
+    pending_arena_reanchor_level_.clear();
+    bounty_round_duration_sec_ = std::clamp(round_seconds, 45.0f, 360.0f);
+    bounty_score_goal_ = std::clamp<std::int64_t>(score_goal, 100, 1000);
+    timer_sec_ = bounty_round_duration_sec_;
+    last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
+    bounty_value_ = 50;
+    bounty_escalate_accum_ = 0.0f;
+    bounty_survive_accum_ = 0.0f;
+    bounty_shield_sec_ = 3.0f;
+    last_published_cooldown_ = 3;
+    bounty_streak_sec_.fill(0.0f);
+    ++round_number_;
+
+    if (!bounty_ff_override_active_) {
+        bounty_saved_ff_ = net.friendly_fire();
+        bounty_ff_override_active_ = true;
+    }
+    net.set_friendly_fire(true, adapter);
+
+    const auto& players = net.session().network_players();
+    const std::string target_lvl = arena_level.empty() ? players[0].level_code : arena_level;
+    const auto picked = pick_initial_seekers(net, 1, round_number_ == 1);
+    bounty_target_idx_ = picked.empty() ? 0 : picked.front();
+
+    auto& g = net.session().global_sync_table();
+    g.set("gamemode", std::string("bounty_hunt"));
+    g.set("arenaLevel", target_lvl);
+    g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+    g.set("roundNumber", round_number_);
+    g.set("timer", last_published_timer_);
+    g.set("scoreGoal", bounty_score_goal_);
+    g.set("winner", std::string(""));
+    g.set("podiumSummary", std::string(""));
+    g.set("bountyTarget", players[bounty_target_idx_].display_name);
+    g.set("bountyTargetIdx", static_cast<std::int64_t>(bounty_target_idx_));
+    g.set("bountyValue", bounty_value_);
+    g.set("bountyShield", static_cast<std::int64_t>(3));
+
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        auto& pst = net.session().player_sync_table(i);
+        pst.set("isSeeker", i == bounty_target_idx_);
+        pst.set("isCaught", false);
+        pst.set("score", static_cast<std::int64_t>(0));
+        pst.set("tags", static_cast<std::int64_t>(0));
+    }
+
+    if (!arena_level.empty()) {
+        bool any_other_level = false;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (players[i].connected && players[i].level_code != arena_level) {
+                any_other_level = true;
+                break;
+            }
+        }
+        if (any_other_level) {
+            net.broadcast_warp(arena_level, players[0].level_code != arena_level ? adapter : nullptr);
+        }
+    }
+    net.send_chat("Psychic Bounty Hunt Round #" + std::to_string(round_number_) + "! MOST WANTED: " +
+                  players[bounty_target_idx_].display_name + " (" + std::to_string(bounty_value_) +
+                  " PTS, escalates +15/10s up to 150)! First to " + std::to_string(bounty_score_goal_) + " PTS wins!");
+}
+
+void GameModeManager::tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    (void)net.drain_collected_records();
+    const RoundState state = round_state(net);
+    auto& g = net.session().global_sync_table();
+    const auto& players = net.session().network_players();
+
+    if (state == RoundState::Ended) {
+        timer_sec_ -= dt_seconds;
+        const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+        if (sec_left != last_published_timer_) {
+            last_published_timer_ = sec_left;
+            g.set("timer", sec_left);
+        }
+        if (timer_sec_ <= 0.0f) {
+            int connected_count = 0;
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (players[i].connected) ++connected_count;
+            }
+            if (connected_count >= 2) {
+                start_bounty_hunt(net, adapter, "", bounty_round_duration_sec_, bounty_score_goal_);
+            } else {
+                g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+                g.set("timer", static_cast<std::int64_t>(0));
+            }
+        }
+        return;
+    }
+    if (state != RoundState::Active) return;
+
+    const std::string& host_lvl = players[0].level_code;
+    int connected_count = 0;
+    std::vector<std::uint8_t> in_arena;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        ++connected_count;
+        if (host_lvl.empty() || players[i].level_code == host_lvl) {
+            in_arena.push_back(i);
+        }
+    }
+    if (connected_count < 2) {
+        bounty_target_idx_ = 0xFF;
+        bounty_shield_sec_ = 0.0f;
+        restore_bounty_friendly_fire(net, adapter);
+        g.set("bountyTarget", std::string(""));
+        g.set("bountyTargetIdx", static_cast<std::int64_t>(-1));
+        g.set("bountyValue", static_cast<std::int64_t>(0));
+        g.set("bountyShield", static_cast<std::int64_t>(0));
+        g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+        g.set("timer", static_cast<std::int64_t>(0));
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            net.session().player_sync_table(i).set("isSeeker", false);
+        }
+        net.send_chat("Bounty Hunt paused: waiting for at least 2 players.");
+        return;
+    }
+    if (in_arena.size() < 2) {
+        return;
+    }
+
+    auto assign_new_target = [&](std::uint8_t new_target) {
+        bounty_target_idx_ = new_target;
+        bounty_value_ = 50;
+        bounty_escalate_accum_ = 0.0f;
+        bounty_survive_accum_ = 0.0f;
+        bounty_shield_sec_ = 3.0f;
+        last_published_cooldown_ = 3;
+        bounty_streak_sec_.fill(0.0f);
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            net.session().player_sync_table(i).set("isSeeker", i == bounty_target_idx_);
+        }
+        g.set("bountyTarget", players[bounty_target_idx_].display_name);
+        g.set("bountyTargetIdx", static_cast<std::int64_t>(bounty_target_idx_));
+        g.set("bountyValue", bounty_value_);
+        g.set("bountyShield", static_cast<std::int64_t>(3));
+    };
+
+    const bool target_in_arena = (bounty_target_idx_ < kMaxPlayers) &&
+                                 players[bounty_target_idx_].connected &&
+                                 (host_lvl.empty() || players[bounty_target_idx_].level_code == host_lvl);
+    if (!target_in_arena) {
+        assign_new_target(in_arena.front());
+        net.send_chat("New MOST WANTED target: " + players[bounty_target_idx_].display_name + " (50 PTS)!");
+    }
+
+    if (bounty_shield_sec_ > 0.0f) {
+        bounty_shield_sec_ = std::max(0.0f, bounty_shield_sec_ - dt_seconds);
+    }
+    const std::int64_t sh_i = static_cast<std::int64_t>(std::ceil(bounty_shield_sec_));
+    if (sh_i != last_published_cooldown_) {
+        last_published_cooldown_ = sh_i;
+        g.set("bountyShield", sh_i);
+    }
+
+    // Most Wanted survival points (+5 pts every 5s) + Untouchable merit at 30s streak
+    if (bounty_target_idx_ < kMaxPlayers) {
+        bounty_streak_sec_[bounty_target_idx_] += dt_seconds;
+        if (bounty_streak_sec_[bounty_target_idx_] >= 30.0f) {
+            award_merit(net, bounty_target_idx_, MeritId::Untouchable,
+                        bounty_target_idx_ == net.local_global_index() ? adapter : nullptr);
+        }
+        bounty_survive_accum_ += dt_seconds;
+        while (bounty_survive_accum_ >= 5.0f) {
+            bounty_survive_accum_ -= 5.0f;
+            add_player_int(net, bounty_target_idx_, "score", 5);
+        }
+        // Bounty value escalates +15 every 10s up to 150 PTS
+        bounty_escalate_accum_ += dt_seconds;
+        while (bounty_escalate_accum_ >= 10.0f) {
+            bounty_escalate_accum_ -= 10.0f;
+            if (bounty_value_ < 150) {
+                bounty_value_ = std::min<std::int64_t>(150, bounty_value_ + 15);
+                g.set("bountyValue", bounty_value_);
+                net.send_chat("BOUNTY ESCALATION! " + players[bounty_target_idx_].display_name +
+                              " is now worth " + std::to_string(bounty_value_) + " PTS!");
+            }
+        }
+    }
+
+    // Check if any Hunter claims the Most Wanted bounty (close-range takedown OR PvP KO to 0 HP)
+    std::uint8_t claimant = 0xFF;
+    if (bounty_shield_sec_ <= 0.0f && bounty_target_idx_ < kMaxPlayers && net.has_player_state(bounty_target_idx_)) {
+        const auto& tstate = net.latest_player_state(bounty_target_idx_);
+        const bool target_ko = (tstate.health == 0);
+        float best_dist = 1e9f;
+        for (std::uint8_t i : in_arena) {
+            if (i == bounty_target_idx_ || !net.has_player_state(i)) continue;
+            const float d = distance_3d(tstate.position, net.latest_player_state(i).position);
+            if (d <= bounty_takedown_radius_ && d < best_dist) {
+                best_dist = d;
+                claimant = i;
+            } else if (target_ko && d < best_dist) {
+                best_dist = d;
+                claimant = i;
+            }
+        }
+    }
+
+    auto finish_bounty_round = [&](const std::string& winner_str, const std::string& msg) {
+        bounty_target_idx_ = 0xFF;
+        bounty_shield_sec_ = 0.0f;
+        restore_bounty_friendly_fire(net, adapter);
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            net.session().player_sync_table(i).set("isSeeker", false);
+        }
+        g.set("bountyTarget", std::string(""));
+        g.set("bountyTargetIdx", static_cast<std::int64_t>(-1));
+        g.set("bountyValue", static_cast<std::int64_t>(0));
+        g.set("bountyShield", static_cast<std::int64_t>(0));
+        g.set("winner", winner_str);
+        g.set("podiumSummary", build_podium_summary(net));
+        g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+        timer_sec_ = 10.0f;
+        last_published_timer_ = 10;
+        g.set("timer", static_cast<std::int64_t>(10));
+        net.send_chat(msg);
+    };
+
+    if (claimant < kMaxPlayers) {
+        const std::uint8_t old_target = bounty_target_idx_;
+        const std::int64_t claimed_pts = bounty_value_;
+        add_player_int(net, claimant, "score", claimed_pts);
+        add_player_int(net, claimant, "tags", 1);
+        if (claimed_pts >= 100) {
+            award_merit(net, claimant, MeritId::BountyHunter,
+                        claimant == net.local_global_index() ? adapter : nullptr);
+        }
+        if (adapter) adapter->play_sound_cue("GoalAppear");
+        const std::int64_t new_score = read_player_int(net, claimant, "score");
+        net.send_chat("BOUNTY CLAIMED! " + players[claimant].display_name + " took down " +
+                      players[old_target].display_name + " for +" + std::to_string(claimed_pts) +
+                      " PTS and is now MOST WANTED!");
+        if (new_score >= bounty_score_goal_) {
+            add_player_int(net, claimant, "wins", 1);
+            finish_bounty_round(players[claimant].display_name,
+                                "PSYCHIC BOUNTY HUNT WINNER: " + players[claimant].display_name +
+                                " hit " + std::to_string(new_score) + " PTS!");
+            return;
+        }
+        assign_new_target(claimant);
+    }
+
+    // Check if Most Wanted hit the score goal purely via survival points
+    if (bounty_target_idx_ < kMaxPlayers) {
+        const std::int64_t tscore = read_player_int(net, bounty_target_idx_, "score");
+        if (tscore >= bounty_score_goal_) {
+            add_player_int(net, bounty_target_idx_, "wins", 1);
+            finish_bounty_round(players[bounty_target_idx_].display_name,
+                                "PSYCHIC BOUNTY HUNT WINNER: " + players[bounty_target_idx_].display_name +
+                                " survived to " + std::to_string(tscore) + " PTS!");
+            return;
+        }
+    }
+
+    timer_sec_ = std::max(0.0f, timer_sec_ - dt_seconds);
+    const std::int64_t sec_left = static_cast<std::int64_t>(std::ceil(timer_sec_));
+    if (sec_left != last_published_timer_) {
+        last_published_timer_ = sec_left;
+        g.set("timer", sec_left);
+    }
+    if (timer_sec_ <= 0.0f) {
+        std::int64_t best_score = 0;
+        const std::string winner_str = find_top_scorer_and_award_win(net, best_score);
+        finish_bounty_round(winner_str,
+                            "Psychic Bounty Hunt time's up! Winner: " + winner_str +
+                            " (" + std::to_string(best_score) + " PTS)!");
+    }
+}
+
+bool GameModeManager::start_ready_check(CoopNetworkManager& net,
+                                        EngineAdapter* adapter,
+                                        float duration_seconds) {
+    if (net.role() != NetworkRole::Host) return false;
+    const auto& players = net.session().network_players();
+    int connected_cnt = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        ++connected_cnt;
+        net.session().player_sync_table(i).set("ready", i == net.local_global_index());
+    }
+    readycheck_active_ = true;
+    ++readycheck_id_;
+    readycheck_remaining_sec_ = std::clamp(duration_seconds, 5.0f, 60.0f);
+    last_published_readycheck_sec_ = static_cast<std::int64_t>(std::ceil(readycheck_remaining_sec_));
+    auto& g = net.session().global_sync_table();
+    g.set("readyCheckActive", true);
+    g.set("readyCheckId", readycheck_id_);
+    g.set("readyCheckReady", static_cast<std::int64_t>(connected_cnt > 0 ? 1 : 0));
+    g.set("readyCheckTotal", static_cast<std::int64_t>(connected_cnt));
+    g.set("readyCheckSec", last_published_readycheck_sec_);
+    if (adapter) adapter->play_sound_cue("MenuPopup");
+    net.send_chat("LOBBY READY-CHECK STARTED! Type /ready or open F2 to confirm Ready (" +
+                  std::to_string(last_published_readycheck_sec_) + "s)!");
+    return true;
+}
+
+bool GameModeManager::cancel_ready_check(CoopNetworkManager& net, EngineAdapter* adapter) {
+    if (net.role() != NetworkRole::Host || !readycheck_active_) return false;
+    readycheck_active_ = false;
+    readycheck_remaining_sec_ = 0.0f;
+    last_published_readycheck_sec_ = 0;
+    auto& g = net.session().global_sync_table();
+    g.set("readyCheckActive", false);
+    g.set("readyCheckSec", static_cast<std::int64_t>(0));
+    if (adapter) adapter->play_sound_cue("MenuCancel");
+    net.send_chat("Lobby Ready-Check cancelled by Host.");
+    return true;
+}
+
+void GameModeManager::tick_ready_check(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    if (net.role() != NetworkRole::Host || !readycheck_active_) return;
+    const auto& players = net.session().network_players();
+    auto& g = net.session().global_sync_table();
+
+    int connected_cnt = 0;
+    int ready_cnt = 0;
+    std::string unready_names;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        ++connected_cnt;
+        auto rv = net.session().player_sync_table(i).get("ready");
+        if (rv && std::holds_alternative<bool>(*rv) && std::get<bool>(*rv)) {
+            ++ready_cnt;
+        } else {
+            if (!unready_names.empty()) unready_names += ", ";
+            unready_names += players[i].display_name;
+        }
+    }
+    g.set("readyCheckReady", static_cast<std::int64_t>(ready_cnt));
+    g.set("readyCheckTotal", static_cast<std::int64_t>(connected_cnt));
+
+    if (connected_cnt > 0 && ready_cnt >= connected_cnt) {
+        readycheck_active_ = false;
+        readycheck_remaining_sec_ = 0.0f;
+        last_published_readycheck_sec_ = 0;
+        g.set("readyCheckActive", false);
+        g.set("readyCheckSec", static_cast<std::int64_t>(0));
+        if (adapter) adapter->play_sound_cue("YouWin");
+        net.send_chat("ALL PLAYERS READY (" + std::to_string(ready_cnt) + "/" +
+                      std::to_string(connected_cnt) + ")! Launching countdown!");
+        const GameMode active_mode = current_mode(net);
+        const RoundState rs = round_state(net);
+        if (active_mode != GameMode::Coop && connected_cnt >= 2 &&
+            (rs == RoundState::Waiting || rs == RoundState::Ended)) {
+            start_active_mode_round(net, adapter);
+        }
+        net.start_countdown(3, adapter);
+        return;
+    }
+
+    readycheck_remaining_sec_ = std::max(0.0f, readycheck_remaining_sec_ - dt_seconds);
+    const std::int64_t sec = static_cast<std::int64_t>(std::ceil(readycheck_remaining_sec_));
+    if (sec != last_published_readycheck_sec_) {
+        last_published_readycheck_sec_ = sec;
+        g.set("readyCheckSec", sec);
+    }
+    if (readycheck_remaining_sec_ <= 0.0f) {
+        readycheck_active_ = false;
+        g.set("readyCheckActive", false);
+        g.set("readyCheckSec", static_cast<std::int64_t>(0));
+        if (adapter) adapter->play_sound_cue("MenuCancel");
+        net.send_chat("READY-CHECK EXPIRED (" + std::to_string(ready_cnt) + "/" +
+                      std::to_string(connected_cnt) + " ready). Waiting on: " +
+                      (unready_names.empty() ? "players" : unready_names) + ".");
     }
 }
 

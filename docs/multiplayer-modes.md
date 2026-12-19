@@ -66,7 +66,14 @@ All ten party and competitive modes below automatically unlock all 8 PSI powers,
 - Run into any alive rival (`<= 1.45m`) after the **1.5-second pass shield** expires to hand off the bomb for **+20 pts**!
 - When the fuse hits zero, the Psychic Bomb detonates (`FirestartingDetonate` SFX), eliminating the holder! Every surviving player earns **+30 pts** per wave, and the last Psychonaut standing wins **+150 pts** + Win!
 
-## Party Chaos Mutators, Random Party Mode, Lobby Voting, Fun Physics & Quality of Life
+### 13. Psychic Bounty Hunt (`bounty_hunt` / `bounty`)
+- One rotating player is marked **MOST WANTED** with a glowing red 3D aura and a pulsing red `WANTED` radar warning triangle!
+- The Most Wanted bounty starts at **50 PTS** and escalates by **+15 PTS every 10 seconds** they stay alive (up to **150 PTS**), while the Most Wanted player earns **+5 PTS every 5 seconds** of survival (and unlocks the **Untouchable** Merit Badge at a 30s streak!).
+- Friendly Fire auto-enables during active rounds (and cleanly restores when the round ends or mode switches). Claiming the bounty via close-range takedown or PvP KO after the 3-second claim shield awards the full escalating bounty and transfers **MOST WANTED** to the hunter! First to **250 PTS** (or highest score when time expires) wins!
+
+## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life
+- **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements organically across all 13 modes (**First Catch**, **Bounty Hunter**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `TAB` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
+- **Smart Lobby Ready-Check (`/readycheck [sec|cancel]`):** Host starts a synced 20-second Ready-Check banner across the whole lobby with a dynamic `F2` Quick Menu **Confirm Ready-Check [READY UP]** button. Once 100% of players confirm Ready, the match automatically launches a 3-2-1-GO! countdown (and starts the active competitive round if waiting)!
 - **Party Chaos Mutators (`/chaos [roll|off|1..5]`):** Host can roll or apply 5 curated party rule combinations with one click from `/chaos` or `F2 -> Roll Party Chaos Mutator`: **1. Moon Giants** (50% Gravity + 160% Giant), **2. Tiny Turbo** (55% Tiny + 165% Turbo Speed), **3. Heavy Brawlers** (150% Gravity + 125% Big + Collision + PvP), **4. Glass Cannon** (150% Turbo + One-Hit KO), and **5. Psychic Anarchy** (75% Low-G + 135% Big + 135% Speed + Collision + PvP), plus `/chaos off` to restore normal rules cleanly.
 - **Random Party Mode (`/randommode` / `/shuffle`):** Host can spin a non-repeating random selection across all 11 competitive party modes via `/randommode` or `F2 -> Roll Random Party Mode`.
 - **Multiplayer Lobby Map & Mode Voting (`/vote <mode|world>`, `/yes`, `/no`):** Any connected player (Host or Client) can propose switching modes (e.g. `/vote potato`, `/vote lava`) or warping the lobby to a map (`/vote milkman`, respects Co-op Gated mode and active competitive round locks). A live 20-second countdown banner (`VOTE: <label> (X/Y YES, Zs) - /yes or /no`) and dynamic `F2` Quick Menu **Vote YES / Vote NO** buttons appear for everyone; strict majority (`> 50%`) executes automatically!
@@ -174,8 +181,11 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/tp [player]` - Teleport or warp to a specific teammate (automatically disabled during active Hide & Seek, Tag, and Censor Infection rounds)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
 - `/ready` - Toggle Ready status (`[RDY]` in roster and waiting HUD; notifies Host when all players are ready)
+- `/readycheck [seconds|cancel]` (alias `/rc`) - Start or cancel a synced Lobby Ready-Check (Host); auto-starts the countdown/round once 100% of players confirm Ready
+- `/merits` / `/title <name|next|clear>` - View all 10 Psychic Merit Badges and equip/cycle/clear your synced Roster title badge
 - `/players` (alias `/who`) - Print connected players with slot, character, world, ping, and role flags
-- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush|keep_away|floor_is_lava|freeze_tag|hot_potato>` - Change lobby gamemode across all 12 modes (Host; broadcasts a synced objective briefing and chime to all players)
+- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush|keep_away|floor_is_lava|freeze_tag|hot_potato|bounty_hunt>` - Change lobby gamemode across all 13 modes (Host; broadcasts a synced objective briefing and chime to all players)
+- `/bountystart [world] [seconds] [goal]` (aliases `/bounty`, `/bountyhunt`) - Start a Psychic Bounty Hunt round (Host)
 - `/potatostart [world] [fuse_sec]` (aliases `/hotpotato`, `/bombstart`) - Start a Psychic Hot Potato bomb-passing elimination round (Host)
 - `/freezestart [world] [seconds]` - Start a Psychic Freeze Tag round (Host)
 - `/lavastart [world] [seconds]` (alias `/floorislava`) - Start a Floor Is Lava survival round (Host)

@@ -154,6 +154,7 @@ GAMEMODES: tuple[tuple[str, str], ...] = (
     ("floor_is_lava", "Floor Is Lava"),
     ("freeze_tag", "Psychic Freeze Tag"),
     ("hot_potato", "Psychic Hot Potato"),
+    ("bounty_hunt", "Psychic Bounty Hunt"),
 )
 
 GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
@@ -204,6 +205,10 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     "hot_potato": (
         "PSYCHIC HOT POTATO",
         "A ticking Psychic Bomb shrinks from 15s down to 8s each wave! Touch an alive rival after the 1.5s shield to pass it (+20 pts); detonation eliminates the holder and last standing wins (+150 pts)!",
+    ),
+    "bounty_hunt": (
+        "PSYCHIC BOUNTY HUNT",
+        "One rotating player is marked MOST WANTED with an escalating bounty (50 to 150 PTS, +15 every 10s)! PvP auto-enables: hunt the pulsing red target to claim the bounty (+50-150 pts) or survive as Most Wanted (+5 pts/5s)!",
     ),
 }
 

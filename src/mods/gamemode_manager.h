@@ -22,6 +22,27 @@ enum class GameMode : std::uint8_t {
     FloorIsLava = 9,
     FreezeTag = 10,
     HotPotato = 11,
+    BountyHunt = 12,
+};
+
+enum class MeritId : std::uint8_t {
+    FirstCatch = 0,
+    BountyHunter = 1,
+    Untouchable = 2,
+    MindDuelist = 3,
+    MindCollector = 4,
+    PsychicChampion = 5,
+    PsychicMedic = 6,
+    AstralSprinter = 7,
+    BossSlayer = 8,
+    CampLegend = 9,
+};
+
+struct PsychicMeritDef {
+    MeritId id;
+    const char* slug;
+    const char* title;
+    const char* description;
 };
 
 struct BossRushStage {
@@ -54,8 +75,17 @@ public:
     static constexpr int kRaceCheckpointCount = 5;
     static constexpr int kKothZoneCount = 5;
     static constexpr int kBossRushStageCount = 7;
+    static constexpr int kMeritCount = 10;
 
     static const std::array<BossRushStage, kBossRushStageCount>& boss_rush_stages();
+    static const std::array<PsychicMeritDef, kMeritCount>& merit_catalog();
+    static const PsychicMeritDef* find_merit_by_slug(const std::string& slug);
+    static bool award_merit(CoopNetworkManager& net,
+                            std::uint8_t player_idx,
+                            MeritId merit,
+                            EngineAdapter* adapter = nullptr);
+    static std::int64_t count_player_merits(const CoopNetworkManager& net, std::uint8_t player_idx);
+    static bool has_player_merit(const CoopNetworkManager& net, std::uint8_t player_idx, MeritId merit);
 
     void configure_rules(const GameModeRules& rules);
     const GameModeRules& rules() const { return rules_; }
@@ -111,6 +141,16 @@ public:
                           EngineAdapter* adapter,
                           const std::string& arena_level = "",
                           float fuse_seconds = 15.0f);
+    void start_bounty_hunt(CoopNetworkManager& net,
+                           EngineAdapter* adapter,
+                           const std::string& arena_level = "",
+                           float round_seconds = 150.0f,
+                           std::int64_t score_goal = 250);
+    bool start_ready_check(CoopNetworkManager& net,
+                           EngineAdapter* adapter,
+                           float duration_seconds = 20.0f);
+    bool cancel_ready_check(CoopNetworkManager& net, EngineAdapter* adapter);
+    bool is_ready_check_active() const { return readycheck_active_; }
     void apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter, int mutator_idx = -1);
     GameMode pick_random_party_mode(CoopNetworkManager& net, EngineAdapter* adapter);
     void set_party_playlist(CoopNetworkManager& net, EngineAdapter* adapter, bool enabled, bool with_chaos = false);
@@ -166,6 +206,9 @@ private:
     void tick_floor_is_lava(CoopNetworkManager& net, float dt_seconds);
     void tick_freeze_tag(CoopNetworkManager& net, float dt_seconds);
     void tick_hot_potato(CoopNetworkManager& net, float dt_seconds);
+    void tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void restore_bounty_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter);
+    void tick_ready_check(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_duel(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void cancel_active_duel(CoopNetworkManager& net, EngineAdapter* adapter);
@@ -234,6 +277,21 @@ private:
     int potato_wave_ = 1;
     std::uint8_t potato_holder_idx_ = 0xFF;
     std::int64_t last_published_potato_fuse_ = -1;
+    float bounty_round_duration_sec_ = 150.0f;
+    std::int64_t bounty_score_goal_ = 250;
+    std::uint8_t bounty_target_idx_ = 0xFF;
+    std::int64_t bounty_value_ = 50;
+    float bounty_escalate_accum_ = 0.0f;
+    float bounty_survive_accum_ = 0.0f;
+    float bounty_shield_sec_ = 0.0f;
+    float bounty_takedown_radius_ = 155.0f;
+    bool bounty_saved_ff_ = false;
+    bool bounty_ff_override_active_ = false;
+    std::array<float, kMaxPlayers> bounty_streak_sec_{};
+    bool readycheck_active_ = false;
+    std::int64_t readycheck_id_ = 0;
+    float readycheck_remaining_sec_ = 0.0f;
+    std::int64_t last_published_readycheck_sec_ = -1;
     int last_chaos_mutator_ = 0;
     bool playlist_enabled_ = false;
     bool playlist_chaos_ = false;
