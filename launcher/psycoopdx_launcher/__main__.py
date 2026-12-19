@@ -376,7 +376,13 @@ def run_gui(
             )
             status_row = Gtk.Box(spacing=6)
             self.sidebar_install_pill = make_pill("Checking…")
-            status_row.append(self.sidebar_install_pill)
+            self.sidebar_install_btn = Gtk.Button(
+                child=self.sidebar_install_pill,
+                css_classes=["flat", "psy-install-pill-btn"],
+                tooltip_text="Click to configure Psychonauts game folder",
+            )
+            self.sidebar_install_btn.connect("clicked", lambda *_: self.nav_list.select_row(self.nav_rows["profile"]))
+            status_row.append(self.sidebar_install_btn)
             lan_lbl = Gtk.Label(
                 label=self.lan_ip,
                 xalign=1,
@@ -417,7 +423,7 @@ def run_gui(
 
         def _build_content(self) -> None:
             content_toolbar = Adw.ToolbarView()
-            self.content_title = Adw.WindowTitle(title="Host Lobby")
+            self.content_title = Adw.WindowTitle(title="Host Game")
             header = Adw.HeaderBar(title_widget=self.content_title)
 
             logs_btn = Gtk.Button(
@@ -449,7 +455,7 @@ def run_gui(
 
             content_toolbar.set_content(self.content_stack)
             self.split_view.set_content(
-                Adw.NavigationPage(child=content_toolbar, title="Host Lobby")
+                Adw.NavigationPage(child=content_toolbar, title="Host Game")
             )
 
         def _wrap_clamped_page(self, body: Gtk.Box) -> Gtk.ScrolledWindow:
@@ -508,6 +514,11 @@ def run_gui(
 
             # Compact Profile Bar (edit name & character once on Your Profile!)
             profile_bar = Gtk.Box(spacing=10, css_classes=["psy-hint-box"])
+            self.host_profile_avatar = Gtk.Label(
+                label="R",
+                valign=Gtk.Align.CENTER,
+                css_classes=["psy-avatar-badge-sm", "psy-char-raz"],
+            )
             self.host_profile_lbl = Gtk.Label(label="", xalign=0, hexpand=True, css_classes=["heading"])
             edit_prof_btn = make_button(
                 "Edit Profile",
@@ -516,6 +527,7 @@ def run_gui(
                 styles=("flat",),
             )
             edit_prof_btn.set_valign(Gtk.Align.CENTER)
+            profile_bar.append(self.host_profile_avatar)
             profile_bar.append(self.host_profile_lbl)
             profile_bar.append(edit_prof_btn)
             body.append(profile_bar)
@@ -609,14 +621,15 @@ def run_gui(
             if saved_slot in slot_ids:
                 self.save_slot_row.set_selected(slot_ids.index(saved_slot))
             self.save_slot_row.connect("notify::selected", lambda *_: self._on_save_slot_changed())
-            reset_save_btn = make_button(
+            self.reset_save_btn = make_button(
                 "Reset",
                 self._on_reset_save_slot,
                 icon="user-trash-symbolic",
                 styles=("flat",),
             )
-            reset_save_btn.set_valign(Gtk.Align.CENTER)
-            self.save_slot_row.add_suffix(reset_save_btn)
+            self.reset_save_btn.set_valign(Gtk.Align.CENTER)
+            self.reset_save_btn.set_tooltip_text("Reset selected Co-op save slot")
+            self.save_slot_row.add_suffix(self.reset_save_btn)
             self.coop_rules_group.add(self.save_slot_row)
 
             self.show_story_intro_row = Adw.SwitchRow(
@@ -659,22 +672,6 @@ def run_gui(
             self.unlock_all_items_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
             self.coop_rules_group.add(self.unlock_all_items_row)
 
-            self.coop_revive_row = Adw.SwitchRow(
-                title=esc("Co-op Psychic Revive"),
-                subtitle=esc("Downed players wait in stasis for 20s so teammates can walk close and revive them"),
-                active=bool(self.prefs.get("coop_revive", True)),
-            )
-            self.coop_revive_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
-            self.coop_rules_group.add(self.coop_revive_row)
-
-            self.shared_healing_row = Adw.SwitchRow(
-                title=esc("Shared Co-op Healing"),
-                subtitle=esc("Picking up health orbs shares +1 HP with teammates in the same map"),
-                active=bool(self.prefs.get("shared_healing", True)),
-            )
-            self.shared_healing_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
-            self.coop_rules_group.add(self.shared_healing_row)
-
             self.skip_intro_row = Adw.SwitchRow(
                 title="Skip Title Menus on Launch",
                 subtitle="Skip opening logos and title screen directly into your Co-op lobby",
@@ -683,6 +680,42 @@ def run_gui(
             self.skip_intro_row.connect("notify::active", self._save_prefs_from_ui)
             self.coop_rules_group.add(self.skip_intro_row)
             body.append(self.coop_rules_group)
+
+            # Boss Rush Gauntlet Info Card (matches macOS/Windows)
+            self.boss_rush_group = Adw.PreferencesGroup(
+                title=esc("Co-op Boss Rush Gauntlet"),
+                description=esc("Defeat all 7 Psychonauts bosses back-to-back with all 8 PSI powers & key items unlocked automatically."),
+            )
+            self.boss_rush_group.add(
+                Adw.ActionRow(
+                    title=esc("7-Stage Boss Sequence"),
+                    subtitle=esc("Linda -> Mega Censor -> Jasper -> Kochamara -> Matador -> Tank -> Butcher"),
+                )
+            )
+            self.boss_rush_group.set_visible(False)
+            body.append(self.boss_rush_group)
+
+            # Shared Team Survival Options (shown for both Co-op Campaign & Boss Rush)
+            self.team_support_group = Adw.PreferencesGroup(
+                title=esc("Team Survival & Support"),
+                description=esc("Customize co-op revives and shared health orbs for Co-op Campaign and Boss Rush."),
+            )
+            self.coop_revive_row = Adw.SwitchRow(
+                title=esc("Co-op Psychic Revive"),
+                subtitle=esc("Downed players wait in stasis for 20s so teammates can walk close and revive them"),
+                active=bool(self.prefs.get("coop_revive", True)),
+            )
+            self.coop_revive_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.team_support_group.add(self.coop_revive_row)
+
+            self.shared_healing_row = Adw.SwitchRow(
+                title=esc("Shared Co-op Healing"),
+                subtitle=esc("Picking up health orbs shares +1 HP with teammates in the same map"),
+                active=bool(self.prefs.get("shared_healing", True)),
+            )
+            self.shared_healing_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.team_support_group.add(self.shared_healing_row)
+            body.append(self.team_support_group)
 
             # Party / Competitive Rules (shown ONLY for Hide & Seek, Tag, Hunt, KotH, Race, Infection)
             self.party_rules_group = Adw.PreferencesGroup(
@@ -988,14 +1021,15 @@ def run_gui(
                 text=self.prefs.get("relay_server", ""),
             )
             self.host_relay_row.connect("changed", self._on_host_relay_changed)
-            test_host_relay_btn = make_button(
+            self.host_relay_row.connect("entry-activated", self._on_test_host_relay)
+            self.test_host_relay_btn = make_button(
                 "Test",
                 self._on_test_host_relay,
                 icon="network-transmit-receive-symbolic",
                 styles=("flat",),
             )
-            test_host_relay_btn.set_valign(Gtk.Align.CENTER)
-            self.host_relay_row.add_suffix(test_host_relay_btn)
+            self.test_host_relay_btn.set_valign(Gtk.Align.CENTER)
+            self.host_relay_row.add_suffix(self.test_host_relay_btn)
             self.host_online_group.add(self.host_relay_row)
 
             self.host_recent_relays_row = Adw.ActionRow(title=esc("Recent Relays"))
@@ -1106,6 +1140,11 @@ def run_gui(
 
             # Compact Profile Bar (no duplicated name/character fields!)
             jprof_bar = Gtk.Box(spacing=10, css_classes=["psy-hint-box"])
+            self.join_profile_avatar = Gtk.Label(
+                label="R",
+                valign=Gtk.Align.CENTER,
+                css_classes=["psy-avatar-badge-sm", "psy-char-raz"],
+            )
             self.join_profile_lbl = Gtk.Label(label="", xalign=0, hexpand=True, css_classes=["heading"])
             jedit_btn = make_button(
                 "Edit Profile",
@@ -1114,6 +1153,7 @@ def run_gui(
                 styles=("flat",),
             )
             jedit_btn.set_valign(Gtk.Align.CENTER)
+            jprof_bar.append(self.join_profile_avatar)
             jprof_bar.append(self.join_profile_lbl)
             jprof_bar.append(jedit_btn)
             body.append(jprof_bar)
@@ -1143,7 +1183,7 @@ def run_gui(
             )
             self.lan_empty_row = Adw.ActionRow(
                 title=esc("Listening for LAN lobbies…"),
-                subtitle=esc("Ask the host to click 'Host & Launch', or switch to 'Online Server Browser' or 'Invite / Room Code' above."),
+                subtitle=esc("Ask the host to click 'Host & Launch', paste an Invite Code below, or switch to 'Online Browser' above."),
             )
             spinner = Gtk.Spinner(spinning=True, valign=Gtk.Align.CENTER)
             self.lan_empty_row.add_prefix(spinner)
@@ -1161,23 +1201,24 @@ def run_gui(
                 text=self.prefs.get("relay_server", ""),
             )
             self.join_relay_row.connect("changed", self._on_join_relay_changed)
-            test_join_relay_btn = make_button(
+            self.join_relay_row.connect("entry-activated", self._on_refresh_online_lobbies)
+            self.test_join_relay_btn = make_button(
                 "Test",
                 self._on_test_join_relay,
                 icon="network-transmit-receive-symbolic",
                 styles=("flat",),
             )
-            test_join_relay_btn.set_valign(Gtk.Align.CENTER)
-            self.join_relay_row.add_suffix(test_join_relay_btn)
+            self.test_join_relay_btn.set_valign(Gtk.Align.CENTER)
+            self.join_relay_row.add_suffix(self.test_join_relay_btn)
 
-            refresh_online_btn = make_button(
+            self.refresh_online_btn = make_button(
                 "Refresh",
                 self._on_refresh_online_lobbies,
                 icon="view-refresh-symbolic",
                 styles=("suggested-action", "pill"),
             )
-            refresh_online_btn.set_valign(Gtk.Align.CENTER)
-            self.join_relay_row.add_suffix(refresh_online_btn)
+            self.refresh_online_btn.set_valign(Gtk.Align.CENTER)
+            self.join_relay_row.add_suffix(self.refresh_online_btn)
             self.online_group.add(self.join_relay_row)
 
             self.join_recent_relays_row = Adw.ActionRow(title=esc("Recent Relays"))
@@ -1208,7 +1249,7 @@ def run_gui(
 
             self.online_empty_row = Adw.ActionRow(
                 title=esc("No online servers loaded yet"),
-                subtitle=esc("Enter a PsyNet relay server above and click Refresh, or join an unlisted private room under 'Invite / Room Code'."),
+                subtitle=esc("Enter a PsyNet relay server above and click Refresh, or join a private room under 'LAN & Invite Code'."),
             )
             self.online_group.add(self.online_empty_row)
             body.append(self.online_group)
@@ -1220,6 +1261,7 @@ def run_gui(
             )
             self.join_code_row = Adw.EntryRow(title="Online Invite, PSY-… Code, IP:Port, or Room", text="")
             self.join_code_row.connect("changed", lambda *_: self._refresh_join_code_classification())
+            self.join_code_row.connect("entry-activated", self._on_join_launch)
             paste_btn = Gtk.Button(
                 icon_name="edit-paste-symbolic",
                 valign=Gtk.Align.CENTER,
@@ -1248,6 +1290,7 @@ def run_gui(
             self.direct_group.add(self.code_relay_row)
 
             self.join_password_row = Adw.PasswordEntryRow(title="Lobby Password (if required)")
+            self.join_password_row.connect("entry-activated", self._on_join_launch)
             self.direct_group.add(self.join_password_row)
             body.append(self.direct_group)
 
@@ -1317,6 +1360,9 @@ def run_gui(
                     css_classes=["heading"],
                 )
             )
+            self.char_match_pill = make_pill(f"{len(CHARACTER_DETAILS)} of {len(CHARACTER_DETAILS)}")
+            self.char_match_pill.set_valign(Gtk.Align.CENTER)
+            char_hdr.append(self.char_match_pill)
             rand_char_btn = Gtk.Button(label="Surprise Me (Random)", css_classes=["pill"])
             rand_char_btn.connect("clicked", lambda *_: self._pick_random_character())
             char_hdr.append(rand_char_btn)
@@ -1373,7 +1419,13 @@ def run_gui(
                 meta.append(pills)
                 card.append(meta)
 
+                check_ic = Gtk.Image.new_from_icon_name("emblem-ok-symbolic")
+                check_ic.set_valign(Gtk.Align.START)
+                check_ic.add_css_class("psy-card-check")
+                card.append(check_ic)
+
                 btn = Gtk.Button(child=card, css_classes=["flat", "psy-card-btn"])
+                btn.set_tooltip_text(f"{display_name} - {role}")
                 btn.connect("clicked", lambda _b, c=cid, dn=display_name: self._on_char_card_clicked(c, dn))
                 self._char_buttons[cid] = btn
                 fbc = Gtk.FlowBoxChild(child=btn)
@@ -1381,12 +1433,32 @@ def run_gui(
                 self._char_flow_meta[cid] = (fbc, f"{cid} {display_name} {role}".lower())
 
             body.append(self._char_flow)
+
+            self.char_empty_box = Gtk.Box(spacing=12, css_classes=["psy-hint-box"])
+            self.char_empty_lbl = Gtk.Label(label="No matching characters found.", xalign=0, hexpand=True, css_classes=["dim-label"])
+            clear_char_btn = make_button("Clear Search", lambda: self.char_search_entry.set_text(""), styles=("pill",))
+            clear_char_btn.set_valign(Gtk.Align.CENTER)
+            self.char_empty_box.append(self.char_empty_lbl)
+            self.char_empty_box.append(clear_char_btn)
+            self.char_empty_box.set_visible(False)
+            body.append(self.char_empty_box)
             return self._wrap_clamped_page(body)
 
         def _filter_character_cards(self) -> None:
             q = self.char_search_entry.get_text().strip().lower() if hasattr(self, "char_search_entry") else ""
+            shown = 0
+            total = len(self._char_flow_meta)
             for _cid, (fbc, hay) in self._char_flow_meta.items():
-                fbc.set_visible(not q or q in hay)
+                vis = (not q) or (q in hay)
+                fbc.set_visible(vis)
+                if vis:
+                    shown += 1
+            if hasattr(self, "char_match_pill"):
+                self.char_match_pill.set_label(f"{shown} of {total}")
+            if hasattr(self, "char_empty_box"):
+                self.char_empty_box.set_visible(shown == 0)
+                if shown == 0:
+                    self.char_empty_lbl.set_label(f"No characters match '{q}'.")
 
         def _pick_random_character(self) -> None:
             choices = [c for c in CHARACTER_DETAILS if c[0] != self._selected_char_id] or list(CHARACTER_DETAILS)
@@ -1457,7 +1529,7 @@ def run_gui(
                 ("/vote <mode|world>  |  /yes  |  /no  |  /duel <player>  |  /accept  |  /decline", "Vote on next mode/world, or challenge a same-level teammate to a 1v1 Psychic Duel (+50 pts, 1W)"),
                 ("/radar [on|off]  |  /compacthud [on|off]  |  /photo [on|off]", "Toggle Psychic Compass Radar, Compact HUD layout, or Photo Mode for screenshots (All)"),
                 ("/scale <tiny|normal|giant>  |  /onehit <on|off>  |  /countdown [3-10]  |  /mvp", "Scale characters (50%-175%), toggle One-Hit KO, run a synced 3-2-1-GO! countdown, or view Session MVP"),
-                ("/spectate [player|next|off]  |  /photo [on|off]", "Ghost-cam spectate a teammate in your map, or toggle Photo Mode to hide HUD for screenshots"),
+                ("/spectate [player|next|off]", "Ghost-cam spectate a teammate in your map, cycle targets, or return to your body"),
                 ("/gravity <moon|low|normal|heavy>  |  /moon", "Change server gravity or toggle 50% Moon Gravity (Host)"),
                 ("/speed <normal|fast|turbo|hyper>  |  /turbo", "Change player speed or toggle 150% Turbo Speed (Host)"),
                 ("/checkpoint (/cp)  |  /returncp  |  /clearcp", "Drop or warp back to a shared Team Psychic Checkpoint beacon"),
@@ -1606,6 +1678,8 @@ def run_gui(
             req_seq = self._host_ping_seq
             self.host_relay_status_row.set_subtitle(esc(f"Testing {rhost}:{rport}…"))
             self._set_pill_style(self.host_relay_status_pill, "Testing…", "psy-pill-accent")
+            if hasattr(self, "test_host_relay_btn"):
+                self.test_host_relay_btn.set_sensitive(False)
 
             def worker():
                 res = ping_relay_server(rhost, rport)
@@ -1663,6 +1737,8 @@ def run_gui(
         def _apply_host_relay_ping(self, req_seq: int, rhost: str, rport: int, res: RelayPingResult) -> bool:
             if req_seq != self._host_ping_seq:
                 return False
+            if hasattr(self, "test_host_relay_btn"):
+                self.test_host_relay_btn.set_sensitive(True)
             self.host_relay_status_row.set_subtitle(esc(res.message))
             if res.reachable:
                 self._record_recent_relay(f"{rhost}:{rport}")
@@ -1687,6 +1763,8 @@ def run_gui(
             req_seq = self._join_ping_seq
             self.online_status_row.set_subtitle(esc(f"Testing {rhost}:{rport}…"))
             self._set_pill_style(self.online_status_pill, "Testing…", "psy-pill-accent")
+            if hasattr(self, "test_join_relay_btn"):
+                self.test_join_relay_btn.set_sensitive(False)
 
             def worker():
                 res = ping_relay_server(rhost, rport)
@@ -1697,6 +1775,8 @@ def run_gui(
         def _apply_join_relay_ping(self, req_seq: int, rhost: str, rport: int, res: RelayPingResult) -> bool:
             if req_seq != self._join_ping_seq:
                 return False
+            if hasattr(self, "test_join_relay_btn"):
+                self.test_join_relay_btn.set_sensitive(True)
             self.online_status_row.set_subtitle(esc(res.message))
             if res.reachable:
                 self._record_recent_relay(f"{rhost}:{rport}")
@@ -1745,11 +1825,18 @@ def run_gui(
             return "Razputin Aquato"
 
         def _refresh_profile_summary_pills(self) -> None:
-            summary = f"Playing as {self._get_player_name()}  ·  {self._get_character_display_name()}"
-            if hasattr(self, "host_profile_lbl"):
-                self.host_profile_lbl.set_label(summary)
-            if hasattr(self, "join_profile_lbl"):
-                self.join_profile_lbl.set_label(summary)
+            cname = self._get_character_display_name()
+            summary = f"Playing as {self._get_player_name()}  ·  {cname}"
+            initial = cname[0].upper() if cname else "R"
+            char_cls = f"psy-char-{self._selected_char_id}"
+            for av_attr, lbl_attr in (("host_profile_avatar", "host_profile_lbl"), ("join_profile_avatar", "join_profile_lbl")):
+                lbl = getattr(self, lbl_attr, None)
+                if lbl is not None:
+                    lbl.set_label(summary)
+                av = getattr(self, av_attr, None)
+                if av is not None:
+                    av.set_label(initial)
+                    av.set_css_classes(["psy-avatar-badge-sm", char_cls])
 
         def _on_profile_name_changed(self, *_args) -> None:
             self._refresh_profile_summary_pills()
@@ -1830,6 +1917,8 @@ def run_gui(
             is_boss_rush = mode_id == "boss_rush"
             free_roam = self.free_roam_override_row.get_active()
             self.coop_rules_group.set_visible(is_coop)
+            self.boss_rush_group.set_visible(is_boss_rush)
+            self.team_support_group.set_visible(is_coop or is_boss_rush)
             self.party_rules_group.set_visible((not is_coop) and (not is_boss_rush))
             show_map_picker = (not is_boss_rush) and ((not is_coop) or free_roam)
             self.start_cat_row.set_visible(show_map_picker)
@@ -1854,6 +1943,8 @@ def run_gui(
                 slot_id = self._save_slot_options[slot_idx][0] if 0 <= slot_idx < len(self._save_slot_options) else ""
                 has_existing_save = bool(slot_id and "New Save" not in self._save_slot_options[slot_idx][1])
                 self.show_story_intro_row.set_visible(not has_existing_save)
+                if hasattr(self, "reset_save_btn"):
+                    self.reset_save_btn.set_sensitive(has_existing_save)
 
         def _on_gamemode_changed(self) -> None:
             self._refresh_gamemode_controls()
@@ -1959,7 +2050,9 @@ def run_gui(
             self.hero_badges_box.append(make_pill(lvl_code))
             if (not is_coop) or self.unlock_all_powers_row.get_active():
                 self.hero_badges_box.append(make_pill("All PSI Powers", "psy-pill-ready"))
-            if load_psychonauts_launcher_settings().found:
+            if not hasattr(self, "_launcher_fixes_synced"):
+                self._launcher_fixes_synced = load_psychonauts_launcher_settings().found
+            if self._launcher_fixes_synced:
                 self.hero_badges_box.append(make_pill("Fixes Synced", "psy-pill-ready"))
             if hasattr(self, "mode_preview_badge") and hasattr(self, "mode_preview_desc"):
                 badge_txt, desc_txt = GAMEMODE_SUMMARIES.get(mode_id, (mode_lbl.upper(), ""))
@@ -1992,9 +2085,13 @@ def run_gui(
             if edition:
                 self.sidebar_install_pill.set_label(edition)
                 self.sidebar_install_pill.add_css_class("psy-pill-ready")
+                if hasattr(self, "sidebar_install_btn"):
+                    self.sidebar_install_btn.set_tooltip_text(f"{edition} install ready: {d} (click to edit)")
             else:
                 self.sidebar_install_pill.set_label("Game Not Found")
                 self.sidebar_install_pill.add_css_class("psy-pill-warn")
+                if hasattr(self, "sidebar_install_btn"):
+                    self.sidebar_install_btn.set_tooltip_text("Psychonauts not found yet - click to pick your game folder")
 
         def _pick_game_dir(self) -> None:
             dialog = Gtk.FileDialog(title="Select Psychonauts Game Directory")
@@ -2234,8 +2331,6 @@ def run_gui(
 
             for lobby in lobbies:
                 title_text = lobby.server_name or f"{lobby.host_name}'s Lobby"
-                if lobby.has_password:
-                    title_text = f"🔒 {title_text}"
                 row = Adw.ActionRow(
                     title=esc(title_text),
                     subtitle=esc(f"{lobby.host_ip}:{lobby.game_port} • Host: {lobby.host_name} • World: {lobby.host_level}"),
@@ -2245,13 +2340,16 @@ def run_gui(
 
                 badges = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
                 if lobby.has_password:
-                    badges.append(make_pill("Password Required", "psy-pill-warn"))
+                    lock_ic = Gtk.Image.new_from_icon_name("changes-prevent-symbolic")
+                    lock_ic.set_tooltip_text("Password Protected")
+                    badges.append(lock_ic)
+                    badges.append(make_pill("Locked", "psy-pill-warn"))
                 badges.append(make_pill(lobby.gamemode.replace("_", " ").title(), "psy-pill-accent"))
                 badges.append(make_pill(f"{lobby.player_count}/{lobby.max_players}"))
                 row.add_suffix(badges)
 
                 btn = make_button(
-                    "Join" if not lobby.has_password else "Join 🔒",
+                    "Join",
                     lambda l=lobby: self._on_join_lan_lobby(l),
                     styles=("suggested-action", "pill"),
                 )
@@ -2275,6 +2373,8 @@ def run_gui(
             req_seq = self._online_query_seq
             self.online_status_row.set_subtitle(esc(f"Querying {rhost}:{rport}…"))
             self._set_pill_style(self.online_status_pill, "Scanning…", "psy-pill-accent")
+            if hasattr(self, "refresh_online_btn"):
+                self.refresh_online_btn.set_sensitive(False)
             self.show_toast(f"Querying PsyNet relay {rhost}:{rport}…")
 
             def worker():
@@ -2286,6 +2386,8 @@ def run_gui(
         def _apply_online_lobbies(self, req_seq: int, rhost: str, rport: int, res: RelayQueryResult) -> bool:
             if req_seq != self._online_query_seq:
                 return False
+            if hasattr(self, "refresh_online_btn"):
+                self.refresh_online_btn.set_sensitive(True)
             self._online_rooms_cache = list(res.lobbies)
             self._online_relay_target = (rhost, rport)
             self._online_last_reachable = res.reachable
@@ -2325,13 +2427,11 @@ def run_gui(
                         self.online_empty_row.set_subtitle(esc("Clear the search filter to see all public online lobbies."))
                     else:
                         self.online_empty_row.set_title(esc(f"Connected to {rhost}:{rport} (0 public servers active)"))
-                        self.online_empty_row.set_subtitle(esc("Host a public room from Host Lobby, or join a private room under 'Invite / Room Code'."))
+                        self.online_empty_row.set_subtitle(esc("Host a public room from Host Game, or join a private room under 'LAN & Invite Code'."))
                 return
             self.online_empty_row.set_visible(False)
             for room in rooms:
                 title_text = room.server_name or f"{room.host_name}'s Online Room"
-                if room.has_password:
-                    title_text = f"🔒 {title_text}"
                 row = Adw.ActionRow(
                     title=esc(title_text),
                     subtitle=esc(f"Host: {room.host_name} • Code: {room.room_code} • World: {room.host_level}"),
@@ -2340,12 +2440,15 @@ def run_gui(
                 row.add_prefix(dot)
                 badges = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
                 if room.has_password:
-                    badges.append(make_pill("Password Required", "psy-pill-warn"))
+                    lock_ic = Gtk.Image.new_from_icon_name("changes-prevent-symbolic")
+                    lock_ic.set_tooltip_text("Password Protected")
+                    badges.append(lock_ic)
+                    badges.append(make_pill("Locked", "psy-pill-warn"))
                 badges.append(make_pill(room.gamemode.replace("_", " ").title(), "psy-pill-accent"))
                 badges.append(make_pill(f"{room.player_count}/{room.max_players}"))
                 row.add_suffix(badges)
                 btn = make_button(
-                    "Join" if not room.has_password else "Join 🔒",
+                    "Join",
                     lambda r=room, h=rhost, p=rport: self._on_join_online_room(r, h, p),
                     styles=("suggested-action", "pill"),
                 )
@@ -2374,6 +2477,15 @@ def run_gui(
                         return
                     on_submit(pw)
 
+            def on_pw_enter(_entry):
+                pw = pw_entry.get_text().strip()
+                if not pw:
+                    self.show_toast("Please enter a password to join this server.")
+                    return
+                dlg.close()
+                on_submit(pw)
+
+            pw_entry.connect("activate", on_pw_enter)
             dlg.connect("response", on_resp)
             dlg.present(self)
 
@@ -2497,8 +2609,8 @@ def run_gui(
                 player_speed_pct=self._player_spd_opts[self.player_spd_row.get_selected()][0],
                 player_scale_pct=self._player_scale_opts[self.player_scale_row.get_selected()][0],
                 one_hit_ko=self.one_hit_ko_row.get_active(),
-                coop_revive=self.coop_revive_row.get_active() if is_coop else (mode_id == "boss_rush"),
-                shared_healing=self.shared_healing_row.get_active() if is_coop else (mode_id == "boss_rush"),
+                coop_revive=self.coop_revive_row.get_active() if (is_coop or mode_id == "boss_rush") else False,
+                shared_healing=self.shared_healing_row.get_active() if (is_coop or mode_id == "boss_rush") else False,
                 show_radar=self.show_radar_row.get_active(),
                 compact_hud=self.compact_hud_row.get_active(),
             )

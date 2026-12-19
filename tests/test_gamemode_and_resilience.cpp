@@ -863,13 +863,17 @@ int main() {
                 }
                 assert(saw_help && saw_invite);
 
-                // Tab cycling through /char <all 11> and /warp <levels> + live TAB preview hint
+                // Tab cycling through /char <all 11> and /warp <levels> + live TAB preview hint, ghost suffix & chips
                 press_and_release([](OverlayKeySnapshot& k) { k.f3 = true; });
                 type_text("/char ");
                 assert(chat_st.hint_line.find("TAB -> /char raz") != std::string::npos);
+                assert(chat_st.ghost_suffix == "raz");
+                assert(chat_st.autocomplete_matches.size() == 5);
+                assert(chat_st.autocomplete_index == 0);
                 press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
                 assert(ov.current_input() == "/char raz");
                 assert(chat_st.hint_line.find("TAB CYCLE (1/11)") != std::string::npos);
+                assert(!chat_st.autocomplete_matches.empty() && chat_st.autocomplete_index >= 0);
                 press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
                 assert(ov.current_input() == "/char lili");
                 press_and_release([](OverlayKeySnapshot& k) { k.escape = true; });
@@ -888,6 +892,12 @@ int main() {
                 assert(ov.locks_controls());
                 assert(!menu_st.items.empty());
                 assert(menu_st.shortcuts.size() == menu_st.items.size());
+                assert(menu_st.section_breaks.size() == menu_st.items.size());
+                bool saw_section_break = false;
+                for (const auto& sb : menu_st.section_breaks) {
+                    if (!sb.empty()) { saw_section_break = true; break; }
+                }
+                assert(saw_section_break);
                 assert(menu_st.subtitle.find("HOST |") != std::string::npos);
                 // Instant digit '1' triggers item #1 (Switch Character)
                 const CharacterId before_char = mhost.local_character();
@@ -912,6 +922,21 @@ int main() {
                 press_and_release([](OverlayKeySnapshot& k) { k.f2 = true; });
                 assert(!ov.is_menu_open());
                 assert(!ov.locks_controls());
+
+                // Verify v0.9.68 UI polish: Roster (N/16) header + [YOU] highlight + Freeze Tag progress bar
+                {
+                    const auto rlines = build_coop_roster_lines(mhost, mgm);
+                    assert(!rlines.empty() && rlines[0].find("(2/16)") != std::string::npos);
+                    bool saw_you = false;
+                    for (const auto& rl : rlines) {
+                        if (rl.find("[YOU]") != std::string::npos) saw_you = true;
+                    }
+                    assert(saw_you);
+                    mgm.start_freeze_tag(mhost, &mhost_ad, "CAMA", 150.0f);
+                    const ModeHudPanel ft_panel = build_mode_hud_panel(mhost, mgm);
+                    assert(ft_panel.progress_fraction >= 0.0f && ft_panel.progress_fraction <= 1.0f);
+                    assert(ft_panel.progress_label.find("TIME ") == 0);
+                }
             }
 
             mcli.stop();

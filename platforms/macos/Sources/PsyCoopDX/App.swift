@@ -352,7 +352,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.67"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.68"
         return "v\(ver)"
     }()
 
@@ -958,6 +958,7 @@ struct KbdBadge: View {
 
 struct ContentView: View {
     @StateObject private var model = LauncherModel()
+    @State private var hoveredCharId: String? = nil
 
     var body: some View {
         NavigationSplitView {
@@ -979,10 +980,16 @@ struct ContentView: View {
                 VStack(spacing: 8) {
                     Divider()
                     HStack {
-                        PillBadge(
-                            text: model.isGameInstalled ? "Game Ready" : "Not Found",
-                            tint: model.isGameInstalled ? .green : .orange
-                        )
+                        Button {
+                            model.selectedTab = .profile
+                        } label: {
+                            PillBadge(
+                                text: model.isGameInstalled ? "Game Ready" : "Not Found",
+                                tint: model.isGameInstalled ? .green : .orange
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .help(model.isGameInstalled ? "Psychonauts.app ready: \(model.appPath) (click to change)" : "Click to select Psychonauts.app")
                         Spacer()
                         Text(model.lanIP)
                             .font(.system(.caption2, design: .monospaced))
@@ -991,11 +998,12 @@ struct ContentView: View {
                     Button {
                         model.hostAndLaunch()
                     } label: {
-                        Label("Quick Host", systemImage: "play.fill")
+                        Label(model.isLaunching ? "Launching..." : "Quick Host", systemImage: "play.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.regular)
+                    .disabled(model.isLaunching)
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 12)
@@ -1043,6 +1051,7 @@ struct ContentView: View {
                         .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
                         .padding(.bottom, 16)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .allowsHitTesting(false)
                 }
             }
             .navigationTitle(model.selectedTab.rawValue)
@@ -1108,7 +1117,7 @@ struct ContentView: View {
                                 PillBadge(text: "All PSI Powers", tint: .green)
                             }
                             if model.launcherFixesSynced {
-                                PillBadge(text: "Launcher Fixes Synced", tint: .green)
+                                PillBadge(text: "Fixes Synced", tint: .green)
                             }
                         }
                         .padding(.top, 2)
@@ -1117,19 +1126,25 @@ struct ContentView: View {
                     Button {
                         model.hostAndLaunch()
                     } label: {
-                        Label("Host & Launch", systemImage: "play.fill")
+                        Label(model.isLaunching ? "Launching..." : "Host & Launch", systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    .disabled(model.isLaunching)
                 }
                 .padding(18)
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
 
                 // Compact Profile Summary Bar
-                HStack {
-                    Image(systemName: "person.crop.circle.fill")
-                        .foregroundColor(.accentColor)
+                let hostVis = CharacterVisualInfo.info(for: model.hostCharacter)
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle().fill(hostVis.color).frame(width: 26, height: 26)
+                        Text(String(model.activeCharacterName.prefix(1)).uppercased())
+                            .font(.caption.bold())
+                            .foregroundColor(Color(red: 0.06, green: 0.08, blue: 0.11))
+                    }
                     Text("Playing as \(model.activePlayerName) · \(model.activeCharacterName)")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
@@ -1405,6 +1420,9 @@ struct ContentView: View {
                                         model.relayTestStatus = nil
                                         model.relayTestOnline = nil
                                     }
+                                    .onSubmit {
+                                        model.testRelayConnection()
+                                    }
                                 Button(model.isTestingRelay ? "Testing…" : "Test") {
                                     model.testRelayConnection()
                                 }
@@ -1497,19 +1515,25 @@ struct ContentView: View {
                     Button {
                         model.joinByCode()
                     } label: {
-                        Label("Join & Launch", systemImage: "play.fill")
+                        Label(model.isLaunching ? "Launching..." : "Join & Launch", systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    .disabled(model.isLaunching)
                 }
                 .padding(18)
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
 
                 // Compact Profile Summary Bar
-                HStack {
-                    Image(systemName: "person.crop.circle.fill")
-                        .foregroundColor(.accentColor)
+                let joinVis = CharacterVisualInfo.info(for: model.hostCharacter)
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle().fill(joinVis.color).frame(width: 26, height: 26)
+                        Text(String(model.activeCharacterName.prefix(1)).uppercased())
+                            .font(.caption.bold())
+                            .foregroundColor(Color(red: 0.06, green: 0.08, blue: 0.11))
+                    }
                     Text("Joining as \(model.activePlayerName) · \(model.activeCharacterName)")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
@@ -1540,7 +1564,7 @@ struct ContentView: View {
                                     ProgressView().controlSize(.small)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text("Listening for LAN lobbies…")
-                                        Text("Ask the host to click 'Host & Launch', or switch to 'Online Server Browser' or 'Invite / Room Code' above.")
+                                        Text("Ask the host to click 'Host & Launch', paste an Invite Code below, or switch to 'Online Browser' above.")
                                             .font(.caption)
                                             .foregroundColor(.secondary)
                                     }
@@ -1564,11 +1588,11 @@ struct ContentView: View {
                                         }
                                         Spacer()
                                         if lobby.hasPassword {
-                                            PillBadge(text: "Password Required", tint: .orange)
+                                            PillBadge(text: "Locked", tint: .orange)
                                         }
                                         PillBadge(text: lobby.gamemode.replacingOccurrences(of: "_", with: " ").capitalized, tint: .accentColor)
                                         PillBadge(text: "\(lobby.playerCount)/\(lobby.maxPlayers)")
-                                        Button(lobby.hasPassword ? "Join 🔒" : "Join") {
+                                        Button("Join") {
                                             let existingPw = model.joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
                                             if lobby.hasPassword && existingPw.isEmpty {
                                                 model.passwordPromptText = ""
@@ -1606,6 +1630,9 @@ struct ContentView: View {
                                     .onChange(of: model.relayServer) { _ in
                                         model.relayTestStatus = nil
                                         model.relayTestOnline = nil
+                                    }
+                                    .onSubmit {
+                                        model.refreshOnlineLobbies()
                                     }
                                 Button(model.isTestingRelay ? "Testing…" : "Test") {
                                     model.testRelayConnection()
@@ -1654,7 +1681,7 @@ struct ContentView: View {
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 } else if model.onlineLastReachable == true {
-                                    Text("Connected! No public servers are active right now. Host a public lobby or join a private room under 'Invite / Room Code'.")
+                                    Text("Connected! No public servers are active right now. Host a public lobby or join a private room under 'LAN & Invite Code'.")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 } else {
@@ -1681,11 +1708,11 @@ struct ContentView: View {
                                         }
                                         Spacer()
                                         if room.hasPassword {
-                                            PillBadge(text: "Password Required", tint: .orange)
+                                            PillBadge(text: "Locked", tint: .orange)
                                         }
                                         PillBadge(text: room.gamemode.replacingOccurrences(of: "_", with: " ").capitalized, tint: .accentColor)
                                         PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
-                                        Button(room.hasPassword ? "Join 🔒" : "Join") {
+                                        Button("Join") {
                                             let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779)
                                             if room.hasPassword {
                                                 model.passwordPromptText = ""
@@ -1716,6 +1743,9 @@ struct ContentView: View {
                         Section("Join by Invite Code, Room Code, or Direct IP") {
                             HStack {
                                 TextField("Online Invite (CAMP-482@host:27779), PSY-… Code, IP:Port, or Room", text: $model.joinCode)
+                                    .onSubmit {
+                                        model.joinByCode()
+                                    }
                                 Button { model.pasteJoinCode() } label: {
                                     Image(systemName: "doc.on.clipboard")
                                 }
@@ -1749,6 +1779,9 @@ struct ContentView: View {
                                 TextField("PsyNet Relay Server (hostname:27779)", text: $model.relayServer)
                             }
                             SecureField("Lobby Password (if required)", text: $model.joinPassword)
+                                .onSubmit {
+                                    model.joinByCode()
+                                }
                         }
                     }
                 }
@@ -1760,6 +1793,15 @@ struct ContentView: View {
             .frame(maxWidth: .infinity)
         }
         .sheet(item: $model.passwordPromptTarget) { req in
+            let submitPassword = {
+                let pw = model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !pw.isEmpty else { return }
+                model.passwordPromptTarget = nil
+                model.passwordPromptText = ""
+                model.join(ip: req.hostIP, port: req.gamePort, level: req.level,
+                           relayHost: req.relayHost, relayPort: req.relayPort,
+                           roomCode: req.roomCode, password: pw)
+            }
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
                     Image(systemName: "lock.fill").foregroundColor(.orange)
@@ -1770,21 +1812,19 @@ struct ContentView: View {
                     .foregroundColor(.secondary)
                 SecureField("Server Password", text: $model.passwordPromptText)
                     .textFieldStyle(.roundedBorder)
+                    .onSubmit { submitPassword() }
                 HStack {
                     Spacer()
                     Button("Cancel") {
                         model.passwordPromptTarget = nil
                         model.passwordPromptText = ""
                     }
+                    .keyboardShortcut(.cancelAction)
                     Button("Join & Launch") {
-                        let pw = model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        model.passwordPromptTarget = nil
-                        model.passwordPromptText = ""
-                        model.join(ip: req.hostIP, port: req.gamePort, level: req.level,
-                                   relayHost: req.relayHost, relayPort: req.relayPort,
-                                   roomCode: req.roomCode, password: pw)
+                        submitPassword()
                     }
                     .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                     .disabled(model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -1831,16 +1871,36 @@ struct ContentView: View {
                         }
                     }
                     Section("In-Game HUD Preferences") {
-                        Toggle("Show Psychic Compass Radar (/radar)", isOn: $model.showRadar)
-                        Toggle("Compact HUD Layout (/compacthud)", isOn: $model.compactHud)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Toggle("Show Psychic Compass Radar (/radar)", isOn: $model.showRadar)
+                            Text("Displays the rotating bottom-right compass showing teammates, pings, and mode objectives.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Toggle("Compact HUD Layout (/compacthud)", isOn: $model.compactHud)
+                            Text("Hides the bottom hotkey strip and trims the top-left status pill for a cleaner view.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
                 .formStyle(.grouped)
                 .scrollDisabled(true)
 
+                let trimmedCharQ = model.characterSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let shownChars = PsyCoopCatalog.characters.filter { c in
+                    guard !trimmedCharQ.isEmpty else { return true }
+                    let vis = CharacterVisualInfo.info(for: c.id)
+                    return c.displayName.lowercased().contains(trimmedCharQ) ||
+                           c.id.lowercased().contains(trimmedCharQ) ||
+                           vis.role.lowercased().contains(trimmedCharQ)
+                }
+
                 HStack(spacing: 10) {
                     Text("Playable Character (\(PsyCoopCatalog.characters.count) Verified Models)")
                         .font(.headline)
+                    PillBadge(text: "\(shownChars.count) of \(PsyCoopCatalog.characters.count)")
                     Spacer()
                     Button {
                         let pool = PsyCoopCatalog.characters.filter { $0.id != model.hostCharacter }
@@ -1855,58 +1915,90 @@ struct ContentView: View {
                     .controlSize(.small)
                 }
 
-                TextField("Search all \(PsyCoopCatalog.characters.count) characters by name or role (e.g. Luchador, Ford, Unused)…", text: $model.characterSearch)
-                    .textFieldStyle(.roundedBorder)
-
-                let trimmedCharQ = model.characterSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                let shownChars = PsyCoopCatalog.characters.filter { c in
-                    guard !trimmedCharQ.isEmpty else { return true }
-                    let vis = CharacterVisualInfo.info(for: c.id)
-                    return c.displayName.lowercased().contains(trimmedCharQ) ||
-                           c.id.lowercased().contains(trimmedCharQ) ||
-                           vis.role.lowercased().contains(trimmedCharQ)
-                }
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 12)], spacing: 12) {
-                    ForEach(shownChars) { c in
-                        let vis = CharacterVisualInfo.info(for: c.id)
-                        let selected = model.hostCharacter == c.id
+                HStack(spacing: 6) {
+                    TextField("Search all \(PsyCoopCatalog.characters.count) characters by name or role (e.g. Luchador, Ford, Unused)…", text: $model.characterSearch)
+                        .textFieldStyle(.roundedBorder)
+                    if !model.characterSearch.isEmpty {
                         Button {
-                            model.selectCharacter(c.id, displayName: c.displayName)
+                            model.characterSearch = ""
                         } label: {
-                            HStack(spacing: 12) {
-                                ZStack {
-                                    Circle().fill(vis.color).frame(width: 40, height: 40)
-                                    Text(String(c.displayName.prefix(1)).uppercased())
-                                        .font(.headline.bold())
-                                        .foregroundColor(Color(red: 0.06, green: 0.08, blue: 0.11))
-                                }
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(c.displayName)
-                                        .font(.headline)
-                                        .lineLimit(1)
-                                    Text(vis.role)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                        .lineLimit(1)
-                                    PillBadge(
-                                        text: vis.usesRazRig ? "Full Anims" : "NPC Avatar",
-                                        tint: vis.usesRazRig ? .green : .accentColor
-                                    )
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(12)
-                            .background(
-                                (selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.035)),
-                                in: RoundedRectangle(cornerRadius: 12)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(selected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: selected ? 2 : 1)
-                            )
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.secondary)
                         }
                         .buttonStyle(.plain)
+                        .help("Clear Search")
+                    }
+                }
+
+                if shownChars.isEmpty {
+                    HStack(spacing: 12) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundColor(.secondary)
+                        Text("No characters match '\(model.characterSearch.trimmingCharacters(in: .whitespacesAndNewlines))'.")
+                            .font(.callout)
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Button("Clear Search") {
+                            model.characterSearch = ""
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                    .padding(14)
+                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 12)], spacing: 12) {
+                        ForEach(shownChars) { c in
+                            let vis = CharacterVisualInfo.info(for: c.id)
+                            let selected = model.hostCharacter == c.id
+                            let hovered = hoveredCharId == c.id
+                            Button {
+                                model.selectCharacter(c.id, displayName: c.displayName)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    ZStack {
+                                        Circle().fill(vis.color).frame(width: 40, height: 40)
+                                        Text(String(c.displayName.prefix(1)).uppercased())
+                                            .font(.headline.bold())
+                                            .foregroundColor(Color(red: 0.06, green: 0.08, blue: 0.11))
+                                    }
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(c.displayName)
+                                            .font(.headline)
+                                            .lineLimit(1)
+                                        Text(vis.role)
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(1)
+                                        PillBadge(
+                                            text: vis.usesRazRig ? "Full Anims" : "NPC Avatar",
+                                            tint: vis.usesRazRig ? .green : .accentColor
+                                        )
+                                    }
+                                    Spacer(minLength: 0)
+                                    if selected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundColor(.accentColor)
+                                            .font(.title3)
+                                    }
+                                }
+                                .padding(12)
+                                .background(
+                                    (selected ? Color.accentColor.opacity(0.14) : (hovered ? Color.primary.opacity(0.07) : Color.primary.opacity(0.035))),
+                                    in: RoundedRectangle(cornerRadius: 12)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(selected ? Color.accentColor : (hovered ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08)), lineWidth: selected ? 2 : 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .help("\(c.displayName) - \(vis.role)")
+                            .onHover { isInside in
+                                hoveredCharId = isInside ? c.id : (hoveredCharId == c.id ? nil : hoveredCharId)
+                            }
+                        }
                     }
                 }
             }
@@ -1918,7 +2010,7 @@ struct ContentView: View {
 
     private var guideView: some View {
         Form {
-            Section("In-Game Multiplayer Hotkeys (macOS Option Shortcuts + Optional F2–F12)") {
+            Section("In-Game Multiplayer Hotkeys (macOS Option Shortcuts + Optional F2-F12)") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Interactive Quick-Action Menu").font(.headline)
@@ -2064,8 +2156,8 @@ struct ContentView: View {
                 LabeledContent("/checkpoint (/cp) | /returncp | /cu") {
                     Text("Drop/return to a Team Checkpoint, or jump straight into the Collective Unconscious (10 Mental Doors)").font(.caption)
                 }
-                LabeledContent("/spectate [player] | /photo") {
-                    Text("Ghost-cam spectate a teammate (/spectate next/off) or hide HUD for screenshots").font(.caption)
+                LabeledContent("/spectate [player|next|off]") {
+                    Text("Ghost-cam spectate a teammate in your map, cycle targets, or return to your body").font(.caption)
                 }
                 LabeledContent("/potatostart .. /lavastart [world]") {
                     Text("Start any competitive round (Hot Potato, Freeze Tag, Lava, Crown, Boss Rush, Hide & Seek, etc.) with Top-3 Podium (Host)").font(.caption)

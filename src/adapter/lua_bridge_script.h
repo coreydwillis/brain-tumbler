@@ -1157,6 +1157,8 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             panel.accent = me_seeker ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Cyan : ModeHudAccent::Lime);
             panel.subtitle = "TIME " + format_mmss(timer) + "  |  FREE: " + std::to_string(unfrozen_cnt) +
                              "  |  FROZEN: " + std::to_string(frozen_cnt);
+            panel.progress_fraction = std::clamp(static_cast<float>(timer) / 150.0f, 0.0f, 1.0f);
+            panel.progress_label = "TIME " + format_mmss(timer);
             if (me_seeker) {
                 panel.role_banner = "YOU ARE A TAGGER! FREEZE ALL RUNNERS (+25)!";
             } else if (me_caught) {
@@ -1298,11 +1300,16 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
 
 inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager& net, const GameModeManager& gm) {
     std::vector<std::string> lines;
-    const bool locked = read_sync_bool(net.session().global_sync_table(), "lobby_locked") || net.lobby_locked();
-    lines.push_back(locked ? "--- PLAYERS & SCORES [LOBBY LOCKED] (TAB / F9) ---"
-                           : "--- PLAYERS & SCORES (HOLD TAB / F9 TO TOGGLE) ---");
     const auto& players = net.session().network_players();
+    int connected_cnt = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (players[i].connected) ++connected_cnt;
+    }
+    const bool locked = read_sync_bool(net.session().global_sync_table(), "lobby_locked") || net.lobby_locked();
+    lines.push_back("PLAYERS & SCORES (" + std::to_string(connected_cnt) + "/16)" +
+                    (locked ? " [LOBBY LOCKED]" : "") + "  |  HOLD TAB / F9 TO TOGGLE");
     const GameMode mode = gm.current_mode(net);
+    const std::uint8_t local_idx = net.local_global_index();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!players[i].connected) continue;
         const auto& p = players[i];
@@ -1310,6 +1317,9 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         const auto& cdef = CharacterRegistry::find_by_id(p.character);
         std::string row = "#" + std::to_string(i + 1) + " " + p.display_name +
                           " [" + cdef.short_name + "] @ " + WorldRegistry::short_label(p.level_code);
+        if (i == local_idx) {
+            row += " [YOU]";
+        }
         if (mode == GameMode::Coop) {
             const std::int64_t items = read_sync_int(pst, "items");
             if (items > 0) row += " (" + std::to_string(items) + " ITEMS)";

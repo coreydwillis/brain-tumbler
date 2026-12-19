@@ -70,6 +70,7 @@ public:
             std::string text;
             float alpha = 1.0f;
             float slide_x = 0.0f;
+            float life_frac = 1.0f;
         };
         std::vector<ActiveToast> active_msgs;
         std::vector<std::string> roster;
@@ -98,11 +99,15 @@ public:
                 const float age = std::max(0.0f, std::chrono::duration<float>(now - m.created).count());
                 const float remaining = m.duration_sec - age;
                 if (remaining > 0.0f) {
-                    const float in_t = std::min(1.0f, age / 0.22f);
-                    const float out_t = std::min(1.0f, remaining / 1.5f);
-                    const float alpha = std::min(in_t, out_t);
-                    const float slide_x = (1.0f - in_t) * -12.0f;
-                    active_msgs.push_back(ActiveToast{m.text, alpha, slide_x});
+                    const float raw_in = std::min(1.0f, age / 0.20f);
+                    const float inv_in = 1.0f - raw_in;
+                    const float in_eased = 1.0f - inv_in * inv_in * inv_in; // cubic ease-out
+                    const float out_t = std::min(1.0f, remaining / 1.25f);
+                    const float alpha = std::min(in_eased, out_t);
+                    const float enter_dx = (1.0f - in_eased) * -14.0f;
+                    const float exit_dx = (1.0f - out_t) * -8.0f;
+                    const float life_frac = (m.duration_sec > 0.01f) ? std::clamp(remaining / m.duration_sec, 0.0f, 1.0f) : 0.0f;
+                    active_msgs.push_back(ActiveToast{m.text, alpha, enter_dx + exit_dx, life_frac});
                 }
             }
         }
@@ -272,6 +277,25 @@ public:
 
         // 1. Top-Left Session Status Pill + Color-Coded Event Toast Feed
         float feed_y = y0;
+        const auto anim_now = std::chrono::steady_clock::now();
+        auto modal_ease = [&](bool is_open, bool& prev_open, std::chrono::steady_clock::time_point& opened_at) -> float {
+            if (is_open && !prev_open) {
+                opened_at = anim_now;
+            }
+            prev_open = is_open;
+            if (!is_open) return 0.0f;
+            const float elapsed = std::max(0.0f, std::chrono::duration<float>(anim_now - opened_at).count());
+            const float t = std::min(1.0f, elapsed / 0.12f);
+            const float inv = 1.0f - t;
+            return 1.0f - inv * inv * inv;
+        };
+        const float roster_ease = modal_ease(!roster.empty(), prev_roster_open_, roster_open_at_);
+        const float chat_ease = modal_ease(chat_overlay.open, prev_chat_open_, chat_open_at_);
+        const float menu_ease = modal_ease(quick_menu.open && !quick_menu.items.empty(), prev_menu_open_, menu_open_at_);
+        const float wheel_ease = modal_ease(quick_menu.emote_wheel.open && !quick_menu.emote_wheel.labels.empty(), prev_wheel_open_, wheel_open_at_);
+
+        float status_right_edge = x0;
+        float status_bottom_edge = y0;
         if (!status.empty()) {
             const float dot_space = px * 4.5f;
             const std::string fitted_status = fit_text(status, left_max_w - pad * 2.0f - dot_space, char_w);
@@ -293,9 +317,12 @@ public:
             draw_filled_circle(dot_cx, dot_cy, dot_r * 1.45f, dr, dg, db, 0.25f * pulse, 14);
             draw_filled_circle(dot_cx, dot_cy, dot_r, dr, dg, db, 0.98f, 14);
             draw_string_shadow(x0 + pad + dot_space, y0 + pad * 0.8f, px, fitted_status, dr, dg, db, 1.0f);
+            status_right_edge = x0 + sbox_w;
+            status_bottom_edge = y0 + sbox_h;
             feed_y = y0 + sbox_h + 6.0f;
         }
 
+        const float toast_max_y = chat_overlay.open ? (static_cast<float>(vp[3]) * 0.52f) : (static_cast<float>(vp[3]) - 54.0f);
         for (const auto& toast : active_msgs) {
             float mr = 0.95f, mg = 0.97f, mb = 1.0f;
             classify_feed_color(toast.text, mr, mg, mb);
@@ -306,11 +333,14 @@ public:
             const std::string fitted_msg = fit_text(toast.text, left_max_w - fpad * 2.0f - 4.0f, fcw);
             const float fw = static_cast<float>(fitted_msg.size()) * fcw + fpad * 2.0f + 4.0f;
             const float fh = flh + fpad * 1.25f;
+            if (feed_y + fh > toast_max_y) break;
             const float tx = x0 + toast.slide_x;
 
-            draw_rect(tx, feed_y, fw, fh, 0.04f, 0.05f, 0.10f, 0.76f * toast.alpha);
+            draw_rect(tx, feed_y, fw, fh, 0.04f, 0.05f, 0.10f, 0.78f * toast.alpha);
             draw_rect(tx, feed_y, 2.5f * px / 2.0f, fh, mr, mg, mb, 0.95f * toast.alpha);
-            draw_rect(tx, feed_y + fh - 1.0f, fw, 1.0f, mr, mg, mb, 0.18f * toast.alpha);
+            // Subtle bottom lifetime progress hairline
+            draw_rect(tx, feed_y + fh - 1.5f, fw, 1.5f, mr, mg, mb, 0.14f * toast.alpha);
+            draw_rect(tx, feed_y + fh - 1.5f, fw * toast.life_frac, 1.5f, mr, mg, mb, 0.58f * toast.alpha);
             draw_string_shadow(tx + fpad + 3.0f, feed_y + fpad * 0.65f, fpx, fitted_msg, mr, mg, mb, toast.alpha);
             feed_y += fh + 3.0f;
         }
@@ -375,10 +405,13 @@ public:
                     draw_border_rect(bx, cy + 1.0f, bw, bh, ar, ag, ab, 0.55f);
                     if (!mode_panel.progress_label.empty()) {
                         const float lpx = std::max(1.5f, px * 0.78f);
-                        const float lw = static_cast<float>(mode_panel.progress_label.size()) * 6.0f * lpx;
-                        draw_string_shadow(bx + std::max(4.0f, (bw - lw) * 0.5f),
-                                           cy + (bh - 7.0f * lpx) * 0.5f + 1.0f,
-                                           lpx, mode_panel.progress_label, 1.0f, 1.0f, 1.0f, 0.98f);
+                        const std::string flbl = fit_text(mode_panel.progress_label, std::max(30.0f, bw - 12.0f), 6.0f * lpx);
+                        const float lw = static_cast<float>(flbl.size()) * 6.0f * lpx;
+                        const float lx = bx + std::max(4.0f, (bw - lw) * 0.5f);
+                        const float ly = cy + (bh - 7.0f * lpx) * 0.5f + 1.0f;
+                        // Dark contrast pill behind progress label so text stays legible over bright lime/gold fills
+                        draw_rect(lx - 4.0f, cy + 2.0f, std::min(bw - 4.0f, lw + 8.0f), bh - 2.0f, 0.03f, 0.04f, 0.09f, 0.58f);
+                        draw_string_shadow(lx, ly, lpx, flbl, 1.0f, 1.0f, 1.0f, 0.98f);
                     }
                     cy += bar_h;
                 }
@@ -418,43 +451,65 @@ public:
                 const float ah = alh + apad * 1.9f;
                 const float ax = std::max(14.0f, (static_cast<float>(vp[2]) - aw) * 0.5f);
                 const bool overlaps_card = (mh > 0.0f && (ax + aw) > (mx - 12.0f));
-                const float ay = overlaps_card
-                                     ? std::max(my + mh + 12.0f, static_cast<float>(vp[3]) * 0.11f)
-                                     : std::max(18.0f, static_cast<float>(vp[3]) * 0.09f);
+                const bool overlaps_left = (!status.empty() && ax < (status_right_edge + 12.0f));
+                float ay = std::max(18.0f, static_cast<float>(vp[3]) * 0.09f);
+                if (overlaps_card) {
+                    ay = std::max(ay, my + mh + 12.0f);
+                }
+                if (overlaps_left) {
+                    ay = std::max(ay, status_bottom_edge + 10.0f);
+                }
                 draw_rect(ax - 3.0f, ay - 3.0f, aw + 6.0f, ah + 6.0f, ar, ag, ab, 0.16f * pulse);
                 draw_rect(ax, ay, aw, ah, 0.05f, 0.06f, 0.12f, 0.90f);
                 draw_rect(ax, ay, aw, 2.5f * apx / 2.0f, ar, ag, ab, 0.98f * pulse);
                 draw_rect(ax, ay + ah - 2.0f, aw, 2.0f, ar, ag, ab, 0.72f * pulse);
                 draw_border_rect(ax, ay, aw, ah, ar, ag, ab, 0.65f * pulse);
-                draw_string_shadow(ax + apad * 1.2f, ay + apad + 1.0f, apx,
-                                   fit_text(mode_panel.center_alert, std::max(40.0f, aw - apad * 2.4f), acw),
-                                   ar, ag, ab, 1.0f);
+                const std::string fitted_alert = fit_text(mode_panel.center_alert, std::max(40.0f, aw - apad * 2.4f), acw);
+                const float alert_tx = ax + std::max(apad * 1.2f, (aw - static_cast<float>(fitted_alert.size()) * acw) * 0.5f);
+                draw_string_shadow(alert_tx, ay + apad + 1.0f, apx, fitted_alert, ar, ag, ab, 1.0f);
             }
 
             // Bottom-Right Psychic Compass Radar (rotates with local yaw; up = forward)
-            if (mode_panel.show_radar && !mode_panel.radar_blips.empty()) {
-                const float r_size = std::max(120.0f, std::min(212.0f, static_cast<float>(vp[3]) * 0.16f));
+            const bool radar_drawn = mode_panel.show_radar && !mode_panel.radar_blips.empty();
+            float radar_left_edge = static_cast<float>(vp[2]) - 14.0f;
+            if (radar_drawn) {
+                const float r_size = std::max(124.0f, std::min(212.0f, static_cast<float>(vp[3]) * 0.165f));
                 const float r_pad = pad;
                 const float footer_h = line_h + 6.0f;
                 const float rx0 = static_cast<float>(vp[2]) - r_size - 16.0f;
                 const float ry0 = static_cast<float>(vp[3]) - r_size - footer_h - 16.0f;
+                radar_left_edge = rx0;
                 const float rcx = rx0 + r_size * 0.5f;
                 const float rcy = ry0 + r_size * 0.5f;
                 const float rad = r_size * 0.43f;
 
-                // Framed dark compass card + top accent + circular range rings + crosshairs
-                draw_rect(rx0, ry0, r_size, r_size + footer_h, 0.04f, 0.05f, 0.10f, 0.84f);
-                draw_border_rect(rx0, ry0, r_size, r_size + footer_h, ar, ag, ab, 0.42f);
+                // Framed dark compass card + top accent + circular range rings + subtle 90-deg FOV cone + crosshairs
+                draw_rect(rx0, ry0, r_size, r_size + footer_h, 0.04f, 0.05f, 0.10f, 0.86f);
+                draw_border_rect(rx0, ry0, r_size, r_size + footer_h, ar, ag, ab, 0.44f);
                 draw_rect(rx0, ry0, r_size, 2.5f, ar, ag, ab, 0.95f);
                 draw_filled_circle(rcx, rcy, rad, 0.06f, 0.09f, 0.16f, 0.55f, 32);
+                // Translucent forward viewing wedge (45 deg left to 45 deg right)
+                glColor4f_(ar, ag, ab, 0.09f);
+                glBegin_(kGlTriangles);
+                constexpr float kRadarPi = 3.14159265358979323846f;
+                for (int s = 0; s < 8; ++s) {
+                    const float a0 = -kRadarPi * 0.75f + (kRadarPi * 0.5f) * (static_cast<float>(s) / 8.0f);
+                    const float a1 = -kRadarPi * 0.75f + (kRadarPi * 0.5f) * (static_cast<float>(s + 1) / 8.0f);
+                    glVertex2f_(rcx, rcy);
+                    glVertex2f_(rcx + std::cos(a0) * rad, rcy + std::sin(a0) * rad);
+                    glVertex2f_(rcx + std::cos(a1) * rad, rcy + std::sin(a1) * rad);
+                }
+                glEnd_();
                 draw_circle_ring(rcx, rcy, rad, ar, ag, ab, 0.42f, 32);
                 draw_circle_ring(rcx, rcy, rad * 0.52f, 0.45f, 0.62f, 0.78f, 0.28f, 28);
                 draw_rect(rcx - rad + 2.0f, rcy - 0.5f, rad * 2.0f - 4.0f, 1.0f, 0.40f, 0.58f, 0.72f, 0.28f);
                 draw_rect(rcx - 0.5f, rcy - rad + 2.0f, 1.0f, rad * 2.0f - 4.0f, 0.40f, 0.58f, 0.72f, 0.28f);
 
-                // Forward facing caret at top of compass ring
-                const float f_px = std::max(1.5f, px * 0.70f);
+                // Forward facing caret + compact 24M scale tag
+                const float f_px = std::max(1.4f, px * 0.65f);
                 draw_string_shadow(rcx - 2.5f * f_px, ry0 + 4.0f, f_px, "^", ar, ag, ab, 0.90f);
+                draw_string_shadow(rx0 + r_size - 21.0f * f_px, ry0 + 5.0f, std::max(1.2f, f_px * 0.85f), "24M",
+                                   0.64f, 0.78f, 0.90f, 0.78f);
 
                 // Local player directional triangle at center (pointing forward / UP)
                 const float lp = std::max(4.0f, px * 1.9f);
@@ -465,25 +520,71 @@ public:
                 glVertex2f_(rcx + lp * 0.85f, rcy + lp * 0.85f);
                 glEnd_();
 
-                // Teammate, Seeker & Objective/Ping blips
+                // Teammate (circle), Seeker/Bomb (warning triangle), & Objective/Ping (diamond) blips
                 const float b_lbl_px = std::max(1.25f, px * 0.55f);
+                const bool show_ally_tags = (mode_panel.radar_blips.size() <= 5);
                 for (const auto& blip : mode_panel.radar_blips) {
                     const float bx = rcx + blip.rel_x * rad;
                     const float by = rcy - blip.rel_y * rad; // positive rel_y = forward = UP on screen
-                    const float br = blip.is_ping ? (lp * 0.82f) : (blip.is_seeker ? (lp * 0.78f) : (lp * 0.65f));
+                    const float br = blip.is_ping ? (lp * 0.86f) : (blip.is_seeker ? (lp * 0.84f) : (lp * 0.65f));
+                    const float mag = std::sqrt(blip.rel_x * blip.rel_x + blip.rel_y * blip.rel_y);
                     if (blip.is_ping || blip.is_seeker) {
                         const float halo_r = br * (1.55f + 0.45f * pulse);
                         draw_filled_circle(bx, by, halo_r, blip.r, blip.g, blip.b, 0.24f * pulse, 16);
                         draw_circle_ring(bx, by, halo_r, blip.r, blip.g, blip.b, 0.75f * pulse, 18);
                     }
-                    draw_filled_circle(bx, by, br, blip.r, blip.g, blip.b, 1.0f, 14);
-                    draw_circle_ring(bx, by, br, 1.0f, 1.0f, 1.0f, 0.45f, 14);
-                    if ((blip.is_ping || blip.is_seeker) && !blip.label.empty()) {
-                        const std::string tag = blip.label.size() > 6 ? blip.label.substr(0, 6) : blip.label;
+                    if (blip.is_ping) {
+                        // Objective / Ping Diamond
+                        glColor4f_(blip.r, blip.g, blip.b, 1.0f);
+                        glBegin_(kGlQuads);
+                        glVertex2f_(bx, by - br * 1.15f);
+                        glVertex2f_(bx + br * 1.15f, by);
+                        glVertex2f_(bx, by + br * 1.15f);
+                        glVertex2f_(bx - br * 1.15f, by);
+                        glEnd_();
+                        glColor4f_(1.0f, 1.0f, 1.0f, 0.65f);
+                        glBegin_(kGlLineLoop);
+                        glVertex2f_(bx, by - br * 1.15f);
+                        glVertex2f_(bx + br * 1.15f, by);
+                        glVertex2f_(bx, by + br * 1.15f);
+                        glVertex2f_(bx - br * 1.15f, by);
+                        glEnd_();
+                    } else if (blip.is_seeker) {
+                        // Seeker / Tagger / Bomb Warning Triangle
+                        glColor4f_(blip.r, blip.g, blip.b, 1.0f);
+                        glBegin_(kGlTriangles);
+                        glVertex2f_(bx, by - br * 1.25f);
+                        glVertex2f_(bx - br * 1.05f, by + br * 0.90f);
+                        glVertex2f_(bx + br * 1.05f, by + br * 0.90f);
+                        glEnd_();
+                        glColor4f_(1.0f, 1.0f, 1.0f, 0.65f);
+                        glBegin_(kGlLineLoop);
+                        glVertex2f_(bx, by - br * 1.25f);
+                        glVertex2f_(bx - br * 1.05f, by + br * 0.90f);
+                        glVertex2f_(bx + br * 1.05f, by + br * 0.90f);
+                        glEnd_();
+                    } else {
+                        draw_filled_circle(bx, by, br, blip.r, blip.g, blip.b, 1.0f, 14);
+                        draw_circle_ring(bx, by, br, 1.0f, 1.0f, 1.0f, 0.45f, 14);
+                    }
+                    // Out-of-range edge-clamping tick on outer compass ring
+                    if (mag >= 0.89f) {
+                        const float nx = blip.rel_x / mag;
+                        const float ny = -blip.rel_y / mag;
+                        glColor4f_(blip.r, blip.g, blip.b, 0.92f);
+                        glBegin_(kGlLines);
+                        glVertex2f_(rcx + nx * (rad - 1.0f), rcy + ny * (rad - 1.0f));
+                        glVertex2f_(rcx + nx * (rad + 4.0f), rcy + ny * (rad + 4.0f));
+                        glEnd_();
+                    }
+                    if (!blip.label.empty() && (blip.is_ping || blip.is_seeker || show_ally_tags)) {
+                        const std::size_t max_len = (blip.is_ping || blip.is_seeker) ? 6u : 3u;
+                        const std::string tag = blip.label.size() > max_len ? blip.label.substr(0, max_len) : blip.label;
                         const float tag_w = static_cast<float>(tag.size()) * 6.0f * b_lbl_px;
                         const float lbl_x = std::max(rx0 + 4.0f, std::min(bx + br + 3.0f, rx0 + r_size - tag_w - 4.0f));
-                        draw_string_shadow(lbl_x, by - 3.5f * b_lbl_px, b_lbl_px, tag,
-                                           blip.r, blip.g, blip.b, 0.96f);
+                        const float lbl_y = std::max(ry0 + 10.0f, std::min(by - 3.5f * b_lbl_px, ry0 + r_size - 7.0f * b_lbl_px - 3.0f));
+                        draw_string_shadow(lbl_x, lbl_y, b_lbl_px, tag,
+                                           blip.r, blip.g, blip.b, (blip.is_ping || blip.is_seeker) ? 0.96f : 0.78f);
                     }
                 }
 
@@ -497,24 +598,58 @@ public:
                                    ar, ag, ab, 0.98f);
             }
 
-            // Bottom-Left Subtle Hotkey Strip (only when roster, chat, quick menu, and emote wheel are closed)
+            // Bottom-Left Subtle Hotkey Strip with accented [KEY] keycaps & exact radar-aware token trimming
             if (roster.empty() && !chat_overlay.open && !quick_menu.open && !quick_menu.emote_wheel.open &&
                 !mode_panel.hotkey_strip.empty()) {
                 const float hpx = std::max(1.5f, px * 0.76f);
                 const float hcw = 6.0f * hpx;
                 const float hlh = 8.0f * hpx;
                 const float hpad = pad * 0.70f;
-                const float hw = static_cast<float>(mode_panel.hotkey_strip.size()) * hcw + hpad * 2.0f;
-                const float hh = hlh + hpad * 1.4f;
                 const float hx = 14.0f;
+                const float max_strip_w = (radar_drawn ? (radar_left_edge - 12.0f) : (static_cast<float>(vp[2]) - 14.0f)) - hx;
+                std::string strip = mode_panel.hotkey_strip;
+                while (strip.size() > 8 && (static_cast<float>(strip.size()) * hcw + hpad * 2.0f) > max_strip_w) {
+                    const std::size_t cut = strip.rfind("  [");
+                    if (cut == std::string::npos || cut == 0) {
+                        strip = fit_text(strip, std::max(40.0f, max_strip_w - hpad * 2.0f), hcw);
+                        break;
+                    }
+                    strip.resize(cut);
+                }
+                const float hw = std::min(max_strip_w, static_cast<float>(strip.size()) * hcw + hpad * 2.0f);
+                const float hh = hlh + hpad * 1.4f;
                 const float hy = static_cast<float>(vp[3]) - hh - 14.0f;
-                // Only show if it does not collide with the bottom-right radar
-                const float radar_left = static_cast<float>(vp[2]) - 240.0f;
-                if (hx + hw < radar_left || !mode_panel.show_radar) {
-                    draw_rect(hx, hy, hw, hh, 0.04f, 0.05f, 0.10f, 0.70f);
-                    draw_border_rect(hx, hy, hw, hh, ar, ag, ab, 0.28f);
-                    draw_string_shadow(hx + hpad, hy + hpad * 0.65f, hpx, mode_panel.hotkey_strip,
-                                       0.82f, 0.90f, 0.98f, 0.90f);
+                if (hw >= 60.0f && !strip.empty()) {
+                    draw_rect(hx, hy, hw, hh, 0.04f, 0.05f, 0.10f, 0.74f);
+                    draw_border_rect(hx, hy, hw, hh, ar, ag, ab, 0.30f);
+                    float sx = hx + hpad;
+                    const float sy = hy + hpad * 0.65f;
+                    std::size_t pos = 0;
+                    while (pos < strip.size()) {
+                        const std::size_t lb = strip.find('[', pos);
+                        if (lb == std::string::npos) {
+                            const std::string seg = strip.substr(pos);
+                            draw_string_shadow(sx, sy, hpx, seg, 0.84f, 0.91f, 0.98f, 0.92f);
+                            break;
+                        }
+                        if (lb > pos) {
+                            const std::string pre = strip.substr(pos, lb - pos);
+                            draw_string_shadow(sx, sy, hpx, pre, 0.84f, 0.91f, 0.98f, 0.92f);
+                            sx += static_cast<float>(pre.size()) * hcw;
+                        }
+                        const std::size_t rb = strip.find(']', lb);
+                        if (rb == std::string::npos) {
+                            const std::string rest = strip.substr(lb);
+                            draw_string_shadow(sx, sy, hpx, rest, ar, ag, ab, 0.98f);
+                            break;
+                        }
+                        const std::string keycap = strip.substr(lb, rb - lb + 1);
+                        const float kw = static_cast<float>(keycap.size()) * hcw;
+                        draw_rect(sx - 1.5f, sy - 2.0f, kw + 3.0f, hlh + 3.0f, ar, ag, ab, 0.15f);
+                        draw_string_shadow(sx, sy, hpx, keycap, ar, ag, ab, 0.98f);
+                        sx += kw;
+                        pos = rb + 1;
+                    }
                 }
             }
         }
@@ -525,7 +660,11 @@ public:
             for (const auto& rl : roster) {
                 rchars = std::max(rchars, rl.size());
             }
-            const float rpx = std::max(2.0f, std::min(3.5f, px * 0.98f));
+            float rpx = std::max(2.0f, std::min(3.5f, px * 0.98f));
+            const float max_rh = static_cast<float>(vp[3]) - 48.0f;
+            while (rpx > 1.5f && (static_cast<float>(roster.size()) * (10.5f * rpx) + pad * 3.0f) > max_rh) {
+                rpx -= 0.2f;
+            }
             const float rcw = 6.0f * rpx;
             const float rlh = 10.5f * rpx;
             const float rpad = pad * 1.25f;
@@ -533,13 +672,13 @@ public:
                                       static_cast<float>(rchars) * rcw + rpad * 2.2f);
             const float rh = static_cast<float>(roster.size()) * rlh + rpad * 2.4f;
             const float rx = std::max(14.0f, (static_cast<float>(vp[2]) - rw) * 0.5f);
-            const float ry = std::max(24.0f, (static_cast<float>(vp[3]) - rh) * 0.5f);
+            const float ry = std::max(24.0f, (static_cast<float>(vp[3]) - rh) * 0.5f) + (1.0f - roster_ease) * 6.0f;
 
             // Subtle full-screen dim + framed modal card
-            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.32f);
-            draw_panel(rx, ry, rw, rh, ar, ag, ab, 0.98f);
-            draw_rect(rx + 3.0f, ry + 1.0f, rw - 4.0f, rlh + rpad * 0.7f, ar, ag, ab, 0.18f);
-            draw_rect(rx + 3.0f, ry + rlh + rpad * 0.7f, rw - 4.0f, 1.0f, ar, ag, ab, 0.45f);
+            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.32f * roster_ease);
+            draw_panel(rx, ry, rw, rh, ar, ag, ab, 0.98f * roster_ease);
+            draw_rect(rx + 3.0f, ry + 1.0f, rw - 4.0f, rlh + rpad * 0.7f, ar, ag, ab, 0.18f * roster_ease);
+            draw_rect(rx + 3.0f, ry + rlh + rpad * 0.7f, rw - 4.0f, 1.0f, ar, ag, ab, 0.45f * roster_ease);
 
             float cy = ry + rpad * 0.75f;
             const float roster_text_w = std::max(80.0f, rw - rpad * 2.0f);
@@ -548,18 +687,23 @@ public:
                 const bool is_footer = (idx + 1 == roster.size() && roster.size() > 1);
                 if (is_footer) {
                     const float rfpx = std::max(1.5f, rpx * 0.86f);
-                    draw_rect(rx + rpad * 0.6f, cy - 3.0f, rw - rpad * 1.2f, 1.0f, 0.55f, 0.70f, 0.85f, 0.30f);
+                    draw_rect(rx + rpad * 0.6f, cy - 3.0f, rw - rpad * 1.2f, 1.0f, 0.55f, 0.70f, 0.85f, 0.30f * roster_ease);
                     draw_string_shadow(rx + rpad, cy + 2.0f, rfpx,
                                        fit_text(roster[idx], roster_text_w, 6.0f * rfpx),
-                                       0.72f, 0.88f, 1.0f, 0.92f);
+                                       0.72f, 0.88f, 1.0f, 0.92f * roster_ease);
                 } else if (is_header) {
-                    draw_string_shadow(rx + rpad, cy, rpx, fit_text(roster[idx], roster_text_w, rcw), ar, ag, ab, 1.0f);
+                    draw_string_shadow(rx + rpad, cy, rpx, fit_text(roster[idx], roster_text_w, rcw), ar, ag, ab, 1.0f * roster_ease);
                     cy += rpad * 0.35f;
                 } else {
-                    if (idx % 2 == 0) {
-                        draw_rect(rx + 5.0f, cy - 2.0f, rw - 10.0f, rlh - 1.0f, 1.0f, 1.0f, 1.0f, 0.04f);
+                    const bool is_you = (roster[idx].find("[YOU]") != std::string::npos);
+                    if (is_you) {
+                        draw_rect(rx + 5.0f, cy - 2.0f, rw - 10.0f, rlh - 1.0f, ar, ag, ab, 0.16f * roster_ease);
+                        draw_rect(rx + 5.0f, cy - 2.0f, 3.0f, rlh - 1.0f, ar, ag, ab, 0.95f * roster_ease);
+                    } else if (idx % 2 == 0) {
+                        draw_rect(rx + 5.0f, cy - 2.0f, rw - 10.0f, rlh - 1.0f, 1.0f, 1.0f, 1.0f, 0.04f * roster_ease);
                     }
-                    draw_string_shadow(rx + rpad, cy, rpx, fit_text(roster[idx], roster_text_w, rcw), 0.92f, 0.96f, 1.0f, 0.98f);
+                    draw_string_shadow(rx + rpad, cy, rpx, fit_text(roster[idx], roster_text_w, rcw),
+                                       is_you ? 1.0f : 0.92f, is_you ? 1.0f : 0.96f, is_you ? 0.94f : 1.0f, 0.98f * roster_ease);
                 }
                 cy += rlh;
             }
@@ -575,12 +719,14 @@ public:
             const float max_cw = std::max(320.0f, std::min(920.0f, static_cast<float>(vp[2]) - radar_reserve));
             const float cw = max_cw;
             const std::size_t log_rows = std::max<std::size_t>(1, chat_overlay.recent_lines.size());
+            const bool has_chips = !chat_overlay.mask_input && !chat_overlay.autocomplete_matches.empty();
             const float header_h = clh + cpad * 0.9f;
             const float input_h = clh + cpad * 1.1f;
+            const float chips_h = has_chips ? (clh * 0.96f + 4.0f) : 0.0f;
             const float hint_h = clh * 0.95f + 4.0f;
-            const float ch = header_h + static_cast<float>(log_rows) * clh + input_h + hint_h + cpad * 1.4f;
+            const float ch = header_h + static_cast<float>(log_rows) * clh + input_h + chips_h + hint_h + cpad * 1.4f;
             const float cx = 14.0f;
-            const float cy0 = std::max(14.0f, static_cast<float>(vp[3]) - ch - 14.0f);
+            const float cy0 = std::max(14.0f, static_cast<float>(vp[3]) - ch - 14.0f) + (1.0f - chat_ease) * 6.0f;
 
             const bool is_pw = chat_overlay.mask_input;
             const bool is_cmd = !is_pw && !chat_overlay.input_text.empty() && chat_overlay.input_text[0] == '/';
@@ -588,55 +734,99 @@ public:
             const float cg = is_pw ? 0.72f : (is_cmd ? 0.92f : ag);
             const float cb = is_pw ? 0.22f : (is_cmd ? 1.0f : ab);
 
-            draw_panel(cx, cy0, cw, ch, cr, cg, cb, 0.98f);
-            draw_rect(cx + 3.0f, cy0 + 1.0f, cw - 4.0f, header_h, cr, cg, cb, 0.16f);
-            draw_rect(cx + 3.0f, cy0 + header_h, cw - 4.0f, 1.0f, cr, cg, cb, 0.42f);
+            draw_panel(cx, cy0, cw, ch, cr, cg, cb, 0.98f * chat_ease);
+            draw_rect(cx + 3.0f, cy0 + 1.0f, cw - 4.0f, header_h, cr, cg, cb, 0.16f * chat_ease);
+            draw_rect(cx + 3.0f, cy0 + header_h, cw - 4.0f, 1.0f, cr, cg, cb, 0.42f * chat_ease);
 
             const std::string title = !chat_overlay.prompt_title.empty()
                                           ? chat_overlay.prompt_title
                                           : (is_cmd ? "SLASH COMMAND CONSOLE" : "IN-GAME CHAT & COMMANDS");
-            draw_string_shadow(cx + cpad + 4.0f, cy0 + cpad * 0.45f, cpx, title, cr, cg, cb, 1.0f);
+            draw_string_shadow(cx + cpad + 4.0f, cy0 + cpad * 0.45f, cpx, title, cr, cg, cb, 1.0f * chat_ease);
 
             float y = cy0 + header_h + cpad * 0.45f;
             const float text_max_w = cw - cpad * 2.0f - 10.0f;
             if (chat_overlay.recent_lines.empty()) {
                 draw_string_shadow(cx + cpad + 4.0f, y, cpx,
                                    fit_text("No recent messages. Type to chat or /help for commands.", text_max_w, ccw),
-                                   0.66f, 0.74f, 0.84f, 0.88f);
+                                   0.66f, 0.74f, 0.84f, 0.88f * chat_ease);
                 y += clh;
             } else {
                 for (const auto& line : chat_overlay.recent_lines) {
                     float lr = 0.92f, lg = 0.96f, lb = 1.0f;
                     classify_feed_color(line, lr, lg, lb);
                     draw_string_shadow(cx + cpad + 4.0f, y, cpx, fit_text(line, text_max_w, ccw),
-                                       lr, lg, lb, 0.96f);
+                                       lr, lg, lb, 0.96f * chat_ease);
                     y += clh;
                 }
             }
 
-            // Highlighted input field with blinking caret
+            // Highlighted input field with blinking caret, empty placeholder, and inline ghost completion
             const float ibx = cx + cpad;
             const float ibw = cw - cpad * 2.0f;
             const float iby = y + 2.0f;
             const float ibh = clh + cpad * 0.75f;
-            draw_rect(ibx, iby, ibw, ibh, 0.08f, 0.11f, 0.20f, 0.95f);
-            draw_border_rect(ibx, iby, ibw, ibh, cr, cg, cb, 0.72f);
+            draw_rect(ibx, iby, ibw, ibh, 0.08f, 0.11f, 0.20f, 0.95f * chat_ease);
+            draw_border_rect(ibx, iby, ibw, ibh, cr, cg, cb, 0.72f * chat_ease);
 
             const bool caret_on = (std::fmod(anim_t, 1.0f) < 0.55f);
             const std::string shown_in = is_pw ? std::string(chat_overlay.input_text.size(), '*') : chat_overlay.input_text;
             std::string prompt = "> " + shown_in + (caret_on ? "_" : " ");
             const std::size_t max_in_chars = static_cast<std::size_t>(std::max(10.0f, (ibw - 14.0f) / ccw));
-            if (prompt.size() > max_in_chars) {
+            const bool clipped_left = (prompt.size() > max_in_chars);
+            if (clipped_left) {
                 prompt = "> " + prompt.substr(prompt.size() - (max_in_chars - 2));
             }
-            draw_string_shadow(ibx + 6.0f, iby + cpad * 0.35f, cpx, prompt,
-                               is_cmd ? 0.55f : 1.0f, is_cmd ? 0.98f : 1.0f, 1.0f, 1.0f);
+            const float in_ty = iby + cpad * 0.35f;
+            draw_string_shadow(ibx + 6.0f, in_ty, cpx, prompt,
+                               is_cmd ? 0.55f : 1.0f, is_cmd ? 0.98f : 1.0f, 1.0f, 1.0f * chat_ease);
+            if (chat_overlay.input_text.empty()) {
+                const std::string ph = is_pw ? "ENTER SERVER PASSWORD..." : "TYPE MESSAGE OR /COMMAND...";
+                const float ph_x = ibx + 6.0f + static_cast<float>(prompt.size()) * ccw + 2.0f;
+                const float ph_avail = (ibx + ibw - 6.0f) - ph_x;
+                if (ph_avail > 40.0f) {
+                    draw_string_shadow(ph_x, in_ty, cpx, fit_text(ph, ph_avail, ccw),
+                                       0.56f, 0.66f, 0.78f, 0.56f * chat_ease);
+                }
+            } else if (!is_pw && !clipped_left && !chat_overlay.ghost_suffix.empty()) {
+                const float gx = ibx + 6.0f + static_cast<float>(2 + shown_in.size()) * ccw;
+                const float g_avail = (ibx + ibw - 6.0f) - gx;
+                if (g_avail > ccw * 2.0f) {
+                    draw_string_shadow(gx, in_ty, cpx, fit_text(chat_overlay.ghost_suffix, g_avail, ccw),
+                                       0.45f, 0.80f, 0.92f, 0.50f * chat_ease);
+                }
+            }
+
+            // Live slash-command autocomplete chip strip
+            float hint_y = iby + ibh + 5.0f;
+            if (has_chips) {
+                const float chpx = std::max(1.40f, cpx * 0.74f);
+                const float chcw = 6.0f * chpx;
+                const float chh = 7.0f * chpx + 5.0f;
+                float chip_x = cx + cpad + 2.0f;
+                const float chip_y = iby + ibh + 4.0f;
+                const float chip_max_x = cx + cw - cpad - 4.0f;
+                for (std::size_t ci = 0; ci < chat_overlay.autocomplete_matches.size(); ++ci) {
+                    const std::string& cand = chat_overlay.autocomplete_matches[ci];
+                    const float chip_w = static_cast<float>(cand.size()) * chcw + 10.0f;
+                    if (chip_x + chip_w > chip_max_x) break;
+                    const bool active_chip = (static_cast<int>(ci) == chat_overlay.autocomplete_index);
+                    draw_rect(chip_x, chip_y, chip_w, chh,
+                              active_chip ? 0.14f : 0.08f, active_chip ? 0.28f : 0.12f, active_chip ? 0.36f : 0.20f,
+                              (active_chip ? 0.94f : 0.76f) * chat_ease);
+                    draw_border_rect(chip_x, chip_y, chip_w, chh, cr, cg, cb, (active_chip ? 0.85f : 0.32f) * chat_ease);
+                    draw_string_shadow(chip_x + 5.0f, chip_y + 2.5f, chpx, cand,
+                                       active_chip ? 0.65f : 0.76f, active_chip ? 1.0f : 0.88f, 1.0f,
+                                       (active_chip ? 1.0f : 0.86f) * chat_ease);
+                    chip_x += chip_w + 5.0f;
+                }
+                hint_y = chip_y + chh + 4.0f;
+            }
 
             // Hint strip
             const float hpx = std::max(1.45f, cpx * 0.78f);
-            draw_string_shadow(cx + cpad + 4.0f, iby + ibh + 5.0f, hpx,
+            draw_string_shadow(cx + cpad + 4.0f, hint_y, hpx,
                                fit_text(chat_overlay.hint_line, text_max_w, 6.0f * hpx),
-                               0.72f, 0.86f, 0.96f, 0.90f);
+                               0.72f, 0.86f, 0.96f, 0.90f * chat_ease);
         }
 
         // 5. Centered Interactive Quick-Action Menu Modal (F2 / OPT+2)
@@ -644,9 +834,10 @@ public:
             const bool has_sub = !quick_menu.subtitle.empty();
             std::size_t qchars = std::max<std::size_t>(42, quick_menu.title.size() + 4);
             qchars = std::max(qchars, quick_menu.subtitle.size() + 2);
-            qchars = std::max(qchars, quick_menu.footer_hint.size());
+            const std::size_t footer_extra = (quick_menu.items.size() > 16) ? 12u : 0u;
+            qchars = std::max(qchars, quick_menu.footer_hint.size() + footer_extra);
             for (std::size_t idx = 0; idx < quick_menu.items.size(); ++idx) {
-                std::size_t row_len = quick_menu.items[idx].size() + 7; // "> 1. "
+                std::size_t row_len = quick_menu.items[idx].size() + 14; // "> 1. " + state pill room
                 if (idx < quick_menu.shortcuts.size() && !quick_menu.shortcuts[idx].empty()) {
                     row_len += quick_menu.shortcuts[idx].size() + 5;
                 }
@@ -678,53 +869,89 @@ public:
             const std::size_t win_end = win_start + max_vis;
             const float qh = header_h + static_cast<float>(max_vis) * qlh + footer_h + qpad * 1.1f;
             const float qx = std::max(14.0f, (static_cast<float>(vp[2]) - qw) * 0.5f);
-            const float qy = std::max(24.0f, (static_cast<float>(vp[3]) - qh) * 0.5f);
+            const float qy = std::max(24.0f, (static_cast<float>(vp[3]) - qh) * 0.5f) + (1.0f - menu_ease) * 6.0f;
 
-            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.38f);
-            draw_panel(qx, qy, qw, qh, ar, ag, ab, 0.98f);
-            draw_rect(qx + 3.0f, qy + 1.0f, qw - 4.0f, header_h, ar, ag, ab, 0.18f);
-            draw_rect(qx + 3.0f, qy + header_h, qw - 4.0f, 1.0f, ar, ag, ab, 0.45f);
+            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.38f * menu_ease);
+            draw_panel(qx, qy, qw, qh, ar, ag, ab, 0.98f * menu_ease);
+            draw_rect(qx + 3.0f, qy + 1.0f, qw - 4.0f, header_h, ar, ag, ab, 0.18f * menu_ease);
+            draw_rect(qx + 3.0f, qy + header_h, qw - 4.0f, 1.0f, ar, ag, ab, 0.45f * menu_ease);
             const float row_max_w = qw - qpad * 2.0f - 8.0f;
             draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.50f, qpx,
-                               fit_text(quick_menu.title, row_max_w, qcw), ar, ag, ab, 1.0f);
+                               fit_text(quick_menu.title, row_max_w, qcw), ar, ag, ab, 1.0f * menu_ease);
             if (has_sub) {
                 draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.50f + qlh * 0.95f, spx,
                                    fit_text(quick_menu.subtitle, row_max_w, 6.0f * spx),
-                                   0.78f, 0.90f, 1.0f, 0.94f);
+                                   0.78f, 0.90f, 1.0f, 0.94f * menu_ease);
             }
 
             float cy = qy + header_h + qpad * 0.45f;
             const float bpx = std::max(1.45f, qpx * 0.76f);
             const float bcw = 6.0f * bpx;
+            const float sb_reserve = (total_items > max_vis) ? 12.0f : 0.0f;
             for (std::size_t idx = win_start; idx < win_end; ++idx) {
+                if (idx > win_start && idx < quick_menu.section_breaks.size() && !quick_menu.section_breaks[idx].empty()) {
+                    draw_rect(qx + qpad * 0.6f, cy - 2.5f, qw - qpad * 1.2f - sb_reserve, 1.0f,
+                              ar, ag, ab, 0.28f * menu_ease);
+                }
                 const bool sel = (static_cast<int>(idx) == quick_menu.selected_index);
                 const bool is_confirm = (quick_menu.items[idx].rfind("CONFIRM:", 0) == 0);
                 if (sel) {
                     const float hr = is_confirm ? 1.0f : ar;
                     const float hg = is_confirm ? 0.30f : ag;
                     const float hb = is_confirm ? 0.30f : ab;
-                    draw_rect(qx + 5.0f, cy - 2.0f, qw - 10.0f, qlh - 1.0f, hr, hg, hb, 0.24f);
-                    draw_rect(qx + 5.0f, cy - 2.0f, 3.0f, qlh - 1.0f, hr, hg, hb, 0.98f);
+                    draw_rect(qx + 5.0f, cy - 2.0f, qw - 10.0f - sb_reserve, qlh - 1.0f, hr, hg, hb, 0.24f * menu_ease);
+                    draw_rect(qx + 5.0f, cy - 2.0f, 3.0f, qlh - 1.0f, hr, hg, hb, 0.98f * menu_ease);
                 } else if (idx % 2 == 1) {
-                    draw_rect(qx + 5.0f, cy - 2.0f, qw - 10.0f, qlh - 1.0f, 1.0f, 1.0f, 1.0f, 0.03f);
+                    draw_rect(qx + 5.0f, cy - 2.0f, qw - 10.0f - sb_reserve, qlh - 1.0f, 1.0f, 1.0f, 1.0f, 0.03f * menu_ease);
                 }
-                std::string badge;
-                float badge_reserve = 0.0f;
-                const float sb_reserve = (total_items > max_vis) ? 8.0f : 0.0f;
+
+                float badge_reserve = sb_reserve;
+                const float bh = 7.0f * bpx + 5.0f;
+                const float by = cy + (qlh - bh) * 0.35f - 1.5f;
                 if (idx < quick_menu.shortcuts.size() && !quick_menu.shortcuts[idx].empty()) {
-                    badge = "[" + quick_menu.shortcuts[idx] + "]";
+                    const std::string badge = "[" + quick_menu.shortcuts[idx] + "]";
                     const float bw = static_cast<float>(badge.size()) * bcw + 10.0f;
-                    const float bh = 7.0f * bpx + 5.0f;
-                    const float bx = qx + qw - qpad - bw - sb_reserve;
-                    const float by = cy + (qlh - bh) * 0.35f - 1.5f;
-                    draw_rect(bx, by, bw, bh, 0.08f, 0.12f, 0.20f, sel ? 0.92f : 0.72f);
-                    draw_border_rect(bx, by, bw, bh, ar, ag, ab, sel ? 0.65f : 0.30f);
+                    const float bx = qx + qw - qpad - bw - badge_reserve;
+                    draw_rect(bx, by, bw, bh, 0.08f, 0.12f, 0.20f, (sel ? 0.92f : 0.72f) * menu_ease);
+                    draw_border_rect(bx, by, bw, bh, ar, ag, ab, (sel ? 0.65f : 0.30f) * menu_ease);
                     draw_string_shadow(bx + 5.0f, by + 2.5f, bpx, badge,
-                                       sel ? ar : 0.76f, sel ? ag : 0.86f, sel ? ab : 0.96f, 0.96f);
-                    badge_reserve = bw + 12.0f + sb_reserve;
+                                       sel ? ar : 0.76f, sel ? ag : 0.86f, sel ? ab : 0.96f, 0.96f * menu_ease);
+                    badge_reserve += bw + 8.0f;
                 }
+
+                // Color-coded status pill ([ON], [OFF], [READY], [LOCKED], [ACTIVE])
+                const std::string& lbl = quick_menu.items[idx];
+                const char* state_tag = nullptr;
+                float sr = 0.60f, sg = 0.70f, sb = 0.82f;
+                const bool is_danger = (lbl.find("Friendly Fire") != std::string::npos ||
+                                        lbl.find("One-Hit KO") != std::string::npos);
+                if (lbl.find(": LOCKED") != std::string::npos) {
+                    state_tag = "LOCKED"; sr = 1.0f; sg = 0.34f; sb = 0.34f;
+                } else if (lbl.find(": READY") != std::string::npos) {
+                    state_tag = "READY"; sr = 0.65f; sg = 1.0f; sb = 0.32f;
+                } else if (lbl.find("(ACTIVE)") != std::string::npos) {
+                    state_tag = "ACTIVE"; sr = 1.0f; sg = 0.85f; sb = 0.28f;
+                } else if (lbl.find(": ON") != std::string::npos || lbl.find("Free-Roam ON") != std::string::npos) {
+                    state_tag = "ON";
+                    if (is_danger) { sr = 1.0f; sg = 0.42f; sb = 0.30f; }
+                    else { sr = 0.56f; sg = 1.0f; sb = 0.42f; }
+                } else if (lbl.find(": OFF") != std::string::npos) {
+                    state_tag = "OFF"; sr = 0.60f; sg = 0.68f; sb = 0.78f;
+                }
+                if (state_tag) {
+                    const std::string pill(state_tag);
+                    const float pw = static_cast<float>(pill.size()) * bcw + 10.0f;
+                    const float px_pill = qx + qw - qpad - pw - badge_reserve;
+                    if (px_pill > qx + qpad + 120.0f) {
+                        draw_rect(px_pill, by, pw, bh, sr, sg, sb, 0.16f * menu_ease);
+                        draw_border_rect(px_pill, by, pw, bh, sr, sg, sb, 0.65f * menu_ease);
+                        draw_string_shadow(px_pill + 5.0f, by + 2.5f, bpx, pill, sr, sg, sb, 0.98f * menu_ease);
+                        badge_reserve += pw + 8.0f;
+                    }
+                }
+
                 const std::string num_pfx = (quick_menu.show_row_numbers && idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
-                const std::string row_text = (sel ? "> " : "  ") + num_pfx + quick_menu.items[idx];
+                const std::string row_text = (sel ? "> " : "  ") + num_pfx + lbl;
                 float tr = 0.88f, tg = 0.93f, tb = 1.0f;
                 if (is_confirm) {
                     tr = 1.0f; tg = 0.38f; tb = 0.38f;
@@ -733,24 +960,40 @@ public:
                 }
                 draw_string_shadow(qx + qpad, cy, qpx,
                                    fit_text(row_text, std::max(80.0f, row_max_w - badge_reserve), qcw),
-                                   tr, tg, tb, 1.0f);
+                                   tr, tg, tb, 1.0f * menu_ease);
                 cy += qlh;
             }
 
             if (total_items > max_vis) {
-                const float sb_x = qx + qw - 8.0f;
+                const float sb_x = qx + qw - 9.0f;
                 const float sb_y = qy + header_h + qpad * 0.35f;
                 const float sb_h = static_cast<float>(max_vis) * qlh;
-                draw_rect(sb_x, sb_y, 4.0f, sb_h, 0.10f, 0.14f, 0.24f, 0.85f);
+                draw_rect(sb_x, sb_y, 4.0f, sb_h, 0.10f, 0.14f, 0.24f, 0.85f * menu_ease);
                 const float vis_ratio = static_cast<float>(max_vis) / static_cast<float>(total_items);
                 const float thumb_h = std::max(18.0f, sb_h * vis_ratio);
                 const float scroll_denom = static_cast<float>(total_items - max_vis);
                 const float scroll_frac = (scroll_denom > 0.0f) ? (static_cast<float>(win_start) / scroll_denom) : 0.0f;
                 const float thumb_y = sb_y + (sb_h - thumb_h) * scroll_frac;
-                draw_rect(sb_x, thumb_y, 4.0f, thumb_h, ar, ag, ab, 0.88f);
+                draw_rect(sb_x, thumb_y, 4.0f, thumb_h, ar, ag, ab, 0.88f * menu_ease);
+                if (win_start > 0) {
+                    glColor4f_(ar, ag, ab, 0.92f * menu_ease);
+                    glBegin_(kGlTriangles);
+                    glVertex2f_(sb_x + 2.0f, sb_y - 6.0f);
+                    glVertex2f_(sb_x - 2.0f, sb_y - 1.0f);
+                    glVertex2f_(sb_x + 6.0f, sb_y - 1.0f);
+                    glEnd_();
+                }
+                if (win_end < total_items) {
+                    glColor4f_(ar, ag, ab, 0.92f * menu_ease);
+                    glBegin_(kGlTriangles);
+                    glVertex2f_(sb_x + 2.0f, sb_y + sb_h + 6.0f);
+                    glVertex2f_(sb_x - 2.0f, sb_y + sb_h + 1.0f);
+                    glVertex2f_(sb_x + 6.0f, sb_y + sb_h + 1.0f);
+                    glEnd_();
+                }
             }
 
-            draw_rect(qx + qpad * 0.6f, cy + 2.0f, qw - qpad * 1.2f, 1.0f, 0.55f, 0.70f, 0.85f, 0.30f);
+            draw_rect(qx + qpad * 0.6f, cy + 2.0f, qw - qpad * 1.2f, 1.0f, 0.55f, 0.70f, 0.85f, 0.30f * menu_ease);
             const float fpx = std::max(1.5f, qpx * 0.82f);
             std::string footer_str = quick_menu.footer_hint;
             if (total_items > max_vis) {
@@ -759,7 +1002,7 @@ public:
             }
             draw_string_shadow(qx + qpad, cy + 7.0f, fpx,
                                fit_text(footer_str, row_max_w, 6.0f * fpx),
-                               0.72f, 0.88f, 1.0f, 0.94f);
+                               0.72f, 0.88f, 1.0f, 0.94f * menu_ease);
         }
 
         // 6. Centered 8-Slice Radial Emote Wheel (B key or Quick Menu -> Emote Wheel)
@@ -768,15 +1011,16 @@ public:
             const int n = static_cast<int>(ew.labels.size());
             const float wcx = static_cast<float>(vp[2]) * 0.5f;
             const float wcy = static_cast<float>(vp[3]) * 0.5f;
-            const float outer_r = std::max(128.0f, std::min(215.0f, std::min(static_cast<float>(vp[2]), static_cast<float>(vp[3])) * 0.24f));
+            const float w_scale = 0.93f + 0.07f * wheel_ease;
+            const float outer_r = std::max(128.0f, std::min(215.0f, std::min(static_cast<float>(vp[2]), static_cast<float>(vp[3])) * 0.24f)) * w_scale;
             const float inner_r = outer_r * 0.39f;
             const float mid_r = (outer_r + inner_r) * 0.50f;
             constexpr float kPi = 3.14159265358979323846f;
             const float slice_rad = (2.0f * kPi) / static_cast<float>(n);
 
             // Subtle vignette + dark radial disc backdrop
-            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.34f);
-            draw_filled_circle(wcx, wcy, outer_r + 8.0f, 0.04f, 0.05f, 0.11f, 0.90f, 48);
+            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.34f * wheel_ease);
+            draw_filled_circle(wcx, wcy, outer_r + 8.0f, 0.04f, 0.05f, 0.11f, 0.90f * wheel_ease, 48);
 
             // Draw each annular wedge (slot 0 centered at 12 o'clock / -PI/2)
             for (int i = 0; i < n; ++i) {
@@ -786,9 +1030,9 @@ public:
                 const float r_out = sel ? (outer_r + 4.0f) : outer_r;
                 const int segs = 8;
                 if (sel) {
-                    glColor4f_(ar, ag, ab, 0.34f + 0.10f * pulse);
+                    glColor4f_(ar, ag, ab, (0.34f + 0.10f * pulse) * wheel_ease);
                 } else {
-                    glColor4f_(0.10f, 0.14f, 0.24f, 0.86f);
+                    glColor4f_(0.10f, 0.14f, 0.24f, 0.86f * wheel_ease);
                 }
                 glBegin_(kGlQuads);
                 for (int s = 0; s < segs; ++s) {
@@ -801,21 +1045,23 @@ public:
                 }
                 glEnd_();
                 if (sel) {
-                    glColor4f_(ar, ag, ab, 0.96f);
+                    glColor4f_(ar, ag, ab, 0.96f * wheel_ease);
                     glBegin_(kGlLines);
                     for (int s = 0; s < segs; ++s) {
                         const float t0 = a0 + (a1 - a0) * (static_cast<float>(s) / static_cast<float>(segs));
                         const float t1 = a0 + (a1 - a0) * (static_cast<float>(s + 1) / static_cast<float>(segs));
                         glVertex2f_(wcx + std::cos(t0) * r_out, wcy + std::sin(t0) * r_out);
                         glVertex2f_(wcx + std::cos(t1) * r_out, wcy + std::sin(t1) * r_out);
+                        glVertex2f_(wcx + std::cos(t0) * (inner_r + 1.0f), wcy + std::sin(t0) * (inner_r + 1.0f));
+                        glVertex2f_(wcx + std::cos(t1) * (inner_r + 1.0f), wcy + std::sin(t1) * (inner_r + 1.0f));
                     }
                     glEnd_();
                 }
             }
 
             // Outer ring, radial spoke dividers, inner hub disc, and active directional pointer notch
-            draw_circle_ring(wcx, wcy, outer_r + 8.0f, ar, ag, ab, 0.55f, 48);
-            glColor4f_(ar, ag, ab, 0.24f);
+            draw_circle_ring(wcx, wcy, outer_r + 8.0f, ar, ag, ab, 0.55f * wheel_ease, 48);
+            glColor4f_(ar, ag, ab, 0.24f * wheel_ease);
             glBegin_(kGlLines);
             for (int i = 0; i < n; ++i) {
                 const float spoke_a = -kPi * 0.5f + (static_cast<float>(i) - 0.5f) * slice_rad;
@@ -823,8 +1069,8 @@ public:
                 glVertex2f_(wcx + std::cos(spoke_a) * outer_r, wcy + std::sin(spoke_a) * outer_r);
             }
             glEnd_();
-            draw_filled_circle(wcx, wcy, inner_r - 2.0f, 0.06f, 0.08f, 0.16f, 0.96f, 36);
-            draw_circle_ring(wcx, wcy, inner_r - 2.0f, ar, ag, ab, 0.78f, 36);
+            draw_filled_circle(wcx, wcy, inner_r - 2.0f, 0.06f, 0.08f, 0.16f, 0.96f * wheel_ease, 36);
+            draw_circle_ring(wcx, wcy, inner_r - 2.0f, ar, ag, ab, 0.78f * wheel_ease, 36);
             if (ew.selected_index >= 0 && ew.selected_index < n) {
                 const float pa = -kPi * 0.5f + static_cast<float>(ew.selected_index) * slice_rad;
                 const float px_tip = wcx + std::cos(pa) * (inner_r + 9.0f);
@@ -833,7 +1079,7 @@ public:
                 const float py_l = wcy + std::sin(pa - 0.16f) * (inner_r - 3.0f);
                 const float px_r = wcx + std::cos(pa + 0.16f) * (inner_r - 3.0f);
                 const float py_r = wcy + std::sin(pa + 0.16f) * (inner_r - 3.0f);
-                glColor4f_(ar, ag, ab, 0.98f);
+                glColor4f_(ar, ag, ab, 0.98f * wheel_ease);
                 glBegin_(kGlTriangles);
                 glVertex2f_(px_tip, py_tip);
                 glVertex2f_(px_l, py_l);
@@ -841,59 +1087,75 @@ public:
                 glEnd_();
             }
 
-            // Slice labels
-            const float lpx = std::max(1.65f, std::min(2.5f, px * 0.85f));
+            // Stacked keycap number pill + centered emote label per slice (prevents spoke crowding on 3/9 o'clock)
+            const float lpx = std::max(1.55f, std::min(2.35f, px * 0.80f));
             const float lcw = 6.0f * lpx;
             const float llh = 8.0f * lpx;
+            const float kpx = std::max(1.35f, lpx * 0.82f);
             for (int i = 0; i < n; ++i) {
                 const bool sel = (i == ew.selected_index);
                 const float mid_a = -kPi * 0.5f + static_cast<float>(i) * slice_rad;
                 const float lx = wcx + std::cos(mid_a) * mid_r;
                 const float ly = wcy + std::sin(mid_a) * mid_r;
-                const std::string tag = std::to_string(i + 1) + " " + ew.labels[static_cast<std::size_t>(i)];
-                const float tw = static_cast<float>(tag.size()) * lcw;
-                draw_string_shadow(lx - tw * 0.5f, ly - llh * 0.5f, lpx, tag,
-                                   sel ? 1.0f : 0.84f, sel ? 1.0f : 0.92f, sel ? 1.0f : 1.0f, 1.0f);
+                const std::string num_s = std::to_string(i + 1);
+                const float kw = 6.0f * kpx + 8.0f;
+                const float kh = 7.0f * kpx + 4.0f;
+                const float kx = lx - kw * 0.5f;
+                const float ky = ly - llh * 0.95f - 2.0f;
+                draw_rect(kx, ky, kw, kh, sel ? ar : 0.08f, sel ? ag : 0.12f, sel ? ab : 0.22f, (sel ? 0.34f : 0.82f) * wheel_ease);
+                draw_border_rect(kx, ky, kw, kh, ar, ag, ab, (sel ? 0.92f : 0.35f) * wheel_ease);
+                draw_string_shadow(kx + 4.0f, ky + 2.0f, kpx, num_s,
+                                   sel ? 1.0f : ar, sel ? 1.0f : ag, sel ? 1.0f : ab, 1.0f * wheel_ease);
+
+                const std::string& elbl = ew.labels[static_cast<std::size_t>(i)];
+                const float tw = static_cast<float>(elbl.size()) * lcw;
+                draw_string_shadow(lx - tw * 0.5f, ly + 2.0f, lpx, elbl,
+                                   sel ? 1.0f : 0.86f, sel ? 1.0f : 0.93f, 1.0f, 1.0f * wheel_ease);
             }
 
-            // Center Hub: Title + Active Character + Selected Emote
+            // Center Hub: Title + Active Character + Fitted Selected Emote
             const float hpx = std::max(1.5f, lpx * 0.86f);
+            const float hub_max_w = (inner_r - 10.0f) * 1.85f;
             const std::string hdr = "EMOTES";
             draw_string_shadow(wcx - static_cast<float>(hdr.size()) * 3.0f * hpx, wcy - 14.0f * hpx, hpx,
-                               hdr, ar, ag, ab, 1.0f);
-            const std::string cname = fit_text(ew.character_name, (inner_r - 10.0f) * 1.85f, 6.0f * hpx);
+                               hdr, ar, ag, ab, 1.0f * wheel_ease);
+            const std::string cname = fit_text(ew.character_name, hub_max_w, 6.0f * hpx);
             draw_string_shadow(wcx - static_cast<float>(cname.size()) * 3.0f * hpx, wcy - 3.5f * hpx, hpx,
-                               cname, 0.95f, 0.97f, 1.0f, 0.98f);
+                               cname, 0.95f, 0.97f, 1.0f, 0.98f * wheel_ease);
             if (ew.selected_index >= 0 && ew.selected_index < n) {
-                const std::string active_lbl = ew.labels[static_cast<std::size_t>(ew.selected_index)];
+                const std::string active_lbl = fit_text(ew.labels[static_cast<std::size_t>(ew.selected_index)], hub_max_w, 6.0f * hpx);
                 draw_string_shadow(wcx - static_cast<float>(active_lbl.size()) * 3.0f * hpx, wcy + 7.0f * hpx, hpx,
-                                   active_lbl, 1.0f, 0.88f, 0.35f, 1.0f);
+                                   active_lbl, 1.0f, 0.88f, 0.35f, 1.0f * wheel_ease);
             }
 
             // Bottom Quote + Footer Hint pill below wheel
             const float fpx = std::max(1.5f, lpx * 0.84f);
             const float fcw = 6.0f * fpx;
-            const std::string quote = (ew.selected_index >= 0 && ew.selected_index < static_cast<int>(ew.subtitles.size()))
-                                          ? ("\"" + ew.subtitles[static_cast<std::size_t>(ew.selected_index)] + "\"")
-                                          : "";
+            const std::string raw_sub = (ew.selected_index >= 0 && ew.selected_index < static_cast<int>(ew.subtitles.size()))
+                                            ? ew.subtitles[static_cast<std::size_t>(ew.selected_index)]
+                                            : "";
+            const std::string quote = raw_sub.empty() ? "" : ("\"" + raw_sub + "\"");
             const std::string foot = ew.footer_hint;
             const float box_w = std::min(static_cast<float>(vp[2]) - 28.0f,
                                          std::max(static_cast<float>(quote.size()), static_cast<float>(foot.size())) * fcw + 26.0f);
             const float box_h = (quote.empty() ? 1.0f : 2.1f) * (9.0f * fpx) + 14.0f;
             const float bx = wcx - box_w * 0.5f;
             const float by = std::min(static_cast<float>(vp[3]) - box_h - 10.0f, wcy + outer_r + 18.0f);
-            draw_panel(bx, by, box_w, box_h, ar, ag, ab, 0.94f);
+            draw_panel(bx, by, box_w, box_h, ar, ag, ab, 0.94f * wheel_ease);
             float fy = by + 6.0f;
             const float pill_max_w = std::max(80.0f, box_w - 20.0f);
             if (!quote.empty()) {
                 const std::string fq = fit_text(quote, pill_max_w, fcw);
+                float qr = 1.0f, qg = 0.95f, qb = 0.72f;
+                if (raw_sub.find("[+2 HP Rally]") != std::string::npos) { qr = 0.68f; qg = 1.0f; qb = 0.42f; }
+                else if (raw_sub.find("[Ping Beacon]") != std::string::npos) { qr = 1.0f; qg = 0.88f; qb = 0.34f; }
                 draw_string_shadow(wcx - static_cast<float>(fq.size()) * 3.0f * fpx, fy, fpx, fq,
-                                   1.0f, 0.95f, 0.72f, 0.98f);
+                                   qr, qg, qb, 0.98f * wheel_ease);
                 fy += 9.5f * fpx;
             }
             const std::string ff = fit_text(foot, pill_max_w, fcw);
             draw_string_shadow(wcx - static_cast<float>(ff.size()) * 3.0f * fpx, fy, fpx, ff,
-                               0.72f, 0.88f, 1.0f, 0.94f);
+                               0.72f, 0.88f, 1.0f, 0.94f * wheel_ease);
         }
 
         glMatrixMode_(kGlModelview);
@@ -1332,6 +1594,14 @@ private:
     ModeHudPanel mode_panel_;
     ChatOverlayState chat_overlay_;
     QuickMenuOverlayState quick_menu_;
+    bool prev_roster_open_ = false;
+    bool prev_chat_open_ = false;
+    bool prev_menu_open_ = false;
+    bool prev_wheel_open_ = false;
+    std::chrono::steady_clock::time_point roster_open_at_{};
+    std::chrono::steady_clock::time_point chat_open_at_{};
+    std::chrono::steady_clock::time_point menu_open_at_{};
+    std::chrono::steady_clock::time_point wheel_open_at_{};
 
     bool gl_checked_ = false;
     bool exts_checked_ = false;
