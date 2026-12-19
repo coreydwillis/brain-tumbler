@@ -1,5 +1,4 @@
 #include "net/lan_discovery.h"
-#include "net/security_utils.h"
 
 #include <cstring>
 #include <sstream>
@@ -196,11 +195,22 @@ bool LanDiscovery::parse_beacon(const std::string& payload, const std::string& s
         out.game_port = static_cast<std::uint16_t>(port_v);
         out.player_count = static_cast<std::uint8_t>(count_v);
         out.max_players = static_cast<std::uint8_t>(max_v);
-        out.gamemode = sanitize_printable_text(mode, 32);
-        out.host_level = sanitize_printable_text(level, 16);
-        out.host_name = sanitize_printable_text(name, 32);
+        auto sanitize_field = [](const std::string& raw, std::size_t max_len) -> std::string {
+            std::string clean;
+            clean.reserve(std::min(raw.size(), max_len));
+            for (unsigned char ch : raw) {
+                if (clean.size() >= max_len) break;
+                if (ch >= 0x20 && ch != 0x7F) {
+                    clean.push_back(static_cast<char>(ch));
+                }
+            }
+            return clean;
+        };
+        out.gamemode = sanitize_field(mode, 32);
+        out.host_level = sanitize_field(level, 16);
+        out.host_name = sanitize_field(name, 32);
         out.has_password = has_pw_field && (has_pw_s == "1");
-        out.server_name = has_sname_field ? sanitize_printable_text(server_name, 48) : std::string{};
+        out.server_name = has_sname_field ? sanitize_field(server_name, 48) : std::string{};
         return true;
     } catch (...) {
         return false;
