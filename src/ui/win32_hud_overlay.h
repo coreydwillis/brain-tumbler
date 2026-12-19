@@ -136,9 +136,9 @@ public:
             const int chat_lines = chat_overlay_.open
                                        ? (3 + static_cast<int>(chat_overlay_.recent_lines.size()))
                                        : 0;
+            const int menu_vis_items = std::min<int>(14, static_cast<int>(quick_menu_.items.size()));
             const int menu_lines = (quick_menu_.open && !quick_menu_.items.empty())
-                                       ? ((quick_menu_.subtitle.empty() ? 2 : 3) +
-                                          static_cast<int>(quick_menu_.items.size()))
+                                       ? ((quick_menu_.subtitle.empty() ? 2 : 3) + menu_vis_items)
                                        : 0;
             int mode_lines = 0;
             if (mode_panel_.visible) {
@@ -590,7 +590,20 @@ private:
                 if (font_) SelectObject(target_dc, font_);
                 y += kLineHeight;
             }
-            for (std::size_t idx = 0; idx < qmenu.items.size(); ++idx) {
+            const std::size_t qtotal = qmenu.items.size();
+            const std::size_t qmax = std::min<std::size_t>(qtotal, 14);
+            std::size_t qstart = 0;
+            if (qtotal > qmax) {
+                const int sel_c = std::clamp(qmenu.selected_index, 0, static_cast<int>(qtotal) - 1);
+                int s = sel_c - static_cast<int>(qmax) / 2;
+                if (s < 0) s = 0;
+                if (s + static_cast<int>(qmax) > static_cast<int>(qtotal)) {
+                    s = static_cast<int>(qtotal) - static_cast<int>(qmax);
+                }
+                qstart = static_cast<std::size_t>(s);
+            }
+            const std::size_t qend = qstart + qmax;
+            for (std::size_t idx = qstart; idx < qend; ++idx) {
                 const bool sel = (static_cast<int>(idx) == qmenu.selected_index);
                 const bool is_confirm = (qmenu.items[idx].rfind("CONFIRM:", 0) == 0);
                 if (sel) {
@@ -610,7 +623,12 @@ private:
                 y += kLineHeight;
             }
             if (small_font_) SelectObject(target_dc, small_font_);
-            draw_shadow_text(target_dc, kPad + 4, y + 2, qmenu.footer_hint, RGB(176, 212, 240));
+            std::string fstr = qmenu.footer_hint;
+            if (qtotal > qmax) {
+                fstr = "[" + std::to_string(qstart + 1) + "-" + std::to_string(qend) +
+                       "/" + std::to_string(qtotal) + "] " + fstr;
+            }
+            draw_shadow_text(target_dc, kPad + 4, y + 2, fstr, RGB(176, 212, 240));
             if (font_) SelectObject(target_dc, font_);
             y += kLineHeight;
         }

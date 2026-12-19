@@ -612,7 +612,7 @@ public:
 
     int nearby_world_portal_slot() const override {
         lua_State* L = active_lua_state();
-        if (!L) return -1;
+        if (!L || read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) return -1;
         return static_cast<int>(read_global_float(L, "__psycoop_near_portal_slot"));
     }
 

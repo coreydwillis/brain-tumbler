@@ -763,6 +763,7 @@ void CoopNetworkManager::stop() {
     handshake_retry_accum_ = 0.0f;
     pending_local_hud_.clear();
     pending_collected_records_.clear();
+    last_published_boss_hud_.clear();
     chat_log_.clear();
     active_pings_.clear();
     auth_failures_.clear();
@@ -1178,6 +1179,13 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
 
     // 5c. Area-Host authoritative 15 Hz NPC & enemy movement/animation sync + Live Boss Status HUD
+    if (role_ == NetworkRole::Host && !last_published_boss_hud_.empty() &&
+        (!lua_ready || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_))) {
+        last_published_boss_hud_.clear();
+        session_.global_sync_table().set("bossName", std::string(""));
+        session_.global_sync_table().set("bossLevel", std::string(""));
+        session_.global_sync_table().set("bossTarget", std::string(""));
+    }
     if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
         const auto& me = session_.network_players()[local_global_index_];
         if (role_ == NetworkRole::Host && me.is_area_host) {
@@ -2444,8 +2452,17 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
         ev.value = std::to_string(static_cast<int>(local_global_index_));
     }
     if (role_ == NetworkRole::Host && ev.kind == WorldEventKind::ReviveAction) {
-        if (ev.key == "DOWN") session_.player_sync_table(local_global_index_).set("isDowned", true);
-        else if (ev.key == "UP" || ev.key == "BLEED") session_.player_sync_table(local_global_index_).set("isDowned", false);
+        if (ev.key == "DOWN") {
+            session_.player_sync_table(local_global_index_).set("isDowned", true);
+        } else if (ev.key == "UP") {
+            const int tgt_slot = std::atoi(ev.value.c_str());
+            if (tgt_slot >= 0 && tgt_slot < static_cast<int>(kMaxPlayers)) {
+                session_.player_sync_table(static_cast<std::uint8_t>(tgt_slot)).set("isDowned", false);
+            }
+            session_.player_sync_table(local_global_index_).set("isDowned", false);
+        } else if (ev.key == "BLEED") {
+            session_.player_sync_table(local_global_index_).set("isDowned", false);
+        }
     }
     const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage ||
                                    ev.kind == WorldEventKind::TeamHeal ||
@@ -3276,6 +3293,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
             }
             if (role_ == NetworkRole::Host) {
+                if (changed) {
+                    session_.player_sync_table(hdr.sender_global_index).set("isDowned", false);
+                }
                 broadcast_from_host(dgram.payload, hdr.sender_global_index);
                 if (changed && !level.empty()) {
                     send_level_entities_to_peer(hdr.sender_global_index, level);

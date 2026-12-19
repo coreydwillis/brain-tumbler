@@ -1122,6 +1122,8 @@ struct GameModeFxState {
     bool enemy_difficulty_synced = false;
     bool last_is_area_host = false;
     bool area_host_synced = false;
+    std::uint8_t last_local_slot = 0xFF;
+    bool local_slot_synced = false;
     bool last_coop_revive = true;
     bool coop_revive_synced = false;
     bool last_shared_healing = true;
@@ -1172,6 +1174,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.friendly_fire_synced = false;
         fx.enemy_difficulty_synced = false;
         fx.area_host_synced = false;
+        fx.local_slot_synced = false;
         fx.coop_revive_synced = false;
         fx.shared_healing_synced = false;
         fx.last_synced_level.clear();
@@ -1220,13 +1223,14 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.friendly_fire_synced = false;
         fx.enemy_difficulty_synced = false;
         fx.area_host_synced = false;
+        fx.local_slot_synced = false;
         fx.coop_revive_synced = false;
         fx.shared_healing_synced = false;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            fx.last_world_portal_sig[i].clear();
+        }
         if (level_changed) {
             fx.last_synced_level = cur_lvl_for_sync;
-            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-                fx.last_world_portal_sig[i].clear();
-            }
         }
     }
 
@@ -1277,6 +1281,11 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.area_host_synced = true;
         fx.last_is_area_host = want_area_host;
         adapter.set_area_host_status(want_area_host);
+    }
+    if (!fx.local_slot_synced || me_idx != fx.last_local_slot) {
+        fx.local_slot_synced = true;
+        fx.last_local_slot = me_idx;
+        adapter.set_local_player_slot(me_idx);
     }
     const bool want_revive = (mode == GameMode::Coop) && net.coop_revive();
     if (!fx.coop_revive_synced || want_revive != fx.last_coop_revive) {
@@ -1847,7 +1856,7 @@ if __psycoop_helpers_loaded == 1 then return end
         local numStr = "0"
         if isNum == 1 then numStr = "1" end
         local line = kind .. "|" .. cs .. "|" .. ck .. "|" .. cv .. "|" .. numStr
-        if kind ~= "SM" then
+        if kind ~= "SM" and kind ~= "ED" and kind ~= "TH" and kind ~= "REV" then
             if __psycoop_sent_world_events[line] then return end
             __psycoop_sent_world_events[line] = 1
         end
@@ -2246,6 +2255,9 @@ if __psycoop_helpers_loaded == 1 then return end
     end
 
     function __psycoop_set_controls_paused(paused)
+        if paused == 0 and (__psycoop_local_downed or 0) == 1 then
+            return
+        end
         if PausePlayerControls then
             PausePlayerControls(paused)
         end
@@ -2870,9 +2882,9 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             if GetOrientation and sin and cos then
                 local rx, ry, rz = GetOrientation(Global.player)
                 if ry then
-                    local rad = ry * 0.0174532925
-                    fx = sin(rad) * 320
-                    fz = cos(rad) * 320
+                    -- Psychonauts Lua 4.0 sin()/cos() take DEGREES directly!
+                    fx = sin(ry) * 320
+                    fz = cos(ry) * 320
                 end
             end
             __psycoop_hub_portal_pos = {x = px + fx, y = py + 110, z = pz + fz}
@@ -3371,10 +3383,12 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                     local rx, ry, rz = GetOrientation(ent)
                     if x and ry then
                         local anim = ""
-                        if __psycoop_npc_anim_paths and type(__psycoop_npc_anim_paths[k]) == "string" then
-                            anim = __psycoop_npc_anim_paths[k]
-                        elseif GetCurrentAnimName then
-                            anim = GetCurrentAnimName(ent) or ""
+                        local cur_live = GetCurrentAnimName and (GetCurrentAnimName(ent) or "") or ""
+                        local cached = (__psycoop_npc_anim_paths and type(__psycoop_npc_anim_paths[k]) == "string") and __psycoop_npc_anim_paths[k] or ""
+                        if cached ~= "" and (cur_live == "" or (strfind and strlower and strfind(strlower(cached), strlower(cur_live), 1, 1))) then
+                            anim = cached
+                        else
+                            anim = cur_live
                         end
                         local prev = __psycoop_npc_last_host[k]
                         local changed = force_all
@@ -4336,6 +4350,12 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
 
     function __psycoop_despawn_puppet(id)
         __psycoop_cleanup_actor_fx("p" .. id)
+        if __psycoop_clear_enemy_target_slot then
+            __psycoop_clear_enemy_target_slot(id)
+        end
+        if __psycoop_puppet_downed then
+            __psycoop_puppet_downed[id] = nil
+        end
         local puppet = __psycoop_puppets[id]
         if puppet and KillScript then
             KillScript(puppet)
@@ -4495,9 +4515,9 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             hit = 1
             dmg = 2
         elseif is_ranged == 1 and dist <= 950.0 and dist > 1.0 and sin and cos then
-            local rad = (ry or 0) * 0.0174532925
-            local fx = sin(rad)
-            local fz = cos(rad)
+            -- Psychonauts Lua 4.0 sin()/cos() take DEGREES directly!
+            local fx = sin(ry or 0)
+            local fz = cos(ry or 0)
             local dot = (dx * fx + dz * fz) / dist
             if dot >= 0.80 then
                 hit = 1
@@ -4600,23 +4620,29 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
     end
 
     function __psycoop_set_unlock_all_items(enabled)
-        __psycoop_unlock_all_items = (enabled == 1) and 1 or 0
-        if __psycoop_unlock_all_items == 1 then
-            __psycoop_items_granted_lvl = ""
+        local next_val = (enabled == 1) and 1 or 0
+        local changed = (next_val ~= (__psycoop_unlock_all_items or 0))
+        __psycoop_unlock_all_items = next_val
+        if __psycoop_unlock_all_items == 1 and (changed or (__psycoop_items_granted_lvl or "") ~= (__psycoop_level or "")) then
             if (__psycoop_level_age or 0) >= 18 then
                 __psycoop_grant_all_items()
                 __psycoop_items_granted_lvl = __psycoop_level or ""
+            else
+                __psycoop_items_granted_lvl = ""
             end
         end
     end
 
     function __psycoop_set_unlock_cu_doors(enabled)
-        __psycoop_unlock_cu_doors = (enabled == 1) and 1 or 0
-        if __psycoop_unlock_cu_doors == 1 then
-            __psycoop_cu_doors_unlocked_lvl = ""
+        local next_val = (enabled == 1) and 1 or 0
+        local changed = (next_val ~= (__psycoop_unlock_cu_doors or 0))
+        __psycoop_unlock_cu_doors = next_val
+        if __psycoop_unlock_cu_doors == 1 and (changed or (__psycoop_cu_doors_unlocked_lvl or "") ~= (__psycoop_level or "")) then
             if (__psycoop_level_age or 0) >= 18 then
                 __psycoop_open_all_cu_doors()
                 __psycoop_cu_doors_unlocked_lvl = __psycoop_level or ""
+            else
+                __psycoop_cu_doors_unlocked_lvl = ""
             end
         end
     end
@@ -4654,7 +4680,6 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if (__psycoop_level_age or 0) < 18 then return end
         local lvl = __psycoop_level or ""
         if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
-        if __psycoop_tick_player_collision then __psycoop_tick_player_collision() end
         if __psycoop_tick_boss_combat then __psycoop_tick_boss_combat() end
         -- Music Watchdog: every ~45 ticks (~1.5s), if the level theme stopped unexpectedly outside a cutscene
         -- (e.g. OpenAL streaming underrun or skipped-cutscene stopLevelTheme), resume it immediately.
@@ -4699,12 +4724,12 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             end
         end
     end
-    __psycoop_helpers_loaded = 1
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     -- Multi-Player Boss Aggro, Cooperative Boss/Enemy Damage Sync, and Enemy Difficulty Engine (Lua 4.0)
     if __psycoop_is_area_host == nil then __psycoop_is_area_host = 0 end
+    if __psycoop_local_slot == nil then __psycoop_local_slot = 0 end
     if __psycoop_enemy_dmg_pct == nil then __psycoop_enemy_dmg_pct = 100 end
     if __psycoop_enemy_hp_pct == nil then __psycoop_enemy_hp_pct = 100 end
     if __psycoop_enemy_spd_pct == nil then __psycoop_enemy_spd_pct = 100 end
@@ -4712,6 +4737,9 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     if __psycoop_shared_healing == nil then __psycoop_shared_healing = 1 end
     __psycoop_boss_hud_info = ""
     __psycoop_in_ff_dmg = 0
+    __psycoop_in_player_dmg_hook = 0
+    __psycoop_in_enemy_dmg_hook = 0
+    __psycoop_bleeding_out = 0
     __psycoop_in_team_heal = 0
     __psycoop_team_heal_cd = 0
     __psycoop_local_downed = 0
@@ -4756,6 +4784,10 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
 
     function __psycoop_set_area_host(isHost)
         __psycoop_is_area_host = (isHost == 1) and 1 or 0
+    end
+
+    function __psycoop_set_local_slot(slot)
+        if slot and slot >= 0 then __psycoop_local_slot = slot end
     end
 
     function __psycoop_note_enemy_attacker(slot, entName)
@@ -4843,6 +4875,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
             if not ent.__psycoop_base_hp then
                 ent.__psycoop_base_hp = ent.HP
                 ent.__psycoop_scaled_hp_pct = 100
+                ent.__psycoop_uses_lua_hp = 1
             end
             if ent.__psycoop_scaled_hp_pct ~= (__psycoop_enemy_hp_pct or 100) then
                 local prev_scale = (ent.__psycoop_scaled_hp_pct or 100) / 100.0
@@ -4854,7 +4887,6 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
                 if ratio > 0.0 and new_hp < 1 then new_hp = 1 end
                 ent.HP = new_hp
                 ent.__psycoop_scaled_hp_pct = __psycoop_enemy_hp_pct or 100
-                ent.__psycoop_has_lua_max_hp = 1
             end
         end
 
@@ -4916,7 +4948,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     end
 
     function __psycoop_try_enter_downed(p, incomingDmg)
-        if __psycoop_coop_revive ~= 1 or (__psycoop_local_downed or 0) == 1 then return 0 end
+        if __psycoop_coop_revive ~= 1 or (__psycoop_local_downed or 0) == 1 or (__psycoop_bleeding_out or 0) == 1 then return 0 end
         if not p or not p.stats or not p.stats.psiHealth then return 0 end
         if (p.stats.psiHealth - incomingDmg) > 0 then return 0 end
         -- Only enter Psychic Stasis when at least 1 remote teammate is alive in this map
@@ -4963,12 +4995,18 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
             p.subtractHealth = function(self, amt, a2, a3)
                 local orig = self and self.__psycoop_orig_sub_health
                 if not orig then return end
+                if (__psycoop_in_player_dmg_hook or 0) == 1 then
+                    return orig(self, amt, a2, a3)
+                end
                 if (__psycoop_local_downed or 0) == 1 then return end
                 if type(amt) == "number" and amt > 0 then
                     local scaled = __psycoop_scale_incoming_dmg(amt)
                     if scaled <= 0 then return end
                     if __psycoop_try_enter_downed(self, scaled) == 1 then return end
-                    return orig(self, scaled, a2, a3)
+                    __psycoop_in_player_dmg_hook = 1
+                    local res = orig(self, scaled, a2, a3)
+                    __psycoop_in_player_dmg_hook = 0
+                    return res
                 end
                 return orig(self, amt, a2, a3)
             end
@@ -4978,12 +5016,18 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
             p.adjustHealth = function(self, delta, a2, a3)
                 local orig = self and self.__psycoop_orig_adj_health
                 if not orig then return end
+                if (__psycoop_in_player_dmg_hook or 0) == 1 then
+                    return orig(self, delta, a2, a3)
+                end
                 if type(delta) == "number" and delta < 0 then
                     if (__psycoop_local_downed or 0) == 1 then return end
                     local scaled = __psycoop_scale_incoming_dmg(-delta)
                     if scaled <= 0 then return end
                     if __psycoop_try_enter_downed(self, scaled) == 1 then return end
-                    return orig(self, -scaled, a2, a3)
+                    __psycoop_in_player_dmg_hook = 1
+                    local res = orig(self, -scaled, a2, a3)
+                    __psycoop_in_player_dmg_hook = 0
+                    return res
                 elseif type(delta) == "number" and delta > 0 then
                     __psycoop_maybe_share_heal(delta)
                 end
@@ -4995,12 +5039,18 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
             p.addHealth = function(self, delta, a2, a3)
                 local orig = self and self.__psycoop_orig_add_health
                 if not orig then return end
+                if (__psycoop_in_player_dmg_hook or 0) == 1 then
+                    return orig(self, delta, a2, a3)
+                end
                 if type(delta) == "number" and delta < 0 then
                     if (__psycoop_local_downed or 0) == 1 then return end
                     local scaled = __psycoop_scale_incoming_dmg(-delta)
                     if scaled <= 0 then return end
                     if __psycoop_try_enter_downed(self, scaled) == 1 then return end
-                    return orig(self, -scaled, a2, a3)
+                    __psycoop_in_player_dmg_hook = 1
+                    local res = orig(self, -scaled, a2, a3)
+                    __psycoop_in_player_dmg_hook = 0
+                    return res
                 elseif type(delta) == "number" and delta > 0 then
                     __psycoop_maybe_share_heal(delta)
                 end
@@ -5010,7 +5060,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     end
 
     function __psycoop_scale_non_lua_hp_hit(ent, rawAmt)
-        if not ent or ent.__psycoop_has_lua_max_hp == 1 then return rawAmt end
+        if not ent or ent.__psycoop_has_lua_max_hp == 1 or ent.__psycoop_uses_lua_hp == 1 then return rawAmt end
         local pct = __psycoop_enemy_hp_pct or 100
         if pct == 100 then return rawAmt end
         local scale = pct / 100.0
@@ -5055,13 +5105,18 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
             ent.takeDamage = function(self, dmg, a2, a3, a4)
                 local orig = self and self.__psycoop_orig_take_damage
                 if not orig then return end
+                if (__psycoop_in_enemy_dmg_hook or 0) == 1 then
+                    return orig(self, dmg, a2, a3, a4)
+                end
                 local amt = (type(dmg) == "number" and dmg > 0) and dmg or 1
                 if __psycoop_remote_event == 0 then
                     __psycoop_emit_enemy_damage(self, tostring(amt), 1)
                 end
                 local scaled = __psycoop_scale_non_lua_hp_hit(self, amt)
                 if scaled <= 0 then return end
+                __psycoop_in_enemy_dmg_hook = 1
                 local res = orig(self, scaled, a2, a3, a4)
+                __psycoop_in_enemy_dmg_hook = 0
                 if self.setHealthBar and type(self.HP) == "number" and type(self.maxHP) == "number" then
                     self:setHealthBar(self.HP, self.maxHP)
                 end
@@ -5074,13 +5129,19 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
             ent.subtractHealthLevel = function(self, amt, a2, a3)
                 local orig = self and self.__psycoop_orig_sub_hl
                 if not orig then return end
+                if (__psycoop_in_enemy_dmg_hook or 0) == 1 then
+                    return orig(self, amt, a2, a3)
+                end
                 local delta = (type(amt) == "number" and amt > 0) and amt or 1
                 if __psycoop_remote_event == 0 then
                     __psycoop_emit_enemy_damage(self, "hl:" .. tostring(delta), 0)
                 end
                 local scaled = __psycoop_scale_non_lua_hp_hit(self, delta)
                 if scaled <= 0 then return end
-                return orig(self, scaled, a2, a3)
+                __psycoop_in_enemy_dmg_hook = 1
+                local res = orig(self, scaled, a2, a3)
+                __psycoop_in_enemy_dmg_hook = 0
+                return res
             end
         end
 
@@ -5089,11 +5150,15 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
             ent.onNewMoveMelee = function(self, a1, a2, a3)
                 local orig = self and self.__psycoop_orig_melee
                 if not orig then return end
+                if (__psycoop_in_enemy_dmg_hook or 0) == 1 then
+                    return orig(self, a1, a2, a3)
+                end
                 if __psycoop_remote_event == 0 and not self.__psycoop_orig_take_damage then
                     __psycoop_emit_enemy_damage(self, "melee", 0)
                 end
                 local hits = __psycoop_scale_non_lua_hp_hit(self, 1)
                 if hits <= 0 then return end
+                __psycoop_in_enemy_dmg_hook = 1
                 local res = orig(self, a1, a2, a3)
                 if hits >= 2 then
                     local prev_re = __psycoop_remote_event
@@ -5101,6 +5166,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
                     orig(self, a1, a2, a3)
                     __psycoop_remote_event = prev_re
                 end
+                __psycoop_in_enemy_dmg_hook = 0
                 return res
             end
         end
@@ -5110,11 +5176,15 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
             ent.onPsiBlast = function(self, a1, a2, a3)
                 local orig = self and self.__psycoop_orig_psiblast
                 if not orig then return end
+                if (__psycoop_in_enemy_dmg_hook or 0) == 1 then
+                    return orig(self, a1, a2, a3)
+                end
                 if __psycoop_remote_event == 0 and not self.__psycoop_orig_take_damage then
                     __psycoop_emit_enemy_damage(self, "psiblast", 0)
                 end
                 local hits = __psycoop_scale_non_lua_hp_hit(self, 1)
                 if hits <= 0 then return end
+                __psycoop_in_enemy_dmg_hook = 1
                 local res = orig(self, a1, a2, a3)
                 if hits >= 2 then
                     local prev_re = __psycoop_remote_event
@@ -5122,6 +5192,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
                     orig(self, a1, a2, a3)
                     __psycoop_remote_event = prev_re
                 end
+                __psycoop_in_enemy_dmg_hook = 0
                 return res
             end
         end
@@ -5205,10 +5276,10 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local a = strlower and strlower(__psycoop_local_atk_pending_anim or "") or ""
         local is_ranged = (strfind and (strfind(a, "psiblast", 1, 1) or strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1))) and 1 or 0
         local is_slam = (strfind and (strfind(a, "palmbomb", 1, 1) or strfind(a, "bubblebomb", 1, 1) or strfind(a, "slam", 1, 1))) and 1 or 0
+        -- Psychonauts Lua 4.0 sin()/cos() take DEGREES directly!
         local ry = __psycoop_ry or 0
-        local rad = ry * 0.0174532925
-        local fx = sin and sin(rad) or 0.0
-        local fz = cos and cos(rad) or 1.0
+        local fx = sin and sin(ry) or 0.0
+        local fz = cos and cos(ry) or 1.0
         local age = __psycoop_level_age or 0
 
         local k, ent = next(__psycoop_tracked_enemies, nil)
@@ -5263,6 +5334,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     function __psycoop_client_check_boss_attack(ent, name, bx, by, bz, anim)
         if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 then return end
         if (__psycoop_boss_hit_iframes or 0) > 0 then return end
+        if __psycoop_is_combat_enemy and __psycoop_is_combat_enemy(ent) ~= 1 then return end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
         if not anim or anim == "" then return end
         local a = strlower and strlower(anim) or anim
@@ -5541,14 +5613,32 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         end
     end
 
+    function __psycoop_clear_enemy_target_slot(slot)
+        if not __psycoop_enemy_target_slot or not next then return end
+        local k, s = next(__psycoop_enemy_target_slot, nil)
+        while k ~= nil do
+            if s == slot then
+                local ent = __psycoop_tracked_enemies and __psycoop_tracked_enemies[k]
+                if ent and Global and Global.player and (not IsDead or IsDead(ent) ~= 1) then
+                    __psycoop_assign_enemy_target(ent, Global.player)
+                end
+                __psycoop_enemy_target_slot[k] = -1
+            end
+            k, s = next(__psycoop_enemy_target_slot, k)
+        end
+    end
+
     function __psycoop_apply_revive_event(lvl, action, slotStr)
         if lvl and lvl ~= "" and lvl ~= (__psycoop_level or "") then return end
         local slot = tonumber and tonumber(slotStr) or -1
         if action == "DOWN" then
             if slot >= 0 then __psycoop_puppet_downed[slot] = 1 end
+        elseif action == "BLEED" then
+            if slot >= 0 then __psycoop_puppet_downed[slot] = 0 end
         elseif action == "UP" then
             if slot >= 0 then __psycoop_puppet_downed[slot] = 0 end
-            if (__psycoop_local_downed or 0) == 1 then
+            local is_for_me = (slot < 0 or slot == (__psycoop_local_slot or -2))
+            if is_for_me and (__psycoop_local_downed or 0) == 1 then
                 __psycoop_local_downed = 0
                 __psycoop_downed_ticks = 0
                 if PausePlayerControls then PausePlayerControls(0) end
@@ -5611,7 +5701,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
                         if (dx * dx + dy * dy + dz * dz) <= 57600.0 then
                             __psycoop_apply_revive_event(__psycoop_level or "", "UP", "-1")
                             if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
-                                __psycoop_queue_world_event("REV", __psycoop_level, "UP", tostring(k), 0)
+                                __psycoop_queue_world_event("REV", __psycoop_level, "UP", tostring(__psycoop_local_slot or 0), 0)
                             end
                             return
                         end
@@ -5619,17 +5709,19 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
                 end
                 k, pup = next(__psycoop_puppets, k)
             end
-            -- Bleedout timeout -> release controls and let normal death/respawn happen
+            -- Bleedout timeout -> release controls and bypass downed hook so normal death/respawn happens
             if __psycoop_downed_ticks <= 0 then
                 __psycoop_local_downed = 0
                 if PausePlayerControls then PausePlayerControls(0) end
                 if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
-                    __psycoop_queue_world_event("REV", __psycoop_level, "BLEED", "", 0)
+                    __psycoop_queue_world_event("REV", __psycoop_level, "BLEED", tostring(__psycoop_local_slot or 0), 0)
                 end
                 if Global.player.subtractHealth then
+                    __psycoop_bleeding_out = 1
                     __psycoop_in_ff_dmg = 1
                     Global.player:subtractHealth(99)
                     __psycoop_in_ff_dmg = 0
+                    __psycoop_bleeding_out = 0
                 end
             end
             return
@@ -5691,6 +5783,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             __psycoop_client_check_local_hit()
         end
     end
+    __psycoop_helpers_loaded = 1
 )lua";
 
 constexpr const char* kSharedLuaHelperChunks[] = {

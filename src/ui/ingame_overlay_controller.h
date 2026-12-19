@@ -357,7 +357,7 @@ private:
         if (v && std::holds_alternative<bool>(*v)) {
             return std::get<bool>(*v);
         }
-        return true;
+        return false;
     }
 
     std::vector<MenuAction> build_menu_actions(const CoopNetworkManager& net,
@@ -773,7 +773,8 @@ private:
             }
         }
         if (text[0] == '/') {
-            if (text == "/mods") {
+            const std::string low_cmd = to_lower_copy(text);
+            if (low_cmd == "/mods") {
                 if (!mods || mods->loaded_mods().empty()) {
                     const std::string dir_note = (mods && !mods->mods_directory().empty())
                                                      ? (" (folder: " + mods->mods_directory().string() + ")")
@@ -794,7 +795,7 @@ private:
                     }
                 }
                 adapter.play_sound_cue("MenuPopup");
-            } else if (text == "/reloadmods") {
+            } else if (low_cmd == "/reloadmods") {
                 if (mods) {
                     const std::size_t n = mods->reload_mods(&net, &adapter);
                     adapter.show_hud_message("[psycoopdx] Reloaded " + std::to_string(n) + " Lua 5.4 mod(s).");

@@ -855,6 +855,7 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
         if (!players[i].connected) continue;
         auto& pst = net.session().player_sync_table(i);
         pst.set("isSeeker", false);
+        pst.set("isCaught", false);
         pst.set("streak", static_cast<std::int64_t>(0));
         pst.set("checkpoint", static_cast<std::int64_t>(0));
     }
@@ -915,49 +916,79 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     }
 
     if (cmd == "/hidestart") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Hide & Seek.");
+            return true;
+        }
         std::string arena = "CAMA";
         if (resolve_optional_arena(arena)) {
-            start_hide_and_seek(net, adapter, arena);
+            if (current_mode(net) != GameMode::HideAndSeek) set_mode(net, GameMode::HideAndSeek, adapter);
+            start_hide_and_seek(net, adapter, arena, rules_.hide_time_sec, rules_.round_time_sec);
         }
         return true;
     }
 
     if (cmd == "/tagstart") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Psychic Tag.");
+            return true;
+        }
         std::string arena;
         if (resolve_optional_arena(arena)) {
-            start_tag(net, adapter, arena);
+            if (current_mode(net) != GameMode::Tag) set_mode(net, GameMode::Tag, adapter);
+            start_tag(net, adapter, arena, rules_.round_time_sec);
         }
         return true;
     }
 
     if (cmd == "/huntstart") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Figment Hunt.");
+            return true;
+        }
         std::string arena;
         if (resolve_optional_arena(arena)) {
-            start_figment_hunt(net, adapter, arena);
+            if (current_mode(net) != GameMode::FigmentHunt) set_mode(net, GameMode::FigmentHunt, adapter);
+            start_figment_hunt(net, adapter, arena, rules_.score_goal, rules_.round_time_sec);
         }
         return true;
     }
 
     if (cmd == "/kothstart") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start King of the Mind.");
+            return true;
+        }
         std::string arena;
         if (resolve_optional_arena(arena)) {
-            start_king_of_the_mind(net, adapter, arena);
+            if (current_mode(net) != GameMode::KingOfTheMind) set_mode(net, GameMode::KingOfTheMind, adapter);
+            start_king_of_the_mind(net, adapter, arena, rules_.score_goal, rules_.round_time_sec);
         }
         return true;
     }
 
     if (cmd == "/racestart") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Mental Race.");
+            return true;
+        }
         std::string arena;
         if (resolve_optional_arena(arena)) {
-            start_mental_race(net, adapter, arena);
+            if (current_mode(net) != GameMode::MentalRace) set_mode(net, GameMode::MentalRace, adapter);
+            start_mental_race(net, adapter, arena, rules_.round_time_sec);
         }
         return true;
     }
 
     if (cmd == "/infectstart") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Censor Infection.");
+            return true;
+        }
         std::string arena;
         if (resolve_optional_arena(arena)) {
-            start_infection(net, adapter, arena);
+            if (current_mode(net) != GameMode::Infection) set_mode(net, GameMode::Infection, adapter);
+            start_infection(net, adapter, arena, rules_.round_time_sec);
         }
         return true;
     }
@@ -1231,11 +1262,31 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             return true;
         }
         for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        int pct = 100;
+        int pct = 0;
+        bool valid_num = false;
         if (!arg.empty() && arg.back() == 'x') {
-            pct = static_cast<int>(std::atof(arg.c_str()) * 100.0 + 0.5);
+            std::string num_part = arg.substr(0, arg.size() - 1);
+            char* endp = nullptr;
+            const double mult = std::strtod(num_part.c_str(), &endp);
+            if (!num_part.empty() && endp && *endp == '\0' && std::isfinite(mult) && mult > 0.0) {
+                pct = static_cast<int>(mult * 100.0 + 0.5);
+                valid_num = true;
+            }
         } else {
-            pct = std::atoi(arg.c_str());
+            std::string num_part = arg;
+            if (!num_part.empty() && num_part.back() == '%') num_part.pop_back();
+            char* endp = nullptr;
+            const long val = std::strtol(num_part.c_str(), &endp, 10);
+            if (!num_part.empty() && endp && *endp == '\0' && val > 0) {
+                pct = static_cast<int>(val);
+                valid_num = true;
+            }
+        }
+        if (!valid_num) {
+            if (adapter) {
+                adapter->show_hud_message("[psycoopdx] Invalid multiplier '" + arg + "'. Example: /enemydmg 150 or /enemydmg 1.5x");
+            }
+            return true;
         }
         int dmg = net.enemy_damage_pct();
         int hp = net.enemy_health_pct();
@@ -1438,6 +1489,10 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     }
 
     if (cmd == "/resetscores") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can reset scores.");
+            return true;
+        }
         reset_scores(net);
         return true;
     }
@@ -1445,7 +1500,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/cutscenes") {
         std::string flag;
         if (net.role() == NetworkRole::Host) {
-            bool keep = true;
+            bool keep = false;
             if (iss >> flag) {
                 for (char& c : flag) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                 keep = (flag == "on" || flag == "1" || flag == "true" || flag == "story");
@@ -1453,7 +1508,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 auto cur = net.session().global_sync_table().get("keep_cutscenes");
                 const bool cur_keep = (cur.has_value() && std::holds_alternative<bool>(*cur))
                                           ? std::get<bool>(*cur)
-                                          : true;
+                                          : false;
                 keep = !cur_keep;
             }
             net.set_keep_cutscenes(keep, adapter);
@@ -1525,15 +1580,21 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 if (p.connected) ++count;
             }
             adapter->show_hud_message(
-                std::string("[psycoopdx] Server Rules: Mode=") + mname +
-                " | Cutscenes=" + (keep_cs ? "Story Co-op" : "Open-World") +
-                " | PSI Powers=" + (net.unlock_all_powers() ? "All 8 Unlocked" : "Progression") +
-                " | Enemies=" + std::to_string(net.enemy_damage_pct()) + "% DMG / " +
-                std::to_string(net.enemy_health_pct()) + "% HP / " +
-                std::to_string(net.enemy_speed_pct()) + "% SPD" +
-                " | Hub Portal=" + (net.hub_warp_portal() ? "ON" : "OFF") +
+                std::string("[psycoopdx] Rules: Mode=") + mname +
+                " | Powers=" + (net.unlock_all_powers() ? "All" : "Prog") +
+                " | Items=" + (net.unlock_all_items() ? "All" : "Prog") +
+                " | Coll=" + (net.player_collision() ? "ON" : "OFF") +
+                " | FF=" + (net.friendly_fire() ? "ON" : "OFF") +
+                " | Revive=" + (net.coop_revive() ? "ON" : "OFF") +
+                " | Heal=" + (net.shared_healing() ? "ON" : "OFF") +
+                " | FreeRoam=" + (net.free_roam_override() ? "ON" : "OFF") +
+                " | Enemies=" + std::to_string(net.enemy_damage_pct()) + "/" +
+                std::to_string(net.enemy_health_pct()) + "/" +
+                std::to_string(net.enemy_speed_pct()) + "%" +
+                " | Cutscenes=" + (keep_cs ? "Story" : "Skip") +
+                " | Portal=" + (net.hub_warp_portal() ? "ON" : "OFF") +
                 " | Lobby=" + (locked ? "LOCKED" : "Open") +
-                " | Players=" + std::to_string(count) + "/16");
+                " | " + std::to_string(count) + "/16");
         }
         return true;
     }
