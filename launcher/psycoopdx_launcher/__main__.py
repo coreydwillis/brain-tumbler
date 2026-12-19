@@ -705,6 +705,14 @@ def run_gui(
             )
             self.unlock_all_powers_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
             rules_group.add(self.unlock_all_powers_row)
+
+            self.hub_warp_portal_row = Adw.SwitchRow(
+                title="Hub Psychic Warp Portal in Main Grounds",
+                subtitle="Spawn a glowing portal in Whispering Rock Main Grounds to jump directly into any of the 48 levels (press E inside or F2 anytime)",
+                active=bool(self.prefs.get("hub_warp_portal", True)),
+            )
+            self.hub_warp_portal_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            rules_group.add(self.hub_warp_portal_row)
             body.append(rules_group)
 
             # Installation path with native folder picker
@@ -1031,7 +1039,8 @@ def run_gui(
             cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
             for cmd, desc in [
                 ("/char <name>", "Switch to raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, or censor"),
-                ("/goto <world>  |  /worlds", "Travel independently to any world (camp, milkman, velvetopia, milla, meat, etc.) or list all 16"),
+                ("/goto <world>  |  /hub  |  /worlds", "Jump directly to any of the 48 playable levels, or exit any map back to the Main Campgrounds hub"),
+                ("/portal <on|off>", "Toggle the 3D Psychic Warp Portal in Main Campgrounds for direct level access (Host)"),
                 ("/tp [player]  |  /unstuck", "Teleport/warp beside a teammate (with auto-arrival) or safely unstuck from geometry"),
                 ("/w <player> <msg>  |  /ready  |  /players", "Private whisper, toggle match Ready check ([RDY]), or list connected players and ping"),
                 ("/mode <coop|hideseek|tag|hunt|koth|race|infection>", "Switch active gamemode live with synced briefings and chimes (Host)"),
@@ -1319,6 +1328,7 @@ def run_gui(
             self.prefs["skip_intro"] = self.skip_intro_row.get_active()
             self.prefs["keep_cutscenes"] = self.keep_cutscenes_row.get_active()
             self.prefs["unlock_all_powers"] = self.unlock_all_powers_row.get_active()
+            self.prefs["hub_warp_portal"] = self.hub_warp_portal_row.get_active()
             self.prefs["game_dir"] = self.dir_row.get_text().strip()
             self.prefs["host_conn_mode"] = self._host_conn_mode
             if hasattr(self, "host_relay_row"):
@@ -1864,6 +1874,7 @@ def run_gui(
                 lobby_password=self.host_password_row.get_text().strip(),
                 public_listing=is_public,
                 unlock_all_powers=self.unlock_all_powers_row.get_active(),
+                hub_warp_portal=self.hub_warp_portal_row.get_active(),
             )
             self._do_launch(cfg)
 

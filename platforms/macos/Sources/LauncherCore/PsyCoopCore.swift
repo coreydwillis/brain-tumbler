@@ -105,13 +105,14 @@ public struct CoopLaunchConfig: Sendable {
     public var lobbyPassword: String
     public var publicListing: Bool
     public var unlockAllPowers: Bool
+    public var hubWarpPortal: Bool
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
                 skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CAMA",
                 relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "",
                 serverName: String = "", lobbyPassword: String = "", publicListing: Bool = true,
-                unlockAllPowers: Bool = false) {
+                unlockAllPowers: Bool = false, hubWarpPortal: Bool = true) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -128,6 +129,7 @@ public struct CoopLaunchConfig: Sendable {
         self.lobbyPassword = lobbyPassword
         self.publicListing = publicListing
         self.unlockAllPowers = unlockAllPowers
+        self.hubWarpPortal = hubWarpPortal
     }
 }
 
@@ -192,14 +194,58 @@ public enum PsyCoopCatalog {
     ]
 
     public static let startLevels: [StartLevelOption] = [
-        .init(id: "CAMA", displayName: "Whispering Rock Campground (CAMA)"),
-        .init(id: "CAGP", displayName: "GPC & Wilderness (CAGP)"),
-        .init(id: "CAKC", displayName: "Kids' Cabins (CAKC)"),
-        .init(id: "CASA", displayName: "Sasha's Underground Lab (CASA)"),
-        .init(id: "MMI1", displayName: "The Milkman Conspiracy (MMI1)"),
-        .init(id: "BVES", displayName: "Black Velvetopia (BVES)"),
-        .init(id: "NIMP", displayName: "Sasha's Shooting Gallery (NIMP)"),
-        .init(id: "MIFL", displayName: "Milla's Dance Party (MIFL)"),
+        // Whispering Rock Campgrounds (Day)
+        .init(id: "CAMA", displayName: "Campgrounds: Main Grounds (CAMA)"),
+        .init(id: "CAGP", displayName: "Campgrounds: GPC & Wilderness (CAGP)"),
+        .init(id: "CAKC", displayName: "Campgrounds: Kids' Cabins (CAKC)"),
+        .init(id: "CABH", displayName: "Campgrounds: Boathouse & Beach (CABH)"),
+        .init(id: "CARE", displayName: "Campgrounds: Reception Area (CARE)"),
+        .init(id: "CALI", displayName: "Campgrounds: Main Lodge (CALI)"),
+        .init(id: "CABU", displayName: "Campgrounds: Bunkhouse (CABU)"),
+        .init(id: "CAJA", displayName: "Campgrounds: Ford's Sanctuary (CAJA)"),
+        .init(id: "CASA", displayName: "Campgrounds: Sasha's Underground Lab (CASA)"),
+        .init(id: "LLLL", displayName: "Lake: Lair of the Lungfish (LLLL)"),
+        // Whispering Rock Campgrounds (Night)
+        .init(id: "CAMA_NIGHT", displayName: "Campgrounds (Night): Main Grounds (CAMA_NIGHT)"),
+        .init(id: "CAGP_NIGHT", displayName: "Campgrounds (Night): GPC & Wilderness (CAGP_NIGHT)"),
+        .init(id: "CAKC_NIGHT", displayName: "Campgrounds (Night): Kids' Cabins (CAKC_NIGHT)"),
+        .init(id: "CABH_NIGHT", displayName: "Campgrounds (Night): Boathouse & Beach (CABH_NIGHT)"),
+        .init(id: "CARE_NIGHT", displayName: "Campgrounds (Night): Reception Area (CARE_NIGHT)"),
+        .init(id: "CALI_NIGHT", displayName: "Campgrounds (Night): Main Lodge (CALI_NIGHT)"),
+        // Thorney Towers Asylum
+        .init(id: "ASGR", displayName: "Asylum: Grounds (ASGR)"),
+        .init(id: "ASCO", displayName: "Asylum: Lower Floors (ASCO)"),
+        .init(id: "ASUP", displayName: "Asylum: Upper Floors (ASUP)"),
+        .init(id: "ASLB", displayName: "Asylum: Dr. Loboto's Lab (ASLB)"),
+        .init(id: "ASRU", displayName: "Asylum: Ruins (ASRU)"),
+        // Mental Worlds
+        .init(id: "BBA1", displayName: "Basic Braining: Course 1 (BBA1)"),
+        .init(id: "BBA2", displayName: "Basic Braining: Course 2 (BBA2)"),
+        .init(id: "BBLT", displayName: "Basic Braining: Finale (BBLT)"),
+        .init(id: "SACU", displayName: "Sasha's Shooting Gallery (SACU)"),
+        .init(id: "NIMP", displayName: "Brain Tumbler: The Woods (NIMP)"),
+        .init(id: "NIBA", displayName: "Brain Tumbler: Brain Tank (NIBA)"),
+        .init(id: "MIFL", displayName: "Milla's Dance Party: Lounge (MIFL)"),
+        .init(id: "MIMM", displayName: "Milla's Dance Party: Race (MIMM)"),
+        .init(id: "MILL", displayName: "Milla's Dance Party: Party (MILL)"),
+        .init(id: "LOMA", displayName: "Lungfishopolis (LOMA)"),
+        .init(id: "LOCB", displayName: "Lungfishopolis: Kochamara (LOCB)"),
+        .init(id: "MMI1", displayName: "The Milkman Conspiracy: Neighborhood (MMI1)"),
+        .init(id: "MMI2", displayName: "The Milkman Conspiracy: Book Depository (MMI2)"),
+        .init(id: "MMDM", displayName: "The Milkman Conspiracy: Den Mother (MMDM)"),
+        .init(id: "THMS", displayName: "Gloria's Theater: Stage (THMS)"),
+        .init(id: "THCW", displayName: "Gloria's Theater: Catwalks (THCW)"),
+        .init(id: "THFB", displayName: "Gloria's Theater: Boss (THFB)"),
+        .init(id: "WWMA", displayName: "Waterloo World (WWMA)"),
+        .init(id: "BVES", displayName: "Black Velvetopia: Sanctuary (BVES)"),
+        .init(id: "BVRB", displayName: "Black Velvetopia: Bull Run (BVRB)"),
+        .init(id: "BVMA", displayName: "Black Velvetopia: Matador Arena (BVMA)"),
+        .init(id: "BVWT", displayName: "Black Velvetopia: El Tiger (BVWT)"),
+        .init(id: "BVWE", displayName: "Black Velvetopia: El Eagle (BVWE)"),
+        .init(id: "BVWD", displayName: "Black Velvetopia: El Dragon (BVWD)"),
+        .init(id: "BVWC", displayName: "Black Velvetopia: El Cobra (BVWC)"),
+        .init(id: "MCTC", displayName: "Meat Circus: Tent City (MCTC)"),
+        .init(id: "MCBB", displayName: "Meat Circus: The Big Top (MCBB)"),
     ]
 }
 
@@ -1035,6 +1081,7 @@ public enum GameLauncher {
         env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
         env["PSYCOOP_PUBLIC"] = config.publicListing ? "1" : "0"
         env["PSYCOOP_UNLOCK_ALL_POWERS"] = config.unlockAllPowers ? "1" : "0"
+        env["PSYCOOP_HUB_PORTAL"] = config.hubWarpPortal ? "1" : "0"
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"

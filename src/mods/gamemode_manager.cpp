@@ -877,13 +877,31 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/hub" || cmd == "/camp") {
+        if (adapter) {
+            net.return_to_main_hub(*adapter);
+        }
+        return true;
+    }
+
+    if (cmd == "/portal") {
+        std::string flag;
+        if (net.role() == NetworkRole::Host) {
+            bool enable = !net.hub_warp_portal();
+            if (iss >> flag) {
+                const std::string low = to_lower_ascii(flag);
+                enable = (low == "on" || low == "1" || low == "true" || low == "yes");
+            }
+            net.set_hub_warp_portal(enable, adapter);
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Only the Host can toggle the Hub Warp Portal (walk into it in CAMA or press F2).");
+        }
+        return true;
+    }
+
     if (cmd == "/worlds") {
         if (adapter) {
-            std::string list = "[psycoopdx] Worlds:";
-            for (const auto& w : WorldRegistry::builtins()) {
-                list += " " + w.short_alias + "(" + w.code + ")";
-            }
-            adapter->show_hud_message(list);
+            adapter->show_hud_message("[psycoopdx] 48 worlds ready! Use F2 -> Psychic Warp Portal, /hub (Main Campgrounds), or /goto <code|alias> (e.g. camp, cabins, beach, lodge, sasha, tumbler, milla, lungfish, milkman, theater, waterloo, velvetopia, asylum, loboto, meat).");
         }
         return true;
     }
@@ -1037,6 +1055,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 std::string("[psycoopdx] Server Rules: Mode=") + mname +
                 " | Cutscenes=" + (keep_cs ? "Story Co-op" : "Open-World") +
                 " | PSI Powers=" + (net.unlock_all_powers() ? "All 8 Unlocked" : "Progression") +
+                " | Hub Portal=" + (net.hub_warp_portal() ? "ON" : "OFF") +
                 " | Lobby=" + (locked ? "LOCKED" : "Open") +
                 " | Players=" + std::to_string(count) + "/16");
         }

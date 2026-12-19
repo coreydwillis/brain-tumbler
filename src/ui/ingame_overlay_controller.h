@@ -53,10 +53,11 @@ public:
     static constexpr std::size_t kMaxRecentChat = 5;
 
     bool is_chat_open() const { return chat_open_; }
-    bool is_menu_open() const { return menu_open_; }
-    bool locks_controls() const { return chat_open_ || menu_open_; }
+    bool is_menu_open() const { return menu_open_ || portal_picker_open_; }
+    bool is_portal_picker_open() const { return portal_picker_open_; }
+    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_; }
     const std::string& current_input() const { return input_; }
-    int selected_menu_index() const { return menu_selected_; }
+    int selected_menu_index() const { return portal_picker_open_ ? portal_selected_ : menu_selected_; }
 
     void tick(const OverlayKeySnapshot& keys,
               float dt_seconds,
@@ -69,6 +70,7 @@ public:
         if (net.role() == NetworkRole::Disconnected) {
             chat_open_ = false;
             menu_open_ = false;
+            portal_picker_open_ = false;
             leave_confirm_armed_ = false;
             input_.clear();
             reset_tab_cycle();
@@ -89,7 +91,9 @@ public:
         const bool tab_pressed = keys.tab && !prev_.tab;
         const bool up_pressed = keys.up && !prev_.up;
         const bool down_pressed = keys.down && !prev_.down;
+        const bool left_pressed = keys.left && !prev_.left;
         const bool right_pressed = keys.right && !prev_.right;
+        const bool e_pressed = !keys.alt && keys.letters['e' - 'a'] && !prev_.letters['e' - 'a'];
 
         if (chat_open_) {
             if (esc_pressed || f3_pressed) {
@@ -104,6 +108,7 @@ public:
                 reset_tab_cycle();
                 history_cursor_ = -1;
                 menu_open_ = true;
+                portal_picker_open_ = false;
                 menu_selected_ = 0;
                 leave_confirm_armed_ = false;
                 adapter.play_sound_cue("MenuPopup");
@@ -115,6 +120,64 @@ public:
                 history_cursor_ = -1;
             } else {
                 handle_chat_typing(keys, dt_seconds, tab_pressed, up_pressed, down_pressed, adapter, mods, &net);
+            }
+        } else if (portal_picker_open_) {
+            const auto cat = static_cast<WorldCategory>(portal_category_);
+            const auto worlds = WorldRegistry::list_by_category(cat);
+            if (!worlds.empty() &&
+                (portal_selected_ < 0 || portal_selected_ >= static_cast<int>(worlds.size()))) {
+                portal_selected_ = 0;
+            }
+            int digit_pick = -1;
+            if (!keys.alt) {
+                for (int d = 1; d <= 9; ++d) {
+                    const auto idx = static_cast<std::size_t>(d);
+                    if (keys.digits[idx] && !prev_.digits[idx]) {
+                        if (d - 1 < static_cast<int>(worlds.size())) {
+                            digit_pick = d - 1;
+                        }
+                        break;
+                    }
+                }
+            }
+            if (esc_pressed || f2_pressed) {
+                portal_picker_open_ = false;
+                menu_open_ = false;
+                adapter.play_sound_cue("MenuCancel");
+            } else if (left_pressed) {
+                portal_category_ = (portal_category_ + 4) % 5;
+                portal_selected_ = 0;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (right_pressed) {
+                portal_category_ = (portal_category_ + 1) % 5;
+                portal_selected_ = 0;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (tab_pressed && net.role() == NetworkRole::Host) {
+                portal_party_warp_ = !portal_party_warp_;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (up_pressed && !worlds.empty()) {
+                portal_selected_ = (portal_selected_ + static_cast<int>(worlds.size()) - 1) %
+                                   static_cast<int>(worlds.size());
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (down_pressed && !worlds.empty()) {
+                portal_selected_ = (portal_selected_ + 1) % static_cast<int>(worlds.size());
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if ((enter_pressed || digit_pick >= 0) && !worlds.empty()) {
+                const int pick = (digit_pick >= 0) ? digit_pick : portal_selected_;
+                const WorldDefinition* chosen = worlds[static_cast<std::size_t>(pick)];
+                portal_picker_open_ = false;
+                menu_open_ = false;
+                if (chosen) {
+                    if (portal_party_warp_ && net.role() == NetworkRole::Host) {
+                        net.broadcast_warp(chosen->code, &adapter);
+                        adapter.play_sound_cue("CensorPortalSwoosh");
+                        net.send_chat("Host warping everyone to " + chosen->display_name + " (" + chosen->code + ")!");
+                    } else if (chosen->code == "CAMA") {
+                        net.return_to_main_hub(adapter);
+                    } else {
+                        net.goto_world(chosen->code, adapter);
+                    }
+                }
             }
         } else if (menu_open_) {
             const auto actions = build_menu_actions(net, gm);
@@ -181,6 +244,12 @@ public:
                 reset_tab_cycle();
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuPopup");
+            } else if (e_pressed && net.hub_warp_portal() && adapter.is_in_hub_portal()) {
+                portal_picker_open_ = true;
+                portal_category_ = static_cast<int>(WorldCategory::MentalWorldsI);
+                portal_selected_ = 0;
+                portal_party_warp_ = false;
+                adapter.play_sound_cue("MenuPopup");
             }
         }
 
@@ -192,6 +261,8 @@ public:
 private:
     enum class MenuActionId {
         SwitchCharacter,
+        OpenWarpPortal,
+        ReturnToHub,
         OpenChat,
         DropPing,
         QuickEmote,
@@ -205,6 +276,7 @@ private:
         SummonAll,
         ToggleCutscenes,
         ToggleAllPowers,
+        ToggleHubPortal,
         ToggleLobbyLock,
         ResetScores,
         LeaveMultiplayer,
@@ -287,8 +359,17 @@ private:
         const char* kLeaveKey  = "F12";
 #endif
 
+        const auto& me = net.session().network_players()[net.local_global_index()];
         items.push_back({MenuActionId::SwitchCharacter,
                          "Switch Character (" + cdef.display_name + ")", kCharKey});
+        if (net.hub_warp_portal() || is_host) {
+            items.push_back({MenuActionId::OpenWarpPortal,
+                             "Psychic Warp Portal (Jump to Any Level)", "48 MAPS"});
+        }
+        if (me.level_code != "CAMA") {
+            items.push_back({MenuActionId::ReturnToHub,
+                             "Exit Map -> Return to Main Hub (Campgrounds)", "/hub"});
+        }
         items.push_back({MenuActionId::OpenChat, "Open In-Game Chat & Commands", kChatKey});
         items.push_back({MenuActionId::DropPing, "Drop Psychic Waypoint Ping", kPingKey});
         items.push_back({MenuActionId::QuickEmote,
@@ -331,6 +412,11 @@ private:
                                  ? "PSI Powers: All 8 Unlocked (Toggle)"
                                  : "PSI Powers: Progression (Unlock All)",
                              "/allpowers"});
+            items.push_back({MenuActionId::ToggleHubPortal,
+                             net.hub_warp_portal()
+                                 ? "Hub Warp Portal: ON (Disable)"
+                                 : "Hub Warp Portal: OFF (Enable)",
+                             "/portal"});
             items.push_back({MenuActionId::ToggleLobbyLock,
                              net.lobby_locked()
                                  ? "Lobby Access: LOCKED (Unlock)"
@@ -356,6 +442,20 @@ private:
         switch (id) {
             case MenuActionId::SwitchCharacter:
                 net.cycle_local_character(adapter);
+                break;
+            case MenuActionId::OpenWarpPortal:
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                portal_picker_open_ = true;
+                portal_category_ = static_cast<int>(WorldCategory::MentalWorldsI);
+                portal_selected_ = 0;
+                portal_party_warp_ = false;
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            case MenuActionId::ReturnToHub:
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                net.return_to_main_hub(adapter);
                 break;
             case MenuActionId::OpenChat:
                 menu_open_ = false;
@@ -413,6 +513,10 @@ private:
             }
             case MenuActionId::ToggleAllPowers: {
                 net.set_unlock_all_powers(!net.unlock_all_powers(), &adapter);
+                break;
+            }
+            case MenuActionId::ToggleHubPortal: {
+                net.set_hub_warp_portal(!net.hub_warp_portal(), &adapter);
                 break;
             }
             case MenuActionId::ToggleLobbyLock: {
@@ -599,8 +703,19 @@ private:
             return matches;
         }
 
-        static const std::array<const char*, 32> kCommands = {
-            "/char ", "/goto ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
+        if (low.rfind("/portal ", 0) == 0) {
+            const std::string prefix = low.substr(8);
+            for (const char* opt : {"on", "off"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/portal " + os);
+                }
+            }
+            return matches;
+        }
+
+        static const std::array<const char*, 34> kCommands = {
+            "/char ", "/goto ", "/hub", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
             "/w ", "/ready", "/players",
             "/mode ", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart",
@@ -794,6 +909,29 @@ private:
     QuickMenuOverlayState build_menu_state(const CoopNetworkManager& net,
                                            const GameModeManager& gm) const {
         QuickMenuOverlayState st{};
+        if (portal_picker_open_) {
+            st.open = true;
+            const auto cat = static_cast<WorldCategory>(portal_category_);
+            const auto worlds = WorldRegistry::list_by_category(cat);
+            const bool is_host = (net.role() == NetworkRole::Host);
+            const std::string scope_tag = (is_host && portal_party_warp_) ? "PARTY WARP" : "SOLO JUMP";
+            st.title = "PSYCHIC WARP PORTAL (" + scope_tag + ")";
+            st.subtitle = "< " + std::to_string(portal_category_ + 1) + "/5: " +
+                          WorldRegistry::category_label(cat) + " >";
+            st.footer_hint = is_host
+                                 ? "LEFT/RIGHT CATEGORY | UP/DOWN OR 1-9 PICK | ENTER WARP | TAB SOLO/PARTY | ESC CLOSE"
+                                 : "LEFT/RIGHT CATEGORY | UP/DOWN OR 1-9 PICK | ENTER WARP | ESC CLOSE";
+            st.selected_index = worlds.empty()
+                                    ? 0
+                                    : std::clamp(portal_selected_, 0, static_cast<int>(worlds.size()) - 1);
+            st.items.reserve(worlds.size());
+            st.shortcuts.reserve(worlds.size());
+            for (const auto* w : worlds) {
+                st.items.push_back(w->display_name);
+                st.shortcuts.push_back(w->code);
+            }
+            return st;
+        }
         st.open = menu_open_;
         if (!menu_open_) {
             return st;
@@ -831,6 +969,10 @@ private:
 
     bool chat_open_ = false;
     bool menu_open_ = false;
+    bool portal_picker_open_ = false;
+    int portal_category_ = 2; // Default to Mental Worlds I
+    int portal_selected_ = 0;
+    bool portal_party_warp_ = false;
     int menu_selected_ = 0;
     bool leave_confirm_armed_ = false;
     std::string input_;

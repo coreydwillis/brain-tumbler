@@ -1058,6 +1058,8 @@ struct GameModeFxState {
     std::int64_t last_local_checkpoint = 0;
     std::int64_t last_koth_zone = -1;
     bool last_local_seeker = false;
+    bool last_hub_portal_enabled = true;
+    bool hub_portal_synced = false;
 };
 
 // Applies Hide & Seek seeker freeze (PausePlayerControls), Seeker/IT/Censor red psychic aura,
@@ -1071,7 +1073,9 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     if (!net.is_connected()) {
         if (fx.controls_paused != force_pause_controls) {
             fx.controls_paused = force_pause_controls;
-            adapter.set_local_controls_paused(force_pause_controls);
+            if (force_pause_controls || !adapter.is_in_cutscene()) {
+                adapter.set_local_controls_paused(force_pause_controls);
+            }
         }
         if (fx.censor_morph_active) {
             fx.censor_morph_active = false;
@@ -1082,6 +1086,11 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
             fx.active_beacon_slot = 0;
             adapter.execute_game_lua("if __psycoop_hide_ping then __psycoop_hide_ping(90); __psycoop_hide_ping(91) end");
         }
+        if (fx.hub_portal_synced && fx.last_hub_portal_enabled) {
+            fx.last_hub_portal_enabled = false;
+            adapter.set_hub_portal_enabled(false);
+        }
+        fx.hub_portal_synced = false;
         fx.initialized = false;
         return;
     }
@@ -1108,7 +1117,17 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
                                 me_seeker);
     if (should_freeze != fx.controls_paused) {
         fx.controls_paused = should_freeze;
-        adapter.set_local_controls_paused(should_freeze);
+        if (should_freeze || !adapter.is_in_cutscene()) {
+            adapter.set_local_controls_paused(should_freeze);
+        }
+    }
+
+    // 1a. Keep Hub Warp Portal state in sync with Host's setting
+    const bool want_hub_portal = net.hub_warp_portal();
+    if (!fx.hub_portal_synced || want_hub_portal != fx.last_hub_portal_enabled) {
+        fx.hub_portal_synced = true;
+        fx.last_hub_portal_enabled = want_hub_portal;
+        adapter.set_hub_portal_enabled(want_hub_portal);
     }
 
     // 1b. Infection Censor morph: transform infected local player into Censor, restore when round ends/mode changes
@@ -1431,7 +1450,13 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_local_is_raz = 1
     __psycoop_local_jump_hook_fired = 0
     __psycoop_local_sfx_cd = 0
+    __psycoop_local_last_act_sig = ""
     __psycoop_local_was_jumping = 0
+    __psycoop_hub_portal_enabled = 1
+    __psycoop_hub_portal_ent = nil
+    __psycoop_hub_portal_pos = nil
+    __psycoop_in_hub_portal = 0
+    __psycoop_hub_portal_yaw = 0
     __psycoop_loaded_voice_banks = {}
     __psycoop_active_voice_snd = nil
     __psycoop_voice_cd_ticks = 0
@@ -1803,19 +1828,24 @@ if __psycoop_helpers_loaded == 1 then return end
 
         -- Capture exact full .jan paths for player actions and NPC/enemy animation sync
         if not __psycoop_npc_anim_paths then __psycoop_npc_anim_paths = {} end
-        function __psycoop_record_anim_path(ent, animPath, ticks)
-            if type(animPath) ~= "string" or animPath == "" then return end
-            if Global and Global.player and ent == Global.player then
-                if __psycoop_is_action_anim(animPath) == 1 then
-                    __psycoop_last_action_anim = animPath
-                    __psycoop_last_action_ticks = ticks
-                    __psycoop_action_seq = __psycoop_action_seq + 1
-                end
-            elseif ent and type(ent) == "table" and type(ent.Name) == "string" and ent.Name ~= "" then
-                local norm = animPath
-                if gsub then norm = gsub(norm, "\\", "/") end
-                if strfind and strfind(norm, "/", 1, 1) then
-                    __psycoop_npc_anim_paths[ent.Name] = norm
+        if not __psycoop_record_anim_path then
+            function __psycoop_record_anim_path(ent, animPath, ticks)
+                if type(animPath) ~= "string" or animPath == "" then return end
+                if Global and Global.player and ent == Global.player then
+                    if __psycoop_is_action_anim(animPath) == 1 then
+                        __psycoop_last_action_anim = animPath
+                        __psycoop_last_action_ticks = ticks
+                        __psycoop_action_seq = __psycoop_action_seq + 1
+                    elseif __psycoop_is_moving_anim(animPath) == 1 or __psycoop_is_jump_anim(animPath) == 1 or __psycoop_is_land_anim(animPath) == 1 then
+                        -- Immediately release stale combat/PSI action latch when player runs, jumps, or lands
+                        __psycoop_last_action_ticks = 0
+                    end
+                elseif ent and type(ent) == "table" and type(ent.Name) == "string" and ent.Name ~= "" then
+                    local norm = animPath
+                    if gsub then norm = gsub(norm, "\\", "/") end
+                    if strfind and strfind(norm, "/", 1, 1) then
+                        __psycoop_npc_anim_paths[ent.Name] = norm
+                    end
                 end
             end
         end
@@ -2005,6 +2035,10 @@ if __psycoop_helpers_loaded == 1 then return end
 constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_is_voice_cue(cue)
         if not cue or not strlen or not strsub or not strfind then return 0 end
+        local low = strlower and strlower(cue) or cue
+        if strfind(low, "censor_no", 1, 1) or low == "censorscream" or low == "censoralert" or low == "censorpatrol" or low == "censorspawn" then
+            return 1
+        end
         local n = strlen(cue)
         if n < 7 or n > 12 then return 0 end
         local suf = strsub(cue, n - 1, n)
@@ -2019,19 +2053,16 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_play_handle(cue, snd)
         if not snd or snd == 0 or not PlaySound then return 0 end
         local age = __psycoop_level_age or 0
-        if cue and cue ~= "" and cue == __psycoop_last_sfx_cue and (age - (__psycoop_last_sfx_age or -999)) < 6 then
+        if cue and cue ~= "" and cue == __psycoop_last_sfx_cue and (age - (__psycoop_last_sfx_age or -999)) < 8 then
             return 0
         end
         local is_voice = __psycoop_is_voice_cue(cue)
         if is_voice == 1 then
-            if (__psycoop_voice_cd_ticks or 0) > 0 then
-                return 0
-            end
             if __psycoop_active_voice_snd and __psycoop_active_voice_snd ~= 0 and StopSound then
                 StopSound(__psycoop_active_voice_snd)
             end
             __psycoop_active_voice_snd = snd
-            __psycoop_voice_cd_ticks = 45
+            __psycoop_voice_cd_ticks = 30
         end
         __psycoop_last_sfx_cue = cue or ""
         __psycoop_last_sfx_age = age
@@ -2103,7 +2134,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 end
                 if snd and snd ~= 0 then
                     -- Keep generic FX fallbacks only if no primary character cue loaded
-                    local is_generic_fb = (tok == "DoubleJumpBubble" or tok == "FS_Dirt_Land" or tok == "raz_melee_hit")
+                    local is_generic_fb = (tok == "DoubleJumpBubble" or tok == "FS_Dirt_Land" or tok == "raz_melee_hit" or tok == "MeleeFistImpact" or tok == "TargetJump" or tok == "PsiCard" or tok == "AlertDefault")
                     if is_generic_fb then
                         if not fallback_snd then
                             fallback_snd = snd
@@ -2184,7 +2215,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             elseif use_raz and (strfind(a, "crane", 1, 1) or strfind(a, "uppercut", 1, 1) or strfind(a, "chop3", 1, 1)) then
                 cue = "raz_melee_big_swing"
             elseif use_raz and (strfind(a, "chop2", 1, 1) or strfind(a, "jab2", 1, 1)) then
-                cue = "raz_melee_swipe1"
+                cue = "raz_melee_swipe1|raz_melee_swipe"
             end
         end
         if cue ~= "" then
@@ -2265,7 +2296,12 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     end
 
     function __psycoop_coop_rally_heal()
-        __psycoop_local_emote_fx()
+        local tgt = __psycoop_local_avatar or (Global and Global.player)
+        if tgt and SetEntityAuraColor then
+            if EnableAuras then EnableAuras(1) end
+            SetEntityAuraColor(tgt, 0.30, 0.95, 1.0, 1.0)
+            __psycoop_emote_aura_ticks = 45
+        end
         if Global and Global.player then
             local p = Global.player
             if p.addHealth then
@@ -2278,7 +2314,92 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
+    function __psycoop_set_hub_portal(enabled)
+        __psycoop_hub_portal_enabled = (enabled == 1) and 1 or 0
+        if __psycoop_hub_portal_enabled == 0 then
+            __psycoop_in_hub_portal = 0
+            if __psycoop_hub_portal_ent then
+                __psycoop_set_ent_visible(__psycoop_hub_portal_ent, 0)
+            end
+        end
+    end
+
+    function __psycoop_tick_hub_portal()
+        local is_hub = (__psycoop_level == "CAMA" or __psycoop_level == "CAMA_NIGHT")
+        if __psycoop_hub_portal_enabled ~= 1 or (not is_hub) or (not Global) or (not Global.player) then
+            __psycoop_in_hub_portal = 0
+            if __psycoop_hub_portal_ent then
+                __psycoop_set_ent_visible(__psycoop_hub_portal_ent, 0)
+            end
+            return
+        end
+        if not __psycoop_hub_portal_pos then
+            if (__psycoop_level_age or 0) < 15 or not GetPosition then return end
+            local px, py, pz = GetPosition(Global.player)
+            if not px then return end
+            local fx = 0
+            local fz = 320
+            if GetOrientation and sin and cos then
+                local rx, ry, rz = GetOrientation(Global.player)
+                if ry then
+                    local rad = ry * 0.0174532925
+                    fx = sin(rad) * 320
+                    fz = cos(rad) * 320
+                end
+            end
+            __psycoop_hub_portal_pos = {x = px + fx, y = py + 110, z = pz + fz}
+        end
+        local pp = __psycoop_hub_portal_pos
+        local ent = __psycoop_hub_portal_ent
+        if (not ent) or (IsDead and IsDead(ent) == 1) then
+            ent = __psycoop_spawn_fx_prop('PsyCoopHubPortal', 'characters/thoughtbubble.plb')
+            __psycoop_hub_portal_ent = ent
+            if ent and LoadAnim then
+                LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1)
+            end
+        end
+        __psycoop_hub_portal_yaw = (__psycoop_hub_portal_yaw or 0) + 3
+        if __psycoop_hub_portal_yaw >= 360 then __psycoop_hub_portal_yaw = __psycoop_hub_portal_yaw - 360 end
+        local cyc = (__psycoop_level_age or 0)
+        while cyc >= 60 do cyc = cyc - 60 end
+        local bob = cyc
+        if bob > 30 then bob = 60 - bob end
+        bob = (bob - 15) * 1.4
+        if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
+            SetPosition(ent, pp.x, pp.y + bob, pp.z)
+            if SetOrientation then SetOrientation(ent, 0, __psycoop_hub_portal_yaw, 0) end
+            if EnableAuras then EnableAuras(1) end
+            if SetEntityAuraColor then SetEntityAuraColor(ent, 0.85, 0.25, 1.0, 1.0) end
+            __psycoop_set_ent_visible(ent, 1)
+        end
+        local was_in = __psycoop_in_hub_portal or 0
+        local now_in = 0
+        if GetPosition then
+            local lx, ly, lz = GetPosition(Global.player)
+            if lx then
+                local ddx = lx - pp.x
+                local ddy = (ly + 80) - pp.y
+                local ddz = lz - pp.z
+                if (ddx * ddx + ddy * ddy + ddz * ddz) <= 78400 then
+                    now_in = 1
+                end
+            end
+        end
+        __psycoop_in_hub_portal = now_in
+        if now_in == 1 and was_in == 0 then
+            __psycoop_play_sfx("PsiBubbleRoll")
+        end
+        if DrawText then
+            if now_in == 1 then
+                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!", 1.0)
+            else
+                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world", 1.0)
+            end
+        end
+    end
+
     function __psycoop_tick_pings()
+        __psycoop_tick_hub_portal()
         if __psycoop_emote_aura_ticks and __psycoop_emote_aura_ticks > 0 then
             __psycoop_emote_aura_ticks = __psycoop_emote_aura_ticks - 1
             if __psycoop_emote_aura_ticks == 0 then
@@ -2365,6 +2486,20 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_warp_to_level(levelCode)
         if not levelCode or levelCode == "" then return end
         if levelCode == "STMU" then
+            __psycoop_cleanup_actor_fx("local")
+            local pk, pe = next(__psycoop_ping_ents, nil)
+            while pk ~= nil do
+                if pe and KillScript then KillScript(pe) end
+                pk, pe = next(__psycoop_ping_ents, pk)
+            end
+            __psycoop_ping_ents = {}
+            __psycoop_ping_ticks = {}
+            if __psycoop_hub_portal_ent then
+                if KillScript then KillScript(__psycoop_hub_portal_ent) end
+                __psycoop_hub_portal_ent = nil
+            end
+            __psycoop_hub_portal_pos = nil
+            __psycoop_in_hub_portal = 0
             if __psycoop_local_avatar then
                 if KillScript then KillScript(__psycoop_local_avatar) end
                 __psycoop_local_avatar = nil
@@ -2432,9 +2567,11 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
 
     function __psycoop_is_jump_anim(animName)
         if not animName or animName == "" or not strfind or not strlower then return 0 end
+        if __psycoop_is_land_anim(animName) == 1 then return 0 end
         local a = strlower(animName)
+        if strfind(a, "clair", 1, 1) or strfind(a, "chair", 1, 1) or strfind(a, "stair", 1, 1) then return 0 end
         if strfind(a, "jump", 1, 1) or strfind(a, "fall", 1, 1) or strfind(a, "balloon", 1, 1)
-           or strfind(a, "psifloat", 1, 1) or strfind(a, "air", 1, 1) then
+           or strfind(a, "psifloat", 1, 1) or strfind(a, "inair", 1, 1) or strfind(a, "meleeair", 1, 1) then
             return 1
         end
         return 0
@@ -2481,6 +2618,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
            or strfind(a, "clairvoyance", 1, 1) or strfind(a, "clair", 1, 1) or strfind(a, "throw", 1, 1)
            or strfind(a, "tk", 1, 1) or strfind(a, "dustershoot", 1, 1) or strfind(a, "eagleattack", 1, 1)
            or strfind(a, "slam", 1, 1) or strfind(a, "swipe", 1, 1) or strfind(a, "damage", 1, 1)
+           or strfind(a, "flinch", 1, 1) or strfind(a, "hurt", 1, 1) or strfind(a, "death", 1, 1)
            or strfind(a, "doublejump", 1, 1) or strfind(a, "longjump", 1, 1) or strfind(a, "bubblejump", 1, 1)
            or strfind(a, "balloondoublejump", 1, 1) or strfind(a, "psifloat", 1, 1) then
             return 1
@@ -2556,6 +2694,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         __psycoop_fx_fist_seq[key] = nil
         __psycoop_fx_bubble_ticks[key] = nil
         __psycoop_fx_bubble_mode[key] = nil
+        __psycoop_fx_bubble_yoff[key] = nil
         __psycoop_fx_beam_ticks[key] = nil
         __psycoop_fx_beam_seq[key] = nil
         __psycoop_fx_invis[key] = nil
@@ -2569,18 +2708,20 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
 
         -- 1. Giant Psychic Punching Fist (Melee combos, Slams & Palm Bomb)
         local fist_anim = nil
-        if strfind(a, "chop1", 1, 1) or strfind(a, "jab1", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "swipe", 1, 1) then
-            fist_anim = "anims/dartnew/meleearms/arm_chop1.jan"
-        elseif strfind(a, "chop2", 1, 1) or strfind(a, "jab2", 1, 1) then
-            fist_anim = "anims/dartnew/meleearms/arm_chop2.jan"
-        elseif strfind(a, "crane", 1, 1) or strfind(a, "chop3", 1, 1) or strfind(a, "uppercut", 1, 1) or strfind(a, "melee", 1, 1) or strfind(a, "slam", 1, 1) then
-            fist_anim = "anims/dartnew/meleearms/arm_crane.jan"
-        elseif strfind(a, "palmbomb_start", 1, 1) then
+        local fist_loop = 0
+        if strfind(a, "palmbomb_start", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_palmbomb_start.jan"
         elseif strfind(a, "palmbomb_loop", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_palmbomb_loop.jan"
+            fist_loop = 1
         elseif strfind(a, "palmbomb", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_palmbomb_end.jan"
+        elseif strfind(a, "chop1", 1, 1) or strfind(a, "jab1", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "swipe", 1, 1) then
+            fist_anim = "anims/dartnew/meleearms/arm_chop1.jan"
+        elseif strfind(a, "chop2", 1, 1) or strfind(a, "jab2", 1, 1) then
+            fist_anim = "anims/dartnew/meleearms/arm_chop2.jan"
+        elseif strfind(a, "crane", 1, 1) or strfind(a, "chop3", 1, 1) or strfind(a, "uppercut", 1, 1) or strfind(a, "slam", 1, 1) then
+            fist_anim = "anims/dartnew/meleearms/arm_crane.jan"
         end
         if fist_anim then
             local fist = __psycoop_fx_fist[key]
@@ -2592,9 +2733,11 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                 local sig = fist_anim .. seq
                 if __psycoop_fx_fist_seq[key] ~= sig then
                     __psycoop_fx_fist_seq[key] = sig
-                    if LoadAnim then LoadAnim(fist, fist_anim, 0.02, 0) end
+                    if LoadAnim then LoadAnim(fist, fist_anim, 0.02, fist_loop) end
+                    __psycoop_fx_fist_ticks[key] = 16
+                elseif fist_loop == 1 then
+                    __psycoop_fx_fist_ticks[key] = 8
                 end
-                __psycoop_fx_fist_ticks[key] = 16
             end
         end
         local ft = __psycoop_fx_fist_ticks[key] or 0
@@ -3163,12 +3306,12 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
 
     function __psycoop_update_local_avatar()
         if not __psycoop_local_avatar or not LoadAnim then return end
+        if __psycoop_in_cutscene == 1 then return end
         if __psycoop_local_avatar_raz_rig == 1 then
             if __psycoop_anim ~= "" and __psycoop_anim ~= __psycoop_local_avatar_anim then
                 __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
                 __psycoop_local_avatar_anim = __psycoop_anim
             end
-            __psycoop_sync_actor_fx("local", __psycoop_local_avatar, __psycoop_px, __psycoop_py, __psycoop_pz, __psycoop_rx, __psycoop_ry, __psycoop_rz, __psycoop_anim, 0)
             return
         end
         local dx = __psycoop_px - __psycoop_prev_px
@@ -3176,13 +3319,13 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         local dz = __psycoop_pz - __psycoop_prev_pz
         local hurting = (__psycoop_is_hurt_anim(__psycoop_anim) == 1)
         local acting = (__psycoop_is_combat_or_psi_anim(__psycoop_anim) == 1)
-        local djump = (__psycoop_is_doublejump_anim(__psycoop_anim) == 1)
         local landing_anim = (__psycoop_is_land_anim(__psycoop_anim) == 1)
         local jump_anim = (__psycoop_is_jump_anim(__psycoop_anim) == 1)
         local jump_takeoff = jump_anim or (__psycoop_anim == "" and dy > 24.0)
         local jumping = jump_takeoff or (__psycoop_anim == "" and dy < -30.0)
         local moving = (__psycoop_is_moving_anim(__psycoop_anim) == 1) or ((dx * dx + dz * dz) > 4.0)
         local aseq = __psycoop_anim_seq_tag(__psycoop_anim)
+        local asig = __psycoop_anim or ""
         local target_anim = __psycoop_local_avatar_idle_anim
         local target_loop = 1
         local want_retrigger = 0
@@ -3196,10 +3339,15 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             end
         end
         local is_new_aseq = (aseq ~= "" and aseq ~= __psycoop_local_avatar_action_seq)
+        -- Note: Global.player (hidden Raz) still runs native engine scripts that already play
+        -- DoubleJumpBubble, FS_*_Land, PsiBlast, FireBlast, TK_Grab, MeleePalmBomb, and spawn
+        -- Raz's native fist/bubble/beam FX. Only play character-unique non-Raz vocal/jump cues
+        -- once per distinct action signature so non-Raz characters never double-play or repeat SFX.
         if hurting then
-            if __psycoop_local_sfx_cd == 0 and (aseq == "" or is_new_aseq) then
-                __psycoop_play_action_sfx(__psycoop_anim, __psycoop_local_sfx_hurt, __psycoop_local_sfx_hurt, __psycoop_local_is_raz)
-                __psycoop_local_sfx_cd = 16
+            if __psycoop_local_sfx_cd == 0 and asig ~= "" and asig ~= __psycoop_local_last_act_sig and __psycoop_local_sfx_hurt ~= "" then
+                __psycoop_local_last_act_sig = asig
+                __psycoop_play_random_sfx(__psycoop_local_sfx_hurt)
+                __psycoop_local_sfx_cd = 20
             end
             if __psycoop_local_avatar_hurt_anim ~= "" then
                 target_anim = __psycoop_local_avatar_hurt_anim
@@ -3210,10 +3358,6 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             end
             if is_new_aseq then __psycoop_local_avatar_action_seq = aseq end
         elseif acting then
-            if __psycoop_local_sfx_cd == 0 and (aseq == "" or is_new_aseq) then
-                __psycoop_play_action_sfx(__psycoop_anim, __psycoop_local_sfx_attack, __psycoop_local_sfx_hurt, __psycoop_local_is_raz)
-                __psycoop_local_sfx_cd = 14
-            end
             if __psycoop_local_avatar_action_anim ~= "" then
                 target_anim = __psycoop_local_avatar_action_anim
                 target_loop = 0
@@ -3223,29 +3367,13 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             end
             if is_new_aseq then __psycoop_local_avatar_action_seq = aseq end
         elseif jumping then
-            if djump and (aseq == "" or aseq ~= __psycoop_local_avatar_djump_seq) then
-                __psycoop_local_avatar_djump_seq = aseq
-                if __psycoop_local_sfx_djump ~= "" then
-                    __psycoop_play_random_sfx(__psycoop_local_sfx_djump)
-                else
-                    __psycoop_play_sfx("DoubleJumpBubble")
-                end
-                __psycoop_local_sfx_cd = 12
-            elseif jump_takeoff and __psycoop_local_was_jumping == 0 and __psycoop_local_jump_hook_fired == 0 and __psycoop_local_sfx_cd == 0 and __psycoop_local_sfx_jump ~= "" then
+            if jump_takeoff and __psycoop_local_was_jumping == 0 and __psycoop_local_jump_hook_fired == 0 and __psycoop_local_sfx_cd == 0 and __psycoop_local_sfx_jump ~= "" then
                 __psycoop_play_random_sfx(__psycoop_local_sfx_jump)
-                __psycoop_local_sfx_cd = 16
+                __psycoop_local_sfx_cd = 18
             end
             if __psycoop_local_avatar_jump_anim ~= "" then target_anim = __psycoop_local_avatar_jump_anim
             elseif __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim end
         elseif __psycoop_local_was_jumping == 1 or landing_anim then
-            if __psycoop_local_was_jumping == 1 and __psycoop_local_sfx_cd == 0 then
-                if landing_anim and strfind and strlower and strfind(strlower(__psycoop_anim), "landhard", 1, 1) then
-                    __psycoop_play_sfx("MeleeAir_LandBoom")
-                elseif __psycoop_local_sfx_land ~= "" then
-                    __psycoop_play_random_sfx(__psycoop_local_sfx_land)
-                end
-                __psycoop_local_sfx_cd = 10
-            end
             if __psycoop_local_avatar_land_anim ~= "" then
                 target_anim = __psycoop_local_avatar_land_anim
                 target_loop = 0
@@ -3258,6 +3386,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         elseif moving then
             if __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim end
         end
+        if not hurting and not acting then
+            __psycoop_local_last_act_sig = ""
+        end
         if jumping then
             __psycoop_local_was_jumping = 1
         else
@@ -3265,12 +3396,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_local_jump_hook_fired = 0
             __psycoop_local_avatar_djump_seq = ""
         end
-        if target_anim == "__raz_action__" then
-            if __psycoop_anim ~= __psycoop_local_avatar_anim then
-                __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
-                __psycoop_local_avatar_anim = __psycoop_anim
-            end
-        elseif target_anim ~= "" and (target_anim ~= __psycoop_local_avatar_anim or want_retrigger == 1) then
+        if target_anim ~= "" and (target_anim ~= __psycoop_local_avatar_anim or want_retrigger == 1) then
             if LoadAnim(__psycoop_local_avatar, target_anim, 0.08, target_loop) then
                 __psycoop_local_avatar_anim = target_anim
             elseif target_anim == __psycoop_local_avatar_action_anim then
@@ -3287,7 +3413,6 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                 __psycoop_local_avatar_move_anim = ""
             end
         end
-        __psycoop_sync_actor_fx("local", __psycoop_local_avatar, __psycoop_px, __psycoop_py, __psycoop_pz, __psycoop_rx, __psycoop_ry, __psycoop_rz, __psycoop_anim, 0)
     end
 
     function __psycoop_poll_player_stats(p)
@@ -3334,19 +3459,40 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_sent_world_events = {}
             __psycoop_local_avatar = nil
             __psycoop_local_emote_ticks = 0
+            __psycoop_local_was_jumping = 0
+            __psycoop_local_jump_hook_fired = 0
+            __psycoop_local_sfx_cd = 0
+            __psycoop_local_last_act_sig = ""
+            __psycoop_last_action_anim = ""
+            __psycoop_last_action_ticks = 0
             __psycoop_emote_aura_ticks = 0
+            __psycoop_hub_portal_ent = nil
+            __psycoop_hub_portal_pos = nil
+            __psycoop_in_hub_portal = 0
             __psycoop_puppets = {}
             __psycoop_puppet_anims = {}
             __psycoop_puppet_seeker = {}
+            __psycoop_puppet_callout = {}
+            __psycoop_puppet_callout_ticks = {}
+            __psycoop_puppet_low_hp = {}
+            __psycoop_puppet_was_jumping = {}
+            __psycoop_puppet_djump_seq = {}
+            __psycoop_puppet_action_seq = {}
+            __psycoop_puppet_last_act_seq = {}
+            __psycoop_puppet_sfx_cd = {}
             __psycoop_puppet_emote_ticks = {}
             __psycoop_puppet_last_x = {}
             __psycoop_puppet_last_y = {}
             __psycoop_puppet_last_z = {}
             __psycoop_fx_fist = {}
+            __psycoop_fx_fist_ticks = {}
             __psycoop_fx_fist_seq = {}
             __psycoop_fx_bubble = {}
+            __psycoop_fx_bubble_ticks = {}
             __psycoop_fx_bubble_mode = {}
+            __psycoop_fx_bubble_yoff = {}
             __psycoop_fx_beam = {}
+            __psycoop_fx_beam_ticks = {}
             __psycoop_fx_beam_seq = {}
             __psycoop_fx_invis = {}
             __psycoop_fx_aura_ticks = {}
@@ -3361,6 +3507,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_in_cutscene = (Global and Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1) and 1 or 0
         if __psycoop_local_avatar and IsDead and IsDead(__psycoop_local_avatar) == 1 then
             __psycoop_local_avatar = nil
+            if Global and Global.player then
+                __psycoop_set_ent_visible(Global.player, 1)
+                __psycoop_hook_player_vocals(1)
+            end
         end
         if Global and Global.player then
             local p = Global.player
@@ -3489,6 +3639,11 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                     __psycoop_puppet_idle_anim[id] = ""
                     __psycoop_puppet_move_anim[id] = ""
                     __psycoop_puppet_jump_anim[id] = ""
+                    __psycoop_puppet_sfx_jump[id] = "RazJumpVocals"
+                    __psycoop_puppet_sfx_attack[id] = "raz_melee_swipe|raz_melee_big_swing"
+                    __psycoop_puppet_sfx_hurt[id] = "raz_melee_hit"
+                    __psycoop_puppet_sfx_land[id] = "FS_Dirt_Land"
+                    __psycoop_puppet_sfx_djump[id] = "DoubleJumpBubble"
                     if GamePrint then GamePrint('[psycoopdx] Spawned puppet #' .. id .. ' with tinted Raz fallback for ' .. meshPath) end
                 end
 
@@ -3537,8 +3692,9 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 local dz = z - lz
                 local hurting = (__psycoop_is_hurt_anim(animName) == 1)
                 local acting = (__psycoop_is_combat_or_psi_anim(animName) == 1)
-                local jump_anim = (__psycoop_is_jump_anim(animName) == 1)
-                local jumping = jump_anim or ((not animName or animName == "") and (dy > 24.0 or dy < -30.0))
+                local landing_anim = (__psycoop_is_land_anim(animName) == 1)
+                local is_jump_anim = (__psycoop_is_jump_anim(animName) == 1)
+                local jumping = is_jump_anim or ((not animName or animName == "") and (dy > 24.0 or dy < -30.0))
                 local moving = (__psycoop_is_moving_anim(animName) == 1) or ((dx * dx + dz * dz) > 4.0)
                 local aseq = __psycoop_anim_seq_tag(animName)
                 local target_anim = __psycoop_puppet_idle_anim[id] or ""
@@ -3563,21 +3719,17 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                         want_retrigger = 1
                         __psycoop_puppet_action_seq[id] = aseq
                     end
-                elseif acting then
-                    if action_anim ~= "" then
-                        target_anim = action_anim
-                        target_loop = 0
-                        if aseq ~= "" and aseq ~= (__psycoop_puppet_action_seq[id] or "") then
-                            want_retrigger = 1
-                            __psycoop_puppet_action_seq[id] = aseq
-                        end
-                    else
-                        target_anim = "__raz_action__"
+                elseif acting and action_anim ~= "" then
+                    target_anim = action_anim
+                    target_loop = 0
+                    if aseq ~= "" and aseq ~= (__psycoop_puppet_action_seq[id] or "") then
+                        want_retrigger = 1
+                        __psycoop_puppet_action_seq[id] = aseq
                     end
                 elseif jumping then
                     if jump_anim ~= "" then target_anim = jump_anim
                     elseif move_anim ~= "" then target_anim = move_anim end
-                elseif (__psycoop_puppet_was_jumping[id] or 0) == 1 and land_anim ~= "" then
+                elseif ((__psycoop_puppet_was_jumping[id] or 0) == 1 or landing_anim) and land_anim ~= "" then
                     target_anim = land_anim
                     target_loop = 0
                 elseif eticks > 0 and emote_anim ~= "" then
@@ -3586,12 +3738,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 elseif moving then
                     if move_anim ~= "" then target_anim = move_anim end
                 end
-                if target_anim == "__raz_action__" then
-                    if animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] then
-                        __psycoop_load_raz_anim_smart(puppet, animName)
-                        __psycoop_puppet_anims[id] = animName
-                    end
-                elseif target_anim ~= "" and (target_anim ~= __psycoop_puppet_anims[id] or want_retrigger == 1) then
+                if target_anim ~= "" and (target_anim ~= __psycoop_puppet_anims[id] or want_retrigger == 1) then
                     if LoadAnim(puppet, target_anim, 0.08, target_loop) then
                         __psycoop_puppet_anims[id] = target_anim
                     elseif target_anim == action_anim then
@@ -3618,6 +3765,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         local p_act = (__psycoop_is_combat_or_psi_anim(animName) == 1)
         local p_djmp = (__psycoop_is_doublejump_anim(animName) == 1)
         local p_jmp = (__psycoop_is_jump_anim(animName) == 1)
+        local p_land = (__psycoop_is_land_anim(animName) == 1)
         local p_asig = animName or ""
         local near = 0
         if Global and Global.player and GetPosition then
@@ -3629,30 +3777,35 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 if (ddx * ddx + ddy * ddy + ddz * ddz) < 3240000 then near = 1 end
             end
         end
-        if near == 1 and (__psycoop_puppet_sfx_cd[id] or 0) == 0 then
+        if near == 1 then
             local p_is_raz = (__psycoop_puppet_raz_rig[id] == 1) and 1 or 0
-            if p_hurt and __psycoop_puppet_last_act_seq[id] ~= p_asig then
-                __psycoop_puppet_last_act_seq[id] = p_asig
-                __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_hurt[id], __psycoop_puppet_sfx_hurt[id], p_is_raz)
-                __psycoop_puppet_sfx_cd[id] = 18
-            elseif p_act and __psycoop_puppet_last_act_seq[id] ~= p_asig then
-                __psycoop_puppet_last_act_seq[id] = p_asig
-                __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_attack[id], __psycoop_puppet_sfx_hurt[id], p_is_raz)
-                __psycoop_puppet_sfx_cd[id] = 16
-            elseif p_djmp and (__psycoop_puppet_djump_seq[id] or "") ~= p_asig then
-                __psycoop_puppet_djump_seq[id] = p_asig
-                if (__psycoop_puppet_sfx_djump[id] or "") ~= "" then
-                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_djump[id])
-                else
-                    __psycoop_play_sfx("DoubleJumpBubble")
+            if (not p_jmp) and (__psycoop_puppet_was_jumping[id] or 0) == 1 then
+                if p_land and strfind and strlower and strfind(strlower(p_asig), "landhard", 1, 1) then
+                    __psycoop_play_sfx("MeleeAir_LandBoom")
+                elseif (__psycoop_puppet_sfx_land[id] or "") ~= "" then
+                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_land[id])
                 end
-                __psycoop_puppet_sfx_cd[id] = 14
-            elseif p_jmp and (__psycoop_puppet_was_jumping[id] or 0) == 0 and (__psycoop_puppet_sfx_jump[id] or "") ~= "" then
-                __psycoop_play_random_sfx(__psycoop_puppet_sfx_jump[id])
-                __psycoop_puppet_sfx_cd[id] = 18
-            elseif (not p_jmp) and (__psycoop_puppet_was_jumping[id] or 0) == 1 and (__psycoop_puppet_sfx_land[id] or "") ~= "" then
-                __psycoop_play_random_sfx(__psycoop_puppet_sfx_land[id])
-                __psycoop_puppet_sfx_cd[id] = 12
+            elseif (__psycoop_puppet_sfx_cd[id] or 0) == 0 then
+                if p_hurt and p_asig ~= "" and __psycoop_puppet_last_act_seq[id] ~= p_asig then
+                    __psycoop_puppet_last_act_seq[id] = p_asig
+                    __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_hurt[id], __psycoop_puppet_sfx_hurt[id], p_is_raz)
+                    __psycoop_puppet_sfx_cd[id] = 18
+                elseif p_act and p_asig ~= "" and __psycoop_puppet_last_act_seq[id] ~= p_asig then
+                    __psycoop_puppet_last_act_seq[id] = p_asig
+                    __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_attack[id], __psycoop_puppet_sfx_hurt[id], p_is_raz)
+                    __psycoop_puppet_sfx_cd[id] = 16
+                elseif p_djmp and p_asig ~= "" and (__psycoop_puppet_djump_seq[id] or "") ~= p_asig then
+                    __psycoop_puppet_djump_seq[id] = p_asig
+                    if (__psycoop_puppet_sfx_djump[id] or "") ~= "" then
+                        __psycoop_play_random_sfx(__psycoop_puppet_sfx_djump[id])
+                    else
+                        __psycoop_play_sfx("DoubleJumpBubble")
+                    end
+                    __psycoop_puppet_sfx_cd[id] = 14
+                elseif p_jmp and (__psycoop_puppet_was_jumping[id] or 0) == 0 and (__psycoop_puppet_sfx_jump[id] or "") ~= "" then
+                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_jump[id])
+                    __psycoop_puppet_sfx_cd[id] = 18
+                end
             end
         end
         if not p_act and not p_hurt then __psycoop_puppet_last_act_seq[id] = "" end

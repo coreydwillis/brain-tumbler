@@ -26,6 +26,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <mutex>
@@ -460,7 +461,7 @@ public:
         if (progression.unlocked_powers != kPsiNone) {
             for (int bit = 0; bit < 8; ++bit) {
                 if (progression.unlocked_powers & (1u << bit)) {
-                    oss << "if EnablePower then EnablePower(" << bit << ", 1) end ";
+                    oss << "if EnablePower then EnablePower(" << bit << ", 0) end ";
                 }
             }
             if ((progression.unlocked_powers & kPsiAll) == kPsiAll) {
@@ -589,6 +590,18 @@ public:
         if (!L) return;
         ensure_helpers(L);
         do_string(L, paused ? "__psycoop_set_controls_paused(1)" : "__psycoop_set_controls_paused(0)");
+    }
+
+    bool is_in_hub_portal() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return false;
+        return read_global_float(L, "__psycoop_in_hub_portal") == 1.0f;
+    }
+
+    bool is_in_cutscene() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return false;
+        return read_global_float(L, "__psycoop_in_cutscene") == 1.0f;
     }
 
     void set_remote_puppet_seeker(std::uint8_t global_index, bool is_seeker) override {
@@ -746,7 +759,9 @@ void ensure_win_runtime_initialized() {
         s.last_frame = std::chrono::steady_clock::now();
 
         s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
+        s.adapter.set_hub_portal_enabled(cfg.hub_warp_portal);
         s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers);
+        s.net.configure_hub_portal(cfg.hub_warp_portal);
         s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
         s.net.set_gamemode(cfg.gamemode);
         if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
@@ -800,6 +815,15 @@ void ensure_win_runtime_initialized() {
             g_win_hud.push_message(msg);
         }
         g_win_runtime_ready.store(true, std::memory_order_release);
+        std::atexit([]() {
+            if (g_win_runtime_ready.load(std::memory_order_acquire)) {
+                auto& s = win_rt();
+                std::unique_lock<std::mutex> lock(s.tick_mutex, std::try_to_lock);
+                if (lock.owns_lock()) {
+                    s.net.stop();
+                }
+            }
+        });
     });
 }
 
@@ -834,6 +858,7 @@ void tick_win32_game_frame() {
         }
     }
 
+    g_mp_active.store(s.net.role() != NetworkRole::Disconnected, std::memory_order_relaxed);
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);

@@ -58,6 +58,15 @@ public:
     virtual void set_local_controls_paused(bool /*paused*/) {}
     virtual void set_remote_puppet_seeker(std::uint8_t /*global_index*/, bool /*is_seeker*/) {}
 
+    // Hub Psychic Warp Portal in Whispering Rock Main Grounds (CAMA / CAMA_NIGHT)
+    virtual void set_hub_portal_enabled(bool enabled) {
+        execute_game_lua(enabled
+                             ? "if __psycoop_set_hub_portal then __psycoop_set_hub_portal(1) end"
+                             : "if __psycoop_set_hub_portal then __psycoop_set_hub_portal(0) end");
+    }
+    virtual bool is_in_hub_portal() const { return false; }
+    virtual bool is_in_cutscene() const { return false; }
+
     // Plays a native Psychonauts sound cue via Lua LoadSound/PlaySound
     virtual void play_sound_cue(const std::string& cue_name) {
         if (cue_name.empty() || cue_name.size() > 64) return;
