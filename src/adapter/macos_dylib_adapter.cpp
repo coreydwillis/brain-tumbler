@@ -305,6 +305,10 @@ public:
         write_log_line("[psycoopdx] MacOSDylibAdapter shutting down");
     }
 
+    GameApp* resolved_game_app() const {
+        return (syms_.game_app_slot && *syms_.game_app_slot) ? *syms_.game_app_slot : nullptr;
+    }
+
     bool is_lua_ready() const override {
         lua_State* L = active_lua_state();
         static bool s_logged_lua = false;
@@ -727,8 +731,7 @@ static void sync_macos_user_profile(MacRuntimeState& s) {
         s.profile_loaded = true;
         // Dynamically call ELoadSaveGame::initProfileInfo(true) if we can resolve its pointer safely
         bool native_init_called = false;
-        const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
-        auto* app = *reinterpret_cast<GameApp**>(gog_macos_addr::kGameAppSingleton + static_cast<std::uintptr_t>(slide));
+        auto* app = s.adapter.resolved_game_app();
         auto init_fn = reinterpret_cast<InitProfileFn>(find_main_macho_symbol("__ZN13ELoadSaveGame15initProfileInfoEb"));
         auto refresh_global = reinterpret_cast<const std::uint8_t*>(find_main_macho_symbol("__ZN7GameApp21RefreshGlobalSettingsEv"));
         if (app && init_fn && refresh_global) {
@@ -891,7 +894,6 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = cg_key_state(1, kMacDigits[i]);
                 const bool was_overlay_locked = s.overlay.locks_controls();
                 s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
-                tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
 
                 if (!s.overlay.locks_controls()) {
                     const bool esc_or_j = snap.escape || snap.letters['j' - 'a'];
@@ -929,6 +931,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                     show_roster = false;
                 }
             }
+            tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
             ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
             if (s.hotkeys.leave_confirm_sec > 0.0f) {
                 panel.visible = true;

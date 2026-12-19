@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.718" date="2026-12-19">
+      <description>
+        <p>Comprehensive bugfix and polish release across C++ core, Lua 4.0 bridge, and all three launchers: fixed Battle Royale client storm damage, cross-level sky-drop/Safe Zone reanchoring, teleport blocking, and session reset; split kSharedLuaHelperChunk2 safely under the 32 KB Lua 4.0 limit; fixed Peaceful Mode client boss bypass and startup enemies_attack override; fixed Raz-rigged Emote Wheel cancellation; fixed Win32 GDI HPEN radar leak and macOS gGameApp/unfocused-window bugs; fixed Linux launcher NameErrors (Open Releases and window-size persistence), Free-Roam toggle init, and folder-pick portrait extraction; added macOS Bounty Hunt Target Score picker and Windows Relay Room Code validation.</p>
+      </description>
+    </release>
     <release version="0.9.717" date="2026-12-19">
       <description>
         <p>Deep audio fix for music stopping/restarting and voice lines clipping off after switching characters: always provide OpenAL Soft ALSOFT_CONF (sources=1024, periods=4, period_size=1024) on Linux to eliminate CAudioDrv AL_OUT_OF_MEMORY errors, removed the polling Music Watchdog and cutscene-skip resumeLevelTheme() calls that restarted active mood music, increased streamed voice spin-up grace to 1.0s, and stopped non-priority vocals from calling StopSound().</p>

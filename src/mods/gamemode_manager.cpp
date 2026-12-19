@@ -380,6 +380,13 @@ void GameModeManager::reset_session() {
     duel_cd_sec_.fill(0.0f);
     last_observed_round_state_ = RoundState::Waiting;
     pending_arena_reanchor_level_.clear();
+    br_zone_radius_ = 1600.0f;
+    br_zone_center_ = Vec3{0.0f, 0.0f, 0.0f};
+    br_storm_tick_accum_ = 0.0f;
+    br_survive_accum_ = 0.0f;
+    br_shrink_half_announced_ = false;
+    br_shrink_final_announced_ = false;
+    br_prev_hp_.fill(-1.0f);
 }
 
 std::vector<std::uint8_t> GameModeManager::pick_initial_seekers(const CoopNetworkManager& net,
@@ -437,6 +444,7 @@ void GameModeManager::cancel_active_duel(CoopNetworkManager& net, EngineAdapter*
 }
 
 void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAdapter* adapter) {
+    const GameMode prev_mode = mode_;
     mode_ = mode;
     round_number_ = 0;
     timer_sec_ = 0.0f;
@@ -587,19 +595,21 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
         if (!net.hub_warp_portal()) {
             net.set_hub_warp_portal(true, adapter);
         }
-        if (mode == GameMode::FreeRoam) {
+        if (mode == GameMode::FreeRoam && prev_mode != GameMode::FreeRoam) {
             if (net.enemies_attack()) {
                 net.set_enemies_attack(false, adapter);
             }
-        } else if (!net.enemies_attack()) {
-            net.set_enemies_attack(true, adapter);
+        } else if (prev_mode == GameMode::FreeRoam && mode != GameMode::FreeRoam) {
+            if (!net.enemies_attack()) {
+                net.set_enemies_attack(true, adapter);
+            }
         }
     } else {
         const bool want_portal = net.free_roam_override();
         if (net.hub_warp_portal() != want_portal) {
             net.set_hub_warp_portal(want_portal, adapter);
         }
-        if (!net.enemies_attack()) {
+        if (prev_mode == GameMode::FreeRoam && !net.enemies_attack()) {
             net.set_enemies_attack(true, adapter);
         }
     }
@@ -3252,6 +3262,14 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
                 g.set(prefix + "Y", static_cast<double>(cp.y));
                 g.set(prefix + "Z", static_cast<double>(cp.z));
             }
+        } else if (pending_arena_reanchor_mode_ == GameMode::BattleRoyale && mode_ == GameMode::BattleRoyale) {
+            rebuild_koth_zones(net, adapter, pending_arena_reanchor_level_);
+            br_zone_center_ = !koth_zones_.empty()
+                ? koth_zones_[static_cast<std::size_t>(round_number_) % koth_zones_.size()]
+                : anchor;
+            g.set("brZoneX", static_cast<double>(br_zone_center_.x));
+            g.set("brZoneY", static_cast<double>(br_zone_center_.y));
+            g.set("brZoneZ", static_cast<double>(br_zone_center_.z));
         }
         pending_arena_reanchor_level_.clear();
     }
@@ -6206,6 +6224,10 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
             }
         }
         if (any_other) {
+            if (players[0].level_code != arena_level) {
+                pending_arena_reanchor_level_ = arena_level;
+                pending_arena_reanchor_mode_ = GameMode::BattleRoyale;
+            }
             net.broadcast_warp(arena_level, players[0].level_code != arena_level ? adapter : nullptr);
         }
     }
@@ -6315,7 +6337,7 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
                 const float dist_xz = std::sqrt(dx * dx + dz * dz);
                 if (dist_xz > br_zone_radius_) {
                     if (i == net.local_global_index() && adapter) {
-                        adapter->execute_game_lua("if __psycoop_apply_player_damage then __psycoop_apply_player_damage(1, 0) end");
+                        adapter->execute_game_lua("if __psycoop_hurt_local_player then __psycoop_hurt_local_player(1, 1) end");
                         adapter->play_sound_cue("AlertDefault");
                     }
                     // Also eliminate if far outside the storm (> radius + 650) for sustained exposure

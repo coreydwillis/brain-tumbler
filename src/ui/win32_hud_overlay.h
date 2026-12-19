@@ -1125,7 +1125,7 @@ private:
                     static_cast<int>(std::max(0.0f, std::min(1.0f, blip.b)) * 255.0f));
                 HPEN bpen = CreatePen(PS_SOLID, 1, bcol);
                 HBRUSH bbr = CreateSolidBrush(bcol);
-                SelectObject(target_dc, bpen);
+                HGDIOBJ prev_pen = SelectObject(target_dc, bpen);
                 if (blip.is_ping || blip.is_seeker) {
                     SelectObject(target_dc, GetStockObject(NULL_BRUSH));
                     Ellipse(target_dc, bx - br - 3, by - br - 3, bx + br + 3, by + br + 3);
@@ -1141,6 +1141,7 @@ private:
                     Ellipse(target_dc, bx - br, by - br, bx + br, by + br);
                 }
                 SelectObject(target_dc, GetStockObject(NULL_BRUSH));
+                SelectObject(target_dc, prev_pen);
                 DeleteObject(bbr);
                 DeleteObject(bpen);
                 if (!blip.label.empty() && (blip.is_ping || blip.is_seeker || show_ally_tags)) {

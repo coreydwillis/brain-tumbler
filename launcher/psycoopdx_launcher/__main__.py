@@ -266,6 +266,7 @@ def run_gui(
 
             self._build_sidebar()
             self._build_content()
+            self._last_selected_gamemode = GAMEMODES[self.host_mode_row.get_selected()][0]
 
             # Restore saved character selection BEFORE toggling mode widgets so prefs are never overwritten
             self._select_character_by_id(self._selected_char_id, silent=True)
@@ -719,7 +720,7 @@ def run_gui(
             self.boss_rush_group.add(
                 Adw.ActionRow(
                     title=esc("7-Stage Boss Sequence"),
-                    subtitle=esc("Linda -> Mega Censor -> Jasper -> Kochamara -> Matador -> Tank -> Butcher"),
+                    subtitle=esc("Linda -> Brain Tank -> Kochamara -> Den Mother -> Jasper Rolls -> El Odio -> The Butcher"),
                 )
             )
             self.boss_rush_group.set_visible(False)
@@ -1569,8 +1570,8 @@ def run_gui(
                 ("F7", "Teleport / Warp to Teammate", "Cycle through connected teammates, warping to their level or beside them."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
                 ("TAB / F9", "Centered Roster, Ping & Scores Modal", "Hold TAB or press F9 to open the centered live player list, RTT ping (ms), scores, and roles."),
-                ("F10", "Start / Restart Round (Host)", "Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag, Hot Potato, Bounty Hunt)."),
-                ("F11", "Switch Gamemode Live (Host)", "Cycle across all 13 gameplay modes live without restarting the game."),
+                ("F10", "Start / Restart Round (Host)", "Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag, Hot Potato, Bounty Hunt, Battle Royale)."),
+                ("F11", "Switch Gamemode Live (Host)", "Cycle across all 15 gameplay modes live without restarting the game."),
                 ("F12", "Leave Multiplayer (2x Press)", "Press F12 twice within 5s to cleanly disconnect and return to Main Menu."),
             ]:
                 row = Adw.ActionRow(title=esc(title), subtitle=esc(sub))
@@ -1607,7 +1608,7 @@ def run_gui(
                 ("/tp [player]  |  /unstuck", "Teleport/warp beside a teammate (with auto-arrival) or safely unstuck from geometry"),
                 ("/w <player> <msg>  |  /ready  |  /readycheck [sec|cancel]  |  /players", "Private whisper, toggle Ready ([RDY]), run a 20s Lobby Ready-Check with auto-start (Host), or list players"),
                 ("/merits  |  /title <name|next|clear>", "Inspect your 10 session Psychic Merit Badges and equip an unlocked title on the TAB Roster"),
-                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava|freeze|potato|bounty>", "Switch across all 13 gamemodes live with synced briefings and chimes (Host)"),
+                ("/mode <coop|freeroam|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava|freeze|potato|bounty|battle_royale>", "Switch across all 15 gamemodes live with synced briefings and chimes (Host)"),
                 ("/bountystart [world]  |  /potatostart [world]  |  /freezestart [world]  |  /lavastart [world]  |  /bossstart [1..7]", "Start Psychic Bounty Hunt, Hot Potato, Freeze Tag, Floor Is Lava, or 7-boss Co-op Gauntlet (Host)"),
                 ("/chaos [roll|off|1..5]  |  /playlist [on|chaos|off]  |  /nextmode  |  /randommode", "Roll Party Chaos Mutators, auto-rotate party modes each round, or shuffle modes (Host)"),
                 ("/vote <mode|world>  |  /yes  |  /no  |  /duel <player>  |  /accept  |  /decline", "Vote on next mode/world, or challenge a same-level teammate to a 1v1 Psychic Duel (+50 pts, 1W)"),
@@ -2225,9 +2226,11 @@ def run_gui(
                     folder = dlg.select_folder_finish(res)
                     if folder and folder.get_path():
                         resolved = resolve_game_dir(folder.get_path())
+                        self.game_dir = resolved
                         self.dir_row.set_text(str(resolved))
                         self._save_prefs_from_ui()
                         self._refresh_game_install_status()
+                        self._start_portrait_extraction_async()
                 except Exception:
                     pass
 
@@ -2363,7 +2366,8 @@ def run_gui(
                             disp.get_clipboard().set(reinstall_cmd)
                         self.show_toast("Update command copied! Paste in Terminal to finish updating.", timeout=6)
                     elif resp_id == "releases":
-                        webbrowser.open(f"{GITHUB_URL}/releases/latest")
+                        rel_url = (self._pending_update.html_url if getattr(self, "_pending_update", None) else "") or "https://github.com/coreydwillis/psycoopdx/releases/latest"
+                        webbrowser.open(rel_url)
 
                 dlg.connect("response", _on_resp)
                 dlg.present(self)
@@ -2400,7 +2404,7 @@ def run_gui(
                 if w >= 600 and h >= 480:
                     self.prefs["window_width"] = w
                     self.prefs["window_height"] = h
-                    save_prefs(self.prefs)
+                    save_launcher_prefs(self.prefs)
             except Exception:
                 pass
             self.scanner.stop()

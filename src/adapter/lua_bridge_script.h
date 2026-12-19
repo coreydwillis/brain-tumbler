@@ -374,9 +374,9 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
             panel.hotkey_strip = "[RMB/E/Q] MODE POWERS  [TOUCH] TAG/PASS  |  " + panel.hotkey_strip;
         } else if (mode == GameMode::MentalRace || mode == GameMode::KingOfTheMind || mode == GameMode::FigmentHunt) {
             panel.hotkey_strip = "[RMB] LEVITATE/SHIELD  [E] BLAST  FOLLOW 3D BEACON  |  " + panel.hotkey_strip;
-        } else if (mode == GameMode::FreeRoam) {
-            panel.hotkey_strip = "[RMB/E/Q] LEV/BLAST/TK  [B] EMOTE  /townportal  |  " + panel.hotkey_strip;
         }
+    } else if (mode == GameMode::FreeRoam) {
+        panel.hotkey_strip = "[RMB/E/Q] LEV/BLAST/TK  [B] EMOTE  /townportal  |  " + panel.hotkey_strip;
     }
     const int cd_sec_early = net.countdown_seconds_left();
     if (cd_sec_early > 0) {
@@ -1980,6 +1980,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         }
         if (level_changed) {
             fx.last_synced_level = cur_lvl_for_sync;
+            fx.sky_drop_active = false;
         }
     }
 
@@ -2163,7 +2164,8 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     }
 
     // 1b3. Battle Royale Slow Sky-Drop + Client Psychic Storm damage
-    const bool want_sky_drop = !in_menu_lvl && (mode == GameMode::BattleRoyale) && (rs == RoundState::Hiding);
+    const bool in_arena_lvl = !in_menu_lvl && (arena_lvl.empty() || arena_lvl == local_lvl);
+    const bool want_sky_drop = in_arena_lvl && (mode == GameMode::BattleRoyale) && (rs == RoundState::Hiding);
     if (want_sky_drop && !fx.sky_drop_active) {
         fx.sky_drop_active = true;
         const double zx = read_sync_double(gst, "brZoneX", 0.0);
@@ -2181,7 +2183,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.sky_drop_active = false;
         adapter.set_sky_drop_mode(false);
     }
-    if (!in_menu_lvl && mode == GameMode::BattleRoyale && rs == RoundState::Active && !me_caught &&
+    if (in_arena_lvl && mode == GameMode::BattleRoyale && rs == RoundState::Active && !me_caught &&
         net.role() != NetworkRole::Host && net.has_player_state(me_idx)) {
         const auto& ps = net.latest_player_state(me_idx);
         const double dx = ps.position.x - read_sync_double(gst, "brZoneX", 0.0);
@@ -2190,7 +2192,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         if (std::sqrt(dx * dx + dz * dz) > zrad) {
             if (++fx.br_client_storm_ticks >= 60) {
                 fx.br_client_storm_ticks = 0;
-                adapter.execute_game_lua("if __psycoop_apply_player_damage then __psycoop_apply_player_damage(1, 0) end");
+                adapter.execute_game_lua("if __psycoop_hurt_local_player then __psycoop_hurt_local_player(1, 1) end");
                 adapter.play_sound_cue("AlertDefault");
             }
         } else {
@@ -2201,7 +2203,6 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
     }
 
     // 1c. 3D Thought Bubble in-world objective beacons for King of the Mind, Crown, Race & Battle Royale Safe Zone
-    const bool in_arena_lvl = !in_menu_lvl && (arena_lvl.empty() || arena_lvl == local_lvl);
     const bool want_koth_beacon = in_arena_lvl && (mode == GameMode::KingOfTheMind && rs == RoundState::Active);
     const bool want_crown_beacon = in_arena_lvl && (mode == GameMode::PsychicCrown && rs == RoundState::Active && crown_holder < 0);
     const bool want_br_beacon = in_arena_lvl && (mode == GameMode::BattleRoyale && (rs == RoundState::Hiding || rs == RoundState::Active));
@@ -3602,7 +3603,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     end
 
     function __psycoop_set_ent_visible(ent, vis)
-        if not ent then return end
+        if not ent or (IsDead and IsDead(ent) == 1) then return end
         if SetEntityVisible then SetEntityVisible(ent, vis) end
         if SetEntityFlag and ENTITY_VISIBLE then SetEntityFlag(ent, ENTITY_VISIBLE, vis) end
         if vis == 0 and ent.makeInvisible then
@@ -4809,6 +4810,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_local_sfx_djump = djumpSfx or ""
         __psycoop_local_avatar_djump_seq = ""
         __psycoop_local_emote_ticks = 0
+        __psycoop_local_emote_override = nil
         __psycoop_local_voice_banks = voiceBanks or ""
         if voiceBanks and voiceBanks ~= "" then
             __psycoop_preload_voice_banks(voiceBanks, 2)
@@ -4824,15 +4826,27 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_puppet_sfx_djump[id] = djumpSfx or ""
         __psycoop_puppet_djump_seq[id] = ""
         __psycoop_puppet_emote_ticks[id] = 0
+        if __psycoop_puppet_emote_override then __psycoop_puppet_emote_override[id] = nil end
         if voiceBanks and voiceBanks ~= "" then
             __psycoop_preload_voice_banks(voiceBanks, 2)
         end
     end
+)lua";
 
+constexpr const char* kSharedLuaHelperChunk2b = R"lua(
     function __psycoop_update_local_avatar()
         if not __psycoop_local_avatar or not LoadAnim then return end
         if __psycoop_in_cutscene == 1 then return end
         if __psycoop_local_avatar_raz_rig == 1 then
+            if (__psycoop_local_emote_ticks or 0) > 0 then
+                __psycoop_local_emote_ticks = __psycoop_local_emote_ticks - 1
+                local em = __psycoop_local_emote_override or ""
+                if em ~= "" and em ~= __psycoop_local_avatar_anim then
+                    __psycoop_load_raz_anim_smart(__psycoop_local_avatar, em)
+                    __psycoop_local_avatar_anim = em
+                end
+                return
+            end
             if __psycoop_anim ~= "" and __psycoop_anim ~= __psycoop_local_avatar_anim then
                 __psycoop_load_raz_anim_smart(__psycoop_local_avatar, __psycoop_anim)
                 __psycoop_local_avatar_anim = __psycoop_anim
@@ -5072,6 +5086,8 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_held_item_ent = nil
             __psycoop_ping_ents = {}
             __psycoop_ping_ticks = {}
+            __psycoop_sky_drop = 0
+            __psycoop_sky_drop_ticks = 0
             if __psycoop_reset_boss_combat then __psycoop_reset_boss_combat() end
         else
             __psycoop_level_age = __psycoop_level_age + 1
@@ -7094,7 +7110,7 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
 
     function __psycoop_tick_power_loadout()
         local lo = __psycoop_pending_loadout
-        if not lo or not MapPowerToButton then return end
+        if not lo or not MapPowerToButton or not Global or not Global.player then return end
         local lvl = __psycoop_level or ""
         if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
         if (__psycoop_level_age or 0) < 15 then return end
@@ -7110,7 +7126,9 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
                         EnablePower(p, 0)
                     end
                 end
-                MapPowerToButton(p, slots[i])
+                if forceUnlock == 1 or (not IsPowerEnabled) or IsPowerEnabled(p) == 1 then
+                    MapPowerToButton(p, slots[i])
+                end
             end
             i = i + 1
         end
@@ -7134,6 +7152,7 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
                 end
                 if SetVelocity then SetVelocity(p, 0, -90, 0) end
                 if SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
+                    __psycoop_enhanced_grav_overridden = 1
                     SetPhysicsFlag(p, PHYSICS_ENHANCED_GRAVITY, 0)
                 end
                 if SetPhysicsConstant and PHYSICS_GRAVITY then
@@ -7291,7 +7310,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     end
 
     function __psycoop_client_check_boss_attack(ent, name, bx, by, bz, anim)
-        if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 then return end
+        if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 or __psycoop_enemies_attack == 0 then return end
         if (__psycoop_boss_hit_iframes or 0) > 0 then return end
         if __psycoop_is_combat_enemy and __psycoop_is_combat_enemy(ent) ~= 1 then return end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
@@ -7736,18 +7755,20 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local gscale = (__psycoop_gravity_pct or 100) / 100.0
         local sscale = (__psycoop_player_speed_pct or 100) / 100.0
         local gids = { PHYSICS_GRAVITY, PHYSICS_BUBBLEGRAVITY, PHYSICS_RailGravity, PHYSICS_TRAPEZEGRAVITY }
-        local gi = 1
-        while gi <= 4 do
-            local cid = gids[gi]
-            if cid ~= nil then
-                if __psycoop_phys_base[cid] == nil then
-                    local bv = GetPhysicsConstant and GetPhysicsConstant(cid) or nil
-                    if type(bv) == "number" and bv ~= 0 then __psycoop_phys_base[cid] = bv
-                    else __psycoop_phys_base[cid] = -1500.0 end
+        if (__psycoop_sky_drop or 0) ~= 1 then
+            local gi = 1
+            while gi <= 4 do
+                local cid = gids[gi]
+                if cid ~= nil then
+                    if __psycoop_phys_base[cid] == nil then
+                        local bv = GetPhysicsConstant and GetPhysicsConstant(cid) or nil
+                        if type(bv) == "number" and bv ~= 0 then __psycoop_phys_base[cid] = bv
+                        else __psycoop_phys_base[cid] = -1500.0 end
+                    end
+                    SetPhysicsConstant(p, cid, __psycoop_phys_base[cid] * gscale)
                 end
-                SetPhysicsConstant(p, cid, __psycoop_phys_base[cid] * gscale)
+                gi = gi + 1
             end
-            gi = gi + 1
         end
         local jboost = 1.0
         if gscale < 1.0 then jboost = 1.0 + (1.0 - gscale) * 0.55
@@ -7766,7 +7787,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             end
             ji = ji + 1
         end
-        if SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
+        if (__psycoop_sky_drop or 0) ~= 1 and SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
             if gscale < 0.99 or gscale > 1.01 then
                 __psycoop_enhanced_grav_overridden = 1
                 SetPhysicsFlag(p, PHYSICS_ENHANCED_GRAVITY, 0)
@@ -7893,6 +7914,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk1,
     kSharedLuaHelperChunk1b,
     kSharedLuaHelperChunk2,
+    kSharedLuaHelperChunk2b,
     kSharedLuaHelperChunk3,
     kSharedLuaHelperChunk3b,
     kSharedLuaHelperChunk4,
