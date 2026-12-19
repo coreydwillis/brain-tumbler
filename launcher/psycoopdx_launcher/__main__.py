@@ -1431,30 +1431,51 @@ def run_gui(
             self.char_search_entry.connect("search-changed", lambda *_: self._filter_character_cards())
             body.append(self.char_search_entry)
 
+            self._char_portrait_size = max(36, min(96, int(self.prefs.get("char_portrait_size", 48) or 48)))
+            size_row = Gtk.Box(spacing=10)
+            size_row.append(Gtk.Label(label="Portrait Size", xalign=0, css_classes=["caption", "dim-label"]))
+            self.char_size_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 36, 96, 4)
+            self.char_size_scale.set_draw_value(False)
+            self.char_size_scale.set_hexpand(True)
+            self.char_size_scale.set_value(self._char_portrait_size)
+            self.char_size_scale.connect("value-changed", self._on_char_portrait_size_changed)
+            size_row.append(self.char_size_scale)
+            self.char_size_lbl = make_pill(f"{self._char_portrait_size} px")
+            self.char_size_lbl.set_valign(Gtk.Align.CENTER)
+            size_row.append(self.char_size_lbl)
+            body.append(size_row)
+
             self._char_flow = Gtk.FlowBox(
                 selection_mode=Gtk.SelectionMode.NONE,
                 row_spacing=12,
                 column_spacing=12,
                 homogeneous=True,
                 min_children_per_line=2,
-                max_children_per_line=3,
+                max_children_per_line=4 if self._char_portrait_size <= 42 else (3 if self._char_portrait_size < 76 else 2),
                 css_classes=["psy-flow"],
             )
             self._char_flow_meta: dict[str, tuple[Gtk.FlowBoxChild, str]] = {}
+            self._char_card_boxes: dict[str, Gtk.Box] = {}
 
             for cid, display_name, role, _uses_raz_rig, _hex in CHARACTER_DETAILS:
-                card = Gtk.Box(spacing=12, css_classes=["psy-card"])
-                av_slot = Gtk.Box(valign=Gtk.Align.CENTER)
+                card = Gtk.Box(
+                    orientation=Gtk.Orientation.VERTICAL if self._char_portrait_size >= 64 else Gtk.Orientation.HORIZONTAL,
+                    spacing=10,
+                    css_classes=["psy-card"],
+                )
+                self._char_card_boxes[cid] = card
+                av_slot = Gtk.Box(valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
                 cached_p = portrait_path_for(cid)
                 if cached_p is not None:
                     self._char_portraits[cid] = cached_p
-                    av_slot.append(self._make_portrait_widget(cached_p, 46, display_name[0].upper(), cid))
+                    av_slot.append(self._make_portrait_widget(cached_p, self._char_portrait_size, display_name[0].upper(), cid))
                 else:
                     badge = Gtk.Label(
                         label=display_name[0].upper(),
                         valign=Gtk.Align.CENTER,
                         css_classes=["psy-avatar-badge", f"psy-char-{cid}"],
                     )
+                    badge.set_size_request(self._char_portrait_size, self._char_portrait_size)
                     av_slot.append(badge)
                 self._char_avatar_slots[cid] = av_slot
                 card.append(av_slot)
@@ -1540,9 +1561,32 @@ def run_gui(
                         break
                     slot.remove(ch)
                 dn = by_id.get(cid, cid)
-                slot.append(self._make_portrait_widget(ppath, 46, dn[0].upper(), cid))
+                slot.append(self._make_portrait_widget(ppath, getattr(self, "_char_portrait_size", 48), dn[0].upper(), cid))
             self._refresh_profile_summary_pills()
             return False
+
+        def _on_char_portrait_size_changed(self, scale: Gtk.Scale) -> None:
+            sz = max(36, min(96, int(round(scale.get_value() / 4.0) * 4)))
+            if sz == getattr(self, "_char_portrait_size", 48):
+                return
+            self._char_portrait_size = sz
+            self.prefs["char_portrait_size"] = sz
+            if hasattr(self, "char_size_lbl"):
+                self.char_size_lbl.set_label(f"{sz} px")
+            if hasattr(self, "_char_flow"):
+                self._char_flow.set_max_children_per_line(4 if sz <= 42 else (3 if sz < 76 else 2))
+            orient = Gtk.Orientation.VERTICAL if sz >= 64 else Gtk.Orientation.HORIZONTAL
+            for cid, card in getattr(self, "_char_card_boxes", {}).items():
+                card.set_orientation(orient)
+                slot = self._char_avatar_slots.get(cid)
+                if slot is not None:
+                    child = slot.get_first_child()
+                    if isinstance(child, Gtk.Image):
+                        child.set_pixel_size(sz)
+                        child.set_size_request(sz, sz)
+                    elif child is not None:
+                        child.set_size_request(sz, sz)
+            self._save_prefs_from_ui()
 
         def _filter_character_cards(self) -> None:
             q = self.char_search_entry.get_text().strip().lower() if hasattr(self, "char_search_entry") else ""

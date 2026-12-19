@@ -32,7 +32,8 @@ namespace PsyCoopDX
         readonly Dictionary<string, Image> portraitImages = new Dictionary<string, Image>(StringComparer.OrdinalIgnoreCase);
         readonly ToolTip charTooltips = new ToolTip();
         Panel charGridPanel;
-        InkLabel lblCharMatchCount, lblCharEmpty;
+        InkLabel lblCharMatchCount, lblCharEmpty, lblPortraitSize;
+        FluentSlider slPortraitSize;
         FluentButton btnClearCharSearch;
         ProfileSummaryBar hostProfileBar, joinProfileBar;
         ToggleSwitch tgShowRadar, tgCompactHud;
@@ -510,6 +511,9 @@ namespace PsyCoopDX
             searchCard.Controls.Add(btnClearCharSearch);
             y += 64;
 
+            y = AddSliderRow(page, y, "Portrait Size", "Shrink to see more characters at once, or enlarge for a closer look", 36, 96, 48, " px", out slPortraitSize, out lblPortraitSize);
+            slPortraitSize.ValueChanged += (o, e) => LayoutCharacterGrid();
+
             lblCharEmpty = Theme.Label("No matching characters found. Try clearing your search.", Theme.Body, Ink.Secondary);
             lblCharEmpty.Location = new Point(8, y + 6);
             lblCharEmpty.Visible = false;
@@ -519,7 +523,7 @@ namespace PsyCoopDX
             {
                 Bounds = new Rectangle(4, y, CardW, 400),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                BackColor = Color.Transparent,
+                BackColor = Theme.Window,
             };
             charGridPanel.SizeChanged += (o, e) => LayoutCharacterGrid();
             page.Controls.Add(charGridPanel);
@@ -1075,17 +1079,23 @@ namespace PsyCoopDX
         void LayoutCharacterGrid()
         {
             if (charGridPanel == null) return;
+            charGridPanel.BackColor = Theme.Window;
             var q = tbCharSearch != null ? (tbCharSearch.Text ?? "").Trim().ToLowerInvariant() : "";
+            int pSize = slPortraitSize != null ? slPortraitSize.Value : 48;
             int availW = Math.Max(Theme.S(420), charGridPanel.Width);
             int gap = Theme.S(10);
-            int cols = availW >= Theme.S(640) ? 3 : 2;
+            bool vertical = pSize >= 64;
+            int minCardW = vertical ? Theme.S(Math.Max(156, pSize + 84)) : Theme.S(Math.Max(180, pSize + 150));
+            int cols = Math.Max(2, Math.Min(4, (availW + gap) / (minCardW + gap)));
             int cardW = (availW - gap * (cols - 1)) / cols;
-            int cardH = Theme.S(64);
+            int cardH = vertical ? Theme.S(pSize + 68) : Theme.S(Math.Max(60, pSize + 20));
 
             charGridPanel.SuspendLayout();
             int shown = 0;
             foreach (var card in charCards)
             {
+                card.BackColor = Theme.Window;
+                card.PortraitSize = pSize;
                 bool match = string.IsNullOrEmpty(q) || card.SearchKey.Contains(q);
                 card.Visible = match;
                 if (match)
