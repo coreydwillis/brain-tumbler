@@ -1,0 +1,23 @@
+services:
+  directory:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.relay
+    restart: unless-stopped
+    ports:
+      - "27779:27779/udp"
+    environment:
+      PSYCOOP_RELAY_NAME: PsyNet 2 Community
+      PSYCOOP_RELAY_MAX_ROOMS: "16"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  stun:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.stun
+    restart: unless-stopped
+    ports:
+      - "3478:3478/udp"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

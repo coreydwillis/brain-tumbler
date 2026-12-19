@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 1.0.1 LANGUAGES C CXX)
+project(psycoopdx VERSION 1.1.0 LANGUAGES C CXX)
 
 include(FetchContent)
 
@@ -16,6 +16,25 @@ if (PSYCOOPDX_BUILD_LINUX_PRELOAD AND UNIX AND NOT APPLE)
     add_compile_options(-m32)
     add_link_options(-m32)
 endif()
+
+FetchContent_Declare(juice
+    URL https://codeload.github.com/paullouisageneau/libjuice/tar.gz/v1.7.6
+    URL_HASH SHA256=eeff67ebd5c163e219d93dc1957ec0c60bf9d9e3df5fcf4e7560fdd71d4db062
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR unused)
+FetchContent_Declare(hydrogen
+    URL https://codeload.github.com/jedisct1/libhydrogen/tar.gz/05d569efd91bde52f722f29b5937df99c75d22bc
+    URL_HASH SHA256=ed7396161899b010cab7297051d9ca1d34f9b6def4855c01bc54d7ccc2bdd99b
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR unused)
+FetchContent_MakeAvailable(juice hydrogen)
+set(NO_TESTS ON)
+set(NO_SERVER ON)
+set(BUILD_SHARED_LIBS OFF)
+add_subdirectory("${juice_SOURCE_DIR}" "${juice_BINARY_DIR}" EXCLUDE_FROM_ALL)
+add_library(psynet_crypto STATIC "${hydrogen_SOURCE_DIR}/hydrogen.c")
+target_include_directories(psynet_crypto PUBLIC "${hydrogen_SOURCE_DIR}")
+set_target_properties(juice-static psynet_crypto PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 
 # Embedded MIT Lua 5.4.7 runtime for sandboxed community mods (#3).
 # Compiled with hidden symbol visibility so ZERO lua_* symbols are ever exported
@@ -75,6 +94,7 @@ add_library(psycoopdx_core STATIC
     src/mods/lua_mod_host.cpp
     src/net/lan_discovery.cpp
     src/net/network_manager.cpp
+    src/net/psynet.cpp
     src/net/udp_transport.cpp
     src/sync/sync_table.cpp
 )
@@ -82,7 +102,7 @@ set_target_properties(psycoopdx_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(psycoopdx_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
-target_link_libraries(psycoopdx_core PRIVATE psycoopdx_lua54)
+target_link_libraries(psycoopdx_core PRIVATE psycoopdx_lua54 juice-static psynet_crypto)
 
 if (WIN32)
     target_compile_definitions(psycoopdx_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -159,6 +179,12 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_win32_scanner tests/test_win32_scanner.cpp)
     target_link_libraries(test_win32_scanner PRIVATE psycoopdx_core)
     add_test(NAME test_win32_scanner COMMAND test_win32_scanner)
+
+    add_executable(test_psynet tests/test_psynet.cpp)
+    target_link_libraries(test_psynet PRIVATE psycoopdx_core)
+    add_test(NAME test_psynet_ice COMMAND test_psynet)
+    add_test(NAME test_psynet_relay COMMAND test_psynet relay)
+    set_tests_properties(test_psynet_relay PROPERTIES ENVIRONMENT "PSYCOOP_RELAY_ONLY=1")
 
     add_executable(test_relay_server tests/test_relay_server.cpp)
     target_link_libraries(test_relay_server PRIVATE psycoopdx_core)

@@ -20,3 +20,29 @@ No proprietary *Psychonauts* files may ever be committed to this repository. Thi
 ## 4. Embedded & Bundled Third-Party Libraries (MIT / zlib)
 - **Lua 5.4.7** (Copyright (C) 1994-2024 Lua.org, PUC-Rio), licensed under the **MIT License**. Compiled statically with hidden symbol visibility inside `psycoopdx_core` (omitting `io`, `os`, `package`, and `debug` libraries) to power the sandboxed community modding API.
 - **sdl12-compat** (Copyright (C) 1997-2026 Sam Lantinga & SDL contributors), licensed under the **zlib License**. Built as a 32-bit `libSDL-1.2.so.0` compatibility shim inside the Linux Flatpak bundle so *Psychonauts* runs natively on modern **Wayland** (via `org.freedesktop.Platform.Compat.i386` SDL2/SDL3) without requiring legacy X11 permissions.
+
+## PsyNet 2
+
+The clients include unmodified [libjuice 1.7.6 source](https://github.com/paullouisageneau/libjuice/tree/v1.7.6)
+under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/).
+[libhydrogen source](https://github.com/jedisct1/libhydrogen/tree/05d569efd91bde52f722f29b5937df99c75d22bc)
+is included under the following terms.
+
+/*
+ * ISC License
+ *
+ * Copyright (c) 2017-2026
+ * Frank Denis <j at pureftpd dot org>
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */

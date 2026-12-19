@@ -129,6 +129,10 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
         return false;
     }
 
+    if (relay_enabled_ && !psynet_.start(transport_,relay_endpoint_,relay_room_code_,true)) {
+        transport_.close();
+        return false;
+    }
     role_ = NetworkRole::Host;
     connected_ = true;
     local_global_index_ = 0;
@@ -770,9 +774,7 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     relay_room_code_ = room_code;
     relay_registered_ = false;
     relay_peer_resolved_ = false;
-    client_via_relay_ = false;
     relay_heartbeat_accum_ = kRelayHeartbeatPeriodSec;
-    relay_direct_wait_sec_ = 0.0f;
 }
 
 bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
@@ -813,7 +815,10 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     handshake_retry_accum_ = 0.0f;
     initial_connect_elapsed_sec_ = 0.0f;
     relay_notfound_warned_ = false;
-    send_relay_join();
+    if (!psynet_.start(transport_,relay_endpoint_,relay_room_code_,false)) {
+        stop();
+        return false;
+    }
     return true;
 }
 
@@ -953,6 +958,8 @@ void CoopNetworkManager::stop() {
     }
 
     const bool tearing_down_session = (role_ != NetworkRole::Disconnected);
+    psynet_.reset();
+    ice_active_ = false;
     transport_.close();
     lan_discovery_.close();
     entity_store_.clear();
@@ -1015,9 +1022,7 @@ void CoopNetworkManager::stop() {
     client_join_wait_sec_ = 0.0f;
     relay_registered_ = false;
     relay_peer_resolved_ = false;
-    client_via_relay_ = false;
     relay_heartbeat_accum_ = 0.0f;
-    relay_direct_wait_sec_ = 0.0f;
     last_local_level_.clear();
     elapsed_sec_ = 0.0f;
     char_switch_cooldown_sec_ = 0.0f;
@@ -1050,7 +1055,6 @@ void CoopNetworkManager::stop() {
     peer_endpoints_.fill(Endpoint{});
     spawned_puppets_.fill(false);
     spawned_puppet_chars_.fill(CharacterId::Raz);
-    peer_via_relay_.fill(false);
     peer_last_heard_sec_.fill(0.0f);
     low_hp_alert_cooldown_.fill(0.0f);
     latest_states_.fill(PlayerState{});
@@ -1089,9 +1093,30 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
     ReceivedDatagram dgram;
     while (transport_.poll_receive(dgram)) {
-        handle_datagram(dgram, adapter);
-        if (role_ == NetworkRole::Disconnected) {
-            return;
+        if (!relay_enabled_) handle_datagram(dgram,adapter);
+        else if (dgram.from == relay_endpoint_) {
+            if (dgram.payload.size() >= 10 && std::memcmp(dgram.payload.data(),"PSYRELAY1|",10)==0)
+                handle_relay_control(std::string(dgram.payload.begin(),dgram.payload.end()),adapter);
+            else psynet_.input(dgram.payload);
+        }
+        if (role_ == NetworkRole::Disconnected) return;
+    }
+    if (relay_enabled_) {
+        psynet_.tick();
+        if (role_ == NetworkRole::Client && !relay_peer_resolved_ && psynet_.host_address().port) {
+            host_endpoint_ = psynet_.host_address();
+            relay_peer_resolved_ = true;
+            send_handshake_hello();
+            adapter.show_hud_message("[psycoopdx] PsyNet 2 encrypted relay connected");
+        }
+        if (ice_active_ != psynet_.using_ice()) {
+            ice_active_ = !ice_active_;
+            adapter.show_hud_message(ice_active_ ? "[psycoopdx] PsyNet 2 ICE connected" :
+                                                   "[psycoopdx] PsyNet 2 using relay fallback");
+        }
+        while (psynet_.poll(dgram)) {
+            handle_datagram(dgram,adapter);
+            if (role_ == NetworkRole::Disconnected) return;
         }
     }
 
@@ -1239,14 +1264,6 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 }
                 return;
             }
-            relay_direct_wait_sec_ += dt;
-            if (!client_via_relay_ && relay_direct_wait_sec_ >= 1.5f) {
-                client_via_relay_ = true;
-                handshake_retry_accum_ = 0.0f;
-                adapter.show_hud_message("[psycoopdx] Using PsyNet relay tunnel for room " + relay_room_code_);
-                send_handshake_hello();
-                return;
-            }
         }
         if (handshake_retry_accum_ >= kHandshakeRetrySec) {
             handshake_retry_accum_ = 0.0f;
@@ -1302,9 +1319,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                                      std::to_string(static_cast<int>(host_reconnect_timeout_sec_)) + "s)...");
             if (relay_enabled_) {
                 relay_peer_resolved_ = false;
-                client_via_relay_ = false;
-                relay_direct_wait_sec_ = 0.0f;
-                send_relay_join();
+                psynet_.start(transport_,relay_endpoint_,relay_room_code_,false);
             } else {
                 send_handshake_hello();
             }
@@ -2578,7 +2593,7 @@ bool CoopNetworkManager::kick_player(const std::string& query,
                                          : (ban ? "Banned by Host" : "Kicked by Host");
     if (ban) {
         std::string ban_key;
-        if (peer_via_relay_[target]) {
+        if (relay_enabled_) {
             ban_key = "relay:";
             for (unsigned char c : tname) ban_key.push_back(static_cast<char>(std::tolower(c)));
         } else {
@@ -3357,7 +3372,6 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     interpolators_[peer_index].reset();
     latest_states_[peer_index] = PlayerState{};
     peer_endpoints_[peer_index] = Endpoint{};
-    peer_via_relay_[peer_index] = false;
     peer_client_nonces_[peer_index] = 0;
     peer_chat_window_start_sec_[peer_index] = 0.0f;
     peer_chat_window_count_[peer_index] = 0;
@@ -3390,17 +3404,9 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
 
 void CoopNetworkManager::broadcast_from_host(const std::vector<std::uint8_t>& bytes, std::uint8_t exclude_index) {
     const auto& players = session_.network_players();
-    bool sent_relay = false;
     for (std::size_t i = 1; i < kMaxPlayers; ++i) {
         if (!players[i].connected || i == exclude_index) continue;
-        if (peer_via_relay_[i]) {
-            if (!sent_relay) {
-                sent_relay = true;
-                send_packet_to_peer(static_cast<std::uint8_t>(i), bytes);
-            }
-        } else {
-            send_packet_to_peer(static_cast<std::uint8_t>(i), bytes);
-        }
+        send_packet_to_peer(static_cast<std::uint8_t>(i), bytes);
     }
 }
 
@@ -3408,49 +3414,21 @@ void CoopNetworkManager::broadcast_same_level_from_host(const std::vector<std::u
                                                         const std::string& level_code,
                                                         std::uint8_t exclude_index) {
     const auto& players = session_.network_players();
-    bool sent_relay = false;
     for (std::size_t i = 1; i < kMaxPlayers; ++i) {
         if (!players[i].connected || i == exclude_index || players[i].level_code != level_code) continue;
-        if (peer_via_relay_[i]) {
-            if (!sent_relay) {
-                sent_relay = true;
-                send_packet_to_peer(static_cast<std::uint8_t>(i), bytes);
-            }
-        } else {
-            send_packet_to_peer(static_cast<std::uint8_t>(i), bytes);
-        }
+        send_packet_to_peer(static_cast<std::uint8_t>(i), bytes);
     }
-}
-
-std::vector<std::uint8_t> CoopNetworkManager::wrap_relay_payload(const std::vector<std::uint8_t>& inner) const {
-    const std::size_t code_len = std::min<std::size_t>(relay_room_code_.size(), 32);
-    std::vector<std::uint8_t> framed;
-    framed.reserve(5 + code_len + inner.size());
-    framed.push_back('P');
-    framed.push_back('S');
-    framed.push_back('Y');
-    framed.push_back('R');
-    framed.push_back(static_cast<std::uint8_t>(code_len));
-    framed.insert(framed.end(), relay_room_code_.begin(), relay_room_code_.begin() + code_len);
-    framed.insert(framed.end(), inner.begin(), inner.end());
-    return framed;
 }
 
 void CoopNetworkManager::send_packet_to_host(const std::vector<std::uint8_t>& bytes) {
-    if (relay_enabled_ && client_via_relay_) {
-        transport_.send_to(relay_endpoint_, wrap_relay_payload(bytes));
-    } else {
-        transport_.send_to(host_endpoint_, bytes);
-    }
+    if (relay_enabled_) psynet_.send(host_endpoint_,bytes);
+    else transport_.send_to(host_endpoint_,bytes);
 }
 
 void CoopNetworkManager::send_packet_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes) {
     if (peer_index >= kMaxPlayers) return;
-    if (relay_enabled_ && peer_via_relay_[peer_index]) {
-        transport_.send_to(relay_endpoint_, wrap_relay_payload(bytes));
-    } else {
-        transport_.send_to(peer_endpoints_[peer_index], bytes);
-    }
+    if (relay_enabled_) psynet_.send(peer_endpoints_[peer_index],bytes);
+    else transport_.send_to(peer_endpoints_[peer_index],bytes);
 }
 
 void CoopNetworkManager::send_relay_register() {
@@ -3471,7 +3449,7 @@ void CoopNetworkManager::send_relay_register() {
     const std::string lvl = last_local_level_.empty() ? (start_level_.empty() ? "CAMA" : start_level_) : last_local_level_;
     const std::string sname = server_name_.empty() ? (safe_host_name + "'s Lobby") : server_name_;
     std::ostringstream oss;
-    oss << "PSYRELAY1|REGISTER|" << relay_room_code_ << "|" << std::max(1, count) << "|"
+    oss << "PSYRELAY1|REGISTER2|" << relay_room_code_ << "|" << std::max(1, count) << "|"
         << static_cast<int>(kMaxPlayers) << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
         << (public_listing_ ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname;
     const std::string msg = oss.str();
@@ -3480,8 +3458,7 @@ void CoopNetworkManager::send_relay_register() {
 
 void CoopNetworkManager::send_relay_join() {
     if (!relay_enabled_ || relay_room_code_.empty()) return;
-    const std::string msg = "PSYRELAY1|JOIN|" + relay_room_code_;
-    transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(msg.begin(), msg.end()));
+    psynet_.request();
 }
 
 void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAdapter& adapter) {
@@ -3502,28 +3479,6 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         if (!relay_registered_) {
             relay_registered_ = true;
             adapter.show_hud_message("[psycoopdx] PsyNet online room ready: " + parts[2]);
-        }
-    } else if (cmd == "PUNCH" && role_ == NetworkRole::Host && parts.size() >= 5) {
-        const Endpoint peer{parts[3], static_cast<std::uint16_t>(std::atoi(parts[4].c_str()))};
-        if (peer.port > 0) {
-            // Send 3 lightweight KeepAlive NAT hole-punch probes to reliably open router UDP mappings
-            PacketWriter w;
-            w.write_header(PacketHeader{0x5043, 1, PacketType::KeepAlive, 0, 0});
-            w.finalize_header();
-            for (int rep = 0; rep < 3; ++rep) {
-                transport_.send_to(peer, w.bytes());
-            }
-        }
-    } else if (cmd == "PEER" && role_ == NetworkRole::Client && parts.size() >= 5) {
-        const std::string& hip = parts[3];
-        const std::uint16_t hport = static_cast<std::uint16_t>(std::atoi(parts[4].c_str()));
-        if (!hip.empty() && hport > 0) {
-            host_endpoint_ = Endpoint{hip, hport};
-            if (!relay_peer_resolved_) {
-                relay_peer_resolved_ = true;
-                relay_direct_wait_sec_ = 0.0f;
-            }
-            send_handshake_hello();
         }
     } else if (cmd == "NOTFOUND" && role_ == NetworkRole::Client) {
         if (!host_reconnecting_) {
@@ -3559,29 +3514,7 @@ void CoopNetworkManager::merge_saved(SavedProgression& dst, const SavedProgressi
     dst.cobwebs = std::max(dst.cobwebs, src.cobwebs);
 }
 
-void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter, bool from_relay) {
-    // 1. Intercept PsyNet relay control messages and symmetric-NAT 'P','S','Y','R' relayed packets
-    if (!from_relay && relay_enabled_ && dgram.from == relay_endpoint_) {
-        if (dgram.payload.size() >= 10 &&
-            std::memcmp(dgram.payload.data(), "PSYRELAY1|", 10) == 0) {
-            handle_relay_control(std::string(reinterpret_cast<const char*>(dgram.payload.data()), dgram.payload.size()), adapter);
-            return;
-        }
-        if (dgram.payload.size() >= 6 &&
-            dgram.payload[0] == 'P' && dgram.payload[1] == 'S' &&
-            dgram.payload[2] == 'Y' && dgram.payload[3] == 'R') {
-            const std::size_t code_len = dgram.payload[4];
-            if (code_len == 0 || code_len > 32 || dgram.payload.size() < 5 + code_len) return;
-            const std::string code(reinterpret_cast<const char*>(dgram.payload.data() + 5), code_len);
-            if (code != relay_room_code_) return;
-            ReceivedDatagram unwrapped{};
-            unwrapped.from = dgram.from;
-            unwrapped.payload.assign(dgram.payload.begin() + 5 + code_len, dgram.payload.end());
-            handle_datagram(unwrapped, adapter, true);
-            return;
-        }
-    }
-
+void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter) {
     PacketReader r(dgram.payload.data(), dgram.payload.size());
     PacketHeader hdr = r.read_header();
     if (!r.ok()) {
@@ -3594,21 +3527,18 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
     //   peer_endpoints_[sender_global_index] matches dgram.from (or relay_endpoint_ if relayed).
     auto& players = session_.network_players();
     if (role_ == NetworkRole::Client) {
-        const bool multi_nic_welcome = (!connected_ &&
+        const bool multi_nic_welcome = (!relay_enabled_ && !connected_ &&
                                         (hdr.type == PacketType::HandshakeWelcome ||
                                          hdr.type == PacketType::HandshakeReject) &&
                                         hdr.sender_global_index == 0 &&
                                         dgram.from.port == host_endpoint_.port);
-        const bool ok_src = (dgram.from == host_endpoint_) || (from_relay && relay_enabled_) || multi_nic_welcome;
+        const bool ok_src = (dgram.from == host_endpoint_) || multi_nic_welcome;
         if (!ok_src) {
             return;
         }
-        if (multi_nic_welcome && !(dgram.from == host_endpoint_) && !from_relay) {
+        if (multi_nic_welcome && !(dgram.from == host_endpoint_)) {
             // Multi-homed Host (e.g. Wi-Fi + Ethernet on same LAN) replied from its primary NIC IP
             host_endpoint_ = dgram.from;
-        }
-        if (from_relay && !connected_) {
-            client_via_relay_ = true;
         }
         peer_last_heard_sec_[0] = elapsed_sec_;
     } else if (role_ == NetworkRole::Host) {
@@ -3619,8 +3549,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (!players[hdr.sender_global_index].connected) {
                 return;
             }
-            const bool ok_src = (peer_endpoints_[hdr.sender_global_index] == dgram.from) ||
-                                (from_relay && peer_via_relay_[hdr.sender_global_index]);
+            const bool ok_src = (peer_endpoints_[hdr.sender_global_index] == dgram.from);
             if (!ok_src) {
                 return;
             }
@@ -3708,7 +3637,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ != NetworkRole::Client || connected_) return;
             const std::string reason = sanitize_printable_text(r.read_string(), 96);
             if (!r.ok()) return;
-            if (from_relay && r.remaining() >= 4 && local_client_nonce_ != 0) {
+            if (relay_enabled_ && r.remaining() >= 4 && local_client_nonce_ != 0) {
                 const std::uint32_t target_nonce = r.read_u32();
                 if (r.ok() && target_nonce != 0 && target_nonce != local_client_nonce_) return;
             }
@@ -3749,14 +3678,14 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 rw.write_string(reason);
                 rw.write_u32(client_nonce);
                 rw.finalize_header();
-                if (from_relay && relay_enabled_) {
-                    transport_.send_to(relay_endpoint_, wrap_relay_payload(rw.bytes()));
+                if (relay_enabled_) {
+                    psynet_.send(dgram.from, rw.bytes());
                 } else {
                     transport_.send_to(dgram.from, rw.bytes());
                 }
             };
             if (!password_hash_.empty()) {
-                const std::string src_key = from_relay
+                const std::string src_key = relay_enabled_
                     ? (client_nonce != 0 ? ("relay_nonce:" + std::to_string(client_nonce))
                                          : ("relay:" + sanitize_printable_text(raw_name, 32)))
                     : dgram.from.ip;
@@ -3796,7 +3725,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             // Enforce Host session banlist and Lobby Lock before allocating a slot
             if (!banned_peers_.empty()) {
                 std::string ban_key;
-                if (from_relay) {
+                if (relay_enabled_) {
                     ban_key = "relay:";
                     for (unsigned char c : safe_name) ban_key.push_back(static_cast<char>(std::tolower(c)));
                 } else {
@@ -3807,19 +3736,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     return;
                 }
             }
-            auto matches_existing_relay_peer = [&](std::uint8_t idx) -> bool {
-                if (!from_relay || !peer_via_relay_[idx]) return false;
-                if (client_nonce != 0 && peer_client_nonces_[idx] != 0) {
-                    return peer_client_nonces_[idx] == client_nonce;
-                }
-                return players[idx].display_name == safe_name;
-            };
             if (lobby_locked_) {
                 bool already_in = false;
                 for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
                     if (!players[i].connected) continue;
-                    if ((!from_relay && !peer_via_relay_[i] && peer_endpoints_[i] == dgram.from) ||
-                        matches_existing_relay_peer(i)) {
+                    if (peer_endpoints_[i] == dgram.from) {
                         already_in = true;
                         break;
                     }
@@ -3833,14 +3754,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             std::uint8_t assigned = 0xFF;
             for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
                 if (!players[i].connected) continue;
-                if (!from_relay && !peer_via_relay_[i] && peer_endpoints_[i] == dgram.from) {
+                if (peer_endpoints_[i] == dgram.from) {
                     assigned = i;
                     break;
                 }
-                if (matches_existing_relay_peer(i)) {
-                    assigned = i;
-                    break;
-                }
+
             }
             if (assigned == 0xFF) {
                 for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
@@ -3870,8 +3788,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             players[assigned].character = character;
             players[assigned].is_server_host = false;
+            if (relay_enabled_) psynet_.accept(dgram.from);
             peer_endpoints_[assigned] = dgram.from;
-            peer_via_relay_[assigned] = from_relay;
             peer_client_nonces_[assigned] = client_nonce;
             peer_last_heard_sec_[assigned] = elapsed_sec_;
             session_.recompute_area_hosts();
@@ -3948,7 +3866,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
 
             const bool was_connected = connected_;
             // Over relay, never adopt another peer's slot assignment during initial handshake!
-            if (from_relay && target_nonce != 0 && local_client_nonce_ != 0 && target_nonce != local_client_nonce_) {
+            if (relay_enabled_ && target_nonce != 0 && local_client_nonce_ != 0 && target_nonce != local_client_nonce_) {
                 if (!was_connected) {
                     return;
                 }
@@ -3972,13 +3890,14 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
 
             // Over relay, ignore slot reassignment from a HandshakeWelcome targeted at another client
-            if (from_relay && was_connected &&
+            if (relay_enabled_ && was_connected &&
                 ((target_nonce != 0 && local_client_nonce_ != 0 && target_nonce != local_client_nonce_) ||
                  assigned != local_global_index_)) {
                 // Still update roster below without overwriting our own local_global_index_
             } else {
                 local_global_index_ = assigned;
             }
+            if (relay_enabled_) psynet_.accept(host_endpoint_);
             connected_ = true;
             host_reconnecting_ = false;
             host_reconnect_elapsed_sec_ = 0.0f;

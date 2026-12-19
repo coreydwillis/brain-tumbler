@@ -369,7 +369,7 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.settimeout(0.25)
             s.connect((relay_host, relay_port))
-            s.send(b"PSYRELAY1|LIST")
+            s.send(b"PSYRELAY1|LIST2")
             deadline = time.monotonic() + timeout_sec
             while time.monotonic() < deadline:
                 try:

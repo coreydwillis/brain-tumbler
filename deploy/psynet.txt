@@ -1,0 +1,1 @@
+# Optional public PsyNet 2 endpoint. Replace this line with host:27779 after testing.

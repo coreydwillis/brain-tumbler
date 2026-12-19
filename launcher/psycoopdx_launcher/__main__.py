@@ -4,6 +4,8 @@ import argparse
 import random
 import sys
 import threading
+import os
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -286,6 +288,28 @@ def run_gui(
 
             GLib.timeout_add(1000, self._poll_lan_lobbies)
             self._check_updates_async(silent=True)
+            if not self.host_relay_row.get_text().strip():
+                threading.Thread(target=self._discover_psynet, args=(not saved_conn,), daemon=True).start()
+
+        def _discover_psynet(self, first_run: bool) -> None:
+            spec = os.environ.get("PSYCOOP_DIRECTORY", "").strip()
+            if not spec:
+                try:
+                    url = "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt"
+                    with urllib.request.urlopen(url, timeout=5) as response:
+                        spec = response.read(265).decode("ascii").strip()
+                except (OSError, UnicodeError, ValueError):
+                    return
+            if len(spec) > 260 or not parse_host_port(spec, 27779):
+                return
+
+            def apply_directory():
+                if not self.host_relay_row.get_text().strip():
+                    self.host_relay_row.set_text(spec)
+                    if first_run:
+                        self._apply_host_conn_mode("relay", save=False)
+                return False
+            GLib.idle_add(apply_directory)
 
         # ---- actions & menu ----
 
@@ -1069,7 +1093,7 @@ def run_gui(
             # Online Relay Settings (shown ONLY when "Online Relay Server" is selected)
             self.host_online_group = Adw.PreferencesGroup(
                 title=esc("Online Relay Settings"),
-                description=esc("Use a psycoop_relay server for internet play without VPNs or port forwarding."),
+                description=esc("PsyNet 2 connects automatically. Share the invite with friends running 1.1 or newer."),
             )
             self.host_relay_row = Adw.EntryRow(
                 title="Relay Server Address (hostname:27779)",

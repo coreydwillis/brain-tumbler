@@ -97,9 +97,15 @@ namespace PsyCoopDX
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
-                Shown += (o, e) => {
+                Shown += async (o, e) => {
                     System.Threading.ThreadPool.QueueUserWorkItem(_ => PsyCoopCore.RefreshNames());
                     BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
+                    var spec = await Task.Run(() => PsyCoopCore.DefaultDirectory());
+                    if (!IsDisposed && spec.Length > 0 && tbRelayHost.Text.Length == 0 && tbBrowserRelay.Text.Length == 0)
+                    {
+                        tbRelayHost.Text = spec;
+                        cbHostTransport.SelectedIndex = 1;
+                    }
                 };
         }
 
@@ -623,7 +629,7 @@ namespace PsyCoopDX
             netCard.Controls.Add(lt);
             cbHostTransport = new FluentCombo { Bounds = new Rectangle(180, 12, 320, 32) };
             cbHostTransport.Items.Add("LAN / Direct IP / Tailscale");
-            cbHostTransport.Items.Add("Online - PsyNet Relay Server");
+            cbHostTransport.Items.Add("Online - PsyNet 2");
             cbHostTransport.SelectedIndex = 0;
             cbHostTransport.SelectedIndexChanged += (o, e) => UpdateRelayVisibility();
             netCard.Controls.Add(cbHostTransport);
@@ -856,6 +862,12 @@ namespace PsyCoopDX
             srvCard.Controls.Add(lr);
             tbBrowserRelay = new TextField { Bounds = new Rectangle(130, 12, srvCard.Width - 380, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             srvCard.Controls.Add(tbBrowserRelay);
+            tbBrowserRelay.Box.TextChanged += (o,e) => {
+                if (tbRelayHost.Text != tbBrowserRelay.Text) tbRelayHost.Text = tbBrowserRelay.Text;
+            };
+            tbRelayHost.Box.TextChanged += (o,e) => {
+                if (tbBrowserRelay.Text != tbRelayHost.Text) tbBrowserRelay.Text = tbRelayHost.Text;
+            };
 
             var btnRefresh = Theme.Button("Refresh", true, Theme.GlyphRefresh).Fit(108);
             btnRefresh.Location = new Point(srvCard.Width - btnRefresh.Width - 12, 12);

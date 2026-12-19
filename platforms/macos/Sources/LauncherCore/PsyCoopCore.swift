@@ -835,7 +835,7 @@ public enum NetworkUtils {
         defer { freeaddrinfo(res) }
 
         let start = Date()
-        let req = Array("PSYRELAY1|LIST".utf8)
+        let req = Array("PSYRELAY1|LIST2".utf8)
         _ = sendto(s, req, req.count, 0, first.pointee.ai_addr, first.pointee.ai_addrlen)
 
         var found: [String: RelayLobby] = [:]

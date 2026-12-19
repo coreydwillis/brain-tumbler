@@ -1,4 +1,5 @@
 #pragma once
+#include "net/psynet.h"
 
 #include "adapter/engine_adapter.h"
 #include "core/coop_save_store.h"
@@ -302,14 +303,13 @@ public:
     }
 
 private:
-    void handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter, bool from_relay = false);
+    void handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter);
     void cleanup_to_main_menu(EngineAdapter& adapter, const std::string& hud_message, const std::string& sound_cue);
     void handle_relay_control(const std::string& text, EngineAdapter& adapter);
     void send_relay_register();
     void send_relay_join();
     void send_packet_to_host(const std::vector<std::uint8_t>& bytes);
     void send_packet_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes);
-    std::vector<std::uint8_t> wrap_relay_payload(const std::vector<std::uint8_t>& inner) const;
     void send_handshake_hello();
     void send_keepalive();
     void send_level_change(const std::string& level_code);
@@ -331,6 +331,8 @@ private:
     static void merge_saved(SavedProgression& dst, const SavedProgression& src);
 
     UdpTransport transport_;
+    PsyNet psynet_;
+    bool ice_active_ = false;
     LanDiscovery lan_discovery_;
     CoopSession session_;
     SavedProgression saved_{};
@@ -371,7 +373,6 @@ private:
     bool relay_enabled_ = false;
     bool relay_registered_ = false;
     bool relay_peer_resolved_ = false;
-    bool client_via_relay_ = false;
     Endpoint relay_endpoint_{};
     std::string relay_room_code_;
     std::string server_name_;
@@ -384,7 +385,6 @@ private:
     float host_reconnect_timeout_sec_ = 8.0f;
     std::string last_disconnect_reason_;
     float relay_heartbeat_accum_ = 0.0f;
-    float relay_direct_wait_sec_ = 0.0f;
     std::uint8_t local_global_index_ = 0;
     CharacterId local_character_ = CharacterId::Raz;
     std::string local_name_;
@@ -392,7 +392,6 @@ private:
 
     Endpoint host_endpoint_{};
     std::array<Endpoint, kMaxPlayers> peer_endpoints_{};
-    std::array<bool, kMaxPlayers> peer_via_relay_{};
     std::array<std::uint32_t, kMaxPlayers> peer_client_nonces_{};
     std::uint32_t local_client_nonce_ = 0;
     bool local_state_valid_for_level_ = false;
