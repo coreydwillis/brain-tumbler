@@ -31,6 +31,11 @@ jobs:
             echo "ERROR: libpsycoopdx.so requires glibc >= 2.42, which is incompatible with Flatpak Compat.i386 25.08!"
             exit 1
           fi
+          if nm -D build-linux32/libpsycoopdx.so | grep -E ' [TW] lua'; then
+            echo "ERROR: Lua 5.4 symbols leaked into libpsycoopdx.so dynamic symbol table!"
+            exit 1
+          fi
+          python3 -m unittest discover -s tests -v
 
       - name: Build 32-bit sdl12-compat (native Wayland support for Flatpak)
         run: |
@@ -56,6 +61,7 @@ jobs:
           cp build-linux32/libpsycoopdx.so dist/psycoopdx-linux-x86/
           cp build-linux32/psycoop_relay dist/psycoopdx-linux-x86/
           cp scripts/launch_linux_gog.sh dist/psycoopdx-linux-x86/
+          chmod +x dist/psycoopdx-linux-x86/launch_linux_gog.sh
           cp psycoopdx.ini.example dist/psycoopdx-linux-x86/
           cp -r mods dist/psycoopdx-linux-x86/
           cp README.md LICENSE CREDITS.md THIRD_PARTY_NOTICES.md dist/psycoopdx-linux-x86/

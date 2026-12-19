@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=psycoopdx
 GenericName=Psychonauts Multiplayer Launcher
-Comment=Online cooperative and 12-mode multiplayer mod with 45 playable characters for Psychonauts (2005)
+Comment=Online cooperative and 15-mode multiplayer mod with 60 playable characters for Psychonauts (2005)
 Exec=psycoopdx-launcher %u
 Icon=io.github.coreydwillis.PsyCoopDX
 Terminal=false

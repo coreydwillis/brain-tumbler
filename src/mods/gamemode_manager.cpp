@@ -4883,10 +4883,12 @@ void GameModeManager::tick_freeze_tag(CoopNetworkManager& net, float dt_seconds)
         }
     }
 
+    int connected_runners = 0;
     int total_runners = 0;
     int unfrozen_runners = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!players[i].connected || is_player_seeker(net, i)) continue;
+        ++connected_runners;
         if (!host_lvl.empty() && players[i].level_code != host_lvl) continue;
         ++total_runners;
         auto cv = net.session().player_sync_table(i).get("isCaught");
@@ -4894,7 +4896,7 @@ void GameModeManager::tick_freeze_tag(CoopNetworkManager& net, float dt_seconds)
         if (!frozen) ++unfrozen_runners;
     }
 
-    if (total_runners > 0 && unfrozen_runners == 0) {
+    if (connected_runners == 0 || (total_runners > 0 && unfrozen_runners == 0)) {
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
             if (!players[i].connected || !is_player_seeker(net, i)) continue;
             add_player_int(net, i, "score", 150);
@@ -5109,7 +5111,10 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
             net.session().player_sync_table(i).set("isSeeker", i == potato_holder_idx_);
         }
         if (potato_holder_idx_ < kMaxPlayers) {
+            potato_fuse_sec_ = std::max(potato_fuse_sec_, 5.0f);
+            potato_shield_sec_ = 1.0f;
             g.set("potatoHolder", players[potato_holder_idx_].display_name);
+            net.send_chat("HOT POTATO reassigned to " + players[potato_holder_idx_].display_name + " (5s grace)!");
         }
     }
 
@@ -6317,6 +6322,7 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
     const bool storm_tick = (br_storm_tick_accum_ >= 2.0f);
     if (storm_tick) br_storm_tick_accum_ -= 2.0f;
 
+    const std::string& host_lvl = players[0].level_code;
     int connected_cnt = 0;
     int alive_cnt = 0;
     std::uint8_t last_alive = 0xFF;
@@ -6326,8 +6332,9 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
         const bool caught = is_player_caught(net, i);
         if (caught) continue;
 
+        const bool in_arena = host_lvl.empty() || players[i].level_code == host_lvl;
         bool eliminated = false;
-        if (net.has_player_state(i)) {
+        if (in_arena && net.has_player_state(i)) {
             const auto& ps = net.latest_player_state(i);
             const float cur_hp = static_cast<float>(ps.health);
             // Eliminate on 0 HP (KO in PvP or storm)
@@ -6362,6 +6369,7 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
                 float best_d = 450.0f;
                 for (std::uint8_t j = 0; j < kMaxPlayers; ++j) {
                     if (j == i || !players[j].connected || is_player_caught(net, j) || !net.has_player_state(j)) continue;
+                    if (!host_lvl.empty() && players[j].level_code != host_lvl) continue;
                     const float d = distance_3d(net.latest_player_state(i).position, net.latest_player_state(j).position);
                     if (d < best_d) { best_d = d; killer = j; }
                 }

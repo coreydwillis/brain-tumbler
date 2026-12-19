@@ -3860,7 +3860,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::uint8_t assigned = r.read_u8();
             const SavedProgression host_saved = r.read_saved();
             const std::uint8_t count = r.read_u8();
-            if (!r.ok() || assigned >= kMaxPlayers || count > kMaxPlayers) return;
+            if (!r.ok() || assigned == 0 || assigned >= kMaxPlayers || count > kMaxPlayers) return;
 
             struct ParsedRosterEntry {
                 std::uint8_t idx = 0;

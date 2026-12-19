@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.719"
+$AppVersion = "0.9.720"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -761,7 +761,15 @@ function Launch-PsyCoop([hashtable]$opts) {
         "score_goal = $scoreGoalVal"
     )
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText($iniPath, ($iniLines -join "`r`n") + "`r`n", $utf8NoBom)
+    try {
+        [System.IO.File]::WriteAllText($iniPath, ($iniLines -join "`r`n") + "`r`n", $utf8NoBom)
+    } catch {
+        [System.Windows.Forms.MessageBox]::Show(
+            "Could not write psycoopdx.ini to '$gameDir'.`r`n`r`nIf Psychonauts is installed in Program Files, right-click PsyCoopDX-Launcher.bat and choose 'Run as administrator' (or move the game to a user-writable folder).`r`n`r`nError: $($_.Exception.Message)",
+            "Permissions Error", "OK", "Error"
+        ) | Out-Null
+        return
+    }
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = Join-Path $gameDir "Psychonauts.exe"
@@ -1939,9 +1947,16 @@ $txtJoinTarget.Add_TextChanged({
             $lblJoinDetect.Text = "Incomplete Invite Code (expected PSY-XXXX-XXXX-XXXX)."
             $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(255, 180, 95)
         }
-    } elseif ($raw -match '^\d{1,3}(\.\d{1,3}){3}(:\d+)?$') {
-        $lblJoinDetect.Text = "Detected: Direct IP Address ($raw)"
-        $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(110, 225, 130)
+    } elseif ($raw -match '^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d+))?$') {
+        $octetsOk = ([int]$Matches[1] -le 255) -and ([int]$Matches[2] -le 255) -and ([int]$Matches[3] -le 255) -and ([int]$Matches[4] -le 255)
+        $portOk = (-not $Matches[5]) -or (([int]$Matches[5] -ge 1) -and ([int]$Matches[5] -le 65535))
+        if ($octetsOk -and $portOk) {
+            $lblJoinDetect.Text = "Detected: Direct IP Address ($raw)"
+            $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(110, 225, 130)
+        } else {
+            $lblJoinDetect.Text = "Invalid IPv4 address or port (octets 0-255, port 1-65535)."
+            $lblJoinDetect.ForeColor = [System.Drawing.Color]::FromArgb(255, 135, 120)
+        }
     } elseif ($raw -match '^[A-Za-z0-9_-]{2,32}$' -and $raw -notmatch '^\d+$') {
         $pRelay = Parse-RelayHostPort $txtOnlineRelay.Text 27779
         if ($pRelay) {
@@ -2014,7 +2029,16 @@ function Show-PasswordPromptDialog([string]$ServerLabel) {
     $btnOk.Location = New-Object System.Drawing.Point(274, 96)
     $btnOk.Size = New-Object System.Drawing.Size(86, 30)
     $btnOk.BackColor = $accent; $btnOk.ForeColor = [System.Drawing.Color]::White; $btnOk.FlatStyle = "Flat"
-    $btnOk.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $btnOk.Add_Click({
+        if (-not $tb.Text.Trim()) {
+            $lbl.Text = "Please enter the server password for '$ServerLabel':"
+            $lbl.ForeColor = [System.Drawing.Color]::FromArgb(255, 135, 120)
+            $tb.Focus() | Out-Null
+            return
+        }
+        $dlg.DialogResult = [System.Windows.Forms.DialogResult]::OK
+        $dlg.Close()
+    })
     $dlg.Controls.Add($btnOk)
 
     $dlg.AcceptButton = $btnOk
@@ -2377,6 +2401,12 @@ $btnJoinOnline.FlatStyle = "Flat"
 $btnJoinOnline.Add_Click({
     $manualRoom = $txtOnlineRoomCode.Text.Trim()
     if ($manualRoom) {
+        $manualRoom = [Regex]::Replace($manualRoom, '[^A-Za-z0-9_-]', '')
+        if ($manualRoom.Length -gt 32) { $manualRoom = $manualRoom.Substring(0, 32) }
+        if ($manualRoom.Length -lt 2 -or $manualRoom -match '^\d+$') {
+            [System.Windows.Forms.MessageBox]::Show("Room Code must be 2-32 characters (letters, numbers, '-', '_') and cannot be all digits.", "Invalid Room Code", "OK", "Warning") | Out-Null
+            return
+        }
         $pRelay = Parse-RelayHostPort $txtOnlineRelay.Text 27779
         if (-not $pRelay) {
             [System.Windows.Forms.MessageBox]::Show((Get-RelayError $txtOnlineRelay.Text), "Invalid PsyNet Relay Server", "OK", "Warning") | Out-Null

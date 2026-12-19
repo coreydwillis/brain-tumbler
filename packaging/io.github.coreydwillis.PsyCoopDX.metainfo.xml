@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.720" date="2026-12-19">
+      <description>
+        <p>Ship-day release hardening and stability pass across engine bridge, gamemodes, packaging, and all three launchers: fixed level-transition frame-1 HUD/dead-entity ordering and guarded all 13 KillScript calls in the Lua 4.0 bridge; fixed Freeze Tag all-runners-disconnect soft-lock, Battle Royale cross-level elimination guards, Hot Potato mid-round disconnect fuse grace, client HandshakeWelcome slot-0 rejection, and non-finite teleport float sanitization; fixed standalone Linux release launch_linux_gog.sh path discovery and added Lua symbol-leak and Python test guards to release.yml; hardened fresh-install launch validation, save-slot reset confirmations, corrupt prefs parsing, UAC write error handling, and LAN/Relay beacon sanitization across Linux, macOS, and Windows; updated psy_gamemode_count() to 15 and brought all docs, desktop metadata, and troubleshooting guides up to date.</p>
+      </description>
+    </release>
     <release version="0.9.719" date="2026-12-19">
       <description>
         <p>Cross-platform polish pass across HUD, gamemodes, networking, and all three launchers: added Battle Royale Safe Zone golden radar blip and normalized Battle Royale meters scale to match the compass; fixed Win32 HUD radar/status-bar overlap and emote wheel width clamping; added Battle Royale and Free-Roam to /vote and chat autocomplete plus /peaceful and /char random completions; expanded /help (with /? and /commands aliases) and added Hot Potato 3-2-1 fuse ticks and vote chimes; fixed PsyNet NOTFOUND HUD spam and added a 15s initial connect timeout with full sky-drop/checkpoint/portal cleanup on disconnect; made CoopConfig booleans case-insensitive and sanitized LAN discovery strings; polished Linux, macOS, and Windows launchers with Target Score and Tag-Back Shield pickers on Windows, human-readable lobby mode badges, Enhanced Graphics status pills, and updated Controls &amp; Guide commands.</p>

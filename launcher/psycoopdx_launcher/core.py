@@ -685,13 +685,6 @@ def _gamescope_available() -> bool:
 
 
 def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
-    write_ini(game_dir, cfg)
-    staged_so = stage_so_for_host()
-    if not staged_so:
-        raise FileNotFoundError(
-            "Could not find libpsycoopdx.so to inject multiplayer. Please reinstall or rebuild psycoopdx."
-        )
-
     binary = game_dir / "Psychonauts"
     if not binary.is_file():
         if (game_dir / "Psychonauts.exe").is_file():
@@ -701,7 +694,18 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
                 "native Linux build (recommended), OR copy dinput8.dll into the folder and set Steam Launch Options "
                 "to: WINEDLLOVERRIDES=\"dinput8=n,b\" %command%"
             )
-        raise FileNotFoundError(f"Could not find native Psychonauts binary at {binary}")
+        raise FileNotFoundError(
+            f"Could not find native Psychonauts binary at {binary}. "
+            "Open Your Profile -> Psychonauts Game Directory to select your install folder."
+        )
+
+    staged_so = stage_so_for_host()
+    if not staged_so:
+        raise FileNotFoundError(
+            "Could not find libpsycoopdx.so to inject multiplayer. Please reinstall or rebuild psycoopdx."
+        )
+
+    write_ini(game_dir, cfg)
 
     is_steam_install = (
         "steamapps" in str(game_dir).lower()

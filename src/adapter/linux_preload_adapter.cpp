@@ -517,7 +517,8 @@ public:
         if (!L) return;
         ensure_helpers(L);
         char cmd[128];
-        std::snprintf(cmd, sizeof(cmd), "__psycoop_teleport_local(%.3f, %.3f, %.3f)", pos.x, pos.y, pos.z);
+        std::snprintf(cmd, sizeof(cmd), "__psycoop_teleport_local(%.3f, %.3f, %.3f)",
+                      sanitize_net_float(pos.x), sanitize_net_float(pos.y), sanitize_net_float(pos.z));
         do_string(L, cmd);
     }
 

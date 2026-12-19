@@ -2,7 +2,7 @@
 
 `psycoopdx` ships native GUI launchers for all three platforms:
 - **Linux:** GTK4 / libadwaita Flatpak (`io.github.coreydwillis.PsyCoopDX`) with built-in update installation and automatic close & relaunch.
-- **macOS:** Native SwiftUI app bundle (`PsyCoopDX.app` inside `.dmg`) with built-in updater & auto-relaunch and `⌥+4`..`⌥+⌫` Option hotkeys.
+- **macOS:** Native SwiftUI app bundle (`psycoopdx.app` inside `.dmg`) with built-in updater & auto-relaunch and `⌥+2`..`⌥+⌫` Option hotkeys.
 - **Windows:** PowerShell WinForms GUI launcher (`PsyCoopDX-Launcher.bat`) that stages `dinput8.dll` automatically.
 
 ## Tabs & Views
@@ -13,8 +13,8 @@
   2. **Online - Tailscale / Direct IP:** Shows your shareable `PSY-XXXX-XXXX-XXXX` Invite Code and UDP port for private games over Tailscale, ZeroTier, or port-forwarded UDP.
   3. **Online Relay (PsyNet):** Reveals the Online Play section with **PsyNet Relay Server (`hostname:27779`)**, a one-click **Test** button (measuring live ping, dedicated server name & active room count), an auto-generated **Room Code** with a **Generate** button (e.g. `CAMP-482`), **Public / Private** browser toggle, **Server Name**, and a **Dedicated Relay Server** helper for Docker / Fly.io / `./psycoop_relay 27779`.
 - **Dynamic Share Card:** Automatically updates at the top of Host Lobby to show your LAN address, `PSY-...` Direct Invite Code, or a **1-Step Online Invite** (`CAMP-482@relay.example.com:27779`) with 1-click Copy.
-- **Player Name & Playable Character:** Set once in **Your Profile** across all **45 playable characters** (with instant search filtering), each with authentic character-specific action sounds, animations, radial wheel emotes, and spawn voice lines.
-- **Gamemode, Starting World & Server Rules:** Pick any of the **13 built-in modes** (`Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`), customize Co-op Save Slots 1-3, Gated vs Free-Roam progression, Unlock All Powers/Items, Player Collision, Friendly Fire, Co-op Revive, Shared Healing, Enemy Difficulty Scaling, Gravity, Player Speed, Character Scale (50%-175%), and One-Hit KO Challenge.
+- **Player Name & Playable Character:** Set once in **Your Profile** across all **60 playable characters** (with instant search filtering and local runtime character portraits), each with authentic character-specific action sounds, animations, radial wheel emotes, and spawn voice lines.
+- **Gamemode, Starting World & Server Rules:** Pick any of the **15 built-in modes** (`Co-op Campaign`, `Free-Roam Hangout`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`), customize Co-op Save Slots 1-3, Gated vs Free-Roam progression, Unlock All Powers/Items, Peaceful Mode (`Enemies Attack`), Player Collision, Friendly Fire, Co-op Revive, Shared Healing, Enemy Difficulty Scaling, Gravity, Player Speed, Character Scale (50%-175%), and One-Hit KO Challenge.
 - **Lobby Password (Optional):** Protected with salted SHA-256 hashing before UDP transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
 
 ### Join Lobby & Online Server Browser
@@ -55,7 +55,8 @@ host = 127.0.0.1         ; Host IP (used when mode = client)
 port = 27777             ; UDP lobby port
 name = Raz               ; Display name
 character = raz          ; Any of the 60 playable character IDs (raz, lili, dogen, sasha, milla, ford, crispin, kochamara, ...)
-gamemode = coop          ; coop | hide_and_seek | tag | figment_hunt | king_of_the_mind | mental_race | infection | boss_rush | keep_away | floor_is_lava | freeze_tag | hot_potato | bounty_hunt
+gamemode = coop          ; coop | freeroam | battle_royale | hide_and_seek | tag | figment_hunt | king_of_the_mind | mental_race | infection | boss_rush | keep_away | floor_is_lava | freeze_tag | hot_potato | bounty_hunt
+enemies_attack = true    ; true = normal enemy/boss AI | false = Peaceful Mode (default in freeroam)
 skip_intro = true        ; Skip opening logos & title menus
 keep_cutscenes = false   ; false = Open-World | true = Story Co-op
 start_level = CAMA       ; Any of the 48 playable level codes (CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL, ...)

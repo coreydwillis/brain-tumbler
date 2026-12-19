@@ -315,6 +315,13 @@ final class LauncherModel: ObservableObject {
             showToast("Select Slot 1, 2, or 3 first to reset a save.")
             return
         }
+        let alert = NSAlert()
+        alert.messageText = "Reset \(coopSaveSlot)?"
+        alert.informativeText = "This permanently deletes the saved Co-op Campaign progress in \(coopSaveSlot)."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Reset Save Slot")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
         if CoopSaveBrowser.deleteSlot(coopSaveSlot) {
             refreshCoopSaveSlots()
             showToast("Reset \(coopSaveSlot) to a fresh Co-op adventure.")
@@ -383,7 +390,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.719"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.720"
         return "v\(ver)"
     }()
 
@@ -1142,6 +1149,7 @@ struct ContentView: View {
             let bridge = PsychonautsLauncherBridge.load()
             model.launcherFixesSynced = bridge.found
             model.launcherEnhancedGraphics = !bridge.graphicsEnv.isEmpty
+            model.objectWillChange.send()
             if model.characterPortraits.isEmpty {
                 model.refreshPortraits(force: false)
             }
@@ -1793,7 +1801,10 @@ struct ContentView: View {
                                         PillBadge(text: onlineModeName.components(separatedBy: " (").first ?? onlineModeName, tint: .accentColor)
                                         PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
                                         Button("Join") {
-                                            let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779)
+                                            guard let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) else {
+                                                model.showToast("Enter a valid PsyNet Relay Server (hostname:27779) before joining.")
+                                                return
+                                            }
                                             if room.hasPassword {
                                                 model.passwordPromptText = ""
                                                 model.passwordPromptTarget = PasswordPromptTarget(
@@ -1802,11 +1813,11 @@ struct ContentView: View {
                                                     hostIP: room.hostIP,
                                                     gamePort: room.gamePort,
                                                     level: room.hostLevel,
-                                                    relayHost: target?.host ?? "",
-                                                    relayPort: target?.port ?? 27779,
+                                                    relayHost: target.host,
+                                                    relayPort: target.port,
                                                     roomCode: room.roomCode
                                                 )
-                                            } else if let target {
+                                            } else {
                                                 model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
                                                            relayHost: target.host, relayPort: target.port, roomCode: room.roomCode)
                                             }
