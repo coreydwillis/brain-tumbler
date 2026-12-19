@@ -17,6 +17,12 @@ enum class GameMode : std::uint8_t {
     KingOfTheMind = 4,
     MentalRace = 5,
     Infection = 6,
+    BossRush = 7,
+};
+
+struct BossRushStage {
+    const char* level_code;
+    const char* boss_title;
 };
 
 enum class RoundState : std::int64_t {
@@ -37,11 +43,15 @@ struct GameModeRules {
 };
 
 // Host-authoritative gamemode engine built directly on gGlobalSyncTable & gPlayerSyncTable
-// supporting Co-op, Hide & Seek, Psychic Tag, Figment Hunt, King of the Mind, Mental Race, and Censor Infection.
+// supporting Co-op, Hide & Seek, Psychic Tag, Figment Hunt, King of the Mind, Mental Race,
+// Censor Infection, and Co-op Boss Rush Gauntlet.
 class GameModeManager {
 public:
     static constexpr int kRaceCheckpointCount = 5;
     static constexpr int kKothZoneCount = 5;
+    static constexpr int kBossRushStageCount = 7;
+
+    static const std::array<BossRushStage, kBossRushStageCount>& boss_rush_stages();
 
     void configure_rules(const GameModeRules& rules);
     const GameModeRules& rules() const { return rules_; }
@@ -74,12 +84,18 @@ public:
                          EngineAdapter* adapter,
                          const std::string& arena_level = "",
                          float round_seconds = 90.0f);
+    void start_boss_rush(CoopNetworkManager& net,
+                         EngineAdapter* adapter,
+                         int start_stage = 0);
+    bool advance_boss_rush_stage(CoopNetworkManager& net,
+                                 EngineAdapter* adapter,
+                                 bool manual_skip = false);
 
-    // Starts or restarts a round for the currently active competitive mode (Host F10 shortcut)
+    // Starts or restarts a round for the currently active competitive/challenge mode (Host F10 shortcut)
     bool start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter);
-    // Cleanly cancels an active competitive round back to Waiting without changing modes (Host /stopround)
+    // Cleanly cancels an active round back to Waiting without changing modes (Host /stopround)
     bool stop_round(CoopNetworkManager& net, EngineAdapter* adapter);
-    // Cycles live across all 7 gameplay modes (Host F11 shortcut)
+    // Cycles live across all 8 gameplay modes (Host F11 shortcut)
     GameMode cycle_mode(CoopNetworkManager& net, EngineAdapter* adapter);
     void reset_scores(CoopNetworkManager& net);
 
@@ -115,6 +131,7 @@ private:
     void tick_king_of_the_mind(CoopNetworkManager& net, float dt_seconds);
     void tick_mental_race(CoopNetworkManager& net, float dt_seconds);
     void tick_infection(CoopNetworkManager& net, float dt_seconds);
+    void tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     std::vector<std::uint8_t> pick_initial_seekers(const CoopNetworkManager& net, int desired_count, bool first_round);
 
     GameMode mode_ = GameMode::Coop;
@@ -149,6 +166,11 @@ private:
     bool first_find_awarded_ = false;
     bool last_survivor_announced_ = false;
     bool all_ready_announced_ = false;
+    int boss_rush_stage_ = 0;
+    float boss_rush_elapsed_sec_ = 0.0f;
+    float boss_rush_stage_elapsed_sec_ = 0.0f;
+    float boss_rush_advance_delay_sec_ = 0.0f;
+    bool boss_rush_boss_seen_ = false;
     RoundState last_observed_round_state_ = RoundState::Waiting;
     std::string pending_arena_reanchor_level_;
     GameMode pending_arena_reanchor_mode_ = GameMode::Coop;

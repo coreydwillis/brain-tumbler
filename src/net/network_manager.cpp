@@ -193,6 +193,8 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.global_sync_table().set("enemy_damage_pct", static_cast<std::int64_t>(enemy_damage_pct_));
     session_.global_sync_table().set("enemy_health_pct", static_cast<std::int64_t>(enemy_health_pct_));
     session_.global_sync_table().set("enemy_speed_pct", static_cast<std::int64_t>(enemy_speed_pct_));
+    session_.global_sync_table().set("gravity_pct", static_cast<std::int64_t>(gravity_pct_));
+    session_.global_sync_table().set("player_speed_pct", static_cast<std::int64_t>(player_speed_pct_));
     session_.global_sync_table().set("coop_revive", coop_revive_);
     session_.global_sync_table().set("shared_healing", shared_healing_);
     session_.global_sync_table().set("free_roam_override", free_roam_override_);
@@ -345,6 +347,8 @@ void CoopNetworkManager::set_enemy_difficulty(int damage_pct, int health_pct, in
     session_.global_sync_table().set("enemy_damage_pct", static_cast<std::int64_t>(enemy_damage_pct_));
     session_.global_sync_table().set("enemy_health_pct", static_cast<std::int64_t>(enemy_health_pct_));
     session_.global_sync_table().set("enemy_speed_pct", static_cast<std::int64_t>(enemy_speed_pct_));
+    session_.global_sync_table().set("gravity_pct", static_cast<std::int64_t>(gravity_pct_));
+    session_.global_sync_table().set("player_speed_pct", static_cast<std::int64_t>(player_speed_pct_));
     session_.global_sync_table().set("coop_revive", coop_revive_);
     session_.global_sync_table().set("shared_healing", shared_healing_);
     const std::string summary = "Enemy Difficulty: DMG " + std::to_string(enemy_damage_pct_) +
@@ -352,6 +356,47 @@ void CoopNetworkManager::set_enemy_difficulty(int damage_pct, int health_pct, in
                                 "% | SPD " + std::to_string(enemy_speed_pct_) + "%";
     if (adapter) {
         adapter->set_enemy_difficulty(enemy_damage_pct_, enemy_health_pct_, enemy_speed_pct_);
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message("[psycoopdx] " + summary);
+    }
+    send_chat(summary);
+}
+
+int CoopNetworkManager::gravity_pct() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("gravity_pct");
+        if (v && std::holds_alternative<std::int64_t>(*v)) {
+            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 25, 200));
+        }
+    }
+    return gravity_pct_;
+}
+
+int CoopNetworkManager::player_speed_pct() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("player_speed_pct");
+        if (v && std::holds_alternative<std::int64_t>(*v)) {
+            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 50, 250));
+        }
+    }
+    return player_speed_pct_;
+}
+
+void CoopNetworkManager::set_physics_modifiers(int gravity_pct, int player_speed_pct, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    gravity_pct_ = std::clamp(gravity_pct, 25, 200);
+    player_speed_pct_ = std::clamp(player_speed_pct, 50, 250);
+    session_.global_sync_table().set("gravity_pct", static_cast<std::int64_t>(gravity_pct_));
+    session_.global_sync_table().set("player_speed_pct", static_cast<std::int64_t>(player_speed_pct_));
+    std::string grav_tag = std::to_string(gravity_pct_) + "%";
+    if (gravity_pct_ == 50) grav_tag = "50% (Moon)";
+    else if (gravity_pct_ == 100) grav_tag = "100% (Normal)";
+    std::string spd_tag = std::to_string(player_speed_pct_) + "%";
+    if (player_speed_pct_ == 150) spd_tag = "150% (Turbo)";
+    else if (player_speed_pct_ == 100) spd_tag = "100% (Normal)";
+    const std::string summary = "Physics Modifiers: Gravity " + grav_tag + " | Player Speed " + spd_tag;
+    if (adapter) {
+        adapter->set_physics_modifiers(gravity_pct_, player_speed_pct_);
         adapter->play_sound_cue("MenuPopup");
         adapter->show_hud_message("[psycoopdx] " + summary);
     }
@@ -1915,6 +1960,135 @@ bool CoopNetworkManager::close_local_world_portal(EngineAdapter* adapter) {
     return true;
 }
 
+bool CoopNetworkManager::drop_team_checkpoint(EngineAdapter& adapter) {
+    if (!connected_) {
+        adapter.show_hud_message("[psycoopdx] Connect to a lobby before placing a Team Checkpoint.");
+        return false;
+    }
+    std::string blocked_mode;
+    if (is_teleport_blocked_by_mode(&blocked_mode)) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Team Checkpoints are disabled during active " + blocked_mode + " rounds.");
+        return false;
+    }
+    const std::string cur_level = adapter.get_current_level_code();
+    if (cur_level.empty() || !is_safe_level_name(cur_level) || is_intro_or_menu_level(cur_level)) {
+        adapter.show_hud_message("[psycoopdx] Enter a playable map before placing a Team Checkpoint.");
+        return false;
+    }
+    const PlayerState me = adapter.read_local_player_state();
+    if (!is_sane_world_vec3(me.position)) return false;
+
+    const std::string owner = local_name_.empty() ? (role_ == NetworkRole::Host ? "Host" : "Player") : local_name_;
+    adapter.play_sound_cue("Find_PSI");
+    if (role_ == NetworkRole::Host) {
+        auto& g = session_.global_sync_table();
+        g.set("cpLevel", cur_level);
+        g.set("cpOwner", owner);
+        g.set("cpX", static_cast<double>(me.position.x));
+        g.set("cpY", static_cast<double>(me.position.y));
+        g.set("cpZ", static_cast<double>(me.position.z));
+        adapter.sync_team_checkpoint(cur_level, owner, me.position);
+        send_chat(owner + " placed a Team Checkpoint in " + WorldRegistry::short_label(cur_level) + "! Use /returncp or F2 to warp back.");
+    } else {
+        PacketWriter w;
+        w.write_header(PacketHeader{0x5043, 1, PacketType::PortalAction, local_global_index_, 0});
+        w.write_u8(2); // set team checkpoint
+        w.write_string(cur_level);
+        w.write_string("");
+        w.write_vec3(me.position);
+        w.finalize_header();
+        send_packet_to_host(w.bytes());
+        adapter.show_hud_message("[psycoopdx] Placing Team Checkpoint in " + WorldRegistry::short_label(cur_level) + "...");
+    }
+    return true;
+}
+
+bool CoopNetworkManager::warp_to_team_checkpoint(EngineAdapter& adapter) {
+    if (!connected_) {
+        adapter.show_hud_message("[psycoopdx] Connect to a lobby first.");
+        return false;
+    }
+    std::string blocked_mode;
+    if (is_teleport_blocked_by_mode(&blocked_mode)) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Checkpoint warp is disabled during active " + blocked_mode + " rounds.");
+        return false;
+    }
+    const auto cp = active_team_checkpoint();
+    if (!cp) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] No Team Checkpoint set yet! Drop one with /checkpoint (or F2).");
+        return false;
+    }
+    const std::string cur_level = adapter.get_current_level_code();
+    if (cur_level != cp->level_code) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Team Checkpoint is in " + WorldRegistry::short_label(cp->level_code) +
+                                 " (enter that map first or warp there).");
+        return false;
+    }
+    Vec3 dest = cp->position;
+    dest.y += 20.0f;
+    adapter.teleport_local_player(dest);
+    adapter.play_sound_cue("CensorPortalSwoosh");
+    adapter.show_hud_message("[psycoopdx] Warped to " + cp->owner_name + "'s Team Checkpoint!");
+    return true;
+}
+
+bool CoopNetworkManager::clear_team_checkpoint(EngineAdapter* adapter) {
+    if (!connected_) return false;
+    if (role_ == NetworkRole::Host) {
+        auto& g = session_.global_sync_table();
+        g.set("cpLevel", std::string(""));
+        g.set("cpOwner", std::string(""));
+        if (adapter) {
+            adapter->clear_team_checkpoint();
+            adapter->play_sound_cue("MenuCancel");
+            adapter->show_hud_message("[psycoopdx] Cleared the active Team Checkpoint.");
+        }
+        send_chat("Team Checkpoint cleared.");
+    } else {
+        PacketWriter w;
+        w.write_header(PacketHeader{0x5043, 1, PacketType::PortalAction, local_global_index_, 0});
+        w.write_u8(3); // clear team checkpoint
+        w.write_string("");
+        w.write_string("");
+        w.write_vec3(Vec3{});
+        w.finalize_header();
+        send_packet_to_host(w.bytes());
+        if (adapter) {
+            adapter->play_sound_cue("MenuCancel");
+            adapter->show_hud_message("[psycoopdx] Clearing Team Checkpoint...");
+        }
+    }
+    return true;
+}
+
+std::optional<TeamCheckpoint> CoopNetworkManager::active_team_checkpoint() const {
+    const auto& g = session_.global_sync_table();
+    auto lv = g.get("cpLevel");
+    if (!lv || !std::holds_alternative<std::string>(*lv)) return std::nullopt;
+    const std::string lvl = std::get<std::string>(*lv);
+    if (lvl.empty() || !is_safe_level_name(lvl)) return std::nullopt;
+    TeamCheckpoint cp{};
+    cp.level_code = lvl;
+    if (auto ov = g.get("cpOwner"); ov && std::holds_alternative<std::string>(*ov)) {
+        cp.owner_name = std::get<std::string>(*ov);
+    }
+    auto read_f = [&](const char* k) -> float {
+        auto v = g.get(k);
+        if (!v) return 0.0f;
+        if (std::holds_alternative<double>(*v)) return static_cast<float>(std::get<double>(*v));
+        if (std::holds_alternative<std::int64_t>(*v)) return static_cast<float>(std::get<std::int64_t>(*v));
+        return 0.0f;
+    };
+    cp.position = Vec3{read_f("cpX"), read_f("cpY"), read_f("cpZ")};
+    if (!is_sane_world_vec3(cp.position)) return std::nullopt;
+    cp.active = true;
+    return cp;
+}
+
 bool CoopNetworkManager::enter_world_portal(std::uint8_t owner_slot, EngineAdapter& adapter) {
     const auto portal = active_world_portal(owner_slot);
     if (!portal) {
@@ -2150,7 +2324,8 @@ void CoopNetworkManager::send_quick_emote(EngineAdapter& adapter) {
     if (auto mv = session_.global_sync_table().get("gamemode"); mv && std::holds_alternative<std::string>(*mv)) {
         active_mode = std::get<std::string>(*mv);
     }
-    const bool is_coop = active_mode.empty() || active_mode == "coop";
+    const bool is_coop = active_mode.empty() || active_mode == "coop" ||
+                         active_mode == "boss_rush" || active_mode == "bossrush";
     if (is_coop && coop_rally_cooldown_sec_ <= 0.0f && has_player_state(local_global_index_)) {
         const auto& players = session_.network_players();
         const Vec3 my_pos = latest_states_[local_global_index_].position;
@@ -3776,6 +3951,27 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::string key = "portal_" + std::to_string(hdr.sender_global_index);
             if (open_flag == 0) {
                 session_.global_sync_table().set(key, std::string(""));
+                break;
+            }
+            if (open_flag == 3) {
+                session_.global_sync_table().set("cpLevel", std::string(""));
+                session_.global_sync_table().set("cpOwner", std::string(""));
+                send_chat(players[hdr.sender_global_index].display_name + " cleared the Team Checkpoint.");
+                break;
+            }
+            if (open_flag == 2) {
+                if (is_teleport_blocked_by_mode()) return;
+                if (!is_safe_level_name(src_level) || is_intro_or_menu_level(src_level) || !is_sane_world_vec3(pos)) {
+                    return;
+                }
+                const std::string owner = players[hdr.sender_global_index].display_name;
+                auto& g = session_.global_sync_table();
+                g.set("cpLevel", src_level);
+                g.set("cpOwner", owner);
+                g.set("cpX", static_cast<double>(pos.x));
+                g.set("cpY", static_cast<double>(pos.y));
+                g.set("cpZ", static_cast<double>(pos.z));
+                send_chat(owner + " placed a Team Checkpoint in " + WorldRegistry::short_label(src_level) + "! Use /returncp or F2 to warp back.");
                 break;
             }
             if (!is_safe_level_name(src_level) || !is_safe_level_name(dst_level) ||

@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.52"
+$AppVersion = "0.9.53"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -96,6 +96,7 @@ $Modes = @(
     @{ Id = "king_of_the_mind"; Name = "King of the Mind (Hold Rotating Psychic Beacon)";   Summary = "KING OF THE MIND: Hold rotating golden 3D beacon (+10/s solo, +5/s contested). First to 150 pts wins." },
     @{ Id = "mental_race";      Name = "Mental Race (5-Checkpoint Circuit Race)";           Summary = "MENTAL RACE: Follow personal cyan 3D & radar beacons through 5 checkpoints (+25 each, +100 finish)." },
     @{ Id = "infection";        Name = "Censor Infection (Survive the Growing Censor Swarm)"; Summary = "CENSOR INFECTION: Alpha Censor morphs & hunts Survivors (+15/3s). Survive 90s (+250) or infect all." }
+    @{ Id = "boss_rush";        Name = "Boss Rush (7-Boss Co-op Speedrun Gauntlet)"; Summary = "BOSS RUSH: Defeat all 7 Psychonauts bosses back-to-back with speedrun timer, All PSI Powers & Revive!" }
 )
 
 function Sanitize-IniValue([string]$val, [int]$maxLen = 64) {
@@ -637,6 +638,8 @@ function Launch-PsyCoop([hashtable]$opts) {
     $eDmgVal = if ($opts.EnemyDamagePct) { [Math]::Max(50, [Math]::Min(400, [int]$opts.EnemyDamagePct)) } else { 100 }
     $eHpVal = if ($opts.EnemyHealthPct) { [Math]::Max(50, [Math]::Min(500, [int]$opts.EnemyHealthPct)) } else { 100 }
     $eSpdVal = if ($opts.EnemySpeedPct) { [Math]::Max(50, [Math]::Min(250, [int]$opts.EnemySpeedPct)) } else { 100 }
+    $gravVal = if ($opts.GravityPct) { [Math]::Max(25, [Math]::Min(200, [int]$opts.GravityPct)) } else { 100 }
+    $pSpdVal = if ($opts.PlayerSpeedPct) { [Math]::Max(50, [Math]::Min(250, [int]$opts.PlayerSpeedPct)) } else { 100 }
     $reviveVal = if ($null -ne $opts.CoopRevive -and -not $opts.CoopRevive) { "false" } else { "true" }
     $sharedHealVal = if ($null -ne $opts.SharedHealing -and -not $opts.SharedHealing) { "false" } else { "true" }
     $portalVal = if ($null -ne $opts.HubWarpPortal -and -not $opts.HubWarpPortal) { "false" } else { "true" }
@@ -674,6 +677,8 @@ function Launch-PsyCoop([hashtable]$opts) {
         "enemy_damage_pct = $eDmgVal"
         "enemy_health_pct = $eHpVal"
         "enemy_speed_pct = $eSpdVal"
+        "gravity_pct = $gravVal"
+        "player_speed_pct = $pSpdVal"
         "coop_revive = $reviveVal"
         "shared_healing = $sharedHealVal"
         "hub_warp_portal = $portalVal"
@@ -747,7 +752,7 @@ $fgMuted  = [System.Drawing.Color]::FromArgb(165, 170, 185)
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "PsyCoopDX v$AppVersion - Psychonauts Multiplayer"
-$form.Size = New-Object System.Drawing.Size(600, 816)
+$form.Size = New-Object System.Drawing.Size(600, 846)
 $form.StartPosition = "CenterScreen"
 $form.BackColor = $bgMain
 $form.ForeColor = $fgText
@@ -829,7 +834,7 @@ $form.Controls.Add($btnBrowse)
 # Tabs
 $tabs = New-Object System.Windows.Forms.TabControl
 $tabs.Location = New-Object System.Drawing.Point(20, 142)
-$tabs.Size = New-Object System.Drawing.Size(544, 556)
+$tabs.Size = New-Object System.Drawing.Size(544, 586)
 $form.Controls.Add($tabs)
 
 $tabHost = New-Object System.Windows.Forms.TabPage
@@ -1130,16 +1135,39 @@ $cmbEnemySpd.BackColor = $bgInput; $cmbEnemySpd.ForeColor = $fgText
 $cmbEnemySpd.SelectedIndex = 1
 $tabHost.Controls.Add($cmbEnemySpd)
 
+Add-FieldLabel $tabHost "Fun Physics:" 16 368 | Out-Null
+$GravityVals = @(50, 75, 100, 150)
+$cmbGravity = New-Object System.Windows.Forms.ComboBox
+$cmbGravity.DropDownStyle = "DropDownList"
+$cmbGravity.Location = New-Object System.Drawing.Point(130, 365)
+$cmbGravity.Size = New-Object System.Drawing.Size(188, 24)
+$cmbGravity.BackColor = $bgInput; $cmbGravity.ForeColor = $fgText
+@("Gravity: 50% Moon", "Gravity: 75% Low", "Gravity: 100% Normal", "Gravity: 150% Heavy") | ForEach-Object { [void]$cmbGravity.Items.Add($_) }
+$cmbGravity.SelectedIndex = 2
+$tabHost.Controls.Add($cmbGravity)
+
+$PlayerSpdVals = @(75, 100, 125, 150, 200)
+$cmbPlayerSpd = New-Object System.Windows.Forms.ComboBox
+$cmbPlayerSpd.DropDownStyle = "DropDownList"
+$cmbPlayerSpd.Location = New-Object System.Drawing.Point(324, 365)
+$cmbPlayerSpd.Size = New-Object System.Drawing.Size(196, 24)
+$cmbPlayerSpd.BackColor = $bgInput; $cmbPlayerSpd.ForeColor = $fgText
+@("Speed: 75% Slow", "Speed: 100% Normal", "Speed: 125% Fast", "Speed: 150% Turbo", "Speed: 200% Hyper") | ForEach-Object { [void]$cmbPlayerSpd.Items.Add($_) }
+$cmbPlayerSpd.SelectedIndex = 1
+$tabHost.Controls.Add($cmbPlayerSpd)
+
 $chkSkipIntro = New-Object System.Windows.Forms.CheckBox
 $chkSkipIntro.Checked = $true
 $chkSkipIntro.Visible = $false
 $tabHost.Controls.Add($chkSkipIntro)
 
 function Update-HostModeUI {
-    $isCoop = ($cmbHostMode.SelectedIndex -eq 0)
+    $selId = $Modes[$cmbHostMode.SelectedIndex].Id
+    $isCoop = ($selId -eq "coop")
+    $isBossRush = ($selId -eq "boss_rush")
     $freeRoam = $chkFreeRoam.Checked
-    $lblHostWorld.Visible = (-not $isCoop) -or $freeRoam
-    $cmbHostWorld.Visible = (-not $isCoop) -or $freeRoam
+    $lblHostWorld.Visible = ((-not $isCoop) -and (-not $isBossRush)) -or $freeRoam
+    $cmbHostWorld.Visible = ((-not $isCoop) -and (-not $isBossRush)) -or $freeRoam
     $lblSaveSlot.Visible = $isCoop
     $cmbSaveSlot.Visible = $isCoop
     $chkUnlockPowers.Visible = $isCoop
@@ -1147,21 +1175,22 @@ function Update-HostModeUI {
     $chkStoryIntro.Visible = $isCoop
     $chkKeepCutscenes.Visible = $isCoop
     $chkFreeRoam.Visible = $isCoop
-    $chkCoopRevive.Visible = $isCoop
-    $chkSharedHeal.Visible = $isCoop
-    $lblHideTime.Visible = (-not $isCoop)
-    $cmbHideTime.Visible = (-not $isCoop)
-    $cmbRoundTime.Visible = (-not $isCoop)
-    $lblSeekerMap.Visible = (-not $isCoop)
-    $cmbSeekerMap.Visible = (-not $isCoop)
-    $cmbInitSeekers.Visible = (-not $isCoop)
-    $chkCaughtJoin.Visible = (-not $isCoop)
+    $chkCoopRevive.Visible = $isCoop -or $isBossRush
+    $chkSharedHeal.Visible = $isCoop -or $isBossRush
+    $isParty = (-not $isCoop) -and (-not $isBossRush)
+    $lblHideTime.Visible = $isParty
+    $cmbHideTime.Visible = $isParty
+    $cmbRoundTime.Visible = $isParty
+    $lblSeekerMap.Visible = $isParty
+    $cmbSeekerMap.Visible = $isParty
+    $cmbInitSeekers.Visible = $isParty
+    $chkCaughtJoin.Visible = $isParty
 }
 $chkFreeRoam.Add_CheckedChanged({ Update-HostModeUI })
 
 # Online Relay Panel (visible ONLY when "Online - PsyNet Relay" is selected)
 $pnlHostRelay = New-Object System.Windows.Forms.Panel
-$pnlHostRelay.Location = New-Object System.Drawing.Point(16, 366)
+$pnlHostRelay.Location = New-Object System.Drawing.Point(16, 396)
 $pnlHostRelay.Size = New-Object System.Drawing.Size(504, 108)
 $pnlHostRelay.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
 $pnlHostRelay.BorderStyle = "FixedSingle"
@@ -1223,7 +1252,7 @@ $pnlHostRelay.Controls.Add($lblHostRelayStatus)
 
 # Non-relay helper card (shown when LAN or Direct / Tailscale is selected)
 $pnlHostHint = New-Object System.Windows.Forms.Panel
-$pnlHostHint.Location = New-Object System.Drawing.Point(16, 366)
+$pnlHostHint.Location = New-Object System.Drawing.Point(16, 396)
 $pnlHostHint.Size = New-Object System.Drawing.Size(504, 58)
 $pnlHostHint.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
 $pnlHostHint.BorderStyle = "FixedSingle"
@@ -1236,7 +1265,7 @@ $pnlHostHint.Controls.Add($lblHostConnHint)
 $tabHost.Controls.Add($pnlHostHint)
 
 $pnlModePreview = New-Object System.Windows.Forms.Panel
-$pnlModePreview.Location = New-Object System.Drawing.Point(16, 430)
+$pnlModePreview.Location = New-Object System.Drawing.Point(16, 460)
 $pnlModePreview.Size = New-Object System.Drawing.Size(504, 42)
 $pnlModePreview.BackColor = $bgInput
 $pnlModePreview.BorderStyle = "FixedSingle"
@@ -1350,7 +1379,7 @@ $cmbHostMode.Add_SelectedIndexChanged({
 
 $btnHostLaunch = New-Object System.Windows.Forms.Button
 $btnHostLaunch.Text = "Host && Launch Psychonauts"
-$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 480)
+$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 510)
 $btnHostLaunch.Size = New-Object System.Drawing.Size(504, 38)
 $btnHostLaunch.BackColor = $accent
 $btnHostLaunch.ForeColor = [System.Drawing.Color]::White
@@ -1401,8 +1430,10 @@ $btnHostLaunch.Add_Click({
         EnemyDamagePct    = $EnemyDmgVals[$cmbEnemyDmg.SelectedIndex]
         EnemyHealthPct    = $EnemyHpVals[$cmbEnemyHp.SelectedIndex]
         EnemySpeedPct     = $EnemySpdVals[$cmbEnemySpd.SelectedIndex]
-        CoopRevive        = if ($isCoop) { $chkCoopRevive.Checked } else { $false }
-        SharedHealing     = if ($isCoop) { $chkSharedHeal.Checked } else { $false }
+        GravityPct        = $GravityVals[$cmbGravity.SelectedIndex]
+        PlayerSpeedPct    = $PlayerSpdVals[$cmbPlayerSpd.SelectedIndex]
+        CoopRevive        = if ($isCoop -or $Modes[$cmbHostMode.SelectedIndex].Id -eq "boss_rush") { $chkCoopRevive.Checked } else { $false }
+        SharedHealing     = if ($isCoop -or $Modes[$cmbHostMode.SelectedIndex].Id -eq "boss_rush") { $chkSharedHeal.Checked } else { $false }
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
         ShowStoryIntro    = if ($isCoop) { $chkStoryIntro.Checked } else { $false }
         FreeRoamOverride  = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
@@ -1832,7 +1863,7 @@ $tabOnline.Controls.Add($btnJoinOnline)
 # Footer Controls (Open Logs, Check Updates, Uninstall Mod)
 $btnLogs = New-Object System.Windows.Forms.Button
 $btnLogs.Text = "Open Game / Logs Folder"
-$btnLogs.Location = New-Object System.Drawing.Point(20, 710)
+$btnLogs.Location = New-Object System.Drawing.Point(20, 740)
 $btnLogs.Size = New-Object System.Drawing.Size(175, 30)
 $btnLogs.BackColor = $bgCard; $btnLogs.ForeColor = $fgText; $btnLogs.FlatStyle = "Flat"
 $btnLogs.Add_Click({
@@ -1844,7 +1875,7 @@ $form.Controls.Add($btnLogs)
 
 $btnUpdate = New-Object System.Windows.Forms.Button
 $btnUpdate.Text = "Check for Updates"
-$btnUpdate.Location = New-Object System.Drawing.Point(205, 710)
+$btnUpdate.Location = New-Object System.Drawing.Point(205, 740)
 $btnUpdate.Size = New-Object System.Drawing.Size(155, 30)
 $btnUpdate.BackColor = $bgCard; $btnUpdate.ForeColor = $fgText; $btnUpdate.FlatStyle = "Flat"
 $btnUpdate.Add_Click({
@@ -1877,7 +1908,7 @@ $form.Controls.Add($btnUpdate)
 
 $btnRemove = New-Object System.Windows.Forms.Button
 $btnRemove.Text = "Remove Mod from Game"
-$btnRemove.Location = New-Object System.Drawing.Point(370, 710)
+$btnRemove.Location = New-Object System.Drawing.Point(370, 740)
 $btnRemove.Size = New-Object System.Drawing.Size(194, 30)
 $btnRemove.BackColor = $bgCard; $btnRemove.ForeColor = $fgText; $btnRemove.FlatStyle = "Flat"
 $btnRemove.Add_Click({
@@ -1904,7 +1935,7 @@ $lblHotkeys = New-Object System.Windows.Forms.Label
 $lblHotkeys.Text = "In-Game: F2 Menu  |  F3 or / Chat  |  F4 Rally  |  F5 Ping  |  F6 Char  |  F7 Warp  |  TAB Roster  |  F11 Mode  |  F12 Leave"
 $lblHotkeys.Font = New-Object System.Drawing.Font("Segoe UI", 8.0)
 $lblHotkeys.ForeColor = $fgMuted
-$lblHotkeys.Location = New-Object System.Drawing.Point(20, 748)
+$lblHotkeys.Location = New-Object System.Drawing.Point(20, 778)
 $lblHotkeys.Size = New-Object System.Drawing.Size(552, 22)
 $form.Controls.Add($lblHotkeys)
 

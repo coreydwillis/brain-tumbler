@@ -277,6 +277,8 @@ private:
         DropCuPortal,
         OpenWarpPortal,
         CloseMyPortal,
+        DropTeamCheckpoint,
+        WarpToTeamCheckpoint,
         VisitCollectiveUnconscious,
         ReturnToHub,
         SaveCoopProgress,
@@ -289,6 +291,7 @@ private:
         ShowInvite,
         CycleMode,
         StartRound,
+        NextBossStage,
         StopRound,
         SummonAll,
         ToggleCutscenes,
@@ -299,6 +302,8 @@ private:
         ToggleFriendlyFire,
         ToggleCoopRevive,
         ToggleSharedHealing,
+        CycleGravity,
+        CyclePlayerSpeed,
         CycleDifficultyPreset,
         CycleEnemyDamage,
         CycleEnemyHealth,
@@ -347,6 +352,7 @@ private:
             case GameMode::KingOfTheMind: return "King of the Mind";
             case GameMode::MentalRace: return "Mental Race";
             case GameMode::Infection: return "Censor Infection";
+            case GameMode::BossRush: return "Boss Rush";
             case GameMode::Coop:
             default: return "Co-op Campaign";
         }
@@ -409,6 +415,14 @@ private:
             items.push_back({MenuActionId::CloseMyPortal,
                              "Close My Active Psychic Portal", "/closeportal"});
         }
+        if (!me.level_code.empty() && !net.is_teleport_blocked_by_mode()) {
+            items.push_back({MenuActionId::DropTeamCheckpoint,
+                             "Drop Team Checkpoint Here (Shared)", "/checkpoint"});
+            if (auto cp = net.active_team_checkpoint(); cp && cp->level_code == me.level_code) {
+                items.push_back({MenuActionId::WarpToTeamCheckpoint,
+                                 "Warp to Team Checkpoint (" + cp->owner_name + ")", "/returncp"});
+            }
+        }
         if (me.level_code != "CAMA") {
             items.push_back({MenuActionId::ReturnToHub,
                              "Exit Map -> Return to Main Hub (Instant)", "/hub"});
@@ -421,8 +435,9 @@ private:
         items.push_back({MenuActionId::OpenChat, "Open In-Game Chat & Commands", kChatKey});
         items.push_back({MenuActionId::DropPing, "Drop Psychic Waypoint Ping", kPingKey});
         items.push_back({MenuActionId::QuickEmote,
-                         mode == GameMode::Coop ? "Psychic Rally (+2 HP & Emote)"
-                                                : "Quick Emote & Taunt",
+                         (mode == GameMode::Coop || mode == GameMode::BossRush)
+                             ? "Psychic Rally (+2 HP & Emote)"
+                             : "Quick Emote & Taunt",
                          kEmoteKey});
         items.push_back({MenuActionId::WarpToTeammate, "Warp to Teammate", kWarpKey});
         items.push_back({MenuActionId::Unstuck, "Unstuck / Safe Reposition", "/unstuck"});
@@ -443,8 +458,14 @@ private:
             items.push_back({MenuActionId::CycleMode,
                              "Cycle Gamemode (" + mode_display_name(mode) + ")", kModeKey});
             if (mode != GameMode::Coop) {
-                items.push_back({MenuActionId::StartRound, "Start / Restart Round", kRoundKey});
+                items.push_back({MenuActionId::StartRound,
+                                 mode == GameMode::BossRush ? "Start / Restart Boss Rush (Stage 1)"
+                                                            : "Start / Restart Round",
+                                 kRoundKey});
                 const RoundState rs = gm.round_state(net);
+                if (mode == GameMode::BossRush && rs == RoundState::Active) {
+                    items.push_back({MenuActionId::NextBossStage, "Boss Rush: Next Boss Stage", "/nextboss"});
+                }
                 if (rs == RoundState::Hiding || rs == RoundState::Active) {
                     items.push_back({MenuActionId::StopRound, "Stop Current Round", "/stopround"});
                 }
@@ -498,7 +519,7 @@ private:
                                  ? "Friendly Fire (PvP): ON (Danger!)"
                                  : "Friendly Fire (PvP): OFF (Safe)",
                              "/ff"});
-            if (mode == GameMode::Coop) {
+            if (mode == GameMode::Coop || mode == GameMode::BossRush) {
                 items.push_back({MenuActionId::ToggleCoopRevive,
                                  net.coop_revive()
                                      ? "Co-op Psychic Revive: ON (Rescue Teammates)"
@@ -510,6 +531,22 @@ private:
                                      : "Shared Co-op Healing: OFF (Solo Pickups)",
                                  "/sharedheal"});
             }
+            const int gpct = net.gravity_pct();
+            const int spct = net.player_speed_pct();
+            std::string grav_lbl = std::to_string(gpct) + "%";
+            if (gpct == 50) grav_lbl = "50% Moon";
+            else if (gpct == 100) grav_lbl = "100% Normal";
+            else if (gpct == 150) grav_lbl = "150% Heavy";
+            std::string spd_lbl = std::to_string(spct) + "%";
+            if (spct == 100) spd_lbl = "100% Normal";
+            else if (spct == 150) spd_lbl = "150% Turbo";
+            else if (spct == 200) spd_lbl = "200% Hyper";
+            items.push_back({MenuActionId::CycleGravity,
+                             "Server Gravity: " + grav_lbl + " (Cycle)",
+                             "/gravity"});
+            items.push_back({MenuActionId::CyclePlayerSpeed,
+                             "Player Speed: " + spd_lbl + " (Cycle)",
+                             "/speed"});
             const int edmg = net.enemy_damage_pct();
             const int ehp = net.enemy_health_pct();
             const int espd = net.enemy_speed_pct();
@@ -586,6 +623,16 @@ private:
                 leave_confirm_armed_ = false;
                 net.close_local_world_portal(&adapter);
                 break;
+            case MenuActionId::DropTeamCheckpoint:
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                net.drop_team_checkpoint(adapter);
+                break;
+            case MenuActionId::WarpToTeamCheckpoint:
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                net.warp_to_team_checkpoint(adapter);
+                break;
             case MenuActionId::ReturnToHub:
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
@@ -635,6 +682,10 @@ private:
                 gm.start_active_mode_round(net, &adapter);
                 menu_open_ = false;
                 break;
+            case MenuActionId::NextBossStage:
+                gm.advance_boss_rush_stage(net, &adapter, true);
+                menu_open_ = false;
+                break;
             case MenuActionId::StopRound:
                 gm.stop_round(net, &adapter);
                 menu_open_ = false;
@@ -675,6 +726,22 @@ private:
             }
             case MenuActionId::ToggleSharedHealing: {
                 net.set_shared_healing(!net.shared_healing(), &adapter);
+                break;
+            }
+            case MenuActionId::CycleGravity: {
+                static constexpr int kSteps[] = {50, 75, 100, 150};
+                const int cur = net.gravity_pct();
+                int nxt = kSteps[0];
+                for (int st : kSteps) { if (st > cur) { nxt = st; break; } }
+                net.set_physics_modifiers(nxt, net.player_speed_pct(), &adapter);
+                break;
+            }
+            case MenuActionId::CyclePlayerSpeed: {
+                static constexpr int kSteps[] = {75, 100, 125, 150, 200};
+                const int cur = net.player_speed_pct();
+                int nxt = kSteps[0];
+                for (int st : kSteps) { if (st > cur) { nxt = st; break; } }
+                net.set_physics_modifiers(net.gravity_pct(), nxt, &adapter);
                 break;
             }
             case MenuActionId::CycleDifficultyPreset: {
@@ -861,9 +928,9 @@ private:
         }
 
         if (low.rfind("/mode ", 0) == 0) {
-            static const std::array<const char*, 7> kModes = {
+            static const std::array<const char*, 8> kModes = {
                 "coop", "hide_and_seek", "tag", "figment_hunt",
-                "king_of_the_mind", "mental_race", "infection"
+                "king_of_the_mind", "mental_race", "infection", "boss_rush"
             };
             const std::string prefix = low.substr(6);
             for (const char* m : kModes) {
@@ -971,15 +1038,39 @@ private:
             return matches;
         }
 
+        if (low.rfind("/gravity ", 0) == 0) {
+            const std::string prefix = low.substr(9);
+            for (const char* opt : {"moon", "low", "normal", "heavy"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/gravity " + os);
+                }
+            }
+            return matches;
+        }
+
+        if (low.rfind("/speed ", 0) == 0) {
+            const std::string prefix = low.substr(7);
+            for (const char* opt : {"slow", "normal", "fast", "turbo", "hyper"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/speed " + os);
+                }
+            }
+            return matches;
+        }
+
         static constexpr const char* kCommands[] = {
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
+            "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/stopround", "/hidestart", "/tagstart",
-            "/huntstart", "/kothstart", "/racestart", "/infectstart",
+            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
             "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ",
+            "/gravity ", "/moon", "/speed ", "/turbo",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",
             "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"

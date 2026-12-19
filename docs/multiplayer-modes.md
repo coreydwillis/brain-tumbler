@@ -42,6 +42,15 @@ All six party modes below automatically unlock all 8 PSI powers, all key Psychon
 - Touching a Survivor converts them into a Censor (**+100 pts** to the tagger, with **DOUBLE INFECT!**, **UNSTOPPABLE CENSOR!**, and **LAST SURVIVOR!** announcements).
 - Survivors who outlast the 90-second timer earn **+250 pts** + Win; infecting all Survivors awards Censors **+150 pts** + Win, and everyone transforms back to their chosen character when the match ends.
 
+### 8. Co-op Boss Rush Gauntlet (`boss_rush`)
+- Fight all 7 iconic Psychonauts bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
+- Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
+- Automatically advances to the next arena when a boss falls, and the Host can also advance manually with `/nextboss` or `F2 -> Boss Rush: Next Boss Stage`.
+
+## Fun Physics Modifiers & Shared Team Checkpoints
+- **Server-Wide Gravity & Player Speed:** Scale gravity (`25%`..`200%`, including **50% Moon Gravity**) and player movement/levitation/grind speed (`50%`..`250%`, including **150% Turbo Speed**) across the entire lobby from any launcher, `F2` Quick Menu, or `/gravity`, `/moon`, `/speed`, and `/turbo`.
+- **Shared Team Psychic Checkpoints:** Drop a glowing emerald 3D Checkpoint Beacon + radar marker anywhere in a map (`/checkpoint`, `/cp`, or `F2 -> Drop Team Checkpoint Here`) so any teammate can warp right back with `/returncp` or `F2 -> Warp to Team Checkpoint`.
+
 ---
 
 ## All 17 Playable Characters (Available in Every Level)
@@ -110,7 +119,11 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
 - `/ready` - Toggle Ready status (`[RDY]` in roster and waiting HUD; notifies Host when all players are ready)
 - `/players` (alias `/who`) - Print connected players with slot, character, world, ping, and role flags
-- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection>` - Change lobby gamemode (Host; broadcasts a synced objective briefing and chime to all players)
+- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush>` - Change lobby gamemode (Host; broadcasts a synced objective briefing and chime to all players)
+- `/bossstart [1-7]` / `/nextboss` - Start the 7-stage Co-op Boss Rush Gauntlet (optionally at a specific stage) or manually advance to the next boss arena (Host)
+- `/gravity <25-200|moon|low|normal|heavy>` / `/moon` - Change server-wide gravity or toggle 50% Moon Gravity (Host)
+- `/speed <50-250|slow|normal|fast|turbo|hyper>` / `/turbo` - Change server-wide player movement speed or toggle 150% Turbo Speed (Host)
+- `/checkpoint` (alias `/cp`) / `/returncp` / `/clearcp` - Drop, warp back to, or clear a shared Team Psychic Checkpoint beacon in your current map
 - `/stopround` - Cancel an active competitive round cleanly back to Waiting without switching modes (Host; also in Quick Menu during active rounds)
 - `/allpowers <on|off>` - Toggle server-wide Unlock All PSI Powers for every player in the lobby (Host)
 - `/bring <player>` - Summon one specific player directly to the Host's level and position (Host)

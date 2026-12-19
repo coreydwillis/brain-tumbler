@@ -101,6 +101,7 @@ inline GameMode parse_gamemode_name(const std::string& name) {
     if (name == "king_of_the_mind" || name == "koth") return GameMode::KingOfTheMind;
     if (name == "mental_race" || name == "race") return GameMode::MentalRace;
     if (name == "infection" || name == "censor_infection" || name == "infect") return GameMode::Infection;
+    if (name == "boss_rush" || name == "bossrush" || name == "boss") return GameMode::BossRush;
     return GameMode::Coop;
 }
 
@@ -219,6 +220,18 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
             mode_suffix = " | INFECT:OVER";
         } else {
             mode_suffix = " | INFECT:WAIT";
+        }
+    } else if (mode == "boss_rush" || mode == "bossrush" || mode == "boss") {
+        const RoundState rs = gm.round_state(net);
+        const std::int64_t bstage = read_sync_int(gst, "bossStage", 0);
+        const std::int64_t btot = read_sync_int(gst, "bossStageTotal", GameModeManager::kBossRushStageCount);
+        if (rs == RoundState::Active) {
+            mode_suffix = " | BOSS " + std::to_string(bstage) + "/" + std::to_string(btot) +
+                          " " + format_mmss(read_sync_int(gst, "timer"));
+        } else if (rs == RoundState::Ended) {
+            mode_suffix = " | BOSS:CLEAR!";
+        } else {
+            mode_suffix = " | BOSS RUSH:WAIT";
         }
     } else {
         mode_suffix = " | CO-OP";
@@ -401,6 +414,21 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         }
         if (blip.dist_meters <= 3.0f && objective_footer.empty()) {
             objective_footer = "PRESS E -> " + wp.dest_level;
+        }
+        panel.radar_blips.push_back(std::move(blip));
+    }
+
+    // Show Shared Team Psychic Checkpoint in the current map as an emerald radar blip
+    if (auto cp = net.active_team_checkpoint(); cp && cp->level_code == my_lvl) {
+        RadarBlip blip{};
+        project_point(cp->position, blip.rel_x, blip.rel_y, blip.dist_meters);
+        blip.is_ping = true;
+        blip.r = 0.20f; blip.g = 1.0f; blip.b = 0.55f;
+        blip.label = "CP";
+        if (objective_footer.empty()) {
+            char cbuf[64];
+            std::snprintf(cbuf, sizeof(cbuf), "TEAM CP %.0fm", blip.dist_meters);
+            objective_footer = cbuf;
         }
         panel.radar_blips.push_back(std::move(blip));
     }
@@ -768,6 +796,61 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         return panel;
     }
 
+    if (mode == GameMode::BossRush) {
+        const std::int64_t stage = read_sync_int(gst, "bossStage", 0);
+        const std::int64_t total_stages = read_sync_int(gst, "bossStageTotal", GameModeManager::kBossRushStageCount);
+        const std::string stage_name = read_sync_str(gst, "bossStageName");
+        const std::string boss_name = read_sync_str(gst, "bossName");
+        const std::string boss_lvl = read_sync_str(gst, "bossLevel");
+        const std::string my_lvl = players[me_idx].level_code;
+        panel.title = "BOSS RUSH" + (stage > 0 ? ("  STAGE " + std::to_string(stage) + "/" + std::to_string(total_stages)) : "");
+        if (rs == RoundState::Waiting) {
+            panel.accent = ModeHudAccent::Red;
+            panel.subtitle = "7-BOSS CO-OP GAUNTLET  |  ALL POWERS ON";
+            panel.role_banner = (net.role() == NetworkRole::Host)
+                                    ? kStartRoundHint
+                                    : "WAIT FOR HOST TO START BOSS RUSH";
+        } else if (rs == RoundState::Active) {
+            panel.accent = ModeHudAccent::Red;
+            panel.subtitle = "TIME: " + format_mmss(timer) + "  |  BOSS: " +
+                             (stage_name.empty() ? "ARENA" : stage_name);
+            if (!boss_name.empty() && !my_lvl.empty() && boss_lvl == my_lvl) {
+                const std::int64_t bhp = std::max<std::int64_t>(0, std::min<std::int64_t>(100, read_sync_int(gst, "bossHpPct", 100)));
+                const std::string btgt = read_sync_str(gst, "bossTarget");
+                panel.role_banner = "BOSS: " + boss_name +
+                                    (btgt.empty() ? "" : ("  |  TARGET: " + btgt));
+                panel.progress_fraction = static_cast<float>(bhp) / 100.0f;
+                panel.progress_label = boss_name + " " + std::to_string(bhp) + "%";
+            } else {
+                panel.role_banner = "STAGE " + std::to_string(stage) + "/" + std::to_string(total_stages) +
+                                    ": " + (stage_name.empty() ? "DEFEAT BOSS" : stage_name);
+                panel.progress_fraction = (total_stages > 0)
+                                              ? std::max(0.0f, std::min(1.0f, static_cast<float>(std::max<std::int64_t>(0, stage - 1)) / static_cast<float>(total_stages)))
+                                              : 0.0f;
+                panel.progress_label = "CLEARED " + std::to_string(std::max<std::int64_t>(0, stage - 1)) + "/" + std::to_string(total_stages);
+            }
+        } else {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "GAUNTLET CLEARED!  |  RESET IN " + std::to_string(timer) + "s";
+            panel.role_banner = "VICTORY: " + (winner.empty() ? "TEAM" : winner);
+            panel.center_alert = "BOSS RUSH CLEARED! " + (winner.empty() ? "" : winner);
+        }
+        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
+        for (std::size_t k = 0; k < limit; ++k) {
+            const auto& r = rows[k];
+            const auto& rpst = net.session().player_sync_table(r.idx);
+            std::string line = r.name + " @ " + r.level + "  " + std::to_string(r.score) + "PTS";
+            if (read_sync_bool(rpst, "isDowned")) line += " [DOWNED!]";
+            if (r.idx == me_idx) {
+                line += " *";
+                panel.local_rank_index = static_cast<int>(k);
+            }
+            panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
     // Censor Infection
     panel.title = "CENSOR INFECTION" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
     int survivors_left = 0;
@@ -1120,6 +1203,11 @@ struct GameModeFxState {
     int last_enemy_health_pct = 100;
     int last_enemy_speed_pct = 100;
     bool enemy_difficulty_synced = false;
+    int last_gravity_pct = 100;
+    int last_player_speed_pct = 100;
+    bool physics_modifiers_synced = false;
+    std::string last_team_cp_sig;
+    std::int64_t last_bosses_cleared = 0;
     bool last_is_area_host = false;
     bool area_host_synced = false;
     std::uint8_t last_local_slot = 0xFF;
@@ -1173,6 +1261,11 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.player_collision_synced = false;
         fx.friendly_fire_synced = false;
         fx.enemy_difficulty_synced = false;
+        fx.physics_modifiers_synced = false;
+        if (!fx.last_team_cp_sig.empty()) {
+            fx.last_team_cp_sig.clear();
+            adapter.clear_team_checkpoint();
+        }
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
         fx.coop_revive_synced = false;
@@ -1222,6 +1315,8 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.player_collision_synced = false;
         fx.friendly_fire_synced = false;
         fx.enemy_difficulty_synced = false;
+        fx.physics_modifiers_synced = false;
+        fx.last_team_cp_sig.clear();
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
         fx.coop_revive_synced = false;
@@ -1276,6 +1371,14 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.last_enemy_speed_pct = want_espd;
         adapter.set_enemy_difficulty(want_edmg, want_ehp, want_espd);
     }
+    const int want_grav = net.gravity_pct();
+    const int want_pspd = net.player_speed_pct();
+    if (!fx.physics_modifiers_synced || want_grav != fx.last_gravity_pct || want_pspd != fx.last_player_speed_pct) {
+        fx.physics_modifiers_synced = true;
+        fx.last_gravity_pct = want_grav;
+        fx.last_player_speed_pct = want_pspd;
+        adapter.set_physics_modifiers(want_grav, want_pspd);
+    }
     const bool want_area_host = net.session().network_players()[me_idx].is_area_host;
     if (!fx.area_host_synced || want_area_host != fx.last_is_area_host) {
         fx.area_host_synced = true;
@@ -1287,17 +1390,39 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.last_local_slot = me_idx;
         adapter.set_local_player_slot(me_idx);
     }
-    const bool want_revive = (mode == GameMode::Coop) && net.coop_revive();
+    const bool is_coop_team_mode = (mode == GameMode::Coop || mode == GameMode::BossRush);
+    const bool want_revive = is_coop_team_mode && net.coop_revive();
     if (!fx.coop_revive_synced || want_revive != fx.last_coop_revive) {
         fx.coop_revive_synced = true;
         fx.last_coop_revive = want_revive;
         adapter.set_coop_revive(want_revive);
     }
-    const bool want_shared_heal = (mode == GameMode::Coop) && net.shared_healing();
+    const bool want_shared_heal = is_coop_team_mode && net.shared_healing();
     if (!fx.shared_healing_synced || want_shared_heal != fx.last_shared_healing) {
         fx.shared_healing_synced = true;
         fx.last_shared_healing = want_shared_heal;
         adapter.set_shared_healing(want_shared_heal);
+    }
+
+    // 1a1b. Synchronize Shared Team Psychic Checkpoint 3D beacon (slot 92)
+    {
+        std::string cp_sig;
+        const auto cp = net.active_team_checkpoint();
+        if (cp) {
+            char cbuf[160];
+            std::snprintf(cbuf, sizeof(cbuf), "%s|%s|%.1f|%.1f|%.1f",
+                          cp->level_code.c_str(), cp->owner_name.c_str(),
+                          cp->position.x, cp->position.y, cp->position.z);
+            cp_sig = cbuf;
+        }
+        if (cp_sig != fx.last_team_cp_sig) {
+            fx.last_team_cp_sig = cp_sig;
+            if (cp) {
+                adapter.sync_team_checkpoint(cp->level_code, cp->owner_name, cp->position);
+            } else {
+                adapter.clear_team_checkpoint();
+            }
+        }
     }
 
     // 1a2. Synchronize Diablo-style player-dropped 3D World Portals across all peers
@@ -1420,7 +1545,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         } else if (fx.last_round_state == RoundState::Hiding && rs == RoundState::Active) {
             // Seekers released!
             adapter.play_sound_cue("AlertDefault");
-        } else if ((rs == RoundState::Hiding || rs == RoundState::Active) &&
+        } else if (mode != GameMode::BossRush && (rs == RoundState::Hiding || rs == RoundState::Active) &&
                    timer != fx.last_timer && timer >= 1 && timer <= 3) {
             // Final 3-2-1 countdown ticks for hiding phase and round end
             adapter.play_sound_cue("MenuLetterToggle");
@@ -1434,10 +1559,16 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         if (fx.last_round_state != RoundState::Ended && rs == RoundState::Ended) {
             const std::string winner = read_sync_str(gst, "winner");
             const bool won = (wins > fx.last_local_wins) ||
+                             (mode == GameMode::BossRush && winner.rfind("TEAM", 0) == 0) ||
                              ((winner == "HIDERS" || winner == "SURVIVORS") && !me_seeker) ||
                              ((winner == "SEEKERS" || winner == "CENSORS") && me_seeker);
             adapter.play_sound_cue(won ? "YouWin" : "Negative_no_beep");
         }
+        const std::int64_t bcleared = read_sync_int(gst, "bossesCleared", 0);
+        if (mode == GameMode::BossRush && bcleared > fx.last_bosses_cleared) {
+            adapter.play_sound_cue("RankUpPsi");
+        }
+        fx.last_bosses_cleared = bcleared;
 
         // Role / tag / checkpoint / score SFX
         if (!fx.last_local_seeker && me_seeker && rs == RoundState::Active) {
@@ -1507,6 +1638,8 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
         gm.start_mental_race(net, &adapter, host_lvl, r.round_time_sec);
     } else if (parsed == GameMode::Infection) {
         gm.start_infection(net, &adapter, host_lvl, r.round_time_sec);
+    } else if (parsed == GameMode::BossRush) {
+        gm.start_boss_rush(net, &adapter, 0);
     }
 }
 
@@ -5756,12 +5889,124 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         end
     end
 
+    -- Server-Wide Fun Physics Modifiers (Gravity & Player Speed) using binary-verified
+    -- GetPhysicsConstant(constId) & SetPhysicsConstant(ent, constId, val)
+    if __psycoop_gravity_pct == nil then __psycoop_gravity_pct = 100 end
+    if __psycoop_player_speed_pct == nil then __psycoop_player_speed_pct = 100 end
+    if __psycoop_phys_base == nil then __psycoop_phys_base = {} end
+    if __psycoop_phys_ticks == nil then __psycoop_phys_ticks = 0 end
+    if __psycoop_phys_dirty == nil then __psycoop_phys_dirty = 0 end
+    if __psycoop_team_cp == nil then __psycoop_team_cp = nil end
+
+    function __psycoop_apply_player_physics()
+        if not Global or not Global.player or not SetPhysicsConstant or not GetPhysicsConstant then return end
+        local p = Global.player
+        local gscale = (__psycoop_gravity_pct or 100) / 100.0
+        local sscale = (__psycoop_player_speed_pct or 100) / 100.0
+        local gids = { PHYSICS_GRAVITY, PHYSICS_BUBBLEGRAVITY }
+        local i = 1
+        while i <= 2 do
+            local cid = gids[i]
+            if cid ~= nil then
+                if __psycoop_phys_base[cid] == nil then
+                    local bv = GetPhysicsConstant(cid)
+                    if bv and bv ~= 0 then __psycoop_phys_base[cid] = bv end
+                end
+                local base = __psycoop_phys_base[cid]
+                if base then
+                    SetPhysicsConstant(p, cid, base * gscale)
+                end
+            end
+            i = i + 1
+        end
+        local sids = {
+            PHYSICS_MAXENGLISHSPEED,
+            PHYSICS_BubbleMaxUserSpeed,
+            PHYSICS_BubbleTerminalSpeed,
+            PHYSICS_RAIL_MAXSPEED,
+            PHYSICS_WATERMAXSPEED
+        }
+        i = 1
+        while i <= 5 do
+            local cid = sids[i]
+            if cid ~= nil then
+                if __psycoop_phys_base[cid] == nil then
+                    local bv = GetPhysicsConstant(cid)
+                    if bv and bv ~= 0 then __psycoop_phys_base[cid] = bv end
+                end
+                local base = __psycoop_phys_base[cid]
+                if base then
+                    SetPhysicsConstant(p, cid, base * sscale)
+                end
+            end
+            i = i + 1
+        end
+        if SetEntityAnimSpeedScale then
+            local ascale = 1.0
+            if (__psycoop_player_speed_pct or 100) ~= 100 then
+                ascale = 0.75 + 0.25 * sscale
+                if ascale < 0.70 then ascale = 0.70 end
+                if ascale > 1.60 then ascale = 1.60 end
+            end
+            SetEntityAnimSpeedScale(p, ascale)
+            if __psycoop_local_avatar then
+                SetEntityAnimSpeedScale(__psycoop_local_avatar, ascale)
+            end
+        end
+    end
+
+    function __psycoop_set_physics_modifiers(gravPct, spdPct)
+        local g = gravPct or 100
+        local s = spdPct or 100
+        if g < 25 then g = 25 elseif g > 200 then g = 200 end
+        if s < 50 then s = 50 elseif s > 250 then s = 250 end
+        __psycoop_gravity_pct = g
+        __psycoop_player_speed_pct = s
+        __psycoop_phys_dirty = 1
+        __psycoop_apply_player_physics()
+    end
+
+    function __psycoop_set_team_checkpoint(lvl, owner, x, y, z)
+        __psycoop_team_cp = { lvl = lvl or "", owner = owner or "Team", x = x or 0, y = y or 0, z = z or 0 }
+        if (__psycoop_level or "") == __psycoop_team_cp.lvl and __psycoop_show_ping then
+            __psycoop_show_ping(92, __psycoop_team_cp.x, __psycoop_team_cp.y, __psycoop_team_cp.z, "TEAM CP (" .. __psycoop_team_cp.owner .. ")")
+        elseif __psycoop_hide_ping then
+            __psycoop_hide_ping(92)
+        end
+    end
+
+    function __psycoop_clear_team_checkpoint()
+        __psycoop_team_cp = nil
+        if __psycoop_hide_ping then __psycoop_hide_ping(92) end
+    end
+
+    function __psycoop_tick_team_checkpoint()
+        local cp = __psycoop_team_cp
+        if not cp then return end
+        if (__psycoop_level or "") ~= cp.lvl then return end
+        if DrawText then
+            DrawText(cp.x, cp.y + 195, cp.z, "[ TEAM CHECKPOINT: " .. cp.owner .. " (/returncp) ]", 1.0)
+        end
+        if (__psycoop_phys_ticks or 0) == 0 and __psycoop_show_ping then
+            __psycoop_show_ping(92, cp.x, cp.y, cp.z, "TEAM CP (" .. cp.owner .. ")")
+        end
+    end
+
     function __psycoop_tick_boss_combat()
         if __psycoop_boss_hit_iframes and __psycoop_boss_hit_iframes > 0 then
             __psycoop_boss_hit_iframes = __psycoop_boss_hit_iframes - 1
         end
         __psycoop_hook_player_damage_scale()
         __psycoop_tick_coop_revive()
+        __psycoop_phys_ticks = (__psycoop_phys_ticks or 0) + 1
+        if __psycoop_phys_dirty == 1 or __psycoop_phys_ticks >= 60 then
+            __psycoop_phys_ticks = 0
+            if __psycoop_phys_dirty == 1 or (__psycoop_gravity_pct or 100) ~= 100 or (__psycoop_player_speed_pct or 100) ~= 100 then
+                __psycoop_phys_dirty = 0
+                __psycoop_apply_player_physics()
+            end
+        end
+        __psycoop_tick_team_checkpoint()
         __psycoop_boss_scan_ticks = (__psycoop_boss_scan_ticks or 0) + 1
         if __psycoop_boss_scan_ticks >= 30 then
             __psycoop_boss_scan_ticks = 0

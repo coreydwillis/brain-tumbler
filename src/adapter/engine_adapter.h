@@ -100,6 +100,34 @@ public:
                          std::to_string(damage_pct) + ", " + std::to_string(health_pct) + ", " +
                          std::to_string(speed_pct) + ") end");
     }
+    // Server-wide fun physics modifiers (gravity_pct: 25..200, player_speed_pct: 50..250)
+    virtual void set_physics_modifiers(int gravity_pct, int player_speed_pct) {
+        execute_game_lua("if __psycoop_set_physics_modifiers then __psycoop_set_physics_modifiers(" +
+                         std::to_string(gravity_pct) + ", " + std::to_string(player_speed_pct) + ") end");
+    }
+    // Shared Team Psychic Checkpoint 3D beacon (slot 92)
+    virtual void sync_team_checkpoint(const std::string& level_code,
+                                      const std::string& owner_name,
+                                      const Vec3& pos) {
+        auto clean = [](const std::string& s, std::size_t max_len) {
+            std::string out;
+            out.reserve(s.size() < max_len ? s.size() : max_len);
+            for (unsigned char c : s) {
+                if (out.size() >= max_len) break;
+                if (c >= 0x20 && c <= 0x7E && c != '\'' && c != '\\' && c != '\n' && c != '\r') {
+                    out.push_back(static_cast<char>(c));
+                }
+            }
+            return out;
+        };
+        execute_game_lua("if __psycoop_set_team_checkpoint then __psycoop_set_team_checkpoint('" +
+                         clean(level_code, 16) + "', '" + clean(owner_name, 24) + "', " +
+                         std::to_string(pos.x) + ", " + std::to_string(pos.y) + ", " +
+                         std::to_string(pos.z) + ") end");
+    }
+    virtual void clear_team_checkpoint() {
+        execute_game_lua("if __psycoop_clear_team_checkpoint then __psycoop_clear_team_checkpoint() end");
+    }
     // Inform Lua bridge whether this peer is the authoritative Area-Host for its current level
     virtual void set_area_host_status(bool is_area_host) {
         execute_game_lua(is_area_host

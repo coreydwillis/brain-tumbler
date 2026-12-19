@@ -520,25 +520,33 @@ class LauncherSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = LauncherConfig(
                 mode="host",
+                gamemode="boss_rush",
                 player_collision=True,
                 friendly_fire=True,
                 enemy_damage_pct=200,
                 enemy_health_pct=300,
                 enemy_speed_pct=150,
+                gravity_pct=50,
+                player_speed_pct=150,
                 coop_revive=True,
                 shared_healing=False,
             )
             ini_text = write_ini(Path(tmp), cfg).read_text(encoding="utf-8")
+            self.assertIn("gamemode = boss_rush", ini_text)
             self.assertIn("player_collision = true", ini_text)
             self.assertIn("friendly_fire = true", ini_text)
             self.assertIn("enemy_damage_pct = 200", ini_text)
             self.assertIn("enemy_health_pct = 300", ini_text)
             self.assertIn("enemy_speed_pct = 150", ini_text)
+            self.assertIn("gravity_pct = 50", ini_text)
+            self.assertIn("player_speed_pct = 150", ini_text)
             self.assertIn("coop_revive = true", ini_text)
             self.assertIn("shared_healing = false", ini_text)
 
-        # Ensure GAMEMODES dropdown labels stay short so GTK4 Adw.ComboRow never truncates them with "..."
+        # Ensure GAMEMODES includes boss_rush and dropdown labels stay short so GTK4 Adw.ComboRow never truncates them with "..."
         from psycoopdx_launcher.core import GAMEMODES
+        mode_ids = {gid for gid, _ in GAMEMODES}
+        self.assertIn("boss_rush", mode_ids)
         for _gid, glabel in GAMEMODES:
             self.assertLessEqual(len(glabel), 22, f"Game Mode label too long for ComboRow: {glabel}")
 

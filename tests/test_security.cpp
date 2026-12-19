@@ -1482,6 +1482,162 @@ int main() {
         hnet.stop();
     }
 
+    // 19. v0.9.53 Boss Rush Gauntlet (8th Gamemode), Server-Wide Physics Modifiers (Low Gravity &
+    //     Player Speed), and Shared Team Psychic Checkpoints + /huntstart & /kothstart arg-order fix
+    {
+        std::string all_lua;
+        for (const char* ch : kSharedLuaHelperChunks) all_lua += ch;
+        PSY_CHECK(all_lua.find("SetPhysicsConstant") != std::string::npos);
+        PSY_CHECK(all_lua.find("GetPhysicsConstant") != std::string::npos);
+        PSY_CHECK(all_lua.find("PHYSICS_GRAVITY") != std::string::npos);
+        PSY_CHECK(all_lua.find("PHYSICS_MAXENGLISHSPEED") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_set_physics_modifiers") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_set_team_checkpoint") != std::string::npos);
+
+        class V0953Adapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState state{};
+            int last_grav = 100;
+            int last_spd = 100;
+            int physics_calls = 0;
+            int cp_sync_calls = 0;
+            int cp_clear_calls = 0;
+            Vec3 last_tp{};
+            int tp_calls = 0;
+            std::vector<std::string> hud_messages;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+            void warp_to_level(const std::string& code) override { level = code; }
+            void teleport_local_player(const Vec3& pos) override { last_tp = pos; ++tp_calls; }
+            void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
+            void set_physics_modifiers(int g, int s) override {
+                last_grav = g;
+                last_spd = s;
+                ++physics_calls;
+            }
+            void sync_team_checkpoint(const std::string&, const std::string&, const Vec3&) override {
+                ++cp_sync_calls;
+            }
+            void clear_team_checkpoint() override { ++cp_clear_calls; }
+        };
+
+        V0953Adapter had;
+        V0953Adapter cad;
+        CoopNetworkManager hnet;
+        CoopNetworkManager cnet;
+        GameModeManager gm;
+        GameModeFxState hfx{};
+        GameModeFxState cfx{};
+
+        hnet.set_lan_broadcast_enabled(false);
+        hnet.configure_physics_modifiers(100, 100);
+        PSY_CHECK(hnet.start_host(0, "BossHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "BossPeer"));
+        for (int i = 0; i < 15; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+
+        // 19a. /huntstart & /kothstart argument order fix: round_time_sec vs score_goal
+        GameModeRules gr{};
+        gr.round_time_sec = 210.0f;
+        gr.score_goal = 300;
+        gm.configure_rules(gr);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/huntstart"));
+        auto hunt_goal = hnet.session().global_sync_table().get("scoreGoal");
+        auto hunt_timer = hnet.session().global_sync_table().get("timer");
+        PSY_CHECK(hunt_goal && std::holds_alternative<std::int64_t>(*hunt_goal) && std::get<std::int64_t>(*hunt_goal) == 300);
+        PSY_CHECK(hunt_timer && std::holds_alternative<std::int64_t>(*hunt_timer) && std::get<std::int64_t>(*hunt_timer) == 210);
+
+        // 19b. Boss Rush 7-stage gauntlet start, HUD, auto-enable powers/revive, manual advance & clear
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/mode bossrush"));
+        PSY_CHECK(gm.current_mode(hnet) == GameMode::BossRush);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/bossstart"));
+        PSY_CHECK(had.level == "LLLL");
+        PSY_CHECK(gm.round_state(hnet) == RoundState::Active);
+        PSY_CHECK(hnet.unlock_all_powers() && hnet.unlock_all_items());
+        PSY_CHECK(hnet.coop_revive() && hnet.shared_healing());
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            gm.tick(hnet, 0.04f, &had);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cad.level == "LLLL");
+        const auto boss_panel = build_mode_hud_panel(cnet, gm);
+        PSY_CHECK(boss_panel.visible);
+        PSY_CHECK(boss_panel.title.find("BOSS RUSH") != std::string::npos);
+        PSY_CHECK(boss_panel.title.find("STAGE 1/7") != std::string::npos);
+        // Advance through stages 2..7 and complete gauntlet!
+        for (int s = 2; s <= 7; ++s) {
+            PSY_CHECK(gm.handle_chat_command(hnet, &had, "/nextboss"));
+        }
+        PSY_CHECK(had.level == "MCBB");
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/nextboss")); // Final boss cleared!
+        PSY_CHECK(gm.round_state(hnet) == RoundState::Ended);
+
+        // 19c. Server-Wide Physics Modifiers (/moon, /turbo, /gravity, /speed) sync to Client
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/moon"));
+        PSY_CHECK(hnet.gravity_pct() == 50);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/turbo"));
+        PSY_CHECK(hnet.player_speed_pct() == 150);
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.gravity_pct() == 50);
+        PSY_CHECK(cnet.player_speed_pct() == 150);
+        PSY_CHECK(cad.last_grav == 50 && cad.last_spd == 150);
+
+        // 19d. Shared Team Psychic Checkpoint: Client drops checkpoint, Host sees it & warps back!
+        gm.set_mode(hnet, GameMode::Coop, &had);
+        had.level = "MMI1";
+        cad.level = "MMI1";
+        cad.state.position = Vec3{420.0f, 50.0f, -180.0f};
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(gm.handle_chat_command(cnet, &cad, "/cp"));
+        for (int i = 0; i < 12; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        const auto cp = hnet.active_team_checkpoint();
+        PSY_CHECK(cp.has_value());
+        PSY_CHECK(cp->level_code == "MMI1");
+        PSY_CHECK(cp->owner_name == "BossPeer");
+        PSY_CHECK(had.cp_sync_calls >= 1);
+        const int tp_before = had.tp_calls;
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/returncp"));
+        PSY_CHECK(had.tp_calls == tp_before + 1);
+        PSY_CHECK(std::fabs(had.last_tp.x - 420.0f) < 1.0f);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/clearcp"));
+        PSY_CHECK(!hnet.active_team_checkpoint().has_value());
+
+        cnet.stop();
+        hnet.stop();
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }
