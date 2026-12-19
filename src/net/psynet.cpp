@@ -1,0 +1,288 @@
+#include "net/psynet.h"
+#include <hydrogen.h>
+#include <juice/juice.h>
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <map>
+#include <mutex>
+
+namespace psycoop {
+namespace {
+using Bytes = std::vector<uint8_t>;
+using Clock = std::chrono::steady_clock;
+using namespace std::chrono_literals;
+constexpr char context[] = "PsyNet02";
+constexpr size_t idSize = 16;
+constexpr size_t overhead = hydro_secretbox_HEADERBYTES + 8;
+
+bool relay_only() {
+    const char* value = std::getenv("PSYCOOP_RELAY_ONLY");
+    return value && std::strcmp(value, "1") == 0;
+}
+
+struct Link {
+    std::string id;
+    hydro_kx_keypair host_key{};
+    hydro_kx_session_keypair keys{};
+    Bytes response;
+    // Key exchange establishes per-direction session keys. Host identity
+    // depends on the trusted directory (see docs/psynet-2.md).
+    bool ready = false, accepted = false, remote = false, acknowledged = false;
+    uint64_t tx = 0, highest = 0, window = 0;
+    Clock::time_point seen = Clock::now(), next_signal{}, next_ping{}, last_direct{}, next_probe{};
+    juice_agent_t* ice = nullptr;
+    std::atomic<bool> gathered{false};
+    std::mutex lock;
+    std::deque<Bytes> inbox;
+
+    ~Link() {
+        if (ice) juice_destroy(ice);
+        hydro_memzero(&keys, sizeof keys);
+        hydro_memzero(&host_key, sizeof host_key);
+    }
+
+    // Only exchange address candidates after the game has accepted the join.
+    void start_ice(const std::string& ip) {
+        if (accepted) return;
+        accepted = true;
+        if (relay_only()) return;
+        juice_config_t cfg{};
+        cfg.user_ptr = this;
+        if (ip != "127.0.0.1") {
+            cfg.stun_server_host = ip.c_str();
+            cfg.stun_server_port = 3478;
+        }
+        juice_turn_server_t turn{};
+        turn.host = std::getenv("PSYCOOP_TURN_HOST");
+        turn.username = std::getenv("PSYCOOP_TURN_USER");
+        turn.password = std::getenv("PSYCOOP_TURN_PASSWORD");
+        turn.port = 3478;
+        if (turn.host && turn.username && turn.password) {
+            cfg.turn_servers = &turn;
+            cfg.turn_servers_count = 1;
+        }
+        cfg.cb_gathering_done = [](juice_agent_t*, void* ptr) {
+            static_cast<Link*>(ptr)->gathered = true;
+        };
+        cfg.cb_recv = [](juice_agent_t*, const char* data, size_t len, void* ptr) {
+            auto& link = *static_cast<Link*>(ptr);
+            if (len <= overhead || len > 2176) return;
+            std::lock_guard guard(link.lock);
+            if (link.inbox.size() < 128) link.inbox.emplace_back(data, data+len);
+        };
+        ice = juice_create(&cfg);
+        if (ice) juice_gather_candidates(ice);
+    }
+
+    bool connected() const {
+        if (!ice) return false;
+        auto state = juice_get_state(ice);
+        return state == JUICE_STATE_CONNECTED || state == JUICE_STATE_COMPLETED;
+    }
+
+    bool direct() const {
+        return connected() && Clock::now() - last_direct < 2500ms;
+    }
+
+    Bytes seal(uint8_t type, const Bytes& data) {
+        Bytes plain{type};
+        plain.insert(plain.end(),data.begin(),data.end());
+        Bytes out(overhead + plain.size());
+        ++tx;
+        for (int i=0;i<8;++i) out[i] = uint8_t(tx >> (8*i));
+        if (hydro_secretbox_encrypt(out.data()+8,plain.data(),plain.size(),tx,context,keys.tx)) return {};
+        return out;
+    }
+
+    // Keep one replay window across ICE and directory traffic. Advance
+    // it only after authentication, allowing UDP delivery out of order.
+    Bytes open(const Bytes& packet) {
+        if (!ready || packet.size() <= overhead || packet.size() > 2176) return {};
+        uint64_t seq = 0;
+        for (int i=0;i<8;++i) seq |= uint64_t(packet[i]) << (8*i);
+        if (!seq || (seq <= highest && (highest-seq >= 64 || (window >> (highest-seq) & 1)))) return {};
+        Bytes plain(packet.size()-overhead);
+        if (hydro_secretbox_decrypt(plain.data(),packet.data()+8,packet.size()-8,seq,context,keys.rx)) return {};
+        if (seq > highest) {
+            window = seq-highest >= 64 ? 0 : window << (seq-highest);
+            highest = seq;
+        }
+        window |= uint64_t(1) << (highest-seq);
+        seen = Clock::now();
+        return plain;
+    }
+};
+} // namespace
+
+struct PsyNet::State {
+    UdpTransport& udp;
+    Endpoint relay;
+    std::string code;
+    bool host;
+    std::map<std::string,Link> peers;
+    std::deque<ReceivedDatagram> incoming;
+
+    State(UdpTransport& u, Endpoint ep, std::string room, bool server)
+        : udp(u),relay(ep),code(room),host(server) {}
+
+    void route(Link& link, char type, const Bytes& data) {
+        Bytes packet{'P','S','Y','2',uint8_t(type),uint8_t(code.size())};
+        packet.insert(packet.end(),code.begin(),code.end());
+        packet.insert(packet.end(),link.id.begin(),link.id.end());
+        packet.insert(packet.end(),data.begin(),data.end());
+        udp.send_to(relay,packet);
+    }
+
+    void receive(Link& link, const Bytes& packet, bool via_ice) {
+        auto plain = link.open(packet);
+        if (plain.empty()) return;
+        if (via_ice) link.last_direct = Clock::now();
+        switch (plain.front()) {
+        case 'G':
+            if (incoming.size() < 256)
+                incoming.push_back({{link.id,1},Bytes(plain.begin()+1,plain.end())});
+            break;
+        case 'S':
+            if (!link.ice || !link.gathered || plain.size() > JUICE_MAX_SDP_STRING_LEN) return;
+            if (!link.remote) {
+                std::string sdp(plain.begin()+1,plain.end());
+                link.remote = juice_set_remote_description(link.ice,sdp.c_str()) == 0;
+            }
+            if (link.remote) route(link,'D',link.seal('A',{}));
+            break;
+        case 'A': link.acknowledged = true; break;
+        default: break; // keepalive or path probe
+        }
+    }
+};
+
+PsyNet::PsyNet() = default;
+PsyNet::~PsyNet() = default;
+void PsyNet::reset() { state.reset(); }
+
+bool PsyNet::start(UdpTransport& u, Endpoint ep, const std::string& room, bool host) {
+    static const bool initialized = hydro_init() == 0;
+    if (!initialized || room.empty() || room.size() > 32) return false;
+    state = std::make_unique<State>(u,ep,room,host);
+    if (!host) {
+        std::string id(idSize,0);
+        hydro_random_buf(id.data(),id.size());
+        state->peers[id].id = id;
+        request();
+    }
+    return true;
+}
+
+void PsyNet::request() {
+    if (!state || state->host) return;
+    auto& link = state->peers.begin()->second;
+    state->route(link,link.response.empty()?'Q':'R',link.response);
+}
+
+void PsyNet::input(const Bytes& p) {
+    if (!state || p.size() > 2176 || p.size() < 6+state->code.size()+idSize ||
+        std::memcmp(p.data(),"PSY2",4) || p[5] != state->code.size() ||
+        std::memcmp(p.data()+6,state->code.data(),p[5])) return;
+    auto first = p.begin()+6+p[5];
+    std::string id(first,first+idSize);
+    Bytes data(first+idSize,p.end());
+    auto& peers = state->peers;
+    if (state->host && p[4]=='Q' && data.empty()) {
+        if (!peers.count(id) && peers.size() < 32) {
+            auto& peer = peers[id];
+            peer.id = id;
+            hydro_kx_keygen(&peer.host_key);
+        }
+        if (peers.count(id)) {
+            auto& link = peers.at(id);
+            auto pk = link.host_key.pk;
+            state->route(link,'K',Bytes(pk,pk+hydro_kx_PUBLICKEYBYTES));
+        }
+        return;
+    }
+    auto it = peers.find(id);
+    if (it == peers.end()) return;
+    auto& link = it->second;
+    if (!state->host && p[4]=='K' && data.size()==hydro_kx_PUBLICKEYBYTES) {
+        if (link.response.empty()) {
+            Bytes reply(hydro_kx_N_PACKET1BYTES);
+            if (hydro_kx_n_1(&link.keys,reply.data(),nullptr,data.data())) return;
+            link.response = reply;
+            link.ready = true;
+        }
+        request();
+    } else if (state->host && p[4]=='R' && data.size()==hydro_kx_N_PACKET1BYTES) {
+        if (!link.ready) {
+            if (hydro_kx_n_2(&link.keys,data.data(),nullptr,&link.host_key)) return;
+            link.ready = true;
+        }
+        state->route(link,'D',link.seal('P',{}));
+    } else if (p[4]=='D') state->receive(link,data,false);
+}
+
+Endpoint PsyNet::host_address() const {
+    if (!state || state->host) return {};
+    auto& link = state->peers.begin()->second;
+    return link.highest ? Endpoint{link.id,1} : Endpoint{};
+}
+
+void PsyNet::accept(const Endpoint& ep) {
+    if (state && state->peers.count(ep.ip)) state->peers.at(ep.ip).start_ice(state->relay.ip);
+}
+
+void PsyNet::send(const Endpoint& ep, const Bytes& data) {
+    if (!state || !state->peers.count(ep.ip)) return;
+    auto& link = state->peers.at(ep.ip);
+    if (!link.ready) return;
+    auto packet = link.seal('G',data);
+    if (link.direct() && juice_send(link.ice,reinterpret_cast<const char*>(packet.data()),packet.size())==0) return;
+    state->route(link,'D',packet);
+}
+
+bool PsyNet::using_ice() const {
+    if (state) for (auto& entry: state->peers) if (entry.second.direct()) return true;
+    return false;
+}
+
+void PsyNet::tick() {
+    if (!state) return;
+    auto now = Clock::now();
+    for (auto& [id,link]:state->peers) {
+        if (!link.ready) continue;
+        std::deque<Bytes> queue;
+        {
+            std::lock_guard guard(link.lock);
+            queue.swap(link.inbox);
+        }
+        for (auto& packet:queue) state->receive(link,packet,true);
+        if (!state->host && now >= link.next_ping) {
+            state->route(link,'D',link.seal('P',{}));
+            link.next_ping = now + 5s;
+        }
+        if (link.gathered && !link.acknowledged && now >= link.next_signal) {
+            char sdp[JUICE_MAX_SDP_STRING_LEN]{};
+            if (juice_get_local_description(link.ice,sdp,sizeof sdp)==0 && std::strlen(sdp)<1200)
+                state->route(link,'D',link.seal('S',Bytes(sdp,sdp+std::strlen(sdp))));
+            link.next_signal = now + 1s;
+        }
+        if (now >= link.next_probe && link.connected()) {
+            auto packet = link.seal('P',{});
+            juice_send(link.ice,reinterpret_cast<const char*>(packet.data()),packet.size());
+            link.next_probe = now + 500ms;
+        }
+    }
+    if (state->host) std::erase_if(state->peers,[now](const auto& item) {
+        return now-item.second.seen > 30s;
+    });
+}
+
+bool PsyNet::poll(ReceivedDatagram& out) {
+    if (!state || state->incoming.empty()) return false;
+    out = std::move(state->incoming.front());
+    state->incoming.pop_front();
+    return true;
+}
+} // namespace psycoop

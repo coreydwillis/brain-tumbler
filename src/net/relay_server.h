@@ -3,7 +3,9 @@
 // MIT-licensed, zero-dependency UDP matchmaking & NAT hole-punching relay server
 // for online Psychonauts multiplayer without manual router port forwarding (#5).
 //
-// Control protocol (UTF-8 pipe-delimited):
+// PsyNet 2 registers with REGISTER2 and lists with LIST2. It uses PSY2
+// unicast routes and never publishes host addresses in the browser.
+// Legacy control protocol (UTF-8 pipe-delimited):
 //   Host   -> Relay: PSYRELAY1|REGISTER|<room_code>|<players>|<max>|<gamemode>|<level>|<host_name>
 //   Relay  -> Host : PSYRELAY1|REGISTERED|<room_code>|<public_ip>|<public_port>
 //   Host   -> Relay: PSYRELAY1|UNREGISTER|<room_code>
@@ -52,6 +54,8 @@ struct RelayRoom {
     bool is_public = true;
     bool has_password = false;
     std::vector<RelayClientEntry> clients;
+    bool psynet2 = false;
+    std::unordered_map<std::string, RelayClientEntry> routes;
     std::chrono::steady_clock::time_point last_heartbeat{};
 };
 
@@ -261,7 +265,48 @@ private:
         return out;
     }
 
+    // PSY2 | type | code length | code | opaque 16-byte connection id | payload.
+    // Every connection gets its own route. Never broadcast encrypted frames.
+    void route_v2(const ReceivedDatagram& d) {
+        const auto& p = d.payload;
+        if (p.size() < 23 || p.size() > kMaxRelayPacketBytes + 128 ||
+            p[5] > 32 || p.size() < 22u + p[5]) return;
+        const bool request = p[4] == 'Q';
+        if (request && p.size() != 22u + p[5]) return;
+        if (request ? !check_control_rate_limit(d.from) : !check_relay_rate_limit(d.from)) return;
+        std::string code(p.begin()+6, p.begin()+6+p[5]);
+        if (!is_valid_room_code(code)) return;
+        auto it = rooms_.find(code);
+        if (it == rooms_.end() || !it->second.psynet2) {
+            if (request) send_text(transport_, d.from, "PSYRELAY1|NOTFOUND|" + code);
+            return;
+        }
+        auto& room = it->second;
+        std::string id(p.begin()+6+p[5], p.begin()+22+p[5]);
+        auto& routes = room.routes;
+        auto now = std::chrono::steady_clock::now();
+        if (d.from == room.host_endpoint) {
+            if (p[4] != 'K' && p[4] != 'D') return;
+            auto route = routes.find(id);
+            if (route == routes.end()) return;
+            transport_.send_to(route->second.endpoint, p);
+        } else {
+            if (request && !routes.count(id) && routes.size() < 32)
+                routes.emplace(id, RelayClientEntry{d.from, now});
+            auto route = routes.find(id);
+            if (route == routes.end() || !(route->second.endpoint == d.from)) return;
+            if (!request && p[4] != 'R' && p[4] != 'D') return;
+            route->second.last_seen = now;
+            transport_.send_to(room.host_endpoint, p);
+        }
+        ++relayed_packets_;
+    }
+
     void handle_datagram(const ReceivedDatagram& dgram) {
+        if (dgram.payload.size() >= 4 && std::memcmp(dgram.payload.data(), "PSY2", 4) == 0) {
+            route_v2(dgram);
+            return;
+        }
         // Check UTF-8 control messages ("PSYRELAY1|...") BEFORE binary 'P','S','Y','R' packets
         // so "PSYRELAY1|" never collides with the 4-byte 'P','S','Y','R' binary prefix.
         const bool is_control =
@@ -286,6 +331,7 @@ private:
             auto it = rooms_.find(code);
             if (it == rooms_.end()) return;
             auto& room = it->second;
+            if (room.psynet2) return;
             if (dgram.from == room.host_endpoint) {
                 for (const auto& client : room.clients) {
                     transport_.send_to(client.endpoint, dgram.payload);
@@ -319,7 +365,7 @@ private:
         }
 
         const std::string& cmd = parts[1];
-        if (cmd == "REGISTER" && parts.size() >= 8) {
+        if ((cmd == "REGISTER" || cmd == "REGISTER2") && parts.size() >= 8) {
             const std::string& code = parts[2];
             if (!is_valid_room_code(code)) return;
 
@@ -358,6 +404,7 @@ private:
             }
 
             RelayRoom& room = rooms_[code];
+            room.psynet2 = cmd == "REGISTER2";
             room.room_code = code;
             room.host_endpoint = dgram.from;
             const int pcount = std::atoi(parts[3].c_str());
@@ -407,7 +454,7 @@ private:
             std::size_t client_count = 0;
             for (const auto& [_, room] : rooms_) {
                 if (room.is_public) ++public_count;
-                client_count += room.clients.size();
+                client_count += room.clients.size() + room.routes.size();
             }
             const auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::steady_clock::now() - started_at_).count();
@@ -426,14 +473,14 @@ private:
             return;
         }
 
-        if (cmd == "LIST") {
+        if (cmd == "LIST" || cmd == "LIST2") {
             std::size_t sent = 0;
             for (const auto& [_, room] : rooms_) {
-                if (!room.is_public) continue;
+                if (!room.is_public || room.psynet2 != (cmd == "LIST2")) continue;
                 if (sent >= kMaxListResults) break;
                 std::ostringstream oss;
                 oss << "PSYRELAY1|LOBBY|" << room.room_code << "|"
-                    << room.host_endpoint.ip << "|" << room.host_endpoint.port << "|"
+                    << (room.psynet2 ? "0.0.0.0" : room.host_endpoint.ip) << "|" << room.host_endpoint.port << "|"
                     << static_cast<unsigned>(room.player_count) << "|"
                     << static_cast<unsigned>(room.max_players) << "|"
                     << room.gamemode << "|" << room.host_level << "|" << room.host_name << "|"
@@ -453,6 +500,7 @@ private:
                 return;
             }
             auto& room = it->second;
+            if (room.psynet2) return;
             // Coordinate simultaneous NAT hole-punching between Client and Host.
             // Clients are added to room.clients only if/when they actually send PSYR relay packets,
             // so direct-P2P clients never receive unwanted relayed traffic from other peers.
@@ -492,6 +540,9 @@ private:
             if (age > room_ttl_sec_) {
                 it = rooms_.erase(it);
             } else {
+                std::erase_if(it->second.routes, [now](const auto& entry) {
+                    return now - entry.second.last_seen > std::chrono::seconds(30);
+                });
                 auto& clients = it->second.clients;
                 clients.erase(
                     std::remove_if(clients.begin(), clients.end(),

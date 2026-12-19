@@ -1,0 +1,93 @@
+#include "net/psynet.h"
+#include "net/relay_server.h"
+#include <array>
+#include <cstdio>
+#include <thread>
+
+using namespace psycoop;
+#define REQUIRE(x) do { if (!(x)) { std::fprintf(stderr, "Failed: %s\n", #x); return 1; } } while (0)
+
+int main(int argc, char**) {
+    using namespace std::chrono_literals;
+    const bool relay_only = argc > 1;
+    PsyCoopRelayServer relay;
+    REQUIRE(relay.start(0));
+    Endpoint ep{"127.0.0.1",relay.local_port()};
+    UdpTransport sockets[3];
+    PsyNet links[3];
+    for (auto& socket:sockets) REQUIRE(socket.bind(0));
+    const std::string registration = "PSYRELAY1|REGISTER2|TEST|1|16|coop|CAMA|Raz|1|0|My camp";
+    REQUIRE(sockets[0].send_to(ep,{registration.begin(),registration.end()}));
+    REQUIRE(links[0].start(sockets[0],ep,"TEST",true));
+    std::this_thread::sleep_for(10ms);
+    relay.poll_once();
+    UdpTransport browser;
+    REQUIRE(browser.bind(0));
+    auto list = [&](const std::string& cmd) {
+        browser.send_to(ep,{cmd.begin(),cmd.end()});
+        for (int i=0;i<100;i++) {
+            relay.poll_once();
+            ReceivedDatagram reply;
+            if (browser.poll_receive(reply)) return std::string(reply.payload.begin(),reply.payload.end());
+            std::this_thread::sleep_for(1ms);
+        }
+        return std::string{};
+    };
+    REQUIRE(list("PSYRELAY1|LIST")=="PSYRELAY1|LIST_END|0");
+    REQUIRE(list("PSYRELAY1|LIST2").starts_with("PSYRELAY1|LOBBY|TEST|0.0.0.0|"));
+    for (int i=1;i<=2;++i) REQUIRE(links[i].start(sockets[i],ep,"TEST",false));
+
+    bool sent[3]{}, received[3]{};
+    Endpoint remote[3];
+    int deliveries = 0;
+    auto pump = [&]() {
+        relay.poll_once();
+        for (int i=0;i<3;++i) {
+            ReceivedDatagram d;
+            while (sockets[i].poll_receive(d)) {
+                if (d.payload.size()>22 && d.payload[4]=='D') {
+                    auto corrupt = d.payload;
+                    corrupt.back() ^= 1;
+                    links[i].input(corrupt);
+                }
+                links[i].input(d.payload);
+                links[i].input(d.payload); // duplicate must not deliver twice
+            }
+            links[i].tick();
+        }
+        std::this_thread::sleep_for(5ms);
+    };
+    for (int tick=0;tick<1200;++tick) {
+        pump();
+        for (int i=1;i<=2;++i) {
+            auto peer = links[i].host_address();
+            if (peer.port && !sent[i]) {
+                links[i].send(peer,{uint8_t(i)});
+                sent[i]=true;
+            }
+        }
+        ReceivedDatagram d;
+        while (links[0].poll(d)) {
+            REQUIRE(d.payload.size()==1 && (d.payload[0]==1 || d.payload[0]==2));
+            ++deliveries;
+            remote[d.payload[0]]=d.from;
+            links[0].send(d.from,d.payload);
+            links[0].accept(d.from);
+        }
+        for (int i=1;i<=2;++i) while (links[i].poll(d)) {
+            REQUIRE(!received[i] && d.payload.size()==1 && d.payload[0]==i);
+            links[i].accept(d.from);
+            received[i]=true;
+        }
+        if (received[1] && received[2] && (relay_only ||
+            (links[1].using_ice() && links[2].using_ice() && links[0].using_ice()))) break;
+    }
+    REQUIRE(deliveries==2 && received[1] && received[2]);
+    REQUIRE(!(remote[1]==remote[2]));
+    for (auto& link:links) REQUIRE(link.using_ice()!=relay_only);
+    if (!relay_only) relay.stop();
+    links[1].send(links[1].host_address(),{42});
+    ReceivedDatagram result;
+    for (int i=0;i<100 && !links[0].poll(result);++i) pump();
+    REQUIRE(result.from==remote[1] && result.payload==std::vector<uint8_t>{42});
+}

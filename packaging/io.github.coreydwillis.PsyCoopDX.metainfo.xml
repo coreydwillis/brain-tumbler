@@ -55,6 +55,9 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.0" date="2026-12-19">
+      <description><p>PsyNet 2 adds encrypted online rooms, automatic ICE connections and a dedicated relay fallback. Use version 1.1 on all peers and the server.</p></description>
+    </release>
     <release version="1.0.0" date="2026-12-19">
       <description><p>Host and join multiplayer sessions, with updated online lobby handling and a shared player and server name filter.</p></description>
     </release>

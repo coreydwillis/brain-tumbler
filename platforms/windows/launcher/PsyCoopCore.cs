@@ -29,6 +29,7 @@ namespace PsyCoopDX
         public int RelayPort = 27779;
         public string RoomCode = "";
         public string ServerName = "";
+        public bool RelayOnly;
         public bool PublicListing = true;
         public string Password = "";
         public bool UnlockAllPowers = false;
@@ -313,6 +314,30 @@ namespace PsyCoopDX
             return "Invalid relay address. Use hostname:port or IP:port (e.g. relay.example.com:27779).";
         }
 
+        public static string DefaultDirectory()
+        {
+            try
+            {
+                var spec = Environment.GetEnvironmentVariable("PSYCOOP_DIRECTORY");
+                if (String.IsNullOrWhiteSpace(spec))
+                {
+                    var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt");
+                    request.Timeout = request.ReadWriteTimeout = 5000;
+                    request.AllowAutoRedirect = false;
+                    using (var response = request.GetResponse())
+                    using (var reader = new StreamReader(response.GetResponseStream()))
+                    {
+                        var buffer = new char[265];
+                        int n = reader.ReadBlock(buffer, 0, buffer.Length);
+                        if (n == buffer.Length) return "";
+                        spec = new string(buffer, 0, n).Trim();
+                    }
+                }
+                return ParseRelayHostPort(spec) == null ? "" : spec;
+            }
+            catch (Exception) { return ""; }
+        }
+
         public static bool IsRoomCode(string code)
         {
             return Regex.IsMatch(code ?? "", @"^(?![0-9]+$)[A-Za-z0-9_-]{2,32}$");
@@ -554,7 +579,7 @@ namespace PsyCoopDX
                 {
                     udp.Client.ReceiveTimeout = 350;
                     var sw = Stopwatch.StartNew();
-                    var req = Encoding.UTF8.GetBytes("PSYRELAY1|LIST");
+                    var req = Encoding.UTF8.GetBytes("PSYRELAY1|LIST2");
                     udp.Connect(hp.Item1, hp.Item2);
                     udp.Send(req, req.Length);
                     while (sw.ElapsedMilliseconds < 1200)
@@ -863,6 +888,7 @@ namespace PsyCoopDX
 
             // Password is passed ONLY via environment variable so plaintext is never written to psycoopdx.ini.
             psi.EnvironmentVariables["PSYCOOP_MULTIPLAYER"] = "1";
+            if (opts.RelayOnly) psi.EnvironmentVariables["PSYCOOP_RELAY_ONLY"] = "1";
             psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = SanitizeIniValue(opts.Password, 64);
 
             bool isSteam = gameDir.ToLowerInvariant().Contains("steamapps") ||

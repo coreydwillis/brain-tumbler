@@ -373,6 +373,9 @@ final class LauncherModel: ObservableObject {
         didSet { UserDefaults.standard.set(serverName, forKey: "psycoop.serverName") }
     }
     @Published var hostPassword: String = ""
+    @Published var relayOnly = UserDefaults.standard.bool(forKey: "psycoop.relayOnly") {
+        didSet { UserDefaults.standard.set(relayOnly, forKey: "psycoop.relayOnly") }
+    }
     @Published var publicListing: Bool = (UserDefaults.standard.object(forKey: "psycoop.publicListing") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(publicListing, forKey: "psycoop.publicListing") }
     }
@@ -397,7 +400,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.0"
         return "v\(ver)"
     }()
 
@@ -417,6 +420,24 @@ final class LauncherModel: ObservableObject {
     init() {
         scanner.start()
         wordFilter.refreshInBackground()
+        Task { @MainActor [weak self] in
+            guard let self, self.relayServer.isEmpty else { return }
+            var spec = ProcessInfo.processInfo.environment["PSYCOOP_DIRECTORY"] ?? ""
+            if spec.isEmpty {
+                let url = URL(string: "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt")!
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 5
+                guard let (data, response) = try? await URLSession.shared.data(for: request),
+                      (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 264,
+                      let text = String(data: data, encoding: .ascii) else { return }
+                spec = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            guard self.relayServer.isEmpty, NetworkUtils.parseHostPort(spec) != nil else { return }
+            self.relayServer = spec
+            if UserDefaults.standard.string(forKey: "psycoop.hostConnMode") == nil {
+                self.hostConnectionMode = .relay
+            }
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self else { return }
             let polled = self.scanner.poll()
@@ -927,7 +948,10 @@ final class LauncherModel: ObservableObject {
         launch(cfg)
     }
 
-    private func launch(_ cfg: CoopLaunchConfig) {
+    private func launch(_ input: CoopLaunchConfig) {
+        var settings = input
+        settings.relayOnly = relayOnly
+        let cfg = settings
         guard !isLaunching else { return }
         isLaunching = true
         let targetURL = URL(fileURLWithPath: appPath)
@@ -1525,7 +1549,7 @@ struct ContentView: View {
                     if model.hostConnectionMode == .relay {
                         Section("Online Relay Settings") {
                             HStack {
-                                TextField("Relay Server Address (hostname:27779)", text: $model.relayServer)
+                                TextField("PsyNet 2 server (hostname:27779)", text: $model.relayServer)
                                     .onChange(of: model.relayServer) { _ in
                                         model.relayTestStatus = nil
                                         model.relayTestOnline = nil
@@ -1662,6 +1686,9 @@ struct ContentView: View {
                 Picker("Join Method", selection: $model.joinViewMode) {
                     Text(model.lanLobbies.isEmpty ? "LAN & Invite Code" : "LAN & Invite Code (\(model.lanLobbies.count))").tag(JoinViewMode.lan)
                     Text("Online Browser").tag(JoinViewMode.online)
+                }
+                .onChange(of: model.joinViewMode) { method in
+                    if method == .online && !model.relayServer.isEmpty { model.refreshOnlineLobbies() }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -1968,6 +1995,8 @@ struct ContentView: View {
                 Form {
                     Section("Player Identity & Installation") {
                         TextField("Display Name", text: $model.hostName)
+                        Toggle("PsyNet 2 relay only", isOn: $model.relayOnly)
+                            .help("Skip direct connections to keep your network addresses private from other players.")
                         HStack {
                             Image(systemName: model.isGameInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                                 .foregroundColor(model.isGameInstalled ? .green : .orange)

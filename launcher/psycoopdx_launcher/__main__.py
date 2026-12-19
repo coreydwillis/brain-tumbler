@@ -4,6 +4,8 @@ import argparse
 import random
 import sys
 import threading
+import os
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -286,6 +288,28 @@ def run_gui(
 
             GLib.timeout_add(1000, self._poll_lan_lobbies)
             self._check_updates_async(silent=True)
+            if not self.host_relay_row.get_text().strip():
+                threading.Thread(target=self._discover_psynet, args=(not saved_conn,), daemon=True).start()
+
+        def _discover_psynet(self, first_run: bool) -> None:
+            spec = os.environ.get("PSYCOOP_DIRECTORY", "").strip()
+            if not spec:
+                try:
+                    url = "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt"
+                    with urllib.request.urlopen(url, timeout=5) as response:
+                        spec = response.read(265).decode("ascii").strip()
+                except (OSError, UnicodeError, ValueError):
+                    return
+            if len(spec) > 260 or not parse_host_port(spec, 27779):
+                return
+
+            def apply_directory():
+                if not self.host_relay_row.get_text().strip():
+                    self.host_relay_row.set_text(spec)
+                    if first_run:
+                        self._apply_host_conn_mode("relay", save=False)
+                return False
+            GLib.idle_add(apply_directory)
 
         # ---- actions & menu ----
 
@@ -1069,7 +1093,7 @@ def run_gui(
             # Online Relay Settings (shown ONLY when "Online Relay Server" is selected)
             self.host_online_group = Adw.PreferencesGroup(
                 title=esc("Online Relay Settings"),
-                description=esc("Use a psycoop_relay server for internet play without VPNs or port forwarding."),
+                description=esc("PsyNet 2 connects automatically. Share the invite with friends running 1.1 or newer."),
             )
             self.host_relay_row = Adw.EntryRow(
                 title="Relay Server Address (hostname:27779)",
@@ -1377,6 +1401,13 @@ def run_gui(
             self.profile_name_row = Adw.EntryRow(title="Display Name", text=default_name)
             self.profile_name_row.connect("changed", self._on_profile_name_changed)
             ident_group.add(self.profile_name_row)
+            self.relay_only_row = Adw.SwitchRow(
+                title="PsyNet 2 relay only",
+                subtitle="Skip direct connections to keep your network addresses private from other players.",
+            )
+            self.relay_only_row.set_active(bool(self.prefs.get("relay_only", False)))
+            self.relay_only_row.connect("notify::active", self._save_prefs_from_ui)
+            ident_group.add(self.relay_only_row)
 
             self.dir_row = Adw.EntryRow(title="Psychonauts Game Folder", text=str(self.game_dir))
             self.dir_row.connect("changed", lambda *_: self._refresh_game_install_status())
@@ -1745,6 +1776,8 @@ def run_gui(
             self.lan_group.set_visible(view == "lan")
             self.direct_group.set_visible(view == "lan")
             self.online_group.set_visible(view == "online")
+            if view == "online" and self.join_relay_row.get_text().strip():
+                self._on_refresh_online_lobbies()
 
         def _sync_relay_text(self, value: str, source: str) -> None:
             if self._syncing_relay:
@@ -2185,6 +2218,8 @@ def run_gui(
         def _save_prefs_from_ui(self, *_args) -> None:
             pname = self._get_player_name()
             self.prefs["player_name"] = pname
+            if hasattr(self, "relay_only_row"):
+                self.prefs["relay_only"] = self.relay_only_row.get_active()
             self.prefs["host_name"] = pname
             self.prefs["join_name"] = pname
             self.prefs["port"] = self._current_host_port()
@@ -2959,6 +2994,7 @@ def run_gui(
         def _do_launch(self, cfg: LauncherConfig) -> None:
             game_dir = resolve_game_dir(self.dir_row.get_text().strip())
             try:
+                cfg.relay_only = self.relay_only_row.get_active()
                 proc = launch_psychonauts(game_dir, cfg)
                 log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
                 log_path = Path.home() / ".local" / "share" / "psycoopdx" / f"game-{log_role}.log"

@@ -140,6 +140,7 @@ public struct CoopLaunchConfig: Sendable {
     public var roomCode: String
     public var serverName: String
     public var lobbyPassword: String
+    public var relayOnly = false
     public var publicListing: Bool
     public var unlockAllPowers: Bool
     public var unlockAllItems: Bool
@@ -835,7 +836,7 @@ public enum NetworkUtils {
         defer { freeaddrinfo(res) }
 
         let start = Date()
-        let req = Array("PSYRELAY1|LIST".utf8)
+        let req = Array("PSYRELAY1|LIST2".utf8)
         _ = sendto(s, req, req.count, 0, first.pointee.ai_addr, first.pointee.ai_addrlen)
 
         var found: [String: RelayLobby] = [:]
@@ -1312,6 +1313,7 @@ public enum GameLauncher {
         env["PSYCOOP_ROOM_CODE"] = String(safeRoomCode)
         env["PSYCOOP_SERVER_NAME"] = cleanEnv(config.serverName, maxLen: 48).replacingOccurrences(of: "|", with: "-")
         env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
+        if config.relayOnly { env["PSYCOOP_RELAY_ONLY"] = "1" }
         env["PSYCOOP_PUBLIC"] = config.publicListing ? "1" : "0"
         env["PSYCOOP_UNLOCK_ALL_POWERS"] = config.unlockAllPowers ? "1" : "0"
         env["PSYCOOP_UNLOCK_ALL_ITEMS"] = config.unlockAllItems ? "1" : "0"

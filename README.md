@@ -97,7 +97,7 @@ Need more help? See the step-by-step [Getting Started guide](docs/getting-starte
 3. If you're on the same Wi-Fi as the host, their game shows up in the list. Just click **Join**.
 4. Otherwise, paste the invite code your friend sent you and click **Join & Launch**.
 
-**Playing over the internet?** If you aren't on the same network, there are a few ways to connect. The easiest is a free tool like [Tailscale](https://tailscale.com), which makes your computers act like they're on the same Wi-Fi. If someone in your group wants to run a small server, the [Online Server guide](docs/online-relay.md) shows how. That also gets you a server browser and password-protected lobbies.
+**Playing over the internet?** Select PsyNet 2, enter your community server if needed, and share the full invite. A friend running 1.1 can paste it directly. To run a community server, see [Host PsyNet 2 on one machine](docs/psynet-2.md).
 
 ## Controls
 

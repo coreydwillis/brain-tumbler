@@ -44,7 +44,7 @@ namespace PsyCoopDX
         InfoBar modeSummaryBar;
         TextField tbPort, tbInviteCode, tbRelayHost, tbRoomCode, tbServerName, tbHostPassword;
         Surface relayCard, advancedCoopCard, partyRulesCard;
-        ToggleSwitch tgPublicListing, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
+        ToggleSwitch tgRelayOnly, tgPublicListing, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
         ToggleSwitch tgUnlockPowers, tgUnlockItems, tgFreeRoam, tgShowStoryIntro, tgHubPortal;
         ToggleSwitch tgCoopRevive, tgSharedHealing, tgPlayerCollision, tgFriendlyFire, tgOneHitKo;
         ToggleSwitch tgEnemiesAttack, tgAttackPassive, tgPeacefulAggressive, tgCaughtJoinSeekers;
@@ -98,9 +98,15 @@ namespace PsyCoopDX
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
-                Shown += (o, e) => {
+                Shown += async (o, e) => {
                     System.Threading.ThreadPool.QueueUserWorkItem(_ => PsyCoopCore.RefreshNames());
                     BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
+                    var spec = await Task.Run(() => PsyCoopCore.DefaultDirectory());
+                    if (!IsDisposed && spec.Length > 0 && tbRelayHost.Text.Length == 0 && tbBrowserRelay.Text.Length == 0)
+                    {
+                        tbRelayHost.Text = spec;
+                        cbHostTransport.SelectedIndex = 1;
+                    }
                 };
         }
 
@@ -353,6 +359,8 @@ namespace PsyCoopDX
                 pages[i].Visible = (i == idx);
                 navItems[i].Selected = (i == idx);
             }
+            if (AutomaticChecks && idx == 1 && tbBrowserRelay.Text.Trim().Length > 0)
+                RefreshOnlineLobbiesAsync();
             btnPrimaryLaunch.Text = idx == 1 ? "Join & Launch" : "Host & Launch";
         }
 
@@ -460,6 +468,19 @@ namespace PsyCoopDX
             profCard.Controls.Add(lHint);
             y += 96;
 
+            var privacyFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "PsyCoopDX", "relay-only");
+            y = AddToggleRow(page, y, "PsyNet 2 relay only", "Keep your network addresses private from other players",
+                File.Exists(privacyFile), out tgRelayOnly);
+            tgRelayOnly.CheckedChanged += (o, e) => {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(privacyFile));
+                    if (tgRelayOnly.Checked) File.WriteAllText(privacyFile, "1");
+                    else File.Delete(privacyFile);
+                }
+                catch (Exception) { statusLabel.Text = "Relay preference applies to this session only."; }
+            };
             y = AddHeading(page, "Psychonauts Installation", y);
             var dirCard = AddCard(page, y, 64);
             tbGameDir = new TextField { Bounds = new Rectangle(14, 16, dirCard.Width - 150, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -627,7 +648,7 @@ namespace PsyCoopDX
             netCard.Controls.Add(lt);
             cbHostTransport = new FluentCombo { Bounds = new Rectangle(180, 12, 320, 32) };
             cbHostTransport.Items.Add("LAN / Direct IP / Tailscale");
-            cbHostTransport.Items.Add("Online - PsyNet Relay Server");
+            cbHostTransport.Items.Add("Online - PsyNet 2");
             cbHostTransport.SelectedIndex = 0;
             cbHostTransport.SelectedIndexChanged += (o, e) => UpdateRelayVisibility();
             netCard.Controls.Add(cbHostTransport);
@@ -860,6 +881,12 @@ namespace PsyCoopDX
             srvCard.Controls.Add(lr);
             tbBrowserRelay = new TextField { Bounds = new Rectangle(130, 12, srvCard.Width - 380, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             srvCard.Controls.Add(tbBrowserRelay);
+            tbBrowserRelay.Box.TextChanged += (o,e) => {
+                if (tbRelayHost.Text != tbBrowserRelay.Text) tbRelayHost.Text = tbBrowserRelay.Text;
+            };
+            tbRelayHost.Box.TextChanged += (o,e) => {
+                if (tbBrowserRelay.Text != tbRelayHost.Text) tbBrowserRelay.Text = tbRelayHost.Text;
+            };
 
             var btnRefresh = Theme.Button("Refresh", true, Theme.GlyphRefresh).Fit(108);
             btnRefresh.Location = new Point(srvCard.Width - btnRefresh.Width - 12, 12);
@@ -1237,6 +1264,7 @@ namespace PsyCoopDX
                 SkipIntro = tgSkipIntro.Checked,
                 KeepCutscenes = tgKeepCutscenes.Checked,
                 ServerName = tbServerName.Text.Trim(),
+                RelayOnly = tgRelayOnly.Checked,
                 PublicListing = tgPublicListing.Checked,
                 UnlockAllPowers = tgUnlockPowers.Checked,
                 UnlockAllItems = tgUnlockItems.Checked,
@@ -1461,6 +1489,7 @@ namespace PsyCoopDX
                 if (IsDisposed) return;
                 BeginInvoke(new Action(() =>
                 {
+                    if (tbBrowserRelay.Text.Trim() != spec) return;
                     var res = t.IsFaulted ? new RelayQueryResult { Message = "Query failed." } : t.Result;
                     relayStatusBar.Severity = res.Reachable ? Severity.Success : Severity.Warning;
                     relayStatusBar.Text = res.Message;
