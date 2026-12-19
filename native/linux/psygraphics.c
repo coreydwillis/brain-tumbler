@@ -111,11 +111,15 @@ static fn_SpriteDataArray_ElementGet     sym_SpriteElementGet = NULL;
 
 static fn_HudRender orig_PersistentHUD_Render = NULL;
 static fn_HudRender orig_HUDCounter_Render = NULL;
+static fn_HudRender orig_RenderFrame = NULL;
 static fn_CreateBitmapTexture orig_CreateBitmapTexture = NULL;
 static uint8_t *g_trampoline_page = NULL;
 static size_t g_trampoline_used = 0;
 static int g_hud_hooks_installed = 0;
 static int g_blur_hook_installed = 0;
+static int g_render_hook_installed = 0;
+static int g_render_started = 0;
+static int g_swap_count = 0;
 static int g_blur_textures_upscaled = 0;
 static int g_shadow_textures_upscaled = 0;
 static int g_shadow_dist_patched = 0;
@@ -518,6 +522,29 @@ static void install_postfx_and_texture_patches(void) {
     }
 }
 
+static void apply_frame_enhancements(void);
+
+static void hook_RenderFrame(void *self) {
+    g_render_started = 1;
+    apply_frame_enhancements();
+    if (orig_RenderFrame) {
+        orig_RenderFrame(self);
+    }
+}
+
+static void install_render_hook_if_needed(void) {
+    if (g_render_hook_installed) return;
+    g_render_hook_installed = 1;
+    void *p_rf = dlsym(RTLD_DEFAULT, "_ZN7GameApp11RenderFrameEv");
+    if (p_rf) {
+        /* push ebp; mov ebp,esp; push esi; push ebx */
+        static const uint8_t expected_rf[5] = { 0x55, 0x89, 0xE5, 0x56, 0x53 };
+        orig_RenderFrame = (fn_HudRender)install_x86_hook(
+            p_rf, expected_rf, sizeof(expected_rf), (void *)hook_RenderFrame
+        );
+    }
+}
+
 static void install_blur_hook_if_needed(void) {
     if (g_blur_hook_installed) return;
     g_blur_hook_installed = 1;
@@ -563,6 +590,7 @@ static void init_once(void) {
     sym_SetFieldOfView     = (fn_ECamera_SetFieldOfView)dlsym(RTLD_DEFAULT, "_ZN7ECamera14SetFieldOfViewEffff");
     sym_SpriteElementGet   = (fn_SpriteDataArray_ElementGet)dlsym(RTLD_DEFAULT, "_ZN10EDataArrayI7ESpriteE10ElementGetEj");
     reset_diag_log();
+    install_render_hook_if_needed();
     install_hud_hooks_if_needed();
     install_blur_hook_if_needed();
     patch_npc_shadow_distance_if_needed();
@@ -823,7 +851,11 @@ int SDL_GL_SetAttribute(int attr, int value) {
 
 void SDL_GL_SwapBuffers(void) {
     init_once();
-    apply_frame_enhancements();
+    g_swap_count++;
+    /* Never touch gGameApp during ERenderer::initPlatform() before GameApp::StartUp() finishes */
+    if (orig_RenderFrame == NULL && g_swap_count >= 5) {
+        apply_frame_enhancements();
+    }
     if (real_SDL_GL_SwapBuffers) {
         real_SDL_GL_SwapBuffers();
     }
