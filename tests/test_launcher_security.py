@@ -581,9 +581,13 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("one_hit_ko", ps1_text)
 
         # Ensure Adw.Toast disables Pango markup and every Adw.ComboRow uses the non-ellipsizing list factory
+        # and never passes esc() into Adw.ComboRow (which defaults to use_markup=False in libadwaita 1.8+)
         import re as _re
         main_py = (Path(__file__).resolve().parent.parent / "launcher" / "psycoopdx_launcher" / "__main__.py").read_text(encoding="utf-8")
         self.assertIn("use_markup=False", main_py)
+        self.assertNotIn("host_mode_row.set_subtitle(esc(", main_py)
+        for combo_match in _re.finditer(r"Adw\.ComboRow\(([^)]*)\)", main_py, _re.S):
+            self.assertNotIn("esc(", combo_match.group(1), "Adw.ComboRow must not pass esc() markup (renders literal &amp; in libadwaita 1.8+)")
         combo_count = len(_re.findall(r"Adw\.ComboRow\(", main_py))
         factory_count = len(_re.findall(r"\.set_list_factory\(self\._wide_list_factory\)", main_py))
         self.assertGreaterEqual(factory_count, combo_count, "Every Adw.ComboRow must attach _wide_list_factory")

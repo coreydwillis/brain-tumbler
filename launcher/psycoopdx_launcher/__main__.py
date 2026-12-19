@@ -541,10 +541,9 @@ def run_gui(
 
             # Step 1: Game Mode & Rules (mode-aware!)
             lobby_group = Adw.PreferencesGroup(title=esc("Game Mode & Lobby"))
-            self.host_mode_row = Adw.ComboRow(
-                title=esc("Game Mode"),
-                subtitle=esc("Shared world & progression with teammates"),
-            )
+            self.host_mode_row = Adw.ComboRow(use_markup=False)
+            self.host_mode_row.set_title("Game Mode")
+            self.host_mode_row.set_subtitle("Shared world & progression with teammates")
             self.host_mode_row.set_list_factory(self._wide_list_factory)
             self.host_mode_row.set_model(Gtk.StringList.new([label for _, label in GAMEMODES]))
             mode_ids = [m[0] for m in GAMEMODES]
@@ -797,10 +796,11 @@ def run_gui(
                 (400, "4.0x (One-Hit - 400%)"),
             ]
             self.enemy_dmg_row = Adw.ComboRow(
-                title=esc("Enemy Damage"),
-                subtitle=esc("Damage dealt to players by enemies and bosses"),
+                use_markup=False,
                 model=Gtk.StringList.new([lbl for _, lbl in self._enemy_dmg_opts]),
             )
+            self.enemy_dmg_row.set_title("Enemy Damage")
+            self.enemy_dmg_row.set_subtitle("Damage dealt to players by enemies and bosses")
             self.enemy_dmg_row.set_list_factory(self._wide_list_factory)
             edmg_vals = [v for v, _ in self._enemy_dmg_opts]
             saved_edmg = int(self.prefs.get("enemy_damage_pct", 100))
@@ -817,10 +817,11 @@ def run_gui(
                 (500, "5.0x (Boss Raid - 500%)"),
             ]
             self.enemy_hp_row = Adw.ComboRow(
-                title=esc("Enemy & Boss Health"),
-                subtitle=esc("Higher HP scales bosses for bigger co-op parties"),
+                use_markup=False,
                 model=Gtk.StringList.new([lbl for _, lbl in self._enemy_hp_opts]),
             )
+            self.enemy_hp_row.set_title("Enemy & Boss Health")
+            self.enemy_hp_row.set_subtitle("Higher HP scales bosses for bigger co-op parties")
             self.enemy_hp_row.set_list_factory(self._wide_list_factory)
             ehp_vals = [v for v, _ in self._enemy_hp_opts]
             saved_ehp = int(self.prefs.get("enemy_health_pct", 100))
@@ -836,10 +837,11 @@ def run_gui(
                 (200, "2.0x (Hyper - 200%)"),
             ]
             self.enemy_spd_row = Adw.ComboRow(
-                title=esc("Enemy & Boss Speed"),
-                subtitle=esc("Movement, chase, and attack speed multiplier"),
+                use_markup=False,
                 model=Gtk.StringList.new([lbl for _, lbl in self._enemy_spd_opts]),
             )
+            self.enemy_spd_row.set_title("Enemy & Boss Speed")
+            self.enemy_spd_row.set_subtitle("Movement, chase, and attack speed multiplier")
             self.enemy_spd_row.set_list_factory(self._wide_list_factory)
             espd_vals = [v for v, _ in self._enemy_spd_opts]
             saved_espd = int(self.prefs.get("enemy_speed_pct", 100))
@@ -860,10 +862,11 @@ def run_gui(
                 (150, "150% (Heavy Gravity)"),
             ]
             self.gravity_row = Adw.ComboRow(
-                title=esc("Server Gravity"),
-                subtitle=esc("Adjust jump hangtime and falling speed (also /moon and /gravity)"),
+                use_markup=False,
                 model=Gtk.StringList.new([lbl for _, lbl in self._gravity_opts]),
             )
+            self.gravity_row.set_title("Server Gravity")
+            self.gravity_row.set_subtitle("Adjust jump hangtime and falling speed (also /moon and /gravity)")
             self.gravity_row.set_list_factory(self._wide_list_factory)
             grav_vals = [v for v, _ in self._gravity_opts]
             saved_grav = int(self.prefs.get("gravity_pct", 100))
@@ -879,10 +882,11 @@ def run_gui(
                 (200, "200% (Hyper Speed)"),
             ]
             self.player_spd_row = Adw.ComboRow(
-                title=esc("Player Speed"),
-                subtitle=esc("Scale movement, levitation ball, and grind speed (also /turbo and /speed)"),
+                use_markup=False,
                 model=Gtk.StringList.new([lbl for _, lbl in self._player_spd_opts]),
             )
+            self.player_spd_row.set_title("Player Speed")
+            self.player_spd_row.set_subtitle("Scale movement, levitation ball, and grind speed (also /turbo and /speed)")
             self.player_spd_row.set_list_factory(self._wide_list_factory)
             pspd_vals = [v for v, _ in self._player_spd_opts]
             saved_pspd = int(self.prefs.get("player_speed_pct", 100))
@@ -898,10 +902,11 @@ def run_gui(
                 (165, "165% (Giant Mode)"),
             ]
             self.player_scale_row = Adw.ComboRow(
-                title=esc("Character Scale"),
-                subtitle=esc("Scale all player characters tiny or giant (also /scale, /tiny, /giant)"),
+                use_markup=False,
                 model=Gtk.StringList.new([lbl for _, lbl in self._player_scale_opts]),
             )
+            self.player_scale_row.set_title("Character Scale")
+            self.player_scale_row.set_subtitle("Scale all player characters tiny or giant (also /scale, /tiny, /giant)")
             self.player_scale_row.set_list_factory(self._wide_list_factory)
             pscl_vals = [v for v, _ in self._player_scale_opts]
             saved_pscl = int(self.prefs.get("player_scale_pct", 100))
@@ -1801,7 +1806,7 @@ def run_gui(
                 "freeze_tag": "Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25)",
                 "hot_potato": "Pass the ticking Psychic Bomb before detonation (+20); last standing wins (+150)",
             }
-            self.host_mode_row.set_subtitle(esc(mode_subtitles.get(mode_id, "")))
+            self.host_mode_row.set_subtitle(mode_subtitles.get(mode_id, ""))
             is_coop = mode_id == "coop"
             is_boss_rush = mode_id == "boss_rush"
             free_roam = self.free_roam_override_row.get_active()

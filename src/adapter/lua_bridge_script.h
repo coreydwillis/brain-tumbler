@@ -5751,13 +5751,24 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
     end
 
     function __psycoop_compute_local_fx_flags(p, animName)
+        if not p then
+            __psycoop_local_fx = 0
+            return 0
+        end
+        local lvl = __psycoop_level or ""
+        if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" then
+            __psycoop_local_fx = 0
+            return 0
+        end
         local f = 0
         local a = (strlower and animName) and strlower(animName) or ""
-        local pbc = (GetPlayerPsiBlastCharge and GetPlayerPsiBlastCharge()) or 0
+        -- NEVER call GetPsiBlastCharge or GetPlayerPsiBlastCharge:
+        -- the native binding dereferences m_pPsiBlastManager without a NULL check
+        -- and crashes during GameApp::StartUp, menus, and level transitions on all platforms.
         if (__psycoop_local_blast_ticks or 0) > 0 then
             __psycoop_local_blast_ticks = __psycoop_local_blast_ticks - 1
             f = f + 1
-        elseif (type(pbc) == "number" and pbc > 0.05) or (strfind and strfind(a, "psiblast", 1, 1)) then
+        elseif (p.bShootingPsiBlast == 1) or (strfind and strfind(a, "psiblast", 1, 1)) then
             f = f + 1
         end
         if (__psycoop_local_pyro_ticks or 0) > 0 then
@@ -7140,6 +7151,8 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
 
     function __psycoop_apply_player_physics()
         if not Global or not Global.player or not SetPhysicsConstant then return end
+        local lvl = __psycoop_level or ""
+        if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" then return end
         local p = Global.player
         local gscale = (__psycoop_gravity_pct or 100) / 100.0
         local sscale = (__psycoop_player_speed_pct or 100) / 100.0

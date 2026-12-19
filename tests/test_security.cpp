@@ -2018,15 +2018,15 @@ int main() {
     // 23. v0.9.60 Playtest Bug Fixes (Walk Anim, Spawn Voices, Enemy Visibility, CU Domain, Physics) + Floor Is Lava, Scale & Countdown
     {
         // 23a. Static regression guards on all 8 Lua 4.0 chunks:
-        //      - NEVER call 1-arg GetPsiBlastCharge() with 0 args (must use GetPlayerPsiBlastCharge())
+        //      - NEVER call 0-arg GetPsiBlastCharge() OR GetPlayerPsiBlastCharge() (null EPsiBlastManager crash on startup)
         //      - Voice bank preload supports forceAll=1 on local character switch
         //      - Enemy sync enforces visibility & spawns dynamic enemy proxies
         //      - Collective Unconscious finish wakes CU Domain & calls setEverything
         //      - Physics modifiers apply full root-motion SetEntityAnimSpeedScale & disable PHYSICS_ENHANCED_GRAVITY in low gravity
         std::string all_lua;
         for (const char* ch : kSharedLuaHelperChunks) all_lua += ch;
-        PSY_CHECK(all_lua.find("GetPsiBlastCharge()") == std::string::npos);
-        PSY_CHECK(all_lua.find("GetPlayerPsiBlastCharge") != std::string::npos);
+        PSY_CHECK(all_lua.find("GetPsiBlastCharge(") == std::string::npos);
+        PSY_CHECK(all_lua.find("GetPlayerPsiBlastCharge(") == std::string::npos);
         PSY_CHECK(all_lua.find("__psycoop_preload_voice_banks(voiceBanks, 1)") != std::string::npos);
         PSY_CHECK(all_lua.find("__psycoop_ensure_npc_proxy") != std::string::npos);
         PSY_CHECK(all_lua.find("function __psycoop_finish_cu_entry()") != std::string::npos);
