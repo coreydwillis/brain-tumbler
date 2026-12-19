@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.54" date="2026-12-18">
+      <description>
+        <p>Fixes random level music dropouts and restarts (multi-handle gentle watchdog and spaced voice bank loading), silences auto-unlocked item tutorial popups and Ford's Bacon intro conversation, fixes Cobweb Duster and held item visibility on all non-Raz characters via ENTITY_ALWAYS_POSE and AttachInventoryEntityToPlayer hooks, adds real native Psychonauts particle FX replication over 30 Hz PlayerSnapshot active_psi_power bitmasks (PSI Blast, Pyrokinesis flames, Confusion clouds, Invisibility shockwave, Levitation rings/pop, Palm Bomb shockwaves, Damage sparks, and remote Cobweb Duster spinner + suction FX), and expands the playable roster from 17 to 25 characters across Linux, macOS, and Windows (adding Benny, Maloof, Mikhail, Phoebe, Quentin, Vernon, El Odio / Matador, and Napoleon Bonaparte).</p>
+      </description>
+    </release>
     <release version="0.9.53" date="2026-12-18">
       <description>
         <p>Adds the 8th gamemode (Co-op Boss Rush 7-stage speedrun gauntlet across Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, and The Butcher), Server-Wide Fun Physics Modifiers (Low/Moon Gravity and Turbo/Hyper Player Speed via native Psychonauts SetPhysicsConstant), Shared Team Psychic Checkpoints (/cp, /returncp, emerald 3D beacon and radar blip), and fixes /huntstart and /kothstart custom rule argument ordering across Linux, macOS, and Windows.</p>

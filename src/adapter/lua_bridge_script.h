@@ -1853,14 +1853,15 @@ if __psycoop_helpers_loaded == 1 then return end
             if saved and saved.CA then saved.CA[flag] = 1 end
             if Global and Global.save then Global:save(flag, 1) end
         end
-        -- If a level script stopped the level music right before invoking the skipped cutscene,
-        -- immediately resume it so BGM never cuts out into silence.
-        if Global and Global.levelScript then
+        -- Only resume level music if the skipped cutscene actually stopped it (never restart live music!)
+        if Global and Global.levelScript and IsSoundPlaying then
             local ls = Global.levelScript
-            if ls.restoreTheme then
-                ls:restoreTheme()
-            elseif ls.resumeLevelTheme then
-                ls:resumeLevelTheme()
+            local playing = 0
+            if ls.rLevelTheme and ls.rLevelTheme ~= 0 and IsSoundPlaying(ls.rLevelTheme) ~= 0 then playing = 1 end
+            if ls.rLevelMusicInstance and ls.rLevelMusicInstance ~= 0 and IsSoundPlaying(ls.rLevelMusicInstance) ~= 0 then playing = 1 end
+            if playing == 0 then
+                if ls.restoreTheme then ls:restoreTheme()
+                elseif ls.resumeLevelTheme then ls:resumeLevelTheme() end
             end
         end
         if not __psycoop_skipped_cs_log[key] then
@@ -1869,18 +1870,6 @@ if __psycoop_helpers_loaded == 1 then return end
         end
     end
 
-    function __psycoop_play_story_intro()
-        if __psycoop_story_intro_done == 1 then return end
-        __psycoop_story_intro_done = 1
-        local prevKeep = __psycoop_keep_cutscenes
-        __psycoop_keep_cutscenes = 1
-        if __psycoop_orig_playvideo then
-            __psycoop_orig_playvideo('cutscenes/prerendered/INTRO.bik', 1)
-        elseif PlayVideo then
-            PlayVideo('cutscenes/prerendered/INTRO.bik', 1)
-        end
-        __psycoop_keep_cutscenes = prevKeep
-    end
 
     -- Hooks PlayVideo and the active level's Global.cutsceneScript methods.
     -- In Story Co-op (__psycoop_keep_cutscenes == 1), every hook passes straight through untouched.
@@ -2455,8 +2444,9 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_preload_voice_banks(pipeList)
         if not pipeList or pipeList == "" or not LoadSoundData then return end
         local age = __psycoop_level_age or 0
-        -- Rate-limit synchronous streaming wavebank registration so OpenAL music streams never underrun
-        if (__psycoop_last_bank_load_age or -999) > age - 30 then return end
+        -- Only register voice wavebanks during initial level load or with generous spacing so streaming BGM never stutters
+        if age > 120 and (__psycoop_last_bank_load_age or -999) > age - 180 then return end
+        if (__psycoop_last_bank_load_age or -999) > age - 45 then return end
         local pos = 1
         local slen = strlen and strlen(pipeList) or 0
         while pos <= slen do
@@ -3247,6 +3237,11 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             if KillScript then KillScript(__psycoop_fx_beam[key]) end
             __psycoop_fx_beam[key] = nil
         end
+        if __psycoop_fx_duster and __psycoop_fx_duster[key] then
+            if KillScript then KillScript(__psycoop_fx_duster[key]) end
+            __psycoop_fx_duster[key] = nil
+            if __psycoop_fx_duster_ticks then __psycoop_fx_duster_ticks[key] = nil end
+        end
         __psycoop_fx_fist_ticks[key] = nil
         __psycoop_fx_fist_seq[key] = nil
         __psycoop_fx_bubble_ticks[key] = nil
@@ -3258,10 +3253,12 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         __psycoop_fx_aura_ticks[key] = nil
     end
 
-    function __psycoop_sync_actor_fx(key, actor, x, y, z, rx, ry, rz, animName, isSeeker)
+    function __psycoop_sync_actor_fx(key, actor, x, y, z, rx, ry, rz, animName, isSeeker, fxFlags)
         if not actor or not strlower or not strfind then return end
         local a = strlower(animName or "")
         local seq = __psycoop_anim_seq_tag(animName)
+        local f = fxFlags or 0
+        local hb = __psycoop_has_bit
 
         -- 1. Giant Psychic Punching Fist (Melee combos, Slams & Palm Bomb)
         local fist_anim = nil
@@ -3271,9 +3268,9 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         elseif strfind(a, "palmbomb_loop", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_palmbomb_loop.jan"
             fist_loop = 1
-        elseif strfind(a, "palmbomb", 1, 1) then
+        elseif strfind(a, "palmbomb", 1, 1) or (hb and hb(f, 2048) == 1) then
             fist_anim = "anims/dartnew/meleearms/arm_palmbomb_end.jan"
-        elseif strfind(a, "chop1", 1, 1) or strfind(a, "jab1", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "swipe", 1, 1) then
+        elseif strfind(a, "chop1", 1, 1) or strfind(a, "jab1", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "swipe", 1, 1) or (hb and hb(f, 1024) == 1) then
             fist_anim = "anims/dartnew/meleearms/arm_chop1.jan"
         elseif strfind(a, "chop2", 1, 1) or strfind(a, "jab2", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_chop2.jan"
@@ -3315,21 +3312,21 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         local by_off = nil
         local bloop = 1
         local bdur = 14
-        if strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1) then
+        if strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1) or (hb and hb(f, 64) == 1) then
             bmode = "shield"
             banim = "anims/thought_bubble/shieldloop.jan"
             by_off = 55
-        elseif strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1) or strfind(a, "bubblebomb", 1, 1) then
+        elseif strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1) or strfind(a, "bubblebomb", 1, 1) or (hb and hb(f, 512) == 1) then
             bmode = "djump" .. seq
             banim = "anims/thought_bubble/bubbledoublejump.jan"
             by_off = 10
             bloop = 0
             bdur = 18
-        elseif strfind(a, "psifloat", 1, 1) or strfind(a, "balloon", 1, 1) or strfind(a, "glide", 1, 1) then
+        elseif strfind(a, "psifloat", 1, 1) or strfind(a, "balloon", 1, 1) or strfind(a, "glide", 1, 1) or (hb and hb(f, 256) == 1) then
             bmode = "float"
             banim = "anims/thought_bubble/psifloatbubbleidle.jan"
             by_off = 115
-        elseif __psycoop_is_levitate_ball_anim(animName) == 1 then
+        elseif __psycoop_is_levitate_ball_anim(animName) == 1 or (hb and hb(f, 32) == 1) then
             bmode = "ball"
             banim = "anims/thought_bubble/ballstatic.jan"
             by_off = 15
@@ -3368,7 +3365,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         end
 
         -- 3. PSI Blast Beam (psirail.plb)
-        if strfind(a, "psiblast", 1, 1) then
+        if strfind(a, "psiblast", 1, 1) or (hb and hb(f, 1) == 1) then
             local beam = __psycoop_fx_beam[key]
             if (not beam) or (IsDead and IsDead(beam) == 1) then
                 beam = __psycoop_spawn_fx_prop('PsyCoopFxBeam_' .. key, 'globalmodels/fx_models/psiblast/psirail.plb')
@@ -3376,7 +3373,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             end
             if beam then
                 local bsig = "blast" .. seq
-                if __psycoop_fx_beam_seq[key] ~= bsig then
+                if __psycoop_fx_beam_seq[key] ~= bsig or (hb and hb(f, 1) == 1 and (__psycoop_fx_beam_ticks[key] or 0) <= 2) then
                     __psycoop_fx_beam_seq[key] = bsig
                     __psycoop_fx_beam_ticks[key] = 10
                 end
@@ -3396,38 +3393,49 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
 
         -- 4. Invisibility transparency + Pyrokinesis / Confusion / TK / Clairvoyance / PSI Blast casting auras
         local want_invis = 0
-        if strfind(a, "invisibility", 1, 1) or strfind(a, "invis", 1, 1) then want_invis = 1 end
+        if strfind(a, "invisibility", 1, 1) or strfind(a, "invis", 1, 1) or (hb and hb(f, 8) == 1) then want_invis = 1 end
         if (__psycoop_fx_invis[key] or 0) ~= want_invis then
             __psycoop_fx_invis[key] = want_invis
             if SetEntityAlpha then
                 if want_invis == 1 then SetEntityAlpha(actor, 0.25) else SetEntityAlpha(actor, 1.0) end
             end
+            if __psycoop_burst_fx then
+                __psycoop_burst_fx('Global.Effects.invisibilityShockwaveFX', x, y + 70, z, ry)
+            end
         end
         if isSeeker ~= 1 and SetEntityAuraColor then
-            if strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) then
+            if strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) or (hb and hb(f, 2) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 1.0, 0.42, 0.08, 1.0)
                 __psycoop_fx_aura_ticks[key] = 20
-            elseif strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1) then
+            elseif strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1) or (hb and hb(f, 128) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 0.78, 0.22, 1.0, 1.0)
                 __psycoop_fx_aura_ticks[key] = 20
-            elseif strfind(a, "tk", 1, 1) or strfind(a, "telekinesis", 1, 1) or strfind(a, "throw", 1, 1) then
+            elseif strfind(a, "tk", 1, 1) or strfind(a, "telekinesis", 1, 1) or strfind(a, "throw", 1, 1) or (hb and hb(f, 4) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 0.18, 0.95, 0.72, 1.0)
                 __psycoop_fx_aura_ticks[key] = 18
-            elseif strfind(a, "clairvoyance", 1, 1) or strfind(a, "clair", 1, 1) then
+            elseif strfind(a, "clairvoyance", 1, 1) or strfind(a, "clair", 1, 1) or (hb and hb(f, 16) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 0.25, 0.45, 1.0, 1.0)
                 __psycoop_fx_aura_ticks[key] = 20
-            elseif strfind(a, "psiblast", 1, 1) then
+            elseif strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1) or (hb and hb(f, 64) == 1) then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(actor, 0.20, 0.85, 1.0, 1.0)
+                __psycoop_fx_aura_ticks[key] = 14
+            elseif strfind(a, "psiblast", 1, 1) or (hb and hb(f, 1) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 1.0, 0.85, 0.20, 1.0)
                 __psycoop_fx_aura_ticks[key] = 12
-            elseif strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1) or strfind(a, "hurt", 1, 1) then
+            elseif strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1) or strfind(a, "hurt", 1, 1) or (hb and hb(f, 8192) == 1) then
                 if EnableAuras then EnableAuras(1) end
                 SetEntityAuraColor(actor, 1.0, 0.16, 0.16, 1.0)
                 __psycoop_fx_aura_ticks[key] = 10
+            elseif hb and hb(f, 16384) == 1 then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(actor, 0.30, 0.95, 1.0, 1.0)
+                __psycoop_fx_aura_ticks[key] = 20
             else
                 local at = __psycoop_fx_aura_ticks[key] or 0
                 if at > 0 then
@@ -3437,6 +3445,9 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                     end
                 end
             end
+        end
+        if __psycoop_sync_actor_particles then
+            __psycoop_sync_actor_particles(key, actor, x, y, z, rx, ry, rz, a, seq, f)
         end
     end
 
@@ -4110,6 +4121,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_fx_beam_seq = {}
             __psycoop_fx_invis = {}
             __psycoop_fx_aura_ticks = {}
+            __psycoop_fx_duster = {}
+            __psycoop_fx_duster_ticks = {}
+            __psycoop_fx_p_cd = {}
+            __psycoop_held_item_ent = nil
             __psycoop_ping_ents = {}
             __psycoop_ping_ticks = {}
             if __psycoop_reset_boss_combat then __psycoop_reset_boss_combat() end
@@ -4152,8 +4167,12 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                 else
                     __psycoop_set_ent_visible(__psycoop_local_avatar, 1)
                     __psycoop_set_ent_visible(p, 0)
+                    if SetEntityFlag and ENTITY_ALWAYS_POSE then
+                        SetEntityFlag(p, ENTITY_ALWAYS_POSE, 1)
+                    end
                 end
                 if SetVelocity then SetVelocity(__psycoop_local_avatar, 0, 0, 0) end
+                if __psycoop_tick_held_item then __psycoop_tick_held_item(p) end
             end
             if GetCurrentAnimName then
                 local cur_anim = GetCurrentAnimName(p) or ""
@@ -4162,6 +4181,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                     __psycoop_anim = __psycoop_last_action_anim .. "#" .. __psycoop_action_seq
                 else
                     __psycoop_anim = cur_anim
+                end
+                if __psycoop_compute_local_fx_flags then
+                    __psycoop_compute_local_fx_flags(p, __psycoop_anim)
                 end
                 __psycoop_update_local_avatar()
             end
@@ -4283,7 +4305,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         __psycoop_puppet_callout_ticks[id] = ticks or 150
     end
 
-    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName)
+    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fxFlags)
         local puppet = __psycoop_puppets[id]
         if (not puppet) or (IsDead and IsDead(puppet) == 1) then
             __psycoop_puppets[id] = nil
@@ -4380,7 +4402,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 end
             end
         end
-        __psycoop_sync_actor_fx("p" .. id, puppet, x, y, z, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0)
+        __psycoop_sync_actor_fx("p" .. id, puppet, x, y, z, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxFlags or 0)
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
@@ -4681,6 +4703,90 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             __psycoop_hud_msg("[psycoopdx] " .. aname .. " hit you (-" .. dmg .. " HP)!")
         end
     end
+)lua";
+
+constexpr const char* kSharedLuaHelperChunk3b = R"lua(
+    function __psycoop_play_story_intro()
+        if __psycoop_story_intro_done == 1 then return end
+        __psycoop_story_intro_done = 1
+        local prevKeep = __psycoop_keep_cutscenes
+        __psycoop_keep_cutscenes = 1
+        if __psycoop_orig_playvideo then
+            __psycoop_orig_playvideo('cutscenes/prerendered/INTRO.bik', 1)
+        elseif PlayVideo then
+            PlayVideo('cutscenes/prerendered/INTRO.bik', 1)
+        end
+        __psycoop_keep_cutscenes = prevKeep
+    end
+
+    -- Silent Unlock All Items / Powers: pre-marks every verified common.ppf/CAMA.ppf tutorial flag
+    -- and installs a 4-second suppression window over AddTutorialBox, ls.addTutorialBox, PopUpWindow,
+    -- and bDisableTutorialBoxes so neither synchronous nor next-frame item popups ever interrupt play.
+    if __psycoop_tut_suppress_ticks == nil then __psycoop_tut_suppress_ticks = 0 end
+
+    function __psycoop_begin_silent_tutorial_window(ticks)
+        local dur = ticks or 120
+        if (__psycoop_tut_suppress_ticks or 0) < dur then
+            __psycoop_tut_suppress_ticks = dur
+        end
+        if saved and saved.Global then saved.Global.bDisableTutorialBoxes = 1 end
+        if Global and Global.saveGlobal then Global:saveGlobal('bDisableTutorialBoxes', 1) end
+        if AddTutorialBox and not __psycoop_orig_add_tut_box then
+            __psycoop_orig_add_tut_box = AddTutorialBox
+            AddTutorialBox = function(a, b, c, d, e, f)
+                if (__psycoop_tut_suppress_ticks or 0) > 0 then return nil end
+                return __psycoop_orig_add_tut_box(a, b, c, d, e, f)
+            end
+        end
+        if PopUpWindow and not __psycoop_orig_popup_win then
+            __psycoop_orig_popup_win = PopUpWindow
+            PopUpWindow = function(a, b, c, d, e, f)
+                if (__psycoop_tut_suppress_ticks or 0) > 0 then return nil end
+                return __psycoop_orig_popup_win(a, b, c, d, e, f)
+            end
+        end
+        local ls = Global and Global.levelScript
+        if ls and ls.addTutorialBox and not ls.__psycoop_orig_ls_tut then
+            ls.__psycoop_orig_ls_tut = ls.addTutorialBox
+            ls.addTutorialBox = function(self, a, b, c, d, e, f)
+                if (__psycoop_tut_suppress_ticks or 0) > 0 then return nil end
+                return self:__psycoop_orig_ls_tut(a, b, c, d, e, f)
+            end
+        end
+    end
+
+    function __psycoop_tick_silent_tutorial_window()
+        if (__psycoop_tut_suppress_ticks or 0) > 0 then
+            __psycoop_tut_suppress_ticks = __psycoop_tut_suppress_ticks - 1
+            if __psycoop_tut_suppress_ticks <= 0 then
+                if saved and saved.Global then saved.Global.bDisableTutorialBoxes = 0 end
+                if Global and Global.saveGlobal then Global:saveGlobal('bDisableTutorialBoxes', 0) end
+            end
+        end
+    end
+
+    function __psycoop_mark_item_tutorials_seen()
+        local flags = {
+            'SeenDusterTutorial', 'SeenDowsingRodTutorial', 'SeenMentalMagnetTutorial', 'SeenColorizerTutorial',
+            'SeenMarkerTutorialPopup', 'SeenCardTutorialPopup', 'SeenFigmentTutorialPopup',
+            'SeenArrowheadTutorialPopup', 'SeenMentalArrowheadTutorialPopup', 'SeenMentalLivePopup',
+            'SeenMaxAmmoUpPopup', 'SeenMaxConfusionUpPopup', 'SeenMaxLivesUpPopup', 'SeenOneUpPopup',
+            'SeenHealthAmmoPopup', 'SeenConfusionAmmoPopup',
+            'bCobwebIntroductionPlayed', 'bShowedInvReplacementHint',
+            'CobwebDusterCollected', 'CobwebDusterAnnounced',
+            'DowsingRodCollected', 'DowsingRodAnnounced',
+            'DreamFluffCollected', 'DreamFluffAnnounced',
+            'bHasMentalMagnet', 'bGotBacon', 'bBaconTutorialPlayed',
+            'bSmellingSaltsTutorial', 'bDowsingRodTutorialPlayed', 'bInstaHintFordIntroPlayed'
+        }
+        local i = 1
+        while flags[i] ~= nil do
+            local fk = flags[i]
+            if saved and saved.Global then saved.Global[fk] = 1 end
+            if Global and Global.saveGlobal then Global:saveGlobal(fk, 1) end
+            i = i + 1
+        end
+    end
 
     function __psycoop_grant_item_safe(itemName, scriptPath)
         if not Global or not Global.player then return end
@@ -4690,21 +4796,39 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             local has = p:isInInventory(itemName)
             if has and has ~= 0 then return end
         end
+        local prev_re = __psycoop_remote_event or 0
+        __psycoop_remote_event = 1
+        __psycoop_begin_silent_tutorial_window(120)
         local ent = nil
         if FindScriptObject then ent = FindScriptObject(itemName) end
         if (not ent) and SpawnScript then
             ent = SpawnScript(scriptPath, itemName)
         end
         if ent and p.addToInventory then
-            local prev_re = __psycoop_remote_event or 0
-            __psycoop_remote_event = 1
-            p:addToInventory(ent, 1)
-            __psycoop_remote_event = prev_re
+            local inv_disp = p.invDisplayer
+            local orig_inv_add = inv_disp and inv_disp.invItemAdded
+            local orig_on_add = ent.onAddedToInventory
+            local orig_on_sel = ent.onSelected
+            local orig_on_act = ent.onActivateFromInventory
+            if inv_disp and orig_inv_add then inv_disp.invItemAdded = function() end end
+            ent.onAddedToInventory = function() end
+            ent.onSelected = function() end
+            if itemName == 'Bacon' then ent.onActivateFromInventory = function() end end
+            -- Pass 0 so item is NOT auto-selected and never opens tutorial/conversation prompts
+            p:addToInventory(ent, 0)
+            if inv_disp and orig_inv_add then inv_disp.invItemAdded = orig_inv_add end
+            ent.onAddedToInventory = orig_on_add
+            ent.onSelected = orig_on_sel
+            if itemName == 'Bacon' and orig_on_act then ent.onActivateFromInventory = orig_on_act end
         end
+        __psycoop_remote_event = prev_re
     end
 
     function __psycoop_grant_all_items()
         if not Global or not Global.player then return end
+        local p = Global.player
+        __psycoop_mark_item_tutorials_seen()
+        __psycoop_begin_silent_tutorial_window(120)
         -- Verified common.ppf key Psychonauts inventory items (available across all 50 levels)
         __psycoop_grant_item_safe('Brainer', 'Global.Props.Brainer')
         __psycoop_grant_item_safe('SmellingSalts', 'Global.Collectibles.SmellingSalts')
@@ -4712,7 +4836,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         __psycoop_grant_item_safe('DowsingRod', 'Global.Collectibles.DowsingRod')
         __psycoop_grant_item_safe('DreamFluff', 'Global.Collectibles.DreamFluff')
         __psycoop_grant_item_safe('MentalMagnet', 'Global.Collectibles.MentalMagnet')
-        -- Ford's Bacon is packed in Campgrounds maps (persists across all minds once added)
+        -- Ford's Bacon is packed in Campgrounds maps (persists across all minds once added; tutorial skipped!)
         __psycoop_grant_item_safe('Bacon', 'Global.Props.InstaHintFordItem')
         if saved and saved.Global then
             saved.Global.bHasMentalMagnet = 1
@@ -4720,8 +4844,8 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 saved.Global.DreamFluffsInInv = 3
             end
         end
-        if Global.saveGlobal then
-            Global:saveGlobal('bHasMentalMagnet', 1)
+        if p.replaceSelectedItemInPsack then
+            p:replaceSelectedItemInPsack()
         end
     end
 
@@ -4814,24 +4938,40 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         local lvl = __psycoop_level or ""
         if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
         if __psycoop_tick_boss_combat then __psycoop_tick_boss_combat() end
-        -- Music Watchdog: every ~45 ticks (~1.5s), if the level theme stopped unexpectedly outside a cutscene
-        -- (e.g. OpenAL streaming underrun or skipped-cutscene stopLevelTheme), resume it immediately.
+        -- Gentle Music Watchdog: check ALL active level music handles every ~2s and only resume after
+        -- ~8 seconds of verified silence (never interrupting mood tracks, combat music, or loop seams).
+        if (__psycoop_music_resume_cd or 0) > 0 then
+            __psycoop_music_resume_cd = __psycoop_music_resume_cd - 1
+        end
         __psycoop_music_watch_ticks = (__psycoop_music_watch_ticks or 0) + 1
-        if __psycoop_music_watch_ticks >= 45 then
+        if __psycoop_music_watch_ticks >= 120 then
             __psycoop_music_watch_ticks = 0
             if __psycoop_in_cutscene ~= 1 and Global and Global.levelScript and IsSoundPlaying then
                 local ls = Global.levelScript
-                if ls.rLevelTheme and ls.rLevelTheme ~= 0 and (not ls.bMusicOverridden) and (ls.bDontPlayThemeAtStart ~= 1) then
-                    if IsSoundPlaying(ls.rLevelTheme) == 0 then
+                local any_playing = 0
+                if ls.rLevelTheme and ls.rLevelTheme ~= 0 and IsSoundPlaying(ls.rLevelTheme) ~= 0 then any_playing = 1 end
+                if ls.rLevelMusicInstance and ls.rLevelMusicInstance ~= 0 and IsSoundPlaying(ls.rLevelMusicInstance) ~= 0 then any_playing = 1 end
+                if ls.rCurrentlyPlayingMusic and ls.rCurrentlyPlayingMusic ~= 0 and IsSoundPlaying(ls.rCurrentlyPlayingMusic) ~= 0 then any_playing = 1 end
+                if ls.rMusicOverride and ls.rMusicOverride ~= 0 and IsSoundPlaying(ls.rMusicOverride) ~= 0 then any_playing = 1 end
+                local muted_by_game = (ls.bMusicOverridden == 1) or (ls.bDontPlayThemeAtStart == 1) or
+                                      (ls.iCurrMood ~= nil and ls.MUSIC_MOOD_OFF ~= nil and ls.iCurrMood == ls.MUSIC_MOOD_OFF) or
+                                      ((ls.iSoundPauseTime or 0) > 0)
+                if any_playing == 1 or muted_by_game or (not ls.rLevelTheme) or ls.rLevelTheme == 0 then
+                    __psycoop_music_silent_streak = 0
+                else
+                    __psycoop_music_silent_streak = (__psycoop_music_silent_streak or 0) + 1
+                    if __psycoop_music_silent_streak >= 4 and (__psycoop_music_resume_cd or 0) <= 0 then
+                        __psycoop_music_silent_streak = 0
+                        __psycoop_music_resume_cd = 1200
                         if ls.resumeLevelTheme then
                             ls:resumeLevelTheme()
-                        elseif PlaySound then
-                            PlaySound(nil, ls.rLevelTheme, 1)
                         end
                     end
                 end
             end
         end
+        if __psycoop_tick_silent_tutorial_window then __psycoop_tick_silent_tutorial_window() end
+        if __psycoop_install_item_hooks then __psycoop_install_item_hooks() end
         if __psycoop_unlock_all_items == 1 and __psycoop_items_granted_lvl ~= lvl then
             __psycoop_items_granted_lvl = lvl
             __psycoop_grant_all_items()
@@ -4854,6 +4994,239 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                         if SetVelocity then SetVelocity(Global.player, 0, 0, 0) end
                     end
                 end
+            end
+        end
+    end
+
+    -- Pure Lua 4.0 bit test + Real Psychonauts Particle FX + Non-Raz Held Item Visibility (Cobweb Duster, etc.)
+    if __psycoop_fx_flags == nil then __psycoop_fx_flags = 0 end
+    if __psycoop_fx_p_cd == nil then __psycoop_fx_p_cd = {} end
+    if __psycoop_fx_duster == nil then __psycoop_fx_duster = {} end
+    if __psycoop_fx_duster_ticks == nil then __psycoop_fx_duster_ticks = {} end
+    if __psycoop_held_item_ent == nil then __psycoop_held_item_ent = nil end
+
+    function __psycoop_has_bit(mask, bitVal)
+        if not mask or mask <= 0 or not floor then return 0 end
+        local q = floor(mask / bitVal)
+        return ((q - floor(q / 2) * 2) == 1) and 1 or 0
+    end
+
+    function __psycoop_install_item_hooks()
+        if __psycoop_item_hooks_installed == 1 then return end
+        __psycoop_item_hooks_installed = 1
+        if AttachInventoryEntityToPlayer and not __psycoop_orig_attach_inv then
+            __psycoop_orig_attach_inv = AttachInventoryEntityToPlayer
+            AttachInventoryEntityToPlayer = function(ent, bone, target)
+                if ent and (__psycoop_local_avatar ~= nil) and (not target or target == (Global and Global.player)) then
+                    __psycoop_held_item_ent = ent
+                    if __psycoop_local_avatar_raz_rig == 1 then
+                        return __psycoop_orig_attach_inv(ent, bone, __psycoop_local_avatar)
+                    end
+                    local r = __psycoop_orig_attach_inv(ent, bone, target)
+                    __psycoop_set_ent_visible(ent, 1)
+                    if ent.grabber then __psycoop_set_ent_visible(ent.grabber, 1) end
+                    return r
+                end
+                return __psycoop_orig_attach_inv(ent, bone, target)
+            end
+        end
+        if StartFireBlast and not __psycoop_orig_start_fireblast then
+            __psycoop_orig_start_fireblast = StartFireBlast
+            StartFireBlast = function(a1, a2, a3)
+                __psycoop_local_pyro_ticks = 24
+                return __psycoop_orig_start_fireblast(a1, a2, a3)
+            end
+        end
+        if StartPsiBlastCharge and not __psycoop_orig_start_psiblast then
+            __psycoop_orig_start_psiblast = StartPsiBlastCharge
+            StartPsiBlastCharge = function(a1, a2, a3)
+                __psycoop_local_blast_ticks = 16
+                return __psycoop_orig_start_psiblast(a1, a2, a3)
+            end
+        end
+    end
+
+    function __psycoop_tick_held_item(p)
+        if not __psycoop_local_avatar or __psycoop_local_avatar_raz_rig == 1 then return end
+        if __psycoop_in_cutscene == 1 then return end
+        local item = (p and (p.rSelectedItem or p.eqItem)) or __psycoop_held_item_ent
+        if (not item) or (IsDead and IsDead(item) == 1) then
+            if FindScriptObject then
+                local dust = FindScriptObject('CobwebDuster')
+                if dust and (dust.bDusting == 1 or dust.bShooting == 1) then item = dust end
+            end
+        end
+        if not item or (IsDead and IsDead(item) == 1) then return end
+        if item.bInInventory == 0 then return end
+        -- Only show item when actively selected / held or actively dusting (not stashed in knapsack)
+        local is_active = (p and (p.rSelectedItem == item or p.eqItem == item)) or (item.bDusting == 1) or (item.bShooting == 1)
+        if not is_active then return end
+        __psycoop_set_ent_visible(item, 1)
+        if item.grabber and (not IsDead or IsDead(item.grabber) ~= 1) then
+            __psycoop_set_ent_visible(item.grabber, 1)
+        end
+        -- When not shooting a spline, align the held item cleanly at the non-Raz avatar's front-right hand offset
+        if item.bShooting ~= 1 and item.bDusting ~= 1 and SetPosition and sin and cos then
+            local ry = __psycoop_ry or 0
+            local fx = sin(ry)
+            local fz = cos(ry)
+            local rxv = fz
+            local rzv = -fx
+            SetPosition(item, (__psycoop_px or 0) + fx * 32.0 + rxv * 18.0, (__psycoop_py or 0) + 74.0, (__psycoop_pz or 0) + fz * 32.0 + rzv * 18.0)
+            if SetOrientation then SetOrientation(item, __psycoop_rx or 0, ry, __psycoop_rz or 0) end
+        end
+    end
+
+    function __psycoop_compute_local_fx_flags(p, animName)
+        local f = 0
+        local a = (strlower and animName) and strlower(animName) or ""
+        if (__psycoop_local_blast_ticks or 0) > 0 then
+            __psycoop_local_blast_ticks = __psycoop_local_blast_ticks - 1
+            f = f + 1
+        elseif (GetPsiBlastCharge and GetPsiBlastCharge() > 0.05) or (strfind and strfind(a, "psiblast", 1, 1)) then
+            f = f + 1
+        end
+        if (__psycoop_local_pyro_ticks or 0) > 0 then
+            __psycoop_local_pyro_ticks = __psycoop_local_pyro_ticks - 1
+            f = f + 2
+        elseif (p and (p.firestartingTarget ~= nil or p.bOnFire == 1)) or (strfind and (strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1))) then
+            f = f + 2
+        end
+        if (p and p.tkPickupItem ~= nil) or (strfind and (strfind(a, "tk", 1, 1) or strfind(a, "telekinesis", 1, 1))) then
+            f = f + 4
+        end
+        if (p and p.invisible == 1) or (strfind and (strfind(a, "invisibility", 1, 1) or strfind(a, "invis", 1, 1))) then
+            f = f + 8
+        end
+        if (p and p.bClairvoyance == 1) or (strfind and strfind(a, "clair", 1, 1)) then
+            f = f + 16
+        end
+        if __psycoop_is_levitate_ball_anim and __psycoop_is_levitate_ball_anim(animName) == 1 then
+            f = f + 32
+        end
+        if strfind and (strfind(a, "shield", 1, 1) or strfind(a, "reflect", 1, 1)) then
+            f = f + 64
+        end
+        if strfind and (strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1)) then
+            f = f + 128
+        end
+        if strfind and (strfind(a, "psifloat", 1, 1) or strfind(a, "balloon", 1, 1) or strfind(a, "glide", 1, 1)) then
+            f = f + 256
+        end
+        if strfind and (strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1) or strfind(a, "bubblebomb", 1, 1)) then
+            f = f + 512
+        end
+        if strfind and (strfind(a, "chop1", 1, 1) or strfind(a, "chop2", 1, 1) or strfind(a, "chop3", 1, 1) or strfind(a, "jab", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "swipe", 1, 1) or strfind(a, "crane", 1, 1) or strfind(a, "uppercut", 1, 1)) then
+            f = f + 1024
+        end
+        if strfind and (strfind(a, "palmbomb", 1, 1) or strfind(a, "slam", 1, 1)) then
+            f = f + 2048
+        end
+        local duster_on = 0
+        if strfind and strfind(a, "duster", 1, 1) then duster_on = 1 end
+        if duster_on == 0 and FindScriptObject then
+            local dust = FindScriptObject('CobwebDuster')
+            if dust and (dust.bDusting == 1 or dust.bShooting == 1 or (p and p.rSelectedItem == dust)) then
+                duster_on = 1
+            end
+        end
+        if duster_on == 1 then f = f + 4096 end
+        if strfind and (strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1) or strfind(a, "hurt", 1, 1)) then
+            f = f + 8192
+        end
+        if (__psycoop_emote_aura_ticks or 0) > 0 then
+            f = f + 16384
+        end
+        __psycoop_fx_flags = f
+    end
+
+    function __psycoop_burst_fx(fxClass, x, y, z, ry)
+        if not fxClass or fxClass == "" then return end
+        local fx = nil
+        if Global and Global.levelScript and Global.levelScript.getPool then
+            local pool = Global.levelScript:getPool(fxClass)
+            if pool and pool.get then fx = pool:get() end
+        end
+        if (not fx) and SpawnScript then
+            fx = SpawnScript(fxClass, 'PsyCoopPFX')
+        end
+        if not fx then return end
+        if SetPosition then SetPosition(fx, x, y, z) end
+        if SetOrientation and ry then SetOrientation(fx, 0, ry, 0) end
+        if fx.runThenPool then
+            fx:runThenPool()
+        elseif fx.run then
+            fx:run()
+        end
+    end
+
+    function __psycoop_fx_ready(key, tag, cd)
+        local age = __psycoop_level_age or 0
+        local ck = key .. "_" .. tag
+        if (__psycoop_fx_p_cd[ck] or -999) > age - cd then return 0 end
+        __psycoop_fx_p_cd[ck] = age
+        return 1
+    end
+
+    function __psycoop_sync_actor_particles(key, actor, x, y, z, rx, ry, rz, a, seq, f)
+        local hb = __psycoop_has_bit
+        local fxv = (sin and sin(ry or 0)) or 0
+        local fzv = (cos and cos(ry or 0)) or 1
+        -- PSI Blast muzzle + rail particle burst
+        if (hb(f, 1) == 1 or (strfind and strfind(a, "psiblast", 1, 1))) and __psycoop_fx_ready(key, "blast", 10) == 1 then
+            __psycoop_burst_fx('Global.Effects.PsiBlastFX', x + fxv * 55, y + 85, z + fzv * 55, ry)
+            __psycoop_burst_fx('Global.Effects.PsiRailFX', x + fxv * 110, y + 85, z + fzv * 110, ry)
+        end
+        -- Pyrokinesis roaring flames + spark burst ahead of caster
+        if (hb(f, 2) == 1 or (strfind and (strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1)))) and __psycoop_fx_ready(key, "pyro", 14) == 1 then
+            __psycoop_burst_fx('Global.Effects.FireStartFX', x + fxv * 135, y + 60, z + fzv * 135, ry)
+            __psycoop_burst_fx('Global.Effects.FireStartExplodeFX', x + fxv * 155, y + 65, z + fzv * 155, ry)
+        end
+        -- Confusion swirling purple cloud
+        if (hb(f, 128) == 1 or (strfind and (strfind(a, "confusion", 1, 1) or strfind(a, "confuse", 1, 1)))) and __psycoop_fx_ready(key, "conf", 18) == 1 then
+            __psycoop_burst_fx('Global.Effects.ConfusionEmitterObject', x + fxv * 95, y + 95, z + fzv * 95, ry)
+        end
+        -- Levitation ball rolling rings & Double-Jump / Bounce pop burst
+        if (hb(f, 512) == 1 or (strfind and (strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)))) and __psycoop_fx_ready(key, "djmp", 14) == 1 then
+            __psycoop_burst_fx('Global.Effects.PsiBallRingsBounceFX', x, y + 20, z, ry)
+            __psycoop_burst_fx('Global.Effects.BallPopFX', x, y + 25, z, ry)
+        elseif hb(f, 32) == 1 and __psycoop_fx_ready(key, "roll", 16) == 1 then
+            __psycoop_burst_fx('Global.Effects.PsiBallRingsFX', x, y + 15, z, ry)
+        end
+        -- Telekinesis / Clairvoyance psychic ring pulse
+        if (hb(f, 4) == 1 or hb(f, 16) == 1) and __psycoop_fx_ready(key, "tk", 18) == 1 then
+            __psycoop_burst_fx('Global.Effects.PsiBallRingsFX', x, y + 80, z, ry)
+        end
+        -- Palm Bomb / Crane Slam ground shockwave burst
+        if (hb(f, 2048) == 1 or (strfind and (strfind(a, "palmbomb", 1, 1) or strfind(a, "crane", 1, 1)))) and __psycoop_fx_ready(key, "slam", 16) == 1 then
+            __psycoop_burst_fx('Global.Effects.PsiBlastHitFX', x + fxv * 40, y + 35, z + fzv * 40, ry)
+        end
+        -- Damage hit sparks
+        if (hb(f, 8192) == 1 or (strfind and (strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1)))) and __psycoop_fx_ready(key, "dmg", 16) == 1 then
+            __psycoop_burst_fx('Global.Effects.RazDamageFX', x, y + 75, z, ry)
+        end
+        -- Remote Cobweb Duster spinner prop + suction sparkles
+        if hb(f, 4096) == 1 then
+            local dst = __psycoop_fx_duster[key]
+            if (not dst) or (IsDead and IsDead(dst) == 1) then
+                dst = __psycoop_spawn_fx_prop('PsyCoopFxDuster_' .. key, 'GlobalModels/Objects/HeldObjects/Duster_Spinners.plb')
+                __psycoop_fx_duster[key] = dst
+                if dst and LoadAnim then LoadAnim(dst, 'anims/objects/duster/Duster_spinner_SpinCycle.jan', 0.04, 1) end
+            end
+            __psycoop_fx_duster_ticks[key] = 10
+            if __psycoop_fx_ready(key, "dust", 14) == 1 then
+                __psycoop_burst_fx('Global.Effects.DusterEndFX', x + fxv * 115, y + 82, z + fzv * 115, ry)
+            end
+        end
+        local dt = __psycoop_fx_duster_ticks[key] or 0
+        if __psycoop_fx_duster[key] and (not IsDead or IsDead(__psycoop_fx_duster[key]) ~= 1) then
+            if dt > 0 then
+                __psycoop_fx_duster_ticks[key] = dt - 1
+                if SetPosition then SetPosition(__psycoop_fx_duster[key], x + fxv * 58, y + 78, z + fzv * 58) end
+                if SetOrientation then SetOrientation(__psycoop_fx_duster[key], rx, ry, rz) end
+                __psycoop_set_ent_visible(__psycoop_fx_duster[key], 1)
+            else
+                __psycoop_set_ent_visible(__psycoop_fx_duster[key], 0)
             end
         end
     end
@@ -6037,6 +6410,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk1b,
     kSharedLuaHelperChunk2,
     kSharedLuaHelperChunk3,
+    kSharedLuaHelperChunk3b,
     kSharedLuaHelperChunk4,
     kSharedLuaHelperChunk4b,
 };

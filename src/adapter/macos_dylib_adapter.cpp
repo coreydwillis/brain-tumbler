@@ -343,6 +343,8 @@ public:
         state.rotation_deg.y = read_global_float(L, "__psycoop_ry");
         state.rotation_deg.z = read_global_float(L, "__psycoop_rz");
         state.anim_name = read_global_string(L, "__psycoop_anim");
+        const float fx_bits = read_global_float(L, "__psycoop_fx_flags");
+        state.active_psi_power = static_cast<std::uint32_t>(std::max(0.0f, fx_bits));
         const float hp = read_global_float(L, "__psycoop_hp");
         state.health = static_cast<std::uint16_t>(std::clamp(hp, 0.0f, 65535.0f));
 
@@ -388,7 +390,8 @@ public:
                       sanitize_net_float(state.rotation_deg.x),
                       sanitize_net_float(state.rotation_deg.y),
                       sanitize_net_float(state.rotation_deg.z));
-        const std::string cmd = std::string(prefix) + anim + "')";
+        const std::string cmd = std::string(prefix) + anim + "', " +
+                                std::to_string(static_cast<unsigned>(state.active_psi_power)) + ")";
         syms_.lua_dostring(L, cmd.c_str());
         if (read_global_float(L, "__psycoop_puppet_missing") == 1.0f) {
             if (ensure_remote_puppet(global_index, state.character)) {
@@ -436,6 +439,7 @@ public:
             << "if st.websInInv and st.websInInv < " << progression.cobwebs << " then st.websInInv = " << progression.cobwebs << " end "
             << "end ";
         if (progression.unlocked_powers != kPsiNone) {
+            oss << "if __psycoop_begin_silent_tutorial_window then __psycoop_begin_silent_tutorial_window(90) end ";
             for (int bit = 0; bit < 8; ++bit) {
                 if (progression.unlocked_powers & (1u << bit)) {
                     oss << "if EnablePower then EnablePower(" << bit << ", 0) end ";

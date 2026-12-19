@@ -510,11 +510,12 @@ class LauncherSecurityTests(unittest.TestCase):
                 bad_lines.append(f"L{idx}: {line.strip()}")
         self.assertEqual(bad_lines, [], f"Unescaped '&' in GTK4 Adw markup: {bad_lines}")
 
-        # 17 playable characters including Sheegor (Turtle Lady)
-        self.assertEqual(len(CHARACTERS), 17)
-        self.assertEqual(len(CHARACTER_DETAILS), 17)
+        # 25 playable characters including Sheegor, Benny, Mikhail, Phoebe, Quentin, Matador, Napoleon
+        self.assertEqual(len(CHARACTERS), 25)
+        self.assertEqual(len(CHARACTER_DETAILS), 25)
         char_ids = {cid for cid, _ in CHARACTERS}
-        for required in ("raz", "lili", "sheegor", "loboto", "gman", "gloria", "fred", "chloe"):
+        for required in ("raz", "lili", "sheegor", "loboto", "gman", "gloria", "fred", "chloe",
+                         "benny", "maloof", "mikhail", "phoebe", "quentin", "vernon", "matador", "napoleon"):
             self.assertIn(required, char_ids)
 
         with tempfile.TemporaryDirectory() as tmp:
