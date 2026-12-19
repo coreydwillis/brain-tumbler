@@ -155,8 +155,8 @@ namespace PsychonautsLauncher
             menu.Items.Add("Reset to Original Game Defaults", null, (o, e) => ApplyGameDefaults());
             menu.Items.Add("Open Settings Folder", null, (o, e) =>
                 WindowsFiles.OpenFolder(Path.GetDirectoryName(LauncherCore.ConfigPath)));
-            menu.Closed += (o, e) => menu.Dispose();
-            menu.Show(anchor, new Point(0, anchor.Height));
+            FluentMenu.Apply(menu, this);
+            menu.Show(anchor, new Point(0, anchor.Height + Theme.S(2)));
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
