@@ -452,6 +452,7 @@ private:
         CyclePlayerSpeed,
         CyclePlayerScale,
         ToggleOneHitKo,
+        ToggleEnemiesAttack,
         StartCountdown,
         CycleDifficultyPreset,
         CycleEnemyDamage,
@@ -824,6 +825,11 @@ private:
                                  ? "One-Hit KO Challenge: ON (Hardcore!)"
                                  : "One-Hit KO Challenge: OFF (Normal HP)",
                              "/onehit"});
+            items.push_back({MenuActionId::ToggleEnemiesAttack,
+                             net.enemies_attack()
+                                 ? "Enemies Attack: ON (Normal Hostility)"
+                                 : "Enemies Attack: OFF (Peaceful Mode)",
+                             "/peaceful"});
             items.push_back({MenuActionId::StartCountdown,
                              "Start 3-2-1-GO! Psychic Countdown",
                              "/countdown"});
@@ -1114,6 +1120,9 @@ private:
             }
             case MenuActionId::ToggleOneHitKo:
                 net.set_one_hit_ko(!net.one_hit_ko(), &adapter);
+                break;
+            case MenuActionId::ToggleEnemiesAttack:
+                net.set_enemies_attack(!net.enemies_attack(), &adapter);
                 break;
             case MenuActionId::StartCountdown:
                 net.start_countdown(3, &adapter);
@@ -1524,7 +1533,7 @@ private:
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
-            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ",
+            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ", "/peaceful ", "/enemiesattack ",
             "/gravity ", "/moon", "/speed ", "/turbo", "/scale ", "/tiny", "/giant", "/countdown",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",

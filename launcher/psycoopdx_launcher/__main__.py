@@ -902,6 +902,14 @@ def run_gui(
             )
             self.one_hit_ko_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
             self.diff_group.add(self.one_hit_ko_row)
+
+            self.enemies_attack_row = Adw.SwitchRow(
+                title=esc("Enemies Attack"),
+                subtitle=esc("Turn OFF for Peaceful Mode so enemies never attack or hurt players (auto-OFF in Free-Roam; also /peaceful)"),
+                active=bool(self.prefs.get("enemies_attack", True)),
+            )
+            self.enemies_attack_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.diff_group.add(self.enemies_attack_row)
             body.append(self.diff_group)
 
             # Server-Wide Fun Physics Modifiers (Gravity, Player Speed & Character Scale)
@@ -2036,6 +2044,14 @@ def run_gui(
                     self.reset_save_btn.set_sensitive(has_existing_save)
 
         def _on_gamemode_changed(self) -> None:
+            mode_id = GAMEMODES[self.host_mode_row.get_selected()][0]
+            if hasattr(self, "enemies_attack_row"):
+                prev_mode = getattr(self, "_last_selected_gamemode", mode_id)
+                if mode_id == "freeroam" and prev_mode != "freeroam":
+                    self.enemies_attack_row.set_active(False)
+                elif prev_mode == "freeroam" and mode_id != "freeroam":
+                    self.enemies_attack_row.set_active(True)
+                self._last_selected_gamemode = mode_id
             self._refresh_gamemode_controls()
             self._refresh_hero_badges()
             self._save_prefs_from_ui()
@@ -2084,6 +2100,7 @@ def run_gui(
             self.prefs["player_speed_pct"] = self._player_spd_opts[self.player_spd_row.get_selected()][0]
             self.prefs["player_scale_pct"] = self._player_scale_opts[self.player_scale_row.get_selected()][0]
             self.prefs["one_hit_ko"] = self.one_hit_ko_row.get_active()
+            self.prefs["enemies_attack"] = self.enemies_attack_row.get_active()
             self.prefs["coop_revive"] = self.coop_revive_row.get_active()
             self.prefs["shared_healing"] = self.shared_healing_row.get_active()
             self.prefs["show_radar"] = self.show_radar_row.get_active()
@@ -2699,6 +2716,7 @@ def run_gui(
                 player_speed_pct=self._player_spd_opts[self.player_spd_row.get_selected()][0],
                 player_scale_pct=self._player_scale_opts[self.player_scale_row.get_selected()][0],
                 one_hit_ko=self.one_hit_ko_row.get_active(),
+                enemies_attack=self.enemies_attack_row.get_active(),
                 coop_revive=self.coop_revive_row.get_active() if (is_coop or mode_id == "boss_rush") else False,
                 shared_healing=self.shared_healing_row.get_active() if (is_coop or mode_id == "boss_rush") else False,
                 show_radar=self.show_radar_row.get_active(),

@@ -818,6 +818,22 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("__psycoop_set_sky_drop", bridge_text)
         self.assertIn("SAFE ZONE", bridge_text)
 
+        # 6. Enemies Attack / Peaceful Mode + voice-cutoff fix + macOS ALSOFT_CONF + 0.9.710 SemVer > 0.9.70
+        from psycoopdx_launcher.updater import is_version_outdated
+        self.assertTrue(is_version_outdated("v0.9.70", "v0.9.710"))
+        self.assertIn("__psycoop_set_enemies_attack", bridge_text)
+        self.assertIn("__psycoop_pacify_enemy", bridge_text)
+        self.assertIn("__psycoop_priority_voice_snd", bridge_text)
+        self.assertIn("StopSoundInstance", bridge_text)
+        self.assertIn("__psycoop_puppet_voice_snd", bridge_text)
+        self.assertIn("ALSOFT_CONF", swift_core)
+        self.assertIn("enemies_attack", main_py)
+        self.assertIn("enemiesAttack", swift_app)
+        self.assertIn("enemies_attack", ps1_text)
+        with tempfile.TemporaryDirectory() as tmp:
+            ini_peaceful = core.write_ini(Path(tmp), core.LauncherConfig(mode="host", gamemode="freeroam", enemies_attack=False)).read_text(encoding="utf-8")
+            self.assertIn("enemies_attack = false", ini_peaceful)
+
 
 if __name__ == "__main__":
     unittest.main()

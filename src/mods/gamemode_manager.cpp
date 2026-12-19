@@ -587,10 +587,20 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
         if (!net.hub_warp_portal()) {
             net.set_hub_warp_portal(true, adapter);
         }
+        if (mode == GameMode::FreeRoam) {
+            if (net.enemies_attack()) {
+                net.set_enemies_attack(false, adapter);
+            }
+        } else if (!net.enemies_attack()) {
+            net.set_enemies_attack(true, adapter);
+        }
     } else {
         const bool want_portal = net.free_roam_override();
         if (net.hub_warp_portal() != want_portal) {
             net.set_hub_warp_portal(want_portal, adapter);
+        }
+        if (!net.enemies_attack()) {
+            net.set_enemies_attack(true, adapter);
         }
     }
 
@@ -2030,6 +2040,23 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             enable = (low == "on" || low == "1" || low == "true" || low == "yes");
         }
         net.set_one_hit_ko(enable, adapter);
+        return true;
+    }
+
+    if (cmd == "/peaceful" || cmd == "/enemiesattack" || cmd == "/noenemies" || cmd == "/pacifist") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Enemies Attack / Peaceful Mode.");
+            return true;
+        }
+        const bool is_peaceful_alias = (cmd != "/enemiesattack");
+        std::string flag;
+        bool want_enemies_attack = !net.enemies_attack();
+        if (iss >> flag) {
+            const std::string low = to_lower_ascii(flag);
+            const bool parsed = (low == "on" || low == "1" || low == "true" || low == "yes");
+            want_enemies_attack = is_peaceful_alias ? !parsed : parsed;
+        }
+        net.set_enemies_attack(want_enemies_attack, adapter);
         return true;
     }
 

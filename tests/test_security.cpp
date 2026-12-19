@@ -2733,6 +2733,7 @@ int main() {
             int sky_drop_on_calls = 0;
             int sky_drop_off_calls = 0;
             bool sky_drop_active = false;
+            bool enemies_attack_state = true;
             std::string last_sound_cue;
             std::string last_emote_lua;
             bool initialize() override { return true; }
@@ -2744,6 +2745,8 @@ int main() {
             void despawn_remote_puppet(std::uint8_t) override {}
             void apply_saved_progression(const SavedProgression&) override {}
             void play_sound_cue(const std::string& cue) override { last_sound_cue = cue; }
+            void play_priority_sound_cue(const std::string& cue) override { last_sound_cue = cue; }
+            void set_enemies_attack(bool enabled) override { enemies_attack_state = enabled; }
             bool execute_game_lua(const std::string& code) override {
                 if (code.find("__psycoop_local_emote_fx") != std::string::npos) {
                     last_emote_lua = code;
@@ -2783,11 +2786,13 @@ int main() {
         }
         PSY_CHECK(cnet.is_connected());
 
-        // Switch to Free-Roam Hangout via /hangout -> unlocks powers, items, Hub Portal, all 48 maps, and equips Free-Roam 3-slot kit
+        // Switch to Free-Roam Hangout via /hangout -> unlocks powers, items, Hub Portal, all 48 maps,
+        // auto-enables Peaceful Mode (enemies_attack == false), and equips Free-Roam 3-slot kit
         PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/hangout"));
         PSY_CHECK(hgm.current_mode(hnet) == GameMode::FreeRoam);
         PSY_CHECK(hnet.unlock_all_powers() && hnet.unlock_all_items() &&
                   hnet.hub_warp_portal() && hnet.are_all_areas_unlocked());
+        PSY_CHECK(!hnet.enemies_attack());
         for (int i = 0; i < 8; ++i) {
             hnet.tick(had, 0.04f);
             cnet.tick(cad, 0.04f);
@@ -2795,6 +2800,17 @@ int main() {
             tick_gamemode_effects(cnet, cgm, cad, cfx);
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
+        PSY_CHECK(!had.enemies_attack_state && !cad.enemies_attack_state && !cnet.enemies_attack());
+        // Host toggles enemies back ON via /peaceful off -> syncs to Client!
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/peaceful off"));
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, hgm, had, hfx);
+            tick_gamemode_effects(cnet, cgm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(hnet.enemies_attack() && cnet.enemies_attack() && had.enemies_attack_state && cad.enemies_attack_state);
         PSY_CHECK(had.loadout_calls >= 1 && had.last_p1 == static_cast<int>(PsiPowerId::Levitation));
         PSY_CHECK(cad.loadout_calls >= 1 && cad.last_p1 == static_cast<int>(PsiPowerId::Levitation));
 

@@ -77,8 +77,8 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 - **Auto Combat Loadout:** Automatically equips **PSI-Blast (`RMB`)**, **Shield (`E`)**, and **Levitation (`Q`)** into your 3 power slots. Eliminated players can immediately `/spectate`, and the **Last Mind Standing** wins **+150 PTS** + Win!
 
 ### 15. Free-Roam Hangout (`freeroam` / `hangout`)
-- A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, and the Hub Psychic Warp Portal unlocked automatically!
-- Drop Diablo-style portals (`/townportal`, `/cuportal`, `/dropportal`), trigger character emotes with the `B` Radial Emote Wheel, challenge friends with `/duel`, or hide the HUD for group screenshots with `/photo`.
+- A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, the Hub Psychic Warp Portal unlocked, and **Peaceful Mode (Enemies Attack OFF)** enabled automatically so enemies never bother you while hanging out!
+- Drop Diablo-style portals (`/townportal`, `/cuportal`, `/dropportal`), trigger character emotes with the `B` Radial Emote Wheel, toggle enemies back on anytime with `/peaceful off` (or `/enemiesattack on`), challenge friends with `/duel`, or hide the HUD for group screenshots with `/photo`.
 
 ## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life
 - **Per-Mode & Role 3-Slot PSI Power Loadouts (`/loadout`):** Every mode and role (such as Hide & Seek Hiders getting Invisibility/Levitation/Confusion while Seekers get Clairvoyance/Levitation/PSI-Blast, or Battle Royale fighters getting PSI-Blast/Shield/Levitation) automatically maps its 3 best powers into `RMB`, `E`, and `Q` once per round without overwriting manual remaps mid-round or touching Gated Story Co-op progression.
@@ -224,6 +224,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/vote <mode|world>` / `/yes` / `/no` - Start a 20-second lobby vote to switch modes or warp worlds, or cast a YES/NO vote (All players)
 - `/duel <player>` / `/accept` / `/decline` - Challenge a connected teammate in the same level to a 1v1 Psychic Duel (auto-enables PvP with a 3-2-1-GO! countdown, awards `+50 pts` and `1W` to the winner, and restores Friendly Fire cleanly when finished; also available via dynamic `F2` Quick Menu buttons)
 - `/onehit [on|off]` (alias `/hardcore`) - Toggle Server-Wide One-Hit KO Hardcore Mode (Host)
+- `/peaceful [on|off]` / `/enemiesattack [on|off]` (aliases `/noenemies`, `/pacifist`) - Toggle whether enemies & bosses attack or damage players (auto-Peaceful in Free-Roam Hangout; Host)
 - `/mvp` (alias `/leaderboard`) - Display cumulative Session Leaderboard & MVP top-3 rankings
 - `/scale <50-175|tiny|small|normal|big|giant>` / `/tiny` / `/giant` - Change server-wide character scale across all players (Host)
 - `/countdown [3-10]` (alias `/cd`) - Trigger a synchronized `3... 2... 1... GO!` banner & chime countdown across the whole lobby (Host)

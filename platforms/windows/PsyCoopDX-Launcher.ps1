@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.71"
+$AppVersion = "0.9.710"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -697,6 +697,7 @@ function Launch-PsyCoop([hashtable]$opts) {
     $pSpdVal = if ($opts.PlayerSpeedPct) { [Math]::Max(50, [Math]::Min(250, [int]$opts.PlayerSpeedPct)) } else { 100 }
     $pScaleVal = if ($opts.PlayerScalePct) { [Math]::Max(50, [Math]::Min(175, [int]$opts.PlayerScalePct)) } else { 100 }
     $oneHitVal = if ($opts.OneHitKo) { "true" } else { "false" }
+    $enemiesAtkVal = if ($null -ne $opts.EnemiesAttack -and -not $opts.EnemiesAttack) { "false" } else { "true" }
     $reviveVal = if ($null -ne $opts.CoopRevive -and -not $opts.CoopRevive) { "false" } else { "true" }
     $sharedHealVal = if ($null -ne $opts.SharedHealing -and -not $opts.SharedHealing) { "false" } else { "true" }
     $radarOn = if ($null -ne $opts.ShowRadar) { [bool]$opts.ShowRadar } elseif ($null -ne $script:chkShowRadar) { [bool]$script:chkShowRadar.Checked } else { $true }
@@ -742,6 +743,7 @@ function Launch-PsyCoop([hashtable]$opts) {
         "player_speed_pct = $pSpdVal"
         "player_scale_pct = $pScaleVal"
         "one_hit_ko = $oneHitVal"
+        "enemies_attack = $enemiesAtkVal"
         "coop_revive = $reviveVal"
         "shared_healing = $sharedHealVal"
         "show_radar = $showRadarVal"
@@ -1039,6 +1041,7 @@ POPULAR CHAT COMMANDS
 /mode <mode>            Switch across all 15 modes (Host)
 /brstart [world]        Start Psychic Battle Royale (Sky Drop)
 /freeroam | /hangout    Free-Roam Hangout open sandbox (Host)
+/peaceful [on|off]      Toggle Enemies Attack / Peaceful Mode
 /loadout                Re-equip recommended 3-slot PSI kit
 /bountystart [world]    Start Psychic Bounty Hunt (Host)
 /readycheck [sec|cancel]20s Lobby Ready-Check w/ auto-start
@@ -1375,11 +1378,18 @@ $chkFriendlyFire.AutoSize = $true
 $tabHost.Controls.Add($chkFriendlyFire)
 
 $chkOneHitKo = New-Object System.Windows.Forms.CheckBox
-$chkOneHitKo.Text = "One-Hit KO (Hardcore)"
+$chkOneHitKo.Text = "One-Hit KO"
 $chkOneHitKo.Checked = $false
-$chkOneHitKo.Location = New-Object System.Drawing.Point(324, 310)
+$chkOneHitKo.Location = New-Object System.Drawing.Point(298, 310)
 $chkOneHitKo.AutoSize = $true
 $tabHost.Controls.Add($chkOneHitKo)
+
+$chkEnemiesAttack = New-Object System.Windows.Forms.CheckBox
+$chkEnemiesAttack.Text = "Enemies Attack"
+$chkEnemiesAttack.Checked = $true
+$chkEnemiesAttack.Location = New-Object System.Drawing.Point(404, 310)
+$chkEnemiesAttack.AutoSize = $true
+$tabHost.Controls.Add($chkEnemiesAttack)
 
 Add-FieldLabel $tabHost "Enemy Scaling:" 16 338 | Out-Null
 $EnemyDmgVals = @(50, 100, 150, 200, 300, 400)
@@ -1682,6 +1692,10 @@ $btnCopyInvite.Add_Click({
 $cmbHostMode.Add_SelectedIndexChanged({
     if ($cmbHostMode.SelectedIndex -ge 0 -and $cmbHostMode.SelectedIndex -lt $Modes.Count) {
         $lblModePreview.Text = $Modes[$cmbHostMode.SelectedIndex].Summary + "  [F10 Start | F11 Switch Live]"
+        $newModeId = $Modes[$cmbHostMode.SelectedIndex].Id
+        if ($newModeId -eq "freeroam") { $chkEnemiesAttack.Checked = $false }
+        elseif ($script:LastHostModeId -eq "freeroam") { $chkEnemiesAttack.Checked = $true }
+        $script:LastHostModeId = $newModeId
     }
     Update-HostModeUI
 })
@@ -1748,6 +1762,7 @@ $btnHostLaunch.Add_Click({
         PlayerSpeedPct    = $PlayerSpdVals[$cmbPlayerSpd.SelectedIndex]
         PlayerScalePct    = $PlayerScaleVals[$cmbPlayerScale.SelectedIndex]
         OneHitKo          = $chkOneHitKo.Checked
+        EnemiesAttack     = $chkEnemiesAttack.Checked
         CoopRevive        = if ($isCoop -or $isBossRush) { $chkCoopRevive.Checked } else { $false }
         SharedHealing     = if ($isCoop -or $isBossRush) { $chkSharedHeal.Checked } else { $false }
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }

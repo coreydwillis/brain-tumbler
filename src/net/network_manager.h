@@ -197,6 +197,9 @@ public:
     void configure_one_hit_ko(bool enabled) {
         one_hit_ko_ = enabled;
     }
+    void configure_enemies_attack(bool enabled) {
+        enemies_attack_ = enabled;
+    }
     void configure_hud_prefs(bool show_radar, bool compact_hud) {
         show_radar_ = show_radar;
         compact_hud_ = compact_hud;
@@ -243,6 +246,8 @@ public:
     void set_player_scale_pct(int scale_pct, EngineAdapter* adapter = nullptr);
     bool one_hit_ko() const;
     void set_one_hit_ko(bool enabled, EngineAdapter* adapter = nullptr);
+    bool enemies_attack() const;
+    void set_enemies_attack(bool enabled, EngineAdapter* adapter = nullptr);
     void start_countdown(int seconds = 3, EngineAdapter* adapter = nullptr);
     int countdown_seconds_left() const;
     bool coop_revive() const;
@@ -444,6 +449,9 @@ private:
     bool compact_hud_ = false;
     int player_scale_pct_ = 100;
     bool one_hit_ko_ = false;
+    bool enemies_attack_ = true;
+    std::string pending_spawn_voice_cues_;
+    float pending_spawn_voice_delay_sec_ = 0.0f;
     bool countdown_active_ = false;
     float countdown_remaining_sec_ = 0.0f;
     float countdown_go_hold_sec_ = 0.0f;

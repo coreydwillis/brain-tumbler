@@ -163,6 +163,7 @@ public struct CoopLaunchConfig: Sendable {
     public var playerSpeedPct: Int
     public var playerScalePct: Int
     public var oneHitKo: Bool
+    public var enemiesAttack: Bool
     public var coopRevive: Bool
     public var sharedHealing: Bool
     public var showRadar: Bool
@@ -180,7 +181,7 @@ public struct CoopLaunchConfig: Sendable {
                 scoreGoal: Int = 200, playerCollision: Bool = false, friendlyFire: Bool = false,
                 enemyDamagePct: Int = 100, enemyHealthPct: Int = 100, enemySpeedPct: Int = 100,
                 gravityPct: Int = 100, playerSpeedPct: Int = 100,
-                playerScalePct: Int = 100, oneHitKo: Bool = false,
+                playerScalePct: Int = 100, oneHitKo: Bool = false, enemiesAttack: Bool = true,
                 coopRevive: Bool = true, sharedHealing: Bool = true,
                 showRadar: Bool = true, compactHud: Bool = false) {
         self.mode = mode
@@ -220,6 +221,7 @@ public struct CoopLaunchConfig: Sendable {
         self.playerSpeedPct = playerSpeedPct
         self.playerScalePct = playerScalePct
         self.oneHitKo = oneHitKo
+        self.enemiesAttack = enemiesAttack
         self.coopRevive = coopRevive
         self.sharedHealing = sharedHealing
         self.showRadar = showRadar
@@ -1313,6 +1315,16 @@ public enum GameLauncher {
         env["PSYCOOP_PLAYER_SPEED_PCT"] = String(max(50, min(250, config.playerSpeedPct)))
         env["PSYCOOP_PLAYER_SCALE_PCT"] = String(max(50, min(175, config.playerScalePct)))
         env["PSYCOOP_ONE_HIT_KO"] = config.oneHitKo ? "1" : "0"
+        env["PSYCOOP_ENEMIES_ATTACK"] = config.enemiesAttack ? "1" : "0"
+        // Give macOS OpenAL Soft generous voice/source headroom & CoreAudio streaming buffers
+        // so streamed character voice lines never starve or cut off mid-sentence
+        let supportDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("psycoopdx", isDirectory: true)
+        try? fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
+        let alsoftURL = supportDir.appendingPathComponent("alsoft.conf")
+        let alsoftBody = "[general]\nsources = 1024\nperiods = 4\nperiod_size = 1024\n"
+        try? alsoftBody.write(to: alsoftURL, atomically: true, encoding: .utf8)
+        env["ALSOFT_CONF"] = alsoftURL.path
         env["PSYCOOP_COOP_REVIVE"] = config.coopRevive ? "1" : "0"
         env["PSYCOOP_SHARED_HEALING"] = config.sharedHealing ? "1" : "0"
         env["PSYCOOP_SHOW_RADAR"] = config.showRadar ? "1" : "0"

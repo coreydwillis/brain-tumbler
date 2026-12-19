@@ -1829,6 +1829,8 @@ struct GameModeFxState {
     bool player_scale_synced = false;
     bool last_one_hit_ko = false;
     bool one_hit_ko_synced = false;
+    bool last_enemies_attack = true;
+    bool enemies_attack_synced = false;
     bool last_local_caught = false;
     int last_countdown_sec = -1;
     bool last_lava_active = false;
@@ -1894,6 +1896,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.physics_modifiers_synced = false;
         fx.player_scale_synced = false;
         fx.one_hit_ko_synced = false;
+        fx.enemies_attack_synced = false;
         fx.last_local_caught = false;
         fx.last_countdown_sec = -1;
         fx.last_lava_active = false;
@@ -1966,6 +1969,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.physics_modifiers_synced = false;
         fx.player_scale_synced = false;
         fx.one_hit_ko_synced = false;
+        fx.enemies_attack_synced = false;
         fx.last_team_cp_sig.clear();
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
@@ -2040,6 +2044,12 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.one_hit_ko_synced = true;
         fx.last_one_hit_ko = want_one_hit;
         adapter.set_one_hit_ko(want_one_hit);
+    }
+    const bool want_enemies_atk = net.enemies_attack();
+    if (!fx.enemies_attack_synced || want_enemies_atk != fx.last_enemies_attack) {
+        fx.enemies_attack_synced = true;
+        fx.last_enemies_attack = want_enemies_atk;
+        adapter.set_enemies_attack(want_enemies_atk);
     }
     const int cd_sec = net.countdown_seconds_left();
     if (cd_sec != fx.last_countdown_sec) {
@@ -2595,6 +2605,10 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_prev_near_portal = -1
     __psycoop_loaded_voice_banks = {}
     __psycoop_active_voice_snd = nil
+    __psycoop_priority_voice_snd = nil
+    __psycoop_priority_voice_inst = nil
+    __psycoop_priority_voice_ticks = 0
+    __psycoop_puppet_voice_snd = {}
     __psycoop_voice_cd_ticks = 0
     __psycoop_last_sfx_cue = ""
     __psycoop_last_sfx_age = -999
@@ -3232,27 +3246,73 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         return 0
     end
 
-    function __psycoop_play_handle(cue, snd)
+    function __psycoop_is_priority_voice_active()
+        if (__psycoop_priority_voice_ticks or 0) <= 0 then return 0 end
+        if __psycoop_priority_voice_snd and __psycoop_priority_voice_snd ~= 0 and IsSoundPlaying then
+            -- Allow 15 ticks (~0.25s) grace for streamed voice banks to spin up before checking IsSoundPlaying
+            if (__psycoop_priority_voice_ticks or 0) < 225 and IsSoundPlaying(__psycoop_priority_voice_snd) == 0 then
+                __psycoop_priority_voice_ticks = 0
+                __psycoop_priority_voice_snd = nil
+                __psycoop_priority_voice_inst = nil
+                return 0
+            end
+        end
+        return 1
+    end
+
+    function __psycoop_play_handle(cue, snd, isPriority, puppetId)
         if not snd or snd == 0 or not PlaySound then return 0 end
         local age = __psycoop_level_age or 0
         if cue and cue ~= "" and cue == __psycoop_last_sfx_cue and (age - (__psycoop_last_sfx_age or -999)) < 8 then
             return 0
         end
         local is_voice = __psycoop_is_voice_cue(cue)
+        local prio = (isPriority == 1) and 1 or 0
         if is_voice == 1 then
-            if __psycoop_active_voice_snd and __psycoop_active_voice_snd ~= 0 and StopSound then
-                StopSound(__psycoop_active_voice_snd)
+            if prio == 1 then
+                -- Priority voice line (spawn greeting, Emote Wheel, Quick-Chat): only stop a previous priority line
+                if __psycoop_priority_voice_snd and __psycoop_priority_voice_snd ~= 0 then
+                    local still_playing = (not IsSoundPlaying) or (IsSoundPlaying(__psycoop_priority_voice_snd) ~= 0)
+                    if still_playing then
+                        if __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
+                            StopSoundInstance(__psycoop_priority_voice_inst)
+                        elseif StopSound then
+                            StopSound(__psycoop_priority_voice_snd)
+                        end
+                    end
+                end
+                __psycoop_priority_voice_snd = snd
+                __psycoop_priority_voice_ticks = 240
+            elseif puppetId ~= nil then
+                -- Remote puppet vocal: isolated per puppet so teammates NEVER cut off local voice lines!
+                __psycoop_puppet_voice_snd = __psycoop_puppet_voice_snd or {}
+                local prev = __psycoop_puppet_voice_snd[puppetId]
+                if prev and prev ~= 0 and prev ~= __psycoop_priority_voice_snd and StopSound then
+                    StopSound(prev)
+                end
+                __psycoop_puppet_voice_snd[puppetId] = snd
+            else
+                -- Local action vocal (jump/land/attack/hurt): NEVER cut off an active spawn/emote voiceline!
+                if __psycoop_is_priority_voice_active() == 1 then
+                    return 0
+                end
+                if __psycoop_active_voice_snd and __psycoop_active_voice_snd ~= 0 and __psycoop_active_voice_snd ~= __psycoop_priority_voice_snd and StopSound then
+                    StopSound(__psycoop_active_voice_snd)
+                end
+                __psycoop_active_voice_snd = snd
+                __psycoop_voice_cd_ticks = 30
             end
-            __psycoop_active_voice_snd = snd
-            __psycoop_voice_cd_ticks = 30
         end
         __psycoop_last_sfx_cue = cue or ""
         __psycoop_last_sfx_age = age
-        PlaySound(nil, snd, 0)
+        local inst = PlaySound(nil, snd, 0)
+        if is_voice == 1 and prio == 1 then
+            __psycoop_priority_voice_inst = inst
+        end
         return 1
     end
 
-    function __psycoop_play_sfx(cue)
+    function __psycoop_play_sfx(cue, isPriority)
         if not cue or cue == "" or not LoadSound or not PlaySound then return 0 end
         local snd = __psycoop_sfx_cache[cue]
         if snd == nil then
@@ -3262,7 +3322,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             end
         end
         if snd and snd ~= 0 then
-            return __psycoop_play_handle(cue, snd)
+            return __psycoop_play_handle(cue, snd, isPriority)
         end
         return 0
     end
@@ -3274,6 +3334,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             if age > 120 and (__psycoop_last_bank_load_age or -999) > age - 180 then return end
             if (__psycoop_last_bank_load_age or -999) > age - 45 then return end
         end
+        -- Never force-reload already-loaded sound banks while a priority voice line is playing (prevents OpenAL stream cutoff)
+        local allow_reload = (forceReload == 1 and __psycoop_is_priority_voice_active() == 0)
         local pos = 1
         local slen = strlen and strlen(pipeList) or 0
         while pos <= slen do
@@ -3286,7 +3348,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 tok = strsub(pipeList, pos, slen)
                 pos = slen + 1
             end
-            if tok ~= "" and (forceReload == 1 or not __psycoop_loaded_voice_banks[tok]) then
+            if tok ~= "" and (allow_reload or not __psycoop_loaded_voice_banks[tok]) then
                 __psycoop_loaded_voice_banks[tok] = 1
                 __psycoop_last_bank_load_age = age
                 LoadSoundData(tok, 0, 1)
@@ -3295,7 +3357,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
-    function __psycoop_play_random_sfx(pipeList, didRetry)
+    function __psycoop_play_random_sfx(pipeList, didRetry, isPriority, puppetId)
         if not pipeList or pipeList == "" or not LoadSound or not PlaySound then return 0 end
         local avail = {}
         local avail_names = {}
@@ -3348,17 +3410,17 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 pick = r + 1
             end
             if pick < 1 or pick > n then pick = 1 end
-            return __psycoop_play_handle(avail_names[pick], avail[pick])
+            return __psycoop_play_handle(avail_names[pick], avail[pick], isPriority, puppetId)
         elseif fallback_snd then
-            return __psycoop_play_handle(fallback_name, fallback_snd)
+            return __psycoop_play_handle(fallback_name, fallback_snd, isPriority, puppetId)
         elseif didRetry ~= 1 and __psycoop_local_voice_banks and __psycoop_local_voice_banks ~= "" then
             __psycoop_preload_voice_banks(__psycoop_local_voice_banks, 1, 1)
-            return __psycoop_play_random_sfx(pipeList, 1)
+            return __psycoop_play_random_sfx(pipeList, 1, isPriority, puppetId)
         end
         return 0
     end
 
-    function __psycoop_play_action_sfx(animName, defaultAttackCue, hurtCue, isRaz)
+    function __psycoop_play_action_sfx(animName, defaultAttackCue, hurtCue, isRaz, puppetId)
         local cue = defaultAttackCue or ""
         local use_raz = (isRaz == 1)
         if animName and animName ~= "" and strlower and strfind then
@@ -3410,7 +3472,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             end
         end
         if cue ~= "" then
-            __psycoop_play_random_sfx(cue)
+            __psycoop_play_random_sfx(cue, 0, 0, puppetId)
         end
     end
 
@@ -4969,6 +5031,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_loaded_voice_banks = {}
             __psycoop_last_bank_load_age = -999
             __psycoop_active_voice_snd = nil
+            __psycoop_priority_voice_snd = nil
+            __psycoop_priority_voice_inst = nil
+            __psycoop_priority_voice_ticks = 0
+            __psycoop_puppet_voice_snd = {}
             __psycoop_voice_cd_ticks = 0
             __psycoop_last_sfx_cue = ""
             __psycoop_last_sfx_age = -999
@@ -5045,6 +5111,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_level_age = __psycoop_level_age + 1
             if (__psycoop_voice_cd_ticks or 0) > 0 then
                 __psycoop_voice_cd_ticks = __psycoop_voice_cd_ticks - 1
+            end
+            if (__psycoop_priority_voice_ticks or 0) > 0 then
+                __psycoop_priority_voice_ticks = __psycoop_priority_voice_ticks - 1
             end
         end
         __psycoop_in_cutscene = (Global and Global.cutsceneScript and Global.cutsceneScript.cutscenePlaying == 1) and 1 or 0
@@ -5366,27 +5435,27 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 if p_land and strfind and strlower and strfind(strlower(p_asig), "landhard", 1, 1) then
                     __psycoop_play_sfx("MeleeAir_LandBoom")
                 elseif (__psycoop_puppet_sfx_land[id] or "") ~= "" then
-                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_land[id])
+                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_land[id], 0, 0, id)
                 end
             elseif (__psycoop_puppet_sfx_cd[id] or 0) == 0 then
                 if p_hurt and p_asig ~= "" and __psycoop_puppet_last_act_seq[id] ~= p_asig then
                     __psycoop_puppet_last_act_seq[id] = p_asig
-                    __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_hurt[id], __psycoop_puppet_sfx_hurt[id], p_is_raz)
+                    __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_hurt[id], __psycoop_puppet_sfx_hurt[id], p_is_raz, id)
                     __psycoop_puppet_sfx_cd[id] = 18
                 elseif p_act and p_asig ~= "" and __psycoop_puppet_last_act_seq[id] ~= p_asig then
                     __psycoop_puppet_last_act_seq[id] = p_asig
-                    __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_attack[id], __psycoop_puppet_sfx_hurt[id], p_is_raz)
+                    __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_attack[id], __psycoop_puppet_sfx_hurt[id], p_is_raz, id)
                     __psycoop_puppet_sfx_cd[id] = 16
                 elseif p_djmp and p_asig ~= "" and (__psycoop_puppet_djump_seq[id] or "") ~= p_asig then
                     __psycoop_puppet_djump_seq[id] = p_asig
                     if (__psycoop_puppet_sfx_djump[id] or "") ~= "" then
-                        __psycoop_play_random_sfx(__psycoop_puppet_sfx_djump[id])
+                        __psycoop_play_random_sfx(__psycoop_puppet_sfx_djump[id], 0, 0, id)
                     else
                         __psycoop_play_sfx("DoubleJumpBubble")
                     end
                     __psycoop_puppet_sfx_cd[id] = 14
                 elseif p_jmp and (__psycoop_puppet_was_jumping[id] or 0) == 0 and (__psycoop_puppet_sfx_jump[id] or "") ~= "" then
-                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_jump[id])
+                    __psycoop_play_random_sfx(__psycoop_puppet_sfx_jump[id], 0, 0, id)
                     __psycoop_puppet_sfx_cd[id] = 18
                 end
             end
@@ -6474,6 +6543,7 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
 
     function __psycoop_scale_incoming_dmg(posDmg)
         if not posDmg or posDmg <= 0 then return 0 end
+        if (__psycoop_in_ff_dmg or 0) ~= 1 and (__psycoop_enemies_attack == 0) then return 0 end
         if (__psycoop_one_hit_ko or 0) == 1 then return 9999 end
         if (__psycoop_in_ff_dmg or 0) == 1 then return posDmg end
         local pct = __psycoop_enemy_dmg_pct or 100
@@ -6792,6 +6862,9 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     function __psycoop_enemy_scan_cb(ent)
         if __psycoop_is_combat_enemy(ent) == 1 then
             __psycoop_hook_enemy_combat(ent)
+            if __psycoop_enemies_attack == 0 and __psycoop_pacify_enemy then
+                __psycoop_pacify_enemy(ent)
+            end
         end
     end
 
@@ -7141,6 +7214,46 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
             end
         end
     end
+
+    if __psycoop_enemies_attack == nil then __psycoop_enemies_attack = 1 end
+
+    function __psycoop_set_enemies_attack(enabled)
+        __psycoop_enemies_attack = (enabled == 1) and 1 or 0
+    end
+
+    function __psycoop_pacify_enemy(ent)
+        if not ent or (__psycoop_enemies_attack ~= 0) then return 0 end
+        if ent.rTarget ~= nil then ent.rTarget = nil end
+        if ent.target ~= nil then ent.target = nil end
+        if type(ent.currentMode) == "table" then
+            ent.currentMode.rTarget = nil
+            if ent.currentMode.target ~= nil then ent.currentMode.target = nil end
+        end
+        if type(ent.modes) == "table" and next then
+            local mk, mv = next(ent.modes, nil)
+            while mk ~= nil do
+                if type(mv) == "table" then
+                    mv.rTarget = nil
+                    if mv.target ~= nil then mv.target = nil end
+                end
+                mk, mv = next(ent.modes, mk)
+            end
+        end
+        local st = ""
+        if ent.stateName and type(ent.stateName) == "string" then
+            st = strlower and strlower(ent.stateName) or ent.stateName
+        end
+        if st ~= "" and st ~= "idle" and st ~= "stand" and st ~= "patrol" and strfind then
+            if strfind(st, "attack", 1, 1) or strfind(st, "chase", 1, 1) or strfind(st, "pursue", 1, 1)
+               or strfind(st, "combat", 1, 1) or strfind(st, "alert", 1, 1) or strfind(st, "charge", 1, 1)
+               or strfind(st, "shoot", 1, 1) or strfind(st, "strike", 1, 1) or strfind(st, "lunge", 1, 1)
+               or strfind(st, "aggro", 1, 1) or strfind(st, "fight", 1, 1) or strfind(st, "battle", 1, 1) then
+                if ent.setState then ent:setState('Idle')
+                elseif SetState then SetState(ent, 'Idle') end
+            end
+        end
+        return 1
+    end
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk4b = R"lua(
@@ -7356,6 +7469,9 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local k, ent = next(__psycoop_tracked_enemies, nil)
         while k ~= nil do
             if ent and (not IsDead or IsDead(ent) ~= 1) then
+                if __psycoop_enemies_attack == 0 and __psycoop_pacify_enemy then
+                    __psycoop_pacify_enemy(ent)
+                else
                 local chosen_slot = -1
                 if remote_cnt == 0 then
                     __psycoop_assign_enemy_target(ent, Global.player)
@@ -7399,6 +7515,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
                     end
                     boss_hud = __psycoop_clean_field(k) .. "|" .. tostring(hp_pct) .. "|" .. __psycoop_clean_field(tname)
                 end
+                end
             else
                 __psycoop_tracked_enemies[k] = nil
                 __psycoop_enemy_target_slot[k] = nil
@@ -7427,7 +7544,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     end
 
     function __psycoop_tick_boss_steer()
-        if __psycoop_is_area_host ~= 1 or __psycoop_in_cutscene == 1 then return end
+        if __psycoop_is_area_host ~= 1 or __psycoop_in_cutscene == 1 or __psycoop_enemies_attack == 0 then return end
         if not GetPosition or not GetOrientation or not SetOrientation then return end
         local k, slot = next(__psycoop_enemy_target_slot, nil)
         while k ~= nil do

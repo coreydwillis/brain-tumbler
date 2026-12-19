@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install 32-bit multilib toolchain, SDL2 headers, and Flatpak
-        run: sudo apt-get update && sudo apt-get install -y g++-multilib libsdl2-dev flatpak appstream desktop-file-utils
+      - name: Install 32-bit multilib toolchain and Flatpak
+        run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils
       - name: Configure CMake (Linux 32-bit LD_PRELOAD .so)
         run: cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
       - name: Build libpsycoopdx.so and tests
@@ -38,6 +38,9 @@ jobs:
         run: ctest --test-dir build-linux32 --output-on-failure
       - name: Build 32-bit sdl12-compat for native Wayland Flatpak
         run: |
+          curl -sSL https://github.com/libsdl-org/SDL/releases/download/release-2.32.4/SDL2-2.32.4.tar.gz -o SDL2.tar.gz
+          echo "f15b478253e1ff6dac62257ded225ff4e7d0c5230204ac3450f1144ee806f934  SDL2.tar.gz" | sha256sum -c -
+          tar -xzf SDL2.tar.gz SDL2-2.32.4/include
           curl -sSL https://github.com/libsdl-org/sdl12-compat/releases/download/release-1.2.78/sdl12-compat-1.2.78.tar.gz -o sdl12-compat.tar.gz
           echo "bdc5277cf3a8ae18c7493a7d4d0867c53439a9e5a661133dcf1f2eb0b9ddca4d  sdl12-compat.tar.gz" | sha256sum -c -
           tar -xzf sdl12-compat.tar.gz
@@ -45,7 +48,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_FLAGS="-m32" \
             -DCMAKE_SHARED_LINKER_FLAGS="-m32" \
-            -DSDL2_INCLUDE_DIR=/usr/include/SDL2 \
+            -DSDL2_INCLUDE_DIR="$PWD/SDL2-2.32.4/include" \
             -DSDL12TESTS=OFF \
             -DSDL12DEVEL=OFF
           cmake --build build-sdl12-compat --parallel

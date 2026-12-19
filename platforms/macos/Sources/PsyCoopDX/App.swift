@@ -161,7 +161,14 @@ final class LauncherModel: ObservableObject {
         didSet { UserDefaults.standard.set(hostCharacter, forKey: "psycoop.hostChar") }
     }
     @Published var hostGamemode: String = UserDefaults.standard.string(forKey: "psycoop.gamemode") ?? "coop" {
-        didSet { UserDefaults.standard.set(hostGamemode, forKey: "psycoop.gamemode") }
+        didSet {
+            UserDefaults.standard.set(hostGamemode, forKey: "psycoop.gamemode")
+            if hostGamemode == "freeroam" && oldValue != "freeroam" {
+                enemiesAttack = false
+            } else if oldValue == "freeroam" && hostGamemode != "freeroam" {
+                enemiesAttack = true
+            }
+        }
     }
     @Published var skipIntro: Bool = (UserDefaults.standard.object(forKey: "psycoop.skipIntro") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(skipIntro, forKey: "psycoop.skipIntro") }
@@ -282,6 +289,9 @@ final class LauncherModel: ObservableObject {
     @Published var oneHitKo: Bool = (UserDefaults.standard.object(forKey: "psycoop.oneHitKo") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(oneHitKo, forKey: "psycoop.oneHitKo") }
     }
+    @Published var enemiesAttack: Bool = (UserDefaults.standard.object(forKey: "psycoop.enemiesAttack") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(enemiesAttack, forKey: "psycoop.enemiesAttack") }
+    }
 
     // Join tab
     @Published var joinCode: String = ""
@@ -368,7 +378,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.71"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.710"
         return "v\(ver)"
     }()
 
@@ -747,6 +757,7 @@ final class LauncherModel: ObservableObject {
             playerSpeedPct: playerSpeedPct,
             playerScalePct: playerScalePct,
             oneHitKo: oneHitKo,
+            enemiesAttack: enemiesAttack,
             coopRevive: (isCoop || isBossRush) ? coopRevive : false,
             sharedHealing: (isCoop || isBossRush) ? sharedHealing : false,
             showRadar: showRadar,
@@ -1416,6 +1427,7 @@ struct ContentView: View {
                                 Text("2.0x (Hyper - 200%)").tag(200)
                             }
                             Toggle("One-Hit KO Challenge (Hardcore)", isOn: $model.oneHitKo)
+                            Toggle("Enemies Attack (Off = Peaceful Mode)", isOn: $model.enemiesAttack)
                         }
 
                         Section("Fun Physics Modifiers") {
