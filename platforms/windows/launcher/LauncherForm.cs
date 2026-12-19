@@ -12,7 +12,7 @@ namespace PsychonautsLauncher
 {
     class LauncherForm : Form
     {
-        const int W = 960, H = 700, NavW = 220, M = 20, CardW = 680;
+        const int W = 960, H = 700, NavW = 220, M = 20, CardW = 676;
 
         static readonly Tuple<int, int>[] Presets =
         {
@@ -47,6 +47,9 @@ namespace PsychonautsLauncher
         // Display controls
         FluentCombo cbResolution;
         Surface customResCard;
+        int customResGap = 62;
+        bool customResExpanded = true;
+        readonly List<Control> displayControlsBelowCustomRes = new List<Control>();
         TextField tbWidth, tbHeight;
         ToggleSwitch tgFullscreen, tgVSync, tgShadows, tgFsaa, tgFsfx, tgShading;
         FluentSlider slGamma;
@@ -155,10 +158,8 @@ namespace PsychonautsLauncher
             Controls.Add(bottom);
 
             BuildBottomBar();
-            AddPage("Display", Theme.GlyphDisplay, "display", BuildDisplayPage());
-            AddPage("Enhanced Graphics", Theme.GlyphSparkle, "graphics", BuildGraphicsPage());
+            AddPage("Display & Launch", Theme.GlyphDisplay, "display", BuildDisplayPage());
             AddPage("Camera & Controls", Theme.GlyphGamepad, "controls", BuildControlsPage());
-            AddPage("Game & Compatibility", Theme.GlyphSettings, "game", BuildGamePage());
         }
 
         void BuildBottomBar()
@@ -226,7 +227,11 @@ namespace PsychonautsLauncher
 
         Surface NewPage()
         {
-            return new Surface { Padding = new Padding(0, 0, 12, 16) };
+            return new Surface
+            {
+                Size = new Size(content.Width, content.Height),
+                Padding = new Padding(0, 0, 12, 16),
+            };
         }
 
         int AddHeading(Surface page, string text, int y)
@@ -338,7 +343,7 @@ namespace PsychonautsLauncher
             {
                 if (loading) return;
                 bool custom = cbResolution.SelectedIndex == 5;
-                customResCard.Visible = custom;
+                SetCustomResVisible(custom);
                 if (!custom && cbResolution.SelectedIndex >= 0 && cbResolution.SelectedIndex < Presets.Length)
                 {
                     var p = Presets[cbResolution.SelectedIndex];
@@ -349,7 +354,7 @@ namespace PsychonautsLauncher
             };
 
             customResCard = AddCard(page, y, 56);
-            customResCard.Visible = false;
+            customResCard.Visible = true;
             var lw = Theme.Label("Custom width", Theme.BodyStrong);
             lw.Location = new Point(16, 18);
             customResCard.Controls.Add(lw);
@@ -362,7 +367,8 @@ namespace PsychonautsLauncher
             tbHeight = new TextField { Bounds = new Rectangle(312, 12, 96, 32), Text = "1080" };
             tbHeight.Box.TextChanged += (o, e) => ScheduleSave();
             customResCard.Controls.Add(tbHeight);
-            y += 62;
+            y += customResGap;
+            int beforeBelowCount = page.Controls.Count;
 
             y = AddToggleRow(page, y, "Fullscreen", "Run Psychonauts in fullscreen mode", out tgFullscreen);
             y = AddToggleRow(page, y, "Vertical Sync (VSync)", "Off by default to avoid mouse input lag", out tgVSync);
@@ -380,14 +386,8 @@ namespace PsychonautsLauncher
             y = AddToggleRow(page, y, "Full-Screen Effects (FSFX)", "Bloom, mental-world post-processing, and blur", out tgFsfx);
             y = AddToggleRow(page, y, "Advanced Shading", "Modern lighting and shader effects", out tgShading);
 
-            return page;
-        }
-
-        Surface BuildGraphicsPage()
-        {
-            var page = NewPage();
-            int y = 4;
-
+            y += 10;
+            y = AddHeading(page, "Enhanced Graphics (Direct3D 9)", y);
             var info = new InfoBar
             {
                 Bounds = new Rectangle(4, y, CardW, 52),
@@ -396,9 +396,8 @@ namespace PsychonautsLauncher
                 Text = "Managed automatically via psygraphics_d3d9.dll (staged as d3d9.dll). Removed when all options are Default; never overwrites ReShade.",
             };
             page.Controls.Add(info);
-            y += 62;
+            y += 60;
 
-            y = AddHeading(page, "Enhanced Graphics (Direct3D 9)", y);
             y = AddSliderRow(page, y, "Draw Distance", "Extend far clip plane (1.0x to 4.0x)", 10, 40, 10, out slDrawDist, out lblDrawDist);
             slDrawDist.ValueChanged += (o, e) =>
             {
@@ -434,8 +433,57 @@ namespace PsychonautsLauncher
             resetBtn.Location = new Point(4, y + 4);
             resetBtn.Click += (o, e) => ResetGraphicsDefaults();
             page.Controls.Add(resetBtn);
+            y += 48;
+
+            y = AddHeading(page, "Psychonauts Install Folder", y);
+            var dirCard = AddCard(page, y, 64);
+            tbGameDir = new TextField { Bounds = new Rectangle(14, 16, dirCard.Width - 150, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            tbGameDir.Box.TextChanged += (o, e) => ScheduleSave();
+            dirCard.Controls.Add(tbGameDir);
+            var btnBrowse = Theme.Button("Browse...", false, Theme.GlyphFolder).Fit(116);
+            btnBrowse.Location = new Point(dirCard.Width - btnBrowse.Width - 14, 16);
+            btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnBrowse.Click += (o, e) =>
+            {
+                var picked = FolderPicker.Select(this, "Choose Psychonauts Install Folder", tbGameDir.Text.Trim());
+                if (!string.IsNullOrEmpty(picked))
+                {
+                    tbGameDir.Text = picked;
+                    SaveImmediate();
+                }
+            };
+            dirCard.Controls.Add(btnBrowse);
+            y += 74;
+
+            y = AddHeading(page, "Windows Compatibility Fixes", y);
+            y = AddToggleRow(page, y, "High-DPI Scaling Fix", "Prevents zoomed/cropped screen and cursor offset on 125%-200% displays", out tgHighDpi);
+            y = AddToggleRow(page, y, "Windows XP SP3 Compatibility Mode", "Helps resolve startup or cutscene crashes on some systems", out tgCompatMode);
+            y = AddToggleRow(page, y, "Limit CPU Affinity to 2 Cores", "Fixes cutscene freezes on high-core-count CPUs", out tgLimitCpu);
+
+            y += 8;
+            y = AddHeading(page, "Extra Launch Arguments", y);
+            var argsCard = AddCard(page, y, 64);
+            tbExtraArgs = new TextField { Bounds = new Rectangle(14, 16, argsCard.Width - 28, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            tbExtraArgs.Box.TextChanged += (o, e) => ScheduleSave();
+            argsCard.Controls.Add(tbExtraArgs);
+
+            for (int ci = beforeBelowCount; ci < page.Controls.Count; ci++)
+                displayControlsBelowCustomRes.Add(page.Controls[ci]);
+            SetCustomResVisible(false);
 
             return page;
+        }
+
+        void SetCustomResVisible(bool show)
+        {
+            if (customResCard == null) return;
+            customResCard.Visible = show;
+            if (show == customResExpanded) return;
+            int step = customResCard.Height + (IsHandleCreated ? Theme.S(6) : 6);
+            int delta = show ? step : -step;
+            foreach (var c in displayControlsBelowCustomRes)
+                c.Top += delta;
+            customResExpanded = show;
         }
 
         Surface BuildControlsPage()
@@ -546,46 +594,6 @@ namespace PsychonautsLauncher
             return page;
         }
 
-        Surface BuildGamePage()
-        {
-            var page = NewPage();
-            int y = 4;
-
-            y = AddHeading(page, "Psychonauts Install Folder", y);
-            var dirCard = AddCard(page, y, 64);
-            tbGameDir = new TextField { Bounds = new Rectangle(14, 16, dirCard.Width - 150, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            tbGameDir.Box.TextChanged += (o, e) => ScheduleSave();
-            dirCard.Controls.Add(tbGameDir);
-            var btnBrowse = Theme.Button("Browse...", false, Theme.GlyphFolder).Fit(116);
-            btnBrowse.Location = new Point(dirCard.Width - btnBrowse.Width - 14, 16);
-            btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnBrowse.Click += (o, e) =>
-            {
-                var picked = FolderPicker.Select(this, "Choose Psychonauts Install Folder", tbGameDir.Text.Trim());
-                if (!string.IsNullOrEmpty(picked))
-                {
-                    tbGameDir.Text = picked;
-                    SaveImmediate();
-                }
-            };
-            dirCard.Controls.Add(btnBrowse);
-            y += 74;
-
-            y = AddHeading(page, "Windows Compatibility Fixes", y);
-            y = AddToggleRow(page, y, "High-DPI Scaling Fix", "Prevents zoomed/cropped screen and cursor offset on 125%-200% displays", out tgHighDpi);
-            y = AddToggleRow(page, y, "Windows XP SP3 Compatibility Mode", "Helps resolve startup or cutscene crashes on some systems", out tgCompatMode);
-            y = AddToggleRow(page, y, "Limit CPU Affinity to 2 Cores", "Fixes cutscene freezes on high-core-count CPUs", out tgLimitCpu);
-
-            y += 8;
-            y = AddHeading(page, "Extra Launch Arguments", y);
-            var argsCard = AddCard(page, y, 64);
-            tbExtraArgs = new TextField { Bounds = new Rectangle(14, 16, argsCard.Width - 28, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            tbExtraArgs.Box.TextChanged += (o, e) => ScheduleSave();
-            argsCard.Controls.Add(tbExtraArgs);
-
-            return page;
-        }
-
         void OnBindingChanged(string actionKey, FluentCombo combo, Dictionary<string, string> map, Dictionary<string, FluentCombo> combos, KeyChoice[] options)
         {
             if (loading || combo.SelectedIndex < 0 || combo.SelectedIndex >= options.Length) return;
@@ -654,7 +662,7 @@ namespace PsychonautsLauncher
 
             int presetIdx = Array.FindIndex(Presets, p => p.Item1 == st.Settings.ScreenWidth && p.Item2 == st.Settings.ScreenHeight);
             cbResolution.SelectedIndex = presetIdx >= 0 ? presetIdx : 5;
-            customResCard.Visible = presetIdx < 0;
+            SetCustomResVisible(presetIdx < 0);
             tbWidth.Text = st.Settings.ScreenWidth.ToString();
             tbHeight.Text = st.Settings.ScreenHeight.ToString();
             tgFullscreen.Checked = st.Settings.Fullscreen;
@@ -788,7 +796,7 @@ namespace PsychonautsLauncher
             else
             {
                 gameStatusBar.Severity = Severity.Warning;
-                gameStatusBar.Text = "Psychonauts.exe not found yet. Open Game & Compatibility to choose your install folder.";
+                gameStatusBar.Text = "Psychonauts.exe not found yet. Scroll down to Psychonauts Install Folder to choose your install directory.";
             }
             btnPlay.Enabled = validGame;
 
