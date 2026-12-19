@@ -476,6 +476,7 @@ class LauncherSecurityTests(unittest.TestCase):
             cfg = LauncherConfig(
                 mode="host",
                 gamemode="hide_and_seek",
+                unlock_all_items=True,
                 show_story_intro=True,
                 free_roam_override=False,
                 coop_save_slot="slot2",
@@ -489,6 +490,7 @@ class LauncherSecurityTests(unittest.TestCase):
             )
             ini_path = write_ini(Path(tmp), cfg)
             ini_text = ini_path.read_text(encoding="utf-8")
+            self.assertIn("unlock_all_items = true", ini_text)
             self.assertIn("show_story_intro = true", ini_text)
             self.assertIn("coop_save_slot = slot2", ini_text)
             self.assertIn("hide_time_sec = 45", ini_text)

@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.47"
+$AppVersion = "0.9.48"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -625,6 +625,7 @@ function Launch-PsyCoop([hashtable]$opts) {
     $skipVal = if ($opts.SkipIntro) { "true" } else { "false" }
     $keepVal = if ($opts.KeepCutscenes) { "true" } else { "false" }
     $allPowVal = if ($opts.UnlockAllPowers) { "true" } else { "false" }
+    $allItemsVal = if ($opts.UnlockAllItems) { "true" } else { "false" }
     $portalVal = if ($null -ne $opts.HubWarpPortal -and -not $opts.HubWarpPortal) { "false" } else { "true" }
     $storyIntroVal = if ($opts.ShowStoryIntro) { "true" } else { "false" }
     $freeRoamVal = if ($opts.FreeRoamOverride) { "true" } else { "false" }
@@ -654,6 +655,7 @@ function Launch-PsyCoop([hashtable]$opts) {
         "server_name = $sName"
         "public_listing = $pubVal"
         "unlock_all_powers = $allPowVal"
+        "unlock_all_items = $allItemsVal"
         "hub_warp_portal = $portalVal"
         "show_story_intro = $storyIntroVal"
         "free_roam_override = $freeRoamVal"
@@ -1013,6 +1015,13 @@ $chkUnlockPowers.Location = New-Object System.Drawing.Point(332, 215)
 $chkUnlockPowers.AutoSize = $true
 $tabHost.Controls.Add($chkUnlockPowers)
 
+$chkUnlockItems = New-Object System.Windows.Forms.CheckBox
+$chkUnlockItems.Text = "Unlock All Items & CU Doors"
+$chkUnlockItems.Checked = $false
+$chkUnlockItems.Location = New-Object System.Drawing.Point(332, 268)
+$chkUnlockItems.AutoSize = $true
+$tabHost.Controls.Add($chkUnlockItems)
+
 $chkCaughtJoin = New-Object System.Windows.Forms.CheckBox
 $chkCaughtJoin.Text = "Caught Become Seekers"
 $chkCaughtJoin.Checked = $true
@@ -1035,7 +1044,7 @@ $chkKeepCutscenes.AutoSize = $true
 $tabHost.Controls.Add($chkKeepCutscenes)
 
 $chkFreeRoam = New-Object System.Windows.Forms.CheckBox
-$chkFreeRoam.Text = "Override Gated Areas (Unlock All 48 Maps & Hub Warp Portal)"
+$chkFreeRoam.Text = "Override Gated Areas (48 Maps & Portal)"
 $chkFreeRoam.Checked = $false
 $chkFreeRoam.Location = New-Object System.Drawing.Point(16, 268)
 $chkFreeRoam.AutoSize = $true
@@ -1054,6 +1063,7 @@ function Update-HostModeUI {
     $lblSaveSlot.Visible = $isCoop
     $cmbSaveSlot.Visible = $isCoop
     $chkUnlockPowers.Visible = $isCoop
+    $chkUnlockItems.Visible = $isCoop
     $chkStoryIntro.Visible = $isCoop
     $chkKeepCutscenes.Visible = $isCoop
     $chkFreeRoam.Visible = $isCoop
@@ -1303,6 +1313,7 @@ $btnHostLaunch.Add_Click({
         Password          = $txtHostPass.Text
         PublicListing     = $isPublic
         UnlockAllPowers   = if ($isCoop) { $chkUnlockPowers.Checked } else { $true }
+        UnlockAllItems    = if ($isCoop) { $chkUnlockItems.Checked } else { $true }
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
         ShowStoryIntro    = if ($isCoop) { $chkStoryIntro.Checked } else { $false }
         FreeRoamOverride  = if ($isCoop) { $chkFreeRoam.Checked } else { $true }

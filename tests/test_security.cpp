@@ -988,6 +988,108 @@ int main() {
         hnet.stop();
     }
 
+    // 14. v0.9.48 Collective Unconscious door-room travel (/cu, /cuportal) & Unlock All Items (/allitems)
+    {
+        const std::string lua_src = std::string(kSharedLuaHelperChunk1) + kSharedLuaHelperChunk1b +
+                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3;
+        PSY_CHECK(lua_src.find("__psycoop_grant_all_items") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_open_all_cu_doors") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_enter_collective_unconscious") != std::string::npos);
+        PSY_CHECK(lua_src.find("PlayerCULocator") != std::string::npos);
+        PSY_CHECK(lua_src.find("Global.Props.Brainer") != std::string::npos);
+        PSY_CHECK(lua_src.find("Global.Collectibles.SmellingSalts") != std::string::npos);
+
+        class CuItemsAdapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState state{};
+            int near_slot = -1;
+            int entered_cu = 0;
+            bool items_unlocked = false;
+            bool cu_doors_unlocked = false;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+            void warp_to_level(const std::string& code) override { level = code; }
+            void enter_collective_unconscious() override { ++entered_cu; level = "CASA"; }
+            void set_unlock_all_items(bool enabled) override { items_unlocked = enabled; }
+            void set_unlock_cu_doors(bool enabled) override { cu_doors_unlocked = enabled; }
+            int nearby_world_portal_slot() const override { return near_slot; }
+        };
+
+        CuItemsAdapter had;
+        CuItemsAdapter cad;
+        CoopNetworkManager hnet;
+        CoopNetworkManager cnet;
+        GameModeManager gm;
+        GameModeFxState hfx{};
+        GameModeFxState cfx{};
+        InGameOverlayController overlay;
+
+        hnet.set_lan_broadcast_enabled(false);
+        hnet.configure_world_entry(true, false, "CAMA", false, false);
+        hnet.configure_coop_options(false, false, "");
+        PSY_CHECK(hnet.start_host(0, "CuHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "CuPeer"));
+        for (int i = 0; i < 15; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+        PSY_CHECK(!had.items_unlocked && !cad.items_unlocked);
+        // Gated Co-op without All Items blocks /cu
+        PSY_CHECK(!hnet.enter_collective_unconscious(had));
+
+        // Host enables /allitems on -> syncs to Client and unlocks all 10 Collective Unconscious doors!
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/allitems on"));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(had.items_unlocked && cad.items_unlocked);
+        PSY_CHECK(had.cu_doors_unlocked && cad.cu_doors_unlocked);
+
+        // Host drops a shared golden Collective Unconscious Door (/cuportal) in CAMA -> Peer enters via [E]!
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/cuportal"));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        const auto cu_p = cnet.active_world_portal(0);
+        PSY_CHECK(cu_p.has_value() && cu_p->dest_level == "CU");
+        cad.near_slot = 0;
+        ChatOverlayState cs{};
+        QuickMenuOverlayState ms{};
+        OverlayKeySnapshot ek{};
+        ek.letters['e' - 'a'] = true;
+        overlay.tick(ek, 0.016f, cnet, gm, cad, cs, ms);
+        PSY_CHECK(cad.entered_cu == 1 && cad.level == "CASA");
+
+        // Switching to a party mode automatically enables Unlock All Items too
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/allitems off"));
+        PSY_CHECK(!hnet.unlock_all_items());
+        gm.set_mode(hnet, GameMode::HideAndSeek, &had);
+        PSY_CHECK(hnet.unlock_all_items());
+
+        cnet.leave_multiplayer(cad);
+        hnet.stop();
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }

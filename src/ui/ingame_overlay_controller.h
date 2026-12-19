@@ -274,8 +274,10 @@ private:
     enum class MenuActionId {
         SwitchCharacter,
         DropTownPortal,
+        DropCuPortal,
         OpenWarpPortal,
         CloseMyPortal,
+        VisitCollectiveUnconscious,
         ReturnToHub,
         SaveCoopProgress,
         OpenChat,
@@ -292,6 +294,7 @@ private:
         ToggleCutscenes,
         ToggleFreeRoam,
         ToggleAllPowers,
+        ToggleAllItems,
         ToggleHubPortal,
         CycleHideTime,
         ToggleCaughtSeekers,
@@ -384,6 +387,12 @@ private:
             items.push_back({MenuActionId::DropTownPortal,
                              "Drop Town Portal -> Main Hub (Shared)", "/townportal"});
         }
+        if (net.are_all_areas_unlocked() || net.unlock_all_items()) {
+            items.push_back({MenuActionId::DropCuPortal,
+                             "Drop Door -> Collective Unconscious (10 Doors)", "/cuportal"});
+            items.push_back({MenuActionId::VisitCollectiveUnconscious,
+                             "Visit Collective Unconscious (Mental Door Room)", "/cu"});
+        }
         if (net.are_all_areas_unlocked() && (net.hub_warp_portal() || is_host)) {
             items.push_back({MenuActionId::OpenWarpPortal,
                              "Drop Psychic Portal / Warp (48 Maps)...", "PORTAL"});
@@ -449,6 +458,11 @@ private:
                                      ? "PSI Powers: All 8 Unlocked (Toggle)"
                                      : "PSI Powers: Progression (Unlock All)",
                                  "/allpowers"});
+                items.push_back({MenuActionId::ToggleAllItems,
+                                 net.unlock_all_items()
+                                     ? "Key Items & CU Doors: All Unlocked (Toggle)"
+                                     : "Key Items & CU Doors: Progression (Unlock All)",
+                                 "/allitems"});
             } else {
                 items.push_back({MenuActionId::ToggleHubPortal,
                                  net.hub_warp_portal()
@@ -496,6 +510,16 @@ private:
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
                 net.drop_world_portal("CAMA", adapter);
+                break;
+            case MenuActionId::DropCuPortal:
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                net.drop_world_portal("CU", adapter);
+                break;
+            case MenuActionId::VisitCollectiveUnconscious:
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                net.enter_collective_unconscious(adapter);
                 break;
             case MenuActionId::OpenWarpPortal:
                 menu_open_ = false;
@@ -580,6 +604,10 @@ private:
             }
             case MenuActionId::ToggleAllPowers: {
                 net.set_unlock_all_powers(!net.unlock_all_powers(), &adapter);
+                break;
+            }
+            case MenuActionId::ToggleAllItems: {
+                net.set_unlock_all_items(!net.unlock_all_items(), &adapter);
                 break;
             }
             case MenuActionId::ToggleHubPortal: {
@@ -794,10 +822,12 @@ private:
             return matches;
         }
 
-        if (low.rfind("/portal ", 0) == 0 || low.rfind("/freeroam ", 0) == 0 || low.rfind("/caughtjoin ", 0) == 0) {
+        if (low.rfind("/portal ", 0) == 0 || low.rfind("/freeroam ", 0) == 0 ||
+            low.rfind("/caughtjoin ", 0) == 0 || low.rfind("/allitems ", 0) == 0) {
             std::string base = "/portal ";
             if (low.rfind("/freeroam ", 0) == 0) base = "/freeroam ";
             else if (low.rfind("/caughtjoin ", 0) == 0) base = "/caughtjoin ";
+            else if (low.rfind("/allitems ", 0) == 0) base = "/allitems ";
             const std::string prefix = low.substr(base.size());
             for (const char* opt : {"on", "off"}) {
                 const std::string os(opt);
@@ -809,13 +839,13 @@ private:
         }
 
         static constexpr const char* kCommands[] = {
-            "/char ", "/goto ", "/hub", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
+            "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
             "/w ", "/ready", "/players",
             "/mode ", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats",
-            "/scores", "/resetscores", "/cutscenes ", "/allpowers ",
+            "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
             "/lock ", "/kick ", "/ban ", "/unban",
             "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"
         };

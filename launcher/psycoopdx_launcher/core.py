@@ -227,6 +227,7 @@ class LauncherConfig:
     lobby_password: str = ""
     public_listing: bool = True
     unlock_all_powers: bool = False
+    unlock_all_items: bool = False
     hub_warp_portal: bool = True
     show_story_intro: bool = False
     free_roam_override: bool = False
@@ -432,6 +433,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"server_name = {server_name}\n"
         f"public_listing = {'true' if cfg.public_listing else 'false'}\n"
         f"unlock_all_powers = {'true' if cfg.unlock_all_powers else 'false'}\n"
+        f"unlock_all_items = {'true' if cfg.unlock_all_items else 'false'}\n"
         f"hub_warp_portal = {'true' if cfg.hub_warp_portal else 'false'}\n"
         f"show_story_intro = {'true' if cfg.show_story_intro else 'false'}\n"
         f"free_roam_override = {'true' if cfg.free_roam_override else 'false'}\n"
@@ -593,6 +595,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_PASSWORD={safe_password}",
         f"PSYCOOP_PUBLIC={'1' if cfg.public_listing else '0'}",
         f"PSYCOOP_UNLOCK_ALL_POWERS={'1' if cfg.unlock_all_powers else '0'}",
+        f"PSYCOOP_UNLOCK_ALL_ITEMS={'1' if cfg.unlock_all_items else '0'}",
         f"PSYCOOP_HUB_PORTAL={'1' if cfg.hub_warp_portal else '0'}",
         f"PSYCOOP_SHOW_STORY_INTRO={'1' if cfg.show_story_intro else '0'}",
         f"PSYCOOP_FREE_ROAM={'1' if cfg.free_roam_override else '0'}",

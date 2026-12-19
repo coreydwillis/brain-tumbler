@@ -177,8 +177,9 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
             hub_warp_portal_ = true;
         }
     } else {
-        // Party / Competitive modes automatically unlock ALL 8 PSI powers and ALL 48 maps + Hub Warp Portal!
+        // Party / Competitive modes automatically unlock ALL 8 PSI powers, key items, and ALL 48 maps + Hub Warp Portal!
         unlock_all_powers_ = true;
+        unlock_all_items_ = true;
         hub_warp_portal_ = true;
         keep_cutscenes_ = false;
     }
@@ -186,6 +187,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.global_sync_table().set("gamemode", gamemode_);
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     session_.global_sync_table().set("unlock_all_powers", unlock_all_powers_);
+    session_.global_sync_table().set("unlock_all_items", unlock_all_items_);
     session_.global_sync_table().set("free_roam_override", free_roam_override_);
     session_.global_sync_table().set("hub_warp_portal", hub_warp_portal_);
     if (unlock_all_powers_) {
@@ -222,6 +224,34 @@ void CoopNetworkManager::set_unlock_all_powers(bool enabled, EngineAdapter* adap
         }
         send_chat("Server Rule: PSI Powers switched back to normal progression mode.");
     }
+}
+
+bool CoopNetworkManager::unlock_all_items() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("unlock_all_items");
+        if (v && std::holds_alternative<bool>(*v)) {
+            return std::get<bool>(*v);
+        }
+    }
+    return unlock_all_items_;
+}
+
+void CoopNetworkManager::set_unlock_all_items(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    unlock_all_items_ = enabled;
+    session_.global_sync_table().set("unlock_all_items", unlock_all_items_);
+    if (adapter) {
+        adapter->set_unlock_all_items(unlock_all_items_);
+        adapter->set_unlock_cu_doors(are_all_areas_unlocked() || unlock_all_items_);
+        adapter->play_sound_cue(unlock_all_items_ ? "Find_PSI" : "MenuPopup");
+        adapter->show_hud_message(
+            unlock_all_items_
+                ? "[psycoopdx] Server Rule: All Key Items & Collective Unconscious doors unlocked!"
+                : "[psycoopdx] Server Rule: Key Items switched back to progression mode.");
+    }
+    send_chat(unlock_all_items_
+                  ? "All Key Items (Brainer, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Bacon) are now UNLOCKED for everyone!"
+                  : "Server Rule: Key Items switched back to normal progression mode.");
 }
 
 void CoopNetworkManager::set_keep_cutscenes(bool keep, EngineAdapter* adapter) {
@@ -1446,6 +1476,13 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
         adapter.show_hud_message("[psycoopdx] Connect to a lobby before using /goto.");
         return false;
     }
+    {
+        std::string low = world_query;
+        for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (low == "cu" || low == "unconscious" || low == "doors" || low == "collective") {
+            return enter_collective_unconscious(adapter);
+        }
+    }
     const auto resolved = WorldRegistry::resolve_level_code(world_query);
     if (!resolved || !is_safe_level_name(*resolved)) {
         adapter.play_sound_cue("MenuCancel");
@@ -1484,6 +1521,31 @@ bool CoopNetworkManager::return_to_main_hub(EngineAdapter& adapter) {
     adapter.play_sound_cue("CensorPortalSwoosh");
     adapter.show_hud_message("[psycoopdx] Returning to Main Hub (Campgrounds)...");
     adapter.warp_to_level("CAMA");
+    return true;
+}
+
+bool CoopNetworkManager::enter_collective_unconscious(EngineAdapter& adapter) {
+    if (!connected_) {
+        adapter.show_hud_message("[psycoopdx] Connect to a lobby before entering the Collective Unconscious.");
+        return false;
+    }
+    std::string blocked_mode;
+    if (is_teleport_blocked_by_mode(&blocked_mode)) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Collective Unconscious travel is disabled during active " + blocked_mode + " rounds.");
+        return false;
+    }
+    if (is_coop_gated() && !unlock_all_items()) {
+        adapter.play_sound_cue("MenuCancel");
+        adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: enable Free-Roam (/freeroam on) or All Items (/allitems on) to jump directly to the Collective Unconscious.");
+        return false;
+    }
+    pending_arrival_target_ = 0xFF;
+    pending_arrival_level_.clear();
+    adapter.set_unlock_cu_doors(true);
+    adapter.play_sound_cue("CensorPortalSwoosh");
+    adapter.show_hud_message("[psycoopdx] Entering the Collective Unconscious (10 Mental World Doors)...");
+    adapter.enter_collective_unconscious();
     return true;
 }
 
@@ -1582,6 +1644,8 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
         for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         if (lower == "town" || lower == "hub" || lower == "camp") {
             dest_code = "CAMA";
+        } else if (lower == "cu" || lower == "unconscious" || lower == "doors" || lower == "collective") {
+            dest_code = "CU";
         } else if (auto resolved = WorldRegistry::resolve_level_code(dest_query)) {
             dest_code = *resolved;
         } else {
@@ -1598,7 +1662,7 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
             adapter.show_hud_message("[psycoopdx] Destination portals are disabled during active " + blocking_mode + " rounds (Town Portal to Hub still works!).");
             return false;
         }
-        if (is_coop_gated()) {
+        if (is_coop_gated() && !(dest_code == "CU" && unlock_all_items())) {
             adapter.play_sound_cue("MenuCancel");
             adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: drop a Town Portal to Main Hub (/townportal) or enable /freeroam on for any-map portals.");
             return false;
@@ -1614,7 +1678,9 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
     };
     if (!is_sane_world_vec3(drop_pos)) return false;
 
-    const std::string friendly = WorldRegistry::friendly_name(dest_code);
+    const std::string friendly = (dest_code == "CU")
+                                     ? std::string("Collective Unconscious (Mental Doors)")
+                                     : WorldRegistry::friendly_name(dest_code);
     adapter.play_sound_cue("CensorPortalSwoosh");
 
     if (role_ == NetworkRole::Host) {
@@ -1626,7 +1692,7 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
         p.position = drop_pos;
         p.active = true;
         session_.global_sync_table().set("portal_" + std::to_string(local_global_index_), serialize_world_portal(p));
-        const std::string kind = (dest_code == "CAMA") ? "Town Portal" : "Psychic Portal";
+        const std::string kind = (dest_code == "CAMA") ? "Town Portal" : (dest_code == "CU" ? "Collective Unconscious Door" : "Psychic Portal");
         send_chat(p.owner_name + " opened a " + kind + " -> " + friendly + "! Walk up and press [E] to enter.");
     } else {
         PacketWriter w;
@@ -1677,10 +1743,15 @@ bool CoopNetworkManager::enter_world_portal(std::uint8_t owner_slot, EngineAdapt
     if (portal->source_level != cur_level) {
         return false;
     }
-    const std::string friendly = WorldRegistry::friendly_name(portal->dest_level);
+    const std::string friendly = (portal->dest_level == "CU")
+                                     ? std::string("Collective Unconscious (Mental Doors)")
+                                     : WorldRegistry::friendly_name(portal->dest_level);
     adapter.show_hud_message("[psycoopdx] Stepping through " + portal->owner_name + "'s Portal -> " + friendly + "!");
     if (portal->dest_level == "CAMA") {
         return return_to_main_hub(adapter);
+    }
+    if (portal->dest_level == "CU") {
+        return enter_collective_unconscious(adapter);
     }
     return goto_world(portal->dest_level, adapter);
 }
@@ -3429,8 +3500,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 return;
             }
             if (dst_level != "CAMA") {
-                if (is_teleport_blocked_by_mode() || is_coop_gated()) return;
-                if (!WorldRegistry::resolve_level_code(dst_level).has_value()) return;
+                if (is_teleport_blocked_by_mode()) return;
+                if (is_coop_gated() && !(dst_level == "CU" && unlock_all_items_)) return;
+                if (dst_level != "CU" && !WorldRegistry::resolve_level_code(dst_level).has_value()) return;
             }
             WorldPortal p{};
             p.owner_index = hdr.sender_global_index;
@@ -3440,9 +3512,12 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             p.position = pos;
             p.active = true;
             session_.global_sync_table().set(key, serialize_world_portal(p));
-            const std::string kind = (dst_level == "CAMA") ? "Town Portal" : "Psychic Portal";
+            const std::string kind = (dst_level == "CAMA") ? "Town Portal" : (dst_level == "CU" ? "Collective Unconscious Door" : "Psychic Portal");
+            const std::string friendly = (dst_level == "CU")
+                                             ? std::string("Collective Unconscious (Mental Doors)")
+                                             : WorldRegistry::friendly_name(dst_level);
             send_chat(p.owner_name + " opened a " + kind + " -> " +
-                      WorldRegistry::friendly_name(dst_level) + "! Walk up and press [E] to enter.");
+                      friendly + "! Walk up and press [E] to enter.");
             break;
         }
 
