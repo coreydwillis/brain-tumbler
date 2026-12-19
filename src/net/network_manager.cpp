@@ -1606,7 +1606,7 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
     }
 
     const PlayerState me = adapter.read_local_player_state();
-    const float rad = me.rot_y * 0.0174532925f;
+    const float rad = me.rotation_deg.y * 0.0174532925f;
     const Vec3 drop_pos{
         me.position.x + std::sin(rad) * 180.0f,
         me.position.y + 95.0f,
