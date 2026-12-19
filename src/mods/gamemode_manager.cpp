@@ -237,6 +237,9 @@ void GameModeManager::reset_session() {
     potato_holder_idx_ = 0xFF;
     last_published_potato_fuse_ = -1;
     last_chaos_mutator_ = 0;
+    playlist_enabled_ = false;
+    playlist_chaos_ = false;
+    playlist_cursor_ = 0;
     vote_active_ = false;
     vote_id_ = 0;
     vote_kind_.clear();
@@ -1549,6 +1552,41 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/playlist" || cmd == "/autorotate") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can configure Party Playlist auto-rotation.");
+            return true;
+        }
+        std::string arg;
+        iss >> arg;
+        arg = to_lower_ascii(arg);
+        if (arg.empty()) {
+            // Cycle OFF -> ON -> CHAOS -> OFF
+            if (!playlist_enabled_) set_party_playlist(net, adapter, true, false);
+            else if (!playlist_chaos_) set_party_playlist(net, adapter, true, true);
+            else set_party_playlist(net, adapter, false, false);
+        } else if (arg == "off" || arg == "0" || arg == "false" || arg == "stop") {
+            set_party_playlist(net, adapter, false, false);
+        } else if (arg == "chaos" || arg == "mutators" || arg == "crazy") {
+            set_party_playlist(net, adapter, true, true);
+        } else if (arg == "on" || arg == "1" || arg == "true" || arg == "shuffle") {
+            set_party_playlist(net, adapter, true, false);
+        } else {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist [on|chaos|off]");
+        }
+        return true;
+    }
+
+    if (cmd == "/nextmode" || cmd == "/skipmode") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can advance to the next party mode.");
+            return true;
+        }
+        const RoundState rs = round_state(net);
+        advance_playlist_mode(net, adapter, rs == RoundState::Active || rs == RoundState::Hiding || rs == RoundState::Ended);
+        return true;
+    }
+
     if (cmd == "/vote") {
         std::string target;
         if (!(iss >> target)) {
@@ -2660,6 +2698,30 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
     }
 
     const RoundState prev_rs = last_observed_round_state_;
+
+    // Party Playlist Auto-Rotation (#65): when a competitive round finishes its podium countdown,
+    // automatically rotate to the next party mode (and roll Chaos if playlist_chaos_ is active).
+    if (playlist_enabled_ && mode_ != GameMode::Coop && round_state(net) == RoundState::Ended) {
+        auto& g = net.session().global_sync_table();
+        timer_sec_ -= dt_seconds;
+        const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+        if (sec_left != last_published_timer_) {
+            last_published_timer_ = sec_left;
+            g.set("timer", sec_left);
+        }
+        if (timer_sec_ <= 0.0f) {
+            int connected_count = 0;
+            const auto& players = net.session().network_players();
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (players[i].connected) ++connected_count;
+            }
+            advance_playlist_mode(net, adapter, connected_count >= 2);
+        }
+        tick_lobby_vote(net, dt_seconds, adapter);
+        last_observed_round_state_ = round_state(net);
+        return;
+    }
+
     if (mode_ == GameMode::Coop) {
         tick_coop(net);
     } else if (mode_ == GameMode::HideAndSeek) {
@@ -4540,6 +4602,65 @@ GameMode GameModeManager::pick_random_party_mode(CoopNetworkManager& net, Engine
     set_mode(net, next, adapter);
     if (adapter) adapter->play_sound_cue("GoalAppear");
     net.send_chat("Random Party Mode rolled! Press F10 to start!");
+    return next;
+}
+
+void GameModeManager::set_party_playlist(CoopNetworkManager& net,
+                                         EngineAdapter* adapter,
+                                         bool enabled,
+                                         bool with_chaos) {
+    if (net.role() != NetworkRole::Host) return;
+    playlist_enabled_ = enabled;
+    playlist_chaos_ = enabled && with_chaos;
+    auto& g = net.session().global_sync_table();
+    if (!playlist_enabled_) {
+        g.set("playlistMode", std::string(""));
+        net.send_chat("Party Playlist OFF - modes will stay fixed between rounds.");
+        if (adapter) adapter->play_sound_cue("MenuCancel");
+        return;
+    }
+    const std::string tag = playlist_chaos_ ? "CHAOS" : "ON";
+    g.set("playlistMode", tag);
+    if (adapter) adapter->play_sound_cue("GoalAppear");
+    net.send_chat(playlist_chaos_
+                      ? "PARTY PLAYLIST: CHAOS ON! Auto-rotating party modes + fresh Chaos Mutators every round! (/nextmode to skip)"
+                      : "PARTY PLAYLIST: ON! Auto-rotating through all 11 party modes after each round! (/nextmode to skip)");
+}
+
+GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
+                                                EngineAdapter* adapter,
+                                                bool auto_start) {
+    if (net.role() != NetworkRole::Host) return current_mode(net);
+    static constexpr GameMode kPlaylistModes[] = {
+        GameMode::HideAndSeek,
+        GameMode::Tag,
+        GameMode::FigmentHunt,
+        GameMode::KingOfTheMind,
+        GameMode::MentalRace,
+        GameMode::Infection,
+        GameMode::PsychicCrown,
+        GameMode::FloorIsLava,
+        GameMode::FreezeTag,
+        GameMode::HotPotato,
+        GameMode::BossRush,
+    };
+    constexpr std::size_t kCount = sizeof(kPlaylistModes) / sizeof(kPlaylistModes[0]);
+    const GameMode cur = current_mode(net);
+    GameMode next = kPlaylistModes[playlist_cursor_ % kCount];
+    playlist_cursor_ = (playlist_cursor_ + 1) % kCount;
+    if (next == cur) {
+        next = kPlaylistModes[playlist_cursor_ % kCount];
+        playlist_cursor_ = (playlist_cursor_ + 1) % kCount;
+    }
+    set_mode(net, next, adapter);
+    if (playlist_chaos_) {
+        apply_chaos_mutator(net, adapter, -1);
+    }
+    if (auto_start) {
+        start_active_mode_round(net, adapter);
+    } else if (adapter) {
+        adapter->play_sound_cue("GoalAppear");
+    }
     return next;
 }
 

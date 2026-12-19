@@ -2431,6 +2431,39 @@ int main() {
         PSY_CHECK(had.level == "MMI1");
         PSY_CHECK(cad.level == "MMI1");
 
+        // 26. v0.9.64 Party Playlist & Auto-Rotation (/playlist chaos, /nextmode, /playlist off) (#65)
+        had.level = "CAMA";
+        cad.level = "CAMA";
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/playlist chaos"));
+        PSY_CHECK(hgm.is_party_playlist_enabled() && hgm.is_party_playlist_chaos());
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("playlistMode")) == "CHAOS");
+        PSY_CHECK(build_coop_status_line(hnet, hgm).find("PLAYLIST+CHAOS") != std::string::npos);
+
+        // Start Hot Potato, end it, then advance past the 10s podium timer -> auto-rotates mode + rolls Chaos!
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/potatostart CAMA 8"));
+        hgm.tick(hnet, 8.5f, &had);
+        PSY_CHECK(hgm.round_state(hnet) == RoundState::Ended);
+        const GameMode ended_mode = hgm.current_mode(hnet);
+        hgm.tick(hnet, 10.5f, &had);
+        PSY_CHECK(hgm.current_mode(hnet) != ended_mode);
+        PSY_CHECK(hgm.current_mode(hnet) != GameMode::Coop);
+        PSY_CHECK(!std::get<std::string>(*hnet.session().global_sync_table().get("chaosMutator")).empty());
+
+        // /nextmode advances immediately to another party mode
+        const GameMode before_skip = hgm.current_mode(hnet);
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/nextmode"));
+        PSY_CHECK(hgm.current_mode(hnet) != before_skip);
+
+        // /playlist off disables cleanly
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/playlist off"));
+        PSY_CHECK(!hgm.is_party_playlist_enabled());
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("playlistMode")).empty());
+
         cnet.stop();
         hnet.stop();
     }

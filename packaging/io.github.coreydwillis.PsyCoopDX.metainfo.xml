@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.64" date="2026-12-19">
+      <description>
+        <p>Ships two v1.0 Roadmap milestones (#65 and #66) across Linux, macOS, and Windows: adds Party Playlist Auto-Rotation (/playlist [on|chaos|off], /nextmode, F2 Quick Menu toggle, and live PLAYLIST / PLAYLIST+CHAOS status-bar indicator) so lobbies automatically cycle through all 11 competitive party modes (and optionally roll fresh Chaos Mutators) after each round's podium countdown; and upgrades the embedded sandboxed Lua 5.4 Mod API to v2 with Host-guarded psy_get_gravity/psy_set_gravity, psy_get_speed/psy_set_speed, psy_get_scale/psy_set_scale, psy_is_one_hit_ko/psy_set_one_hit_ko, psy_start_countdown, psy_character_count, and psy_gamemode_count plus a new bundled mods/party-announcer/main.lua community mod (/lowg, /bighead, /hype, and round win-streak cheers).</p>
+      </description>
+    </release>
     <release version="0.9.63" date="2026-12-19">
       <description>
         <p>Milestone progress across Issues #1, #6, and #9: upgrades Windows PE auto-detection in win32_scanner.h and dinput8.dll with ASLR-rebased Steam detection, a signature + string-xref auto-detector for GOG and shifted Windows Psychonauts.exe builds, cross-edition bRequirePreload offset scanning, and detailed PE diagnostics (#1); adds a header-only, 64-bit clean DecompEngineAdapter and test_decomp_adapter CTest suite ready to link directly into DrDecki/psychonauts-decomp with zero runtime injection (#6); and adds a sandboxed XDG Portal Software Center fallback in the Linux Flatpak updater when org.freedesktop.Flatpak host-spawn is unavailable (#9), alongside updated roadmap and internals documentation.</p>
