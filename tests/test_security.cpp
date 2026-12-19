@@ -1,6 +1,7 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
+#include "core/coop_save_store.h"
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
@@ -17,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -43,6 +45,7 @@ public:
     Vec3 last_puppet_pos{};
     int puppet_updates = 0;
     int lua_calls = 0;
+    std::vector<std::string> hud_messages;
 
     bool initialize() override { return true; }
     void shutdown() override {}
@@ -59,7 +62,7 @@ public:
         level = l;
         ++warp_count;
     }
-    void show_hud_message(const std::string&) override {}
+    void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
     bool execute_game_lua(const std::string&) override { ++lua_calls; return true; }
 };
 
@@ -651,6 +654,7 @@ int main() {
             GameModeManager hgm;
             InGameOverlayController overlay;
             hnet.set_lan_broadcast_enabled(false);
+            hnet.configure_coop_options(false, true, "");
             hnet.configure_hub_portal(true);
             PSY_CHECK(hnet.start_host(0, "PortalHost"));
             hnet.tick(pad, 0.05f);
@@ -677,6 +681,311 @@ int main() {
             PSY_CHECK(pad.last_warped == "CAMA");
             hnet.stop();
         }
+    }
+
+    // 12. v0.9.47 regression tests: Co-op saves, story intro filter, gated vs unlocked modes, map join/leave alerts, gamemode rules
+    {
+        // Story intro filter allows INTRO.bik when show_story_intro=true, while still blocking DFLogo.bik and CAIO.bik
+        PSY_CHECK(is_story_intro_bik("WorkResource/cutscenes/prerendered/INTRO.bik"));
+        PSY_CHECK(!is_story_intro_bik("WorkResource/cutscenes/prerendered/DFLogo.bik"));
+        PSY_CHECK(!should_skip_bink_video("WorkResource/cutscenes/prerendered/INTRO.bik", true, true, false, true));
+        PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/DFLogo.bik", true, true, false, true));
+        PSY_CHECK(should_skip_bink_video("WorkResource/cutscenes/prerendered/CAIO.bik", true, true, false, true));
+
+        // Co-op Save Store round-trip + Host resume & save_coop_progress()
+        const std::filesystem::path save_tmp = std::filesystem::temp_directory_path() / "psycoopdx_test_saves_v0947";
+        std::error_code ec;
+        std::filesystem::remove_all(save_tmp, ec);
+        {
+            CoopSaveData out{};
+            out.slot_id = "slot1";
+            out.saved_at_epoch = 1766000000;
+            out.last_level = "MMI1";
+            out.progression.psi_rank = 24;
+            out.progression.arrowheads = 420;
+            out.progression.unlocked_powers = kPsiMarksmanship | kPsiLevitation;
+            out.collected_entities.push_back({"CAMA", "Figment_01"});
+            out.world_events.push_back(WorldEvent{WorldEventKind::SavedVar, "CA", "bSavedFlag", "1", true});
+            PSY_CHECK(CoopSaveStore::save(save_tmp.string(), out));
+
+            CoopSaveData in{};
+            PSY_CHECK(CoopSaveStore::load(save_tmp.string(), "slot1", in));
+            PSY_CHECK(in.last_level == "MMI1");
+            PSY_CHECK(in.progression.psi_rank == 24);
+            PSY_CHECK(in.progression.arrowheads == 420);
+            PSY_CHECK(in.progression.unlocked_powers == (kPsiMarksmanship | kPsiLevitation));
+            PSY_CHECK(in.collected_entities.size() == 1 && in.collected_entities[0].second == "Figment_01");
+            PSY_CHECK(in.world_events.size() == 1 && in.world_events[0].key == "bSavedFlag");
+
+            // Host loading slot1 resumes last_level MMI1 and saved progression!
+            SecAdapter sad;
+            sad.level = "STMU";
+            CoopNetworkManager snet;
+            snet.set_lan_broadcast_enabled(false);
+            snet.configure_world_entry(true, false, "CAMA");
+            snet.configure_coop_options(false, false, "slot1", save_tmp.string());
+            PSY_CHECK(snet.start_host(0, "SaveHost"));
+            snet.tick(sad, 0.05f);
+            PSY_CHECK(sad.level == "MMI1");
+            PSY_CHECK(snet.saved_progression().psi_rank == 24);
+            PSY_CHECK(snet.world_event_count() == 1);
+            PSY_CHECK(snet.save_coop_progress(&sad, true));
+            snet.stop();
+            PSY_CHECK(CoopSaveStore::remove(save_tmp.string(), "slot1"));
+        }
+        std::filesystem::remove_all(save_tmp, ec);
+
+        // Co-op Gated Mode vs Free-Roam Override & Party Mode Auto-Unlock + Map Join/Leave Alerts
+        {
+            SecAdapter had;
+            SecAdapter cad;
+            had.level = "CAMA";
+            cad.level = "CAMA";
+            CoopNetworkManager hnet;
+            CoopNetworkManager cnet;
+            GameModeManager gm;
+            hnet.set_lan_broadcast_enabled(false);
+            hnet.configure_world_entry(true, false, "MMI1"); // Must be forced to CAMA in gated Co-op!
+            hnet.configure_coop_options(false, false, "");
+            PSY_CHECK(hnet.start_host(0, "GateHost"));
+            PSY_CHECK(hnet.is_coop_gated());
+            PSY_CHECK(!hnet.hub_warp_portal());
+            // Blocked in gated Co-op: /goto milkman fails, /hub succeeds
+            PSY_CHECK(!hnet.goto_world("milkman", had));
+            PSY_CHECK(had.level == "CAMA");
+            PSY_CHECK(hnet.return_to_main_hub(had));
+
+            // Enable Free-Roam Override -> unlocks Hub Warp Portal and /goto milkman
+            PSY_CHECK(gm.handle_chat_command(hnet, &had, "/freeroam on"));
+            PSY_CHECK(!hnet.is_coop_gated());
+            PSY_CHECK(hnet.hub_warp_portal());
+            PSY_CHECK(hnet.goto_world("milkman", had));
+            PSY_CHECK(had.level == "MMI1");
+
+            // Connect client in MMI1 to verify Map Join / Leave notifications
+            cad.level = "MMI1";
+            PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "MapFriend"));
+            for (int i = 0; i < 15; ++i) {
+                hnet.tick(had, 0.04f);
+                cnet.tick(cad, 0.04f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+            PSY_CHECK(cnet.is_connected());
+            had.hud_messages.clear();
+
+            // Client switches from MMI1 -> BVES -> triggers "left your map" on Host
+            cad.level = "BVES";
+            for (int i = 0; i < 8; ++i) {
+                hnet.tick(had, 0.04f);
+                cnet.tick(cad, 0.04f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+            bool saw_left_map = false;
+            for (const auto& m : had.hud_messages) {
+                if (m.find("MapFriend left your map") != std::string::npos) saw_left_map = true;
+            }
+            PSY_CHECK(saw_left_map);
+
+            // Client returns to MMI1 -> triggers "joined your map" on Host
+            had.hud_messages.clear();
+            cad.level = "MMI1";
+            for (int i = 0; i < 8; ++i) {
+                hnet.tick(had, 0.04f);
+                cnet.tick(cad, 0.04f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+            bool saw_joined_map = false;
+            for (const auto& m : had.hud_messages) {
+                if (m.find("MapFriend joined your map") != std::string::npos) saw_joined_map = true;
+            }
+            PSY_CHECK(saw_joined_map);
+
+            // Switching to Hide & Seek automatically unlocks all 8 PSI powers + Hub Warp Portal
+            gm.set_mode(hnet, GameMode::Coop, &had);
+            hnet.set_free_roam_override(false, &had);
+            PSY_CHECK(!hnet.hub_warp_portal());
+            gm.set_mode(hnet, GameMode::HideAndSeek, &had);
+            PSY_CHECK(hnet.unlock_all_powers());
+            PSY_CHECK((hnet.saved_progression().unlocked_powers & kPsiAll) == kPsiAll);
+            PSY_CHECK(hnet.hub_warp_portal());
+
+            // Customizable GameModeRules: Seeker Start Map = CAMA, Arena = MMI1, caught_join_seekers = false, 2 seekers
+            SecAdapter c2ad;
+            c2ad.level = "MMI1";
+            CoopNetworkManager c2net;
+            PSY_CHECK(c2net.start_client("127.0.0.1", hnet.local_port(), "HiderTwo"));
+            for (int i = 0; i < 15; ++i) {
+                hnet.tick(had, 0.04f);
+                cnet.tick(cad, 0.04f);
+                c2net.tick(c2ad, 0.04f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+            PSY_CHECK(c2net.is_connected());
+
+            GameModeRules rules{};
+            rules.hide_time_sec = 5.0f;
+            rules.round_time_sec = 90.0f;
+            rules.caught_join_seekers = false;
+            rules.initial_seekers = 2;
+            rules.seeker_start_map = "CAMA";
+            gm.configure_rules(rules);
+            gm.set_tag_radius(60.0f);
+            gm.start_hide_and_seek(hnet, &had, "MMI1", 0.2f, 90.0f);
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            c2net.tick(c2ad, 0.04f);
+            // During Hiding: Seekers (Host + MapFriend) hold in CAMA while Hider (HiderTwo) is in MMI1!
+            PSY_CHECK(had.level == "CAMA");
+            PSY_CHECK(c2ad.level == "MMI1");
+            had.state.position = Vec3{10.0f, 0.0f, 0.0f};
+            c2ad.state.position = Vec3{15.0f, 0.0f, 0.0f};
+
+            // Advance past 0.2s hide timer -> Seekers auto-warp to MMI1 and tag HiderTwo!
+            for (int i = 0; i < 14; ++i) {
+                hnet.tick(had, 0.04f);
+                gm.tick(hnet, 0.04f, &had);
+                cnet.tick(cad, 0.04f);
+                c2net.tick(c2ad, 0.04f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+            PSY_CHECK(had.level == "MMI1");
+            PSY_CHECK(gm.round_state(hnet) == RoundState::Ended);
+            // Classic mode (caught_join_seekers = false): HiderTwo is marked isCaught, NOT converted to isSeeker!
+            const auto c2_idx = c2net.local_global_index();
+            const auto caught_v = hnet.session().player_sync_table(c2_idx).get("isCaught");
+            const auto seeker_v = hnet.session().player_sync_table(c2_idx).get("isSeeker");
+            PSY_CHECK(caught_v.has_value() && std::holds_alternative<bool>(*caught_v) && std::get<bool>(*caught_v));
+            PSY_CHECK(seeker_v.has_value() && std::holds_alternative<bool>(*seeker_v) && !std::get<bool>(*seeker_v));
+
+            c2net.stop();
+            cnet.stop();
+            hnet.stop();
+        }
+    }
+
+    // 13. Levitation ball walk animation invariants & Diablo-style droppable synced 3D World Portals + /stats
+    {
+        const std::string lua_src = std::string(kSharedLuaHelperChunk1) + kSharedLuaHelperChunk1b +
+                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3;
+        PSY_CHECK(lua_src.find("__psycoop_is_levitate_ball_anim") != std::string::npos);
+        PSY_CHECK(lua_src.find("elseif lev_ball and not jump_anim then") != std::string::npos);
+        PSY_CHECK(lua_src.find("elseif lev_ball and not is_jump_anim then") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_set_world_portal") != std::string::npos);
+        PSY_CHECK(lua_src.find("__psycoop_tick_world_portals") != std::string::npos);
+
+        class DropPortalAdapter final : public EngineAdapter {
+        public:
+            std::string level = "MMI1";
+            PlayerState state{};
+            int near_slot = -1;
+            int synced_portals = 0;
+            int cleared_portals = 0;
+            std::vector<std::string> hud_messages;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+            void warp_to_level(const std::string& code) override { level = code; }
+            void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
+            int nearby_world_portal_slot() const override { return near_slot; }
+            void sync_world_portal(std::uint8_t, const std::string&, const std::string&,
+                                   const std::string&, const std::string&, const Vec3&) override {
+                ++synced_portals;
+            }
+            void clear_world_portal(std::uint8_t) override { ++cleared_portals; }
+        };
+
+        DropPortalAdapter had;
+        DropPortalAdapter cad;
+        CoopNetworkManager hnet;
+        CoopNetworkManager cnet;
+        GameModeManager gm;
+        GameModeFxState hfx{};
+        GameModeFxState cfx{};
+        InGameOverlayController overlay;
+
+        hnet.set_lan_broadcast_enabled(false);
+        hnet.configure_world_entry(true, false, "MMI1");
+        hnet.configure_coop_options(false, false, ""); // Gated Co-op
+        PSY_CHECK(hnet.start_host(0, "DiabloHost"));
+        had.level = "MMI1";
+        cad.level = "MMI1";
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "DiabloPeer"));
+        for (int i = 0; i < 15; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+
+        // In gated Co-op: Destination Portal to BVES is blocked, but Town Portal to CAMA ALWAYS works!
+        PSY_CHECK(!hnet.drop_world_portal("velvetopia", had));
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/townportal"));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        // Peer sees Host's Town Portal synced in MMI1 and receives radar blip + 3D portal sync!
+        const auto peer_portals = cnet.list_world_portals_in_level("MMI1");
+        PSY_CHECK(peer_portals.size() == 1);
+        PSY_CHECK(peer_portals[0].dest_level == "CAMA");
+        PSY_CHECK(cfx.last_world_portal_sig[0].find("|MMI1|CAMA|") != std::string::npos);
+        PSY_CHECK(cad.synced_portals >= 1);
+
+        // Peer walks near Host's Town Portal and presses [E] -> warps straight to CAMA!
+        cad.near_slot = 0;
+        ChatOverlayState chat_st{};
+        QuickMenuOverlayState menu_st{};
+        OverlayKeySnapshot ek{};
+        ek.letters['e' - 'a'] = true;
+        overlay.tick(ek, 0.016f, cnet, gm, cad, chat_st, menu_st);
+        PSY_CHECK(cad.level == "CAMA");
+
+        // Enable Free-Roam -> Client drops a Destination Portal to BVES in CAMA -> Host sees it!
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/freeroam on"));
+        had.level = "CAMA";
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(gm.handle_chat_command(cnet, &cad, "/dropportal velvetopia"));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        const auto c_slot = cnet.local_global_index();
+        const auto peer_drop = hnet.active_world_portal(c_slot);
+        PSY_CHECK(peer_drop.has_value() && peer_drop->dest_level == "BVES");
+
+        // /stats reports live Team Stats including active portal count
+        had.hud_messages.clear();
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/stats"));
+        bool saw_stats = false;
+        for (const auto& m : had.hud_messages) {
+            if (m.find("Team Stats |") != std::string::npos && m.find("Portals 2") != std::string::npos) saw_stats = true;
+        }
+        PSY_CHECK(saw_stats);
+
+        // Client leaving multiplayer automatically cleans up their dropped portal!
+        cnet.leave_multiplayer(cad);
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(!hnet.active_world_portal(c_slot).has_value());
+        hnet.stop();
     }
 
     std::cout << "test_security passed\n";

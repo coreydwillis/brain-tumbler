@@ -27,6 +27,16 @@ struct CoopConfig {
     bool public_listing = true;       // Show room in PsyNet public server browser when using relay
     bool unlock_all_powers = false;   // Server-wide option: unlock all 8 PSI abilities for everyone
     bool hub_warp_portal = true;      // Spawn a direct-warp Psychic Portal in Whispering Rock Main Grounds
+    bool show_story_intro = false;    // Co-op option: play Psychonauts opening story cutscene (INTRO.bik) before starting
+    bool free_roam_override = false;  // Co-op option: override gated progression & unlock all 48 levels + Hub Portal
+    std::string coop_save_slot;       // Optional Co-op multiplayer save slot ("slot1", "slot2", "slot3")
+    int hide_time_sec = 20;           // Customizable Hide & Seek / Infection countdown seconds
+    int round_time_sec = 180;         // Customizable competitive round length in seconds
+    bool caught_join_seekers = true;  // Hide & Seek: caught Hiders become Seekers over time
+    int initial_seekers = 1;          // Starting Seekers / Alpha Censors / IT count (1..3)
+    std::string seeker_start_map = "CAMA"; // Seeker starting/holding map (defaults to Main Hub CAMA)
+    int tag_shield_sec = 3;           // Psychic Tag immunity shield seconds
+    int score_goal = 200;             // Target score for Figment Hunt / King of the Mind
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
@@ -76,6 +86,16 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "public_listing" || key == "public") cfg.public_listing = parse_bool_str(val, cfg.public_listing);
             else if (key == "unlock_all_powers" || key == "all_powers") cfg.unlock_all_powers = parse_bool_str(val, cfg.unlock_all_powers);
             else if (key == "hub_warp_portal" || key == "warp_portal") cfg.hub_warp_portal = parse_bool_str(val, cfg.hub_warp_portal);
+            else if (key == "show_story_intro" || key == "story_intro") cfg.show_story_intro = parse_bool_str(val, cfg.show_story_intro);
+            else if (key == "free_roam_override" || key == "free_roam") cfg.free_roam_override = parse_bool_str(val, cfg.free_roam_override);
+            else if (key == "coop_save_slot" || key == "save_slot") cfg.coop_save_slot = val;
+            else if (key == "hide_time" || key == "hide_time_sec") cfg.hide_time_sec = std::atoi(val.c_str());
+            else if (key == "round_time" || key == "round_time_sec") cfg.round_time_sec = std::atoi(val.c_str());
+            else if (key == "caught_join_seekers") cfg.caught_join_seekers = parse_bool_str(val, cfg.caught_join_seekers);
+            else if (key == "initial_seekers") cfg.initial_seekers = std::atoi(val.c_str());
+            else if (key == "seeker_start_map" || key == "seeker_map") cfg.seeker_start_map = val;
+            else if (key == "tag_shield" || key == "tag_shield_sec") cfg.tag_shield_sec = std::atoi(val.c_str());
+            else if (key == "score_goal") cfg.score_goal = std::atoi(val.c_str());
         }
     }
 
@@ -97,6 +117,16 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
     if (const char* v = std::getenv("PSYCOOP_HUB_PORTAL")) cfg.hub_warp_portal = parse_bool_str(v, cfg.hub_warp_portal);
+    if (const char* v = std::getenv("PSYCOOP_SHOW_STORY_INTRO")) cfg.show_story_intro = parse_bool_str(v, cfg.show_story_intro);
+    if (const char* v = std::getenv("PSYCOOP_FREE_ROAM")) cfg.free_roam_override = parse_bool_str(v, cfg.free_roam_override);
+    if (const char* v = std::getenv("PSYCOOP_SAVE_SLOT")) cfg.coop_save_slot = v;
+    if (const char* v = std::getenv("PSYCOOP_HIDE_TIME")) cfg.hide_time_sec = std::atoi(v);
+    if (const char* v = std::getenv("PSYCOOP_ROUND_TIME")) cfg.round_time_sec = std::atoi(v);
+    if (const char* v = std::getenv("PSYCOOP_CAUGHT_SEEKERS")) cfg.caught_join_seekers = parse_bool_str(v, cfg.caught_join_seekers);
+    if (const char* v = std::getenv("PSYCOOP_INITIAL_SEEKERS")) cfg.initial_seekers = std::atoi(v);
+    if (const char* v = std::getenv("PSYCOOP_SEEKER_MAP")) cfg.seeker_start_map = v;
+    if (const char* v = std::getenv("PSYCOOP_TAG_SHIELD")) cfg.tag_shield_sec = std::atoi(v);
+    if (const char* v = std::getenv("PSYCOOP_SCORE_GOAL")) cfg.score_goal = std::atoi(v);
 
     return cfg;
 }

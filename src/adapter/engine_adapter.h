@@ -64,8 +64,44 @@ public:
                              ? "if __psycoop_set_hub_portal then __psycoop_set_hub_portal(1) end"
                              : "if __psycoop_set_hub_portal then __psycoop_set_hub_portal(0) end");
     }
+    virtual void play_story_intro_video() {
+        execute_game_lua("if __psycoop_play_story_intro then __psycoop_play_story_intro() end");
+    }
     virtual bool is_in_hub_portal() const { return false; }
     virtual bool is_in_cutscene() const { return false; }
+
+    // Synchronize a Diablo-style player-dropped 3D Psychic Portal object in the current map
+    virtual void sync_world_portal(std::uint8_t slot,
+                                   const std::string& owner_name,
+                                   const std::string& source_level,
+                                   const std::string& dest_level,
+                                   const std::string& dest_label,
+                                   const Vec3& pos) {
+        auto clean = [](const std::string& s, std::size_t max_len) {
+            std::string out;
+            out.reserve(s.size() < max_len ? s.size() : max_len);
+            for (unsigned char c : s) {
+                if (out.size() >= max_len) break;
+                if (c >= 0x20 && c <= 0x7E && c != '\'' && c != '\\' && c != '\n' && c != '\r') {
+                    out.push_back(static_cast<char>(c));
+                }
+            }
+            return out;
+        };
+        const std::string cmd =
+            "if __psycoop_set_world_portal then __psycoop_set_world_portal(" +
+            std::to_string(static_cast<int>(slot)) + ", '" + clean(owner_name, 24) + "', '" +
+            clean(source_level, 16) + "', '" + clean(dest_level, 16) + "', '" +
+            clean(dest_label, 36) + "', " + std::to_string(pos.x) + ", " +
+            std::to_string(pos.y) + ", " + std::to_string(pos.z) + ") end";
+        execute_game_lua(cmd);
+    }
+    virtual void clear_world_portal(std::uint8_t slot) {
+        execute_game_lua("if __psycoop_clear_world_portal then __psycoop_clear_world_portal(" +
+                         std::to_string(static_cast<int>(slot)) + ") end");
+    }
+    // Returns the owner slot (0..15) of a nearby dropped 3D world portal, or -1 if not near one
+    virtual int nearby_world_portal_slot() const { return -1; }
 
     // Plays a native Psychonauts sound cue via Lua LoadSound/PlaySound
     virtual void play_sound_cue(const std::string& cue_name) {

@@ -181,4 +181,26 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: tmp.appendingPathComponent(".DS_Store").path))
         XCTAssertFalse(fm.fileExists(atPath: extraDir.path))
     }
+
+    func testLevelCategoriesAndCoopSaveBrowser() throws {
+        let catCodes = PsyCoopCatalog.levelCategories.flatMap { $0.levels.map { $0.id } }
+        let flatCodes = PsyCoopCatalog.startLevels.map { $0.id }
+        XCTAssertEqual(flatCodes.count, 48)
+        XCTAssertEqual(catCodes.count, Set(catCodes).count)
+        XCTAssertEqual(Set(catCodes), Set(flatCodes))
+
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("psycoop-save-test-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmp) }
+
+        let saveFile = tmp.appendingPathComponent("slot1.psycoop")
+        try "PSYCOOPSAVE1\nslot_id=slot1\nlast_level=MMI1\npsi_rank=21\n".write(to: saveFile, atomically: true, encoding: .utf8)
+        let slots = CoopSaveBrowser.listSlots(in: tmp)
+        XCTAssertEqual(slots.count, 4)
+        XCTAssertTrue(slots[1].hasSave)
+        XCTAssertTrue(slots[1].label.contains("Rank 21"))
+        XCTAssertTrue(CoopSaveBrowser.deleteSlot("slot1", in: tmp))
+        XCTAssertFalse(CoopSaveBrowser.listSlots(in: tmp)[1].hasSave)
+    }
 }

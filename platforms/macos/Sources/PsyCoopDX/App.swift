@@ -5,16 +5,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum SidebarTab: String, Hashable, CaseIterable {
-    case host = "Host Lobby"
-    case join = "Join Lobby"
-    case characters = "Characters"
+    case host = "Host Game"
+    case join = "Join Game"
+    case profile = "Your Profile"
     case guide = "Controls & Guide"
 
     var icon: String {
         switch self {
         case .host: return "server.rack"
         case .join: return "network"
-        case .characters: return "person.3.fill"
+        case .profile: return "person.crop.circle"
         case .guide: return "book.pages"
         }
     }
@@ -22,25 +22,21 @@ enum SidebarTab: String, Hashable, CaseIterable {
 
 enum HostConnectionMode: String, Hashable, CaseIterable {
     case lan = "lan"
-    case direct = "direct"
     case relay = "relay"
 
     var title: String {
         switch self {
-        case .lan: return "Same Wi-Fi / LAN"
-        case .direct: return "Online (Tailscale / IP)"
-        case .relay: return "Online (PsyNet Relay)"
+        case .lan: return "Wi-Fi / Direct Invite"
+        case .relay: return "Online Relay Server"
         }
     }
 
     var hint: String {
         switch self {
         case .lan:
-            return "Zero setup: friends on the same Wi-Fi or local network click your lobby automatically under Join Lobby."
-        case .direct:
-            return "Best for private games over Tailscale, ZeroTier, or port-forwarded UDP. Share your Invite Code below."
+            return "Friends on your Wi-Fi see your lobby automatically under Join Game. Also works over Tailscale / port forwarding with the Invite Code below."
         case .relay:
-            return "Best for online play without port forwarding or VPNs. Register a Room Code or list in the Public Online Browser via psycoop_relay."
+            return "Play over the internet without VPNs or port forwarding using a psycoop_relay server."
         }
     }
 }
@@ -48,13 +44,11 @@ enum HostConnectionMode: String, Hashable, CaseIterable {
 enum JoinViewMode: String, Hashable, CaseIterable {
     case lan = "lan"
     case online = "online"
-    case code = "code"
 
     var title: String {
         switch self {
-        case .lan: return "Same Wi-Fi / LAN"
-        case .online: return "Online Server Browser"
-        case .code: return "Invite / Room Code"
+        case .lan: return "LAN & Invite Code"
+        case .online: return "Online Browser"
         }
     }
 }
@@ -117,8 +111,51 @@ final class LauncherModel: ObservableObject {
     @Published var unlockAllPowers: Bool = (UserDefaults.standard.object(forKey: "psycoop.unlockAllPowers") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(unlockAllPowers, forKey: "psycoop.unlockAllPowers") }
     }
-    @Published var hubWarpPortal: Bool = (UserDefaults.standard.object(forKey: "psycoop.hubWarpPortal") as? Bool) ?? true {
-        didSet { UserDefaults.standard.set(hubWarpPortal, forKey: "psycoop.hubWarpPortal") }
+    @Published var showStoryIntro: Bool = (UserDefaults.standard.object(forKey: "psycoop.showStoryIntro") as? Bool) ?? false {
+        didSet { UserDefaults.standard.set(showStoryIntro, forKey: "psycoop.showStoryIntro") }
+    }
+    @Published var freeRoamOverride: Bool = (UserDefaults.standard.object(forKey: "psycoop.freeRoamOverride") as? Bool) ?? false {
+        didSet { UserDefaults.standard.set(freeRoamOverride, forKey: "psycoop.freeRoamOverride") }
+    }
+    @Published var coopSaveSlot: String = UserDefaults.standard.string(forKey: "psycoop.coopSaveSlot") ?? "" {
+        didSet { UserDefaults.standard.set(coopSaveSlot, forKey: "psycoop.coopSaveSlot") }
+    }
+    @Published var coopSaveSlots: [CoopSaveSlotOption] = CoopSaveBrowser.listSlots()
+    @Published var hideTimeSec: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.hideTimeSec")
+        return v > 0 ? v : 20
+    }() {
+        didSet { UserDefaults.standard.set(hideTimeSec, forKey: "psycoop.hideTimeSec") }
+    }
+    @Published var roundTimeSec: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.roundTimeSec")
+        return v > 0 ? v : 180
+    }() {
+        didSet { UserDefaults.standard.set(roundTimeSec, forKey: "psycoop.roundTimeSec") }
+    }
+    @Published var caughtJoinSeekers: Bool = (UserDefaults.standard.object(forKey: "psycoop.caughtJoinSeekers") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(caughtJoinSeekers, forKey: "psycoop.caughtJoinSeekers") }
+    }
+    @Published var initialSeekers: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.initialSeekers")
+        return (1...3).contains(v) ? v : 1
+    }() {
+        didSet { UserDefaults.standard.set(initialSeekers, forKey: "psycoop.initialSeekers") }
+    }
+    @Published var seekerStartMap: String = UserDefaults.standard.string(forKey: "psycoop.seekerStartMap") ?? "CAMA" {
+        didSet { UserDefaults.standard.set(seekerStartMap, forKey: "psycoop.seekerStartMap") }
+    }
+    @Published var tagShieldSec: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.tagShieldSec")
+        return v > 0 ? v : 3
+    }() {
+        didSet { UserDefaults.standard.set(tagShieldSec, forKey: "psycoop.tagShieldSec") }
+    }
+    @Published var scoreGoal: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.scoreGoal")
+        return v > 0 ? v : 200
+    }() {
+        didSet { UserDefaults.standard.set(scoreGoal, forKey: "psycoop.scoreGoal") }
     }
     @Published var startLevel: String = UserDefaults.standard.string(forKey: "psycoop.startLevel") ?? "CAMA" {
         didSet { UserDefaults.standard.set(startLevel, forKey: "psycoop.startLevel") }
@@ -126,11 +163,27 @@ final class LauncherModel: ObservableObject {
 
     // Join tab
     @Published var joinCode: String = ""
-    @Published var joinName: String = UserDefaults.standard.string(forKey: "psycoop.joinName") ?? "Lili" {
-        didSet { UserDefaults.standard.set(joinName, forKey: "psycoop.joinName") }
+    var activeCharacterName: String {
+        PsyCoopCatalog.characters.first(where: { $0.id == hostCharacter })?.displayName ?? "Razputin Aquato"
     }
-    @Published var joinCharacter: String = UserDefaults.standard.string(forKey: "psycoop.joinChar") ?? "lili" {
-        didSet { UserDefaults.standard.set(joinCharacter, forKey: "psycoop.joinChar") }
+    var activePlayerName: String {
+        let t = hostName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "Raz" : t
+    }
+    func refreshCoopSaveSlots() {
+        coopSaveSlots = CoopSaveBrowser.listSlots()
+    }
+    func resetSelectedCoopSaveSlot() {
+        guard !coopSaveSlot.isEmpty else {
+            showToast("Select Slot 1, 2, or 3 first to reset a save.")
+            return
+        }
+        if CoopSaveBrowser.deleteSlot(coopSaveSlot) {
+            refreshCoopSaveSlots()
+            showToast("Reset \(coopSaveSlot) to a fresh Co-op adventure.")
+        } else {
+            showToast("\(coopSaveSlot) is already empty.")
+        }
     }
     @Published var hostConnectionMode: HostConnectionMode = {
         if let saved = UserDefaults.standard.string(forKey: "psycoop.hostConnMode"),
@@ -192,7 +245,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.46"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.47"
         return "v\(ver)"
     }()
 
@@ -259,7 +312,6 @@ final class LauncherModel: ObservableObject {
 
     func selectCharacter(_ id: String, displayName: String) {
         hostCharacter = id
-        joinCharacter = id
         showToast("Selected \(displayName)")
     }
 
@@ -347,7 +399,7 @@ final class LauncherModel: ObservableObject {
         let trimmed = String(cleaned.prefix(160))
         guard !trimmed.isEmpty else { return }
         selectedTab = .join
-        joinViewMode = .code
+        joinViewMode = .lan
         joinCode = trimmed
         if let bundled = NetworkUtils.parseOnlineInvite(trimmed) {
             let spec = "\(bundled.host):\(bundled.port)"
@@ -532,6 +584,7 @@ final class LauncherModel: ObservableObject {
             finalRoom = trimmedRoom
             isPublic = publicListing
         }
+        let isCoop = (hostGamemode == "coop")
         let cfg = CoopLaunchConfig(
             mode: "host",
             hostIP: "127.0.0.1",
@@ -539,17 +592,27 @@ final class LauncherModel: ObservableObject {
             playerName: playerName,
             character: hostCharacter,
             gamemode: hostGamemode,
-            skipIntro: skipIntro,
-            keepCutscenes: keepCutscenes,
-            startLevel: startLevel,
+            skipIntro: isCoop ? skipIntro : true,
+            keepCutscenes: isCoop ? keepCutscenes : false,
+            startLevel: (isCoop && !freeRoamOverride) ? "CAMA" : startLevel,
             relayHost: rhost,
             relayPort: rport,
             roomCode: finalRoom,
             serverName: cleanServer.isEmpty ? "\(playerName)'s Lobby" : cleanServer,
             lobbyPassword: hostPassword.trimmingCharacters(in: .whitespacesAndNewlines),
             publicListing: isPublic,
-            unlockAllPowers: unlockAllPowers,
-            hubWarpPortal: hubWarpPortal
+            unlockAllPowers: isCoop ? unlockAllPowers : true,
+            hubWarpPortal: isCoop ? freeRoamOverride : true,
+            showStoryIntro: isCoop ? showStoryIntro : false,
+            freeRoamOverride: isCoop ? freeRoamOverride : true,
+            coopSaveSlot: isCoop ? coopSaveSlot : "",
+            hideTimeSec: hideTimeSec,
+            roundTimeSec: roundTimeSec,
+            caughtJoinSeekers: caughtJoinSeekers,
+            initialSeekers: initialSeekers,
+            seekerStartMap: seekerStartMap,
+            tagShieldSec: tagShieldSec,
+            scoreGoal: scoreGoal
         )
         launch(cfg)
     }
@@ -590,9 +653,9 @@ final class LauncherModel: ObservableObject {
     func joinByCode() {
         let trimmed = joinCode.trimmingCharacters(in: .whitespacesAndNewlines)
         let pw = joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty && joinViewMode != .code {
-            joinViewMode = .code
-            showToast("Paste an Invite Code (PSY-...), Host IP:Port, or Room Code, or click Join on a lobby.")
+        if trimmed.isEmpty {
+            joinViewMode = .lan
+            showToast("Click Join on a LAN lobby, or paste an Invite Code, Room Code, or IP:Port.")
             return
         }
         let info = NetworkUtils.classifyJoinTarget(trimmed, relaySpec: relayServer)
@@ -617,7 +680,7 @@ final class LauncherModel: ObservableObject {
     }
 
     func join(ip: String, port: UInt16, level: String? = nil, relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "", password: String = "") {
-        let cleanJoinName = joinName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Lili" : joinName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanJoinName = activePlayerName
         guard validatePublicText("Player Name", cleanJoinName) else { return }
         let targetLevel: String
         if let lvl = level, !lvl.isEmpty, lvl.uppercased() != "MENU", !lvl.uppercased().hasPrefix("ST") {
@@ -631,10 +694,10 @@ final class LauncherModel: ObservableObject {
             hostIP: ip,
             port: port,
             playerName: cleanJoinName,
-            character: joinCharacter,
+            character: hostCharacter,
             gamemode: "coop",
-            skipIntro: skipIntro,
-            keepCutscenes: keepCutscenes,
+            skipIntro: true,
+            keepCutscenes: false,
             startLevel: targetLevel,
             relayHost: relayHost,
             relayPort: relayPort,
@@ -748,7 +811,7 @@ struct ContentView: View {
                     Spacer()
                     if tab == .join && !model.lanLobbies.isEmpty {
                         PillBadge(text: "\(model.lanLobbies.count)", tint: .accentColor)
-                    } else if tab == .characters {
+                    } else if tab == .profile {
                         PillBadge(text: "\(PsyCoopCatalog.characters.count)")
                     }
                 }
@@ -807,7 +870,7 @@ struct ContentView: View {
                         switch model.selectedTab {
                         case .host: hostView
                         case .join: joinView
-                        case .characters: charactersView
+                        case .profile: profileView
                         case .guide: guideView
                         }
                     }
@@ -879,14 +942,13 @@ struct ContentView: View {
                         HStack(spacing: 6) {
                             PillBadge(
                                 text: model.hostConnectionMode == .relay
-                                    ? "Online (PsyNet Relay)"
-                                    : (model.hostConnectionMode == .direct ? "Direct / Tailscale (UDP \(model.hostPort))" : "LAN (UDP \(model.hostPort))"),
+                                    ? "Online Relay"
+                                    : "LAN (UDP \(model.hostPort))",
                                 tint: .accentColor
                             )
                             PillBadge(text: model.activeModeShortName)
-                            PillBadge(text: model.startLevel)
-                            PillBadge(text: "Up to 16 Players")
-                            if model.unlockAllPowers {
+                            PillBadge(text: (model.hostGamemode == "coop" && !model.freeRoamOverride) ? "CAMA" : model.startLevel)
+                            if model.hostGamemode != "coop" || model.unlockAllPowers {
                                 PillBadge(text: "All PSI Powers", tint: .green)
                             }
                             if model.launcherFixesSynced {
@@ -908,9 +970,27 @@ struct ContentView: View {
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
 
-                // Connection Mode Selector (3 clear choices)
+                // Compact Profile Summary Bar
+                HStack {
+                    Image(systemName: "person.crop.circle.fill")
+                        .foregroundColor(.accentColor)
+                    Text("Playing as \(model.activePlayerName) · \(model.activeCharacterName)")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button("Edit Profile") {
+                        model.selectedTab = .profile
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+
+                // Connection Mode Selector (2 clean choices)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("How Are You Playing?")
+                    Text("How Friends Join")
                         .font(.headline)
                     Picker("Connection Mode", selection: $model.hostConnectionMode) {
                         ForEach(HostConnectionMode.allCases, id: \.self) { cm in
@@ -933,39 +1013,29 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         if model.hostConnectionMode == .relay {
                             let bundledInvite = NetworkUtils.formatOnlineInvite(roomCode: model.roomCode, relaySpec: model.relayServer)
-                            Text("1-STEP ONLINE INVITE (PSYNET RELAY)")
+                            Text("1-STEP ONLINE INVITE")
                                 .font(.caption2.weight(.bold))
                                 .foregroundColor(.secondary)
                             Text(bundledInvite)
                                 .font(.system(.title3, design: .monospaced).bold())
                                 .textSelection(.enabled)
                             if NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) != nil {
-                                Text("Friends paste this 1-step invite under Join -> Invite / Room Code  |  \(model.publicListing ? "Public Online Browser" : "Private (Invite Only)")")
+                                Text("Friends paste this under Join Game -> LAN & Invite Code  |  \(model.publicListing ? "Public Browser" : "Private Invite")")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             } else {
-                                Text("Enter a valid PsyNet Relay Server below (hostname:27779) before launching.")
+                                Text("Enter a valid Relay Server address below (hostname:27779) before launching.")
                                     .font(.caption)
                                     .foregroundColor(.orange)
                             }
-                        } else if model.hostConnectionMode == .direct {
-                            Text("SHAREABLE INVITE CODE (TAILSCALE / DIRECT IP)")
+                        } else {
+                            Text("LOCAL NETWORK (LAN) & DIRECT INVITE CODE")
                                 .font(.caption2.weight(.bold))
                                 .foregroundColor(.secondary)
                             Text(model.currentInviteCode)
                                 .font(.system(.title3, design: .monospaced).bold())
                                 .textSelection(.enabled)
-                            Text("Address: \(model.lanIP):\(model.hostPort)  |  Share with friends on Tailscale or port-forwarded UDP")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        } else {
-                            Text("LOCAL NETWORK (LAN) - AUTOMATIC DISCOVERY")
-                                .font(.caption2.weight(.bold))
-                                .foregroundColor(.secondary)
-                            Text("\(model.lanIP):\(model.hostPort)")
-                                .font(.system(.title3, design: .monospaced).bold())
-                                .textSelection(.enabled)
-                            Text("Friends on your Wi-Fi see this lobby automatically, or share Invite Code: \(model.currentInviteCode)")
+                            Text("Auto-discovered on Wi-Fi (\(model.lanIP):\(model.hostPort)) or paste Invite Code over Tailscale / Direct UDP")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -974,7 +1044,7 @@ struct ContentView: View {
                     Button {
                         model.copyInviteCode()
                     } label: {
-                        Label(model.hostConnectionMode == .relay ? "Copy Room Code" : "Copy Code", systemImage: "doc.on.doc")
+                        Label("Copy Invite", systemImage: "doc.on.doc")
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.regular)
@@ -984,10 +1054,132 @@ struct ContentView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor.opacity(0.32), lineWidth: 1))
 
                 Form {
-                    if model.hostConnectionMode == .relay {
-                        Section("Online Play (PsyNet Relay)") {
+                    Section("Game Mode & Lobby") {
+                        Picker("Game Mode", selection: $model.hostGamemode) {
+                            ForEach(PsyCoopCatalog.gamemodes) { m in
+                                Text(m.displayName).tag(m.id)
+                            }
+                        }
+                        if let activeMode = PsyCoopCatalog.gamemodes.first(where: { $0.id == model.hostGamemode }) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    PillBadge(text: activeMode.badge, tint: .accentColor)
+                                    if model.hostGamemode != "coop" {
+                                        PillBadge(text: "All 8 Powers & 48 Maps Unlocked", tint: .green)
+                                    } else {
+                                        PillBadge(text: model.freeRoamOverride ? "Free-Roam Override" : "Gated Progression", tint: model.freeRoamOverride ? .accentColor : .secondary)
+                                    }
+                                    Spacer()
+                                    Text("⌥0 Start  |  ⌥- Switch")
+                                        .font(.system(.caption2, design: .monospaced))
+                                        .foregroundColor(.secondary)
+                                }
+                                Text(activeMode.summary)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        if model.hostGamemode != "coop" || model.freeRoamOverride {
+                            Picker("Starting / Arena Map", selection: $model.startLevel) {
+                                ForEach(PsyCoopCatalog.levelCategories) { cat in
+                                    Section(cat.name) {
+                                        ForEach(cat.levels) { lvl in
+                                            Text(lvl.displayName).tag(lvl.id)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SecureField("Lobby Password (Optional)", text: $model.hostPassword)
+                        if model.hostConnectionMode != .relay {
+                            TextField("Local UDP Game Port", text: $model.hostPort)
+                        }
+                    }
+
+                    if model.hostGamemode == "coop" {
+                        Section("Co-op Campaign Settings") {
                             HStack {
-                                TextField("PsyNet Relay Server (hostname:27779)", text: $model.relayServer)
+                                Picker("Co-op Save Slot", selection: $model.coopSaveSlot) {
+                                    ForEach(model.coopSaveSlots) { slot in
+                                        Text(slot.label).tag(slot.id)
+                                    }
+                                }
+                                Button("Reset") {
+                                    model.resetSelectedCoopSaveSlot()
+                                }
+                                .disabled(model.coopSaveSlot.isEmpty)
+                            }
+                            let selectedHasSave = model.coopSaveSlots.first(where: { $0.id == model.coopSaveSlot })?.hasSave ?? false
+                            if !selectedHasSave {
+                                Toggle("Play Opening Story Cutscene", isOn: $model.showStoryIntro)
+                            }
+                            Toggle("Keep In-Game Story Cutscenes", isOn: $model.keepCutscenes)
+                            Toggle("Override Gated Progression (Unlock All 48 Areas & Hub Portal)", isOn: $model.freeRoamOverride)
+                            Toggle("Unlock All 8 PSI Powers in Co-op", isOn: $model.unlockAllPowers)
+                            Toggle("Skip Title Menus on Launch", isOn: $model.skipIntro)
+                        }
+                    } else {
+                        Section("Match Rules (All 8 Powers & 48 Maps Unlocked)") {
+                            Picker("Round Length", selection: $model.roundTimeSec) {
+                                Text("1 minute (60s)").tag(60)
+                                Text("1.5 minutes (90s)").tag(90)
+                                Text("2 minutes (120s)").tag(120)
+                                Text("3 minutes (180s)").tag(180)
+                                Text("4 minutes (240s)").tag(240)
+                                Text("5 minutes (300s)").tag(300)
+                            }
+                            if model.hostGamemode == "hide_and_seek" {
+                                Picker("Hiding Countdown", selection: $model.hideTimeSec) {
+                                    Text("10 seconds").tag(10)
+                                    Text("15 seconds").tag(15)
+                                    Text("20 seconds (Default)").tag(20)
+                                    Text("30 seconds").tag(30)
+                                    Text("45 seconds").tag(45)
+                                    Text("60 seconds").tag(60)
+                                }
+                                Toggle("Caught Players Become Seekers", isOn: $model.caughtJoinSeekers)
+                                Picker("Seeker Start Map", selection: $model.seekerStartMap) {
+                                    ForEach(PsyCoopCatalog.levelCategories) { cat in
+                                        Section(cat.name) {
+                                            ForEach(cat.levels) { lvl in
+                                                Text(lvl.displayName).tag(lvl.id)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if model.hostGamemode == "hide_and_seek" || model.hostGamemode == "infection" {
+                                Picker("Starting Seekers / Alphas", selection: $model.initialSeekers) {
+                                    Text("1 Starting Seeker / Alpha").tag(1)
+                                    Text("2 Starting Seekers / Alphas").tag(2)
+                                    Text("3 Starting Seekers / Alphas").tag(3)
+                                }
+                            }
+                            if model.hostGamemode == "tag" {
+                                Picker("Tag-Back Shield", selection: $model.tagShieldSec) {
+                                    Text("1 second").tag(1)
+                                    Text("3 seconds (Default)").tag(3)
+                                    Text("5 seconds").tag(5)
+                                    Text("8 seconds").tag(8)
+                                }
+                            }
+                            if model.hostGamemode == "figment_hunt" || model.hostGamemode == "king_of_the_mind" {
+                                Picker("Target Score", selection: $model.scoreGoal) {
+                                    Text("100 points").tag(100)
+                                    Text("150 points").tag(150)
+                                    Text("200 points (Default)").tag(200)
+                                    Text("300 points").tag(300)
+                                }
+                            }
+                        }
+                    }
+
+                    if model.hostConnectionMode == .relay {
+                        Section("Online Relay Settings") {
+                            HStack {
+                                TextField("Relay Server Address (hostname:27779)", text: $model.relayServer)
                                     .onChange(of: model.relayServer) { _ in
                                         model.relayTestStatus = nil
                                         model.relayTestOnline = nil
@@ -1018,7 +1210,7 @@ struct ContentView: View {
                             let relayStatus = model.hostRelayValidationHint
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Relay Status").font(.subheadline)
+                                    Text("Server Status").font(.subheadline)
                                     Text(relayStatus.detail)
                                         .font(.caption)
                                         .foregroundColor(.secondary)
@@ -1027,17 +1219,17 @@ struct ContentView: View {
                                 PillBadge(text: relayStatus.pill, tint: relayStatus.tint)
                             }
                             HStack {
-                                TextField("Online Room Code", text: $model.roomCode)
-                                Button("Generate") {
+                                TextField("Room Code", text: $model.roomCode)
+                                Button("New") {
                                     model.generateRoomCode()
                                 }
                             }
-                            Toggle("List Publicly in Online Server Browser", isOn: $model.publicListing)
-                            TextField("Server Name (Optional)", text: $model.serverName)
+                            Toggle("Show in Online Server Browser", isOn: $model.publicListing)
+                            TextField("Lobby Display Name (Optional)", text: $model.serverName)
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Dedicated Relay Server (No Tailscale Needed)").font(.subheadline)
-                                    Text("Self-host with Docker (docker compose -f docker/docker-compose.relay.yml up -d), Fly.io, or './psycoop_relay 27779'.")
+                                    Text("Need a Relay Server?").font(.subheadline)
+                                    Text("Run './psycoop_relay 27779' or Docker Compose on any VPS / cloud host.")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
@@ -1045,73 +1237,6 @@ struct ContentView: View {
                                 Button("Copy Command") {
                                     model.copyRelayCommand()
                                 }
-                            }
-                        }
-                    }
-
-                    Section("Player & Lobby Settings") {
-                        TextField("Player Name", text: $model.hostName)
-                        Picker("Playable Character", selection: $model.hostCharacter) {
-                            ForEach(PsyCoopCatalog.characters) { c in
-                                Text(c.displayName).tag(c.id)
-                            }
-                        }
-                        Picker("Gamemode", selection: $model.hostGamemode) {
-                            ForEach(PsyCoopCatalog.gamemodes) { m in
-                                Text(m.displayName).tag(m.id)
-                            }
-                        }
-                        if let activeMode = PsyCoopCatalog.gamemodes.first(where: { $0.id == model.hostGamemode }) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    PillBadge(text: activeMode.badge, tint: .accentColor)
-                                    Spacer()
-                                    Text("⌥0 Start  |  ⌥- Switch Live")
-                                        .font(.system(.caption2, design: .monospaced))
-                                        .foregroundColor(.secondary)
-                                }
-                                Text(activeMode.summary)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        Picker("Starting World", selection: $model.startLevel) {
-                            ForEach(PsyCoopCatalog.startLevels) { lvl in
-                                Text(lvl.displayName).tag(lvl.id)
-                            }
-                        }
-                        SecureField("Lobby Password (Optional)", text: $model.hostPassword)
-                        if model.hostConnectionMode != .relay {
-                            TextField("Local UDP Game Port", text: $model.hostPort)
-                        }
-                    }
-
-                    Section("World & Server Rules") {
-                        Toggle("Start Directly in World (Skip Opening Menus)", isOn: $model.skipIntro)
-                        Toggle("Story Co-op (Keep All Cutscenes)", isOn: $model.keepCutscenes)
-                        Toggle("Unlock All PSI Powers for Everyone", isOn: $model.unlockAllPowers)
-                        Toggle("Hub Psychic Warp Portal in Main Grounds (48 Levels)", isOn: $model.hubWarpPortal)
-                    }
-
-                    Section("Psychonauts Installation") {
-                        HStack {
-                            Image(systemName: model.isGameInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .foregroundColor(model.isGameInstalled ? .green : .orange)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(model.isGameInstalled ? "Psychonauts.app Ready" : "Psychonauts.app Not Found")
-                                    .font(.headline)
-                                Text(model.appPath)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-                            Spacer()
-                            Button("Choose…") { model.choosePsychonautsApp() }
-                            if !model.isGameInstalled {
-                                Button("Install .pkg…") { model.installFromGogPkg() }
                             }
                         }
                     }
@@ -1160,25 +1285,33 @@ struct ContentView: View {
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
 
-                // 3-Way Join Mode Switcher
+                // Compact Profile Summary Bar
+                HStack {
+                    Image(systemName: "person.crop.circle.fill")
+                        .foregroundColor(.accentColor)
+                    Text("Joining as \(model.activePlayerName) · \(model.activeCharacterName)")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button("Edit Profile") {
+                        model.selectedTab = .profile
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+
+                // 2-Way Join Mode Switcher
                 Picker("Join Method", selection: $model.joinViewMode) {
-                    Text(model.lanLobbies.isEmpty ? "Same Wi-Fi / LAN" : "Same Wi-Fi / LAN (\(model.lanLobbies.count))").tag(JoinViewMode.lan)
-                    Text("Online Server Browser").tag(JoinViewMode.online)
-                    Text("Invite / Room Code").tag(JoinViewMode.code)
+                    Text(model.lanLobbies.isEmpty ? "LAN & Invite Code" : "LAN & Invite Code (\(model.lanLobbies.count))").tag(JoinViewMode.lan)
+                    Text("Online Browser").tag(JoinViewMode.online)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
 
                 Form {
-                    Section("Your Player Profile") {
-                        TextField("Your Player Name", text: $model.joinName)
-                        Picker("Playable Character", selection: $model.joinCharacter) {
-                            ForEach(PsyCoopCatalog.characters) { c in
-                                Text(c.displayName).tag(c.id)
-                            }
-                        }
-                    }
-
                     if model.joinViewMode == .lan {
                         Section("Live LAN Lobbies") {
                             if model.lanLobbies.isEmpty {
@@ -1323,8 +1456,8 @@ struct ContentView: View {
                         }
                     }
 
-                    if model.joinViewMode == .code {
-                        Section("Join by Online Invite, Invite Code, Direct IP, or Room Code") {
+                    if model.joinViewMode == .lan {
+                        Section("Join by Invite Code, Room Code, or Direct IP") {
                             HStack {
                                 TextField("Online Invite (CAMP-482@host:27779), PSY-… Code, IP:Port, or Room", text: $model.joinCode)
                                 Button { model.pasteJoinCode() } label: {
@@ -1407,13 +1540,13 @@ struct ContentView: View {
         }
     }
 
-    private var charactersView: some View {
+    private var profileView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Choose Your Psychonaut")
-                        .font(.title3.bold())
-                    Text("Select any of the 11 verified playable characters below. You can also cycle live in-game with F6.")
+                    Text("Your Psychonaut Profile")
+                        .font(.title2.bold())
+                    Text("Set your display name, character, and Psychonauts.app path once here. Used automatically when Hosting or Joining.")
                         .font(.callout)
                         .foregroundColor(.secondary)
                 }
@@ -1421,6 +1554,35 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
+
+                Form {
+                    Section("Player Identity & Installation") {
+                        TextField("Display Name", text: $model.hostName)
+                        HStack {
+                            Image(systemName: model.isGameInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundColor(model.isGameInstalled ? .green : .orange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(model.isGameInstalled ? "Psychonauts.app Ready" : "Psychonauts.app Not Found")
+                                    .font(.headline)
+                                Text(model.appPath)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Spacer()
+                            Button("Choose…") { model.choosePsychonautsApp() }
+                            if !model.isGameInstalled {
+                                Button("Install .pkg…") { model.installFromGogPkg() }
+                            }
+                        }
+                    }
+                }
+                .formStyle(.grouped)
+                .scrollDisabled(true)
+
+                Text("Playable Character (11 Verified Models)")
+                    .font(.headline)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 12)], spacing: 12) {
                     ForEach(PsyCoopCatalog.characters) { c in

@@ -94,6 +94,7 @@ std::string& g_log_role() {
 static std::atomic<bool> g_mp_active{false};
 static std::atomic<bool> g_skip_intro{false};
 static std::atomic<bool> g_keep_cutscenes{true};
+static std::atomic<bool> g_show_story_intro{false};
 
 void* find_main_macho_symbol(const char* sym_name) {
     const auto* mh = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(0));
@@ -568,6 +569,12 @@ public:
         return read_global_float(L, "__psycoop_in_hub_portal") == 1.0f;
     }
 
+    int nearby_world_portal_slot() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return -1;
+        return static_cast<int>(read_global_float(L, "__psycoop_near_portal_slot"));
+    }
+
     bool is_in_cutscene() const override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -779,7 +786,7 @@ static void tick_from_macos_loop() {
     sync_macos_user_profile(s);
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
-    s.gamemode.tick(s.net, dt);
+    s.gamemode.tick(s.net, dt, &s.adapter);
     s.mods.tick(s.net, s.adapter, dt);
     if (!s.orig_flush_buffer) {
         tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
@@ -987,6 +994,8 @@ static void psycoop_macos_on_load() {
     g_mp_active.store(mp_active, std::memory_order_relaxed);
     g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
     g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+    g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
+                             std::memory_order_relaxed);
     init_macos_log_files(cfg.mode);
     write_log_line("[psycoopdx] libpsycoopdx.dylib constructor entered");
     {
@@ -1015,6 +1024,18 @@ static void psycoop_macos_on_load() {
     s.adapter.set_hub_portal_enabled(cfg.hub_warp_portal);
     s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers);
     s.net.configure_hub_portal(cfg.hub_warp_portal);
+    s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);
+    {
+        GameModeRules gr{};
+        gr.hide_time_sec = static_cast<float>(cfg.hide_time_sec);
+        gr.round_time_sec = static_cast<float>(cfg.round_time_sec);
+        gr.caught_join_seekers = cfg.caught_join_seekers;
+        gr.initial_seekers = cfg.initial_seekers;
+        gr.seeker_start_map = cfg.seeker_start_map;
+        gr.tag_shield_sec = static_cast<float>(cfg.tag_shield_sec);
+        gr.score_goal = cfg.score_goal;
+        s.gamemode.configure_rules(gr);
+    }
     s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
     s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
@@ -1126,7 +1147,8 @@ static int psycoop_macos_access(const char* path, int mode) {
             path,
             psycoop::g_mp_active.load(std::memory_order_relaxed),
             psycoop::g_skip_intro.load(std::memory_order_relaxed),
-            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed))) {
+            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed),
+            psycoop::g_show_story_intro.load(std::memory_order_relaxed))) {
         errno = ENOENT;
         return -1;
     }
@@ -1138,7 +1160,8 @@ static int psycoop_macos_open(const char* path, int flags, ...) {
             path,
             psycoop::g_mp_active.load(std::memory_order_relaxed),
             psycoop::g_skip_intro.load(std::memory_order_relaxed),
-            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed))) {
+            psycoop::g_keep_cutscenes.load(std::memory_order_relaxed),
+            psycoop::g_show_story_intro.load(std::memory_order_relaxed))) {
         errno = ENOENT;
         return -1;
     }

@@ -12,11 +12,15 @@ from .core import (
     CHARACTERS,
     GAMEMODE_SUMMARIES,
     GAMEMODES,
+    START_LEVEL_CATEGORIES,
     START_LEVELS,
     LauncherConfig,
+    delete_coop_save_slot,
     detect_install_edition,
+    find_level_category_and_index,
     is_flatpak,
     launch_psychonauts,
+    list_coop_save_slot_options,
     load_launcher_prefs,
     resolve_game_dir,
     save_launcher_prefs,
@@ -53,10 +57,48 @@ from .updater import (
 APP_NAME = "PsyCoopDX"
 
 NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
-    ("host", "Host Lobby", "applications-games-symbolic"),
-    ("join", "Join Lobby", "network-wireless-symbolic"),
-    ("characters", "Characters", "avatar-default-symbolic"),
+    ("host", "Host Game", "applications-games-symbolic"),
+    ("join", "Join Game", "network-wireless-symbolic"),
+    ("profile", "Your Profile", "avatar-default-symbolic"),
     ("guide", "Controls & Guide", "help-about-symbolic"),
+)
+
+HIDE_TIME_OPTIONS: tuple[tuple[int, str], ...] = (
+    (10, "10 seconds"),
+    (15, "15 seconds"),
+    (20, "20 seconds (Default)"),
+    (30, "30 seconds"),
+    (45, "45 seconds"),
+    (60, "60 seconds"),
+)
+
+ROUND_TIME_OPTIONS: tuple[tuple[int, str], ...] = (
+    (60, "1 minute (60s)"),
+    (90, "1.5 minutes (90s)"),
+    (120, "2 minutes (120s)"),
+    (180, "3 minutes (180s)"),
+    (240, "4 minutes (240s)"),
+    (300, "5 minutes (300s)"),
+)
+
+SEEKER_COUNT_OPTIONS: tuple[tuple[int, str], ...] = (
+    (1, "1 Starting Seeker / Alpha"),
+    (2, "2 Starting Seekers / Alphas"),
+    (3, "3 Starting Seekers / Alphas"),
+)
+
+TAG_SHIELD_OPTIONS: tuple[tuple[int, str], ...] = (
+    (1, "1 second"),
+    (3, "3 seconds (Default)"),
+    (5, "5 seconds"),
+    (8, "8 seconds"),
+)
+
+SCORE_GOAL_OPTIONS: tuple[tuple[int, str], ...] = (
+    (100, "100 points (Quick)"),
+    (150, "150 points"),
+    (200, "200 points (Default)"),
+    (300, "300 points (Extended)"),
 )
 
 
@@ -122,14 +164,19 @@ def run_gui(
         if icon_path:
             try:
                 tex = Gdk.Texture.new_from_filename(str(icon_path))
-                pic = Gtk.Picture.new_for_paintable(tex)
-                pic.set_size_request(size, size)
-                pic.set_can_shrink(True)
-                return pic
+                img = Gtk.Image.new_from_paintable(tex)
+                img.set_pixel_size(size)
+                img.set_size_request(size, size)
+                img.set_valign(Gtk.Align.CENTER)
+                img.set_halign(Gtk.Align.CENTER)
+                return img
             except Exception:
                 pass
         img = Gtk.Image.new_from_icon_name(APP_ID)
         img.set_pixel_size(size)
+        img.set_size_request(size, size)
+        img.set_valign(Gtk.Align.CENTER)
+        img.set_halign(Gtk.Align.CENTER)
         return img
 
     # Ensure the canonical repo SVG/PNG is discoverable by GTK IconTheme even when running outside Flatpak
@@ -175,11 +222,18 @@ def run_gui(
             self._join_ping_seq = 0
             self._online_query_seq = 0
             saved_conn = prefs.get("host_conn_mode", "")
-            if saved_conn in ("lan", "direct", "relay"):
+            if saved_conn in ("lan", "relay"):
                 self._host_conn_mode = saved_conn
+            elif saved_conn == "direct":
+                self._host_conn_mode = "lan"
             else:
                 self._host_conn_mode = "relay" if parse_host_port(prefs.get("relay_server", ""), 27779) else "lan"
             self._join_view_mode = "lan"
+            self._selected_char_id = prefs.get("character", "raz")
+            if self._selected_char_id not in {c[0] for c in CHARACTERS}:
+                self._selected_char_id = "raz"
+            self._syncing_level = False
+            self._save_slot_options: list[tuple[str, str]] = list_coop_save_slot_options()
 
             self.connect("close-request", self._on_close)
             self._register_actions()
@@ -188,8 +242,8 @@ def run_gui(
             self.set_content(self.toast_overlay)
 
             self.split_view = Adw.NavigationSplitView(
-                min_sidebar_width=220,
-                max_sidebar_width=260,
+                min_sidebar_width=235,
+                max_sidebar_width=270,
             )
             self.toast_overlay.set_child(self.split_view)
 
@@ -201,21 +255,15 @@ def run_gui(
             self._build_sidebar()
             self._build_content()
 
-            # Restore saved character selections BEFORE toggling mode widgets so prefs are never overwritten
-            self._select_character_by_id(prefs.get("character", "raz"), silent=True)
-            join_cid = prefs.get("join_character", "lili")
-            cids = [c[0] for c in CHARACTERS]
-            if join_cid in cids:
-                self._syncing_char = True
-                try:
-                    self.join_char_row.set_selected(cids.index(join_cid))
-                finally:
-                    self._syncing_char = False
+            # Restore saved character selection BEFORE toggling mode widgets so prefs are never overwritten
+            self._select_character_by_id(self._selected_char_id, silent=True)
 
             # Select initial page
             self.nav_list.select_row(self.nav_rows["host"])
             self._apply_host_conn_mode(self._host_conn_mode, save=False)
             self._apply_join_view_mode("lan")
+            self._refresh_gamemode_controls()
+            self._refresh_profile_summary_pills()
             self._refresh_invite_code()
             self._refresh_host_relay_status_hint()
             self._refresh_recent_relays_ui()
@@ -286,9 +334,6 @@ def run_gui(
             side_header = Adw.HeaderBar(
                 title_widget=Adw.WindowTitle(title=APP_NAME, subtitle=TAG_VERSION)
             )
-            brand_icon = make_app_logo(24)
-            brand_icon.set_margin_start(4)
-            side_header.pack_start(brand_icon)
             self.menu_btn = Gtk.MenuButton(
                 icon_name="open-menu-symbolic",
                 menu_model=self._build_main_menu_model(),
@@ -310,7 +355,7 @@ def run_gui(
                 row_box.append(Gtk.Label(label=label, xalign=0, hexpand=True))
                 if key == "join":
                     row_box.append(self.lan_count_pill)
-                elif key == "characters":
+                elif key == "profile":
                     row_box.append(make_pill(str(len(CHARACTERS))))
                 row = Gtk.ListBoxRow(child=row_box)
                 row._nav_key = key  # type: ignore[attr-defined]
@@ -356,9 +401,9 @@ def run_gui(
                 return
             key = getattr(row, "_nav_key", "host")
             titles = {
-                "host": ("Host Lobby", "Start a cross-platform Psychonauts multiplayer session"),
-                "join": ("Join Lobby", "Auto-discover LAN games or join by Invite Code"),
-                "characters": ("Playable Characters", f"{len(CHARACTERS)} verified in-game meshes"),
+                "host": ("Host Game", "Pick a mode, configure rules, and launch"),
+                "join": ("Join Game", "Join a nearby LAN lobby, Online Server, or paste an Invite Code"),
+                "profile": ("Your Profile", "Set your name, character, and Psychonauts folder once"),
                 "guide": ("Controls & Guide", "Hotkeys, online play, and chat commands"),
             }
             t, sub = titles.get(key, (APP_NAME, ""))
@@ -398,7 +443,7 @@ def run_gui(
             self.content_stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
             self.content_stack.add_named(self._build_host_page(), "host")
             self.content_stack.add_named(self._build_join_page(), "join")
-            self.content_stack.add_named(self._build_characters_page(), "characters")
+            self.content_stack.add_named(self._build_profile_page(), "profile")
             self.content_stack.add_named(self._build_guide_page(), "guide")
 
             content_toolbar.set_content(self.content_stack)
@@ -460,22 +505,241 @@ def run_gui(
             hero.append(host_cta)
             body.append(hero)
 
-            # Connection mode selector (3 clear choices: LAN | Direct / Tailscale | Online Relay)
-            conn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-            conn_title = Gtk.Label(
-                label="How Are You Playing?",
-                xalign=0,
-                css_classes=["heading"],
+            # Compact Profile Bar (edit name & character once on Your Profile!)
+            profile_bar = Gtk.Box(spacing=10, css_classes=["psy-hint-box"])
+            self.host_profile_lbl = Gtk.Label(label="", xalign=0, hexpand=True, css_classes=["heading"])
+            edit_prof_btn = make_button(
+                "Edit Profile",
+                lambda: self.nav_list.select_row(self.nav_rows["profile"]),
+                icon="avatar-default-symbolic",
+                styles=("flat",),
             )
-            conn_box.append(conn_title)
+            edit_prof_btn.set_valign(Gtk.Align.CENTER)
+            profile_bar.append(self.host_profile_lbl)
+            profile_bar.append(edit_prof_btn)
+            body.append(profile_bar)
+
+            # Step 1: Game Mode & Rules (mode-aware!)
+            lobby_group = Adw.PreferencesGroup(title=esc("Game Mode & Lobby"))
+            self.host_mode_row = Adw.ComboRow(title="Game Mode")
+            self.host_mode_row.set_model(Gtk.StringList.new([label for _, label in GAMEMODES]))
+            mode_ids = [m[0] for m in GAMEMODES]
+            if self.prefs.get("gamemode") in mode_ids:
+                self.host_mode_row.set_selected(mode_ids.index(self.prefs["gamemode"]))
+            self.host_mode_row.connect("notify::selected", lambda *_: self._on_gamemode_changed())
+            lobby_group.add(self.host_mode_row)
+
+            def make_wide_list_factory() -> Gtk.SignalListItemFactory:
+                f = Gtk.SignalListItemFactory()
+
+                def on_setup(_f, item):
+                    lbl = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.NONE)
+                    lbl.set_margin_start(6)
+                    lbl.set_margin_end(12)
+                    item.set_child(lbl)
+
+                def on_bind(_f, item):
+                    obj = item.get_item()
+                    item.get_child().set_label(obj.get_string() if obj else "")
+
+                f.connect("setup", on_setup)
+                f.connect("bind", on_bind)
+                return f
+
+            self._wide_list_factory = make_wide_list_factory()
+
+            self.start_cat_row = Adw.ComboRow(title="Map Category")
+            self.start_cat_row.set_list_factory(self._wide_list_factory)
+            self.start_cat_row.set_model(Gtk.StringList.new([cat for cat, _items in START_LEVEL_CATEGORIES]))
+            saved_ci, saved_li = find_level_category_and_index(self.prefs.get("start_level", "CAMA"))
+            self.start_cat_row.set_selected(saved_ci)
+            self.start_cat_row.connect("notify::selected", lambda *_: self._on_start_category_changed())
+            lobby_group.add(self.start_cat_row)
+
+            self.start_level_row = Adw.ComboRow(title="Starting / Arena Map")
+            self.start_level_row.set_list_factory(self._wide_list_factory)
+            self.start_level_row.set_model(
+                Gtk.StringList.new([lbl for _c, lbl in START_LEVEL_CATEGORIES[saved_ci][1]])
+            )
+            self.start_level_row.set_selected(saved_li)
+            self.start_level_row.connect("notify::selected", lambda *_: self._on_start_level_changed())
+            lobby_group.add(self.start_level_row)
+
+            self.host_password_row = Adw.PasswordEntryRow(title="Lobby Password (Optional)")
+            lobby_group.add(self.host_password_row)
+            body.append(lobby_group)
+
+            # Live Gamemode Preview Card
+            mode_preview = Gtk.Box(
+                orientation=Gtk.Orientation.VERTICAL,
+                spacing=6,
+                css_classes=["psy-mode-preview"],
+            )
+            mp_top = Gtk.Box(spacing=8)
+            self.mode_preview_badge = make_pill("CO-OP CAMPAIGN", "psy-pill-accent")
+            mp_top.append(self.mode_preview_badge)
+            self.mode_unlock_pill = make_pill("Gated Progression")
+            mp_top.append(self.mode_unlock_pill)
+            mp_hint = Gtk.Label(
+                label="F10 Start Round  |  F11 Switch Mode",
+                xalign=1,
+                hexpand=True,
+                css_classes=["caption", "dim-label", "monospace"],
+            )
+            mp_top.append(mp_hint)
+            self.mode_preview_desc = Gtk.Label(label="", xalign=0, wrap=True, css_classes=["caption"])
+            mode_preview.append(mp_top)
+            mode_preview.append(self.mode_preview_desc)
+            body.append(mode_preview)
+
+            # Co-op Campaign Options (shown ONLY when Co-op Campaign is selected)
+            self.coop_rules_group = Adw.PreferencesGroup(
+                title=esc("Co-op Campaign Settings"),
+                description=esc("Co-op uses natural Psychonauts area progression and supports persistent multiplayer saves."),
+            )
+            self.save_slot_row = Adw.ComboRow(title="Co-op Save Slot")
+            self.save_slot_row.set_list_factory(self._wide_list_factory)
+            self.save_slot_row.set_model(Gtk.StringList.new([lbl for _, lbl in self._save_slot_options]))
+            saved_slot = self.prefs.get("coop_save_slot", "")
+            slot_ids = [s[0] for s in self._save_slot_options]
+            if saved_slot in slot_ids:
+                self.save_slot_row.set_selected(slot_ids.index(saved_slot))
+            self.save_slot_row.connect("notify::selected", lambda *_: self._on_save_slot_changed())
+            reset_save_btn = make_button(
+                "Reset",
+                self._on_reset_save_slot,
+                icon="user-trash-symbolic",
+                styles=("flat",),
+            )
+            reset_save_btn.set_valign(Gtk.Align.CENTER)
+            self.save_slot_row.add_suffix(reset_save_btn)
+            self.coop_rules_group.add(self.save_slot_row)
+
+            self.show_story_intro_row = Adw.SwitchRow(
+                title="Play Opening Story Cutscene",
+                subtitle="Show Psychonauts' intro story movie before starting a new Co-op adventure",
+                active=bool(self.prefs.get("show_story_intro", False)),
+            )
+            self.show_story_intro_row.connect("notify::active", self._save_prefs_from_ui)
+            self.coop_rules_group.add(self.show_story_intro_row)
+
+            self.keep_cutscenes_row = Adw.SwitchRow(
+                title="Keep In-Game Story Cutscenes",
+                subtitle="Watch story cutscenes during Co-op; leave off for faster open play",
+                active=bool(self.prefs.get("keep_cutscenes", False)),
+            )
+            self.keep_cutscenes_row.connect("notify::active", self._save_prefs_from_ui)
+            self.coop_rules_group.add(self.keep_cutscenes_row)
+
+            self.free_roam_override_row = Adw.SwitchRow(
+                title="Override Gated Progression (Unlock All 48 Areas & Hub Portal)",
+                subtitle="Off by default so Co-op respects story area unlocks; turn on to pick any level and spawn the Hub Warp Portal",
+                active=bool(self.prefs.get("free_roam_override", False)),
+            )
+            self.free_roam_override_row.connect("notify::active", lambda *_: self._on_gamemode_changed())
+            self.coop_rules_group.add(self.free_roam_override_row)
+
+            self.unlock_all_powers_row = Adw.SwitchRow(
+                title="Unlock All 8 PSI Powers in Co-op",
+                subtitle="Off by default so powers unlock as you play (party modes always unlock all powers automatically)",
+                active=bool(self.prefs.get("unlock_all_powers", False)),
+            )
+            self.unlock_all_powers_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.coop_rules_group.add(self.unlock_all_powers_row)
+
+            self.skip_intro_row = Adw.SwitchRow(
+                title="Skip Title Menus on Launch",
+                subtitle="Skip opening logos and title screen directly into your Co-op lobby",
+                active=bool(self.prefs.get("skip_intro", True)),
+            )
+            self.skip_intro_row.connect("notify::active", self._save_prefs_from_ui)
+            self.coop_rules_group.add(self.skip_intro_row)
+            body.append(self.coop_rules_group)
+
+            # Party / Competitive Rules (shown ONLY for Hide & Seek, Tag, Hunt, KotH, Race, Infection)
+            self.party_rules_group = Adw.PreferencesGroup(
+                title=esc("Match Rules (All 8 PSI Powers & All 48 Maps Unlocked)"),
+                description=esc("Customize round timers, seeker count, caught-player rules, and Seeker Start Map."),
+            )
+            self.round_time_row = Adw.ComboRow(title="Round Length")
+            self.round_time_row.set_model(Gtk.StringList.new([lbl for _, lbl in ROUND_TIME_OPTIONS]))
+            rt_vals = [v for v, _ in ROUND_TIME_OPTIONS]
+            saved_rt = int(self.prefs.get("round_time_sec", 180))
+            self.round_time_row.set_selected(rt_vals.index(saved_rt) if saved_rt in rt_vals else 3)
+            self.round_time_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            self.party_rules_group.add(self.round_time_row)
+
+            self.hide_time_row = Adw.ComboRow(title="Hiding Countdown")
+            self.hide_time_row.set_model(Gtk.StringList.new([lbl for _, lbl in HIDE_TIME_OPTIONS]))
+            ht_vals = [v for v, _ in HIDE_TIME_OPTIONS]
+            saved_ht = int(self.prefs.get("hide_time_sec", 20))
+            self.hide_time_row.set_selected(ht_vals.index(saved_ht) if saved_ht in ht_vals else 2)
+            self.hide_time_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            self.party_rules_group.add(self.hide_time_row)
+
+            self.caught_join_row = Adw.SwitchRow(
+                title="Caught Players Become Seekers",
+                subtitle="When on, every caught Hider joins the Seeker team to hunt remaining Hiders",
+                active=bool(self.prefs.get("caught_join_seekers", True)),
+            )
+            self.caught_join_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.party_rules_group.add(self.caught_join_row)
+
+            self.initial_seekers_row = Adw.ComboRow(title="Starting Seekers / Alphas")
+            self.initial_seekers_row.set_model(Gtk.StringList.new([lbl for _, lbl in SEEKER_COUNT_OPTIONS]))
+            sk_vals = [v for v, _ in SEEKER_COUNT_OPTIONS]
+            saved_sk = int(self.prefs.get("initial_seekers", 1))
+            self.initial_seekers_row.set_selected(sk_vals.index(saved_sk) if saved_sk in sk_vals else 0)
+            self.initial_seekers_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            self.party_rules_group.add(self.initial_seekers_row)
+
+            self.seeker_cat_row = Adw.ComboRow(title="Seeker Start Category")
+            self.seeker_cat_row.set_list_factory(self._wide_list_factory)
+            self.seeker_cat_row.set_model(Gtk.StringList.new([cat for cat, _items in START_LEVEL_CATEGORIES]))
+            s_ci, s_li = find_level_category_and_index(self.prefs.get("seeker_start_map", "CAMA"))
+            self.seeker_cat_row.set_selected(s_ci)
+            self.seeker_cat_row.connect("notify::selected", lambda *_: self._on_seeker_category_changed())
+            self.party_rules_group.add(self.seeker_cat_row)
+
+            self.seeker_map_row = Adw.ComboRow(
+                title="Seeker Start Map",
+                subtitle="Seekers hold here during countdown (defaults to Main Hub), then warp into the Arena on release",
+            )
+            self.seeker_map_row.set_list_factory(self._wide_list_factory)
+            self.seeker_map_row.set_model(
+                Gtk.StringList.new([lbl for _c, lbl in START_LEVEL_CATEGORIES[s_ci][1]])
+            )
+            self.seeker_map_row.set_selected(s_li)
+            self.seeker_map_row.connect("notify::selected", lambda *_: self._on_seeker_level_changed())
+            self.party_rules_group.add(self.seeker_map_row)
+
+            self.tag_shield_row = Adw.ComboRow(title="Tag-Back Shield")
+            self.tag_shield_row.set_model(Gtk.StringList.new([lbl for _, lbl in TAG_SHIELD_OPTIONS]))
+            ts_vals = [v for v, _ in TAG_SHIELD_OPTIONS]
+            saved_ts = int(self.prefs.get("tag_shield_sec", 3))
+            self.tag_shield_row.set_selected(ts_vals.index(saved_ts) if saved_ts in ts_vals else 1)
+            self.tag_shield_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            self.party_rules_group.add(self.tag_shield_row)
+
+            self.score_goal_row = Adw.ComboRow(title="Target Score")
+            self.score_goal_row.set_model(Gtk.StringList.new([lbl for _, lbl in SCORE_GOAL_OPTIONS]))
+            sg_vals = [v for v, _ in SCORE_GOAL_OPTIONS]
+            saved_sg = int(self.prefs.get("score_goal", 200))
+            self.score_goal_row.set_selected(sg_vals.index(saved_sg) if saved_sg in sg_vals else 2)
+            self.score_goal_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            self.party_rules_group.add(self.score_goal_row)
+            body.append(self.party_rules_group)
+
+            # Step 2: Simple 2-Way Connection Selector (Wi-Fi / Direct Invite vs Online Relay Server)
+            conn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            conn_box.append(Gtk.Label(label="How Friends Join", xalign=0, css_classes=["heading"]))
 
             mode_bar = Gtk.Box(homogeneous=True, css_classes=["linked", "psy-mode-switcher"])
             self._host_mode_btns: dict[str, Gtk.ToggleButton] = {}
             first_btn: Gtk.ToggleButton | None = None
             for key, lbl in (
-                ("lan", "Wi-Fi / LAN"),
-                ("direct", "Tailscale / IP"),
-                ("relay", "Online Relay"),
+                ("lan", "Wi-Fi / Direct Invite"),
+                ("relay", "Online Relay Server"),
             ):
                 btn = Gtk.ToggleButton(label=lbl)
                 if first_btn is None:
@@ -489,17 +753,13 @@ def run_gui(
 
             hint_wrap = Gtk.Box(css_classes=["psy-hint-box"])
             self.host_conn_hint_lbl = Gtk.Label(
-                label="",
-                xalign=0,
-                wrap=True,
-                hexpand=True,
-                css_classes=["caption", "dim-label"],
+                label="", xalign=0, wrap=True, hexpand=True, css_classes=["caption", "dim-label"]
             )
             hint_wrap.append(self.host_conn_hint_lbl)
             conn_box.append(hint_wrap)
             body.append(conn_box)
 
-            # Dynamic Share Card (adapts cleanly to LAN, Direct Invite Code, or Online Room Code)
+            # Dynamic Share Card
             invite_card = Gtk.Box(spacing=12, css_classes=["psy-invite-card"])
             inv_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
             self.invite_caption_lbl = Gtk.Label(
@@ -519,19 +779,19 @@ def run_gui(
             invite_card.append(inv_left)
 
             self.copy_share_btn = make_button(
-                "Copy Code", self._on_copy_invite, icon="edit-copy-symbolic", styles=("pill",)
+                "Copy Invite", self._on_copy_invite, icon="edit-copy-symbolic", styles=("pill",)
             )
             self.copy_share_btn.set_valign(Gtk.Align.CENTER)
             invite_card.append(self.copy_share_btn)
             body.append(invite_card)
 
-            # Online Play (PsyNet Relay) - shown ONLY when "Online (PsyNet Relay)" mode is selected!
+            # Online Relay Settings (shown ONLY when "Online Relay Server" is selected)
             self.host_online_group = Adw.PreferencesGroup(
-                title=esc("Online Play (PsyNet Relay)"),
-                description=esc("Connect through a psycoop_relay server so friends can join from the Online Server Browser or with your Room Code (no router port forwarding)."),
+                title=esc("Online Relay Settings"),
+                description=esc("Use a psycoop_relay server for internet play without VPNs or port forwarding."),
             )
             self.host_relay_row = Adw.EntryRow(
-                title="PsyNet Relay Server (hostname:27779)",
+                title="Relay Server Address (hostname:27779)",
                 text=self.prefs.get("relay_server", ""),
             )
             self.host_relay_row.connect("changed", self._on_host_relay_changed)
@@ -559,8 +819,8 @@ def run_gui(
             self.host_online_group.add(self.host_recent_relays_row)
 
             self.host_relay_status_row = Adw.ActionRow(
-                title=esc("Relay Status"),
-                subtitle=esc("Enter a relay server address above and click Test."),
+                title=esc("Server Status"),
+                subtitle=esc("Enter your relay server address above and click Test."),
             )
             self.host_relay_status_pill = make_pill("Not Configured")
             self.host_relay_status_pill.set_valign(Gtk.Align.CENTER)
@@ -568,167 +828,50 @@ def run_gui(
             self.host_online_group.add(self.host_relay_status_row)
 
             saved_room = (self.prefs.get("room_code", "") or "").strip() or generate_room_code()
-            self.host_room_row = Adw.EntryRow(
-                title="Online Room Code",
-                text=saved_room,
-            )
+            self.host_room_row = Adw.EntryRow(title="Room Code", text=saved_room)
             self.host_room_row.connect("changed", self._on_host_room_changed)
             gen_room_btn = make_button(
-                "Generate",
-                self._on_generate_room_code,
-                icon="view-refresh-symbolic",
-                styles=("flat",),
+                "New", self._on_generate_room_code, icon="view-refresh-symbolic", styles=("flat",)
             )
             gen_room_btn.set_valign(Gtk.Align.CENTER)
             self.host_room_row.add_suffix(gen_room_btn)
             self.host_online_group.add(self.host_room_row)
 
             self.host_public_row = Adw.SwitchRow(
-                title="List Publicly in Online Server Browser",
-                subtitle="Turn off for an unlisted private room (friends join by Room Code only)",
+                title="Show in Online Server Browser",
+                subtitle="Turn off for an unlisted private room (friends join with your invite)",
             )
             self.host_public_row.set_active(bool(self.prefs.get("public_listing", True)))
             self.host_public_row.connect("notify::active", self._on_host_public_changed)
             self.host_online_group.add(self.host_public_row)
 
             self.host_server_name_row = Adw.EntryRow(
-                title="Server Name (Optional)",
+                title="Lobby Display Name (Optional)",
                 text=self.prefs.get("server_name", ""),
             )
             self.host_server_name_row.connect("changed", self._save_prefs_from_ui)
             self.host_online_group.add(self.host_server_name_row)
 
             self.host_relay_help_row = Adw.ActionRow(
-                title=esc("Dedicated Relay Server (No Tailscale Needed)"),
-                subtitle=esc("Self-host with Docker (docker compose -f docker/docker-compose.relay.yml up -d), Fly.io, or './psycoop_relay 27779'."),
+                title=esc("Need a Relay Server?"),
+                subtitle=esc("Run './psycoop_relay 27779' or Docker Compose on any VPS / cloud host."),
             )
             copy_cmd_btn = make_button(
-                "Copy Command",
-                self._on_copy_relay_command,
-                icon="edit-copy-symbolic",
-                styles=("flat",),
+                "Copy Command", self._on_copy_relay_command, icon="edit-copy-symbolic", styles=("flat",)
             )
             copy_cmd_btn.set_valign(Gtk.Align.CENTER)
             self.host_relay_help_row.add_suffix(copy_cmd_btn)
             self.host_online_group.add(self.host_relay_help_row)
             body.append(self.host_online_group)
 
-            # Lobby settings group
-            lobby_group = Adw.PreferencesGroup(title=esc("Player & Lobby Settings"))
-            self.host_name_row = Adw.EntryRow(
-                title="Player Name", text=self.prefs.get("host_name", "Raz")
-            )
-            self.host_name_row.connect("changed", self._save_prefs_from_ui)
-            lobby_group.add(self.host_name_row)
-
-            self.host_char_row = Adw.ComboRow(title="Playable Character")
-            self.host_char_row.set_model(Gtk.StringList.new([label for _, label in CHARACTERS]))
-            self.host_char_row.connect("notify::selected", self._on_host_char_changed)
-            lobby_group.add(self.host_char_row)
-
-            self.host_mode_row = Adw.ComboRow(title="Gamemode")
-            self.host_mode_row.set_model(Gtk.StringList.new([label for _, label in GAMEMODES]))
-            mode_ids = [m[0] for m in GAMEMODES]
-            if self.prefs.get("gamemode") in mode_ids:
-                self.host_mode_row.set_selected(mode_ids.index(self.prefs["gamemode"]))
-            self.host_mode_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
-            lobby_group.add(self.host_mode_row)
-
-            self.start_level_row = Adw.ComboRow(title="Starting World")
-            self.start_level_row.set_model(Gtk.StringList.new([label for _, label in START_LEVELS]))
-            lvl_ids = [lv[0] for lv in START_LEVELS]
-            if self.prefs.get("start_level") in lvl_ids:
-                self.start_level_row.set_selected(lvl_ids.index(self.prefs["start_level"]))
-            self.start_level_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
-            lobby_group.add(self.start_level_row)
-
-            self.host_password_row = Adw.PasswordEntryRow(
-                title="Lobby Password (Optional)",
-            )
-            lobby_group.add(self.host_password_row)
-
+            # Hidden-by-default advanced UDP port row kept cleanly in LAN settings
+            self.lan_port_group = Adw.PreferencesGroup()
             self.host_port_row = Adw.EntryRow(
                 title="Local UDP Game Port", text=str(self.prefs.get("port", 27777))
             )
             self.host_port_row.connect("changed", self._on_port_changed)
-            lobby_group.add(self.host_port_row)
-            body.append(lobby_group)
-
-            # Live Gamemode Preview Card
-            mode_preview = Gtk.Box(
-                orientation=Gtk.Orientation.VERTICAL,
-                spacing=6,
-                css_classes=["psy-mode-preview"],
-            )
-            mp_top = Gtk.Box(spacing=8)
-            self.mode_preview_badge = make_pill("CO-OP CAMPAIGN", "psy-pill-accent")
-            mp_top.append(self.mode_preview_badge)
-            mp_hint = Gtk.Label(
-                label="F10 Start Round  |  F11 Switch Mode Live",
-                xalign=1,
-                hexpand=True,
-                css_classes=["caption", "dim-label", "monospace"],
-            )
-            mp_top.append(mp_hint)
-            self.mode_preview_desc = Gtk.Label(
-                label="",
-                xalign=0,
-                wrap=True,
-                css_classes=["caption"],
-            )
-            mode_preview.append(mp_top)
-            mode_preview.append(self.mode_preview_desc)
-            body.append(mode_preview)
-
-            # World & server rules
-            rules_group = Adw.PreferencesGroup(title=esc("World & Server Rules"))
-            self.skip_intro_row = Adw.SwitchRow(
-                title="Start Directly in World",
-                subtitle="Skip opening logos and title/save-slot menus (like sm64coopdx)",
-                active=bool(self.prefs.get("skip_intro", True)),
-            )
-            self.skip_intro_row.connect("notify::active", self._save_prefs_from_ui)
-            rules_group.add(self.skip_intro_row)
-
-            self.keep_cutscenes_row = Adw.SwitchRow(
-                title="Story Co-op (Keep Cutscenes)",
-                subtitle="Leave off for instant open-world co-op; turn on to watch all story cutscenes",
-                active=bool(self.prefs.get("keep_cutscenes", False)),
-            )
-            self.keep_cutscenes_row.connect("notify::active", self._save_prefs_from_ui)
-            rules_group.add(self.keep_cutscenes_row)
-
-            self.unlock_all_powers_row = Adw.SwitchRow(
-                title="Unlock All PSI Powers for Everyone",
-                subtitle="Give every player all 8 PSI abilities immediately (also toggleable live via /allpowers)",
-                active=bool(self.prefs.get("unlock_all_powers", False)),
-            )
-            self.unlock_all_powers_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
-            rules_group.add(self.unlock_all_powers_row)
-
-            self.hub_warp_portal_row = Adw.SwitchRow(
-                title="Hub Psychic Warp Portal in Main Grounds",
-                subtitle="Spawn a glowing portal in Whispering Rock Main Grounds to jump directly into any of the 48 levels (press E inside or F2 anytime)",
-                active=bool(self.prefs.get("hub_warp_portal", True)),
-            )
-            self.hub_warp_portal_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
-            rules_group.add(self.hub_warp_portal_row)
-            body.append(rules_group)
-
-            # Installation path with native folder picker
-            install_group = Adw.PreferencesGroup(title="Psychonauts Installation")
-            self.dir_row = Adw.EntryRow(title="Game Directory", text=str(self.game_dir))
-            self.dir_row.connect("changed", lambda *_: self._refresh_game_install_status())
-            browse_btn = Gtk.Button(
-                icon_name="folder-open-symbolic",
-                valign=Gtk.Align.CENTER,
-                tooltip_text="Browse for Psychonauts Directory",
-                css_classes=["flat"],
-            )
-            browse_btn.connect("clicked", lambda *_: self._pick_game_dir())
-            self.dir_row.add_suffix(browse_btn)
-            install_group.add(self.dir_row)
-            body.append(install_group)
+            self.lan_port_group.add(self.host_port_row)
+            body.append(self.lan_port_group)
 
             return self._wrap_clamped_page(body)
 
@@ -768,29 +911,27 @@ def run_gui(
             hero.append(join_cta)
             body.append(hero)
 
-            # Step 1: Your Player Profile (always visible at the top so it clearly applies to LAN, Online, and Code!)
-            profile_group = Adw.PreferencesGroup(title="Your Player Profile")
-            self.join_name_row = Adw.EntryRow(
-                title="Your Player Name", text=self.prefs.get("join_name", "Lili")
+            # Compact Profile Bar (no duplicated name/character fields!)
+            jprof_bar = Gtk.Box(spacing=10, css_classes=["psy-hint-box"])
+            self.join_profile_lbl = Gtk.Label(label="", xalign=0, hexpand=True, css_classes=["heading"])
+            jedit_btn = make_button(
+                "Edit Profile",
+                lambda: self.nav_list.select_row(self.nav_rows["profile"]),
+                icon="avatar-default-symbolic",
+                styles=("flat",),
             )
-            self.join_name_row.connect("changed", self._save_prefs_from_ui)
-            profile_group.add(self.join_name_row)
+            jedit_btn.set_valign(Gtk.Align.CENTER)
+            jprof_bar.append(self.join_profile_lbl)
+            jprof_bar.append(jedit_btn)
+            body.append(jprof_bar)
 
-            self.join_char_row = Adw.ComboRow(title="Playable Character")
-            self.join_char_row.set_model(Gtk.StringList.new([label for _, label in CHARACTERS]))
-            self.join_char_row.set_selected(1)
-            self.join_char_row.connect("notify::selected", self._on_join_char_changed)
-            profile_group.add(self.join_char_row)
-            body.append(profile_group)
-
-            # Step 2: 3-Way Join Mode Switcher
+            # Clean 2-Way Join Mode Switcher
             join_bar = Gtk.Box(homogeneous=True, css_classes=["linked", "psy-mode-switcher"])
             self._join_mode_btns: dict[str, Gtk.ToggleButton] = {}
             first_jbtn: Gtk.ToggleButton | None = None
             for key, lbl in (
-                ("lan", "Wi-Fi / LAN"),
+                ("lan", "LAN & Invite Code"),
                 ("online", "Online Browser"),
-                ("code", "Invite / Room Code"),
             ):
                 btn = Gtk.ToggleButton(label=lbl)
                 if first_jbtn is None:
@@ -919,17 +1060,17 @@ def run_gui(
 
             return self._wrap_clamped_page(body)
 
-        # ---- PAGE 3: CHARACTERS GALLERY (Nebula Card Grid) ----
+        # ---- PAGE 3: YOUR PROFILE (Single place for Name, Character, and Game Folder) ----
 
-        def _build_characters_page(self) -> Gtk.Widget:
-            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        def _build_profile_page(self) -> Gtk.Widget:
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
 
             intro = Gtk.Box(spacing=12, css_classes=["psy-hero-card"])
             itext = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
-            itext.append(Gtk.Label(label="Choose Your Psychonaut", xalign=0, css_classes=["title-3"]))
+            itext.append(Gtk.Label(label="Your Psychonaut Profile", xalign=0, css_classes=["title-2"]))
             itext.append(
                 Gtk.Label(
-                    label="Select any of the 11 verified playable characters below. You can also cycle characters live in-game with F6.",
+                    label="Set your player name and character once here. Used automatically whenever you Host or Join. You can also swap characters live in-game with F6.",
                     xalign=0,
                     wrap=True,
                     css_classes=["dim-label"],
@@ -937,6 +1078,27 @@ def run_gui(
             )
             intro.append(itext)
             body.append(intro)
+
+            ident_group = Adw.PreferencesGroup(title="Player Identity & Game Folder")
+            default_name = self.prefs.get("player_name") or self.prefs.get("host_name") or "Raz"
+            self.profile_name_row = Adw.EntryRow(title="Display Name", text=default_name)
+            self.profile_name_row.connect("changed", self._on_profile_name_changed)
+            ident_group.add(self.profile_name_row)
+
+            self.dir_row = Adw.EntryRow(title="Psychonauts Game Folder", text=str(self.game_dir))
+            self.dir_row.connect("changed", lambda *_: self._refresh_game_install_status())
+            browse_btn = Gtk.Button(
+                icon_name="folder-open-symbolic",
+                valign=Gtk.Align.CENTER,
+                tooltip_text="Browse for Psychonauts Directory",
+                css_classes=["flat"],
+            )
+            browse_btn.connect("clicked", lambda *_: self._pick_game_dir())
+            self.dir_row.add_suffix(browse_btn)
+            ident_group.add(self.dir_row)
+            body.append(ident_group)
+
+            body.append(Gtk.Label(label="Playable Character (11 Verified Models)", xalign=0, css_classes=["heading"]))
 
             flow = Gtk.FlowBox(
                 selection_mode=Gtk.SelectionMode.NONE,
@@ -1039,8 +1201,10 @@ def run_gui(
             cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
             for cmd, desc in [
                 ("/char <name>", "Switch to raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, or censor"),
-                ("/goto <world>  |  /hub  |  /worlds", "Jump directly to any of the 48 playable levels, or exit any map back to the Main Campgrounds hub"),
-                ("/portal <on|off>", "Toggle the 3D Psychic Warp Portal in Main Campgrounds for direct level access (Host)"),
+                ("/goto <world>  |  /hub  |  /worlds", "Jump directly to any of the 48 playable levels (Party Modes / Free-Roam), or exit any map back to Main Campgrounds"),
+                ("/save  |  /freeroam <on|off>", "Save Co-op Campaign progress to your active slot, or toggle Gated vs Free-Roam Override (Host)"),
+                ("/hidetime <sec>  |  /roundtime <sec>  |  /seekers <1-3>  |  /caughtjoin <on|off>  |  /seekermap <world>", "Customize Hide & Seek / Tag / Infection timers, seeker counts, caught-become-seekers, and Seeker Start Map (Host)"),
+                ("/portal <on|off>", "Toggle the 3D Psychic Warp Portal in Main Campgrounds (Host)"),
                 ("/tp [player]  |  /unstuck", "Teleport/warp beside a teammate (with auto-arrival) or safely unstuck from geometry"),
                 ("/w <player> <msg>  |  /ready  |  /players", "Private whisper, toggle match Ready check ([RDY]), or list connected players and ping"),
                 ("/mode <coop|hideseek|tag|hunt|koth|race|infection>", "Switch active gamemode live with synced briefings and chimes (Host)"),
@@ -1072,7 +1236,7 @@ def run_gui(
             self._apply_host_conn_mode(mode, save=True)
 
         def _apply_host_conn_mode(self, mode: str, save: bool = True) -> None:
-            if mode not in ("lan", "direct", "relay"):
+            if mode not in ("lan", "relay"):
                 mode = "lan"
             self._host_conn_mode = mode
             btn = self._host_mode_btns.get(mode)
@@ -1084,13 +1248,12 @@ def run_gui(
                     self._syncing_mode = False
 
             hints = {
-                "lan": "Zero setup: friends on the same Wi-Fi or local network click your lobby automatically under Join Lobby.",
-                "direct": "Best for private games over Tailscale, ZeroTier, or port-forwarded UDP. Share your Invite Code below.",
-                "relay": "Best for online play without port forwarding or VPNs. Register a Room Code or list in the Public Online Browser via psycoop_relay.",
+                "lan": "Friends on your Wi-Fi click your lobby automatically under Join Game. Also works over Tailscale / port forwarding with the Invite Code below.",
+                "relay": "Play over the internet with a Room Code or Online Browser using a psycoop_relay server (no VPN or router port forwarding).",
             }
             self.host_conn_hint_lbl.set_label(hints[mode])
             self.host_online_group.set_visible(mode == "relay")
-            self.host_port_row.set_visible(mode != "relay")
+            self.lan_port_group.set_visible(mode != "relay")
             self._refresh_invite_code()
             self._refresh_hero_badges()
             if save:
@@ -1102,15 +1265,15 @@ def run_gui(
             self._apply_join_view_mode(view)
 
         def _apply_join_view_mode(self, view: str) -> None:
-            if view not in ("lan", "online", "code"):
+            if view not in ("lan", "online"):
                 view = "lan"
             self._join_view_mode = view
             btn = self._join_mode_btns.get(view)
             if btn and not btn.get_active():
                 btn.set_active(True)
             self.lan_group.set_visible(view == "lan")
+            self.direct_group.set_visible(view == "lan")
             self.online_group.set_visible(view == "online")
-            self.direct_group.set_visible(view == "code")
 
         def _sync_relay_text(self, value: str, source: str) -> None:
             if self._syncing_relay:
@@ -1235,7 +1398,7 @@ def run_gui(
                 return
             self.nav_list.select_row(self.nav_rows["join"])
             self.content_stack.set_visible_child_name("join")
-            self._apply_join_view_mode("code")
+            self._apply_join_view_mode("lan")
             self.join_code_row.set_text(s)
             bundled = parse_online_invite(s)
             if bundled:
@@ -1317,18 +1480,161 @@ def run_gui(
                 self._set_pill_style(self.join_detect_pill, "Waiting")
             return info
 
+        def _get_player_name(self) -> str:
+            if hasattr(self, "profile_name_row"):
+                return self.profile_name_row.get_text().strip() or "Raz"
+            return (self.prefs.get("player_name") or self.prefs.get("host_name") or "Raz").strip() or "Raz"
+
+        def _get_character_display_name(self) -> str:
+            for cid, label in CHARACTERS:
+                if cid == self._selected_char_id:
+                    return label.split(" (")[0]
+            return "Razputin Aquato"
+
+        def _refresh_profile_summary_pills(self) -> None:
+            summary = f"Playing as {self._get_player_name()}  ·  {self._get_character_display_name()}"
+            if hasattr(self, "host_profile_lbl"):
+                self.host_profile_lbl.set_label(summary)
+            if hasattr(self, "join_profile_lbl"):
+                self.join_profile_lbl.set_label(summary)
+
+        def _on_profile_name_changed(self, *_args) -> None:
+            self._refresh_profile_summary_pills()
+            self._save_prefs_from_ui()
+
+        def _current_start_level_code(self) -> str:
+            ci = self.start_cat_row.get_selected()
+            li = self.start_level_row.get_selected()
+            if 0 <= ci < len(START_LEVEL_CATEGORIES):
+                items = START_LEVEL_CATEGORIES[ci][1]
+                if 0 <= li < len(items):
+                    return items[li][0]
+            return "CAMA"
+
+        def _current_seeker_map_code(self) -> str:
+            ci = self.seeker_cat_row.get_selected()
+            li = self.seeker_map_row.get_selected()
+            if 0 <= ci < len(START_LEVEL_CATEGORIES):
+                items = START_LEVEL_CATEGORIES[ci][1]
+                if 0 <= li < len(items):
+                    return items[li][0]
+            return "CAMA"
+
+        def _on_start_category_changed(self) -> None:
+            ci = self.start_cat_row.get_selected()
+            if not (0 <= ci < len(START_LEVEL_CATEGORIES)):
+                return
+            self._syncing_level = True
+            try:
+                self.start_level_row.set_model(
+                    Gtk.StringList.new([lbl for _c, lbl in START_LEVEL_CATEGORIES[ci][1]])
+                )
+                self.start_level_row.set_selected(0)
+            finally:
+                self._syncing_level = False
+            self._on_lobby_setting_changed()
+
+        def _on_start_level_changed(self) -> None:
+            if not self._syncing_level:
+                self._on_lobby_setting_changed()
+
+        def _on_seeker_category_changed(self) -> None:
+            ci = self.seeker_cat_row.get_selected()
+            if not (0 <= ci < len(START_LEVEL_CATEGORIES)):
+                return
+            self._syncing_level = True
+            try:
+                self.seeker_map_row.set_model(
+                    Gtk.StringList.new([lbl for _c, lbl in START_LEVEL_CATEGORIES[ci][1]])
+                )
+                self.seeker_map_row.set_selected(0)
+            finally:
+                self._syncing_level = False
+            self._on_lobby_setting_changed()
+
+        def _on_seeker_level_changed(self) -> None:
+            if not self._syncing_level:
+                self._on_lobby_setting_changed()
+
+        def _refresh_gamemode_controls(self) -> None:
+            mode_id = GAMEMODES[self.host_mode_row.get_selected()][0]
+            is_coop = mode_id == "coop"
+            free_roam = self.free_roam_override_row.get_active()
+            self.coop_rules_group.set_visible(is_coop)
+            self.party_rules_group.set_visible(not is_coop)
+            self.start_cat_row.set_visible((not is_coop) or free_roam)
+            self.start_level_row.set_visible((not is_coop) or free_roam)
+            if not is_coop:
+                self.hide_time_row.set_visible(mode_id == "hide_and_seek")
+                self.caught_join_row.set_visible(mode_id == "hide_and_seek")
+                self.seeker_cat_row.set_visible(mode_id == "hide_and_seek")
+                self.seeker_map_row.set_visible(mode_id == "hide_and_seek")
+                self.initial_seekers_row.set_visible(mode_id in ("hide_and_seek", "infection"))
+                self.tag_shield_row.set_visible(mode_id == "tag")
+                self.score_goal_row.set_visible(mode_id in ("figment_hunt", "king_of_the_mind"))
+                self._set_pill_style(self.mode_unlock_pill, "All 8 Powers & 48 Maps Unlocked", "psy-pill-ready")
+            else:
+                if free_roam:
+                    self._set_pill_style(self.mode_unlock_pill, "Free-Roam Override ON", "psy-pill-accent")
+                else:
+                    self._set_pill_style(self.mode_unlock_pill, "Gated Progression", "")
+                slot_idx = self.save_slot_row.get_selected()
+                slot_id = self._save_slot_options[slot_idx][0] if 0 <= slot_idx < len(self._save_slot_options) else ""
+                has_existing_save = bool(slot_id and "New Save" not in self._save_slot_options[slot_idx][1])
+                self.show_story_intro_row.set_visible(not has_existing_save)
+
+        def _on_gamemode_changed(self) -> None:
+            self._refresh_gamemode_controls()
+            self._refresh_hero_badges()
+            self._save_prefs_from_ui()
+
+        def _on_save_slot_changed(self) -> None:
+            self._refresh_gamemode_controls()
+            self._save_prefs_from_ui()
+
+        def _on_reset_save_slot(self, *_args) -> None:
+            idx = self.save_slot_row.get_selected()
+            if not (0 <= idx < len(self._save_slot_options)):
+                return
+            slot_id = self._save_slot_options[idx][0]
+            if not slot_id:
+                self.show_toast("Select Slot 1, 2, or 3 first to reset a saved adventure.")
+                return
+            if delete_coop_save_slot(slot_id):
+                self._save_slot_options = list_coop_save_slot_options()
+                self.save_slot_row.set_model(Gtk.StringList.new([lbl for _, lbl in self._save_slot_options]))
+                self.save_slot_row.set_selected(idx)
+                self._refresh_gamemode_controls()
+                self.show_toast(f"Reset {slot_id} to a fresh Co-op adventure.")
+            else:
+                self.show_toast(f"{slot_id} is already empty.")
+
         def _save_prefs_from_ui(self, *_args) -> None:
-            self.prefs["host_name"] = self.host_name_row.get_text().strip() or "Raz"
-            self.prefs["join_name"] = self.join_name_row.get_text().strip() or "Lili"
+            pname = self._get_player_name()
+            self.prefs["player_name"] = pname
+            self.prefs["host_name"] = pname
+            self.prefs["join_name"] = pname
             self.prefs["port"] = self._current_host_port()
-            self.prefs["character"] = CHARACTERS[self.host_char_row.get_selected()][0]
-            self.prefs["join_character"] = CHARACTERS[self.join_char_row.get_selected()][0]
+            self.prefs["character"] = self._selected_char_id
+            self.prefs["join_character"] = self._selected_char_id
             self.prefs["gamemode"] = GAMEMODES[self.host_mode_row.get_selected()][0]
-            self.prefs["start_level"] = START_LEVELS[self.start_level_row.get_selected()][0]
+            self.prefs["start_level"] = self._current_start_level_code()
             self.prefs["skip_intro"] = self.skip_intro_row.get_active()
             self.prefs["keep_cutscenes"] = self.keep_cutscenes_row.get_active()
             self.prefs["unlock_all_powers"] = self.unlock_all_powers_row.get_active()
-            self.prefs["hub_warp_portal"] = self.hub_warp_portal_row.get_active()
+            self.prefs["show_story_intro"] = self.show_story_intro_row.get_active()
+            self.prefs["free_roam_override"] = self.free_roam_override_row.get_active()
+            slot_idx = self.save_slot_row.get_selected()
+            self.prefs["coop_save_slot"] = (
+                self._save_slot_options[slot_idx][0] if 0 <= slot_idx < len(self._save_slot_options) else ""
+            )
+            self.prefs["hide_time_sec"] = HIDE_TIME_OPTIONS[self.hide_time_row.get_selected()][0]
+            self.prefs["round_time_sec"] = ROUND_TIME_OPTIONS[self.round_time_row.get_selected()][0]
+            self.prefs["caught_join_seekers"] = self.caught_join_row.get_active()
+            self.prefs["initial_seekers"] = SEEKER_COUNT_OPTIONS[self.initial_seekers_row.get_selected()][0]
+            self.prefs["seeker_start_map"] = self._current_seeker_map_code()
+            self.prefs["tag_shield_sec"] = TAG_SHIELD_OPTIONS[self.tag_shield_row.get_selected()][0]
+            self.prefs["score_goal"] = SCORE_GOAL_OPTIONS[self.score_goal_row.get_selected()][0]
             self.prefs["game_dir"] = self.dir_row.get_text().strip()
             self.prefs["host_conn_mode"] = self._host_conn_mode
             if hasattr(self, "host_relay_row"):
@@ -1359,17 +1665,13 @@ def run_gui(
             port = self._current_host_port()
             mode_id, mode_full = GAMEMODES[self.host_mode_row.get_selected()]
             mode_lbl = mode_full.split(" (")[0]
-            lvl_code = START_LEVELS[self.start_level_row.get_selected()][0]
-            conn_lbl = {
-                "lan": f"LAN {port}",
-                "direct": f"Direct {port}",
-                "relay": "PsyNet Relay",
-            }.get(self._host_conn_mode, f"UDP {port}")
+            is_coop = mode_id == "coop"
+            lvl_code = "CAMA" if (is_coop and not self.free_roam_override_row.get_active()) else self._current_start_level_code()
+            conn_lbl = "Online Relay" if self._host_conn_mode == "relay" else f"LAN {port}"
             self.hero_badges_box.append(make_pill(conn_lbl, "psy-pill-accent"))
             self.hero_badges_box.append(make_pill(mode_lbl))
             self.hero_badges_box.append(make_pill(lvl_code))
-            self.hero_badges_box.append(make_pill("16 Players"))
-            if hasattr(self, "unlock_all_powers_row") and self.unlock_all_powers_row.get_active():
+            if (not is_coop) or self.unlock_all_powers_row.get_active():
                 self.hero_badges_box.append(make_pill("All PSI Powers", "psy-pill-ready"))
             if load_psychonauts_launcher_settings().found:
                 self.hero_badges_box.append(make_pill("Fixes Synced", "psy-pill-ready"))
@@ -1382,40 +1684,19 @@ def run_gui(
             ids = [c[0] for c in CHARACTERS]
             if char_id not in ids:
                 return
-            idx = ids.index(char_id)
-            self._syncing_char = True
-            try:
-                self.host_char_row.set_selected(idx)
-                self.join_char_row.set_selected(idx)
-            finally:
-                self._syncing_char = False
+            self._selected_char_id = char_id
             for cid, btn in self._char_buttons.items():
                 if cid == char_id:
                     btn.add_css_class("psy-card-selected")
                 else:
                     btn.remove_css_class("psy-card-selected")
+            self._refresh_profile_summary_pills()
             if not silent:
                 self._save_prefs_from_ui()
 
         def _on_char_card_clicked(self, char_id: str, display_name: str) -> None:
             self._select_character_by_id(char_id, silent=False)
             self.show_toast(f"Selected {display_name}")
-
-        def _on_host_char_changed(self, *_args) -> None:
-            if self._syncing_char:
-                return
-            cid = CHARACTERS[self.host_char_row.get_selected()][0]
-            for k, btn in self._char_buttons.items():
-                if k == cid:
-                    btn.add_css_class("psy-card-selected")
-                else:
-                    btn.remove_css_class("psy-card-selected")
-            self._save_prefs_from_ui()
-
-        def _on_join_char_changed(self, *_args) -> None:
-            if self._syncing_char:
-                return
-            self._save_prefs_from_ui()
 
         def _refresh_game_install_status(self) -> None:
             d = resolve_game_dir(self.dir_row.get_text().strip())
@@ -1830,7 +2111,7 @@ def run_gui(
 
         def _on_host_launch(self, *_args) -> None:
             self._save_prefs_from_ui()
-            player_name = self.host_name_row.get_text().strip() or "Raz"
+            player_name = self._get_player_name()
             server_name = self.host_server_name_row.get_text().strip()
             rcode = self.host_room_row.get_text().strip()
             if not (
@@ -1857,33 +2138,48 @@ def run_gui(
                     self.host_room_row.set_text(rcode)
                 final_room = rcode
                 is_public = self.host_public_row.get_active()
+            mode_id = GAMEMODES[self.host_mode_row.get_selected()][0]
+            is_coop = mode_id == "coop"
+            free_roam = self.free_roam_override_row.get_active()
+            slot_idx = self.save_slot_row.get_selected()
+            save_slot = self._save_slot_options[slot_idx][0] if (is_coop and 0 <= slot_idx < len(self._save_slot_options)) else ""
             cfg = LauncherConfig(
                 mode="host",
                 host="127.0.0.1",
                 port=self._current_host_port(),
                 name=player_name,
-                character=CHARACTERS[self.host_char_row.get_selected()][0],
-                gamemode=GAMEMODES[self.host_mode_row.get_selected()][0],
-                skip_intro=self.skip_intro_row.get_active(),
-                keep_cutscenes=self.keep_cutscenes_row.get_active(),
-                start_level=START_LEVELS[self.start_level_row.get_selected()][0],
+                character=self._selected_char_id,
+                gamemode=mode_id,
+                skip_intro=self.skip_intro_row.get_active() if is_coop else True,
+                keep_cutscenes=self.keep_cutscenes_row.get_active() if is_coop else False,
+                start_level="CAMA" if (is_coop and not free_roam) else self._current_start_level_code(),
                 relay_host=rhost,
                 relay_port=rport,
                 room_code=final_room,
                 server_name=server_name or f"{player_name}'s Lobby",
                 lobby_password=self.host_password_row.get_text().strip(),
                 public_listing=is_public,
-                unlock_all_powers=self.unlock_all_powers_row.get_active(),
-                hub_warp_portal=self.hub_warp_portal_row.get_active(),
+                unlock_all_powers=self.unlock_all_powers_row.get_active() if is_coop else True,
+                hub_warp_portal=free_roam if is_coop else True,
+                show_story_intro=self.show_story_intro_row.get_active() if is_coop else False,
+                free_roam_override=free_roam if is_coop else True,
+                coop_save_slot=save_slot,
+                hide_time_sec=HIDE_TIME_OPTIONS[self.hide_time_row.get_selected()][0],
+                round_time_sec=ROUND_TIME_OPTIONS[self.round_time_row.get_selected()][0],
+                caught_join_seekers=self.caught_join_row.get_active(),
+                initial_seekers=SEEKER_COUNT_OPTIONS[self.initial_seekers_row.get_selected()][0],
+                seeker_start_map=self._current_seeker_map_code(),
+                tag_shield_sec=TAG_SHIELD_OPTIONS[self.tag_shield_row.get_selected()][0],
+                score_goal=SCORE_GOAL_OPTIONS[self.score_goal_row.get_selected()][0],
             )
             self._do_launch(cfg)
 
         def _on_join_launch(self, *_args) -> None:
             raw = self.join_code_row.get_text().strip()
             pw = self.join_password_row.get_text().strip()
-            if not raw and self._join_view_mode != "code":
-                self._apply_join_view_mode("code")
-                self.show_toast("Paste an Invite Code (PSY-...), Host IP:Port, or Room Code, or click Join on a lobby.")
+            if not raw:
+                self._apply_join_view_mode("lan")
+                self.show_toast("Click Join on a LAN lobby, or paste an Invite Code, Room Code, or IP:Port.")
                 return
             info = self._refresh_join_code_classification()
             if info.kind in ("invite_code", "direct_ip") and info.ready:
@@ -1911,7 +2207,7 @@ def run_gui(
             password: str = "",
         ) -> None:
             self._save_prefs_from_ui()
-            join_name = self.join_name_row.get_text().strip() or "Lili"
+            join_name = self._get_player_name()
             if not self._validate_public_text("Player Name", join_name):
                 return
             cfg = LauncherConfig(
@@ -1919,10 +2215,10 @@ def run_gui(
                 host=ip,
                 port=port,
                 name=join_name,
-                character=CHARACTERS[self.join_char_row.get_selected()][0],
+                character=self._selected_char_id,
                 gamemode="coop",
-                skip_intro=self.skip_intro_row.get_active(),
-                keep_cutscenes=self.keep_cutscenes_row.get_active(),
+                skip_intro=True,
+                keep_cutscenes=False,
                 start_level=start_level,
                 relay_host=relay_host,
                 relay_port=relay_port,

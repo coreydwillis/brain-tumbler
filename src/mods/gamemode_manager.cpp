@@ -17,6 +17,11 @@ bool is_player_seeker(const CoopNetworkManager& net, std::uint8_t idx) {
     return val.has_value() && std::holds_alternative<bool>(*val) && std::get<bool>(*val);
 }
 
+bool is_player_caught(const CoopNetworkManager& net, std::uint8_t idx) {
+    auto val = net.session().player_sync_table(idx).get("isCaught");
+    return val.has_value() && std::holds_alternative<bool>(*val) && std::get<bool>(*val);
+}
+
 std::string to_lower_ascii(const std::string& s) {
     std::string out;
     out.reserve(s.size());
@@ -153,7 +158,61 @@ std::string GameModeManager::build_podium_summary(const CoopNetworkManager& net)
     return out;
 }
 
-void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode) {
+void GameModeManager::configure_rules(const GameModeRules& rules) {
+    rules_ = rules;
+    rules_.hide_time_sec = std::clamp(rules_.hide_time_sec, 5.0f, 120.0f);
+    rules_.round_time_sec = std::clamp(rules_.round_time_sec, 30.0f, 600.0f);
+    rules_.initial_seekers = std::clamp(rules_.initial_seekers, 1, 3);
+    rules_.tag_shield_sec = std::clamp(rules_.tag_shield_sec, 1.0f, 10.0f);
+    rules_.score_goal = std::clamp<std::int64_t>(rules_.score_goal, 50, 1000);
+    if (rules_.seeker_start_map.empty()) {
+        rules_.seeker_start_map = "CAMA";
+    }
+    hide_duration_sec_ = rules_.hide_time_sec;
+    round_duration_sec_ = rules_.round_time_sec;
+    tag_round_duration_sec_ = rules_.round_time_sec;
+    hunt_round_duration_sec_ = rules_.round_time_sec;
+    hunt_score_goal_ = rules_.score_goal;
+    koth_round_duration_sec_ = rules_.round_time_sec;
+    koth_score_goal_ = std::min<std::int64_t>(rules_.score_goal, 500);
+    race_round_duration_sec_ = rules_.round_time_sec;
+    infection_round_duration_sec_ = rules_.round_time_sec;
+}
+
+std::vector<std::uint8_t> GameModeManager::pick_initial_seekers(const CoopNetworkManager& net,
+                                                                int desired_count,
+                                                                bool first_round) {
+    const auto& players = net.session().network_players();
+    std::vector<std::uint8_t> connected;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (players[i].connected) connected.push_back(i);
+    }
+    std::vector<std::uint8_t> picked;
+    if (connected.empty()) return picked;
+    const int max_seekers = std::max(1, static_cast<int>(connected.size()) - 1);
+    const int count = std::clamp(desired_count, 1, max_seekers);
+
+    std::size_t start_pos = 0;
+    if (!first_round) {
+        const std::uint8_t rot = pick_next_rotated_player(net);
+        for (std::size_t k = 0; k < connected.size(); ++k) {
+            if (connected[k] == rot) {
+                start_pos = k;
+                break;
+            }
+        }
+    }
+    for (int k = 0; k < count; ++k) {
+        const std::uint8_t idx = connected[(start_pos + static_cast<std::size_t>(k)) % connected.size()];
+        picked.push_back(idx);
+    }
+    if (!picked.empty()) {
+        last_seeker_index_ = picked.front();
+    }
+    return picked;
+}
+
+void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAdapter* adapter) {
     mode_ = mode;
     round_number_ = 0;
     timer_sec_ = 0.0f;
@@ -164,35 +223,44 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode) {
     if (net.role() != NetworkRole::Host) return;
 
     const char* mode_name = "coop";
-    const char* mode_brief = "Co-op Campaign: Shared world, collectibles, PSI powers & F4 Psychic Rally!";
+    std::string mode_brief = "Co-op Campaign: Shared world, collectibles, PSI powers & F4 Psychic Rally!";
     if (mode == GameMode::HideAndSeek) {
         mode_name = "hide_and_seek";
-        mode_brief = "Hide & Seek: Seeker freezes 20s while Hiders scatter. Host presses F10 to start!";
+        mode_brief = "Hide & Seek: " + std::to_string(static_cast<int>(rules_.hide_time_sec)) +
+                     "s hide (" + (rules_.caught_join_seekers ? "caught join Seekers" : "classic hunt") +
+                     "). All 8 PSI powers & 48 maps unlocked! Host presses F10 to start!";
     } else if (mode == GameMode::Tag) {
         mode_name = "tag";
-        mode_brief = "Psychic Tag: 120s hot-potato chase (+10 pts/2s safe). Host presses F10 to start!";
+        mode_brief = "Psychic Tag: " + std::to_string(static_cast<int>(rules_.round_time_sec)) +
+                     "s hot-potato chase. All 8 PSI powers & 48 maps unlocked! Host presses F10!";
     } else if (mode == GameMode::FigmentHunt) {
         mode_name = "figment_hunt";
-        mode_brief = "Figment Hunt: Race to 200 pts collecting Figments & Cards. Host presses F10 to start!";
+        mode_brief = "Figment Hunt: Race to " + std::to_string(rules_.score_goal) +
+                     " pts. All 8 PSI powers & 48 maps unlocked! Host presses F10!";
     } else if (mode == GameMode::KingOfTheMind) {
         mode_name = "king_of_the_mind";
-        mode_brief = "King of the Mind: Hold the rotating golden beacon to 150 pts. Host presses F10 to start!";
+        mode_brief = "King of the Mind: Hold the rotating golden beacon to " +
+                     std::to_string(koth_score_goal_) + " pts. Host presses F10!";
     } else if (mode == GameMode::MentalRace) {
         mode_name = "mental_race";
-        mode_brief = "Mental Race: Clear all 5 cyan checkpoints first. Host presses F10 to start!";
+        mode_brief = "Mental Race: Clear all 5 cyan checkpoints first. All 8 PSI powers unlocked! Host presses F10!";
     } else if (mode == GameMode::Infection) {
         mode_name = "infection";
-        mode_brief = "Censor Infection: Outlast the growing Censor swarm for 90s. Host presses F10 to start!";
+        mode_brief = "Censor Infection: Outlast " + std::to_string(rules_.initial_seekers) +
+                     " Alpha Censor(s) for " + std::to_string(static_cast<int>(rules_.round_time_sec)) +
+                     "s. Host presses F10!";
     }
 
     auto& g = net.session().global_sync_table();
     g.set("gamemode", std::string(mode_name));
-    g.set("modeBrief", std::string(mode_brief));
+    g.set("modeBrief", mode_brief);
     g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
     g.set("roundNumber", static_cast<std::int64_t>(0));
     g.set("timer", static_cast<std::int64_t>(0));
     g.set("winner", std::string(""));
     g.set("podiumSummary", std::string(""));
+    g.set("caughtJoinSeekers", rules_.caught_join_seekers);
+    g.set("seekerStartMap", rules_.seeker_start_map);
     all_ready_announced_ = false;
     last_observed_round_state_ = RoundState::Waiting;
     pending_arena_reanchor_level_.clear();
@@ -203,12 +271,29 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode) {
     g.set("kothZoneIdx", static_cast<std::int64_t>(-1));
     g.set("raceCount", static_cast<std::int64_t>(0));
 
+    // Party/competitive modes unlock all 8 PSI powers & all 48 maps + Hub Warp Portal automatically;
+    // Co-op Campaign respects natural area gating unless Free-Roam Override is enabled!
+    if (mode != GameMode::Coop) {
+        if (!net.unlock_all_powers()) {
+            net.set_unlock_all_powers(true, adapter);
+        }
+        if (!net.hub_warp_portal()) {
+            net.set_hub_warp_portal(true, adapter);
+        }
+    } else {
+        const bool want_portal = net.free_roam_override();
+        if (net.hub_warp_portal() != want_portal) {
+            net.set_hub_warp_portal(want_portal, adapter);
+        }
+    }
+
     // Clear round flags when switching modes (especially back to Co-op)
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!players[i].connected) continue;
         auto& pst = net.session().player_sync_table(i);
         pst.set("isSeeker", false);
+        pst.set("isCaught", false);
         pst.set("checkpoint", static_cast<std::int64_t>(0));
         pst.set("streak", static_cast<std::int64_t>(0));
     }
@@ -246,7 +331,7 @@ GameMode GameModeManager::cycle_mode(CoopNetworkManager& net, EngineAdapter* ada
         next = GameMode::Coop;
         label = "Co-op Campaign";
     }
-    set_mode(net, next);
+    set_mode(net, next, adapter);
     if (adapter) {
         adapter->play_sound_cue("MenuPopup");
     }
@@ -290,44 +375,70 @@ void GameModeManager::start_hide_and_seek(CoopNetworkManager& net,
     ++round_number_;
 
     auto& g = net.session().global_sync_table();
+    const auto& players = net.session().network_players();
+    const std::string final_arena = arena_level.empty()
+                                        ? (players[0].level_code.empty() ? std::string("CAMA") : players[0].level_code)
+                                        : arena_level;
+    active_arena_level_ = final_arena;
     g.set("gamemode", std::string("hide_and_seek"));
-    g.set("arenaLevel", arena_level);
+    g.set("arenaLevel", final_arena);
     g.set("roundNumber", round_number_);
     g.set("roundState", static_cast<std::int64_t>(RoundState::Hiding));
     g.set("timer", last_published_timer_);
     g.set("winner", std::string(""));
     g.set("tagCooldown", static_cast<std::int64_t>(0));
+    g.set("caughtJoinSeekers", rules_.caught_join_seekers);
+    g.set("seekerStartMap", rules_.seeker_start_map);
 
-    // Host starts as initial Seeker on Round 1; subsequent rounds rotate
-    const auto& players = net.session().network_players();
-    const std::uint8_t seeker_idx = (round_number_ == 1) ? 0 : pick_next_rotated_player(net);
-    last_seeker_index_ = seeker_idx;
+    // Pick initial Seekers (1..3 configurable; rotates fairly across rounds)
+    const auto seekers = pick_initial_seekers(net, rules_.initial_seekers, round_number_ == 1);
     pending_arena_reanchor_level_.clear();
+    std::string seeker_names;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!players[i].connected) continue;
+        const bool is_s = std::find(seekers.begin(), seekers.end(), i) != seekers.end();
+        if (is_s) {
+            if (!seeker_names.empty()) seeker_names += ", ";
+            seeker_names += players[i].display_name;
+        }
         auto& pst = net.session().player_sync_table(i);
-        pst.set("isSeeker", i == seeker_idx);
+        pst.set("isSeeker", is_s);
+        pst.set("isCaught", false);
         pst.set("score", static_cast<std::int64_t>(0));
         pst.set("tags", static_cast<std::int64_t>(0));
         pst.set("streak", static_cast<std::int64_t>(0));
     }
 
-    if (!arena_level.empty()) {
+    // If Seeker Start Map differs from Arena Map (e.g. Seekers hold in CAMA Main Hub while Hiders hide in MMI1),
+    // warp Seekers to Seeker Start Map and Hiders to Arena Map; Seekers auto-warp into Arena on release!
+    const bool split_seeker_start = !rules_.seeker_start_map.empty() && rules_.seeker_start_map != final_arena;
+    if (split_seeker_start) {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            const bool is_s = std::find(seekers.begin(), seekers.end(), i) != seekers.end();
+            const std::string& want_lvl = is_s ? rules_.seeker_start_map : final_arena;
+            if (players[i].level_code != want_lvl) {
+                net.warp_player_to_level(i, want_lvl, adapter);
+            }
+        }
+    } else if (!final_arena.empty()) {
         bool any_other_level = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (players[i].connected && players[i].level_code != arena_level) {
+            if (players[i].connected && players[i].level_code != final_arena) {
                 any_other_level = true;
                 break;
             }
         }
         if (any_other_level) {
-            net.broadcast_warp(arena_level, players[0].level_code != arena_level ? adapter : nullptr);
+            net.broadcast_warp(final_arena, players[0].level_code != final_arena ? adapter : nullptr);
         }
     }
     net.send_chat("Hide & Seek Round #" + std::to_string(round_number_) + " in " +
-                  (arena_level.empty() ? players[0].level_code : arena_level) + "! " +
-                  players[seeker_idx].display_name + " is Seeker (" +
-                  std::to_string(last_published_timer_) + "s to hide)!");
+                  WorldRegistry::friendly_name(final_arena) + "! Seeker(s): " +
+                  (seeker_names.empty() ? std::string("Host") : seeker_names) + " (" +
+                  std::to_string(last_published_timer_) + "s to hide" +
+                  (split_seeker_start ? (", Seekers hold in " + WorldRegistry::friendly_name(rules_.seeker_start_map)) : "") +
+                  ")!");
 }
 
 void GameModeManager::start_tag(CoopNetworkManager& net,
@@ -631,8 +742,7 @@ void GameModeManager::start_infection(CoopNetworkManager& net,
     last_published_cooldown_ = 2;
     ++round_number_;
 
-    const std::uint8_t alpha_idx = pick_next_rotated_player(net);
-    last_seeker_index_ = alpha_idx;
+    const auto alphas = pick_initial_seekers(net, rules_.initial_seekers, round_number_ == 1);
 
     auto& g = net.session().global_sync_table();
     const auto& players = net.session().network_players();
@@ -644,10 +754,17 @@ void GameModeManager::start_infection(CoopNetworkManager& net,
     g.set("tagCooldown", static_cast<std::int64_t>(2));
     g.set("winner", std::string(""));
 
+    std::string alpha_names;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!players[i].connected) continue;
+        const bool is_alpha = std::find(alphas.begin(), alphas.end(), i) != alphas.end();
+        if (is_alpha) {
+            if (!alpha_names.empty()) alpha_names += ", ";
+            alpha_names += players[i].display_name;
+        }
         auto& pst = net.session().player_sync_table(i);
-        pst.set("isSeeker", i == alpha_idx);
+        pst.set("isSeeker", is_alpha);
+        pst.set("isCaught", false);
         pst.set("score", static_cast<std::int64_t>(0));
         pst.set("tags", static_cast<std::int64_t>(0));
         pst.set("streak", static_cast<std::int64_t>(0));
@@ -665,8 +782,9 @@ void GameModeManager::start_infection(CoopNetworkManager& net,
             net.broadcast_warp(arena_level, players[0].level_code != arena_level ? adapter : nullptr);
         }
     }
-    net.send_chat("Censor Infection Round #" + std::to_string(round_number_) + "! " +
-                  players[alpha_idx].display_name + " is the Alpha Censor! Survive 90s or infect everyone!");
+    net.send_chat("Censor Infection Round #" + std::to_string(round_number_) + "! Alpha Censor(s): " +
+                  (alpha_names.empty() ? std::string("Host") : alpha_names) + "! Survive " +
+                  std::to_string(last_published_timer_) + "s or infect everyone!");
 }
 
 bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter) {
@@ -854,6 +972,13 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         std::string level;
         if (iss >> level) {
             if (auto resolved = WorldRegistry::resolve_level_code(level)) {
+                if (net.is_coop_gated() && *resolved != "CAMA") {
+                    if (adapter) {
+                        adapter->play_sound_cue("MenuCancel");
+                        adapter->show_hud_message("[psycoopdx] Co-op Gated Mode: enable Free-Roam Override (/freeroam on) to warp to locked areas.");
+                    }
+                    return true;
+                }
                 net.broadcast_warp(*resolved, adapter);
                 net.send_chat("Host warping everyone to " + WorldRegistry::short_label(*resolved) + "!");
             } else if (adapter) {
@@ -861,6 +986,116 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
         } else if (adapter) {
             adapter->show_hud_message("[psycoopdx] Usage: /warp <world> (e.g. camp, milkman, velvetopia, MMI1; see /worlds)");
+        }
+        return true;
+    }
+
+    if (cmd == "/save") {
+        net.save_coop_progress(adapter, false);
+        return true;
+    }
+
+    if (cmd == "/freeroam") {
+        std::string flag;
+        if (net.role() == NetworkRole::Host) {
+            bool enable = !net.free_roam_override();
+            if (iss >> flag) {
+                const std::string low = to_lower_ascii(flag);
+                enable = (low == "on" || low == "1" || low == "true" || low == "yes");
+            }
+            net.set_free_roam_override(enable, adapter);
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Only the Host can toggle Co-op Free-Roam Override.");
+        }
+        return true;
+    }
+
+    if (cmd == "/hidetime") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change hiding time.");
+            return true;
+        }
+        int sec = 0;
+        if (iss >> sec && sec >= 5 && sec <= 120) {
+            rules_.hide_time_sec = static_cast<float>(sec);
+            hide_duration_sec_ = rules_.hide_time_sec;
+            net.send_chat("Hide & Seek hiding time set to " + std::to_string(sec) + "s.");
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Usage: /hidetime <5..120> (current: " +
+                                      std::to_string(static_cast<int>(rules_.hide_time_sec)) + "s)");
+        }
+        return true;
+    }
+
+    if (cmd == "/roundtime") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change round length.");
+            return true;
+        }
+        int sec = 0;
+        if (iss >> sec && sec >= 30 && sec <= 600) {
+            rules_.round_time_sec = static_cast<float>(sec);
+            configure_rules(rules_);
+            net.send_chat("Round length set to " + std::to_string(sec) + "s.");
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Usage: /roundtime <30..600> (current: " +
+                                      std::to_string(static_cast<int>(rules_.round_time_sec)) + "s)");
+        }
+        return true;
+    }
+
+    if (cmd == "/seekers") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change starting seeker count.");
+            return true;
+        }
+        int n = 0;
+        if (iss >> n && n >= 1 && n <= 3) {
+            rules_.initial_seekers = n;
+            net.send_chat("Starting Seekers / Alpha Censors set to " + std::to_string(n) + ".");
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Usage: /seekers <1|2|3> (current: " +
+                                      std::to_string(rules_.initial_seekers) + ")");
+        }
+        return true;
+    }
+
+    if (cmd == "/caughtjoin") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Caught Join Seekers.");
+            return true;
+        }
+        std::string flag;
+        bool enable = !rules_.caught_join_seekers;
+        if (iss >> flag) {
+            const std::string low = to_lower_ascii(flag);
+            enable = (low == "on" || low == "1" || low == "true" || low == "yes");
+        }
+        rules_.caught_join_seekers = enable;
+        net.session().global_sync_table().set("caughtJoinSeekers", enable);
+        net.send_chat(enable ? "Hide & Seek: Caught players now join the Seekers!"
+                             : "Hide & Seek: Classic mode (caught players do not become Seekers).");
+        return true;
+    }
+
+    if (cmd == "/seekermap") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can set the Seeker Start Map.");
+            return true;
+        }
+        std::string world;
+        if (iss >> world) {
+            if (auto resolved = WorldRegistry::resolve_level_code(world)) {
+                rules_.seeker_start_map = *resolved;
+                net.session().global_sync_table().set("seekerStartMap", *resolved);
+                net.send_chat("Seeker Start Map set to " + WorldRegistry::short_label(*resolved) + ".");
+            } else if (adapter) {
+                adapter->show_hud_message("[psycoopdx] Unknown world '" + world + "'.");
+            }
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Seeker Start Map: " +
+                                      WorldRegistry::short_label(rules_.seeker_start_map) +
+                                      " (use /seekermap <world>)");
         }
         return true;
     }
@@ -880,6 +1115,55 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/hub" || cmd == "/camp") {
         if (adapter) {
             net.return_to_main_hub(*adapter);
+        }
+        return true;
+    }
+
+    if (cmd == "/townportal" || cmd == "/tpportal") {
+        if (adapter) {
+            net.drop_world_portal("CAMA", *adapter);
+        }
+        return true;
+    }
+
+    if (cmd == "/dropportal" || cmd == "/conjure") {
+        std::string world;
+        if (adapter) {
+            if (iss >> world) {
+                net.drop_world_portal(world, *adapter);
+            } else {
+                net.drop_world_portal("CAMA", *adapter);
+            }
+        }
+        return true;
+    }
+
+    if (cmd == "/closeportal") {
+        net.close_local_world_portal(adapter);
+        return true;
+    }
+
+    if (cmd == "/stats") {
+        if (adapter) {
+            const auto& prog = net.saved_progression();
+            int power_count = 0;
+            for (int b = 0; b < 8; ++b) {
+                if ((prog.unlocked_powers & (1u << b)) != 0u) ++power_count;
+            }
+            int connected = 0;
+            int active_portals = 0;
+            const auto& players = net.session().network_players();
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (players[i].connected) ++connected;
+                if (net.active_world_portal(i).has_value()) ++active_portals;
+            }
+            const auto collected = net.entity_store().list_all_collected().size();
+            adapter->show_hud_message("[psycoopdx] Team Stats | Rank " + std::to_string(prog.psi_rank) +
+                                      " | Arrowheads " + std::to_string(prog.arrowheads) +
+                                      " | Powers " + std::to_string(power_count) + "/8" +
+                                      " | Items " + std::to_string(collected) +
+                                      " | Portals " + std::to_string(active_portals) +
+                                      " | Players " + std::to_string(connected) + "/16");
         }
         return true;
     }
@@ -922,25 +1206,25 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (iss >> m) {
             for (char& c : m) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             if (m == "coop") {
-                set_mode(net, GameMode::Coop);
+                set_mode(net, GameMode::Coop, adapter);
                 net.send_chat("Mode switched to Co-op Campaign!");
             } else if (m == "hide_and_seek" || m == "hideseek") {
-                set_mode(net, GameMode::HideAndSeek);
+                set_mode(net, GameMode::HideAndSeek, adapter);
                 net.send_chat("Mode switched to Hide & Seek! (Press F10 or /hidestart to start)");
             } else if (m == "tag") {
-                set_mode(net, GameMode::Tag);
+                set_mode(net, GameMode::Tag, adapter);
                 net.send_chat("Mode switched to Psychic Tag! (Press F10 or /tagstart to start)");
             } else if (m == "figment_hunt" || m == "hunt") {
-                set_mode(net, GameMode::FigmentHunt);
+                set_mode(net, GameMode::FigmentHunt, adapter);
                 net.send_chat("Mode switched to Figment Hunt! (Press F10 or /huntstart to start)");
             } else if (m == "king_of_the_mind" || m == "koth") {
-                set_mode(net, GameMode::KingOfTheMind);
+                set_mode(net, GameMode::KingOfTheMind, adapter);
                 net.send_chat("Mode switched to King of the Mind! (Press F10 or /kothstart to start)");
             } else if (m == "mental_race" || m == "race") {
-                set_mode(net, GameMode::MentalRace);
+                set_mode(net, GameMode::MentalRace, adapter);
                 net.send_chat("Mode switched to Mental Race! (Press F10 or /racestart to start)");
             } else if (m == "infection" || m == "censor_infection" || m == "infect") {
-                set_mode(net, GameMode::Infection);
+                set_mode(net, GameMode::Infection, adapter);
                 net.send_chat("Mode switched to Censor Infection! (Press F10 or /infectstart to start)");
             } else if (adapter) {
                 adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect");
@@ -1201,7 +1485,7 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
     return mode_;
 }
 
-void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds) {
+void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
     if (net.role() != NetworkRole::Host) return;
     mode_ = current_mode(net);
 
@@ -1255,7 +1539,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds) {
     if (mode_ == GameMode::Coop) {
         tick_coop(net);
     } else if (mode_ == GameMode::HideAndSeek) {
-        tick_hide_and_seek(net, dt_seconds);
+        tick_hide_and_seek(net, dt_seconds, adapter);
     } else if (mode_ == GameMode::Tag) {
         tick_tag(net, dt_seconds);
     } else if (mode_ == GameMode::FigmentHunt) {
@@ -1334,7 +1618,7 @@ void GameModeManager::tick_coop(CoopNetworkManager& net) {
     net.session().global_sync_table().set("coopCollected", total_coop_collected_);
 }
 
-void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_seconds) {
+void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
     // Drain unused collectible records so they don't accumulate
     (void)net.drain_collected_records();
 
@@ -1353,6 +1637,15 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
             last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
             g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
             g.set("timer", last_published_timer_);
+            // If Seekers were holding in a separate Seeker Start Map (e.g. CAMA Main Hub), warp them into the hunt arena now!
+            const auto& players = net.session().network_players();
+            if (!active_arena_level_.empty() && rules_.seeker_start_map != active_arena_level_) {
+                for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                    if (players[i].connected && is_player_seeker(net, i) && players[i].level_code != active_arena_level_) {
+                        net.warp_player_to_level(i, active_arena_level_, adapter);
+                    }
+                }
+            }
             net.send_chat("Seekers released! Ready or not, here they come!");
         }
         return;
@@ -1372,25 +1665,8 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
                 if (players[i].connected) ++connected_count;
             }
             if (connected_count >= 2) {
-                const std::uint8_t next_seeker = pick_next_rotated_player(net);
-                last_seeker_index_ = next_seeker;
-                ++round_number_;
-                timer_sec_ = hide_duration_sec_;
-                last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
-                g.set("roundNumber", round_number_);
-                g.set("roundState", static_cast<std::int64_t>(RoundState::Hiding));
-                g.set("timer", last_published_timer_);
-                g.set("winner", std::string(""));
-                for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-                    if (!players[i].connected) continue;
-                    auto& pst = net.session().player_sync_table(i);
-                    pst.set("isSeeker", i == next_seeker);
-                    pst.set("score", static_cast<std::int64_t>(0));
-                    pst.set("tags", static_cast<std::int64_t>(0));
-                    pst.set("streak", static_cast<std::int64_t>(0));
-                }
-                net.send_chat("Hide & Seek Round #" + std::to_string(round_number_) + "! " +
-                              players[next_seeker].display_name + " is the Seeker!");
+                start_hide_and_seek(net, adapter, active_arena_level_.empty() ? "CAMA" : active_arena_level_,
+                                    hide_duration_sec_, round_duration_sec_);
             } else {
                 g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
             }
@@ -1412,7 +1688,7 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
     const auto& players = net.session().network_players();
     if (timer_sec_ <= 0.0f) {
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (players[i].connected && !is_player_seeker(net, i)) {
+            if (players[i].connected && !is_player_seeker(net, i) && !is_player_caught(net, i)) {
                 add_player_int(net, i, "score", 250);
                 add_player_int(net, i, "wins", 1);
             }
@@ -1436,7 +1712,10 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
     }
     if (connected_count < 2) {
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (players[i].connected) net.session().player_sync_table(i).set("isSeeker", false);
+            if (players[i].connected) {
+                net.session().player_sync_table(i).set("isSeeker", false);
+                net.session().player_sync_table(i).set("isCaught", false);
+            }
         }
         g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
         return;
@@ -1446,6 +1725,7 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
         const std::uint8_t repl = pick_next_rotated_player(net);
         last_seeker_index_ = repl;
         net.session().player_sync_table(repl).set("isSeeker", true);
+        net.session().player_sync_table(repl).set("isCaught", false);
         net.send_chat(players[repl].display_name + " is now the new Seeker!");
     }
 
@@ -1458,7 +1738,7 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
 
         for (std::uint8_t victim = 0; victim < kMaxPlayers; ++victim) {
             if (victim == seeker || !players[victim].connected) continue;
-            if (is_player_seeker(net, victim)) continue;
+            if (is_player_seeker(net, victim) || is_player_caught(net, victim)) continue;
             if (std::find(newly_tagged.begin(), newly_tagged.end(), victim) != newly_tagged.end()) continue;
             if (players[victim].level_code != players[seeker].level_code || !net.has_player_state(victim)) continue;
 
@@ -1473,17 +1753,24 @@ void GameModeManager::tick_hide_and_seek(CoopNetworkManager& net, float dt_secon
                 if (streak >= 3) banner = "UNSTOPPABLE! ";
                 else if (streak == 2) banner = "DOUBLE TAG! ";
                 net.send_chat(banner + players[seeker].display_name + " found " + players[victim].display_name +
-                              " (+100 pts)! " + players[victim].display_name + " is now a Seeker!");
+                              " (+100 pts)!" +
+                              (rules_.caught_join_seekers
+                                   ? (" " + players[victim].display_name + " is now a Seeker!")
+                                   : (" " + players[victim].display_name + " has been caught!")));
             }
         }
     }
     for (std::uint8_t victim : newly_tagged) {
-        net.session().player_sync_table(victim).set("isSeeker", true);
+        if (rules_.caught_join_seekers) {
+            net.session().player_sync_table(victim).set("isSeeker", true);
+        } else {
+            net.session().player_sync_table(victim).set("isCaught", true);
+        }
     }
 
     int remaining_hiders = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (players[i].connected && !is_player_seeker(net, i)) {
+        if (players[i].connected && !is_player_seeker(net, i) && !is_player_caught(net, i)) {
             ++remaining_hiders;
         }
     }
@@ -1627,9 +1914,10 @@ void GameModeManager::tick_tag(CoopNetworkManager& net, float dt_seconds) {
                 net.session().player_sync_table(target).set("isSeeker", true);
                 add_player_int(net, it_idx, "tags", 1);
                 add_player_int(net, it_idx, "score", 25);
-                tag_cooldown_sec_ = 3.0f;
-                last_published_cooldown_ = 3;
-                g.set("tagCooldown", static_cast<std::int64_t>(3));
+                tag_cooldown_sec_ = rules_.tag_shield_sec;
+                const auto shield_i = static_cast<std::int64_t>(std::ceil(rules_.tag_shield_sec));
+                last_published_cooldown_ = shield_i;
+                g.set("tagCooldown", shield_i);
                 net.send_chat(players[it_idx].display_name + " tagged " + players[target].display_name +
                               " (+25 pts)! " + players[target].display_name + " is now IT!");
                 return;

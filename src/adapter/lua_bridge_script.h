@@ -384,6 +384,24 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         panel.radar_blips.push_back(std::move(blip));
     }
 
+    // Show Diablo-style player-dropped Psychic Portals in the current map on the Psychic Radar
+    for (const auto& wp : net.list_world_portals_in_level(my_lvl)) {
+        RadarBlip blip{};
+        project_point(wp.position, blip.rel_x, blip.rel_y, blip.dist_meters);
+        blip.is_ping = true;
+        if (wp.dest_level == "CAMA") {
+            blip.r = 0.15f; blip.g = 0.92f; blip.b = 1.0f;
+            blip.label = "TP->HUB";
+        } else {
+            blip.r = 0.88f; blip.g = 0.30f; blip.b = 1.0f;
+            blip.label = "P->" + wp.dest_level;
+        }
+        if (blip.dist_meters <= 3.0f && objective_footer.empty()) {
+            objective_footer = "PRESS E -> " + wp.dest_level;
+        }
+        panel.radar_blips.push_back(std::move(blip));
+    }
+
     if (!panel.radar_blips.empty()) {
         panel.show_radar = true;
         if (!objective_footer.empty()) {
@@ -504,12 +522,15 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
     });
 
     const bool me_seeker = read_sync_bool(net.session().player_sync_table(me_idx), "isSeeker");
+    const bool me_caught = read_sync_bool(net.session().player_sync_table(me_idx), "isCaught");
 
     if (mode == GameMode::HideAndSeek) {
         panel.title = "HIDE & SEEK" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
         int hiders_left = 0;
         for (const auto& r : rows) {
-            if (!r.seeker) ++hiders_left;
+            if (!r.seeker && !read_sync_bool(net.session().player_sync_table(r.idx), "isCaught")) {
+                ++hiders_left;
+            }
         }
         if (rs == RoundState::Waiting) {
             panel.accent = ModeHudAccent::Cyan;
@@ -527,9 +548,12 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 20.0f));
             panel.progress_label = "HIDE " + format_mmss(timer);
         } else if (rs == RoundState::Active) {
-            panel.accent = me_seeker ? ModeHudAccent::Red : ModeHudAccent::Cyan;
+            panel.accent = me_seeker ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Gold : ModeHudAccent::Cyan);
             panel.subtitle = "SEEK: " + format_mmss(timer) + "  |  HIDERS LEFT: " + std::to_string(hiders_left);
-            panel.role_banner = me_seeker ? "ROLE: SEEKER - FIND HIDERS (+100)" : "ROLE: HIDER - SURVIVE (+250)";
+            panel.role_banner = me_seeker
+                                    ? "ROLE: SEEKER - FIND HIDERS (+100)"
+                                    : (me_caught ? "ROLE: CAUGHT (SPECTATING UNTIL ROUND ENDS)"
+                                                 : "ROLE: HIDER - SURVIVE (+250)");
             panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(timer) / 180.0f));
             panel.progress_label = "SEEK " + format_mmss(timer);
         } else {
@@ -542,9 +566,10 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
         for (std::size_t k = 0; k < limit; ++k) {
             const auto& r = rows[k];
+            const bool r_caught = read_sync_bool(net.session().player_sync_table(r.idx), "isCaught");
             std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
                                std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
-            line += r.seeker ? " [SEEK]" : " [HIDE]";
+            line += r.seeker ? " [SEEK]" : (r_caught ? " [CAUGHT]" : " [HIDE]");
             if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
             panel.scoreboard_lines.push_back(line);
         }
@@ -1060,6 +1085,7 @@ struct GameModeFxState {
     bool last_local_seeker = false;
     bool last_hub_portal_enabled = true;
     bool hub_portal_synced = false;
+    std::array<std::string, kMaxPlayers> last_world_portal_sig{};
 };
 
 // Applies Hide & Seek seeker freeze (PausePlayerControls), Seeker/IT/Censor red psychic aura,
@@ -1089,6 +1115,12 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         if (fx.hub_portal_synced && fx.last_hub_portal_enabled) {
             fx.last_hub_portal_enabled = false;
             adapter.set_hub_portal_enabled(false);
+        }
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!fx.last_world_portal_sig[i].empty()) {
+                fx.last_world_portal_sig[i].clear();
+                adapter.clear_world_portal(i);
+            }
         }
         fx.hub_portal_synced = false;
         fx.initialized = false;
@@ -1128,6 +1160,20 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.hub_portal_synced = true;
         fx.last_hub_portal_enabled = want_hub_portal;
         adapter.set_hub_portal_enabled(want_hub_portal);
+    }
+
+    // 1a2. Synchronize Diablo-style player-dropped 3D World Portals across all peers
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        const std::string raw = read_sync_str(gst, "portal_" + std::to_string(i));
+        if (raw == fx.last_world_portal_sig[i]) continue;
+        fx.last_world_portal_sig[i] = raw;
+        WorldPortal wp{};
+        if (!raw.empty() && CoopNetworkManager::parse_world_portal(i, raw, wp)) {
+            adapter.sync_world_portal(i, wp.owner_name, wp.source_level, wp.dest_level,
+                                      WorldRegistry::friendly_name(wp.dest_level), wp.position);
+        } else {
+            adapter.clear_world_portal(i);
+        }
     }
 
     // 1b. Infection Censor morph: transform infected local player into Censor, restore when round ends/mode changes
@@ -1306,18 +1352,19 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
     }
 
     auto_started = true;
+    const auto& r = gm.rules();
     if (parsed == GameMode::HideAndSeek) {
-        gm.start_hide_and_seek(net, &adapter, host_lvl, 20.0f, 180.0f);
+        gm.start_hide_and_seek(net, &adapter, host_lvl, r.hide_time_sec, r.round_time_sec);
     } else if (parsed == GameMode::Tag) {
-        gm.start_tag(net, &adapter, host_lvl, 120.0f);
+        gm.start_tag(net, &adapter, host_lvl, r.round_time_sec);
     } else if (parsed == GameMode::FigmentHunt) {
-        gm.start_figment_hunt(net, &adapter, host_lvl, 180.0f, 200);
+        gm.start_figment_hunt(net, &adapter, host_lvl, r.round_time_sec, r.score_goal);
     } else if (parsed == GameMode::KingOfTheMind) {
-        gm.start_king_of_the_mind(net, &adapter, host_lvl, 120.0f, 150);
+        gm.start_king_of_the_mind(net, &adapter, host_lvl, r.round_time_sec, std::min<std::int64_t>(r.score_goal, 500));
     } else if (parsed == GameMode::MentalRace) {
-        gm.start_mental_race(net, &adapter, host_lvl, 120.0f);
+        gm.start_mental_race(net, &adapter, host_lvl, r.round_time_sec);
     } else if (parsed == GameMode::Infection) {
-        gm.start_infection(net, &adapter, host_lvl, 90.0f);
+        gm.start_infection(net, &adapter, host_lvl, r.round_time_sec);
     }
 }
 
@@ -1457,6 +1504,10 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_hub_portal_pos = nil
     __psycoop_in_hub_portal = 0
     __psycoop_hub_portal_yaw = 0
+    __psycoop_world_portals = {}
+    __psycoop_world_portal_ents = {}
+    __psycoop_near_portal_slot = -1
+    __psycoop_prev_near_portal = -1
     __psycoop_loaded_voice_banks = {}
     __psycoop_active_voice_snd = nil
     __psycoop_voice_cd_ticks = 0
@@ -1531,6 +1582,19 @@ if __psycoop_helpers_loaded == 1 then return end
             __psycoop_skipped_cs_log[key] = 1
             if GamePrint then GamePrint('[psycoopdx] Open-world skipped cutscene: ' .. key) end
         end
+    end
+
+    function __psycoop_play_story_intro()
+        if __psycoop_story_intro_done == 1 then return end
+        __psycoop_story_intro_done = 1
+        local prevKeep = __psycoop_keep_cutscenes
+        __psycoop_keep_cutscenes = 1
+        if __psycoop_orig_playvideo then
+            __psycoop_orig_playvideo('cutscenes/prerendered/INTRO.bik', 1)
+        elseif PlayVideo then
+            PlayVideo('cutscenes/prerendered/INTRO.bik', 1)
+        end
+        __psycoop_keep_cutscenes = prevKeep
     end
 
     -- Hooks PlayVideo and the active level's Global.cutsceneScript methods.
@@ -2314,92 +2378,9 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
-    function __psycoop_set_hub_portal(enabled)
-        __psycoop_hub_portal_enabled = (enabled == 1) and 1 or 0
-        if __psycoop_hub_portal_enabled == 0 then
-            __psycoop_in_hub_portal = 0
-            if __psycoop_hub_portal_ent then
-                __psycoop_set_ent_visible(__psycoop_hub_portal_ent, 0)
-            end
-        end
-    end
-
-    function __psycoop_tick_hub_portal()
-        local is_hub = (__psycoop_level == "CAMA" or __psycoop_level == "CAMA_NIGHT")
-        if __psycoop_hub_portal_enabled ~= 1 or (not is_hub) or (not Global) or (not Global.player) then
-            __psycoop_in_hub_portal = 0
-            if __psycoop_hub_portal_ent then
-                __psycoop_set_ent_visible(__psycoop_hub_portal_ent, 0)
-            end
-            return
-        end
-        if not __psycoop_hub_portal_pos then
-            if (__psycoop_level_age or 0) < 15 or not GetPosition then return end
-            local px, py, pz = GetPosition(Global.player)
-            if not px then return end
-            local fx = 0
-            local fz = 320
-            if GetOrientation and sin and cos then
-                local rx, ry, rz = GetOrientation(Global.player)
-                if ry then
-                    local rad = ry * 0.0174532925
-                    fx = sin(rad) * 320
-                    fz = cos(rad) * 320
-                end
-            end
-            __psycoop_hub_portal_pos = {x = px + fx, y = py + 110, z = pz + fz}
-        end
-        local pp = __psycoop_hub_portal_pos
-        local ent = __psycoop_hub_portal_ent
-        if (not ent) or (IsDead and IsDead(ent) == 1) then
-            ent = __psycoop_spawn_fx_prop('PsyCoopHubPortal', 'characters/thoughtbubble.plb')
-            __psycoop_hub_portal_ent = ent
-            if ent and LoadAnim then
-                LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1)
-            end
-        end
-        __psycoop_hub_portal_yaw = (__psycoop_hub_portal_yaw or 0) + 3
-        if __psycoop_hub_portal_yaw >= 360 then __psycoop_hub_portal_yaw = __psycoop_hub_portal_yaw - 360 end
-        local cyc = (__psycoop_level_age or 0)
-        while cyc >= 60 do cyc = cyc - 60 end
-        local bob = cyc
-        if bob > 30 then bob = 60 - bob end
-        bob = (bob - 15) * 1.4
-        if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
-            SetPosition(ent, pp.x, pp.y + bob, pp.z)
-            if SetOrientation then SetOrientation(ent, 0, __psycoop_hub_portal_yaw, 0) end
-            if EnableAuras then EnableAuras(1) end
-            if SetEntityAuraColor then SetEntityAuraColor(ent, 0.85, 0.25, 1.0, 1.0) end
-            __psycoop_set_ent_visible(ent, 1)
-        end
-        local was_in = __psycoop_in_hub_portal or 0
-        local now_in = 0
-        if GetPosition then
-            local lx, ly, lz = GetPosition(Global.player)
-            if lx then
-                local ddx = lx - pp.x
-                local ddy = (ly + 80) - pp.y
-                local ddz = lz - pp.z
-                if (ddx * ddx + ddy * ddy + ddz * ddz) <= 78400 then
-                    now_in = 1
-                end
-            end
-        end
-        __psycoop_in_hub_portal = now_in
-        if now_in == 1 and was_in == 0 then
-            __psycoop_play_sfx("PsiBubbleRoll")
-        end
-        if DrawText then
-            if now_in == 1 then
-                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!", 1.0)
-            else
-                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world", 1.0)
-            end
-        end
-    end
-
     function __psycoop_tick_pings()
-        __psycoop_tick_hub_portal()
+        if __psycoop_tick_hub_portal then __psycoop_tick_hub_portal() end
+        if __psycoop_tick_world_portals then __psycoop_tick_world_portals() end
         if __psycoop_emote_aura_ticks and __psycoop_emote_aura_ticks > 0 then
             __psycoop_emote_aura_ticks = __psycoop_emote_aura_ticks - 1
             if __psycoop_emote_aura_ticks == 0 then
@@ -2500,6 +2481,15 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             end
             __psycoop_hub_portal_pos = nil
             __psycoop_in_hub_portal = 0
+            local wk, we = next(__psycoop_world_portal_ents, nil)
+            while wk ~= nil do
+                if we and KillScript then KillScript(we) end
+                wk, we = next(__psycoop_world_portal_ents, wk)
+            end
+            __psycoop_world_portal_ents = {}
+            __psycoop_world_portals = {}
+            __psycoop_near_portal_slot = -1
+            __psycoop_prev_near_portal = -1
             if __psycoop_local_avatar then
                 if KillScript then KillScript(__psycoop_local_avatar) end
                 __psycoop_local_avatar = nil
@@ -2551,11 +2541,32 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
+    -- Recognizes Raz's Levitation Thought Bubble ball states (excluding overhead balloon float
+    -- and double-jump bursts) so all non-Raz characters use their walk animation atop the ball.
+    function __psycoop_is_levitate_ball_anim(animName)
+        if not animName or animName == "" or not strfind or not strlower then return 0 end
+        local a = strlower(animName)
+        if strfind(a, "balloon", 1, 1) or strfind(a, "psifloat", 1, 1)
+           or strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)
+           or strfind(a, "bubblebomb", 1, 1) then
+            return 0
+        end
+        if strfind(a, "ball", 1, 1) or strfind(a, "lev", 1, 1) then
+            return 1
+        end
+        return 0
+    end
+
     -- Classifies Raz's live animation name into locomotion (1) vs idle (0) for NPC retargeting.
     -- Uses Lua 4.0 strfind() (string library wasn't namespaced under string.* until Lua 5.0).
     function __psycoop_is_moving_anim(animName)
         if not animName or animName == "" or not strfind or not strlower then return 0 end
         local a = strlower(animName)
+        if __psycoop_is_levitate_ball_anim(animName) == 1 then
+            if not strfind(a, "idle", 1, 1) and not strfind(a, "stand", 1, 1) then
+                return 1
+            end
+        end
         if strfind(a, "walk", 1, 1) or strfind(a, "run", 1, 1) or strfind(a, "jump", 1, 1)
            or strfind(a, "fall", 1, 1) or strfind(a, "creep", 1, 1) or strfind(a, "climb", 1, 1)
            or strfind(a, "grind", 1, 1) or strfind(a, "swim", 1, 1) or strfind(a, "balloon", 1, 1)
@@ -2659,6 +2670,190 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk1b = R"lua(
+    function __psycoop_set_hub_portal(enabled)
+        __psycoop_hub_portal_enabled = (enabled == 1) and 1 or 0
+        if __psycoop_hub_portal_enabled == 0 then
+            __psycoop_in_hub_portal = 0
+            if __psycoop_hub_portal_ent then
+                __psycoop_set_ent_visible(__psycoop_hub_portal_ent, 0)
+            end
+        end
+    end
+
+    function __psycoop_tick_hub_portal()
+        local is_hub = (__psycoop_level == "CAMA" or __psycoop_level == "CAMA_NIGHT")
+        if __psycoop_hub_portal_enabled ~= 1 or (not is_hub) or (not Global) or (not Global.player) then
+            __psycoop_in_hub_portal = 0
+            if __psycoop_hub_portal_ent then
+                __psycoop_set_ent_visible(__psycoop_hub_portal_ent, 0)
+            end
+            return
+        end
+        if not __psycoop_hub_portal_pos then
+            if (__psycoop_level_age or 0) < 15 or not GetPosition then return end
+            local px, py, pz = GetPosition(Global.player)
+            if not px then return end
+            local fx = 0
+            local fz = 320
+            if GetOrientation and sin and cos then
+                local rx, ry, rz = GetOrientation(Global.player)
+                if ry then
+                    local rad = ry * 0.0174532925
+                    fx = sin(rad) * 320
+                    fz = cos(rad) * 320
+                end
+            end
+            __psycoop_hub_portal_pos = {x = px + fx, y = py + 110, z = pz + fz}
+        end
+        local pp = __psycoop_hub_portal_pos
+        local ent = __psycoop_hub_portal_ent
+        if (not ent) or (IsDead and IsDead(ent) == 1) then
+            ent = __psycoop_spawn_fx_prop('PsyCoopHubPortal', 'characters/thoughtbubble.plb')
+            __psycoop_hub_portal_ent = ent
+            if ent and LoadAnim then
+                LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1)
+            end
+        end
+        __psycoop_hub_portal_yaw = (__psycoop_hub_portal_yaw or 0) + 3
+        if __psycoop_hub_portal_yaw >= 360 then __psycoop_hub_portal_yaw = __psycoop_hub_portal_yaw - 360 end
+        local cyc = (__psycoop_level_age or 0)
+        while cyc >= 60 do cyc = cyc - 60 end
+        local bob = cyc
+        if bob > 30 then bob = 60 - bob end
+        bob = (bob - 15) * 1.4
+        if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
+            SetPosition(ent, pp.x, pp.y + bob, pp.z)
+            if SetOrientation then SetOrientation(ent, 0, __psycoop_hub_portal_yaw, 0) end
+            if EnableAuras then EnableAuras(1) end
+            if SetEntityAuraColor then SetEntityAuraColor(ent, 0.85, 0.25, 1.0, 1.0) end
+            __psycoop_set_ent_visible(ent, 1)
+        end
+        local was_in = __psycoop_in_hub_portal or 0
+        local now_in = 0
+        if GetPosition then
+            local lx, ly, lz = GetPosition(Global.player)
+            if lx then
+                local ddx = lx - pp.x
+                local ddy = (ly + 80) - pp.y
+                local ddz = lz - pp.z
+                if (ddx * ddx + ddy * ddy + ddz * ddz) <= 78400 then
+                    now_in = 1
+                end
+            end
+        end
+        __psycoop_in_hub_portal = now_in
+        if now_in == 1 and was_in == 0 then
+            __psycoop_play_sfx("PsiBubbleRoll")
+        end
+        if DrawText then
+            if now_in == 1 then
+                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!", 1.0)
+            else
+                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world", 1.0)
+            end
+        end
+    end
+
+    function __psycoop_set_world_portal(slot, ownerName, srcLvl, destLvl, destLabel, x, y, z)
+        __psycoop_world_portals[slot] = {
+            owner = ownerName or "Player",
+            src = srcLvl or "",
+            dest = destLvl or "CAMA",
+            label = destLabel or (destLvl or "CAMA"),
+            x = x or 0,
+            y = y or 0,
+            z = z or 0,
+        }
+    end
+
+    function __psycoop_clear_world_portal(slot)
+        __psycoop_world_portals[slot] = nil
+        local ent = __psycoop_world_portal_ents[slot]
+        if ent then
+            if KillScript then KillScript(ent) end
+            __psycoop_world_portal_ents[slot] = nil
+        end
+        if __psycoop_near_portal_slot == slot then
+            __psycoop_near_portal_slot = -1
+        end
+    end
+
+    function __psycoop_tick_world_portals()
+        local best_slot = -1
+        local best_dist2 = 78400
+        local lx, ly, lz = nil, nil, nil
+        if Global and Global.player and GetPosition then
+            lx, ly, lz = GetPosition(Global.player)
+        end
+        __psycoop_hub_portal_yaw = (__psycoop_hub_portal_yaw or 0) + 3
+        if __psycoop_hub_portal_yaw >= 360 then __psycoop_hub_portal_yaw = __psycoop_hub_portal_yaw - 360 end
+        local yaw = __psycoop_hub_portal_yaw * 1.35
+        while yaw >= 360 do yaw = yaw - 360 end
+        local cyc = (__psycoop_level_age or 0)
+        while cyc >= 50 do cyc = cyc - 50 end
+        local bob = cyc
+        if bob > 25 then bob = 50 - bob end
+        bob = (bob - 12.5) * 1.3
+
+        local k, wp = next(__psycoop_world_portals, nil)
+        while k ~= nil do
+            local ent = __psycoop_world_portal_ents[k]
+            if wp and wp.src == __psycoop_level and Global and Global.player then
+                if (not ent) or (IsDead and IsDead(ent) == 1) then
+                    ent = __psycoop_spawn_fx_prop('PsyCoopDropPortal_' .. k, 'characters/thoughtbubble.plb')
+                    __psycoop_world_portal_ents[k] = ent
+                    if ent and LoadAnim then
+                        LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1)
+                    end
+                end
+                if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
+                    SetPosition(ent, wp.x, wp.y + bob, wp.z)
+                    if SetOrientation then SetOrientation(ent, 0, yaw, 0) end
+                    if EnableAuras then EnableAuras(1) end
+                    if SetEntityAuraColor then
+                        if wp.dest == "CAMA" then
+                            -- Diablo Town Portal cyan-blue glow
+                            SetEntityAuraColor(ent, 0.15, 0.90, 1.0, 1.0)
+                        else
+                            -- Destination Psychic Rift violet-magenta glow
+                            SetEntityAuraColor(ent, 0.88, 0.28, 1.0, 1.0)
+                        end
+                    end
+                    __psycoop_set_ent_visible(ent, 1)
+                end
+                local near_this = 0
+                if lx then
+                    local ddx = lx - wp.x
+                    local ddy = (ly + 80) - wp.y
+                    local ddz = lz - wp.z
+                    local d2 = ddx * ddx + ddy * ddy + ddz * ddz
+                    if d2 <= best_dist2 then
+                        best_dist2 = d2
+                        best_slot = k
+                        near_this = 1
+                    end
+                end
+                if DrawText then
+                    if near_this == 1 then
+                        DrawText(wp.x, wp.y + 115 + bob, wp.z, "[ PRESS E ] " .. wp.owner .. "'s Portal -> " .. wp.label, 1.0)
+                    else
+                        DrawText(wp.x, wp.y + 115 + bob, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label, 1.0)
+                    end
+                end
+            else
+                if ent then
+                    __psycoop_set_ent_visible(ent, 0)
+                end
+            end
+            k, wp = next(__psycoop_world_portals, k)
+        end
+        __psycoop_near_portal_slot = best_slot
+        if best_slot >= 0 and __psycoop_prev_near_portal ~= best_slot then
+            __psycoop_play_sfx("PsiBubbleRoll")
+        end
+        __psycoop_prev_near_portal = best_slot
+    end
+
     -- Visual FX synchronization for remote puppets and local non-Raz avatars:
     -- Giant PSI melee fist (raz_meleearmrt_2.plb), double-jump/levitation/shield thought bubble
     -- (thoughtbubble.plb), PSI Blast beam (psirail.plb), invisibility fade, and Pyro/Confusion aura.
@@ -2772,7 +2967,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             bmode = "float"
             banim = "anims/thought_bubble/psifloatbubbleidle.jan"
             by_off = 115
-        elseif strfind(a, "ball", 1, 1) or strfind(a, "lev", 1, 1) then
+        elseif __psycoop_is_levitate_ball_anim(animName) == 1 then
             bmode = "ball"
             banim = "anims/thought_bubble/ballstatic.jan"
             by_off = 15
@@ -3319,11 +3514,13 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         local dz = __psycoop_pz - __psycoop_prev_pz
         local hurting = (__psycoop_is_hurt_anim(__psycoop_anim) == 1)
         local acting = (__psycoop_is_combat_or_psi_anim(__psycoop_anim) == 1)
+        local lev_ball = (__psycoop_is_levitate_ball_anim(__psycoop_anim) == 1)
         local landing_anim = (__psycoop_is_land_anim(__psycoop_anim) == 1)
         local jump_anim = (__psycoop_is_jump_anim(__psycoop_anim) == 1)
         local jump_takeoff = jump_anim or (__psycoop_anim == "" and dy > 24.0)
         local jumping = jump_takeoff or (__psycoop_anim == "" and dy < -30.0)
         local moving = (__psycoop_is_moving_anim(__psycoop_anim) == 1) or ((dx * dx + dz * dz) > 4.0)
+        local ball_moving = lev_ball and (((dx * dx + dz * dz) > 0.5) or (__psycoop_is_moving_anim(__psycoop_anim) == 1))
         local aseq = __psycoop_anim_seq_tag(__psycoop_anim)
         local asig = __psycoop_anim or ""
         local target_anim = __psycoop_local_avatar_idle_anim
@@ -3366,6 +3563,10 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                 end
             end
             if is_new_aseq then __psycoop_local_avatar_action_seq = aseq end
+        elseif lev_ball and not jump_anim then
+            if (ball_moving or ((dx * dx + dz * dz) > 0.25)) and __psycoop_local_avatar_move_anim ~= "" then
+                target_anim = __psycoop_local_avatar_move_anim
+            end
         elseif jumping then
             if jump_takeoff and __psycoop_local_was_jumping == 0 and __psycoop_local_jump_hook_fired == 0 and __psycoop_local_sfx_cd == 0 and __psycoop_local_sfx_jump ~= "" then
                 __psycoop_play_random_sfx(__psycoop_local_sfx_jump)
@@ -3469,6 +3670,9 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_hub_portal_ent = nil
             __psycoop_hub_portal_pos = nil
             __psycoop_in_hub_portal = 0
+            __psycoop_world_portal_ents = {}
+            __psycoop_near_portal_slot = -1
+            __psycoop_prev_near_portal = -1
             __psycoop_puppets = {}
             __psycoop_puppet_anims = {}
             __psycoop_puppet_seeker = {}
@@ -3692,10 +3896,12 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 local dz = z - lz
                 local hurting = (__psycoop_is_hurt_anim(animName) == 1)
                 local acting = (__psycoop_is_combat_or_psi_anim(animName) == 1)
+                local lev_ball = (__psycoop_is_levitate_ball_anim(animName) == 1)
                 local landing_anim = (__psycoop_is_land_anim(animName) == 1)
                 local is_jump_anim = (__psycoop_is_jump_anim(animName) == 1)
                 local jumping = is_jump_anim or ((not animName or animName == "") and (dy > 24.0 or dy < -30.0))
                 local moving = (__psycoop_is_moving_anim(animName) == 1) or ((dx * dx + dz * dz) > 4.0)
+                local ball_moving = lev_ball and (((dx * dx + dz * dz) > 0.5) or (__psycoop_is_moving_anim(animName) == 1))
                 local aseq = __psycoop_anim_seq_tag(animName)
                 local target_anim = __psycoop_puppet_idle_anim[id] or ""
                 local move_anim = __psycoop_puppet_move_anim[id] or ""
@@ -3725,6 +3931,10 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                     if aseq ~= "" and aseq ~= (__psycoop_puppet_action_seq[id] or "") then
                         want_retrigger = 1
                         __psycoop_puppet_action_seq[id] = aseq
+                    end
+                elseif lev_ball and not is_jump_anim then
+                    if (ball_moving or ((dx * dx + dz * dz) > 0.25)) and move_anim ~= "" then
+                        target_anim = move_anim
                     end
                 elseif jumping then
                     if jump_anim ~= "" then target_anim = jump_anim

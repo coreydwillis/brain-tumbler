@@ -152,8 +152,12 @@ public:
                 portal_category_ = (portal_category_ + 1) % 5;
                 portal_selected_ = 0;
                 adapter.play_sound_cue("MenuLetterToggle");
-            } else if (tab_pressed && net.role() == NetworkRole::Host) {
-                portal_party_warp_ = !portal_party_warp_;
+            } else if (tab_pressed) {
+                if (net.role() == NetworkRole::Host) {
+                    portal_action_mode_ = (portal_action_mode_ + 1) % 3;
+                } else {
+                    portal_action_mode_ = (portal_action_mode_ == 0) ? 1 : 0;
+                }
                 adapter.play_sound_cue("MenuLetterToggle");
             } else if (up_pressed && !worlds.empty()) {
                 portal_selected_ = (portal_selected_ + static_cast<int>(worlds.size()) - 1) %
@@ -168,7 +172,10 @@ public:
                 portal_picker_open_ = false;
                 menu_open_ = false;
                 if (chosen) {
-                    if (portal_party_warp_ && net.role() == NetworkRole::Host) {
+                    if (portal_action_mode_ == 0) {
+                        // Diablo-style: drop a shared 3D Psychic Portal right in front of you!
+                        net.drop_world_portal(chosen->code, adapter);
+                    } else if (portal_action_mode_ == 2 && net.role() == NetworkRole::Host) {
                         net.broadcast_warp(chosen->code, &adapter);
                         adapter.play_sound_cue("CensorPortalSwoosh");
                         net.send_chat("Host warping everyone to " + chosen->display_name + " (" + chosen->code + ")!");
@@ -244,11 +251,16 @@ public:
                 reset_tab_cycle();
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuPopup");
-            } else if (e_pressed && net.hub_warp_portal() && adapter.is_in_hub_portal()) {
+            } else if (e_pressed && adapter.nearby_world_portal_slot() >= 0) {
+                const int pslot = adapter.nearby_world_portal_slot();
+                if (pslot >= 0 && pslot < static_cast<int>(kMaxPlayers)) {
+                    net.enter_world_portal(static_cast<std::uint8_t>(pslot), adapter);
+                }
+            } else if (e_pressed && net.hub_warp_portal() && net.are_all_areas_unlocked() && adapter.is_in_hub_portal()) {
                 portal_picker_open_ = true;
                 portal_category_ = static_cast<int>(WorldCategory::MentalWorldsI);
                 portal_selected_ = 0;
-                portal_party_warp_ = false;
+                portal_action_mode_ = 1; // Solo Jump default inside Hub Portal; TAB toggles Drop Portal / Party Warp
                 adapter.play_sound_cue("MenuPopup");
             }
         }
@@ -261,8 +273,11 @@ public:
 private:
     enum class MenuActionId {
         SwitchCharacter,
+        DropTownPortal,
         OpenWarpPortal,
+        CloseMyPortal,
         ReturnToHub,
+        SaveCoopProgress,
         OpenChat,
         DropPing,
         QuickEmote,
@@ -275,8 +290,11 @@ private:
         StopRound,
         SummonAll,
         ToggleCutscenes,
+        ToggleFreeRoam,
         ToggleAllPowers,
         ToggleHubPortal,
+        CycleHideTime,
+        ToggleCaughtSeekers,
         ToggleLobbyLock,
         ResetScores,
         LeaveMultiplayer,
@@ -362,13 +380,26 @@ private:
         const auto& me = net.session().network_players()[net.local_global_index()];
         items.push_back({MenuActionId::SwitchCharacter,
                          "Switch Character (" + cdef.display_name + ")", kCharKey});
-        if (net.hub_warp_portal() || is_host) {
+        if (!me.level_code.empty() && me.level_code != "CAMA") {
+            items.push_back({MenuActionId::DropTownPortal,
+                             "Drop Town Portal -> Main Hub (Shared)", "/townportal"});
+        }
+        if (net.are_all_areas_unlocked() && (net.hub_warp_portal() || is_host)) {
             items.push_back({MenuActionId::OpenWarpPortal,
-                             "Psychic Warp Portal (Jump to Any Level)", "48 MAPS"});
+                             "Drop Psychic Portal / Warp (48 Maps)...", "PORTAL"});
+        }
+        if (net.active_world_portal(net.local_global_index()).has_value()) {
+            items.push_back({MenuActionId::CloseMyPortal,
+                             "Close My Active Psychic Portal", "/closeportal"});
         }
         if (me.level_code != "CAMA") {
             items.push_back({MenuActionId::ReturnToHub,
-                             "Exit Map -> Return to Main Hub (Campgrounds)", "/hub"});
+                             "Exit Map -> Return to Main Hub (Instant)", "/hub"});
+        }
+        if (is_host && mode == GameMode::Coop) {
+            const std::string slot_tag = net.coop_save_slot().empty() ? "slot1" : net.coop_save_slot();
+            items.push_back({MenuActionId::SaveCoopProgress,
+                             "Save Co-op Progress (" + slot_tag + ")", "/save"});
         }
         items.push_back({MenuActionId::OpenChat, "Open In-Game Chat & Commands", kChatKey});
         items.push_back({MenuActionId::DropPing, "Drop Psychic Waypoint Ping", kPingKey});
@@ -403,20 +434,38 @@ private:
             }
             items.push_back({MenuActionId::SummonAll, "Summon All Players Here", kSummonKey});
             const bool keep_cs = read_keep_cutscenes(net);
-            items.push_back({MenuActionId::ToggleCutscenes,
-                             keep_cs ? "Cutscenes: Story Co-op (Toggle Open-World)"
-                                     : "Cutscenes: Open-World (Toggle Story Co-op)",
-                             "/cutscenes"});
-            items.push_back({MenuActionId::ToggleAllPowers,
-                             net.unlock_all_powers()
-                                 ? "PSI Powers: All 8 Unlocked (Toggle)"
-                                 : "PSI Powers: Progression (Unlock All)",
-                             "/allpowers"});
-            items.push_back({MenuActionId::ToggleHubPortal,
-                             net.hub_warp_portal()
-                                 ? "Hub Warp Portal: ON (Disable)"
-                                 : "Hub Warp Portal: OFF (Enable)",
-                             "/portal"});
+            if (mode == GameMode::Coop) {
+                items.push_back({MenuActionId::ToggleFreeRoam,
+                                 net.free_roam_override()
+                                     ? "Co-op Areas: Free-Roam ON (Restore Gates)"
+                                     : "Co-op Areas: Gated (Unlock All & Portal)",
+                                 "/freeroam"});
+                items.push_back({MenuActionId::ToggleCutscenes,
+                                 keep_cs ? "Cutscenes: Story Co-op (Toggle Skip)"
+                                         : "Cutscenes: Skipped (Toggle Story Co-op)",
+                                 "/cutscenes"});
+                items.push_back({MenuActionId::ToggleAllPowers,
+                                 net.unlock_all_powers()
+                                     ? "PSI Powers: All 8 Unlocked (Toggle)"
+                                     : "PSI Powers: Progression (Unlock All)",
+                                 "/allpowers"});
+            } else {
+                items.push_back({MenuActionId::ToggleHubPortal,
+                                 net.hub_warp_portal()
+                                     ? "Hub Warp Portal: ON (Disable)"
+                                     : "Hub Warp Portal: OFF (Enable)",
+                                 "/portal"});
+                if (mode == GameMode::HideAndSeek) {
+                    items.push_back({MenuActionId::CycleHideTime,
+                                     "Hide Countdown: " + std::to_string(static_cast<int>(gm.rules().hide_time_sec)) + "s (Cycle)",
+                                     "/hidetime"});
+                    items.push_back({MenuActionId::ToggleCaughtSeekers,
+                                     gm.rules().caught_join_seekers
+                                         ? "Caught Hiders Join Seekers: ON"
+                                         : "Caught Hiders Join Seekers: OFF",
+                                     "/caughtjoin"});
+                }
+            }
             items.push_back({MenuActionId::ToggleLobbyLock,
                              net.lobby_locked()
                                  ? "Lobby Access: LOCKED (Unlock)"
@@ -443,19 +492,33 @@ private:
             case MenuActionId::SwitchCharacter:
                 net.cycle_local_character(adapter);
                 break;
+            case MenuActionId::DropTownPortal:
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                net.drop_world_portal("CAMA", adapter);
+                break;
             case MenuActionId::OpenWarpPortal:
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
                 portal_picker_open_ = true;
                 portal_category_ = static_cast<int>(WorldCategory::MentalWorldsI);
                 portal_selected_ = 0;
-                portal_party_warp_ = false;
+                portal_action_mode_ = 0; // Default to Diablo-style Drop Shared Portal Here!
                 adapter.play_sound_cue("MenuPopup");
+                break;
+            case MenuActionId::CloseMyPortal:
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                net.close_local_world_portal(&adapter);
                 break;
             case MenuActionId::ReturnToHub:
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
                 net.return_to_main_hub(adapter);
+                break;
+            case MenuActionId::SaveCoopProgress:
+                net.save_coop_progress(&adapter, false);
+                menu_open_ = false;
                 break;
             case MenuActionId::OpenChat:
                 menu_open_ = false;
@@ -511,12 +574,36 @@ private:
                 adapter.play_sound_cue("MenuPopup");
                 break;
             }
+            case MenuActionId::ToggleFreeRoam: {
+                net.set_free_roam_override(!net.free_roam_override(), &adapter);
+                break;
+            }
             case MenuActionId::ToggleAllPowers: {
                 net.set_unlock_all_powers(!net.unlock_all_powers(), &adapter);
                 break;
             }
             case MenuActionId::ToggleHubPortal: {
                 net.set_hub_warp_portal(!net.hub_warp_portal(), &adapter);
+                break;
+            }
+            case MenuActionId::CycleHideTime: {
+                static constexpr int kHideSteps[] = {10, 15, 20, 30, 45, 60};
+                const int cur = static_cast<int>(gm.rules().hide_time_sec);
+                int next_sec = kHideSteps[0];
+                for (int step : kHideSteps) {
+                    if (step > cur) {
+                        next_sec = step;
+                        break;
+                    }
+                }
+                gm.handle_chat_command(net, &adapter, "/hidetime " + std::to_string(next_sec));
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::ToggleCaughtSeekers: {
+                gm.handle_chat_command(net, &adapter,
+                                       gm.rules().caught_join_seekers ? "/caughtjoin off" : "/caughtjoin on");
+                adapter.play_sound_cue("MenuPopup");
                 break;
             }
             case MenuActionId::ToggleLobbyLock: {
@@ -657,8 +744,12 @@ private:
             return matches;
         }
 
-        if (low.rfind("/warp ", 0) == 0 || low.rfind("/goto ", 0) == 0) {
-            const std::string base = (low.rfind("/goto ", 0) == 0) ? "/goto " : "/warp ";
+        if (low.rfind("/warp ", 0) == 0 || low.rfind("/goto ", 0) == 0 ||
+            low.rfind("/dropportal ", 0) == 0 || low.rfind("/seekermap ", 0) == 0) {
+            std::string base = "/warp ";
+            if (low.rfind("/goto ", 0) == 0) base = "/goto ";
+            else if (low.rfind("/dropportal ", 0) == 0) base = "/dropportal ";
+            else if (low.rfind("/seekermap ", 0) == 0) base = "/seekermap ";
             const std::string prefix = low.substr(base.size());
             for (const auto& w : WorldRegistry::builtins()) {
                 if (w.short_alias.rfind(prefix, 0) == 0) {
@@ -703,22 +794,27 @@ private:
             return matches;
         }
 
-        if (low.rfind("/portal ", 0) == 0) {
-            const std::string prefix = low.substr(8);
+        if (low.rfind("/portal ", 0) == 0 || low.rfind("/freeroam ", 0) == 0 || low.rfind("/caughtjoin ", 0) == 0) {
+            std::string base = "/portal ";
+            if (low.rfind("/freeroam ", 0) == 0) base = "/freeroam ";
+            else if (low.rfind("/caughtjoin ", 0) == 0) base = "/caughtjoin ";
+            const std::string prefix = low.substr(base.size());
             for (const char* opt : {"on", "off"}) {
                 const std::string os(opt);
                 if (os.rfind(prefix, 0) == 0) {
-                    matches.push_back("/portal " + os);
+                    matches.push_back(base + os);
                 }
             }
             return matches;
         }
 
-        static const std::array<const char*, 34> kCommands = {
-            "/char ", "/goto ", "/hub", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
+        static constexpr const char* kCommands[] = {
+            "/char ", "/goto ", "/hub", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
             "/w ", "/ready", "/players",
             "/mode ", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart",
+            "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
+            "/townportal", "/dropportal ", "/closeportal", "/stats",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ",
             "/lock ", "/kick ", "/ban ", "/unban",
             "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"
@@ -914,13 +1010,16 @@ private:
             const auto cat = static_cast<WorldCategory>(portal_category_);
             const auto worlds = WorldRegistry::list_by_category(cat);
             const bool is_host = (net.role() == NetworkRole::Host);
-            const std::string scope_tag = (is_host && portal_party_warp_) ? "PARTY WARP" : "SOLO JUMP";
-            st.title = "PSYCHIC WARP PORTAL (" + scope_tag + ")";
+            const std::string scope_tag =
+                (portal_action_mode_ == 0)
+                    ? "DROP SHARED PORTAL"
+                    : ((is_host && portal_action_mode_ == 2) ? "PARTY WARP" : "SOLO JUMP");
+            st.title = "PSYCHIC PORTAL (" + scope_tag + ")";
             st.subtitle = "< " + std::to_string(portal_category_ + 1) + "/5: " +
                           WorldRegistry::category_label(cat) + " >";
             st.footer_hint = is_host
-                                 ? "LEFT/RIGHT CATEGORY | UP/DOWN OR 1-9 PICK | ENTER WARP | TAB SOLO/PARTY | ESC CLOSE"
-                                 : "LEFT/RIGHT CATEGORY | UP/DOWN OR 1-9 PICK | ENTER WARP | ESC CLOSE";
+                                 ? "LEFT/RIGHT CATEGORY | 1-9/ENTER PICK | TAB DROP/SOLO/PARTY | ESC CLOSE"
+                                 : "LEFT/RIGHT CATEGORY | 1-9/ENTER PICK | TAB DROP PORTAL/SOLO | ESC CLOSE";
             st.selected_index = worlds.empty()
                                     ? 0
                                     : std::clamp(portal_selected_, 0, static_cast<int>(worlds.size()) - 1);
@@ -972,7 +1071,7 @@ private:
     bool portal_picker_open_ = false;
     int portal_category_ = 2; // Default to Mental Worlds I
     int portal_selected_ = 0;
-    bool portal_party_warp_ = false;
+    int portal_action_mode_ = 0; // 0 = Drop Shared Portal, 1 = Solo Jump, 2 = Host Party Warp
     int menu_selected_ = 0;
     bool leave_confirm_armed_ = false;
     std::string input_;

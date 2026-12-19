@@ -107,6 +107,7 @@ Win32HudOverlay g_win_hud;
 std::atomic<bool> g_mp_active{false};
 std::atomic<bool> g_skip_intro{false};
 std::atomic<bool> g_keep_cutscenes{true};
+std::atomic<bool> g_show_story_intro{false};
 
 using BinkOpenFn = void* (WINAPI*)(const char*, std::uint32_t);
 using GetFileAttributesAFn = DWORD (WINAPI*)(LPCSTR);
@@ -210,7 +211,8 @@ void* WINAPI hooked_bink_open(const char* name, std::uint32_t flags) {
         should_skip_bink_video(name,
                                g_mp_active.load(std::memory_order_relaxed),
                                g_skip_intro.load(std::memory_order_relaxed),
-                               g_keep_cutscenes.load(std::memory_order_relaxed))) {
+                               g_keep_cutscenes.load(std::memory_order_relaxed),
+                               g_show_story_intro.load(std::memory_order_relaxed))) {
         return nullptr;
     }
     return g_real_bink_open ? g_real_bink_open(name, flags) : nullptr;
@@ -220,7 +222,8 @@ DWORD WINAPI hooked_get_file_attributes_a(LPCSTR lpFileName) {
     if (should_skip_bink_video(lpFileName,
                                g_mp_active.load(std::memory_order_relaxed),
                                g_skip_intro.load(std::memory_order_relaxed),
-                               g_keep_cutscenes.load(std::memory_order_relaxed))) {
+                               g_keep_cutscenes.load(std::memory_order_relaxed),
+                               g_show_story_intro.load(std::memory_order_relaxed))) {
         SetLastError(ERROR_FILE_NOT_FOUND);
         return INVALID_FILE_ATTRIBUTES;
     }
@@ -296,6 +299,8 @@ void ensure_win_video_skip_hooks() {
         g_mp_active.store(mp_active, std::memory_order_relaxed);
         g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
         g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+        g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
+                                 std::memory_order_relaxed);
     });
 }
 
@@ -598,6 +603,12 @@ public:
         return read_global_float(L, "__psycoop_in_hub_portal") == 1.0f;
     }
 
+    int nearby_world_portal_slot() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return -1;
+        return static_cast<int>(read_global_float(L, "__psycoop_near_portal_slot"));
+    }
+
     bool is_in_cutscene() const override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -729,6 +740,8 @@ void ensure_win_runtime_initialized() {
         g_mp_active.store(cfg.mode == "host" || cfg.mode == "client", std::memory_order_relaxed);
         g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
         g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
+        g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
+                                 std::memory_order_relaxed);
         init_win_log_files(cfg.mode);
         {
             const auto base_dir = std::filesystem::path(resolve_win_path("WorkResource")).parent_path();
@@ -762,6 +775,18 @@ void ensure_win_runtime_initialized() {
         s.adapter.set_hub_portal_enabled(cfg.hub_warp_portal);
         s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers);
         s.net.configure_hub_portal(cfg.hub_warp_portal);
+        s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);
+        {
+            GameModeRules gr{};
+            gr.hide_time_sec = static_cast<float>(cfg.hide_time_sec);
+            gr.round_time_sec = static_cast<float>(cfg.round_time_sec);
+            gr.caught_join_seekers = cfg.caught_join_seekers;
+            gr.initial_seekers = cfg.initial_seekers;
+            gr.seeker_start_map = cfg.seeker_start_map;
+            gr.tag_shield_sec = static_cast<float>(cfg.tag_shield_sec);
+            gr.score_goal = cfg.score_goal;
+            s.gamemode.configure_rules(gr);
+        }
         s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
         s.net.set_gamemode(cfg.gamemode);
         if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
@@ -861,7 +886,7 @@ void tick_win32_game_frame() {
     g_mp_active.store(s.net.role() != NetworkRole::Disconnected, std::memory_order_relaxed);
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
-    s.gamemode.tick(s.net, dt);
+    s.gamemode.tick(s.net, dt, &s.adapter);
     s.mods.tick(s.net, s.adapter, dt);
 
     DWORD fg_pid = 0;

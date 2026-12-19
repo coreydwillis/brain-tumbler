@@ -59,6 +59,18 @@ public struct StartLevelOption: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct LevelCategory: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let levels: [StartLevelOption]
+
+    public init(id: String, name: String, levels: [StartLevelOption]) {
+        self.id = id
+        self.name = name
+        self.levels = levels
+    }
+}
+
 public struct RelayLobby: Identifiable, Hashable, Sendable {
     public var id: String { roomCode }
     public let roomCode: String
@@ -106,13 +118,27 @@ public struct CoopLaunchConfig: Sendable {
     public var publicListing: Bool
     public var unlockAllPowers: Bool
     public var hubWarpPortal: Bool
+    public var showStoryIntro: Bool
+    public var freeRoamOverride: Bool
+    public var coopSaveSlot: String
+    public var hideTimeSec: Int
+    public var roundTimeSec: Int
+    public var caughtJoinSeekers: Bool
+    public var initialSeekers: Int
+    public var seekerStartMap: String
+    public var tagShieldSec: Int
+    public var scoreGoal: Int
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
                 skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CAMA",
                 relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "",
                 serverName: String = "", lobbyPassword: String = "", publicListing: Bool = true,
-                unlockAllPowers: Bool = false, hubWarpPortal: Bool = true) {
+                unlockAllPowers: Bool = false, hubWarpPortal: Bool = true,
+                showStoryIntro: Bool = false, freeRoamOverride: Bool = false, coopSaveSlot: String = "",
+                hideTimeSec: Int = 20, roundTimeSec: Int = 180, caughtJoinSeekers: Bool = true,
+                initialSeekers: Int = 1, seekerStartMap: String = "CAMA", tagShieldSec: Int = 3,
+                scoreGoal: Int = 200) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -130,6 +156,16 @@ public struct CoopLaunchConfig: Sendable {
         self.publicListing = publicListing
         self.unlockAllPowers = unlockAllPowers
         self.hubWarpPortal = hubWarpPortal
+        self.showStoryIntro = showStoryIntro
+        self.freeRoamOverride = freeRoamOverride
+        self.coopSaveSlot = coopSaveSlot
+        self.hideTimeSec = hideTimeSec
+        self.roundTimeSec = roundTimeSec
+        self.caughtJoinSeekers = caughtJoinSeekers
+        self.initialSeekers = initialSeekers
+        self.seekerStartMap = seekerStartMap
+        self.tagShieldSec = tagShieldSec
+        self.scoreGoal = scoreGoal
     }
 }
 
@@ -193,60 +229,70 @@ public enum PsyCoopCatalog {
         ),
     ]
 
-    public static let startLevels: [StartLevelOption] = [
-        // Whispering Rock Campgrounds (Day)
-        .init(id: "CAMA", displayName: "Campgrounds: Main Grounds (CAMA)"),
-        .init(id: "CAGP", displayName: "Campgrounds: GPC & Wilderness (CAGP)"),
-        .init(id: "CAKC", displayName: "Campgrounds: Kids' Cabins (CAKC)"),
-        .init(id: "CABH", displayName: "Campgrounds: Boathouse & Beach (CABH)"),
-        .init(id: "CARE", displayName: "Campgrounds: Reception Area (CARE)"),
-        .init(id: "CALI", displayName: "Campgrounds: Main Lodge (CALI)"),
-        .init(id: "CABU", displayName: "Campgrounds: Bunkhouse (CABU)"),
-        .init(id: "CAJA", displayName: "Campgrounds: Ford's Sanctuary (CAJA)"),
-        .init(id: "CASA", displayName: "Campgrounds: Sasha's Underground Lab (CASA)"),
-        .init(id: "LLLL", displayName: "Lake: Lair of the Lungfish (LLLL)"),
-        // Whispering Rock Campgrounds (Night)
-        .init(id: "CAMA_NIGHT", displayName: "Campgrounds (Night): Main Grounds (CAMA_NIGHT)"),
-        .init(id: "CAGP_NIGHT", displayName: "Campgrounds (Night): GPC & Wilderness (CAGP_NIGHT)"),
-        .init(id: "CAKC_NIGHT", displayName: "Campgrounds (Night): Kids' Cabins (CAKC_NIGHT)"),
-        .init(id: "CABH_NIGHT", displayName: "Campgrounds (Night): Boathouse & Beach (CABH_NIGHT)"),
-        .init(id: "CARE_NIGHT", displayName: "Campgrounds (Night): Reception Area (CARE_NIGHT)"),
-        .init(id: "CALI_NIGHT", displayName: "Campgrounds (Night): Main Lodge (CALI_NIGHT)"),
-        // Thorney Towers Asylum
-        .init(id: "ASGR", displayName: "Asylum: Grounds (ASGR)"),
-        .init(id: "ASCO", displayName: "Asylum: Lower Floors (ASCO)"),
-        .init(id: "ASUP", displayName: "Asylum: Upper Floors (ASUP)"),
-        .init(id: "ASLB", displayName: "Asylum: Dr. Loboto's Lab (ASLB)"),
-        .init(id: "ASRU", displayName: "Asylum: Ruins (ASRU)"),
-        // Mental Worlds
-        .init(id: "BBA1", displayName: "Basic Braining: Course 1 (BBA1)"),
-        .init(id: "BBA2", displayName: "Basic Braining: Course 2 (BBA2)"),
-        .init(id: "BBLT", displayName: "Basic Braining: Finale (BBLT)"),
-        .init(id: "SACU", displayName: "Sasha's Shooting Gallery (SACU)"),
-        .init(id: "NIMP", displayName: "Brain Tumbler: The Woods (NIMP)"),
-        .init(id: "NIBA", displayName: "Brain Tumbler: Brain Tank (NIBA)"),
-        .init(id: "MIFL", displayName: "Milla's Dance Party: Lounge (MIFL)"),
-        .init(id: "MIMM", displayName: "Milla's Dance Party: Race (MIMM)"),
-        .init(id: "MILL", displayName: "Milla's Dance Party: Party (MILL)"),
-        .init(id: "LOMA", displayName: "Lungfishopolis (LOMA)"),
-        .init(id: "LOCB", displayName: "Lungfishopolis: Kochamara (LOCB)"),
-        .init(id: "MMI1", displayName: "The Milkman Conspiracy: Neighborhood (MMI1)"),
-        .init(id: "MMI2", displayName: "The Milkman Conspiracy: Book Depository (MMI2)"),
-        .init(id: "MMDM", displayName: "The Milkman Conspiracy: Den Mother (MMDM)"),
-        .init(id: "THMS", displayName: "Gloria's Theater: Stage (THMS)"),
-        .init(id: "THCW", displayName: "Gloria's Theater: Catwalks (THCW)"),
-        .init(id: "THFB", displayName: "Gloria's Theater: Boss (THFB)"),
-        .init(id: "WWMA", displayName: "Waterloo World (WWMA)"),
-        .init(id: "BVES", displayName: "Black Velvetopia: Sanctuary (BVES)"),
-        .init(id: "BVRB", displayName: "Black Velvetopia: Bull Run (BVRB)"),
-        .init(id: "BVMA", displayName: "Black Velvetopia: Matador Arena (BVMA)"),
-        .init(id: "BVWT", displayName: "Black Velvetopia: El Tiger (BVWT)"),
-        .init(id: "BVWE", displayName: "Black Velvetopia: El Eagle (BVWE)"),
-        .init(id: "BVWD", displayName: "Black Velvetopia: El Dragon (BVWD)"),
-        .init(id: "BVWC", displayName: "Black Velvetopia: El Cobra (BVWC)"),
-        .init(id: "MCTC", displayName: "Meat Circus: Tent City (MCTC)"),
-        .init(id: "MCBB", displayName: "Meat Circus: The Big Top (MCBB)"),
+    public static let levelCategories: [LevelCategory] = [
+        .init(id: "camp_day", name: "Campgrounds (Day)", levels: [
+            .init(id: "CAMA", displayName: "Main Grounds (CAMA)"),
+            .init(id: "CAGP", displayName: "GPC & Wilderness (CAGP)"),
+            .init(id: "CAKC", displayName: "Kids' Cabins (CAKC)"),
+            .init(id: "CABH", displayName: "Boathouse & Beach (CABH)"),
+            .init(id: "CARE", displayName: "Reception Area (CARE)"),
+            .init(id: "CALI", displayName: "Main Lodge (CALI)"),
+            .init(id: "CABU", displayName: "Bunkhouse (CABU)"),
+            .init(id: "CAJA", displayName: "Ford's Sanctuary (CAJA)"),
+            .init(id: "CASA", displayName: "Sasha's Lab (CASA)"),
+            .init(id: "LLLL", displayName: "Lair of the Lungfish (LLLL)"),
+        ]),
+        .init(id: "camp_night", name: "Campgrounds (Night)", levels: [
+            .init(id: "CAMA_NIGHT", displayName: "Main Grounds - Night (CAMA_NIGHT)"),
+            .init(id: "CAGP_NIGHT", displayName: "GPC & Wilderness - Night (CAGP_NIGHT)"),
+            .init(id: "CAKC_NIGHT", displayName: "Kids' Cabins - Night (CAKC_NIGHT)"),
+            .init(id: "CABH_NIGHT", displayName: "Boathouse & Beach - Night (CABH_NIGHT)"),
+            .init(id: "CARE_NIGHT", displayName: "Reception Area - Night (CARE_NIGHT)"),
+            .init(id: "CALI_NIGHT", displayName: "Main Lodge - Night (CALI_NIGHT)"),
+        ]),
+        .init(id: "asylum", name: "Thorney Towers Asylum", levels: [
+            .init(id: "ASGR", displayName: "Asylum Grounds (ASGR)"),
+            .init(id: "ASCO", displayName: "Asylum Lower Floors (ASCO)"),
+            .init(id: "ASUP", displayName: "Asylum Upper Floors (ASUP)"),
+            .init(id: "ASLB", displayName: "Dr. Loboto's Lab (ASLB)"),
+            .init(id: "ASRU", displayName: "Asylum Ruins (ASRU)"),
+        ]),
+        .init(id: "mental1", name: "Mental Worlds I", levels: [
+            .init(id: "BBA1", displayName: "Basic Braining: Course 1 (BBA1)"),
+            .init(id: "BBA2", displayName: "Basic Braining: Course 2 (BBA2)"),
+            .init(id: "BBLT", displayName: "Basic Braining: Finale (BBLT)"),
+            .init(id: "SACU", displayName: "Sasha's Shooting Gallery (SACU)"),
+            .init(id: "NIMP", displayName: "Brain Tumbler: Woods (NIMP)"),
+            .init(id: "NIBA", displayName: "Brain Tumbler: Brain Tank (NIBA)"),
+            .init(id: "MIFL", displayName: "Milla's Dance Party: Lounge (MIFL)"),
+            .init(id: "MIMM", displayName: "Milla's Dance Party: Race (MIMM)"),
+            .init(id: "MILL", displayName: "Milla's Dance Party: Party (MILL)"),
+            .init(id: "LOMA", displayName: "Lungfishopolis (LOMA)"),
+            .init(id: "LOCB", displayName: "Lungfishopolis: Kochamara (LOCB)"),
+            .init(id: "MMI1", displayName: "Milkman: Neighborhood (MMI1)"),
+        ]),
+        .init(id: "mental2", name: "Mental Worlds II", levels: [
+            .init(id: "MMI2", displayName: "Milkman: Book Depository (MMI2)"),
+            .init(id: "MMDM", displayName: "Milkman: Den Mother (MMDM)"),
+            .init(id: "THMS", displayName: "Gloria's Theater: Stage (THMS)"),
+            .init(id: "THCW", displayName: "Gloria's Theater: Catwalks (THCW)"),
+            .init(id: "THFB", displayName: "Gloria's Theater: Boss (THFB)"),
+            .init(id: "WWMA", displayName: "Waterloo World (WWMA)"),
+            .init(id: "MCTC", displayName: "Meat Circus: Tent City (MCTC)"),
+            .init(id: "MCBB", displayName: "Meat Circus: The Big Top (MCBB)"),
+        ]),
+        .init(id: "velvetopia", name: "Black Velvetopia", levels: [
+            .init(id: "BVES", displayName: "Edgar's Sanctuary (BVES)"),
+            .init(id: "BVRB", displayName: "Bull Run (BVRB)"),
+            .init(id: "BVMA", displayName: "Matador Arena (BVMA)"),
+            .init(id: "BVWT", displayName: "Wrestler: El Tiger (BVWT)"),
+            .init(id: "BVWE", displayName: "Wrestler: El Eagle (BVWE)"),
+            .init(id: "BVWD", displayName: "Wrestler: El Dragon (BVWD)"),
+            .init(id: "BVWC", displayName: "Wrestler: El Cobra (BVWC)"),
+        ]),
     ]
+
+    public static let startLevels: [StartLevelOption] = levelCategories.flatMap(\.levels)
 }
 
 public enum RoomCode {
@@ -1082,6 +1128,16 @@ public enum GameLauncher {
         env["PSYCOOP_PUBLIC"] = config.publicListing ? "1" : "0"
         env["PSYCOOP_UNLOCK_ALL_POWERS"] = config.unlockAllPowers ? "1" : "0"
         env["PSYCOOP_HUB_PORTAL"] = config.hubWarpPortal ? "1" : "0"
+        env["PSYCOOP_SHOW_STORY_INTRO"] = config.showStoryIntro ? "1" : "0"
+        env["PSYCOOP_FREE_ROAM"] = config.freeRoamOverride ? "1" : "0"
+        env["PSYCOOP_SAVE_SLOT"] = cleanEnv(config.coopSaveSlot, maxLen: 24)
+        env["PSYCOOP_HIDE_TIME"] = String(max(5, min(120, config.hideTimeSec)))
+        env["PSYCOOP_ROUND_TIME"] = String(max(30, min(600, config.roundTimeSec)))
+        env["PSYCOOP_CAUGHT_SEEKERS"] = config.caughtJoinSeekers ? "1" : "0"
+        env["PSYCOOP_INITIAL_SEEKERS"] = String(max(1, min(3, config.initialSeekers)))
+        env["PSYCOOP_SEEKER_MAP"] = cleanEnv(config.seekerStartMap.isEmpty ? "CAMA" : config.seekerStartMap, maxLen: 16)
+        env["PSYCOOP_TAG_SHIELD"] = String(max(1, min(10, config.tagShieldSec)))
+        env["PSYCOOP_SCORE_GOAL"] = String(max(50, min(1000, config.scoreGoal)))
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"
@@ -1089,6 +1145,62 @@ public enum GameLauncher {
         env["DYLD_INSERT_LIBRARIES"] = dylibURL.path
         proc.environment = env
         try proc.run()
+    }
+}
+
+public struct CoopSaveSlotOption: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let label: String
+    public let hasSave: Bool
+
+    public init(id: String, label: String, hasSave: Bool) {
+        self.id = id
+        self.label = label
+        self.hasSave = hasSave
+    }
+}
+
+public enum CoopSaveBrowser {
+    public static var savesDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/PsyCoopDX/saves", isDirectory: true)
+    }
+
+    public static func listSlots(in dir: URL = savesDirectory) -> [CoopSaveSlotOption] {
+        var out: [CoopSaveSlotOption] = [
+            .init(id: "", label: "New Co-op Adventure (No Save Slot)", hasSave: false)
+        ]
+        let lvlMap = Dictionary(uniqueKeysWithValues: PsyCoopCatalog.startLevels.map { ($0.id, $0.displayName.components(separatedBy: " (").first ?? $0.id) })
+        for idx in 1...3 {
+            let sid = "slot\(idx)"
+            let url = dir.appendingPathComponent("\(sid).psycoop")
+            if let text = try? String(contentsOf: url, encoding: .utf8) {
+                let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                if lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) == "PSYCOOPSAVE1" {
+                    var lastLevel = "CAMA"
+                    var rank = 0
+                    for line in lines.dropFirst().prefix(18) {
+                        if line.hasPrefix("C|") || line.hasPrefix("E|") { break }
+                        let parts = line.split(separator: "=", maxSplits: 1).map(String.init)
+                        guard parts.count == 2 else { continue }
+                        if parts[0] == "last_level" && !parts[1].isEmpty { lastLevel = parts[1].trimmingCharacters(in: .whitespacesAndNewlines) }
+                        if parts[0] == "psi_rank" { rank = Int(parts[1].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0 }
+                    }
+                    let friendly = lvlMap[lastLevel] ?? lastLevel
+                    out.append(.init(id: sid, label: "Slot \(idx) - \(friendly) (Rank \(rank))", hasSave: true))
+                    continue
+                }
+            }
+            out.append(.init(id: sid, label: "Slot \(idx) - New Save", hasSave: false))
+        }
+        return out
+    }
+
+    public static func deleteSlot(_ slotID: String, in dir: URL = savesDirectory) -> Bool {
+        guard !slotID.isEmpty else { return false }
+        let url = dir.appendingPathComponent("\(slotID).psycoop")
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        return (try? FileManager.default.removeItem(at: url)) != nil
     }
 }
 

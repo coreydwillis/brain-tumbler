@@ -63,6 +63,16 @@ public:
         return out;
     }
 
+    std::vector<std::pair<std::string, std::string>> list_all_collected() const {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const auto& [_, st] : states_) {
+            if ((st.flags & kEntityCollected) && !st.level_code.empty() && !st.entity_name.empty()) {
+                out.emplace_back(st.level_code, st.entity_name);
+            }
+        }
+        return out;
+    }
+
     void clear() { states_.clear(); }
 
 private:
