@@ -1,0 +1,966 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+
+namespace PsyCoopDX
+{
+    sealed class LaunchOptions
+    {
+        public string GameDir = "";
+        public string Mode = "host";
+        public string HostIp = "127.0.0.1";
+        public int Port = 27777;
+        public string PlayerName = "Raz";
+        public string Character = "raz";
+        public string Gamemode = "coop";
+        public string StartLevel = "CAMA";
+        public bool SkipIntro = true;
+        public bool KeepCutscenes = false;
+        public string RelayHost = "";
+        public int RelayPort = 27779;
+        public string RoomCode = "";
+        public string ServerName = "";
+        public bool PublicListing = true;
+        public string Password = "";
+        public bool UnlockAllPowers = false;
+        public bool UnlockAllItems = false;
+        public bool PlayerCollision = false;
+        public bool FriendlyFire = false;
+        public int EnemyDamagePct = 100;
+        public int EnemyHealthPct = 100;
+        public int EnemySpeedPct = 100;
+        public int GravityPct = 100;
+        public int PlayerSpeedPct = 100;
+        public int PlayerScalePct = 100;
+        public bool OneHitKo = false;
+        public bool EnemiesAttack = true;
+        public bool AttackPassiveAnimals = true;
+        public bool PeacefulAggressiveAnimals = false;
+        public bool CoopRevive = true;
+        public bool SharedHealing = true;
+        public bool ShowRadar = true;
+        public bool CompactHud = false;
+        public bool HubWarpPortal = true;
+        public bool ShowStoryIntro = false;
+        public bool FreeRoamOverride = false;
+        public string CoopSaveSlot = "";
+        public int HideTimeSec = 20;
+        public int RoundTimeSec = 180;
+        public bool CaughtJoinSeekers = true;
+        public int InitialSeekers = 1;
+        public string SeekerStartMap = "CAMA";
+        public int TagShieldSec = 3;
+        public int ScoreGoal = 200;
+    }
+
+    sealed class LobbyEntry
+    {
+        public string RoomCode = "";
+        public string Ip = "";
+        public int Port = 27777;
+        public string Players = "1/16";
+        public string Mode = "coop";
+        public string Level = "CAMA";
+        public string Host = "";
+        public bool HasPassword;
+        public string ServerName = "";
+        public string RelayHost = "";
+        public int RelayPort = 27779;
+    }
+
+    sealed class RelayQueryResult
+    {
+        public bool Reachable;
+        public int LatencyMs;
+        public int PublicRooms;
+        public string Message = "";
+        public List<LobbyEntry> Lobbies = new List<LobbyEntry>();
+    }
+
+    sealed class OnlineInvite
+    {
+        public string RoomCode = "";
+        public string Host = "";
+        public int Port = 27779;
+    }
+
+    sealed class ReleaseUpdateInfo
+    {
+        public string Tag = "";
+        public string HtmlUrl = "";
+        public string AssetUrl = "";
+        public string AssetName = "";
+        public string Sha256 = "";
+        public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase); } }
+    }
+
+    static class PsyCoopCore
+    {
+        public const int DiscoveryPort = 27778;
+        static readonly Random Rng = new Random();
+        static readonly HashSet<string> AllowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "github.com",
+            "api.github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+            "github-releases.githubusercontent.com",
+        };
+
+        static bool wordFilterLoaded;
+        static readonly HashSet<string> blockedWords = new HashSet<string>(StringComparer.Ordinal);
+        static readonly List<string> blockedPhrases = new List<string>();
+
+        public static string AppDir { get { return AppDomain.CurrentDomain.BaseDirectory; } }
+
+        public static string UserConfigPath
+        {
+            get
+            {
+                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PsyCoopDX");
+                Directory.CreateDirectory(dir);
+                return Path.Combine(dir, "launcher.json");
+            }
+        }
+
+        public static string SanitizeIniValue(string val, int maxLen = 64)
+        {
+            if (string.IsNullOrEmpty(val)) return "";
+            var clean = Regex.Replace(val, @"[\x00-\x1F\x7F]", " ").Trim();
+            if (clean.Length > maxLen) clean = clean.Substring(0, maxLen);
+            return clean;
+        }
+
+        public static int GetValidPort(string raw, int fallback = 27777)
+        {
+            int p;
+            if (!string.IsNullOrWhiteSpace(raw) && int.TryParse(raw.Trim(), out p) && p >= 1 && p <= 65535)
+                return p;
+            return fallback;
+        }
+
+        static int Clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+        public static bool IsValidGameDir(string dir)
+        {
+            return !string.IsNullOrWhiteSpace(dir) && File.Exists(Path.Combine(dir, "Psychonauts.exe"));
+        }
+
+        public static IDictionary<string, object> GetPsychonautsLauncherConfig()
+        {
+            try
+            {
+                var cfg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Psychonauts Launcher", "config.json");
+                if (File.Exists(cfg))
+                    return MiniJson.Parse(File.ReadAllText(cfg, Encoding.UTF8)) as IDictionary<string, object>;
+            }
+            catch (Exception) { }
+            return null;
+        }
+
+        public static string FindPsychonautsDir()
+        {
+            var candidates = new List<string>();
+            candidates.Add(Path.Combine(AppDir, "Psychonauts.exe"));
+            var plCfg = GetPsychonautsLauncherConfig();
+            if (plCfg != null)
+            {
+                var gd = MiniJson.Str(plCfg, "game_dir");
+                if (!string.IsNullOrWhiteSpace(gd))
+                    candidates.Add(Path.Combine(gd, "Psychonauts.exe"));
+            }
+
+            var steamRoots = new List<string>();
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam"))
+                {
+                    var reg = k == null ? null : k.GetValue("SteamPath") as string;
+                    if (!string.IsNullOrWhiteSpace(reg))
+                        steamRoots.Add(reg.Replace('/', '\\'));
+                }
+            }
+            catch (Exception) { }
+
+            foreach (var r in new[] { @"C:\Program Files (x86)\Steam", @"C:\Program Files\Steam", @"D:\Steam" })
+                if (!steamRoots.Contains(r, StringComparer.OrdinalIgnoreCase))
+                    steamRoots.Add(r);
+
+            foreach (var root in steamRoots)
+            {
+                candidates.Add(Path.Combine(root, @"steamapps\common\Psychonauts\Psychonauts.exe"));
+                var vdf = Path.Combine(root, @"steamapps\libraryfolders.vdf");
+                if (File.Exists(vdf))
+                {
+                    try
+                    {
+                        var text = File.ReadAllText(vdf, Encoding.UTF8);
+                        foreach (Match m in Regex.Matches(text, "\"path\"\\s+\"([^\"]+)\""))
+                        {
+                            var lib = m.Groups[1].Value.Replace(@"\\", @"\").Trim();
+                            if (!string.IsNullOrEmpty(lib))
+                                candidates.Add(Path.Combine(lib, @"steamapps\common\Psychonauts\Psychonauts.exe"));
+                        }
+                    }
+                    catch (Exception) { }
+                }
+            }
+
+            candidates.AddRange(new[]
+            {
+                @"D:\SteamLibrary\steamapps\common\Psychonauts\Psychonauts.exe",
+                @"E:\SteamLibrary\steamapps\common\Psychonauts\Psychonauts.exe",
+                @"C:\GOG Games\Psychonauts\Psychonauts.exe",
+                @"C:\Program Files (x86)\GOG Galaxy\Games\Psychonauts\Psychonauts.exe",
+                @"D:\GOG Games\Psychonauts\Psychonauts.exe",
+            });
+
+            foreach (var exe in candidates)
+            {
+                if (!string.IsNullOrWhiteSpace(exe) && File.Exists(exe))
+                    return Path.GetDirectoryName(exe);
+            }
+            return "";
+        }
+
+        public static string GetLocalLanIp()
+        {
+            try
+            {
+                using (var sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+                {
+                    sock.Connect("8.8.8.8", 80);
+                    return ((IPEndPoint)sock.LocalEndPoint).Address.ToString();
+                }
+            }
+            catch (Exception) { return "127.0.0.1"; }
+        }
+
+        public static string EncodeInviteCode(string ip, int port)
+        {
+            try
+            {
+                var addr = IPAddress.Parse(ip);
+                var b = addr.GetAddressBytes();
+                if (b.Length != 4) return "PSY-LOCAL";
+                byte pHi = (byte)((port >> 8) & 0xFF);
+                byte pLo = (byte)(port & 0xFF);
+                return string.Format(CultureInfo.InvariantCulture, "PSY-{0:X2}{1:X2}-{2:X2}{3:X2}-{4:X2}{5:X2}", b[0], b[1], b[2], b[3], pHi, pLo);
+            }
+            catch (Exception) { return "PSY-LOCAL"; }
+        }
+
+        public static Tuple<string, int> DecodeInviteCode(string code)
+        {
+            if (string.IsNullOrWhiteSpace(code)) return null;
+            var clean = Regex.Replace(code.Trim().ToUpperInvariant(), @"^PSY-", "");
+            clean = Regex.Replace(clean, @"[-\s]+", "");
+            if (!Regex.IsMatch(clean, "^[0-9A-F]{12}$")) return null;
+            var ip = string.Format(CultureInfo.InvariantCulture, "{0}.{1}.{2}.{3}",
+                Convert.ToInt32(clean.Substring(0, 2), 16),
+                Convert.ToInt32(clean.Substring(2, 2), 16),
+                Convert.ToInt32(clean.Substring(4, 2), 16),
+                Convert.ToInt32(clean.Substring(6, 2), 16));
+            int port = (Convert.ToInt32(clean.Substring(8, 2), 16) << 8) | Convert.ToInt32(clean.Substring(10, 2), 16);
+            if (port < 1 || port > 65535) return null;
+            return Tuple.Create(ip, port);
+        }
+
+        public static string NewRoomCode()
+        {
+            string[] prefixes = { "CAMP", "MIND", "VELV", "MILK", "PSI", "BRAIN", "ROCK", "LUNG", "CUBE", "VAULT" };
+            return prefixes[Rng.Next(prefixes.Length)] + "-" + Rng.Next(100, 1000);
+        }
+
+        public static Tuple<string, int> ParseRelayHostPort(string raw, int defaultPort = 27779)
+        {
+            var s = (raw ?? "").Trim();
+            if (string.IsNullOrEmpty(s)) return null;
+            if (s.StartsWith("udp://", StringComparison.OrdinalIgnoreCase)) s = s.Substring(6).Trim();
+            if (s.Contains("://") || s.Contains("/") || Regex.IsMatch(s, @"\s")) return null;
+            string h = s;
+            int p = defaultPort;
+            var m = Regex.Match(s, @"^([^:]+):(\d+)$");
+            if (m.Success)
+            {
+                h = m.Groups[1].Value.Trim();
+                if (!int.TryParse(m.Groups[2].Value, out p) || p < 1 || p > 65535) return null;
+            }
+            else if (s.Contains(":"))
+            {
+                return null;
+            }
+            if (string.IsNullOrEmpty(h) || Regex.IsMatch(h, @"^\d+$") || h.Length > 253) return null;
+            if (!Regex.IsMatch(h, @"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")) return null;
+            return Tuple.Create(h, p);
+        }
+
+        public static string GetRelayError(string raw)
+        {
+            var s = (raw ?? "").Trim();
+            if (string.IsNullOrEmpty(s)) return "Enter a PsyNet relay server address (e.g. relay.example.com:27779).";
+            if (Regex.IsMatch(s, @"^\d+$")) return "'" + s + "' is a port number, not a server address. Include the hostname or IP (e.g. myserver.com:" + s + ").";
+            return "Invalid relay address. Use hostname:port or IP:port (e.g. relay.example.com:27779).";
+        }
+
+        public static OnlineInvite ParseOnlineInvite(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw) || raw.Length > 160 || Regex.IsMatch(raw, @"[\x00-\x1F\x7F]"))
+                return null;
+            var s = raw.Trim();
+            if (s.StartsWith("psycoop://", StringComparison.OrdinalIgnoreCase))
+            {
+                var rest = s.Substring(10).Trim();
+                var m = Regex.Match(rest, @"^([^/]+)/([A-Za-z0-9_-]{2,32})/?$");
+                if (m.Success)
+                {
+                    var hp = ParseRelayHostPort(m.Groups[1].Value, 27779);
+                    var rc = m.Groups[2].Value;
+                    if (hp != null && !Regex.IsMatch(rc, @"^\d+$"))
+                        return new OnlineInvite { RoomCode = rc, Host = hp.Item1, Port = hp.Item2 };
+                }
+                return null;
+            }
+            var m2 = Regex.Match(s, @"^([A-Za-z0-9_-]{2,32})@(.+)$");
+            if (m2.Success)
+            {
+                var rc = m2.Groups[1].Value;
+                var hp = ParseRelayHostPort(m2.Groups[2].Value, 27779);
+                if (hp != null && !Regex.IsMatch(rc, @"^\d+$"))
+                    return new OnlineInvite { RoomCode = rc, Host = hp.Item1, Port = hp.Item2 };
+            }
+            return null;
+        }
+
+        static string NormalizeFilterText(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "";
+            var s = raw.ToLowerInvariant().Replace('@', 'a').Replace('4', 'a').Replace('3', 'e')
+                .Replace('1', 'i').Replace('0', 'o').Replace('$', 's').Replace('5', 's').Replace('7', 't');
+            return Regex.Replace(s, @"[^a-z0-9]+", " ").Trim();
+        }
+
+        public static bool TestWordBlocked(string candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) return false;
+            if (!wordFilterLoaded)
+            {
+                wordFilterLoaded = true;
+                try
+                {
+                    var cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PsyCoopDX");
+                    var cacheFile = Path.Combine(cacheDir, "word_filter_cache.txt");
+                    bool needFetch = !File.Exists(cacheFile) || (DateTime.UtcNow - File.GetLastWriteTimeUtc(cacheFile)).TotalDays >= 7;
+                    if (needFetch)
+                    {
+                        try
+                        {
+                            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                            using (var wc = new WebClient())
+                            {
+                                wc.Headers[HttpRequestHeader.UserAgent] = "PsyCoopDX-WinLauncher/" + ProductInfo.Version;
+                                var txt = wc.DownloadString("https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/master/en");
+                                if (!string.IsNullOrEmpty(txt) && txt.Length <= 524288)
+                                {
+                                    Directory.CreateDirectory(cacheDir);
+                                    File.WriteAllText(cacheFile, txt, Encoding.UTF8);
+                                }
+                            }
+                        }
+                        catch (Exception) { }
+                    }
+                    if (File.Exists(cacheFile))
+                    {
+                        foreach (var line in File.ReadAllLines(cacheFile, Encoding.UTF8))
+                        {
+                            var t = (line ?? "").Trim();
+                            if (t.Length == 0 || t.StartsWith("#")) continue;
+                            var norm = NormalizeFilterText(t);
+                            if (norm.Length < 2) continue;
+                            if (norm.Contains(" ")) blockedPhrases.Add(norm);
+                            else blockedWords.Add(norm);
+                        }
+                    }
+                }
+                catch (Exception) { }
+            }
+            var n = NormalizeFilterText(candidate);
+            if (string.IsNullOrEmpty(n)) return false;
+            var padded = " " + n + " ";
+            foreach (var ph in blockedPhrases)
+                if (padded.Contains(" " + ph + " ")) return true;
+            foreach (var tok in n.Split(' '))
+                if (blockedWords.Contains(tok)) return true;
+            var compact = n.Replace(" ", "");
+            return compact.Length >= 4 && blockedWords.Contains(compact);
+        }
+
+        public static List<LobbyEntry> ScanLanLobbies(int timeoutMs = 1500)
+        {
+            var found = new Dictionary<string, LobbyEntry>(StringComparer.OrdinalIgnoreCase);
+            var localLan = GetLocalLanIp();
+            var m = Regex.Match(localLan, @"^(\d+\.\d+\.\d+)\.");
+            var localSub = m.Success ? m.Groups[1].Value : "";
+            try
+            {
+                using (var udp = new UdpClient())
+                {
+                    udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                    udp.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoveryPort));
+                    udp.Client.ReceiveTimeout = 200;
+                    var sw = Stopwatch.StartNew();
+                    while (sw.ElapsedMilliseconds < timeoutMs)
+                    {
+                        try
+                        {
+                            var ep = new IPEndPoint(IPAddress.Any, 0);
+                            var bytes = udp.Receive(ref ep);
+                            var text = Encoding.UTF8.GetString(bytes);
+                            if (!text.StartsWith("PSYCOOP1|", StringComparison.Ordinal)) continue;
+                            var parts = text.Split('|');
+                            if (parts.Length < 7) continue;
+                            int port;
+                            if (!int.TryParse(parts[1], out port) || port < 1 || port > 65535) continue;
+                            var senderIp = ep.Address.ToString();
+                            var key = parts[6].Trim().ToLowerInvariant() + ":" + port;
+                            var chosenIp = senderIp;
+                            LobbyEntry prev;
+                            if (found.TryGetValue(key, out prev) && prev.Ip != senderIp && !string.IsNullOrEmpty(localSub))
+                            {
+                                bool exSame = prev.Ip.StartsWith(localSub + ".");
+                                bool newSame = senderIp.StartsWith(localSub + ".");
+                                if (exSame && !newSame) chosenIp = prev.Ip;
+                            }
+                            bool hasPw = parts.Length >= 8 && parts[7].Trim() == "1";
+                            var sName = parts.Length >= 9 && !string.IsNullOrWhiteSpace(parts[8]) ? SanitizeIniValue(parts[8], 48) : (SanitizeIniValue(parts[6], 32) + "'s Lobby");
+                            found[key] = new LobbyEntry
+                            {
+                                Ip = chosenIp,
+                                Port = port,
+                                Players = SanitizeIniValue(parts[2], 8) + "/" + SanitizeIniValue(parts[3], 8),
+                                Mode = SanitizeIniValue(parts[4], 24),
+                                Level = SanitizeIniValue(parts[5], 16),
+                                Host = SanitizeIniValue(parts[6], 32),
+                                HasPassword = hasPw,
+                                ServerName = sName,
+                            };
+                        }
+                        catch (SocketException) { }
+                    }
+                }
+            }
+            catch (Exception) { }
+            return found.Values.ToList();
+        }
+
+        public static RelayQueryResult PingRelayServer(string relaySpec)
+        {
+            var hp = ParseRelayHostPort(relaySpec, 27779);
+            if (hp == null) return new RelayQueryResult { Message = GetRelayError(relaySpec) };
+            try
+            {
+                using (var udp = new UdpClient())
+                {
+                    udp.Client.ReceiveTimeout = 1200;
+                    var sw = Stopwatch.StartNew();
+                    var req = Encoding.UTF8.GetBytes("PSYRELAY1|PING");
+                    udp.Send(req, req.Length, hp.Item1, hp.Item2);
+                    var ep = new IPEndPoint(IPAddress.Any, 0);
+                    var bytes = udp.Receive(ref ep);
+                    int ms = Math.Max(1, (int)sw.ElapsedMilliseconds);
+                    var parts = Encoding.UTF8.GetString(bytes).Trim().Split('|');
+                    if (parts.Length >= 2 && parts[0] == "PSYRELAY1" && parts[1] == "PONG")
+                    {
+                        int pub = 0;
+                        if (parts.Length >= 3) int.TryParse(parts[2], out pub);
+                        var label = parts.Length >= 5 && !string.IsNullOrWhiteSpace(parts[4]) ? parts[4].Trim() + " - " : "";
+                        var motd = parts.Length >= 6 && !string.IsNullOrWhiteSpace(parts[5]) ? " | " + parts[5].Trim() : "";
+                        var noun = pub == 1 ? "public server" : "public servers";
+                        return new RelayQueryResult
+                        {
+                            Reachable = true,
+                            LatencyMs = ms,
+                            PublicRooms = pub,
+                            Message = label + "Online (" + ms + " ms) - " + pub + " " + noun + motd,
+                        };
+                    }
+                    return new RelayQueryResult { Message = "Unexpected response from " + hp.Item1 + ":" + hp.Item2 + "." };
+                }
+            }
+            catch (Exception)
+            {
+                return new RelayQueryResult { Message = "No response from " + hp.Item1 + ":" + hp.Item2 + " (is psycoop_relay running on UDP " + hp.Item2 + "?)." };
+            }
+        }
+
+        public static RelayQueryResult QueryRelayLobbies(string relaySpec)
+        {
+            var hp = ParseRelayHostPort(relaySpec, 27779);
+            if (hp == null) return new RelayQueryResult { Message = GetRelayError(relaySpec) };
+            var found = new Dictionary<string, LobbyEntry>(StringComparer.OrdinalIgnoreCase);
+            bool reachable = false;
+            int latencyMs = 0;
+            try
+            {
+                using (var udp = new UdpClient())
+                {
+                    udp.Client.ReceiveTimeout = 350;
+                    var sw = Stopwatch.StartNew();
+                    var req = Encoding.UTF8.GetBytes("PSYRELAY1|LIST");
+                    udp.Send(req, req.Length, hp.Item1, hp.Item2);
+                    while (sw.ElapsedMilliseconds < 1200)
+                    {
+                        try
+                        {
+                            var ep = new IPEndPoint(IPAddress.Any, 0);
+                            var bytes = udp.Receive(ref ep);
+                            if (latencyMs == 0) latencyMs = Math.Max(1, (int)sw.ElapsedMilliseconds);
+                            var parts = Encoding.UTF8.GetString(bytes).Trim().Split('|');
+                            if (parts.Length >= 2 && parts[0] == "PSYRELAY1" && parts[1] == "LIST_END")
+                            {
+                                reachable = true;
+                                break;
+                            }
+                            if (parts.Length >= 10 && parts[0] == "PSYRELAY1" && parts[1] == "LOBBY")
+                            {
+                                reachable = true;
+                                int port;
+                                if (!int.TryParse(parts[4], out port) || port < 1 || port > 65535) continue;
+                                bool hasPw = parts.Length >= 11 && parts[10] == "1";
+                                var hostName = SanitizeIniValue(parts[9], 32);
+                                var sName = parts.Length >= 12 && !string.IsNullOrWhiteSpace(parts[11]) ? SanitizeIniValue(parts[11], 48) : (hostName + "'s Lobby");
+                                if (TestWordBlocked(sName) || TestWordBlocked(hostName)) continue;
+                                found[parts[2]] = new LobbyEntry
+                                {
+                                    RoomCode = SanitizeIniValue(parts[2], 32),
+                                    Ip = SanitizeIniValue(parts[3], 64),
+                                    Port = port,
+                                    Players = SanitizeIniValue(parts[5], 8) + "/" + SanitizeIniValue(parts[6], 8),
+                                    Mode = SanitizeIniValue(parts[7], 24),
+                                    Level = SanitizeIniValue(parts[8], 16),
+                                    Host = hostName,
+                                    HasPassword = hasPw,
+                                    ServerName = sName,
+                                    RelayHost = hp.Item1,
+                                    RelayPort = hp.Item2,
+                                };
+                            }
+                        }
+                        catch (SocketException)
+                        {
+                            if (found.Count > 0) break;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                return new RelayQueryResult { Message = "Could not reach " + hp.Item1 + ":" + hp.Item2 + " (" + ex.Message + ")." };
+            }
+            var list = found.Values.ToList();
+            if (reachable)
+            {
+                var noun = list.Count == 1 ? "public server" : "public servers";
+                return new RelayQueryResult
+                {
+                    Reachable = true,
+                    LatencyMs = latencyMs,
+                    PublicRooms = list.Count,
+                    Lobbies = list,
+                    Message = "Online (" + latencyMs + " ms) - " + list.Count + " " + noun,
+                };
+            }
+            return new RelayQueryResult { Message = "No response from " + hp.Item1 + ":" + hp.Item2 + ". Check address or start psycoop_relay." };
+        }
+
+        static string Sha256File(string path)
+        {
+            using (var sha = SHA256.Create())
+            using (var fs = File.OpenRead(path))
+                return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+        }
+
+        static void ApplyInheritedProfileFixes(string gameDir, IDictionary<string, object> plCfg)
+        {
+            if (plCfg == null) return;
+            var f = MiniJson.Dict(plCfg, "fixes");
+            var globalUpdates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (f == null || MiniJson.Bool(f, "uninvert_camera", true))
+            {
+                globalUpdates["InvertCamVert"] = "true";
+                globalUpdates["InvertCamHoriz"] = "true";
+                globalUpdates["InvertFPCam"] = "false";
+            }
+            if (f != null && MiniJson.Bool(f, "disable_smart_camera", false))
+                globalUpdates["SmartCamera"] = "false";
+            var inputUpdates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (f == null || MiniJson.Bool(f, "fix_controller_spin", true))
+            {
+                inputUpdates["LookUp_Alt"] = "JoyRotY";
+                inputUpdates["LookDown_Alt"] = "JoyRotY";
+                inputUpdates["LookLeft_Alt"] = "JoyRotX";
+                inputUpdates["LookRight_Alt"] = "JoyRotX";
+            }
+            if (globalUpdates.Count == 0 && inputUpdates.Count == 0) return;
+
+            string[] roots =
+            {
+                Path.Combine(gameDir, "Profiles"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Psychonauts", "Profiles"),
+            };
+            foreach (var root in roots)
+            {
+                if (!Directory.Exists(root)) continue;
+                foreach (var ini in Directory.EnumerateFiles(root, "*.ini", SearchOption.AllDirectories))
+                {
+                    var fn = Path.GetFileName(ini);
+                    if (fn.Equals("DisplaySettings.ini", StringComparison.OrdinalIgnoreCase) || fn.Equals("psygraphics.ini", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    try
+                    {
+                        var raw = File.ReadAllText(ini, new UTF8Encoding(false));
+                        var nl = raw.Contains("\r\n") ? "\r\n" : "\n";
+                        var lines = raw.Replace("\r\n", "\n").Split('\n').ToList();
+                        if (lines.Count > 0 && lines[lines.Count - 1] == "") lines.RemoveAt(lines.Count - 1);
+                        var outLines = new List<string>();
+                        var sec = "";
+                        var doneG = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        var doneI = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var line in lines)
+                        {
+                            var t = line.Trim();
+                            if (t.StartsWith("[") && t.EndsWith("]"))
+                            {
+                                sec = t.Substring(1, t.Length - 2).Trim().ToLowerInvariant();
+                                outLines.Add(line);
+                                continue;
+                            }
+                            int eq = line.IndexOf('=');
+                            if (eq > 0 && (sec == "global" || sec == "input"))
+                            {
+                                var k = line.Substring(0, eq).Trim();
+                                var map = sec == "global" ? globalUpdates : inputUpdates;
+                                var done = sec == "global" ? doneG : doneI;
+                                string val;
+                                if (map.TryGetValue(k, out val))
+                                {
+                                    if (done.Add(k))
+                                        outLines.Add(k + "=" + val);
+                                    continue;
+                                }
+                            }
+                            outLines.Add(line);
+                        }
+                        var remG = globalUpdates.Where(kv => !doneG.Contains(kv.Key)).ToList();
+                        if (remG.Count > 0)
+                        {
+                            outLines.Add("[Global]");
+                            foreach (var kv in remG) outLines.Add(kv.Key + "=" + kv.Value);
+                        }
+                        var remI = inputUpdates.Where(kv => !doneI.Contains(kv.Key)).ToList();
+                        if (remI.Count > 0)
+                        {
+                            outLines.Add("[Input]");
+                            foreach (var kv in remI) outLines.Add(kv.Key + "=" + kv.Value);
+                        }
+                        var updated = string.Join(nl, outLines) + nl;
+                        if (updated != raw) File.WriteAllText(ini, updated, new UTF8Encoding(false));
+                    }
+                    catch (Exception) { }
+                }
+            }
+        }
+
+        public static void Launch(LaunchOptions opts)
+        {
+            var gameDir = (opts.GameDir ?? "").Trim();
+            if (!IsValidGameDir(gameDir))
+                throw new InvalidOperationException("Select a valid Psychonauts folder containing Psychonauts.exe.");
+
+            var srcDll = Path.Combine(AppDir, "dinput8.dll");
+            var dstDll = Path.Combine(gameDir, "dinput8.dll");
+            bool samePath = File.Exists(srcDll) && File.Exists(dstDll) &&
+                string.Equals(Path.GetFullPath(srcDll), Path.GetFullPath(dstDll), StringComparison.OrdinalIgnoreCase);
+            bool identical = File.Exists(srcDll) && File.Exists(dstDll) && !samePath && Sha256File(srcDll) == Sha256File(dstDll);
+            if (File.Exists(srcDll) && !samePath && !identical)
+            {
+                File.Copy(srcDll, dstDll, true);
+                WindowsFiles.Unblock(dstDll);
+            }
+            else if (!File.Exists(dstDll))
+            {
+                throw new InvalidOperationException("dinput8.dll was not found next to PsyCoopDX.exe or in the Psychonauts folder.");
+            }
+
+            // Copy sample Lua mods folder into the game directory if not present yet.
+            var srcMods = Path.Combine(AppDir, "mods");
+            var dstMods = Path.Combine(gameDir, "mods");
+            if (Directory.Exists(srcMods) && !Directory.Exists(dstMods))
+            {
+                try
+                {
+                    Directory.CreateDirectory(dstMods);
+                    foreach (var f in Directory.GetFiles(srcMods, "*.lua"))
+                        File.Copy(f, Path.Combine(dstMods, Path.GetFileName(f)), false);
+                }
+                catch (Exception) { }
+            }
+
+            var pName = SanitizeIniValue(opts.PlayerName, 32);
+            if (string.IsNullOrEmpty(pName)) pName = "Raz";
+            var sName = SanitizeIniValue(opts.ServerName, 64).Replace('|', '-');
+            var rCode = Regex.Replace(opts.RoomCode ?? "", @"[^A-Za-z0-9_-]", "");
+
+            if (TestWordBlocked(pName) || TestWordBlocked(sName) || TestWordBlocked(rCode))
+                throw new InvalidOperationException("Player Name, Server Name, or Room Code contains blocked language. Please choose a different name.");
+
+            var iniLines = new[]
+            {
+                "[psycoopdx]",
+                "mode = " + SanitizeIniValue(opts.Mode, 16),
+                "host = " + SanitizeIniValue(opts.HostIp, 64),
+                "port = " + Clamp(opts.Port, 1, 65535),
+                "name = " + pName,
+                "character = " + SanitizeIniValue(opts.Character, 32),
+                "gamemode = " + SanitizeIniValue(opts.Gamemode, 32),
+                "skip_intro = " + (opts.SkipIntro ? "true" : "false"),
+                "keep_cutscenes = " + (opts.KeepCutscenes ? "true" : "false"),
+                "start_level = " + SanitizeIniValue(opts.StartLevel, 16),
+                "relay_host = " + SanitizeIniValue(opts.RelayHost, 64),
+                "relay_port = " + Clamp(opts.RelayPort, 1, 65535),
+                "room_code = " + rCode,
+                "server_name = " + sName,
+                "public_listing = " + (opts.PublicListing ? "true" : "false"),
+                "unlock_all_powers = " + (opts.UnlockAllPowers ? "true" : "false"),
+                "unlock_all_items = " + (opts.UnlockAllItems ? "true" : "false"),
+                "player_collision = " + (opts.PlayerCollision ? "true" : "false"),
+                "friendly_fire = " + (opts.FriendlyFire ? "true" : "false"),
+                "enemy_damage_pct = " + Clamp(opts.EnemyDamagePct, 50, 400),
+                "enemy_health_pct = " + Clamp(opts.EnemyHealthPct, 50, 500),
+                "enemy_speed_pct = " + Clamp(opts.EnemySpeedPct, 50, 250),
+                "gravity_pct = " + Clamp(opts.GravityPct, 25, 200),
+                "player_speed_pct = " + Clamp(opts.PlayerSpeedPct, 50, 250),
+                "player_scale_pct = " + Clamp(opts.PlayerScalePct, 50, 175),
+                "one_hit_ko = " + (opts.OneHitKo ? "true" : "false"),
+                "enemies_attack = " + (opts.EnemiesAttack ? "true" : "false"),
+                "attack_passive_animals = " + (opts.AttackPassiveAnimals ? "true" : "false"),
+                "peaceful_aggressive_animals = " + (opts.PeacefulAggressiveAnimals ? "true" : "false"),
+                "coop_revive = " + (opts.CoopRevive ? "true" : "false"),
+                "shared_healing = " + (opts.SharedHealing ? "true" : "false"),
+                "show_radar = " + (opts.ShowRadar ? "true" : "false"),
+                "compact_hud = " + (opts.CompactHud ? "true" : "false"),
+                "hub_warp_portal = " + (opts.HubWarpPortal ? "true" : "false"),
+                "show_story_intro = " + (opts.ShowStoryIntro ? "true" : "false"),
+                "free_roam_override = " + (opts.FreeRoamOverride ? "true" : "false"),
+                "coop_save_slot = " + Regex.Replace((opts.CoopSaveSlot ?? "").ToLowerInvariant(), @"[^a-z0-9_-]", ""),
+                "hide_time_sec = " + Clamp(opts.HideTimeSec, 5, 120),
+                "round_time_sec = " + Clamp(opts.RoundTimeSec, 30, 600),
+                "caught_join_seekers = " + (opts.CaughtJoinSeekers ? "true" : "false"),
+                "initial_seekers = " + Clamp(opts.InitialSeekers, 1, 3),
+                "seeker_start_map = " + SanitizeIniValue(opts.SeekerStartMap, 16),
+                "tag_shield_sec = " + Clamp(opts.TagShieldSec, 1, 10),
+                "score_goal = " + Clamp(opts.ScoreGoal, 50, 1000),
+            };
+            var iniPath = Path.Combine(gameDir, "psycoopdx.ini");
+            File.WriteAllText(iniPath, string.Join("\r\n", iniLines) + "\r\n", new UTF8Encoding(false));
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = Path.Combine(gameDir, "Psychonauts.exe"),
+                WorkingDirectory = gameDir,
+                UseShellExecute = false,
+            };
+
+            var plCfg = GetPsychonautsLauncherConfig();
+            bool limitCpu = false;
+            if (plCfg != null)
+            {
+                ApplyInheritedProfileFixes(gameDir, plCfg);
+                var extra = (MiniJson.Str(plCfg, "extra_args", "") ?? "").Trim();
+                if (!string.IsNullOrEmpty(extra)) psi.Arguments = extra;
+                var eg = MiniJson.Dict(plCfg, "enhanced_graphics");
+                if (eg != null)
+                {
+                    var lod = MiniJson.Str(eg, "lod_mode");
+                    if (!string.IsNullOrEmpty(lod)) psi.EnvironmentVariables["PSY_GFX_LOD"] = lod;
+                    if (eg.ContainsKey("draw_distance_scale")) psi.EnvironmentVariables["PSY_GFX_DRAW_DIST"] = MiniJson.Double(eg, "draw_distance_scale", 1.0).ToString("0.00", CultureInfo.InvariantCulture);
+                    var fog = MiniJson.Str(eg, "fog_mode");
+                    if (!string.IsNullOrEmpty(fog)) psi.EnvironmentVariables["PSY_GFX_FOG"] = fog;
+                    if (eg.ContainsKey("anisotropic_filtering")) psi.EnvironmentVariables["PSY_GFX_AF"] = MiniJson.Int(eg, "anisotropic_filtering", 0).ToString(CultureInfo.InvariantCulture);
+                    if (eg.ContainsKey("msaa_samples")) psi.EnvironmentVariables["PSY_GFX_MSAA"] = MiniJson.Int(eg, "msaa_samples", 0).ToString(CultureInfo.InvariantCulture);
+                    if (eg.ContainsKey("texture_lod_bias")) psi.EnvironmentVariables["PSY_GFX_MIP_BIAS"] = MiniJson.Double(eg, "texture_lod_bias", 0.0).ToString("0.00", CultureInfo.InvariantCulture);
+                    if (eg.ContainsKey("fov_override")) psi.EnvironmentVariables["PSY_GFX_FOV"] = MiniJson.Int(eg, "fov_override", 0).ToString(CultureInfo.InvariantCulture);
+                    if (eg.ContainsKey("blur_quality")) psi.EnvironmentVariables["PSY_GFX_BLUR_QUALITY"] = MiniJson.Int(eg, "blur_quality", 1).ToString(CultureInfo.InvariantCulture);
+                    if (eg.ContainsKey("shadow_resolution")) psi.EnvironmentVariables["PSY_GFX_SHADOW_RES"] = MiniJson.Int(eg, "shadow_resolution", 1).ToString(CultureInfo.InvariantCulture);
+                    if (eg.ContainsKey("alpha_to_coverage")) psi.EnvironmentVariables["PSY_GFX_ALPHA_TO_COV"] = MiniJson.Bool(eg, "alpha_to_coverage", false) ? "1" : "0";
+                    if (eg.ContainsKey("trilinear_filtering")) psi.EnvironmentVariables["PSY_GFX_TRILINEAR"] = MiniJson.Bool(eg, "trilinear_filtering", false) ? "1" : "0";
+                }
+                var fixes = MiniJson.Dict(plCfg, "fixes");
+                bool uninv = fixes == null || MiniJson.Bool(fixes, "uninvert_camera", true);
+                bool noSmart = fixes != null && MiniJson.Bool(fixes, "disable_smart_camera", false);
+                bool hiDpi = fixes == null || MiniJson.Bool(fixes, "windows_high_dpi_fix", true);
+                bool xpCompat = fixes != null && MiniJson.Bool(fixes, "windows_compat_mode", false);
+                limitCpu = fixes != null && MiniJson.Bool(fixes, "windows_limit_cpu_cores", false);
+
+                psi.EnvironmentVariables["PSYCOOP_UNINVERT_CAMERA"] = uninv ? "1" : "0";
+                psi.EnvironmentVariables["PSYCOOP_DISABLE_SMART_CAMERA"] = noSmart ? "1" : "0";
+                var layers = new List<string>();
+                if (hiDpi) layers.Add("HIGHDPIAWARE");
+                if (xpCompat) layers.Add("WINXPSP3");
+                if (layers.Count > 0) psi.EnvironmentVariables["__COMPAT_LAYER"] = string.Join(" ", layers);
+            }
+
+            // Password is passed ONLY via environment variable so plaintext is never written to psycoopdx.ini.
+            psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = SanitizeIniValue(opts.Password, 64);
+
+            bool isSteam = gameDir.ToLowerInvariant().Contains("steamapps") ||
+                File.Exists(Path.Combine(gameDir, "steam_api.dll")) ||
+                File.Exists(Path.Combine(gameDir, "steam_appid.txt"));
+            if (isSteam)
+            {
+                psi.EnvironmentVariables["SteamAppId"] = "3830";
+                psi.EnvironmentVariables["SteamGameId"] = "3830";
+            }
+
+            var proc = Process.Start(psi);
+            if (proc == null)
+                throw new InvalidOperationException("Failed to start Psychonauts.exe.");
+            if (limitCpu)
+            {
+                try { proc.ProcessorAffinity = (IntPtr)3; } catch (Exception) { }
+            }
+        }
+
+        public static int RemoveModFromGameDir(string gameDir)
+        {
+            if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir)) return 0;
+            int removed = 0;
+            foreach (var name in new[] { "dinput8.dll", "psycoopdx.ini", "psycoopdx.log" })
+            {
+                var p = Path.Combine(gameDir, name);
+                if (File.Exists(p))
+                {
+                    File.SetAttributes(p, FileAttributes.Normal);
+                    File.Delete(p);
+                    removed++;
+                }
+            }
+            return removed;
+        }
+
+        static bool IsTrustedUrl(string url)
+        {
+            Uri uri;
+            if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out uri)) return false;
+            return string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase) && AllowedHosts.Contains(uri.Host);
+        }
+
+        static Tuple<int, int, int, int, int> ParseSemver(string tag)
+        {
+            var clean = (tag ?? "").Trim().TrimStart('v', 'V');
+            var parts = clean.Split(new[] { '-' }, 2);
+            var nums = parts[0].Split('.').Select(p => { int n; return int.TryParse(p, out n) ? n : 0; }).ToArray();
+            int maj = nums.Length > 0 ? nums[0] : 0;
+            int min = nums.Length > 1 ? nums[1] : 0;
+            int pat = nums.Length > 2 ? nums[2] : 0;
+            if (parts.Length < 2) return Tuple.Create(maj, min, pat, 3, 0);
+            var pre = parts[1].ToLowerInvariant();
+            int rank = pre.StartsWith("rc") ? 2 : pre.StartsWith("beta") ? 1 : 0;
+            var digits = new string(pre.Where(char.IsDigit).ToArray());
+            int d;
+            return Tuple.Create(maj, min, pat, rank, int.TryParse(digits, out d) ? d : 0);
+        }
+
+        public static ReleaseUpdateInfo CheckForUpdate()
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            string raw;
+            using (var wc = new WebClient())
+            {
+                wc.Headers[HttpRequestHeader.UserAgent] = "PsyCoopDX-WinLauncher/" + ProductInfo.Version;
+                wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+                wc.Encoding = Encoding.UTF8;
+                raw = wc.DownloadString("https://api.github.com/repos/" + ProductInfo.RepoSlug + "/releases?per_page=10");
+            }
+            var list = MiniJson.Parse(raw) as List<object>;
+            if (list == null) return null;
+            var cur = ParseSemver("v" + ProductInfo.Version);
+            foreach (var item in list)
+            {
+                var rel = item as IDictionary<string, object>;
+                if (rel == null || MiniJson.Bool(rel, "draft")) continue;
+                var tag = (MiniJson.Str(rel, "tag_name", "") ?? "").Trim();
+                if (string.IsNullOrEmpty(tag)) continue;
+                if (Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ParseSemver(tag), cur) <= 0) return null;
+
+                var htmlUrl = MiniJson.Str(rel, "html_url", ProductInfo.RepoUrl + "/releases");
+                if (!IsTrustedUrl(htmlUrl) || !htmlUrl.StartsWith("https://github.com/coreydwillis/psycoopdx/releases/", StringComparison.OrdinalIgnoreCase))
+                    htmlUrl = ProductInfo.RepoUrl + "/releases";
+
+                var info = new ReleaseUpdateInfo { Tag = tag, HtmlUrl = htmlUrl };
+                foreach (var aObj in MiniJson.List(rel, "assets"))
+                {
+                    var a = aObj as IDictionary<string, object>;
+                    if (a == null) continue;
+                    var name = MiniJson.Str(a, "name", "") ?? "";
+                    var dl = MiniJson.Str(a, "browser_download_url", "") ?? "";
+                    if (name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase) && IsTrustedUrl(dl))
+                    {
+                        var digest = MiniJson.Str(a, "digest", "") ?? "";
+                        info.AssetName = name;
+                        info.AssetUrl = dl;
+                        info.Sha256 = digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest.Substring(7).ToLowerInvariant() : "";
+                        break;
+                    }
+                }
+                return info;
+            }
+            return null;
+        }
+
+        public static void DownloadAndRunUpdate(ReleaseUpdateInfo upd)
+        {
+            if (upd == null || !upd.CanSelfInstall || !IsTrustedUrl(upd.AssetUrl))
+                throw new InvalidOperationException("No trusted Windows Setup installer was found for this release.");
+
+            var tmpDir = Path.Combine(Path.GetTempPath(), "PsyCoopDX-update-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            var safeName = Regex.Replace(Path.GetFileName(upd.AssetName), @"[^A-Za-z0-9._-]", "_");
+            var setupPath = Path.Combine(tmpDir, safeName);
+
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            using (var wc = new WebClient())
+            {
+                wc.Headers[HttpRequestHeader.UserAgent] = "PsyCoopDX-WinLauncher/" + ProductInfo.Version;
+                wc.DownloadFile(upd.AssetUrl, setupPath);
+            }
+
+            if (!string.IsNullOrEmpty(upd.Sha256))
+            {
+                var actual = Sha256File(setupPath);
+                if (!string.Equals(actual, upd.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { File.Delete(setupPath); } catch (Exception) { }
+                    throw new InvalidOperationException("Downloaded installer failed SHA-256 verification.");
+                }
+            }
+
+            var appDir = AppDir.TrimEnd('\\');
+            var args = "/install /open /keepshortcuts /dir=\"" + appDir + "\" /waitpid=" + Process.GetCurrentProcess().Id;
+            Process.Start(new ProcessStartInfo(setupPath, args)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = tmpDir,
+            });
+        }
+    }
+}

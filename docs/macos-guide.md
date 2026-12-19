@@ -25,7 +25,7 @@ xattr -dr com.apple.quarantine ./psycoopdx-macos-x86_64
 
 ## Alternative: Windows Copy via Whisky / CrossOver / Wine
 
-If you only have the Windows copy of *Psychonauts*, you can still play on macOS using `psycoopdx-win32-x86.zip`:
+If you only have the Windows copy of *Psychonauts*, you can still play on macOS by running `PsyCoopDX_<version>_Windows_Setup.exe` inside your Wine/CrossOver bottle (or copying `dinput8.dll` from an install):
 1. Drop `dinput8.dll` and `psycoopdx.ini` next to `Psychonauts.exe` in your bottle.
 2. Add a Wine DLL override for `dinput8` set to **`native, builtin`** (or launch with `WINEDLLOVERRIDES="dinput8=n,b"`).
 

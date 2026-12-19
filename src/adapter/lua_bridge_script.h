@@ -2912,7 +2912,8 @@ if __psycoop_helpers_loaded == 1 then return end
         return 0
     end
 
-    function __psycoop_call_exact(fn, args)
+)lua"
+R"lua(    function __psycoop_call_exact(fn, args)
         local n = args.n or 0
         if n == 0 then return fn()
         elseif n == 1 then return fn(args[1])
@@ -3186,7 +3187,8 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
             end
         elseif kind == "GD" then
             if Global and Global.goalManager and Global.goalManager.deactivate then
-                Global.goalManager:deactivate(key)
+)lua"
+R"lua(                Global.goalManager:deactivate(key)
                 if GamePrint then GamePrint('[psycoopdx] World sync goal-: ' .. key) end
             end
         elseif kind == "SM" then
@@ -3569,7 +3571,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             __psycoop_emote_aura_ticks = 66
         end
         __psycoop_local_emote_ticks = 66
-        __psycoop_local_emote_override = (type(animPath) == "string") and animPath or ""
+)lua"
+R"lua(        __psycoop_local_emote_override = (type(animPath) == "string") and animPath or ""
         if tgt and __psycoop_local_emote_override ~= "" and LoadAnim then
             LoadAnim(tgt, __psycoop_local_emote_override, 0.10, 1)
             if __psycoop_local_avatar then
@@ -3873,7 +3876,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         if not animName or animName == "" or not strfind or not strlower then return 0 end
         local a = strlower(animName)
         if strfind(a, "landsoft", 1, 1) or strfind(a, "landhard", 1, 1) or strfind(a, "landafter", 1, 1) then
-            return 1
+)lua"
+R"lua(            return 1
         end
         return 0
     end
@@ -4244,7 +4248,8 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         end
         if fist_anim then
             local fist = __psycoop_fx_fist[key]
-            if (not fist) or (IsDead and IsDead(fist) == 1) then
+)lua"
+R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
                 fist = __psycoop_spawn_fx_prop('PsyCoopFxFist_' .. key, 'characters/characterprops/raz_meleearmrt_2.plb')
                 __psycoop_fx_fist[key] = fist
             end
@@ -4513,7 +4518,8 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                             if dry < 0 then dry = -dry end
                             if (dx * dx + dy * dy + dz * dz) > 4.0 or dry > 4.0 or prev.anim ~= anim then
                                 changed = 1
-                            end
+)lua"
+R"lua(                            end
                         end
                         if changed == 1 then
                             __psycoop_npc_last_host[k] = {x = x, y = y, z = z, ry = ry, anim = anim}
@@ -4867,7 +4873,8 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             if ry then
                 local ny = ry + 180
                 if ny >= 360 then ny = ny - 360 end
-                SetOrientation(p, rx, ny, rz)
+)lua"
+R"lua(                SetOrientation(p, rx, ny, rz)
             end
         end
         if SetVelocity then SetVelocity(p, 0, 0, 0) end
@@ -5185,7 +5192,8 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
             if GetPosition then
                 local x, y, z = GetPosition(p)
                 if x then
-                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
+)lua"
+R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
                     if __psycoop_local_avatar and SetPosition then SetPosition(__psycoop_local_avatar, x, y, z) end
                 end
             end
@@ -5503,7 +5511,8 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                     __psycoop_play_action_sfx(animName, __psycoop_puppet_sfx_attack[id], __psycoop_puppet_sfx_hurt[id], p_is_raz, id)
                     __psycoop_puppet_sfx_cd[id] = 16
                 elseif p_djmp and p_asig ~= "" and (__psycoop_puppet_djump_seq[id] or "") ~= p_asig then
-                    __psycoop_puppet_djump_seq[id] = p_asig
+)lua"
+R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
                     if (__psycoop_puppet_sfx_djump[id] or "") ~= "" then
                         __psycoop_play_random_sfx(__psycoop_puppet_sfx_djump[id], 0, 0, id)
                     else
@@ -6053,7 +6062,8 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         local pass = 2
         while pass >= 1 and chosen_n < 10 do
             local idx = 1
-            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
+)lua"
+R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
                 local c = __psycoop_koth_cand[idx]
                 if c and c.p == pass then
                     local ok = 1
@@ -6322,7 +6332,8 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         if hb(f, 4096) == 1 then
             local dst = __psycoop_fx_duster[key]
             if (not dst) or (IsDead and IsDead(dst) == 1) then
-                dst = __psycoop_spawn_fx_prop('PsyCoopFxDuster_' .. key, 'GlobalModels/Objects/HeldObjects/Duster_Spinners.plb')
+)lua"
+R"lua(                dst = __psycoop_spawn_fx_prop('PsyCoopFxDuster_' .. key, 'GlobalModels/Objects/HeldObjects/Duster_Spinners.plb')
                 __psycoop_fx_duster[key] = dst
                 if dst and LoadAnim then LoadAnim(dst, 'anims/objects/duster/Duster_spinner_SpinCycle.jan', 0.04, 1) end
             end
@@ -6637,7 +6648,8 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
                 if type(amt) == "number" and amt > 0 then
                     local scaled = __psycoop_scale_incoming_dmg(amt)
                     if scaled <= 0 then return end
-                    if __psycoop_try_enter_downed(self, scaled) == 1 then return end
+)lua"
+R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then return end
                     __psycoop_in_player_dmg_hook = 1
                     local res = orig(self, scaled, a2, a3)
                     __psycoop_in_player_dmg_hook = 0
@@ -7239,7 +7251,8 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
             if Global and Global.player then
                 local p = Global.player
                 if SetPosition and dx and dy and dz and (dx ~= 0 or dy ~= 0 or dz ~= 0) then
-                    SetPosition(p, dx, dy, dz)
+)lua"
+R"lua(                    SetPosition(p, dx, dy, dz)
                 end
                 if SetVelocity then SetVelocity(p, 0, -90, 0) end
                 if SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
@@ -7723,7 +7736,8 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         local k, slot = next(__psycoop_enemy_target_slot, nil)
         while k ~= nil do
             if slot and slot >= 0 then
-                local ent = __psycoop_tracked_enemies[k]
+)lua"
+R"lua(                local ent = __psycoop_tracked_enemies[k]
                 local puppet = __psycoop_puppets[slot]
                 if ent and puppet and (not IsDead or (IsDead(ent) ~= 1 and IsDead(puppet) ~= 1)) then
                     local tx = __psycoop_puppet_last_x[slot]
@@ -8006,7 +8020,8 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             local cid = sids[i]
             if cid ~= nil then
                 if __psycoop_phys_base[cid] == nil and GetPhysicsConstant then
-                    local bv = GetPhysicsConstant(cid)
+)lua"
+R"lua(                    local bv = GetPhysicsConstant(cid)
                     if bv and bv ~= 0 then __psycoop_phys_base[cid] = bv end
                 end
                 local base = __psycoop_phys_base[cid]

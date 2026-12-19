@@ -63,16 +63,26 @@ jobs:
           ./packaging/flatpak.sh
           python3 -m unittest discover -s tests -v
 
-  build-win32:
+  build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Configure CMake (Win32 x86 for Psychonauts.exe)
-        run: cmake -B build -A Win32
-      - name: Build Release
-        run: cmake --build build --config Release
-      - name: Run tests
-        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Build Windows Fluent launcher, dinput8.dll, and Setup installer
+        shell: pwsh
+        run: ./platforms/windows/build.ps1
+      - name: Verify silent install and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-Item platforms/windows/out/PsyCoopDX_*_Windows_Setup.exe).FullName
+          $testDir = Join-Path $env:RUNNER_TEMP "psycoopdx-install-test"
+          $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
+          foreach ($req in "PsyCoopDX.exe", "PsyCoopDX_Setup.exe", "dinput8.dll", "psycoop_relay.exe") {
+            if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
+          }
+          $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
+          if (Test-Path (Join-Path $testDir "PsyCoopDX.exe")) { throw "Executable left behind after uninstall" }
 
   build-macos-x86_64:
     runs-on: macos-latest

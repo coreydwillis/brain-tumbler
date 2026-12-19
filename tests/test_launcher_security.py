@@ -389,7 +389,7 @@ class LauncherSecurityTests(unittest.TestCase):
             repo_root / "README.md",
         ]
         offenders: list[str] = []
-        text_exts = {".h", ".cpp", ".py", ".swift", ".ps1", ".bat", ".sh", ".md", ".xml", ".css", ".in", ".example", ".yml", ".yaml", ".toml", ".service", ".relay"}
+        text_exts = {".h", ".cpp", ".cs", ".py", ".swift", ".ps1", ".bat", ".sh", ".md", ".xml", ".css", ".in", ".example", ".yml", ".yaml", ".toml", ".service", ".relay"}
         for target in scan_roots:
             paths = [target] if target.is_file() else list(target.rglob("*"))
             for p in paths:
@@ -411,16 +411,16 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIsNone(parse_online_invite("psycoop://" + ("a" * 165) + "/CAMP-482"))
 
         repo_root = Path(__file__).resolve().parent.parent
-        bat_text = (repo_root / "platforms" / "windows" / "PsyCoopDX-Launcher.bat").read_text(encoding="utf-8")
-        self.assertNotIn("%*", bat_text)
-        self.assertIn("DisableDelayedExpansion", bat_text)
-
-        ps1_text = (repo_root / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
-        self.assertIn("https://github.com/coreydwillis/psycoopdx/releases/", ps1_text)
-        self.assertIn("Sanitize-IniValue $invClean 160", ps1_text)
-        # Ensure PowerShell 5.1 1-element array unrolling bug and 0-port fallback bug stay fixed
-        self.assertIn("return ,@($arr", ps1_text)
-        self.assertIn("function Get-ValidPort(", ps1_text)
+        win_cs = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted((repo_root / "platforms" / "windows").rglob("*.cs"))
+        )
+        self.assertIn("https://github.com/coreydwillis/psycoopdx/releases", win_cs)
+        self.assertIn("SanitizeIniValue", win_cs)
+        self.assertIn("GetValidPort", win_cs)
+        self.assertIn("DefaultDllImportSearchPaths(DllImportSearchPath.System32)", win_cs)
+        self.assertFalse((repo_root / "platforms" / "windows" / "PsyCoopDX-Launcher.bat").exists())
+        self.assertFalse((repo_root / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").exists())
 
         # Ensure Linux 32-bit OpenAL detector rejects ELF64 libraries and accepts ELF32 libraries
         from psycoopdx_launcher.launcher_sync import _is_elf32_file
@@ -577,15 +577,17 @@ class LauncherSecurityTests(unittest.TestCase):
         for _gid, glabel in GAMEMODES:
             self.assertLessEqual(len(glabel), 22, f"Game Mode label too long for ComboRow: {glabel}")
 
-        # Regression guard: Windows launcher must never reference undefined $bgPanel
-        ps1_text = (Path(__file__).resolve().parent.parent / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
-        self.assertNotIn("$bgPanel", ps1_text, "Undefined $bgPanel causes WinForms crash in password prompt")
-        self.assertIn("freeze_tag", ps1_text)
-        self.assertIn("hot_potato", ps1_text)
-        self.assertIn("player_scale_pct", ps1_text)
-        self.assertIn("one_hit_ko", ps1_text)
-        self.assertIn("show_radar", ps1_text)
-        self.assertIn("compact_hud", ps1_text)
+        # Regression guard: Native C# Windows launcher includes parity modes, scale, one-hit KO, and HUD options
+        win_cs = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted((Path(__file__).resolve().parent.parent / "platforms" / "windows" / "launcher").glob("*.cs"))
+        )
+        self.assertIn("freeze_tag", win_cs)
+        self.assertIn("hot_potato", win_cs)
+        self.assertIn("player_scale_pct", win_cs)
+        self.assertIn("one_hit_ko", win_cs)
+        self.assertIn("show_radar", win_cs)
+        self.assertIn("compact_hud", win_cs)
 
         # Ensure Adw.Toast disables Pango markup and every Adw.ComboRow uses the non-ellipsizing list factory
         # and never passes esc() into Adw.ComboRow (which defaults to use_markup=False in libadwaita 1.8+)
@@ -622,12 +624,10 @@ class LauncherSecurityTests(unittest.TestCase):
             mrun.assert_called_once()
 
     def test_v0967_launcher_regression_guards(self):
-        """Regression checks for Windows invite whitespace & Host row labels and macOS manual password prompt."""
+        """Regression checks for Windows invite whitespace & macOS manual password prompt."""
         repo = Path(__file__).resolve().parent.parent
-        ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
-        self.assertIn("[-\\s]+", ps1_text, "Windows Decode-InviteCode must strip whitespace as well as hyphens")
-        self.assertIn("$lblHideTime.Visible = $isParty", ps1_text, "Round Length label must remain visible for party modes")
-        self.assertIn("$lblSeekerMap.Visible = $hasSeekers", ps1_text, "Starting Seekers label must remain visible for seeker modes")
+        win_core = (repo / "platforms" / "windows" / "launcher" / "PsyCoopCore.cs").read_text(encoding="utf-8")
+        self.assertIn(r"[-\s]+", win_core, "Windows DecodeInviteCode must strip whitespace as well as hyphens")
         swift_text = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
         self.assertIn("caseInsensitiveCompare(info.roomCode)", swift_text, "macOS joinByCode must check onlineLobbies for password-protected room codes")
 
@@ -648,14 +648,10 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("hoveredCharId", swift_text)
         self.assertNotIn("Join \U0001f512", swift_text, "Use clean native SF lock icon + Locked pill instead of emoji Join buttons")
 
-        ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
-        self.assertIn("OwnerDrawFixed", ps1_text)
-        self.assertIn("Style-FlatButton", ps1_text)
-        self.assertNotIn("Style-PrimaryButton", ps1_text, "Must not reference undefined Style-PrimaryButton")
-        self.assertIn("$btnPasteJoin", ps1_text)
-        self.assertIn("$txtOnlineSearch", ps1_text)
-        self.assertIn("$tabGuide", ps1_text)
-        self.assertIn("AutoScaleMode", ps1_text)
+        win_form = (repo / "platforms" / "windows" / "launcher" / "LauncherForm.cs").read_text(encoding="utf-8")
+        self.assertIn("Theme.ScaleToDpi", win_form)
+        self.assertIn("tbOnlineSearch", win_form)
+        self.assertIn("BuildGuidePage", win_form)
 
     def test_v0969_bounty_merits_readycheck_parity(self):
         """Verify 13th mode (Psychic Bounty Hunt), Psychic Merits, and Ready-Check parity across all 3 launchers."""
@@ -682,10 +678,13 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("/readycheck", swift_app)
         self.assertIn("/merits", swift_app)
 
-        ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
-        self.assertIn('Id = "bounty_hunt"', ps1_text)
-        self.assertIn("/readycheck", ps1_text)
-        self.assertIn("/merits", ps1_text)
+        win_cs = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted((repo / "platforms" / "windows" / "launcher").glob("*.cs"))
+        )
+        self.assertIn('new ModeEntry("bounty_hunt"', win_cs)
+        self.assertIn("/readycheck", win_cs)
+        self.assertIn("/merits", win_cs)
 
     def test_v0970_60_character_roster_parity(self):
         """Verify all 15 new characters (total 60), Clem mesh, SFX fixes, physics fixes, and Flatpak sandboxing."""
@@ -704,7 +703,7 @@ class LauncherSecurityTests(unittest.TestCase):
         sync_py = (repo / "launcher" / "psycoopdx_launcher" / "launcher_sync.py").read_text(encoding="utf-8")
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
         swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
-        ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        win_data = (repo / "platforms" / "windows" / "launcher" / "PsyCoopData.cs").read_text(encoding="utf-8")
 
         self.assertIn(".psycoopdx_cache_v13", cache_text)
         self.assertIn("characters/clem.plb", reg_text)
@@ -725,7 +724,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("PHYSICS_PC_RUN", bridge_text)
         self.assertIn("__psycoop_tick_one_hit_ko", bridge_text)
         for m in _re.finditer(r'constexpr const char\* (kSharedLuaHelperChunk\w+)\s*=\s*R"lua\((.*?)\)lua";', bridge_text, _re.S):
-            self.assertLess(len(m.group(2)), 32768, f"{m.group(1)} exceeded Lua 4.0 32KB chunk limit")
+            raw_lua = _re.sub(r'\)lua"\s*R"lua\(', '', m.group(2))
+            self.assertLess(len(raw_lua), 32768, f"{m.group(1)} exceeded Lua 4.0 32KB chunk limit")
 
         # Issue #9 & v0.9.71: Flatpak properly sandboxed via Compat.i386 + GL32 + native Wayland (sdl12-compat)
         # without org.freedesktop.Flatpak sandbox escape, legacy --socket=x11, or --device=all
@@ -749,7 +749,7 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn(f'"{cid}"', reg_text)
             self.assertIn(f'id: "{cid}"', swift_core)
             self.assertIn(f'case "{cid}":', swift_app)
-            self.assertIn(f'Id = "{cid}"', ps1_text)
+            self.assertIn(f'new CharacterEntry("{cid}"', win_data)
 
     def test_v0971_modes_portraits_ui_and_emotes(self):
         """Verify v0.9.71: 15 modes (Battle Royale & Free-Roam), local portrait extractor, clean roles, UI polish, and Bobby/Raz taunt."""
@@ -796,14 +796,17 @@ class LauncherSecurityTests(unittest.TestCase):
         # 4. macOS & Windows launcher parity for battle_royale, freeroam, clean character roles, and Advanced Co-op / One-Hit KO placement
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
         swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
-        ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        win_cs = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted((repo / "platforms" / "windows" / "launcher").glob("*.cs"))
+        )
         self.assertIn('id: "battle_royale"', swift_core)
         self.assertIn('id: "freeroam"', swift_core)
         self.assertIn("showAdvancedCoop", swift_app)
         self.assertNotIn('"NPC Avatar"', swift_app)
-        self.assertIn('Id = "battle_royale"', ps1_text)
-        self.assertIn('Id = "freeroam"', ps1_text)
-        self.assertNotIn("(All Levels)", ps1_text)
+        self.assertIn('new ModeEntry("battle_royale"', win_cs)
+        self.assertIn('new ModeEntry("freeroam"', win_cs)
+        self.assertNotIn("(All Levels)", win_cs)
 
         # 5. Bobby Zilch & Raz "Eh, eh-eh!" Taunt cues + Battle Royale & Power Loadout Lua bridge hooks
         reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
@@ -829,7 +832,7 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("ALSOFT_CONF", swift_core)
         self.assertIn("enemies_attack", main_py)
         self.assertIn("enemiesAttack", swift_app)
-        self.assertIn("enemies_attack", ps1_text)
+        self.assertIn("enemies_attack", win_cs)
         with tempfile.TemporaryDirectory() as tmp:
             ini_peaceful = core.write_ini(Path(tmp), core.LauncherConfig(mode="host", gamemode="freeroam", enemies_attack=False)).read_text(encoding="utf-8")
             self.assertIn("enemies_attack = false", ini_peaceful)
@@ -861,7 +864,7 @@ class LauncherSecurityTests(unittest.TestCase):
         repo = Path(__file__).resolve().parent.parent
         core_py = (repo / "launcher" / "psycoopdx_launcher" / "core.py").read_text(encoding="utf-8")
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
-        ps1 = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        win_core = (repo / "platforms" / "windows" / "launcher" / "PsyCoopCore.cs").read_text(encoding="utf-8")
 
         # Default enhanced_graphics returns empty dict; non-default emits all PSY_GFX_* vars
         self.assertEqual(build_inherited_graphics_env({}), {})
@@ -876,7 +879,7 @@ class LauncherSecurityTests(unittest.TestCase):
         # macOS & Windows also inherit PSY_GFX_*
         self.assertIn("parseEnhancedGraphicsEnv", swift_core)
         self.assertIn("libpsygraphics.dylib", swift_core)
-        self.assertIn("PSY_GFX_LOD", ps1)
+        self.assertIn("PSY_GFX_LOD", win_core)
 
         # v0.9.715: particle FX leak fix (all pooled + spawned emitters tracked, stopped, and reaped every tick)
         bridge = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
@@ -926,10 +929,10 @@ class LauncherSecurityTests(unittest.TestCase):
         linux_modes = {gid for gid, _ in GAMEMODES}
         self.assertEqual(len(linux_modes), 15)
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
-        ps1 = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        win_data = (repo / "platforms" / "windows" / "launcher" / "PsyCoopData.cs").read_text(encoding="utf-8")
         for gid in linux_modes:
             self.assertIn(f'id: "{gid}"', swift_core, f"macOS missing gamemode {gid}")
-            self.assertIn(f'Id = "{gid}"', ps1, f"Windows missing gamemode {gid}")
+            self.assertIn(f'new ModeEntry("{gid}"', win_data, f"Windows missing gamemode {gid}")
 
         linux_levels = {code for _, lvls in START_LEVEL_CATEGORIES for code, _ in lvls}
         self.assertEqual(len(linux_levels), 48)
@@ -965,7 +968,7 @@ class LauncherSecurityTests(unittest.TestCase):
         main_py = (repo / "launcher" / "psycoopdx_launcher" / "__main__.py").read_text(encoding="utf-8")
         swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
-        ps1 = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        win_core = (repo / "platforms" / "windows" / "launcher" / "PsyCoopCore.cs").read_text(encoding="utf-8")
         bridge = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
 
         self.assertIn("attack_passive_animals_row", main_py)
@@ -974,8 +977,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("peacefulAggressiveAnimals", swift_app)
         self.assertIn("PSYCOOP_ATTACK_PASSIVE_ANIMALS", swift_core)
         self.assertIn("PSYCOOP_PEACEFUL_AGGRESSIVE_ANIMALS", swift_core)
-        self.assertIn("attack_passive_animals =", ps1)
-        self.assertIn("peaceful_aggressive_animals =", ps1)
+        self.assertIn("attack_passive_animals =", win_core)
+        self.assertIn("peaceful_aggressive_animals =", win_core)
         self.assertIn("__psycoop_is_passive_animal", bridge)
         self.assertIn("__psycoop_is_aggressive_animal", bridge)
 
