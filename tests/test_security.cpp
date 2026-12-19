@@ -1108,8 +1108,8 @@ int main() {
 
         std::string lua_src;
         for (const char* ch : kSharedLuaHelperChunks) lua_src += ch;
-        PSY_CHECK(lua_src.find("__psycoop_music_watch_ticks") != std::string::npos);
-        PSY_CHECK(lua_src.find("resumeLevelTheme") != std::string::npos);
+        // v0.9.717: never poll ls:resumeLevelTheme() behind Psychonauts' back (caused music stop/start loops)
+        PSY_CHECK(lua_src.find("ls:resumeLevelTheme()") == std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_tick_player_collision") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_check_friendly_fire") != std::string::npos);
 
@@ -1652,10 +1652,10 @@ int main() {
         PSY_CHECK(all_lua.find("SeenDusterTutorial") != std::string::npos);
         PSY_CHECK(all_lua.find("p:addToInventory(ent, 0)") != std::string::npos);
         PSY_CHECK(all_lua.find("p:replaceSelectedItemInPsack()") != std::string::npos);
-        // Multi-handle gentle Music Watchdog (no 1.5s PlaySound restart loop!)
-        PSY_CHECK(all_lua.find("rLevelMusicInstance") != std::string::npos);
-        PSY_CHECK(all_lua.find("rCurrentlyPlayingMusic") != std::string::npos);
-        PSY_CHECK(all_lua.find("__psycoop_music_silent_streak >= 4") != std::string::npos);
+        // v0.9.717: Psychonauts manages level music natively (never call ls:resumeLevelTheme() or ls:restoreTheme())
+        PSY_CHECK(all_lua.find("ls:resumeLevelTheme()") == std::string::npos);
+        PSY_CHECK(all_lua.find("ls:restoreTheme()") == std::string::npos);
+        PSY_CHECK(all_lua.find("StopSound(__psycoop_active_voice_snd)") == std::string::npos);
         // Non-Raz Cobweb Duster & held item visibility + ENTITY_ALWAYS_POSE
         PSY_CHECK(all_lua.find("ENTITY_ALWAYS_POSE") != std::string::npos);
         PSY_CHECK(all_lua.find("__psycoop_install_item_hooks") != std::string::npos);

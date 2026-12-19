@@ -2677,17 +2677,7 @@ if __psycoop_helpers_loaded == 1 then return end
             if saved and saved.CA then saved.CA[flag] = 1 end
             if Global and Global.save then Global:save(flag, 1) end
         end
-        -- Only resume level music if the skipped cutscene actually stopped it (never restart live music!)
-        if Global and Global.levelScript and IsSoundPlaying then
-            local ls = Global.levelScript
-            local playing = 0
-            if ls.rLevelTheme and ls.rLevelTheme ~= 0 and IsSoundPlaying(ls.rLevelTheme) ~= 0 then playing = 1 end
-            if ls.rLevelMusicInstance and ls.rLevelMusicInstance ~= 0 and IsSoundPlaying(ls.rLevelMusicInstance) ~= 0 then playing = 1 end
-            if playing == 0 then
-                if ls.restoreTheme then ls:restoreTheme()
-                elseif ls.resumeLevelTheme then ls:resumeLevelTheme() end
-            end
-        end
+        -- Skipped cutscenes never ran, so never call restoreTheme()/resumeLevelTheme() (which stops & restarts live music!)
         if not __psycoop_skipped_cs_log[key] then
             __psycoop_skipped_cs_log[key] = 1
             if GamePrint then GamePrint('[psycoopdx] Open-world skipped cutscene: ' .. key) end
@@ -3249,8 +3239,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_is_priority_voice_active()
         if (__psycoop_priority_voice_ticks or 0) <= 0 then return 0 end
         if __psycoop_priority_voice_snd and __psycoop_priority_voice_snd ~= 0 and IsSoundPlaying then
-            -- Allow 15 ticks (~0.25s) grace for streamed voice banks to spin up before checking IsSoundPlaying
-            if (__psycoop_priority_voice_ticks or 0) < 225 and IsSoundPlaying(__psycoop_priority_voice_snd) == 0 then
+            -- Allow 60 ticks (~1.0s) grace for streamed .isb voice banks to spin up before checking IsSoundPlaying
+            if (__psycoop_priority_voice_ticks or 0) < 180 and IsSoundPlaying(__psycoop_priority_voice_snd) == 0 then
                 __psycoop_priority_voice_ticks = 0
                 __psycoop_priority_voice_snd = nil
                 __psycoop_priority_voice_inst = nil
@@ -3270,34 +3260,20 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         local prio = (isPriority == 1) and 1 or 0
         if is_voice == 1 then
             if prio == 1 then
-                -- Priority voice line (spawn greeting, Emote Wheel, Quick-Chat): only stop a previous priority line
-                if __psycoop_priority_voice_snd and __psycoop_priority_voice_snd ~= 0 then
-                    local still_playing = (not IsSoundPlaying) or (IsSoundPlaying(__psycoop_priority_voice_snd) ~= 0)
-                    if still_playing then
-                        if __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
-                            StopSoundInstance(__psycoop_priority_voice_inst)
-                        elseif __psycoop_priority_voice_snd ~= snd and StopSound then
-                            StopSound(__psycoop_priority_voice_snd)
-                        end
-                    end
+                -- Priority voice line (spawn greeting, Emote Wheel, Quick-Chat): only stop a previous priority instance
+                if __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
+                    StopSoundInstance(__psycoop_priority_voice_inst)
                 end
                 __psycoop_priority_voice_snd = snd
                 __psycoop_priority_voice_ticks = 240
             elseif puppetId ~= nil then
-                -- Remote puppet vocal: isolated per puppet so teammates NEVER cut off local voice lines!
+                -- Remote puppet vocal: let short clips finish naturally without calling StopSound()
                 __psycoop_puppet_voice_snd = __psycoop_puppet_voice_snd or {}
-                local prev = __psycoop_puppet_voice_snd[puppetId]
-                if prev and prev ~= 0 and prev ~= __psycoop_priority_voice_snd and StopSound then
-                    StopSound(prev)
-                end
                 __psycoop_puppet_voice_snd[puppetId] = snd
             else
-                -- Local action vocal (jump/land/attack/hurt): NEVER cut off an active spawn/emote voiceline!
+                -- Local action vocal (jump/land/attack/hurt): NEVER cut off an active spawn/emote voiceline
                 if __psycoop_is_priority_voice_active() == 1 then
                     return 0
-                end
-                if __psycoop_active_voice_snd and __psycoop_active_voice_snd ~= 0 and __psycoop_active_voice_snd ~= __psycoop_priority_voice_snd and StopSound then
-                    StopSound(__psycoop_active_voice_snd)
                 end
                 __psycoop_active_voice_snd = snd
                 __psycoop_voice_cd_ticks = 30
@@ -6033,38 +6009,7 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         local lvl = __psycoop_level or ""
         if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
         if __psycoop_tick_boss_combat then __psycoop_tick_boss_combat() end
-        -- Gentle Music Watchdog: check ALL active level music handles every ~2s and only resume after
-        -- ~8 seconds of verified silence (never interrupting mood tracks, combat music, or loop seams).
-        if (__psycoop_music_resume_cd or 0) > 0 then
-            __psycoop_music_resume_cd = __psycoop_music_resume_cd - 1
-        end
-        __psycoop_music_watch_ticks = (__psycoop_music_watch_ticks or 0) + 1
-        if __psycoop_music_watch_ticks >= 120 then
-            __psycoop_music_watch_ticks = 0
-            if __psycoop_in_cutscene ~= 1 and Global and Global.levelScript and IsSoundPlaying then
-                local ls = Global.levelScript
-                local any_playing = 0
-                if ls.rLevelTheme and ls.rLevelTheme ~= 0 and IsSoundPlaying(ls.rLevelTheme) ~= 0 then any_playing = 1 end
-                if ls.rLevelMusicInstance and ls.rLevelMusicInstance ~= 0 and IsSoundPlaying(ls.rLevelMusicInstance) ~= 0 then any_playing = 1 end
-                if ls.rCurrentlyPlayingMusic and ls.rCurrentlyPlayingMusic ~= 0 and IsSoundPlaying(ls.rCurrentlyPlayingMusic) ~= 0 then any_playing = 1 end
-                if ls.rMusicOverride and ls.rMusicOverride ~= 0 and IsSoundPlaying(ls.rMusicOverride) ~= 0 then any_playing = 1 end
-                local muted_by_game = (ls.bMusicOverridden == 1) or (ls.bDontPlayThemeAtStart == 1) or
-                                      (ls.iCurrMood ~= nil and ls.MUSIC_MOOD_OFF ~= nil and ls.iCurrMood == ls.MUSIC_MOOD_OFF) or
-                                      ((ls.iSoundPauseTime or 0) > 0)
-                if any_playing == 1 or muted_by_game or (not ls.rLevelTheme) or ls.rLevelTheme == 0 then
-                    __psycoop_music_silent_streak = 0
-                else
-                    __psycoop_music_silent_streak = (__psycoop_music_silent_streak or 0) + 1
-                    if __psycoop_music_silent_streak >= 4 and (__psycoop_music_resume_cd or 0) <= 0 then
-                        __psycoop_music_silent_streak = 0
-                        __psycoop_music_resume_cd = 1200
-                        if ls.resumeLevelTheme then
-                            ls:resumeLevelTheme()
-                        end
-                    end
-                end
-            end
-        end
+        -- Let Psychonauts manage level music natively (never poll resumeLevelTheme() which restarts active mood tracks)
         if __psycoop_scan_koth_spots and __psycoop_koth_spots_lvl ~= lvl and (__psycoop_level_age or 0) >= 24 then
             __psycoop_scan_koth_spots(0)
         end

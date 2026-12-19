@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.717" date="2026-12-19">
+      <description>
+        <p>Deep audio fix for music stopping/restarting and voice lines clipping off after switching characters: always provide OpenAL Soft ALSOFT_CONF (sources=1024, periods=4, period_size=1024) on Linux to eliminate CAudioDrv AL_OUT_OF_MEMORY errors, removed the polling Music Watchdog and cutscene-skip resumeLevelTheme() calls that restarted active mood music, increased streamed voice spin-up grace to 1.0s, and stopped non-priority vocals from calling StopSound().</p>
+      </description>
+    </release>
     <release version="0.9.716" date="2026-12-19">
       <description>
         <p>Polished Linux GTK4 launcher default window sizing: set a balanced 1040x740 default size matching Nebula, disabled Gtk.Stack homogeneity and ScrolledWindow natural-size propagation so hidden tabs never distort window dimensions, tuned sidebar/clamp proportions, and persisted window size across restarts.</p>

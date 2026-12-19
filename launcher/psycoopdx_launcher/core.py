@@ -766,6 +766,18 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         # Share ~/.local/share/Psychonauts (DisplaySettings.ini, Profiles, saves) with native & Psychonauts Launcher
         inherited_env["XDG_DATA_HOME"] = str(Path.home() / ".local" / "share")
 
+    # Always provide an OpenAL Soft config with 1024 sources on Linux so Psychonauts' CAudioDrv
+    # never hits AL_OUT_OF_MEMORY or cuts off streamed music/voice lines after character switches.
+    if "ALSOFT_CONF" not in inherited_env:
+        alsoft_dir = Path.home() / ".local" / "share" / "psycoopdx"
+        try:
+            alsoft_dir.mkdir(parents=True, exist_ok=True)
+            alsoft_path = alsoft_dir / "alsoft.conf"
+            alsoft_path.write_text("[general]\nsources = 1024\nperiods = 4\nperiod_size = 1024\n", encoding="utf-8")
+            inherited_env["ALSOFT_CONF"] = str(alsoft_path)
+        except OSError:
+            pass
+
     env_prefix = [
         "env",
         f"LD_LIBRARY_PATH={':'.join(ld_parts)}",
