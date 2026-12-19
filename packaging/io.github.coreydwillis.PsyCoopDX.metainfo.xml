@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.723" date="2026-12-19">
+      <description>
+        <p>Fixed the Windows Psychonauts.exe crash during multiplayer level loading caused by Psychonauts's background loading-screen render thread calling IDirect3DDevice9::Present() concurrently with Lua 4.0 on the main thread, fixed the Windows Fluent launcher page layout bug that clipped controls off-screen, and aligned Windows tabs (Host Game, Join Game, Your Profile, Controls &amp; Guide) with Linux and macOS.</p>
+      </description>
+    </release>
     <release version="0.9.722" date="2026-12-19">
       <description>
         <p>Replaced the Windows PowerShell/batch launcher and win32-x86 .zip archive with a native Fluent UI Windows launcher (PsyCoopDX.exe) and single-file Setup installer (PsyCoopDX_0.9.722_Windows_Setup.exe) with zero extra runtime requirements, Start Menu and Desktop shortcuts, Windows Apps &amp; Features registration, clean self-deleting uninstall, and one-click Setup self-updates. Also fixed MSVC C2026 string literal limits in lua_bridge_script.h for Windows builds.</p>

@@ -100,6 +100,59 @@ void write_win_log(const std::string& msg) {
     }
 }
 
+LPTOP_LEVEL_EXCEPTION_FILTER g_prev_exception_filter = nullptr;
+
+LONG WINAPI psycoop_unhandled_exception_filter(EXCEPTION_POINTERS* ep) {
+    if (ep && ep->ExceptionRecord) {
+        const auto code = ep->ExceptionRecord->ExceptionCode;
+        const auto addr = reinterpret_cast<std::uintptr_t>(ep->ExceptionRecord->ExceptionAddress);
+        char mod_name[MAX_PATH] = "unknown";
+        std::uintptr_t mod_base = 0;
+        HMODULE hm = nullptr;
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCSTR>(addr), &hm) && hm) {
+            mod_base = reinterpret_cast<std::uintptr_t>(hm);
+            GetModuleFileNameA(hm, mod_name, MAX_PATH);
+        }
+        std::ostringstream oss;
+        oss << std::hex
+            << "[psycoopdx] CRASH exception=0x" << code
+            << " addr=0x" << addr
+            << " mod=" << mod_name
+            << " offset=0x" << (mod_base ? (addr - mod_base) : 0);
+        if (ep->ExceptionRecord->NumberParameters >= 2) {
+            oss << " rw=" << ep->ExceptionRecord->ExceptionInformation[0]
+                << " fault_va=0x" << ep->ExceptionRecord->ExceptionInformation[1];
+        }
+#if defined(_M_IX86)
+        if (ep->ContextRecord) {
+            oss << " eax=0x" << ep->ContextRecord->Eax
+                << " ecx=0x" << ep->ContextRecord->Ecx
+                << " edx=0x" << ep->ContextRecord->Edx
+                << " esi=0x" << ep->ContextRecord->Esi
+                << " edi=0x" << ep->ContextRecord->Edi
+                << " esp=0x" << ep->ContextRecord->Esp
+                << " ebp=0x" << ep->ContextRecord->Ebp;
+            // Walk a few EBP frames to see caller inside Psychonauts.exe / dinput8.dll
+            auto* frame = reinterpret_cast<std::uintptr_t*>(ep->ContextRecord->Ebp);
+            oss << " callers=[";
+            for (int i = 0; i < 8 && frame; ++i) {
+                if (IsBadReadPtr(frame, sizeof(std::uintptr_t) * 2)) break;
+                const std::uintptr_t ret = frame[1];
+                if (i > 0) oss << ",";
+                oss << "0x" << ret;
+                auto* next = reinterpret_cast<std::uintptr_t*>(frame[0]);
+                if (next <= frame) break;
+                frame = next;
+            }
+            oss << "]";
+        }
+#endif
+        write_win_log(oss.str());
+    }
+    return g_prev_exception_filter ? g_prev_exception_filter(ep) : EXCEPTION_CONTINUE_SEARCH;
+}
+
 HMODULE g_real_dinput8 = nullptr;
 std::atomic<bool> g_running{false};
 std::thread g_worker_thread;
@@ -124,6 +177,7 @@ D3D9PresentFn g_real_d3d9_present = nullptr;
 std::atomic<bool> g_d3d9_iat_hooked{false};
 std::atomic<bool> g_d3d9_present_hooked{false};
 std::atomic<bool> g_d3d9_present_seen{false};
+std::atomic<DWORD> g_main_thread_id{0};
 std::once_flag g_config_flags_once;
 
 void tick_win32_game_frame();
@@ -154,15 +208,30 @@ HRESULT WINAPI hooked_d3d9_present(
     const RECT* dst_rect,
     HWND dst_window,
     const RGNDATA* dirty_region) {
+    const DWORD main_tid = g_main_thread_id.load(std::memory_order_acquire);
+    const DWORD cur_tid = GetCurrentThreadId();
+    // Psychonauts spawns a background loading-screen render thread that calls
+    // IDirect3DDevice9::Present() while the main thread runs LoadNewLevel / Lua 4.0.
+    // Never touch Lua or netcode from any thread other than the main game thread!
+    if (main_tid != 0 && cur_tid != main_tid) {
+        return g_real_d3d9_present
+            ? g_real_d3d9_present(device, src_rect, dst_rect, dst_window, dirty_region)
+            : S_OK;
+    }
     if (!g_d3d9_present_seen.exchange(true, std::memory_order_acq_rel)) {
-        write_win_log("[psycoopdx] IDirect3DDevice9::Present active (main-thread Lua ticking enabled)");
+        write_win_log("[psycoopdx] IDirect3DDevice9::Present active on main thread tid=" +
+                      std::to_string(cur_tid) + " (main-thread Lua ticking enabled)");
     }
-    if (g_running.load(std::memory_order_relaxed)) {
-        tick_win32_game_frame();
-    }
-    return g_real_d3d9_present
+    const HRESULT hr = g_real_d3d9_present
         ? g_real_d3d9_present(device, src_rect, dst_rect, dst_window, dirty_region)
         : S_OK;
+    static thread_local bool in_present_tick = false;
+    if (!in_present_tick && g_running.load(std::memory_order_relaxed)) {
+        in_present_tick = true;
+        tick_win32_game_frame();
+        in_present_tick = false;
+    }
+    return hr;
 }
 
 HRESULT WINAPI hooked_d3d9_create_device(
@@ -193,6 +262,8 @@ void ensure_win_video_skip_hooks();
 void ensure_worker_started();
 
 void* WINAPI hooked_direct3d_create9(UINT sdk_version) {
+    DWORD expected = 0;
+    g_main_thread_id.compare_exchange_strong(expected, GetCurrentThreadId(), std::memory_order_acq_rel);
     ensure_win_video_skip_hooks();
     ensure_worker_started();
     void* d3d9 = g_real_d3d9_create ? g_real_d3d9_create(sdk_version) : nullptr;
@@ -532,13 +603,6 @@ public:
     void show_hud_message(const std::string& message) override {
         write_win_log(message);
         g_win_hud.push_message(message);
-        if (HWND hwnd = GetForegroundWindow()) {
-            DWORD pid = 0;
-            GetWindowThreadProcessId(hwnd, &pid);
-            if (pid == GetCurrentProcessId()) {
-                SetWindowTextA(hwnd, ("Psychonauts - " + message).c_str());
-            }
-        }
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
@@ -683,8 +747,13 @@ private:
     }
 
     int do_string(lua_State* L, const char* code) const {
+        auto get_top = reinterpret_cast<LuaGetTopFn>(offsets_.lua_gettop);
+        auto set_top = reinterpret_cast<LuaSetTopFn>(offsets_.lua_settop);
         auto fn = reinterpret_cast<LuaDoStringFn>(offsets_.lua_dostring);
-        return fn(L, code);
+        const int top = get_top(L);
+        const int rc = fn(L, code);
+        set_top(L, top);
+        return rc;
     }
 
     void ensure_helpers(lua_State* L) const {
@@ -699,9 +768,15 @@ private:
                 }
             }
         }
-        if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
+        const float loaded = read_global_float(L, "__psycoop_helpers_loaded");
+        if (loaded != 1.0f) {
+            std::size_t idx = 0;
             for (const char* chunk : kSharedLuaHelperChunks) {
-                do_string(L, chunk);
+                const int rc = do_string(L, chunk);
+                if (rc != 0) {
+                    write_win_log("[psycoopdx] Lua helper chunk " + std::to_string(idx) + " failed (rc=" + std::to_string(rc) + ")");
+                }
+                ++idx;
             }
             do_string(L, keep_cutscenes_ ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
         }
@@ -775,6 +850,7 @@ std::atomic<bool> g_win_runtime_ready{false};
 
 void ensure_win_runtime_initialized() {
     std::call_once(g_win_runtime_init_once, []() {
+        g_prev_exception_filter = SetUnhandledExceptionFilter(psycoop_unhandled_exception_filter);
         const CoopConfig cfg = load_coop_config(resolve_win_path("psycoopdx.ini"));
         ensure_win_video_skip_hooks();
         g_mp_active.store(cfg.mode == "host" || cfg.mode == "client", std::memory_order_relaxed);
