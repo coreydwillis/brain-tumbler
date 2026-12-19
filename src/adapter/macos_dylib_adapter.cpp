@@ -589,8 +589,8 @@ public:
         lua_State* L = active_lua_state();
         if (!L) return {};
         std::string csv = read_global_string(L, "__psycoop_koth_spots_csv");
-        if (csv.empty()) {
-            do_string(L, "if __psycoop_scan_koth_spots then __psycoop_scan_koth_spots(1) end");
+        if (csv.empty() && syms_.lua_dostring) {
+            syms_.lua_dostring(L, "if __psycoop_scan_koth_spots then __psycoop_scan_koth_spots(1) end");
             csv = read_global_string(L, "__psycoop_koth_spots_csv");
         }
         return csv;
