@@ -884,6 +884,66 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("if fx.stop then fx:stop() end", bridge)
         self.assertIn("if __psycoop_reap_fx then __psycoop_reap_fx(0) end", bridge)
 
+    def test_v09720_ship_day_hardening_and_cross_platform_parity(self) -> None:
+        import re
+        from psycoopdx_launcher.core import GAMEMODES, START_LEVEL_CATEGORIES, LauncherConfig, launch_psychonauts
+        from psycoopdx_launcher.network_helpers import LanLobbyScanner
+
+        repo = Path(__file__).resolve().parent.parent
+
+        # 1. LAN beacon parser rejects invalid ports/counts and strips control chars
+        import time
+        now_t = time.monotonic()
+        scanner = LanLobbyScanner()
+        scanner._parse("PSYCOOP1|0|1|4|coop|CAMA|BadPort", "192.168.1.5", now_t)
+        scanner._parse("PSYCOOP1|70000|1|4|coop|CAMA|HugePort", "192.168.1.5", now_t)
+        scanner._parse("PSYCOOP1|27777|-1|4|coop|CAMA|NegCount", "192.168.1.5", now_t)
+        scanner._parse("PSYCOOP1|27777|1|0|coop|CAMA|ZeroMax", "192.168.1.5", now_t)
+        self.assertEqual(scanner.poll(), [])
+        scanner._parse("PSYCOOP1|27777|2|8|battle_royale|CAMA|Host\x07\x1bName|1|My\x01Server", "192.168.1.9", now_t)
+        lobbies = scanner.poll()
+        self.assertEqual(len(lobbies), 1)
+        self.assertEqual(lobbies[0].host_name, "HostName")
+        self.assertEqual(lobbies[0].server_name, "MyServer")
+
+        # 2. Fresh-install launch_psychonauts validates binary before writing psycoopdx.ini
+        with tempfile.TemporaryDirectory() as td:
+            missing_dir = Path(td) / "DoesNotExist"
+            with self.assertRaises(FileNotFoundError) as ctx:
+                launch_psychonauts(missing_dir, LauncherConfig(mode="host", name="Raz"))
+            self.assertIn("Could not find native Psychonauts binary", str(ctx.exception))
+            self.assertFalse((missing_dir / "psycoopdx.ini").exists())
+
+            proton_dir = Path(td) / "ProtonInstall"
+            proton_dir.mkdir()
+            (proton_dir / "Psychonauts.exe").write_bytes(b"MZ")
+            with self.assertRaises(FileNotFoundError) as pctx:
+                launch_psychonauts(proton_dir, LauncherConfig(mode="host", name="Raz"))
+            self.assertIn("Force Steam Play", str(pctx.exception))
+            self.assertFalse((proton_dir / "psycoopdx.ini").exists())
+
+        # 3. Strict 3-platform parity for all 15 gamemode IDs and 48 world codes
+        linux_modes = {gid for gid, _ in GAMEMODES}
+        self.assertEqual(len(linux_modes), 15)
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
+        ps1 = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        for gid in linux_modes:
+            self.assertIn(f'id: "{gid}"', swift_core, f"macOS missing gamemode {gid}")
+            self.assertIn(f'Id = "{gid}"', ps1, f"Windows missing gamemode {gid}")
+
+        linux_levels = {code for _, lvls in START_LEVEL_CATEGORIES for code, _ in lvls}
+        self.assertEqual(len(linux_levels), 48)
+        world_reg = (repo / "src" / "mods" / "world_registry.h").read_text(encoding="utf-8")
+        cpp_levels = set(re.findall(r'\{"([A-Z0-9_]{4,12})"\s*,', world_reg))
+        self.assertEqual(linux_levels, cpp_levels, "Linux launcher and C++ WorldRegistry level codes drifted")
+
+        # 4. Standalone Linux launch script checks local libpsycoopdx.so first & release.yml guards Lua symbols
+        launch_sh = (repo / "scripts" / "launch_linux_gog.sh").read_text(encoding="utf-8")
+        self.assertIn('$SCRIPT_DIR/libpsycoopdx.so', launch_sh)
+        release_yml = (repo / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn("nm -D build-linux32/libpsycoopdx.so", release_yml)
+        self.assertIn("chmod +x dist/psycoopdx-linux-x86/launch_linux_gog.sh", release_yml)
+
 
 if __name__ == "__main__":
     unittest.main()

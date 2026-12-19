@@ -22,15 +22,15 @@ This guide walks you through installing `psycoopdx` and starting your first mult
 2. Double-click `PsyCoopDX-Launcher.bat` (automatically detects both Steam and GOG installs, stages `dinput8.dll`, and inherits Psychonauts Launcher fixes if installed).
 
 ### macOS
-1. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and drag `PsyCoopDX.app` into `/Applications`.
-2. Launch `PsyCoopDX.app` (supports native 64-bit GOG `Psychonauts.app` on Intel & Apple Silicon Macs; see [macOS Guide](macos-guide.md) for Wine/CrossOver details).
+1. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and drag `psycoopdx.app` into `/Applications`.
+2. Launch `psycoopdx.app` (supports native 64-bit GOG `Psychonauts.app` on Intel & Apple Silicon Macs; see [macOS Guide](macos-guide.md) for Wine/CrossOver details).
 
 ---
 
 ## 2. How to Host a Game
 
-1. Open **PsyCoopDX**, set your **Player Name** & **Character** (45 playable characters) in **Your Profile**, then select **Host Game**.
-2. Choose your **Gamemode** (`Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, or `Psychic Hot Potato`).
+1. Open **PsyCoopDX**, set your **Player Name** & **Character** (60 playable characters) in **Your Profile**, then select **Host Game**.
+2. Choose your **Gamemode** (`Co-op Campaign`, `Free-Roam Hangout`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`).
 3. Click **Copy Code** to copy your Invite Code (e.g., `PSY-C0A8-012A-6C81`) and send it to friends, or configure a `psycoop_relay` server for online public/password-protected lobbies.
 4. Click **Host & Launch**.
 

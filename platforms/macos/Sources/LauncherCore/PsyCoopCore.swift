@@ -537,24 +537,31 @@ public enum NetworkUtils {
         return String(cString: buf)
     }
 
+    private static func sanitizeBeaconField(_ raw: String, maxLen: Int) -> String {
+        let filtered = raw.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.filter {
+            $0.value >= 0x20 && $0.value != 0x7F
+        }
+        return String(String.UnicodeScalarView(filtered).prefix(maxLen))
+    }
+
     public static func parseBeacon(_ payload: String, senderIP: String, now: Date = Date()) -> LanLobby? {
         let parts = payload.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|")
         guard parts.count >= 7, parts[0] == "PSYCOOP1",
               let port = UInt16(parts[1]), port > 0,
-              let count = Int(parts[2]),
-              let maxP = Int(parts[3]) else {
+              let count = Int(parts[2]), count >= 0, count <= 255,
+              let maxP = Int(parts[3]), maxP >= 1, maxP <= 255 else {
             return nil
         }
         let hasPw = parts.count >= 8 && parts[7].trimmingCharacters(in: .whitespacesAndNewlines) == "1"
-        let sname = parts.count >= 9 ? parts[8].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let sname = parts.count >= 9 ? sanitizeBeaconField(parts[8], maxLen: 48) : ""
         return LanLobby(
-            hostIP: senderIP,
+            hostIP: sanitizeBeaconField(senderIP, maxLen: 64),
             gamePort: port,
             playerCount: count,
             maxPlayers: maxP,
-            gamemode: parts[4],
-            hostLevel: parts[5],
-            hostName: parts[6],
+            gamemode: sanitizeBeaconField(parts[4], maxLen: 32),
+            hostLevel: sanitizeBeaconField(parts[5], maxLen: 16),
+            hostName: sanitizeBeaconField(parts[6], maxLen: 32),
             lastSeen: now,
             hasPassword: hasPw,
             serverName: sname
@@ -850,15 +857,24 @@ public enum NetworkUtils {
                     break
                 }
                 if parts.count >= 10, parts[0] == "PSYRELAY1", parts[1] == "LOBBY",
-                   let port = UInt16(parts[4]), let cnt = Int(parts[5]), let maxP = Int(parts[6]) {
+                   let port = UInt16(parts[4]), port > 0,
+                   let cnt = Int(parts[5]), cnt >= 0, cnt <= 255,
+                   let maxP = Int(parts[6]), maxP >= 1, maxP <= 255 {
                     reachable = true
-                    let hasPw = parts.count >= 11 ? (parts[10] == "1") : false
-                    let sName = (parts.count >= 12 && !parts[11].trimmingCharacters(in: .whitespaces).isEmpty)
-                        ? parts[11] : "\(parts[9])'s Lobby"
-                    found[parts[2]] = RelayLobby(
-                        roomCode: parts[2], hostIP: parts[3], gamePort: port,
+                    let rc = sanitizeBeaconField(parts[2], maxLen: 32)
+                    guard !rc.isEmpty else { continue }
+                    let hn = sanitizeBeaconField(parts[9], maxLen: 32)
+                    let hasPw = parts.count >= 11 ? (parts[10].trimmingCharacters(in: .whitespaces) == "1") : false
+                    let rawSn = parts.count >= 12 ? sanitizeBeaconField(parts[11], maxLen: 48) : ""
+                    let sName = rawSn.isEmpty ? "\(hn.isEmpty ? "Host" : hn)'s Lobby" : rawSn
+                    found[rc] = RelayLobby(
+                        roomCode: rc,
+                        hostIP: sanitizeBeaconField(parts[3], maxLen: 64),
+                        gamePort: port,
                         playerCount: cnt, maxPlayers: maxP,
-                        gamemode: parts[7], hostLevel: parts[8], hostName: parts[9],
+                        gamemode: sanitizeBeaconField(parts[7], maxLen: 32),
+                        hostLevel: sanitizeBeaconField(parts[8], maxLen: 16),
+                        hostName: hn,
                         hasPassword: hasPw, serverName: sName
                     )
                 }
@@ -1277,7 +1293,8 @@ public enum GameLauncher {
         env["PSYCOOP_MODE"] = (config.mode == "host" || config.mode == "client") ? config.mode : "standby"
         env["PSYCOOP_HOST"] = cleanEnv(config.hostIP, maxLen: 64)
         env["PSYCOOP_PORT"] = String(config.port)
-        env["PSYCOOP_NAME"] = cleanEnv(config.playerName, maxLen: 32)
+        let cleanPlayerName = cleanEnv(config.playerName, maxLen: 32)
+        env["PSYCOOP_NAME"] = cleanPlayerName.isEmpty ? "Raz" : cleanPlayerName
         env["PSYCOOP_CHAR"] = cleanEnv(config.character, maxLen: 24)
         env["PSYCOOP_GAMEMODE"] = cleanEnv(config.gamemode, maxLen: 24)
         env["PSYCOOP_SKIP_INTRO"] = config.skipIntro ? "1" : "0"

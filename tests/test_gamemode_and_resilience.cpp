@@ -1096,6 +1096,32 @@ int main() {
             assert(hgm.handle_chat_command(hnet, &had, "/?"));
             assert(hgm.handle_chat_command(hnet, &had, "/commands"));
             hnet.stop();
+
+            // 4. v0.9.720: PsyNet NOTFOUND immediately returns client to Main Menu without looping
+            {
+                CoopNetworkManager nf_cli;
+                MockAdapter nf_ad;
+                assert(nf_cli.start_client_via_relay("127.0.0.1", relay.local_port(), "NO-SUCH-ROOM-999", "Guest"));
+                for (int i = 0; i < 40 && nf_cli.role() != NetworkRole::Disconnected; ++i) {
+                    relay.poll_once();
+                    nf_cli.tick(nf_ad, 0.02f);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                }
+                assert(nf_cli.role() == NetworkRole::Disconnected);
+                assert(nf_cli.last_disconnect_reason().find("PsyNet room not found") != std::string::npos);
+            }
+
+            // 5. v0.9.720: Initial client connect timeout cleanly disconnects unreachable host
+            {
+                CoopNetworkManager to_cli;
+                MockAdapter to_ad;
+                assert(to_cli.start_client("127.0.0.1", 1, "TimeoutGuest"));
+                for (int i = 0; i < 40 && to_cli.role() != NetworkRole::Disconnected; ++i) {
+                    to_cli.tick(to_ad, 0.5f);
+                }
+                assert(to_cli.role() == NetworkRole::Disconnected);
+                assert(to_cli.last_disconnect_reason().find("timed out") != std::string::npos);
+            }
         }
 
         rhost.stop();

@@ -3656,6 +3656,12 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
+    function __psycoop_safe_kill(ent)
+        if ent and KillScript and (not IsDead or IsDead(ent) ~= 1) then
+            KillScript(ent)
+        end
+    end
+
     function __psycoop_set_ent_visible(ent, vis)
         if not ent or (IsDead and IsDead(ent) == 1) then return end
         if SetEntityVisible then SetEntityVisible(ent, vis) end
@@ -3694,27 +3700,27 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             __psycoop_cleanup_actor_fx("local")
             local pk, pe = next(__psycoop_ping_ents, nil)
             while pk ~= nil do
-                if pe and KillScript then KillScript(pe) end
+                __psycoop_safe_kill(pe)
                 pk, pe = next(__psycoop_ping_ents, pk)
             end
             __psycoop_ping_ents = {}
             __psycoop_ping_ticks = {}
             if __psycoop_hub_portal_ent then
-                if KillScript then KillScript(__psycoop_hub_portal_ent) end
+                __psycoop_safe_kill(__psycoop_hub_portal_ent)
                 __psycoop_hub_portal_ent = nil
             end
             __psycoop_hub_portal_pos = nil
             __psycoop_in_hub_portal = 0
             local wk, we = next(__psycoop_world_portal_ents, nil)
             while wk ~= nil do
-                if we and KillScript then KillScript(we) end
+                __psycoop_safe_kill(we)
                 wk, we = next(__psycoop_world_portal_ents, wk)
             end
             __psycoop_world_portal_ents = {}
             if __psycoop_world_portal_beams then
                 local bk, be = next(__psycoop_world_portal_beams, nil)
                 while bk ~= nil do
-                    if be and KillScript then KillScript(be) end
+                    __psycoop_safe_kill(be)
                     bk, be = next(__psycoop_world_portal_beams, bk)
                 end
             end
@@ -3723,7 +3729,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             __psycoop_near_portal_slot = -1
             __psycoop_prev_near_portal = -1
             if __psycoop_local_avatar then
-                if KillScript then KillScript(__psycoop_local_avatar) end
+                __psycoop_safe_kill(__psycoop_local_avatar)
                 __psycoop_local_avatar = nil
             end
             if __psycoop_cleanup_npc_proxies then __psycoop_cleanup_npc_proxies() end
@@ -4049,11 +4055,11 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         __psycoop_world_portals[slot] = nil
         local ent = __psycoop_world_portal_ents[slot]
         if ent then
-            if KillScript then KillScript(ent) end
+            __psycoop_safe_kill(ent)
             __psycoop_world_portal_ents[slot] = nil
         end
         if __psycoop_world_portal_beams and __psycoop_world_portal_beams[slot] then
-            if KillScript then KillScript(__psycoop_world_portal_beams[slot]) end
+            __psycoop_safe_kill(__psycoop_world_portal_beams[slot])
             __psycoop_world_portal_beams[slot] = nil
         end
         if __psycoop_near_portal_slot == slot then
@@ -4171,19 +4177,19 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
 
     function __psycoop_cleanup_actor_fx(key)
         if __psycoop_fx_fist[key] then
-            if KillScript then KillScript(__psycoop_fx_fist[key]) end
+            __psycoop_safe_kill(__psycoop_fx_fist[key])
             __psycoop_fx_fist[key] = nil
         end
         if __psycoop_fx_bubble[key] then
-            if KillScript then KillScript(__psycoop_fx_bubble[key]) end
+            __psycoop_safe_kill(__psycoop_fx_bubble[key])
             __psycoop_fx_bubble[key] = nil
         end
         if __psycoop_fx_beam[key] then
-            if KillScript then KillScript(__psycoop_fx_beam[key]) end
+            __psycoop_safe_kill(__psycoop_fx_beam[key])
             __psycoop_fx_beam[key] = nil
         end
         if __psycoop_fx_duster and __psycoop_fx_duster[key] then
-            if KillScript then KillScript(__psycoop_fx_duster[key]) end
+            __psycoop_safe_kill(__psycoop_fx_duster[key])
             __psycoop_fx_duster[key] = nil
             if __psycoop_fx_duster_ticks then __psycoop_fx_duster_ticks[key] = nil end
         end
@@ -4737,7 +4743,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_hook_player_vocals(usesRazRig)
         __psycoop_cleanup_actor_fx("local")
         if __psycoop_local_avatar then
-            if KillScript then KillScript(__psycoop_local_avatar) end
+            __psycoop_safe_kill(__psycoop_local_avatar)
             __psycoop_local_avatar = nil
             __psycoop_local_avatar_raz_rig = 0
             __psycoop_local_avatar_anim = ""
@@ -5052,7 +5058,6 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         __psycoop_remote_collecting = 0
         __psycoop_install_cutscene_hooks()
         __psycoop_install_world_event_hooks()
-        __psycoop_draw_hud()
         if GetCurrentLevelName then __psycoop_level = GetCurrentLevelName() or "" end
         if __psycoop_level == "" and saved and saved.ST and saved.ST.lastSubLevel then
             __psycoop_level = saved.ST.lastSubLevel
@@ -5160,6 +5165,7 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
                 __psycoop_hook_player_vocals(1)
             end
         end
+        __psycoop_draw_hud()
         if Global and Global.player then
             local p = Global.player
             if GetPosition then
@@ -5554,9 +5560,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             __psycoop_puppet_downed[id] = nil
         end
         local puppet = __psycoop_puppets[id]
-        if puppet and KillScript then
-            KillScript(puppet)
-        end
+        __psycoop_safe_kill(puppet)
         __psycoop_puppets[id] = nil
         __psycoop_puppet_anims[id] = nil
         __psycoop_puppet_names[id] = nil
@@ -7877,7 +7881,9 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             local ascale = sscale
             if ascale < 0.50 then ascale = 0.50 elseif ascale > 2.50 then ascale = 2.50 end
             SetEntityAnimSpeedScale(p, ascale)
-            if __psycoop_local_avatar then SetEntityAnimSpeedScale(__psycoop_local_avatar, ascale) end
+            if __psycoop_local_avatar and (not IsDead or IsDead(__psycoop_local_avatar) ~= 1) then
+                SetEntityAnimSpeedScale(__psycoop_local_avatar, ascale)
+            end
         end
         if __psycoop_apply_player_scale then __psycoop_apply_player_scale() end
     end

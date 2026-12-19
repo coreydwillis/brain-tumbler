@@ -757,7 +757,7 @@ def run_gui(
             self.round_time_row.set_list_factory(self._wide_list_factory)
             self.round_time_row.set_model(Gtk.StringList.new([lbl for _, lbl in ROUND_TIME_OPTIONS]))
             rt_vals = [v for v, _ in ROUND_TIME_OPTIONS]
-            saved_rt = int(self.prefs.get("round_time_sec", 180))
+            saved_rt = self._pref_int("round_time_sec", 180)
             self.round_time_row.set_selected(rt_vals.index(saved_rt) if saved_rt in rt_vals else 3)
             self.round_time_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.party_rules_group.add(self.round_time_row)
@@ -766,7 +766,7 @@ def run_gui(
             self.hide_time_row.set_list_factory(self._wide_list_factory)
             self.hide_time_row.set_model(Gtk.StringList.new([lbl for _, lbl in HIDE_TIME_OPTIONS]))
             ht_vals = [v for v, _ in HIDE_TIME_OPTIONS]
-            saved_ht = int(self.prefs.get("hide_time_sec", 20))
+            saved_ht = self._pref_int("hide_time_sec", 20)
             self.hide_time_row.set_selected(ht_vals.index(saved_ht) if saved_ht in ht_vals else 2)
             self.hide_time_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.party_rules_group.add(self.hide_time_row)
@@ -783,7 +783,7 @@ def run_gui(
             self.initial_seekers_row.set_list_factory(self._wide_list_factory)
             self.initial_seekers_row.set_model(Gtk.StringList.new([lbl for _, lbl in SEEKER_COUNT_OPTIONS]))
             sk_vals = [v for v, _ in SEEKER_COUNT_OPTIONS]
-            saved_sk = int(self.prefs.get("initial_seekers", 1))
+            saved_sk = self._pref_int("initial_seekers", 1)
             self.initial_seekers_row.set_selected(sk_vals.index(saved_sk) if saved_sk in sk_vals else 0)
             self.initial_seekers_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.party_rules_group.add(self.initial_seekers_row)
@@ -812,7 +812,7 @@ def run_gui(
             self.tag_shield_row.set_list_factory(self._wide_list_factory)
             self.tag_shield_row.set_model(Gtk.StringList.new([lbl for _, lbl in TAG_SHIELD_OPTIONS]))
             ts_vals = [v for v, _ in TAG_SHIELD_OPTIONS]
-            saved_ts = int(self.prefs.get("tag_shield_sec", 3))
+            saved_ts = self._pref_int("tag_shield_sec", 3)
             self.tag_shield_row.set_selected(ts_vals.index(saved_ts) if saved_ts in ts_vals else 1)
             self.tag_shield_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.party_rules_group.add(self.tag_shield_row)
@@ -821,7 +821,7 @@ def run_gui(
             self.score_goal_row.set_list_factory(self._wide_list_factory)
             self.score_goal_row.set_model(Gtk.StringList.new([lbl for _, lbl in SCORE_GOAL_OPTIONS]))
             sg_vals = [v for v, _ in SCORE_GOAL_OPTIONS]
-            saved_sg = int(self.prefs.get("score_goal", 200))
+            saved_sg = self._pref_int("score_goal", 200)
             self.score_goal_row.set_selected(sg_vals.index(saved_sg) if saved_sg in sg_vals else 2)
             self.score_goal_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.party_rules_group.add(self.score_goal_row)
@@ -867,7 +867,7 @@ def run_gui(
             self.enemy_dmg_row.set_subtitle("Damage dealt to players by enemies and bosses")
             self.enemy_dmg_row.set_list_factory(self._wide_list_factory)
             edmg_vals = [v for v, _ in self._enemy_dmg_opts]
-            saved_edmg = int(self.prefs.get("enemy_damage_pct", 100))
+            saved_edmg = self._pref_int("enemy_damage_pct", 100)
             self.enemy_dmg_row.set_selected(edmg_vals.index(saved_edmg) if saved_edmg in edmg_vals else 1)
             self.enemy_dmg_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.diff_group.add(self.enemy_dmg_row)
@@ -888,7 +888,7 @@ def run_gui(
             self.enemy_hp_row.set_subtitle("Higher HP scales bosses for bigger co-op parties")
             self.enemy_hp_row.set_list_factory(self._wide_list_factory)
             ehp_vals = [v for v, _ in self._enemy_hp_opts]
-            saved_ehp = int(self.prefs.get("enemy_health_pct", 100))
+            saved_ehp = self._pref_int("enemy_health_pct", 100)
             self.enemy_hp_row.set_selected(ehp_vals.index(saved_ehp) if saved_ehp in ehp_vals else 1)
             self.enemy_hp_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.diff_group.add(self.enemy_hp_row)
@@ -908,7 +908,7 @@ def run_gui(
             self.enemy_spd_row.set_subtitle("Movement, chase, and attack speed multiplier")
             self.enemy_spd_row.set_list_factory(self._wide_list_factory)
             espd_vals = [v for v, _ in self._enemy_spd_opts]
-            saved_espd = int(self.prefs.get("enemy_speed_pct", 100))
+            saved_espd = self._pref_int("enemy_speed_pct", 100)
             self.enemy_spd_row.set_selected(espd_vals.index(saved_espd) if saved_espd in espd_vals else 1)
             self.enemy_spd_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.diff_group.add(self.enemy_spd_row)
@@ -949,7 +949,7 @@ def run_gui(
             self.gravity_row.set_subtitle("Adjust jump hangtime and falling speed (also /moon and /gravity)")
             self.gravity_row.set_list_factory(self._wide_list_factory)
             grav_vals = [v for v, _ in self._gravity_opts]
-            saved_grav = int(self.prefs.get("gravity_pct", 100))
+            saved_grav = self._pref_int("gravity_pct", 100)
             self.gravity_row.set_selected(grav_vals.index(saved_grav) if saved_grav in grav_vals else 2)
             self.gravity_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.phys_group.add(self.gravity_row)
@@ -969,7 +969,7 @@ def run_gui(
             self.player_spd_row.set_subtitle("Scale movement, levitation ball, and grind speed (also /turbo and /speed)")
             self.player_spd_row.set_list_factory(self._wide_list_factory)
             pspd_vals = [v for v, _ in self._player_spd_opts]
-            saved_pspd = int(self.prefs.get("player_speed_pct", 100))
+            saved_pspd = self._pref_int("player_speed_pct", 100)
             self.player_spd_row.set_selected(pspd_vals.index(saved_pspd) if saved_pspd in pspd_vals else 1)
             self.player_spd_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.phys_group.add(self.player_spd_row)
@@ -989,7 +989,7 @@ def run_gui(
             self.player_scale_row.set_subtitle("Scale all player characters tiny or giant (also /scale, /tiny, /giant)")
             self.player_scale_row.set_list_factory(self._wide_list_factory)
             pscl_vals = [v for v, _ in self._player_scale_opts]
-            saved_pscl = int(self.prefs.get("player_scale_pct", 100))
+            saved_pscl = self._pref_int("player_scale_pct", 100)
             self.player_scale_row.set_selected(pscl_vals.index(saved_pscl) if saved_pscl in pscl_vals else 2)
             self.player_scale_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
             self.phys_group.add(self.player_scale_row)
@@ -2078,6 +2078,13 @@ def run_gui(
             self._refresh_hero_badges()
             self._save_prefs_from_ui()
 
+        def _pref_int(self, key: str, default: int) -> int:
+            try:
+                val = self.prefs.get(key, default)
+                return int(val) if val is not None else default
+            except (TypeError, ValueError):
+                return default
+
         def _on_save_slot_changed(self) -> None:
             self._refresh_gamemode_controls()
             self._save_prefs_from_ui()
@@ -2090,14 +2097,30 @@ def run_gui(
             if not slot_id:
                 self.show_toast("Select Slot 1, 2, or 3 first to reset a saved adventure.")
                 return
-            if delete_coop_save_slot(slot_id):
-                self._save_slot_options = list_coop_save_slot_options()
-                self.save_slot_row.set_model(Gtk.StringList.new([lbl for _, lbl in self._save_slot_options]))
-                self.save_slot_row.set_selected(idx)
-                self._refresh_gamemode_controls()
-                self.show_toast(f"Reset {slot_id} to a fresh Co-op adventure.")
-            else:
-                self.show_toast(f"{slot_id} is already empty.")
+            slot_label = self._save_slot_options[idx][1]
+            dlg = Adw.AlertDialog(
+                heading=f"Reset {slot_id}?",
+                body=f"This permanently deletes the saved Co-op Campaign progress in '{slot_label}'.",
+            )
+            dlg.add_response("cancel", "Cancel")
+            dlg.add_response("reset", "Reset Save Slot")
+            dlg.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE)
+            dlg.set_default_response("cancel")
+
+            def _on_resp(_d, resp_id: str) -> None:
+                if resp_id != "reset":
+                    return
+                if delete_coop_save_slot(slot_id):
+                    self._save_slot_options = list_coop_save_slot_options()
+                    self.save_slot_row.set_model(Gtk.StringList.new([lbl for _, lbl in self._save_slot_options]))
+                    self.save_slot_row.set_selected(idx)
+                    self._refresh_gamemode_controls()
+                    self.show_toast(f"Reset {slot_id} to a fresh Co-op adventure.")
+                else:
+                    self.show_toast(f"{slot_id} is already empty.")
+
+            dlg.connect("response", _on_resp)
+            dlg.present(self)
 
         def _save_prefs_from_ui(self, *_args) -> None:
             pname = self._get_player_name()

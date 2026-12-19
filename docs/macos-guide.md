@@ -4,7 +4,7 @@
 
 GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a **native 64-bit `x86_64` Mach-O binary** that runs directly on Intel Macs and via Rosetta 2 on Apple Silicon (M1–M4) Macs. Even better, the executable is unstripped, so `psycoopdx` injects cleanly via `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` - **no Wine or CrossOver needed!**
 
-### 3-Step Setup on macOS (Native `.app` / `.dmg`)
+### 4-Step Setup on macOS (Native `.app` / `.dmg`)
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG macOS `.pkg` installer.
 2. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases), open it, and drag **psycoopdx.app** to **Applications**.
 3. Open **psycoopdx**. Because the app is signed ad hoc (not notarized), macOS stops it the first time - go to **System Settings > Privacy & Security** and click **Open Anyway**.
@@ -31,4 +31,4 @@ If you only have the Windows copy of *Psychonauts*, you can still play on macOS 
 
 ### Firewall & Online Crossplay
 - Allow **UDP `27777`** (gameplay) and **UDP `27778`** (LAN discovery) in macOS Firewall if hosting.
-- For online play across different networks without port forwarding, install [Tailscale](https://tailscale.com) on both Macs/PCs and connect using the host's Tailscale IP or Invite Code.
+- For online play across different networks without port forwarding, use a **PsyNet Relay Server** (`psycoop_relay`, UDP `27779`) from the launcher's Online Relay tab, or connect directly over [Tailscale](https://tailscale.com) using the host's Tailscale IP or Invite Code.

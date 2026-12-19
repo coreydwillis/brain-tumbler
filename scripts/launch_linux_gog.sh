@@ -4,8 +4,15 @@ set -euo pipefail
 # Launches the native GOG Linux build of Psychonauts (32-bit x86) with libpsycoopdx.so preloaded.
 # Usage: ./scripts/launch_linux_gog.sh [path/to/Psychonauts/game] [path/to/libpsycoopdx.so]
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 GAME_DIR="${1:-$HOME/Games/GOG/Psychonauts/game}"
-MOD_SO="${2:-$(cd "$(dirname "$0")/.." && pwd)/build-linux32/libpsycoopdx.so}"
+if [[ -n "${2:-}" ]]; then
+    MOD_SO="$2"
+elif [[ -f "$SCRIPT_DIR/libpsycoopdx.so" ]]; then
+    MOD_SO="$SCRIPT_DIR/libpsycoopdx.so"
+else
+    MOD_SO="$(cd "$SCRIPT_DIR/.." && pwd)/build-linux32/libpsycoopdx.so"
+fi
 
 if [[ ! -x "$GAME_DIR/Psychonauts" ]]; then
     echo "Error: Could not find native Psychonauts binary at $GAME_DIR/Psychonauts" >&2

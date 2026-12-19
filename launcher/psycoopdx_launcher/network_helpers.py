@@ -386,17 +386,31 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
                 if len(parts) >= 10 and parts[0] == "PSYRELAY1" and parts[1] == "LOBBY":
                     reachable = True
                     try:
-                        has_pw = (parts[10] == "1") if len(parts) >= 11 else False
-                        sname = parts[11] if len(parts) >= 12 and parts[11].strip() else f"{parts[9]}'s Lobby"
-                        found[parts[2]] = RelayLobby(
-                            room_code=parts[2],
-                            host_ip=parts[3],
-                            game_port=int(parts[4]),
-                            player_count=int(parts[5]),
-                            max_players=int(parts[6]),
-                            gamemode=parts[7],
-                            host_level=parts[8],
-                            host_name=parts[9],
+                        gport = int(parts[4])
+                        pcount = int(parts[5])
+                        pmax = int(parts[6])
+                        if not (1 <= gport <= 65535 and 0 <= pcount <= 255 and 1 <= pmax <= 255):
+                            continue
+                        clean_rc = "".join(c for c in parts[2].strip() if 0x20 <= ord(c) < 0x7F)[:32]
+                        clean_ip = "".join(c for c in parts[3].strip() if 0x20 <= ord(c) < 0x7F)[:64]
+                        clean_gm = "".join(c for c in parts[7].strip() if 0x20 <= ord(c) < 0x7F)[:32]
+                        clean_lv = "".join(c for c in parts[8].strip() if 0x20 <= ord(c) < 0x7F)[:16]
+                        clean_hn = "".join(c for c in parts[9].strip() if 0x20 <= ord(c) < 0x7F)[:32]
+                        if not clean_rc:
+                            continue
+                        has_pw = (parts[10].strip() == "1") if len(parts) >= 11 else False
+                        raw_sn = parts[11] if len(parts) >= 12 else ""
+                        clean_sn = "".join(c for c in raw_sn.strip() if 0x20 <= ord(c) < 0x7F)[:48]
+                        sname = clean_sn if clean_sn else f"{clean_hn or 'Host'}'s Lobby"
+                        found[clean_rc] = RelayLobby(
+                            room_code=clean_rc,
+                            host_ip=clean_ip,
+                            game_port=gport,
+                            player_count=pcount,
+                            max_players=pmax,
+                            gamemode=clean_gm,
+                            host_level=clean_lv,
+                            host_name=clean_hn,
                             has_password=has_pw,
                             server_name=sname,
                         )
@@ -486,7 +500,12 @@ class LanLobbyScanner:
             max_p = int(parts[3])
         except ValueError:
             return
-        key = (parts[6].strip().lower(), game_port)
+        if not (1 <= game_port <= 65535 and 0 <= count <= 255 and 1 <= max_p <= 255):
+            return
+        clean_gm = "".join(c for c in parts[4].strip() if 0x20 <= ord(c) < 0x7F)[:32]
+        clean_lv = "".join(c for c in parts[5].strip() if 0x20 <= ord(c) < 0x7F)[:16]
+        clean_hn = "".join(c for c in parts[6].strip() if 0x20 <= ord(c) < 0x7F)[:32]
+        key = (clean_hn.lower(), game_port)
         existing = self._lobbies.get(key)
         chosen_ip = sender_ip
         if existing is not None and existing.host_ip != sender_ip:
@@ -498,15 +517,16 @@ class LanLobbyScanner:
             elif not new_same and (now - existing.last_seen) < 3.0:
                 chosen_ip = existing.host_ip
         has_pw = (parts[7].strip() == "1") if len(parts) >= 8 else False
-        sname = parts[8].strip() if len(parts) >= 9 else ""
+        raw_sn = parts[8].strip() if len(parts) >= 9 else ""
+        sname = "".join(c for c in raw_sn if 0x20 <= ord(c) < 0x7F)[:48]
         lobby = LanLobby(
             host_ip=chosen_ip,
             game_port=game_port,
             player_count=count,
             max_players=max_p,
-            gamemode=parts[4],
-            host_level=parts[5],
-            host_name=parts[6],
+            gamemode=clean_gm,
+            host_level=clean_lv,
+            host_name=clean_hn,
             last_seen=now,
             has_password=has_pw,
             server_name=sname,
