@@ -299,6 +299,12 @@ public enum PsyCoopCatalog {
             summary: "Explore Whispering Rock or split across Mental Worlds with shared PSI powers, collectibles, breakables, Option+4 Psychic Rally (+2 health), and team Discovery Feed."
         ),
         .init(
+            id: "freeroam",
+            displayName: "Free-Roam Hangout (Open Sandbox)",
+            badge: "FREE-ROAM",
+            summary: "Chill open sandbox with all 8 PSI powers, key items, Collective Unconscious doors, and 48 maps unlocked! Drop portals (/townportal), emote (B), or take photos (/photo)."
+        ),
+        .init(
             id: "hide_and_seek",
             displayName: "Hide & Seek (Seeker Freeze, Tags & Scores)",
             badge: "HIDE & SEEK",
@@ -369,6 +375,12 @@ public enum PsyCoopCatalog {
             displayName: "Psychic Bounty Hunt (Most Wanted PvP)",
             badge: "BOUNTY HUNT",
             summary: "Hunt the pulsing red Most Wanted target for escalating 50-150 PT bounties! PvP auto-enables; survive as Most Wanted (+5 pts/5s) or claim bounties to reach 250 pts!"
+        ),
+        .init(
+            id: "battle_royale",
+            displayName: "Psychic Battle Royale (Sky-Drop Survival)",
+            badge: "BATTLE ROYALE",
+            summary: "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle to be Last Mind Standing (+150 pts)!"
         ),
     ]
 

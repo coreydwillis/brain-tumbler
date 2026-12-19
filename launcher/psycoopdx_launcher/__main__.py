@@ -8,6 +8,7 @@ import webbrowser
 from pathlib import Path
 
 from . import APP_ID, TAG_VERSION, VERSION
+from .portraits import extract_character_portraits, portrait_path_for
 from .core import (
     CHARACTER_DETAILS,
     CHARACTERS,
@@ -215,6 +216,8 @@ def run_gui(
             self._online_relay_target: tuple[str, int] = ("", 27779)
             self._online_last_reachable: bool | None = None
             self._char_buttons: dict[str, Gtk.Button] = {}
+            self._char_avatar_slots: dict[str, Gtk.Box] = {}
+            self._char_portraits: dict[str, Path] = {}
             self._pending_update: ReleaseUpdate | None = None
             self._syncing_char = False
             self._syncing_relay = False
@@ -514,11 +517,13 @@ def run_gui(
 
             # Compact Profile Bar (edit name & character once on Your Profile!)
             profile_bar = Gtk.Box(spacing=10, css_classes=["psy-hint-box"])
+            self.host_profile_avatar_slot = Gtk.Box(valign=Gtk.Align.CENTER)
             self.host_profile_avatar = Gtk.Label(
                 label="R",
                 valign=Gtk.Align.CENTER,
                 css_classes=["psy-avatar-badge-sm", "psy-char-raz"],
             )
+            self.host_profile_avatar_slot.append(self.host_profile_avatar)
             self.host_profile_lbl = Gtk.Label(label="", xalign=0, hexpand=True, css_classes=["heading"])
             edit_prof_btn = make_button(
                 "Edit Profile",
@@ -527,7 +532,7 @@ def run_gui(
                 styles=("flat",),
             )
             edit_prof_btn.set_valign(Gtk.Align.CENTER)
-            profile_bar.append(self.host_profile_avatar)
+            profile_bar.append(self.host_profile_avatar_slot)
             profile_bar.append(self.host_profile_lbl)
             profile_bar.append(edit_prof_btn)
             body.append(profile_bar)
@@ -647,6 +652,14 @@ def run_gui(
             )
             self.keep_cutscenes_row.connect("notify::active", self._save_prefs_from_ui)
             self.coop_rules_group.add(self.keep_cutscenes_row)
+
+            self.coop_advanced_row = Adw.SwitchRow(
+                title="Advanced Co-op Settings",
+                subtitle="Show starting map, progression overrides, team survival, collision, difficulty, and physics",
+                active=bool(self.prefs.get("coop_advanced", False)),
+            )
+            self.coop_advanced_row.connect("notify::active", lambda *_: self._on_gamemode_changed())
+            self.coop_rules_group.add(self.coop_advanced_row)
 
             self.free_roam_override_row = Adw.SwitchRow(
                 title=esc("Override Gated Progression (Unlock All 48 Areas & Hub Portal)"),
@@ -797,14 +810,14 @@ def run_gui(
             body.append(self.party_rules_group)
 
             # Universal Player Interaction Rules (apply to ALL gamemodes)
-            interact_group = Adw.PreferencesGroup(title=esc("Player Interaction & Physics"))
+            self.interact_group = Adw.PreferencesGroup(title=esc("Player Interaction"))
             self.player_collision_row = Adw.SwitchRow(
                 title=esc("Player-to-Player Collision"),
                 subtitle=esc("Turn on so players bump into and block each other instead of passing through"),
                 active=bool(self.prefs.get("player_collision", False)),
             )
             self.player_collision_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
-            interact_group.add(self.player_collision_row)
+            self.interact_group.add(self.player_collision_row)
 
             self.friendly_fire_row = Adw.SwitchRow(
                 title=esc("Friendly Fire (PvP Damage & Knockback)"),
@@ -812,13 +825,13 @@ def run_gui(
                 active=bool(self.prefs.get("friendly_fire", False)),
             )
             self.friendly_fire_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
-            interact_group.add(self.friendly_fire_row)
-            body.append(interact_group)
+            self.interact_group.add(self.friendly_fire_row)
+            body.append(self.interact_group)
 
-            # Enemy & Boss Difficulty Multipliers (synced to all players)
-            diff_group = Adw.PreferencesGroup(
-                title=esc("Enemy & Boss Difficulty"),
-                description=esc("Scale enemy and boss health, damage, and speed across the whole server"),
+            # Enemy & Boss Difficulty + Challenge Rules (synced to all players)
+            self.diff_group = Adw.PreferencesGroup(
+                title=esc("Difficulty & Challenge"),
+                description=esc("Scale enemy/boss difficulty and toggle hardcore challenge rules across the whole server"),
             )
             self._enemy_dmg_opts = [
                 (50, "0.5x (Easy - 50%)"),
@@ -839,7 +852,7 @@ def run_gui(
             saved_edmg = int(self.prefs.get("enemy_damage_pct", 100))
             self.enemy_dmg_row.set_selected(edmg_vals.index(saved_edmg) if saved_edmg in edmg_vals else 1)
             self.enemy_dmg_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
-            diff_group.add(self.enemy_dmg_row)
+            self.diff_group.add(self.enemy_dmg_row)
 
             self._enemy_hp_opts = [
                 (50, "0.5x (Easy - 50%)"),
@@ -860,7 +873,7 @@ def run_gui(
             saved_ehp = int(self.prefs.get("enemy_health_pct", 100))
             self.enemy_hp_row.set_selected(ehp_vals.index(saved_ehp) if saved_ehp in ehp_vals else 1)
             self.enemy_hp_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
-            diff_group.add(self.enemy_hp_row)
+            self.diff_group.add(self.enemy_hp_row)
 
             self._enemy_spd_opts = [
                 (75, "0.75x (Slower - 75%)"),
@@ -880,13 +893,21 @@ def run_gui(
             saved_espd = int(self.prefs.get("enemy_speed_pct", 100))
             self.enemy_spd_row.set_selected(espd_vals.index(saved_espd) if saved_espd in espd_vals else 1)
             self.enemy_spd_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
-            diff_group.add(self.enemy_spd_row)
-            body.append(diff_group)
+            self.diff_group.add(self.enemy_spd_row)
 
-            # Server-Wide Fun Physics Modifiers (Low Gravity & Player Speed)
-            phys_group = Adw.PreferencesGroup(
+            self.one_hit_ko_row = Adw.SwitchRow(
+                title=esc("One-Hit KO Challenge"),
+                subtitle=esc("Hardcore rule: any enemy or PvP hit triggers instant KO / Revive stasis (also /onehit)"),
+                active=bool(self.prefs.get("one_hit_ko", False)),
+            )
+            self.one_hit_ko_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.diff_group.add(self.one_hit_ko_row)
+            body.append(self.diff_group)
+
+            # Server-Wide Fun Physics Modifiers (Gravity, Player Speed & Character Scale)
+            self.phys_group = Adw.PreferencesGroup(
                 title=esc("Fun Physics Modifiers"),
-                description=esc("Customize gravity and player movement speed for everyone in the lobby"),
+                description=esc("Customize gravity, movement speed, and character scale for everyone in the lobby"),
             )
             self._gravity_opts = [
                 (50, "50% (Moon Gravity)"),
@@ -905,7 +926,7 @@ def run_gui(
             saved_grav = int(self.prefs.get("gravity_pct", 100))
             self.gravity_row.set_selected(grav_vals.index(saved_grav) if saved_grav in grav_vals else 2)
             self.gravity_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
-            phys_group.add(self.gravity_row)
+            self.phys_group.add(self.gravity_row)
 
             self._player_spd_opts = [
                 (75, "75% (Slow)"),
@@ -925,7 +946,7 @@ def run_gui(
             saved_pspd = int(self.prefs.get("player_speed_pct", 100))
             self.player_spd_row.set_selected(pspd_vals.index(saved_pspd) if saved_pspd in pspd_vals else 1)
             self.player_spd_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
-            phys_group.add(self.player_spd_row)
+            self.phys_group.add(self.player_spd_row)
 
             self._player_scale_opts = [
                 (55, "55% (Tiny Mode)"),
@@ -945,16 +966,8 @@ def run_gui(
             saved_pscl = int(self.prefs.get("player_scale_pct", 100))
             self.player_scale_row.set_selected(pscl_vals.index(saved_pscl) if saved_pscl in pscl_vals else 2)
             self.player_scale_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
-            phys_group.add(self.player_scale_row)
-
-            self.one_hit_ko_row = Adw.SwitchRow(
-                title=esc("One-Hit KO Challenge"),
-                subtitle=esc("Hardcore modifier: any enemy or PvP hit triggers instant KO / Revive stasis (also /onehit)"),
-                active=bool(self.prefs.get("one_hit_ko", False)),
-            )
-            self.one_hit_ko_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
-            phys_group.add(self.one_hit_ko_row)
-            body.append(phys_group)
+            self.phys_group.add(self.player_scale_row)
+            body.append(self.phys_group)
 
             # Step 2: Simple 2-Way Connection Selector (Wi-Fi / Direct Invite vs Online Relay Server)
             conn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1140,11 +1153,13 @@ def run_gui(
 
             # Compact Profile Bar (no duplicated name/character fields!)
             jprof_bar = Gtk.Box(spacing=10, css_classes=["psy-hint-box"])
+            self.join_profile_avatar_slot = Gtk.Box(valign=Gtk.Align.CENTER)
             self.join_profile_avatar = Gtk.Label(
                 label="R",
                 valign=Gtk.Align.CENTER,
                 css_classes=["psy-avatar-badge-sm", "psy-char-raz"],
             )
+            self.join_profile_avatar_slot.append(self.join_profile_avatar)
             self.join_profile_lbl = Gtk.Label(label="", xalign=0, hexpand=True, css_classes=["heading"])
             jedit_btn = make_button(
                 "Edit Profile",
@@ -1153,7 +1168,7 @@ def run_gui(
                 styles=("flat",),
             )
             jedit_btn.set_valign(Gtk.Align.CENTER)
-            jprof_bar.append(self.join_profile_avatar)
+            jprof_bar.append(self.join_profile_avatar_slot)
             jprof_bar.append(self.join_profile_lbl)
             jprof_bar.append(jedit_btn)
             body.append(jprof_bar)
@@ -1385,14 +1400,22 @@ def run_gui(
             )
             self._char_flow_meta: dict[str, tuple[Gtk.FlowBoxChild, str]] = {}
 
-            for cid, display_name, role, uses_raz_rig, _hex in CHARACTER_DETAILS:
+            for cid, display_name, role, _uses_raz_rig, _hex in CHARACTER_DETAILS:
                 card = Gtk.Box(spacing=12, css_classes=["psy-card"])
-                badge = Gtk.Label(
-                    label=display_name[0].upper(),
-                    valign=Gtk.Align.CENTER,
-                    css_classes=["psy-avatar-badge", f"psy-char-{cid}"],
-                )
-                card.append(badge)
+                av_slot = Gtk.Box(valign=Gtk.Align.CENTER)
+                cached_p = portrait_path_for(cid)
+                if cached_p is not None:
+                    self._char_portraits[cid] = cached_p
+                    av_slot.append(self._make_portrait_widget(cached_p, 46, display_name[0].upper(), cid))
+                else:
+                    badge = Gtk.Label(
+                        label=display_name[0].upper(),
+                        valign=Gtk.Align.CENTER,
+                        css_classes=["psy-avatar-badge", f"psy-char-{cid}"],
+                    )
+                    av_slot.append(badge)
+                self._char_avatar_slots[cid] = av_slot
+                card.append(av_slot)
 
                 meta = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True, valign=Gtk.Align.CENTER)
                 name_lbl = Gtk.Label(
@@ -1407,16 +1430,8 @@ def run_gui(
                     ellipsize=Pango.EllipsizeMode.END,
                     css_classes=["caption", "dim-label"],
                 )
-                pills = Gtk.Box(spacing=6, margin_top=2)
-                pills.append(
-                    make_pill(
-                        "Full Anims" if uses_raz_rig else "NPC Avatar",
-                        "psy-pill-ready" if uses_raz_rig else "psy-pill-accent",
-                    )
-                )
                 meta.append(name_lbl)
                 meta.append(role_lbl)
-                meta.append(pills)
                 card.append(meta)
 
                 check_ic = Gtk.Image.new_from_icon_name("emblem-ok-symbolic")
@@ -1442,7 +1457,50 @@ def run_gui(
             self.char_empty_box.append(clear_char_btn)
             self.char_empty_box.set_visible(False)
             body.append(self.char_empty_box)
+            self._start_portrait_extraction_async()
             return self._wrap_clamped_page(body)
+
+        def _make_portrait_widget(self, png_path: Path, size: int, fallback_initial: str, cid: str) -> Gtk.Widget:
+            try:
+                tex = Gdk.Texture.new_from_filename(str(png_path))
+                img = Gtk.Image.new_from_paintable(tex)
+                img.set_pixel_size(size)
+                img.set_size_request(size, size)
+                img.set_valign(Gtk.Align.CENTER)
+                img.add_css_class("psy-portrait-circle")
+                return img
+            except Exception:
+                cls = "psy-avatar-badge-sm" if size <= 32 else "psy-avatar-badge"
+                return Gtk.Label(
+                    label=fallback_initial,
+                    valign=Gtk.Align.CENTER,
+                    css_classes=[cls, f"psy-char-{cid}"],
+                )
+
+        def _start_portrait_extraction_async(self) -> None:
+            gdir = self.game_dir
+            def worker():
+                extracted = extract_character_portraits(gdir)
+                if extracted:
+                    GLib.idle_add(self._apply_extracted_portraits, extracted)
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _apply_extracted_portraits(self, portraits: dict[str, Path]) -> bool:
+            self._char_portraits.update(portraits)
+            by_id = {c[0]: c[1] for c in CHARACTER_DETAILS}
+            for cid, ppath in portraits.items():
+                slot = self._char_avatar_slots.get(cid)
+                if slot is None:
+                    continue
+                while True:
+                    ch = slot.get_first_child()
+                    if ch is None:
+                        break
+                    slot.remove(ch)
+                dn = by_id.get(cid, cid)
+                slot.append(self._make_portrait_widget(ppath, 46, dn[0].upper(), cid))
+            self._refresh_profile_summary_pills()
+            return False
 
         def _filter_character_cards(self) -> None:
             q = self.char_search_entry.get_text().strip().lower() if hasattr(self, "char_search_entry") else ""
@@ -1829,15 +1887,30 @@ def run_gui(
             cname = self._get_character_display_name()
             summary = f"Playing as {self._get_player_name()}  ·  {cname}"
             initial = cname[0].upper() if cname else "R"
-            char_cls = f"psy-char-{self._selected_char_id}"
-            for av_attr, lbl_attr in (("host_profile_avatar", "host_profile_lbl"), ("join_profile_avatar", "join_profile_lbl")):
+            cid = self._selected_char_id
+            char_cls = f"psy-char-{cid}"
+            ppath = self._char_portraits.get(cid) or portrait_path_for(cid)
+            for slot_attr, lbl_attr in (("host_profile_avatar_slot", "host_profile_lbl"), ("join_profile_avatar_slot", "join_profile_lbl")):
                 lbl = getattr(self, lbl_attr, None)
                 if lbl is not None:
                     lbl.set_label(summary)
-                av = getattr(self, av_attr, None)
-                if av is not None:
-                    av.set_label(initial)
-                    av.set_css_classes(["psy-avatar-badge-sm", char_cls])
+                slot = getattr(self, slot_attr, None)
+                if slot is not None:
+                    while True:
+                        ch = slot.get_first_child()
+                        if ch is None:
+                            break
+                        slot.remove(ch)
+                    if ppath is not None:
+                        slot.append(self._make_portrait_widget(ppath, 28, initial, cid))
+                    else:
+                        slot.append(
+                            Gtk.Label(
+                                label=initial,
+                                valign=Gtk.Align.CENTER,
+                                css_classes=["psy-avatar-badge-sm", char_cls],
+                            )
+                        )
 
         def _on_profile_name_changed(self, *_args) -> None:
             self._refresh_profile_summary_pills()
@@ -1901,6 +1974,7 @@ def run_gui(
             mode_id = GAMEMODES[self.host_mode_row.get_selected()][0]
             mode_subtitles = {
                 "coop": "Shared world, bosses, saves, psychic revive & team healing",
+                "freeroam": "Chill sandbox with all 8 PSI powers, items & 48 maps unlocked",
                 "hide_and_seek": "Seeker freeze countdown, hidden radar & tag scoring",
                 "tag": "Timed hot-potato chase with survival points",
                 "figment_hunt": "Race teammates to collect figments & cards to target score",
@@ -1913,20 +1987,33 @@ def run_gui(
                 "freeze_tag": "Taggers freeze Runners (+25); unfrozen teammates touch frozen allies to thaw (+25)",
                 "hot_potato": "Pass the ticking Psychic Bomb before detonation (+20); last standing wins (+150)",
                 "bounty_hunt": "Hunt the Most Wanted target for escalating 50-150 PT bounties; auto-PvP ON",
+                "battle_royale": "Float slowly from the sky into the map, outlast the shrinking Safe Zone!",
             }
             self.host_mode_row.set_subtitle(mode_subtitles.get(mode_id, ""))
             is_coop = mode_id == "coop"
+            is_freeroam = mode_id == "freeroam"
             is_boss_rush = mode_id == "boss_rush"
+            coop_adv = self.coop_advanced_row.get_active()
             free_roam = self.free_roam_override_row.get_active()
             self.coop_rules_group.set_visible(is_coop)
+            self.free_roam_override_row.set_visible(is_coop and coop_adv)
+            self.unlock_all_powers_row.set_visible(is_coop and coop_adv)
+            self.unlock_all_items_row.set_visible(is_coop and coop_adv)
+            self.skip_intro_row.set_visible(is_coop and coop_adv)
             self.boss_rush_group.set_visible(is_boss_rush)
-            self.team_support_group.set_visible(is_coop or is_boss_rush)
-            self.party_rules_group.set_visible((not is_coop) and (not is_boss_rush))
-            show_map_picker = (not is_boss_rush) and ((not is_coop) or free_roam)
+            self.team_support_group.set_visible((is_coop and coop_adv) or is_boss_rush)
+            self.party_rules_group.set_visible((not is_coop) and (not is_freeroam) and (not is_boss_rush))
+            show_extra_groups = (not is_coop) or coop_adv
+            self.interact_group.set_visible(show_extra_groups)
+            self.diff_group.set_visible(show_extra_groups)
+            self.phys_group.set_visible(show_extra_groups)
+            show_map_picker = (not is_boss_rush) and ((not is_coop) or (coop_adv and free_roam))
             self.start_cat_row.set_visible(show_map_picker)
             self.start_level_row.set_visible(show_map_picker)
             if is_boss_rush:
                 self._set_pill_style(self.mode_unlock_pill, "7-Boss Gauntlet (All Powers & Revive)", "psy-pill-ready")
+            elif is_freeroam:
+                self._set_pill_style(self.mode_unlock_pill, "Free-Roam Sandbox (All Powers, Items & 48 Maps)", "psy-pill-ready")
             elif not is_coop:
                 self.hide_time_row.set_visible(mode_id == "hide_and_seek")
                 self.caught_join_row.set_visible(mode_id == "hide_and_seek")
@@ -1934,13 +2021,13 @@ def run_gui(
                 self.seeker_map_row.set_visible(mode_id == "hide_and_seek")
                 self.initial_seekers_row.set_visible(mode_id in ("hide_and_seek", "infection", "freeze_tag"))
                 self.tag_shield_row.set_visible(mode_id == "tag")
-                self.score_goal_row.set_visible(mode_id in ("figment_hunt", "king_of_the_mind", "keep_away"))
+                self.score_goal_row.set_visible(mode_id in ("figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"))
                 self._set_pill_style(self.mode_unlock_pill, "All 8 Powers & 48 Maps Unlocked", "psy-pill-ready")
             else:
                 if free_roam:
                     self._set_pill_style(self.mode_unlock_pill, "Free-Roam Override ON", "psy-pill-accent")
                 else:
-                    self._set_pill_style(self.mode_unlock_pill, "Gated Progression", "")
+                    self._set_pill_style(self.mode_unlock_pill, "Story Co-op", "")
                 slot_idx = self.save_slot_row.get_selected()
                 slot_id = self._save_slot_options[slot_idx][0] if 0 <= slot_idx < len(self._save_slot_options) else ""
                 has_existing_save = bool(slot_id and "New Save" not in self._save_slot_options[slot_idx][1])
@@ -2003,6 +2090,7 @@ def run_gui(
             self.prefs["compact_hud"] = self.compact_hud_row.get_active()
             self.prefs["show_story_intro"] = self.show_story_intro_row.get_active()
             self.prefs["free_roam_override"] = self.free_roam_override_row.get_active()
+            self.prefs["coop_advanced"] = self.coop_advanced_row.get_active()
             slot_idx = self.save_slot_row.get_selected()
             self.prefs["coop_save_slot"] = (
                 self._save_slot_options[slot_idx][0] if 0 <= slot_idx < len(self._save_slot_options) else ""

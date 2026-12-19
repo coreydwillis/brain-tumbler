@@ -2703,6 +2703,172 @@ int main() {
         hnet.stop();
     }
 
+    // 30. v0.9.71 Per-Mode 3-Slot PSI Power Loadouts, Battle Royale Sky-Drop & Shrinking Safe Zone,
+    //     Free-Roam Hangout Mode, and Bobby Zilch / Raz "Eh, eh-eh!" Taunt Emote
+    {
+        // (a) Verify recommended_loadout() across modes and key roles
+        const auto hide_hider = GameModeManager::recommended_loadout(GameMode::HideAndSeek, false);
+        const auto hide_seeker = GameModeManager::recommended_loadout(GameMode::HideAndSeek, true);
+        PSY_CHECK(hide_hider.primary == PsiPowerId::Invisibility &&
+                  hide_hider.slot2 == PsiPowerId::Levitation && hide_hider.slot3 == PsiPowerId::Confusion);
+        PSY_CHECK(hide_seeker.primary == PsiPowerId::Clairvoyance &&
+                  hide_seeker.slot2 == PsiPowerId::Levitation && hide_seeker.slot3 == PsiPowerId::PsiBlast);
+        const auto br_kit = GameModeManager::recommended_loadout(GameMode::BattleRoyale, false);
+        PSY_CHECK(br_kit.primary == PsiPowerId::PsiBlast &&
+                  br_kit.slot2 == PsiPowerId::Levitation && br_kit.slot3 == PsiPowerId::Shield);
+        const auto fr_kit = GameModeManager::recommended_loadout(GameMode::FreeRoam, false);
+        PSY_CHECK(fr_kit.primary == PsiPowerId::Levitation &&
+                  fr_kit.slot2 == PsiPowerId::PsiBlast && fr_kit.slot3 == PsiPowerId::Telekinesis);
+        const auto coop_kit = GameModeManager::recommended_loadout(GameMode::Coop, false);
+        PSY_CHECK(coop_kit.primary == PsiPowerId::Levitation);
+
+        // (b) Verify Battle Royale Sky-Drop -> Active Shrinking Safe Zone -> Elimination -> Winner lifecycle
+        //     plus automatic 3-slot loadout dispatch and Free-Roam Hangout mode!
+        class V0971Adapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState state{};
+            int loadout_calls = 0;
+            int last_p1 = -1, last_p2 = -1, last_p3 = -1;
+            int sky_drop_on_calls = 0;
+            int sky_drop_off_calls = 0;
+            bool sky_drop_active = false;
+            std::string last_sound_cue;
+            std::string last_emote_lua;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            void play_sound_cue(const std::string& cue) override { last_sound_cue = cue; }
+            bool execute_game_lua(const std::string& code) override {
+                if (code.find("__psycoop_local_emote_fx") != std::string::npos) {
+                    last_emote_lua = code;
+                }
+                return true;
+            }
+            void set_power_loadout(int p1, int p2, int p3, bool) override {
+                ++loadout_calls;
+                last_p1 = p1;
+                last_p2 = p2;
+                last_p3 = p3;
+            }
+            void set_sky_drop_mode(bool active, const Vec3&) override {
+                sky_drop_active = active;
+                if (active) ++sky_drop_on_calls;
+                else ++sky_drop_off_calls;
+            }
+        };
+
+        V0971Adapter had;
+        V0971Adapter cad;
+        had.state.health = 10;
+        cad.state.health = 10;
+        CoopNetworkManager hnet;
+        CoopNetworkManager cnet;
+        GameModeManager hgm;
+        GameModeManager cgm;
+        GameModeFxState hfx{};
+        GameModeFxState cfx{};
+        hnet.set_lan_broadcast_enabled(false);
+        PSY_CHECK(hnet.start_host(0, "BRHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "BRGuest"));
+        for (int i = 0; i < 12; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(cnet.is_connected());
+
+        // Switch to Free-Roam Hangout via /hangout -> unlocks powers, items, free-roam, and equips Free-Roam 3-slot kit
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/hangout"));
+        PSY_CHECK(hgm.current_mode(hnet) == GameMode::FreeRoam);
+        PSY_CHECK(hnet.unlock_all_powers() && hnet.unlock_all_items() && hnet.free_roam_override());
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, hgm, had, hfx);
+            tick_gamemode_effects(cnet, cgm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(had.loadout_calls >= 1 && had.last_p1 == static_cast<int>(PsiPowerId::Levitation));
+        PSY_CHECK(cad.loadout_calls >= 1 && cad.last_p1 == static_cast<int>(PsiPowerId::Levitation));
+
+        // Start Battle Royale via /brstart -> enters RoundState::Hiding (Sky Drop!), enables sky drop, equips BR kit
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/brstart"));
+        PSY_CHECK(hgm.current_mode(hnet) == GameMode::BattleRoyale);
+        PSY_CHECK(hgm.round_state(hnet) == RoundState::Hiding);
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            tick_gamemode_effects(hnet, hgm, had, hfx);
+            tick_gamemode_effects(cnet, cgm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(had.sky_drop_active && cad.sky_drop_active);
+        PSY_CHECK(had.last_p1 == static_cast<int>(PsiPowerId::PsiBlast) &&
+                  had.last_p2 == static_cast<int>(PsiPowerId::Levitation) &&
+                  had.last_p3 == static_cast<int>(PsiPowerId::Shield));
+        {
+            const ModeHudPanel br_hud = build_mode_hud_panel(hnet, hgm);
+            PSY_CHECK(br_hud.subtitle.find("SKY DROP") != std::string::npos);
+            PSY_CHECK(br_hud.role_banner.find("[WASD]") != std::string::npos);
+        }
+
+        // Advance past 12s Sky Drop -> Active shrinking Safe Zone with PvP enabled!
+        for (int i = 0; i < 32; ++i) {
+            hgm.tick(hnet, 0.45f, &had);
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, hgm, had, hfx);
+            tick_gamemode_effects(cnet, cgm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        PSY_CHECK(hgm.round_state(hnet) == RoundState::Active);
+        PSY_CHECK(!had.sky_drop_active && !cad.sky_drop_active);
+        PSY_CHECK(hnet.friendly_fire());
+
+        // Guest eliminated (0 HP) -> Host wins Last Mind Standing (+150 pts) and PvP restores cleanly!
+        cad.state.health = 0;
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            hgm.tick(hnet, 0.04f, &had);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(hgm.round_state(hnet) == RoundState::Ended);
+        PSY_CHECK(!hnet.friendly_fire());
+        PSY_CHECK(std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("score")) >= 150);
+
+        // (c) Verify Bobby Zilch & Raz "Eh, eh-eh!" Taunt emote cues & animations via send_wheel_emote()
+        hnet.set_local_character(CharacterId::BobbyZilch, &had);
+        had.last_sound_cue.clear();
+        had.last_emote_lua.clear();
+        PSY_CHECK(hnet.send_wheel_emote(3, had)); // Slot 3 = Taunt
+        PSY_CHECK(had.last_sound_cue == "BBLI009BZ");
+        PSY_CHECK(had.last_emote_lua.find("anims/bobby/a_taunt01.jan") != std::string::npos);
+
+        hnet.tick(had, 1.5f); // Clear 1.2s emote voice cooldown
+        hnet.set_local_character(CharacterId::Raz, &had);
+        had.last_sound_cue.clear();
+        had.last_emote_lua.clear();
+        PSY_CHECK(hnet.send_wheel_emote(3, had)); // Slot 3 = Taunt
+        PSY_CHECK(had.last_sound_cue == "BBAP008RA");
+        PSY_CHECK(had.last_emote_lua.find("anims/dartnew/rail_taunt_spineja_1.jan") != std::string::npos);
+
+        // (d) Verify /loadout command re-equips the active mode's 3-slot kit
+        const int before_loadouts = had.loadout_calls;
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/loadout"));
+        PSY_CHECK(had.loadout_calls == before_loadouts + 1);
+
+        cnet.leave_multiplayer(cad);
+        hnet.stop();
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }

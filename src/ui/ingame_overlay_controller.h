@@ -507,6 +507,8 @@ private:
             case GameMode::FreezeTag: return "Psychic Freeze Tag";
             case GameMode::HotPotato: return "Psychic Hot Potato";
             case GameMode::BountyHunt: return "Psychic Bounty Hunt";
+            case GameMode::BattleRoyale: return "Psychic Battle Royale";
+            case GameMode::FreeRoam: return "Free-Roam Hangout";
             case GameMode::Coop:
             default: return "Co-op Campaign";
         }
@@ -1518,7 +1520,7 @@ private:
             "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/stopround", "/hidestart", "/tagstart",
-            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/bounty",
+            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/bounty", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
@@ -1795,7 +1797,9 @@ private:
             for (int i = 0; i < CoopNetworkManager::kEmoteWheelCount; ++i) {
                 const auto& slot = CoopNetworkManager::emote_wheel_slot(i);
                 st.emote_wheel.labels.push_back(slot.label);
-                std::string sub = slot.chat_msg;
+                std::string sub = (i == 3 && (cdef.id == CharacterId::BobbyZilch || cdef.uses_raz_rig))
+                                      ? std::string("Eh, eh-eh! Eh, eh, eheh!")
+                                      : std::string(slot.chat_msg);
                 if (slot.coop_rally) sub += "  [+2 HP Rally]";
                 if (slot.drop_ping) sub += "  [Ping Beacon]";
                 st.emote_wheel.subtitles.push_back(sub);

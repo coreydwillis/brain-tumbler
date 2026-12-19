@@ -13,8 +13,8 @@ Explore Whispering Rock and Mental Worlds together or independently while sharin
 - **Co-op Discovery Feed:** Automatically celebrates with HUD banners and native sound cues whenever a teammate reaches a new PSI Rank (`RankUpPsi`) or unlocks a new PSI Power (`Find_PSI`).
 - **Psychic Rally (`F4` / `⌥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
 
-### Party & Competitive Modes (All 8 PSI Powers, Key Items & All 48 Maps Unlocked)
-All ten party and competitive modes below automatically unlock all 8 PSI powers, all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), all 10 Collective Unconscious mental doors, all 48 playable Psychonauts maps, and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
+### Party, Sandbox & Competitive Modes (All 8 PSI Powers, Auto 3-Slot Kits, Key Items & All 48 Maps Unlocked)
+All fourteen sandbox and competitive modes below automatically unlock all 8 PSI powers, equip the 3 most useful PSI powers for your mode and role into your 3 Quick-Pick slots (`RMB`, `E`, `Q`, re-equippable anytime via `/loadout`), unlock all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), open all 10 Collective Unconscious mental doors, and enable all 48 playable Psychonauts maps and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
@@ -71,8 +71,18 @@ All ten party and competitive modes below automatically unlock all 8 PSI powers,
 - The Most Wanted bounty starts at **50 PTS** and escalates by **+15 PTS every 10 seconds** they stay alive (up to **150 PTS**), while the Most Wanted player earns **+5 PTS every 5 seconds** of survival (and unlocks the **Untouchable** Merit Badge at a 30s streak!).
 - Friendly Fire auto-enables during active rounds (and cleanly restores when the round ends or mode switches). Claiming the bounty via close-range takedown or PvP KO after the 3-second claim shield awards the full escalating bounty and transfers **MOST WANTED** to the hunter! First to **250 PTS** (or highest score when time expires) wins!
 
+### 14. Psychic Battle Royale (`battle_royale` / `br`)
+- **Slow-Fall Sky Drop:** Every round begins with all players gliding slowly down from high in the sky into the map (`WASD` to steer your landing spot, releasing automatically the moment your feet touch ground or when the 12-second Sky Drop timer ends).
+- **Shrinking Golden Safe Zone:** A golden 3D Safe Zone beacon pulses in the arena and smoothly shrinks its safe radius over time. Players caught outside the zone take ticking **Psychic Storm** damage while Friendly Fire PvP is live across the map!
+- **Auto Combat Loadout:** Automatically equips **PSI-Blast (`RMB`)**, **Shield (`E`)**, and **Levitation (`Q`)** into your 3 power slots. Eliminated players can immediately `/spectate`, and the **Last Mind Standing** wins **+150 PTS** + Win!
+
+### 15. Free-Roam Hangout (`freeroam` / `hangout`)
+- A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, and the Hub Psychic Warp Portal unlocked automatically!
+- Drop Diablo-style portals (`/townportal`, `/cuportal`, `/dropportal`), trigger character emotes with the `B` Radial Emote Wheel, challenge friends with `/duel`, or hide the HUD for group screenshots with `/photo`.
+
 ## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life
-- **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements organically across all 13 modes (**First Catch**, **Bounty Hunter**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `TAB` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
+- **Per-Mode & Role 3-Slot PSI Power Loadouts (`/loadout`):** Every mode and role (such as Hide & Seek Hiders getting Invisibility/Levitation/Confusion while Seekers get Clairvoyance/Levitation/PSI-Blast, or Battle Royale fighters getting PSI-Blast/Shield/Levitation) automatically maps its 3 best powers into `RMB`, `E`, and `Q` once per round without overwriting manual remaps mid-round or touching Gated Story Co-op progression.
+- **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements organically across all 15 modes (**First Catch**, **Bounty Hunter**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `TAB` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
 - **Smart Lobby Ready-Check (`/readycheck [sec|cancel]`):** Host starts a synced 20-second Ready-Check banner across the whole lobby with a dynamic `F2` Quick Menu **Confirm Ready-Check [READY UP]** button. Once 100% of players confirm Ready, the match automatically launches a 3-2-1-GO! countdown (and starts the active competitive round if waiting)!
 - **Party Chaos Mutators (`/chaos [roll|off|1..5]`):** Host can roll or apply 5 curated party rule combinations with one click from `/chaos` or `F2 -> Roll Party Chaos Mutator`: **1. Moon Giants** (50% Gravity + 160% Giant), **2. Tiny Turbo** (55% Tiny + 165% Turbo Speed), **3. Heavy Brawlers** (150% Gravity + 125% Big + Collision + PvP), **4. Glass Cannon** (150% Turbo + One-Hit KO), and **5. Psychic Anarchy** (75% Low-G + 135% Big + 135% Speed + Collision + PvP), plus `/chaos off` to restore normal rules cleanly.
 - **Random Party Mode (`/randommode` / `/shuffle`):** Host can spin a non-repeating random selection across all 11 competitive party modes via `/randommode` or `F2 -> Roll Random Party Mode`.
@@ -132,7 +142,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 | `/char jt` | J.T. Hoofburger | `characters/jt.plb` |
 | `/char kitty` | Kitty Bubai | `characters/kitty.plb` |
 | `/char franke` | Franke Athens | `characters/franke.plb` |
-| `/char clem` | Clem Foote | `characters/flounder.plb` |
+| `/char clem` | Clem Foote | `characters/clem.plb` |
 | `/char scoutford` | Scoutmaster Ford | `characters/janitorscoutmaster.plb` |
 | `/char skipperford` | Admiral Ford | `characters/janitorskipper.plb` |
 | `/char tiger` | El Tiger (Luchador) | `characters/luchalibre_tiger.plb` |
@@ -156,7 +166,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 | `/char chops` | James Chops | `characters/chops.plb` |
 
 ## Synced Animations, Radial Emote Wheel, Native Particle FX & Held Items
-- **Interactive 8-Slice Radial Emote Wheel (`B` key or `F2 -> Open Emote Wheel`):** Choose from **Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, and GG** via `1`-`8` or Arrows/`WASD` + `Enter`. Each slice plays a character-specific animation (including Raz's native `idle_bowandwave.jan`, `etherdance.jan`, `dance01.jan`, `dartidleshrug.jan`, `kissbrain_idle.jan`, and NPC/Camp Kid dances & gestures) paired with an authentic character voiceline synced to nearby teammates!
+- **Interactive 8-Slice Radial Emote Wheel (`B` key or `F2 -> Open Emote Wheel`):** Choose from **Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, and GG** via `1`-`8` or Arrows/`WASD` + `Enter`. Each slice plays a character-specific animation (including Raz's native `idle_bowandwave.jan`, `etherdance.jan`, `dance01.jan`, `dartidleshrug.jan`, `kissbrain_idle.jan`, Bobby Zilch's iconic `"Eh, eh-heh! Eh, eh, eh-eh!"` taunt `BBLI009BZ` + `a_taunt01.jan`, Raz's `"Eh, eh-eh! Eh, eh, eheh!"` taunt `BBAP008RA` + `rail_taunt_spineja_1.jan`, and NPC/Camp Kid dances & gestures) paired with an authentic character voiceline synced to nearby teammates!
 - **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus native `Global.Effects.PsiBlastHitFX` ground shockwaves and `Global.Effects.RazDamageFX` hit sparks.
 - **Thought Bubble & Levitation:** Double-jump burst (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball (`Global.Effects.PsiBallRingsFX`), Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
 - **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionEmitterObject` swirling clouds for Confusion, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and psychic ring pulses + auras for Telekinesis & Clairvoyance.
@@ -199,7 +209,10 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/readycheck [seconds|cancel]` (alias `/rc`) - Start or cancel a synced Lobby Ready-Check (Host); auto-starts the countdown/round once 100% of players confirm Ready
 - `/merits` / `/title <name|next|clear>` - View all 10 Psychic Merit Badges and equip/cycle/clear your synced Roster title badge
 - `/players` (alias `/who`) - Print connected players with slot, character, world, ping, and role flags
-- `/mode <coop|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush|keep_away|floor_is_lava|freeze_tag|hot_potato|bounty_hunt>` - Change lobby gamemode across all 13 modes (Host; broadcasts a synced objective briefing and chime to all players)
+- `/mode <coop|freeroam|hide_and_seek|tag|figment_hunt|koth|race|infection|boss_rush|keep_away|floor_is_lava|freeze_tag|hot_potato|bounty_hunt|battle_royale>` - Change lobby gamemode across all 15 modes (Host; broadcasts a synced objective briefing and chime to all players)
+- `/brstart [world] [seconds]` (aliases `/battleroyale`, `/br`, `/royale`) - Start a Psychic Battle Royale sky-drop survival round (Host)
+- `/hangout` (alias `/chill`) - Switch to Free-Roam Hangout open sandbox mode (Host)
+- `/loadout` (aliases `/powers`, `/kit`) - Re-equip the recommended 3-slot PSI power kit (`RMB`, `E`, `Q`) for the active mode and role
 - `/bountystart [world] [seconds] [goal]` (aliases `/bounty`, `/bountyhunt`) - Start a Psychic Bounty Hunt round (Host)
 - `/potatostart [world] [fuse_sec]` (aliases `/hotpotato`, `/bombstart`) - Start a Psychic Hot Potato bomb-passing elimination round (Host)
 - `/freezestart [world] [seconds]` - Start a Psychic Freeze Tag round (Host)

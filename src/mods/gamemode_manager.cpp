@@ -497,6 +497,12 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
         mode_name = "bounty_hunt";
         mode_brief = "Psychic Bounty Hunt: Hunt the Most Wanted target for escalating bounties (50-150 pts)! PvP auto-enabled; first to " +
                      std::to_string(bounty_score_goal_) + " pts wins! Host presses F10!";
+    } else if (mode == GameMode::BattleRoyale) {
+        mode_name = "battle_royale";
+        mode_brief = "Psychic Battle Royale: Float slowly from the sky into the map, stay inside the shrinking Safe Zone, and battle to be Last Mind Standing (+150 pts)! Host presses F10!";
+    } else if (mode == GameMode::FreeRoam) {
+        mode_name = "freeroam";
+        mode_brief = "Free-Roam Hangout: All 8 PSI powers, key items & 48 maps unlocked! Drop portals (/townportal), emote (B), photo mode (/photo), or explore anywhere together!";
     }
 
     net.set_gamemode(mode_name);
@@ -561,6 +567,13 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     g.set("bountyTargetIdx", static_cast<std::int64_t>(-1));
     g.set("bountyValue", static_cast<std::int64_t>(0));
     g.set("bountyShield", static_cast<std::int64_t>(0));
+    br_zone_radius_ = br_zone_initial_radius_;
+    br_storm_tick_accum_ = 0.0f;
+    br_survive_accum_ = 0.0f;
+    br_shrink_half_announced_ = false;
+    br_shrink_final_announced_ = false;
+    g.set("brZoneRadius", static_cast<double>(0.0));
+    g.set("brAliveCount", static_cast<std::int64_t>(0));
 
     // Party/competitive modes unlock all 8 PSI powers, key items & all 48 maps + Hub Warp Portal automatically;
     // Co-op Campaign respects natural area gating unless Free-Roam Override is enabled!
@@ -639,6 +652,12 @@ GameMode GameModeManager::cycle_mode(CoopNetworkManager& net, EngineAdapter* ada
     } else if (cur == GameMode::HotPotato) {
         next = GameMode::BountyHunt;
         label = "Psychic Bounty Hunt (F10 to start round)";
+    } else if (cur == GameMode::BountyHunt) {
+        next = GameMode::BattleRoyale;
+        label = "Psychic Battle Royale (F10 to sky-drop!)";
+    } else if (cur == GameMode::BattleRoyale) {
+        next = GameMode::FreeRoam;
+        label = "Free-Roam Hangout (All Powers & Maps Unlocked)";
     } else {
         next = GameMode::Coop;
         label = "Co-op Campaign";
@@ -1326,6 +1345,10 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
         start_bounty_hunt(net, adapter, lvl, bounty_round_duration_sec_, bounty_score_goal_);
         return true;
     }
+    if (active == GameMode::BattleRoyale) {
+        start_battle_royale(net, adapter, lvl, br_round_duration_sec_);
+        return true;
+    }
     return false;
 }
 
@@ -1334,8 +1357,8 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
         if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can stop the current round.");
         return false;
     }
-    if (current_mode(net) == GameMode::Coop) {
-        if (adapter) adapter->show_hud_message("[psycoopdx] No competitive round is running in Co-op mode.");
+    if (current_mode(net) == GameMode::Coop || current_mode(net) == GameMode::FreeRoam) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] No competitive round is running in this mode.");
         return false;
     }
     timer_sec_ = 0.0f;
@@ -1402,6 +1425,10 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
     g.set("bountyTargetIdx", static_cast<std::int64_t>(-1));
     g.set("bountyValue", static_cast<std::int64_t>(0));
     g.set("bountyShield", static_cast<std::int64_t>(0));
+    br_zone_radius_ = br_zone_initial_radius_;
+    g.set("brZoneRadius", static_cast<double>(0.0));
+    g.set("brAliveCount", static_cast<std::int64_t>(0));
+    if (adapter) adapter->set_sky_drop_mode(false);
 
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -1752,6 +1779,72 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         }
         if (current_mode(net) != GameMode::BountyHunt) set_mode(net, GameMode::BountyHunt, adapter);
         start_bounty_hunt(net, adapter, arena, duration, goal);
+        return true;
+    }
+
+    if (cmd == "/battleroyale" || cmd == "/br" || cmd == "/brstart" || cmd == "/royale") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Psychic Battle Royale.");
+            return true;
+        }
+        std::string arena = net.session().network_players()[0].level_code;
+        float duration = br_round_duration_sec_;
+        std::string tok1, tok2;
+        if (iss >> tok1) {
+            iss >> tok2;
+            auto is_num = [](const std::string& s) {
+                return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+            };
+            if (is_num(tok1)) {
+                duration = std::clamp(static_cast<float>(std::atoi(tok1.c_str())), 60.0f, 360.0f);
+            } else {
+                auto r = WorldRegistry::resolve_level_code(tok1);
+                if (!r) {
+                    if (adapter) adapter->show_hud_message("[psycoopdx] Unknown world '" + tok1 + "'. Type /worlds to list destinations.");
+                    return true;
+                }
+                arena = *r;
+                if (is_num(tok2)) duration = std::clamp(static_cast<float>(std::atoi(tok2.c_str())), 60.0f, 360.0f);
+            }
+        }
+        if (current_mode(net) != GameMode::BattleRoyale) set_mode(net, GameMode::BattleRoyale, adapter);
+        start_battle_royale(net, adapter, arena, duration);
+        return true;
+    }
+
+    if (cmd == "/hangout" || cmd == "/chill") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can switch to Free-Roam Hangout.");
+            return true;
+        }
+        set_mode(net, GameMode::FreeRoam, adapter);
+        net.send_chat("Mode switched to Free-Roam Hangout! All 8 PSI powers, key items & 48 maps unlocked!");
+        return true;
+    }
+
+    if (cmd == "/loadout" || cmd == "/powers" || cmd == "/kit") {
+        const GameMode active = current_mode(net);
+        const std::uint8_t me_idx = net.local_global_index();
+        bool is_special = false;
+        if (active == GameMode::PsychicCrown) {
+            const auto v = net.session().global_sync_table().get("crownHolderIdx");
+            is_special = (v && std::holds_alternative<std::int64_t>(*v) && std::get<std::int64_t>(*v) == static_cast<std::int64_t>(me_idx));
+        } else {
+            const auto v = net.session().player_sync_table(me_idx).get("isSeeker");
+            is_special = (v && std::holds_alternative<bool>(*v) && std::get<bool>(*v));
+        }
+        const auto kit = recommended_loadout(active, is_special);
+        const bool force_unlock = (active != GameMode::Coop) || net.unlock_all_powers();
+        if (adapter) {
+            adapter->set_power_loadout(static_cast<int>(kit.primary),
+                                       static_cast<int>(kit.slot2),
+                                       static_cast<int>(kit.slot3),
+                                       force_unlock);
+            adapter->play_sound_cue("MenuPopup");
+            adapter->show_hud_message(std::string("[psycoopdx] ") + kit.role_label + " Loadout equipped: [1] " +
+                                      power_name(kit.primary) + " | [2] " + power_name(kit.slot2) +
+                                      " | [3] " + power_name(kit.slot3));
+        }
         return true;
     }
 
@@ -2683,11 +2776,17 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else if (m == "bounty_hunt" || m == "bountyhunt" || m == "bounty") {
                 set_mode(net, GameMode::BountyHunt, adapter);
                 net.send_chat("Mode switched to Psychic Bounty Hunt! (Press F10 or /bountystart to start)");
+            } else if (m == "battle_royale" || m == "battleroyale" || m == "br" || m == "royale") {
+                set_mode(net, GameMode::BattleRoyale, adapter);
+                net.send_chat("Mode switched to Psychic Battle Royale! (Press F10 or /brstart to sky-drop!)");
+            } else if (m == "freeroam" || m == "free_roam" || m == "hangout" || m == "chill") {
+                set_mode(net, GameMode::FreeRoam, adapter);
+                net.send_chat("Mode switched to Free-Roam Hangout! All 8 PSI powers & 48 maps unlocked!");
             } else if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect, bossrush, crown, lava, freeze, potato, bounty");
+                adapter->show_hud_message("[psycoopdx] Modes: coop, freeroam, hideseek, tag, hunt, koth, race, infect, bossrush, crown, lava, freeze, potato, bounty, br");
             }
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze|potato|bounty>");
+            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|freeroam|hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze|potato|bounty|br>");
         }
         return true;
     }
@@ -3076,6 +3175,8 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
         if (m == "freeze_tag" || m == "freezetag" || m == "freeze") return GameMode::FreezeTag;
         if (m == "hot_potato" || m == "hotpotato" || m == "potato" || m == "bomb") return GameMode::HotPotato;
         if (m == "bounty_hunt" || m == "bountyhunt" || m == "bounty") return GameMode::BountyHunt;
+        if (m == "battle_royale" || m == "battleroyale" || m == "br" || m == "royale") return GameMode::BattleRoyale;
+        if (m == "freeroam" || m == "free_roam" || m == "hangout" || m == "chill") return GameMode::FreeRoam;
         return GameMode::Coop;
     }
     return mode_;
@@ -3155,7 +3256,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         return;
     }
 
-    if (mode_ == GameMode::Coop) {
+    if (mode_ == GameMode::Coop || mode_ == GameMode::FreeRoam) {
         tick_coop(net);
     } else if (mode_ == GameMode::HideAndSeek) {
         tick_hide_and_seek(net, dt_seconds, adapter);
@@ -3181,6 +3282,8 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_hot_potato(net, dt_seconds);
     } else if (mode_ == GameMode::BountyHunt) {
         tick_bounty_hunt(net, dt_seconds, adapter);
+    } else if (mode_ == GameMode::BattleRoyale) {
+        tick_battle_royale(net, dt_seconds, adapter);
     }
     tick_ready_check(net, dt_seconds, adapter);
     tick_lobby_vote(net, dt_seconds, adapter);
@@ -5145,6 +5248,7 @@ GameMode GameModeManager::pick_random_party_mode(CoopNetworkManager& net, Engine
         GameMode::FreezeTag,
         GameMode::HotPotato,
         GameMode::BountyHunt,
+        GameMode::BattleRoyale,
     };
     const GameMode cur = current_mode(net);
     static std::uint32_t s_rng = 0x5A3C91E7u;
@@ -5198,6 +5302,7 @@ GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
         GameMode::FreezeTag,
         GameMode::HotPotato,
         GameMode::BountyHunt,
+        GameMode::BattleRoyale,
         GameMode::BossRush,
     };
     constexpr std::size_t kCount = sizeof(kPlaylistModes) / sizeof(kPlaylistModes[0]);
@@ -5909,7 +6014,7 @@ void GameModeManager::tick_ready_check(CoopNetworkManager& net, float dt_seconds
                       std::to_string(connected_cnt) + ")! Launching countdown!");
         const GameMode active_mode = current_mode(net);
         const RoundState rs = round_state(net);
-        if (active_mode != GameMode::Coop && connected_cnt >= 2 &&
+        if (active_mode != GameMode::Coop && active_mode != GameMode::FreeRoam && connected_cnt >= 2 &&
             (rs == RoundState::Waiting || rs == RoundState::Ended)) {
             start_active_mode_round(net, adapter);
         }
@@ -5931,6 +6036,324 @@ void GameModeManager::tick_ready_check(CoopNetworkManager& net, float dt_seconds
         net.send_chat("READY-CHECK EXPIRED (" + std::to_string(ready_cnt) + "/" +
                       std::to_string(connected_cnt) + " ready). Waiting on: " +
                       (unready_names.empty() ? "players" : unready_names) + ".");
+    }
+}
+
+const char* GameModeManager::power_name(PsiPowerId power) {
+    switch (power) {
+        case PsiPowerId::Levitation:   return "Levitation";
+        case PsiPowerId::Telekinesis:  return "Telekinesis";
+        case PsiPowerId::Invisibility: return "Invisibility";
+        case PsiPowerId::Pyrokinesis:  return "Pyrokinesis";
+        case PsiPowerId::Clairvoyance: return "Clairvoyance";
+        case PsiPowerId::Confusion:    return "Confusion";
+        case PsiPowerId::Shield:       return "Shield";
+        case PsiPowerId::PsiBlast:     return "PSI Blast";
+        default:                       return "None";
+    }
+}
+
+ModePowerLoadout GameModeManager::recommended_loadout(GameMode mode, bool is_special_role) {
+    switch (mode) {
+        case GameMode::Coop:
+            return {PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Telekinesis, "Co-op"};
+        case GameMode::FreeRoam:
+            return {PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Telekinesis, "Free-Roam"};
+        case GameMode::HideAndSeek:
+            return is_special_role
+                ? ModePowerLoadout{PsiPowerId::Clairvoyance, PsiPowerId::Levitation, PsiPowerId::PsiBlast, "Seeker"}
+                : ModePowerLoadout{PsiPowerId::Invisibility, PsiPowerId::Levitation, PsiPowerId::Confusion, "Hider"};
+        case GameMode::Tag:
+            return is_special_role
+                ? ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Confusion, "Tagger (IT)"}
+                : ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::Invisibility, PsiPowerId::Shield, "Runner"};
+        case GameMode::FigmentHunt:
+            return {PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Telekinesis, "Figment Hunter"};
+        case GameMode::KingOfTheMind:
+            return {PsiPowerId::Shield, PsiPowerId::PsiBlast, PsiPowerId::Levitation, "King of the Mind"};
+        case GameMode::MentalRace:
+            return {PsiPowerId::Levitation, PsiPowerId::Shield, PsiPowerId::Invisibility, "Mental Racer"};
+        case GameMode::Infection:
+            return is_special_role
+                ? ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::Confusion, PsiPowerId::PsiBlast, "Censor"}
+                : ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::Invisibility, PsiPowerId::Shield, "Survivor"};
+        case GameMode::BossRush:
+            return {PsiPowerId::PsiBlast, PsiPowerId::Shield, PsiPowerId::Levitation, "Boss Slayer"};
+        case GameMode::PsychicCrown:
+            return is_special_role
+                ? ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::Shield, PsiPowerId::Invisibility, "Crown Holder"}
+                : ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Confusion, "Challenger"};
+        case GameMode::FloorIsLava:
+            return {PsiPowerId::Levitation, PsiPowerId::Shield, PsiPowerId::Telekinesis, "Lava Survivor"};
+        case GameMode::FreezeTag:
+            return is_special_role
+                ? ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Confusion, "Freezer"}
+                : ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::Invisibility, PsiPowerId::Shield, "Runner"};
+        case GameMode::HotPotato:
+            return is_special_role
+                ? ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::Confusion, PsiPowerId::PsiBlast, "Bomb Carrier"}
+                : ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::Invisibility, PsiPowerId::Shield, "Runner"};
+        case GameMode::BountyHunt:
+            return is_special_role
+                ? ModePowerLoadout{PsiPowerId::Levitation, PsiPowerId::Shield, PsiPowerId::Invisibility, "Most Wanted"}
+                : ModePowerLoadout{PsiPowerId::PsiBlast, PsiPowerId::Levitation, PsiPowerId::Pyrokinesis, "Bounty Hunter"};
+        case GameMode::BattleRoyale:
+            return {PsiPowerId::PsiBlast, PsiPowerId::Levitation, PsiPowerId::Shield, "Battle Royale"};
+        default:
+            return {PsiPowerId::Levitation, PsiPowerId::PsiBlast, PsiPowerId::Telekinesis, "Default"};
+    }
+}
+
+void GameModeManager::start_battle_royale(CoopNetworkManager& net,
+                                          EngineAdapter* adapter,
+                                          const std::string& arena_level,
+                                          float round_seconds) {
+    if (net.role() != NetworkRole::Host) return;
+    if (mode_ != GameMode::BattleRoyale) {
+        round_number_ = 0;
+    }
+    mode_ = GameMode::BattleRoyale;
+    pending_arena_reanchor_level_.clear();
+    br_round_duration_sec_ = std::clamp(round_seconds, 60.0f, 360.0f);
+    br_drop_duration_sec_ = 12.0f;
+    br_zone_initial_radius_ = 2800.0f;
+    br_zone_min_radius_ = 260.0f;
+    br_zone_radius_ = br_zone_initial_radius_;
+    br_storm_tick_accum_ = 0.0f;
+    br_survive_accum_ = 0.0f;
+    br_shrink_half_announced_ = false;
+    br_shrink_final_announced_ = false;
+    br_prev_hp_.fill(100.0f);
+    timer_sec_ = br_drop_duration_sec_;
+    last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
+    ++round_number_;
+
+    if (!bounty_ff_override_active_) {
+        bounty_saved_ff_ = net.friendly_fire();
+        bounty_ff_override_active_ = true;
+    }
+    net.set_friendly_fire(false, adapter); // Safe during Sky Drop; PvP activates on landing!
+
+    const auto& players = net.session().network_players();
+    const std::string target_lvl = arena_level.empty() ? players[0].level_code : arena_level;
+    br_zone_center_ = net.has_player_state(0) ? net.latest_player_state(0).position : Vec3{0.0f, 0.0f, 0.0f};
+    rebuild_koth_zones(net, adapter, target_lvl);
+    if (!koth_zones_.empty()) {
+        br_zone_center_ = koth_zones_[static_cast<std::size_t>(round_number_) % koth_zones_.size()];
+    }
+
+    int alive_cnt = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        ++alive_cnt;
+        auto& pst = net.session().player_sync_table(i);
+        pst.set("isSeeker", false);
+        pst.set("isCaught", false);
+        pst.set("score", static_cast<std::int64_t>(0));
+        pst.set("tags", static_cast<std::int64_t>(0));
+        if (net.has_player_state(i)) {
+            br_prev_hp_[i] = static_cast<float>(net.latest_player_state(i).health);
+        }
+    }
+
+    auto& g = net.session().global_sync_table();
+    g.set("gamemode", std::string("battle_royale"));
+    g.set("arenaLevel", target_lvl);
+    g.set("roundState", static_cast<std::int64_t>(RoundState::Hiding)); // SKY DROP phase!
+    g.set("roundNumber", round_number_);
+    g.set("timer", last_published_timer_);
+    g.set("winner", std::string(""));
+    g.set("podiumSummary", std::string(""));
+    g.set("brZoneX", static_cast<double>(br_zone_center_.x));
+    g.set("brZoneY", static_cast<double>(br_zone_center_.y));
+    g.set("brZoneZ", static_cast<double>(br_zone_center_.z));
+    g.set("brZoneRadius", static_cast<double>(br_zone_radius_));
+    g.set("brAliveCount", static_cast<std::int64_t>(alive_cnt));
+
+    if (!arena_level.empty()) {
+        bool any_other = false;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (players[i].connected && players[i].level_code != arena_level) {
+                any_other = true;
+                break;
+            }
+        }
+        if (any_other) {
+            net.broadcast_warp(arena_level, players[0].level_code != arena_level ? adapter : nullptr);
+        }
+    }
+    net.send_chat("PSYCHIC BATTLE ROYALE Round #" + std::to_string(round_number_) +
+                  "! SKY DROP (" + std::to_string(static_cast<int>(br_drop_duration_sec_)) +
+                  "s): Glide slowly into the map & steer with WASD! PvP activates on touchdown - stay inside the shrinking Safe Zone!");
+}
+
+void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    (void)net.drain_collected_records();
+    const RoundState state = round_state(net);
+    auto& g = net.session().global_sync_table();
+    const auto& players = net.session().network_players();
+
+    if (state == RoundState::Ended) {
+        timer_sec_ -= dt_seconds;
+        const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+        if (sec_left != last_published_timer_) {
+            last_published_timer_ = sec_left;
+            g.set("timer", sec_left);
+        }
+        if (timer_sec_ <= 0.0f) {
+            g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+            g.set("timer", static_cast<std::int64_t>(0));
+            restore_bounty_friendly_fire(net, adapter);
+        }
+        return;
+    }
+
+    if (state == RoundState::Hiding) {
+        // SKY DROP descent phase (safe from PvP while gliding down)
+        timer_sec_ -= dt_seconds;
+        const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+        if (sec_left != last_published_timer_) {
+            last_published_timer_ = sec_left;
+            g.set("timer", sec_left);
+        }
+        if (timer_sec_ <= 0.0f) {
+            timer_sec_ = br_round_duration_sec_;
+            last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
+            g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+            g.set("timer", last_published_timer_);
+            net.set_friendly_fire(true, adapter);
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (players[i].connected && net.has_player_state(i)) {
+                    br_prev_hp_[i] = static_cast<float>(net.latest_player_state(i).health);
+                }
+            }
+            net.send_chat("TOUCHDOWN! PvP ACTIVE & Psychic Storm closing in! Stay inside the golden SAFE ZONE beacon!");
+        }
+        return;
+    }
+
+    if (state != RoundState::Active) return;
+
+    timer_sec_ -= dt_seconds;
+    const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+    if (sec_left != last_published_timer_) {
+        last_published_timer_ = sec_left;
+        g.set("timer", sec_left);
+    }
+
+    // Shrink Psychic Storm Safe Zone smoothly over the round
+    const float elapsed_frac = std::clamp(1.0f - (timer_sec_ / std::max(1.0f, br_round_duration_sec_)), 0.0f, 1.0f);
+    br_zone_radius_ = br_zone_initial_radius_ - (br_zone_initial_radius_ - br_zone_min_radius_) * elapsed_frac;
+    g.set("brZoneRadius", static_cast<double>(br_zone_radius_));
+    if (!br_shrink_half_announced_ && elapsed_frac >= 0.45f) {
+        br_shrink_half_announced_ = true;
+        net.send_chat("PSYCHIC STORM SHRINKING! Move toward the golden SAFE ZONE beacon!");
+    } else if (!br_shrink_final_announced_ && elapsed_frac >= 0.80f) {
+        br_shrink_final_announced_ = true;
+        net.send_chat("FINAL CIRCLE! Safe Zone shrinking to minimum radius!");
+    }
+
+    // Count connected / alive players and award survival points (+5 pts every 5s)
+    br_survive_accum_ += dt_seconds;
+    const bool give_survive = (br_survive_accum_ >= 5.0f);
+    if (give_survive) br_survive_accum_ -= 5.0f;
+
+    br_storm_tick_accum_ += dt_seconds;
+    const bool storm_tick = (br_storm_tick_accum_ >= 2.0f);
+    if (storm_tick) br_storm_tick_accum_ -= 2.0f;
+
+    int connected_cnt = 0;
+    int alive_cnt = 0;
+    std::uint8_t last_alive = 0xFF;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        ++connected_cnt;
+        const bool caught = read_player_bool(net, i, "isCaught");
+        if (caught) continue;
+
+        bool eliminated = false;
+        if (net.has_player_state(i)) {
+            const auto& ps = net.latest_player_state(i);
+            const float cur_hp = static_cast<float>(ps.health);
+            // Eliminate on 0 HP (KO in PvP or storm)
+            if (cur_hp <= 0.0f && br_prev_hp_[i] > 0.0f) {
+                eliminated = true;
+            }
+            br_prev_hp_[i] = cur_hp;
+
+            // Storm out-of-bounds damage check (2D XZ distance from Safe Zone center)
+            if (!eliminated && storm_tick) {
+                const float dx = ps.position.x - br_zone_center_.x;
+                const float dz = ps.position.z - br_zone_center_.z;
+                const float dist_xz = std::sqrt(dx * dx + dz * dz);
+                if (dist_xz > br_zone_radius_) {
+                    if (i == net.local_global_index() && adapter) {
+                        adapter->execute_game_lua("if __psycoop_apply_player_damage then __psycoop_apply_player_damage(1, 0) end");
+                        adapter->play_sound_cue("AlertDefault");
+                    }
+                    // Also eliminate if far outside the storm (> radius + 650) for sustained exposure
+                    if (dist_xz > br_zone_radius_ + 750.0f && cur_hp <= 1.0f) {
+                        eliminated = true;
+                    }
+                }
+            }
+        }
+
+        if (eliminated) {
+            net.session().player_sync_table(i).set("isCaught", true);
+            // Credit nearest alive attacker within 400 units with +40 elimination pts!
+            if (net.has_player_state(i)) {
+                std::uint8_t killer = 0xFF;
+                float best_d = 450.0f;
+                for (std::uint8_t j = 0; j < kMaxPlayers; ++j) {
+                    if (j == i || !players[j].connected || read_player_bool(net, j, "isCaught") || !net.has_player_state(j)) continue;
+                    const float d = distance_3d(net.latest_player_state(i).position, net.latest_player_state(j).position);
+                    if (d < best_d) { best_d = d; killer = j; }
+                }
+                if (killer != 0xFF) {
+                    add_player_int(net, killer, "score", 40);
+                    add_player_int(net, killer, "tags", 1);
+                    net.send_chat(players[killer].display_name + " ELIMINATED " + players[i].display_name + "! (+40 pts)");
+                } else {
+                    net.send_chat(players[i].display_name + " was consumed by the Psychic Storm!");
+                }
+            }
+            continue;
+        }
+
+        if (give_survive) {
+            add_player_int(net, i, "score", 5);
+        }
+        ++alive_cnt;
+        last_alive = i;
+    }
+
+    g.set("brAliveCount", static_cast<std::int64_t>(alive_cnt));
+
+    const bool multi_winner = (connected_cnt >= 2 && alive_cnt <= 1);
+    const bool solo_eliminated = (connected_cnt == 1 && alive_cnt == 0);
+    if (multi_winner || solo_eliminated || timer_sec_ <= 0.0f) {
+        std::string winner_name;
+        if (alive_cnt == 1 && last_alive < kMaxPlayers) {
+            add_player_int(net, last_alive, "score", 150);
+            add_player_int(net, last_alive, "wins", 1);
+            award_merit(net, last_alive, MeritId::PsychicChampion,
+                        last_alive == net.local_global_index() ? adapter : nullptr);
+            winner_name = players[last_alive].display_name;
+        } else {
+            std::int64_t top = 0;
+            winner_name = find_top_scorer_and_award_win(net, top);
+        }
+        const std::string podium = build_podium_summary(net);
+        g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+        g.set("winner", winner_name);
+        g.set("podiumSummary", podium);
+        timer_sec_ = 8.0f;
+        last_published_timer_ = 8;
+        g.set("timer", static_cast<std::int64_t>(8));
+        restore_bounty_friendly_fire(net, adapter);
+        net.send_chat("VICTORY ROYALE! " + winner_name + " is the Last Mind Standing! (+150 pts)");
+        if (!podium.empty()) net.send_chat(podium);
     }
 }
 

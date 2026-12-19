@@ -23,6 +23,28 @@ enum class GameMode : std::uint8_t {
     FreezeTag = 10,
     HotPotato = 11,
     BountyHunt = 12,
+    BattleRoyale = 13,
+    FreeRoam = 14,
+};
+
+// Binary-verified Psychonauts EPsiPower enum IDs (used with MapPowerToButton & EnablePower)
+enum class PsiPowerId : int {
+    None         = -1,
+    Levitation   = 0,  // kPOWER_LEVITATION
+    Telekinesis  = 1,  // kPOWER_TELEKINESIS
+    Invisibility = 2,  // kPOWER_INVISIBILITY
+    Pyrokinesis  = 3,  // kPOWER_FIRESTARTING
+    Clairvoyance = 4,  // kPOWER_CLAIRVOYANCE
+    Confusion    = 5,  // kPOWER_CONFUSION
+    Shield       = 6,  // kPOWER_SHIELD
+    PsiBlast     = 7,  // kPOWER_PSIBLAST
+};
+
+struct ModePowerLoadout {
+    PsiPowerId primary = PsiPowerId::Levitation;  // Slot 1: RT / RMB (kQUICKPICK_TRIGR = 2)
+    PsiPowerId slot2   = PsiPowerId::PsiBlast;    // Slot 2: E / White (kQUICKPICK_WHITE = 1)
+    PsiPowerId slot3   = PsiPowerId::Telekinesis; // Slot 3: Q / Black (kQUICKPICK_BLACK = 0)
+    const char* role_label = "Default";
 };
 
 enum class MeritId : std::uint8_t {
@@ -146,6 +168,12 @@ public:
                            const std::string& arena_level = "",
                            float round_seconds = 150.0f,
                            std::int64_t score_goal = 250);
+    void start_battle_royale(CoopNetworkManager& net,
+                             EngineAdapter* adapter,
+                             const std::string& arena_level = "",
+                             float round_seconds = 180.0f);
+    static ModePowerLoadout recommended_loadout(GameMode mode, bool is_special_role = false);
+    static const char* power_name(PsiPowerId power);
     bool start_ready_check(CoopNetworkManager& net,
                            EngineAdapter* adapter,
                            float duration_seconds = 20.0f);
@@ -207,6 +235,7 @@ private:
     void tick_freeze_tag(CoopNetworkManager& net, float dt_seconds);
     void tick_hot_potato(CoopNetworkManager& net, float dt_seconds);
     void tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void restore_bounty_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter);
     void tick_ready_check(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -288,6 +317,17 @@ private:
     bool bounty_saved_ff_ = false;
     bool bounty_ff_override_active_ = false;
     std::array<float, kMaxPlayers> bounty_streak_sec_{};
+    float br_round_duration_sec_ = 180.0f;
+    float br_drop_duration_sec_ = 12.0f;
+    float br_zone_initial_radius_ = 2800.0f;
+    float br_zone_min_radius_ = 260.0f;
+    float br_zone_radius_ = 2800.0f;
+    Vec3 br_zone_center_{};
+    float br_storm_tick_accum_ = 0.0f;
+    float br_survive_accum_ = 0.0f;
+    bool br_shrink_half_announced_ = false;
+    bool br_shrink_final_announced_ = false;
+    std::array<float, kMaxPlayers> br_prev_hp_{};
     bool readycheck_active_ = false;
     std::int64_t readycheck_id_ = 0;
     float readycheck_remaining_sec_ = 0.0f;

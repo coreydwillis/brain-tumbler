@@ -85,6 +85,7 @@ int match_emote_wheel_slot(const std::string& text) {
     if (text == "Nice job!") return 1;
     if (text == "Watch out! Enemy ahead!") return 5;
     if (text == "Ready for the next world!") return 7;
+    if (text == "Eh, eh-eh! Eh, eh, eheh!") return 3;
     return -1;
 }
 
@@ -2602,6 +2603,9 @@ bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
     const std::string voice_cue = CharacterRegistry::select_emote_voice_cue(cdef, idx);
     const std::string anim_path = CharacterRegistry::select_emote_anim(cdef, idx);
     if (emote_voice_cooldown_sec_ <= 0.0f) {
+        if (voice_cue.size() >= 2 && voice_cue[0] == 'B' && voice_cue[1] == 'B') {
+            adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('bbvoice', 1) end");
+        }
         adapter.play_sound_cue(voice_cue);
         emote_voice_cooldown_sec_ = 1.2f;
     }
@@ -2647,7 +2651,11 @@ bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
     if (info.drop_ping) {
         send_ping(adapter);
     }
-    send_chat(info.chat_msg);
+    if (idx == 3 && (cdef.id == CharacterId::BobbyZilch || cdef.uses_raz_rig)) {
+        send_chat("Eh, eh-eh! Eh, eh, eheh!");
+    } else {
+        send_chat(info.chat_msg);
+    }
     return true;
 }
 
