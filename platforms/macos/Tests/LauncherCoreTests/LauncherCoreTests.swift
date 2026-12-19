@@ -188,10 +188,17 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(flatCodes.count, 48)
         XCTAssertEqual(catCodes.count, Set(catCodes).count)
         XCTAssertEqual(Set(catCodes), Set(flatCodes))
-        XCTAssertEqual(PsyCoopCatalog.characters.count, 25)
+        XCTAssertEqual(PsyCoopCatalog.characters.count, 33)
         XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "sheegor" }))
         XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "matador" }))
         XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "napoleon" }))
+        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "bvraz" }))
+        XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "fredtshirt" }))
+
+        let lockedLan = NetworkUtils.parseBeacon("PSYCOOP1|27777|2|16|coop|CAMA|RazHost|1|Secret Camp", senderIP: "192.168.1.25")
+        XCTAssertNotNil(lockedLan)
+        XCTAssertEqual(lockedLan?.hasPassword, true)
+        XCTAssertEqual(lockedLan?.serverName, "Secret Camp")
 
         let fm = FileManager.default
         let tmp = fm.temporaryDirectory.appendingPathComponent("psycoop-save-test-\(UUID().uuidString)", isDirectory: true)

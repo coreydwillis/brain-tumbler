@@ -149,20 +149,31 @@ std::string LanDiscovery::serialize_beacon(const DiscoveredLobby& info) {
         << static_cast<unsigned>(info.max_players) << "|"
         << sanitize_field(info.gamemode) << "|"
         << sanitize_field(info.host_level) << "|"
-        << sanitize_field(info.host_name);
+        << sanitize_field(info.host_name) << "|"
+        << (info.has_password ? "1" : "0") << "|"
+        << sanitize_field(info.server_name);
     return oss.str();
 }
 
 bool LanDiscovery::parse_beacon(const std::string& payload, const std::string& sender_ip, DiscoveredLobby& out) {
     std::istringstream iss(payload);
-    std::string magic, port_s, count_s, max_s, mode, level, name;
+    std::string magic, port_s, count_s, max_s, mode, level, name, has_pw_s, server_name;
     if (!std::getline(iss, magic, '|') || magic != "PSYCOOP1") return false;
     if (!std::getline(iss, port_s, '|')) return false;
     if (!std::getline(iss, count_s, '|')) return false;
     if (!std::getline(iss, max_s, '|')) return false;
     if (!std::getline(iss, mode, '|')) return false;
     if (!std::getline(iss, level, '|')) return false;
-    if (!std::getline(iss, name)) return false;
+    if (!std::getline(iss, name, '|')) return false;
+    const bool has_pw_field = static_cast<bool>(std::getline(iss, has_pw_s, '|'));
+    const bool has_sname_field = has_pw_field && static_cast<bool>(std::getline(iss, server_name));
+
+    auto trim_cr = [](std::string& s) {
+        while (!s.empty() && (s.back() == '\r' || s.back() == '\n')) s.pop_back();
+    };
+    trim_cr(name);
+    trim_cr(has_pw_s);
+    trim_cr(server_name);
 
     auto parse_strict_uint = [](const std::string& s, unsigned long& out_val) -> bool {
         if (s.empty() || s.size() > 6) return false;
@@ -187,6 +198,8 @@ bool LanDiscovery::parse_beacon(const std::string& payload, const std::string& s
         out.gamemode = mode;
         out.host_level = level;
         out.host_name = name;
+        out.has_password = has_pw_field && (has_pw_s == "1");
+        out.server_name = has_sname_field ? server_name : std::string{};
         return true;
     } catch (...) {
         return false;

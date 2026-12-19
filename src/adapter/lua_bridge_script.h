@@ -467,13 +467,13 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
 #ifdef __APPLE__
     constexpr const char* kStartRoundHint = "PRESS OPT+0 TO START";
     panel.hotkey_strip = (net.role() == NetworkRole::Host)
-                             ? "[OPT+2] MENU  [OPT+3] CHAT  [OPT+4] RALLY  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+0] ROUND  [OPT+-] MODE"
-                             : "[OPT+2] MENU  [OPT+3] CHAT  [OPT+4] RALLY  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+DEL] LEAVE";
+                             ? "[OPT+2] MENU  [OPT+3] CHAT  [B] EMOTES  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+0] ROUND  [OPT+-] MODE"
+                             : "[OPT+2] MENU  [OPT+3] CHAT  [B] EMOTES  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+DEL] LEAVE";
 #else
     constexpr const char* kStartRoundHint = "PRESS F10 TO START";
     panel.hotkey_strip = (net.role() == NetworkRole::Host)
-                             ? "[F2] MENU  [F3] CHAT  [F4] RALLY  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F10] ROUND  [F11] MODE"
-                             : "[F2] MENU  [F3] CHAT  [F4] RALLY  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F12] LEAVE";
+                             ? "[F2] MENU  [F3] CHAT  [B] EMOTES  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F10] ROUND  [F11] MODE"
+                             : "[F2] MENU  [F3] CHAT  [B] EMOTES  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F12] LEAVE";
 #endif
 
     const auto& gst = net.session().global_sync_table();
@@ -2636,24 +2636,37 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         if ent then __psycoop_set_ent_visible(ent, 0) end
     end
 
-    function __psycoop_local_emote_fx()
+    function __psycoop_local_emote_fx(animPath)
         local tgt = __psycoop_local_avatar or (Global and Global.player)
         if tgt and SetEntityAuraColor then
             if EnableAuras then EnableAuras(1) end
-            SetEntityAuraColor(tgt, 0.30, 0.95, 1.0, 1.0)
-            __psycoop_emote_aura_ticks = 45
+            SetEntityAuraColor(tgt, 1.0, 0.85, 0.25, 1.0)
+            __psycoop_emote_aura_ticks = 66
         end
-        __psycoop_local_emote_ticks = 45
+        __psycoop_local_emote_ticks = 66
+        __psycoop_local_emote_override = (type(animPath) == "string") and animPath or ""
+        if tgt and __psycoop_local_emote_override ~= "" and LoadAnim then
+            LoadAnim(tgt, __psycoop_local_emote_override, 0.10, 1)
+            if __psycoop_local_avatar then
+                __psycoop_local_avatar_anim = __psycoop_local_emote_override
+            end
+        end
     end
 
-    function __psycoop_remote_emote_fx(id)
+    function __psycoop_remote_emote_fx(id, animPath)
         local puppet = __psycoop_puppets[id]
         if not puppet or (IsDead and IsDead(puppet) == 1) then return end
-        __psycoop_puppet_emote_ticks[id] = 45
+        __psycoop_puppet_emote_ticks[id] = 66
+        if not __psycoop_puppet_emote_override then __psycoop_puppet_emote_override = {} end
+        __psycoop_puppet_emote_override[id] = (type(animPath) == "string") and animPath or ""
+        if __psycoop_puppet_emote_override[id] ~= "" and LoadAnim then
+            LoadAnim(puppet, __psycoop_puppet_emote_override[id], 0.10, 1)
+            __psycoop_puppet_anims[id] = __psycoop_puppet_emote_override[id]
+        end
         if (__psycoop_puppet_seeker[id] or 0) ~= 1 and SetEntityAuraColor then
             if EnableAuras then EnableAuras(1) end
-            SetEntityAuraColor(puppet, 0.30, 0.95, 1.0, 1.0)
-            __psycoop_fx_aura_ticks["p" .. id] = 45
+            SetEntityAuraColor(puppet, 1.0, 0.85, 0.25, 1.0)
+            __psycoop_fx_aura_ticks["p" .. id] = 66
         end
     end
 
@@ -4000,8 +4013,8 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             elseif moving and __psycoop_local_avatar_move_anim ~= "" then
                 target_anim = __psycoop_local_avatar_move_anim
             end
-        elseif __psycoop_local_emote_ticks > 0 and __psycoop_local_avatar_emote_anim ~= "" then
-            target_anim = __psycoop_local_avatar_emote_anim
+        elseif __psycoop_local_emote_ticks > 0 and ((__psycoop_local_emote_override or "") ~= "" or __psycoop_local_avatar_emote_anim ~= "") then
+            target_anim = ((__psycoop_local_emote_override or "") ~= "") and __psycoop_local_emote_override or __psycoop_local_avatar_emote_anim
             target_loop = 1
         elseif moving then
             if __psycoop_local_avatar_move_anim ~= "" then target_anim = __psycoop_local_avatar_move_anim end
@@ -4318,7 +4331,21 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
         if LoadAnim then
             if __psycoop_puppet_raz_rig[id] == 1 then
-                if animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] then
+                local r_eticks = __psycoop_puppet_emote_ticks[id] or 0
+                local r_eanim = (__psycoop_puppet_emote_override and __psycoop_puppet_emote_override[id]) or ""
+                if r_eticks > 0 then
+                    r_eticks = r_eticks - 1
+                    if __psycoop_is_moving_anim(animName) == 1 or __psycoop_is_jump_anim(animName) == 1 or __psycoop_is_combat_or_psi_anim(animName) == 1 then
+                        r_eticks = 0
+                    end
+                    __psycoop_puppet_emote_ticks[id] = r_eticks
+                end
+                if r_eticks > 0 and r_eanim ~= "" then
+                    if r_eanim ~= __psycoop_puppet_anims[id] then
+                        LoadAnim(puppet, r_eanim, 0.10, 1)
+                        __psycoop_puppet_anims[id] = r_eanim
+                    end
+                elseif animName and animName ~= "" and animName ~= __psycoop_puppet_anims[id] then
                     __psycoop_load_raz_anim_smart(puppet, animName)
                     __psycoop_puppet_anims[id] = animName
                 end
@@ -4377,8 +4404,9 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 elseif ((__psycoop_puppet_was_jumping[id] or 0) == 1 or landing_anim) and land_anim ~= "" then
                     target_anim = land_anim
                     target_loop = 0
-                elseif eticks > 0 and emote_anim ~= "" then
-                    target_anim = emote_anim
+                elseif eticks > 0 and (((__psycoop_puppet_emote_override and __psycoop_puppet_emote_override[id]) or "") ~= "" or emote_anim ~= "") then
+                    local ov = (__psycoop_puppet_emote_override and __psycoop_puppet_emote_override[id]) or ""
+                    target_anim = (ov ~= "") and ov or emote_anim
                     target_loop = 1
                 elseif moving then
                     if move_anim ~= "" then target_anim = move_anim end
@@ -4933,6 +4961,110 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         end
     end
 
+    -- Dynamic per-map King of the Mind hill spot discovery across every Psychonauts level.
+    -- Scans live grounded collectibles, NPCs, props, and landmarks via ForEachEntityInRadius
+    -- so hills spawn in varied, reachable locations throughout each map (never clustered at spawn).
+    if __psycoop_koth_spots_csv == nil then __psycoop_koth_spots_csv = "" end
+    if __psycoop_koth_spots_lvl == nil then __psycoop_koth_spots_lvl = "" end
+    if __psycoop_koth_cand == nil then __psycoop_koth_cand = {} end
+    if __psycoop_koth_cand_n == nil then __psycoop_koth_cand_n = 0 end
+    if __psycoop_koth_base_y == nil then __psycoop_koth_base_y = 0 end
+
+    function __psycoop_koth_collect_cb(ent)
+        if not ent or type(ent) ~= "table" or not GetPosition then return end
+        if ent == (Global and Global.player) or ent == __psycoop_local_avatar then return end
+        if IsDead and IsDead(ent) == 1 then return end
+        local ename = ent.Name or ""
+        local etype = ent.Type or ""
+        if ename == "" and etype == "" then return end
+        local low_n = strlower and strlower(ename) or ename
+        local low_t = strlower and strlower(etype) or etype
+        if strfind and (strfind(low_n, "psycoop", 1, 1) or strfind(low_n, "camera", 1, 1)
+           or strfind(low_n, "sky", 1, 1) or strfind(low_n, "cloud", 1, 1)
+           or strfind(low_n, "light", 1, 1) or strfind(low_n, "water", 1, 1)
+           or strfind(low_n, "fx", 1, 1) or strfind(low_n, "emitter", 1, 1)
+           or strfind(low_t, "effects.", 1, 1) or strfind(low_t, "cutscenes.", 1, 1)
+           or strfind(low_t, "ui.", 1, 1)) then
+            return
+        end
+        local prio = 0
+        if strfind and (strfind(low_t, "collectibles.", 1, 1) or strfind(low_n, "figment", 1, 1)
+           or strfind(low_n, "psicard", 1, 1) or strfind(low_n, "arrowhead", 1, 1)
+           or strfind(low_n, "baggage", 1, 1) or strfind(low_n, "vault", 1, 1)
+           or strfind(low_n, "teleporter", 1, 1) or strfind(low_n, "signpost", 1, 1)) then
+            prio = 2
+        elseif EntityHasSkeleton and EntityHasSkeleton(ent) == 1 then
+            prio = 2
+        elseif strfind and (strfind(low_t, "props.", 1, 1) or strfind(low_n, "locator", 1, 1)
+           or strfind(low_n, "door", 1, 1) or strfind(low_n, "stump", 1, 1)) then
+            prio = 1
+        end
+        if prio == 0 then return end
+        local x, y, z = GetPosition(ent)
+        if not x or not y or not z then return end
+        if (x * x + y * y + z * z) < 10.0 then return end
+        local dy = y - (__psycoop_koth_base_y or 0)
+        if dy < -900.0 or dy > 1100.0 then return end
+        if (__psycoop_koth_cand_n or 0) < 96 then
+            __psycoop_koth_cand_n = (__psycoop_koth_cand_n or 0) + 1
+            __psycoop_koth_cand[__psycoop_koth_cand_n] = {x = x, y = y, z = z, p = prio}
+        end
+    end
+
+    function __psycoop_scan_koth_spots(force)
+        if not Global or not Global.player or not GetPosition or not ForEachEntityInRadius then return end
+        local lvl = __psycoop_level or ""
+        if lvl == "" or lvl == "STMU" then return end
+        if force ~= 1 and __psycoop_koth_spots_lvl == lvl and (__psycoop_koth_spots_csv or "") ~= "" then return end
+        local px, py, pz = GetPosition(Global.player)
+        if not px then return end
+        __psycoop_koth_base_y = py
+        __psycoop_koth_cand = {}
+        __psycoop_koth_cand_n = 0
+        ForEachEntityInRadius(px, py, pz, 24000, __psycoop_koth_collect_cb)
+        -- Pick up to 10 well-spaced spots (>= 650 cm apart) prioritizing grounded collectibles/NPCs
+        local chosen = {}
+        local chosen_n = 0
+        local min_sep2 = 650.0 * 650.0
+        local pass = 2
+        while pass >= 1 and chosen_n < 10 do
+            local idx = 1
+            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
+                local c = __psycoop_koth_cand[idx]
+                if c and c.p == pass then
+                    local ok = 1
+                    local j = 1
+                    while j <= chosen_n do
+                        local o = chosen[j]
+                        local dx = c.x - o.x
+                        local dz = c.z - o.z
+                        if (dx * dx + dz * dz) < min_sep2 then
+                            ok = 0
+                            break
+                        end
+                        j = j + 1
+                    end
+                    if ok == 1 then
+                        chosen_n = chosen_n + 1
+                        chosen[chosen_n] = c
+                    end
+                end
+                idx = idx + 1
+            end
+            pass = pass - 1
+        end
+        local csv = ""
+        local k = 1
+        while k <= chosen_n do
+            local s = chosen[k]
+            local line = floor(s.x) .. "," .. floor(s.y) .. "," .. floor(s.z)
+            csv = (csv == "") and line or (csv .. ";" .. line)
+            k = k + 1
+        end
+        __psycoop_koth_spots_csv = csv
+        __psycoop_koth_spots_lvl = lvl
+    end
+
     function __psycoop_tick_items_and_cu()
         if (__psycoop_level_age or 0) < 18 then return end
         local lvl = __psycoop_level or ""
@@ -4969,6 +5101,9 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
                     end
                 end
             end
+        end
+        if __psycoop_scan_koth_spots and __psycoop_koth_spots_lvl ~= lvl and (__psycoop_level_age or 0) >= 24 then
+            __psycoop_scan_koth_spots(0)
         end
         if __psycoop_tick_silent_tutorial_window then __psycoop_tick_silent_tutorial_window() end
         if __psycoop_install_item_hooks then __psycoop_install_item_hooks() end

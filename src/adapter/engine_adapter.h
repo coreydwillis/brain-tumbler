@@ -151,6 +151,8 @@ public:
     }
     // Live active boss status string from Area-Host: "BossName|hp_pct|TargetName" (empty if no live boss)
     virtual std::string read_active_boss_status() const { return {}; }
+    // Semicolon-separated grounded map-wide King of the Mind candidate spots ("x,y,z;x,y,z;...")
+    virtual std::string read_koth_map_spots() const { return {}; }
     // Record which remote player slot dealt damage to an enemy/boss so Area-Host shifts aggro fairly
     virtual void note_remote_enemy_attacker(std::uint8_t attacker_index, const std::string& entity_name) {
         std::string clean;

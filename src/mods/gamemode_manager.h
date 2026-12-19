@@ -122,6 +122,7 @@ private:
     std::uint8_t pick_next_rotated_player(const CoopNetworkManager& net) const;
     std::string find_top_scorer_and_award_win(CoopNetworkManager& net, std::int64_t& out_score) const;
     static std::string build_podium_summary(const CoopNetworkManager& net);
+    void rebuild_koth_zones(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& level_code);
     void publish_koth_zone(CoopNetworkManager& net, int zone_idx);
 
     void tick_coop(CoopNetworkManager& net);
@@ -174,7 +175,7 @@ private:
     RoundState last_observed_round_state_ = RoundState::Waiting;
     std::string pending_arena_reanchor_level_;
     GameMode pending_arena_reanchor_mode_ = GameMode::Coop;
-    std::array<Vec3, kKothZoneCount> koth_zones_{};
+    std::vector<Vec3> koth_zones_;
     std::array<Vec3, kRaceCheckpointCount> race_checkpoints_{};
 };
 

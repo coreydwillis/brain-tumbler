@@ -45,6 +45,14 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
     ("vernon", "Vernon Tripe"),
     ("matador", "El Odio (Matador)"),
     ("napoleon", "Napoleon Bonaparte"),
+    ("bvraz", "Velvetopia Raz"),
+    ("ninjaford", "Ninja Ford"),
+    ("chefford", "Chef Ford"),
+    ("kidcoach", "Young Oleander"),
+    ("cobra", "El Cobra (Luchador)"),
+    ("butcher", "The Butcher"),
+    ("fredtshirt", "Casual Fred (Unused)"),
+    ("crystal", "Crystal Flowers"),
 )
 
 # (id, display_name, role_subtitle, uses_raz_rig, accent_hex)
@@ -74,6 +82,14 @@ CHARACTER_DETAILS: tuple[tuple[str, str, str, bool, str], ...] = (
     ("vernon", "Vernon Tripe", "All Levels · Storyteller", False, "#b8d170"),
     ("matador", "El Odio (Matador)", "All Levels · Velvetopia Boss", False, "#f53d57"),
     ("napoleon", "Napoleon Bonaparte", "All Levels · Waterloo General", False, "#527af5"),
+    ("bvraz", "Velvetopia Raz", "All Levels · Neon Blacklight Rig", True, "#fa47e0"),
+    ("ninjaford", "Ninja Ford", "All Levels · Secret Ford Disguise", False, "#38dbba"),
+    ("chefford", "Chef Ford", "All Levels · Lodge Chef Disguise", False, "#f5efdb"),
+    ("kidcoach", "Young Oleander", "All Levels · Rare Meat Circus Rig", False, "#eb7547"),
+    ("cobra", "El Cobra (Luchador)", "All Levels · Velvetopia Wrestler", False, "#3de06b"),
+    ("butcher", "The Butcher", "All Levels · Meat Circus Boss", False, "#db3d3d"),
+    ("fredtshirt", "Casual Fred (Unused)", "All Levels · Hidden Cut Model", False, "#b8d6f5"),
+    ("crystal", "Crystal Flowers", "All Levels · Camp Kid Rig", False, "#fa8fd1"),
 )
 
 LAUNCHER_PREFS_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "launcher.json"

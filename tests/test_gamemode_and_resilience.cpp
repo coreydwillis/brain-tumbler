@@ -675,7 +675,7 @@ int main() {
             assert(saw_rally_cli);
             bool saw_remote_emote_lua = false;
             for (const auto& lc : mcli_ad.executed_lua) {
-                if (lc.find("__psycoop_remote_emote_fx(0)") != std::string::npos) {
+                if (lc.find("__psycoop_remote_emote_fx(0") != std::string::npos) {
                     saw_remote_emote_lua = true;
                 }
             }

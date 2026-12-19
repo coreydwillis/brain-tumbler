@@ -510,13 +510,24 @@ class LauncherSecurityTests(unittest.TestCase):
                 bad_lines.append(f"L{idx}: {line.strip()}")
         self.assertEqual(bad_lines, [], f"Unescaped '&' in GTK4 Adw markup: {bad_lines}")
 
-        # 25 playable characters including Sheegor, Benny, Mikhail, Phoebe, Quentin, Matador, Napoleon
-        self.assertEqual(len(CHARACTERS), 25)
-        self.assertEqual(len(CHARACTER_DETAILS), 25)
+        # 33 playable characters including rare & unused models (Velvetopia Raz, Ninja Ford, Casual Fred, Butcher, El Cobra)
+        self.assertEqual(len(CHARACTERS), 33)
+        self.assertEqual(len(CHARACTER_DETAILS), 33)
         char_ids = {cid for cid, _ in CHARACTERS}
         for required in ("raz", "lili", "sheegor", "loboto", "gman", "gloria", "fred", "chloe",
-                         "benny", "maloof", "mikhail", "phoebe", "quentin", "vernon", "matador", "napoleon"):
+                         "benny", "maloof", "mikhail", "phoebe", "quentin", "vernon", "matador", "napoleon",
+                         "bvraz", "ninjaford", "chefford", "kidcoach", "cobra", "butcher", "fredtshirt", "crystal"):
             self.assertIn(required, char_ids)
+
+        # Verify LAN beacon parser extracts password-protected flag & server name backward-compatibly
+        from psycoopdx_launcher.network_helpers import LanLobbyScanner
+        scanner = LanLobbyScanner()
+        scanner._parse("PSYCOOP1|27777|2|16|coop|CAMA|RazHost|1|Secret Camp", "192.168.1.44", 100.0)
+        scanner._parse("PSYCOOP1|27778|1|16|tag|MMI1|OpenHost", "192.168.1.45", 100.0)
+        parsed_lan = {l.host_name: l for l in scanner._lobbies.values()}
+        self.assertTrue(parsed_lan["RazHost"].has_password)
+        self.assertEqual(parsed_lan["RazHost"].server_name, "Secret Camp")
+        self.assertFalse(parsed_lan["OpenHost"].has_password)
 
         with tempfile.TemporaryDirectory() as tmp:
             cfg = LauncherConfig(

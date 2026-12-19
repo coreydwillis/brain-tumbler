@@ -85,9 +85,29 @@ struct CharacterVisualInfo {
         case "vernon": return .init(role: "All Levels · Storyteller", usesRazRig: false, color: Color(red: 0.72, green: 0.82, blue: 0.44))
         case "matador": return .init(role: "All Levels · Velvetopia Boss", usesRazRig: false, color: Color(red: 0.96, green: 0.24, blue: 0.34))
         case "napoleon": return .init(role: "All Levels · Waterloo General", usesRazRig: false, color: Color(red: 0.32, green: 0.48, blue: 0.96))
+        case "bvraz": return .init(role: "All Levels · Neon Blacklight Rig", usesRazRig: true, color: Color(red: 0.98, green: 0.28, blue: 0.88))
+        case "ninjaford": return .init(role: "All Levels · Secret Ford Disguise", usesRazRig: false, color: Color(red: 0.22, green: 0.86, blue: 0.72))
+        case "chefford": return .init(role: "All Levels · Lodge Chef Disguise", usesRazRig: false, color: Color(red: 0.96, green: 0.94, blue: 0.86))
+        case "kidcoach": return .init(role: "All Levels · Rare Meat Circus Rig", usesRazRig: false, color: Color(red: 0.92, green: 0.46, blue: 0.28))
+        case "cobra": return .init(role: "All Levels · Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.24, green: 0.88, blue: 0.42))
+        case "butcher": return .init(role: "All Levels · Meat Circus Boss", usesRazRig: false, color: Color(red: 0.86, green: 0.24, blue: 0.24))
+        case "fredtshirt": return .init(role: "All Levels · Hidden Cut Model", usesRazRig: false, color: Color(red: 0.72, green: 0.84, blue: 0.96))
+        case "crystal": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.98, green: 0.56, blue: 0.82))
         default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
         }
     }
+}
+
+struct PasswordPromptTarget: Identifiable {
+    let id = UUID()
+    let title: String
+    let subtitle: String
+    let hostIP: String
+    let gamePort: UInt16
+    let level: String
+    let relayHost: String
+    let relayPort: UInt16
+    let roomCode: String
 }
 
 final class LauncherModel: ObservableObject {
@@ -286,7 +306,7 @@ final class LauncherModel: ObservableObject {
     }
     @Published var joinPassword: String = ""
     @Published var onlineSearch: String = ""
-    @Published var passwordPromptRoom: RelayLobby? = nil
+    @Published var passwordPromptTarget: PasswordPromptTarget? = nil
     @Published var passwordPromptText: String = ""
     @Published var onlineLobbies: [RelayLobby] = []
     @Published var queriedOnlineRelay: (host: String, port: UInt16)? = nil
@@ -304,7 +324,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.54"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.55"
         return "v\(ver)"
     }()
 
@@ -1454,21 +1474,46 @@ struct ContentView: View {
                                     HStack(spacing: 10) {
                                         Circle().fill(Color.green).frame(width: 8, height: 8)
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text("\(lobby.hostName)'s Lobby").font(.headline)
-                                            Text("\(lobby.hostIP):\(String(lobby.gamePort)) • World: \(lobby.hostLevel)")
+                                            HStack(spacing: 6) {
+                                                if lobby.hasPassword {
+                                                    Image(systemName: "lock.fill")
+                                                        .font(.caption)
+                                                        .foregroundColor(.orange)
+                                                }
+                                                Text(lobby.serverName).font(.headline)
+                                            }
+                                            Text("\(lobby.hostIP):\(String(lobby.gamePort)) • Host: \(lobby.hostName) • World: \(lobby.hostLevel)")
                                                 .font(.caption)
                                                 .foregroundColor(.secondary)
                                         }
                                         Spacer()
+                                        if lobby.hasPassword {
+                                            PillBadge(text: "Password Required", tint: .orange)
+                                        }
                                         PillBadge(text: lobby.gamemode.replacingOccurrences(of: "_", with: " ").capitalized, tint: .accentColor)
                                         PillBadge(text: "\(lobby.playerCount)/\(lobby.maxPlayers)")
-                                        Button("Join") {
-                                            model.join(
-                                                ip: lobby.hostIP,
-                                                port: lobby.gamePort,
-                                                level: lobby.hostLevel,
-                                                password: model.joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
-                                            )
+                                        Button(lobby.hasPassword ? "Join 🔒" : "Join") {
+                                            let existingPw = model.joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+                                            if lobby.hasPassword && existingPw.isEmpty {
+                                                model.passwordPromptText = ""
+                                                model.passwordPromptTarget = PasswordPromptTarget(
+                                                    title: lobby.serverName,
+                                                    subtitle: "\(lobby.hostIP):\(lobby.gamePort)",
+                                                    hostIP: lobby.hostIP,
+                                                    gamePort: lobby.gamePort,
+                                                    level: lobby.hostLevel,
+                                                    relayHost: "",
+                                                    relayPort: 27779,
+                                                    roomCode: ""
+                                                )
+                                            } else {
+                                                model.join(
+                                                    ip: lobby.hostIP,
+                                                    port: lobby.gamePort,
+                                                    level: lobby.hostLevel,
+                                                    password: existingPw
+                                                )
+                                            }
                                         }
                                         .buttonStyle(.borderedProminent)
                                         .controlSize(.small)
@@ -1560,15 +1605,25 @@ struct ContentView: View {
                                         }
                                         Spacer()
                                         if room.hasPassword {
-                                            PillBadge(text: "Password", tint: .orange)
+                                            PillBadge(text: "Password Required", tint: .orange)
                                         }
                                         PillBadge(text: room.gamemode.replacingOccurrences(of: "_", with: " ").capitalized, tint: .accentColor)
                                         PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
-                                        Button("Join") {
+                                        Button(room.hasPassword ? "Join 🔒" : "Join") {
+                                            let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779)
                                             if room.hasPassword {
                                                 model.passwordPromptText = ""
-                                                model.passwordPromptRoom = room
-                                            } else if let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
+                                                model.passwordPromptTarget = PasswordPromptTarget(
+                                                    title: room.serverName,
+                                                    subtitle: room.roomCode,
+                                                    hostIP: room.hostIP,
+                                                    gamePort: room.gamePort,
+                                                    level: room.hostLevel,
+                                                    relayHost: target?.host ?? "",
+                                                    relayPort: target?.port ?? 27779,
+                                                    roomCode: room.roomCode
+                                                )
+                                            } else if let target {
                                                 model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
                                                            relayHost: target.host, relayPort: target.port, roomCode: room.roomCode)
                                             }
@@ -1628,40 +1683,37 @@ struct ContentView: View {
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
-        .sheet(item: $model.passwordPromptRoom) { room in
+        .sheet(item: $model.passwordPromptTarget) { req in
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
                     Image(systemName: "lock.fill").foregroundColor(.orange)
                     Text("Password Required").font(.headline)
                 }
-                Text("Enter the lobby password for \(room.serverName) (\(room.roomCode)):")
+                Text("'\(req.title)' (\(req.subtitle)) is password protected. Enter the server password to join:")
                     .font(.caption)
                     .foregroundColor(.secondary)
-                SecureField("Lobby Password", text: $model.passwordPromptText)
+                SecureField("Server Password", text: $model.passwordPromptText)
                     .textFieldStyle(.roundedBorder)
                 HStack {
                     Spacer()
                     Button("Cancel") {
-                        model.passwordPromptRoom = nil
+                        model.passwordPromptTarget = nil
                         model.passwordPromptText = ""
                     }
                     Button("Join & Launch") {
                         let pw = model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779)
-                        model.passwordPromptRoom = nil
+                        model.passwordPromptTarget = nil
                         model.passwordPromptText = ""
-                        if let target {
-                            model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
-                                       relayHost: target.host, relayPort: target.port,
-                                       roomCode: room.roomCode, password: pw)
-                        }
+                        model.join(ip: req.hostIP, port: req.gamePort, level: req.level,
+                                   relayHost: req.relayHost, relayPort: req.relayPort,
+                                   roomCode: req.roomCode, password: pw)
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .padding(20)
-            .frame(width: 360)
+            .frame(width: 380)
         }
     }
 

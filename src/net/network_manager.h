@@ -127,7 +127,17 @@ public:
     bool send_whisper(const std::string& target_query, const std::string& text, EngineAdapter& adapter);
     bool send_ping(EngineAdapter& adapter);
     void send_quick_emote(EngineAdapter& adapter);
+    bool send_wheel_emote(int slot, EngineAdapter& adapter);
     bool send_tactical_emote(const std::string& emote_id, EngineAdapter& adapter);
+    struct EmoteWheelSlotInfo {
+        const char* id;
+        const char* label;
+        const char* chat_msg;
+        bool drop_ping;
+        bool coop_rally;
+    };
+    static constexpr int kEmoteWheelCount = 8;
+    static const EmoteWheelSlotInfo& emote_wheel_slot(int slot);
     const std::vector<ActivePing>& active_pings() const { return active_pings_; }
 
     void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
@@ -140,6 +150,13 @@ public:
         return rem > 0.0f ? rem : 0.0f;
     }
     const std::string& last_disconnect_reason() const { return last_disconnect_reason_; }
+    bool needs_password_prompt() const { return password_prompt_needed_; }
+    const std::string& password_prompt_reason() const { return password_prompt_reason_; }
+    bool submit_retry_password(const std::string& password, EngineAdapter& adapter);
+    void clear_password_prompt() {
+        password_prompt_needed_ = false;
+        password_prompt_reason_.clear();
+    }
     bool has_password() const { return !password_hash_.empty(); }
     void set_gamemode(const std::string& gamemode) {
         gamemode_ = gamemode.empty() ? "coop" : gamemode;
@@ -383,6 +400,15 @@ private:
     std::vector<CollectedRecord> pending_collected_records_;
     std::unordered_map<std::string, WorldEvent> world_events_;
     std::vector<std::string> world_event_order_;
+    bool password_prompt_needed_ = false;
+    std::string password_prompt_reason_;
+    bool retry_via_relay_ = false;
+    std::string retry_host_ip_;
+    std::uint16_t retry_host_port_ = 27777;
+    std::string retry_relay_host_;
+    std::uint16_t retry_relay_port_ = 27779;
+    std::string retry_room_code_;
+    std::string retry_display_name_;
 };
 
 } // namespace psycoop

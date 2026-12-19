@@ -331,8 +331,176 @@ public:
                 "WWAB007NP|WWAB011NP|WWAB012NP|WWAC000NP",
                 "wwvoice|ascovoice",
                 {"WWAB007NP", "WWAB011NP", "WWAB012NP", "WWAB013NP", "WWAC000NP"}},
+            {CharacterId::VelvetopiaRaz,   "bvraz",        "Velvetopia Raz",    "characters/bv_raz.plb",             "characters/dartnew.plb",             "",                                    "",                                   "",                                  "",                                    "",                           "",                                     "",                                 "",                              true,  0.98f, 0.28f, 0.88f,
+                "GLAA004RA",
+                "RazJumpVocals",
+                "DoubleJumpBubble",
+                "raz_melee_big_swing|raz_melee_swipe",
+                "Find_PSI|GLRA030RA",
+                "FS_Dirt_Land",
+                "raz_melee_hit",
+                "GLRA055RA|GLRA056RA|GLRA067RA|GLAA004RA",
+                "bvvoice",
+                {"GLRA067RA", "GLRA075RA", "GLAA004RA", "GLRA030RA", "GLRA035RA", "GLGO055RA"}},
+            {CharacterId::NinjaFord,       "ninjaford",    "Ninja Ford",        "characters/janitorninja.plb",       "characters/janitor.plb",             "anims/janitor/idle1_janitor.jan",     "anims/janitor/walk_janitor.jan",     "anims/janitor/fordtk.jan",          "anims/janitor/ninja_slap.jan",        "anims/janitor/hint_loop.jan","anims/janitor/jumpon_reaction.jan",    "anims/janitor/pointup.jan",        "",                              false, 0.22f, 0.86f, 0.72f,
+                "GLAD000FO",
+                "FordIn|TargetJump",
+                "FordOut|DoubleJumpBubble",
+                "MeleeFistImpact|tb_punch",
+                "CAGA005FO|CAGA006FO|FordCall",
+                "FS_Dirt_Land",
+                "MeleeFistImpact",
+                "GLAD000FO|GLAG020FO|CAJY017FO|GLGO024FO",
+                "cavoice|asvoice",
+                {"GLAD000FO", "GLAD004FO", "GLAG020FO", "GLGO024FO", "GLAF083FO", "CAJY017FO"}},
+            {CharacterId::ChefFord,        "chefford",     "Chef Ford",         "characters/janitorcook.plb",        "characters/janitor.plb",             "anims/janitor/idle1_janitor.jan",     "anims/janitor/walk_janitor.jan",     "anims/janitor/fordtk.jan",          "anims/janitor/ninja_slap.jan",        "anims/janitor/hint_loop.jan","anims/janitor/jumpon_reaction.jan",    "anims/janitor/pointup.jan",        "",                              false, 0.96f, 0.94f, 0.86f,
+                "GLAD004FO",
+                "FordIn|TargetJump",
+                "FordOut|DoubleJumpBubble",
+                "MeleeFistImpact|tb_punch",
+                "CAGA006FO|CAGA005FO|FordCall",
+                "FS_Dirt_Land",
+                "MeleeFistImpact",
+                "GLAD004FO|GLAD002FO|GLGO024FO|GLAD000FO",
+                "cavoice|calivoice",
+                {"GLAD004FO", "GLAD002FO", "GLGO024FO", "GLAD000FO", "CAJY017FO"}},
+            {CharacterId::YoungOleander,   "kidcoach",     "Young Oleander",    "characters/kidcoach.plb",           "characters/coach.plb",               "anims/kid_coach/kidcoach_idle.jan",   "anims/kid_coach/kidcoach_run.jan",   "anims/kid_coach/fly_loop.jan",      "anims/kid_coach/kidcoach_chase_bunny.jan","anims/kid_coach/kidcoach_breathe.jan","anims/kid_coach/kidcoach_psiblast_reaction.jan","anims/kid_coach/kidcoach_talk.jan","",               false, 0.92f, 0.46f, 0.28f,
+                "MCAA000OL",
+                "TightropeJump",
+                "DoubleJumpBubble",
+                "MeatPunch|MeleeFistImpact",
+                "MCAA000OL|MCAA001OL|MCAA002OL",
+                "FS_Dirt_Land",
+                "MeleeFistImpact",
+                "MCAA000OL|MCAA001OL|MCAA002OL|MCAB003OL",
+                "mcvoice|bbvoice",
+                {"MCAA000OL", "MCAA001OL", "MCAA002OL", "MCAB003OL", "MCAB009OL", "MCAB011OL"}},
+            {CharacterId::ElCobra,         "cobra",        "El Cobra (Luchador)","characters/luchalibre_cobra.plb",  "characters/matador.plb",             "anims/luchalibre/cobraidle1.jan",     "anims/luchalibre/cobrawalk.jan",     "anims/luchalibre/cobraattack1_start.jan","anims/luchalibre/cobramelee1.jan", "anims/luchalibre/cobraidle1.jan","anims/luchalibre/cobraattack1_end.jan","anims/luchalibre/cobraattack1_strike.jan","",                      false, 0.24f, 0.88f, 0.42f,
+                "BVAC001CB",
+                "MeleeAir_Jump",
+                "DoubleJumpBubble",
+                "MeatPunch|MeleePalmBomb",
+                "BVAC001CB|BVOI001CB|BVOI002CB",
+                "MeatPlatformLand|FS_Dirt_Land",
+                "MeleeFistImpact",
+                "BVAC001CB|BVOI001CB|BVOI002CB|BVOI003CB",
+                "bvvoice",
+                {"BVAC001CB", "BVOI001CB", "BVOI002CB", "BVOI003CB", "BVOI004CB", "BVWW032CB"}},
+            {CharacterId::Butcher,         "butcher",      "The Butcher",       "characters/butcher.plb",            "",                                   "anims/butcher/butcher_breathe.jan",   "anims/butcher/walk.jan",             "anims/butcher/cleaverpulloutofground.jan","anims/butcher/sliceholeintent.jan","anims/butcher/butcher_breathe.jan","anims/butcher/butcher_death.jan",  "anims/butcher/butcher_bellylaugh.jan","",                         false, 0.86f, 0.24f, 0.24f,
+                "MCAE000BU",
+                "MeleeAir_Jump",
+                "DoubleJumpBubble",
+                "MeatPunch|MeleeFistImpact",
+                "MCAE000BU|MCAE001BU|MCAE002BU",
+                "MeatPlatformLand|FS_Dirt_Land",
+                "MeleeFistImpact",
+                "MCAE000BU|MCAE001BU|MCAE002BU|MCAE003BU",
+                "mcvoice",
+                {"MCAE000BU", "MCAE001BU", "MCAE002BU", "MCAE003BU", "MCAE004BU", "MCAE005BU"}},
+            {CharacterId::CasualFred,      "fredtshirt",   "Casual Fred (Unused)","characters/fredbonaparte_tshirt.plb","characters/fredbonaparte.plb",    "anims/fred_bonaparte/fred_wwidle.jan","anims/fred_bonaparte/psycoop_walk.jan","anims/fred_bonaparte/talkdown_start.jan","anims/fred_bonaparte/talk_loop.jan","anims/fred_bonaparte/fred_wwidle.jan","anims/fred_bonaparte/talkdown_end.jan","anims/fred_bonaparte/talk2_loop.jan","",                   false, 0.72f, 0.84f, 0.96f,
+                "WWAA002FR",
+                "TargetJump",
+                "DoubleJumpBubble",
+                "MeleeFistImpact|tb_punch",
+                "WWAA002FR|WWAA003FR|WWAA004FR",
+                "FS_Dirt_Land",
+                "MeleeFistImpact",
+                "WWAA002FR|WWAA003FR|WWAA004FR|ASCA011FR",
+                "wwvoice|ascovoice",
+                {"WWAA002FR", "WWAA003FR", "WWAA004FR", "ASCA011FR", "ASCA014FR"}},
+            {CharacterId::Crystal,         "crystal",      "Crystal Flowers",   "characters/crystal.plb",            "",                                   "anims/campkids/idle02.jan",           "anims/campkids/run01.jan",           "anims/campkids/jumpjoy01.jan",      "anims/campkids/angry_phoebe.jan",     "anims/campkids/breathe.jan",   "anims/campkids/cower01.jan",      "anims/campkids/dance01.jan",       "",                            false, 0.98f, 0.56f, 0.82f,
+                "CADG001CF",
+                "TargetJump",
+                "DoubleJumpBubble",
+                "MeleeFistImpact|tb_punch",
+                "CADG001CF|CAEL007CF|CAGB011CF",
+                "FS_Dirt_Land",
+                "MeleeFistImpact",
+                "CADG001CF|CAEL007CF|CAGB011CF|CAGC011CF",
+                "cakcvoice|cavoice",
+                {"CADG001CF", "CAEL007CF", "CAGB011CF", "CAGC011CF", "CAGD011CF", "CAIQ007CF"}},
         };
         return kBuiltins;
+    }
+
+    // Selects a distinct verified animation for each of the 8 Emote Wheel slots (0..7)
+    // matching the character's exact skeleton (Raz rig vs Campkids vs unique NPC rig).
+    static std::string select_emote_anim(const CharacterDefinition& cdef, int slot) {
+        const int s = ((slot % 8) + 8) % 8;
+        if (cdef.uses_raz_rig) {
+            static constexpr const char* kRazEmotes[8] = {
+                "anims/dartnew/idle_bowandwave.jan",      // 0: Wave
+                "anims/dartnew/dance02.jan",              // 1: Cheer
+                "anims/dartnew/etherdance.jan",           // 2: Dance
+                "anims/dartnew/dartidleshrug.jan",        // 3: Taunt
+                "anims/dartnew/dance01.jan",              // 4: Laugh
+                "anims/dartnew/gogglesup_spineja.jan",    // 5: Help
+                "anims/dartnew/givecard_idle.jan",        // 6: Follow
+                "anims/dartnew/kissbrain_idle.jan",       // 7: GG
+            };
+            return kRazEmotes[s];
+        }
+        const bool is_campkid = (cdef.npc_move_anim.find("anims/campkids/") != std::string::npos);
+        if (is_campkid) {
+            switch (s) {
+                case 0: return cdef.npc_emote_anim.empty() ? "anims/campkids/hideseeklook1.jan" : cdef.npc_emote_anim;
+                case 1: return "anims/campkids/jumpjoy01.jan";
+                case 2: return "anims/campkids/dance01.jan";
+                case 3: return "anims/campkids/angry_phoebe.jan";
+                case 4: return "anims/campkids/dance07.jan";
+                case 5: return "anims/campkids/cower01.jan";
+                case 6: return "anims/campkids/hideseeklook1.jan";
+                case 7: return cdef.npc_emote_anim.empty() ? "anims/campkids/dance01.jan" : cdef.npc_emote_anim;
+                default: break;
+            }
+        }
+        // Unique NPC skeleton: rotate through verified native gesture/action/jump/hurt/emote .jan files
+        const std::string primary_emote = !cdef.npc_emote_anim.empty() ? cdef.npc_emote_anim : cdef.npc_idle_anim;
+        const std::string action = !cdef.npc_action_anim.empty() ? cdef.npc_action_anim : primary_emote;
+        const std::string jump = !cdef.npc_jump_anim.empty() ? cdef.npc_jump_anim : primary_emote;
+        const std::string hurt = !cdef.npc_hurt_anim.empty() ? cdef.npc_hurt_anim : primary_emote;
+        switch (s) {
+            case 0: return primary_emote; // Wave
+            case 1: return jump;          // Cheer
+            case 2: return primary_emote; // Dance
+            case 3: return action;        // Taunt
+            case 4: return primary_emote; // Laugh
+            case 5: return hurt;          // Help
+            case 6: return action;        // Follow
+            case 7: return primary_emote; // GG
+            default: return primary_emote;
+        }
+    }
+
+    // Selects a distinct character-specific voice cue for each Emote Wheel slot (0..7).
+    static std::string select_emote_voice_cue(const CharacterDefinition& cdef, int slot) {
+        std::vector<std::string> pool;
+        auto push_pipe = [&](const std::string& pipe_str) {
+            std::size_t start = 0;
+            while (start < pipe_str.size()) {
+                const std::size_t bar = pipe_str.find('|', start);
+                const std::string tok = (bar == std::string::npos) ? pipe_str.substr(start) : pipe_str.substr(start, bar - start);
+                if (!tok.empty() && std::find(pool.begin(), pool.end(), tok) == pool.end()) {
+                    pool.push_back(tok);
+                }
+                if (bar == std::string::npos) break;
+                start = bar + 1;
+            }
+        };
+        push_pipe(cdef.sfx_emote);
+        for (const auto& line : cdef.sfx_spawn_lines) {
+            if (!line.empty() && std::find(pool.begin(), pool.end(), line) == pool.end()) {
+                pool.push_back(line);
+            }
+        }
+        if (pool.empty()) {
+            push_pipe(cdef.sfx_ping);
+        }
+        if (pool.empty()) {
+            return cdef.sfx_select.empty() ? "MenuPopup" : cdef.sfx_select;
+        }
+        const std::size_t idx = static_cast<std::size_t>(((slot % 8) + 8) % 8) % pool.size();
+        return pool[idx];
     }
 
     static std::optional<CharacterDefinition> find_by_short_name(std::string query) {

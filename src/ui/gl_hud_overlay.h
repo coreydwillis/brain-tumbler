@@ -108,7 +108,7 @@ public:
         }
 
         if (status.empty() && active_msgs.empty() && roster.empty() && !mode_panel.visible &&
-            !chat_overlay.open && !quick_menu.open) {
+            !chat_overlay.open && !quick_menu.open && !quick_menu.emote_wheel.open) {
             return;
         }
 
@@ -545,16 +545,19 @@ public:
             const float cx = 14.0f;
             const float cy0 = std::max(14.0f, static_cast<float>(vp[3]) - ch - 14.0f);
 
-            const bool is_cmd = !chat_overlay.input_text.empty() && chat_overlay.input_text[0] == '/';
-            const float cr = is_cmd ? 0.30f : ar;
-            const float cg = is_cmd ? 0.92f : ag;
-            const float cb = is_cmd ? 1.0f : ab;
+            const bool is_pw = chat_overlay.mask_input;
+            const bool is_cmd = !is_pw && !chat_overlay.input_text.empty() && chat_overlay.input_text[0] == '/';
+            const float cr = is_pw ? 1.0f : (is_cmd ? 0.30f : ar);
+            const float cg = is_pw ? 0.72f : (is_cmd ? 0.92f : ag);
+            const float cb = is_pw ? 0.22f : (is_cmd ? 1.0f : ab);
 
             draw_panel(cx, cy0, cw, ch, cr, cg, cb, 0.98f);
             draw_rect(cx + 3.0f, cy0 + 1.0f, cw - 4.0f, header_h, cr, cg, cb, 0.16f);
             draw_rect(cx + 3.0f, cy0 + header_h, cw - 4.0f, 1.0f, cr, cg, cb, 0.42f);
 
-            const std::string title = is_cmd ? "SLASH COMMAND CONSOLE" : "IN-GAME CHAT & COMMANDS";
+            const std::string title = !chat_overlay.prompt_title.empty()
+                                          ? chat_overlay.prompt_title
+                                          : (is_cmd ? "SLASH COMMAND CONSOLE" : "IN-GAME CHAT & COMMANDS");
             draw_string_shadow(cx + cpad + 4.0f, cy0 + cpad * 0.45f, cpx, title, cr, cg, cb, 1.0f);
 
             float y = cy0 + header_h + cpad * 0.45f;
@@ -583,7 +586,8 @@ public:
             draw_border_rect(ibx, iby, ibw, ibh, cr, cg, cb, 0.72f);
 
             const bool caret_on = (std::fmod(anim_t, 1.0f) < 0.55f);
-            std::string prompt = "> " + chat_overlay.input_text + (caret_on ? "_" : " ");
+            const std::string shown_in = is_pw ? std::string(chat_overlay.input_text.size(), '*') : chat_overlay.input_text;
+            std::string prompt = "> " + shown_in + (caret_on ? "_" : " ");
             const std::size_t max_in_chars = static_cast<std::size_t>(std::max(10.0f, (ibw - 14.0f) / ccw));
             if (prompt.size() > max_in_chars) {
                 prompt = "> " + prompt.substr(prompt.size() - (max_in_chars - 2));
@@ -703,6 +707,114 @@ public:
             }
             draw_string_shadow(qx + qpad, cy + 7.0f, fpx,
                                fit_text(footer_str, row_max_w, 6.0f * fpx),
+                               0.72f, 0.88f, 1.0f, 0.94f);
+        }
+
+        // 6. Centered 8-Slice Radial Emote Wheel (B key or Quick Menu -> Emote Wheel)
+        if (quick_menu.emote_wheel.open && !quick_menu.emote_wheel.labels.empty()) {
+            const auto& ew = quick_menu.emote_wheel;
+            const int n = static_cast<int>(ew.labels.size());
+            const float wcx = static_cast<float>(vp[2]) * 0.5f;
+            const float wcy = static_cast<float>(vp[3]) * 0.5f;
+            const float outer_r = std::max(128.0f, std::min(215.0f, std::min(static_cast<float>(vp[2]), static_cast<float>(vp[3])) * 0.24f));
+            const float inner_r = outer_r * 0.39f;
+            const float mid_r = (outer_r + inner_r) * 0.50f;
+            constexpr float kPi = 3.14159265358979323846f;
+            const float slice_rad = (2.0f * kPi) / static_cast<float>(n);
+
+            // Subtle vignette + dark radial disc backdrop
+            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.34f);
+            draw_filled_circle(wcx, wcy, outer_r + 8.0f, 0.04f, 0.05f, 0.11f, 0.90f, 48);
+
+            // Draw each annular wedge (slot 0 centered at 12 o'clock / -PI/2)
+            for (int i = 0; i < n; ++i) {
+                const bool sel = (i == ew.selected_index);
+                const float a0 = -kPi * 0.5f + (static_cast<float>(i) - 0.5f) * slice_rad + 0.025f;
+                const float a1 = -kPi * 0.5f + (static_cast<float>(i) + 0.5f) * slice_rad - 0.025f;
+                const float r_out = sel ? (outer_r + 4.0f) : outer_r;
+                const int segs = 8;
+                if (sel) {
+                    glColor4f_(ar, ag, ab, 0.34f + 0.10f * pulse);
+                } else {
+                    glColor4f_(0.10f, 0.14f, 0.24f, 0.86f);
+                }
+                glBegin_(kGlQuads);
+                for (int s = 0; s < segs; ++s) {
+                    const float t0 = a0 + (a1 - a0) * (static_cast<float>(s) / static_cast<float>(segs));
+                    const float t1 = a0 + (a1 - a0) * (static_cast<float>(s + 1) / static_cast<float>(segs));
+                    glVertex2f_(wcx + std::cos(t0) * inner_r, wcy + std::sin(t0) * inner_r);
+                    glVertex2f_(wcx + std::cos(t0) * r_out,   wcy + std::sin(t0) * r_out);
+                    glVertex2f_(wcx + std::cos(t1) * r_out,   wcy + std::sin(t1) * r_out);
+                    glVertex2f_(wcx + std::cos(t1) * inner_r, wcy + std::sin(t1) * inner_r);
+                }
+                glEnd_();
+                if (sel) {
+                    glColor4f_(ar, ag, ab, 0.96f);
+                    glBegin_(kGlLines);
+                    for (int s = 0; s < segs; ++s) {
+                        const float t0 = a0 + (a1 - a0) * (static_cast<float>(s) / static_cast<float>(segs));
+                        const float t1 = a0 + (a1 - a0) * (static_cast<float>(s + 1) / static_cast<float>(segs));
+                        glVertex2f_(wcx + std::cos(t0) * r_out, wcy + std::sin(t0) * r_out);
+                        glVertex2f_(wcx + std::cos(t1) * r_out, wcy + std::sin(t1) * r_out);
+                    }
+                    glEnd_();
+                }
+            }
+
+            // Outer ring, inner hub disc, and radial dividers
+            draw_circle_ring(wcx, wcy, outer_r + 8.0f, ar, ag, ab, 0.55f, 48);
+            draw_filled_circle(wcx, wcy, inner_r - 2.0f, 0.06f, 0.08f, 0.16f, 0.96f, 36);
+            draw_circle_ring(wcx, wcy, inner_r - 2.0f, ar, ag, ab, 0.78f, 36);
+
+            // Slice labels
+            const float lpx = std::max(1.65f, std::min(2.5f, px * 0.85f));
+            const float lcw = 6.0f * lpx;
+            const float llh = 8.0f * lpx;
+            for (int i = 0; i < n; ++i) {
+                const bool sel = (i == ew.selected_index);
+                const float mid_a = -kPi * 0.5f + static_cast<float>(i) * slice_rad;
+                const float lx = wcx + std::cos(mid_a) * mid_r;
+                const float ly = wcy + std::sin(mid_a) * mid_r;
+                const std::string tag = std::to_string(i + 1) + " " + ew.labels[static_cast<std::size_t>(i)];
+                const float tw = static_cast<float>(tag.size()) * lcw;
+                draw_string_shadow(lx - tw * 0.5f, ly - llh * 0.5f, lpx, tag,
+                                   sel ? 1.0f : 0.84f, sel ? 1.0f : 0.92f, sel ? 1.0f : 1.0f, 1.0f);
+            }
+
+            // Center Hub: Title + Active Character + Selected Emote
+            const float hpx = std::max(1.5f, lpx * 0.86f);
+            const std::string hdr = "EMOTES";
+            draw_string_shadow(wcx - static_cast<float>(hdr.size()) * 3.0f * hpx, wcy - 14.0f * hpx, hpx,
+                               hdr, ar, ag, ab, 1.0f);
+            const std::string cname = fit_text(ew.character_name, (inner_r - 10.0f) * 1.85f, 6.0f * hpx);
+            draw_string_shadow(wcx - static_cast<float>(cname.size()) * 3.0f * hpx, wcy - 3.5f * hpx, hpx,
+                               cname, 0.95f, 0.97f, 1.0f, 0.98f);
+            if (ew.selected_index >= 0 && ew.selected_index < n) {
+                const std::string active_lbl = ew.labels[static_cast<std::size_t>(ew.selected_index)];
+                draw_string_shadow(wcx - static_cast<float>(active_lbl.size()) * 3.0f * hpx, wcy + 7.0f * hpx, hpx,
+                                   active_lbl, 1.0f, 0.88f, 0.35f, 1.0f);
+            }
+
+            // Bottom Quote + Footer Hint pill below wheel
+            const float fpx = std::max(1.5f, lpx * 0.84f);
+            const float fcw = 6.0f * fpx;
+            const std::string quote = (ew.selected_index >= 0 && ew.selected_index < static_cast<int>(ew.subtitles.size()))
+                                          ? ("\"" + ew.subtitles[static_cast<std::size_t>(ew.selected_index)] + "\"")
+                                          : "";
+            const std::string foot = ew.footer_hint;
+            const float box_w = std::min(static_cast<float>(vp[2]) - 28.0f,
+                                         std::max(static_cast<float>(quote.size()), static_cast<float>(foot.size())) * fcw + 26.0f);
+            const float box_h = (quote.empty() ? 1.0f : 2.1f) * (9.0f * fpx) + 14.0f;
+            const float bx = wcx - box_w * 0.5f;
+            const float by = std::min(static_cast<float>(vp[3]) - box_h - 10.0f, wcy + outer_r + 18.0f);
+            draw_panel(bx, by, box_w, box_h, ar, ag, ab, 0.94f);
+            float fy = by + 6.0f;
+            if (!quote.empty()) {
+                draw_string_shadow(wcx - static_cast<float>(quote.size()) * 3.0f * fpx, fy, fpx, quote,
+                                   1.0f, 0.95f, 0.72f, 0.98f);
+                fy += 9.5f * fpx;
+            }
+            draw_string_shadow(wcx - static_cast<float>(foot.size()) * 3.0f * fpx, fy, fpx, foot,
                                0.72f, 0.88f, 1.0f, 0.94f);
         }
 

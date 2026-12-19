@@ -16,6 +16,8 @@ struct DiscoveredLobby {
     std::string host_level;
     std::uint8_t player_count = 1;
     std::uint8_t max_players = 16;
+    bool has_password = false;
+    std::string server_name;
 };
 
 // Lightweight UDP LAN lobby beacon (mirrors Minecraft LAN / sm64coopdx local discovery).

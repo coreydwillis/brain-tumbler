@@ -41,6 +41,14 @@ enum class CharacterId : std::uint16_t {
     Vernon = 22,
     Matador = 23,
     Napoleon = 24,
+    VelvetopiaRaz = 25,
+    NinjaFord = 26,
+    ChefFord = 27,
+    YoungOleander = 28,
+    ElCobra = 29,
+    Butcher = 30,
+    CasualFred = 31,
+    Crystal = 32,
     CustomBase = 1000,
 };
 

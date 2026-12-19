@@ -1092,7 +1092,7 @@ int main() {
 
     // 15. v0.9.49 Expanded 17-character roster (Sheegor..Chloe), Music Watchdog, Player Collision & Friendly Fire
     {
-        PSY_CHECK(CharacterRegistry::builtins().size() == 25);
+        PSY_CHECK(CharacterRegistry::builtins().size() == 33);
         const auto sheegor = CharacterRegistry::find_by_short_name("sheegor");
         const auto loboto = CharacterRegistry::find_by_short_name("loboto");
         const auto gman = CharacterRegistry::find_by_short_name("gman");
@@ -1704,6 +1704,153 @@ int main() {
         }
         PSY_CHECK(cnet.is_connected());
         PSY_CHECK(cad.last_remote_fx == (kPsiPyrokinesis | kFxCobwebDuster | kFxPalmBomb));
+        cnet.stop();
+        hnet.stop();
+    }
+
+    // 21. v0.9.55 Radial Emote Wheel, Password-Protected LAN + In-Game Retry Prompt,
+    //     Varied Per-Map King of the Mind Spawns, and 33-Character Rare/Unused Model Roster:
+    {
+        std::string all_lua;
+        for (const char* ch : kSharedLuaHelperChunks) all_lua += ch;
+        PSY_CHECK(all_lua.find("local function") == std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_scan_koth_spots") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_koth_spots_csv") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_local_emote_override") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_puppet_emote_override") != std::string::npos);
+        PSY_CHECK(all_lua.find("SeenDowsingRodTutorial") != std::string::npos);
+        PSY_CHECK(all_lua.find("bDisableTutorialBoxes") != std::string::npos);
+        PSY_CHECK(all_lua.find("AddTutorialBox") != std::string::npos);
+
+        // Verify all 8 new rare/unused characters resolve cleanly (total 33)
+        for (const char* cname : {"bvraz", "ninjaford", "chefford", "kidcoach", "cobra", "butcher", "fredtshirt", "crystal"}) {
+            const auto def = CharacterRegistry::find_by_short_name(cname);
+            PSY_CHECK(def.has_value());
+            PSY_CHECK(!def->mesh_path.empty() && !def->sfx_spawn_lines.empty());
+            // Verify distinct character emote animation and voice cue selection
+            const std::string ea0 = CharacterRegistry::select_emote_anim(*def, 0);
+            const std::string ea2 = CharacterRegistry::select_emote_anim(*def, 2);
+            const std::string ev0 = CharacterRegistry::select_emote_voice_cue(*def, 0);
+            PSY_CHECK(!ea0.empty() && !ea2.empty() && !ev0.empty());
+        }
+        // Raz-rig emote wheel maps Wave/Dance/Taunt to distinct native common.ppf animations
+        const auto& raz_def = CharacterRegistry::find_by_id(CharacterId::Raz);
+        PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 0) == "anims/dartnew/idle_bowandwave.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 2) == "anims/dartnew/etherdance.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 3) == "anims/dartnew/dartidleshrug.jan");
+
+        // Verify LAN discovery beacon serializes & parses has_password + server_name backward-compatibly
+        DiscoveredLobby locked_info{};
+        locked_info.game_port = 27777;
+        locked_info.player_count = 3;
+        locked_info.max_players = 16;
+        locked_info.gamemode = "king_of_the_mind";
+        locked_info.host_level = "CAMA";
+        locked_info.host_name = "RazHost";
+        locked_info.has_password = true;
+        locked_info.server_name = "Whispering Fortress";
+        const std::string wire = LanDiscovery::serialize_beacon(locked_info);
+        DiscoveredLobby parsed{};
+        PSY_CHECK(LanDiscovery::parse_beacon(wire, "192.168.1.10", parsed));
+        PSY_CHECK(parsed.has_password);
+        PSY_CHECK(parsed.server_name == "Whispering Fortress");
+        // Backward compatibility with legacy 7-field beacons
+        DiscoveredLobby legacy{};
+        PSY_CHECK(LanDiscovery::parse_beacon("PSYCOOP1|27777|1|16|coop|CAMA|OldHost", "192.168.1.11", legacy));
+        PSY_CHECK(!legacy.has_password);
+
+        // Verify Emote Wheel UI + In-Game Masked Password Retry + Varied Per-Map KotM Spawns
+        class Feature55Adapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState state{};
+            std::string koth_csv = "1200,10,400;-1400,25,900;650,15,-1300;-900,30,-1100;2100,40,150";
+            std::vector<std::string> played_sfx;
+            std::vector<std::string> ran_lua;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string& code) override { ran_lua.push_back(code); return true; }
+            void play_sound_cue(const std::string& cue) override { played_sfx.push_back(cue); }
+            std::string read_koth_map_spots() const override { return koth_csv; }
+        };
+
+        Feature55Adapter had, cad;
+        CoopNetworkManager hnet, cnet;
+        GameModeManager gm;
+        InGameOverlayController overlay;
+        ChatOverlayState chat_st{};
+        QuickMenuOverlayState menu_st{};
+
+        hnet.set_lan_broadcast_enabled(false);
+        hnet.configure_lobby_options("Locked Camp", "psysecret", false);
+        PSY_CHECK(hnet.start_host(0, "LockHost"));
+
+        // Client connects WITHOUT password -> rejected with clear "Password required" + triggers in-game prompt!
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "Guest"));
+        for (int i = 0; i < 15; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(!cnet.is_connected());
+        PSY_CHECK(cnet.needs_password_prompt());
+        PSY_CHECK(cnet.last_disconnect_reason().find("Password required") != std::string::npos);
+
+        // In-game overlay auto-opens masked password prompt even while disconnected
+        OverlayKeySnapshot k0{};
+        overlay.tick(k0, 0.04f, cnet, gm, cad, chat_st, menu_st);
+        PSY_CHECK(overlay.is_password_prompt_open());
+        PSY_CHECK(chat_st.open && chat_st.mask_input && chat_st.prompt_title == "SERVER PASSWORD REQUIRED");
+
+        // Submitting the correct password reconnects cleanly!
+        PSY_CHECK(cnet.submit_retry_password("psysecret", cad));
+        for (int i = 0; i < 18; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+        PSY_CHECK(!cnet.needs_password_prompt());
+
+        // Press B -> opens 8-slice Radial Emote Wheel, press 3 (Dance) -> plays character anim + voiceline!
+        OverlayKeySnapshot kb{};
+        kb.letters['b' - 'a'] = true;
+        overlay.tick(kb, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(overlay.is_emote_wheel_open());
+        PSY_CHECK(menu_st.emote_wheel.open && menu_st.emote_wheel.labels.size() == 8);
+        had.played_sfx.clear();
+        had.ran_lua.clear();
+        OverlayKeySnapshot k3{};
+        k3.digits[3] = true;
+        overlay.tick(k3, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(!overlay.is_emote_wheel_open());
+        PSY_CHECK(!had.played_sfx.empty());
+        bool saw_dance_anim = false;
+        for (const auto& l : had.ran_lua) {
+            if (l.find("etherdance.jan") != std::string::npos) saw_dance_anim = true;
+        }
+        PSY_CHECK(saw_dance_anim);
+
+        // Varied per-map King of the Mind spawns use scanned map-wide spots (not (0,0,0)!) and rotate across them
+        gm.start_king_of_the_mind(hnet, &had, "CAMA", 120.0f, 150);
+        const auto& gst = hnet.session().global_sync_table();
+        const auto zcount = gst.get("kothZoneCount");
+        PSY_CHECK(zcount.has_value() && std::get<std::int64_t>(*zcount) == 5);
+        const double x0 = std::get<double>(*gst.get("kothX"));
+        const double z0 = std::get<double>(*gst.get("kothZ"));
+        PSY_CHECK(std::fabs(x0) > 100.0 || std::fabs(z0) > 100.0);
+        // Advance 31 seconds -> hill shifts to a genuinely different map coordinate!
+        gm.tick(hnet, 31.0f, &had);
+        const double x1 = std::get<double>(*gst.get("kothX"));
+        const double z1 = std::get<double>(*gst.get("kothZ"));
+        PSY_CHECK(std::fabs(x1 - x0) > 100.0 || std::fabs(z1 - z0) > 100.0);
+
         cnet.stop();
         hnet.stop();
     }

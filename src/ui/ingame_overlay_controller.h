@@ -52,12 +52,17 @@ public:
     static constexpr std::size_t kMaxHistory = 16;
     static constexpr std::size_t kMaxRecentChat = 5;
 
-    bool is_chat_open() const { return chat_open_; }
-    bool is_menu_open() const { return menu_open_ || portal_picker_open_; }
+    bool is_chat_open() const { return chat_open_ || password_prompt_open_; }
+    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_; }
     bool is_portal_picker_open() const { return portal_picker_open_; }
-    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_; }
+    bool is_emote_wheel_open() const { return emote_wheel_open_; }
+    bool is_password_prompt_open() const { return password_prompt_open_; }
+    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || password_prompt_open_; }
     const std::string& current_input() const { return input_; }
-    int selected_menu_index() const { return portal_picker_open_ ? portal_selected_ : menu_selected_; }
+    int selected_menu_index() const {
+        if (emote_wheel_open_) return emote_wheel_selected_;
+        return portal_picker_open_ ? portal_selected_ : menu_selected_;
+    }
 
     void tick(const OverlayKeySnapshot& keys,
               float dt_seconds,
@@ -67,11 +72,46 @@ public:
               ChatOverlayState& out_chat,
               QuickMenuOverlayState& out_menu,
               LuaModHost* mods = nullptr) {
+        const bool enter_pressed = keys.enter && !prev_.enter;
+        const bool esc_pressed = keys.escape && !prev_.escape;
+
         if (net.role() == NetworkRole::Disconnected) {
             chat_open_ = false;
             menu_open_ = false;
             portal_picker_open_ = false;
+            emote_wheel_open_ = false;
             leave_confirm_armed_ = false;
+            if (net.needs_password_prompt()) {
+                if (!password_prompt_open_) {
+                    password_prompt_open_ = true;
+                    input_.clear();
+                    adapter.play_sound_cue("MenuPopup");
+                }
+                if (esc_pressed) {
+                    password_prompt_open_ = false;
+                    input_.clear();
+                    net.clear_password_prompt();
+                    adapter.play_sound_cue("MenuCancel");
+                } else if (enter_pressed) {
+                    const std::string pw = trim_spaces(input_);
+                    password_prompt_open_ = false;
+                    input_.clear();
+                    if (!pw.empty()) {
+                        net.submit_retry_password(pw, adapter);
+                        adapter.play_sound_cue("MenuPopup");
+                    } else {
+                        net.clear_password_prompt();
+                        adapter.play_sound_cue("MenuCancel");
+                    }
+                } else {
+                    handle_chat_typing(keys, dt_seconds, false, false, false, adapter, nullptr, nullptr);
+                }
+                prev_ = keys;
+                out_chat = build_chat_state(net, mods);
+                out_menu = QuickMenuOverlayState{};
+                return;
+            }
+            password_prompt_open_ = false;
             input_.clear();
             reset_tab_cycle();
             history_cursor_ = -1;
@@ -82,18 +122,23 @@ public:
             out_menu = QuickMenuOverlayState{};
             return;
         }
+        password_prompt_open_ = false;
 
         const bool f2_pressed = keys.f2 && !prev_.f2;
         const bool f3_pressed = keys.f3 && !prev_.f3;
         const bool slash_pressed = !keys.alt && keys.slash && !prev_.slash;
-        const bool enter_pressed = keys.enter && !prev_.enter;
-        const bool esc_pressed = keys.escape && !prev_.escape;
         const bool tab_pressed = keys.tab && !prev_.tab;
         const bool up_pressed = keys.up && !prev_.up;
         const bool down_pressed = keys.down && !prev_.down;
         const bool left_pressed = keys.left && !prev_.left;
         const bool right_pressed = keys.right && !prev_.right;
+        const bool space_pressed = keys.space && !prev_.space;
+        const bool b_pressed = !keys.alt && keys.letters['b' - 'a'] && !prev_.letters['b' - 'a'];
         const bool e_pressed = !keys.alt && keys.letters['e' - 'a'] && !prev_.letters['e' - 'a'];
+        const bool w_pressed = !keys.alt && keys.letters['w' - 'a'] && !prev_.letters['w' - 'a'];
+        const bool s_pressed = !keys.alt && keys.letters['s' - 'a'] && !prev_.letters['s' - 'a'];
+        const bool a_pressed = !keys.alt && keys.letters['a' - 'a'] && !prev_.letters['a' - 'a'];
+        const bool d_pressed = !keys.alt && keys.letters['d' - 'a'] && !prev_.letters['d' - 'a'];
 
         if (chat_open_) {
             if (esc_pressed || f3_pressed) {
@@ -186,6 +231,42 @@ public:
                     }
                 }
             }
+        } else if (emote_wheel_open_) {
+            int digit_pick = -1;
+            if (!keys.alt) {
+                for (int d = 1; d <= CoopNetworkManager::kEmoteWheelCount; ++d) {
+                    const auto idx = static_cast<std::size_t>(d);
+                    if (keys.digits[idx] && !prev_.digits[idx]) {
+                        digit_pick = d - 1;
+                        break;
+                    }
+                }
+            }
+            if (esc_pressed || b_pressed) {
+                emote_wheel_open_ = false;
+                adapter.play_sound_cue("MenuCancel");
+            } else if (digit_pick >= 0) {
+                emote_wheel_selected_ = digit_pick;
+                emote_wheel_open_ = false;
+                net.send_wheel_emote(digit_pick, adapter);
+            } else if (enter_pressed || space_pressed) {
+                emote_wheel_open_ = false;
+                net.send_wheel_emote(emote_wheel_selected_, adapter);
+            } else if (right_pressed || d_pressed) {
+                emote_wheel_selected_ = (emote_wheel_selected_ + 1) % CoopNetworkManager::kEmoteWheelCount;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (left_pressed || a_pressed) {
+                emote_wheel_selected_ = (emote_wheel_selected_ + CoopNetworkManager::kEmoteWheelCount - 1) %
+                                        CoopNetworkManager::kEmoteWheelCount;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (up_pressed || w_pressed) {
+                emote_wheel_selected_ = (emote_wheel_selected_ + CoopNetworkManager::kEmoteWheelCount - 1) %
+                                        CoopNetworkManager::kEmoteWheelCount;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (down_pressed || s_pressed) {
+                emote_wheel_selected_ = (emote_wheel_selected_ + 1) % CoopNetworkManager::kEmoteWheelCount;
+                adapter.play_sound_cue("MenuLetterToggle");
+            }
         } else if (menu_open_) {
             const auto actions = build_menu_actions(net, gm);
             if (!actions.empty()) {
@@ -250,6 +331,9 @@ public:
                 input_ = "/";
                 reset_tab_cycle();
                 history_cursor_ = -1;
+                adapter.play_sound_cue("MenuPopup");
+            } else if (b_pressed) {
+                emote_wheel_open_ = true;
                 adapter.play_sound_cue("MenuPopup");
             } else if (e_pressed && adapter.nearby_world_portal_slot() >= 0) {
                 const int pslot = adapter.nearby_world_portal_slot();
@@ -435,10 +519,8 @@ private:
         items.push_back({MenuActionId::OpenChat, "Open In-Game Chat & Commands", kChatKey});
         items.push_back({MenuActionId::DropPing, "Drop Psychic Waypoint Ping", kPingKey});
         items.push_back({MenuActionId::QuickEmote,
-                         (mode == GameMode::Coop || mode == GameMode::BossRush)
-                             ? "Psychic Rally (+2 HP & Emote)"
-                             : "Quick Emote & Taunt",
-                         kEmoteKey});
+                         "Open Emote Wheel (Anim & Voice)",
+                         "B"});
         items.push_back({MenuActionId::WarpToTeammate, "Warp to Teammate", kWarpKey});
         items.push_back({MenuActionId::Unstuck, "Unstuck / Safe Reposition", "/unstuck"});
         items.push_back({MenuActionId::ToggleReady,
@@ -656,8 +738,10 @@ private:
                 menu_open_ = false;
                 break;
             case MenuActionId::QuickEmote:
-                net.send_quick_emote(adapter);
                 menu_open_ = false;
+                leave_confirm_armed_ = false;
+                emote_wheel_open_ = true;
+                adapter.play_sound_cue("MenuPopup");
                 break;
             case MenuActionId::WarpToTeammate:
                 net.teleport_to_teammate(adapter);
@@ -1222,6 +1306,18 @@ private:
 
     ChatOverlayState build_chat_state(const CoopNetworkManager& net, const LuaModHost* mods) const {
         ChatOverlayState st{};
+        if (password_prompt_open_) {
+            st.open = true;
+            st.mask_input = true;
+            st.prompt_title = "SERVER PASSWORD REQUIRED";
+            st.input_text = input_;
+            const std::string reason = net.password_prompt_reason().empty()
+                                           ? "This server is password protected."
+                                           : net.password_prompt_reason();
+            st.recent_lines.push_back(reason);
+            st.hint_line = "TYPE PASSWORD | ENTER RECONNECT | ESC CANCEL";
+            return st;
+        }
         st.open = chat_open_;
         if (!chat_open_) {
             return st;
@@ -1261,6 +1357,22 @@ private:
     QuickMenuOverlayState build_menu_state(const CoopNetworkManager& net,
                                            const GameModeManager& gm) const {
         QuickMenuOverlayState st{};
+        if (emote_wheel_open_) {
+            st.open = false;
+            st.emote_wheel.open = true;
+            st.emote_wheel.selected_index = std::clamp(emote_wheel_selected_, 0, CoopNetworkManager::kEmoteWheelCount - 1);
+            const auto& cdef = CharacterRegistry::find_by_id(net.local_character());
+            st.emote_wheel.character_name = cdef.display_name;
+            st.emote_wheel.footer_hint = "1-8 PICK | ARROWS/WASD SPIN | ENTER PERFORM | ESC/B CLOSE";
+            st.emote_wheel.labels.reserve(CoopNetworkManager::kEmoteWheelCount);
+            st.emote_wheel.subtitles.reserve(CoopNetworkManager::kEmoteWheelCount);
+            for (int i = 0; i < CoopNetworkManager::kEmoteWheelCount; ++i) {
+                const auto& slot = CoopNetworkManager::emote_wheel_slot(i);
+                st.emote_wheel.labels.push_back(slot.label);
+                st.emote_wheel.subtitles.push_back(slot.chat_msg);
+            }
+            return st;
+        }
         if (portal_picker_open_) {
             st.open = true;
             const auto cat = static_cast<WorldCategory>(portal_category_);
@@ -1323,8 +1435,11 @@ private:
     }
 
     bool chat_open_ = false;
+    bool password_prompt_open_ = false;
     bool menu_open_ = false;
     bool portal_picker_open_ = false;
+    bool emote_wheel_open_ = false;
+    int emote_wheel_selected_ = 0;
     int portal_category_ = 2; // Default to Mental Worlds I
     int portal_selected_ = 0;
     int portal_action_mode_ = 0; // 0 = Drop Shared Portal, 1 = Solo Jump, 2 = Host Party Warp
