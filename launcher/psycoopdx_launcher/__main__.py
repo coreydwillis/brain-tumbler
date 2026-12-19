@@ -2319,13 +2319,45 @@ def run_gui(
             threading.Thread(target=worker, daemon=True).start()
 
         def _on_update_installed_relaunch(self, tag: str) -> bool:
+            if tag.startswith("MANUAL_INSTALL|"):
+                parts = tag.split("|", 2)
+                ver = parts[1] if len(parts) > 1 else "latest"
+                bundle_path = parts[2] if len(parts) > 2 else ""
+                reinstall_cmd = f'flatpak install --user -y --reinstall "{bundle_path}"'
+                dlg = Adw.AlertDialog(
+                    heading=f"{APP_NAME} {ver} Downloaded",
+                    body=(
+                        f"Saved to:\n{bundle_path}\n\n"
+                        "Because Flatpak Software Centers cannot overwrite an existing single-file bundle directly, "
+                        "copy and paste this command in your terminal to finish updating (or click Update inside Nebula):\n\n"
+                        f"{reinstall_cmd}"
+                    ),
+                )
+                dlg.add_response("close", "Close")
+                dlg.add_response("releases", "Open Releases")
+                dlg.add_response("copy", "Copy Update Command")
+                dlg.set_response_appearance("copy", Adw.ResponseAppearance.SUGGESTED)
+                dlg.set_default_response("copy")
+
+                def _on_resp(_d, resp_id: str) -> None:
+                    if resp_id == "copy":
+                        disp = Gdk.Display.get_default()
+                        if disp is not None:
+                            disp.get_clipboard().set(reinstall_cmd)
+                        self.show_toast("Update command copied! Paste in Terminal to finish updating.", timeout=6)
+                    elif resp_id == "releases":
+                        webbrowser.open(f"{GITHUB_URL}/releases/latest")
+
+                dlg.connect("response", _on_resp)
+                dlg.present(self)
+                return False
             try:
                 if relaunch_after_update(APP_ID):
                     self.show_toast(f"Updated to {tag}! Relaunching {APP_NAME}…", timeout=4)
                     GLib.timeout_add(450, self._quit_after_update)
                 else:
                     self.show_toast(
-                        f"Opened {tag} in your Software Center. Restart {APP_NAME} after installing.",
+                        f"Downloaded {tag}. Restart {APP_NAME} after installing.",
                         timeout=7,
                     )
             except Exception as exc:
@@ -2800,7 +2832,10 @@ def run_gui(
         def _do_launch(self, cfg: LauncherConfig) -> None:
             game_dir = resolve_game_dir(self.dir_row.get_text().strip())
             try:
-                launch_psychonauts(game_dir, cfg)
+                proc = launch_psychonauts(game_dir, cfg)
+                log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
+                log_path = Path.home() / ".local" / "share" / "psycoopdx" / f"game-{log_role}.log"
+                GLib.timeout_add(750, self._check_launch_health, proc, log_path)
                 if cfg.mode == "host":
                     if cfg.relay_host and cfg.room_code:
                         self.show_toast(
@@ -2819,6 +2854,20 @@ def run_gui(
                         self.show_toast(f"Joining {cfg.host}:{cfg.port} - Psychonauts launched!", timeout=4)
             except Exception as exc:
                 self.show_toast(f"Launch failed: {exc}", timeout=6)
+
+        def _check_launch_health(self, proc, log_path: Path) -> bool:
+            rc = proc.poll()
+            if rc is not None and rc != 0:
+                detail = ""
+                try:
+                    if log_path.is_file():
+                        lines = [ln.strip() for ln in log_path.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+                        if lines:
+                            detail = f": {lines[-1][:180]}"
+                except OSError:
+                    pass
+                self.show_toast(f"Psychonauts failed to start (exit {rc}){detail}", timeout=8)
+            return False
 
     class PsyCoopApp(Adw.Application):
         def __init__(self, game_dir: Path, pending_join: str | None = None):

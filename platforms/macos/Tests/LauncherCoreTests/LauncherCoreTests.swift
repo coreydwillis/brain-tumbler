@@ -220,4 +220,50 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertTrue(CoopSaveBrowser.deleteSlot("slot1", in: tmp))
         XCTAssertFalse(CoopSaveBrowser.listSlots(in: tmp)[1].hasSave)
     }
+
+    func testCharacterPortraitExtractorCoversRosterAndDecodesDXT1() throws {
+        XCTAssertEqual(CharacterPortraitExtractor.sources.count, PsyCoopCatalog.characters.count)
+        for c in PsyCoopCatalog.characters {
+            XCTAssertNotNil(CharacterPortraitExtractor.sources[c.id], "Missing portrait source for \(c.id)")
+        }
+
+        // Verify synthetic TPAK DXT1 16x16 sayline texture decodes into a valid PNG
+        let name = "textures\\ui\\sayline heads\\raz.dds\0"
+        let nameBytes = Array(name.utf8)
+        var ppf = Data("TPAK".utf8)
+        let slen = UInt16(nameBytes.count)
+        ppf.append(UInt8(slen & 0xFF))
+        ppf.append(UInt8((slen >> 8) & 0xFF))
+        ppf.append(contentsOf: nameBytes)
+        // 44-byte TPAK texture header: unk0(4), fmt=9(DXT1), f1=0, f2=0, w=16, h=16, mips=1, pad(16)
+        func appendU32(_ v: UInt32) {
+            ppf.append(UInt8(v & 0xFF))
+            ppf.append(UInt8((v >> 8) & 0xFF))
+            ppf.append(UInt8((v >> 16) & 0xFF))
+            ppf.append(UInt8((v >> 24) & 0xFF))
+        }
+        appendU32(0)  // unk0
+        appendU32(9)  // fmt = DXT1
+        appendU32(0)  // f1
+        appendU32(0)  // f2
+        appendU32(16) // w
+        appendU32(16) // h
+        appendU32(1)  // mips
+        ppf.append(Data(repeating: 0, count: 16)) // rest of 44-byte header
+        // 4x4 DXT1 blocks * 8 bytes = 128 bytes
+        ppf.append(Data(repeating: 0xFF, count: 128))
+        ppf.append(Data("MPAK".utf8))
+
+        let decoded = CharacterPortraitExtractor.extractHeadDDS(from: ppf, wantedBasenames: ["raz.dds"])
+        let png = try XCTUnwrap(decoded["raz.dds"])
+        XCTAssertTrue(png.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+
+        // Verify macOS .app bundle Contents/Resources/WorkResource/PCLevelPackFiles discovery
+        let fm = FileManager.default
+        let fakeApp = fm.temporaryDirectory.appendingPathComponent("FakePsy-\(UUID().uuidString).app", isDirectory: true)
+        let packDir = fakeApp.appendingPathComponent("Contents/Resources/WorkResource/PCLevelPackFiles", isDirectory: true)
+        try fm.createDirectory(at: packDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: fakeApp) }
+        XCTAssertEqual(CharacterPortraitExtractor.findPackfilesDirectory(gameAppURL: fakeApp)?.standardizedFileURL, packDir.standardizedFileURL)
+    }
 }

@@ -3276,7 +3276,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                     if still_playing then
                         if __psycoop_priority_voice_inst and __psycoop_priority_voice_inst ~= 0 and StopSoundInstance then
                             StopSoundInstance(__psycoop_priority_voice_inst)
-                        elseif StopSound then
+                        elseif __psycoop_priority_voice_snd ~= snd and StopSound then
                             StopSound(__psycoop_priority_voice_snd)
                         end
                     end
@@ -3359,61 +3359,50 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
 
     function __psycoop_play_random_sfx(pipeList, didRetry, isPriority, puppetId)
         if not pipeList or pipeList == "" or not LoadSound or not PlaySound then return 0 end
-        local avail = {}
-        local avail_names = {}
-        local n = 0
-        local fallback_snd = nil
-        local fallback_name = ""
-        local pos = 1
-        local slen = strlen and strlen(pipeList) or 0
+        local pn, fn, pnames, fnames = 0, 0, {}, {}
+        local pos, slen = 1, (strlen and strlen(pipeList) or 0)
         while pos <= slen do
             local bar = strfind and strfind(pipeList, "|", pos, 1) or nil
-            local tok = ""
-            if bar then
-                tok = strsub(pipeList, pos, bar - 1)
-                pos = bar + 1
-            else
-                tok = strsub(pipeList, pos, slen)
-                pos = slen + 1
-            end
+            local tok = bar and strsub(pipeList, pos, bar - 1) or strsub(pipeList, pos, slen)
+            pos = bar and (bar + 1) or (slen + 1)
             if tok ~= "" then
-                local snd = __psycoop_sfx_cache[tok]
-                if snd == nil then
-                    snd = LoadSound(tok)
-                    if snd and snd ~= 0 then __psycoop_sfx_cache[tok] = snd end
-                end
-                if snd and snd ~= 0 then
-                    -- Keep generic FX fallbacks only if no primary character cue loaded
-                    local is_generic_fb = (tok == "DoubleJumpBubble" or tok == "FS_Dirt_Land" or tok == "raz_melee_hit" or tok == "MeleeFistImpact" or tok == "TargetJump" or tok == "PsiCard" or tok == "AlertDefault")
-                    if is_generic_fb then
-                        if not fallback_snd then
-                            fallback_snd = snd
-                            fallback_name = tok
-                        end
-                    else
-                        n = n + 1
-                        avail[n] = snd
-                        avail_names[n] = tok
-                    end
+                if tok == "DoubleJumpBubble" or tok == "FS_Dirt_Land" or tok == "raz_melee_hit" or tok == "MeleeFistImpact" or tok == "TargetJump" or tok == "PsiCard" or tok == "AlertDefault" then
+                    fn = fn + 1; fnames[fn] = tok
+                else
+                    pn = pn + 1; pnames[pn] = tok
                 end
             end
         end
-        if n > 0 then
-            local pick = 1
-            if random then
-                pick = random(1, n)
+        if pn > 0 then
+            local si = 1
+            if random then si = random(1, pn)
             else
                 __psycoop_sfx_rng = (__psycoop_sfx_rng or 1337) + (__psycoop_level_age or 0) + 7
                 while __psycoop_sfx_rng > 10000 do __psycoop_sfx_rng = __psycoop_sfx_rng - 10000 end
                 local r = __psycoop_sfx_rng
-                while r >= n do r = r - n end
-                pick = r + 1
+                while r >= pn do r = r - pn end
+                si = r + 1
             end
-            if pick < 1 or pick > n then pick = 1 end
-            return __psycoop_play_handle(avail_names[pick], avail[pick], isPriority, puppetId)
-        elseif fallback_snd then
-            return __psycoop_play_handle(fallback_name, fallback_snd, isPriority, puppetId)
-        elseif didRetry ~= 1 and __psycoop_local_voice_banks and __psycoop_local_voice_banks ~= "" then
+            local t = 0
+            while t < pn do
+                local idx = si + t
+                while idx > pn do idx = idx - pn end
+                local tok = pnames[idx]
+                local snd = __psycoop_sfx_cache[tok]
+                if snd == nil then snd = LoadSound(tok); if snd and snd ~= 0 then __psycoop_sfx_cache[tok] = snd end end
+                if snd and snd ~= 0 then return __psycoop_play_handle(tok, snd, isPriority, puppetId) end
+                t = t + 1
+            end
+        end
+        local fi = 1
+        while fi <= fn do
+            local tok = fnames[fi]
+            local snd = __psycoop_sfx_cache[tok]
+            if snd == nil then snd = LoadSound(tok); if snd and snd ~= 0 then __psycoop_sfx_cache[tok] = snd end end
+            if snd and snd ~= 0 then return __psycoop_play_handle(tok, snd, isPriority, puppetId) end
+            fi = fi + 1
+        end
+        if didRetry ~= 1 and __psycoop_local_voice_banks and __psycoop_local_voice_banks ~= "" then
             __psycoop_preload_voice_banks(__psycoop_local_voice_banks, 1, 1)
             return __psycoop_play_random_sfx(pipeList, 1, isPriority, puppetId)
         end
@@ -4846,7 +4835,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_local_emote_ticks = 0
         __psycoop_local_voice_banks = voiceBanks or ""
         if voiceBanks and voiceBanks ~= "" then
-            __psycoop_preload_voice_banks(voiceBanks, 1)
+            __psycoop_preload_voice_banks(voiceBanks, 0)
         end
     end
 
@@ -4860,7 +4849,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_puppet_djump_seq[id] = ""
         __psycoop_puppet_emote_ticks[id] = 0
         if voiceBanks and voiceBanks ~= "" then
-            __psycoop_preload_voice_banks(voiceBanks, 1)
+            __psycoop_preload_voice_banks(voiceBanks, 0)
         end
     end
 

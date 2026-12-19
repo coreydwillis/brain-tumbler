@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-core-linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Configure CMake
@@ -19,19 +19,23 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
   build-linux-preload-x86:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install 32-bit multilib toolchain and Flatpak
-        run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils
+        run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils librsvg2-common
       - name: Configure CMake (Linux 32-bit LD_PRELOAD .so)
         run: cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
       - name: Build libpsycoopdx.so and tests
         run: cmake --build build-linux32 --parallel
-      - name: Verify zero Lua 5.4 symbol leaks in libpsycoopdx.so
+      - name: Verify zero Lua 5.4 symbol leaks and Flatpak-compatible glibc in libpsycoopdx.so
         run: |
           if nm -D build-linux32/libpsycoopdx.so | grep -E ' [TW] lua'; then
             echo "ERROR: libpsycoopdx.so exported lua_* symbols that could collide with Psychonauts' Lua 4.0!"
+            exit 1
+          fi
+          if objdump -T build-linux32/libpsycoopdx.so | grep -E 'GLIBC_2\.(4[2-9]|[5-9])'; then
+            echo "ERROR: libpsycoopdx.so requires glibc >= 2.42, which is incompatible with Flatpak Compat.i386 25.08!"
             exit 1
           fi
       - name: Run tests
