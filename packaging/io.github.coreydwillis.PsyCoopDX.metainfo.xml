@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.59" date="2026-12-18">
+      <description>
+        <p>Polish Pass across In-Game HUD, Spectate Mode, Psychic Crown, and All Three Launchers: adds a proportional accent scrollbar thumb to the OpenGL Quick Menu and 45-Character Browser modals, adds semantic Gold/Cyan event toast color-coding for Psychic Crown, Spectate, and Photo Mode across OpenGL and Win32 GDI HUDs, adds live distance-to-crown meters in the Psychic Crown HUD banner, fixes F2 Stop Spectating vs Next Spectate Target cycling with live (X/N) target indexing, displays the active character roster position (X/45) in the in-game Character Browser, and updates all 3 launchers and documentation guides to reflect all 45 characters, 9 gamemodes, B Emote Wheel, /spectate, and /photo.</p>
+      </description>
+    </release>
     <release version="0.9.58" date="2026-12-18">
       <description>
         <p>Adds 3 major new multiplayer features across Linux, macOS, and Windows: (1) 9th Playable Gamemode: Psychic Crown Keep-Away (keep_away), where a golden relic spawns at varied map landmarks, holding it earns +10 pts/s with a live golden radar blip and aura, tagging the holder after their 2.5s steal shield steals the crown for +25 pts, and first to the target score wins; (2) Teammate Spectate Mode (/spectate [player|next|off] and F2 Quick Menu), letting any player invisibly ghost-cam follow a teammate in the same level with automatic target switching and clean position/visibility restore on exit; and (3) Multiplayer Photo Mode (/photo [on|off], /hud, and F2 Quick Menu), hiding the status pill, toasts, mode panel, radar, and hotkey strip for clean group screenshots while keeping the F2 Quick Menu, B Emote Wheel, and F3 Chat interactive when opened.</p>

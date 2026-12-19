@@ -1867,6 +1867,7 @@ int main() {
         overlay.tick(k2, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(overlay.is_char_picker_open());
         PSY_CHECK(menu_st.open && menu_st.items.size() == 45);
+        PSY_CHECK(menu_st.subtitle.find("/45)") != std::string::npos);
         OverlayKeySnapshot kright{};
         kright.right = true;
         overlay.tick(kright, 0.04f, hnet, gm, had, chat_st, menu_st);
@@ -1951,6 +1952,7 @@ int main() {
         PSY_CHECK(host_crown_hud.title.find("PSYCHIC CROWN") != std::string::npos);
         PSY_CHECK(host_crown_hud.role_banner.find("YOU HOLD THE CROWN") != std::string::npos);
         const ModeHudPanel cli_crown_hud = build_mode_hud_panel(cnet, gm);
+        PSY_CHECK(cli_crown_hud.role_banner.find("m) TO STEAL") != std::string::npos);
         bool saw_crown_blip = false;
         for (const auto& bl : cli_crown_hud.radar_blips) {
             if (bl.label == "CROWN") saw_crown_blip = true;

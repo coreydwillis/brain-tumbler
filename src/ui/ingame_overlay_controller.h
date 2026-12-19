@@ -415,6 +415,7 @@ private:
         QuickEmote,
         WarpToTeammate,
         ToggleSpectate,
+        NextSpectateTarget,
         TogglePhotoMode,
         Unstuck,
         ToggleReady,
@@ -577,6 +578,20 @@ private:
                              ? "Stop Spectating (" + net.spectate_target_name() + ")"
                              : "Spectate Teammate (Ghost Cam)",
                          "/spectate"});
+        if (net.is_spectating()) {
+            int same_lvl_peers = 0;
+            const auto& nps = net.session().network_players();
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (i != net.local_global_index() && nps[i].connected && nps[i].level_code == me.level_code) {
+                    ++same_lvl_peers;
+                }
+            }
+            if (same_lvl_peers >= 2) {
+                items.push_back({MenuActionId::NextSpectateTarget,
+                                 "Next Spectate Target (" + std::to_string(same_lvl_peers) + " in Map)",
+                                 "/spectate next"});
+            }
+        }
         items.push_back({MenuActionId::TogglePhotoMode,
                          net.photo_mode()
                              ? "Photo Mode: ON (Restore HUD)"
@@ -823,8 +838,11 @@ private:
                 menu_open_ = false;
                 break;
             case MenuActionId::ToggleSpectate:
-                net.toggle_spectate(adapter, "");
+                net.toggle_spectate(adapter, net.is_spectating() ? "off" : "");
                 menu_open_ = false;
+                break;
+            case MenuActionId::NextSpectateTarget:
+                net.toggle_spectate(adapter, "next");
                 break;
             case MenuActionId::TogglePhotoMode:
                 net.set_photo_mode(!net.photo_mode(), &adapter);
@@ -1445,8 +1463,16 @@ private:
             st.open = true;
             const auto& chars = CharacterRegistry::builtins();
             const auto& cur = CharacterRegistry::find_by_id(net.local_character());
+            int cur_pos = 1;
+            for (std::size_t i = 0; i < chars.size(); ++i) {
+                if (chars[i].id == net.local_character()) {
+                    cur_pos = static_cast<int>(i) + 1;
+                    break;
+                }
+            }
             st.title = "PLAYABLE CHARACTERS (" + std::to_string(chars.size()) + " VERIFIED)";
-            st.subtitle = "Current: " + cur.display_name + "  |  Use /char <id> or /char random anytime";
+            st.subtitle = "Active: " + cur.display_name + " (" + std::to_string(cur_pos) + "/" +
+                          std::to_string(chars.size()) + ")  |  /char <id> or /char random";
             st.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | TAB RANDOM | ENTER MORPH | ESC CLOSE";
             st.selected_index = chars.empty()
                                     ? 0

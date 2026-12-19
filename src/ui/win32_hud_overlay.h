@@ -378,6 +378,9 @@ private:
             low.find("new king") != std::string::npos ||
             low.find("first find") != std::string::npos ||
             low.find("cleared checkpoint") != std::string::npos ||
+            low.find("psychic crown") != std::string::npos ||
+            low.find("stole the ") != std::string::npos ||
+            low.find("claimed the ") != std::string::npos ||
             low.find("double ") != std::string::npos ||
             low.find("unstoppable") != std::string::npos) {
             return RGB(255, 220, 72);
@@ -389,6 +392,9 @@ private:
             low.find("traveling to") != std::string::npos ||
             low.find("arrived beside") != std::string::npos ||
             low.find("unstuck") != std::string::npos ||
+            low.find("spectating") != std::string::npos ||
+            low.find("exited spectate") != std::string::npos ||
+            low.find("photo mode") != std::string::npos ||
             low.find("you are ready") != std::string::npos ||
             low.find("server rules:") != std::string::npos ||
             low.find("gamemode") != std::string::npos ||
