@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <deque>
 #include <mutex>
 #include <string>
@@ -131,8 +132,9 @@ public:
             const int roster_count = show_roster_ ? static_cast<int>(roster_lines_.size()) : 0;
             const bool has_bar = mode_panel_.visible && mode_panel_.progress_fraction >= 0.0f;
             const bool has_radar = mode_panel_.visible && mode_panel_.show_radar && !mode_panel_.radar_blips.empty();
+            const bool has_wheel = quick_menu_.emote_wheel.open && !quick_menu_.emote_wheel.labels.empty();
             const bool has_hotkeys = mode_panel_.visible && !show_roster_ && !chat_overlay_.open &&
-                                     !quick_menu_.open && !mode_panel_.hotkey_strip.empty();
+                                     !quick_menu_.open && !has_wheel && !mode_panel_.hotkey_strip.empty();
             const int chat_lines = chat_overlay_.open
                                        ? (3 + static_cast<int>(chat_overlay_.recent_lines.size()))
                                        : 0;
@@ -140,6 +142,7 @@ public:
             const int menu_lines = (quick_menu_.open && !quick_menu_.items.empty())
                                        ? ((quick_menu_.subtitle.empty() ? 2 : 3) + menu_vis_items)
                                        : 0;
+            const int wheel_extra_h = has_wheel ? 270 : 0;
             int mode_lines = 0;
             if (mode_panel_.visible) {
                 mode_lines = (mode_panel_.title.empty() ? 0 : 1) +
@@ -152,7 +155,7 @@ public:
             const int total_lines = (status_line_.empty() ? 0 : 1) + mode_lines +
                                     static_cast<int>(messages_.size()) + roster_count +
                                     chat_lines + menu_lines + (has_hotkeys ? 1 : 0);
-            has_content = total_lines > 0 || has_radar;
+            has_content = total_lines > 0 || has_radar || has_wheel;
             std::size_t max_chars = status_line_.size();
             if (mode_panel_.visible) {
                 max_chars = std::max(max_chars, mode_panel_.title.size());
@@ -193,9 +196,13 @@ public:
                     max_chars = std::max(max_chars, rlen);
                 }
             }
+            if (has_wheel) {
+                max_chars = std::max(max_chars, quick_menu_.emote_wheel.footer_hint.size());
+                max_chars = std::max<std::size_t>(max_chars, 42);
+            }
             const int radar_extra_w = has_radar ? (kRadarSize + 24) : 0;
             desired_w = std::max(340, std::min(1240, static_cast<int>(max_chars) * 9 + kPad * 2 + 18 + radar_extra_w));
-            const int text_h = total_lines * kLineHeight + kPad * 2 + (mode_lines > 0 ? 12 : 0);
+            const int text_h = total_lines * kLineHeight + kPad * 2 + (mode_lines > 0 ? 12 : 0) + wheel_extra_h;
             const int radar_min_h = has_radar ? (kRadarSize + 44) : 0;
             desired_h = std::max(40, std::max(text_h, radar_min_h));
 
@@ -552,14 +559,17 @@ private:
             y += kLineHeight;
         }
         if (chat.open) {
-            const bool is_cmd = !chat.input_text.empty() && chat.input_text[0] == '/';
-            const COLORREF chat_col = is_cmd ? RGB(98, 240, 255) : accent_rgb;
+            const bool is_pw = chat.mask_input;
+            const bool is_cmd = !is_pw && !chat.input_text.empty() && chat.input_text[0] == '/';
+            const COLORREF chat_col = is_pw ? RGB(255, 196, 68) : (is_cmd ? RGB(98, 240, 255) : accent_rgb);
             RECT cband{4, y - 1, content_right, y + kLineHeight + 1};
             HBRUSH cbr = CreateSolidBrush(header_tint);
             FillRect(target_dc, &cband, cbr);
             DeleteObject(cbr);
-            draw_shadow_text(target_dc, kPad + 4, y,
-                             is_cmd ? "SLASH COMMAND CONSOLE" : "IN-GAME CHAT & COMMANDS", chat_col);
+            const std::string ctitle = !chat.prompt_title.empty()
+                                           ? chat.prompt_title
+                                           : (is_cmd ? "SLASH COMMAND CONSOLE" : "IN-GAME CHAT & COMMANDS");
+            draw_shadow_text(target_dc, kPad + 4, y, ctitle, chat_col);
             y += kLineHeight + 2;
             for (const auto& cl : chat.recent_lines) {
                 draw_shadow_text(target_dc, kPad + 4, y, cl, classify_feed_rgb(cl));
@@ -569,8 +579,9 @@ private:
             HBRUSH ibr = CreateSolidBrush(RGB(20, 28, 48));
             FillRect(target_dc, &ibox, ibr);
             DeleteObject(ibr);
-            draw_shadow_text(target_dc, kPad + 6, y, "> " + chat.input_text + "_",
-                             is_cmd ? RGB(140, 248, 255) : RGB(255, 255, 255));
+            const std::string shown_in = is_pw ? std::string(chat.input_text.size(), '*') : chat.input_text;
+            draw_shadow_text(target_dc, kPad + 6, y, "> " + shown_in + "_",
+                             is_pw ? RGB(255, 224, 128) : (is_cmd ? RGB(140, 248, 255) : RGB(255, 255, 255)));
             y += kLineHeight + 2;
             if (small_font_) SelectObject(target_dc, small_font_);
             draw_shadow_text(target_dc, kPad + 4, y, chat.hint_line, RGB(176, 212, 240));
@@ -632,7 +643,77 @@ private:
             if (font_) SelectObject(target_dc, font_);
             y += kLineHeight;
         }
-        if (mp.visible && roster.empty() && !chat.open && !qmenu.open && !mp.hotkey_strip.empty()) {
+        if (qmenu.emote_wheel.open && !qmenu.emote_wheel.labels.empty()) {
+            const auto& ew = qmenu.emote_wheel;
+            const int n = static_cast<int>(ew.labels.size());
+            const int wcx = kPad + 165;
+            const int wcy = y + 115;
+            const int outer_r = 104;
+            const int inner_r = 40;
+            constexpr double kPi = 3.14159265358979323846;
+            const double slice_rad = (2.0 * kPi) / static_cast<double>(n);
+
+            HPEN ring_pen = CreatePen(PS_SOLID, 1, accent_rgb);
+            HPEN dim_pen = CreatePen(PS_SOLID, 1, RGB(54, 72, 102));
+            HBRUSH bg_br = CreateSolidBrush(RGB(14, 20, 36));
+            HBRUSH sel_br = CreateSolidBrush(RGB(42, 76, 54));
+            HGDIOBJ op = SelectObject(target_dc, dim_pen);
+            HGDIOBJ ob = SelectObject(target_dc, bg_br);
+            Ellipse(target_dc, wcx - outer_r - 4, wcy - outer_r - 4, wcx + outer_r + 4, wcy + outer_r + 4);
+
+            for (int i = 0; i < n; ++i) {
+                const bool sel = (i == ew.selected_index);
+                const double a0 = -kPi * 0.5 + (static_cast<double>(i) - 0.5) * slice_rad;
+                const double a1 = -kPi * 0.5 + (static_cast<double>(i) + 0.5) * slice_rad;
+                const double am = (a0 + a1) * 0.5;
+                POINT poly[5] = {
+                    {wcx + static_cast<int>(std::cos(a0) * inner_r), wcy + static_cast<int>(std::sin(a0) * inner_r)},
+                    {wcx + static_cast<int>(std::cos(a0) * outer_r), wcy + static_cast<int>(std::sin(a0) * outer_r)},
+                    {wcx + static_cast<int>(std::cos(am) * (outer_r + 3)), wcy + static_cast<int>(std::sin(am) * (outer_r + 3))},
+                    {wcx + static_cast<int>(std::cos(a1) * outer_r), wcy + static_cast<int>(std::sin(a1) * outer_r)},
+                    {wcx + static_cast<int>(std::cos(a1) * inner_r), wcy + static_cast<int>(std::sin(a1) * inner_r)},
+                };
+                SelectObject(target_dc, sel ? ring_pen : dim_pen);
+                SelectObject(target_dc, sel ? sel_br : bg_br);
+                Polygon(target_dc, poly, 5);
+            }
+
+            HBRUSH hub_br = CreateSolidBrush(RGB(12, 16, 28));
+            SelectObject(target_dc, ring_pen);
+            SelectObject(target_dc, hub_br);
+            Ellipse(target_dc, wcx - inner_r, wcy - inner_r, wcx + inner_r, wcy + inner_r);
+            SelectObject(target_dc, op);
+            SelectObject(target_dc, ob);
+            DeleteObject(ring_pen);
+            DeleteObject(dim_pen);
+            DeleteObject(bg_br);
+            DeleteObject(sel_br);
+            DeleteObject(hub_br);
+
+            if (small_font_) SelectObject(target_dc, small_font_);
+            for (int i = 0; i < n; ++i) {
+                const bool sel = (i == ew.selected_index);
+                const double mid_a = -kPi * 0.5 + static_cast<double>(i) * slice_rad;
+                const int lx = wcx + static_cast<int>(std::cos(mid_a) * 72.0) - 22;
+                const int ly = wcy + static_cast<int>(std::sin(mid_a) * 72.0) - 7;
+                draw_shadow_text(target_dc, lx, ly, std::to_string(i + 1) + " " + ew.labels[static_cast<std::size_t>(i)],
+                                 sel ? RGB(255, 255, 255) : RGB(200, 220, 240));
+            }
+            draw_shadow_text(target_dc, wcx - 24, wcy - 12, "EMOTES", accent_rgb);
+            if (ew.selected_index >= 0 && ew.selected_index < n) {
+                draw_shadow_text(target_dc, wcx - 22, wcy + 2, ew.labels[static_cast<std::size_t>(ew.selected_index)], RGB(255, 224, 96));
+            }
+            const int fy = wcy + outer_r + 10;
+            if (ew.selected_index >= 0 && ew.selected_index < static_cast<int>(ew.subtitles.size())) {
+                draw_shadow_text(target_dc, kPad + 4, fy,
+                                 ew.character_name + ": \"" + ew.subtitles[static_cast<std::size_t>(ew.selected_index)] + "\"",
+                                 RGB(255, 240, 178));
+            }
+            draw_shadow_text(target_dc, kPad + 4, fy + 16, ew.footer_hint, RGB(176, 212, 240));
+            if (font_) SelectObject(target_dc, font_);
+            y = fy + 36;
+        }
+        if (mp.visible && roster.empty() && !chat.open && !qmenu.open && !qmenu.emote_wheel.open && !mp.hotkey_strip.empty()) {
             if (small_font_) SelectObject(target_dc, small_font_);
             draw_shadow_text(target_dc, kPad + 4, y + 2, mp.hotkey_strip, RGB(176, 200, 224));
             if (font_) SelectObject(target_dc, font_);

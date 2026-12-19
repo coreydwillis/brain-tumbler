@@ -2101,6 +2101,8 @@ def run_gui(
                     l.gamemode,
                     l.host_level,
                     l.host_name,
+                    l.has_password,
+                    l.server_name,
                 )
                 for l in lobbies
             ]
@@ -2128,20 +2130,25 @@ def run_gui(
             self.join_status_pill.add_css_class("psy-pill-ready")
 
             for lobby in lobbies:
+                title_text = lobby.server_name or f"{lobby.host_name}'s Lobby"
+                if lobby.has_password:
+                    title_text = f"🔒 {title_text}"
                 row = Adw.ActionRow(
-                    title=esc(f"{lobby.host_name}'s Lobby"),
-                    subtitle=esc(f"{lobby.host_ip}:{lobby.game_port} • World: {lobby.host_level}"),
+                    title=esc(title_text),
+                    subtitle=esc(f"{lobby.host_ip}:{lobby.game_port} • Host: {lobby.host_name} • World: {lobby.host_level}"),
                 )
                 dot = Gtk.Box(valign=Gtk.Align.CENTER, css_classes=["psy-live-dot"])
                 row.add_prefix(dot)
 
                 badges = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
+                if lobby.has_password:
+                    badges.append(make_pill("Password Required", "psy-pill-warn"))
                 badges.append(make_pill(lobby.gamemode.replace("_", " ").title(), "psy-pill-accent"))
                 badges.append(make_pill(f"{lobby.player_count}/{lobby.max_players}"))
                 row.add_suffix(badges)
 
                 btn = make_button(
-                    "Join",
+                    "Join" if not lobby.has_password else "Join 🔒",
                     lambda l=lobby: self._on_join_lan_lobby(l),
                     styles=("suggested-action", "pill"),
                 )
@@ -2230,12 +2237,12 @@ def run_gui(
                 row.add_prefix(dot)
                 badges = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
                 if room.has_password:
-                    badges.append(make_pill("Password", "psy-pill-warn"))
+                    badges.append(make_pill("Password Required", "psy-pill-warn"))
                 badges.append(make_pill(room.gamemode.replace("_", " ").title(), "psy-pill-accent"))
                 badges.append(make_pill(f"{room.player_count}/{room.max_players}"))
                 row.add_suffix(badges)
                 btn = make_button(
-                    "Join",
+                    "Join" if not room.has_password else "Join 🔒",
                     lambda r=room, h=rhost, p=rport: self._on_join_online_room(r, h, p),
                     styles=("suggested-action", "pill"),
                 )
@@ -2244,12 +2251,12 @@ def run_gui(
                 self.online_group.add(row)
                 self._online_rows.append(row)
 
-        def _prompt_password_and_join(self, room: RelayLobby, rhost: str, rport: int, target_level: str) -> None:
+        def _prompt_password_for_server(self, label: str, on_submit) -> None:
             dlg = Adw.AlertDialog(
-                heading=f"Password Required",
-                body=f"Enter the password for '{room.server_name or room.room_code}'.",
+                heading="Password Required",
+                body=f"'{label}' is password protected. Enter the server password to join.",
             )
-            pw_entry = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text="Lobby password")
+            pw_entry = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text="Server password")
             dlg.set_extra_child(pw_entry)
             dlg.add_response("cancel", "Cancel")
             dlg.add_response("join", "Join Server")
@@ -2262,12 +2269,18 @@ def run_gui(
                     if not pw:
                         self.show_toast("Please enter a password to join this server.")
                         return
-                    self._launch_client(
-                        room.host_ip, room.game_port, target_level, rhost, rport, room.room_code, password=pw
-                    )
+                    on_submit(pw)
 
             dlg.connect("response", on_resp)
             dlg.present(self)
+
+        def _prompt_password_and_join(self, room: RelayLobby, rhost: str, rport: int, target_level: str) -> None:
+            self._prompt_password_for_server(
+                room.server_name or room.room_code,
+                lambda pw: self._launch_client(
+                    room.host_ip, room.game_port, target_level, rhost, rport, room.room_code, password=pw
+                ),
+            )
 
         def _on_join_online_room(self, room: RelayLobby, rhost: str, rport: int) -> None:
             lvl = room.host_level.strip()
@@ -2284,11 +2297,18 @@ def run_gui(
             target_level = (
                 lvl if (lvl and lvl.upper() != "MENU" and not lvl.upper().startswith("ST")) else ""
             )
+            existing_pw = self.join_password_row.get_text().strip()
+            if lobby.has_password and not existing_pw:
+                self._prompt_password_for_server(
+                    lobby.server_name or f"{lobby.host_name}'s Lobby",
+                    lambda pw: self._launch_client(lobby.host_ip, lobby.game_port, target_level, password=pw),
+                )
+                return
             self._launch_client(
                 lobby.host_ip,
                 lobby.game_port,
                 target_level,
-                password=self.join_password_row.get_text().strip(),
+                password=existing_pw,
             )
 
         def _validate_public_text(self, label: str, value: str) -> bool:
@@ -2386,10 +2406,28 @@ def run_gui(
                 return
             info = self._refresh_join_code_classification()
             if info.kind in ("invite_code", "direct_ip") and info.ready:
+                if not pw:
+                    for lan in self.scanner.poll():
+                        if lan.host_ip == info.host and lan.game_port == info.port and lan.has_password:
+                            self._prompt_password_for_server(
+                                lan.server_name or f"{lan.host_name}'s Lobby",
+                                lambda p: self._launch_client(info.host, info.port, "", password=p),
+                            )
+                            return
                 self._launch_client(info.host, info.port, "", password=pw)
                 return
             if info.kind == "room_code":
                 if info.ready:
+                    if not pw:
+                        for rm in self._online_rooms_cache:
+                            if rm.room_code.lower() == info.room_code.lower() and rm.has_password:
+                                self._prompt_password_for_server(
+                                    rm.server_name or rm.room_code,
+                                    lambda p: self._launch_client(
+                                        info.host, info.port, "", info.host, info.port, info.room_code, password=p
+                                    ),
+                                )
+                                return
                     self._launch_client(
                         info.host, info.port, "", info.host, info.port, info.room_code, password=pw
                     )

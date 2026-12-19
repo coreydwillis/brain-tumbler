@@ -64,15 +64,34 @@ struct ModeHudPanel {
 
 struct ChatOverlayState {
     bool open = false;
+    bool mask_input = false;
+    std::string prompt_title;
     std::string input_text;
     std::string hint_line;
     std::vector<std::string> recent_lines;
 
     bool operator==(const ChatOverlayState& o) const {
-        return open == o.open && input_text == o.input_text &&
-               hint_line == o.hint_line && recent_lines == o.recent_lines;
+        return open == o.open && mask_input == o.mask_input && prompt_title == o.prompt_title &&
+               input_text == o.input_text && hint_line == o.hint_line &&
+               recent_lines == o.recent_lines;
     }
     bool operator!=(const ChatOverlayState& o) const { return !(*this == o); }
+};
+
+struct EmoteWheelOverlayState {
+    bool open = false;
+    int selected_index = 0;
+    std::string character_name;
+    std::string footer_hint;
+    std::vector<std::string> labels;
+    std::vector<std::string> subtitles;
+
+    bool operator==(const EmoteWheelOverlayState& o) const {
+        return open == o.open && selected_index == o.selected_index &&
+               character_name == o.character_name && footer_hint == o.footer_hint &&
+               labels == o.labels && subtitles == o.subtitles;
+    }
+    bool operator!=(const EmoteWheelOverlayState& o) const { return !(*this == o); }
 };
 
 struct QuickMenuOverlayState {
@@ -83,12 +102,13 @@ struct QuickMenuOverlayState {
     int selected_index = 0;
     std::vector<std::string> items;
     std::vector<std::string> shortcuts;
+    EmoteWheelOverlayState emote_wheel;
 
     bool operator==(const QuickMenuOverlayState& o) const {
         return open == o.open && title == o.title && subtitle == o.subtitle &&
                footer_hint == o.footer_hint &&
                selected_index == o.selected_index && items == o.items &&
-               shortcuts == o.shortcuts;
+               shortcuts == o.shortcuts && emote_wheel == o.emote_wheel;
     }
     bool operator!=(const QuickMenuOverlayState& o) const { return !(*this == o); }
 };

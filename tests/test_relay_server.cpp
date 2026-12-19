@@ -172,7 +172,7 @@ int main() {
 
     // 2. Test expanded 11-character roster, authentic per-character SFX (no Raz vocals on non-Raz chars),
     // F6 cycle, F7 teleport/warp, F8 summon, Unlock All PSI Powers sync, and TAB/F9 roster lines
-    PSY_CHECK(CharacterRegistry::builtins().size() == 25);
+    PSY_CHECK(CharacterRegistry::builtins().size() == 33);
     PSY_CHECK(CharacterRegistry::find_by_short_name("straitjacket")->uses_raz_rig);
     PSY_CHECK(CharacterRegistry::find_by_short_name("bobby")->mesh_path == "characters/bobbyziltch.plb");
     PSY_CHECK(CharacterRegistry::find_by_short_name("censor")->mesh_path == "characters/censorlevel1.plb");

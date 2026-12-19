@@ -74,12 +74,22 @@ float vec3_dist(const Vec3& a, const Vec3& b) {
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+int match_emote_wheel_slot(const std::string& text) {
+    for (int i = 0; i < CoopNetworkManager::kEmoteWheelCount; ++i) {
+        if (text == CoopNetworkManager::emote_wheel_slot(i).chat_msg) {
+            return i;
+        }
+    }
+    if (text == "Over here! Come check this out!") return 0;
+    if (text == "Follow me!") return 6;
+    if (text == "Nice job!") return 1;
+    if (text == "Watch out! Enemy ahead!") return 5;
+    if (text == "Ready for the next world!") return 7;
+    return -1;
+}
+
 bool is_quick_emote_text(const std::string& text) {
-    return text == "Over here! Come check this out!" ||
-           text == "Follow me!" ||
-           text == "Nice job!" ||
-           text == "Watch out! Enemy ahead!" ||
-           text == "Ready for the next world!";
+    return match_emote_wheel_slot(text) >= 0;
 }
 
 void announce_progression_milestones(const SavedProgression& before,
@@ -644,6 +654,13 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     }
     role_ = NetworkRole::Client;
     connected_ = false;
+    password_prompt_needed_ = false;
+    password_prompt_reason_.clear();
+    retry_via_relay_ = true;
+    retry_relay_host_ = relay_host;
+    retry_relay_port_ = relay_port;
+    retry_room_code_ = room_code;
+    retry_display_name_ = display_name;
     local_global_index_ = 0;
     local_name_ = display_name;
     {
@@ -710,6 +727,12 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
 
     role_ = NetworkRole::Client;
     connected_ = false;
+    password_prompt_needed_ = false;
+    password_prompt_reason_.clear();
+    retry_via_relay_ = false;
+    retry_host_ip_ = host_ip;
+    retry_host_port_ = host_port;
+    retry_display_name_ = display_name;
     local_global_index_ = 0;
     local_name_ = display_name;
     {
@@ -723,6 +746,21 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
 
     send_handshake_hello();
     return true;
+}
+
+bool CoopNetworkManager::submit_retry_password(const std::string& password, EngineAdapter& adapter) {
+    password_prompt_needed_ = false;
+    password_prompt_reason_.clear();
+    password_hash_ = hash_lobby_password(password);
+    const std::string name = retry_display_name_.empty() ? (local_name_.empty() ? "Player" : local_name_) : retry_display_name_;
+    adapter.show_hud_message("[psycoopdx] Submitting server password and reconnecting...");
+    if (retry_via_relay_ && !retry_relay_host_.empty() && !retry_room_code_.empty()) {
+        return start_client_via_relay(retry_relay_host_, retry_relay_port_, retry_room_code_, name);
+    }
+    if (!retry_host_ip_.empty() && retry_host_port_ > 0) {
+        return start_client(retry_host_ip_, retry_host_port_, name);
+    }
+    return false;
 }
 
 void CoopNetworkManager::stop() {
@@ -1075,6 +1113,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 beacon.host_name = local_name_;
                 beacon.host_level = last_local_level_.empty() ? "MENU" : last_local_level_;
                 beacon.max_players = static_cast<std::uint8_t>(kMaxPlayers);
+                beacon.has_password = !password_hash_.empty();
+                beacon.server_name = server_name_.empty() ? (local_name_ + "'s Lobby") : server_name_;
                 std::uint8_t count = 0;
                 for (const auto& p : session_.network_players()) {
                     if (p.connected) ++count;
@@ -2302,50 +2342,81 @@ bool CoopNetworkManager::send_ping(EngineAdapter& adapter) {
     return true;
 }
 
-void CoopNetworkManager::send_quick_emote(EngineAdapter& adapter) {
-    if (!connected_ || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
-        return;
-    }
-    static constexpr const char* kEmotes[] = {
-        "Over here! Come check this out!",
-        "Follow me!",
-        "Nice job!",
-        "Watch out! Enemy ahead!",
-        "Ready for the next world!",
+const CoopNetworkManager::EmoteWheelSlotInfo& CoopNetworkManager::emote_wheel_slot(int slot) {
+    static constexpr EmoteWheelSlotInfo kWheelSlots[kEmoteWheelCount] = {
+        {"wave",   "Wave",   "Hey everyone! Over here!",    false, true},
+        {"cheer",  "Cheer",  "Awesome teamwork! Let's go!", false, true},
+        {"dance",  "Dance",  "Time to groove!",             false, false},
+        {"taunt",  "Taunt",  "Come and get me!",            false, false},
+        {"laugh",  "Laugh",  "Haha! That was awesome!",     false, false},
+        {"help",   "Help",   "Need backup over here!",      true,  false},
+        {"follow", "Follow", "Follow me! I know the way!",  false, false},
+        {"gg",     "GG",     "GG! Well played everyone!",   false, false},
     };
-    const char* msg = kEmotes[quick_emote_cursor_ % 5];
-    quick_emote_cursor_ = static_cast<std::uint8_t>((quick_emote_cursor_ + 1) % 5);
+    const int idx = ((slot % kEmoteWheelCount) + kEmoteWheelCount) % kEmoteWheelCount;
+    return kWheelSlots[idx];
+}
+
+bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
+    if (!connected_ || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
+        return false;
+    }
+    const int idx = ((slot % kEmoteWheelCount) + kEmoteWheelCount) % kEmoteWheelCount;
+    const auto& info = emote_wheel_slot(idx);
     const auto& cdef = CharacterRegistry::find_by_id(local_character_);
-    adapter.play_random_sound_cue(cdef.sfx_emote.empty() ? cdef.joined_spawn_cues() : cdef.sfx_emote);
-    adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx() end");
+    const std::string voice_cue = CharacterRegistry::select_emote_voice_cue(cdef, idx);
+    const std::string anim_path = CharacterRegistry::select_emote_anim(cdef, idx);
+    adapter.play_sound_cue(voice_cue);
+    if (!anim_path.empty()) {
+        std::string safe_anim;
+        safe_anim.reserve(anim_path.size());
+        for (unsigned char ch : anim_path) {
+            if (ch >= 0x20 && ch <= 0x7E && ch != '\'' && ch != '\\') safe_anim.push_back(static_cast<char>(ch));
+        }
+        adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx('" + safe_anim + "') end");
+    } else {
+        adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx() end");
+    }
 
     // Co-op Psychic Rally: cheering near teammates in Co-op restores +2 Mental Health (5s cooldown)
-    std::string active_mode;
-    if (auto mv = session_.global_sync_table().get("gamemode"); mv && std::holds_alternative<std::string>(*mv)) {
-        active_mode = std::get<std::string>(*mv);
-    }
-    const bool is_coop = active_mode.empty() || active_mode == "coop" ||
-                         active_mode == "boss_rush" || active_mode == "bossrush";
-    if (is_coop && coop_rally_cooldown_sec_ <= 0.0f && has_player_state(local_global_index_)) {
-        const auto& players = session_.network_players();
-        const Vec3 my_pos = latest_states_[local_global_index_].position;
-        bool teammate_near = false;
-        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (i == local_global_index_ || !players[i].connected) continue;
-            if (players[i].level_code != last_local_level_ || !has_player_state(i)) continue;
-            if (vec3_dist(my_pos, latest_states_[i].position) <= 400.0f) {
-                teammate_near = true;
-                break;
+    if (info.coop_rally) {
+        std::string active_mode;
+        if (auto mv = session_.global_sync_table().get("gamemode"); mv && std::holds_alternative<std::string>(*mv)) {
+            active_mode = std::get<std::string>(*mv);
+        }
+        const bool is_coop = active_mode.empty() || active_mode == "coop" ||
+                             active_mode == "boss_rush" || active_mode == "bossrush";
+        if (is_coop && coop_rally_cooldown_sec_ <= 0.0f && has_player_state(local_global_index_)) {
+            const auto& players = session_.network_players();
+            const Vec3 my_pos = latest_states_[local_global_index_].position;
+            bool teammate_near = false;
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (i == local_global_index_ || !players[i].connected) continue;
+                if (players[i].level_code != last_local_level_ || !has_player_state(i)) continue;
+                if (vec3_dist(my_pos, latest_states_[i].position) <= 400.0f) {
+                    teammate_near = true;
+                    break;
+                }
+            }
+            if (teammate_near) {
+                coop_rally_cooldown_sec_ = 5.0f;
+                adapter.play_sound_cue("RankUpPsi");
+                adapter.execute_game_lua("if __psycoop_coop_rally_heal then __psycoop_coop_rally_heal() end");
+                adapter.show_hud_message("[psycoopdx] Psychic Rally! Encouraged nearby teammates (+2 Mental Health)!");
             }
         }
-        if (teammate_near) {
-            coop_rally_cooldown_sec_ = 5.0f;
-            adapter.play_sound_cue("RankUpPsi");
-            adapter.execute_game_lua("if __psycoop_coop_rally_heal then __psycoop_coop_rally_heal() end");
-            adapter.show_hud_message("[psycoopdx] Psychic Rally! Encouraged nearby teammates (+2 Mental Health)!");
-        }
     }
-    send_chat(msg);
+    if (info.drop_ping) {
+        send_ping(adapter);
+    }
+    send_chat(info.chat_msg);
+    return true;
+}
+
+void CoopNetworkManager::send_quick_emote(EngineAdapter& adapter) {
+    const int slot = static_cast<int>(quick_emote_cursor_ % kEmoteWheelCount);
+    quick_emote_cursor_ = static_cast<std::uint8_t>((quick_emote_cursor_ + 1) % kEmoteWheelCount);
+    (void)send_wheel_emote(slot, adapter);
 }
 
 bool CoopNetworkManager::send_tactical_emote(const std::string& emote_id, EngineAdapter& adapter) {
@@ -2354,25 +2425,23 @@ bool CoopNetworkManager::send_tactical_emote(const std::string& emote_id, Engine
     }
     std::string e = emote_id;
     for (char& c : e) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    std::string msg;
-    bool drop_ping = false;
-    if (e == "wave" || e == "hi" || e == "hello") msg = "Hey everyone! Over here!";
-    else if (e == "cheer" || e == "yay" || e == "nice") msg = "Awesome teamwork! Let's go!";
-    else if (e == "taunt" || e == "bringit") msg = "Come and get me!";
-    else if (e == "help" || e == "sos" || e == "medic") { msg = "Need backup over here!"; drop_ping = true; }
-    else if (e == "follow" || e == "come") msg = "Follow me! I know the way!";
-    else if (e == "boss" || e == "attack") msg = "Focus the boss! Watch its aggro!";
-    else if (e == "gg" || e == "wp") msg = "GG! Well played everyone!";
-    else return false;
-
-    const auto& cdef = CharacterRegistry::find_by_id(local_character_);
-    adapter.play_random_sound_cue(cdef.sfx_emote.empty() ? cdef.joined_spawn_cues() : cdef.sfx_emote);
-    adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx() end");
-    if (drop_ping) {
-        send_ping(adapter);
+    if (e == "wave" || e == "hi" || e == "hello") return send_wheel_emote(0, adapter);
+    if (e == "cheer" || e == "yay" || e == "nice") return send_wheel_emote(1, adapter);
+    if (e == "dance" || e == "groove") return send_wheel_emote(2, adapter);
+    if (e == "taunt" || e == "bringit") return send_wheel_emote(3, adapter);
+    if (e == "laugh" || e == "haha" || e == "lol") return send_wheel_emote(4, adapter);
+    if (e == "help" || e == "sos" || e == "medic") return send_wheel_emote(5, adapter);
+    if (e == "follow" || e == "come") return send_wheel_emote(6, adapter);
+    if (e == "gg" || e == "wp") return send_wheel_emote(7, adapter);
+    if (e == "boss" || e == "attack") {
+        const auto& cdef = CharacterRegistry::find_by_id(local_character_);
+        adapter.play_sound_cue(CharacterRegistry::select_emote_voice_cue(cdef, 3));
+        const std::string anim_path = CharacterRegistry::select_emote_anim(cdef, 3);
+        adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx('" + anim_path + "') end");
+        send_chat("Focus the boss! Watch its aggro!");
+        return true;
     }
-    send_chat(msg);
-    return true;
+    return false;
 }
 
 bool CoopNetworkManager::summon_all_to_local_level(EngineAdapter& adapter) {
@@ -3121,7 +3190,15 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             const std::string msg = reason.empty() ? "Connection rejected by host" : reason;
             last_disconnect_reason_ = msg;
+            std::string low = msg;
+            for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            const bool is_pw_reject = (low.find("password") != std::string::npos) &&
+                                      (low.find("too many") == std::string::npos);
             cleanup_to_main_menu(adapter, "[psycoopdx] Join rejected: " + msg, "AlertDefault");
+            if (is_pw_reject) {
+                password_prompt_needed_ = true;
+                password_prompt_reason_ = msg;
+            }
             return;
         }
 
@@ -3171,7 +3248,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
                 if (!constant_time_equals(password_hash_, supplied_pw_hash)) {
                     ++win.count;
-                    send_reject("Incorrect lobby password");
+                    if (supplied_pw_hash.empty()) {
+                        send_reject("Password required to join this server");
+                    } else {
+                        send_reject("Incorrect server password");
+                    }
                     return;
                 }
                 win.count = 0;
@@ -3799,22 +3880,35 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
 
             push_chat_entry(hdr.sender_global_index, sender_name, text);
-            const bool is_emote = is_quick_emote_text(text);
+            const int emote_slot = match_emote_wheel_slot(text);
+            const bool is_emote = (emote_slot >= 0);
             if (is_emote) {
                 if (players[hdr.sender_global_index].level_code == last_local_level_) {
                     const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
-                    adapter.play_random_sound_cue(sender_cdef.sfx_emote.empty() ? sender_cdef.joined_spawn_cues() : sender_cdef.sfx_emote);
-                    // Animate remote teammate's puppet (dance/taunt/scold/gesture + cyan sparkle aura)
-                    adapter.execute_game_lua("if __psycoop_remote_emote_fx then __psycoop_remote_emote_fx(" +
-                                             std::to_string(hdr.sender_global_index) + ") end");
-                    // Co-op Psychic Rally: nearby teammate's quick-emote heals local player (+2 Mental Health)
+                    adapter.play_sound_cue(CharacterRegistry::select_emote_voice_cue(sender_cdef, emote_slot));
+                    const std::string remote_anim = CharacterRegistry::select_emote_anim(sender_cdef, emote_slot);
+                    std::string safe_anim;
+                    safe_anim.reserve(remote_anim.size());
+                    for (unsigned char ch : remote_anim) {
+                        if (ch >= 0x20 && ch <= 0x7E && ch != '\'' && ch != '\\') safe_anim.push_back(static_cast<char>(ch));
+                    }
+                    // Animate remote teammate's puppet with their exact character emote anim + sparkle aura
+                    if (!safe_anim.empty()) {
+                        adapter.execute_game_lua("if __psycoop_remote_emote_fx then __psycoop_remote_emote_fx(" +
+                                                 std::to_string(hdr.sender_global_index) + ", '" + safe_anim + "') end");
+                    } else {
+                        adapter.execute_game_lua("if __psycoop_remote_emote_fx then __psycoop_remote_emote_fx(" +
+                                                 std::to_string(hdr.sender_global_index) + ") end");
+                    }
+                    // Co-op Psychic Rally: nearby teammate's Cheer emote heals local player (+2 Mental Health)
                     std::string active_mode;
                     if (auto mv = session_.global_sync_table().get("gamemode");
                         mv && std::holds_alternative<std::string>(*mv)) {
                         active_mode = std::get<std::string>(*mv);
                     }
-                    const bool is_coop = active_mode.empty() || active_mode == "coop";
-                    if (is_coop && coop_rally_cooldown_sec_ <= 0.0f &&
+                    const bool is_coop = active_mode.empty() || active_mode == "coop" ||
+                                         active_mode == "boss_rush" || active_mode == "bossrush";
+                    if (is_coop && (emote_slot == 0 || emote_slot == 1) && coop_rally_cooldown_sec_ <= 0.0f &&
                         has_player_state(local_global_index_) &&
                         has_player_state(hdr.sender_global_index) &&
                         vec3_dist(latest_states_[local_global_index_].position,

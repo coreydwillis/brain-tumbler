@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.54"
+$AppVersion = "0.9.55"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -42,7 +42,15 @@ $Characters = @(
     @{ Id = "quentin";      Name = "Quentin Hedgemouse (All Levels)" },
     @{ Id = "vernon";       Name = "Vernon Tripe (All Levels)" },
     @{ Id = "matador";      Name = "El Odio / Matador (All Levels)" },
-    @{ Id = "napoleon";     Name = "Napoleon Bonaparte (All Levels)" }
+    @{ Id = "napoleon";     Name = "Napoleon Bonaparte (All Levels)" },
+    @{ Id = "bvraz";        Name = "Velvetopia Raz (Neon Rig)" },
+    @{ Id = "ninjaford";    Name = "Ninja Ford (All Levels)" },
+    @{ Id = "chefford";     Name = "Chef Ford (All Levels)" },
+    @{ Id = "kidcoach";     Name = "Young Oleander (All Levels)" },
+    @{ Id = "cobra";        Name = "El Cobra / Luchador (All Levels)" },
+    @{ Id = "butcher";      Name = "The Butcher (All Levels)" },
+    @{ Id = "fredtshirt";   Name = "Casual Fred (Unused Model)" },
+    @{ Id = "crystal";      Name = "Crystal Flowers (All Levels)" }
 )
 
 $Worlds = @(
@@ -336,6 +344,8 @@ function Scan-LanLobbies([int]$timeoutMs = 1800) {
                             $newSame = $localSub -and $senderIp.StartsWith("$localSub.")
                             if ($exSame -and -not $newSame) { $chosenIp = $found[$key].Ip }
                         }
+                        $hasPw = ($parts.Length -ge 8) -and ($parts[7].Trim() -eq "1")
+                        $sname = if ($parts.Length -ge 9 -and $parts[8].Trim()) { $parts[8].Trim() } else { "$($parts[6])'s Lobby" }
                         $found[$key] = @{
                             Ip = $chosenIp
                             Port = $parsedPort
@@ -343,6 +353,8 @@ function Scan-LanLobbies([int]$timeoutMs = 1800) {
                             Mode = $parts[4]
                             Level = $parts[5]
                             Host = $parts[6]
+                            HasPassword = $hasPw
+                            ServerName = $sname
                         }
                     }
                 }
@@ -1546,6 +1558,55 @@ $lstLan.Size = New-Object System.Drawing.Size(504, 230)
 $lstLan.BackColor = $bgInput; $lstLan.ForeColor = $fgText; $lstLan.BorderStyle = "FixedSingle"
 $tabJoin.Controls.Add($lstLan)
 
+function Show-PasswordPromptDialog([string]$ServerLabel) {
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "Password Required"
+    $dlg.Size = New-Object System.Drawing.Size(390, 175)
+    $dlg.StartPosition = "CenterParent"
+    $dlg.FormBorderStyle = "FixedDialog"
+    $dlg.MaximizeBox = $false
+    $dlg.MinimizeBox = $false
+    $dlg.BackColor = $bgPanel
+    $dlg.ForeColor = $fgText
+
+    $lbl = New-Object System.Windows.Forms.Label
+    $lbl.Text = "'$ServerLabel' is password protected. Enter the server password:"
+    $lbl.Location = New-Object System.Drawing.Point(16, 16)
+    $lbl.Size = New-Object System.Drawing.Size(344, 34)
+    $lbl.ForeColor = $fgText
+    $dlg.Controls.Add($lbl)
+
+    $tb = New-Object System.Windows.Forms.TextBox
+    $tb.Location = New-Object System.Drawing.Point(16, 56)
+    $tb.Size = New-Object System.Drawing.Size(344, 26)
+    $tb.UseSystemPasswordChar = $true
+    $tb.BackColor = $bgInput; $tb.ForeColor = $fgText; $tb.BorderStyle = "FixedSingle"
+    $dlg.Controls.Add($tb)
+
+    $btnCancel = New-Object System.Windows.Forms.Button
+    $btnCancel.Text = "Cancel"
+    $btnCancel.Location = New-Object System.Drawing.Point(186, 96)
+    $btnCancel.Size = New-Object System.Drawing.Size(82, 30)
+    $btnCancel.BackColor = $bgInput; $btnCancel.ForeColor = $fgText; $btnCancel.FlatStyle = "Flat"
+    $btnCancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.Controls.Add($btnCancel)
+
+    $btnOk = New-Object System.Windows.Forms.Button
+    $btnOk.Text = "Join Server"
+    $btnOk.Location = New-Object System.Drawing.Point(274, 96)
+    $btnOk.Size = New-Object System.Drawing.Size(86, 30)
+    $btnOk.BackColor = $accent; $btnOk.ForeColor = [System.Drawing.Color]::White; $btnOk.FlatStyle = "Flat"
+    $btnOk.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $dlg.Controls.Add($btnOk)
+
+    $dlg.AcceptButton = $btnOk
+    $dlg.CancelButton = $btnCancel
+    if ($dlg.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) {
+        return $tb.Text.Trim()
+    }
+    return $null
+}
+
 $script:LanResults = @()
 $btnScan.Add_Click({
     $btnScan.Enabled = $false
@@ -1557,7 +1618,9 @@ $btnScan.Add_Click({
         [void]$lstLan.Items.Add("No LAN lobbies found. Click Scan LAN again, or check the Online Browser tab.")
     } else {
         foreach ($l in $script:LanResults) {
-            [void]$lstLan.Items.Add("$($l.Host)  -  $($l.Ip):$($l.Port)  ($($l.Players), $($l.Mode), $($l.Level))")
+            $lockTag = if ($l.HasPassword) { "[PASSWORD REQUIRED] " } else { "" }
+            $title = if ($l.ServerName) { $l.ServerName } else { $l.Host }
+            [void]$lstLan.Items.Add("$lockTag$title  -  $($l.Ip):$($l.Port)  ($($l.Players), $($l.Mode), $($l.Level))")
         }
     }
     $btnScan.Text = "Scan LAN"
@@ -1660,6 +1723,17 @@ $btnJoinLaunch.Add_Click({
         [System.Windows.Forms.MessageBox]::Show("Invalid join target '$target'. Enter an Online Invite (CAMP-482@host:27779), PSY-... Code, IP:Port, or Room Code.", "PsyCoopDX", "OK", "Warning") | Out-Null
         return
     }
+    $joinPw = $txtJoinPass.Text.Trim()
+    if (-not $joinPw) {
+        foreach ($lan in $script:LanResults) {
+            if ($lan.Ip -eq $target -and $lan.Port -eq $p -and $lan.HasPassword) {
+                $prompted = Show-PasswordPromptDialog $lan.ServerName
+                if (-not $prompted) { return }
+                $joinPw = $prompted
+                break
+            }
+        }
+    }
     Launch-PsyCoop @{
         GameDir       = $txtDir.Text
         Mode          = "client"
@@ -1671,7 +1745,7 @@ $btnJoinLaunch.Add_Click({
         StartLevel    = ""
         SkipIntro     = $chkSkipIntro.Checked
         KeepCutscenes = $false
-        Password      = $txtJoinPass.Text
+        Password      = $joinPw
     }
 })
 $tabJoin.Controls.Add($btnJoinLaunch)
@@ -1798,7 +1872,7 @@ $btnRefreshOnline.Add_Click({
         [void]$lstOnline.Items.Add("Connected! No public servers active right now. Enter a Private Room Code below or host one.")
     } else {
         foreach ($r in $script:OnlineResults) {
-            $lockTag = if ($r.HasPassword) { "[LOCKED] " } else { "" }
+            $lockTag = if ($r.HasPassword) { "[PASSWORD REQUIRED] " } else { "" }
             [void]$lstOnline.Items.Add("$lockTag$($r.ServerName) - Host: $($r.Host) ($($r.Players), $($r.Mode), $($r.Level)) [$($r.RoomCode)]")
         }
     }
@@ -1845,9 +1919,11 @@ $btnJoinOnline.Add_Click({
         return
     }
     $sel = $script:OnlineResults[$lstOnline.SelectedIndex]
-    if ($sel.HasPassword -and -not $txtOnlinePass.Text.Trim()) {
-        [System.Windows.Forms.MessageBox]::Show("This server is password-protected. Enter the password above and try again.", "Password Required", "OK", "Warning") | Out-Null
-        return
+    $onlinePw = $txtOnlinePass.Text.Trim()
+    if ($sel.HasPassword -and -not $onlinePw) {
+        $prompted = Show-PasswordPromptDialog $sel.ServerName
+        if (-not $prompted) { return }
+        $onlinePw = $prompted
     }
     Launch-PsyCoop @{
         GameDir       = $txtDir.Text
@@ -1863,7 +1939,7 @@ $btnJoinOnline.Add_Click({
         RelayHost     = $sel.RelayHost
         RelayPort     = $sel.RelayPort
         RoomCode      = $sel.RoomCode
-        Password      = $txtOnlinePass.Text.Trim()
+        Password      = $onlinePw
     }
 })
 $tabOnline.Controls.Add($btnJoinOnline)

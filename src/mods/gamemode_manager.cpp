@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
+#include <random>
 #include <sstream>
 #include <vector>
 
@@ -586,14 +588,81 @@ void GameModeManager::start_figment_hunt(CoopNetworkManager& net,
                   std::to_string(hunt_score_goal_) + " pts wins (Figments +10, Cards/Vaults +25)!");
 }
 
+void GameModeManager::rebuild_koth_zones(CoopNetworkManager& net,
+                                         EngineAdapter* adapter,
+                                         const std::string& level_code) {
+    koth_zones_.clear();
+    const Vec3 anchor = net.latest_player_state(0).position;
+
+    // 1. Prefer live grounded map-wide candidate spots scanned from the current Psychonauts level
+    if (adapter) {
+        const std::string csv = adapter->read_koth_map_spots();
+        std::size_t pos = 0;
+        while (pos < csv.size() && koth_zones_.size() < 10) {
+            const std::size_t semi = csv.find(';', pos);
+            const std::string token = (semi == std::string::npos) ? csv.substr(pos) : csv.substr(pos, semi - pos);
+            const std::size_t c1 = token.find(',');
+            const std::size_t c2 = (c1 != std::string::npos) ? token.find(',', c1 + 1) : std::string::npos;
+            if (c1 != std::string::npos && c2 != std::string::npos) {
+                try {
+                    const float x = std::stof(token.substr(0, c1));
+                    const float y = std::stof(token.substr(c1 + 1, c2 - c1 - 1));
+                    const float z = std::stof(token.substr(c2 + 1));
+                    if (std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) {
+                        koth_zones_.push_back(Vec3{x, y, z});
+                    }
+                } catch (...) {
+                }
+            }
+            if (semi == std::string::npos) break;
+            pos = semi + 1;
+        }
+    }
+
+    std::uint32_t seed = static_cast<std::uint32_t>(round_number_ * 2654435761u + 17u);
+    for (unsigned char ch : level_code) {
+        seed = seed * 131u + static_cast<std::uint32_t>(ch);
+    }
+
+    if (koth_zones_.size() >= 2) {
+        // Shuffle live map-wide spots so every round starts in a varied place across the map
+        const auto now_ns = static_cast<std::uint32_t>(
+            std::chrono::steady_clock::now().time_since_epoch().count());
+        std::mt19937 rng(seed ^ now_ns);
+        std::shuffle(koth_zones_.begin(), koth_zones_.end(), rng);
+        return;
+    }
+
+    // 2. Fallback when no live map entities are scanned (e.g. headless test or empty stage):
+    // keep spot 0 at Host's position and scatter 7 varied map-seeded hills across wider radii.
+    koth_zones_.clear();
+    koth_zones_.push_back(anchor);
+    static constexpr float kRadii[7] = {420.0f, 680.0f, 540.0f, 890.0f, 620.0f, 1080.0f, 760.0f};
+    const float base_angle = static_cast<float>(seed % 360u) * (3.14159265f / 180.0f);
+    for (int i = 0; i < 7; ++i) {
+        const float ang = base_angle + static_cast<float>(i) * 2.3999632f; // Golden angle scatter
+        const float r = kRadii[i];
+        koth_zones_.push_back(Vec3{
+            anchor.x + std::cos(ang) * r,
+            anchor.y,
+            anchor.z + std::sin(ang) * r,
+        });
+    }
+}
+
 void GameModeManager::publish_koth_zone(CoopNetworkManager& net, int zone_idx) {
-    koth_zone_index_ = ((zone_idx % kKothZoneCount) + kKothZoneCount) % kKothZoneCount;
+    if (koth_zones_.empty()) {
+        koth_zones_.push_back(net.latest_player_state(0).position);
+    }
+    const int n = static_cast<int>(koth_zones_.size());
+    koth_zone_index_ = ((zone_idx % n) + n) % n;
     const Vec3& pos = koth_zones_[static_cast<std::size_t>(koth_zone_index_)];
     auto& g = net.session().global_sync_table();
     g.set("kothX", static_cast<double>(pos.x));
     g.set("kothY", static_cast<double>(pos.y));
     g.set("kothZ", static_cast<double>(pos.z));
     g.set("kothZoneIdx", static_cast<std::int64_t>(koth_zone_index_));
+    g.set("kothZoneCount", static_cast<std::int64_t>(n));
 }
 
 void GameModeManager::start_king_of_the_mind(CoopNetworkManager& net,
@@ -618,27 +687,14 @@ void GameModeManager::start_king_of_the_mind(CoopNetworkManager& net,
     last_published_koth_rotate_ = 30;
     ++round_number_;
 
-    // Anchor 5 reachable psychic beacon zones around Host's current position
-    const Vec3 anchor = net.latest_player_state(0).position;
-    static constexpr std::array<Vec3, kKothZoneCount> kOffsets = {{
-        Vec3{0.0f, 0.0f, 0.0f},
-        Vec3{360.0f, 0.0f, 140.0f},
-        Vec3{-340.0f, 0.0f, 220.0f},
-        Vec3{220.0f, 0.0f, -340.0f},
-        Vec3{-280.0f, 0.0f, -240.0f},
-    }};
-    for (int i = 0; i < kKothZoneCount; ++i) {
-        koth_zones_[static_cast<std::size_t>(i)] = Vec3{
-            anchor.x + kOffsets[static_cast<std::size_t>(i)].x,
-            anchor.y + kOffsets[static_cast<std::size_t>(i)].y,
-            anchor.z + kOffsets[static_cast<std::size_t>(i)].z,
-        };
-    }
+    // Discover varied, reachable King of the Mind hill locations across the active map
+    const auto& players = net.session().network_players();
+    const std::string target_lvl = arena_level.empty() ? players[0].level_code : arena_level;
+    rebuild_koth_zones(net, adapter, target_lvl);
 
     auto& g = net.session().global_sync_table();
-    const auto& players = net.session().network_players();
     g.set("gamemode", std::string("king_of_the_mind"));
-    g.set("arenaLevel", arena_level.empty() ? players[0].level_code : arena_level);
+    g.set("arenaLevel", target_lvl);
     g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
     g.set("roundNumber", round_number_);
     g.set("timer", last_published_timer_);
@@ -2042,20 +2098,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         const Vec3 anchor = net.latest_player_state(0).position;
         auto& g = net.session().global_sync_table();
         if (pending_arena_reanchor_mode_ == GameMode::KingOfTheMind && mode_ == GameMode::KingOfTheMind) {
-            static constexpr std::array<Vec3, kKothZoneCount> kKothOffsets = {{
-                Vec3{0.0f, 0.0f, 0.0f},
-                Vec3{360.0f, 0.0f, 140.0f},
-                Vec3{-340.0f, 0.0f, 220.0f},
-                Vec3{220.0f, 0.0f, -340.0f},
-                Vec3{-280.0f, 0.0f, -240.0f},
-            }};
-            for (int i = 0; i < kKothZoneCount; ++i) {
-                koth_zones_[static_cast<std::size_t>(i)] = Vec3{
-                    anchor.x + kKothOffsets[static_cast<std::size_t>(i)].x,
-                    anchor.y + kKothOffsets[static_cast<std::size_t>(i)].y,
-                    anchor.z + kKothOffsets[static_cast<std::size_t>(i)].z,
-                };
-            }
+            rebuild_koth_zones(net, adapter, pending_arena_reanchor_level_);
             publish_koth_zone(net, 0);
         } else if (pending_arena_reanchor_mode_ == GameMode::MentalRace && mode_ == GameMode::MentalRace) {
             static constexpr std::array<Vec3, kRaceCheckpointCount> kRaceOffsets = {{
@@ -2588,12 +2631,14 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
         return;
     }
 
-    // Rotate Psychic Beacon every 30 seconds across the 5 arena zones
+    // Rotate Psychic Beacon every 30 seconds across the map's varied hill spots
     koth_rotate_sec_ -= dt_seconds;
     if (koth_rotate_sec_ <= 0.0f) {
         koth_rotate_sec_ = 30.0f;
         publish_koth_zone(net, koth_zone_index_ + 1);
-        net.send_chat("King Beacon shifted to Zone " + std::to_string(koth_zone_index_ + 1) + "/5!");
+        const int total_zones = std::max(1, static_cast<int>(koth_zones_.size()));
+        net.send_chat("King Beacon shifted to Spot " + std::to_string(koth_zone_index_ + 1) + "/" +
+                      std::to_string(total_zones) + "! Follow the golden radar blip!");
     }
     const std::int64_t rot_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(koth_rotate_sec_)));
     if (rot_left != last_published_koth_rotate_) {
@@ -2609,7 +2654,13 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
     }
 
     // Evaluate players inside the active Psychic Beacon radius
-    const Vec3& beacon = koth_zones_[static_cast<std::size_t>(koth_zone_index_)];
+    if (koth_zones_.empty()) {
+        koth_zones_.push_back(net.latest_player_state(0).position);
+    }
+    const int safe_zidx = ((koth_zone_index_ % static_cast<int>(koth_zones_.size())) +
+                           static_cast<int>(koth_zones_.size())) %
+                          static_cast<int>(koth_zones_.size());
+    const Vec3& beacon = koth_zones_[static_cast<std::size_t>(safe_zidx)];
     const std::string& host_lvl = players[0].level_code;
     std::vector<std::uint8_t> inside;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {

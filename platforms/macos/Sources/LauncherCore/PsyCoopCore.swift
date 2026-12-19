@@ -35,12 +35,15 @@ public struct LanLobby: Identifiable, Hashable, Sendable {
     public let hostLevel: String
     public let hostName: String
     public let lastSeen: Date
+    public let hasPassword: Bool
+    public let serverName: String
 
     public static func == (lhs: LanLobby, rhs: LanLobby) -> Bool {
         lhs.hostIP == rhs.hostIP && lhs.gamePort == rhs.gamePort &&
         lhs.playerCount == rhs.playerCount && lhs.maxPlayers == rhs.maxPlayers &&
         lhs.gamemode == rhs.gamemode && lhs.hostLevel == rhs.hostLevel &&
-        lhs.hostName == rhs.hostName
+        lhs.hostName == rhs.hostName && lhs.hasPassword == rhs.hasPassword &&
+        lhs.serverName == rhs.serverName
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -51,10 +54,13 @@ public struct LanLobby: Identifiable, Hashable, Sendable {
         hasher.combine(gamemode)
         hasher.combine(hostLevel)
         hasher.combine(hostName)
+        hasher.combine(hasPassword)
+        hasher.combine(serverName)
     }
 
     public init(hostIP: String, gamePort: UInt16, playerCount: Int, maxPlayers: Int,
-                gamemode: String, hostLevel: String, hostName: String, lastSeen: Date = Date()) {
+                gamemode: String, hostLevel: String, hostName: String, lastSeen: Date = Date(),
+                hasPassword: Bool = false, serverName: String = "") {
         self.hostIP = hostIP
         self.gamePort = gamePort
         self.playerCount = playerCount
@@ -63,6 +69,8 @@ public struct LanLobby: Identifiable, Hashable, Sendable {
         self.hostLevel = hostLevel
         self.hostName = hostName
         self.lastSeen = lastSeen
+        self.hasPassword = hasPassword
+        self.serverName = serverName.isEmpty ? "\(hostName)'s Lobby" : serverName
     }
 }
 
@@ -236,6 +244,14 @@ public enum PsyCoopCatalog {
         .init(id: "vernon", displayName: "Vernon Tripe"),
         .init(id: "matador", displayName: "El Odio (Matador)"),
         .init(id: "napoleon", displayName: "Napoleon Bonaparte"),
+        .init(id: "bvraz", displayName: "Velvetopia Raz"),
+        .init(id: "ninjaford", displayName: "Ninja Ford"),
+        .init(id: "chefford", displayName: "Chef Ford"),
+        .init(id: "kidcoach", displayName: "Young Oleander"),
+        .init(id: "cobra", displayName: "El Cobra (Luchador)"),
+        .init(id: "butcher", displayName: "The Butcher"),
+        .init(id: "fredtshirt", displayName: "Casual Fred (Unused)"),
+        .init(id: "crystal", displayName: "Crystal Flowers"),
     ]
 
     public static let gamemodes: [GameModeOption] = [
@@ -448,6 +464,8 @@ public enum NetworkUtils {
               let maxP = Int(parts[3]) else {
             return nil
         }
+        let hasPw = parts.count >= 8 && parts[7].trimmingCharacters(in: .whitespacesAndNewlines) == "1"
+        let sname = parts.count >= 9 ? parts[8].trimmingCharacters(in: .whitespacesAndNewlines) : ""
         return LanLobby(
             hostIP: senderIP,
             gamePort: port,
@@ -456,7 +474,9 @@ public enum NetworkUtils {
             gamemode: parts[4],
             hostLevel: parts[5],
             hostName: parts[6],
-            lastSeen: now
+            lastSeen: now,
+            hasPassword: hasPw,
+            serverName: sname
         )
     }
     public struct RelayPingResult: Sendable {
@@ -864,7 +884,9 @@ public final class LanLobbyScanner {
                         gamemode: incoming.gamemode,
                         hostLevel: incoming.hostLevel,
                         hostName: incoming.hostName,
-                        lastSeen: now
+                        lastSeen: now,
+                        hasPassword: incoming.hasPassword,
+                        serverName: incoming.serverName
                     )
                 }
             }

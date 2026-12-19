@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.55" date="2026-12-18">
+      <description>
+        <p>Adds an interactive 8-slice Radial Emote Wheel (press B or open from the Quick Menu) where every slice performs a character-matched animation and authentic character voiceline synced across all players (Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, GG), adds clear Password Required lock badges and automatic password prompt dialogs on both LAN and Online servers across Linux GTK4, macOS SwiftUI, and Windows WinForms plus an in-game masked password retry prompt when joining protected servers directly, upgrades King of the Mind with live per-map grounded landmark scanning so hills spawn in genuinely varied spots across every map and rotate cleanly, and expands the playable roster from 25 to 33 characters with rare and hidden models including Velvetopia Raz, Ninja Ford, Chef Ford, Young Oleander, El Cobra (Luchador), The Butcher, Casual Fred (unused T-shirt model), and Crystal Flowers.</p>
+      </description>
+    </release>
     <release version="0.9.54" date="2026-12-18">
       <description>
         <p>Fixes random level music dropouts and restarts (multi-handle gentle watchdog and spaced voice bank loading), silences auto-unlocked item tutorial popups and Ford's Bacon intro conversation, fixes Cobweb Duster and held item visibility on all non-Raz characters via ENTITY_ALWAYS_POSE and AttachInventoryEntityToPlayer hooks, adds real native Psychonauts particle FX replication over 30 Hz PlayerSnapshot active_psi_power bitmasks (PSI Blast, Pyrokinesis flames, Confusion clouds, Invisibility shockwave, Levitation rings/pop, Palm Bomb shockwaves, Damage sparks, and remote Cobweb Duster spinner + suction FX), and expands the playable roster from 17 to 25 characters across Linux, macOS, and Windows (adding Benny, Maloof, Mikhail, Phoebe, Quentin, Vernon, El Odio / Matador, and Napoleon Bonaparte).</p>

@@ -36,6 +36,8 @@ class LanLobby:
     host_level: str
     host_name: str
     last_seen: float
+    has_password: bool = False
+    server_name: str = ""
 
 
 def encode_room_code(ip: str, port: int) -> str | None:
@@ -493,6 +495,8 @@ class LanLobbyScanner:
                 chosen_ip = existing.host_ip
             elif not new_same and (now - existing.last_seen) < 3.0:
                 chosen_ip = existing.host_ip
+        has_pw = (parts[7].strip() == "1") if len(parts) >= 8 else False
+        sname = parts[8].strip() if len(parts) >= 9 else ""
         lobby = LanLobby(
             host_ip=chosen_ip,
             game_port=game_port,
@@ -502,5 +506,7 @@ class LanLobbyScanner:
             host_level=parts[5],
             host_name=parts[6],
             last_seen=now,
+            has_password=has_pw,
+            server_name=sname,
         )
         self._lobbies[key] = lobby
