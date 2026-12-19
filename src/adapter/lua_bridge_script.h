@@ -498,6 +498,18 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
                          " | AH:" + std::to_string(sp.arrowheads) +
                          " | ITEMS:" + std::to_string(collected) +
                          " | SYNC:" + std::to_string(events);
+        const std::string boss_name = read_sync_str(gst, "bossName");
+        const std::string boss_lvl = read_sync_str(gst, "bossLevel");
+        const std::string my_lvl = players[me_idx].level_code;
+        if (!boss_name.empty() && !my_lvl.empty() && boss_lvl == my_lvl) {
+            const std::int64_t bhp = std::max<std::int64_t>(0, std::min<std::int64_t>(100, read_sync_int(gst, "bossHpPct", 100)));
+            const std::string btgt = read_sync_str(gst, "bossTarget");
+            panel.accent = ModeHudAccent::Red;
+            panel.role_banner = "BOSS: " + boss_name +
+                                (btgt.empty() ? "" : ("  |  TARGET: " + btgt));
+            panel.progress_fraction = static_cast<float>(bhp) / 100.0f;
+            panel.progress_label = boss_name + " " + std::to_string(bhp) + "%";
+        }
         std::sort(rows.begin(), rows.end(), [](const ScoreRow& a, const ScoreRow& b) {
             if (a.items != b.items) return a.items > b.items;
             return a.idx < b.idx;
@@ -505,8 +517,10 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
         for (std::size_t k = 0; k < limit; ++k) {
             const auto& r = rows[k];
+            const auto& rpst = net.session().player_sync_table(r.idx);
             std::string line = r.name + " @ " + r.level;
             if (r.items > 0) line += " (" + std::to_string(r.items) + " ITEMS)";
+            if (read_sync_bool(rpst, "isDowned")) line += " [DOWNED!]";
             if (r.idx == me_idx) {
                 line += " *";
                 panel.local_rank_index = static_cast<int>(k);
@@ -979,6 +993,8 @@ inline std::vector<WorldEvent> parse_world_events_wire(const std::string& wire) 
                 else if (parts[0] == "KILL") ev.kind = WorldEventKind::EntityDestroy;
                 else if (parts[0] == "INV") ev.kind = WorldEventKind::InventoryItem;
                 else if (parts[0] == "ED") ev.kind = WorldEventKind::EnemyDamage;
+                else if (parts[0] == "TH") ev.kind = WorldEventKind::TeamHeal;
+                else if (parts[0] == "REV") ev.kind = WorldEventKind::ReviveAction;
                 else {
                     if (nl == std::string::npos) break;
                     pos = nl + 1;
@@ -1007,6 +1023,8 @@ inline std::string format_apply_world_event_lua(const WorldEvent& ev) {
     else if (ev.kind == WorldEventKind::EntityDestroy) kind_code = "KILL";
     else if (ev.kind == WorldEventKind::InventoryItem) kind_code = "INV";
     else if (ev.kind == WorldEventKind::EnemyDamage) kind_code = "ED";
+    else if (ev.kind == WorldEventKind::TeamHeal) kind_code = "TH";
+    else if (ev.kind == WorldEventKind::ReviveAction) kind_code = "REV";
     return std::string("__psycoop_apply_world_event('") + kind_code + "', '" +
            escape_lua_single_quoted_str(ev.scope, 32) + "', '" +
            escape_lua_single_quoted_str(ev.key, 96) + "', '" +
@@ -1104,6 +1122,12 @@ struct GameModeFxState {
     bool enemy_difficulty_synced = false;
     bool last_is_area_host = false;
     bool area_host_synced = false;
+    bool last_coop_revive = true;
+    bool coop_revive_synced = false;
+    bool last_shared_healing = true;
+    bool shared_healing_synced = false;
+    std::string last_synced_level;
+    int resync_tick_counter = 0;
     std::array<std::string, kMaxPlayers> last_world_portal_sig{};
 };
 
@@ -1148,6 +1172,10 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.friendly_fire_synced = false;
         fx.enemy_difficulty_synced = false;
         fx.area_host_synced = false;
+        fx.coop_revive_synced = false;
+        fx.shared_healing_synced = false;
+        fx.last_synced_level.clear();
+        fx.resync_tick_counter = 0;
         fx.initialized = false;
         return;
     }
@@ -1179,7 +1207,30 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         }
     }
 
-    // 1a. Keep Hub Warp Portal, Unlock All Items, and Collective Unconscious doors in sync
+    // 1a. Detect level load / Lua VM reload so ALL rules, difficulty, and portals ALWAYS re-sync into the new level!
+    const std::string cur_lvl_for_sync = net.session().network_players()[me_idx].level_code;
+    ++fx.resync_tick_counter;
+    const bool level_changed = (cur_lvl_for_sync != fx.last_synced_level);
+    if (level_changed || fx.resync_tick_counter >= 180) {
+        fx.resync_tick_counter = 0;
+        fx.hub_portal_synced = false;
+        fx.unlock_all_items_synced = false;
+        fx.unlock_cu_doors_synced = false;
+        fx.player_collision_synced = false;
+        fx.friendly_fire_synced = false;
+        fx.enemy_difficulty_synced = false;
+        fx.area_host_synced = false;
+        fx.coop_revive_synced = false;
+        fx.shared_healing_synced = false;
+        if (level_changed) {
+            fx.last_synced_level = cur_lvl_for_sync;
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                fx.last_world_portal_sig[i].clear();
+            }
+        }
+    }
+
+    // Keep Hub Warp Portal, Unlock All Items, Collective Unconscious doors, Collision, PvP, Revive, Healing & Difficulty in sync
     const bool want_hub_portal = net.hub_warp_portal();
     if (!fx.hub_portal_synced || want_hub_portal != fx.last_hub_portal_enabled) {
         fx.hub_portal_synced = true;
@@ -1226,6 +1277,18 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.area_host_synced = true;
         fx.last_is_area_host = want_area_host;
         adapter.set_area_host_status(want_area_host);
+    }
+    const bool want_revive = (mode == GameMode::Coop) && net.coop_revive();
+    if (!fx.coop_revive_synced || want_revive != fx.last_coop_revive) {
+        fx.coop_revive_synced = true;
+        fx.last_coop_revive = want_revive;
+        adapter.set_coop_revive(want_revive);
+    }
+    const bool want_shared_heal = (mode == GameMode::Coop) && net.shared_healing();
+    if (!fx.shared_healing_synced || want_shared_heal != fx.last_shared_healing) {
+        fx.shared_healing_synced = true;
+        fx.last_shared_healing = want_shared_heal;
+        adapter.set_shared_healing(want_shared_heal);
     }
 
     // 1a2. Synchronize Diablo-style player-dropped 3D World Portals across all peers
@@ -2020,12 +2083,13 @@ if __psycoop_helpers_loaded == 1 then return end
             __psycoop_orig_kill_script = KillScript
             KillScript = function(...)
                 local ent = arg[1]
-                if __psycoop_remote_event == 0 and __psycoop_remote_collecting == 0 and __psycoop_level_age > 45 then
+                if __psycoop_remote_event == 0 and __psycoop_remote_collecting == 0 then
                     if ent and type(ent) == "table" and ent ~= (Global and Global.player) and ent ~= __psycoop_local_avatar then
                         local ename = ent.Name
-                        if type(ename) == "string" and ename ~= "" and __psycoop_is_syncable_destructible(ename, ent.Type) == 1 then
+                        local is_enemy = (__psycoop_is_combat_enemy and __psycoop_is_combat_enemy(ent) == 1) and 1 or 0
+                        if (is_enemy == 1 and (__psycoop_level_age or 0) > 15) or ((__psycoop_level_age or 0) > 45 and type(ename) == "string" and ename ~= "" and __psycoop_is_syncable_destructible(ename, ent.Type) == 1) then
                             local lvl = __psycoop_level or ""
-                            if lvl ~= "" then
+                            if lvl ~= "" and type(ename) == "string" and ename ~= "" then
                                 __psycoop_queue_world_event("KILL", lvl, ename, "", 0)
                             end
                         end
@@ -2152,6 +2216,14 @@ if __psycoop_helpers_loaded == 1 then return end
         elseif kind == "ED" then
             if __psycoop_apply_enemy_damage then
                 __psycoop_apply_enemy_damage(scope, key, val, isNum)
+            end
+        elseif kind == "TH" then
+            if __psycoop_apply_team_heal then
+                __psycoop_apply_team_heal(scope, val)
+            end
+        elseif kind == "REV" then
+            if __psycoop_apply_revive_event then
+                __psycoop_apply_revive_event(scope, key, val)
             end
         end
         __psycoop_remote_event = 0
@@ -2579,6 +2651,14 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
                 wk, we = next(__psycoop_world_portal_ents, wk)
             end
             __psycoop_world_portal_ents = {}
+            if __psycoop_world_portal_beams then
+                local bk, be = next(__psycoop_world_portal_beams, nil)
+                while bk ~= nil do
+                    if be and KillScript then KillScript(be) end
+                    bk, be = next(__psycoop_world_portal_beams, bk)
+                end
+            end
+            __psycoop_world_portal_beams = {}
             __psycoop_world_portals = {}
             __psycoop_near_portal_slot = -1
             __psycoop_prev_near_portal = -1
@@ -2800,11 +2880,8 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         local pp = __psycoop_hub_portal_pos
         local ent = __psycoop_hub_portal_ent
         if (not ent) or (IsDead and IsDead(ent) == 1) then
-            ent = __psycoop_spawn_fx_prop('PsyCoopHubPortal', 'characters/thoughtbubble.plb')
+            ent = __psycoop_spawn_portal_mesh('PsyCoopHubPortal')
             __psycoop_hub_portal_ent = ent
-            if ent and LoadAnim then
-                LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1)
-            end
         end
         __psycoop_hub_portal_yaw = (__psycoop_hub_portal_yaw or 0) + 3
         if __psycoop_hub_portal_yaw >= 360 then __psycoop_hub_portal_yaw = __psycoop_hub_portal_yaw - 360 end
@@ -2816,6 +2893,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
             SetPosition(ent, pp.x, pp.y + bob, pp.z)
             if SetOrientation then SetOrientation(ent, 0, __psycoop_hub_portal_yaw, 0) end
+            if SetEntityColor then SetEntityColor(ent, 0.90, 0.35, 1.0) end
             if EnableAuras then EnableAuras(1) end
             if SetEntityAuraColor then SetEntityAuraColor(ent, 0.85, 0.25, 1.0, 1.0) end
             __psycoop_set_ent_visible(ent, 1)
@@ -2858,6 +2936,35 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         }
     end
 
+    function __psycoop_spawn_portal_mesh(tagName)
+        if not SpawnScript or not LoadMesh then return nil end
+        local ent = SpawnScript('Global.OtherEntities.Mover', tagName)
+        if not ent then ent = SpawnScript('Global.Props.Geometry', tagName) end
+        if not ent then return nil end
+        __psycoop_make_visual_only(ent)
+        local sx = 2.4
+        local loaded = 0
+        if LoadMesh(ent, 'GlobalModels/Objects/HeldObjects/MindDoorInventory.plb') then
+            loaded = 1
+            sx = 3.2
+        elseif LoadMesh(ent, 'GlobalModels/FX_Models/ThoughtBubble_Spikes.plb') then
+            loaded = 1
+            sx = 2.4
+        elseif LoadMesh(ent, 'characters/thoughtbubble.plb') then
+            loaded = 1
+            sx = 2.4
+            if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1) end
+        end
+        if loaded == 0 then
+            if KillScript then KillScript(ent) end
+            return nil
+        end
+        __psycoop_make_visual_only(ent)
+        if SetScale then SetScale(ent, sx, sx, sx) end
+        __psycoop_set_ent_visible(ent, 1)
+        return ent
+    end
+
     function __psycoop_clear_world_portal(slot)
         __psycoop_world_portals[slot] = nil
         local ent = __psycoop_world_portal_ents[slot]
@@ -2865,14 +2972,19 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             if KillScript then KillScript(ent) end
             __psycoop_world_portal_ents[slot] = nil
         end
+        if __psycoop_world_portal_beams and __psycoop_world_portal_beams[slot] then
+            if KillScript then KillScript(__psycoop_world_portal_beams[slot]) end
+            __psycoop_world_portal_beams[slot] = nil
+        end
         if __psycoop_near_portal_slot == slot then
             __psycoop_near_portal_slot = -1
         end
     end
 
     function __psycoop_tick_world_portals()
+        if not __psycoop_world_portal_beams then __psycoop_world_portal_beams = {} end
         local best_slot = -1
-        local best_dist2 = 78400
+        local best_dist2 = 90000
         local lx, ly, lz = nil, nil, nil
         if Global and Global.player and GetPosition then
             lx, ly, lz = GetPosition(Global.player)
@@ -2890,31 +3002,41 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         local k, wp = next(__psycoop_world_portals, nil)
         while k ~= nil do
             local ent = __psycoop_world_portal_ents[k]
+            local beam = __psycoop_world_portal_beams[k]
             if wp and wp.src == __psycoop_level and Global and Global.player then
                 if (not ent) or (IsDead and IsDead(ent) == 1) then
-                    ent = __psycoop_spawn_fx_prop('PsyCoopDropPortal_' .. k, 'characters/thoughtbubble.plb')
+                    ent = __psycoop_spawn_portal_mesh('PsyCoopDropPortal_' .. k)
                     __psycoop_world_portal_ents[k] = ent
-                    if ent and LoadAnim then
-                        LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1)
+                end
+                if (not beam) or (IsDead and IsDead(beam) == 1) then
+                    beam = __psycoop_spawn_fx_prop('PsyCoopDropBeam_' .. k, 'GlobalModels/FX_Models/PsiBlast/MillaPsiRail.plb')
+                    if not beam then
+                        beam = __psycoop_spawn_fx_prop('PsyCoopDropBeam_' .. k, 'GlobalModels/FX_Models/PsiBlast/PsiRail.plb')
                     end
+                    if beam and SetScale then SetScale(beam, 2.4, 2.4, 2.4) end
+                    __psycoop_world_portal_beams[k] = beam
+                end
+                local pr, pg, pb = 0.88, 0.28, 1.0
+                if wp.dest == "CAMA" then
+                    pr, pg, pb = 0.15, 0.90, 1.0
+                elseif wp.dest == "CU" then
+                    pr, pg, pb = 1.0, 0.78, 0.20
                 end
                 if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
                     SetPosition(ent, wp.x, wp.y + bob, wp.z)
                     if SetOrientation then SetOrientation(ent, 0, yaw, 0) end
+                    if SetEntityColor then SetEntityColor(ent, pr, pg, pb) end
                     if EnableAuras then EnableAuras(1) end
-                    if SetEntityAuraColor then
-                        if wp.dest == "CAMA" then
-                            -- Diablo Town Portal cyan-blue glow
-                            SetEntityAuraColor(ent, 0.15, 0.90, 1.0, 1.0)
-                        elseif wp.dest == "CU" then
-                            -- Collective Unconscious Door Room golden psychic glow
-                            SetEntityAuraColor(ent, 1.0, 0.78, 0.20, 1.0)
-                        else
-                            -- Destination Psychic Rift violet-magenta glow
-                            SetEntityAuraColor(ent, 0.88, 0.28, 1.0, 1.0)
-                        end
-                    end
+                    if SetEntityAuraColor then SetEntityAuraColor(ent, pr, pg, pb, 1.0) end
                     __psycoop_set_ent_visible(ent, 1)
+                end
+                if beam and SetPosition and (not IsDead or IsDead(beam) ~= 1) then
+                    SetPosition(beam, wp.x, wp.y - 30, wp.z)
+                    if SetOrientation then SetOrientation(beam, -90, yaw, 0) end
+                    if SetEntityColor then SetEntityColor(beam, pr, pg, pb) end
+                    if EnableAuras then EnableAuras(1) end
+                    if SetEntityAuraColor then SetEntityAuraColor(beam, pr, pg, pb, 1.0) end
+                    __psycoop_set_ent_visible(beam, 1)
                 end
                 local near_this = 0
                 if lx then
@@ -2930,15 +3052,14 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                 end
                 if DrawText then
                     if near_this == 1 then
-                        DrawText(wp.x, wp.y + 115 + bob, wp.z, "[ PRESS E ] " .. wp.owner .. "'s Portal -> " .. wp.label, 1.0)
+                        DrawText(wp.x, wp.y + 135 + bob, wp.z, "[ PRESS E ] Enter " .. wp.owner .. "'s Portal -> " .. wp.label, 1.0)
                     else
-                        DrawText(wp.x, wp.y + 115 + bob, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label, 1.0)
+                        DrawText(wp.x, wp.y + 135 + bob, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label, 1.0)
                     end
                 end
             else
-                if ent then
-                    __psycoop_set_ent_visible(ent, 0)
-                end
+                if ent then __psycoop_set_ent_visible(ent, 0) end
+                if beam then __psycoop_set_ent_visible(beam, 0) end
             end
             k, wp = next(__psycoop_world_portals, k)
         end
@@ -2955,7 +3076,8 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
     -- All meshes & animations are verified common.ppf/common.apf assets available in all 50 levels.
     function __psycoop_spawn_fx_prop(tagName, meshPath)
         if not SpawnScript or not LoadMesh then return nil end
-        local ent = SpawnScript('Global.Props.Geometry', tagName)
+        local ent = SpawnScript('Global.OtherEntities.Mover', tagName)
+        if not ent then ent = SpawnScript('Global.Props.Geometry', tagName) end
         if not ent then return nil end
         __psycoop_make_visual_only(ent)
         if not LoadMesh(ent, meshPath) then
@@ -3239,45 +3361,50 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             force_all = 1
         end
         local emitted = 0
-        local k, ent = next(__psycoop_npc_tracked, nil)
-        while k ~= nil and emitted < 20 do
-            if ent and (not IsDead or IsDead(ent) ~= 1) then
-                local x, y, z = GetPosition(ent)
-                local rx, ry, rz = GetOrientation(ent)
-                if x and ry then
-                    local anim = ""
-                    if __psycoop_npc_anim_paths and type(__psycoop_npc_anim_paths[k]) == "string" then
-                        anim = __psycoop_npc_anim_paths[k]
-                    elseif GetCurrentAnimName then
-                        anim = GetCurrentAnimName(ent) or ""
-                    end
-                    local prev = __psycoop_npc_last_host[k]
-                    local changed = force_all
-                    if type(prev) ~= "table" then
-                        changed = 1
-                    else
-                        local dx = x - prev.x
-                        local dy = y - prev.y
-                        local dz = z - prev.z
-                        local dry = ry - prev.ry
-                        if dry < 0 then dry = -dry end
-                        if (dx * dx + dy * dy + dz * dz) > 4.0 or dry > 4.0 or prev.anim ~= anim then
+        local pass = 1
+        while pass <= 2 and emitted < 24 do
+            local k, ent = next(__psycoop_npc_tracked, nil)
+            while k ~= nil and emitted < 24 do
+                local is_en = (__psycoop_is_combat_enemy and __psycoop_is_combat_enemy(ent) == 1) and 1 or 0
+                if ((pass == 1 and is_en == 1) or (pass == 2 and is_en == 0)) and ent and (not IsDead or IsDead(ent) ~= 1) then
+                    local x, y, z = GetPosition(ent)
+                    local rx, ry, rz = GetOrientation(ent)
+                    if x and ry then
+                        local anim = ""
+                        if __psycoop_npc_anim_paths and type(__psycoop_npc_anim_paths[k]) == "string" then
+                            anim = __psycoop_npc_anim_paths[k]
+                        elseif GetCurrentAnimName then
+                            anim = GetCurrentAnimName(ent) or ""
+                        end
+                        local prev = __psycoop_npc_last_host[k]
+                        local changed = force_all
+                        if type(prev) ~= "table" then
                             changed = 1
-                        end
-                    end
-                    if changed == 1 then
-                        __psycoop_npc_last_host[k] = {x = x, y = y, z = z, ry = ry, anim = anim}
-                        local line = __psycoop_clean_field(k) .. "|" .. x .. "|" .. y .. "|" .. z .. "|" .. ry .. "|" .. __psycoop_clean_field(anim)
-                        if __psycoop_npc_states_csv == "" then
-                            __psycoop_npc_states_csv = line
                         else
-                            __psycoop_npc_states_csv = __psycoop_npc_states_csv .. "\n" .. line
+                            local dx = x - prev.x
+                            local dy = y - prev.y
+                            local dz = z - prev.z
+                            local dry = ry - prev.ry
+                            if dry < 0 then dry = -dry end
+                            if (dx * dx + dy * dy + dz * dz) > 4.0 or dry > 4.0 or prev.anim ~= anim then
+                                changed = 1
+                            end
                         end
-                        emitted = emitted + 1
+                        if changed == 1 then
+                            __psycoop_npc_last_host[k] = {x = x, y = y, z = z, ry = ry, anim = anim}
+                            local line = __psycoop_clean_field(k) .. "|" .. x .. "|" .. y .. "|" .. z .. "|" .. ry .. "|" .. __psycoop_clean_field(anim)
+                            if __psycoop_npc_states_csv == "" then
+                                __psycoop_npc_states_csv = line
+                            else
+                                __psycoop_npc_states_csv = __psycoop_npc_states_csv .. "\n" .. line
+                            end
+                            emitted = emitted + 1
+                        end
                     end
                 end
+                k, ent = next(__psycoop_npc_tracked, k)
             end
-            k, ent = next(__psycoop_npc_tracked, k)
+            pass = pass + 1
         end
     end
 
@@ -3288,9 +3415,11 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         if __psycoop_npc_cache_lvl ~= lvl then
             __psycoop_npc_cache_lvl = lvl
             __psycoop_npc_cache = {}
+            __psycoop_npc_targets = {}
             __psycoop_npc_last_host = {}
             __psycoop_npc_last_client_anim = {}
         end
+        if not __psycoop_npc_targets then __psycoop_npc_targets = {} end
         local ent = __psycoop_npc_cache[name]
         if not ent or (IsDead and IsDead(ent) == 1) then
             ent = FindScriptObject(name)
@@ -3298,6 +3427,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             if ent == (Global and Global.player) or ent == __psycoop_local_avatar then return end
             __psycoop_npc_cache[name] = ent
         end
+        __psycoop_npc_targets[name] = {ent = ent, x = x, y = y, z = z, ry = ry, ttl = 45}
         if GetPosition and SetPosition then
             local cx, cy, cz = GetPosition(ent)
             if cx then
@@ -3305,10 +3435,10 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                 local dy = y - cy
                 local dz = z - cz
                 local dist2 = dx * dx + dy * dy + dz * dz
-                if dist2 > 78400.0 then
+                if dist2 > 62500.0 then
                     SetPosition(ent, x, y, z)
                 elseif dist2 > 1.0 then
-                    SetPosition(ent, cx + dx * 0.45, cy + dy * 0.45, cz + dz * 0.45)
+                    SetPosition(ent, cx + dx * 0.55, cy + dy * 0.55, cz + dz * 0.55)
                 end
             else
                 SetPosition(ent, x, y, z)
@@ -3330,6 +3460,39 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         end
         if __psycoop_client_check_boss_attack then
             __psycoop_client_check_boss_attack(ent, name, x, y, z, anim)
+        end
+    end
+
+    function __psycoop_tick_client_npcs()
+        if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 then return end
+        if not __psycoop_npc_targets or not SetPosition then return end
+        local k, t = next(__psycoop_npc_targets, nil)
+        while k ~= nil do
+            local ent = t and t.ent
+            if (not t) or (not ent) or (IsDead and IsDead(ent) == 1) or (t.ttl or 0) <= 0 then
+                __psycoop_npc_targets[k] = nil
+            else
+                t.ttl = t.ttl - 1
+                if GetPosition then
+                    local cx, cy, cz = GetPosition(ent)
+                    if cx then
+                        local dx = t.x - cx
+                        local dy = t.y - cy
+                        local dz = t.z - cz
+                        local d2 = dx * dx + dy * dy + dz * dz
+                        if d2 > 62500.0 then
+                            SetPosition(ent, t.x, t.y, t.z)
+                        elseif d2 > 0.5 then
+                            SetPosition(ent, cx + dx * 0.55, cy + dy * 0.55, cz + dz * 0.55)
+                        end
+                    end
+                else
+                    SetPosition(ent, t.x, t.y, t.z)
+                end
+                if SetOrientation then SetOrientation(ent, 0, t.ry, 0) end
+                if SetVelocity then SetVelocity(ent, 0, 0, 0) end
+            end
+            k, t = next(__psycoop_npc_targets, k)
         end
     end
 )lua";
@@ -3769,6 +3932,8 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_hub_portal_pos = nil
             __psycoop_in_hub_portal = 0
             __psycoop_world_portal_ents = {}
+            __psycoop_world_portal_beams = {}
+            __psycoop_npc_targets = {}
             __psycoop_near_portal_slot = -1
             __psycoop_prev_near_portal = -1
             __psycoop_puppets = {}
@@ -3857,6 +4022,8 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_prev_py = __psycoop_py
             __psycoop_prev_pz = __psycoop_pz
             __psycoop_poll_player_stats(p)
+            if __psycoop_tick_player_collision then __psycoop_tick_player_collision() end
+            if __psycoop_tick_client_npcs then __psycoop_tick_client_npcs() end
         end
         if __psycoop_keep_cutscenes == 0 and Global and Global.cutsceneScript then
             local cs = Global.cutsceneScript
@@ -4205,15 +4372,15 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
     end
 
     -- Server-wide Unlock All Key Items & Collective Unconscious (10 Mental Doors) helpers (Lua 4.0)
-    __psycoop_unlock_all_items = 0
-    __psycoop_unlock_cu_doors = 0
-    __psycoop_pending_cu_entry = 0
-    __psycoop_items_granted_lvl = ""
-    __psycoop_cu_doors_unlocked_lvl = ""
-    __psycoop_player_collision = 0
-    __psycoop_friendly_fire = 0
-    __psycoop_ff_iframes = 0
-    __psycoop_ff_last_seq = {}
+    if __psycoop_unlock_all_items == nil then __psycoop_unlock_all_items = 0 end
+    if __psycoop_unlock_cu_doors == nil then __psycoop_unlock_cu_doors = 0 end
+    if __psycoop_pending_cu_entry == nil then __psycoop_pending_cu_entry = 0 end
+    if __psycoop_items_granted_lvl == nil then __psycoop_items_granted_lvl = "" end
+    if __psycoop_cu_doors_unlocked_lvl == nil then __psycoop_cu_doors_unlocked_lvl = "" end
+    if __psycoop_player_collision == nil then __psycoop_player_collision = 0 end
+    if __psycoop_friendly_fire == nil then __psycoop_friendly_fire = 0 end
+    if __psycoop_ff_iframes == nil then __psycoop_ff_iframes = 0 end
+    if __psycoop_ff_last_seq == nil then __psycoop_ff_last_seq = {} end
 
     function __psycoop_set_player_collision(enabled)
         __psycoop_player_collision = (enabled == 1) and 1 or 0
@@ -4221,6 +4388,25 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
 
     function __psycoop_set_friendly_fire(enabled)
         __psycoop_friendly_fire = (enabled == 1) and 1 or 0
+    end
+
+    function __psycoop_hurt_local_player(dmg, isFF)
+        if not Global or not Global.player or not dmg or dmg <= 0 then return end
+        local p = Global.player
+        local prev_ff = __psycoop_in_ff_dmg or 0
+        __psycoop_in_ff_dmg = (isFF == 1) and 1 or 0
+        if p.subtractHealth then
+            p:subtractHealth(dmg)
+        elseif p.adjustHealth then
+            p:adjustHealth(-dmg)
+        elseif p.addHealth then
+            p:addHealth(-dmg)
+        elseif p.stats and p.stats.psiHealth then
+            local nh = p.stats.psiHealth - dmg
+            if nh < 1 then nh = 1 end
+            p.stats.psiHealth = nh
+        end
+        __psycoop_in_ff_dmg = prev_ff
     end
 
     function __psycoop_tick_player_collision()
@@ -4231,7 +4417,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if not Global or not Global.player or not GetPosition or not SetPosition or not sqrt then return end
         local lx, ly, lz = GetPosition(Global.player)
         if not lx then return end
-        local min_r = 78.0
+        local min_r = 95.0
         local min_r2 = min_r * min_r
         local push_x = 0.0
         local push_z = 0.0
@@ -4244,7 +4430,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 if px and py and pz then
                     local dy = ly - py
                     if dy < 0 then dy = -dy end
-                    if dy < 140.0 then
+                    if dy < 150.0 then
                         local dx = lx - px
                         local dz = lz - pz
                         local d2 = dx * dx + dz * dz
@@ -4257,7 +4443,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                                 nz = dz / dist
                             end
                             local pen = min_r - dist
-                            if pen > 30.0 then pen = 30.0 end
+                            if pen > 45.0 then pen = 45.0 end
                             push_x = push_x + nx * pen
                             push_z = push_z + nz * pen
                         end
@@ -4268,11 +4454,22 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         end
         if push_x ~= 0.0 or push_z ~= 0.0 then
             local mag = sqrt(push_x * push_x + push_z * push_z)
-            if mag > 32.0 then
-                push_x = (push_x / mag) * 32.0
-                push_z = (push_z / mag) * 32.0
+            local pnx = push_x / mag
+            local pnz = push_z / mag
+            if mag > 45.0 then
+                push_x = pnx * 45.0
+                push_z = pnz * 45.0
             end
             SetPosition(Global.player, lx + push_x, ly, lz + push_z)
+            if GetVelocity and SetVelocity then
+                local vx, vy, vz = GetVelocity(Global.player)
+                if vx then
+                    local vn = vx * pnx + vz * pnz
+                    if vn < 0.0 then
+                        SetVelocity(Global.player, vx - pnx * (vn * 1.15), vy, vz - pnz * (vn * 1.15))
+                    end
+                end
+            end
         end
     end
 
@@ -4281,7 +4478,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if (__psycoop_ff_iframes or 0) > 0 then return end
         if not animName or animName == "" or __psycoop_is_combat_or_psi_anim(animName) ~= 1 then return end
         local aseq = __psycoop_anim_seq_tag(animName)
-        if aseq == "" or __psycoop_ff_last_seq[id] == aseq then return end
+        if aseq ~= "" and __psycoop_ff_last_seq[id] == aseq then return end
         if not Global or not Global.player or not GetPosition or not sqrt then return end
         local lx, ly, lz = GetPosition(Global.player)
         if not lx then return end
@@ -4294,39 +4491,31 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         local is_slam = (strfind and (strfind(a, "palmbomb", 1, 1) or strfind(a, "bubblebomb", 1, 1) or strfind(a, "slam", 1, 1))) and 1 or 0
         local hit = 0
         local dmg = 1
-        if is_slam == 1 and dist <= 340.0 then
+        if is_slam == 1 and dist <= 380.0 then
             hit = 1
             dmg = 2
-        elseif is_ranged == 1 and dist <= 850.0 and dist > 1.0 and sin and cos then
+        elseif is_ranged == 1 and dist <= 950.0 and dist > 1.0 and sin and cos then
             local rad = (ry or 0) * 0.0174532925
             local fx = sin(rad)
             local fz = cos(rad)
             local dot = (dx * fx + dz * fz) / dist
-            if dot >= 0.85 then
+            if dot >= 0.80 then
                 hit = 1
                 dmg = 1
             end
-        elseif dist <= 240.0 then
+        elseif dist <= 280.0 then
             hit = 1
             dmg = 1
         end
         if hit == 1 then
-            __psycoop_ff_last_seq[id] = aseq
-            __psycoop_ff_iframes = 24
+            if aseq ~= "" then __psycoop_ff_last_seq[id] = aseq end
+            __psycoop_ff_iframes = 22
             local p = Global.player
-            __psycoop_in_ff_dmg = 1
-            if p.addHealth then
-                p:addHealth(-dmg)
-            elseif p.stats and p.stats.psiHealth then
-                local nh = p.stats.psiHealth - dmg
-                if nh < 1 then nh = 1 end
-                p.stats.psiHealth = nh
-            end
-            __psycoop_in_ff_dmg = 0
+            __psycoop_hurt_local_player(dmg, 1)
             if SetVelocity then
                 local nx = (dist > 1.0) and (dx / dist) or 1.0
                 local nz = (dist > 1.0) and (dz / dist) or 0.0
-                SetVelocity(p, nx * 420.0, 260.0, nz * 420.0)
+                SetVelocity(p, nx * 460.0, 290.0, nz * 460.0)
             end
             local tgt = __psycoop_local_avatar or p
             if tgt and SetEntityAuraColor then
@@ -4341,12 +4530,23 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
     end
 
     function __psycoop_grant_item_safe(itemName, scriptPath)
-        if not Global or not Global.player or not SpawnScript then return end
+        if not Global or not Global.player then return end
         local p = Global.player
-        if p.isInInventory and p:isInInventory(itemName) then return end
-        local ent = SpawnScript(scriptPath, itemName)
+        -- CRITICAL Lua 4.0 check: 0 is TRUTHY in Lua 4.0, so must check has ~= 0!
+        if p.isInInventory then
+            local has = p:isInInventory(itemName)
+            if has and has ~= 0 then return end
+        end
+        local ent = nil
+        if FindScriptObject then ent = FindScriptObject(itemName) end
+        if (not ent) and SpawnScript then
+            ent = SpawnScript(scriptPath, itemName)
+        end
         if ent and p.addToInventory then
-            p:addToInventory(ent)
+            local prev_re = __psycoop_remote_event or 0
+            __psycoop_remote_event = 1
+            p:addToInventory(ent, 1)
+            __psycoop_remote_event = prev_re
         end
     end
 
@@ -4504,11 +4704,19 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
 
 constexpr const char* kSharedLuaHelperChunk4 = R"lua(
     -- Multi-Player Boss Aggro, Cooperative Boss/Enemy Damage Sync, and Enemy Difficulty Engine (Lua 4.0)
-    __psycoop_is_area_host = 0
-    __psycoop_enemy_dmg_pct = 100
-    __psycoop_enemy_hp_pct = 100
-    __psycoop_enemy_spd_pct = 100
+    if __psycoop_is_area_host == nil then __psycoop_is_area_host = 0 end
+    if __psycoop_enemy_dmg_pct == nil then __psycoop_enemy_dmg_pct = 100 end
+    if __psycoop_enemy_hp_pct == nil then __psycoop_enemy_hp_pct = 100 end
+    if __psycoop_enemy_spd_pct == nil then __psycoop_enemy_spd_pct = 100 end
+    if __psycoop_coop_revive == nil then __psycoop_coop_revive = 1 end
+    if __psycoop_shared_healing == nil then __psycoop_shared_healing = 1 end
+    __psycoop_boss_hud_info = ""
     __psycoop_in_ff_dmg = 0
+    __psycoop_in_team_heal = 0
+    __psycoop_team_heal_cd = 0
+    __psycoop_local_downed = 0
+    __psycoop_downed_ticks = 0
+    __psycoop_puppet_downed = {}
     __psycoop_player_dmg_accum = 0.0
     __psycoop_boss_scan_ticks = 0
     __psycoop_boss_aggro_ticks = 0
@@ -4535,6 +4743,10 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
         __psycoop_boss_aggro_ticks = 0
         __psycoop_boss_rot_ticks = 0
         __psycoop_boss_hit_iframes = 0
+        __psycoop_boss_hud_info = ""
+        __psycoop_local_downed = 0
+        __psycoop_downed_ticks = 0
+        __psycoop_puppet_downed = {}
         __psycoop_player_dmg_accum = 0.0
         __psycoop_local_atk_pending_seq = ""
         __psycoop_local_atk_pending_anim = ""
@@ -4688,28 +4900,109 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
         end
     end
 
+    function __psycoop_scale_incoming_dmg(posDmg)
+        if not posDmg or posDmg <= 0 then return 0 end
+        if (__psycoop_in_ff_dmg or 0) == 1 then return posDmg end
+        local pct = __psycoop_enemy_dmg_pct or 100
+        if pct == 100 then return posDmg end
+        local raw = posDmg * (pct / 100.0)
+        __psycoop_player_dmg_accum = (__psycoop_player_dmg_accum or 0.0) + raw
+        local apply = floor and floor(__psycoop_player_dmg_accum + 0.0001) or __psycoop_player_dmg_accum
+        if apply < 1 and pct >= 100 then apply = 1 end
+        if apply < 1 then return 0 end
+        __psycoop_player_dmg_accum = __psycoop_player_dmg_accum - apply
+        if __psycoop_player_dmg_accum < 0.0 then __psycoop_player_dmg_accum = 0.0 end
+        return apply
+    end
+
+    function __psycoop_try_enter_downed(p, incomingDmg)
+        if __psycoop_coop_revive ~= 1 or (__psycoop_local_downed or 0) == 1 then return 0 end
+        if not p or not p.stats or not p.stats.psiHealth then return 0 end
+        if (p.stats.psiHealth - incomingDmg) > 0 then return 0 end
+        -- Only enter Psychic Stasis when at least 1 remote teammate is alive in this map
+        local has_mate = 0
+        if __psycoop_puppets and next then
+            local k, pup = next(__psycoop_puppets, nil)
+            while k ~= nil do
+                if pup and (not IsDead or IsDead(pup) ~= 1) and (__psycoop_puppet_downed[k] or 0) == 0 then
+                    has_mate = 1
+                    break
+                end
+                k, pup = next(__psycoop_puppets, k)
+            end
+        end
+        if has_mate == 0 then return 0 end
+        __psycoop_local_downed = 1
+        __psycoop_downed_ticks = 600
+        p.stats.psiHealth = 1
+        if PausePlayerControls then PausePlayerControls(1) end
+        __psycoop_play_sfx("AlertDefault")
+        __psycoop_hud_msg("[psycoopdx] DOWNED! A teammate can walk up to revive you (20s)!")
+        if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
+            __psycoop_queue_world_event("REV", __psycoop_level, "DOWN", "", 0)
+        end
+        return 1
+    end
+
+    function __psycoop_maybe_share_heal(delta)
+        if __psycoop_shared_healing ~= 1 or (__psycoop_in_team_heal or 0) == 1 then return end
+        if not delta or delta <= 0 then return end
+        if (__psycoop_team_heal_cd or 0) > 0 then return end
+        if (__psycoop_level or "") == "" then return end
+        __psycoop_team_heal_cd = 18
+        if __psycoop_queue_world_event then
+            __psycoop_queue_world_event("TH", __psycoop_level, "team", "1", 1)
+        end
+    end
+
     function __psycoop_hook_player_damage_scale()
         if not Global or not Global.player then return end
         local p = Global.player
+        if p.subtractHealth and not p.__psycoop_orig_sub_health then
+            p.__psycoop_orig_sub_health = p.subtractHealth
+            p.subtractHealth = function(self, amt, a2, a3)
+                local orig = self and self.__psycoop_orig_sub_health
+                if not orig then return end
+                if (__psycoop_local_downed or 0) == 1 then return end
+                if type(amt) == "number" and amt > 0 then
+                    local scaled = __psycoop_scale_incoming_dmg(amt)
+                    if scaled <= 0 then return end
+                    if __psycoop_try_enter_downed(self, scaled) == 1 then return end
+                    return orig(self, scaled, a2, a3)
+                end
+                return orig(self, amt, a2, a3)
+            end
+        end
+        if p.adjustHealth and not p.__psycoop_orig_adj_health then
+            p.__psycoop_orig_adj_health = p.adjustHealth
+            p.adjustHealth = function(self, delta, a2, a3)
+                local orig = self and self.__psycoop_orig_adj_health
+                if not orig then return end
+                if type(delta) == "number" and delta < 0 then
+                    if (__psycoop_local_downed or 0) == 1 then return end
+                    local scaled = __psycoop_scale_incoming_dmg(-delta)
+                    if scaled <= 0 then return end
+                    if __psycoop_try_enter_downed(self, scaled) == 1 then return end
+                    return orig(self, -scaled, a2, a3)
+                elseif type(delta) == "number" and delta > 0 then
+                    __psycoop_maybe_share_heal(delta)
+                end
+                return orig(self, delta, a2, a3)
+            end
+        end
         if p.addHealth and not p.__psycoop_orig_add_health then
             p.__psycoop_orig_add_health = p.addHealth
             p.addHealth = function(self, delta, a2, a3)
                 local orig = self and self.__psycoop_orig_add_health
                 if not orig then return end
-                if type(delta) == "number" and delta < 0 and (__psycoop_in_ff_dmg or 0) == 0 then
-                    local pct = __psycoop_enemy_dmg_pct or 100
-                    if pct ~= 100 then
-                        local raw = (-delta) * (pct / 100.0)
-                        __psycoop_player_dmg_accum = (__psycoop_player_dmg_accum or 0.0) + raw
-                        local apply = floor and floor(__psycoop_player_dmg_accum + 0.0001) or __psycoop_player_dmg_accum
-                        if apply < 1 and pct >= 100 then apply = 1 end
-                        if apply < 1 then
-                            return
-                        end
-                        __psycoop_player_dmg_accum = __psycoop_player_dmg_accum - apply
-                        if __psycoop_player_dmg_accum < 0.0 then __psycoop_player_dmg_accum = 0.0 end
-                        return orig(self, -apply, a2, a3)
-                    end
+                if type(delta) == "number" and delta < 0 then
+                    if (__psycoop_local_downed or 0) == 1 then return end
+                    local scaled = __psycoop_scale_incoming_dmg(-delta)
+                    if scaled <= 0 then return end
+                    if __psycoop_try_enter_downed(self, scaled) == 1 then return end
+                    return orig(self, -scaled, a2, a3)
+                elseif type(delta) == "number" and delta > 0 then
+                    __psycoop_maybe_share_heal(delta)
                 end
                 return orig(self, delta, a2, a3)
             end
@@ -4994,7 +5287,11 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             __psycoop_boss_hit_iframes = 42
             local dmg = (is_boss == 1) and 2 or 1
             local p = Global.player
-            if p.addHealth then
+            if __psycoop_hurt_local_player then
+                __psycoop_hurt_local_player(dmg, 0)
+            elseif p.subtractHealth then
+                p:subtractHealth(dmg)
+            elseif p.addHealth then
                 p:addHealth(-dmg)
             end
             if SetVelocity then
@@ -5095,9 +5392,11 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             tk, tv = next(__psycoop_enemy_threat, tk)
         end
 
+        local boss_hud = ""
         local k, ent = next(__psycoop_tracked_enemies, nil)
         while k ~= nil do
             if ent and (not IsDead or IsDead(ent) ~= 1) then
+                local chosen_slot = -1
                 if remote_cnt == 0 then
                     __psycoop_assign_enemy_target(ent, Global.player)
                     __psycoop_enemy_target_slot[k] = -1
@@ -5124,8 +5423,21 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
                             i = i + 1
                         end
                         __psycoop_assign_enemy_target(ent, cands_ent[best_i])
-                        __psycoop_enemy_target_slot[k] = cands_slot[best_i]
+                        chosen_slot = cands_slot[best_i]
+                        __psycoop_enemy_target_slot[k] = chosen_slot
                     end
+                end
+                if boss_hud == "" and __psycoop_is_boss_entity(ent) == 1 then
+                    local hp_pct = 100
+                    if type(ent.HP) == "number" and type(ent.maxHP) == "number" and ent.maxHP > 0 then
+                        hp_pct = floor and floor((ent.HP * 100.0) / ent.maxHP + 0.5) or 100
+                        if hp_pct < 0 then hp_pct = 0 elseif hp_pct > 100 then hp_pct = 100 end
+                    end
+                    local tname = "Host"
+                    if chosen_slot >= 0 then
+                        tname = __psycoop_puppet_names[chosen_slot] or ("Player " .. chosen_slot)
+                    end
+                    boss_hud = __psycoop_clean_field(k) .. "|" .. tostring(hp_pct) .. "|" .. __psycoop_clean_field(tname)
                 end
             else
                 __psycoop_tracked_enemies[k] = nil
@@ -5133,6 +5445,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             end
             k, ent = next(__psycoop_tracked_enemies, k)
         end
+        __psycoop_boss_hud_info = boss_hud
     end
 
     function __psycoop_atan2_deg(dx, dz)
@@ -5188,11 +5501,175 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         end
     end
 
+    function __psycoop_set_coop_revive(enabled)
+        __psycoop_coop_revive = (enabled == 1) and 1 or 0
+        if __psycoop_coop_revive == 0 and (__psycoop_local_downed or 0) == 1 then
+            __psycoop_local_downed = 0
+            __psycoop_downed_ticks = 0
+            if PausePlayerControls then PausePlayerControls(0) end
+        end
+    end
+
+    function __psycoop_set_shared_healing(enabled)
+        __psycoop_shared_healing = (enabled == 1) and 1 or 0
+    end
+
+    function __psycoop_apply_team_heal(lvl, val)
+        if __psycoop_shared_healing ~= 1 then return end
+        if lvl and lvl ~= "" and lvl ~= (__psycoop_level or "") then return end
+        if not Global or not Global.player then return end
+        local p = Global.player
+        local amt = tonumber and tonumber(val) or 1
+        if not amt or amt <= 0 then amt = 1 end
+        if amt > 3 then amt = 3 end
+        __psycoop_in_team_heal = 1
+        if p.addHealth then
+            p:addHealth(amt)
+        elseif p.adjustHealth then
+            p:adjustHealth(amt)
+        elseif p.stats and p.stats.psiHealth and p.stats.maxHealth then
+            local nh = p.stats.psiHealth + amt
+            if nh > p.stats.maxHealth then nh = p.stats.maxHealth end
+            p.stats.psiHealth = nh
+        end
+        __psycoop_in_team_heal = 0
+        local tgt = __psycoop_local_avatar or p
+        if tgt and SetEntityAuraColor then
+            if EnableAuras then EnableAuras(1) end
+            SetEntityAuraColor(tgt, 0.25, 0.98, 0.55, 1.0)
+            __psycoop_emote_aura_ticks = 20
+        end
+    end
+
+    function __psycoop_apply_revive_event(lvl, action, slotStr)
+        if lvl and lvl ~= "" and lvl ~= (__psycoop_level or "") then return end
+        local slot = tonumber and tonumber(slotStr) or -1
+        if action == "DOWN" then
+            if slot >= 0 then __psycoop_puppet_downed[slot] = 1 end
+        elseif action == "UP" then
+            if slot >= 0 then __psycoop_puppet_downed[slot] = 0 end
+            if (__psycoop_local_downed or 0) == 1 then
+                __psycoop_local_downed = 0
+                __psycoop_downed_ticks = 0
+                if PausePlayerControls then PausePlayerControls(0) end
+                local p = Global and Global.player
+                if p and p.stats then
+                    local mh = p.stats.maxHealth or 8
+                    local target_hp = floor and floor(mh * 0.5 + 0.5) or 4
+                    if target_hp < 2 then target_hp = 2 end
+                    local cur = p.stats.psiHealth or 1
+                    if target_hp > cur then
+                        __psycoop_in_team_heal = 1
+                        if p.addHealth then p:addHealth(target_hp - cur)
+                        else p.stats.psiHealth = target_hp end
+                        __psycoop_in_team_heal = 0
+                    end
+                end
+                local tgt = __psycoop_local_avatar or (Global and Global.player)
+                if tgt and SetEntityAuraColor then
+                    if EnableAuras then EnableAuras(1) end
+                    SetEntityAuraColor(tgt, 0.25, 1.0, 0.70, 1.0)
+                    __psycoop_emote_aura_ticks = 35
+                end
+                __psycoop_play_sfx("RankUpPsi")
+                __psycoop_hud_msg("[psycoopdx] You were REVIVED by a teammate!")
+            end
+        end
+    end
+
+    function __psycoop_tick_coop_revive()
+        if (__psycoop_team_heal_cd or 0) > 0 then
+            __psycoop_team_heal_cd = __psycoop_team_heal_cd - 1
+        end
+        if not Global or not Global.player or not GetPosition or not sqrt then return end
+        local lx, ly, lz = GetPosition(Global.player)
+        if not lx then return end
+
+        -- If local player is downed in Psychic Stasis, pulse distress aura and check teammate proximity
+        if (__psycoop_local_downed or 0) == 1 then
+            __psycoop_downed_ticks = (__psycoop_downed_ticks or 1) - 1
+            local tgt = __psycoop_local_avatar or Global.player
+            if tgt and SetEntityAuraColor then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(tgt, 1.0, 0.45, 0.10, 1.0)
+            end
+            if DrawText then
+                local secs = floor and floor((__psycoop_downed_ticks + 29) / 30) or 1
+                DrawText(lx, ly + 210, lz, "[ DOWNED! " .. secs .. "s - TEAMMATE WALK CLOSE TO REVIVE ]", 1.0)
+            end
+            -- Check if any alive remote puppet walked within 240 cm -> revive!
+            local k, pup = next(__psycoop_puppets, nil)
+            while k ~= nil do
+                if pup and (not IsDead or IsDead(pup) ~= 1) and (__psycoop_puppet_downed[k] or 0) == 0 then
+                    local px = __psycoop_puppet_last_x[k]
+                    local py = __psycoop_puppet_last_y[k]
+                    local pz = __psycoop_puppet_last_z[k]
+                    if px and py and pz then
+                        local dx = lx - px
+                        local dy = ly - py
+                        local dz = lz - pz
+                        if (dx * dx + dy * dy + dz * dz) <= 57600.0 then
+                            __psycoop_apply_revive_event(__psycoop_level or "", "UP", "-1")
+                            if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
+                                __psycoop_queue_world_event("REV", __psycoop_level, "UP", tostring(k), 0)
+                            end
+                            return
+                        end
+                    end
+                end
+                k, pup = next(__psycoop_puppets, k)
+            end
+            -- Bleedout timeout -> release controls and let normal death/respawn happen
+            if __psycoop_downed_ticks <= 0 then
+                __psycoop_local_downed = 0
+                if PausePlayerControls then PausePlayerControls(0) end
+                if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
+                    __psycoop_queue_world_event("REV", __psycoop_level, "BLEED", "", 0)
+                end
+                if Global.player.subtractHealth then
+                    __psycoop_in_ff_dmg = 1
+                    Global.player:subtractHealth(99)
+                    __psycoop_in_ff_dmg = 0
+                end
+            end
+            return
+        end
+
+        -- Draw overhead revive prompts above any downed teammate puppets
+        local dk, dflag = next(__psycoop_puppet_downed, nil)
+        while dk ~= nil do
+            if dflag == 1 and __psycoop_puppets[dk] then
+                local px = __psycoop_puppet_last_x[dk]
+                local py = __psycoop_puppet_last_y[dk]
+                local pz = __psycoop_puppet_last_z[dk]
+                if px and py and pz then
+                    if DrawText then
+                        DrawText(px, py + 230, pz, "[ DOWNED! WALK CLOSE TO REVIVE ]", 1.0)
+                    end
+                    local dx = lx - px
+                    local dy = ly - py
+                    local dz = lz - pz
+                    if (dx * dx + dy * dy + dz * dz) <= 57600.0 then
+                        __psycoop_puppet_downed[dk] = 0
+                        __psycoop_play_sfx("RankUpPsi")
+                        local mname = __psycoop_puppet_names[dk] or ("Player " .. dk)
+                        __psycoop_hud_msg("[psycoopdx] You revived " .. mname .. "!")
+                        if __psycoop_queue_world_event and (__psycoop_level or "") ~= "" then
+                            __psycoop_queue_world_event("REV", __psycoop_level, "UP", tostring(dk), 0)
+                        end
+                    end
+                end
+            end
+            dk, dflag = next(__psycoop_puppet_downed, dk)
+        end
+    end
+
     function __psycoop_tick_boss_combat()
         if __psycoop_boss_hit_iframes and __psycoop_boss_hit_iframes > 0 then
             __psycoop_boss_hit_iframes = __psycoop_boss_hit_iframes - 1
         end
         __psycoop_hook_player_damage_scale()
+        __psycoop_tick_coop_revive()
         __psycoop_boss_scan_ticks = (__psycoop_boss_scan_ticks or 0) + 1
         if __psycoop_boss_scan_ticks >= 30 then
             __psycoop_boss_scan_ticks = 0

@@ -519,16 +519,6 @@ def run_gui(
             profile_bar.append(edit_prof_btn)
             body.append(profile_bar)
 
-            # Step 1: Game Mode & Rules (mode-aware!)
-            lobby_group = Adw.PreferencesGroup(title=esc("Game Mode & Lobby"))
-            self.host_mode_row = Adw.ComboRow(title="Game Mode")
-            self.host_mode_row.set_model(Gtk.StringList.new([label for _, label in GAMEMODES]))
-            mode_ids = [m[0] for m in GAMEMODES]
-            if self.prefs.get("gamemode") in mode_ids:
-                self.host_mode_row.set_selected(mode_ids.index(self.prefs["gamemode"]))
-            self.host_mode_row.connect("notify::selected", lambda *_: self._on_gamemode_changed())
-            lobby_group.add(self.host_mode_row)
-
             def make_wide_list_factory() -> Gtk.SignalListItemFactory:
                 f = Gtk.SignalListItemFactory()
 
@@ -547,6 +537,20 @@ def run_gui(
                 return f
 
             self._wide_list_factory = make_wide_list_factory()
+
+            # Step 1: Game Mode & Rules (mode-aware!)
+            lobby_group = Adw.PreferencesGroup(title=esc("Game Mode & Lobby"))
+            self.host_mode_row = Adw.ComboRow(
+                title=esc("Game Mode"),
+                subtitle=esc("Shared world & progression with teammates"),
+            )
+            self.host_mode_row.set_list_factory(self._wide_list_factory)
+            self.host_mode_row.set_model(Gtk.StringList.new([label for _, label in GAMEMODES]))
+            mode_ids = [m[0] for m in GAMEMODES]
+            if self.prefs.get("gamemode") in mode_ids:
+                self.host_mode_row.set_selected(mode_ids.index(self.prefs["gamemode"]))
+            self.host_mode_row.connect("notify::selected", lambda *_: self._on_gamemode_changed())
+            lobby_group.add(self.host_mode_row)
 
             self.start_cat_row = Adw.ComboRow(title="Map Category")
             self.start_cat_row.set_list_factory(self._wide_list_factory)
@@ -654,6 +658,22 @@ def run_gui(
             )
             self.unlock_all_items_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
             self.coop_rules_group.add(self.unlock_all_items_row)
+
+            self.coop_revive_row = Adw.SwitchRow(
+                title=esc("Co-op Psychic Revive"),
+                subtitle=esc("Downed players wait in stasis for 20s so teammates can walk close and revive them"),
+                active=bool(self.prefs.get("coop_revive", True)),
+            )
+            self.coop_revive_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.coop_rules_group.add(self.coop_revive_row)
+
+            self.shared_healing_row = Adw.SwitchRow(
+                title=esc("Shared Co-op Healing"),
+                subtitle=esc("Picking up health orbs shares +1 HP with teammates in the same map"),
+                active=bool(self.prefs.get("shared_healing", True)),
+            )
+            self.shared_healing_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.coop_rules_group.add(self.shared_healing_row)
 
             self.skip_intro_row = Adw.SwitchRow(
                 title="Skip Title Menus on Launch",
@@ -775,6 +795,7 @@ def run_gui(
                 subtitle=esc("Damage dealt to players by enemies and bosses"),
                 model=Gtk.StringList.new([lbl for _, lbl in self._enemy_dmg_opts]),
             )
+            self.enemy_dmg_row.set_list_factory(self._wide_list_factory)
             edmg_vals = [v for v, _ in self._enemy_dmg_opts]
             saved_edmg = int(self.prefs.get("enemy_damage_pct", 100))
             self.enemy_dmg_row.set_selected(edmg_vals.index(saved_edmg) if saved_edmg in edmg_vals else 1)
@@ -794,6 +815,7 @@ def run_gui(
                 subtitle=esc("Higher HP scales bosses for bigger co-op parties"),
                 model=Gtk.StringList.new([lbl for _, lbl in self._enemy_hp_opts]),
             )
+            self.enemy_hp_row.set_list_factory(self._wide_list_factory)
             ehp_vals = [v for v, _ in self._enemy_hp_opts]
             saved_ehp = int(self.prefs.get("enemy_health_pct", 100))
             self.enemy_hp_row.set_selected(ehp_vals.index(saved_ehp) if saved_ehp in ehp_vals else 1)
@@ -812,6 +834,7 @@ def run_gui(
                 subtitle=esc("Movement, chase, and attack speed multiplier"),
                 model=Gtk.StringList.new([lbl for _, lbl in self._enemy_spd_opts]),
             )
+            self.enemy_spd_row.set_list_factory(self._wide_list_factory)
             espd_vals = [v for v, _ in self._enemy_spd_opts]
             saved_espd = int(self.prefs.get("enemy_speed_pct", 100))
             self.enemy_spd_row.set_selected(espd_vals.index(saved_espd) if saved_espd in espd_vals else 1)
@@ -1647,6 +1670,16 @@ def run_gui(
 
         def _refresh_gamemode_controls(self) -> None:
             mode_id = GAMEMODES[self.host_mode_row.get_selected()][0]
+            mode_subtitles = {
+                "coop": "Shared world, bosses, saves, psychic revive & team healing",
+                "hide_and_seek": "Seeker freeze countdown, hidden radar & tag scoring",
+                "tag": "Timed hot-potato chase with survival points",
+                "figment_hunt": "Race teammates to collect figments & cards to target score",
+                "king_of_the_mind": "Hold the rotating golden psychic beacon for points",
+                "mental_race": "5-checkpoint circuit race across the map",
+                "infection": "Survive the growing swarm of infected Censors",
+            }
+            self.host_mode_row.set_subtitle(esc(mode_subtitles.get(mode_id, "")))
             is_coop = mode_id == "coop"
             free_roam = self.free_roam_override_row.get_active()
             self.coop_rules_group.set_visible(is_coop)
@@ -1717,6 +1750,8 @@ def run_gui(
             self.prefs["enemy_damage_pct"] = self._enemy_dmg_opts[self.enemy_dmg_row.get_selected()][0]
             self.prefs["enemy_health_pct"] = self._enemy_hp_opts[self.enemy_hp_row.get_selected()][0]
             self.prefs["enemy_speed_pct"] = self._enemy_spd_opts[self.enemy_spd_row.get_selected()][0]
+            self.prefs["coop_revive"] = self.coop_revive_row.get_active()
+            self.prefs["shared_healing"] = self.shared_healing_row.get_active()
             self.prefs["show_story_intro"] = self.show_story_intro_row.get_active()
             self.prefs["free_roam_override"] = self.free_roam_override_row.get_active()
             slot_idx = self.save_slot_row.get_selected()
@@ -2272,6 +2307,8 @@ def run_gui(
                 enemy_damage_pct=self._enemy_dmg_opts[self.enemy_dmg_row.get_selected()][0],
                 enemy_health_pct=self._enemy_hp_opts[self.enemy_hp_row.get_selected()][0],
                 enemy_speed_pct=self._enemy_spd_opts[self.enemy_spd_row.get_selected()][0],
+                coop_revive=self.coop_revive_row.get_active() if is_coop else False,
+                shared_healing=self.shared_healing_row.get_active() if is_coop else False,
             )
             self._do_launch(cfg)
 

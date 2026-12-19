@@ -134,6 +134,8 @@ public struct CoopLaunchConfig: Sendable {
     public var enemyDamagePct: Int
     public var enemyHealthPct: Int
     public var enemySpeedPct: Int
+    public var coopRevive: Bool
+    public var sharedHealing: Bool
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
@@ -145,7 +147,8 @@ public struct CoopLaunchConfig: Sendable {
                 hideTimeSec: Int = 20, roundTimeSec: Int = 180, caughtJoinSeekers: Bool = true,
                 initialSeekers: Int = 1, seekerStartMap: String = "CAMA", tagShieldSec: Int = 3,
                 scoreGoal: Int = 200, playerCollision: Bool = false, friendlyFire: Bool = false,
-                enemyDamagePct: Int = 100, enemyHealthPct: Int = 100, enemySpeedPct: Int = 100) {
+                enemyDamagePct: Int = 100, enemyHealthPct: Int = 100, enemySpeedPct: Int = 100,
+                coopRevive: Bool = true, sharedHealing: Bool = true) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -179,6 +182,8 @@ public struct CoopLaunchConfig: Sendable {
         self.enemyDamagePct = enemyDamagePct
         self.enemyHealthPct = enemyHealthPct
         self.enemySpeedPct = enemySpeedPct
+        self.coopRevive = coopRevive
+        self.sharedHealing = sharedHealing
     }
 }
 
@@ -1163,6 +1168,8 @@ public enum GameLauncher {
         env["PSYCOOP_ENEMY_DAMAGE_PCT"] = String(max(50, min(400, config.enemyDamagePct)))
         env["PSYCOOP_ENEMY_HEALTH_PCT"] = String(max(50, min(500, config.enemyHealthPct)))
         env["PSYCOOP_ENEMY_SPEED_PCT"] = String(max(50, min(250, config.enemySpeedPct)))
+        env["PSYCOOP_COOP_REVIVE"] = config.coopRevive ? "1" : "0"
+        env["PSYCOOP_SHARED_HEALING"] = config.sharedHealing ? "1" : "0"
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"

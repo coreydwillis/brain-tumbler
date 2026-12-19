@@ -1290,6 +1290,136 @@ int main() {
         hnet.stop();
     }
 
+    // 17. v0.9.51 Bug Fixes (Level-Reload Rule Resync, Lua 4.0 Items Fix, 3D Mover Portals,
+    //     Collision/PvP subtractHealth, Client Enemy Lock) & Features (Co-op Revive, Shared Heal, Boss HUD, Emotes)
+    {
+        const std::string lua_all = std::string(kSharedLuaHelperChunk1b) + kSharedLuaHelperChunk3 +
+                                    kSharedLuaHelperChunk4 + kSharedLuaHelperChunk4b;
+        // Verify Lua 4.0 truthiness fix for isInInventory (0 is truthy in Lua 4.0!)
+        PSY_CHECK(lua_all.find("if has and has ~= 0 then return end") != std::string::npos);
+        // Verify Mover-first 3D portal mesh with SetScale & beam pillar
+        PSY_CHECK(lua_all.find("__psycoop_spawn_portal_mesh") != std::string::npos);
+        PSY_CHECK(lua_all.find("SetScale(ent, sx, sx, sx)") != std::string::npos);
+        PSY_CHECK(lua_all.find("PsyCoopDropBeam_") != std::string::npos);
+        // Verify Player Collision velocity cancel & subtractHealth PvP damage helper
+        PSY_CHECK(lua_all.find("__psycoop_hurt_local_player") != std::string::npos);
+        PSY_CHECK(lua_all.find("p:subtractHealth(dmg)") != std::string::npos);
+        // Verify Client 60Hz authoritative enemy sync lock & Co-op Revive / Shared Healing
+        PSY_CHECK(lua_all.find("__psycoop_tick_client_npcs") != std::string::npos);
+        PSY_CHECK(lua_all.find("__psycoop_tick_coop_revive") != std::string::npos);
+        PSY_CHECK(lua_all.find("__psycoop_apply_team_heal") != std::string::npos);
+
+        // Wire format round-trip for TeamHeal ("TH") and ReviveAction ("REV")
+        const auto parsed_sup = parse_world_events_wire("TH|LLLL|team|1|1\nREV|LLLL|DOWN|1|0");
+        PSY_CHECK(parsed_sup.size() == 2);
+        PSY_CHECK(parsed_sup[0].kind == WorldEventKind::TeamHeal && parsed_sup[0].is_number);
+        PSY_CHECK(parsed_sup[1].kind == WorldEventKind::ReviveAction && parsed_sup[1].key == "DOWN");
+        PSY_CHECK(format_apply_world_event_lua(parsed_sup[0]).find("'TH'") != std::string::npos);
+        PSY_CHECK(format_apply_world_event_lua(parsed_sup[1]).find("'REV'") != std::string::npos);
+
+        class V0951Adapter final : public EngineAdapter {
+        public:
+            std::string level = "STMU";
+            std::string boss_status;
+            int coll_calls = 0;
+            int ff_calls = 0;
+            int items_calls = 0;
+            int revive_calls = 0;
+            int heal_calls = 0;
+            int remote_th_count = 0;
+            int remote_rev_count = 0;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return {}; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+            void set_player_collision(bool) override { ++coll_calls; }
+            void set_friendly_fire(bool) override { ++ff_calls; }
+            void set_unlock_all_items(bool) override { ++items_calls; }
+            void set_coop_revive(bool) override { ++revive_calls; }
+            void set_shared_healing(bool) override { ++heal_calls; }
+            std::string read_active_boss_status() const override { return boss_status; }
+            void apply_remote_world_event(const WorldEvent& ev) override {
+                if (ev.kind == WorldEventKind::TeamHeal) ++remote_th_count;
+                else if (ev.kind == WorldEventKind::ReviveAction) ++remote_rev_count;
+            }
+        };
+
+        V0951Adapter had;
+        V0951Adapter cad;
+        had.level = "STMU";
+        cad.level = "CAMA";
+        CoopNetworkManager hnet;
+        CoopNetworkManager cnet;
+        GameModeManager gm;
+        GameModeFxState hfx{};
+        GameModeFxState cfx{};
+        hnet.set_lan_broadcast_enabled(false);
+        hnet.configure_world_entry(true, false, "CAMA", true, true);
+        hnet.configure_interaction_rules(true, true);
+        hnet.configure_coop_support(true, true);
+        PSY_CHECK(hnet.start_host(0, "V51Host"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "V51Client"));
+        for (int i = 0; i < 12; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+        const int coll_before = had.coll_calls;
+        const int ff_before = had.ff_calls;
+        const int items_before = had.items_calls;
+
+        // Level load STMU -> CAMA MUST re-sync all rules into the new Lua VM!
+        had.level = "CAMA";
+        had.boss_status = "Lungfish|65|V51Client";
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(had.coll_calls > coll_before);
+        PSY_CHECK(had.ff_calls > ff_before);
+        PSY_CHECK(had.items_calls > items_before);
+
+        // Live Boss Status HUD rendered on Client in same map!
+        const ModeHudPanel client_hud = build_mode_hud_panel(cnet, gm);
+        PSY_CHECK(client_hud.role_banner.find("BOSS: Lungfish") != std::string::npos);
+        PSY_CHECK(client_hud.role_banner.find("TARGET: V51Client") != std::string::npos);
+        PSY_CHECK(client_hud.progress_label.find("65%") != std::string::npos);
+
+        // Transient TeamHeal + ReviveAction relay without polluting world_events_
+        const std::size_t ev_before = hnet.world_event_count();
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::TeamHeal, "CAMA", "team", "1", true}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CAMA", "DOWN", "", false}));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(had.remote_th_count == 1 && had.remote_rev_count == 1);
+        PSY_CHECK(hnet.world_event_count() == ev_before);
+
+        // Tactical emotes & Co-op support toggles
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/emote help"));
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/gg"));
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/revive off"));
+        PSY_CHECK(!hnet.coop_revive());
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/sharedheal off"));
+        PSY_CHECK(!hnet.shared_healing());
+
+        cnet.leave_multiplayer(cad);
+        hnet.stop();
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }

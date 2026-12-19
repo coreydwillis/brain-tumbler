@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.50"
+$AppVersion = "0.9.51"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -637,6 +637,8 @@ function Launch-PsyCoop([hashtable]$opts) {
     $eDmgVal = if ($opts.EnemyDamagePct) { [Math]::Max(50, [Math]::Min(400, [int]$opts.EnemyDamagePct)) } else { 100 }
     $eHpVal = if ($opts.EnemyHealthPct) { [Math]::Max(50, [Math]::Min(500, [int]$opts.EnemyHealthPct)) } else { 100 }
     $eSpdVal = if ($opts.EnemySpeedPct) { [Math]::Max(50, [Math]::Min(250, [int]$opts.EnemySpeedPct)) } else { 100 }
+    $reviveVal = if ($null -ne $opts.CoopRevive -and -not $opts.CoopRevive) { "false" } else { "true" }
+    $sharedHealVal = if ($null -ne $opts.SharedHealing -and -not $opts.SharedHealing) { "false" } else { "true" }
     $portalVal = if ($null -ne $opts.HubWarpPortal -and -not $opts.HubWarpPortal) { "false" } else { "true" }
     $storyIntroVal = if ($opts.ShowStoryIntro) { "true" } else { "false" }
     $freeRoamVal = if ($opts.FreeRoamOverride) { "true" } else { "false" }
@@ -672,6 +674,8 @@ function Launch-PsyCoop([hashtable]$opts) {
         "enemy_damage_pct = $eDmgVal"
         "enemy_health_pct = $eHpVal"
         "enemy_speed_pct = $eSpdVal"
+        "coop_revive = $reviveVal"
+        "shared_healing = $sharedHealVal"
         "hub_warp_portal = $portalVal"
         "show_story_intro = $storyIntroVal"
         "free_roam_override = $freeRoamVal"
@@ -1077,9 +1081,23 @@ $tabHost.Controls.Add($chkPlayerCollision)
 $chkFriendlyFire = New-Object System.Windows.Forms.CheckBox
 $chkFriendlyFire.Text = "Friendly Fire (PvP)"
 $chkFriendlyFire.Checked = $false
-$chkFriendlyFire.Location = New-Object System.Drawing.Point(290, 290)
+$chkFriendlyFire.Location = New-Object System.Drawing.Point(210, 290)
 $chkFriendlyFire.AutoSize = $true
 $tabHost.Controls.Add($chkFriendlyFire)
+
+$chkCoopRevive = New-Object System.Windows.Forms.CheckBox
+$chkCoopRevive.Text = "Co-op Psychic Revive"
+$chkCoopRevive.Checked = $true
+$chkCoopRevive.Location = New-Object System.Drawing.Point(290, 268)
+$chkCoopRevive.AutoSize = $true
+$tabHost.Controls.Add($chkCoopRevive)
+
+$chkSharedHeal = New-Object System.Windows.Forms.CheckBox
+$chkSharedHeal.Text = "Shared Healing"
+$chkSharedHeal.Checked = $true
+$chkSharedHeal.Location = New-Object System.Drawing.Point(368, 290)
+$chkSharedHeal.AutoSize = $true
+$tabHost.Controls.Add($chkSharedHeal)
 
 Add-FieldLabel $tabHost "Enemy Scaling:" 16 316 | Out-Null
 $EnemyDmgVals = @(50, 100, 150, 200, 300, 400)
@@ -1129,6 +1147,8 @@ function Update-HostModeUI {
     $chkStoryIntro.Visible = $isCoop
     $chkKeepCutscenes.Visible = $isCoop
     $chkFreeRoam.Visible = $isCoop
+    $chkCoopRevive.Visible = $isCoop
+    $chkSharedHeal.Visible = $isCoop
     $lblHideTime.Visible = (-not $isCoop)
     $cmbHideTime.Visible = (-not $isCoop)
     $cmbRoundTime.Visible = (-not $isCoop)
@@ -1381,6 +1401,8 @@ $btnHostLaunch.Add_Click({
         EnemyDamagePct    = $EnemyDmgVals[$cmbEnemyDmg.SelectedIndex]
         EnemyHealthPct    = $EnemyHpVals[$cmbEnemyHp.SelectedIndex]
         EnemySpeedPct     = $EnemySpdVals[$cmbEnemySpd.SelectedIndex]
+        CoopRevive        = if ($isCoop) { $chkCoopRevive.Checked } else { $false }
+        SharedHealing     = if ($isCoop) { $chkSharedHeal.Checked } else { $false }
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
         ShowStoryIntro    = if ($isCoop) { $chkStoryIntro.Checked } else { $false }
         FreeRoamOverride  = if ($isCoop) { $chkFreeRoam.Checked } else { $true }

@@ -138,6 +138,12 @@ final class LauncherModel: ObservableObject {
     }() {
         didSet { UserDefaults.standard.set(enemySpeedPct, forKey: "psycoop.enemySpeedPct") }
     }
+    @Published var coopRevive: Bool = (UserDefaults.standard.object(forKey: "psycoop.coopRevive") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(coopRevive, forKey: "psycoop.coopRevive") }
+    }
+    @Published var sharedHealing: Bool = (UserDefaults.standard.object(forKey: "psycoop.sharedHealing") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(sharedHealing, forKey: "psycoop.sharedHealing") }
+    }
     @Published var showStoryIntro: Bool = (UserDefaults.standard.object(forKey: "psycoop.showStoryIntro") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(showStoryIntro, forKey: "psycoop.showStoryIntro") }
     }
@@ -272,7 +278,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.50"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.51"
         return "v\(ver)"
     }()
 
@@ -645,7 +651,9 @@ final class LauncherModel: ObservableObject {
             friendlyFire: friendlyFire,
             enemyDamagePct: enemyDamagePct,
             enemyHealthPct: enemyHealthPct,
-            enemySpeedPct: enemySpeedPct
+            enemySpeedPct: enemySpeedPct,
+            coopRevive: isCoop ? coopRevive : false,
+            sharedHealing: isCoop ? sharedHealing : false
         )
         launch(cfg)
     }
@@ -1213,6 +1221,10 @@ struct ContentView: View {
                     Section("Player Interaction & Physics") {
                         Toggle("Player-to-Player Collision (Solid Blocking)", isOn: $model.playerCollision)
                         Toggle("Friendly Fire (PvP Damage & Knockback)", isOn: $model.friendlyFire)
+                        if model.hostGamemode == "coop" {
+                            Toggle("Co-op Psychic Revive (Rescue Downed Teammates)", isOn: $model.coopRevive)
+                            Toggle("Shared Co-op Healing (Health Orbs Heal Team)", isOn: $model.sharedHealing)
+                        }
                     }
 
                     Section("Enemy & Boss Difficulty") {
