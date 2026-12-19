@@ -647,6 +647,14 @@ def run_gui(
             self.unlock_all_powers_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
             self.coop_rules_group.add(self.unlock_all_powers_row)
 
+            self.unlock_all_items_row = Adw.SwitchRow(
+                title="Unlock All Key Items & Collective Unconscious Doors",
+                subtitle="Grants Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet & Bacon, and unlocks all 10 Mental Doors",
+                active=bool(self.prefs.get("unlock_all_items", False)),
+            )
+            self.unlock_all_items_row.connect("notify::active", lambda *_: self._on_lobby_setting_changed())
+            self.coop_rules_group.add(self.unlock_all_items_row)
+
             self.skip_intro_row = Adw.SwitchRow(
                 title="Skip Title Menus on Launch",
                 subtitle="Skip opening logos and title screen directly into your Co-op lobby",
@@ -658,7 +666,7 @@ def run_gui(
 
             # Party / Competitive Rules (shown ONLY for Hide & Seek, Tag, Hunt, KotH, Race, Infection)
             self.party_rules_group = Adw.PreferencesGroup(
-                title=esc("Match Rules (All 8 PSI Powers & All 48 Maps Unlocked)"),
+                title=esc("Match Rules (All 8 PSI Powers, Key Items & All 48 Maps Unlocked)"),
                 description=esc("Customize round timers, seeker count, caught-player rules, and Seeker Start Map."),
             )
             self.round_time_row = Adw.ComboRow(title="Round Length")
@@ -1211,7 +1219,7 @@ def run_gui(
                 ("/hidestart  |  /tagstart  |  /huntstart  |  /kothstart  |  /racestart  |  /infectstart [world]", "Start a competitive round in any named world or code with Top-3 Podium (Host)"),
                 ("/stopround  |  /scores  |  /resetscores", "Cancel an active round cleanly back to Waiting, or view/reset session scores"),
                 ("/warp <world>  |  /bring <player>", "Warp everyone to a world (friendly name or code) or summon one player beside Host"),
-                ("/allpowers <on|off>  |  /cutscenes <on|off>  |  /rules", "Toggle All 8 PSI Powers, Story Co-op vs Open-World cutscenes, or inspect server rules"),
+                ("/allpowers <on|off>  |  /allitems <on|off>  |  /cu  |  /townportal", "Toggle All 8 PSI Powers or All Key Items, visit Collective Unconscious (10 Doors), or drop a shared Town Portal"),
                 ("/lock <on|off>  |  /kick  |  /ban  |  /unban", "Lock/unlock lobby access or moderate disruptive players (Host)"),
                 ("/mods  |  /reloadmods  |  /invite  |  /leave", "Manage Lua 5.4 community mods, view session invite, or return to Main Menu"),
             ]:
@@ -1622,6 +1630,7 @@ def run_gui(
             self.prefs["skip_intro"] = self.skip_intro_row.get_active()
             self.prefs["keep_cutscenes"] = self.keep_cutscenes_row.get_active()
             self.prefs["unlock_all_powers"] = self.unlock_all_powers_row.get_active()
+            self.prefs["unlock_all_items"] = self.unlock_all_items_row.get_active()
             self.prefs["show_story_intro"] = self.show_story_intro_row.get_active()
             self.prefs["free_roam_override"] = self.free_roam_override_row.get_active()
             slot_idx = self.save_slot_row.get_selected()
@@ -2160,6 +2169,7 @@ def run_gui(
                 lobby_password=self.host_password_row.get_text().strip(),
                 public_listing=is_public,
                 unlock_all_powers=self.unlock_all_powers_row.get_active() if is_coop else True,
+                unlock_all_items=self.unlock_all_items_row.get_active() if is_coop else True,
                 hub_warp_portal=free_roam if is_coop else True,
                 show_story_intro=self.show_story_intro_row.get_active() if is_coop else False,
                 free_roam_override=free_roam if is_coop else True,

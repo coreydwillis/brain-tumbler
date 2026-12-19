@@ -392,6 +392,9 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         if (wp.dest_level == "CAMA") {
             blip.r = 0.15f; blip.g = 0.92f; blip.b = 1.0f;
             blip.label = "TP->HUB";
+        } else if (wp.dest_level == "CU") {
+            blip.r = 1.0f; blip.g = 0.80f; blip.b = 0.22f;
+            blip.label = "P->CU";
         } else {
             blip.r = 0.88f; blip.g = 0.30f; blip.b = 1.0f;
             blip.label = "P->" + wp.dest_level;
@@ -1085,6 +1088,10 @@ struct GameModeFxState {
     bool last_local_seeker = false;
     bool last_hub_portal_enabled = true;
     bool hub_portal_synced = false;
+    bool last_unlock_all_items = false;
+    bool unlock_all_items_synced = false;
+    bool last_unlock_cu_doors = false;
+    bool unlock_cu_doors_synced = false;
     std::array<std::string, kMaxPlayers> last_world_portal_sig{};
 };
 
@@ -1123,6 +1130,8 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
             }
         }
         fx.hub_portal_synced = false;
+        fx.unlock_all_items_synced = false;
+        fx.unlock_cu_doors_synced = false;
         fx.initialized = false;
         return;
     }
@@ -1154,12 +1163,24 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         }
     }
 
-    // 1a. Keep Hub Warp Portal state in sync with Host's setting
+    // 1a. Keep Hub Warp Portal, Unlock All Items, and Collective Unconscious doors in sync
     const bool want_hub_portal = net.hub_warp_portal();
     if (!fx.hub_portal_synced || want_hub_portal != fx.last_hub_portal_enabled) {
         fx.hub_portal_synced = true;
         fx.last_hub_portal_enabled = want_hub_portal;
         adapter.set_hub_portal_enabled(want_hub_portal);
+    }
+    const bool want_all_items = read_sync_bool(gst, "unlock_all_items") || net.unlock_all_items();
+    if (!fx.unlock_all_items_synced || want_all_items != fx.last_unlock_all_items) {
+        fx.unlock_all_items_synced = true;
+        fx.last_unlock_all_items = want_all_items;
+        adapter.set_unlock_all_items(want_all_items);
+    }
+    const bool want_cu_doors = net.are_all_areas_unlocked() || want_all_items;
+    if (!fx.unlock_cu_doors_synced || want_cu_doors != fx.last_unlock_cu_doors) {
+        fx.unlock_cu_doors_synced = true;
+        fx.last_unlock_cu_doors = want_cu_doors;
+        adapter.set_unlock_cu_doors(want_cu_doors);
     }
 
     // 1a2. Synchronize Diablo-style player-dropped 3D World Portals across all peers
@@ -1169,8 +1190,12 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.last_world_portal_sig[i] = raw;
         WorldPortal wp{};
         if (!raw.empty() && CoopNetworkManager::parse_world_portal(i, raw, wp)) {
+            const std::string dest_lbl =
+                (wp.dest_level == "CU")
+                    ? std::string("Collective Unconscious (Mental Doors)")
+                    : WorldRegistry::friendly_name(wp.dest_level);
             adapter.sync_world_portal(i, wp.owner_name, wp.source_level, wp.dest_level,
-                                      WorldRegistry::friendly_name(wp.dest_level), wp.position);
+                                      dest_lbl, wp.position);
         } else {
             adapter.clear_world_portal(i);
         }
@@ -2381,6 +2406,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_tick_pings()
         if __psycoop_tick_hub_portal then __psycoop_tick_hub_portal() end
         if __psycoop_tick_world_portals then __psycoop_tick_world_portals() end
+        if __psycoop_tick_items_and_cu then __psycoop_tick_items_and_cu() end
         if __psycoop_emote_aura_ticks and __psycoop_emote_aura_ticks > 0 then
             __psycoop_emote_aura_ticks = __psycoop_emote_aura_ticks - 1
             if __psycoop_emote_aura_ticks == 0 then
@@ -2814,6 +2840,9 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                         if wp.dest == "CAMA" then
                             -- Diablo Town Portal cyan-blue glow
                             SetEntityAuraColor(ent, 0.15, 0.90, 1.0, 1.0)
+                        elseif wp.dest == "CU" then
+                            -- Collective Unconscious Door Room golden psychic glow
+                            SetEntityAuraColor(ent, 1.0, 0.78, 0.20, 1.0)
                         else
                             -- Destination Psychic Rift violet-magenta glow
                             SetEntityAuraColor(ent, 0.88, 0.28, 1.0, 1.0)
@@ -4100,6 +4129,153 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         __psycoop_puppet_last_y[id] = nil
         __psycoop_puppet_last_z[id] = nil
         __psycoop_puppet_seeker[id] = nil
+    end
+
+    -- Server-wide Unlock All Key Items & Collective Unconscious (10 Mental Doors) helpers (Lua 4.0)
+    __psycoop_unlock_all_items = 0
+    __psycoop_unlock_cu_doors = 0
+    __psycoop_pending_cu_entry = 0
+    __psycoop_items_granted_lvl = ""
+    __psycoop_cu_doors_unlocked_lvl = ""
+
+    function __psycoop_grant_item_safe(itemName, scriptPath)
+        if not Global or not Global.player or not SpawnScript then return end
+        local p = Global.player
+        if p.isInInventory and p:isInInventory(itemName) then return end
+        local ent = SpawnScript(scriptPath, itemName)
+        if ent and p.addToInventory then
+            p:addToInventory(ent)
+        end
+    end
+
+    function __psycoop_grant_all_items()
+        if not Global or not Global.player then return end
+        -- Verified common.ppf key Psychonauts inventory items (available across all 50 levels)
+        __psycoop_grant_item_safe('Brainer', 'Global.Props.Brainer')
+        __psycoop_grant_item_safe('SmellingSalts', 'Global.Collectibles.SmellingSalts')
+        __psycoop_grant_item_safe('CobwebDuster', 'Global.Collectibles.CobwebDuster')
+        __psycoop_grant_item_safe('DowsingRod', 'Global.Collectibles.DowsingRod')
+        __psycoop_grant_item_safe('DreamFluff', 'Global.Collectibles.DreamFluff')
+        __psycoop_grant_item_safe('MentalMagnet', 'Global.Collectibles.MentalMagnet')
+        -- Ford's Bacon is packed in Campgrounds maps (persists across all minds once added)
+        __psycoop_grant_item_safe('Bacon', 'Global.Props.InstaHintFordItem')
+        if saved and saved.Global then
+            saved.Global.bHasMentalMagnet = 1
+            if (saved.Global.DreamFluffsInInv or 0) < 3 then
+                saved.Global.DreamFluffsInInv = 3
+            end
+        end
+        if Global.saveGlobal then
+            Global:saveGlobal('bHasMentalMagnet', 1)
+        end
+    end
+
+    function __psycoop_open_all_cu_doors()
+        local codes = {'BB', 'SA', 'MI', 'NI', 'LO', 'MM', 'TH', 'WW', 'BV', 'MC'}
+        local i = 1
+        while codes[i] ~= nil do
+            local c = codes[i]
+            if saved and saved.Global then
+                saved.Global['b' .. c .. 'Entered'] = 1
+                saved.Global['b' .. c .. 'Completed'] = 1
+            end
+            if Global and Global.saveGlobal then
+                Global:saveGlobal('b' .. c .. 'Entered', 1)
+                Global:saveGlobal('b' .. c .. 'Completed', 1)
+            end
+            if __psycoop_level == 'CASA' and FindScriptObject then
+                local door = FindScriptObject('CU_' .. c .. 'door')
+                if door and door.open then
+                    door:open()
+                end
+                local tp = FindScriptObject('CU_' .. c .. 'teleporter')
+                if tp and tp.enable then
+                    tp:enable()
+                end
+            end
+            i = i + 1
+        end
+    end
+
+    function __psycoop_set_unlock_all_items(enabled)
+        __psycoop_unlock_all_items = (enabled == 1) and 1 or 0
+        if __psycoop_unlock_all_items == 1 then
+            __psycoop_items_granted_lvl = ""
+            if (__psycoop_level_age or 0) >= 18 then
+                __psycoop_grant_all_items()
+                __psycoop_items_granted_lvl = __psycoop_level or ""
+            end
+        end
+    end
+
+    function __psycoop_set_unlock_cu_doors(enabled)
+        __psycoop_unlock_cu_doors = (enabled == 1) and 1 or 0
+        if __psycoop_unlock_cu_doors == 1 then
+            __psycoop_cu_doors_unlocked_lvl = ""
+            if (__psycoop_level_age or 0) >= 18 then
+                __psycoop_open_all_cu_doors()
+                __psycoop_cu_doors_unlocked_lvl = __psycoop_level or ""
+            end
+        end
+    end
+
+    function __psycoop_enter_collective_unconscious()
+        if __psycoop_unlock_cu_doors == 1 then
+            __psycoop_open_all_cu_doors()
+        end
+        if saved then
+            if not saved.CA then saved.CA = {} end
+            saved.CA.bPlayerLastInCU = 1
+        end
+        if Global and Global.save then
+            Global:save('bPlayerLastInCU', 1, 'CA')
+        end
+        if __psycoop_level == 'CASA' and Global and Global.player and FindScriptObject and GetPosition and SetPosition then
+            local loc = FindScriptObject('PlayerCULocator')
+            if loc then
+                local lx, ly, lz = GetPosition(loc)
+                if lx then
+                    SetPosition(Global.player, lx, ly + 15, lz)
+                    if SetVelocity then SetVelocity(Global.player, 0, 0, 0) end
+                    if __psycoop_unlock_cu_doors == 1 then __psycoop_open_all_cu_doors() end
+                    return
+                end
+            end
+        end
+        __psycoop_pending_cu_entry = 1
+        if LoadNewLevel then
+            LoadNewLevel('CASA')
+        end
+    end
+
+    function __psycoop_tick_items_and_cu()
+        if (__psycoop_level_age or 0) < 18 then return end
+        local lvl = __psycoop_level or ""
+        if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
+        if __psycoop_unlock_all_items == 1 and __psycoop_items_granted_lvl ~= lvl then
+            __psycoop_items_granted_lvl = lvl
+            __psycoop_grant_all_items()
+        end
+        if __psycoop_unlock_cu_doors == 1 and __psycoop_cu_doors_unlocked_lvl ~= lvl then
+            __psycoop_cu_doors_unlocked_lvl = lvl
+            __psycoop_open_all_cu_doors()
+        end
+        if __psycoop_pending_cu_entry == 1 and lvl == "CASA" then
+            __psycoop_pending_cu_entry = 0
+            if __psycoop_unlock_cu_doors == 1 then
+                __psycoop_open_all_cu_doors()
+            end
+            if Global and Global.player and FindScriptObject and GetPosition and SetPosition then
+                local loc = FindScriptObject('PlayerCULocator')
+                if loc then
+                    local lx, ly, lz = GetPosition(loc)
+                    if lx then
+                        SetPosition(Global.player, lx, ly + 15, lz)
+                        if SetVelocity then SetVelocity(Global.player, 0, 0, 0) end
+                    end
+                end
+            end
+        end
     end
     __psycoop_helpers_loaded = 1
 )lua";

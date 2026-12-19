@@ -271,11 +271,14 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     g.set("kothZoneIdx", static_cast<std::int64_t>(-1));
     g.set("raceCount", static_cast<std::int64_t>(0));
 
-    // Party/competitive modes unlock all 8 PSI powers & all 48 maps + Hub Warp Portal automatically;
+    // Party/competitive modes unlock all 8 PSI powers, key items & all 48 maps + Hub Warp Portal automatically;
     // Co-op Campaign respects natural area gating unless Free-Roam Override is enabled!
     if (mode != GameMode::Coop) {
         if (!net.unlock_all_powers()) {
             net.set_unlock_all_powers(true, adapter);
+        }
+        if (!net.unlock_all_items()) {
+            net.set_unlock_all_items(true, adapter);
         }
         if (!net.hub_warp_portal()) {
             net.set_hub_warp_portal(true, adapter);
@@ -1116,6 +1119,36 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (adapter) {
             net.return_to_main_hub(*adapter);
         }
+        return true;
+    }
+
+    if (cmd == "/cu" || cmd == "/unconscious" || cmd == "/doors") {
+        if (adapter) {
+            net.enter_collective_unconscious(*adapter);
+        }
+        return true;
+    }
+
+    if (cmd == "/cuportal") {
+        if (adapter) {
+            net.drop_world_portal("CU", *adapter);
+        }
+        return true;
+    }
+
+    if (cmd == "/allitems") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Unlock All Items.");
+            return true;
+        }
+        std::string arg;
+        bool enable = !net.unlock_all_items();
+        if (iss >> arg) {
+            for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (arg == "on" || arg == "true" || arg == "1") enable = true;
+            else if (arg == "off" || arg == "false" || arg == "0") enable = false;
+        }
+        net.set_unlock_all_items(enable, adapter);
         return true;
     }
 

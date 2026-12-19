@@ -13,8 +13,8 @@ Explore Whispering Rock and Mental Worlds together or independently while sharin
 - **Co-op Discovery Feed:** Automatically celebrates with HUD banners and native sound cues whenever a teammate reaches a new PSI Rank (`RankUpPsi`) or unlocks a new PSI Power (`Find_PSI`).
 - **Psychic Rally (`F4` / `⌥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
 
-### Party & Competitive Modes (All 8 PSI Powers & All 48 Maps Unlocked)
-All six party modes below automatically unlock all 8 PSI powers, all 48 playable Psychonauts maps, and the Hub Psychic Warp Portal so players can jump straight into any arena with full abilities. Every rule below can be customized from the Host launcher or live via slash commands.
+### Party & Competitive Modes (All 8 PSI Powers, Key Items & All 48 Maps Unlocked)
+All six party modes below automatically unlock all 8 PSI powers, all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), all 10 Collective Unconscious mental doors, all 48 playable Psychonauts maps, and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
@@ -72,8 +72,9 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 
 ## Interactive In-Game Chat & Quick Menu
 - **Quick-Action Menu (`F2` / `⌥2`):** Navigate with `Up`/`Down` (or press `1`-`9`) and press `Enter` to switch characters, **Drop a Diablo-Style Town Portal -> Main Hub**, **Drop a Shared Psychic Portal to Any of 48 Levels**, close your active portal, return instantly to Main Hub, save Co-op progress, open chat, drop a waypoint ping, trigger Psychic Rally/Emote, warp to a teammate, inspect your invite/room code, toggle Free-Roam / Hub Portal / Unlock All PSI Powers / Cutscenes (Host), cycle gamemodes (Host), start/stop rounds (Host), summon all players (Host), or leave multiplayer cleanly.
-- **Diablo-Style Droppable World Portals (`[E]` to Enter):** Any player can conjure a glowing, spinning 3D Psychic Portal right in front of them in the world (`F2` Quick Menu, `/townportal`, or `/dropportal <world>`) that replicates live to every player in the same map and shows up on the Psychic Radar!
+- **Diablo-Style Droppable World Portals (`[E]` to Enter):** Any player can conjure a glowing, spinning 3D Psychic Portal right in front of them in the world (`F2` Quick Menu, `/townportal`, `/cuportal`, or `/dropportal <world>`) that replicates live to every player in the same map and shows up on the Psychic Radar!
   - **Town Portals (Cyan-Blue Glow):** Drop a shared portal back to Whispering Rock Main Grounds (`CAMA`) in ANY mode (even gated Co-op!) so your whole team can step through with `[E]`.
+  - **Collective Unconscious Doors (Golden Glow):** Drop a shared golden door straight into Psychonauts' native **Collective Unconscious** room (`CASA` at `PlayerCULocator`) with all 10 iconic Mental World doors (`CU_BBdoor`..`CU_MCdoor`) unlocked and walkable, or jump straight there with `/cu` or `F2`.
   - **Destination Portals (Violet-Magenta Glow):** In Free-Roam Co-op or any Party Mode, drop a shared portal to ANY of the 48 playable Psychonauts levels (or press `TAB` in the Portal Picker to toggle between **Drop Shared Portal**, **Jump Solo**, and **Host Party Warp**).
 - **Hub Psychic Warp Portal (`E` in Main Campgrounds):** When Free-Roam or a Party Mode is active, a glowing Thought Bubble portal also stands ready in Whispering Rock Main Grounds (`CAMA` and `CAMA_NIGHT`). Walk inside and press `E` to open the 5-category level picker.
 - **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), worlds (`/goto `, `/warp `, `/dropportal `, `/seekermap `), modes (`/mode `), `/portal on|off`, `/freeroam on|off`, `/caughtjoin on|off`, and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
@@ -82,6 +83,9 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/char <name>` - Switch playable character (type `/char` alone to list all 11 short names)
 - `/goto <world>` - Travel independently to any of the 48 playable levels using friendly names (`camp`, `cabins`, `beach`, `lodge`, `sasha`, `tumbler`, `milla`, `lungfish`, `milkman`, `theater`, `waterloo`, `velvetopia`, `asylum`, `loboto`, `meat`, etc.) or codes (`SACU`, `MMI1`, `CAMA_NIGHT`, etc.); blocked during active competitive rounds
 - `/hub` (alias `/camp`) - Always exit the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`)
+- `/cu` (aliases `/unconscious`, `/doors`) - Enter Psychonauts' Collective Unconscious door room with all 10 Mental World doors unlocked
+- `/cuportal` - Drop a glowing golden shared door right in front of you that warps any teammate pressing `E` straight into the Collective Unconscious
+- `/allitems [on|off]` - Toggle server-wide Unlock All Key Items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Ford's Bacon) and unlock all 10 Collective Unconscious doors (Host)
 - `/townportal` (alias `/tpportal`) - Drop a glowing cyan Diablo-style shared Town Portal right in front of you so any player in the map can press `E` to return to Main Hub (`CAMA`)
 - `/dropportal <world>` (alias `/conjure`) - Drop a glowing violet shared Psychic Portal to any of the 48 playable worlds right in front of you for everyone in the map to walk through with `E`
 - `/closeportal` - Close your currently open world portal

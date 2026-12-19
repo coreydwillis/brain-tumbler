@@ -26,6 +26,7 @@ struct CoopConfig {
     std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
     bool public_listing = true;       // Show room in PsyNet public server browser when using relay
     bool unlock_all_powers = false;   // Server-wide option: unlock all 8 PSI abilities for everyone
+    bool unlock_all_items = false;    // Server-wide option: unlock all key Psychonauts inventory tools & CU doors
     bool hub_warp_portal = true;      // Spawn a direct-warp Psychic Portal in Whispering Rock Main Grounds
     bool show_story_intro = false;    // Co-op option: play Psychonauts opening story cutscene (INTRO.bik) before starting
     bool free_roam_override = false;  // Co-op option: override gated progression & unlock all 48 levels + Hub Portal
@@ -85,6 +86,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "password" || key == "lobby_password") cfg.lobby_password = val;
             else if (key == "public_listing" || key == "public") cfg.public_listing = parse_bool_str(val, cfg.public_listing);
             else if (key == "unlock_all_powers" || key == "all_powers") cfg.unlock_all_powers = parse_bool_str(val, cfg.unlock_all_powers);
+            else if (key == "unlock_all_items" || key == "all_items") cfg.unlock_all_items = parse_bool_str(val, cfg.unlock_all_items);
             else if (key == "hub_warp_portal" || key == "warp_portal") cfg.hub_warp_portal = parse_bool_str(val, cfg.hub_warp_portal);
             else if (key == "show_story_intro" || key == "story_intro") cfg.show_story_intro = parse_bool_str(val, cfg.show_story_intro);
             else if (key == "free_roam_override" || key == "free_roam") cfg.free_roam_override = parse_bool_str(val, cfg.free_roam_override);
@@ -116,6 +118,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
     if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
+    if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_ITEMS")) cfg.unlock_all_items = parse_bool_str(v, cfg.unlock_all_items);
     if (const char* v = std::getenv("PSYCOOP_HUB_PORTAL")) cfg.hub_warp_portal = parse_bool_str(v, cfg.hub_warp_portal);
     if (const char* v = std::getenv("PSYCOOP_SHOW_STORY_INTRO")) cfg.show_story_intro = parse_bool_str(v, cfg.show_story_intro);
     if (const char* v = std::getenv("PSYCOOP_FREE_ROAM")) cfg.free_roam_override = parse_bool_str(v, cfg.free_roam_override);

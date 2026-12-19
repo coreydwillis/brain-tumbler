@@ -825,7 +825,7 @@ static void init_from_config() {
     s.configured_gamemode = cfg.gamemode;
     s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
     s.adapter.set_hub_portal_enabled(cfg.hub_warp_portal);
-    s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers);
+    s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers, cfg.unlock_all_items);
     s.net.configure_hub_portal(cfg.hub_warp_portal);
     s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);
     {

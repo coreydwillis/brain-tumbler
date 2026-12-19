@@ -117,6 +117,7 @@ public struct CoopLaunchConfig: Sendable {
     public var lobbyPassword: String
     public var publicListing: Bool
     public var unlockAllPowers: Bool
+    public var unlockAllItems: Bool
     public var hubWarpPortal: Bool
     public var showStoryIntro: Bool
     public var freeRoamOverride: Bool
@@ -134,7 +135,7 @@ public struct CoopLaunchConfig: Sendable {
                 skipIntro: Bool = true, keepCutscenes: Bool = false, startLevel: String = "CAMA",
                 relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "",
                 serverName: String = "", lobbyPassword: String = "", publicListing: Bool = true,
-                unlockAllPowers: Bool = false, hubWarpPortal: Bool = true,
+                unlockAllPowers: Bool = false, unlockAllItems: Bool = false, hubWarpPortal: Bool = true,
                 showStoryIntro: Bool = false, freeRoamOverride: Bool = false, coopSaveSlot: String = "",
                 hideTimeSec: Int = 20, roundTimeSec: Int = 180, caughtJoinSeekers: Bool = true,
                 initialSeekers: Int = 1, seekerStartMap: String = "CAMA", tagShieldSec: Int = 3,
@@ -155,6 +156,7 @@ public struct CoopLaunchConfig: Sendable {
         self.lobbyPassword = lobbyPassword
         self.publicListing = publicListing
         self.unlockAllPowers = unlockAllPowers
+        self.unlockAllItems = unlockAllItems
         self.hubWarpPortal = hubWarpPortal
         self.showStoryIntro = showStoryIntro
         self.freeRoamOverride = freeRoamOverride
@@ -1127,6 +1129,7 @@ public enum GameLauncher {
         env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
         env["PSYCOOP_PUBLIC"] = config.publicListing ? "1" : "0"
         env["PSYCOOP_UNLOCK_ALL_POWERS"] = config.unlockAllPowers ? "1" : "0"
+        env["PSYCOOP_UNLOCK_ALL_ITEMS"] = config.unlockAllItems ? "1" : "0"
         env["PSYCOOP_HUB_PORTAL"] = config.hubWarpPortal ? "1" : "0"
         env["PSYCOOP_SHOW_STORY_INTRO"] = config.showStoryIntro ? "1" : "0"
         env["PSYCOOP_FREE_ROAM"] = config.freeRoamOverride ? "1" : "0"

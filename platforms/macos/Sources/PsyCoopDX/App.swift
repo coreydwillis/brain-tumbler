@@ -111,6 +111,9 @@ final class LauncherModel: ObservableObject {
     @Published var unlockAllPowers: Bool = (UserDefaults.standard.object(forKey: "psycoop.unlockAllPowers") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(unlockAllPowers, forKey: "psycoop.unlockAllPowers") }
     }
+    @Published var unlockAllItems: Bool = (UserDefaults.standard.object(forKey: "psycoop.unlockAllItems") as? Bool) ?? false {
+        didSet { UserDefaults.standard.set(unlockAllItems, forKey: "psycoop.unlockAllItems") }
+    }
     @Published var showStoryIntro: Bool = (UserDefaults.standard.object(forKey: "psycoop.showStoryIntro") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(showStoryIntro, forKey: "psycoop.showStoryIntro") }
     }
@@ -245,7 +248,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.47"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.48"
         return "v\(ver)"
     }()
 
@@ -602,6 +605,7 @@ final class LauncherModel: ObservableObject {
             lobbyPassword: hostPassword.trimmingCharacters(in: .whitespacesAndNewlines),
             publicListing: isPublic,
             unlockAllPowers: isCoop ? unlockAllPowers : true,
+            unlockAllItems: isCoop ? unlockAllItems : true,
             hubWarpPortal: isCoop ? freeRoamOverride : true,
             showStoryIntro: isCoop ? showStoryIntro : false,
             freeRoamOverride: isCoop ? freeRoamOverride : true,
@@ -1118,6 +1122,7 @@ struct ContentView: View {
                             Toggle("Keep In-Game Story Cutscenes", isOn: $model.keepCutscenes)
                             Toggle("Override Gated Progression (Unlock All 48 Areas & Hub Portal)", isOn: $model.freeRoamOverride)
                             Toggle("Unlock All 8 PSI Powers in Co-op", isOn: $model.unlockAllPowers)
+                            Toggle("Unlock All Key Items & Collective Unconscious Doors", isOn: $model.unlockAllItems)
                             Toggle("Skip Title Menus on Launch", isOn: $model.skipIntro)
                         }
                     } else {

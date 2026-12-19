@@ -89,6 +89,7 @@ public:
     bool bring_player_to_host(const std::string& query, EngineAdapter& adapter);
     bool goto_world(const std::string& world_query, EngineAdapter& adapter);
     bool return_to_main_hub(EngineAdapter& adapter);
+    bool enter_collective_unconscious(EngineAdapter& adapter);
     bool drop_world_portal(const std::string& dest_query, EngineAdapter& adapter);
     bool close_local_world_portal(EngineAdapter* adapter = nullptr);
     bool enter_world_portal(std::uint8_t owner_slot, EngineAdapter& adapter);
@@ -137,11 +138,13 @@ public:
     void configure_world_entry(bool skip_intro,
                                bool keep_cutscenes,
                                const std::string& start_level,
-                               bool unlock_all_powers = false) {
+                               bool unlock_all_powers = false,
+                               bool unlock_all_items = false) {
         skip_intro_ = skip_intro;
         keep_cutscenes_ = keep_cutscenes;
         start_level_ = start_level;
         unlock_all_powers_ = unlock_all_powers;
+        unlock_all_items_ = unlock_all_items;
     }
     void configure_hub_portal(bool enabled) {
         hub_warp_portal_ = enabled;
@@ -167,6 +170,8 @@ public:
     void set_hub_warp_portal(bool enabled, EngineAdapter* adapter = nullptr);
     bool unlock_all_powers() const { return unlock_all_powers_; }
     void set_unlock_all_powers(bool enabled, EngineAdapter* adapter = nullptr);
+    bool unlock_all_items() const { return unlock_all_items_; }
+    void set_unlock_all_items(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
     bool relay_enabled() const { return relay_enabled_; }
     const std::string& room_code() const { return relay_room_code_; }
@@ -235,6 +240,7 @@ private:
     bool skip_intro_ = false;
     bool keep_cutscenes_ = true;
     bool unlock_all_powers_ = false;
+    bool unlock_all_items_ = false;
     bool hub_warp_portal_ = true;
     bool show_story_intro_ = false;
     bool story_intro_played_ = false;

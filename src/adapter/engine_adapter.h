@@ -67,6 +67,22 @@ public:
     virtual void play_story_intro_video() {
         execute_game_lua("if __psycoop_play_story_intro then __psycoop_play_story_intro() end");
     }
+    // Enter the Collective Unconscious Mental Door Room (CASA -> PlayerCULocator)
+    virtual void enter_collective_unconscious() {
+        execute_game_lua("if __psycoop_enter_collective_unconscious then __psycoop_enter_collective_unconscious() end");
+    }
+    // Grant all verified key Psychonauts inventory items (Brainer, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Bacon)
+    virtual void set_unlock_all_items(bool enabled) {
+        execute_game_lua(enabled
+                             ? "if __psycoop_set_unlock_all_items then __psycoop_set_unlock_all_items(1) end"
+                             : "if __psycoop_set_unlock_all_items then __psycoop_set_unlock_all_items(0) end");
+    }
+    // Unlock all 10 Collective Unconscious Mental World doors (CU_BBdoor..CU_MCdoor) inside CASA
+    virtual void set_unlock_cu_doors(bool enabled) {
+        execute_game_lua(enabled
+                             ? "if __psycoop_set_unlock_cu_doors then __psycoop_set_unlock_cu_doors(1) end"
+                             : "if __psycoop_set_unlock_cu_doors then __psycoop_set_unlock_cu_doors(0) end");
+    }
     virtual bool is_in_hub_portal() const { return false; }
     virtual bool is_in_cutscene() const { return false; }
 
