@@ -1,0 +1,56 @@
+using System;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace PsyCoopDX
+{
+    static class LauncherProgram
+    {
+        [STAThread]
+        static int Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            var theme = Arg(args, "/theme=");
+            if (theme != null)
+            {
+                Theme.Forced = theme.ToLowerInvariant();
+                Theme.Reload();
+            }
+
+            string gameDir = Arg(args, "--game-dir=");
+            string joinInvite = Arg(args, "--join=");
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "--game-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    gameDir = args[++i];
+                else if (string.Equals(args[i], "--join", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    joinInvite = args[++i];
+                else if (joinInvite == null && !args[i].StartsWith("/") && !args[i].StartsWith("-"))
+                    joinInvite = args[i];
+            }
+
+            var form = new LauncherForm(joinInvite, gameDir);
+            var snapshot = Arg(args, "/snapshot=");
+            if (snapshot != null)
+            {
+                form.TopMost = true;
+                form.Shown += (o, e) =>
+                {
+                    form.SaveSnapshots(snapshot);
+                    form.Close();
+                };
+            }
+
+            Application.Run(form);
+            return 0;
+        }
+
+        static string Arg(string[] args, string prefix)
+        {
+            var a = args.FirstOrDefault(x => x.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+            return a == null ? null : a.Substring(prefix.Length).Trim('"');
+        }
+    }
+}

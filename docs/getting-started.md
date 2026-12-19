@@ -18,8 +18,8 @@ This guide walks you through installing `psycoopdx` and starting your first mult
 3. Launch with `./launch_linux_gog.sh`.
 
 ### Windows
-1. Download `psycoopdx-win32-x86.zip` and extract it.
-2. Double-click `PsyCoopDX-Launcher.bat` (automatically detects both Steam and GOG installs, stages `dinput8.dll`, and inherits Psychonauts Launcher fixes if installed).
+1. Download `PsyCoopDX_<version>_Windows_Setup.exe` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and run it (zero extra runtimes required).
+2. Open **PsyCoopDX** from the Start Menu or Desktop shortcut (automatically detects both Steam and GOG installs, stages `dinput8.dll`, and inherits Psychonauts Launcher fixes if installed).
 
 ### macOS
 1. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and drag `psycoopdx.app` into `/Applications`.

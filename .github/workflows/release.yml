@@ -80,37 +80,35 @@ jobs:
             psycoopdx-linux-x86.tar.gz
             *.flatpak
 
-  build-win32-x86:
+  build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure and build dinput8.dll (Windows & macOS Wine x86)
-        run: |
-          cmake -B build-win32 -A Win32
-          cmake --build build-win32 --config Release
-          ctest --test-dir build-win32 -C Release --output-on-failure
+      - name: Build Windows Fluent launcher, dinput8.dll, and Setup installer
+        shell: pwsh
+        run: ./platforms/windows/build.ps1
 
-      - name: Package Windows & macOS Wine x86 release archive
+      - name: Verify silent install and uninstall
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/psycoopdx-win32-x86 | Out-Null
-          Copy-Item build-win32/Release/dinput8.dll dist/psycoopdx-win32-x86/
-          Copy-Item build-win32/Release/psycoop_relay.exe dist/psycoopdx-win32-x86/
-          Copy-Item platforms/windows/PsyCoopDX-Launcher.bat dist/psycoopdx-win32-x86/
-          Copy-Item platforms/windows/PsyCoopDX-Launcher.ps1 dist/psycoopdx-win32-x86/
-          Copy-Item packaging/psycoopdx.ico dist/psycoopdx-win32-x86/
-          Copy-Item packaging/psycoopdx-256.png dist/psycoopdx-win32-x86/
-          Copy-Item psycoopdx.ini.example dist/psycoopdx-win32-x86/
-          Copy-Item docs/macos-guide.md dist/psycoopdx-win32-x86/
-          Copy-Item -Recurse mods dist/psycoopdx-win32-x86/
-          Copy-Item README.md, LICENSE, CREDITS.md, THIRD_PARTY_NOTICES.md dist/psycoopdx-win32-x86/
-          Compress-Archive -Path dist/psycoopdx-win32-x86 -DestinationPath psycoopdx-win32-x86.zip
+          $setup = (Get-Item platforms/windows/out/PsyCoopDX_*_Windows_Setup.exe).FullName
+          $testDir = Join-Path $env:RUNNER_TEMP "psycoopdx-install-test"
+          $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
+          foreach ($req in "PsyCoopDX.exe", "PsyCoopDX_Setup.exe", "dinput8.dll", "psycoop_relay.exe") {
+            if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
+          }
+          $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
+          if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
+          if (Test-Path (Join-Path $testDir "PsyCoopDX.exe")) { throw "Executable left behind after uninstall" }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: psycoopdx-win32-x86
-          path: psycoopdx-win32-x86.zip
+          name: psycoopdx-windows
+          path: |
+            platforms/windows/out/*_Windows_Setup.exe
+            platforms/windows/out/*_Windows_Setup.exe.sha256
 
   build-macos-x86_64:
     runs-on: macos-latest
@@ -144,7 +142,7 @@ jobs:
             psycoopdx-macos-x86_64.tar.gz
 
   publish-release:
-    needs: [build-linux-x86, build-win32-x86, build-macos-x86_64]
+    needs: [build-linux-x86, build-windows, build-macos-x86_64]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

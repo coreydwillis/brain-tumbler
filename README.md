@@ -30,7 +30,7 @@
 - **Interactive In-Game Chat, Slash Console & Quick Menu (`F2` / `F3` / `/`)** - Open the framed in-game **Quick-Action Menu** (`F2` / `⌥2`) or type live chat messages and slash commands (`F3` / `⌥3` / `/`) with `TAB` autocomplete, command history, and automatic movement-control locking across Linux, macOS, and Windows.
 - **Psychic HUD, Teammate Radar, Pings & Psychic Rally** - OpenGL HUD overlay (Linux & macOS) and Win32 HUD overlay (Windows) with yaw-rotated teammate & objective radar, `F5`/`⌥5` 3D Thought Bubble waypoint pings, `F4`/`⌥4` quick-chat emotes (which heal nearby teammates +2 Mental Health in Co-op), real UDP RTT ping (`ms`) in the `TAB` roster, low-HP teammate alerts, and graceful host-quit handling.
 - **Seamless Online Dedicated Servers, 1-Step Invites & Server Browser** - Run a dedicated `psycoop_relay` server via Docker Compose, hardened `systemd`, or Fly.io (no Tailscale or player port-forwarding needed) with NAT hole-punching + instant relay fallback, 1-step Online Invites (`CAMP-482@relay.example.com:27779`), public/unlisted server browsing, SHA-256 salted password protection (zero plaintext over UDP or in `.ini`), brute-force rate limiting, and runtime external community offensive-word filtering (LDNOOBW fetched & cached at runtime; zero words stored in repo). See [Online Relay & Dedicated Server Guide](docs/online-relay.md).
-- **Native Crossplay (Linux ↔ macOS ↔ Windows)** - Native Linux (Flatpak with automatic update + auto-relaunch), native 64-bit macOS (`.dmg` with `⌥+2`..`⌥+⌫` Option shortcuts), and Windows (`dinput8.dll` + PowerShell GUI launcher) all join the exact same UDP lobby.
+- **Native Crossplay (Linux ↔ macOS ↔ Windows)** - Native Linux (Flatpak with automatic update + auto-relaunch), native 64-bit macOS (`.dmg` with `⌥+2`..`⌥+⌫` Option shortcuts), and native Windows Fluent launcher (`PsyCoopDX_<version>_Windows_Setup.exe` + `dinput8.dll`) all join the exact same UDP lobby.
 - **Nebula GOG & Psychonauts Launcher Companion** - Ships as a GTK4/libadwaita Flatpak (`io.github.coreydwillis.PsyCoopDX`) designed to launch from [nebula-gog](https://github.com/coreydwillis/nebula-gog), and automatically detects & inherits modernization fixes and settings from [psychonauts-launcher](https://github.com/coreydwillis/psychonauts-launcher) when installed on the same Linux, macOS, or Windows system.
 
 See [Using the Launcher](docs/launcher.md) and [Multiplayer Guide](docs/multiplayer.md) for every setting and command.
@@ -72,9 +72,9 @@ For non-Flatpak Linux setups, download `psycoopdx-linux-x86.tar.gz` and run `./l
 
 ## Install on Windows
 
-1. Download `psycoopdx-win32-x86.zip` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and extract it.
-2. Double-click **`PsyCoopDX-Launcher.bat`** to open the GUI launcher (Host, Join LAN/IP, and Online Server Browser tabs).
-3. Select your Psychonauts folder (containing `Psychonauts.exe`), pick your character and mode, and click **Host & Launch** or **Join & Launch** - `dinput8.dll` is installed automatically.
+1. Download `PsyCoopDX_<version>_Windows_Setup.exe` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and run it.
+2. The single-file Fluent installer installs the native **PsyCoopDX** launcher, `dinput8.dll`, `psycoop_relay.exe`, and sample Lua mods with zero extra runtimes required, adds Start Menu / Desktop shortcuts, and registers a clean uninstaller in Windows Apps & Features.
+3. Open **PsyCoopDX**, verify your Psychonauts folder (auto-detected for Steam and GOG), pick your character and mode, and click **Host & Launch** or **Join & Launch** - `dinput8.dll` is staged automatically.
 
 ## Install on macOS (Native App `.dmg` - No Wine Needed!)
 
