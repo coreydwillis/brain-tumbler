@@ -312,8 +312,34 @@ int main() {
             assert(std::get<std::string>(*last_chat_val) == "0:seq_msg_209");
         }
 
+        // Verify Lua 5.4 Mod API v2 (#66): physics, scale, one-hit KO, countdown & catalog counts
+        assert(host_mods.load_mod_string("v2-api-host", R"lua(
+            assert(psy_character_count() == 45, "45 playable characters")
+            assert(psy_gamemode_count() == 12, "12 gamemodes")
+            assert(psy_get_gravity() == 100 and psy_get_speed() == 100 and psy_get_scale() == 100)
+            assert(psy_is_one_hit_ko() == false)
+            assert(psy_set_gravity(50) == true and psy_get_gravity() == 50)
+            assert(psy_set_speed(150) == true and psy_get_speed() == 150)
+            assert(psy_set_scale(165) == true and psy_get_scale() == 165)
+            assert(psy_set_one_hit_ko(true) == true and psy_is_one_hit_ko() == true)
+            assert(psy_start_countdown(4) == true)
+            assert(psy_set_gravity(100) == true and psy_set_speed(100) == true)
+            assert(psy_set_scale(100) == true and psy_set_one_hit_ko(false) == true)
+        )lua", &host, &host_ad));
+        assert(host.countdown_seconds_left() >= 3);
+
+        // Client mod must be rejected from Host-only v2 modifier setters
+        assert(cli_mods.load_mod_string("v2-api-client", R"lua(
+            assert(psy_set_gravity(50) == false, "client cannot set gravity")
+            assert(psy_set_speed(150) == false, "client cannot set speed")
+            assert(psy_set_scale(165) == false, "client cannot set scale")
+            assert(psy_set_one_hit_ko(true) == false, "client cannot set one-hit KO")
+            assert(psy_start_countdown(3) == false, "client cannot start countdown")
+        )lua", &cli, &cli_ad));
+
         // Verify bundled mods/ scripts parse and execute cleanly if repo mods/ is adjacent
-        for (const char* rel : {"mods/psychic-greeter/main.lua", "mods/hide-and-seek/main.lua", "mods/character-select/main.lua"}) {
+        for (const char* rel : {"mods/psychic-greeter/main.lua", "mods/party-announcer/main.lua",
+                                "mods/hide-and-seek/main.lua", "mods/character-select/main.lua"}) {
             std::filesystem::path candidate = rel;
             if (!std::filesystem::is_regular_file(candidate, ec)) {
                 candidate = std::filesystem::path("..") / rel;
@@ -322,6 +348,17 @@ int main() {
                 LuaModHost check_host;
                 check_host.initialize();
                 assert(check_host.load_mod_file(candidate, &host, &host_ad));
+                if (std::string(rel).find("party-announcer") != std::string::npos) {
+                    assert(check_host.dispatch_chat_command(host, host_ad, "/lowg"));
+                    assert(host.gravity_pct() == 50);
+                    assert(check_host.dispatch_chat_command(host, host_ad, "/lowg"));
+                    assert(host.gravity_pct() == 100);
+                    assert(check_host.dispatch_chat_command(host, host_ad, "/bighead"));
+                    assert(host.player_scale_pct() == 165);
+                    assert(check_host.dispatch_chat_command(host, host_ad, "/bighead"));
+                    assert(host.player_scale_pct() == 100);
+                    assert(check_host.dispatch_chat_command(host, host_ad, "/hype"));
+                }
             }
         }
 

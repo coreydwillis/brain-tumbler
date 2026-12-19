@@ -14,7 +14,7 @@ In-game, press **`F3`** (or **`⌥3`** / **`/`**) and type:
 - `/mods` - List all loaded Lua 5.4 mods and custom slash commands
 - `/reloadmods` - Hot-reload all mods from disk live without restarting *Psychonauts*
 
-Ready-to-use examples are bundled under `mods/` (including `mods/psychic-greeter/main.lua`, `mods/hide-and-seek/main.lua`, and `mods/character-select/main.lua`).
+Ready-to-use examples are bundled under `mods/` (including `mods/psychic-greeter/main.lua`, `mods/party-announcer/main.lua`, `mods/hide-and-seek/main.lua`, and `mods/character-select/main.lua`).
 
 ## Metadata Headers
 
@@ -68,6 +68,12 @@ end)
 - `psy_get_world_name(levelCode)` -> human-friendly world name (e.g. `"MMI1"` -> `"Milkman Conspiracy"`)
 - `psy_is_all_powers()` -> `boolean` (whether Host enabled Unlock All PSI Powers)
 - `psy_teleport(x, y, z)` -> `boolean` (teleports local player; automatically blocked during active competitive rounds)
+- `psy_get_gravity()` / `psy_set_gravity(pct)` -> get or set server-wide gravity % (`25..200`, Host-only setter returns `boolean`)
+- `psy_get_speed()` / `psy_set_speed(pct)` -> get or set server-wide player speed % (`50..250`, Host-only setter returns `boolean`)
+- `psy_get_scale()` / `psy_set_scale(pct)` -> get or set server-wide character scale % (`50..175`, Host-only setter returns `boolean`)
+- `psy_is_one_hit_ko()` / `psy_set_one_hit_ko(enabled)` -> get or toggle One-Hit KO Hardcore Mode (Host-only setter returns `boolean`)
+- `psy_start_countdown(seconds)` -> trigger a synced `3..10s` Psychic Countdown (Host-only, returns `boolean`)
+- `psy_character_count()` / `psy_gamemode_count()` -> returns `45` and `12` respectively
 
 ## Security Sandbox
 

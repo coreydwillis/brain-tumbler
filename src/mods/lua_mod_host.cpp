@@ -455,6 +455,104 @@ int l_psy_teleport(lua_State* L) {
     return 1;
 }
 
+int l_psy_get_gravity(lua_State* L) {
+    auto* host = get_host(L);
+    const int g = (host && host->active_net_) ? host->active_net_->gravity_pct() : 100;
+    lua_pushinteger(L, g);
+    return 1;
+}
+
+int l_psy_set_gravity(lua_State* L) {
+    auto* host = get_host(L);
+    const int pct = static_cast<int>(luaL_checkinteger(L, 1));
+    if (!host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    host->active_net_->set_physics_modifiers(pct, host->active_net_->player_speed_pct(), host->active_adapter_);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int l_psy_get_speed(lua_State* L) {
+    auto* host = get_host(L);
+    const int s = (host && host->active_net_) ? host->active_net_->player_speed_pct() : 100;
+    lua_pushinteger(L, s);
+    return 1;
+}
+
+int l_psy_set_speed(lua_State* L) {
+    auto* host = get_host(L);
+    const int pct = static_cast<int>(luaL_checkinteger(L, 1));
+    if (!host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    host->active_net_->set_physics_modifiers(host->active_net_->gravity_pct(), pct, host->active_adapter_);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int l_psy_get_scale(lua_State* L) {
+    auto* host = get_host(L);
+    const int sc = (host && host->active_net_) ? host->active_net_->player_scale_pct() : 100;
+    lua_pushinteger(L, sc);
+    return 1;
+}
+
+int l_psy_set_scale(lua_State* L) {
+    auto* host = get_host(L);
+    const int pct = static_cast<int>(luaL_checkinteger(L, 1));
+    if (!host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    host->active_net_->set_player_scale_pct(pct, host->active_adapter_);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int l_psy_is_one_hit_ko(lua_State* L) {
+    auto* host = get_host(L);
+    const bool on = (host && host->active_net_ && host->active_net_->one_hit_ko());
+    lua_pushboolean(L, on ? 1 : 0);
+    return 1;
+}
+
+int l_psy_set_one_hit_ko(lua_State* L) {
+    auto* host = get_host(L);
+    const bool enable = lua_toboolean(L, 1) != 0;
+    if (!host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    host->active_net_->set_one_hit_ko(enable, host->active_adapter_);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int l_psy_start_countdown(lua_State* L) {
+    auto* host = get_host(L);
+    const int sec = (lua_gettop(L) >= 1) ? static_cast<int>(luaL_checkinteger(L, 1)) : 3;
+    if (!host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    host->active_net_->start_countdown(sec, host->active_adapter_);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int l_psy_character_count(lua_State* L) {
+    lua_pushinteger(L, static_cast<lua_Integer>(CharacterRegistry::builtins().size()));
+    return 1;
+}
+
+int l_psy_gamemode_count(lua_State* L) {
+    lua_pushinteger(L, 12);
+    return 1;
+}
+
 int l_sandbox_print(lua_State* L) {
     auto* host = get_host(L);
     if (!host || !host->active_adapter_) return 0;
@@ -592,6 +690,17 @@ void LuaModHost::initialize() {
     lua_register(L, "psy_get_world_name", l_psy_get_world_name);
     lua_register(L, "psy_is_all_powers", l_psy_is_all_powers);
     lua_register(L, "psy_teleport", l_psy_teleport);
+    lua_register(L, "psy_get_gravity", l_psy_get_gravity);
+    lua_register(L, "psy_set_gravity", l_psy_set_gravity);
+    lua_register(L, "psy_get_speed", l_psy_get_speed);
+    lua_register(L, "psy_set_speed", l_psy_set_speed);
+    lua_register(L, "psy_get_scale", l_psy_get_scale);
+    lua_register(L, "psy_set_scale", l_psy_set_scale);
+    lua_register(L, "psy_is_one_hit_ko", l_psy_is_one_hit_ko);
+    lua_register(L, "psy_set_one_hit_ko", l_psy_set_one_hit_ko);
+    lua_register(L, "psy_start_countdown", l_psy_start_countdown);
+    lua_register(L, "psy_character_count", l_psy_character_count);
+    lua_register(L, "psy_gamemode_count", l_psy_gamemode_count);
     lua_register(L, "print", l_sandbox_print);
 }
 

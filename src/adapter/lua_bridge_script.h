@@ -280,6 +280,10 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
     } else {
         mode_suffix = " | CO-OP";
     }
+    const std::string pl_mode = read_sync_str(gst, "playlistMode");
+    if (!pl_mode.empty()) {
+        mode_suffix += (pl_mode == "CHAOS") ? " | PLAYLIST+CHAOS" : " | PLAYLIST";
+    }
 
 #ifdef __APPLE__
     constexpr const char* kLeaveKeyHint = " | OPT+DEL=LEAVE MP";

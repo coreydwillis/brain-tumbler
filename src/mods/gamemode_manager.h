@@ -113,6 +113,10 @@ public:
                           float fuse_seconds = 15.0f);
     void apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter, int mutator_idx = -1);
     GameMode pick_random_party_mode(CoopNetworkManager& net, EngineAdapter* adapter);
+    void set_party_playlist(CoopNetworkManager& net, EngineAdapter* adapter, bool enabled, bool with_chaos = false);
+    GameMode advance_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, bool auto_start = true);
+    bool is_party_playlist_enabled() const { return playlist_enabled_; }
+    bool is_party_playlist_chaos() const { return playlist_enabled_ && playlist_chaos_; }
     void reset_session();
 
     // Starts or restarts a round for the currently active competitive/challenge mode (Host F10 shortcut)
@@ -227,6 +231,9 @@ private:
     std::uint8_t potato_holder_idx_ = 0xFF;
     std::int64_t last_published_potato_fuse_ = -1;
     int last_chaos_mutator_ = 0;
+    bool playlist_enabled_ = false;
+    bool playlist_chaos_ = false;
+    std::size_t playlist_cursor_ = 0;
     bool vote_active_ = false;
     std::int64_t vote_id_ = 0;
     std::string vote_kind_;

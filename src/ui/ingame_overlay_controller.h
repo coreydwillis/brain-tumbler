@@ -425,6 +425,7 @@ private:
         ShowInvite,
         CycleMode,
         RollRandomMode,
+        TogglePartyPlaylist,
         CycleChaosMutator,
         StartRound,
         NextBossStage,
@@ -639,6 +640,14 @@ private:
                              "Cycle Gamemode (" + mode_display_name(mode) + ")", kModeKey});
             items.push_back({MenuActionId::RollRandomMode,
                              "Roll Random Party Mode (Shuffle)", "/randommode"});
+            {
+                auto pl = net.session().global_sync_table().get("playlistMode");
+                const std::string pstr = (pl && std::holds_alternative<std::string>(*pl)) ? std::get<std::string>(*pl) : "";
+                items.push_back({MenuActionId::TogglePartyPlaylist,
+                                 pstr.empty() ? "Party Playlist Auto-Rotate: OFF"
+                                              : ("Party Playlist Auto-Rotate: " + pstr + " (Next)"),
+                                 "/playlist"});
+            }
             {
                 auto cm = net.session().global_sync_table().get("chaosMutator");
                 const std::string cstr = (cm && std::holds_alternative<std::string>(*cm)) ? std::get<std::string>(*cm) : "";
@@ -926,6 +935,9 @@ private:
                 break;
             case MenuActionId::RollRandomMode:
                 gm.pick_random_party_mode(net, &adapter);
+                break;
+            case MenuActionId::TogglePartyPlaylist:
+                gm.handle_chat_command(net, &adapter, "/playlist");
                 break;
             case MenuActionId::CycleChaosMutator:
                 gm.apply_chaos_mutator(net, &adapter, -1);
@@ -1375,7 +1387,7 @@ private:
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/unstuck",
             "/vote ", "/yes", "/no", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/players", "/emote ", "/helpme", "/followme", "/gg",
-            "/mode ", "/randommode", "/chaos ", "/stopround", "/hidestart", "/tagstart",
+            "/mode ", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
