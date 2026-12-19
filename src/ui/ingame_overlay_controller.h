@@ -417,6 +417,8 @@ private:
         ToggleSpectate,
         NextSpectateTarget,
         TogglePhotoMode,
+        ToggleRadar,
+        ToggleCompactHud,
         ShowLeaderboard,
         VoteYes,
         VoteNo,
@@ -609,6 +611,16 @@ private:
                              ? "Photo Mode: ON (Restore HUD)"
                              : "Photo Mode (Hide HUD for Screenshots)",
                          "/photo"});
+        items.push_back({MenuActionId::ToggleRadar,
+                         net.show_radar()
+                             ? "Psychic Compass Radar: ON"
+                             : "Psychic Compass Radar: OFF",
+                         "/radar"});
+        items.push_back({MenuActionId::ToggleCompactHud,
+                         net.compact_hud()
+                             ? "HUD Layout: COMPACT (Switch to Standard)"
+                             : "HUD Layout: STANDARD (Switch to Compact)",
+                         "/compacthud"});
         items.push_back({MenuActionId::ShowLeaderboard,
                          "Session Leaderboard & MVP",
                          "/mvp"});
@@ -905,6 +917,12 @@ private:
             case MenuActionId::TogglePhotoMode:
                 net.set_photo_mode(!net.photo_mode(), &adapter);
                 menu_open_ = false;
+                break;
+            case MenuActionId::ToggleRadar:
+                net.set_show_radar(!net.show_radar(), &adapter);
+                break;
+            case MenuActionId::ToggleCompactHud:
+                net.set_compact_hud(!net.compact_hud(), &adapter);
                 break;
             case MenuActionId::ShowLeaderboard:
                 gm.handle_chat_command(net, &adapter, "/mvp");
@@ -1295,6 +1313,7 @@ private:
             low.rfind("/collision ", 0) == 0 || low.rfind("/friendlyfire ", 0) == 0 ||
             low.rfind("/ff ", 0) == 0 || low.rfind("/revive ", 0) == 0 ||
             low.rfind("/sharedheal ", 0) == 0 || low.rfind("/photo ", 0) == 0 ||
+            low.rfind("/radar ", 0) == 0 || low.rfind("/compacthud ", 0) == 0 ||
             low.rfind("/onehit ", 0) == 0) {
             std::string base = "/portal ";
             if (low.rfind("/freeroam ", 0) == 0) base = "/freeroam ";
@@ -1306,6 +1325,8 @@ private:
             else if (low.rfind("/revive ", 0) == 0) base = "/revive ";
             else if (low.rfind("/sharedheal ", 0) == 0) base = "/sharedheal ";
             else if (low.rfind("/photo ", 0) == 0) base = "/photo ";
+            else if (low.rfind("/radar ", 0) == 0) base = "/radar ";
+            else if (low.rfind("/compacthud ", 0) == 0) base = "/compacthud ";
             else if (low.rfind("/onehit ", 0) == 0) base = "/onehit ";
             const std::string prefix = low.substr(base.size());
             for (const char* opt : {"on", "off"}) {
@@ -1383,8 +1404,19 @@ private:
             return matches;
         }
 
+        if (low.rfind("/playlist ", 0) == 0) {
+            const std::string prefix = low.substr(10);
+            for (const char* opt : {"on", "chaos", "off"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/playlist " + os);
+                }
+            }
+            return matches;
+        }
+
         static constexpr const char* kCommands[] = {
-            "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/unstuck",
+            "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/radar ", "/compacthud ", "/unstuck",
             "/vote ", "/yes", "/no", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/stopround", "/hidestart", "/tagstart",

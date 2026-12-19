@@ -1291,6 +1291,23 @@ def run_gui(
             ident_group.add(self.dir_row)
             body.append(ident_group)
 
+            hud_group = Adw.PreferencesGroup(title=esc("In-Game HUD Preferences"))
+            self.show_radar_row = Adw.SwitchRow(
+                title=esc("Psychic Compass Radar"),
+                subtitle=esc("Show circular teammate and objective radar in the corner (also /radar on|off)"),
+                active=bool(self.prefs.get("show_radar", True)),
+            )
+            self.show_radar_row.connect("notify::active", lambda *_: self._save_prefs_from_ui())
+            hud_group.add(self.show_radar_row)
+            self.compact_hud_row = Adw.SwitchRow(
+                title=esc("Compact HUD Layout"),
+                subtitle=esc("Hide the bottom hotkey strip and trim the status pill (also /compacthud on|off)"),
+                active=bool(self.prefs.get("compact_hud", False)),
+            )
+            self.compact_hud_row.connect("notify::active", lambda *_: self._save_prefs_from_ui())
+            hud_group.add(self.compact_hud_row)
+            body.append(hud_group)
+
             char_hdr = Gtk.Box(spacing=10)
             char_hdr.append(
                 Gtk.Label(
@@ -1436,7 +1453,8 @@ def run_gui(
                 ("/w <player> <msg>  |  /ready  |  /players", "Private whisper, toggle match Ready check ([RDY]), or list connected players and ping"),
                 ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush|keep_away|lava|freeze|potato>", "Switch across all 12 gamemodes live with synced briefings and chimes (Host)"),
                 ("/potatostart [world]  |  /freezestart [world]  |  /lavastart [world]  |  /crownstart [world]  |  /bossstart [1..7]", "Start Psychic Hot Potato, Freeze Tag, Floor Is Lava, Psychic Crown, or 7-boss Co-op Gauntlet (Host)"),
-                ("/chaos [roll|off|1..5]  |  /randommode  |  /vote <mode|world>  |  /yes  |  /no", "Roll 5 Party Chaos Mutators, pick a random party mode (Host), or start/cast a lobby mode or map vote (All)"),
+                ("/chaos [roll|off|1..5]  |  /playlist [on|chaos|off]  |  /nextmode  |  /randommode", "Roll Party Chaos Mutators, auto-rotate party modes each round, or shuffle modes (Host)"),
+                ("/vote <mode|world>  |  /yes  |  /no  |  /radar [on|off]  |  /compacthud [on|off]", "Start/cast a lobby mode or map vote, toggle Psychic Compass Radar, or toggle Compact HUD (All)"),
                 ("/scale <tiny|normal|giant>  |  /onehit <on|off>  |  /countdown [3-10]  |  /mvp", "Scale characters (50%-175%), toggle One-Hit KO, run a synced 3-2-1-GO! countdown, or view Session MVP"),
                 ("/spectate [player|next|off]  |  /photo [on|off]", "Ghost-cam spectate a teammate in your map, or toggle Photo Mode to hide HUD for screenshots"),
                 ("/gravity <moon|low|normal|heavy>  |  /moon", "Change server gravity or toggle 50% Moon Gravity (Host)"),
@@ -1887,6 +1905,8 @@ def run_gui(
             self.prefs["one_hit_ko"] = self.one_hit_ko_row.get_active()
             self.prefs["coop_revive"] = self.coop_revive_row.get_active()
             self.prefs["shared_healing"] = self.shared_healing_row.get_active()
+            self.prefs["show_radar"] = self.show_radar_row.get_active()
+            self.prefs["compact_hud"] = self.compact_hud_row.get_active()
             self.prefs["show_story_intro"] = self.show_story_intro_row.get_active()
             self.prefs["free_roam_override"] = self.free_roam_override_row.get_active()
             slot_idx = self.save_slot_row.get_selected()
@@ -2473,6 +2493,8 @@ def run_gui(
                 one_hit_ko=self.one_hit_ko_row.get_active(),
                 coop_revive=self.coop_revive_row.get_active() if is_coop else (mode_id == "boss_rush"),
                 shared_healing=self.shared_healing_row.get_active() if is_coop else (mode_id == "boss_rush"),
+                show_radar=self.show_radar_row.get_active(),
+                compact_hud=self.compact_hud_row.get_active(),
             )
             self._do_launch(cfg)
 
@@ -2544,6 +2566,8 @@ def run_gui(
                 relay_port=relay_port,
                 room_code=room_code,
                 lobby_password=password,
+                show_radar=self.show_radar_row.get_active(),
+                compact_hud=self.compact_hud_row.get_active(),
             )
             self._do_launch(cfg)
 

@@ -2464,6 +2464,41 @@ int main() {
         PSY_CHECK(!hgm.is_party_playlist_enabled());
         PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("playlistMode")).empty());
 
+        // 27. v0.9.65 HUD Preferences (/radar, /compacthud & psycoopdx.ini parsing) (#67)
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/mode coop"));
+        had.level = "CAMA";
+        cad.level = "CAMA";
+        for (int i = 0; i < 6; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(hnet.show_radar() && !hnet.compact_hud());
+        {
+            const ModeHudPanel p_def = build_mode_hud_panel(hnet, hgm);
+            PSY_CHECK(!p_def.hotkey_strip.empty());
+            PSY_CHECK(p_def.show_radar && !p_def.radar_blips.empty());
+        }
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/radar off"));
+        PSY_CHECK(!hnet.show_radar());
+        {
+            const ModeHudPanel p_norad = build_mode_hud_panel(hnet, hgm);
+            PSY_CHECK(!p_norad.show_radar && p_norad.radar_blips.empty());
+        }
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/radar on"));
+        PSY_CHECK(hnet.show_radar());
+
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/compacthud on"));
+        PSY_CHECK(hnet.compact_hud());
+        {
+            const ModeHudPanel p_cmp = build_mode_hud_panel(hnet, hgm);
+            PSY_CHECK(p_cmp.hotkey_strip.empty());
+            PSY_CHECK(build_coop_status_line(hnet, hgm).find("LEAVE MP") == std::string::npos);
+        }
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/compacthud off"));
+        PSY_CHECK(!hnet.compact_hud());
+        PSY_CHECK(build_coop_status_line(hnet, hgm).find("LEAVE MP") != std::string::npos);
+
         cnet.stop();
         hnet.stop();
     }

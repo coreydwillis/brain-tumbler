@@ -286,20 +286,20 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
     }
 
 #ifdef __APPLE__
-    constexpr const char* kLeaveKeyHint = " | OPT+DEL=LEAVE MP";
+    const std::string leave_hint = net.compact_hud() ? "" : " | OPT+DEL=LEAVE MP";
 #else
-    constexpr const char* kLeaveKeyHint = " | F12=LEAVE MP";
+    const std::string leave_hint = net.compact_hud() ? "" : " | F12=LEAVE MP";
 #endif
     if (net.role() == NetworkRole::Host) {
         std::string room_tag = net.relay_enabled() ? (" | ROOM:" + net.room_code()) : "";
         return "PSYCOOPDX | HOST UDP:" + std::to_string(net.local_port()) + room_tag +
-               " | " + std::to_string(count) + "/16 | " + lvl + mode_suffix + kLeaveKeyHint;
+               " | " + std::to_string(count) + "/16 | " + lvl + mode_suffix + leave_hint;
     }
     if (!net.is_connected()) {
         std::string via = net.relay_enabled() ? (" ROOM:" + net.room_code()) : "";
-        return "PSYCOOPDX | CONNECTING" + via + "... | " + lvl + kLeaveKeyHint;
+        return "PSYCOOPDX | CONNECTING" + via + "... | " + lvl + leave_hint;
     }
-    return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl + mode_suffix + kLeaveKeyHint;
+    return "PSYCOOPDX | ONLINE | " + std::to_string(count) + "/16 | " + lvl + mode_suffix + leave_hint;
 }
 
 inline void populate_teammate_radar(ModeHudPanel& panel,
@@ -556,7 +556,11 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         panel.center_alert = "SPECTATING: " + net.spectate_target_name() + idx_tag +
                              "  (/spectate next | /spectate off)";
     }
-    if (!panel.radar_blips.empty()) {
+    if (!net.show_radar()) {
+        panel.show_radar = false;
+        panel.radar_blips.clear();
+        panel.radar_footer.clear();
+    } else if (!panel.radar_blips.empty()) {
         panel.show_radar = true;
         if (!objective_footer.empty()) {
             panel.radar_footer = objective_footer;
@@ -590,14 +594,18 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
 
 #ifdef __APPLE__
     constexpr const char* kStartRoundHint = "PRESS OPT+0 TO START";
-    panel.hotkey_strip = (net.role() == NetworkRole::Host)
-                             ? "[OPT+2] MENU  [OPT+3] CHAT  [B] EMOTES  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+0] ROUND  [OPT+-] MODE"
-                             : "[OPT+2] MENU  [OPT+3] CHAT  [B] EMOTES  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+DEL] LEAVE";
+    if (!net.compact_hud()) {
+        panel.hotkey_strip = (net.role() == NetworkRole::Host)
+                                 ? "[OPT+2] MENU  [OPT+3] CHAT  [B] EMOTES  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+0] ROUND  [OPT+-] MODE"
+                                 : "[OPT+2] MENU  [OPT+3] CHAT  [B] EMOTES  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+DEL] LEAVE";
+    }
 #else
     constexpr const char* kStartRoundHint = "PRESS F10 TO START";
-    panel.hotkey_strip = (net.role() == NetworkRole::Host)
-                             ? "[F2] MENU  [F3] CHAT  [B] EMOTES  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F10] ROUND  [F11] MODE"
-                             : "[F2] MENU  [F3] CHAT  [B] EMOTES  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F12] LEAVE";
+    if (!net.compact_hud()) {
+        panel.hotkey_strip = (net.role() == NetworkRole::Host)
+                                 ? "[F2] MENU  [F3] CHAT  [B] EMOTES  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F10] ROUND  [F11] MODE"
+                                 : "[F2] MENU  [F3] CHAT  [B] EMOTES  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F12] LEAVE";
+    }
 #endif
 
     const auto& gst = net.session().global_sync_table();

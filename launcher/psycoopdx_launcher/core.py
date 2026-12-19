@@ -343,6 +343,8 @@ class LauncherConfig:
     one_hit_ko: bool = False
     coop_revive: bool = True
     shared_healing: bool = True
+    show_radar: bool = True
+    compact_hud: bool = False
 
 
 COOP_SAVES_DIR = Path.home() / ".local" / "share" / "psycoopdx" / "saves"
@@ -566,6 +568,8 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"one_hit_ko = {'true' if cfg.one_hit_ko else 'false'}\n"
         f"coop_revive = {'true' if cfg.coop_revive else 'false'}\n"
         f"shared_healing = {'true' if cfg.shared_healing else 'false'}\n"
+        f"show_radar = {'true' if cfg.show_radar else 'false'}\n"
+        f"compact_hud = {'true' if cfg.compact_hud else 'false'}\n"
     )
     ini_path.write_text(content, encoding="utf-8")
     return ini_path
@@ -739,6 +743,8 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_ONE_HIT_KO={'1' if cfg.one_hit_ko else '0'}",
         f"PSYCOOP_COOP_REVIVE={'1' if cfg.coop_revive else '0'}",
         f"PSYCOOP_SHARED_HEALING={'1' if cfg.shared_healing else '0'}",
+        f"PSYCOOP_SHOW_RADAR={'1' if cfg.show_radar else '0'}",
+        f"PSYCOOP_COMPACT_HUD={'1' if cfg.compact_hud else '0'}",
     ]
     if is_steam_install:
         env_prefix.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])

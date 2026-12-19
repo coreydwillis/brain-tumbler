@@ -202,6 +202,12 @@ final class LauncherModel: ObservableObject {
     @Published var sharedHealing: Bool = (UserDefaults.standard.object(forKey: "psycoop.sharedHealing") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(sharedHealing, forKey: "psycoop.sharedHealing") }
     }
+    @Published var showRadar: Bool = (UserDefaults.standard.object(forKey: "psycoop.showRadar") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(showRadar, forKey: "psycoop.showRadar") }
+    }
+    @Published var compactHud: Bool = UserDefaults.standard.bool(forKey: "psycoop.compactHud") {
+        didSet { UserDefaults.standard.set(compactHud, forKey: "psycoop.compactHud") }
+    }
     @Published var showStoryIntro: Bool = (UserDefaults.standard.object(forKey: "psycoop.showStoryIntro") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(showStoryIntro, forKey: "psycoop.showStoryIntro") }
     }
@@ -346,7 +352,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.64"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.65"
         return "v\(ver)"
     }()
 
@@ -726,7 +732,9 @@ final class LauncherModel: ObservableObject {
             playerScalePct: playerScalePct,
             oneHitKo: oneHitKo,
             coopRevive: (isCoop || isBossRush) ? coopRevive : false,
-            sharedHealing: (isCoop || isBossRush) ? sharedHealing : false
+            sharedHealing: (isCoop || isBossRush) ? sharedHealing : false,
+            showRadar: showRadar,
+            compactHud: compactHud
         )
         launch(cfg)
     }
@@ -816,7 +824,9 @@ final class LauncherModel: ObservableObject {
             relayHost: relayHost,
             relayPort: relayPort,
             roomCode: roomCode,
-            lobbyPassword: password
+            lobbyPassword: password,
+            showRadar: showRadar,
+            compactHud: compactHud
         )
         launch(cfg)
     }
@@ -1788,6 +1798,10 @@ struct ContentView: View {
                             }
                         }
                     }
+                    Section("In-Game HUD Preferences") {
+                        Toggle("Show Psychic Compass Radar (/radar)", isOn: $model.showRadar)
+                        Toggle("Compact HUD Layout (/compacthud)", isOn: $model.compactHud)
+                    }
                 }
                 .formStyle(.grouped)
                 .scrollDisabled(true)
@@ -2000,8 +2014,11 @@ struct ContentView: View {
                 LabeledContent("/mode <mode>") {
                     Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away | lava | freeze | hot_potato").font(.caption.monospaced())
                 }
-                LabeledContent("/chaos | /randommode | /vote | /yes | /no") {
-                    Text("Roll 5 Party Chaos Mutators, pick a random party mode (Host), or vote on the next mode/world (All)").font(.caption)
+                LabeledContent("/chaos | /playlist | /nextmode | /vote") {
+                    Text("Roll Chaos Mutators, auto-rotate party modes (Host), or vote on next mode/world (/yes, /no)").font(.caption)
+                }
+                LabeledContent("/radar | /compacthud | /photo") {
+                    Text("Toggle Psychic Compass Radar, Compact HUD layout, or Photo Mode for screenshots").font(.caption)
                 }
                 LabeledContent("/scale | /onehit | /countdown | /mvp") {
                     Text("Scale characters (50%-175%), toggle One-Hit KO, run a synced 3-2-1-GO! countdown, or show Session MVP").font(.caption)

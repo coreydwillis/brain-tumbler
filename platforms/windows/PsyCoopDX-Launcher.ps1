@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.64"
+$AppVersion = "0.9.65"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -680,6 +680,10 @@ function Launch-PsyCoop([hashtable]$opts) {
     $oneHitVal = if ($opts.OneHitKo) { "true" } else { "false" }
     $reviveVal = if ($null -ne $opts.CoopRevive -and -not $opts.CoopRevive) { "false" } else { "true" }
     $sharedHealVal = if ($null -ne $opts.SharedHealing -and -not $opts.SharedHealing) { "false" } else { "true" }
+    $radarOn = if ($null -ne $opts.ShowRadar) { [bool]$opts.ShowRadar } elseif ($null -ne $script:chkShowRadar) { [bool]$script:chkShowRadar.Checked } else { $true }
+    $compactOn = if ($null -ne $opts.CompactHud) { [bool]$opts.CompactHud } elseif ($null -ne $script:chkCompactHud) { [bool]$script:chkCompactHud.Checked } else { $false }
+    $showRadarVal = if ($radarOn) { "true" } else { "false" }
+    $compactHudVal = if ($compactOn) { "true" } else { "false" }
     $portalVal = if ($null -ne $opts.HubWarpPortal -and -not $opts.HubWarpPortal) { "false" } else { "true" }
     $storyIntroVal = if ($opts.ShowStoryIntro) { "true" } else { "false" }
     $freeRoamVal = if ($opts.FreeRoamOverride) { "true" } else { "false" }
@@ -721,6 +725,8 @@ function Launch-PsyCoop([hashtable]$opts) {
         "one_hit_ko = $oneHitVal"
         "coop_revive = $reviveVal"
         "shared_healing = $sharedHealVal"
+        "show_radar = $showRadarVal"
+        "compact_hud = $compactHudVal"
         "hub_warp_portal = $portalVal"
         "show_story_intro = $storyIntroVal"
         "free_roam_override = $freeRoamVal"
@@ -983,6 +989,20 @@ $txtCharSearch.Add_TextChanged({
     $cmbHostChar.EndUpdate()
 })
 $tabProfile.Controls.Add($txtCharSearch)
+
+$script:chkShowRadar = New-Object System.Windows.Forms.CheckBox
+$script:chkShowRadar.Text = "Show Psychic Compass Radar (/radar)"
+$script:chkShowRadar.Checked = $true
+$script:chkShowRadar.Location = New-Object System.Drawing.Point(16, 178)
+$script:chkShowRadar.AutoSize = $true
+$tabProfile.Controls.Add($script:chkShowRadar)
+
+$script:chkCompactHud = New-Object System.Windows.Forms.CheckBox
+$script:chkCompactHud.Text = "Compact HUD Layout (/compacthud)"
+$script:chkCompactHud.Checked = $false
+$script:chkCompactHud.Location = New-Object System.Drawing.Point(276, 178)
+$script:chkCompactHud.AutoSize = $true
+$tabProfile.Controls.Add($script:chkCompactHud)
 
 # --- HOST TAB ---
 $lanIp = Get-LocalLanIp
