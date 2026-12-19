@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 0.9.726 LANGUAGES C CXX)
+project(psycoopdx VERSION 0.9.727 LANGUAGES C CXX)
 
 include(FetchContent)
 
@@ -128,6 +128,13 @@ target_link_libraries(psycoop_relay PRIVATE psycoopdx_core)
 
 if (PSYCOOPDX_BUILD_TESTS)
     enable_testing()
+    # The network fixtures use assert for both setup and verification.
+    # Keep them active even when CI builds the production library in Release.
+    if (MSVC)
+        add_compile_options(/UNDEBUG)
+    else()
+        add_compile_options(-UNDEBUG)
+    endif()
 
     add_executable(test_sync_table tests/test_sync_table.cpp)
     target_link_libraries(test_sync_table PRIVATE psycoopdx_core)

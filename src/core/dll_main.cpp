@@ -154,6 +154,7 @@ LONG WINAPI psycoop_unhandled_exception_filter(EXCEPTION_POINTERS* ep) {
 }
 
 HMODULE g_real_dinput8 = nullptr;
+bool multiplayer_requested = false;
 std::atomic<bool> g_running{false};
 std::thread g_worker_thread;
 Win32HudOverlay g_win_hud;
@@ -1137,8 +1138,10 @@ extern "C" HRESULT WINAPI PsyCoop_DirectInput8Create(
     REFIID riidltf,
     LPVOID* ppvOut,
     void* punkOuter) {
-    psycoop::ensure_win_video_skip_hooks();
-    psycoop::ensure_worker_started();
+    if (psycoop::multiplayer_requested) {
+        psycoop::ensure_win_video_skip_hooks();
+        psycoop::ensure_worker_started();
+    }
     psycoop::ensure_real_dinput8();
     if (!psycoop::g_real_dinput8) {
         return E_FAIL;
@@ -1158,7 +1161,14 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
         DisableThreadLibraryCalls(hModule);
         psycoop::g_self_module = hModule;
         // Only patch PE IAT under loader lock (no thread spawn / DLL load / std::call_once here).
-        psycoop::install_main_exe_iat_hooks();
+        // An installed proxy is shared with single-player and direct launches.
+        char requested[2] = {};
+        psycoop::multiplayer_requested =
+            GetEnvironmentVariableA("PSYCOOP_MULTIPLAYER", requested, sizeof(requested)) == 1 &&
+            requested[0] == '1';
+        if (psycoop::multiplayer_requested) {
+            psycoop::install_main_exe_iat_hooks();
+        }
     } else if (ul_reason_for_call == DLL_PROCESS_DETACH) {
         psycoop::g_running.store(false, std::memory_order_release);
         // Per Windows loader-lock rules, never join threads or call FreeLibrary during ExitProcess (lpReserved != nullptr).

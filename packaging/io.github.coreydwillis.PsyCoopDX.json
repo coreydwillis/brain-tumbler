@@ -1,0 +1,96 @@
+{
+  "app-id": "io.github.coreydwillis.PsyCoopDX",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "50",
+  "sdk": "org.gnome.Sdk",
+  "command": "psycoopdx-launcher",
+  "finish-args": [
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--socket=pulseaudio",
+    "--share=ipc",
+    "--share=network",
+    "--device=dri",
+    "--allow=multiarch",
+    "--env=LD_LIBRARY_PATH=/app/lib:/app/lib/i386-linux-gnu",
+    "--filesystem=~/Games:create",
+    "--filesystem=~/GOG Games:rw",
+    "--filesystem=/run/media:rw",
+    "--filesystem=~/.local/share/Psychonauts:create",
+    "--filesystem=~/.local/share/psycoopdx:create",
+    "--filesystem=~/.config/psychonauts-launcher:ro",
+    "--filesystem=~/.var/app/io.github.coreydwillis.PsychonautsLauncher/config/psychonauts-launcher:ro",
+    "--filesystem=~/.local/share/psychonauts-launcher:ro",
+    "--filesystem=~/.local/share/Steam/steamapps/common/Psychonauts:rw",
+    "--filesystem=~/.local/share/Steam/steamapps/libraryfolders.vdf:ro",
+    "--filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Psychonauts:rw",
+    "--filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/libraryfolders.vdf:ro"
+  ],
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Compat.i386",
+    "org.freedesktop.Sdk.Extension.toolchain-i386"
+  ],
+  "add-extensions": {
+    "org.freedesktop.Platform.Compat.i386": {
+      "directory": "lib/i386-linux-gnu",
+      "version": "25.08"
+    },
+    "org.freedesktop.Platform.GL32": {
+      "directory": "lib/i386-linux-gnu/GL",
+      "version": "1.4",
+      "versions": "25.08;25.08-extra;1.4",
+      "subdirectories": true,
+      "no-autodownload": true,
+      "add-ld-path": "lib",
+      "download-if": "active-gl-driver",
+      "enable-if": "active-gl-driver",
+      "autoprune-unless-used": true,
+      "merge-dirs": "vulkan/icd.d;glvnd/egl_vendor.d;egl/egl_external_platform.d;OpenCL/vendors;lib/dri;lib/d3d;lib/gbm;vulkan/explicit_layer.d;vulkan/implicit_layer.d;vdpau"
+    }
+  },
+  "build-options": {
+    "prepend-path": "/usr/lib/sdk/toolchain-i386/bin",
+    "env": {
+      "CC": "i686-unknown-linux-gnu-gcc",
+      "CXX": "i686-unknown-linux-gnu-g++",
+      "PKG_CONFIG_LIBDIR": "/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig"
+    }
+  },
+  "modules": [
+    {
+      "name": "psycoopdx",
+      "buildsystem": "simple",
+      "build-commands": [
+        "cmake -S sdl12-compat -B build-sdl12-compat -DCMAKE_BUILD_TYPE=Release -DSDL2_INCLUDE_DIR=\"$PWD/SDL2/include\" -DSDL12TESTS=OFF -DSDL12DEVEL=OFF",
+        "cmake --build build-sdl12-compat --parallel",
+        "cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON -DPSYCOOPDX_BUILD_TESTS=OFF -DFETCHCONTENT_SOURCE_DIR_LUA54=\"$PWD/lua54\"",
+        "cmake --build build-linux32 --parallel",
+        "sh packaging/install-app.sh /app"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": ".."
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/libsdl-org/SDL/releases/download/release-2.32.4/SDL2-2.32.4.tar.gz",
+          "sha256": "f15b478253e1ff6dac62257ded225ff4e7d0c5230204ac3450f1144ee806f934",
+          "dest": "SDL2"
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/libsdl-org/sdl12-compat/releases/download/release-1.2.78/sdl12-compat-1.2.78.tar.gz",
+          "sha256": "bdc5277cf3a8ae18c7493a7d4d0867c53439a9e5a661133dcf1f2eb0b9ddca4d",
+          "dest": "sdl12-compat"
+        },
+        {
+          "type": "archive",
+          "url": "https://www.lua.org/ftp/lua-5.4.7.tar.gz",
+          "sha256": "9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30",
+          "dest": "lua54"
+        }
+      ]
+    }
+  ]
+}

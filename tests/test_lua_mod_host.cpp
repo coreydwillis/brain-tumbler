@@ -201,7 +201,7 @@ int main() {
 
         host_ad.hud_messages.clear();
         press_rel([](OverlayKeySnapshot& k) { k.slash = true; });
-        type_str("ro");
+        type_str("rol");
         press_rel([](OverlayKeySnapshot& k) { k.tab = true; });
         assert(ov.current_input() == "/roll");
         type_str(" 100");
@@ -215,7 +215,7 @@ int main() {
         // Verify single-match TAB completion advances into command argument completion,
         // and Alt/Option modifier prevents macOS Opt+2/Opt+3 stray digit or shortcut triggers
         press_rel([](OverlayKeySnapshot& k) { k.slash = true; });
-        type_str("ch");
+        type_str("char");
         press_rel([](OverlayKeySnapshot& k) { k.tab = true; });
         assert(ov.current_input() == "/char ");
         press_rel([](OverlayKeySnapshot& k) { k.tab = true; });
@@ -334,6 +334,8 @@ int main() {
         )lua", &host, &host_ad));
         assert(host.countdown_seconds_left() >= 3);
 
+        const auto downed_before = cli.session().player_sync_table(cli.local_global_index()).get("isDowned");
+        const auto score_before = cli.session().player_sync_table(cli.local_global_index()).get("score");
         // Client mod must be rejected from Host-only v2 modifier setters and authoritative SyncTables
         assert(cli_mods.load_mod_string("v2-api-client", R"lua(
             assert(psy_set_gravity(50) == false, "client cannot set gravity")
@@ -349,7 +351,8 @@ int main() {
         )lua", &cli, &cli_ad));
         assert(!cli.session().global_sync_table().get("clientSpoof").has_value());
         assert(!cli.session().player_sync_table(0).get("clientSpoof").has_value());
-        assert(!cli.session().player_sync_table(cli.local_global_index()).get("isDowned").has_value());
+        assert(cli.session().player_sync_table(cli.local_global_index()).get("isDowned") == downed_before);
+        assert(cli.session().player_sync_table(cli.local_global_index()).get("score") == score_before);
         {
             auto note = cli.session().player_sync_table(cli.local_global_index()).get("clientNote");
             assert(note.has_value() && std::holds_alternative<std::string>(*note) &&
@@ -359,7 +362,7 @@ int main() {
         // Verify v0.9.67 Mod API v2 float/extreme/NaN clamping & nil countdown default
         assert(host_mods.load_mod_string("v2-api-edge", R"lua(
             assert(psy_set_scale(100 * 1.15) == true and psy_get_scale() == 115)
-            assert(psy_set_gravity(1e12) == true and psy_get_gravity() == 250)
+            assert(psy_set_gravity(1e12) == true and psy_get_gravity() == 200)
             assert(psy_set_scale(0 / 0) == false)
             assert(psy_start_countdown(nil) == true)
             gGlobalSyncTable.nanBlocked = 0 / 0

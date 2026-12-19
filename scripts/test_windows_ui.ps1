@@ -32,3 +32,10 @@ foreach ($theme in "light", "dark") {
 }
 python (Join-Path $PSScriptRoot "check_snapshots.py") $captures
 if ($LASTEXITCODE -ne 0) { throw "Snapshot validation failed" }
+$assembly = [Reflection.Assembly]::LoadFrom($exe)
+$summary = $assembly.GetType("PsyCoopDX.LauncherForm").GetMethod("SaveSummary", [Reflection.BindingFlags]"NonPublic,Static")
+$slot = Join-Path $OutputDirectory "fixture.psycoop"
+@("PSYCOOPSAVE1", "slot_id=slot1", "last_level=MMI1", "psi_rank=18") | Set-Content -Encoding ascii $slot
+if ($summary.Invoke($null, [object[]]@($slot.PSObject.BaseObject)) -notlike "*Rank 18*") {
+    throw "The Windows co-op save browser lost the saved rank"
+}

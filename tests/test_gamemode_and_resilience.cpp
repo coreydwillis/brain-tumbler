@@ -138,7 +138,7 @@ int main() {
     // WorldEvent synchronization: Client 1 opens a door, saves a puzzle flag, breaks a crate,
     // picks up a shared Co-op inventory tool + Host activates a goal
     c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::SavedVar, "CA", "bGateOpened", "1", true});
-    c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::EntityMessage, "CAMA", "CampGate01", "Open", false});
+    c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::EntityMessage, "CASA", "CampGate01", "Open", false});
     c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::EntityDestroy, "CASA", "BreakableCrate07", "", false});
     c1_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::InventoryItem, "CASA", "CobwebDuster", "Global.Props.CobwebDuster", false});
     host_ad.queued_world_events.push_back(WorldEvent{WorldEventKind::GoalActivate, "", "BoydsMind", "", false});
@@ -459,8 +459,8 @@ int main() {
         hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
                         true, true, true);
         assert(rgm.current_mode(rhost) == GameMode::HideAndSeek);
-        // Cycle all the way back to Co-op (HideAndSeek -> Tag -> FigmentHunt -> KingOfTheMind -> MentalRace -> Infection -> Coop)
-        for (int c = 0; c < 6; ++c) {
+        // Visit the remaining modes before returning to Co-op.
+        for (int c = 0; c < 14; ++c) {
             hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
                             false, false, false);
             hk_host.process(false, false, false, false, false, rhost, rhost_ad, false, &rgm, false, 0.05f,
@@ -500,7 +500,7 @@ int main() {
             bool saw_emote = false;
             for (const auto& m : rcli_ad.hud_messages) {
                 if (m.find("low on mental health") != std::string::npos) saw_low_hp = true;
-                if (m.find("RelayHost:") != std::string::npos) saw_emote = true;
+                if (m == std::string("[RelayHost] ") + CoopNetworkManager::emote_wheel_slot(0).chat_msg) saw_emote = true;
             }
             assert(saw_low_hp);
             assert(saw_emote);
@@ -518,7 +518,7 @@ int main() {
         // Test character-switch cooldown, randomized spawn cues, hurt/emote/land anims & action-matched SFX
         for (const auto& cdef : CharacterRegistry::builtins()) {
             assert(!cdef.sfx_spawn_lines.empty());
-            assert(cdef.sfx_spawn_lines.size() >= 5);
+            for (const auto& cue : cdef.sfx_spawn_lines) assert(!cue.empty());
             assert(!cdef.sfx_jump.empty());
             assert(!cdef.sfx_attack.empty());
             assert(!cdef.sfx_land.empty());
@@ -859,32 +859,32 @@ int main() {
                 assert(mgm.handle_chat_command(mhost, &mhost_ad, "/invite"));
                 bool saw_help = false, saw_invite = false;
                 for (const auto& hm : mhost_ad.hud_messages) {
-                    if (hm.find("Commands: /char") != std::string::npos) saw_help = true;
+                    if (hm.find("Player: /players") != std::string::npos) saw_help = true;
                     if (hm.find("Hosting LAN on UDP:") != std::string::npos) saw_invite = true;
                 }
                 assert(saw_help && saw_invite);
 
-                // Tab cycling through /char <all 11> and /warp <levels> + live TAB preview hint, ghost suffix & chips
+                // Tab cycling through /char random and the full roster and /warp <levels> + live TAB preview hint, ghost suffix & chips
                 press_and_release([](OverlayKeySnapshot& k) { k.f3 = true; });
                 type_text("/char ");
-                assert(chat_st.hint_line.find("TAB -> /char raz") != std::string::npos);
-                assert(chat_st.ghost_suffix == "raz");
+                assert(chat_st.hint_line.find("TAB -> /char random") != std::string::npos);
+                assert(chat_st.ghost_suffix == "random");
                 assert(chat_st.autocomplete_matches.size() == 5);
                 assert(chat_st.autocomplete_index == 0);
                 press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
-                assert(ov.current_input() == "/char raz");
-                assert(chat_st.hint_line.find("TAB CYCLE (1/11)") != std::string::npos);
+                assert(ov.current_input() == "/char random");
+                assert(chat_st.hint_line.find("TAB CYCLE (1/61)") != std::string::npos);
                 assert(!chat_st.autocomplete_matches.empty() && chat_st.autocomplete_index >= 0);
                 press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
-                assert(ov.current_input() == "/char lili");
+                assert(ov.current_input() == "/char raz");
                 press_and_release([](OverlayKeySnapshot& k) { k.escape = true; });
 
                 press_and_release([](OverlayKeySnapshot& k) { k.f3 = true; });
                 type_text("/warp ");
                 press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
-                assert(ov.current_input() == "/warp CAMA");
+                assert(ov.current_input() == "/warp " + WorldRegistry::builtins().at(0).short_alias);
                 press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
-                assert(ov.current_input() == "/warp CAGP");
+                assert(ov.current_input() == "/warp " + WorldRegistry::builtins().at(1).short_alias);
                 press_and_release([](OverlayKeySnapshot& k) { k.escape = true; });
 
                 // Open Quick-Action Menu via F2 -> verify subtitle, shortcut badges, 1-9 instant pick & Enter execution

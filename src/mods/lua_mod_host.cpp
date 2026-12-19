@@ -102,7 +102,7 @@ void push_sync_value(lua_State* L, const std::optional<SyncValue>& val) {
     }
 }
 
-SyncValue read_sync_value(lua_State* L, int idx) {
+std::optional<SyncValue> read_sync_value(lua_State* L, int idx) {
     const int t = lua_type(L, idx);
     if (t == LUA_TNIL) {
         return std::monostate{};
@@ -116,7 +116,7 @@ SyncValue read_sync_value(lua_State* L, int idx) {
         }
         const double d = static_cast<double>(lua_tonumber(L, idx));
         if (!std::isfinite(d)) {
-            return std::monostate{};
+            return std::nullopt;
         }
         return d;
     }
@@ -158,7 +158,9 @@ int l_global_sync_newindex(lua_State* L) {
     }
     const std::string k = sanitize_text(key, 64);
     if (k.empty()) return 0;
-    host->active_net_->session().global_sync_table().set(k, read_sync_value(L, 3));
+    if (auto value = read_sync_value(L, 3)) {
+        host->active_net_->session().global_sync_table().set(k, *value);
+    }
     return 0;
 }
 
@@ -208,7 +210,9 @@ int l_player_sync_entry_newindex(lua_State* L) {
             return 0;
         }
     }
-    host->active_net_->session().player_sync_table(idx).set(k, read_sync_value(L, 3));
+    if (auto value = read_sync_value(L, 3)) {
+        host->active_net_->session().player_sync_table(idx).set(k, *value);
+    }
     return 0;
 }
 
@@ -502,7 +506,7 @@ int l_psy_get_gravity(lua_State* L) {
 int l_psy_set_gravity(lua_State* L) {
     auto* host = get_host(L);
     int pct = 100;
-    if (!read_clamped_int_arg(L, 1, 25, 250, pct) ||
+    if (!read_clamped_int_arg(L, 1, 25, 200, pct) ||
         !host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
         lua_pushboolean(L, 0);
         return 1;
@@ -542,7 +546,7 @@ int l_psy_get_scale(lua_State* L) {
 int l_psy_set_scale(lua_State* L) {
     auto* host = get_host(L);
     int pct = 100;
-    if (!read_clamped_int_arg(L, 1, 50, 200, pct) ||
+    if (!read_clamped_int_arg(L, 1, 50, 175, pct) ||
         !host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host) {
         lua_pushboolean(L, 0);
         return 1;

@@ -396,7 +396,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.726"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.727"
         return "v\(ver)"
     }()
 
@@ -1119,6 +1119,21 @@ struct ContentView: View {
             }
             .navigationTitle(model.selectedTab.rawValue)
             .toolbar {
+            ToolbarItem {
+                Menu {
+                    Button(SidebarTab.host.rawValue) { model.selectedTab = .host }
+                        .keyboardShortcut("1", modifiers: .command)
+                    Button(SidebarTab.join.rawValue) { model.selectedTab = .join }
+                        .keyboardShortcut("2", modifiers: .command)
+                    Button(SidebarTab.profile.rawValue) { model.selectedTab = .profile }
+                        .keyboardShortcut("3", modifiers: .command)
+                    Button(SidebarTab.guide.rawValue) { model.selectedTab = .guide }
+                        .keyboardShortcut("4", modifiers: .command)
+                } label: {
+                    Label("Go to Section", systemImage: "sidebar.left")
+                }
+                .help("Go to Section")
+            }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button { model.openLogsFolder() } label: {
                         Image(systemName: "folder")

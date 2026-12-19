@@ -175,7 +175,7 @@ int main() {
 
     // Puppet & character operations + HUD callback
     assert(adapter.ensure_remote_puppet(1, CharacterId::Lili));
-    assert(adapter.set_local_character(CharacterId::Sasha));
+    assert(adapter.set_local_character(CharacterId::SashaNein));
     adapter.show_hud_message("[psycoopdx] Phase 2 native test");
     assert(vm.hud_messages.size() == 1 && vm.hud_messages[0] == "[psycoopdx] Phase 2 native test");
     adapter.warp_to_level("MMI1");

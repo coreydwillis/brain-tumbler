@@ -86,6 +86,9 @@ int main() {
     const std::uint16_t port = host.local_port();
     assert(port > 0);
 
+    c1.set_local_character(CharacterId::Lili);
+    c2.set_local_character(CharacterId::SashaNein);
+
     assert(c1.start_client("127.0.0.1", port, "ClientLili"));
     assert(c2.start_client("127.0.0.1", port, "ClientSasha"));
 

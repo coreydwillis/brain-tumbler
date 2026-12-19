@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.coreydwillis.PsyCoopDX</id>
   <name>psycoopdx</name>
-  <summary>Online cooperative &amp; multiplayer launcher for Psychonauts (2005)</summary>
+  <summary>Host or join multiplayer games in Psychonauts</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <developer id="io.github.coreydwillis">
@@ -22,6 +22,12 @@
     <p>You need your own legitimate copy of Psychonauts. No copyrighted game files are included.</p>
   </description>
   <launchable type="desktop-id">io.github.coreydwillis.PsyCoopDX.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Configure a co-op game and choose a save slot</caption>
+      <image type="source">https://raw.githubusercontent.com/coreydwillis/psycoopdx/v0.9.727/packaging/linux.png</image>
+    </screenshot>
+  </screenshots>
   <branding>
     <color type="primary" scheme_preference="light">#d6f5e6</color>
     <color type="primary" scheme_preference="dark">#2b144d</color>
@@ -29,6 +35,7 @@
   <url type="homepage">https://github.com/coreydwillis/psycoopdx</url>
   <url type="bugtracker">https://github.com/coreydwillis/psycoopdx/issues</url>
   <url type="vcs-browser">https://github.com/coreydwillis/psycoopdx</url>
+  <url type="help">https://github.com/coreydwillis/psycoopdx#readme</url>
   <categories>
     <category>Game</category>
   </categories>
@@ -48,6 +55,9 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.727" date="2026-12-19">
+      <description><p>Enable multiplayer only for explicit Windows launcher sessions and add section shortcuts on Windows and macOS.</p></description>
+    </release>
     <release version="0.9.726" date="2026-12-19">
       <description><p>Added Windows launcher menu actions, keyboard navigation, persistent appearance settings, and cross-platform parity checks.</p></description>
     </release>
