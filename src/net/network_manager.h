@@ -149,6 +149,10 @@ public:
     void configure_hub_portal(bool enabled) {
         hub_warp_portal_ = enabled;
     }
+    void configure_interaction_rules(bool player_collision, bool friendly_fire) {
+        player_collision_ = player_collision;
+        friendly_fire_ = friendly_fire;
+    }
     void configure_coop_options(bool show_story_intro,
                                 bool free_roam_override,
                                 const std::string& save_slot,
@@ -172,6 +176,10 @@ public:
     void set_unlock_all_powers(bool enabled, EngineAdapter* adapter = nullptr);
     bool unlock_all_items() const;
     void set_unlock_all_items(bool enabled, EngineAdapter* adapter = nullptr);
+    bool player_collision() const;
+    void set_player_collision(bool enabled, EngineAdapter* adapter = nullptr);
+    bool friendly_fire() const;
+    void set_friendly_fire(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
     bool relay_enabled() const { return relay_enabled_; }
     const std::string& room_code() const { return relay_room_code_; }
@@ -241,6 +249,8 @@ private:
     bool keep_cutscenes_ = true;
     bool unlock_all_powers_ = false;
     bool unlock_all_items_ = false;
+    bool player_collision_ = false;
+    bool friendly_fire_ = false;
     bool hub_warp_portal_ = true;
     bool show_story_intro_ = false;
     bool story_intro_played_ = false;

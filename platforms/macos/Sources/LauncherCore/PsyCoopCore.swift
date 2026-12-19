@@ -129,6 +129,8 @@ public struct CoopLaunchConfig: Sendable {
     public var seekerStartMap: String
     public var tagShieldSec: Int
     public var scoreGoal: Int
+    public var playerCollision: Bool
+    public var friendlyFire: Bool
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
@@ -139,7 +141,7 @@ public struct CoopLaunchConfig: Sendable {
                 showStoryIntro: Bool = false, freeRoamOverride: Bool = false, coopSaveSlot: String = "",
                 hideTimeSec: Int = 20, roundTimeSec: Int = 180, caughtJoinSeekers: Bool = true,
                 initialSeekers: Int = 1, seekerStartMap: String = "CAMA", tagShieldSec: Int = 3,
-                scoreGoal: Int = 200) {
+                scoreGoal: Int = 200, playerCollision: Bool = false, friendlyFire: Bool = false) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -168,6 +170,8 @@ public struct CoopLaunchConfig: Sendable {
         self.seekerStartMap = seekerStartMap
         self.tagShieldSec = tagShieldSec
         self.scoreGoal = scoreGoal
+        self.playerCollision = playerCollision
+        self.friendlyFire = friendlyFire
     }
 }
 
@@ -184,6 +188,12 @@ public enum PsyCoopCatalog {
         .init(id: "straitjacket", displayName: "Straitjacket Raz"),
         .init(id: "bobby", displayName: "Bobby Zilch"),
         .init(id: "censor", displayName: "Censor"),
+        .init(id: "sheegor", displayName: "Sheegor (Turtle Lady)"),
+        .init(id: "loboto", displayName: "Dr. Loboto"),
+        .init(id: "gman", displayName: "G-Man"),
+        .init(id: "gloria", displayName: "Gloria Von Gouton"),
+        .init(id: "fred", displayName: "Fred Bonaparte"),
+        .init(id: "chloe", displayName: "Chloe Barge"),
     ]
 
     public static let gamemodes: [GameModeOption] = [
@@ -1141,6 +1151,8 @@ public enum GameLauncher {
         env["PSYCOOP_SEEKER_MAP"] = cleanEnv(config.seekerStartMap.isEmpty ? "CAMA" : config.seekerStartMap, maxLen: 16)
         env["PSYCOOP_TAG_SHIELD"] = String(max(1, min(10, config.tagShieldSec)))
         env["PSYCOOP_SCORE_GOAL"] = String(max(50, min(1000, config.scoreGoal)))
+        env["PSYCOOP_PLAYER_COLLISION"] = config.playerCollision ? "1" : "0"
+        env["PSYCOOP_FRIENDLY_FIRE"] = config.friendlyFire ? "1" : "0"
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"

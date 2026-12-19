@@ -498,6 +498,31 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("seeker_start_map = CAGP", ini_text)
             self.assertIn("score_goal = 300", ini_text)
 
+    def test_v0949_gtk_pango_escaping_17_characters_and_interaction_ini(self):
+        from psycoopdx_launcher.core import CHARACTERS, CHARACTER_DETAILS, LauncherConfig, write_ini
+
+        # Permanent GTK4/libadwaita Pango markup guard: no unescaped '&' in Adw title= or subtitle=
+        repo_root = Path(__file__).resolve().parent.parent
+        main_py = (repo_root / "launcher" / "psycoopdx_launcher" / "__main__.py").read_text(encoding="utf-8")
+        bad_lines = []
+        for idx, line in enumerate(main_py.splitlines(), 1):
+            if ("title=" in line or "subtitle=" in line) and "&" in line and "&amp;" not in line and "esc(" not in line:
+                bad_lines.append(f"L{idx}: {line.strip()}")
+        self.assertEqual(bad_lines, [], f"Unescaped '&' in GTK4 Adw markup: {bad_lines}")
+
+        # 17 playable characters including Sheegor (Turtle Lady)
+        self.assertEqual(len(CHARACTERS), 17)
+        self.assertEqual(len(CHARACTER_DETAILS), 17)
+        char_ids = {cid for cid, _ in CHARACTERS}
+        for required in ("raz", "lili", "sheegor", "loboto", "gman", "gloria", "fred", "chloe"):
+            self.assertIn(required, char_ids)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = LauncherConfig(mode="host", player_collision=True, friendly_fire=True)
+            ini_text = write_ini(Path(tmp), cfg).read_text(encoding="utf-8")
+            self.assertIn("player_collision = true", ini_text)
+            self.assertIn("friendly_fire = true", ini_text)
+
 
 if __name__ == "__main__":
     unittest.main()

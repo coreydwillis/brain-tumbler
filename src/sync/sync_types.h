@@ -27,6 +27,12 @@ enum class CharacterId : std::uint16_t {
     StraitjacketRaz = 8,
     BobbyZilch = 9,
     Censor = 10,
+    Sheegor = 11,
+    DrLoboto = 12,
+    GMan = 13,
+    Gloria = 14,
+    FredBonaparte = 15,
+    Chloe = 16,
     CustomBase = 1000,
 };
 

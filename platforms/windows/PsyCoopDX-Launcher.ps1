@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.48"
+$AppVersion = "0.9.49"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -28,7 +28,13 @@ $Characters = @(
     @{ Id = "boyd";         Name = "Boyd Cooper (All Levels)" },
     @{ Id = "straitjacket"; Name = "Straitjacket Raz (All Levels)" },
     @{ Id = "bobby";        Name = "Bobby Zilch (All Levels)" },
-    @{ Id = "censor";       Name = "Censor (All Levels)" }
+    @{ Id = "censor";       Name = "Censor (All Levels)" },
+    @{ Id = "sheegor";      Name = "Sheegor (Turtle Lady)" },
+    @{ Id = "loboto";       Name = "Dr. Loboto (All Levels)" },
+    @{ Id = "gman";         Name = "G-Man (All Levels)" },
+    @{ Id = "gloria";       Name = "Gloria Von Gouton (All Levels)" },
+    @{ Id = "fred";         Name = "Fred Bonaparte (All Levels)" },
+    @{ Id = "chloe";        Name = "Chloe Barge (All Levels)" }
 )
 
 $Worlds = @(
@@ -626,6 +632,8 @@ function Launch-PsyCoop([hashtable]$opts) {
     $keepVal = if ($opts.KeepCutscenes) { "true" } else { "false" }
     $allPowVal = if ($opts.UnlockAllPowers) { "true" } else { "false" }
     $allItemsVal = if ($opts.UnlockAllItems) { "true" } else { "false" }
+    $collVal = if ($opts.PlayerCollision) { "true" } else { "false" }
+    $ffVal = if ($opts.FriendlyFire) { "true" } else { "false" }
     $portalVal = if ($null -ne $opts.HubWarpPortal -and -not $opts.HubWarpPortal) { "false" } else { "true" }
     $storyIntroVal = if ($opts.ShowStoryIntro) { "true" } else { "false" }
     $freeRoamVal = if ($opts.FreeRoamOverride) { "true" } else { "false" }
@@ -656,6 +664,8 @@ function Launch-PsyCoop([hashtable]$opts) {
         "public_listing = $pubVal"
         "unlock_all_powers = $allPowVal"
         "unlock_all_items = $allItemsVal"
+        "player_collision = $collVal"
+        "friendly_fire = $ffVal"
         "hub_warp_portal = $portalVal"
         "show_story_intro = $storyIntroVal"
         "free_roam_override = $freeRoamVal"
@@ -1050,6 +1060,20 @@ $chkFreeRoam.Location = New-Object System.Drawing.Point(16, 268)
 $chkFreeRoam.AutoSize = $true
 $tabHost.Controls.Add($chkFreeRoam)
 
+$chkPlayerCollision = New-Object System.Windows.Forms.CheckBox
+$chkPlayerCollision.Text = "Player Collision (Solid)"
+$chkPlayerCollision.Checked = $false
+$chkPlayerCollision.Location = New-Object System.Drawing.Point(16, 290)
+$chkPlayerCollision.AutoSize = $true
+$tabHost.Controls.Add($chkPlayerCollision)
+
+$chkFriendlyFire = New-Object System.Windows.Forms.CheckBox
+$chkFriendlyFire.Text = "Friendly Fire (PvP)"
+$chkFriendlyFire.Checked = $false
+$chkFriendlyFire.Location = New-Object System.Drawing.Point(290, 290)
+$chkFriendlyFire.AutoSize = $true
+$tabHost.Controls.Add($chkFriendlyFire)
+
 $chkSkipIntro = New-Object System.Windows.Forms.CheckBox
 $chkSkipIntro.Checked = $true
 $chkSkipIntro.Visible = $false
@@ -1314,6 +1338,8 @@ $btnHostLaunch.Add_Click({
         PublicListing     = $isPublic
         UnlockAllPowers   = if ($isCoop) { $chkUnlockPowers.Checked } else { $true }
         UnlockAllItems    = if ($isCoop) { $chkUnlockItems.Checked } else { $true }
+        PlayerCollision   = $chkPlayerCollision.Checked
+        FriendlyFire      = $chkFriendlyFire.Checked
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
         ShowStoryIntro    = if ($isCoop) { $chkStoryIntro.Checked } else { $false }
         FreeRoamOverride  = if ($isCoop) { $chkFreeRoam.Checked } else { $true }

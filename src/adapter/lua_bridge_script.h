@@ -1092,6 +1092,10 @@ struct GameModeFxState {
     bool unlock_all_items_synced = false;
     bool last_unlock_cu_doors = false;
     bool unlock_cu_doors_synced = false;
+    bool last_player_collision = false;
+    bool player_collision_synced = false;
+    bool last_friendly_fire = false;
+    bool friendly_fire_synced = false;
     std::array<std::string, kMaxPlayers> last_world_portal_sig{};
 };
 
@@ -1132,6 +1136,8 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.hub_portal_synced = false;
         fx.unlock_all_items_synced = false;
         fx.unlock_cu_doors_synced = false;
+        fx.player_collision_synced = false;
+        fx.friendly_fire_synced = false;
         fx.initialized = false;
         return;
     }
@@ -1181,6 +1187,18 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.unlock_cu_doors_synced = true;
         fx.last_unlock_cu_doors = want_cu_doors;
         adapter.set_unlock_cu_doors(want_cu_doors);
+    }
+    const bool want_collision = read_sync_bool(gst, "player_collision") || net.player_collision();
+    if (!fx.player_collision_synced || want_collision != fx.last_player_collision) {
+        fx.player_collision_synced = true;
+        fx.last_player_collision = want_collision;
+        adapter.set_player_collision(want_collision);
+    }
+    const bool want_ff = read_sync_bool(gst, "friendly_fire") || net.friendly_fire();
+    if (!fx.friendly_fire_synced || want_ff != fx.last_friendly_fire) {
+        fx.friendly_fire_synced = true;
+        fx.last_friendly_fire = want_ff;
+        adapter.set_friendly_fire(want_ff);
     }
 
     // 1a2. Synchronize Diablo-style player-dropped 3D World Portals across all peers
@@ -1602,6 +1620,16 @@ if __psycoop_helpers_loaded == 1 then return end
             if saved and saved.Global then saved.Global[flag] = 1 end
             if saved and saved.CA then saved.CA[flag] = 1 end
             if Global and Global.save then Global:save(flag, 1) end
+        end
+        -- If a level script stopped the level music right before invoking the skipped cutscene,
+        -- immediately resume it so BGM never cuts out into silence.
+        if Global and Global.levelScript then
+            local ls = Global.levelScript
+            if ls.restoreTheme then
+                ls:restoreTheme()
+            elseif ls.resumeLevelTheme then
+                ls:resumeLevelTheme()
+            end
         end
         if not __psycoop_skipped_cs_log[key] then
             __psycoop_skipped_cs_log[key] = 1
@@ -2131,7 +2159,9 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         local n = strlen(cue)
         if n < 7 or n > 12 then return 0 end
         local suf = strsub(cue, n - 1, n)
-        if suf == "RA" or suf == "LI" or suf == "DO" or suf == "SA" or suf == "MI" or suf == "FO" or suf == "CO" or suf == "BO" or suf == "BZ" then
+        if suf == "RA" or suf == "LI" or suf == "DO" or suf == "SA" or suf == "MI" or suf == "FO"
+           or suf == "CO" or suf == "BO" or suf == "BZ" or suf == "SH" or suf == "LO" or suf == "GM"
+           or suf == "GL" or suf == "FR" or suf == "CH" then
             if strfind(cue, "0", 1, 1) or strfind(cue, "1", 1, 1) or strfind(cue, "2", 1, 1) or strfind(cue, "3", 1, 1) or strfind(cue, "4", 1, 1) or strfind(cue, "5", 1, 1) or strfind(cue, "6", 1, 1) or strfind(cue, "7", 1, 1) or strfind(cue, "8", 1, 1) or strfind(cue, "9", 1, 1) then
                 return 1
             end
@@ -2176,6 +2206,9 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
 
     function __psycoop_preload_voice_banks(pipeList)
         if not pipeList or pipeList == "" or not LoadSoundData then return end
+        local age = __psycoop_level_age or 0
+        -- Rate-limit synchronous streaming wavebank registration so OpenAL music streams never underrun
+        if (__psycoop_last_bank_load_age or -999) > age - 30 then return end
         local pos = 1
         local slen = strlen and strlen(pipeList) or 0
         while pos <= slen do
@@ -2190,8 +2223,10 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             end
             if tok ~= "" and not __psycoop_loaded_voice_banks[tok] then
                 __psycoop_loaded_voice_banks[tok] = 1
+                __psycoop_last_bank_load_age = age
                 -- Load only the matching streaming .isb voice wavebank (bPermanent=0, bSubstring=1)
                 LoadSoundData(tok, 0, 1)
+                return
             end
         end
     end
@@ -3997,6 +4032,9 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             end
         end
         __psycoop_sync_actor_fx("p" .. id, puppet, x, y, z, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0)
+        if __psycoop_check_friendly_fire then
+            __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
+        end
         -- Play action-matched jump, double-jump, landing, hurt & attack/PSI SFX for nearby remote puppets (within 1800 cm)
         local pcd = __psycoop_puppet_sfx_cd[id] or 0
         if pcd > 0 then __psycoop_puppet_sfx_cd[id] = pcd - 1 end
@@ -4137,6 +4175,133 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
     __psycoop_pending_cu_entry = 0
     __psycoop_items_granted_lvl = ""
     __psycoop_cu_doors_unlocked_lvl = ""
+    __psycoop_player_collision = 0
+    __psycoop_friendly_fire = 0
+    __psycoop_ff_iframes = 0
+    __psycoop_ff_last_seq = {}
+
+    function __psycoop_set_player_collision(enabled)
+        __psycoop_player_collision = (enabled == 1) and 1 or 0
+    end
+
+    function __psycoop_set_friendly_fire(enabled)
+        __psycoop_friendly_fire = (enabled == 1) and 1 or 0
+    end
+
+    function __psycoop_tick_player_collision()
+        if __psycoop_ff_iframes and __psycoop_ff_iframes > 0 then
+            __psycoop_ff_iframes = __psycoop_ff_iframes - 1
+        end
+        if __psycoop_player_collision ~= 1 or __psycoop_in_cutscene == 1 then return end
+        if not Global or not Global.player or not GetPosition or not SetPosition or not sqrt then return end
+        local lx, ly, lz = GetPosition(Global.player)
+        if not lx then return end
+        local min_r = 78.0
+        local min_r2 = min_r * min_r
+        local push_x = 0.0
+        local push_z = 0.0
+        local k, puppet = next(__psycoop_puppets, nil)
+        while k ~= nil do
+            if puppet and (not IsDead or IsDead(puppet) ~= 1) then
+                local px = __psycoop_puppet_last_x[k]
+                local py = __psycoop_puppet_last_y[k]
+                local pz = __psycoop_puppet_last_z[k]
+                if px and py and pz then
+                    local dy = ly - py
+                    if dy < 0 then dy = -dy end
+                    if dy < 140.0 then
+                        local dx = lx - px
+                        local dz = lz - pz
+                        local d2 = dx * dx + dz * dz
+                        if d2 < min_r2 then
+                            local dist = sqrt(d2)
+                            local nx = 1.0
+                            local nz = 0.0
+                            if dist > 0.5 then
+                                nx = dx / dist
+                                nz = dz / dist
+                            end
+                            local pen = min_r - dist
+                            if pen > 30.0 then pen = 30.0 end
+                            push_x = push_x + nx * pen
+                            push_z = push_z + nz * pen
+                        end
+                    end
+                end
+            end
+            k, puppet = next(__psycoop_puppets, k)
+        end
+        if push_x ~= 0.0 or push_z ~= 0.0 then
+            local mag = sqrt(push_x * push_x + push_z * push_z)
+            if mag > 32.0 then
+                push_x = (push_x / mag) * 32.0
+                push_z = (push_z / mag) * 32.0
+            end
+            SetPosition(Global.player, lx + push_x, ly, lz + push_z)
+        end
+    end
+
+    function __psycoop_check_friendly_fire(id, px, py, pz, ry, animName)
+        if __psycoop_friendly_fire ~= 1 or __psycoop_in_cutscene == 1 then return end
+        if (__psycoop_ff_iframes or 0) > 0 then return end
+        if not animName or animName == "" or __psycoop_is_combat_or_psi_anim(animName) ~= 1 then return end
+        local aseq = __psycoop_anim_seq_tag(animName)
+        if aseq == "" or __psycoop_ff_last_seq[id] == aseq then return end
+        if not Global or not Global.player or not GetPosition or not sqrt then return end
+        local lx, ly, lz = GetPosition(Global.player)
+        if not lx then return end
+        local dx = lx - px
+        local dy = ly - py
+        local dz = lz - pz
+        local dist = sqrt(dx * dx + dy * dy + dz * dz)
+        local a = strlower and strlower(animName) or animName
+        local is_ranged = (strfind and (strfind(a, "psiblast", 1, 1) or strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) or strfind(a, "confusion", 1, 1))) and 1 or 0
+        local is_slam = (strfind and (strfind(a, "palmbomb", 1, 1) or strfind(a, "bubblebomb", 1, 1) or strfind(a, "slam", 1, 1))) and 1 or 0
+        local hit = 0
+        local dmg = 1
+        if is_slam == 1 and dist <= 340.0 then
+            hit = 1
+            dmg = 2
+        elseif is_ranged == 1 and dist <= 850.0 and dist > 1.0 and sin and cos then
+            local rad = (ry or 0) * 0.0174532925
+            local fx = sin(rad)
+            local fz = cos(rad)
+            local dot = (dx * fx + dz * fz) / dist
+            if dot >= 0.85 then
+                hit = 1
+                dmg = 1
+            end
+        elseif dist <= 240.0 then
+            hit = 1
+            dmg = 1
+        end
+        if hit == 1 then
+            __psycoop_ff_last_seq[id] = aseq
+            __psycoop_ff_iframes = 24
+            local p = Global.player
+            if p.addHealth then
+                p:addHealth(-dmg)
+            elseif p.stats and p.stats.psiHealth then
+                local nh = p.stats.psiHealth - dmg
+                if nh < 1 then nh = 1 end
+                p.stats.psiHealth = nh
+            end
+            if SetVelocity then
+                local nx = (dist > 1.0) and (dx / dist) or 1.0
+                local nz = (dist > 1.0) and (dz / dist) or 0.0
+                SetVelocity(p, nx * 420.0, 260.0, nz * 420.0)
+            end
+            local tgt = __psycoop_local_avatar or p
+            if tgt and SetEntityAuraColor then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(tgt, 1.0, 0.15, 0.10, 1.0)
+                __psycoop_emote_aura_ticks = 18
+            end
+            __psycoop_play_sfx("raz_melee_hit")
+            local aname = __psycoop_puppet_names[id] or ("Player " .. id)
+            __psycoop_hud_msg("[psycoopdx] " .. aname .. " hit you (-" .. dmg .. " HP)!")
+        end
+    end
 
     function __psycoop_grant_item_safe(itemName, scriptPath)
         if not Global or not Global.player or not SpawnScript then return end
@@ -4252,6 +4417,25 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         if (__psycoop_level_age or 0) < 18 then return end
         local lvl = __psycoop_level or ""
         if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
+        if __psycoop_tick_player_collision then __psycoop_tick_player_collision() end
+        -- Music Watchdog: every ~45 ticks (~1.5s), if the level theme stopped unexpectedly outside a cutscene
+        -- (e.g. OpenAL streaming underrun or skipped-cutscene stopLevelTheme), resume it immediately.
+        __psycoop_music_watch_ticks = (__psycoop_music_watch_ticks or 0) + 1
+        if __psycoop_music_watch_ticks >= 45 then
+            __psycoop_music_watch_ticks = 0
+            if __psycoop_in_cutscene ~= 1 and Global and Global.levelScript and IsSoundPlaying then
+                local ls = Global.levelScript
+                if ls.rLevelTheme and ls.rLevelTheme ~= 0 and (not ls.bMusicOverridden) and (ls.bDontPlayThemeAtStart ~= 1) then
+                    if IsSoundPlaying(ls.rLevelTheme) == 0 then
+                        if ls.resumeLevelTheme then
+                            ls:resumeLevelTheme()
+                        elseif PlaySound then
+                            PlaySound(nil, ls.rLevelTheme, 1)
+                        end
+                    end
+                end
+            end
+        end
         if __psycoop_unlock_all_items == 1 and __psycoop_items_granted_lvl ~= lvl then
             __psycoop_items_granted_lvl = lvl
             __psycoop_grant_all_items()

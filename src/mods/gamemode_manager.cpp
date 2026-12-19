@@ -1152,6 +1152,38 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/collision") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Player Collision.");
+            return true;
+        }
+        std::string arg;
+        bool enable = !net.player_collision();
+        if (iss >> arg) {
+            for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (arg == "on" || arg == "true" || arg == "1") enable = true;
+            else if (arg == "off" || arg == "false" || arg == "0") enable = false;
+        }
+        net.set_player_collision(enable, adapter);
+        return true;
+    }
+
+    if (cmd == "/friendlyfire" || cmd == "/ff") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Friendly Fire.");
+            return true;
+        }
+        std::string arg;
+        bool enable = !net.friendly_fire();
+        if (iss >> arg) {
+            for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (arg == "on" || arg == "true" || arg == "1") enable = true;
+            else if (arg == "off" || arg == "false" || arg == "0") enable = false;
+        }
+        net.set_friendly_fire(enable, adapter);
+        return true;
+    }
+
     if (cmd == "/townportal" || cmd == "/tpportal") {
         if (adapter) {
             net.drop_world_portal("CAMA", *adapter);

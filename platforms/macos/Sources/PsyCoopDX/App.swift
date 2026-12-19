@@ -114,6 +114,12 @@ final class LauncherModel: ObservableObject {
     @Published var unlockAllItems: Bool = (UserDefaults.standard.object(forKey: "psycoop.unlockAllItems") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(unlockAllItems, forKey: "psycoop.unlockAllItems") }
     }
+    @Published var playerCollision: Bool = (UserDefaults.standard.object(forKey: "psycoop.playerCollision") as? Bool) ?? false {
+        didSet { UserDefaults.standard.set(playerCollision, forKey: "psycoop.playerCollision") }
+    }
+    @Published var friendlyFire: Bool = (UserDefaults.standard.object(forKey: "psycoop.friendlyFire") as? Bool) ?? false {
+        didSet { UserDefaults.standard.set(friendlyFire, forKey: "psycoop.friendlyFire") }
+    }
     @Published var showStoryIntro: Bool = (UserDefaults.standard.object(forKey: "psycoop.showStoryIntro") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(showStoryIntro, forKey: "psycoop.showStoryIntro") }
     }
@@ -248,7 +254,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.48"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.49"
         return "v\(ver)"
     }()
 
@@ -616,7 +622,9 @@ final class LauncherModel: ObservableObject {
             initialSeekers: initialSeekers,
             seekerStartMap: seekerStartMap,
             tagShieldSec: tagShieldSec,
-            scoreGoal: scoreGoal
+            scoreGoal: scoreGoal,
+            playerCollision: playerCollision,
+            friendlyFire: friendlyFire
         )
         launch(cfg)
     }
@@ -1126,7 +1134,7 @@ struct ContentView: View {
                             Toggle("Skip Title Menus on Launch", isOn: $model.skipIntro)
                         }
                     } else {
-                        Section("Match Rules (All 8 Powers & 48 Maps Unlocked)") {
+                        Section("Match Rules (All 8 Powers, Key Items & 48 Maps Unlocked)") {
                             Picker("Round Length", selection: $model.roundTimeSec) {
                                 Text("1 minute (60s)").tag(60)
                                 Text("1.5 minutes (90s)").tag(90)
@@ -1179,6 +1187,11 @@ struct ContentView: View {
                                 }
                             }
                         }
+                    }
+
+                    Section("Player Interaction & Physics") {
+                        Toggle("Player-to-Player Collision (Solid Blocking)", isOn: $model.playerCollision)
+                        Toggle("Friendly Fire (PvP Damage & Knockback)", isOn: $model.friendlyFire)
                     }
 
                     if model.hostConnectionMode == .relay {

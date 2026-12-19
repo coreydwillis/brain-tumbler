@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.49" date="2026-12-18">
+      <description>
+        <p>17-character roster expansion, Player Collision &amp; Friendly Fire toggles, multiplayer music dropout fix, and Linux GTK4 Pango markup fix: added 6 new playable characters extracted from your installed Psychonauts packfiles (Sheegor / Turtle Lady, Dr. Loboto, G-Man, Gloria Von Gouton, Fred Bonaparte with retargeted walk, and Chloe Barge) with native animations and authentic voice lines (bumping character asset cache to v7); fixed background music randomly stopping and restarting in multiplayer by restoring level themes after skipped story cutscenes, rate-limiting synchronous voice bank preloads so OpenAL music streams never underrun, and adding an automatic level-theme watchdog; added server-wide toggles for solid Player-to-Player Collision (/collision) and PvP Friendly Fire (/friendlyfire or /ff with melee, Palm Bomb, and PSI Blast damage, knockback, and invulnerability frames) across F2 Quick Menu and all three launchers; fixed blank SwitchRow titles in the Linux GTK4 launcher caused by unescaped ampersands in Pango markup and added a permanent CI regression test.</p>
+      </description>
+    </release>
     <release version="0.9.48" date="2026-12-18">
       <description>
         <p>Collective Unconscious Door-Room travel and Unlock All Key Items release: added native Collective Unconscious entry (/cu, F2 Quick Menu, and droppable golden shared doors via /cuportal that let any teammate press E to enter the Collective Unconscious room inside CASA at PlayerCULocator); automatically unlocks all 10 iconic Mental World doors (CU_BBdoor through CU_MCdoor) and their walk-through teleporters in Free-Roam, Party Modes, or when Unlock All Items is enabled; added a server-wide Unlock All Key Items option across Linux, macOS, and Windows launchers (and live via /allitems or F2) that safely grants the Psychic Portal (Brainer), Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon for every player in the lobby (and auto-enables in all 6 party and competitive modes).</p>

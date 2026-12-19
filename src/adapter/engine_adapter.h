@@ -83,6 +83,17 @@ public:
                              ? "if __psycoop_set_unlock_cu_doors then __psycoop_set_unlock_cu_doors(1) end"
                              : "if __psycoop_set_unlock_cu_doors then __psycoop_set_unlock_cu_doors(0) end");
     }
+    // Toggle solid player-to-player collision and PvP friendly fire
+    virtual void set_player_collision(bool enabled) {
+        execute_game_lua(enabled
+                             ? "if __psycoop_set_player_collision then __psycoop_set_player_collision(1) end"
+                             : "if __psycoop_set_player_collision then __psycoop_set_player_collision(0) end");
+    }
+    virtual void set_friendly_fire(bool enabled) {
+        execute_game_lua(enabled
+                             ? "if __psycoop_set_friendly_fire then __psycoop_set_friendly_fire(1) end"
+                             : "if __psycoop_set_friendly_fire then __psycoop_set_friendly_fire(0) end");
+    }
     virtual bool is_in_hub_portal() const { return false; }
     virtual bool is_in_cutscene() const { return false; }
 
