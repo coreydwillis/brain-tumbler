@@ -628,6 +628,32 @@ class LauncherSecurityTests(unittest.TestCase):
         swift_text = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
         self.assertIn("caseInsensitiveCompare(info.roomCode)", swift_text, "macOS joinByCode must check onlineLobbies for password-protected room codes")
 
+    def test_v0968_ui_polish_guards(self):
+        """Regression checks for v0.9.68 cross-platform launcher UI polish."""
+        repo = Path(__file__).resolve().parent.parent
+        main_py = (repo / "launcher" / "psycoopdx_launcher" / "__main__.py").read_text(encoding="utf-8")
+        self.assertIn("self.char_empty_box", main_py)
+        self.assertIn("self.sidebar_install_btn", main_py)
+        self.assertIn("self.boss_rush_group", main_py)
+        self.assertIn("self.team_support_group", main_py)
+        self.assertIn("entry-activated", main_py)
+        self.assertNotIn("Join \U0001f512", main_py, "Use clean native lock badges instead of emoji Join buttons")
+
+        swift_text = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
+        self.assertIn(".allowsHitTesting(false)", swift_text)
+        self.assertIn(".keyboardShortcut(.defaultAction)", swift_text)
+        self.assertIn("hoveredCharId", swift_text)
+        self.assertNotIn("Join \U0001f512", swift_text, "Use clean native SF lock icon + Locked pill instead of emoji Join buttons")
+
+        ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        self.assertIn("OwnerDrawFixed", ps1_text)
+        self.assertIn("Style-FlatButton", ps1_text)
+        self.assertNotIn("Style-PrimaryButton", ps1_text, "Must not reference undefined Style-PrimaryButton")
+        self.assertIn("$btnPasteJoin", ps1_text)
+        self.assertIn("$txtOnlineSearch", ps1_text)
+        self.assertIn("$tabGuide", ps1_text)
+        self.assertIn("AutoScaleMode", ps1_text)
+
 
 if __name__ == "__main__":
     unittest.main()

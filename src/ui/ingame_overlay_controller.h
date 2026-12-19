@@ -1623,6 +1623,18 @@ private:
             if (tab_active_ && !tab_candidates_.empty()) {
                 st.hint_line = "TAB CYCLE (" + std::to_string(tab_index_ + 1) + "/" +
                                std::to_string(tab_candidates_.size()) + ") | ENTER RUN | ESC CLOSE";
+                const std::size_t total_c = tab_candidates_.size();
+                const std::size_t chip_max = std::min<std::size_t>(5, total_c);
+                std::size_t win_s = 0;
+                if (total_c > chip_max && tab_index_ >= 2) {
+                    win_s = std::min(tab_index_ - 2, total_c - chip_max);
+                }
+                for (std::size_t ci = win_s; ci < win_s + chip_max; ++ci) {
+                    st.autocomplete_matches.push_back(tab_candidates_[ci]);
+                    if (ci == tab_index_) {
+                        st.autocomplete_index = static_cast<int>(ci - win_s);
+                    }
+                }
             } else {
                 const auto matches = gather_completions(input_, mods, &net);
                 if (!matches.empty()) {
@@ -1631,6 +1643,24 @@ private:
                         st.hint_line += " (+" + std::to_string(matches.size() - 1) + " MORE)";
                     }
                     st.hint_line += " | ENTER RUN | ESC CLOSE";
+                    if (matches[0].size() > input_.size()) {
+                        bool pfx_ok = true;
+                        for (std::size_t k = 0; k < input_.size(); ++k) {
+                            if (std::tolower(static_cast<unsigned char>(matches[0][k])) !=
+                                std::tolower(static_cast<unsigned char>(input_[k]))) {
+                                pfx_ok = false;
+                                break;
+                            }
+                        }
+                        if (pfx_ok) {
+                            st.ghost_suffix = matches[0].substr(input_.size());
+                        }
+                    }
+                    const std::size_t chip_max = std::min<std::size_t>(5, matches.size());
+                    for (std::size_t ci = 0; ci < chip_max; ++ci) {
+                        st.autocomplete_matches.push_back(matches[ci]);
+                    }
+                    st.autocomplete_index = 0;
                 } else {
                     st.hint_line = "ENTER RUN COMMAND | /help FOR LIST | ESC CLOSE";
                 }
@@ -1753,9 +1783,73 @@ private:
                                 : std::clamp(menu_selected_, 0, static_cast<int>(actions.size()) - 1);
         st.items.reserve(actions.size());
         st.shortcuts.reserve(actions.size());
+        st.section_breaks.reserve(actions.size());
+        auto group_for_action = [](MenuActionId id) -> int {
+            switch (id) {
+                case MenuActionId::SwitchCharacter:
+                case MenuActionId::BrowseCharacters:
+                case MenuActionId::DropTownPortal:
+                case MenuActionId::DropCuPortal:
+                case MenuActionId::VisitCollectiveUnconscious:
+                case MenuActionId::OpenWarpPortal:
+                case MenuActionId::CloseMyPortal:
+                case MenuActionId::DropTeamCheckpoint:
+                case MenuActionId::WarpToTeamCheckpoint:
+                case MenuActionId::ReturnToHub:
+                case MenuActionId::SaveCoopProgress:
+                    return 0; // PLAYER & TRAVEL
+                case MenuActionId::OpenChat:
+                case MenuActionId::DropPing:
+                case MenuActionId::QuickEmote:
+                case MenuActionId::WarpToTeammate:
+                case MenuActionId::ToggleSpectate:
+                case MenuActionId::NextSpectateTarget:
+                case MenuActionId::TogglePhotoMode:
+                case MenuActionId::ToggleRadar:
+                case MenuActionId::ToggleCompactHud:
+                case MenuActionId::ShowLeaderboard:
+                case MenuActionId::Unstuck:
+                case MenuActionId::ToggleReady:
+                case MenuActionId::ShowInvite:
+                case MenuActionId::VoteYes:
+                case MenuActionId::VoteNo:
+                case MenuActionId::AcceptDuel:
+                case MenuActionId::DeclineDuel:
+                    return 1; // SOCIAL & HUD
+                case MenuActionId::CycleMode:
+                case MenuActionId::RollRandomMode:
+                case MenuActionId::TogglePartyPlaylist:
+                case MenuActionId::CycleChaosMutator:
+                case MenuActionId::StartRound:
+                case MenuActionId::NextBossStage:
+                case MenuActionId::StopRound:
+                case MenuActionId::SummonAll:
+                case MenuActionId::StartCountdown:
+                    return 2; // HOST CONTROLS
+                case MenuActionId::LeaveMultiplayer:
+                    return 4; // SESSION
+                default:
+                    return 3; // RULES & PHYSICS
+            }
+        };
+        static constexpr const char* kGroupTitles[5] = {
+            "PLAYER & TRAVEL",
+            "SOCIAL & HUD",
+            "HOST CONTROLS",
+            "RULES & PHYSICS",
+            "SESSION",
+        };
+        int last_group = -1;
         for (const auto& a : actions) {
             st.items.push_back(a.label);
             st.shortcuts.push_back(a.shortcut);
+            const int grp = group_for_action(a.id);
+            if (grp != last_group && last_group != -1) {
+                st.section_breaks.push_back(kGroupTitles[grp]);
+            } else {
+                st.section_breaks.push_back({});
+            }
+            last_group = grp;
         }
         return st;
     }

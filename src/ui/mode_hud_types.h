@@ -72,13 +72,17 @@ struct ChatOverlayState {
     bool mask_input = false;
     std::string prompt_title;
     std::string input_text;
+    std::string ghost_suffix;
     std::string hint_line;
+    std::vector<std::string> autocomplete_matches;
+    int autocomplete_index = -1;
     std::vector<std::string> recent_lines;
 
     bool operator==(const ChatOverlayState& o) const {
         return open == o.open && mask_input == o.mask_input && prompt_title == o.prompt_title &&
-               input_text == o.input_text && hint_line == o.hint_line &&
-               recent_lines == o.recent_lines;
+               input_text == o.input_text && ghost_suffix == o.ghost_suffix &&
+               hint_line == o.hint_line && autocomplete_matches == o.autocomplete_matches &&
+               autocomplete_index == o.autocomplete_index && recent_lines == o.recent_lines;
     }
     bool operator!=(const ChatOverlayState& o) const { return !(*this == o); }
 };
@@ -108,13 +112,15 @@ struct QuickMenuOverlayState {
     bool show_row_numbers = true;
     std::vector<std::string> items;
     std::vector<std::string> shortcuts;
+    std::vector<std::string> section_breaks;
     EmoteWheelOverlayState emote_wheel;
 
     bool operator==(const QuickMenuOverlayState& o) const {
         return open == o.open && title == o.title && subtitle == o.subtitle &&
                footer_hint == o.footer_hint &&
                selected_index == o.selected_index && show_row_numbers == o.show_row_numbers &&
-               items == o.items && shortcuts == o.shortcuts && emote_wheel == o.emote_wheel;
+               items == o.items && shortcuts == o.shortcuts &&
+               section_breaks == o.section_breaks && emote_wheel == o.emote_wheel;
     }
     bool operator!=(const QuickMenuOverlayState& o) const { return !(*this == o); }
 };
