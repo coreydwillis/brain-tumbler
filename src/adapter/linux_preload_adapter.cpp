@@ -610,6 +610,12 @@ public:
         return read_global_float(L, "__psycoop_in_hub_portal") == 1.0f;
     }
 
+    int nearby_world_portal_slot() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return -1;
+        return static_cast<int>(read_global_float(L, "__psycoop_near_portal_slot"));
+    }
+
     bool is_in_cutscene() const override {
         lua_State* L = active_lua_state();
         if (!L) return false;

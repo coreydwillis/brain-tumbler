@@ -164,14 +164,19 @@ def run_gui(
         if icon_path:
             try:
                 tex = Gdk.Texture.new_from_filename(str(icon_path))
-                pic = Gtk.Picture.new_for_paintable(tex)
-                pic.set_size_request(size, size)
-                pic.set_can_shrink(True)
-                return pic
+                img = Gtk.Image.new_from_paintable(tex)
+                img.set_pixel_size(size)
+                img.set_size_request(size, size)
+                img.set_valign(Gtk.Align.CENTER)
+                img.set_halign(Gtk.Align.CENTER)
+                return img
             except Exception:
                 pass
         img = Gtk.Image.new_from_icon_name(APP_ID)
         img.set_pixel_size(size)
+        img.set_size_request(size, size)
+        img.set_valign(Gtk.Align.CENTER)
+        img.set_halign(Gtk.Align.CENTER)
         return img
 
     # Ensure the canonical repo SVG/PNG is discoverable by GTK IconTheme even when running outside Flatpak
@@ -237,8 +242,8 @@ def run_gui(
             self.set_content(self.toast_overlay)
 
             self.split_view = Adw.NavigationSplitView(
-                min_sidebar_width=220,
-                max_sidebar_width=260,
+                min_sidebar_width=235,
+                max_sidebar_width=270,
             )
             self.toast_overlay.set_child(self.split_view)
 
@@ -329,9 +334,6 @@ def run_gui(
             side_header = Adw.HeaderBar(
                 title_widget=Adw.WindowTitle(title=APP_NAME, subtitle=TAG_VERSION)
             )
-            brand_icon = make_app_logo(24)
-            brand_icon.set_margin_start(4)
-            side_header.pack_start(brand_icon)
             self.menu_btn = Gtk.MenuButton(
                 icon_name="open-menu-symbolic",
                 menu_model=self._build_main_menu_model(),

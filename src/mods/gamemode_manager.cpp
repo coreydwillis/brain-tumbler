@@ -1119,6 +1119,55 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/townportal" || cmd == "/tpportal") {
+        if (adapter) {
+            net.drop_world_portal("CAMA", *adapter);
+        }
+        return true;
+    }
+
+    if (cmd == "/dropportal" || cmd == "/conjure") {
+        std::string world;
+        if (adapter) {
+            if (iss >> world) {
+                net.drop_world_portal(world, *adapter);
+            } else {
+                net.drop_world_portal("CAMA", *adapter);
+            }
+        }
+        return true;
+    }
+
+    if (cmd == "/closeportal") {
+        net.close_local_world_portal(adapter);
+        return true;
+    }
+
+    if (cmd == "/stats") {
+        if (adapter) {
+            const auto& prog = net.saved_progression();
+            int power_count = 0;
+            for (int b = 0; b < 8; ++b) {
+                if ((prog.unlocked_powers & (1u << b)) != 0u) ++power_count;
+            }
+            int connected = 0;
+            int active_portals = 0;
+            const auto& players = net.session().network_players();
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (players[i].connected) ++connected;
+                if (net.active_world_portal(i).has_value()) ++active_portals;
+            }
+            const auto collected = net.entity_store().list_all_collected().size();
+            adapter->show_hud_message("[psycoopdx] Team Stats | Rank " + std::to_string(prog.psi_rank) +
+                                      " | Arrowheads " + std::to_string(prog.arrowheads) +
+                                      " | Powers " + std::to_string(power_count) + "/8" +
+                                      " | Items " + std::to_string(collected) +
+                                      " | Portals " + std::to_string(active_portals) +
+                                      " | Players " + std::to_string(connected) + "/16");
+        }
+        return true;
+    }
+
     if (cmd == "/portal") {
         std::string flag;
         if (net.role() == NetworkRole::Host) {

@@ -1166,14 +1166,14 @@ public enum CoopSaveBrowser {
             .appendingPathComponent("Library/Application Support/PsyCoopDX/saves", isDirectory: true)
     }
 
-    public static func listSlots() -> [CoopSaveSlotOption] {
+    public static func listSlots(in dir: URL = savesDirectory) -> [CoopSaveSlotOption] {
         var out: [CoopSaveSlotOption] = [
             .init(id: "", label: "New Co-op Adventure (No Save Slot)", hasSave: false)
         ]
         let lvlMap = Dictionary(uniqueKeysWithValues: PsyCoopCatalog.startLevels.map { ($0.id, $0.displayName.components(separatedBy: " (").first ?? $0.id) })
         for idx in 1...3 {
             let sid = "slot\(idx)"
-            let url = savesDirectory.appendingPathComponent("\(sid).psycoop")
+            let url = dir.appendingPathComponent("\(sid).psycoop")
             if let text = try? String(contentsOf: url, encoding: .utf8) {
                 let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
                 if lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) == "PSYCOOPSAVE1" {
@@ -1196,9 +1196,9 @@ public enum CoopSaveBrowser {
         return out
     }
 
-    public static func deleteSlot(_ slotID: String) -> Bool {
+    public static func deleteSlot(_ slotID: String, in dir: URL = savesDirectory) -> Bool {
         guard !slotID.isEmpty else { return false }
-        let url = savesDirectory.appendingPathComponent("\(slotID).psycoop")
+        let url = dir.appendingPathComponent("\(slotID).psycoop")
         guard FileManager.default.fileExists(atPath: url.path) else { return false }
         return (try? FileManager.default.removeItem(at: url)) != nil
     }

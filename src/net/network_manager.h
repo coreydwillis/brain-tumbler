@@ -38,6 +38,15 @@ struct CollectedRecord {
     std::string entity_name;
 };
 
+struct WorldPortal {
+    std::uint8_t owner_index = 0;
+    std::string owner_name;
+    std::string source_level;
+    std::string dest_level;
+    Vec3 position{};
+    bool active = false;
+};
+
 class CoopNetworkManager {
 public:
     CoopNetworkManager() = default;
@@ -80,6 +89,13 @@ public:
     bool bring_player_to_host(const std::string& query, EngineAdapter& adapter);
     bool goto_world(const std::string& world_query, EngineAdapter& adapter);
     bool return_to_main_hub(EngineAdapter& adapter);
+    bool drop_world_portal(const std::string& dest_query, EngineAdapter& adapter);
+    bool close_local_world_portal(EngineAdapter* adapter = nullptr);
+    bool enter_world_portal(std::uint8_t owner_slot, EngineAdapter& adapter);
+    std::optional<WorldPortal> active_world_portal(std::uint8_t owner_slot) const;
+    std::vector<WorldPortal> list_world_portals_in_level(const std::string& level_code) const;
+    static std::string serialize_world_portal(const WorldPortal& portal);
+    static bool parse_world_portal(std::uint8_t owner_slot, const std::string& raw, WorldPortal& out);
     bool unstuck_local_player(EngineAdapter& adapter);
     float unstuck_cooldown_remaining() const { return unstuck_cooldown_sec_; }
     void set_unstuck_cooldown_sec(float seconds) { unstuck_cooldown_duration_sec_ = seconds; }
