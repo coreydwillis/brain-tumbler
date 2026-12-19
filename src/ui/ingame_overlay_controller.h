@@ -1312,7 +1312,7 @@ private:
         if (low.rfind("/mode ", 0) == 0 || low.rfind("/vote ", 0) == 0) {
             const bool is_vote = (low.rfind("/vote ", 0) == 0);
             const std::string base = is_vote ? "/vote " : "/mode ";
-            static const std::array<const char*, 12> kModes = {
+            static const std::array<const char*, 13> kModes = {
                 "coop", "hide_and_seek", "tag", "figment_hunt",
                 "king_of_the_mind", "mental_race", "infection", "boss_rush",
                 "keep_away", "floor_is_lava", "freeze_tag", "hot_potato", "bounty_hunt"
