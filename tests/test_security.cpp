@@ -2647,7 +2647,7 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         {
-            const auto rlines = build_roster_lines(hnet, hgm);
+            const auto rlines = build_coop_roster_lines(hnet, hgm);
             bool saw_bomb = false;
             for (const auto& rl : rlines) {
                 if (rl.find("[BOMB]") != std::string::npos) saw_bomb = true;

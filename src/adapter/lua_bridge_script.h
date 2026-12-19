@@ -309,8 +309,8 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     const std::uint8_t me_idx = net.local_global_index();
     const GameMode mode = gm.current_mode(net);
     const RoundState rs = gm.round_state(net);
+    const auto& gst = net.session().global_sync_table();
     if (mode != GameMode::Coop) {
-        const auto& gst = net.session().global_sync_table();
         if (rs == RoundState::Ended) {
             const std::string podium = read_sync_str(gst, "podiumSummary");
             if (!podium.empty()) {
@@ -437,7 +437,6 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     }
 
     std::string objective_footer;
-    const auto& gst = net.session().global_sync_table();
     const std::string arena_lvl = read_sync_str(gst, "arenaLevel");
     const bool in_menu_lvl = (my_lvl.empty() || my_lvl == "STMU" || my_lvl == "MENU" || my_lvl == "INIT" || my_lvl == "ST00");
     const bool in_arena_lvl = !in_menu_lvl && (arena_lvl.empty() || arena_lvl == my_lvl);
