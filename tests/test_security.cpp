@@ -226,6 +226,15 @@ int main() {
 
     // 5. CharacterRegistry NPC locomotion retargeting metadata sanity
     {
+        const auto& lili = CharacterRegistry::find_by_id(CharacterId::Lili);
+        PSY_CHECK(lili.npc_move_anim == "anims/campkids/run01.jan");
+        PSY_CHECK(lili.npc_jump_anim == "anims/campkids/jumpjoy01.jan");
+        const auto& sasha = CharacterRegistry::find_by_id(CharacterId::SashaNein);
+        PSY_CHECK(sasha.npc_move_anim == "anims/gman/walk.jan");
+        const auto& milla = CharacterRegistry::find_by_id(CharacterId::MillaVodello);
+        PSY_CHECK(milla.npc_move_anim == "anims/shegore/walk.jan");
+        const auto& coach = CharacterRegistry::find_by_id(CharacterId::CoachOleander);
+        PSY_CHECK(coach.npc_move_anim == "anims/kid_coach/kidcoach_run.jan");
         const auto& bobby = CharacterRegistry::find_by_id(CharacterId::BobbyZilch);
         PSY_CHECK(!bobby.uses_raz_rig);
         PSY_CHECK(bobby.npc_move_anim == "anims/bobby/run.jan");
@@ -233,11 +242,41 @@ int main() {
         PSY_CHECK(ford.npc_move_anim == "anims/janitor/walk_janitor.jan");
         PSY_CHECK(ford.fallback_mesh_path == "characters/janitorhintsystem.plb");
         PSY_CHECK(ford.fallback_idle_anim == "anims/janitor/hint_loop.jan");
+        auto has_dialogue_cue = [](const std::string& pipe_list) {
+            std::size_t pos = 0;
+            while (pos < pipe_list.size()) {
+                const std::size_t bar = pipe_list.find('|', pos);
+                const std::string tok = (bar == std::string::npos)
+                    ? pipe_list.substr(pos)
+                    : pipe_list.substr(pos, bar - pos);
+                if (tok.size() >= 7 && tok.size() <= 12) {
+                    const std::string suf = tok.substr(tok.size() - 2);
+                    const bool is_char_suf = (suf == "RA" || suf == "LI" || suf == "DO" || suf == "SA" ||
+                                              suf == "MI" || suf == "FO" || suf == "CO" || suf == "BO" || suf == "BZ");
+                    const bool has_digit = tok.find_first_of("0123456789") != std::string::npos;
+                    if (is_char_suf && has_digit) return true;
+                }
+                if (bar == std::string::npos) break;
+                pos = bar + 1;
+            }
+            return false;
+        };
         for (const auto& c : CharacterRegistry::builtins()) {
             if (!c.npc_idle_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.npc_idle_anim).empty());
-            if (!c.npc_move_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.npc_move_anim).empty());
+            if (!c.npc_move_anim.empty()) {
+                PSY_CHECK(!normalize_raz_anim_path(c.npc_move_anim).empty());
+                // Movement animations must be real walk/run cycles, never floating telekinesis/psi glide
+                PSY_CHECK(c.npc_move_anim.find("tk.jan") == std::string::npos);
+                PSY_CHECK(c.npc_move_anim.find("psi_move") == std::string::npos);
+            }
             if (!c.fallback_idle_anim.empty()) PSY_CHECK(!normalize_raz_anim_path(c.fallback_idle_anim).empty());
             PSY_CHECK(!c.sfx_select.empty() && !c.sfx_jump.empty() && !c.sfx_attack.empty() && !c.sfx_ping.empty());
+            // Action cues must stay short non-dialogue SFX so characters never spam overlapping voice lines
+            PSY_CHECK(!has_dialogue_cue(c.sfx_jump));
+            PSY_CHECK(!has_dialogue_cue(c.sfx_djump));
+            PSY_CHECK(!has_dialogue_cue(c.sfx_attack));
+            PSY_CHECK(!has_dialogue_cue(c.sfx_land));
+            PSY_CHECK(!has_dialogue_cue(c.sfx_hurt));
         }
     }
 
@@ -260,6 +299,14 @@ int main() {
         PSY_CHECK(lua_src.find("__psycoop_apply_world_event") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_sync_actor_fx") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_poll_npcs") != std::string::npos);
+        // Main Menu return must call ReturnToStartMenu() so Raz never falls through the brain
+        PSY_CHECK(lua_src.find("ReturnToStartMenu()") != std::string::npos);
+        // Single-channel voice gating & anti-echo deduplication must be present
+        PSY_CHECK(lua_src.find("__psycoop_active_voice_snd") != std::string::npos);
+        PSY_CHECK(lua_src.find("StopSound(__psycoop_active_voice_snd)") != std::string::npos);
+        // Slope/hill vertical delta must not falsely trigger jump animations or jump SFX
+        PSY_CHECK(lua_src.find("(dy > 4.5)") == std::string::npos);
+        PSY_CHECK(lua_src.find("(dy > 3.5)") == std::string::npos);
 
         const auto parsed = parse_world_events_wire("S|CA|bDoorOpen|1|1\nGA||BoydsMind||0\nSM|CAMA|Gate01|Open|0\nBAD|line");
         PSY_CHECK(parsed.size() == 3);

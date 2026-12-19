@@ -22,12 +22,16 @@
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <elf.h>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <sys/mman.h>
 #include <unistd.h>
+#include <unordered_map>
+#include <vector>
 
 namespace psycoop {
 
@@ -47,6 +51,7 @@ constexpr std::uintptr_t kInCutscene        = 0x084c31f4; // bool EScriptVM::InC
 constexpr std::uintptr_t kMainPageSeenLogos = 0x086aec4b; // static bool EMainPage::RenderMenu()::bSeenLogos
 constexpr std::uintptr_t kInitProfileInfo   = 0x08334402; // void ELoadSaveGame::initProfileInfo(bool)
 constexpr std::uintptr_t kSetMouseSens      = 0x081e3251; // void DFDInput_SetMouseSensitivity(float)
+constexpr std::size_t    kGameAppUiMenuOff   = 0x8ce8;    // GameApp::m_pUIMenu
 constexpr std::size_t    kGameAppLoadSaveOff = 0x8d00;    // GameApp::m_pLoadSaveGame
 constexpr std::size_t    kGameAppSmartCamOff = 0x00e2;    // GameApp::m_bSmartCamera
 
@@ -60,18 +65,195 @@ constexpr std::uintptr_t kLuaToString       = 0x081e4784;
 constexpr std::uintptr_t kLuaType           = 0x081e44b9;
 } // namespace gog_linux_addr
 
-using GetPrefsFn       = std::uint8_t* (*)(GameApp*);
-using InitProfileFn    = void (*)(void*, bool);
-using SetMouseSensFn   = void (*)(float);
-using GetGlobalStateFn = lua_State* (*)(EScriptVM*);
-using InCutsceneFn     = bool (*)(EScriptVM*);
-using LuaDoStringFn    = int (*)(lua_State*, const char*);
-using LuaGetGlobalFn   = void (*)(lua_State*, const char*);
-using LuaGetTopFn      = int (*)(lua_State*);
-using LuaSetTopFn      = void (*)(lua_State*, int);
-using LuaToNumberFn    = float (*)(lua_State*, int);
-using LuaToStringFn    = const char* (*)(lua_State*, int);
-using LuaTypeFn        = int (*)(lua_State*, int);
+using GetPrefsFn         = std::uint8_t* (*)(GameApp*);
+using InitProfileFn      = void (*)(void*, bool);
+using SetMouseSensFn     = void (*)(float);
+using GetGlobalStateFn   = lua_State* (*)(EScriptVM*);
+using InCutsceneFn       = bool (*)(EScriptVM*);
+using IsInGameMenuActFn  = bool (*)(void*);
+using LuaDoStringFn      = int (*)(lua_State*, const char*);
+using LuaGetGlobalFn     = void (*)(lua_State*, const char*);
+using LuaGetTopFn        = int (*)(lua_State*);
+using LuaSetTopFn        = void (*)(lua_State*, int);
+using LuaToNumberFn      = float (*)(lua_State*, int);
+using LuaToStringFn      = const char* (*)(lua_State*, int);
+using LuaTypeFn          = int (*)(lua_State*, int);
+
+struct LinuxSymbols {
+    std::uintptr_t game_app_singleton = gog_linux_addr::kGameAppSingleton;
+    std::uintptr_t get_prefs          = gog_linux_addr::kGetPrefs;
+    std::uintptr_t script_vm_singleton = gog_linux_addr::kScriptVMSingleton;
+    std::uintptr_t get_global_state   = gog_linux_addr::kGetGlobalState;
+    std::uintptr_t in_cutscene        = gog_linux_addr::kInCutscene;
+    std::uintptr_t main_page_seen_logos = gog_linux_addr::kMainPageSeenLogos;
+    std::uintptr_t init_profile_info  = gog_linux_addr::kInitProfileInfo;
+    std::uintptr_t set_mouse_sens     = gog_linux_addr::kSetMouseSens;
+    std::uintptr_t lua_dostring       = gog_linux_addr::kLuaDoString;
+    std::uintptr_t lua_getglobal      = gog_linux_addr::kLuaGetGlobal;
+    std::uintptr_t lua_gettop         = gog_linux_addr::kLuaGetTop;
+    std::uintptr_t lua_settop         = gog_linux_addr::kLuaSetTop;
+    std::uintptr_t lua_tonumber       = gog_linux_addr::kLuaToNumber;
+    std::uintptr_t lua_tostring       = gog_linux_addr::kLuaToString;
+    std::uintptr_t lua_type           = gog_linux_addr::kLuaType;
+    std::uintptr_t is_debug_menu_active = 0;
+    std::uintptr_t is_ingame_menu_active = 0;
+    bool resolved_from_elf = false;
+};
+
+static LinuxSymbols& linux_syms() {
+    static LinuxSymbols* syms = []() {
+        auto* s = new LinuxSymbols();
+        std::ifstream in("/proc/self/exe", std::ios::binary | std::ios::ate);
+        if (!in.is_open()) return s;
+        const auto sz = in.tellg();
+        if (sz < static_cast<std::streamoff>(sizeof(Elf32_Ehdr))) return s;
+        std::vector<std::uint8_t> buf(static_cast<std::size_t>(sz));
+        in.seekg(0, std::ios::beg);
+        if (!in.read(reinterpret_cast<char*>(buf.data()), sz)) return s;
+
+        const auto* eh = reinterpret_cast<const Elf32_Ehdr*>(buf.data());
+        if (eh->e_ident[EI_MAG0] != ELFMAG0 || eh->e_ident[EI_MAG1] != ELFMAG1 ||
+            eh->e_ident[EI_MAG2] != ELFMAG2 || eh->e_ident[EI_MAG3] != ELFMAG3 ||
+            eh->e_ident[EI_CLASS] != ELFCLASS32 || eh->e_shoff == 0 ||
+            eh->e_shentsize < sizeof(Elf32_Shdr)) {
+            return s;
+        }
+        const std::size_t sh_end = static_cast<std::size_t>(eh->e_shoff) +
+                                   static_cast<std::size_t>(eh->e_shnum) * eh->e_shentsize;
+        if (sh_end > buf.size()) return s;
+
+        std::unordered_map<std::string, std::uintptr_t> wanted = {
+            {"gGameApp", 0},
+            {"_ZN7GameApp8GetPrefsEv", 0},
+            {"_ZN9EScriptVM12m_spScriptVME", 0},
+            {"_ZN9EScriptVM14GetGlobalStateEv", 0},
+            {"_ZN9EScriptVM10InCutsceneEv", 0},
+            {"_ZZN9EMainPage10RenderMenuEvE10bSeenLogos", 0},
+            {"_ZN13ELoadSaveGame15initProfileInfoEb", 0},
+            {"_Z28DFDInput_SetMouseSensitivityf", 0},
+            {"lua_dostring", 0},
+            {"lua_getglobal", 0},
+            {"lua_gettop", 0},
+            {"lua_settop", 0},
+            {"lua_tonumber", 0},
+            {"lua_tostring", 0},
+            {"lua_type", 0},
+            {"_ZN11EInGamePage17IsDebugMenuActiveEv", 0},
+            {"_ZN7EUIMenu18IsInGameMenuActiveEv", 0},
+        };
+
+        for (std::uint16_t i = 0; i < eh->e_shnum; ++i) {
+            const auto* sh = reinterpret_cast<const Elf32_Shdr*>(
+                buf.data() + eh->e_shoff + static_cast<std::size_t>(i) * eh->e_shentsize);
+            if (sh->sh_type != SHT_SYMTAB || sh->sh_entsize < sizeof(Elf32_Sym) ||
+                sh->sh_link >= eh->e_shnum) {
+                continue;
+            }
+            const auto* strsh = reinterpret_cast<const Elf32_Shdr*>(
+                buf.data() + eh->e_shoff + static_cast<std::size_t>(sh->sh_link) * eh->e_shentsize);
+            if (static_cast<std::size_t>(sh->sh_offset) + sh->sh_size > buf.size() ||
+                static_cast<std::size_t>(strsh->sh_offset) + strsh->sh_size > buf.size()) {
+                continue;
+            }
+            const char* strtab = reinterpret_cast<const char*>(buf.data() + strsh->sh_offset);
+            const std::size_t count = sh->sh_size / sh->sh_entsize;
+            for (std::size_t k = 0; k < count; ++k) {
+                const auto* sym = reinterpret_cast<const Elf32_Sym*>(
+                    buf.data() + sh->sh_offset + k * sh->sh_entsize);
+                if (sym->st_name == 0 || sym->st_name >= strsh->sh_size || sym->st_value == 0) {
+                    continue;
+                }
+                const char* name = strtab + sym->st_name;
+                auto it = wanted.find(name);
+                if (it != wanted.end()) {
+                    it->second = static_cast<std::uintptr_t>(sym->st_value);
+                }
+            }
+        }
+
+        auto apply = [&](const char* key, std::uintptr_t& dst) {
+            auto it = wanted.find(key);
+            if (it != wanted.end() && it->second != 0) {
+                dst = it->second;
+                s->resolved_from_elf = true;
+            }
+        };
+        apply("gGameApp", s->game_app_singleton);
+        apply("_ZN7GameApp8GetPrefsEv", s->get_prefs);
+        apply("_ZN9EScriptVM12m_spScriptVME", s->script_vm_singleton);
+        apply("_ZN9EScriptVM14GetGlobalStateEv", s->get_global_state);
+        apply("_ZN9EScriptVM10InCutsceneEv", s->in_cutscene);
+        apply("_ZZN9EMainPage10RenderMenuEvE10bSeenLogos", s->main_page_seen_logos);
+        apply("_ZN13ELoadSaveGame15initProfileInfoEb", s->init_profile_info);
+        apply("_Z28DFDInput_SetMouseSensitivityf", s->set_mouse_sens);
+        apply("lua_dostring", s->lua_dostring);
+        apply("lua_getglobal", s->lua_getglobal);
+        apply("lua_gettop", s->lua_gettop);
+        apply("lua_settop", s->lua_settop);
+        apply("lua_tonumber", s->lua_tonumber);
+        apply("lua_tostring", s->lua_tostring);
+        apply("lua_type", s->lua_type);
+        apply("_ZN11EInGamePage17IsDebugMenuActiveEv", s->is_debug_menu_active);
+        apply("_ZN7EUIMenu18IsInGameMenuActiveEv", s->is_ingame_menu_active);
+        return s;
+    }();
+    return *syms;
+}
+
+static void set_linux_mp_no_pause_menu(bool enable) {
+    static bool s_hook_ready = false;
+    static bool s_hook_failed = false;
+    static bool s_patched = false;
+    static std::uint8_t* s_fn = nullptr;
+    static std::uint8_t s_orig_bytes[6] = {};
+    if (s_hook_failed) return;
+
+    if (!s_hook_ready) {
+        const std::uintptr_t addr = linux_syms().is_debug_menu_active;
+        if (addr == 0) {
+            s_hook_failed = true;
+            return;
+        }
+        auto* fn = reinterpret_cast<std::uint8_t*>(addr);
+        // Verify exact i386 prologue (push ebp; mov ebp, esp) before modifying code
+        if (fn[0] != 0x55 || fn[1] != 0x89 || fn[2] != 0xE5) {
+            s_hook_failed = true;
+            return;
+        }
+        std::memcpy(s_orig_bytes, fn, sizeof(s_orig_bytes));
+        s_fn = fn;
+        s_hook_ready = true;
+    }
+
+    if (s_patched == enable || !s_fn) return;
+    const long page_sz = ::sysconf(_SC_PAGESIZE);
+    if (page_sz <= 0) {
+        s_hook_failed = true;
+        return;
+    }
+    const std::uintptr_t page_start = reinterpret_cast<std::uintptr_t>(s_fn) &
+                                      ~static_cast<std::uintptr_t>(page_sz - 1);
+    const std::size_t span = static_cast<std::size_t>(page_sz) * 2;
+    if (::mprotect(reinterpret_cast<void*>(page_start), span, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
+        s_hook_failed = true;
+        return;
+    }
+    static constexpr std::uint8_t kReturnTrue[6] = {0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3}; // mov eax, 1; ret
+    std::memcpy(s_fn, enable ? kReturnTrue : s_orig_bytes, sizeof(s_orig_bytes));
+    __builtin___clear_cache(reinterpret_cast<char*>(s_fn), reinterpret_cast<char*>(s_fn + sizeof(s_orig_bytes)));
+    ::mprotect(reinterpret_cast<void*>(page_start), span, PROT_READ | PROT_EXEC);
+    s_patched = enable;
+}
+
+static bool is_linux_ingame_menu_open() {
+    const auto& syms = linux_syms();
+    if (syms.is_ingame_menu_active == 0) return false;
+    GameApp* app = *reinterpret_cast<GameApp**>(syms.game_app_singleton);
+    if (!app) return false;
+    void* ui_menu = *reinterpret_cast<void**>(reinterpret_cast<std::uint8_t*>(app) + gog_linux_addr::kGameAppUiMenuOff);
+    if (!ui_menu) return false;
+    return reinterpret_cast<IsInGameMenuActFn>(syms.is_ingame_menu_active)(ui_menu);
+}
 
 // Lua 4.0 type constants: LUA_TNIL=0, LUA_TUSERDATA=1, LUA_TNUMBER=2, LUA_TSTRING=3, LUA_TTABLE=4, LUA_TFUNCTION=5
 constexpr int kLuaTNumber = 2;
@@ -201,7 +383,7 @@ public:
         state.health = static_cast<std::uint16_t>(std::clamp(hp, 0.0f, 65535.0f));
 
         if (EScriptVM* vm = active_script_vm()) {
-            auto in_cutscene = reinterpret_cast<InCutsceneFn>(gog_linux_addr::kInCutscene);
+            auto in_cutscene = reinterpret_cast<InCutsceneFn>(linux_syms().in_cutscene);
             state.in_cutscene = in_cutscene(vm);
         }
         return state;
@@ -435,19 +617,19 @@ public:
 
 private:
     static EScriptVM* active_script_vm() {
-        auto** slot = reinterpret_cast<EScriptVM**>(gog_linux_addr::kScriptVMSingleton);
+        auto** slot = reinterpret_cast<EScriptVM**>(linux_syms().script_vm_singleton);
         return slot ? *slot : nullptr;
     }
 
     static lua_State* active_lua_state() {
         EScriptVM* vm = active_script_vm();
         if (!vm) return nullptr;
-        auto get_state = reinterpret_cast<GetGlobalStateFn>(gog_linux_addr::kGetGlobalState);
+        auto get_state = reinterpret_cast<GetGlobalStateFn>(linux_syms().get_global_state);
         return get_state(vm);
     }
 
     static int do_string(lua_State* L, const char* code) {
-        auto fn = reinterpret_cast<LuaDoStringFn>(gog_linux_addr::kLuaDoString);
+        auto fn = reinterpret_cast<LuaDoStringFn>(linux_syms().lua_dostring);
         return fn(L, code);
     }
 
@@ -456,9 +638,9 @@ private:
     // BEFORE __psycoop_poll_local() can inspect __psycoop_keep_cutscenes.
     void ensure_helpers(lua_State* L) const {
         if (g_mp_active.load(std::memory_order_relaxed)) {
-            GameApp* app = *reinterpret_cast<GameApp**>(gog_linux_addr::kGameAppSingleton);
+            GameApp* app = *reinterpret_cast<GameApp**>(linux_syms().game_app_singleton);
             if (app) {
-                auto get_prefs = reinterpret_cast<GetPrefsFn>(gog_linux_addr::kGetPrefs);
+                auto get_prefs = reinterpret_cast<GetPrefsFn>(linux_syms().get_prefs);
                 std::uint8_t* prefs = get_prefs(app);
                 if (prefs && prefs[0x10] != 0) {
                     prefs[0x10] = 0; // Allow loading cached cross-level character .plb/.jan from WorkResource/
@@ -474,11 +656,12 @@ private:
     }
 
     static float read_global_float(lua_State* L, const char* name) {
-        auto get_top = reinterpret_cast<LuaGetTopFn>(gog_linux_addr::kLuaGetTop);
-        auto set_top = reinterpret_cast<LuaSetTopFn>(gog_linux_addr::kLuaSetTop);
-        auto get_global = reinterpret_cast<LuaGetGlobalFn>(gog_linux_addr::kLuaGetGlobal);
-        auto lua_type = reinterpret_cast<LuaTypeFn>(gog_linux_addr::kLuaType);
-        auto to_number = reinterpret_cast<LuaToNumberFn>(gog_linux_addr::kLuaToNumber);
+        const auto& syms = linux_syms();
+        auto get_top = reinterpret_cast<LuaGetTopFn>(syms.lua_gettop);
+        auto set_top = reinterpret_cast<LuaSetTopFn>(syms.lua_settop);
+        auto get_global = reinterpret_cast<LuaGetGlobalFn>(syms.lua_getglobal);
+        auto lua_type = reinterpret_cast<LuaTypeFn>(syms.lua_type);
+        auto to_number = reinterpret_cast<LuaToNumberFn>(syms.lua_tonumber);
 
         const int top = get_top(L);
         get_global(L, name);
@@ -491,11 +674,12 @@ private:
     }
 
     static std::string read_global_string(lua_State* L, const char* name) {
-        auto get_top = reinterpret_cast<LuaGetTopFn>(gog_linux_addr::kLuaGetTop);
-        auto set_top = reinterpret_cast<LuaSetTopFn>(gog_linux_addr::kLuaSetTop);
-        auto get_global = reinterpret_cast<LuaGetGlobalFn>(gog_linux_addr::kLuaGetGlobal);
-        auto lua_type = reinterpret_cast<LuaTypeFn>(gog_linux_addr::kLuaType);
-        auto to_string = reinterpret_cast<LuaToStringFn>(gog_linux_addr::kLuaToString);
+        const auto& syms = linux_syms();
+        auto get_top = reinterpret_cast<LuaGetTopFn>(syms.lua_gettop);
+        auto set_top = reinterpret_cast<LuaSetTopFn>(syms.lua_settop);
+        auto get_global = reinterpret_cast<LuaGetGlobalFn>(syms.lua_getglobal);
+        auto lua_type = reinterpret_cast<LuaTypeFn>(syms.lua_type);
+        auto to_string = reinterpret_cast<LuaToStringFn>(syms.lua_tostring);
 
         const int top = get_top(L);
         get_global(L, name);
@@ -525,6 +709,7 @@ struct LinuxRuntime {
     bool initialized = false;
     bool profile_loaded = false;
     bool gameplay_profile_reapplied = false;
+    bool was_native_menu_open = false;
     LoadedProfileSettings profile_settings{};
     std::chrono::steady_clock::time_point last_frame{};
 };
@@ -533,8 +718,9 @@ static void sync_linux_user_profile(LinuxRuntime& s) {
     if (!s.adapter.is_lua_ready()) {
         return;
     }
+    const auto& syms = linux_syms();
     if (!s.profile_loaded) {
-        auto* app = *reinterpret_cast<GameApp**>(gog_linux_addr::kGameAppSingleton);
+        auto* app = *reinterpret_cast<GameApp**>(syms.game_app_singleton);
         if (!app) {
             return;
         }
@@ -545,12 +731,12 @@ static void sync_linux_user_profile(LinuxRuntime& s) {
         s.profile_loaded = true;
         // Load existing Profile 1..3 .ini files (mouse sensitivity, camera invert, controller spin fix, keybinds)
         // before psycoopdx warps past STMU's profile selector.
-        reinterpret_cast<InitProfileFn>(gog_linux_addr::kInitProfileInfo)(lsg, true);
+        reinterpret_cast<InitProfileFn>(syms.init_profile_info)(lsg, true);
         const auto exe = resolve_linux_exe_path();
         s.profile_settings = load_user_profile_settings(exe.empty() ? std::filesystem::path{} : exe.parent_path());
         if (s.profile_settings.should_apply()) {
             s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
-            reinterpret_cast<SetMouseSensFn>(gog_linux_addr::kSetMouseSens)(s.profile_settings.mouse_sensitivity);
+            reinterpret_cast<SetMouseSensFn>(syms.set_mouse_sens)(s.profile_settings.mouse_sensitivity);
             *(reinterpret_cast<std::uint8_t*>(app) + gog_linux_addr::kGameAppSmartCamOff) =
                 s.profile_settings.smart_camera ? 1 : 0;
         }
@@ -570,8 +756,8 @@ static void sync_linux_user_profile(LinuxRuntime& s) {
         if (!lvl.empty() && lvl != "STMU" && lvl != "MENU" && lvl != "INIT" && lvl != "ST00") {
             s.gameplay_profile_reapplied = true;
             s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
-            reinterpret_cast<SetMouseSensFn>(gog_linux_addr::kSetMouseSens)(s.profile_settings.mouse_sensitivity);
-            if (auto* app = *reinterpret_cast<GameApp**>(gog_linux_addr::kGameAppSingleton)) {
+            reinterpret_cast<SetMouseSensFn>(syms.set_mouse_sens)(s.profile_settings.mouse_sensitivity);
+            if (auto* app = *reinterpret_cast<GameApp**>(syms.game_app_singleton)) {
                 *(reinterpret_cast<std::uint8_t*>(app) + gog_linux_addr::kGameAppSmartCamOff) =
                     s.profile_settings.smart_camera ? 1 : 0;
             }
@@ -592,7 +778,7 @@ static void init_from_config() {
     g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
     g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
     if (mp_active && cfg.skip_intro && is_psychonauts_linux_exe()) {
-        *reinterpret_cast<volatile std::uint8_t*>(gog_linux_addr::kMainPageSeenLogos) = 1;
+        *reinterpret_cast<volatile std::uint8_t*>(linux_syms().main_page_seen_logos) = 1;
     }
     init_linux_log_files(cfg.mode);
     {
@@ -680,6 +866,15 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     const float dt = std::chrono::duration<float>(now - s.last_frame).count();
     s.last_frame = now;
 
+    const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
+    psycoop::set_linux_mp_no_pause_menu(mp_session_live);
+    const bool native_menu_open = mp_session_live && psycoop::is_linux_ingame_menu_open();
+    if (native_menu_open && !s.was_native_menu_open && s.adapter.is_lua_ready()) {
+        // Keep world audio live instead of muting when opening the pause/journal menu in multiplayer
+        s.adapter.execute_game_lua("if SoundResumeAll then SoundResumeAll() end; if SoundResumeNonMenu then SoundResumeNonMenu() end");
+    }
+    s.was_native_menu_open = native_menu_open;
+
     psycoop::sync_linux_user_profile(s);
     s.net.tick(s.adapter, dt);
     psycoop::tick_host_gamemode_automation(s.net, s.gamemode, s.adapter,
@@ -735,7 +930,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             }
         }
     }
-    psycoop::tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
+    psycoop::tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls() || native_menu_open);
     psycoop::ModeHudPanel panel = psycoop::build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {
         panel.visible = true;
@@ -769,7 +964,7 @@ static void psycoop_linux_on_load() {
     psycoop::g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
     // Skip C++ EMainPage::RenderMenu() opening Double Fine logo (dflogo.bik) BEFORE main() runs.
     if (mp_active && cfg.skip_intro) {
-        *reinterpret_cast<volatile std::uint8_t*>(psycoop::gog_linux_addr::kMainPageSeenLogos) = 1;
+        *reinterpret_cast<volatile std::uint8_t*>(psycoop::linux_syms().main_page_seen_logos) = 1;
     }
 }
 
@@ -819,6 +1014,7 @@ static void psycoop_linux_on_unload() {
     }
     auto& s = psycoop::linux_rt();
     if (s.initialized) {
+        psycoop::set_linux_mp_no_pause_menu(false);
         s.net.stop();
         s.adapter.shutdown();
     }

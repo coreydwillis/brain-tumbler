@@ -29,6 +29,8 @@
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
+#include <mach/mach.h>
+#include <mach/vm_map.h>
 #include <mutex>
 #include <objc/message.h>
 #include <objc/runtime.h>
@@ -212,6 +214,8 @@ struct MacSymbols {
     LuaToStringFn lua_tostring = nullptr;
     LuaTypeFn lua_type = nullptr;
 
+    std::uintptr_t is_debug_menu_active = 0;
+
     void resolve() {
         // Mach-O symtab stores C++ symbols with two leading underscores (__ZN9...),
         // and dlsym() prepends one underscore, so pass a single leading underscore here.
@@ -229,8 +233,60 @@ struct MacSymbols {
         lua_tonumber     = resolve_main_symbol<LuaToNumberFn>("lua_tonumber", gog_macos_addr::kLuaToNumber);
         lua_tostring     = resolve_main_symbol<LuaToStringFn>("lua_tostring", gog_macos_addr::kLuaToString);
         lua_type         = resolve_main_symbol<LuaTypeFn>("lua_type", gog_macos_addr::kLuaType);
+        if (void* p = find_main_macho_symbol("__ZN11EInGamePage17IsDebugMenuActiveEv")) {
+            is_debug_menu_active = reinterpret_cast<std::uintptr_t>(p);
+        } else if (void* p2 = dlsym(RTLD_MAIN_ONLY, "_ZN11EInGamePage17IsDebugMenuActiveEv")) {
+            is_debug_menu_active = reinterpret_cast<std::uintptr_t>(p2);
+        }
     }
 };
+
+static void set_macos_mp_no_pause_menu(bool enable, std::uintptr_t fn_addr) {
+    static bool s_hook_ready = false;
+    static bool s_hook_failed = false;
+    static bool s_patched = false;
+    static std::uint8_t* s_fn = nullptr;
+    static std::uint8_t s_orig_bytes[6] = {};
+    if (s_hook_failed) return;
+
+    if (!s_hook_ready) {
+        if (fn_addr == 0) {
+            s_hook_failed = true;
+            return;
+        }
+        auto* fn = reinterpret_cast<std::uint8_t*>(fn_addr);
+        // Verify valid x86_64 prologue (push rbp; mov rbp, rsp OR mov reg, [rdi+disp])
+        const bool fp_prologue = (fn[0] == 0x55 && fn[1] == 0x48 && fn[2] == 0x89 && fn[3] == 0xE5);
+        const bool leaf_prologue = (fn[0] == 0x48 && fn[1] == 0x8B && (fn[2] == 0x87 || fn[2] == 0x8F || fn[2] == 0x47 || fn[2] == 0x4F));
+        if (!fp_prologue && !leaf_prologue) {
+            s_hook_failed = true;
+            return;
+        }
+        std::memcpy(s_orig_bytes, fn, sizeof(s_orig_bytes));
+        s_fn = fn;
+        s_hook_ready = true;
+    }
+
+    if (s_patched == enable || !s_fn) return;
+    const long page_sz = ::sysconf(_SC_PAGESIZE);
+    if (page_sz <= 0) {
+        s_hook_failed = true;
+        return;
+    }
+    const vm_address_t page_start = static_cast<vm_address_t>(
+        reinterpret_cast<std::uintptr_t>(s_fn) & ~static_cast<std::uintptr_t>(page_sz - 1));
+    const vm_size_t span = static_cast<vm_size_t>(page_sz) * 2;
+    if (vm_protect(mach_task_self(), page_start, span, FALSE,
+                   VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY) != KERN_SUCCESS) {
+        s_hook_failed = true;
+        return;
+    }
+    static constexpr std::uint8_t kReturnTrue[6] = {0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3}; // mov eax, 1; ret
+    std::memcpy(s_fn, enable ? kReturnTrue : s_orig_bytes, sizeof(s_orig_bytes));
+    __builtin___clear_cache(reinterpret_cast<char*>(s_fn), reinterpret_cast<char*>(s_fn + sizeof(s_orig_bytes)));
+    vm_protect(mach_task_self(), page_start, span, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
+    s_patched = enable;
+}
 
 } // namespace
 
@@ -521,6 +577,10 @@ public:
         return syms_.lua_dostring(L, lua_chunk.c_str()) == 0;
     }
 
+    void set_no_pause_menu(bool enable) const {
+        set_macos_mp_no_pause_menu(enable, syms_.is_debug_menu_active);
+    }
+
 private:
     EScriptVM* active_script_vm() const {
         if (syms_.script_vm_slot && *syms_.script_vm_slot) {
@@ -597,6 +657,8 @@ struct MacRuntimeState {
     LuaModHost mods;
     bool profile_loaded = false;
     bool gameplay_profile_reapplied = false;
+    bool prev_esc_or_j = false;
+    int menu_sound_resume_ticks = 0;
     LoadedProfileSettings profile_settings{};
     std::filesystem::path game_dir;
     dispatch_source_t tick_timer = nullptr;
@@ -691,6 +753,14 @@ static void tick_from_macos_loop() {
         s_logged_first_tick = true;
         write_log_line("[psycoopdx] First main-thread tick running");
     }
+    const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
+    s.adapter.set_no_pause_menu(mp_session_live);
+    if (s.menu_sound_resume_ticks > 0) {
+        --s.menu_sound_resume_ticks;
+        if (s.menu_sound_resume_ticks == 0 && mp_session_live && s.adapter.is_lua_ready()) {
+            s.adapter.execute_game_lua("if SoundResumeAll then SoundResumeAll() end; if SoundResumeNonMenu then SoundResumeNonMenu() end");
+        }
+    }
     sync_macos_user_profile(s);
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
@@ -776,6 +846,11 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
 
                 if (!s.overlay.locks_controls()) {
+                    const bool esc_or_j = snap.escape || snap.letters['j' - 'a'];
+                    if (esc_or_j && !s.prev_esc_or_j && s.net.role() != NetworkRole::Disconnected) {
+                        s.menu_sound_resume_ticks = 2;
+                    }
+                    s.prev_esc_or_j = esc_or_j;
                     const bool k_f4  = cg_key_state(1, 0x76) || (opt_held && cg_key_state(1, 0x15)); // Opt+4
                     const bool k_f5  = cg_key_state(1, 0x60) || (opt_held && cg_key_state(1, 0x17)); // Opt+5
                     const bool k_f6  = cg_key_state(1, 0x61) || (opt_held && cg_key_state(1, 0x16)); // Opt+6
@@ -1017,6 +1092,7 @@ static void psycoop_macos_on_unload() {
         s.tick_timer = nullptr;
     }
     std::lock_guard<std::mutex> lock(s.tick_mutex);
+    s.adapter.set_no_pause_menu(false);
     s.net.stop();
     s.adapter.shutdown();
 }

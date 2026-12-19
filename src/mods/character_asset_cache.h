@@ -387,7 +387,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v4";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v5";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -504,13 +504,15 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             const char* anim_path;
         };
         static constexpr AnimSource kAnims[] = {
-            // Lili (native lili skeleton)
+            // Lili (native lili skeleton + shared campkids locomotion rig)
             {"CABH.apf", "anims/lili/lili_waitcycle.jan"},
-            {"CABH.apf", "anims/lili/tk.jan"},
             {"CABH.apf", "anims/lili/flinch.jan"},
             {"CABH.apf", "anims/lili/punch.jan"},
-            {"BBA1.apf", "anims/lili/lili_psireact.jan"},
             {"BBA1.apf", "anims/lili/smellflower.jan"},
+            {"CABH.apf", "anims/campkids/run01.jan"},
+            {"CABH.apf", "anims/campkids/walk01.jan"},
+            {"CAMA.apf", "anims/campkids/jumpjoy01.jan"},
+            {"CABH.apf", "anims/campkids/tked_land.jan"},
             // Dogen (native dogen skeleton)
             {"BBA1.apf", "anims/dogen/idle1.jan"},
             {"CABH.apf", "anims/dogen/breathe_posea.jan"},
@@ -520,16 +522,17 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"CABH.apf", "anims/dogen/punch_priority.jan"},
             {"BBA1.apf", "anims/dogen/punchreaction.jan"},
             {"CABU.apf", "anims/dogen/talk_hand_rt.jan"},
-            // Sasha Nein (native sasha skeleton)
+            // Sasha Nein (native sasha skeleton + skeleton-matched adult walk)
             {"CABU.apf", "anims/sasha/sasha_idle1.jan"},
-            {"CASA.apf", "anims/sasha/sashatk.jan"},
+            {"MMI1.apf", "anims/gman/walk.jan"},
             {"CASA.apf", "anims/sasha/jumpon_reaction.jan"},
             {"ASLB.apf", "anims/sasha/sashapsiblast.jan"},
             {"ASLB.apf", "anims/sasha/sasha_psiblast_reaction.jan"},
             {"ASCO.apf", "anims/sasha/sashagesture1.jan"},
-            // Milla Vodello (native milla skeleton)
+            // Milla Vodello (native milla skeleton + skeleton-matched female walk)
             {"CABH.apf", "anims/milla/meditate.jan"},
-            {"CABH.apf", "anims/milla/milla_psi_move_loop.jan"},
+            {"ASCO.apf", "anims/shegore/walk.jan"},
+            {"ASCO.apf", "anims/shegore/shegore_run.jan"},
             {"CABH.apf", "anims/milla/millatk.jan"},
             {"ASLB.apf", "anims/milla/milla_psiblast.jan"},
             {"ASLB.apf", "anims/milla/milla_psiblast_reaction.jan"},
@@ -538,14 +541,16 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             // Ford Cruller (native janitor skeleton)
             {"CABH.apf", "anims/janitor/idle1_janitor.jan"},
             {"CABH.apf", "anims/janitor/walk_janitor.jan"},
+            {"CABH.apf", "anims/janitor/walk_scout.jan"},
             {"CABH.apf", "anims/janitor/jumpon_reaction.jan"},
             {"CABH.apf", "anims/janitor/fordtk.jan"},
             {"CABH.apf", "anims/janitor/ninja_slap.jan"},
             {"CABU.apf", "anims/janitor/pointup.jan"},
-            // Coach Oleander (native coach skeleton)
+            // Coach Oleander (native coach skeleton + kid_coach run/walk rig)
             {"BBA1.apf", "anims/coach/coach_breathe.jan"},
             {"CABU.apf", "anims/coach/coach_radioidle1.jan"},
-            {"CABU.apf", "anims/coach/coachtk.jan"},
+            {"MCBB.apf", "anims/kid_coach/kidcoach_run.jan"},
+            {"MCBB.apf", "anims/kid_coach/kidcoach_walk.jan"},
             {"CABU.apf", "anims/coach/coach_psiblast_reaction.jan"},
             {"CABU.apf", "anims/coach/yourlatesoldier.jan"},
             // Boyd Cooper (native boyd skeleton)
@@ -639,9 +644,10 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
     const bool has_meshes = stats.meshes_written > 0 ||
                             std::filesystem::is_regular_file(work_resource_dir / "characters" / "sasha.plb", ec);
     const bool has_anims = stats.anims_written > 0 ||
-                           std::filesystem::is_regular_file(work_resource_dir / "anims" / "bobby" / "a_taunt01.jan", ec);
+                           (std::filesystem::is_regular_file(work_resource_dir / "anims" / "campkids" / "run01.jan", ec) &&
+                            std::filesystem::is_regular_file(work_resource_dir / "anims" / "gman" / "walk.jan", ec));
     if (has_meshes && has_anims) {
-        const std::string tag = "psycoopdx-character-cache-v4\n";
+        const std::string tag = "psycoopdx-character-cache-v5\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;
