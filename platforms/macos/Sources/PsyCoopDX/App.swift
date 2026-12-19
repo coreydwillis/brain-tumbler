@@ -783,31 +783,13 @@ final class LauncherModel: ObservableObject {
                     if cfg.mode == "host" {
                         if !cfg.relayHost.isEmpty && !cfg.roomCode.isEmpty {
                             msg = "Hosting online room \(cfg.roomCode) via \(cfg.relayHost):\(cfg.relayPort) - Psychonauts launched!"
-                        } else if model.hostGamemode == "boss_rush" {
-                        Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
-                            Text("7 consecutive Psychonauts boss arenas (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher) with live speedrun clock. Host can press Option+0 to restart or /nextboss to advance.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    } else {
+                        } else {
                             msg = "Hosting on UDP \(cfg.port) - Psychonauts launched!"
-                        }
-                    } else if model.hostGamemode == "boss_rush" {
-                        Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
-                            Text("7 consecutive Psychonauts boss arenas (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher) with live speedrun clock. Host can press Option+0 to restart or /nextboss to advance.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
                         }
                     } else {
                         if !cfg.relayHost.isEmpty && !cfg.roomCode.isEmpty {
                             msg = "Joining online room \(cfg.roomCode) via \(cfg.relayHost):\(cfg.relayPort) - Psychonauts launched!"
-                        } else if model.hostGamemode == "boss_rush" {
-                        Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
-                            Text("7 consecutive Psychonauts boss arenas (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher) with live speedrun clock. Host can press Option+0 to restart or /nextboss to advance.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    } else {
+                        } else {
                             msg = "Joining \(cfg.hostIP):\(cfg.port) - Psychonauts launched!"
                         }
                     }
@@ -1103,24 +1085,12 @@ struct ContentView: View {
                                 Text("Friends paste this under Join Game -> LAN & Invite Code  |  \(model.publicListing ? "Public Browser" : "Private Invite")")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
-                            } else if model.hostGamemode == "boss_rush" {
-                        Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
-                            Text("7 consecutive Psychonauts boss arenas (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher) with live speedrun clock. Host can press Option+0 to restart or /nextboss to advance.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    } else {
+                            } else {
                                 Text("Enter a valid Relay Server address below (hostname:27779) before launching.")
                                     .font(.caption)
                                     .foregroundColor(.orange)
                             }
-                        } else if model.hostGamemode == "boss_rush" {
-                        Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
-                            Text("7 consecutive Psychonauts boss arenas (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher) with live speedrun clock. Host can press Option+0 to restart or /nextboss to advance.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    } else {
+                        } else {
                             Text("LOCAL NETWORK (LAN) & DIRECT INVITE CODE")
                                 .font(.caption2.weight(.bold))
                                 .foregroundColor(.secondary)
@@ -1158,13 +1128,7 @@ struct ContentView: View {
                                     PillBadge(text: activeMode.badge, tint: .accentColor)
                                     if model.hostGamemode != "coop" {
                                         PillBadge(text: "All 8 Powers & 48 Maps Unlocked", tint: .green)
-                                    } else if model.hostGamemode == "boss_rush" {
-                        Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
-                            Text("7 consecutive Psychonauts boss arenas (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher) with live speedrun clock. Host can press Option+0 to restart or /nextboss to advance.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    } else {
+                                    } else {
                                         PillBadge(text: model.freeRoamOverride ? "Free-Roam Override" : "Gated Progression", tint: model.freeRoamOverride ? .accentColor : .secondary)
                                     }
                                     Spacer()
@@ -1477,13 +1441,7 @@ struct ContentView: View {
                                             .foregroundColor(.secondary)
                                     }
                                 }
-                            } else if model.hostGamemode == "boss_rush" {
-                        Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
-                            Text("7 consecutive Psychonauts boss arenas (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher) with live speedrun clock. Host can press Option+0 to restart or /nextboss to advance.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    } else {
+                            } else {
                                 ForEach(model.lanLobbies) { lobby in
                                     HStack(spacing: 10) {
                                         Circle().fill(Color.green).frame(width: 8, height: 8)
@@ -1570,24 +1528,12 @@ struct ContentView: View {
                                     Text("Connected! No public servers are active right now. Host a public lobby or join a private room under 'Invite / Room Code'.")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
-                                } else if model.hostGamemode == "boss_rush" {
-                        Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
-                            Text("7 consecutive Psychonauts boss arenas (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher) with live speedrun clock. Host can press Option+0 to restart or /nextboss to advance.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    } else {
+                                } else {
                                     Text("Enter a psycoop_relay server (hostname:27779) above and click Refresh to browse public online servers.")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
-                            } else if model.hostGamemode == "boss_rush" {
-                        Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
-                            Text("7 consecutive Psychonauts boss arenas (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher) with live speedrun clock. Host can press Option+0 to restart or /nextboss to advance.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    } else {
+                            } else {
                                 ForEach(model.filteredOnlineLobbies) { room in
                                     HStack(spacing: 10) {
                                         Circle().fill(Color.green).frame(width: 8, height: 8)
