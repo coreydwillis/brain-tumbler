@@ -53,14 +53,20 @@ Download the right file for your computer from the **[Releases page](https://git
 
 ### Linux and Steam Deck
 
-1. Download **`Psychonauts_Launcher_<version>_Linux.flatpak`**.
-2. Double-click it to install with your software center, or run:
-   ```bash
-   flatpak install --user Psychonauts_Launcher_<version>_Linux.flatpak
-   ```
-3. Open **Psychonauts Launcher** from your app menu.
+- **Ubuntu, Debian, and Linux Mint:** Download **`Psychonauts_Launcher_<version>_Linux_amd64.deb`** and double-click it, or run:
+  ```bash
+  sudo apt install ./Psychonauts_Launcher_<version>_Linux_amd64.deb
+  ```
+- **Arch Linux:** Download **`psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst`** and run:
+  ```bash
+  sudo pacman -U psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst
+  ```
+- **Steam Deck, Bazzite, and other Flatpak desktops:** Download **`Psychonauts_Launcher_<version>_Linux.flatpak`** and double-click it, or run:
+  ```bash
+  flatpak install --user Psychonauts_Launcher_<version>_Linux.flatpak
+  ```
 
-If you use [Nebula](https://github.com/coreydwillis/nebula-gog) to manage your GOG games, it can install Psychonauts Launcher for you automatically.
+Then open **Psychonauts Launcher** from your app menu. If you use [Nebula](https://github.com/coreydwillis/nebula-gog) to manage your GOG games, it can install Psychonauts Launcher for you automatically.
 
 ### Mac
 
