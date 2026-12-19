@@ -48,6 +48,9 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.725" date="2026-12-19">
+      <description><p>Added Windows launcher menu actions, keyboard navigation, persistent appearance settings, and cross-platform parity checks.</p></description>
+    </release>
     <release version="0.9.723" date="2026-12-19">
       <description>
         <p>Fixed the Windows Psychonauts.exe crash during multiplayer level loading caused by Psychonauts's background loading-screen render thread calling IDirect3DDevice9::Present() concurrently with Lua 4.0 on the main thread, fixed the Windows Fluent launcher page layout bug that clipped controls off-screen, and aligned Windows tabs (Host Game, Join Game, Your Profile, Controls &amp; Guide) with Linux and macOS.</p>

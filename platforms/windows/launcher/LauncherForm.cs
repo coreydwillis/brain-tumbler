@@ -11,6 +11,7 @@ namespace PsyCoopDX
 {
     class LauncherForm : Form
     {
+        public static bool AutomaticChecks = true;
         const int W = 1000, H = 740, NavW = 220, M = 20, CardW = 716;
 
         readonly Surface nav = new Surface();
@@ -87,7 +88,8 @@ namespace PsyCoopDX
             ShowPage(string.IsNullOrWhiteSpace(initialJoin) ? 0 : 1);
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
-            Shown += (o, e) => BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
+            if (AutomaticChecks)
+                Shown += (o, e) => BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -118,6 +120,89 @@ namespace PsyCoopDX
             if (onlineList != null) { onlineList.BackColor = Theme.Card; onlineList.ForeColor = Theme.Text; }
         }
 
+        readonly Stack<int> pageHistory = new Stack<int>();
+        bool navigatingBack;
+
+        void ShowLauncherMenu(Control anchor)
+        {
+            var menu = new ContextMenuStrip();
+            var appearance = new ToolStripMenuItem("Appearance");
+            foreach (var choice in new[] { "system", "light", "dark" })
+            {
+                var value = choice;
+                var item = new ToolStripMenuItem(value == "system" ? "Follow System" : value == "light" ? "Light" : "Dark");
+                item.Checked = (string.IsNullOrEmpty(Theme.Forced) ? "system" : Theme.Forced) == value;
+                item.Click += (o, e) => { Theme.SetAppearance(value); };
+                appearance.DropDownItems.Add(item);
+            }
+            menu.Items.Add(appearance);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Check for Updates", null, (o, e) => CheckUpdatesAsync(true));
+            menu.Items.Add("Open Logs Folder", null, (o, e) =>
+            {
+                var dir = tbGameDir.Text.Trim();
+                if (Directory.Exists(dir)) WindowsFiles.OpenFolder(dir);
+                else MessageDialog.Show(this, ProductInfo.Name, "Choose a valid Psychonauts folder first.", Severity.Warning);
+            });
+            menu.Items.Add("Open Network Log", null, (o, e) =>
+            {
+                var dir = tbGameDir.Text.Trim();
+                var log = Path.Combine(dir, "psycoopdx.log");
+                if (Directory.Exists(dir) && File.Exists(log))
+                    Process.Start(new ProcessStartInfo(log) { UseShellExecute = true });
+                else MessageDialog.Show(this, ProductInfo.Name, "No network log found in the selected game folder.", Severity.Info);
+            });
+            menu.Closed += (o, e) => menu.Dispose();
+            menu.Show(anchor, new Point(0, anchor.Height));
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Alt | Keys.Left) && pageHistory.Count > 0)
+            {
+                navigatingBack = true;
+                try { ShowPage(pageHistory.Pop()); }
+                finally { navigatingBack = false; }
+                return true;
+            }
+            if (keyData == (Keys.Control | Keys.Tab) || keyData == (Keys.Control | Keys.Shift | Keys.Tab))
+            {
+                int delta = (keyData & Keys.Shift) == Keys.Shift ? -1 : 1;
+                ShowPage((currentPage + delta + pages.Count) % pages.Count);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        public void VerifyNavigation()
+        {
+            int original = currentPage;
+            var originalSize = Size;
+            navigatingBack = true;
+            try
+            {
+                foreach (var size in new[] { originalSize, MinimumSize })
+                {
+                    Size = size;
+                    PerformLayout();
+                    for (int i = 0; i < pages.Count; i++)
+                    {
+                        ShowPage(i);
+                        for (int j = 0; j < pages.Count; j++)
+                            if (pages[j].Visible != (i == j) || navItems[j].Selected != (i == j))
+                                throw new InvalidOperationException("Navigation failed at page " + i + ", item " + j);
+                        foreach (Control child in pages[i].Controls)
+                            if (child is Surface && child.Right > pages[i].ClientSize.Width + 2)
+                                throw new InvalidOperationException("Page " + i + " has clipped content: " + child.Bounds + " in " + pages[i].ClientSize);
+                    }
+                }
+            }
+            finally { Size = originalSize; navigatingBack = false; }
+            navigatingBack = true;
+            try { ShowPage(original); }
+            finally { navigatingBack = false; }
+        }
+
         void BuildLayout()
         {
             hero.Bounds = new Rectangle(M, 14, W - 2 * M, 84);
@@ -126,6 +211,12 @@ namespace PsyCoopDX
                 ProductInfo.Kicker, ProductInfo.Name,
                 "Online Co-op & 15-Mode Multiplayer for Psychonauts (2005) - v" + ProductInfo.Version);
             Controls.Add(hero);
+            var menuButton = Theme.Button("Menu", false, Theme.GlyphChevronDown).Fit(90);
+            menuButton.Location = new Point(hero.Width - menuButton.Width - 12, 24);
+            menuButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            menuButton.AccessibleName = "Launcher menu";
+            menuButton.Click += (o, e) => ShowLauncherMenu(menuButton);
+            hero.Controls.Add(menuButton);
 
             nav.Bounds = new Rectangle(12, 110, NavW, H - 110 - 68);
             nav.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
@@ -204,6 +295,8 @@ namespace PsyCoopDX
             var item = new NavItem
             {
                 Text = title,
+                AccessibleName = title,
+                AccessibleRole = AccessibleRole.PageTab,
                 Glyph = glyph,
                 Bounds = new Rectangle(4, idx * 42, NavW - 8, 36),
             };
@@ -222,6 +315,7 @@ namespace PsyCoopDX
         public void ShowPage(int idx)
         {
             if (idx < 0 || idx >= pages.Count) return;
+            if (idx != currentPage && !navigatingBack) pageHistory.Push(currentPage);
             currentPage = idx;
             for (int i = 0; i < pages.Count; i++)
             {
@@ -1216,8 +1310,11 @@ namespace PsyCoopDX
             {
                 ShowPage(i);
                 for (int n = 0; n < 6; n++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
-                using (var bmp = Theme.CaptureWindow(this))
+                using (var bmp = new Bitmap(Width, Height))
+                {
+                    DrawToBitmap(bmp, new Rectangle(Point.Empty, Size));
                     bmp.Save(Path.Combine(folder, "launcher-" + pageNames[i] + "-" + mode + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
             }
         }
 

@@ -80,9 +80,25 @@ jobs:
           foreach ($req in "PsyCoopDX.exe", "PsyCoopDX_Setup.exe", "dinput8.dll", "psycoop_relay.exe") {
             if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
           }
+          $navigation = Start-Process (Join-Path $testDir "PsyCoopDX.exe") -ArgumentList "--navigation-test" -Wait -PassThru
+          if ($navigation.ExitCode -ne 0) { throw "Windows navigation test failed (exit $($navigation.ExitCode))" }
+          foreach ($theme in "light", "dark") {
+            $snapDir = Join-Path $env:RUNNER_TEMP "launcher-snapshots"
+            $snapshot = Start-Process (Join-Path $testDir "PsyCoopDX.exe") -ArgumentList "/theme=$theme", "/snapshot=`"$snapDir`"" -Wait -PassThru
+            if ($snapshot.ExitCode -ne 0) { throw "Snapshot failed ($theme)" }
+          }
+          python scripts/check_snapshots.py "$env:RUNNER_TEMP/launcher-snapshots"
+          if ($LASTEXITCODE -ne 0) { throw "Snapshot validation failed" }
           $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
           if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
           if (Test-Path (Join-Path $testDir "PsyCoopDX.exe")) { throw "Executable left behind after uninstall" }
+      - name: Upload native UI snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-launcher-ui
+          path: ${{ runner.temp }}/launcher-snapshots/*.png
+          if-no-files-found: error
 
   build-macos-x86_64:
     runs-on: macos-latest

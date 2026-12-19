@@ -1,0 +1,212 @@
+{
+  "features": {
+    "host page": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "_build_host_page"
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "add_named(self._build_host_page"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "hostView"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "case .host"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "BuildHostPage"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Host Game"
+        ]
+      ]
+    },
+    "join page": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "_build_join_page"
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "Online Browser"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "joinView"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "Online Browser"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "BuildJoinPage"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "RefreshOnlineLobbiesAsync"
+        ]
+      ]
+    },
+    "profile page": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "_build_profile_page"
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "Display Name"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "profileView"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "Your Profile"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "BuildProfilePage"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Profile & Game"
+        ]
+      ]
+    },
+    "guide page": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "_build_guide_page"
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "Controls & Guide"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "guideView"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "Controls & Guide"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "BuildGuidePage"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Controls & Guide"
+        ]
+      ]
+    },
+    "appearance": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "_set_theme"
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "set-theme"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "preferredColorScheme"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "Appearance"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "ShowLauncherMenu"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Theme.Forced"
+        ]
+      ]
+    },
+    "logs": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "_on_open_logs_clicked"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "openLogsFolder"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "openNetworkLog"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Open Logs Folder"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Open Network Log"
+        ]
+      ]
+    },
+    "updates": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "check-updates"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "checkForUpdates"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "CheckUpdatesAsync"
+        ]
+      ]
+    }
+  }
+}
