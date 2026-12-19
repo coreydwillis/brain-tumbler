@@ -29,8 +29,8 @@ This guide walks you through installing `psycoopdx` and starting your first mult
 
 ## 2. How to Host a Game
 
-1. Open **PsyCoopDX** and select **Host Lobby**.
-2. Choose your **Player Name**, **Playable Character** (11 characters), and **Gamemode** (`Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, or `Censor Infection`).
+1. Open **PsyCoopDX**, set your **Player Name** & **Character** (45 playable characters) in **Your Profile**, then select **Host Game**.
+2. Choose your **Gamemode** (`Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, or `Psychic Freeze Tag`).
 3. Click **Copy Code** to copy your Invite Code (e.g., `PSY-C0A8-012A-6C81`) and send it to friends, or configure a `psycoop_relay` server for online public/password-protected lobbies.
 4. Click **Host & Launch**.
 
@@ -40,7 +40,7 @@ Your lobby automatically broadcasts on your local Wi-Fi/LAN (`UDP 27778`) so fri
 
 ## 3. How to Join a Game
 
-- **Same Wi-Fi / LAN:** Open **Join Lobby**. The host's lobby appears automatically under **Live LAN Lobbies** - click **Join**.
+- **Same Wi-Fi / LAN:** Open **Join Game**. The host's lobby appears automatically under **Live LAN Lobbies** - click **Join**.
 - **Online Server Browser (PsyNet):** Enter a `psycoop_relay` address (`host:27779`), click **Refresh**, and join any public or password-protected lobby.
 - **Direct IP / Invite Code (Tailscale / ZeroTier / Port Forward):** Paste the host's `PSY-...` Invite Code, `IP:Port`, or PsyNet Room Code, choose your character, and click **Join & Launch**.
 

@@ -154,6 +154,18 @@ public:
                              ? "if __psycoop_set_shared_healing then __psycoop_set_shared_healing(1) end"
                              : "if __psycoop_set_shared_healing then __psycoop_set_shared_healing(0) end");
     }
+    // Photo Mode flag: suppresses Lua 3D DrawText overlays (nameplates, portals, HUD text) for clean screenshots
+    virtual void set_photo_mode(bool enabled) {
+        execute_game_lua(enabled
+                             ? "if __psycoop_set_photo_mode then __psycoop_set_photo_mode(1) end"
+                             : "if __psycoop_set_photo_mode then __psycoop_set_photo_mode(0) end");
+    }
+    // One-Hit KO challenge modifier: any player damage triggers immediate KO / Co-op Revive stasis
+    virtual void set_one_hit_ko(bool enabled) {
+        execute_game_lua(enabled
+                             ? "if __psycoop_set_one_hit_ko then __psycoop_set_one_hit_ko(1) end"
+                             : "if __psycoop_set_one_hit_ko then __psycoop_set_one_hit_ko(0) end");
+    }
     // Live active boss status string from Area-Host: "BossName|hp_pct|TargetName" (empty if no live boss)
     virtual std::string read_active_boss_status() const { return {}; }
     // Semicolon-separated grounded map-wide King of the Mind candidate spots ("x,y,z;x,y,z;...")

@@ -13,8 +13,8 @@
   2. **Online - Tailscale / Direct IP:** Shows your shareable `PSY-XXXX-XXXX-XXXX` Invite Code and UDP port for private games over Tailscale, ZeroTier, or port-forwarded UDP.
   3. **Online Relay (PsyNet):** Reveals the Online Play section with **PsyNet Relay Server (`hostname:27779`)**, a one-click **Test** button (measuring live ping, dedicated server name & active room count), an auto-generated **Room Code** with a **Generate** button (e.g. `CAMP-482`), **Public / Private** browser toggle, **Server Name**, and a **Dedicated Relay Server** helper for Docker / Fly.io / `./psycoop_relay 27779`.
 - **Dynamic Share Card:** Automatically updates at the top of Host Lobby to show your LAN address, `PSY-...` Direct Invite Code, or a **1-Step Online Invite** (`CAMP-482@relay.example.com:27779`) with 1-click Copy.
-- **Player Name & Playable Character:** Choose any of the **11 playable characters** (`Raz`, `Lili`, `Dogen`, `Sasha Nein`, `Milla Vodello`, `Ford Cruller`, `Coach Oleander`, `Boyd Cooper`, `Straitjacket Raz`, `Bobby Zilch`, `Censor`), each with authentic character-specific jump, double-jump, attack, hurt, landing, ping, emote, and spawn voice lines (with Raz's native vocals cleanly suppressed on non-Raz characters).
-- **Gamemode, Starting World & Server Rules:** Pick `Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, or `Censor Infection`; toggle `Start Directly in World`, `Story Co-op (Keep Cutscenes)`, or **Unlock All PSI Powers for Everyone** (grants all 8 PSI abilities immediately to all players; also live-toggleable via `/allpowers` or the `F2`/`⌥2` Quick Menu).
+- **Player Name & Playable Character:** Set once in **Your Profile** across all **45 playable characters** (with instant search filtering), each with authentic character-specific action sounds, animations, radial wheel emotes, and spawn voice lines.
+- **Gamemode, Starting World & Server Rules:** Pick any of the **11 built-in modes** (`Co-op Campaign`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, or `Psychic Freeze Tag`), customize Co-op Save Slots 1-3, Gated vs Free-Roam progression, Unlock All Powers/Items, Player Collision, Friendly Fire, Co-op Revive, Shared Healing, Enemy Difficulty Scaling, Gravity, Player Speed, Character Scale (50%-175%), and One-Hit KO Challenge.
 - **Lobby Password (Optional):** Protected with salted SHA-256 hashing before UDP transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
 
 ### Join Lobby & Online Server Browser
@@ -36,7 +36,7 @@ If [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) 
 - **All Platforms:** Inherits your configured game directory, custom `extra_args`, and profile `.ini` fixes (`uninvert_camera`, `disable_smart_camera`, and `fix_controller_spin` right-stick mapping).
 - **Linux:** Respects `use_gamescope`, your `DisplaySettings.ini` resolution & fullscreen flag, `video_driver` (`SDL_VIDEODRIVER`), `linux_audio_driver` (`SDL_AUDIODRIVER`), and `linux_use_system_openal` (`ALSOFT_CONF` with `sources = 1024`).
 - **macOS:** Applies `macos_disable_retina_hidpi` (`SDL_VIDEO_HIGHDPI_DISABLED=1`) and `macos_disable_steam_overlay` (`SteamNoOverlayUIDrawing=1` while preserving `DYLD_INSERT_LIBRARIES` for multiplayer).
-- **Windows:** Applies `windows_dpi_aware` (`HIGHDPIAWARE`), `windows_compat_xpsp3` (`WINXPSP3`), and `windows_limit_cpu_cores` (2-core CPU affinity).
+- **Windows:** Applies `windows_high_dpi_fix` (`HIGHDPIAWARE`), `windows_compat_mode` (`WINXPSP3`), and `windows_limit_cpu_cores` (2-core CPU affinity).
 
 ### Host Quit & Disconnect Handling
 - When the Host exits cleanly or leaves via `F12` (`⌥⌫` on macOS), all connected clients are notified immediately (`PeerDisconnect`), remote puppets despawn, an alert sound plays, and clients return cleanly to the Main Menu (`STMU`).
@@ -54,15 +54,27 @@ mode = host              ; host | client | standby
 host = 127.0.0.1         ; Host IP (used when mode = client)
 port = 27777             ; UDP lobby port
 name = Raz               ; Display name
-character = raz          ; raz | lili | dogen | sasha | milla | ford | oleander | boyd | straitjacket | bobby | censor
-gamemode = coop          ; coop | hide_and_seek | tag | figment_hunt | king_of_the_mind | mental_race | infection
+character = raz          ; Any of the 45 playable character IDs (raz, lili, dogen, sasha, milla, ford, sheegor, loboto, ...)
+gamemode = coop          ; coop | hide_and_seek | tag | figment_hunt | king_of_the_mind | mental_race | infection | boss_rush | keep_away | floor_is_lava | freeze_tag
 skip_intro = true        ; Skip opening logos & title menus
 keep_cutscenes = false   ; false = Open-World | true = Story Co-op
-start_level = CAMA       ; Starting level code (CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL)
+start_level = CAMA       ; Any of the 48 playable level codes (CAMA, CAGP, CAKC, CASA, MMI1, BVES, NIMP, MIFL, ...)
 relay_host =             ; Optional PsyNet relay hostname/IP
 relay_port = 27779       ; PsyNet relay UDP port
 room_code =              ; Online room code
 server_name =            ; Optional public server browser title
 public_listing = true       ; true = listed in Online Server Browser | false = unlisted
 unlock_all_powers = false   ; true = unlock all 8 PSI abilities for everyone in the server
+unlock_all_items = false    ; true = unlock all key inventory items & Collective Unconscious doors
+player_collision = false    ; true = solid player-to-player collision
+friendly_fire = false       ; true = allow melee & PSI PvP damage
+enemy_damage_pct = 100      ; 50..400 enemy/boss damage scaling %
+enemy_health_pct = 100      ; 50..500 enemy/boss health scaling %
+enemy_speed_pct = 100       ; 50..250 enemy/boss speed scaling %
+gravity_pct = 100           ; 25..200 server gravity % (50 = Moon Gravity)
+player_speed_pct = 100      ; 50..250 server movement speed % (150 = Turbo)
+player_scale_pct = 100      ; 50..175 server character scale % (55 = Tiny, 165 = Giant)
+one_hit_ko = false          ; true = One-Hit KO hardcore modifier
+coop_revive = true          ; true = Co-op Psychic Revive stasis
+shared_healing = true       ; true = Shared Co-op Healing
 ```

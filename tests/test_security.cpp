@@ -2147,6 +2147,150 @@ int main() {
         hnet.stop();
     }
 
+    // 24. v0.9.61 Audit Bug Fixes + Psychic Freeze Tag (11th Mode), One-Hit KO, Session MVP & Clean Leave Reset
+    {
+        // 24a. Static Lua 4.0 & Chunk Size regression guards
+        std::string all_lua;
+        for (const char* ch : kSharedLuaHelperChunks) {
+            PSY_CHECK(std::strlen(ch) < 32768u);
+            all_lua += ch;
+        }
+        PSY_CHECK(all_lua.find("AddTutorialBox = function(...)") != std::string::npos);
+        PSY_CHECK(all_lua.find("AttachInventoryEntityToPlayer = function(...)") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_last_bank_load_age = -999") != std::string::npos);
+        PSY_CHECK(all_lua.find("function __psycoop_cleanup_npc_proxies()") != std::string::npos);
+        PSY_CHECK(all_lua.find("function __psycoop_set_one_hit_ko(") != std::string::npos);
+        PSY_CHECK(all_lua.find("function __psycoop_set_photo_mode(") != std::string::npos);
+        PSY_CHECK(all_lua.find("suf == \"VE\"") != std::string::npos);
+        PSY_CHECK(all_lua.find("suf == \"CF\"") != std::string::npos);
+        PSY_CHECK(all_lua.find("suf == \"CM\"") != std::string::npos);
+
+        // 24b. Live tests for alias resolution, validation, Freeze Tag, One-Hit KO, MVP & leave reset
+        class Audit61Adapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState state{};
+            int last_scale = 100;
+            int last_grav = 100;
+            int last_spd = 100;
+            bool last_one_hit = false;
+            bool last_photo = false;
+            std::vector<std::string> hud_msgs;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+            void warp_to_level(const std::string& code) override { level = code; }
+            void set_player_scale(int scale_pct) override { last_scale = scale_pct; }
+            void set_physics_modifiers(int g, int s) override { last_grav = g; last_spd = s; }
+            void set_one_hit_ko(bool enabled) override { last_one_hit = enabled; }
+            void set_photo_mode(bool enabled) override { last_photo = enabled; }
+            void show_hud_message(const std::string& m) override { hud_msgs.push_back(m); }
+        };
+
+        Audit61Adapter had, cad;
+        CoopNetworkManager hnet, cnet;
+        GameModeManager gm;
+        GameModeFxState hfx{}, cfx{};
+        hnet.set_lan_broadcast_enabled(false);
+        cnet.set_lan_broadcast_enabled(false);
+        hnet.configure_world_entry(false, false, "CAMA", true, true);
+        PSY_CHECK(hnet.start_host(0, "FreezeHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "FreezeGuest"));
+        for (int i = 0; i < 20; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+
+        // /scale badarg & /countdown badarg must NOT silently mutate state
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/scale bogus"));
+        PSY_CHECK(hnet.player_scale_pct() == 100);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/countdown nope"));
+        PSY_CHECK(hnet.countdown_seconds_left() == -1);
+
+        // /lavastart & /crownstart resolve world aliases cleanly (milkman -> MMI1, velvetopia -> BVES)
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/lavastart milkman 90"));
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("arenaLevel")) == "MMI1");
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/crownstart velvetopia 90"));
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("arenaLevel")) == "BVES");
+        had.level = "CAMA";
+        cad.level = "CAMA";
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+
+        // One-Hit KO (/onehit on) syncs from Host to Client
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/onehit on"));
+        PSY_CHECK(hnet.one_hit_ko() && had.last_one_hit);
+        for (int i = 0; i < 12; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        tick_gamemode_effects(cnet, gm, cad, cfx);
+        PSY_CHECK(cnet.one_hit_ko() && cad.last_one_hit);
+
+        // 11th Gamemode: Psychic Freeze Tag (/freezestart CAMA 90)
+        had.state.position = Vec3{0.0f, 0.0f, 0.0f};
+        cad.state.position = Vec3{500.0f, 0.0f, 0.0f};
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/freezestart CAMA 90"));
+        PSY_CHECK(gm.current_mode(hnet) == GameMode::FreezeTag);
+        PSY_CHECK(gm.round_state(hnet) == RoundState::Active);
+        const ModeHudPanel ft_hud = build_mode_hud_panel(hnet, gm);
+        PSY_CHECK(ft_hud.title.find("FREEZE TAG") != std::string::npos);
+
+        // Active competitor cannot use /spectate to cheat during Freeze Tag
+        PSY_CHECK(!hnet.toggle_spectate(had, ""));
+
+        // Host (Tagger) closes in on Guest (Runner) -> freezes Guest -> all Runners frozen -> TAGGERS win!
+        cad.state.position = Vec3{30.0f, 0.0f, 0.0f};
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        gm.tick(hnet, 0.1f, &had);
+        PSY_CHECK(gm.round_state(hnet) == RoundState::Ended);
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("winner")) == "TAGGERS");
+
+        // /mvp reports Session Leaderboard & MVP #1
+        had.hud_msgs.clear();
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/mvp"));
+        bool saw_mvp = false;
+        for (const auto& m : had.hud_msgs) {
+            if (m.find("Session Leaderboard:") != std::string::npos && m.find("MVP #1 FreezeHost") != std::string::npos) {
+                saw_mvp = true;
+            }
+        }
+        PSY_CHECK(saw_mvp);
+
+        // Leaving multiplayer cleanly resets scale, physics, one-hit KO, and photo mode
+        hnet.set_player_scale_pct(165, &had);
+        hnet.set_physics_modifiers(50, 150, &had);
+        hnet.set_photo_mode(true, &had);
+        hnet.leave_multiplayer(had);
+        PSY_CHECK(had.last_scale == 100);
+        PSY_CHECK(had.last_grav == 100 && had.last_spd == 100);
+        PSY_CHECK(!had.last_one_hit && !had.last_photo);
+
+        cnet.stop();
+        hnet.stop();
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }

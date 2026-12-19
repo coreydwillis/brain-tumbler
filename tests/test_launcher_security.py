@@ -542,6 +542,8 @@ class LauncherSecurityTests(unittest.TestCase):
                 enemy_speed_pct=150,
                 gravity_pct=50,
                 player_speed_pct=150,
+                player_scale_pct=165,
+                one_hit_ko=True,
                 coop_revive=True,
                 shared_healing=False,
             )
@@ -554,17 +556,27 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("enemy_speed_pct = 150", ini_text)
             self.assertIn("gravity_pct = 50", ini_text)
             self.assertIn("player_speed_pct = 150", ini_text)
+            self.assertIn("player_scale_pct = 165", ini_text)
+            self.assertIn("one_hit_ko = true", ini_text)
             self.assertIn("coop_revive = true", ini_text)
             self.assertIn("shared_healing = false", ini_text)
 
-        # Ensure GAMEMODES includes boss_rush, keep_away & floor_is_lava and dropdown labels stay short so GTK4 Adw.ComboRow never truncates them with "..."
+        # Ensure GAMEMODES includes boss_rush, keep_away, floor_is_lava & freeze_tag and labels stay <= 22 chars
         from psycoopdx_launcher.core import GAMEMODES
         mode_ids = {gid for gid, _ in GAMEMODES}
         self.assertIn("boss_rush", mode_ids)
         self.assertIn("keep_away", mode_ids)
         self.assertIn("floor_is_lava", mode_ids)
+        self.assertIn("freeze_tag", mode_ids)
         for _gid, glabel in GAMEMODES:
             self.assertLessEqual(len(glabel), 22, f"Game Mode label too long for ComboRow: {glabel}")
+
+        # Regression guard: Windows launcher must never reference undefined $bgPanel
+        ps1_text = (Path(__file__).resolve().parent.parent / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+        self.assertNotIn("$bgPanel", ps1_text, "Undefined $bgPanel causes WinForms crash in password prompt")
+        self.assertIn("freeze_tag", ps1_text)
+        self.assertIn("player_scale_pct", ps1_text)
+        self.assertIn("one_hit_ko", ps1_text)
 
         # Ensure Adw.Toast disables Pango markup and every Adw.ComboRow uses the non-ellipsizing list factory
         import re as _re

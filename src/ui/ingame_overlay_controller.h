@@ -417,6 +417,7 @@ private:
         ToggleSpectate,
         NextSpectateTarget,
         TogglePhotoMode,
+        ShowLeaderboard,
         Unstuck,
         ToggleReady,
         ShowInvite,
@@ -436,6 +437,7 @@ private:
         CycleGravity,
         CyclePlayerSpeed,
         CyclePlayerScale,
+        ToggleOneHitKo,
         StartCountdown,
         CycleDifficultyPreset,
         CycleEnemyDamage,
@@ -488,6 +490,7 @@ private:
             case GameMode::BossRush: return "Boss Rush";
             case GameMode::PsychicCrown: return "Psychic Crown";
             case GameMode::FloorIsLava: return "Floor Is Lava";
+            case GameMode::FreezeTag: return "Psychic Freeze Tag";
             case GameMode::Coop:
             default: return "Co-op Campaign";
         }
@@ -600,6 +603,9 @@ private:
                              ? "Photo Mode: ON (Restore HUD)"
                              : "Photo Mode (Hide HUD for Screenshots)",
                          "/photo"});
+        items.push_back({MenuActionId::ShowLeaderboard,
+                         "Session Leaderboard & MVP",
+                         "/mvp"});
         items.push_back({MenuActionId::Unstuck, "Unstuck / Safe Reposition", "/unstuck"});
         items.push_back({MenuActionId::ToggleReady,
                          net.local_ready() ? "Ready Check: READY (Click to Cancel)"
@@ -715,6 +721,11 @@ private:
             items.push_back({MenuActionId::CyclePlayerScale,
                              "Character Scale: " + scl_lbl + " (Cycle)",
                              "/scale"});
+            items.push_back({MenuActionId::ToggleOneHitKo,
+                             net.one_hit_ko()
+                                 ? "One-Hit KO Challenge: ON (Hardcore!)"
+                                 : "One-Hit KO Challenge: OFF (Normal HP)",
+                             "/onehit"});
             items.push_back({MenuActionId::StartCountdown,
                              "Start 3-2-1-GO! Psychic Countdown",
                              "/countdown"});
@@ -862,6 +873,10 @@ private:
                 net.set_photo_mode(!net.photo_mode(), &adapter);
                 menu_open_ = false;
                 break;
+            case MenuActionId::ShowLeaderboard:
+                gm.handle_chat_command(net, &adapter, "/mvp");
+                menu_open_ = false;
+                break;
             case MenuActionId::Unstuck:
                 net.unstuck_local_player(adapter);
                 menu_open_ = false;
@@ -951,6 +966,9 @@ private:
                 net.set_player_scale_pct(nxt, &adapter);
                 break;
             }
+            case MenuActionId::ToggleOneHitKo:
+                net.set_one_hit_ko(!net.one_hit_ko(), &adapter);
+                break;
             case MenuActionId::StartCountdown:
                 net.start_countdown(3, &adapter);
                 menu_open_ = false;
@@ -1027,6 +1045,7 @@ private:
                 if (leave_confirm_armed_) {
                     leave_confirm_armed_ = false;
                     menu_open_ = false;
+                    gm.reset_session();
                     net.leave_multiplayer(adapter);
                 } else {
                     leave_confirm_armed_ = true;
@@ -1113,6 +1132,14 @@ private:
                 if (low.rfind(cs, 0) == 0) {
                     const std::string prefix = low.substr(cs.size());
                     if (prefix.find(' ') == std::string::npos) {
+                        if (cs == "/spectate ") {
+                            for (const char* opt : {"next", "off"}) {
+                                const std::string os(opt);
+                                if (os.rfind(prefix, 0) == 0) {
+                                    matches.push_back(cs + os);
+                                }
+                            }
+                        }
                         const auto& players = net->session().network_players();
                         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
                             if (!players[i].connected || i == net->local_global_index()) continue;
@@ -1139,9 +1166,9 @@ private:
         }
 
         if (low.rfind("/mode ", 0) == 0) {
-            static const std::array<const char*, 10> kModes = {
+            static const std::array<const char*, 11> kModes = {
                 "coop", "hide_and_seek", "tag", "figment_hunt",
-                "king_of_the_mind", "mental_race", "infection", "boss_rush", "keep_away", "floor_is_lava"
+                "king_of_the_mind", "mental_race", "infection", "boss_rush", "keep_away", "floor_is_lava", "freeze_tag"
             };
             const std::string prefix = low.substr(6);
             for (const char* m : kModes) {
@@ -1207,7 +1234,8 @@ private:
             low.rfind("/caughtjoin ", 0) == 0 || low.rfind("/allitems ", 0) == 0 ||
             low.rfind("/collision ", 0) == 0 || low.rfind("/friendlyfire ", 0) == 0 ||
             low.rfind("/ff ", 0) == 0 || low.rfind("/revive ", 0) == 0 ||
-            low.rfind("/sharedheal ", 0) == 0 || low.rfind("/photo ", 0) == 0) {
+            low.rfind("/sharedheal ", 0) == 0 || low.rfind("/photo ", 0) == 0 ||
+            low.rfind("/onehit ", 0) == 0) {
             std::string base = "/portal ";
             if (low.rfind("/freeroam ", 0) == 0) base = "/freeroam ";
             else if (low.rfind("/caughtjoin ", 0) == 0) base = "/caughtjoin ";
@@ -1218,6 +1246,7 @@ private:
             else if (low.rfind("/revive ", 0) == 0) base = "/revive ";
             else if (low.rfind("/sharedheal ", 0) == 0) base = "/sharedheal ";
             else if (low.rfind("/photo ", 0) == 0) base = "/photo ";
+            else if (low.rfind("/onehit ", 0) == 0) base = "/onehit ";
             const std::string prefix = low.substr(base.size());
             for (const char* opt : {"on", "off"}) {
                 const std::string os(opt);
@@ -1230,7 +1259,7 @@ private:
 
         if (low.rfind("/emote ", 0) == 0) {
             const std::string prefix = low.substr(7);
-            for (const char* opt : {"wave", "cheer", "taunt", "help", "follow", "boss", "gg"}) {
+            for (const char* opt : {"wave", "cheer", "dance", "laugh", "taunt", "help", "follow", "boss", "gg"}) {
                 const std::string os(opt);
                 if (os.rfind(prefix, 0) == 0) {
                     matches.push_back("/emote " + os);
@@ -1288,11 +1317,11 @@ private:
             "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/stopround", "/hidestart", "/tagstart",
-            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart",
+            "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
-            "/townportal", "/dropportal ", "/closeportal", "/stats",
+            "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
-            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ",
+            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ", "/onehit ",
             "/gravity ", "/moon", "/speed ", "/turbo", "/scale ", "/tiny", "/giant", "/countdown",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",
@@ -1498,6 +1527,7 @@ private:
         QuickMenuOverlayState st{};
         if (char_picker_open_) {
             st.open = true;
+            st.show_row_numbers = false;
             const auto& chars = CharacterRegistry::builtins();
             const auto& cur = CharacterRegistry::find_by_id(net.local_character());
             int cur_pos = 1;

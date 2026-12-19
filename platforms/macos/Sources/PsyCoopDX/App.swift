@@ -251,6 +251,15 @@ final class LauncherModel: ObservableObject {
     @Published var startLevel: String = UserDefaults.standard.string(forKey: "psycoop.startLevel") ?? "CAMA" {
         didSet { UserDefaults.standard.set(startLevel, forKey: "psycoop.startLevel") }
     }
+    @Published var playerScalePct: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.playerScalePct")
+        return (v >= 50 && v <= 175) ? v : 100
+    }() {
+        didSet { UserDefaults.standard.set(playerScalePct, forKey: "psycoop.playerScalePct") }
+    }
+    @Published var oneHitKo: Bool = (UserDefaults.standard.object(forKey: "psycoop.oneHitKo") as? Bool) ?? false {
+        didSet { UserDefaults.standard.set(oneHitKo, forKey: "psycoop.oneHitKo") }
+    }
 
     // Join tab
     @Published var joinCode: String = ""
@@ -337,7 +346,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.60"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.61"
         return "v\(ver)"
     }()
 
@@ -714,8 +723,10 @@ final class LauncherModel: ObservableObject {
             enemySpeedPct: enemySpeedPct,
             gravityPct: gravityPct,
             playerSpeedPct: playerSpeedPct,
-            coopRevive: isCoop ? coopRevive : isBossRush,
-            sharedHealing: isCoop ? sharedHealing : isBossRush
+            playerScalePct: playerScalePct,
+            oneHitKo: oneHitKo,
+            coopRevive: (isCoop || isBossRush) ? coopRevive : false,
+            sharedHealing: (isCoop || isBossRush) ? sharedHealing : false
         )
         launch(cfg)
     }
@@ -1050,7 +1061,7 @@ struct ContentView: View {
                                 tint: .accentColor
                             )
                             PillBadge(text: model.activeModeShortName)
-                            PillBadge(text: (model.hostGamemode == "coop" && !model.freeRoamOverride) ? "CAMA" : model.startLevel)
+                            PillBadge(text: model.hostGamemode == "boss_rush" ? "LLLL" : ((model.hostGamemode == "coop" && !model.freeRoamOverride) ? "CAMA" : model.startLevel))
                             if model.hostGamemode != "coop" || model.unlockAllPowers {
                                 PillBadge(text: "All PSI Powers", tint: .green)
                             }
@@ -1167,7 +1178,9 @@ struct ContentView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack {
                                     PillBadge(text: activeMode.badge, tint: .accentColor)
-                                    if model.hostGamemode != "coop" {
+                                    if model.hostGamemode == "boss_rush" {
+                                        PillBadge(text: "7-Boss Gauntlet (All Powers & Revive)", tint: .green)
+                                    } else if model.hostGamemode != "coop" {
                                         PillBadge(text: "All 8 Powers & 48 Maps Unlocked", tint: .green)
                                     } else {
                                         PillBadge(text: model.freeRoamOverride ? "Free-Roam Override" : "Gated Progression", tint: model.freeRoamOverride ? .accentColor : .secondary)
@@ -1184,7 +1197,7 @@ struct ContentView: View {
                             }
                             .padding(.vertical, 4)
                         }
-                        if (model.hostGamemode != "coop" && model.hostGamemode != "boss_rush") || model.freeRoamOverride {
+                        if model.hostGamemode != "boss_rush" && (model.hostGamemode != "coop" || model.freeRoamOverride) {
                             Picker("Starting / Arena Map", selection: $model.startLevel) {
                                 ForEach(PsyCoopCatalog.levelCategories) { cat in
                                     Section(cat.name) {
@@ -1260,7 +1273,7 @@ struct ContentView: View {
                                     }
                                 }
                             }
-                            if model.hostGamemode == "hide_and_seek" || model.hostGamemode == "infection" {
+                            if model.hostGamemode == "hide_and_seek" || model.hostGamemode == "infection" || model.hostGamemode == "freeze_tag" {
                                 Picker("Starting Seekers / Alphas", selection: $model.initialSeekers) {
                                     Text("1 Starting Seeker / Alpha").tag(1)
                                     Text("2 Starting Seekers / Alphas").tag(2)
@@ -1306,6 +1319,14 @@ struct ContentView: View {
                             Text("150% (Turbo Speed)").tag(150)
                             Text("200% (Hyper Speed)").tag(200)
                         }
+                        Picker("Character Scale", selection: $model.playerScalePct) {
+                            Text("55% (Tiny Mode)").tag(55)
+                            Text("75% (Small)").tag(75)
+                            Text("100% (Normal Size)").tag(100)
+                            Text("135% (Big)").tag(135)
+                            Text("165% (Giant Mode)").tag(165)
+                        }
+                        Toggle("One-Hit KO Challenge (Hardcore)", isOn: $model.oneHitKo)
                     }
 
                     Section("Enemy & Boss Difficulty") {
@@ -1927,7 +1948,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Start / Restart Match Round (Host)").font(.headline)
-                        Text("Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection).").font(.caption).foregroundColor(.secondary)
+                        Text("Start or restart the active competitive round (Hide & Seek, Tag, Hunt, KotH, Race, Infection, Boss Rush, Crown, Lava, Freeze Tag).").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥0 / F10")
@@ -1935,7 +1956,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Switch Gamemode Live (Host)").font(.headline)
-                        Text("Cycle across all 7 gameplay modes live without restarting the game.").font(.caption).foregroundColor(.secondary)
+                        Text("Cycle across all 11 gameplay modes live without restarting the game.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥- / F11")
@@ -1952,10 +1973,10 @@ struct ContentView: View {
 
             Section("How to Play Together") {
                 LabeledContent("1. Same Wi-Fi / LAN") {
-                    Text("Host clicks Host & Launch. Friends open Join Lobby and click the lobby that appears.")
+                    Text("Host clicks Host & Launch. Friends open Join Game and click the lobby that appears.")
                 }
                 LabeledContent("2. Seamless Online (No Tailscale Needed)") {
-                    Text("Pick 'Online (PsyNet Relay)' in Host Lobby, enter a psycoop_relay server (Docker, Fly.io, or VPS), and copy your 1-step invite (CAMP-482@host:27779 or psycoop:// link).")
+                    Text("Pick 'Online Relay Server' in Host Game, enter a psycoop_relay server (Docker, Fly.io, or VPS), and copy your 1-step invite (CAMP-482@host:27779 or psycoop:// link).")
                 }
                 LabeledContent("3. Crossplay") {
                     Text("Native macOS plays directly with Native Linux (Flatpak / Nebula) and Windows.")
@@ -1977,16 +1998,22 @@ struct ContentView: View {
                     Text("Private whisper, toggle match Ready check ([RDY]), or list connected players").font(.caption)
                 }
                 LabeledContent("/mode <mode>") {
-                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away | lava").font(.caption.monospaced())
+                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away | lava | freeze").font(.caption.monospaced())
                 }
-                LabeledContent("/scale | /tiny | /giant | /countdown") {
-                    Text("Scale all characters (50%-175% Tiny/Giant) or run a synced 3-2-1-GO! countdown (Host)").font(.caption)
+                LabeledContent("/scale | /onehit | /countdown | /mvp") {
+                    Text("Scale characters (50%-175%), toggle One-Hit KO, run a synced 3-2-1-GO! countdown, or show Session MVP").font(.caption)
+                }
+                LabeledContent("/gravity | /moon | /speed | /turbo") {
+                    Text("Adjust server gravity (50% Moon Gravity) or player speed (150% Turbo Speed) live (Host)").font(.caption)
+                }
+                LabeledContent("/checkpoint (/cp) | /returncp | /cu") {
+                    Text("Drop/return to a Team Checkpoint, or jump straight into the Collective Unconscious (10 Mental Doors)").font(.caption)
                 }
                 LabeledContent("/spectate [player] | /photo") {
                     Text("Ghost-cam spectate a teammate (/spectate next/off) or hide HUD for screenshots").font(.caption)
                 }
-                LabeledContent("/hidestart .. /crownstart [world]") {
-                    Text("Start any competitive round (including Psychic Crown & Boss Rush) in a named world with Top-3 Podium (Host)").font(.caption)
+                LabeledContent("/freezestart .. /lavastart [world]") {
+                    Text("Start any competitive round (Freeze Tag, Lava, Crown, Boss Rush, Hide & Seek, etc.) with Top-3 Podium (Host)").font(.caption)
                 }
                 LabeledContent("/stopround | /scores | /resetscores") {
                     Text("Cancel an active round back to Waiting, or show/reset session scores").font(.caption)

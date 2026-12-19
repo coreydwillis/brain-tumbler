@@ -457,6 +457,7 @@ public:
     void apply_saved_progression(const SavedProgression& progression) override {
         lua_State* L = active_lua_state();
         if (!L) return;
+        ensure_helpers(L);
         std::ostringstream oss;
         oss << "if Global and Global.player and Global.player.stats then "
             << "local st = Global.player.stats "
@@ -622,6 +623,7 @@ public:
     std::string read_koth_map_spots() const override {
         lua_State* L = active_lua_state();
         if (!L) return {};
+        ensure_helpers(L);
         std::string csv = read_global_string(L, "__psycoop_koth_spots_csv");
         if (csv.empty()) {
             do_string(L, "if __psycoop_scan_koth_spots then __psycoop_scan_koth_spots(1) end");
@@ -798,6 +800,8 @@ void ensure_win_runtime_initialized() {
         s.net.configure_interaction_rules(cfg.player_collision, cfg.friendly_fire);
         s.net.configure_difficulty(cfg.enemy_damage_pct, cfg.enemy_health_pct, cfg.enemy_speed_pct);
         s.net.configure_physics_modifiers(cfg.gravity_pct, cfg.player_speed_pct);
+        s.net.configure_player_scale(cfg.player_scale_pct);
+        s.net.configure_one_hit_ko(cfg.one_hit_ko);
         s.net.configure_coop_support(cfg.coop_revive, cfg.shared_healing);
         s.net.configure_hub_portal(cfg.hub_warp_portal);
         s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);

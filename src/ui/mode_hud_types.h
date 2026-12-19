@@ -27,7 +27,10 @@ struct RadarBlip {
     bool operator==(const RadarBlip& o) const {
         return label == o.label && is_ping == o.is_ping && is_seeker == o.is_seeker &&
                static_cast<int>(rel_x * 20.0f) == static_cast<int>(o.rel_x * 20.0f) &&
-               static_cast<int>(rel_y * 20.0f) == static_cast<int>(o.rel_y * 20.0f);
+               static_cast<int>(rel_y * 20.0f) == static_cast<int>(o.rel_y * 20.0f) &&
+               static_cast<int>(r * 255.0f) == static_cast<int>(o.r * 255.0f) &&
+               static_cast<int>(g * 255.0f) == static_cast<int>(o.g * 255.0f) &&
+               static_cast<int>(b * 255.0f) == static_cast<int>(o.b * 255.0f);
     }
 };
 
@@ -102,6 +105,7 @@ struct QuickMenuOverlayState {
     std::string subtitle;
     std::string footer_hint;
     int selected_index = 0;
+    bool show_row_numbers = true;
     std::vector<std::string> items;
     std::vector<std::string> shortcuts;
     EmoteWheelOverlayState emote_wheel;
@@ -109,8 +113,8 @@ struct QuickMenuOverlayState {
     bool operator==(const QuickMenuOverlayState& o) const {
         return open == o.open && title == o.title && subtitle == o.subtitle &&
                footer_hint == o.footer_hint &&
-               selected_index == o.selected_index && items == o.items &&
-               shortcuts == o.shortcuts && emote_wheel == o.emote_wheel;
+               selected_index == o.selected_index && show_row_numbers == o.show_row_numbers &&
+               items == o.items && shortcuts == o.shortcuts && emote_wheel == o.emote_wheel;
     }
     bool operator!=(const QuickMenuOverlayState& o) const { return !(*this == o); }
 };

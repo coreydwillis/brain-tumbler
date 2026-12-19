@@ -20,6 +20,7 @@ enum class GameMode : std::uint8_t {
     BossRush = 7,
     PsychicCrown = 8,
     FloorIsLava = 9,
+    FreezeTag = 10,
 };
 
 struct BossRushStage {
@@ -101,6 +102,11 @@ public:
                              EngineAdapter* adapter,
                              const std::string& arena_level = "",
                              float round_seconds = 120.0f);
+    void start_freeze_tag(CoopNetworkManager& net,
+                          EngineAdapter* adapter,
+                          const std::string& arena_level = "",
+                          float round_seconds = 150.0f);
+    void reset_session();
 
     // Starts or restarts a round for the currently active competitive/challenge mode (Host F10 shortcut)
     bool start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter);
@@ -146,6 +152,7 @@ private:
     void tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_crown(CoopNetworkManager& net, float dt_seconds);
     void tick_floor_is_lava(CoopNetworkManager& net, float dt_seconds);
+    void tick_freeze_tag(CoopNetworkManager& net, float dt_seconds);
     std::vector<std::uint8_t> pick_initial_seekers(const CoopNetworkManager& net, int desired_count, bool first_round);
 
     GameMode mode_ = GameMode::Coop;
@@ -190,6 +197,7 @@ private:
     float crown_radius_ = 155.0f;
     float crown_cooldown_sec_ = 0.0f;
     float crown_score_accum_ = 0.0f;
+    float crown_pos_sync_accum_ = 0.0f;
     std::uint8_t crown_holder_idx_ = 0xFF;
     Vec3 crown_pos_{};
     float lava_round_duration_sec_ = 120.0f;
@@ -199,6 +207,9 @@ private:
     bool lava_active_ = false;
     int lava_wave_ = 1;
     std::int64_t last_published_lava_phase_ = -1;
+    float freeze_round_duration_sec_ = 150.0f;
+    float freeze_rescue_radius_ = 240.0f;
+    std::array<float, kMaxPlayers> freeze_grace_sec_{};
     RoundState last_observed_round_state_ = RoundState::Waiting;
     std::string pending_arena_reanchor_level_;
     GameMode pending_arena_reanchor_mode_ = GameMode::Coop;

@@ -161,6 +161,8 @@ public struct CoopLaunchConfig: Sendable {
     public var enemySpeedPct: Int
     public var gravityPct: Int
     public var playerSpeedPct: Int
+    public var playerScalePct: Int
+    public var oneHitKo: Bool
     public var coopRevive: Bool
     public var sharedHealing: Bool
 
@@ -176,6 +178,7 @@ public struct CoopLaunchConfig: Sendable {
                 scoreGoal: Int = 200, playerCollision: Bool = false, friendlyFire: Bool = false,
                 enemyDamagePct: Int = 100, enemyHealthPct: Int = 100, enemySpeedPct: Int = 100,
                 gravityPct: Int = 100, playerSpeedPct: Int = 100,
+                playerScalePct: Int = 100, oneHitKo: Bool = false,
                 coopRevive: Bool = true, sharedHealing: Bool = true) {
         self.mode = mode
         self.hostIP = hostIP
@@ -212,6 +215,8 @@ public struct CoopLaunchConfig: Sendable {
         self.enemySpeedPct = enemySpeedPct
         self.gravityPct = gravityPct
         self.playerSpeedPct = playerSpeedPct
+        self.playerScalePct = playerScalePct
+        self.oneHitKo = oneHitKo
         self.coopRevive = coopRevive
         self.sharedHealing = sharedHealing
     }
@@ -326,6 +331,12 @@ public enum PsyCoopCatalog {
             displayName: "Floor Is Lava (Rising Psychic Lava Survival)",
             badge: "FLOOR IS LAVA",
             summary: "Climb to high ground before each Psychic Lava wave erupts! Survive each wave (+30 pts) as the lava rises higher; last Psychonaut standing wins (+150 pts)!"
+        ),
+        .init(
+            id: "freeze_tag",
+            displayName: "Psychic Freeze Tag (Team Stasis & Thaw)",
+            badge: "FREEZE TAG",
+            summary: "Taggers freeze Runners in psychic stasis (+25 pts)! Unfrozen teammates touch frozen allies to thaw them (+25 pts & 2.5s shield)!"
         ),
     ]
 
@@ -1237,7 +1248,9 @@ public enum GameLauncher {
         env["PSYCOOP_HUB_PORTAL"] = config.hubWarpPortal ? "1" : "0"
         env["PSYCOOP_SHOW_STORY_INTRO"] = config.showStoryIntro ? "1" : "0"
         env["PSYCOOP_FREE_ROAM"] = config.freeRoamOverride ? "1" : "0"
-        env["PSYCOOP_SAVE_SLOT"] = cleanEnv(config.coopSaveSlot, maxLen: 24)
+        let allowedSlotChars = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789_-")
+        let safeSaveSlot = String(config.coopSaveSlot.lowercased().unicodeScalars.filter { allowedSlotChars.contains($0) }).prefix(24)
+        env["PSYCOOP_SAVE_SLOT"] = String(safeSaveSlot)
         env["PSYCOOP_HIDE_TIME"] = String(max(5, min(120, config.hideTimeSec)))
         env["PSYCOOP_ROUND_TIME"] = String(max(30, min(600, config.roundTimeSec)))
         env["PSYCOOP_CAUGHT_SEEKERS"] = config.caughtJoinSeekers ? "1" : "0"
@@ -1252,6 +1265,8 @@ public enum GameLauncher {
         env["PSYCOOP_ENEMY_SPEED_PCT"] = String(max(50, min(250, config.enemySpeedPct)))
         env["PSYCOOP_GRAVITY_PCT"] = String(max(25, min(200, config.gravityPct)))
         env["PSYCOOP_PLAYER_SPEED_PCT"] = String(max(50, min(250, config.playerSpeedPct)))
+        env["PSYCOOP_PLAYER_SCALE_PCT"] = String(max(50, min(175, config.playerScalePct)))
+        env["PSYCOOP_ONE_HIT_KO"] = config.oneHitKo ? "1" : "0"
         env["PSYCOOP_COOP_REVIVE"] = config.coopRevive ? "1" : "0"
         env["PSYCOOP_SHARED_HEALING"] = config.sharedHealing ? "1" : "0"
         if appURL.path.lowercased().contains("steamapps") {
@@ -1313,8 +1328,10 @@ public enum CoopSaveBrowser {
     }
 
     public static func deleteSlot(_ slotID: String, in dir: URL = savesDirectory) -> Bool {
-        guard !slotID.isEmpty else { return false }
-        let url = dir.appendingPathComponent("\(slotID).psycoop")
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789_-")
+        let safeID = String(slotID.lowercased().unicodeScalars.filter { allowed.contains($0) }).prefix(24)
+        guard !safeID.isEmpty else { return false }
+        let url = dir.appendingPathComponent("\(safeID).psycoop")
         guard FileManager.default.fileExists(atPath: url.path) else { return false }
         return (try? FileManager.default.removeItem(at: url)) != nil
     }

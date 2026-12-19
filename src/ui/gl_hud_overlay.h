@@ -111,7 +111,18 @@ public:
             status.clear();
             active_msgs.clear();
             roster.clear();
-            mode_panel.visible = false;
+            const bool keep_leave_alert = (mode_panel.center_alert.rfind("PRESS ", 0) == 0);
+            if (!keep_leave_alert) {
+                mode_panel.visible = false;
+                mode_panel.center_alert.clear();
+            } else {
+                mode_panel.visible = true;
+                mode_panel.title.clear();
+                mode_panel.subtitle.clear();
+                mode_panel.role_banner.clear();
+                mode_panel.scoreboard_lines.clear();
+                mode_panel.progress_fraction = -1.0f;
+            }
             mode_panel.show_radar = false;
             mode_panel.hotkey_strip.clear();
         }
@@ -402,7 +413,10 @@ public:
                 const float aw = static_cast<float>(mode_panel.center_alert.size()) * acw + apad * 2.4f;
                 const float ah = alh + apad * 1.9f;
                 const float ax = std::max(14.0f, (static_cast<float>(vp[2]) - aw) * 0.5f);
-                const float ay = std::max(my + mh + 12.0f, static_cast<float>(vp[3]) * 0.11f);
+                const bool overlaps_card = (mh > 0.0f && (ax + aw) > (mx - 12.0f));
+                const float ay = overlaps_card
+                                     ? std::max(my + mh + 12.0f, static_cast<float>(vp[3]) * 0.11f)
+                                     : std::max(18.0f, static_cast<float>(vp[3]) * 0.09f);
                 draw_rect(ax - 3.0f, ay - 3.0f, aw + 6.0f, ah + 6.0f, ar, ag, ab, 0.16f * pulse);
                 draw_rect(ax, ay, aw, ah, 0.05f, 0.06f, 0.12f, 0.90f);
                 draw_rect(ax, ay, aw, 2.5f * apx / 2.0f, ar, ag, ab, 0.98f * pulse);
@@ -656,8 +670,9 @@ public:
             draw_panel(qx, qy, qw, qh, ar, ag, ab, 0.98f);
             draw_rect(qx + 3.0f, qy + 1.0f, qw - 4.0f, header_h, ar, ag, ab, 0.18f);
             draw_rect(qx + 3.0f, qy + header_h, qw - 4.0f, 1.0f, ar, ag, ab, 0.45f);
-            draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.50f, qpx, quick_menu.title, ar, ag, ab, 1.0f);
             const float row_max_w = qw - qpad * 2.0f - 8.0f;
+            draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.50f, qpx,
+                               fit_text(quick_menu.title, row_max_w, qcw), ar, ag, ab, 1.0f);
             if (has_sub) {
                 draw_string_shadow(qx + qpad + 2.0f, qy + qpad * 0.50f + qlh * 0.95f, spx,
                                    fit_text(quick_menu.subtitle, row_max_w, 6.0f * spx),
@@ -694,7 +709,7 @@ public:
                                        sel ? ar : 0.76f, sel ? ag : 0.86f, sel ? ab : 0.96f, 0.96f);
                     badge_reserve = bw + 12.0f + sb_reserve;
                 }
-                const std::string num_pfx = (idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
+                const std::string num_pfx = (quick_menu.show_row_numbers && idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
                 const std::string row_text = (sel ? "> " : "  ") + num_pfx + quick_menu.items[idx];
                 float tr = 0.88f, tg = 0.93f, tb = 1.0f;
                 if (is_confirm) {
@@ -855,12 +870,15 @@ public:
             const float by = std::min(static_cast<float>(vp[3]) - box_h - 10.0f, wcy + outer_r + 18.0f);
             draw_panel(bx, by, box_w, box_h, ar, ag, ab, 0.94f);
             float fy = by + 6.0f;
+            const float pill_max_w = std::max(80.0f, box_w - 20.0f);
             if (!quote.empty()) {
-                draw_string_shadow(wcx - static_cast<float>(quote.size()) * 3.0f * fpx, fy, fpx, quote,
+                const std::string fq = fit_text(quote, pill_max_w, fcw);
+                draw_string_shadow(wcx - static_cast<float>(fq.size()) * 3.0f * fpx, fy, fpx, fq,
                                    1.0f, 0.95f, 0.72f, 0.98f);
                 fy += 9.5f * fpx;
             }
-            draw_string_shadow(wcx - static_cast<float>(foot.size()) * 3.0f * fpx, fy, fpx, foot,
+            const std::string ff = fit_text(foot, pill_max_w, fcw);
+            draw_string_shadow(wcx - static_cast<float>(ff.size()) * 3.0f * fpx, fy, fpx, ff,
                                0.72f, 0.88f, 1.0f, 0.94f);
         }
 
@@ -1147,6 +1165,9 @@ private:
                    low.find("psychic crown") != std::string::npos ||
                    low.find("stole the ") != std::string::npos ||
                    low.find("claimed the ") != std::string::npos ||
+                   low.find("thawed ") != std::string::npos ||
+                   low.find("session leaderboard") != std::string::npos ||
+                   low.find("mvp #1") != std::string::npos ||
                    low.find("double ") != std::string::npos ||
                    low.find("unstoppable") != std::string::npos) {
             r = 1.0f; g = 0.86f; b = 0.28f; // Celebration Gold

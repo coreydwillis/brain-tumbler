@@ -17,15 +17,15 @@
 
 ## What Is psycoopdx?
 
-`psycoopdx` brings drop-in online multiplayer to the 2005 PC release of *Psychonauts*. Like `sm64coopdx` for *Super Mario 64*, everyone can roam Whispering Rock and jump into different Mental Worlds independently while sharing campaign progression, or meet up in the same mind for co-op, **Hide & Seek**, and **Tag** as different characters from the game.
+`psycoopdx` brings drop-in online multiplayer to the 2005 PC release of *Psychonauts*. Like `sm64coopdx` for *Super Mario 64*, everyone can roam Whispering Rock and jump into different Mental Worlds independently while sharing campaign progression, or meet up in the same mind across **11 built-in multiplayer modes** as **45 playable characters** from the game.
 
 ## Features
 
 - **Independent Levels & Open World** - Players do not have to stay in the same level. Explore Whispering Rock together or split across different Mental Worlds simultaneously, with Story Co-op (keep all cutscenes) or Open-World (skip cutscenes & opening logos) modes.
 - **Shared Co-op World, Progression & Inventory** - Synchronizes PSI powers, PSI rank, arrowheads, PSI cards/cores, cobwebs, collectibles, broken crates/props, doors/switches, quest objectives, and shared inventory items across the lobby.
 - **Area-Host Entity & NPC Sync** - The first player in a level automatically acts as its Area Host for collectibles, breakables, and 10 Hz NPC/enemy movement & animations, migrating seamlessly if they leave.
-- **All 11 Playable Characters in Every World** - Play as Raz, Lili, Dogen, Sasha Nein, Milla Vodello, Ford Cruller, Coach Oleander, Boyd Cooper, Straitjacket Raz, Bobby Zilch, or Censor in any of the 50 levels (automatically cached from your own installed game packfiles at runtime; no copyrighted files bundled), with native animations, authentic per-character action vocals (jump, double-jump, attack, hurt, ping, emote, and randomized spawn voice lines with Raz's native vocals intercepted on non-Raz characters), and synced PSI/melee visual FX (giant PSI fist, Thought Bubble, PSI Blast beam, Pyrokinesis/TK/Confusion/Clairvoyance auras, Invisibility).
-- **7 Built-In Game Modes, Server Rules & All-PSI Toggle** - **Co-op Campaign** (with Discovery Feed rank/power callouts and `F4`/`⌥4` Psychic Rally group heal), **Hide & Seek**, **Psychic Tag**, **Figment Hunt**, **King of the Mind**, **Mental Race**, and **Censor Infection**, all switchable live in-game (`F11` / `⌥-`) with synced mode briefings and chimes. Hosts can toggle **Unlock All PSI Powers for Everyone** (`unlock_all_powers` / `/allpowers on|off` / Quick Menu) and inspect active rules with `/rules`.
+- **All 45 Playable Characters in Every World** - Play as Raz, Lili, Dogen, Sasha Nein, Milla Vodello, Ford Cruller, Coach Oleander, Boyd Cooper, Straitjacket Raz, Bobby Zilch, Censor, Sheegor, Dr. Loboto, G-Man, Gloria, Fred, the Camp Kids, Velvetopia Luchadores, Bosses, and rare cut models in any of the 48 playable levels (automatically cached from your own installed game packfiles at runtime; no copyrighted files bundled), with native/retargeted animations, authentic per-character action vocals & spawn voice lines, `B` 8-slice Radial Emote Wheel, and synced PSI/melee visual FX.
+- **11 Built-In Game Modes, Fun Physics & Modifiers** - **Co-op Campaign** (with multiplayer Save Slots 1-3, Gated vs Free-Roam mode, Co-op Psychic Revive, Shared Healing, Discovery Feed, and `F4`/`⌥4` Psychic Rally), **Hide & Seek**, **Psychic Tag**, **Figment Hunt**, **King of the Mind**, **Mental Race**, **Censor Infection**, **Boss Rush Gauntlet**, **Psychic Crown Keep-Away**, **Floor Is Lava**, and **Psychic Freeze Tag**, all switchable live in-game (`F11` / `⌥-`). Includes Server Gravity (50% Moon), Player Speed (150% Turbo), Character Scale (50%-175% Tiny/Giant), One-Hit KO Hardcore Mode (`/onehit`), Synced 3-2-1-GO! Countdowns (`/countdown`), Session Leaderboard & MVP (`/mvp`), Teammate Spectate Mode (`/spectate`), Photo Mode (`/photo`), and Diablo-style droppable 3D World Portals (`/townportal`, `/cu`).
 - **Sandboxed Lua 5.4 Modding API** - Run `sm64coopdx`-style community `mods/*.lua` scripts (`gGlobalSyncTable`, `gPlayerSyncTable`, `gNetworkPlayers`, `hook_event`, `hook_chat_command`) with strict sandboxing, instruction-budget protection, automatic `TAB` command completion, and live `/mods` + `/reloadmods` hot-reloading. See [Lua 5.4 Modding API](docs/modding-api.md).
 - **Interactive In-Game Chat, Slash Console & Quick Menu (`F2` / `F3` / `/`)** - Open the framed in-game **Quick-Action Menu** (`F2` / `⌥2`) or type live chat messages and slash commands (`F3` / `⌥3` / `/`) with `TAB` autocomplete, command history, and automatic movement-control locking across Linux, macOS, and Windows.
 - **Psychic HUD, Teammate Radar, Pings & Psychic Rally** - OpenGL HUD overlay (Linux & macOS) and Win32 HUD overlay (Windows) with yaw-rotated teammate & objective radar, `F5`/`⌥5` 3D Thought Bubble waypoint pings, `F4`/`⌥4` quick-chat emotes (which heal nearby teammates +2 Mental Health in Co-op), real UDP RTT ping (`ms`) in the `TAB` roster, low-HP teammate alerts, and graceful host-quit handling.
@@ -48,9 +48,10 @@ See [Using the Launcher](docs/launcher.md) and [Multiplayer Guide](docs/multipla
 | :--- | :--- | :--- |
 | Interactive Quick-Action Menu | `F2` | `⌥2` (or `F2`) |
 | In-Game Chat & Slash-Command Console | `F3` or `/` | `⌥3` or `/` (or `F3`) |
-| Quick-Chat & Psychic Emote | `F4` | `⌥4` (or `F4`) |
+| 8-Slice Radial Emote Wheel (Anim & Voice) | `B` | `B` |
+| Quick-Chat & Psychic Rally Emote | `F4` | `⌥4` (or `F4`) |
 | Drop 3D Psychic Waypoint Ping | `F5` | `⌥5` (or `F5`) |
-| Cycle Playable Character (all 11) | `F6` | `⌥6` (or `F6`) |
+| Cycle Playable Character (all 45) | `F6` | `⌥6` (or `F6`) |
 | Teleport / Warp to Teammate (cycles peers) | `F7` | `⌥7` (or `F7`) |
 | Summon All Players to Your Level (Host) | `F8` | `⌥8` (or `F8`) |
 | Player Roster, Ping (ms) & Scores | Hold `TAB` / Toggle `F9` | Hold `TAB` / Toggle `⌥9` |

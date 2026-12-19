@@ -14,7 +14,7 @@ Explore Whispering Rock and Mental Worlds together or independently while sharin
 - **Psychic Rally (`F4` / `⌥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
 
 ### Party & Competitive Modes (All 8 PSI Powers, Key Items & All 48 Maps Unlocked)
-All eight party and competitive modes below automatically unlock all 8 PSI powers, all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), all 10 Collective Unconscious mental doors, all 48 playable Psychonauts maps, and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
+All ten party and competitive modes below automatically unlock all 8 PSI powers, all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), all 10 Collective Unconscious mental doors, all 48 playable Psychonauts maps, and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
@@ -56,8 +56,14 @@ All eight party and competitive modes below automatically unlock all 8 PSI power
 - Climb to high ground before each 5-second **Psychic Lava** wave erupts! Your live HUD displays your exact altitude above or below the rising lava line (`ALTITUDE: +1.8m (SAFE)` vs `DANGER - CLIMB!`).
 - Anyone caught below the lava plane during an active wave is eliminated (and can immediately `/spectate` remaining survivors); surviving each wave awards **+30 pts** as the lava rises higher each wave, and the last Psychonaut standing wins **+150 pts**!
 
-## Fun Physics Modifiers, Character Scale, Countdown, Shared Checkpoints, Spectate & Photo Mode
-- **Server-Wide Gravity, Player Speed & Character Scale:** Scale gravity (`25%`..`200%`, including **50% Moon Gravity**), player movement/animation/levitation/grind speed (`50%`..`250%`, including **150% Turbo Speed**), and character size (`50%`..`175%`, including **Tiny** and **Giant** modes) across the entire lobby from any launcher, `F2` Quick Menu, or `/gravity`, `/moon`, `/speed`, `/turbo`, `/scale`, `/tiny`, and `/giant`.
+### 11. Psychic Freeze Tag (`freeze_tag` / `freeze`)
+- 1 to 3 rotating **Taggers** (`initial_seekers`) freeze **Runners** in Psychic Stasis on contact (**+25 pts** per freeze, pausing the frozen player's controls and highlighting them in pulsing cyan on the Psychic Radar).
+- **Team Thaw Rescue:** Any unfrozen Runner who runs up to a frozen teammate (`<= 2.4m`) immediately **thaws** them back into the match (**+25 pts** rescue bonus + **2.5-second thaw shield**)!
+- Taggers win (**+150 pts** + Win) if every Runner is frozen at the same time; unfrozen Runners win (**+100 pts** + Win) if at least one Runner stays free when the round timer expires!
+
+## Fun Physics Modifiers, Character Scale, One-Hit KO, Countdown, MVP, Shared Checkpoints, Spectate & Photo Mode
+- **Server-Wide Gravity, Player Speed, Character Scale & One-Hit KO:** Scale gravity (`25%`..`200%`, including **50% Moon Gravity**), player movement/animation/levitation/grind speed (`50%`..`250%`, including **150% Turbo Speed**), character size (`50%`..`175%`, including **Tiny** and **Giant** modes), or enable **One-Hit KO Hardcore Mode** (`/onehit on|off`) across the entire lobby from any launcher, `F2` Quick Menu, or `/gravity`, `/moon`, `/speed`, `/turbo`, `/scale`, `/tiny`, `/giant`, and `/onehit`.
+- **Session Leaderboard & MVP (`/mvp`):** View cumulative session wins and points across all rounds played with top-3 podium rankings (`/mvp`, `/leaderboard`, or `F2 -> Session Leaderboard & MVP`).
 - **Synced Psychic Countdown (`3... 2... 1... GO!`):** Host can trigger a synchronized countdown (`/countdown [3-10]`, `/cd`, or `F2 -> Start 3-2-1-GO! Psychic Countdown`) with a big pulsing banner and synchronized audio chimes for impromptu races, boss pulls, and group photos.
 - **Shared Team Psychic Checkpoints:** Drop a glowing emerald 3D Checkpoint Beacon + radar marker anywhere in a map (`/checkpoint`, `/cp`, or `F2 -> Drop Team Checkpoint Here`) so any teammate can warp right back with `/returncp` or `F2 -> Warp to Team Checkpoint`.
 - **Teammate Spectate Mode (Ghost Cam):** Toggle invisible third-person ghost camera behind any teammate in your current level via `/spectate [player|next|off]` (alias `/spec`) or `F2 -> Spectate Teammate`. Auto-switches if your target leaves and restores your saved position and visibility cleanly when exiting.

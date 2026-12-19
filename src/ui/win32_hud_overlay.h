@@ -166,6 +166,9 @@ public:
                 max_chars = std::max(max_chars, mode_panel_.subtitle.size());
                 max_chars = std::max(max_chars, mode_panel_.role_banner.size());
                 max_chars = std::max(max_chars, mode_panel_.center_alert.size());
+                if (has_bar) {
+                    max_chars = std::max(max_chars, mode_panel_.progress_label.size() + 4);
+                }
                 if (has_hotkeys) {
                     max_chars = std::max(max_chars, mode_panel_.hotkey_strip.size());
                 }
@@ -184,6 +187,7 @@ public:
                 }
             }
             if (chat_overlay_.open) {
+                max_chars = std::max(max_chars, chat_overlay_.prompt_title.size());
                 max_chars = std::max(max_chars, chat_overlay_.input_text.size() + 4);
                 max_chars = std::max(max_chars, chat_overlay_.hint_line.size());
                 for (const auto& cl : chat_overlay_.recent_lines) {
@@ -193,9 +197,9 @@ public:
             if (quick_menu_.open) {
                 max_chars = std::max(max_chars, quick_menu_.title.size() + 4);
                 max_chars = std::max(max_chars, quick_menu_.subtitle.size() + 2);
-                max_chars = std::max(max_chars, quick_menu_.footer_hint.size());
+                max_chars = std::max(max_chars, quick_menu_.footer_hint.size() + 12);
                 for (std::size_t idx = 0; idx < quick_menu_.items.size(); ++idx) {
-                    std::size_t rlen = quick_menu_.items[idx].size() + 7;
+                    std::size_t rlen = quick_menu_.items[idx].size() + 8;
                     if (idx < quick_menu_.shortcuts.size() && !quick_menu_.shortcuts[idx].empty()) {
                         rlen += quick_menu_.shortcuts[idx].size() + 4;
                     }
@@ -204,6 +208,9 @@ public:
             }
             if (has_wheel) {
                 max_chars = std::max(max_chars, quick_menu_.emote_wheel.footer_hint.size());
+                for (const auto& sub : quick_menu_.emote_wheel.subtitles) {
+                    max_chars = std::max(max_chars, sub.size() + 2);
+                }
                 max_chars = std::max<std::size_t>(max_chars, 42);
             }
             const int radar_extra_w = has_radar ? (kRadarSize + 24) : 0;
@@ -385,6 +392,9 @@ private:
             low.find("psychic crown") != std::string::npos ||
             low.find("stole the ") != std::string::npos ||
             low.find("claimed the ") != std::string::npos ||
+            low.find("thawed ") != std::string::npos ||
+            low.find("session leaderboard") != std::string::npos ||
+            low.find("mvp #1") != std::string::npos ||
             low.find("double ") != std::string::npos ||
             low.find("unstoppable") != std::string::npos) {
             return RGB(255, 220, 72);
@@ -411,7 +421,15 @@ private:
         return RGB(242, 247, 255);
     }
 
-    static void draw_shadow_text(HDC hdc, int x, int y, const std::string& text, COLORREF color) {
+    static void draw_shadow_text(HDC hdc, int x, int y, const std::string& text, COLORREF color, int max_right = 0) {
+        if (max_right > x) {
+            RECT clip{x, y - 2, max_right, y + kLineHeight + 4};
+            SetTextColor(hdc, RGB(4, 6, 10));
+            ExtTextOutA(hdc, x + 1, y + 1, ETO_CLIPPED, &clip, text.c_str(), static_cast<UINT>(text.size()), nullptr);
+            SetTextColor(hdc, color);
+            ExtTextOutA(hdc, x, y, ETO_CLIPPED, &clip, text.c_str(), static_cast<UINT>(text.size()), nullptr);
+            return;
+        }
         SetTextColor(hdc, RGB(4, 6, 10));
         TextOutA(hdc, x + 1, y + 1, text.c_str(), static_cast<int>(text.size()));
         SetTextColor(hdc, color);
@@ -446,7 +464,18 @@ private:
             status.clear();
             lines.clear();
             roster.clear();
-            mp.visible = false;
+            const bool keep_leave_alert = (mp.center_alert.rfind("PRESS ", 0) == 0);
+            if (!keep_leave_alert) {
+                mp.visible = false;
+                mp.center_alert.clear();
+            } else {
+                mp.visible = true;
+                mp.title.clear();
+                mp.subtitle.clear();
+                mp.role_banner.clear();
+                mp.scoreboard_lines.clear();
+                mp.progress_fraction = -1.0f;
+            }
             mp.show_radar = false;
             mp.hotkey_strip.clear();
         }
@@ -507,7 +536,10 @@ private:
             HBRUSH hbr = CreateSolidBrush(RGB(18, 24, 40));
             FillRect(target_dc, &sband, hbr);
             DeleteObject(hbr);
-            draw_shadow_text(target_dc, kPad + 4, y, status, RGB(166, 255, 77));
+            COLORREF scol = RGB(166, 255, 77);
+            if (status.find("CONNECTING") != std::string::npos) scol = RGB(255, 200, 56);
+            else if (status.find("STANDBY") != std::string::npos) scol = RGB(164, 180, 204);
+            draw_shadow_text(target_dc, kPad + 4, y, status, scol, w - kPad);
             y += kLineHeight + 6;
         }
         if (mp.visible) {
@@ -575,11 +607,11 @@ private:
             }
         }
         for (const auto& l : lines) {
-            draw_shadow_text(target_dc, kPad + 4, y, l, classify_feed_rgb(l));
+            draw_shadow_text(target_dc, kPad + 4, y, l, classify_feed_rgb(l), content_right);
             y += kLineHeight;
         }
         for (const auto& r : roster) {
-            draw_shadow_text(target_dc, kPad + 4, y, r, RGB(184, 235, 255));
+            draw_shadow_text(target_dc, kPad + 4, y, r, RGB(184, 235, 255), content_right);
             y += kLineHeight;
         }
         if (chat.open) {
@@ -638,24 +670,41 @@ private:
                 qstart = static_cast<std::size_t>(s);
             }
             const std::size_t qend = qstart + qmax;
+            const int qlist_top = y;
+            const int qtext_right = (qtotal > qmax) ? (content_right - 10) : content_right;
             for (std::size_t idx = qstart; idx < qend; ++idx) {
                 const bool sel = (static_cast<int>(idx) == qmenu.selected_index);
                 const bool is_confirm = (qmenu.items[idx].rfind("CONFIRM:", 0) == 0);
                 if (sel) {
-                    RECT hl{kPad, y - 1, content_right, y + kLineHeight - 1};
+                    RECT hl{kPad, y - 1, qtext_right, y + kLineHeight - 1};
                     HBRUSH hlbr = CreateSolidBrush(is_confirm ? RGB(74, 24, 28) : RGB(28, 44, 62));
                     FillRect(target_dc, &hl, hlbr);
                     DeleteObject(hlbr);
                 }
                 const COLORREF col = is_confirm ? RGB(255, 96, 96)
                                                 : (sel ? RGB(255, 255, 255) : RGB(214, 228, 244));
-                const std::string num_pfx = (idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
+                const std::string num_pfx = (qmenu.show_row_numbers && idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
                 std::string row = (sel ? "> " : "  ") + num_pfx + qmenu.items[idx];
                 if (idx < qmenu.shortcuts.size() && !qmenu.shortcuts[idx].empty()) {
                     row += "  [" + qmenu.shortcuts[idx] + "]";
                 }
-                draw_shadow_text(target_dc, kPad + 4, y, row, col);
+                draw_shadow_text(target_dc, kPad + 4, y, row, col, qtext_right);
                 y += kLineHeight;
+            }
+            if (qtotal > qmax) {
+                const int sb_x = content_right - 6;
+                const int sb_h = static_cast<int>(qmax) * kLineHeight;
+                RECT trk{sb_x, qlist_top, sb_x + 4, qlist_top + sb_h};
+                HBRUSH tbr = CreateSolidBrush(RGB(26, 36, 60));
+                FillRect(target_dc, &trk, tbr);
+                DeleteObject(tbr);
+                const int thumb_h = std::max(18, (sb_h * static_cast<int>(qmax)) / static_cast<int>(qtotal));
+                const int max_scroll = static_cast<int>(qtotal - qmax);
+                const int thumb_y = qlist_top + ((sb_h - thumb_h) * static_cast<int>(qstart)) / std::max(1, max_scroll);
+                RECT thb{sb_x, thumb_y, sb_x + 4, thumb_y + thumb_h};
+                HBRUSH thbr = CreateSolidBrush(accent_rgb);
+                FillRect(target_dc, &thb, thbr);
+                DeleteObject(thbr);
             }
             if (small_font_) SelectObject(target_dc, small_font_);
             std::string fstr = qmenu.footer_hint;
@@ -773,7 +822,10 @@ private:
             SelectObject(target_dc, GetStockObject(NULL_BRUSH));
             DeleteObject(me_br);
 
-            // Teammate / Objective / Seeker blips
+            // Forward "^" caret at top of radar compass
+            if (small_font_) SelectObject(target_dc, small_font_);
+            draw_shadow_text(target_dc, rcx - 3, rcy - rad - 1, "^", accent_rgb);
+            // Teammate / Objective / Seeker blips with short labels
             for (const auto& blip : mp.radar_blips) {
                 const int bx = rcx + static_cast<int>(blip.rel_x * static_cast<float>(rad - 4));
                 const int by = rcy - static_cast<int>(blip.rel_y * static_cast<float>(rad - 4));
@@ -787,7 +839,12 @@ private:
                 Ellipse(target_dc, bx - br, by - br, bx + br, by + br);
                 SelectObject(target_dc, GetStockObject(NULL_BRUSH));
                 DeleteObject(bbr);
+                if (!blip.label.empty() && (blip.is_ping || blip.is_seeker)) {
+                    const std::string short_lbl = blip.label.size() > 7 ? blip.label.substr(0, 7) : blip.label;
+                    draw_shadow_text(target_dc, std::max(rx0, bx - 16), std::max(ry0, by - br - 13), short_lbl, bcol, rx0 + kRadarSize + 4);
+                }
             }
+            if (font_) SelectObject(target_dc, font_);
 
             SelectObject(target_dc, ob);
             SelectObject(target_dc, op);
