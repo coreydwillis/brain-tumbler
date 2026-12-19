@@ -1,0 +1,240 @@
+# How Psychonauts Launcher Works
+
+This page is for the curious. It explains exactly what Psychonauts Launcher changes, where, and how. If you just want to play, the [main README](../README.md) is all you need.
+
+## Contents
+
+- [Overview](#overview)
+- [Settings Files](#settings-files)
+- [Display and Graphics Quality](#display-and-graphics-quality)
+- [Camera and Controls](#camera-and-controls)
+- [Finding Your Game](#finding-your-game)
+- [Compatibility Fixes](#compatibility-fixes)
+- [The Graphics Enhancer](#the-graphics-enhancer)
+- [Automatic Updates](#automatic-updates)
+- [Flatpak Sandbox](#flatpak-sandbox)
+- [Working with psycoopdx and Nebula](#working-with-psycoopdx-and-nebula)
+
+---
+
+## Overview
+
+Psychonauts Launcher is three native apps that share one design and the same settings model:
+
+| Platform | Technology | Source |
+| :--- | :--- | :--- |
+| Linux | Python, GTK4, libadwaita (Flatpak) | `psychonauts_launcher/` |
+| macOS | Swift, single self-contained app (no Python) | `platforms/macos/` |
+| Windows | C# WinForms on .NET Framework 4, plus a single-file Setup installer | `platforms/windows/` |
+
+Each app does four things:
+
+1. Reads and writes the game's own `DisplaySettings.ini` and player profile `.ini` files.
+2. Starts the game with the right environment variables, arguments, and compatibility settings.
+3. Optionally loads a small native **graphics enhancer** library into the game.
+4. Checks GitHub Releases for launcher updates.
+
+## Settings Files
+
+### Launcher config
+
+The launcher's own choices are saved in `config.json`:
+
+| Platform | Location |
+| :--- | :--- |
+| Linux | `$XDG_CONFIG_HOME/psychonauts-launcher/config.json` (usually `~/.config/...`) |
+| macOS | `~/Library/Application Support/Psychonauts Launcher/config.json` |
+| Windows | `%APPDATA%\Psychonauts Launcher\config.json` |
+
+It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `controls`, and `enhanced_graphics` sections. [psycoopdx](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
+
+### DisplaySettings.ini
+
+This is the game's own display config.
+
+| Platform | Where the launcher writes it |
+| :--- | :--- |
+| Linux | `~/.local/share/Psychonauts/DisplaySettings.ini`, plus a mirror copy in the game folder (`<game>/game/` or `<game>/`). Override with `PSYCHONAUTS_INI_PATH`. |
+| Windows | `<game>\DisplaySettings.ini` when a valid game folder is set, otherwise `%APPDATA%\Psychonauts\DisplaySettings.ini`. |
+| macOS | `Psychonauts.app/DisplaySettings.ini` (where the GOG build keeps it), plus any existing copies in `Contents/`, `Contents/Resources/`, or `~/Library/Application Support/Psychonauts/`. When reading, the newest copy wins. |
+
+The `[DisplaySettings]` section is rewritten in full on every save. Profile and display files are edited in place. No backups are made, because only settings values change.
+
+## Display and Graphics Quality
+
+| Launcher option | `DisplaySettings.ini` key | Default |
+| :--- | :--- | :--- |
+| Resolution | `ScreenWidth`, `ScreenHeight` | 1920x1080 (1280x800 on macOS) |
+| Fullscreen | `FullScreen` | on |
+| Vertical Sync | `VSync` | off (reduces mouse lag) |
+| Gamma Correction | `GammaCorrection` (0.5 to 2.0) | 1.0 |
+| Anti-Aliasing | `FSAA` | on |
+| Full-Screen Effects | `FSFX` | on |
+| Advanced Shading | `AdvancedShading` | on |
+| Shadows | `Shadows` | on |
+
+Presets are 720p, 1280x800, 1080p, 1440p, and 4K, or any custom size of at least 640x480.
+
+## Camera and Controls
+
+### Profile files
+
+*Psychonauts* stores camera and button settings per player profile in `.ini` files. The launcher finds every profile `.ini` under the game's `Profiles` folders (and `WorkResource\SAVEDGAMES` and `%APPDATA%\Psychonauts\Profiles` on Windows) and patches all of them, so every profile gets the same settings.
+
+Patching is careful:
+
+- Comments, line endings, and unrelated keys are preserved.
+- Missing keys are added to the end of their section.
+- Files are only rewritten if something actually changed.
+
+On Linux, profiles are also re-checked while the game runs (every 3 seconds) and when the launcher window regains focus. A profile you create in-game picks up your settings right away. macOS uses a profile file watcher for the same purpose.
+
+### Keys written
+
+| Launcher option | Profile key | Default |
+| :--- | :--- | :--- |
+| Horizontal look direction | `[Global] InvertCamHoriz` | modern |
+| Vertical look direction | `[Global] InvertCamVert` | modern |
+| First-person vertical look | `[Global] InvertFPCam` | |
+| Auto-Center Camera Behind Raz | `[Global] SmartCamera` | off |
+| Auto-Level Camera Pitch | `[Global] CameraAltitudeDampening` | off |
+| Controller Rumble | `[Global] EnableRumble` | on |
+| Mouse Sensitivity | `[Global] MouseSensitivity` (0.10 to 2.00) | 0.50 |
+| Controller Deadzone | `[Global] JoystickDeadzone` (0.05 to 0.40) | 0.15 |
+| Button bindings | `[Input] <Action>` (keyboard) and `<Action>_Alt` (gamepad) | Modern PC / Modern Controller |
+
+> [!NOTE]
+> In *Psychonauts*, `InvertCam*=true` actually means the **modern, non-inverted** camera. The launcher's labels describe the result, not the raw key.
+
+**Infinite camera spin fix:** with modern XInput controllers, the game can read a resting trigger or stick as constant input and spin the camera forever. The fix maps `LookUp_Alt`/`LookDown_Alt` to `JoyRotY` and `LookLeft_Alt`/`LookRight_Alt` to `JoyRotX`. It's on by default.
+
+### Layouts
+
+17 actions can be bound: the four movement directions, Jump, Attack, Use, Cancel, Lock-On/Float, First Person, PSI Power 1 to 3, Inventory, PSI Powers menu, Stats, and Journal.
+
+| Layout | Highlights |
+| :--- | :--- |
+| **Modern PC** | `E` Use, `C` Cancel, `V` First Person, `F` PSI Power 3 |
+| **Classic PC** | The game's original layout: `F` Use, `X` Cancel, `Z` First Person, `E` PSI Power 3 |
+| **ESDF** | WASD shifted one key right |
+| **Modern Controller** | Jump on A/Cross, Attack on X/Square, Use on Y/Triangle, Cancel on B/Circle, Lock-On on LB, PSI Power 1 on RB, PSI Power 2 and 3 on D-Pad Up/Down, menus on D-Pad Left/Right |
+| **Classic Gamepad** | The game's original gamepad layout |
+
+If your bindings don't match any layout, the launcher shows **Custom**. Rebinding a key that another action already uses swaps the two, so you never end up with a key bound twice.
+
+## Finding Your Game
+
+| Platform | Where it looks |
+| :--- | :--- |
+| Linux | `~/Games/GOG/Psychonauts`, `~/Games/Psychonauts`, `~/GOG Games/Psychonauts`, `~/.local/share/Steam/steamapps/common/Psychonauts`, `~/.steam/root/steamapps/common/Psychonauts` |
+| macOS | `/Applications/Psychonauts.app`, `~/Applications/Psychonauts.app`, the Steam `steamapps/common/Psychonauts` folder, `~/Games/GOG/Psychonauts` |
+| Windows | Common GOG, GOG Galaxy, Steam, Epic, and Xbox folders, plus every Steam library listed in the registry and `libraryfolders.vdf` |
+
+If your game is somewhere else, pick the folder manually. On Linux you can also pass `--game-dir PATH`.
+
+## Compatibility Fixes
+
+### Linux and Steam Deck
+
+| Fix | What it does |
+| :--- | :--- |
+| **Gamescope** | If `gamescope` is available, runs the game inside it at your chosen resolution with `--force-grab-cursor` (and `-f` for fullscreen). This avoids the zoomed or cropped fullscreen problem of the legacy SDL 1.2 Linux port on Wayland and HiDPI displays. |
+| **Video driver** | Sets `SDL_VIDEODRIVER` to `x11` or `wayland` when you choose one. |
+| **Audio driver** | Sets `SDL_AUDIODRIVER` to `pulse` or `alsa` when you choose one. |
+| **System OpenAL** (opt-in) | For crackling or silent audio. Renames the game's bundled `libopenal.so.1` to `libopenal.so.1.bak` so a system 32-bit OpenAL is used instead, and points `ALSOFT_CONF` at a config with `sources = 1024`. Turning it off restores the original file. |
+
+Inside the Flatpak, the launcher also bundles a 32-bit [sdl12-compat](https://github.com/libsdl-org/sdl12-compat) build. This lets the old SDL 1.2 game run on native Wayland with correct scaling. The game itself runs as a 32-bit process inside the sandbox using the `Compat.i386` and `GL32` extensions.
+
+### Windows
+
+| Fix | What it does |
+| :--- | :--- |
+| **High DPI fix** (on by default) | Starts the game with the `HIGHDPIAWARE` compatibility layer so Windows doesn't stretch it on 125% to 200% scaled displays. Prevents zoomed or cropped windows and cursor offset. |
+| **Windows XP SP3 mode** (opt-in) | Adds the `WINXPSP3` compatibility layer. |
+| **Limit to 2 CPU cores** (opt-in) | Sets the game's CPU affinity to the first two cores, which helps with cutscene and startup stability on some systems. |
+
+These are applied through the `__COMPAT_LAYER` environment variable on the game process only. Nothing is written to the registry. That means they apply only when the game is started from the launcher.
+
+### macOS
+
+| Fix | What it does |
+| :--- | :--- |
+| **Disable Retina HiDPI** (opt-in) | Sets `SDL_VIDEO_HIGHDPI_DISABLED=1` to avoid backing-scale mismatches. |
+| **Disable Steam Overlay** (on by default) | Sets `SteamNoOverlayUIDrawing=1` and removes the Steam Overlay's `DYLD_INSERT_LIBRARIES` injection, which can crash the game at startup or in fullscreen. |
+
+The game is started directly from `Contents/MacOS/` with `-width`, `-height`, and `-fullscreen` arguments.
+
+## The Graphics Enhancer
+
+The graphics enhancer is an optional native library that loads into the game and tweaks rendering beyond what the game's menus allow. It's open source and lives in `native/`.
+
+| Platform | Library | How it loads |
+| :--- | :--- | :--- |
+| Linux | `libpsygraphics.so` (32-bit) | `LD_PRELOAD` |
+| macOS | `libpsygraphics.dylib` (universal) | `DYLD_INSERT_LIBRARIES` |
+| Windows | `psygraphics_d3d9.dll`, installed as `d3d9.dll` in the game folder | Direct3D 9 proxy DLL that forwards to the real system `d3d9.dll` |
+
+Settings are passed as `PSY_GFX_*` environment variables. On Windows they are also written to `psygraphics.ini` in the game folder, so the enhancer works even when the game is started from Steam or GOG.
+
+### Options
+
+| Option | Linux | macOS | Windows |
+| :--- | :---: | :---: | :---: |
+| Level of detail (Extended, Ultra, Max) | ✓ | ✓ | |
+| Draw distance (1x to 4x) | ✓ | ✓ | ✓ |
+| Fog (Far, Minimal, Off) | ✓ | ✓ | ✓ |
+| Anisotropic filtering (2x to 16x) | ✓ | ✓ | ✓ |
+| Trilinear filtering | ✓ | ✓ | ✓ |
+| Texture sharpness (mip LOD bias) | ✓ | ✓ | ✓ |
+| MSAA (2x to 8x) | ✓ | | ✓ |
+| Alpha-to-coverage (smoother foliage and fences) | ✓ | ✓ | ✓ |
+| Field of view (75° to 120°, gameplay camera only) | ✓ | ✓ | ✓ |
+| Higher-resolution shadows and blur | ✓ | ✓ | ✓ |
+| Shadow distance | ✓ | | |
+| HUD scale and widescreen HUD fix | ✓ | | |
+| Disable bloom, motion blur, or screen distortion | ✓ | ✓ | |
+
+### How it works
+
+- **Linux and macOS:** the library finds engine functions by symbol name (the game binaries ship with symbols) and installs small inline hooks on functions like `GameApp::RenderFrame`, `ERenderer::CreateBitmapTexture`, and the sprite and LOD managers. Each frame it adjusts LOD, far clip, fog, FOV, and freeze distances. Post-processing passes you turn off are replaced with an immediate return. It also wraps a few OpenGL calls for filtering and alpha-to-coverage. FOV changes apply only to the normal gameplay camera, so cutscenes are left alone.
+- **Windows:** the proxy hooks the Direct3D 9 device (`CreateDevice`, `Present`, `SetTransform`, `SetRenderState`, `SetSamplerState`, and others). It edits the projection matrix for FOV and draw distance, adjusts fog and sampler states, enables MSAA through the present parameters, and upscales shadow and blur render targets.
+- **Camera pitch:** turning **Auto-Level Camera Pitch** off also uses the enhancer on Linux and macOS. Because that's the default, the library is loaded on every launch there. It does nothing extra unless an option is enabled.
+- **Wayland text input (Linux):** on native Wayland without gamescope, the enhancer stops KDE's press-and-hold accent popup from stealing keyboard input.
+
+### Safety
+
+- On Windows, the launcher only installs or removes a `d3d9.dll` that contains its own `PSYGRAPHICS_D3D9_PROXY_V1` marker. A `d3d9.dll` from another mod (such as ReShade or DXVK) is never overwritten or deleted.
+- When every enhancer option is back at default on Windows, the DLL and `psygraphics.ini` are removed from the game folder.
+- Each platform writes a log: `~/.local/share/Psychonauts/psygraphics.log` (Linux), `~/Library/Application Support/Psychonauts/psygraphics.log` (macOS), or `<game>\psygraphics.log` (Windows).
+
+## Automatic Updates
+
+The launcher checks the GitHub Releases API for this repository in the background. Drafts are skipped. Prereleases are included and ordered as alpha, then beta, then rc, then stable. Downloads only come from GitHub's own hosts over HTTPS.
+
+| Platform | How updates install |
+| :--- | :--- |
+| Windows | Downloads `*_Windows_Setup.exe`, checks its SHA-256 against GitHub's published digest when available, and runs it in update mode. One click. |
+| macOS | Downloads the `.dmg`, copies the new app over the old one, and relaunches. One click. |
+| Linux Flatpak | Downloads the `.flatpak` and gives you a ready-to-copy `flatpak install --user -y --reinstall` command, since a sandboxed app can't reinstall itself. |
+
+The Linux updater also checks that every redirect stays on a trusted GitHub host and caps downloads at 256 MiB.
+
+## Flatpak Sandbox
+
+The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Compat.i386` and `GL32` extensions for the 32-bit game. It asks for:
+
+- **Display and sound:** Wayland, X11 fallback, PulseAudio, and GPU access.
+- **Network:** only used for update checks.
+- **Files:**
+  - `~/Games`, `~/GOG Games`, and `/run/media` (external drives).
+  - `~/.local/share/Psychonauts` (the game's settings) and `~/.local/share/psychonauts-launcher`.
+  - The Psychonauts folder and `libraryfolders.vdf` in both regular and Flatpak Steam.
+
+## Working with psycoopdx and Nebula
+
+- **[psycoopdx](https://github.com/coreydwillis/psycoopdx)** reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes when you play multiplayer.
+- **[Nebula](https://github.com/coreydwillis/nebula-gog)** recommends Psychonauts Launcher when you install *Psychonauts*, keeps it updated, and can open it when you press **Play**.
+
+---
+
+Want to build it yourself? See [Development](development.md).

@@ -5,7 +5,8 @@
 <h1 align="center">Psychonauts Launcher</h1>
 
 <p align="center">
-  A pre-launch display, graphics, and compatibility configurator for Psychonauts (2005).
+  <b>Make the original Psychonauts look and play great on modern PCs.</b><br>
+  A free settings app for Psychonauts (2005) on Windows, Linux, Steam Deck, and Mac.
 </p>
 
 <p align="center">
@@ -14,47 +15,92 @@
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-0078d4" alt="Platforms: Linux, macOS, and Windows">
 </p>
 
-## What Is Psychonauts Launcher?
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#how-to-use-it">How to Use It</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="docs/README.md">Full Documentation</a>
+</p>
 
-Psychonauts Launcher lets you configure resolution, fullscreen, graphics quality, and Wayland/HiDPI compatibility before starting **Psychonauts (2005)**. It writes directly to `DisplaySettings.ini` and uses **Gamescope** automatically on Bazzite and SteamOS to prevent the zoomed and cropped fullscreen issue common with the legacy Linux port.
+---
 
-## Features
+## What Is This?
 
-- **Display Settings** - Choose resolution presets (720p, 1280x800, 1080p, 1440p, 4K) or custom dimensions, toggle **Fullscreen** and **Vertical Sync (VSync, off by default to eliminate mouse lag)**, and adjust **Gamma Correction**.
-- **Graphics Quality** - Toggle **Shadows**, **Anti-Aliasing (FSAA)**, **Full-Screen Effects (FSFX)**, and **Advanced Shading**.
-- **Camera & Controls Tab (Linux, macOS, Windows)** - Dedicated tab for camera behavior and full button remapping across all saved Psychonauts player profiles:
-  - Configure **Horizontal (X)**, **Vertical (Y)**, and **First-Person Vertical** look directions independently, toggle **Auto-Center Camera Behind Raz** (`SmartCamera`) and **Auto-Level Camera Pitch** (`CameraAltitudeDampening`), tune **Mouse Sensitivity** and **Controller Deadzone**, toggle **Controller Rumble**, and fix the **Modern Controller Infinite Camera Spin** bug (`JoyRotX` / `JoyRotY`).
-  - Switch between one-click layouts (**Modern PC** with `E` Interact, **Classic Psychonauts**, **ESDF**, and **Modern Controller** for Xbox, PlayStation, and Steam Deck with Jump on A/Cross, Attack on X/Square, Cancel on B/Circle, and PSI Powers on RB + D-Pad) or rebind every individual keyboard, mouse, and gamepad action with automatic duplicate-key swapping.
-- **Linux Compatibility Fixes** - Automatically detects `gamescope` on Bazzite and SteamOS for clean Wayland/HiDPI fullscreen and cursor grab, supports SDL 1.2 audio driver overrides (`auto` / `pulse` / `alsa`), and includes an opt-in System OpenAL workaround (with reversible `.bak` backup and raised `sources = 1024` config) for crackling or silent audio.
-- **Windows Compatibility Fixes** - Applies `HIGHDPIAWARE` scaling override to prevent zoomed/cropped windows and cursor offset on 125%–200% displays, plus optional Windows XP SP3 compatibility mode and 2-core CPU affinity limit for cutscene/startup stability.
-- **macOS Compatibility Fixes** - Disables Retina HiDPI backing-scale mismatches (`SDL_VIDEO_HIGHDPI_DISABLED=1`) and strips Steam Overlay injection (`DYLD_INSERT_LIBRARIES`) to prevent startup and fullscreen crashes.
-- **Automatic Updates** - Checks official GitHub Releases in the background (with strict GitHub host & redirect verification) and supports one-click self-updates for Linux Flatpak, macOS `.dmg`, and Windows Setup `.exe` installs.
-- **Auto-Detection and Privacy** - Automatically finds GOG and Steam installs, uses network access only for GitHub Releases update checks, and writes directly to Psychonauts's native settings and profile files.
-- **Nebula Integration** - Recommended and updated automatically inside [Nebula](https://github.com/coreydwillis/nebula-gog).
+*Psychonauts* came out in 2005, and it shows on modern computers. You might get a zoomed-in or cropped screen, a camera that spins on its own with a modern controller, mouse lag, inverted controls, crackling audio, or just no way to pick your monitor's resolution.
 
-## Install on Linux (Bazzite, SteamOS, and Flatpak)
+**Psychonauts Launcher** fixes all of that in one simple window. Pick your settings, click **Play**, and the game starts the way it should.
 
-Download the latest `.flatpak` bundle from [Releases](https://github.com/coreydwillis/psychonauts-launcher/releases), or install it automatically from **Nebula**:
+### What it can do
 
-```bash
-flatpak install --user Psychonauts_Launcher_<version>_Linux.flatpak
-flatpak run io.github.coreydwillis.PsychonautsLauncher
-```
+- **Pick any resolution.** Choose 720p, 1080p, 1440p, 4K, Steam Deck (1280x800), or type your own. Toggle fullscreen, VSync, and brightness.
+- **Fix the camera.** Turn off inverted look controls, stop the camera from auto-swinging behind Raz, and fix the famous "camera spins forever" bug with modern controllers.
+- **Better controls.** Use one-click layouts for modern keyboards (E to interact), classic controls, ESDF, or Xbox, PlayStation, and Steam Deck controllers. You can also rebind every button yourself.
+- **Make it look better.** Push the draw distance further, sharpen textures, add anti-aliasing, widen the field of view, fix the stretched HUD on widescreen, and turn off blur or bloom if you don't like them.
+- **Fix common problems automatically.** It handles screen scaling issues on Windows, Retina and Steam Overlay crashes on Mac, and audio and fullscreen problems on Linux and Steam Deck.
+- **Stays up to date.** It tells you when a new version is out.
 
-## Install on macOS
+> [!NOTE]
+> Psychonauts Launcher is a free, unofficial fan project. It **does not include any game files**. You need your own copy of *Psychonauts* from GOG or Steam.
 
-Download `Psychonauts_Launcher_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psychonauts-launcher/releases), open it, and drag **Psychonauts Launcher** to **Applications**. Requires macOS 14+ (fully native Swift app; no Python required).
+## Install
 
-## Install on Windows
+Download the right file for your computer from the **[Releases page](https://github.com/coreydwillis/psychonauts-launcher/releases)**.
 
-Download `Psychonauts_Launcher_<version>_Windows_Setup.exe` from [Releases](https://github.com/coreydwillis/psychonauts-launcher/releases) and run it. The single-file Fluent installer bundles the native Windows launcher and Direct3D 9 graphics enhancer with zero extra runtimes required, adds Start Menu / Desktop shortcuts, and registers a clean uninstaller in Windows Apps & Features.
+### Windows
 
-## Running Tests and Building
+1. Download and run **`Psychonauts_Launcher_<version>_Windows_Setup.exe`**.
+2. Open **Psychonauts Launcher** from your Start Menu or Desktop. Nothing else to install.
 
-```bash
-python3 -m unittest discover -s tests -v
-./packaging/flatpak.sh
-```
+### Linux and Steam Deck
+
+1. Download **`Psychonauts_Launcher_<version>_Linux.flatpak`**.
+2. Double-click it to install with your software center, or run:
+   ```bash
+   flatpak install --user Psychonauts_Launcher_<version>_Linux.flatpak
+   ```
+3. Open **Psychonauts Launcher** from your app menu.
+
+If you use [Nebula](https://github.com/coreydwillis/nebula-gog) to manage your GOG games, it can install Psychonauts Launcher for you automatically.
+
+### Mac
+
+1. Download **`Psychonauts_Launcher_<version>_macOS.dmg`**, open it, and drag **Psychonauts Launcher** into **Applications**.
+2. Requires macOS 14 or later.
+
+## How to Use It
+
+1. **Open Psychonauts Launcher.** It looks for your game automatically. If it doesn't find it, choose the folder where *Psychonauts* is installed.
+2. **Pick your settings.** Start with your screen resolution. If you play with a controller, open the **Camera & Controls** tab and choose the **Modern Controller** layout.
+3. **Click Play.** Your settings are saved, so next time you can just click **Play**.
+
+> [!TIP]
+> Always start the game from Psychonauts Launcher. Some fixes only work when the launcher starts the game.
+
+## FAQ
+
+**Is this free? Does it include the game?**
+Yes, it's free. No, it doesn't include the game. It works with the copy you already own.
+
+**Does it work with Steam and GOG?**
+Yes, both. It finds most Steam and GOG installs automatically.
+
+**Will it mess up my game or my saves?**
+No. It only changes the game's settings, like resolution, camera, and button layout, which are the same options the game's own menus change. Your story progress isn't touched.
+
+**Does it work with Psychonauts 2?**
+No. It's only for the original 2005 *Psychonauts*.
+
+**Can I play online with friends?**
+Not with this app, but check out **[psycoopdx](https://github.com/coreydwillis/psycoopdx)**, a multiplayer mod for the original *Psychonauts*. It automatically uses your Psychonauts Launcher settings.
+
+**Something isn't working.**
+Please [open an issue](https://github.com/coreydwillis/psychonauts-launcher/issues). Tell us your computer type (Windows, Linux, Steam Deck, or Mac), whether you have the GOG or Steam version, and what happened.
+
+## Documentation
+
+- **[Documentation Home](docs/README.md)** has every guide in one place.
+- **[How Psychonauts Launcher Works](docs/how-it-works.md)** explains the technical details for the curious: which files it edits, how each fix works, and the graphics enhancer.
+- **[Development](docs/development.md)** covers building from source and running tests.
 
 ## Contributing
 
