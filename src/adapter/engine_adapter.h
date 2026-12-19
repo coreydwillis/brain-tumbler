@@ -105,6 +105,11 @@ public:
         execute_game_lua("if __psycoop_set_physics_modifiers then __psycoop_set_physics_modifiers(" +
                          std::to_string(gravity_pct) + ", " + std::to_string(player_speed_pct) + ") end");
     }
+    // Server-wide character scale modifier (50..175%; 100 = normal, 55 = Tiny, 150 = Giant)
+    virtual void set_player_scale(int scale_pct) {
+        execute_game_lua("if __psycoop_set_player_scale then __psycoop_set_player_scale(" +
+                         std::to_string(scale_pct) + ") end");
+    }
     // Shared Team Psychic Checkpoint 3D beacon (slot 92)
     virtual void sync_team_checkpoint(const std::string& level_code,
                                       const std::string& owner_name,

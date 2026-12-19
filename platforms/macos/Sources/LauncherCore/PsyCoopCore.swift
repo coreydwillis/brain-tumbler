@@ -321,6 +321,12 @@ public enum PsyCoopCatalog {
             badge: "PSYCHIC CROWN",
             summary: "Grab the golden relic spawned in the arena and keep it away from rivals (+10 pts/s). Tag the crown holder after their 2.5s shield to steal (+25 pts); first to target score wins!"
         ),
+        .init(
+            id: "floor_is_lava",
+            displayName: "Floor Is Lava (Rising Psychic Lava Survival)",
+            badge: "FLOOR IS LAVA",
+            summary: "Climb to high ground before each Psychic Lava wave erupts! Survive each wave (+30 pts) as the lava rises higher; last Psychonaut standing wins (+150 pts)!"
+        ),
     ]
 
     public static let levelCategories: [LevelCategory] = [

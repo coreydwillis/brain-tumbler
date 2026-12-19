@@ -364,6 +364,8 @@ private:
             low.find("lobby locked") != std::string::npos ||
             low.find("lobby is now locked") != std::string::npos ||
             low.find("disabled during active") != std::string::npos ||
+            low.find("fell into the psychic lava") != std::string::npos ||
+            low.find("lava erupted") != std::string::npos ||
             low.find("join rejected") != std::string::npos) {
             return RGB(255, 96, 96);
         }
@@ -378,6 +380,8 @@ private:
             low.find("new king") != std::string::npos ||
             low.find("first find") != std::string::npos ||
             low.find("cleared checkpoint") != std::string::npos ||
+            low.find("wave cleared") != std::string::npos ||
+            low.find("go!! go!! go!!") != std::string::npos ||
             low.find("psychic crown") != std::string::npos ||
             low.find("stole the ") != std::string::npos ||
             low.find("claimed the ") != std::string::npos ||

@@ -862,7 +862,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v10";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v11";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -1109,7 +1109,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"MMI1.apf", "anims/gman/clippers/flying.jan"},
             {"MMI1.apf", "anims/gman/gun_start.jan"},
             {"MMI1.apf", "anims/gman/riflescan_loop.jan"},
-            {"MMI1.apf", "anims/gman/gman_diebackflip.jan"},
+            {"MMI2.apf", "anims/gman/gman_diebackflip.jan"},
             {"MMI1.apf", "anims/gman/keypad.jan"},
             // Gloria Von Gouton (native gloria skeleton)
             {"ASGR.apf", "anims/gloria/gloriatalka.jan"},
@@ -1129,9 +1129,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"CAGP.apf", "anims/campkids/idle01.jan"},
             {"CAGP.apf", "anims/campkids/idle02.jan"},
             {"CAGP.apf", "anims/campkids/idle03.jan"},
-            {"CAGP.apf", "anims/campkids/angry_phoebe.jan"},
+            {"CAKC.apf", "anims/campkids/angry_phoebe.jan"},
             {"CAGP.apf", "anims/campkids/cower01.jan"},
-            {"CAGP.apf", "anims/campkids/hideseeklook1.jan"},
+            {"CAKC.apf", "anims/campkids/hideseeklook1.jan"},
             {"CABU.apf", "anims/campkids/crying_maloof.jan"},
             {"CABU.apf", "anims/campkids/dance01.jan"},
             {"CABU.apf", "anims/campkids/dance07.jan"},
@@ -1180,7 +1180,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"BVWT.apf", "anims/luchalibre/tigerattack1_start.jan"},
             {"BVWT.apf", "anims/luchalibre/tigercrouch.jan"},
             {"BVWT.apf", "anims/luchalibre/tigercrouch_swipe.jan"},
-            {"BVWT.apf", "anims/luchalibre/headpunch.jan"},
+            {"BVWE.apf", "anims/luchalibre/headpunch.jan"},
             // El Dragon (native luchalibre skeleton)
             {"BVWD.apf", "anims/luchalibre/dragonidle1.jan"},
             {"BVWD.apf", "anims/luchalibre/dragonwalk.jan"},
@@ -1321,7 +1321,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "milla" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "coach" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims) {
-        const std::string tag = "psycoopdx-character-cache-v10\n";
+        const std::string tag = "psycoopdx-character-cache-v11\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

@@ -271,6 +271,9 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
         mode_name = "keep_away";
         mode_brief = "Psychic Crown (Keep-Away): Grab the Golden Crown (+10 pts/s) and evade rivals! Tagging the holder steals it (+25 pts). First to " +
                      std::to_string(crown_score_goal_) + " pts wins! Host presses F10!";
+    } else if (mode == GameMode::FloorIsLava) {
+        mode_name = "floor_is_lava";
+        mode_brief = "Floor Is Lava: Climb to high ground before each Psychic Lava wave erupts! +30 pts per wave survived, +150 pts to last Psychonaut standing! Host presses F10!";
     }
 
     auto& g = net.session().global_sync_table();
@@ -308,6 +311,13 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     g.set("crownHolder", std::string(""));
     g.set("crownHolderIdx", static_cast<std::int64_t>(-1));
     g.set("crownCooldown", static_cast<std::int64_t>(0));
+    lava_active_ = false;
+    lava_wave_ = 1;
+    lava_phase_sec_ = 6.0f;
+    last_published_lava_phase_ = -1;
+    g.set("lavaActive", false);
+    g.set("lavaWave", static_cast<std::int64_t>(0));
+    g.set("lavaPhaseSec", static_cast<std::int64_t>(0));
 
     // Party/competitive modes unlock all 8 PSI powers, key items & all 48 maps + Hub Warp Portal automatically;
     // Co-op Campaign respects natural area gating unless Free-Roam Override is enabled!
@@ -374,6 +384,9 @@ GameMode GameModeManager::cycle_mode(CoopNetworkManager& net, EngineAdapter* ada
     } else if (cur == GameMode::BossRush) {
         next = GameMode::PsychicCrown;
         label = "Psychic Crown Keep-Away (F10 to start round)";
+    } else if (cur == GameMode::PsychicCrown) {
+        next = GameMode::FloorIsLava;
+        label = "Floor Is Lava (F10 to start round)";
     } else {
         next = GameMode::Coop;
         label = "Co-op Campaign";
@@ -1044,6 +1057,10 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
         start_psychic_crown(net, adapter, lvl, crown_round_duration_sec_, crown_score_goal_);
         return true;
     }
+    if (active == GameMode::FloorIsLava) {
+        start_floor_is_lava(net, adapter, lvl, lava_round_duration_sec_);
+        return true;
+    }
     return false;
 }
 
@@ -1081,6 +1098,13 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
     g.set("crownHolder", std::string(""));
     g.set("crownHolderIdx", static_cast<std::int64_t>(-1));
     g.set("crownCooldown", static_cast<std::int64_t>(0));
+    lava_active_ = false;
+    lava_wave_ = 0;
+    lava_phase_sec_ = 0.0f;
+    last_published_lava_phase_ = 0;
+    g.set("lavaActive", false);
+    g.set("lavaWave", static_cast<std::int64_t>(0));
+    g.set("lavaPhaseSec", static_cast<std::int64_t>(0));
 
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -1304,6 +1328,95 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         }
         if (current_mode(net) != GameMode::PsychicCrown) set_mode(net, GameMode::PsychicCrown, adapter);
         start_psychic_crown(net, adapter, arena, dur, goal);
+        return true;
+    }
+
+    if (cmd == "/lavastart" || cmd == "/floorislava") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Floor Is Lava.");
+            return true;
+        }
+        std::string arena;
+        float dur = lava_round_duration_sec_;
+        std::string tok1, tok2;
+        iss >> tok1 >> tok2;
+        auto is_num = [](const std::string& s) {
+            return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+        };
+        if (!tok1.empty()) {
+            if (is_num(tok1)) {
+                dur = std::clamp(static_cast<float>(std::atoi(tok1.c_str())), 30.0f, 600.0f);
+            } else {
+                if (!resolve_optional_arena(tok1)) return true;
+                arena = tok1;
+                if (is_num(tok2)) dur = std::clamp(static_cast<float>(std::atoi(tok2.c_str())), 30.0f, 600.0f);
+            }
+        }
+        if (current_mode(net) != GameMode::FloorIsLava) set_mode(net, GameMode::FloorIsLava, adapter);
+        start_floor_is_lava(net, adapter, arena, dur);
+        return true;
+    }
+
+    if (cmd == "/scale" || cmd == "/size") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change Character Scale.");
+            return true;
+        }
+        std::string arg;
+        iss >> arg;
+        for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        int pct = net.player_scale_pct();
+        if (arg.empty()) {
+            static constexpr int kSteps[] = {55, 75, 100, 135, 165};
+            pct = kSteps[0];
+            for (int st : kSteps) { if (st > net.player_scale_pct()) { pct = st; break; } }
+        } else if (arg == "tiny" || arg == "mini") {
+            pct = 55;
+        } else if (arg == "small") {
+            pct = 75;
+        } else if (arg == "normal" || arg == "default" || arg == "reset") {
+            pct = 100;
+        } else if (arg == "big" || arg == "large") {
+            pct = 135;
+        } else if (arg == "giant" || arg == "huge") {
+            pct = 165;
+        } else {
+            pct = std::clamp(std::atoi(arg.c_str()), 50, 175);
+        }
+        net.set_player_scale_pct(pct, adapter);
+        return true;
+    }
+
+    if (cmd == "/tiny") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Tiny Mode.");
+            return true;
+        }
+        net.set_player_scale_pct(net.player_scale_pct() <= 60 ? 100 : 55, adapter);
+        return true;
+    }
+
+    if (cmd == "/giant" || cmd == "/bighead") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Giant Mode.");
+            return true;
+        }
+        net.set_player_scale_pct(net.player_scale_pct() >= 150 ? 100 : 160, adapter);
+        return true;
+    }
+
+    if (cmd == "/countdown" || cmd == "/cd") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start a synced Psychic Countdown.");
+            return true;
+        }
+        int sec = 3;
+        std::string arg;
+        if (iss >> arg) {
+            const int parsed = std::atoi(arg.c_str());
+            if (parsed >= 3 && parsed <= 10) sec = parsed;
+        }
+        net.start_countdown(sec, adapter);
         return true;
     }
 
@@ -1912,11 +2025,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else if (m == "keep_away" || m == "keepaway" || m == "crown" || m == "psychic_crown") {
                 set_mode(net, GameMode::PsychicCrown, adapter);
                 net.send_chat("Mode switched to Psychic Crown Keep-Away! (Press F10 or /crownstart to start)");
+            } else if (m == "floor_is_lava" || m == "floorislava" || m == "lava") {
+                set_mode(net, GameMode::FloorIsLava, adapter);
+                net.send_chat("Mode switched to Floor Is Lava! (Press F10 or /lavastart to start)");
             } else if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect, bossrush, crown");
+                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect, bossrush, crown, lava");
             }
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect|bossrush|crown>");
+            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava>");
         }
         return true;
     }
@@ -2018,6 +2134,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             else if (m == GameMode::Infection) mname = "Censor Infection";
             else if (m == GameMode::BossRush) mname = "Boss Rush";
             else if (m == GameMode::PsychicCrown) mname = "Psychic Crown";
+            else if (m == GameMode::FloorIsLava) mname = "Floor Is Lava";
 
             auto kc = net.session().global_sync_table().get("keep_cutscenes");
             const bool keep_cs = (kc.has_value() && std::holds_alternative<bool>(*kc)) ? std::get<bool>(*kc) : false;
@@ -2037,6 +2154,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 " | Heal=" + (net.shared_healing() ? "ON" : "OFF") +
                 " | Grav=" + std::to_string(net.gravity_pct()) + "%" +
                 " | Spd=" + std::to_string(net.player_speed_pct()) + "%" +
+                " | Scale=" + std::to_string(net.player_scale_pct()) + "%" +
                 " | FreeRoam=" + (net.free_roam_override() ? "ON" : "OFF") +
                 " | Enemies=" + std::to_string(net.enemy_damage_pct()) + "/" +
                 std::to_string(net.enemy_health_pct()) + "/" +
@@ -2156,7 +2274,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (adapter) {
             adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /goto <world> | /cp | /spectate [p] | /photo | /tp <p> | /emote <id> | /unstuck | /ready | /rules");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /crownstart | /bossstart | /gravity | /speed | /difficulty | /collision | /ff | /lock");
+                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /lavastart | /crownstart | /bossstart | /scale | /tiny | /giant | /countdown | /gravity | /speed");
             }
         }
         return true;
@@ -2185,6 +2303,7 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
         if (m == "infection" || m == "censor_infection" || m == "infect") return GameMode::Infection;
         if (m == "boss_rush" || m == "bossrush" || m == "boss") return GameMode::BossRush;
         if (m == "keep_away" || m == "keepaway" || m == "crown" || m == "psychic_crown") return GameMode::PsychicCrown;
+        if (m == "floor_is_lava" || m == "floorislava" || m == "lava") return GameMode::FloorIsLava;
         return GameMode::Coop;
     }
     return mode_;
@@ -2209,6 +2328,10 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
             g.set("crownX", static_cast<double>(crown_pos_.x));
             g.set("crownY", static_cast<double>(crown_pos_.y));
             g.set("crownZ", static_cast<double>(crown_pos_.z));
+        } else if (pending_arena_reanchor_mode_ == GameMode::FloorIsLava && mode_ == GameMode::FloorIsLava) {
+            lava_base_y_ = anchor.y;
+            lava_y_ = lava_base_y_ + 55.0f;
+            g.set("lavaY", static_cast<double>(lava_y_));
         } else if (pending_arena_reanchor_mode_ == GameMode::MentalRace && mode_ == GameMode::MentalRace) {
             static constexpr std::array<Vec3, kRaceCheckpointCount> kRaceOffsets = {{
                 Vec3{350.0f, 0.0f, 100.0f},
@@ -2252,6 +2375,8 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_boss_rush(net, dt_seconds, adapter);
     } else if (mode_ == GameMode::PsychicCrown) {
         tick_psychic_crown(net, dt_seconds);
+    } else if (mode_ == GameMode::FloorIsLava) {
+        tick_floor_is_lava(net, dt_seconds);
     }
 
     const RoundState cur_rs = round_state(net);
@@ -3379,6 +3504,200 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
         last_published_timer_ = 10;
         g.set("timer", static_cast<std::int64_t>(10));
         net.send_chat("Time's up! Psychic Crown winner: " + champ + " (" + std::to_string(best_sc) + " pts)!");
+    }
+}
+
+void GameModeManager::start_floor_is_lava(CoopNetworkManager& net,
+                                          EngineAdapter* adapter,
+                                          const std::string& arena_level,
+                                          float round_seconds) {
+    if (net.role() != NetworkRole::Host) return;
+    if (mode_ != GameMode::FloorIsLava) {
+        round_number_ = 0;
+    }
+    mode_ = GameMode::FloorIsLava;
+    pending_arena_reanchor_level_.clear();
+    lava_round_duration_sec_ = std::max(30.0f, round_seconds);
+    timer_sec_ = lava_round_duration_sec_;
+    lava_active_ = false;
+    lava_wave_ = 1;
+    lava_phase_sec_ = 6.0f;
+    last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
+    last_published_lava_phase_ = 6;
+    ++round_number_;
+
+    const auto& players = net.session().network_players();
+    const std::string target_lvl = arena_level.empty() ? players[0].level_code : arena_level;
+
+    // Anchor starting ground floor from minimum connected player altitude in arena
+    bool found_y = false;
+    float min_y = 0.0f;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        if (!target_lvl.empty() && players[i].level_code != target_lvl) continue;
+        if (!net.has_player_state(i)) continue;
+        const float py = net.latest_player_state(i).position.y;
+        if (!found_y || py < min_y) {
+            min_y = py;
+            found_y = true;
+        }
+    }
+    lava_base_y_ = found_y ? min_y : 0.0f;
+    lava_y_ = lava_base_y_ + 55.0f;
+
+    auto& g = net.session().global_sync_table();
+    g.set("gamemode", std::string("floor_is_lava"));
+    g.set("arenaLevel", target_lvl);
+    g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+    g.set("roundNumber", round_number_);
+    g.set("timer", last_published_timer_);
+    g.set("winner", std::string(""));
+    g.set("lavaActive", false);
+    g.set("lavaWave", static_cast<std::int64_t>(lava_wave_));
+    g.set("lavaPhaseSec", last_published_lava_phase_);
+    g.set("lavaY", static_cast<double>(lava_y_));
+
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        auto& pst = net.session().player_sync_table(i);
+        pst.set("isSeeker", false);
+        pst.set("isCaught", false);
+    }
+
+    if (!arena_level.empty()) {
+        bool any_other_level = false;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (players[i].connected && players[i].level_code != arena_level) {
+                any_other_level = true;
+                break;
+            }
+        }
+        if (any_other_level) {
+            if (players[0].level_code != arena_level) {
+                pending_arena_reanchor_level_ = arena_level;
+                pending_arena_reanchor_mode_ = GameMode::FloorIsLava;
+            }
+            net.broadcast_warp(arena_level, players[0].level_code != arena_level ? adapter : nullptr);
+        }
+    }
+    net.send_chat("Floor Is Lava Round #" + std::to_string(round_number_) +
+                  "! Climb to high ground! Wave 1 erupts in 6s!");
+}
+
+void GameModeManager::tick_floor_is_lava(CoopNetworkManager& net, float dt_seconds) {
+    (void)net.drain_collected_records();
+    const RoundState state = round_state(net);
+    auto& g = net.session().global_sync_table();
+    const auto& players = net.session().network_players();
+
+    if (state == RoundState::Ended) {
+        timer_sec_ -= dt_seconds;
+        const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+        if (sec_left != last_published_timer_) {
+            last_published_timer_ = sec_left;
+            g.set("timer", sec_left);
+        }
+        if (timer_sec_ <= 0.0f) {
+            g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+            g.set("timer", static_cast<std::int64_t>(0));
+        }
+        return;
+    }
+    if (state != RoundState::Active) return;
+
+    timer_sec_ -= dt_seconds;
+    const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+    if (sec_left != last_published_timer_) {
+        last_published_timer_ = sec_left;
+        g.set("timer", sec_left);
+    }
+
+    const std::string& host_lvl = players[0].level_code;
+    lava_phase_sec_ -= dt_seconds;
+    if (lava_phase_sec_ <= 0.0f) {
+        if (!lava_active_) {
+            lava_active_ = true;
+            lava_phase_sec_ = 5.0f;
+            g.set("lavaActive", true);
+            net.send_chat("WAVE " + std::to_string(lava_wave_) + ": PSYCHIC LAVA ERUPTED! STAY OFF THE FLOOR!");
+        } else {
+            lava_active_ = false;
+            lava_phase_sec_ = 6.0f;
+            g.set("lavaActive", false);
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (!players[i].connected) continue;
+                auto cv = net.session().player_sync_table(i).get("isCaught");
+                const bool elim = cv && std::holds_alternative<bool>(*cv) && std::get<bool>(*cv);
+                if (!elim) {
+                    add_player_int(net, i, "score", 30);
+                }
+            }
+            ++lava_wave_;
+            lava_y_ = std::min(lava_base_y_ + 460.0f, lava_y_ + 65.0f);
+            g.set("lavaWave", static_cast<std::int64_t>(lava_wave_));
+            g.set("lavaY", static_cast<double>(lava_y_));
+            net.send_chat("Wave cleared (+30 pts)! Lava rises higher for Wave " + std::to_string(lava_wave_) + " in 6s!");
+        }
+    }
+    const std::int64_t phase_i = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(lava_phase_sec_)));
+    if (phase_i != last_published_lava_phase_) {
+        last_published_lava_phase_ = phase_i;
+        g.set("lavaPhaseSec", phase_i);
+    }
+
+    int total_in_arena = 0;
+    int alive_count = 0;
+    std::uint8_t last_alive = 0xFF;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        if (!host_lvl.empty() && players[i].level_code != host_lvl) continue;
+        ++total_in_arena;
+        auto& pst = net.session().player_sync_table(i);
+        auto cv = pst.get("isCaught");
+        bool elim = cv && std::holds_alternative<bool>(*cv) && std::get<bool>(*cv);
+        if (!elim && lava_active_ && net.has_player_state(i)) {
+            if (net.latest_player_state(i).position.y < lava_y_) {
+                elim = true;
+                pst.set("isCaught", true);
+                net.send_chat(players[i].display_name + " fell into the Psychic Lava!");
+            }
+        }
+        if (!elim) {
+            ++alive_count;
+            last_alive = i;
+        }
+    }
+
+    const bool ended_by_elim = (total_in_arena >= 2 && alive_count <= 1) ||
+                               (total_in_arena == 1 && alive_count == 0);
+    if (ended_by_elim || timer_sec_ <= 0.0f) {
+        std::string winner_str = "SURVIVORS";
+        if (alive_count == 1 && last_alive < kMaxPlayers) {
+            add_player_int(net, last_alive, "score", 150);
+            add_player_int(net, last_alive, "wins", 1);
+            winner_str = players[last_alive].display_name;
+        } else if (alive_count >= 2) {
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (!players[i].connected) continue;
+                auto cv = net.session().player_sync_table(i).get("isCaught");
+                const bool elim = cv && std::holds_alternative<bool>(*cv) && std::get<bool>(*cv);
+                if (!elim) {
+                    add_player_int(net, i, "score", 150);
+                    add_player_int(net, i, "wins", 1);
+                }
+            }
+            winner_str = "SURVIVORS";
+        } else {
+            winner_str = "PSYCHIC LAVA";
+        }
+        g.set("lavaActive", false);
+        g.set("winner", winner_str);
+        g.set("podiumSummary", build_podium_summary(net));
+        g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+        timer_sec_ = 10.0f;
+        last_published_timer_ = 10;
+        g.set("timer", static_cast<std::int64_t>(10));
+        net.send_chat("Floor Is Lava Over! Winner: " + winner_str + "!");
     }
 }
 

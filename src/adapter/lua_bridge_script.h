@@ -103,6 +103,7 @@ inline GameMode parse_gamemode_name(const std::string& name) {
     if (name == "infection" || name == "censor_infection" || name == "infect") return GameMode::Infection;
     if (name == "boss_rush" || name == "bossrush" || name == "boss") return GameMode::BossRush;
     if (name == "keep_away" || name == "keepaway" || name == "crown" || name == "psychic_crown") return GameMode::PsychicCrown;
+    if (name == "floor_is_lava" || name == "floorislava" || name == "lava") return GameMode::FloorIsLava;
     return GameMode::Coop;
 }
 
@@ -244,6 +245,16 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
             mode_suffix = " | CROWN:OVER";
         } else {
             mode_suffix = " | CROWN:WAIT";
+        }
+    } else if (mode == "floor_is_lava" || mode == "floorislava" || mode == "lava") {
+        const RoundState rs = gm.round_state(net);
+        const std::int64_t wave = read_sync_int(gst, "lavaWave", 1);
+        if (rs == RoundState::Active) {
+            mode_suffix = " | LAVA W" + std::to_string(wave) + " " + format_mmss(read_sync_int(gst, "timer"));
+        } else if (rs == RoundState::Ended) {
+            mode_suffix = " | LAVA:OVER";
+        } else {
+            mode_suffix = " | LAVA:WAIT";
         }
     } else {
         mode_suffix = " | CO-OP";
@@ -466,7 +477,12 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         panel.radar_blips.push_back(std::move(blip));
     }
 
-    if (net.is_spectating() && panel.center_alert.empty()) {
+    const int cd_sec = net.countdown_seconds_left();
+    if (cd_sec > 0) {
+        panel.center_alert = "PSYCHIC COUNTDOWN: " + std::to_string(cd_sec) + "...";
+    } else if (cd_sec == 0) {
+        panel.center_alert = "GO!! GO!! GO!!";
+    } else if (net.is_spectating() && panel.center_alert.empty()) {
         int spec_pos = 0;
         int spec_tot = 0;
         const std::uint8_t tgt_slot = net.spectate_target_slot();
@@ -966,6 +982,70 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         return panel;
     }
 
+    if (mode == GameMode::FloorIsLava) {
+        const std::int64_t wave = std::max<std::int64_t>(1, read_sync_int(gst, "lavaWave", 1));
+        const bool lava_on = read_sync_bool(gst, "lavaActive");
+        const std::int64_t phase_sec = read_sync_int(gst, "lavaPhaseSec", 0);
+        const float lava_y = static_cast<float>(read_sync_double(gst, "lavaY", 55.0));
+        int alive_cnt = 0;
+        for (const auto& r : rows) {
+            if (!read_sync_bool(net.session().player_sync_table(r.idx), "isCaught")) ++alive_cnt;
+        }
+        panel.title = "FLOOR IS LAVA" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
+        if (rs == RoundState::Waiting) {
+            panel.accent = ModeHudAccent::Red;
+            panel.subtitle = "CLIMB HIGH BEFORE LAVA ERUPTS (+30/WAVE)";
+            panel.role_banner = (net.role() == NetworkRole::Host)
+                                    ? kStartRoundHint
+                                    : "WAIT FOR HOST TO START";
+        } else if (rs == RoundState::Active) {
+            const float my_y = net.latest_player_state(me_idx).position.y;
+            const float alt_m = (my_y - lava_y) / 100.0f;
+            const bool below_lava = (!me_caught && alt_m < 0.0f);
+            panel.accent = (lava_on || below_lava) ? ModeHudAccent::Red : (me_caught ? ModeHudAccent::Gold : ModeHudAccent::Cyan);
+            panel.subtitle = "WAVE " + std::to_string(wave) + "  |  " +
+                             (lava_on ? ("LAVA ACTIVE: " + std::to_string(phase_sec) + "s!")
+                                      : ("LAVA IN " + std::to_string(phase_sec) + "s")) +
+                             "  |  ALIVE: " + std::to_string(alive_cnt);
+            char abuf[96];
+            if (me_caught) {
+                panel.role_banner = "ELIMINATED! SPECTATE SURVIVORS (/spectate)";
+            } else {
+                std::snprintf(abuf, sizeof(abuf), "ALTITUDE: %+.1fm (%s)",
+                              alt_m, below_lava ? "DANGER - CLIMB!" : "SAFE ABOVE LAVA");
+                panel.role_banner = abuf;
+            }
+            if (lava_on && !me_caught) {
+                panel.center_alert = below_lava
+                                         ? "PSYCHIC LAVA ACTIVE! CLIMB HIGHER NOW!"
+                                         : ("LAVA WAVE " + std::to_string(wave) + " ACTIVE! HOLD HIGH GROUND (" + std::to_string(phase_sec) + "s)");
+            } else if (!lava_on && below_lava && phase_sec <= 3) {
+                panel.center_alert = "LAVA ERUPTS IN " + std::to_string(phase_sec) + "s! GET OFF THE FLOOR!";
+            }
+            panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(phase_sec) / (lava_on ? 5.0f : 6.0f)));
+            panel.progress_label = lava_on ? ("LAVA " + std::to_string(phase_sec) + "s")
+                                           : ("CLIMB " + std::to_string(phase_sec) + "s");
+        } else {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "MATCH OVER  |  NEXT IN " + std::to_string(timer) + "s";
+            panel.role_banner = "WINNER: " + (winner.empty() ? "DONE" : winner);
+            panel.center_alert = "FLOOR IS LAVA WINNER: " + (winner.empty() ? "DONE" : winner) +
+                                 " (" + std::to_string(timer) + "s)";
+        }
+        const std::size_t limit = std::min<std::size_t>(rows.size(), 5);
+        for (std::size_t k = 0; k < limit; ++k) {
+            const auto& r = rows[k];
+            const bool r_out = read_sync_bool(net.session().player_sync_table(r.idx), "isCaught");
+            std::string line = std::to_string(k + 1) + ". " + r.name + "  " +
+                               std::to_string(r.score) + "PTS " + std::to_string(r.wins) + "W";
+            line += r_out ? " [OUT]" : " [ALIVE]";
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
+            panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
     // Censor Infection
     panel.title = "CENSOR INFECTION" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
     int survivors_left = 0;
@@ -1059,6 +1139,8 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
         } else if (mode == GameMode::PsychicCrown) {
             const std::int64_t hidx = read_sync_int(net.session().global_sync_table(), "crownHolderIdx", -1);
             if (hidx == static_cast<std::int64_t>(i)) row += " [CROWN]";
+        } else if (mode == GameMode::FloorIsLava) {
+            row += read_sync_bool(pst, "isCaught") ? " [OUT]" : " [ALIVE]";
         }
         lines.push_back(row);
     }
@@ -1325,6 +1407,11 @@ struct GameModeFxState {
     int last_gravity_pct = 100;
     int last_player_speed_pct = 100;
     bool physics_modifiers_synced = false;
+    int last_player_scale_pct = 100;
+    bool player_scale_synced = false;
+    int last_countdown_sec = -1;
+    bool last_lava_active = false;
+    std::int64_t last_lava_phase = -1;
     std::string last_team_cp_sig;
     std::int64_t last_bosses_cleared = 0;
     bool last_is_area_host = false;
@@ -1381,6 +1468,10 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.friendly_fire_synced = false;
         fx.enemy_difficulty_synced = false;
         fx.physics_modifiers_synced = false;
+        fx.player_scale_synced = false;
+        fx.last_countdown_sec = -1;
+        fx.last_lava_active = false;
+        fx.last_lava_phase = -1;
         if (!fx.last_team_cp_sig.empty()) {
             fx.last_team_cp_sig.clear();
             adapter.clear_team_checkpoint();
@@ -1436,6 +1527,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.friendly_fire_synced = false;
         fx.enemy_difficulty_synced = false;
         fx.physics_modifiers_synced = false;
+        fx.player_scale_synced = false;
         fx.last_team_cp_sig.clear();
         fx.area_host_synced = false;
         fx.local_slot_synced = false;
@@ -1498,6 +1590,21 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.last_gravity_pct = want_grav;
         fx.last_player_speed_pct = want_pspd;
         adapter.set_physics_modifiers(want_grav, want_pspd);
+    }
+    const int want_scale = net.player_scale_pct();
+    if (!fx.player_scale_synced || want_scale != fx.last_player_scale_pct) {
+        fx.player_scale_synced = true;
+        fx.last_player_scale_pct = want_scale;
+        adapter.set_player_scale(want_scale);
+    }
+    const int cd_sec = net.countdown_seconds_left();
+    if (cd_sec != fx.last_countdown_sec) {
+        fx.last_countdown_sec = cd_sec;
+        if (cd_sec > 0) {
+            adapter.play_sound_cue("MenuLetterToggle");
+        } else if (cd_sec == 0) {
+            adapter.play_sound_cue("GoalAppear");
+        }
     }
     const bool want_area_host = net.session().network_players()[me_idx].is_area_host;
     if (!fx.area_host_synced || want_area_host != fx.last_is_area_host) {
@@ -1695,6 +1802,16 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         } else if (mode == GameMode::PsychicCrown && rs == RoundState::Active &&
                    crown_holder != fx.last_crown_holder && crown_holder >= 0) {
             adapter.play_sound_cue(crown_holder == static_cast<std::int64_t>(me_idx) ? "RankUpPsi" : "CensorAlert");
+        } else if (mode == GameMode::FloorIsLava && rs == RoundState::Active) {
+            const bool lava_on = read_sync_bool(gst, "lavaActive");
+            const std::int64_t lphase = read_sync_int(gst, "lavaPhaseSec", -1);
+            if (!fx.last_lava_active && lava_on) {
+                adapter.play_sound_cue("CensorAlert");
+            } else if (!lava_on && lphase != fx.last_lava_phase && lphase >= 1 && lphase <= 3) {
+                adapter.play_sound_cue("MenuLetterToggle");
+            }
+            fx.last_lava_active = lava_on;
+            fx.last_lava_phase = lphase;
         }
 
         // Round ended: victory fanfare if we won, fail buzz otherwise
@@ -1785,6 +1902,8 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
         gm.start_boss_rush(net, &adapter, 0);
     } else if (parsed == GameMode::PsychicCrown) {
         gm.start_psychic_crown(net, &adapter, host_lvl, r.round_time_sec, std::min<std::int64_t>(r.score_goal, 500));
+    } else if (parsed == GameMode::FloorIsLava) {
+        gm.start_floor_is_lava(net, &adapter, host_lvl, r.round_time_sec);
     }
 }
 
@@ -2586,12 +2705,13 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         return 0
     end
 
-    function __psycoop_preload_voice_banks(pipeList)
+    function __psycoop_preload_voice_banks(pipeList, forceAll)
         if not pipeList or pipeList == "" or not LoadSoundData then return end
         local age = __psycoop_level_age or 0
-        -- Only register voice wavebanks during initial level load or with generous spacing so streaming BGM never stutters
-        if age > 120 and (__psycoop_last_bank_load_age or -999) > age - 180 then return end
-        if (__psycoop_last_bank_load_age or -999) > age - 45 then return end
+        if forceAll ~= 1 then
+            if age > 120 and (__psycoop_last_bank_load_age or -999) > age - 180 then return end
+            if (__psycoop_last_bank_load_age or -999) > age - 45 then return end
+        end
         local pos = 1
         local slen = strlen and strlen(pipeList) or 0
         while pos <= slen do
@@ -2607,9 +2727,8 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             if tok ~= "" and not __psycoop_loaded_voice_banks[tok] then
                 __psycoop_loaded_voice_banks[tok] = 1
                 __psycoop_last_bank_load_age = age
-                -- Load only the matching streaming .isb voice wavebank (bPermanent=0, bSubstring=1)
                 LoadSoundData(tok, 0, 1)
-                return
+                if forceAll ~= 1 then return end
             end
         end
     end
@@ -3680,7 +3799,9 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             local k, ent = next(__psycoop_npc_tracked, nil)
             while k ~= nil and emitted < 24 do
                 local is_en = (__psycoop_is_combat_enemy and __psycoop_is_combat_enemy(ent) == 1) and 1 or 0
-                if ((pass == 1 and is_en == 1) or (pass == 2 and is_en == 0)) and ent and (not IsDead or IsDead(ent) ~= 1) then
+                local is_vis = 1
+                if GetEntityFlag and ENTITY_VISIBLE and GetEntityFlag(ent, ENTITY_VISIBLE) == 0 then is_vis = 0 end
+                if is_vis == 1 and ((pass == 1 and is_en == 1) or (pass == 2 and is_en == 0)) and ent and (not IsDead or IsDead(ent) ~= 1) then
                     local x, y, z = GetPosition(ent)
                     local rx, ry, rz = GetOrientation(ent)
                     if x and ry then
@@ -3739,10 +3860,14 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         local ent = __psycoop_npc_cache[name]
         if not ent or (IsDead and IsDead(ent) == 1) then
             ent = FindScriptObject(name)
+            if (not ent) and __psycoop_ensure_npc_proxy then ent = __psycoop_ensure_npc_proxy(name) end
             if not ent then return end
             if ent == (Global and Global.player) or ent == __psycoop_local_avatar then return end
             __psycoop_npc_cache[name] = ent
         end
+        __psycoop_set_ent_visible(ent, 1)
+        if SetEntityAlpha then SetEntityAlpha(ent, 1, 0) end
+        if SetEntityFlag and ENTITY_ALWAYS_POSE then SetEntityFlag(ent, ENTITY_ALWAYS_POSE, 1) end
         __psycoop_npc_targets[name] = {ent = ent, x = x, y = y, z = z, ry = ry, ttl = 45}
         if GetPosition and SetPosition then
             local cx, cy, cz = GetPosition(ent)
@@ -3778,7 +3903,9 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             __psycoop_client_check_boss_attack(ent, name, x, y, z, anim)
         end
     end
+)lua";
 
+constexpr const char* kSharedLuaHelperChunk2 = R"lua(
     function __psycoop_tick_client_npcs()
         if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 then return end
         if not __psycoop_npc_targets or not SetPosition then return end
@@ -3787,8 +3914,16 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             local ent = t and t.ent
             if (not t) or (not ent) or (IsDead and IsDead(ent) == 1) or (t.ttl or 0) <= 0 then
                 __psycoop_npc_targets[k] = nil
+                if __psycoop_npc_proxies and __psycoop_npc_proxies[k] then
+                    if KillScript and (not IsDead or IsDead(__psycoop_npc_proxies[k]) ~= 1) then
+                        KillScript(__psycoop_npc_proxies[k])
+                    end
+                    __psycoop_npc_proxies[k] = nil
+                    if __psycoop_npc_cache then __psycoop_npc_cache[k] = nil end
+                end
             else
                 t.ttl = t.ttl - 1
+                __psycoop_set_ent_visible(ent, 1)
                 if GetPosition then
                     local cx, cy, cz = GetPosition(ent)
                     if cx then
@@ -3811,9 +3946,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             k, t = next(__psycoop_npc_targets, k)
         end
     end
-)lua";
 
-constexpr const char* kSharedLuaHelperChunk2 = R"lua(
     function __psycoop_load_raz_anim_smart(ent, animSpec)
         if not ent or not animSpec or animSpec == "" or not LoadAnim then return nil end
         local base = animSpec
@@ -4058,7 +4191,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_local_avatar_djump_seq = ""
         __psycoop_local_emote_ticks = 0
         if voiceBanks and voiceBanks ~= "" then
-            __psycoop_preload_voice_banks(voiceBanks)
+            __psycoop_preload_voice_banks(voiceBanks, 1)
         end
     end
 
@@ -4250,6 +4383,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_world_portal_ents = {}
             __psycoop_world_portal_beams = {}
             __psycoop_npc_targets = {}
+            __psycoop_npc_proxies = {}
             __psycoop_near_portal_slot = -1
             __psycoop_prev_near_portal = -1
             __psycoop_puppets = {}
@@ -4340,10 +4474,16 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                 else
                     __psycoop_anim = cur_anim
                 end
+                __psycoop_update_local_avatar()
                 if __psycoop_compute_local_fx_flags then
                     __psycoop_compute_local_fx_flags(p, __psycoop_anim)
                 end
-                __psycoop_update_local_avatar()
+            end
+            if SetEntityAnimSpeedScale and (__psycoop_player_speed_pct or 100) ~= 100 then
+                local sc = (__psycoop_player_speed_pct or 100) / 100.0
+                if sc < 0.50 then sc = 0.50 elseif sc > 2.50 then sc = 2.50 end
+                SetEntityAnimSpeedScale(p, sc)
+                if __psycoop_local_avatar then SetEntityAnimSpeedScale(__psycoop_local_avatar, sc) end
             end
             __psycoop_prev_px = __psycoop_px
             __psycoop_prev_py = __psycoop_py
@@ -5078,32 +5218,18 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
     end
 
     function __psycoop_enter_collective_unconscious()
-        if __psycoop_unlock_cu_doors == 1 then
-            __psycoop_open_all_cu_doors()
-        end
+        if __psycoop_unlock_cu_doors == 1 then __psycoop_open_all_cu_doors() end
         if saved then
             if not saved.CA then saved.CA = {} end
             saved.CA.bPlayerLastInCU = 1
         end
-        if Global and Global.save then
-            Global:save('bPlayerLastInCU', 1, 'CA')
-        end
-        if __psycoop_level == 'CASA' and Global and Global.player and FindScriptObject and GetPosition and SetPosition then
-            local loc = FindScriptObject('PlayerCULocator')
-            if loc then
-                local lx, ly, lz = GetPosition(loc)
-                if lx then
-                    SetPosition(Global.player, lx, ly + 15, lz)
-                    if SetVelocity then SetVelocity(Global.player, 0, 0, 0) end
-                    if __psycoop_unlock_cu_doors == 1 then __psycoop_open_all_cu_doors() end
-                    return
-                end
-            end
+        if Global and Global.save then Global:save('bPlayerLastInCU', 1, 'CA') end
+        if __psycoop_level == 'CASA' and __psycoop_finish_cu_entry then
+            __psycoop_finish_cu_entry()
+            return
         end
         __psycoop_pending_cu_entry = 1
-        if LoadNewLevel then
-            LoadNewLevel('CASA')
-        end
+        if LoadNewLevel then LoadNewLevel('CASA') end
     end
 
     -- Dynamic per-map King of the Mind hill spot discovery across every Psychonauts level.
@@ -5262,19 +5388,7 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
         end
         if __psycoop_pending_cu_entry == 1 and lvl == "CASA" then
             __psycoop_pending_cu_entry = 0
-            if __psycoop_unlock_cu_doors == 1 then
-                __psycoop_open_all_cu_doors()
-            end
-            if Global and Global.player and FindScriptObject and GetPosition and SetPosition then
-                local loc = FindScriptObject('PlayerCULocator')
-                if loc then
-                    local lx, ly, lz = GetPosition(loc)
-                    if lx then
-                        SetPosition(Global.player, lx, ly + 15, lz)
-                        if SetVelocity then SetVelocity(Global.player, 0, 0, 0) end
-                    end
-                end
-            end
+            if __psycoop_finish_cu_entry then __psycoop_finish_cu_entry() end
         end
     end
 
@@ -5360,10 +5474,11 @@ constexpr const char* kSharedLuaHelperChunk3b = R"lua(
     function __psycoop_compute_local_fx_flags(p, animName)
         local f = 0
         local a = (strlower and animName) and strlower(animName) or ""
+        local pbc = (GetPlayerPsiBlastCharge and GetPlayerPsiBlastCharge()) or 0
         if (__psycoop_local_blast_ticks or 0) > 0 then
             __psycoop_local_blast_ticks = __psycoop_local_blast_ticks - 1
             f = f + 1
-        elseif (GetPsiBlastCharge and GetPsiBlastCharge() > 0.05) or (strfind and strfind(a, "psiblast", 1, 1)) then
+        elseif (type(pbc) == "number" and pbc > 0.05) or (strfind and strfind(a, "psiblast", 1, 1)) then
             f = f + 1
         end
         if (__psycoop_local_pyro_ticks or 0) > 0 then
@@ -6085,6 +6200,111 @@ constexpr const char* kSharedLuaHelperChunk4 = R"lua(
             end
         end
     end
+
+    -- Wake Collective Unconscious Domain inside CASA and move Raz to PlayerCULocator with all 10 doors open
+    function __psycoop_finish_cu_entry()
+        if (__psycoop_level or "") ~= "CASA" then return end
+        if __psycoop_open_all_cu_doors then __psycoop_open_all_cu_doors() end
+        if saved then
+            if not saved.CA then saved.CA = {} end
+            saved.CA.bPlayerLastInCU = 1
+            if not saved.CASA then saved.CASA = {} end
+            saved.CASA.SawCUIntro = 1
+        end
+        if Global and Global.save then
+            Global:save('bPlayerLastInCU', 1, 'CA')
+            Global:save('SawCUIntro', 1, 'CASA')
+        end
+        local p = Global and Global.player
+        if not p or not FindScriptObject then return end
+        local loc = FindScriptObject('PlayerCULocator')
+        if not loc then loc = FindScriptObject('CU_BBdoor') end
+        if not loc then return end
+        local dom = GetEntityDomain and GetEntityDomain(loc) or nil
+        if dom then
+            if DomainSleep then DomainSleep(dom, 0) end
+            if SetEntityDomain then
+                SetEntityDomain(p, dom)
+                if __psycoop_local_avatar then SetEntityDomain(__psycoop_local_avatar, dom) end
+            end
+        end
+        if p.setEverything then
+            p:setEverything(loc)
+        elseif GetPosition and SetPosition then
+            local lx, ly, lz = GetPosition(loc)
+            if lx then SetPosition(p, lx, ly + 15, lz) end
+        end
+        if GetPosition and SetPosition then
+            local lx, ly, lz = GetPosition(loc)
+            if lx then
+                SetPosition(p, lx, ly + 15, lz)
+                if __psycoop_local_avatar then SetPosition(__psycoop_local_avatar, lx, ly + 15, lz) end
+            end
+        end
+        if SetVelocity then SetVelocity(p, 0, 0, 0) end
+        if Global.levelScript then
+            Global.levelScript.bPlayerInCU = 1
+            if Global.levelScript.setState and Global.levelScript.stateGoToCU then
+                Global.levelScript:setState('GoToCU')
+            end
+        end
+        if __psycoop_open_all_cu_doors then __psycoop_open_all_cu_doors() end
+    end
+
+    -- Spawn a synced visual proxy on Clients when Area Host syncs a dynamically-spawned enemy (e.g. Censor Portal)
+    if __psycoop_npc_proxies == nil then __psycoop_npc_proxies = {} end
+    function __psycoop_ensure_npc_proxy(name)
+        if not name or name == "" or not SpawnScript or not LoadMesh then return nil end
+        local low = strlower and strlower(name) or name
+        local is_en = (strfind and (strfind(low, "censor", 1, 1) or strfind(low, "cougar", 1, 1)
+            or strfind(low, "bear", 1, 1) or strfind(low, "demon", 1, 1) or strfind(low, "rat", 1, 1)
+            or strfind(low, "enemy", 1, 1) or strfind(low, "hench", 1, 1) or strfind(low, "nightmare", 1, 1)))
+        if not is_en then return nil end
+        local ex = __psycoop_npc_proxies[name]
+        if ex and (not IsDead or IsDead(ex) ~= 1) then return ex end
+        local proxy = SpawnScript('ScriptBase', 'PsyCoopEn_' .. name)
+        if not proxy then return nil end
+        if LoadMesh(proxy, 'characters/censorlevel1.plb') then
+            if LoadAnim then LoadAnim(proxy, 'anims/censor1l/idle1.jan', 0.1, 1) end
+            __psycoop_make_visual_only(proxy)
+            __psycoop_set_ent_visible(proxy, 1)
+            __psycoop_npc_proxies[name] = proxy
+            return proxy
+        end
+        if KillScript then KillScript(proxy) end
+        return nil
+    end
+
+    -- Server-Wide Character Scale Modifier (50..175%; native SetScale on local player, avatar & remote puppets)
+    if __psycoop_player_scale_pct == nil then __psycoop_player_scale_pct = 100 end
+    function __psycoop_apply_player_scale()
+        if not SetScale then return end
+        local sc = (__psycoop_player_scale_pct or 100) / 100.0
+        if sc < 0.50 then sc = 0.50 elseif sc > 1.75 then sc = 1.75 end
+        if Global and Global.player then
+            SetScale(Global.player, sc, sc, sc)
+        end
+        if __psycoop_local_avatar and (not IsDead or IsDead(__psycoop_local_avatar) ~= 1) then
+            SetScale(__psycoop_local_avatar, sc, sc, sc)
+        end
+        if __psycoop_puppets and next then
+            local k, pup = next(__psycoop_puppets, nil)
+            while k ~= nil do
+                if pup and (not IsDead or IsDead(pup) ~= 1) then
+                    SetScale(pup, sc, sc, sc)
+                end
+                k, pup = next(__psycoop_puppets, k)
+            end
+        end
+    end
+
+    function __psycoop_set_player_scale(scalePct)
+        local s = scalePct or 100
+        if s < 50 then s = 50 elseif s > 175 then s = 175 end
+        __psycoop_player_scale_pct = s
+        __psycoop_phys_dirty = 1
+        __psycoop_apply_player_scale()
+    end
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk4b = R"lua(
@@ -6598,38 +6818,39 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     if __psycoop_team_cp == nil then __psycoop_team_cp = nil end
 
     function __psycoop_apply_player_physics()
-        if not Global or not Global.player or not SetPhysicsConstant or not GetPhysicsConstant then return end
+        if not Global or not Global.player or not SetPhysicsConstant then return end
         local p = Global.player
         local gscale = (__psycoop_gravity_pct or 100) / 100.0
         local sscale = (__psycoop_player_speed_pct or 100) / 100.0
-        local gids = { PHYSICS_GRAVITY, PHYSICS_BUBBLEGRAVITY }
-        local i = 1
-        while i <= 2 do
-            local cid = gids[i]
-            if cid ~= nil then
-                if __psycoop_phys_base[cid] == nil then
-                    local bv = GetPhysicsConstant(cid)
-                    if bv and bv ~= 0 then __psycoop_phys_base[cid] = bv end
-                end
-                local base = __psycoop_phys_base[cid]
-                if base then
-                    SetPhysicsConstant(p, cid, base * gscale)
-                end
-            end
-            i = i + 1
+        -- Binary-verified default gravity constants (-1500) prevent cross-level baseline drift
+        if PHYSICS_GRAVITY ~= nil then SetPhysicsConstant(p, PHYSICS_GRAVITY, -1500.0 * gscale) end
+        if PHYSICS_BUBBLEGRAVITY ~= nil then SetPhysicsConstant(p, PHYSICS_BUBBLEGRAVITY, -1500.0 * gscale) end
+        if PHYSICS_RailGravity ~= nil then SetPhysicsConstant(p, PHYSICS_RailGravity, -1500.0 * gscale) end
+        if PHYSICS_RUNJUMPUPVEL ~= nil then
+            local jboost = 1.0
+            if gscale < 1.0 then jboost = 1.0 + (1.0 - gscale) * 0.45
+            elseif gscale > 1.0 then jboost = 1.0 / (1.0 + (gscale - 1.0) * 0.25) end
+            SetPhysicsConstant(p, PHYSICS_RUNJUMPUPVEL, 500.0 * jboost)
+        end
+        if SetPhysicsFlag and PHYSICS_ENHANCED_GRAVITY then
+            SetPhysicsFlag(p, PHYSICS_ENHANCED_GRAVITY, (gscale < 0.99) and 0 or 1)
         end
         local sids = {
             PHYSICS_MAXENGLISHSPEED,
+            PHYSICS_MAXENGLISHSPEED2,
+            PHYSICS_GroundWalkAccel,
+            PHYSICS_RUNJUMPFWDVEL,
             PHYSICS_BubbleMaxUserSpeed,
             PHYSICS_BubbleTerminalSpeed,
+            PHYSICS_BubbleAccel,
             PHYSICS_RAIL_MAXSPEED,
             PHYSICS_WATERMAXSPEED
         }
-        i = 1
-        while i <= 5 do
+        local i = 1
+        while i <= 9 do
             local cid = sids[i]
             if cid ~= nil then
-                if __psycoop_phys_base[cid] == nil then
+                if __psycoop_phys_base[cid] == nil and GetPhysicsConstant then
                     local bv = GetPhysicsConstant(cid)
                     if bv and bv ~= 0 then __psycoop_phys_base[cid] = bv end
                 end
@@ -6641,17 +6862,14 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
             i = i + 1
         end
         if SetEntityAnimSpeedScale then
-            local ascale = 1.0
-            if (__psycoop_player_speed_pct or 100) ~= 100 then
-                ascale = 0.75 + 0.25 * sscale
-                if ascale < 0.70 then ascale = 0.70 end
-                if ascale > 1.60 then ascale = 1.60 end
-            end
+            local ascale = sscale
+            if ascale < 0.50 then ascale = 0.50 elseif ascale > 2.50 then ascale = 2.50 end
             SetEntityAnimSpeedScale(p, ascale)
             if __psycoop_local_avatar then
                 SetEntityAnimSpeedScale(__psycoop_local_avatar, ascale)
             end
         end
+        if __psycoop_apply_player_scale then __psycoop_apply_player_scale() end
     end
 
     function __psycoop_set_physics_modifiers(gravPct, spdPct)
@@ -6700,7 +6918,7 @@ constexpr const char* kSharedLuaHelperChunk4b = R"lua(
         __psycoop_phys_ticks = (__psycoop_phys_ticks or 0) + 1
         if __psycoop_phys_dirty == 1 or __psycoop_phys_ticks >= 60 then
             __psycoop_phys_ticks = 0
-            if __psycoop_phys_dirty == 1 or (__psycoop_gravity_pct or 100) ~= 100 or (__psycoop_player_speed_pct or 100) ~= 100 then
+            if __psycoop_phys_dirty == 1 or (__psycoop_gravity_pct or 100) ~= 100 or (__psycoop_player_speed_pct or 100) ~= 100 or (__psycoop_player_scale_pct or 100) ~= 100 then
                 __psycoop_phys_dirty = 0
                 __psycoop_apply_player_physics()
             end

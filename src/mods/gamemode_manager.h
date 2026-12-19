@@ -19,6 +19,7 @@ enum class GameMode : std::uint8_t {
     Infection = 6,
     BossRush = 7,
     PsychicCrown = 8,
+    FloorIsLava = 9,
 };
 
 struct BossRushStage {
@@ -96,6 +97,10 @@ public:
                              const std::string& arena_level = "",
                              float round_seconds = 120.0f,
                              std::int64_t score_goal = 150);
+    void start_floor_is_lava(CoopNetworkManager& net,
+                             EngineAdapter* adapter,
+                             const std::string& arena_level = "",
+                             float round_seconds = 120.0f);
 
     // Starts or restarts a round for the currently active competitive/challenge mode (Host F10 shortcut)
     bool start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter);
@@ -140,6 +145,7 @@ private:
     void tick_infection(CoopNetworkManager& net, float dt_seconds);
     void tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_crown(CoopNetworkManager& net, float dt_seconds);
+    void tick_floor_is_lava(CoopNetworkManager& net, float dt_seconds);
     std::vector<std::uint8_t> pick_initial_seekers(const CoopNetworkManager& net, int desired_count, bool first_round);
 
     GameMode mode_ = GameMode::Coop;
@@ -186,6 +192,13 @@ private:
     float crown_score_accum_ = 0.0f;
     std::uint8_t crown_holder_idx_ = 0xFF;
     Vec3 crown_pos_{};
+    float lava_round_duration_sec_ = 120.0f;
+    float lava_base_y_ = 0.0f;
+    float lava_y_ = 55.0f;
+    float lava_phase_sec_ = 6.0f;
+    bool lava_active_ = false;
+    int lava_wave_ = 1;
+    std::int64_t last_published_lava_phase_ = -1;
     RoundState last_observed_round_state_ = RoundState::Waiting;
     std::string pending_arena_reanchor_level_;
     GameMode pending_arena_reanchor_mode_ = GameMode::Coop;

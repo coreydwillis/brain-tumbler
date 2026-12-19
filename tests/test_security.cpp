@@ -865,8 +865,8 @@ int main() {
 
     // 13. Levitation ball walk animation invariants & Diablo-style droppable synced 3D World Portals + /stats
     {
-        const std::string lua_src = std::string(kSharedLuaHelperChunk1) + kSharedLuaHelperChunk1b +
-                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3 + kSharedLuaHelperChunk3b;
+        std::string lua_src;
+        for (const char* ch : kSharedLuaHelperChunks) lua_src += ch;
         PSY_CHECK(lua_src.find("__psycoop_is_levitate_ball_anim") != std::string::npos);
         PSY_CHECK(lua_src.find("elseif lev_ball and not jump_anim then") != std::string::npos);
         PSY_CHECK(lua_src.find("elseif lev_ball and not is_jump_anim then") != std::string::npos);
@@ -990,8 +990,8 @@ int main() {
 
     // 14. v0.9.48 Collective Unconscious door-room travel (/cu, /cuportal) & Unlock All Items (/allitems)
     {
-        const std::string lua_src = std::string(kSharedLuaHelperChunk1) + kSharedLuaHelperChunk1b +
-                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3 + kSharedLuaHelperChunk3b;
+        std::string lua_src;
+        for (const char* ch : kSharedLuaHelperChunks) lua_src += ch;
         PSY_CHECK(lua_src.find("__psycoop_grant_all_items") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_open_all_cu_doors") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_enter_collective_unconscious") != std::string::npos);
@@ -1106,8 +1106,8 @@ int main() {
         PSY_CHECK(fred.has_value() && fred->mesh_path == "characters/fredbonaparte.plb" && fred->npc_move_anim == "anims/fred_bonaparte/psycoop_walk.jan");
         PSY_CHECK(chloe.has_value() && chloe->mesh_path == "characters/chloe.plb" && chloe->npc_move_anim == "anims/campkids/run01.jan");
 
-        const std::string lua_src = std::string(kSharedLuaHelperChunk1) + kSharedLuaHelperChunk1b +
-                                    kSharedLuaHelperChunk2 + kSharedLuaHelperChunk3 + kSharedLuaHelperChunk3b;
+        std::string lua_src;
+        for (const char* ch : kSharedLuaHelperChunks) lua_src += ch;
         PSY_CHECK(lua_src.find("__psycoop_music_watch_ticks") != std::string::npos);
         PSY_CHECK(lua_src.find("resumeLevelTheme") != std::string::npos);
         PSY_CHECK(lua_src.find("__psycoop_tick_player_collision") != std::string::npos);
@@ -1170,7 +1170,8 @@ int main() {
 
     // 16. v0.9.50 Multi-Player Boss Aggro, Cooperative Boss/Enemy Damage Sync & Enemy Difficulty Multipliers
     {
-        const std::string lua4 = std::string(kSharedLuaHelperChunk4) + kSharedLuaHelperChunk4b;
+        std::string lua4;
+        for (const char* ch : kSharedLuaHelperChunks) lua4 += ch;
         PSY_CHECK(lua4.find("__psycoop_tick_boss_aggro") != std::string::npos);
         PSY_CHECK(lua4.find("__psycoop_apply_enemy_damage") != std::string::npos);
         PSY_CHECK(lua4.find("__psycoop_hook_player_damage_scale") != std::string::npos);
@@ -1293,8 +1294,8 @@ int main() {
     // 17. v0.9.51 Bug Fixes (Level-Reload Rule Resync, Lua 4.0 Items Fix, 3D Mover Portals,
     //     Collision/PvP subtractHealth, Client Enemy Lock) & Features (Co-op Revive, Shared Heal, Boss HUD, Emotes)
     {
-        const std::string lua_all = std::string(kSharedLuaHelperChunk1b) + kSharedLuaHelperChunk3 +
-                                    kSharedLuaHelperChunk3b + kSharedLuaHelperChunk4 + kSharedLuaHelperChunk4b;
+        std::string lua_all;
+        for (const char* ch : kSharedLuaHelperChunks) lua_all += ch;
         // Verify Lua 4.0 truthiness fix for isInInventory (0 is truthy in Lua 4.0!)
         PSY_CHECK(lua_all.find("if has and has ~= 0 then return end") != std::string::npos);
         // Verify Mover-first 3D portal mesh with SetScale & beam pillar
@@ -2005,9 +2006,142 @@ int main() {
         PSY_CHECK(!build_mode_hud_panel(hnet, gm).photo_mode);
 
         // Verify Lua 4.0 spectate helpers exist in shared helper chunks
-        const std::string lua4 = std::string(kSharedLuaHelperChunk4);
+        std::string lua4;
+        for (const char* ch : kSharedLuaHelperChunks) lua4 += ch;
         PSY_CHECK(lua4.find("function __psycoop_spectate_tick(") != std::string::npos);
         PSY_CHECK(lua4.find("function __psycoop_spectate_stop()") != std::string::npos);
+
+        cnet.stop();
+        hnet.stop();
+    }
+
+    // 23. v0.9.60 Playtest Bug Fixes (Walk Anim, Spawn Voices, Enemy Visibility, CU Domain, Physics) + Floor Is Lava, Scale & Countdown
+    {
+        // 23a. Static regression guards on all 8 Lua 4.0 chunks:
+        //      - NEVER call 1-arg GetPsiBlastCharge() with 0 args (must use GetPlayerPsiBlastCharge())
+        //      - Voice bank preload supports forceAll=1 on local character switch
+        //      - Enemy sync enforces visibility & spawns dynamic enemy proxies
+        //      - Collective Unconscious finish wakes CU Domain & calls setEverything
+        //      - Physics modifiers apply full root-motion SetEntityAnimSpeedScale & disable PHYSICS_ENHANCED_GRAVITY in low gravity
+        std::string all_lua;
+        for (const char* ch : kSharedLuaHelperChunks) all_lua += ch;
+        PSY_CHECK(all_lua.find("GetPsiBlastCharge()") == std::string::npos);
+        PSY_CHECK(all_lua.find("GetPlayerPsiBlastCharge") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_preload_voice_banks(voiceBanks, 1)") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_ensure_npc_proxy") != std::string::npos);
+        PSY_CHECK(all_lua.find("function __psycoop_finish_cu_entry()") != std::string::npos);
+        PSY_CHECK(all_lua.find("SetEntityDomain") != std::string::npos);
+        PSY_CHECK(all_lua.find("PHYSICS_ENHANCED_GRAVITY") != std::string::npos);
+        PSY_CHECK(all_lua.find("function __psycoop_set_player_scale(") != std::string::npos);
+
+        // 23b. Live test: Floor Is Lava (10th gamemode), Character Scale, Synced Countdown, and C++-persisted CU entry
+        class Feature60Adapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState state{};
+            std::vector<std::string> ran_lua;
+            std::vector<std::string> played_sfx;
+            int last_scale = 100;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string& code) override { ran_lua.push_back(code); return true; }
+            void play_sound_cue(const std::string& cue) override { played_sfx.push_back(cue); }
+            void set_player_scale(int scale_pct) override { last_scale = scale_pct; }
+        };
+
+        Feature60Adapter had, cad;
+        had.state.position = Vec3{0.0f, 0.0f, 0.0f};
+        cad.state.position = Vec3{200.0f, 0.0f, 0.0f};
+        CoopNetworkManager hnet, cnet;
+        GameModeManager gm;
+        GameModeFxState hfx{}, cfx{};
+        hnet.set_lan_broadcast_enabled(false);
+        hnet.configure_world_entry(true, false, "CAMA", true, true);
+        PSY_CHECK(hnet.start_host(0, "LavaHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "LavaGuest"));
+        for (int i = 0; i < 20; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+
+        // Collective Unconscious warp from CAMA -> persists in C++ across CASA level reload and calls __psycoop_finish_cu_entry()!
+        had.ran_lua.clear();
+        PSY_CHECK(hnet.enter_collective_unconscious(had));
+        had.level = "CASA";
+        for (int i = 0; i < 25; ++i) hnet.tick(had, 0.05f);
+        bool saw_cu_finish = false;
+        for (const auto& l : had.ran_lua) {
+            if (l.find("__psycoop_finish_cu_entry") != std::string::npos) saw_cu_finish = true;
+        }
+        PSY_CHECK(saw_cu_finish);
+        had.level = "CAMA";
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+
+        // Character Scale (/tiny -> 55%, /giant -> 160%, /scale normal -> 100%) syncs to Client!
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/tiny"));
+        PSY_CHECK(hnet.player_scale_pct() == 55);
+        for (int i = 0; i < 12; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        tick_gamemode_effects(cnet, gm, cad, cfx);
+        PSY_CHECK(cnet.player_scale_pct() == 55);
+        PSY_CHECK(cad.last_scale == 55);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/giant"));
+        PSY_CHECK(hnet.player_scale_pct() == 160);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/scale normal"));
+        PSY_CHECK(hnet.player_scale_pct() == 100);
+
+        // Synced Psychic Countdown (/countdown 3 -> banner "3...", then "GO!! GO!! GO!!" -> clears)
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/countdown 3"));
+        PSY_CHECK(hnet.countdown_seconds_left() == 3);
+        PSY_CHECK(build_mode_hud_panel(hnet, gm).center_alert.find("3...") != std::string::npos);
+        for (int i = 0; i < 16; ++i) hnet.tick(had, 0.20f); // 3.2s -> hits GO! (0)
+        PSY_CHECK(hnet.countdown_seconds_left() == 0);
+        PSY_CHECK(build_mode_hud_panel(hnet, gm).center_alert == "GO!! GO!! GO!!");
+        for (int i = 0; i < 10; ++i) hnet.tick(had, 0.25f); // clears back to -1
+        PSY_CHECK(hnet.countdown_seconds_left() == -1);
+
+        // 10th Gamemode: Floor Is Lava (/lavastart -> climb high -> wave erupts -> low player eliminated -> high player wins!)
+        had.state.position = Vec3{0.0f, 0.0f, 0.0f};
+        cad.state.position = Vec3{200.0f, 0.0f, 0.0f};
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/lavastart CAMA 120"));
+        PSY_CHECK(gm.current_mode(hnet) == GameMode::FloorIsLava);
+        PSY_CHECK(gm.round_state(hnet) == RoundState::Active);
+        const ModeHudPanel lava_warn_hud = build_mode_hud_panel(hnet, gm);
+        PSY_CHECK(lava_warn_hud.title.find("FLOOR IS LAVA") != std::string::npos);
+        PSY_CHECK(lava_warn_hud.role_banner.find("ALTITUDE:") != std::string::npos);
+
+        // Host climbs high (y=250), Guest stays on floor (y=0); advance 6.2s -> Wave 1 erupts -> Guest eliminated -> Host wins!
+        had.state.position = Vec3{0.0f, 250.0f, 0.0f};
+        cad.state.position = Vec3{200.0f, 0.0f, 0.0f};
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        gm.tick(hnet, 6.2f, &had);
+        PSY_CHECK(gm.round_state(hnet) == RoundState::Ended);
+        PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("winner")) == "LavaHost");
+        tick_gamemode_effects(hnet, gm, had, hfx);
 
         cnet.stop();
         hnet.stop();
