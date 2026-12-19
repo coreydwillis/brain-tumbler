@@ -2378,191 +2378,9 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         end
     end
 
-    function __psycoop_set_hub_portal(enabled)
-        __psycoop_hub_portal_enabled = (enabled == 1) and 1 or 0
-        if __psycoop_hub_portal_enabled == 0 then
-            __psycoop_in_hub_portal = 0
-            if __psycoop_hub_portal_ent then
-                __psycoop_set_ent_visible(__psycoop_hub_portal_ent, 0)
-            end
-        end
-    end
-
-    function __psycoop_tick_hub_portal()
-        local is_hub = (__psycoop_level == "CAMA" or __psycoop_level == "CAMA_NIGHT")
-        if __psycoop_hub_portal_enabled ~= 1 or (not is_hub) or (not Global) or (not Global.player) then
-            __psycoop_in_hub_portal = 0
-            if __psycoop_hub_portal_ent then
-                __psycoop_set_ent_visible(__psycoop_hub_portal_ent, 0)
-            end
-            return
-        end
-        if not __psycoop_hub_portal_pos then
-            if (__psycoop_level_age or 0) < 15 or not GetPosition then return end
-            local px, py, pz = GetPosition(Global.player)
-            if not px then return end
-            local fx = 0
-            local fz = 320
-            if GetOrientation and sin and cos then
-                local rx, ry, rz = GetOrientation(Global.player)
-                if ry then
-                    local rad = ry * 0.0174532925
-                    fx = sin(rad) * 320
-                    fz = cos(rad) * 320
-                end
-            end
-            __psycoop_hub_portal_pos = {x = px + fx, y = py + 110, z = pz + fz}
-        end
-        local pp = __psycoop_hub_portal_pos
-        local ent = __psycoop_hub_portal_ent
-        if (not ent) or (IsDead and IsDead(ent) == 1) then
-            ent = __psycoop_spawn_fx_prop('PsyCoopHubPortal', 'characters/thoughtbubble.plb')
-            __psycoop_hub_portal_ent = ent
-            if ent and LoadAnim then
-                LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1)
-            end
-        end
-        __psycoop_hub_portal_yaw = (__psycoop_hub_portal_yaw or 0) + 3
-        if __psycoop_hub_portal_yaw >= 360 then __psycoop_hub_portal_yaw = __psycoop_hub_portal_yaw - 360 end
-        local cyc = (__psycoop_level_age or 0)
-        while cyc >= 60 do cyc = cyc - 60 end
-        local bob = cyc
-        if bob > 30 then bob = 60 - bob end
-        bob = (bob - 15) * 1.4
-        if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
-            SetPosition(ent, pp.x, pp.y + bob, pp.z)
-            if SetOrientation then SetOrientation(ent, 0, __psycoop_hub_portal_yaw, 0) end
-            if EnableAuras then EnableAuras(1) end
-            if SetEntityAuraColor then SetEntityAuraColor(ent, 0.85, 0.25, 1.0, 1.0) end
-            __psycoop_set_ent_visible(ent, 1)
-        end
-        local was_in = __psycoop_in_hub_portal or 0
-        local now_in = 0
-        if GetPosition then
-            local lx, ly, lz = GetPosition(Global.player)
-            if lx then
-                local ddx = lx - pp.x
-                local ddy = (ly + 80) - pp.y
-                local ddz = lz - pp.z
-                if (ddx * ddx + ddy * ddy + ddz * ddz) <= 78400 then
-                    now_in = 1
-                end
-            end
-        end
-        __psycoop_in_hub_portal = now_in
-        if now_in == 1 and was_in == 0 then
-            __psycoop_play_sfx("PsiBubbleRoll")
-        end
-        if DrawText then
-            if now_in == 1 then
-                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!", 1.0)
-            else
-                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world", 1.0)
-            end
-        end
-    end
-
-    function __psycoop_set_world_portal(slot, ownerName, srcLvl, destLvl, destLabel, x, y, z)
-        __psycoop_world_portals[slot] = {
-            owner = ownerName or "Player",
-            src = srcLvl or "",
-            dest = destLvl or "CAMA",
-            label = destLabel or (destLvl or "CAMA"),
-            x = x or 0,
-            y = y or 0,
-            z = z or 0,
-        }
-    end
-
-    function __psycoop_clear_world_portal(slot)
-        __psycoop_world_portals[slot] = nil
-        local ent = __psycoop_world_portal_ents[slot]
-        if ent then
-            if KillScript then KillScript(ent) end
-            __psycoop_world_portal_ents[slot] = nil
-        end
-        if __psycoop_near_portal_slot == slot then
-            __psycoop_near_portal_slot = -1
-        end
-    end
-
-    function __psycoop_tick_world_portals()
-        local best_slot = -1
-        local best_dist2 = 78400
-        local lx, ly, lz = nil, nil, nil
-        if Global and Global.player and GetPosition then
-            lx, ly, lz = GetPosition(Global.player)
-        end
-        local yaw = (__psycoop_hub_portal_yaw or 0) * 1.35
-        while yaw >= 360 do yaw = yaw - 360 end
-        local cyc = (__psycoop_level_age or 0)
-        while cyc >= 50 do cyc = cyc - 50 end
-        local bob = cyc
-        if bob > 25 then bob = 50 - bob end
-        bob = (bob - 12.5) * 1.3
-
-        local k, wp = next(__psycoop_world_portals, nil)
-        while k ~= nil do
-            local ent = __psycoop_world_portal_ents[k]
-            if wp and wp.src == __psycoop_level and Global and Global.player then
-                if (not ent) or (IsDead and IsDead(ent) == 1) then
-                    ent = __psycoop_spawn_fx_prop('PsyCoopDropPortal_' .. k, 'characters/thoughtbubble.plb')
-                    __psycoop_world_portal_ents[k] = ent
-                    if ent and LoadAnim then
-                        LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1)
-                    end
-                end
-                if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
-                    SetPosition(ent, wp.x, wp.y + bob, wp.z)
-                    if SetOrientation then SetOrientation(ent, 0, yaw, 0) end
-                    if EnableAuras then EnableAuras(1) end
-                    if SetEntityAuraColor then
-                        if wp.dest == "CAMA" then
-                            -- Diablo Town Portal cyan-blue glow
-                            SetEntityAuraColor(ent, 0.15, 0.90, 1.0, 1.0)
-                        else
-                            -- Destination Psychic Rift violet-magenta glow
-                            SetEntityAuraColor(ent, 0.88, 0.28, 1.0, 1.0)
-                        end
-                    end
-                    __psycoop_set_ent_visible(ent, 1)
-                end
-                local near_this = 0
-                if lx then
-                    local ddx = lx - wp.x
-                    local ddy = (ly + 80) - wp.y
-                    local ddz = lz - wp.z
-                    local d2 = ddx * ddx + ddy * ddy + ddz * ddz
-                    if d2 <= best_dist2 then
-                        best_dist2 = d2
-                        best_slot = k
-                        near_this = 1
-                    end
-                end
-                if DrawText then
-                    if near_this == 1 then
-                        DrawText(wp.x, wp.y + 115 + bob, wp.z, "[ PRESS E ] " .. wp.owner .. "'s Portal -> " .. wp.label, 1.0)
-                    else
-                        DrawText(wp.x, wp.y + 115 + bob, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label, 1.0)
-                    end
-                end
-            else
-                if ent then
-                    __psycoop_set_ent_visible(ent, 0)
-                end
-            end
-            k, wp = next(__psycoop_world_portals, k)
-        end
-        __psycoop_near_portal_slot = best_slot
-        if best_slot >= 0 and __psycoop_prev_near_portal ~= best_slot then
-            __psycoop_play_sfx("PsiBubbleRoll")
-        end
-        __psycoop_prev_near_portal = best_slot
-    end
-
     function __psycoop_tick_pings()
-        __psycoop_tick_hub_portal()
-        __psycoop_tick_world_portals()
+        if __psycoop_tick_hub_portal then __psycoop_tick_hub_portal() end
+        if __psycoop_tick_world_portals then __psycoop_tick_world_portals() end
         if __psycoop_emote_aura_ticks and __psycoop_emote_aura_ticks > 0 then
             __psycoop_emote_aura_ticks = __psycoop_emote_aura_ticks - 1
             if __psycoop_emote_aura_ticks == 0 then
@@ -2852,6 +2670,190 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk1b = R"lua(
+    function __psycoop_set_hub_portal(enabled)
+        __psycoop_hub_portal_enabled = (enabled == 1) and 1 or 0
+        if __psycoop_hub_portal_enabled == 0 then
+            __psycoop_in_hub_portal = 0
+            if __psycoop_hub_portal_ent then
+                __psycoop_set_ent_visible(__psycoop_hub_portal_ent, 0)
+            end
+        end
+    end
+
+    function __psycoop_tick_hub_portal()
+        local is_hub = (__psycoop_level == "CAMA" or __psycoop_level == "CAMA_NIGHT")
+        if __psycoop_hub_portal_enabled ~= 1 or (not is_hub) or (not Global) or (not Global.player) then
+            __psycoop_in_hub_portal = 0
+            if __psycoop_hub_portal_ent then
+                __psycoop_set_ent_visible(__psycoop_hub_portal_ent, 0)
+            end
+            return
+        end
+        if not __psycoop_hub_portal_pos then
+            if (__psycoop_level_age or 0) < 15 or not GetPosition then return end
+            local px, py, pz = GetPosition(Global.player)
+            if not px then return end
+            local fx = 0
+            local fz = 320
+            if GetOrientation and sin and cos then
+                local rx, ry, rz = GetOrientation(Global.player)
+                if ry then
+                    local rad = ry * 0.0174532925
+                    fx = sin(rad) * 320
+                    fz = cos(rad) * 320
+                end
+            end
+            __psycoop_hub_portal_pos = {x = px + fx, y = py + 110, z = pz + fz}
+        end
+        local pp = __psycoop_hub_portal_pos
+        local ent = __psycoop_hub_portal_ent
+        if (not ent) or (IsDead and IsDead(ent) == 1) then
+            ent = __psycoop_spawn_fx_prop('PsyCoopHubPortal', 'characters/thoughtbubble.plb')
+            __psycoop_hub_portal_ent = ent
+            if ent and LoadAnim then
+                LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1)
+            end
+        end
+        __psycoop_hub_portal_yaw = (__psycoop_hub_portal_yaw or 0) + 3
+        if __psycoop_hub_portal_yaw >= 360 then __psycoop_hub_portal_yaw = __psycoop_hub_portal_yaw - 360 end
+        local cyc = (__psycoop_level_age or 0)
+        while cyc >= 60 do cyc = cyc - 60 end
+        local bob = cyc
+        if bob > 30 then bob = 60 - bob end
+        bob = (bob - 15) * 1.4
+        if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
+            SetPosition(ent, pp.x, pp.y + bob, pp.z)
+            if SetOrientation then SetOrientation(ent, 0, __psycoop_hub_portal_yaw, 0) end
+            if EnableAuras then EnableAuras(1) end
+            if SetEntityAuraColor then SetEntityAuraColor(ent, 0.85, 0.25, 1.0, 1.0) end
+            __psycoop_set_ent_visible(ent, 1)
+        end
+        local was_in = __psycoop_in_hub_portal or 0
+        local now_in = 0
+        if GetPosition then
+            local lx, ly, lz = GetPosition(Global.player)
+            if lx then
+                local ddx = lx - pp.x
+                local ddy = (ly + 80) - pp.y
+                local ddz = lz - pp.z
+                if (ddx * ddx + ddy * ddy + ddz * ddz) <= 78400 then
+                    now_in = 1
+                end
+            end
+        end
+        __psycoop_in_hub_portal = now_in
+        if now_in == 1 and was_in == 0 then
+            __psycoop_play_sfx("PsiBubbleRoll")
+        end
+        if DrawText then
+            if now_in == 1 then
+                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Press E or F2 to pick any level!", 1.0)
+            else
+                DrawText(pp.x, pp.y + 115 + bob, pp.z, "[ PSYCHIC WARP PORTAL ] Walk here to warp to any world", 1.0)
+            end
+        end
+    end
+
+    function __psycoop_set_world_portal(slot, ownerName, srcLvl, destLvl, destLabel, x, y, z)
+        __psycoop_world_portals[slot] = {
+            owner = ownerName or "Player",
+            src = srcLvl or "",
+            dest = destLvl or "CAMA",
+            label = destLabel or (destLvl or "CAMA"),
+            x = x or 0,
+            y = y or 0,
+            z = z or 0,
+        }
+    end
+
+    function __psycoop_clear_world_portal(slot)
+        __psycoop_world_portals[slot] = nil
+        local ent = __psycoop_world_portal_ents[slot]
+        if ent then
+            if KillScript then KillScript(ent) end
+            __psycoop_world_portal_ents[slot] = nil
+        end
+        if __psycoop_near_portal_slot == slot then
+            __psycoop_near_portal_slot = -1
+        end
+    end
+
+    function __psycoop_tick_world_portals()
+        local best_slot = -1
+        local best_dist2 = 78400
+        local lx, ly, lz = nil, nil, nil
+        if Global and Global.player and GetPosition then
+            lx, ly, lz = GetPosition(Global.player)
+        end
+        __psycoop_hub_portal_yaw = (__psycoop_hub_portal_yaw or 0) + 3
+        if __psycoop_hub_portal_yaw >= 360 then __psycoop_hub_portal_yaw = __psycoop_hub_portal_yaw - 360 end
+        local yaw = __psycoop_hub_portal_yaw * 1.35
+        while yaw >= 360 do yaw = yaw - 360 end
+        local cyc = (__psycoop_level_age or 0)
+        while cyc >= 50 do cyc = cyc - 50 end
+        local bob = cyc
+        if bob > 25 then bob = 50 - bob end
+        bob = (bob - 12.5) * 1.3
+
+        local k, wp = next(__psycoop_world_portals, nil)
+        while k ~= nil do
+            local ent = __psycoop_world_portal_ents[k]
+            if wp and wp.src == __psycoop_level and Global and Global.player then
+                if (not ent) or (IsDead and IsDead(ent) == 1) then
+                    ent = __psycoop_spawn_fx_prop('PsyCoopDropPortal_' .. k, 'characters/thoughtbubble.plb')
+                    __psycoop_world_portal_ents[k] = ent
+                    if ent and LoadAnim then
+                        LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1)
+                    end
+                end
+                if ent and SetPosition and (not IsDead or IsDead(ent) ~= 1) then
+                    SetPosition(ent, wp.x, wp.y + bob, wp.z)
+                    if SetOrientation then SetOrientation(ent, 0, yaw, 0) end
+                    if EnableAuras then EnableAuras(1) end
+                    if SetEntityAuraColor then
+                        if wp.dest == "CAMA" then
+                            -- Diablo Town Portal cyan-blue glow
+                            SetEntityAuraColor(ent, 0.15, 0.90, 1.0, 1.0)
+                        else
+                            -- Destination Psychic Rift violet-magenta glow
+                            SetEntityAuraColor(ent, 0.88, 0.28, 1.0, 1.0)
+                        end
+                    end
+                    __psycoop_set_ent_visible(ent, 1)
+                end
+                local near_this = 0
+                if lx then
+                    local ddx = lx - wp.x
+                    local ddy = (ly + 80) - wp.y
+                    local ddz = lz - wp.z
+                    local d2 = ddx * ddx + ddy * ddy + ddz * ddz
+                    if d2 <= best_dist2 then
+                        best_dist2 = d2
+                        best_slot = k
+                        near_this = 1
+                    end
+                end
+                if DrawText then
+                    if near_this == 1 then
+                        DrawText(wp.x, wp.y + 115 + bob, wp.z, "[ PRESS E ] " .. wp.owner .. "'s Portal -> " .. wp.label, 1.0)
+                    else
+                        DrawText(wp.x, wp.y + 115 + bob, wp.z, "[ PORTAL ] " .. wp.owner .. " -> " .. wp.label, 1.0)
+                    end
+                end
+            else
+                if ent then
+                    __psycoop_set_ent_visible(ent, 0)
+                end
+            end
+            k, wp = next(__psycoop_world_portals, k)
+        end
+        __psycoop_near_portal_slot = best_slot
+        if best_slot >= 0 and __psycoop_prev_near_portal ~= best_slot then
+            __psycoop_play_sfx("PsiBubbleRoll")
+        end
+        __psycoop_prev_near_portal = best_slot
+    end
+
     -- Visual FX synchronization for remote puppets and local non-Raz avatars:
     -- Giant PSI melee fist (raz_meleearmrt_2.plb), double-jump/levitation/shield thought bubble
     -- (thoughtbubble.plb), PSI Blast beam (psirail.plb), invisibility fade, and Pyro/Confusion aura.
