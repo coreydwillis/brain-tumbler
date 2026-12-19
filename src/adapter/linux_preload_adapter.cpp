@@ -250,7 +250,11 @@ static void set_linux_mp_no_pause_menu(bool enable) {
 
 static bool is_linux_ingame_menu_open() {
     const auto& syms = linux_syms();
-    if (syms.is_ingame_menu_active == 0) return false;
+    if (syms.is_ingame_menu_active == 0 || syms.script_vm_singleton == 0) return false;
+    // EUIMenu is not constructed until after GameApp::InitRender / ScriptVM startup;
+    // calling IsInGameMenuActive during ERenderer::initPlatform() crashes with SIGSEGV.
+    void* vm = *reinterpret_cast<void**>(syms.script_vm_singleton);
+    if (!vm) return false;
     GameApp* app = *reinterpret_cast<GameApp**>(syms.game_app_singleton);
     if (!app) return false;
     void* ui_menu = *reinterpret_cast<void**>(reinterpret_cast<std::uint8_t*>(app) + gog_linux_addr::kGameAppUiMenuOff);
@@ -941,7 +945,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
     psycoop::g_mp_active.store(mp_session_live, std::memory_order_relaxed);
     psycoop::set_linux_mp_no_pause_menu(mp_session_live);
-    const bool native_menu_open = mp_session_live && psycoop::is_linux_ingame_menu_open();
+    const bool native_menu_open = mp_session_live && s.adapter.is_lua_ready() && psycoop::is_linux_ingame_menu_open();
     if (native_menu_open && !s.was_native_menu_open) {
         s.menu_sound_resume_ticks = 3;
     }

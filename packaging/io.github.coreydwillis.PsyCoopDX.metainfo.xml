@@ -50,7 +50,7 @@
   <releases>
     <release version="0.9.713" date="2026-12-19">
       <description>
-        <p>Fixed macOS character portrait discovery by recursively scanning Psychonauts.app (and its APFS clone) for any directory containing .ppf packfiles (PCLevelPackFiles, MacLevelPackFiles, Resources/Data, etc.), added an in-memory NSImage cache for smooth scrolling, and added portrait diagnostic logging to ~/Library/Logs/psycoopdx-launcher.log.</p>
+        <p>Fixed Linux startup SIGSEGV in EUIMenu::IsInGameMenuActive during ERenderer::initPlatform (guarded behind EScriptVM / Lua readiness before querying EUIMenu). Also fixed macOS character portrait discovery by recursively scanning Psychonauts.app (and its APFS clone) for any directory containing .ppf packfiles, added an in-memory NSImage cache, and added portrait diagnostic logging to ~/Library/Logs/psycoopdx-launcher.log.</p>
       </description>
     </release>
     <release version="0.9.712" date="2026-12-19">
