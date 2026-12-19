@@ -1168,6 +1168,128 @@ int main() {
         hnet.stop();
     }
 
+    // 16. v0.9.50 Multi-Player Boss Aggro, Cooperative Boss/Enemy Damage Sync & Enemy Difficulty Multipliers
+    {
+        const std::string lua4 = std::string(kSharedLuaHelperChunk4) + kSharedLuaHelperChunk4b;
+        PSY_CHECK(lua4.find("__psycoop_tick_boss_aggro") != std::string::npos);
+        PSY_CHECK(lua4.find("__psycoop_apply_enemy_damage") != std::string::npos);
+        PSY_CHECK(lua4.find("__psycoop_hook_player_damage_scale") != std::string::npos);
+        PSY_CHECK(lua4.find("__psycoop_set_enemy_difficulty") != std::string::npos);
+        PSY_CHECK(lua4.find("__psycoop_atan2_deg") != std::string::npos);
+        // Must NEVER call coroutine-yielding RotateTowards2D from non-yielding tick hook
+        PSY_CHECK(lua4.find("RotateTowards2D") == std::string::npos);
+
+        // Wire format round-trip for WorldEventKind::EnemyDamage ("ED")
+        const auto parsed_ed = parse_world_events_wire("ED|LLLL|Lungfish|2|1\nED|MMDM|DenMother|psiblast|0");
+        PSY_CHECK(parsed_ed.size() == 2);
+        PSY_CHECK(parsed_ed[0].kind == WorldEventKind::EnemyDamage);
+        PSY_CHECK(parsed_ed[0].scope == "LLLL" && parsed_ed[0].key == "Lungfish" &&
+                  parsed_ed[0].value == "2" && parsed_ed[0].is_number);
+        PSY_CHECK(parsed_ed[1].kind == WorldEventKind::EnemyDamage && !parsed_ed[1].is_number);
+        const std::string ed_lua = format_apply_world_event_lua(parsed_ed[0]);
+        PSY_CHECK(ed_lua.find("__psycoop_apply_world_event('ED', 'LLLL', 'Lungfish', '2', 1)") != std::string::npos);
+
+        class BossCombatAdapter final : public EngineAdapter {
+        public:
+            std::string level = "LLLL";
+            int dmg_pct = 100;
+            int hp_pct = 100;
+            int spd_pct = 100;
+            bool area_host = false;
+            int remote_ed_count = 0;
+            int attacker_notes = 0;
+            std::uint8_t last_attacker_slot = 0xFF;
+            std::string last_hit_entity;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return {}; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+            void set_enemy_difficulty(int d, int h, int s) override {
+                dmg_pct = d;
+                hp_pct = h;
+                spd_pct = s;
+            }
+            void set_area_host_status(bool is_ah) override { area_host = is_ah; }
+            void note_remote_enemy_attacker(std::uint8_t slot, const std::string& ent) override {
+                ++attacker_notes;
+                last_attacker_slot = slot;
+                last_hit_entity = ent;
+            }
+            void apply_remote_world_event(const WorldEvent& ev) override {
+                if (ev.kind == WorldEventKind::EnemyDamage) {
+                    ++remote_ed_count;
+                    last_hit_entity = ev.key;
+                }
+            }
+        };
+
+        BossCombatAdapter had;
+        BossCombatAdapter cad;
+        CoopNetworkManager hnet;
+        CoopNetworkManager cnet;
+        GameModeManager gm;
+        GameModeFxState hfx{};
+        GameModeFxState cfx{};
+        hnet.set_lan_broadcast_enabled(false);
+        hnet.configure_world_entry(true, false, "LLLL");
+        hnet.configure_coop_options(false, true, "");
+        hnet.configure_difficulty(150, 200, 125);
+        PSY_CHECK(hnet.start_host(0, "BossHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "BossClient"));
+        for (int i = 0; i < 15; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cnet.is_connected());
+        // Initial difficulty synced from Host to Client + Area-Host status set cleanly
+        PSY_CHECK(had.dmg_pct == 150 && had.hp_pct == 200 && had.spd_pct == 125);
+        PSY_CHECK(cad.dmg_pct == 150 && cad.hp_pct == 200 && cad.spd_pct == 125);
+        PSY_CHECK(cnet.enemy_damage_pct() == 150 && cnet.enemy_health_pct() == 200 && cnet.enemy_speed_pct() == 125);
+        PSY_CHECK(had.area_host && !cad.area_host);
+
+        // Client damages boss twice -> BOTH transient hits reach Host and note attacker slot without polluting world_events_!
+        const std::size_t before_events = hnet.world_event_count();
+        WorldEvent hit1{WorldEventKind::EnemyDamage, "LLLL", "Lungfish", "2", true};
+        PSY_CHECK(cnet.publish_world_event(hit1));
+        PSY_CHECK(cnet.publish_world_event(hit1));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(had.remote_ed_count == 2);
+        PSY_CHECK(had.attacker_notes == 2);
+        PSY_CHECK(had.last_attacker_slot == cnet.local_global_index());
+        PSY_CHECK(had.last_hit_entity == "Lungfish");
+        PSY_CHECK(hnet.world_event_count() == before_events);
+
+        // Live Host difficulty commands (/difficulty raid, /enemydmg 300, /enemyhp 400, /enemyspeed 175)
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/difficulty raid"));
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/enemydmg 300"));
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/enemyhp 350"));
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/enemyspeed 1.5x"));
+        for (int i = 0; i < 10; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            tick_gamemode_effects(hnet, gm, had, hfx);
+            tick_gamemode_effects(cnet, gm, cad, cfx);
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        }
+        PSY_CHECK(cad.dmg_pct == 300 && cad.hp_pct == 350 && cad.spd_pct == 150);
+        PSY_CHECK(cnet.enemy_damage_pct() == 300 && cnet.enemy_health_pct() == 350 && cnet.enemy_speed_pct() == 150);
+
+        cnet.leave_multiplayer(cad);
+        hnet.stop();
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }

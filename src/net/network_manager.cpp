@@ -190,6 +190,9 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.global_sync_table().set("unlock_all_items", unlock_all_items_);
     session_.global_sync_table().set("player_collision", player_collision_);
     session_.global_sync_table().set("friendly_fire", friendly_fire_);
+    session_.global_sync_table().set("enemy_damage_pct", static_cast<std::int64_t>(enemy_damage_pct_));
+    session_.global_sync_table().set("enemy_health_pct", static_cast<std::int64_t>(enemy_health_pct_));
+    session_.global_sync_table().set("enemy_speed_pct", static_cast<std::int64_t>(enemy_speed_pct_));
     session_.global_sync_table().set("free_roam_override", free_roam_override_);
     session_.global_sync_table().set("hub_warp_portal", hub_warp_portal_);
     if (unlock_all_powers_) {
@@ -300,6 +303,55 @@ void CoopNetworkManager::set_friendly_fire(bool enabled, EngineAdapter* adapter)
     }
     send_chat(friendly_fire_ ? "Friendly Fire (PvP) is now ON! Watch out for punches and PSI Blasts!"
                              : "Friendly Fire (PvP) is now OFF.");
+}
+
+int CoopNetworkManager::enemy_damage_pct() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("enemy_damage_pct");
+        if (v && std::holds_alternative<std::int64_t>(*v)) {
+            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 50, 400));
+        }
+    }
+    return enemy_damage_pct_;
+}
+
+int CoopNetworkManager::enemy_health_pct() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("enemy_health_pct");
+        if (v && std::holds_alternative<std::int64_t>(*v)) {
+            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 50, 500));
+        }
+    }
+    return enemy_health_pct_;
+}
+
+int CoopNetworkManager::enemy_speed_pct() const {
+    if (role_ == NetworkRole::Client) {
+        const auto v = session_.global_sync_table().get("enemy_speed_pct");
+        if (v && std::holds_alternative<std::int64_t>(*v)) {
+            return static_cast<int>(std::clamp<std::int64_t>(std::get<std::int64_t>(*v), 50, 250));
+        }
+    }
+    return enemy_speed_pct_;
+}
+
+void CoopNetworkManager::set_enemy_difficulty(int damage_pct, int health_pct, int speed_pct, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    enemy_damage_pct_ = std::clamp(damage_pct, 50, 400);
+    enemy_health_pct_ = std::clamp(health_pct, 50, 500);
+    enemy_speed_pct_ = std::clamp(speed_pct, 50, 250);
+    session_.global_sync_table().set("enemy_damage_pct", static_cast<std::int64_t>(enemy_damage_pct_));
+    session_.global_sync_table().set("enemy_health_pct", static_cast<std::int64_t>(enemy_health_pct_));
+    session_.global_sync_table().set("enemy_speed_pct", static_cast<std::int64_t>(enemy_speed_pct_));
+    const std::string summary = "Enemy Difficulty: DMG " + std::to_string(enemy_damage_pct_) +
+                                "% | HP " + std::to_string(enemy_health_pct_) +
+                                "% | SPD " + std::to_string(enemy_speed_pct_) + "%";
+    if (adapter) {
+        adapter->set_enemy_difficulty(enemy_damage_pct_, enemy_health_pct_, enemy_speed_pct_);
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message("[psycoopdx] " + summary);
+    }
+    send_chat(summary);
 }
 
 void CoopNetworkManager::set_keep_cutscenes(bool keep, EngineAdapter* adapter) {
@@ -2249,6 +2301,8 @@ std::string CoopNetworkManager::world_event_dedup_key(const WorldEvent& ev) {
             return "K:" + ev.scope + ":" + ev.key;
         case WorldEventKind::InventoryItem:
             return "I:" + ev.key;
+        case WorldEventKind::EnemyDamage:
+            return "ED:" + ev.scope + ":" + ev.key;
     }
     return "U:" + ev.scope + ":" + ev.key;
 }
@@ -2256,14 +2310,15 @@ std::string CoopNetworkManager::world_event_dedup_key(const WorldEvent& ev) {
 bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
     const std::uint8_t k = static_cast<std::uint8_t>(ev.kind);
     if (k < static_cast<std::uint8_t>(WorldEventKind::SavedVar) ||
-        k > static_cast<std::uint8_t>(WorldEventKind::InventoryItem)) {
+        k > static_cast<std::uint8_t>(WorldEventKind::EnemyDamage)) {
         return false;
     }
     ev.scope = sanitize_printable_text(ev.scope, 32);
     ev.key = sanitize_printable_text(ev.key, 96);
     ev.value = sanitize_printable_text(ev.value, 128);
     if (ev.key.empty()) return false;
-    if (ev.kind == WorldEventKind::EntityMessage && (ev.scope.empty() || ev.value.empty())) {
+    if ((ev.kind == WorldEventKind::EntityMessage || ev.kind == WorldEventKind::EnemyDamage) &&
+        (ev.scope.empty() || ev.value.empty())) {
         return false;
     }
     if (ev.kind == WorldEventKind::EntityDestroy && ev.scope.empty()) {
@@ -2278,26 +2333,29 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
     if (!sanitize_world_event(ev)) {
         return false;
     }
-    const std::string dkey = world_event_dedup_key(ev);
-    auto it = world_events_.find(dkey);
-    const bool repeatable_msg = (ev.kind == WorldEventKind::EntityMessage);
-    if (!repeatable_msg && it != world_events_.end() &&
-        it->second.kind == ev.kind &&
-        it->second.scope == ev.scope &&
-        it->second.key == ev.key &&
-        it->second.value == ev.value &&
-        it->second.is_number == ev.is_number) {
-        return false;
-    }
-    if (it == world_events_.end()) {
-        if (world_events_.size() >= kMaxWorldEvents) {
+    const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage);
+    if (!transient_combat) {
+        const std::string dkey = world_event_dedup_key(ev);
+        auto it = world_events_.find(dkey);
+        const bool repeatable_msg = (ev.kind == WorldEventKind::EntityMessage);
+        if (!repeatable_msg && it != world_events_.end() &&
+            it->second.kind == ev.kind &&
+            it->second.scope == ev.scope &&
+            it->second.key == ev.key &&
+            it->second.value == ev.value &&
+            it->second.is_number == ev.is_number) {
             return false;
         }
-        world_event_order_.push_back(dkey);
-    }
-    world_events_[dkey] = ev;
-    if (role_ == NetworkRole::Host) {
-        session_.global_sync_table().set("coopEvents", static_cast<std::int64_t>(world_events_.size()));
+        if (it == world_events_.end()) {
+            if (world_events_.size() >= kMaxWorldEvents) {
+                return false;
+            }
+            world_event_order_.push_back(dkey);
+        }
+        world_events_[dkey] = ev;
+        if (role_ == NetworkRole::Host) {
+            session_.global_sync_table().set("coopEvents", static_cast<std::int64_t>(world_events_.size()));
+        }
     }
 
     if (!connected_) {
@@ -2314,7 +2372,11 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
     w.finalize_header();
 
     if (role_ == NetworkRole::Host) {
-        broadcast_from_host(w.bytes());
+        if (transient_combat) {
+            broadcast_same_level_from_host(w.bytes(), ev.scope, local_global_index_);
+        } else {
+            broadcast_from_host(w.bytes());
+        }
     } else if (role_ == NetworkRole::Client) {
         send_packet_to_host(w.bytes());
     }
@@ -3224,26 +3286,33 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (!sanitize_world_event(ev)) return;
 
-            const std::string dkey = world_event_dedup_key(ev);
-            auto it = world_events_.find(dkey);
-            const bool repeatable_msg = (ev.kind == WorldEventKind::EntityMessage);
-            const bool is_dup = (!repeatable_msg && it != world_events_.end() &&
-                                 it->second.kind == ev.kind &&
-                                 it->second.scope == ev.scope &&
-                                 it->second.key == ev.key &&
-                                 it->second.value == ev.value &&
-                                 it->second.is_number == ev.is_number);
-            if (is_dup) return;
-            if (it == world_events_.end()) {
-                if (world_events_.size() >= kMaxWorldEvents) return;
-                world_event_order_.push_back(dkey);
+            const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage);
+            if (!transient_combat) {
+                const std::string dkey = world_event_dedup_key(ev);
+                auto it = world_events_.find(dkey);
+                const bool repeatable_msg = (ev.kind == WorldEventKind::EntityMessage);
+                const bool is_dup = (!repeatable_msg && it != world_events_.end() &&
+                                     it->second.kind == ev.kind &&
+                                     it->second.scope == ev.scope &&
+                                     it->second.key == ev.key &&
+                                     it->second.value == ev.value &&
+                                     it->second.is_number == ev.is_number);
+                if (is_dup) return;
+                if (it == world_events_.end()) {
+                    if (world_events_.size() >= kMaxWorldEvents) return;
+                    world_event_order_.push_back(dkey);
+                }
+                world_events_[dkey] = ev;
             }
-            world_events_[dkey] = ev;
 
             const bool level_scoped = (ev.kind == WorldEventKind::EntityMessage ||
-                                       ev.kind == WorldEventKind::EntityDestroy);
+                                       ev.kind == WorldEventKind::EntityDestroy ||
+                                       ev.kind == WorldEventKind::EnemyDamage);
             if (hdr.sender_global_index != local_global_index_ &&
                 (!level_scoped || ev.scope == last_local_level_)) {
+                if (ev.kind == WorldEventKind::EnemyDamage) {
+                    adapter.note_remote_enemy_attacker(hdr.sender_global_index, ev.key);
+                }
                 adapter.apply_remote_world_event(ev);
             }
             if (hdr.sender_global_index != local_global_index_) {
@@ -3262,8 +3331,12 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
             }
             if (role_ == NetworkRole::Host) {
-                session_.global_sync_table().set("coopEvents", static_cast<std::int64_t>(world_events_.size()));
-                broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                if (transient_combat) {
+                    broadcast_same_level_from_host(dgram.payload, ev.scope, hdr.sender_global_index);
+                } else {
+                    session_.global_sync_table().set("coopEvents", static_cast<std::int64_t>(world_events_.size()));
+                    broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                }
             }
             break;
         }

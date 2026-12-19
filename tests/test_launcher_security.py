@@ -518,10 +518,20 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn(required, char_ids)
 
         with tempfile.TemporaryDirectory() as tmp:
-            cfg = LauncherConfig(mode="host", player_collision=True, friendly_fire=True)
+            cfg = LauncherConfig(
+                mode="host",
+                player_collision=True,
+                friendly_fire=True,
+                enemy_damage_pct=200,
+                enemy_health_pct=300,
+                enemy_speed_pct=150,
+            )
             ini_text = write_ini(Path(tmp), cfg).read_text(encoding="utf-8")
             self.assertIn("player_collision = true", ini_text)
             self.assertIn("friendly_fire = true", ini_text)
+            self.assertIn("enemy_damage_pct = 200", ini_text)
+            self.assertIn("enemy_health_pct = 300", ini_text)
+            self.assertIn("enemy_speed_pct = 150", ini_text)
 
 
 if __name__ == "__main__":

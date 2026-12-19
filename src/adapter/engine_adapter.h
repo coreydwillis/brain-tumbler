@@ -94,6 +94,32 @@ public:
                              ? "if __psycoop_set_friendly_fire then __psycoop_set_friendly_fire(1) end"
                              : "if __psycoop_set_friendly_fire then __psycoop_set_friendly_fire(0) end");
     }
+    // Server-wide enemy & boss difficulty multipliers (percentages: 100 = 1.0x normal)
+    virtual void set_enemy_difficulty(int damage_pct, int health_pct, int speed_pct) {
+        execute_game_lua("if __psycoop_set_enemy_difficulty then __psycoop_set_enemy_difficulty(" +
+                         std::to_string(damage_pct) + ", " + std::to_string(health_pct) + ", " +
+                         std::to_string(speed_pct) + ") end");
+    }
+    // Inform Lua bridge whether this peer is the authoritative Area-Host for its current level
+    virtual void set_area_host_status(bool is_area_host) {
+        execute_game_lua(is_area_host
+                             ? "if __psycoop_set_area_host then __psycoop_set_area_host(1) end"
+                             : "if __psycoop_set_area_host then __psycoop_set_area_host(0) end");
+    }
+    // Record which remote player slot dealt damage to an enemy/boss so Area-Host shifts aggro fairly
+    virtual void note_remote_enemy_attacker(std::uint8_t attacker_index, const std::string& entity_name) {
+        std::string clean;
+        clean.reserve(entity_name.size() < 96 ? entity_name.size() : 96);
+        for (unsigned char c : entity_name) {
+            if (clean.size() >= 96) break;
+            if (c >= 0x20 && c <= 0x7E && c != '\'' && c != '\\' && c != '\n' && c != '\r') {
+                clean.push_back(static_cast<char>(c));
+            }
+        }
+        if (clean.empty()) return;
+        execute_game_lua("if __psycoop_note_enemy_attacker then __psycoop_note_enemy_attacker(" +
+                         std::to_string(static_cast<int>(attacker_index)) + ", '" + clean + "') end");
+    }
     virtual bool is_in_hub_portal() const { return false; }
     virtual bool is_in_cutscene() const { return false; }
 

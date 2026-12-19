@@ -153,6 +153,11 @@ public:
         player_collision_ = player_collision;
         friendly_fire_ = friendly_fire;
     }
+    void configure_difficulty(int enemy_damage_pct, int enemy_health_pct, int enemy_speed_pct) {
+        enemy_damage_pct_ = (enemy_damage_pct < 50) ? 50 : ((enemy_damage_pct > 400) ? 400 : enemy_damage_pct);
+        enemy_health_pct_ = (enemy_health_pct < 50) ? 50 : ((enemy_health_pct > 500) ? 500 : enemy_health_pct);
+        enemy_speed_pct_ = (enemy_speed_pct < 50) ? 50 : ((enemy_speed_pct > 250) ? 250 : enemy_speed_pct);
+    }
     void configure_coop_options(bool show_story_intro,
                                 bool free_roam_override,
                                 const std::string& save_slot,
@@ -180,6 +185,10 @@ public:
     void set_player_collision(bool enabled, EngineAdapter* adapter = nullptr);
     bool friendly_fire() const;
     void set_friendly_fire(bool enabled, EngineAdapter* adapter = nullptr);
+    int enemy_damage_pct() const;
+    int enemy_health_pct() const;
+    int enemy_speed_pct() const;
+    void set_enemy_difficulty(int damage_pct, int health_pct, int speed_pct, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
     bool relay_enabled() const { return relay_enabled_; }
     const std::string& room_code() const { return relay_room_code_; }
@@ -251,6 +260,9 @@ private:
     bool unlock_all_items_ = false;
     bool player_collision_ = false;
     bool friendly_fire_ = false;
+    int enemy_damage_pct_ = 100;
+    int enemy_health_pct_ = 100;
+    int enemy_speed_pct_ = 100;
     bool hub_warp_portal_ = true;
     bool show_story_intro_ = false;
     bool story_intro_played_ = false;

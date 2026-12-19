@@ -131,6 +131,9 @@ public struct CoopLaunchConfig: Sendable {
     public var scoreGoal: Int
     public var playerCollision: Bool
     public var friendlyFire: Bool
+    public var enemyDamagePct: Int
+    public var enemyHealthPct: Int
+    public var enemySpeedPct: Int
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
@@ -141,7 +144,8 @@ public struct CoopLaunchConfig: Sendable {
                 showStoryIntro: Bool = false, freeRoamOverride: Bool = false, coopSaveSlot: String = "",
                 hideTimeSec: Int = 20, roundTimeSec: Int = 180, caughtJoinSeekers: Bool = true,
                 initialSeekers: Int = 1, seekerStartMap: String = "CAMA", tagShieldSec: Int = 3,
-                scoreGoal: Int = 200, playerCollision: Bool = false, friendlyFire: Bool = false) {
+                scoreGoal: Int = 200, playerCollision: Bool = false, friendlyFire: Bool = false,
+                enemyDamagePct: Int = 100, enemyHealthPct: Int = 100, enemySpeedPct: Int = 100) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -172,6 +176,9 @@ public struct CoopLaunchConfig: Sendable {
         self.scoreGoal = scoreGoal
         self.playerCollision = playerCollision
         self.friendlyFire = friendlyFire
+        self.enemyDamagePct = enemyDamagePct
+        self.enemyHealthPct = enemyHealthPct
+        self.enemySpeedPct = enemySpeedPct
     }
 }
 
@@ -1153,6 +1160,9 @@ public enum GameLauncher {
         env["PSYCOOP_SCORE_GOAL"] = String(max(50, min(1000, config.scoreGoal)))
         env["PSYCOOP_PLAYER_COLLISION"] = config.playerCollision ? "1" : "0"
         env["PSYCOOP_FRIENDLY_FIRE"] = config.friendlyFire ? "1" : "0"
+        env["PSYCOOP_ENEMY_DAMAGE_PCT"] = String(max(50, min(400, config.enemyDamagePct)))
+        env["PSYCOOP_ENEMY_HEALTH_PCT"] = String(max(50, min(500, config.enemyHealthPct)))
+        env["PSYCOOP_ENEMY_SPEED_PCT"] = String(max(50, min(250, config.enemySpeedPct)))
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"

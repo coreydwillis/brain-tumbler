@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.49"
+$AppVersion = "0.9.50"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -634,6 +634,9 @@ function Launch-PsyCoop([hashtable]$opts) {
     $allItemsVal = if ($opts.UnlockAllItems) { "true" } else { "false" }
     $collVal = if ($opts.PlayerCollision) { "true" } else { "false" }
     $ffVal = if ($opts.FriendlyFire) { "true" } else { "false" }
+    $eDmgVal = if ($opts.EnemyDamagePct) { [Math]::Max(50, [Math]::Min(400, [int]$opts.EnemyDamagePct)) } else { 100 }
+    $eHpVal = if ($opts.EnemyHealthPct) { [Math]::Max(50, [Math]::Min(500, [int]$opts.EnemyHealthPct)) } else { 100 }
+    $eSpdVal = if ($opts.EnemySpeedPct) { [Math]::Max(50, [Math]::Min(250, [int]$opts.EnemySpeedPct)) } else { 100 }
     $portalVal = if ($null -ne $opts.HubWarpPortal -and -not $opts.HubWarpPortal) { "false" } else { "true" }
     $storyIntroVal = if ($opts.ShowStoryIntro) { "true" } else { "false" }
     $freeRoamVal = if ($opts.FreeRoamOverride) { "true" } else { "false" }
@@ -666,6 +669,9 @@ function Launch-PsyCoop([hashtable]$opts) {
         "unlock_all_items = $allItemsVal"
         "player_collision = $collVal"
         "friendly_fire = $ffVal"
+        "enemy_damage_pct = $eDmgVal"
+        "enemy_health_pct = $eHpVal"
+        "enemy_speed_pct = $eSpdVal"
         "hub_warp_portal = $portalVal"
         "show_story_intro = $storyIntroVal"
         "free_roam_override = $freeRoamVal"
@@ -826,6 +832,7 @@ $tabHost = New-Object System.Windows.Forms.TabPage
 $tabHost.Text = "  Host Game  "
 $tabHost.BackColor = $bgCard
 $tabHost.ForeColor = $fgText
+$tabHost.AutoScroll = $true
 $tabs.TabPages.Add($tabHost)
 
 $tabJoin = New-Object System.Windows.Forms.TabPage
@@ -1074,6 +1081,37 @@ $chkFriendlyFire.Location = New-Object System.Drawing.Point(290, 290)
 $chkFriendlyFire.AutoSize = $true
 $tabHost.Controls.Add($chkFriendlyFire)
 
+Add-FieldLabel $tabHost "Enemy Scaling:" 16 316 | Out-Null
+$EnemyDmgVals = @(50, 100, 150, 200, 300, 400)
+$cmbEnemyDmg = New-Object System.Windows.Forms.ComboBox
+$cmbEnemyDmg.DropDownStyle = "DropDownList"
+$cmbEnemyDmg.Location = New-Object System.Drawing.Point(130, 313)
+$cmbEnemyDmg.Size = New-Object System.Drawing.Size(124, 24)
+$cmbEnemyDmg.BackColor = $bgInput; $cmbEnemyDmg.ForeColor = $fgText
+@("DMG 0.5x", "DMG 1.0x", "DMG 1.5x", "DMG 2.0x", "DMG 3.0x", "DMG 4.0x") | ForEach-Object { [void]$cmbEnemyDmg.Items.Add($_) }
+$cmbEnemyDmg.SelectedIndex = 1
+$tabHost.Controls.Add($cmbEnemyDmg)
+
+$EnemyHpVals = @(50, 100, 150, 200, 300, 500)
+$cmbEnemyHp = New-Object System.Windows.Forms.ComboBox
+$cmbEnemyHp.DropDownStyle = "DropDownList"
+$cmbEnemyHp.Location = New-Object System.Drawing.Point(260, 313)
+$cmbEnemyHp.Size = New-Object System.Drawing.Size(124, 24)
+$cmbEnemyHp.BackColor = $bgInput; $cmbEnemyHp.ForeColor = $fgText
+@("HP 0.5x", "HP 1.0x", "HP 1.5x", "HP 2.0x", "HP 3.0x", "HP 5.0x") | ForEach-Object { [void]$cmbEnemyHp.Items.Add($_) }
+$cmbEnemyHp.SelectedIndex = 1
+$tabHost.Controls.Add($cmbEnemyHp)
+
+$EnemySpdVals = @(75, 100, 125, 150, 200)
+$cmbEnemySpd = New-Object System.Windows.Forms.ComboBox
+$cmbEnemySpd.DropDownStyle = "DropDownList"
+$cmbEnemySpd.Location = New-Object System.Drawing.Point(390, 313)
+$cmbEnemySpd.Size = New-Object System.Drawing.Size(130, 24)
+$cmbEnemySpd.BackColor = $bgInput; $cmbEnemySpd.ForeColor = $fgText
+@("SPD 0.75x", "SPD 1.0x", "SPD 1.25x", "SPD 1.5x", "SPD 2.0x") | ForEach-Object { [void]$cmbEnemySpd.Items.Add($_) }
+$cmbEnemySpd.SelectedIndex = 1
+$tabHost.Controls.Add($cmbEnemySpd)
+
 $chkSkipIntro = New-Object System.Windows.Forms.CheckBox
 $chkSkipIntro.Checked = $true
 $chkSkipIntro.Visible = $false
@@ -1103,7 +1141,7 @@ $chkFreeRoam.Add_CheckedChanged({ Update-HostModeUI })
 
 # Online Relay Panel (visible ONLY when "Online - PsyNet Relay" is selected)
 $pnlHostRelay = New-Object System.Windows.Forms.Panel
-$pnlHostRelay.Location = New-Object System.Drawing.Point(16, 294)
+$pnlHostRelay.Location = New-Object System.Drawing.Point(16, 344)
 $pnlHostRelay.Size = New-Object System.Drawing.Size(504, 114)
 $pnlHostRelay.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
 $pnlHostRelay.BorderStyle = "FixedSingle"
@@ -1165,7 +1203,7 @@ $pnlHostRelay.Controls.Add($lblHostRelayStatus)
 
 # Non-relay helper card (shown when LAN or Direct / Tailscale is selected)
 $pnlHostHint = New-Object System.Windows.Forms.Panel
-$pnlHostHint.Location = New-Object System.Drawing.Point(16, 294)
+$pnlHostHint.Location = New-Object System.Drawing.Point(16, 344)
 $pnlHostHint.Size = New-Object System.Drawing.Size(504, 62)
 $pnlHostHint.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
 $pnlHostHint.BorderStyle = "FixedSingle"
@@ -1178,7 +1216,7 @@ $pnlHostHint.Controls.Add($lblHostConnHint)
 $tabHost.Controls.Add($pnlHostHint)
 
 $pnlModePreview = New-Object System.Windows.Forms.Panel
-$pnlModePreview.Location = New-Object System.Drawing.Point(16, 364)
+$pnlModePreview.Location = New-Object System.Drawing.Point(16, 412)
 $pnlModePreview.Size = New-Object System.Drawing.Size(504, 44)
 $pnlModePreview.BackColor = $bgInput
 $pnlModePreview.BorderStyle = "FixedSingle"
@@ -1292,7 +1330,7 @@ $cmbHostMode.Add_SelectedIndexChanged({
 
 $btnHostLaunch = New-Object System.Windows.Forms.Button
 $btnHostLaunch.Text = "Host && Launch Psychonauts"
-$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 422)
+$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 464)
 $btnHostLaunch.Size = New-Object System.Drawing.Size(504, 42)
 $btnHostLaunch.BackColor = $accent
 $btnHostLaunch.ForeColor = [System.Drawing.Color]::White
@@ -1340,6 +1378,9 @@ $btnHostLaunch.Add_Click({
         UnlockAllItems    = if ($isCoop) { $chkUnlockItems.Checked } else { $true }
         PlayerCollision   = $chkPlayerCollision.Checked
         FriendlyFire      = $chkFriendlyFire.Checked
+        EnemyDamagePct    = $EnemyDmgVals[$cmbEnemyDmg.SelectedIndex]
+        EnemyHealthPct    = $EnemyHpVals[$cmbEnemyHp.SelectedIndex]
+        EnemySpeedPct     = $EnemySpdVals[$cmbEnemySpd.SelectedIndex]
         HubWarpPortal     = if ($isCoop) { $chkFreeRoam.Checked } else { $true }
         ShowStoryIntro    = if ($isCoop) { $chkStoryIntro.Checked } else { $false }
         FreeRoamOverride  = if ($isCoop) { $chkFreeRoam.Checked } else { $true }

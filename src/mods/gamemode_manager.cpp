@@ -1184,6 +1184,69 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/difficulty" || cmd == "/diff") {
+        std::string preset;
+        if (!(iss >> preset)) {
+            if (adapter) {
+                adapter->show_hud_message(
+                    "[psycoopdx] Enemy Difficulty: DMG " + std::to_string(net.enemy_damage_pct()) +
+                    "% | HP " + std::to_string(net.enemy_health_pct()) +
+                    "% | SPD " + std::to_string(net.enemy_speed_pct()) +
+                    "% (Presets: easy, normal, hard, nightmare, raid)");
+            }
+            return true;
+        }
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change Enemy Difficulty.");
+            return true;
+        }
+        for (char& c : preset) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (preset == "easy") {
+            net.set_enemy_difficulty(50, 75, 85, adapter);
+        } else if (preset == "normal" || preset == "default") {
+            net.set_enemy_difficulty(100, 100, 100, adapter);
+        } else if (preset == "hard") {
+            net.set_enemy_difficulty(150, 150, 125, adapter);
+        } else if (preset == "nightmare") {
+            net.set_enemy_difficulty(200, 250, 150, adapter);
+        } else if (preset == "raid" || preset == "boss") {
+            net.set_enemy_difficulty(250, 400, 150, adapter);
+        } else if (adapter) {
+            adapter->show_hud_message("[psycoopdx] Unknown preset. Use: /difficulty <easy|normal|hard|nightmare|raid>");
+        }
+        return true;
+    }
+
+    if (cmd == "/enemydmg" || cmd == "/enemyhp" || cmd == "/enemyspeed") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can adjust enemy difficulty multipliers.");
+            return true;
+        }
+        std::string arg;
+        if (!(iss >> arg)) {
+            if (adapter) {
+                adapter->show_hud_message(
+                    "[psycoopdx] Usage: /enemydmg <50-400> | /enemyhp <50-500> | /enemyspeed <50-250> (or 1.5x)");
+            }
+            return true;
+        }
+        for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        int pct = 100;
+        if (!arg.empty() && arg.back() == 'x') {
+            pct = static_cast<int>(std::atof(arg.c_str()) * 100.0 + 0.5);
+        } else {
+            pct = std::atoi(arg.c_str());
+        }
+        int dmg = net.enemy_damage_pct();
+        int hp = net.enemy_health_pct();
+        int spd = net.enemy_speed_pct();
+        if (cmd == "/enemydmg") dmg = pct;
+        else if (cmd == "/enemyhp") hp = pct;
+        else spd = pct;
+        net.set_enemy_difficulty(dmg, hp, spd, adapter);
+        return true;
+    }
+
     if (cmd == "/townportal" || cmd == "/tpportal") {
         if (adapter) {
             net.drop_world_portal("CAMA", *adapter);
@@ -1404,6 +1467,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 std::string("[psycoopdx] Server Rules: Mode=") + mname +
                 " | Cutscenes=" + (keep_cs ? "Story Co-op" : "Open-World") +
                 " | PSI Powers=" + (net.unlock_all_powers() ? "All 8 Unlocked" : "Progression") +
+                " | Enemies=" + std::to_string(net.enemy_damage_pct()) + "% DMG / " +
+                std::to_string(net.enemy_health_pct()) + "% HP / " +
+                std::to_string(net.enemy_speed_pct()) + "% SPD" +
                 " | Hub Portal=" + (net.hub_warp_portal() ? "ON" : "OFF") +
                 " | Lobby=" + (locked ? "LOCKED" : "Open") +
                 " | Players=" + std::to_string(count) + "/16");
@@ -1518,7 +1584,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (adapter) {
             adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /goto <world> | /worlds | /tp <p> | /unstuck | /w <p> <msg> | /ready | /players | /rules");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /warp <world> | /stopround | /allpowers | /lock | /bring | /kick | /ban | /cutscenes");
+                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /warp <world> | /difficulty <preset> | /enemydmg | /enemyhp | /enemyspeed | /collision | /ff | /allpowers | /allitems | /lock");
             }
         }
         return true;

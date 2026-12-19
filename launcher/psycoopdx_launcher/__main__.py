@@ -757,6 +757,68 @@ def run_gui(
             interact_group.add(self.friendly_fire_row)
             body.append(interact_group)
 
+            # Enemy & Boss Difficulty Multipliers (synced to all players)
+            diff_group = Adw.PreferencesGroup(
+                title=esc("Enemy & Boss Difficulty"),
+                description=esc("Scale enemy and boss health, damage, and speed across the whole server"),
+            )
+            self._enemy_dmg_opts = [
+                (50, "0.5x (Easy - 50%)"),
+                (100, "1.0x (Normal - 100%)"),
+                (150, "1.5x (Hard - 150%)"),
+                (200, "2.0x (Nightmare - 200%)"),
+                (300, "3.0x (Brutal - 300%)"),
+                (400, "4.0x (One-Hit - 400%)"),
+            ]
+            self.enemy_dmg_row = Adw.ComboRow(
+                title=esc("Enemy Damage"),
+                subtitle=esc("Damage dealt to players by enemies and bosses"),
+                model=Gtk.StringList.new([lbl for _, lbl in self._enemy_dmg_opts]),
+            )
+            edmg_vals = [v for v, _ in self._enemy_dmg_opts]
+            saved_edmg = int(self.prefs.get("enemy_damage_pct", 100))
+            self.enemy_dmg_row.set_selected(edmg_vals.index(saved_edmg) if saved_edmg in edmg_vals else 1)
+            self.enemy_dmg_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            diff_group.add(self.enemy_dmg_row)
+
+            self._enemy_hp_opts = [
+                (50, "0.5x (Easy - 50%)"),
+                (100, "1.0x (Normal - 100%)"),
+                (150, "1.5x (Hard - 150%)"),
+                (200, "2.0x (Co-op 2P - 200%)"),
+                (300, "3.0x (Co-op 4P - 300%)"),
+                (500, "5.0x (Boss Raid - 500%)"),
+            ]
+            self.enemy_hp_row = Adw.ComboRow(
+                title=esc("Enemy & Boss Health"),
+                subtitle=esc("Higher HP scales bosses for bigger co-op parties"),
+                model=Gtk.StringList.new([lbl for _, lbl in self._enemy_hp_opts]),
+            )
+            ehp_vals = [v for v, _ in self._enemy_hp_opts]
+            saved_ehp = int(self.prefs.get("enemy_health_pct", 100))
+            self.enemy_hp_row.set_selected(ehp_vals.index(saved_ehp) if saved_ehp in ehp_vals else 1)
+            self.enemy_hp_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            diff_group.add(self.enemy_hp_row)
+
+            self._enemy_spd_opts = [
+                (75, "0.75x (Slower - 75%)"),
+                (100, "1.0x (Normal - 100%)"),
+                (125, "1.25x (Fast - 125%)"),
+                (150, "1.5x (Turbo - 150%)"),
+                (200, "2.0x (Hyper - 200%)"),
+            ]
+            self.enemy_spd_row = Adw.ComboRow(
+                title=esc("Enemy & Boss Speed"),
+                subtitle=esc("Movement, chase, and attack speed multiplier"),
+                model=Gtk.StringList.new([lbl for _, lbl in self._enemy_spd_opts]),
+            )
+            espd_vals = [v for v, _ in self._enemy_spd_opts]
+            saved_espd = int(self.prefs.get("enemy_speed_pct", 100))
+            self.enemy_spd_row.set_selected(espd_vals.index(saved_espd) if saved_espd in espd_vals else 1)
+            self.enemy_spd_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            diff_group.add(self.enemy_spd_row)
+            body.append(diff_group)
+
             # Step 2: Simple 2-Way Connection Selector (Wi-Fi / Direct Invite vs Online Relay Server)
             conn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             conn_box.append(Gtk.Label(label="How Friends Join", xalign=0, css_classes=["heading"]))
@@ -1652,6 +1714,9 @@ def run_gui(
             self.prefs["unlock_all_items"] = self.unlock_all_items_row.get_active()
             self.prefs["player_collision"] = self.player_collision_row.get_active()
             self.prefs["friendly_fire"] = self.friendly_fire_row.get_active()
+            self.prefs["enemy_damage_pct"] = self._enemy_dmg_opts[self.enemy_dmg_row.get_selected()][0]
+            self.prefs["enemy_health_pct"] = self._enemy_hp_opts[self.enemy_hp_row.get_selected()][0]
+            self.prefs["enemy_speed_pct"] = self._enemy_spd_opts[self.enemy_spd_row.get_selected()][0]
             self.prefs["show_story_intro"] = self.show_story_intro_row.get_active()
             self.prefs["free_roam_override"] = self.free_roam_override_row.get_active()
             slot_idx = self.save_slot_row.get_selected()
@@ -2204,6 +2269,9 @@ def run_gui(
                 score_goal=SCORE_GOAL_OPTIONS[self.score_goal_row.get_selected()][0],
                 player_collision=self.player_collision_row.get_active(),
                 friendly_fire=self.friendly_fire_row.get_active(),
+                enemy_damage_pct=self._enemy_dmg_opts[self.enemy_dmg_row.get_selected()][0],
+                enemy_health_pct=self._enemy_hp_opts[self.enemy_hp_row.get_selected()][0],
+                enemy_speed_pct=self._enemy_spd_opts[self.enemy_spd_row.get_selected()][0],
             )
             self._do_launch(cfg)
 
