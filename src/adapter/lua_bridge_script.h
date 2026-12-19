@@ -3330,11 +3330,11 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
     function __psycoop_preload_voice_banks(pipeList, forceAll, forceReload)
         if not pipeList or pipeList == "" or not LoadSoundData then return end
         local age = __psycoop_level_age or 0
-        if forceAll ~= 1 then
+        -- forceAll: 0 = throttled single bank, 1 = unthrottled all banks, 2 = unthrottled single bank (character switch)
+        if forceAll ~= 1 and forceAll ~= 2 then
             if age > 120 and (__psycoop_last_bank_load_age or -999) > age - 180 then return end
             if (__psycoop_last_bank_load_age or -999) > age - 45 then return end
         end
-        -- Never force-reload already-loaded sound banks while a priority voice line is playing (prevents OpenAL stream cutoff)
         local allow_reload = (forceReload == 1 and __psycoop_is_priority_voice_active() == 0)
         local pos = 1
         local slen = strlen and strlen(pipeList) or 0
@@ -3403,7 +3403,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
             fi = fi + 1
         end
         if didRetry ~= 1 and __psycoop_local_voice_banks and __psycoop_local_voice_banks ~= "" then
-            __psycoop_preload_voice_banks(__psycoop_local_voice_banks, 1, 1)
+            __psycoop_preload_voice_banks(__psycoop_local_voice_banks, 2, 0)
             return __psycoop_play_random_sfx(pipeList, 1, isPriority, puppetId)
         end
         return 0
@@ -4835,7 +4835,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_local_emote_ticks = 0
         __psycoop_local_voice_banks = voiceBanks or ""
         if voiceBanks and voiceBanks ~= "" then
-            __psycoop_preload_voice_banks(voiceBanks, 0)
+            __psycoop_preload_voice_banks(voiceBanks, 2)
         end
     end
 
@@ -4849,7 +4849,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         __psycoop_puppet_djump_seq[id] = ""
         __psycoop_puppet_emote_ticks[id] = 0
         if voiceBanks and voiceBanks ~= "" then
-            __psycoop_preload_voice_banks(voiceBanks, 0)
+            __psycoop_preload_voice_banks(voiceBanks, 2)
         end
     end
 

@@ -2031,7 +2031,7 @@ int main() {
         for (const char* ch : kSharedLuaHelperChunks) all_lua += ch;
         PSY_CHECK(all_lua.find("GetPsiBlastCharge(") == std::string::npos);
         PSY_CHECK(all_lua.find("GetPlayerPsiBlastCharge(") == std::string::npos);
-        PSY_CHECK(all_lua.find("__psycoop_preload_voice_banks(voiceBanks, 0)") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_preload_voice_banks(voiceBanks, 2)") != std::string::npos);
         PSY_CHECK(all_lua.find("__psycoop_ensure_npc_proxy") != std::string::npos);
         PSY_CHECK(all_lua.find("function __psycoop_finish_cu_entry()") != std::string::npos);
         PSY_CHECK(all_lua.find("SetEntityDomain") != std::string::npos);
