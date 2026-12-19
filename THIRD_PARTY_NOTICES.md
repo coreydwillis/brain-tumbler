@@ -17,5 +17,6 @@ No proprietary *Psychonauts* files may ever be committed to this repository. Thi
 
 `.gitignore` explicitly blocks common *Psychonauts* asset extensions to prevent accidental commits.
 
-## 4. Embedded Third-Party Libraries (MIT)
+## 4. Embedded & Bundled Third-Party Libraries (MIT / zlib)
 - **Lua 5.4.7** (Copyright (C) 1994-2024 Lua.org, PUC-Rio), licensed under the **MIT License**. Compiled statically with hidden symbol visibility inside `psycoopdx_core` (omitting `io`, `os`, `package`, and `debug` libraries) to power the sandboxed community modding API.
+- **sdl12-compat** (Copyright (C) 1997-2026 Sam Lantinga & SDL contributors), licensed under the **zlib License**. Built as a 32-bit `libSDL-1.2.so.0` compatibility shim inside the Linux Flatpak bundle so *Psychonauts* runs natively on modern **Wayland** (via `org.freedesktop.Platform.Compat.i386` SDL2/SDL3) without requiring legacy X11 permissions.

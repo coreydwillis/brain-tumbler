@@ -6268,7 +6268,7 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!players[i].connected) continue;
         ++connected_cnt;
-        const bool caught = read_player_bool(net, i, "isCaught");
+        const bool caught = is_player_caught(net, i);
         if (caught) continue;
 
         bool eliminated = false;
@@ -6306,7 +6306,7 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
                 std::uint8_t killer = 0xFF;
                 float best_d = 450.0f;
                 for (std::uint8_t j = 0; j < kMaxPlayers; ++j) {
-                    if (j == i || !players[j].connected || read_player_bool(net, j, "isCaught") || !net.has_player_state(j)) continue;
+                    if (j == i || !players[j].connected || is_player_caught(net, j) || !net.has_player_state(j)) continue;
                     const float d = distance_3d(net.latest_player_state(i).position, net.latest_player_state(j).position);
                     if (d < best_d) { best_d = d; killer = j; }
                 }

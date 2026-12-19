@@ -734,12 +734,32 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     want_gamescope = (pl_settings.use_gamescope if pl_settings.found else True) and _gamescope_available()
     inherited_env = build_inherited_linux_env(pl_settings, using_gamescope=want_gamescope)
 
-    ld_parts = ["."]
+    compat_sdl_dir = Path("/app/share/psycoopdx/lib32")
+    has_flatpak_sdl_compat = is_flatpak() and (compat_sdl_dir / "libSDL-1.2.so.0").is_file()
+
+    ld_parts: list[str] = []
+    if has_flatpak_sdl_compat:
+        # Prefer bundled 32-bit sdl12-compat + Flatpak Compat.i386 SDL2/SDL3/OpenAL
+        # BEFORE "." so Psychonauts runs natively on Wayland inside the Flatpak sandbox.
+        ld_parts.append(str(compat_sdl_dir))
+        ld_parts.append("/app/lib/i386-linux-gnu")
+    ld_parts.append(".")
     existing_ld = os.environ.get("LD_LIBRARY_PATH", "")
     if existing_ld:
         ld_parts.append(existing_ld)
-    if is_flatpak() and "/app/lib/i386-linux-gnu" not in existing_ld:
+    if is_flatpak() and "/app/lib/i386-linux-gnu" not in ld_parts and "/app/lib/i386-linux-gnu" not in existing_ld:
         ld_parts.append("/app/lib/i386-linux-gnu")
+
+    if has_flatpak_sdl_compat and not want_gamescope:
+        inherited_env["SDL12COMPAT_OPENGL_SCALING"] = "0"
+        if os.environ.get("WAYLAND_DISPLAY"):
+            inherited_env["SDL_VIDEODRIVER"] = "wayland"
+            inherited_env["SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR"] = "1"
+        elif os.environ.get("DISPLAY"):
+            inherited_env["SDL_VIDEODRIVER"] = "x11"
+        # SDL2/SDL3 via sdl12-compat uses pipewire/pulseaudio automatically (SDL 1.2 "pulse" is invalid)
+        if inherited_env.get("SDL_AUDIODRIVER") == "pulse":
+            inherited_env.pop("SDL_AUDIODRIVER", None)
 
     env_prefix = [
         "env",

@@ -727,13 +727,21 @@ class LauncherSecurityTests(unittest.TestCase):
         for m in _re.finditer(r'constexpr const char\* (kSharedLuaHelperChunk\w+)\s*=\s*R"lua\((.*?)\)lua";', bridge_text, _re.S):
             self.assertLess(len(m.group(2)), 32768, f"{m.group(1)} exceeded Lua 4.0 32KB chunk limit")
 
-        # Issue #9: Flatpak properly sandboxed via Compat.i386 + GL32 without org.freedesktop.Flatpak sandbox escape
+        # Issue #9 & v0.9.71: Flatpak properly sandboxed via Compat.i386 + GL32 + native Wayland (sdl12-compat)
+        # without org.freedesktop.Flatpak sandbox escape, legacy --socket=x11, or --device=all
         self.assertNotIn("org.freedesktop.Flatpak", flatpak_sh)
         self.assertIn("org.freedesktop.Platform.Compat.i386", flatpak_sh)
         self.assertIn("org.freedesktop.Platform.GL32", flatpak_sh)
         self.assertIn("--allow=multiarch", flatpak_sh)
-        self.assertIn("--socket=x11", flatpak_sh)
+        self.assertIn("--socket=wayland", flatpak_sh)
+        self.assertIn("--socket=fallback-x11", flatpak_sh)
+        self.assertNotIn("--socket=x11", flatpak_sh)
+        self.assertIn("--device=dri", flatpak_sh)
+        self.assertNotIn("--device=all", flatpak_sh)
         self.assertIn("--socket=pulseaudio", flatpak_sh)
+        self.assertIn("app-info/icons/flatpak/256x256", flatpak_sh)
+        self.assertIn("libSDL-1.2.so.0", flatpak_sh)
+        self.assertIn("ERROR: build-linux32/libpsycoopdx.so not found", flatpak_sh)
         self.assertNotIn("flatpak-spawn", core_py)
         self.assertNotIn("flatpak-spawn", sync_py)
 

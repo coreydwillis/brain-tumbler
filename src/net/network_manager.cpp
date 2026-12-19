@@ -89,10 +89,6 @@ int match_emote_wheel_slot(const std::string& text) {
     return -1;
 }
 
-bool is_quick_emote_text(const std::string& text) {
-    return match_emote_wheel_slot(text) >= 0;
-}
-
 void announce_progression_milestones(const SavedProgression& before,
                                      const SavedProgression& after,
                                      const std::string& who,

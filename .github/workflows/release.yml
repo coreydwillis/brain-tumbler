@@ -19,14 +19,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install 32-bit multilib toolchain and Flatpak
-        run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils librsvg2-common
+      - name: Install 32-bit multilib toolchain, SDL2 headers, and Flatpak
+        run: sudo apt-get update && sudo apt-get install -y g++-multilib libsdl2-dev flatpak appstream desktop-file-utils librsvg2-common
 
       - name: Configure and build libpsycoopdx.so (Linux 32-bit)
         run: |
           cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON
           cmake --build build-linux32 --parallel
           ctest --test-dir build-linux32 --output-on-failure
+
+      - name: Build 32-bit sdl12-compat (native Wayland support for Flatpak)
+        run: |
+          curl -sSL https://github.com/libsdl-org/sdl12-compat/releases/download/release-1.2.78/sdl12-compat-1.2.78.tar.gz -o sdl12-compat.tar.gz
+          echo "bdc5277cf3a8ae18c7493a7d4d0867c53439a9e5a661133dcf1f2eb0b9ddca4d  sdl12-compat.tar.gz" | sha256sum -c -
+          tar -xzf sdl12-compat.tar.gz
+          cmake -S sdl12-compat-1.2.78 -B build-sdl12-compat \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-m32" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-m32" \
+            -DSDL2_INCLUDE_DIR=/usr/include/SDL2 \
+            -DSDL12TESTS=OFF \
+            -DSDL12DEVEL=OFF
+          cmake --build build-sdl12-compat --parallel
+          file -L build-sdl12-compat/libSDL-1.2.so.0 | grep -q "ELF 32-bit"
 
       - name: Package Linux x86 release archive
         run: |

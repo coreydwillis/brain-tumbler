@@ -31,6 +31,13 @@ ln -s ../share/psycoopdx/psycoopdx-launcher "$files/bin/psycoopdx-launcher"
 
 if [ -f "build-linux32/libpsycoopdx.so" ]; then
     cp "build-linux32/libpsycoopdx.so" "$lib/"
+elif [ "${PSYCOOP_ALLOW_NO_SO:-0}" != "1" ]; then
+    echo "ERROR: build-linux32/libpsycoopdx.so not found! Build the 32-bit adapter before packaging the Flatpak." >&2
+    exit 1
+fi
+if [ -f "build-sdl12-compat/libSDL-1.2.so.0" ]; then
+    mkdir -p "$lib/lib32"
+    cp -L "build-sdl12-compat/libSDL-1.2.so.0" "$lib/lib32/libSDL-1.2.so.0"
 fi
 cp -R mods "$lib/"
 cp LICENSE CREDITS.md THIRD_PARTY_NOTICES.md "$files/share/licenses/$id/"
@@ -53,23 +60,33 @@ if command -v appstreamcli >/dev/null 2>&1; then
 fi
 # Fallback AppStream catalog XML when appstreamcli-compose plugin isn't installed on CI
 if [ ! -f "$files/share/app-info/xmls/$id.xml.gz" ] && [ ! -f "$files/share/app-info/xmls/flatpak.xml.gz" ]; then
-    mkdir -p "$files/share/app-info/xmls"
-    python3 - "$files/share/metainfo/$id.metainfo.xml" "$files/share/app-info/xmls/$id.xml.gz" <<'PYEOF'
+    mkdir -p "$files/share/app-info/xmls" \
+        "$files/share/app-info/icons/flatpak/256x256" \
+        "$files/share/app-info/icons/flatpak/128x128"
+    if [ -f "packaging/psycoopdx-256.png" ]; then
+        cp "packaging/psycoopdx-256.png" "$files/share/app-info/icons/flatpak/256x256/$id.png"
+        cp "packaging/psycoopdx-256.png" "$files/share/app-info/icons/flatpak/128x128/$id.png"
+    fi
+    python3 - "$files/share/metainfo/$id.metainfo.xml" "$files/share/app-info/xmls/$id.xml.gz" "$id" <<'PYEOF'
 import gzip, sys, xml.etree.ElementTree as ET
-src, dst = sys.argv[1], sys.argv[2]
+src, dst, app_id = sys.argv[1], sys.argv[2], sys.argv[3]
 comp = ET.parse(src).getroot()
+cached_icon = ET.SubElement(comp, "icon", {"type": "cached", "width": "256", "height": "256"})
+cached_icon.text = f"{app_id}.png"
+stock_icon = ET.SubElement(comp, "icon", {"type": "stock"})
+stock_icon.text = app_id
 root = ET.Element("components", {"version": "0.14", "origin": "flatpak"})
 root.append(comp)
 with gzip.open(dst, "wb") as f:
     f.write(b'<?xml version="1.0" encoding="UTF-8"?>\n')
-    f.write(ET.tostring(root, encoding="utf-8"))
+    f.write(ET.tostring(root, encoding="utf-8") + b"\n")
 PYEOF
 fi
 
 flatpak build-finish "$app" --command=psycoopdx-launcher \
-    --socket=wayland --socket=x11 --socket=pulseaudio \
+    --socket=wayland --socket=fallback-x11 --socket=pulseaudio \
     --share=ipc --share=network \
-    --device=all --allow=multiarch \
+    --device=dri --allow=multiarch \
     --env=LD_LIBRARY_PATH=/app/lib:/app/lib/i386-linux-gnu \
     --filesystem=~/Games:create --filesystem="~/GOG Games:rw" --filesystem=/run/media:rw \
     --filesystem=~/.local/share/Psychonauts:create \
