@@ -194,11 +194,19 @@ def run_gui(
 
     class PsyCoopWindow(Adw.ApplicationWindow):
         def __init__(self, app: Adw.Application, game_dir: Path, prefs: dict):
+            try:
+                win_w = max(780, min(1600, int(prefs.get("window_width", 1040))))
+            except (TypeError, ValueError):
+                win_w = 1040
+            try:
+                win_h = max(580, min(1200, int(prefs.get("window_height", 740))))
+            except (TypeError, ValueError):
+                win_h = 740
             super().__init__(
                 application=app,
                 title=APP_NAME,
-                default_width=920,
-                default_height=660,
+                default_width=win_w,
+                default_height=win_h,
             )
             self.set_size_request(360, 480)
             self.prefs = prefs
@@ -246,8 +254,8 @@ def run_gui(
             self.set_content(self.toast_overlay)
 
             self.split_view = Adw.NavigationSplitView(
-                min_sidebar_width=235,
-                max_sidebar_width=270,
+                min_sidebar_width=210,
+                max_sidebar_width=250,
             )
             self.toast_overlay.set_child(self.split_view)
 
@@ -450,7 +458,11 @@ def run_gui(
             self.update_banner.connect("button-clicked", self._on_install_update_clicked)
             content_toolbar.add_top_bar(self.update_banner)
 
-            self.content_stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+            self.content_stack = Gtk.Stack(
+                transition_type=Gtk.StackTransitionType.CROSSFADE,
+                hhomogeneous=False,
+                vhomogeneous=False,
+            )
             self.content_stack.add_named(self._build_host_page(), "host")
             self.content_stack.add_named(self._build_join_page(), "join")
             self.content_stack.add_named(self._build_profile_page(), "profile")
@@ -463,14 +475,19 @@ def run_gui(
 
         def _wrap_clamped_page(self, body: Gtk.Box) -> Gtk.ScrolledWindow:
             clamp = Adw.Clamp(
-                maximum_size=760,
+                maximum_size=800,
                 margin_top=22,
                 margin_bottom=28,
                 margin_start=20,
                 margin_end=20,
             )
             clamp.set_child(body)
-            return Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=clamp)
+            return Gtk.ScrolledWindow(
+                hscrollbar_policy=Gtk.PolicyType.NEVER,
+                propagate_natural_width=False,
+                propagate_natural_height=False,
+                child=clamp,
+            )
 
         # ---- PAGE 1: HOST LOBBY ----
 
@@ -2377,6 +2394,15 @@ def run_gui(
             return False
 
         def _on_close(self, *_args) -> bool:
+            try:
+                w = int(self.get_width() or 0)
+                h = int(self.get_height() or 0)
+                if w >= 600 and h >= 480:
+                    self.prefs["window_width"] = w
+                    self.prefs["window_height"] = h
+                    save_prefs(self.prefs)
+            except Exception:
+                pass
             self.scanner.stop()
             return False
 
