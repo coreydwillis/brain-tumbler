@@ -978,6 +978,7 @@ inline std::vector<WorldEvent> parse_world_events_wire(const std::string& wire) 
                 else if (parts[0] == "SM") ev.kind = WorldEventKind::EntityMessage;
                 else if (parts[0] == "KILL") ev.kind = WorldEventKind::EntityDestroy;
                 else if (parts[0] == "INV") ev.kind = WorldEventKind::InventoryItem;
+                else if (parts[0] == "ED") ev.kind = WorldEventKind::EnemyDamage;
                 else {
                     if (nl == std::string::npos) break;
                     pos = nl + 1;
@@ -1005,6 +1006,7 @@ inline std::string format_apply_world_event_lua(const WorldEvent& ev) {
     else if (ev.kind == WorldEventKind::EntityMessage) kind_code = "SM";
     else if (ev.kind == WorldEventKind::EntityDestroy) kind_code = "KILL";
     else if (ev.kind == WorldEventKind::InventoryItem) kind_code = "INV";
+    else if (ev.kind == WorldEventKind::EnemyDamage) kind_code = "ED";
     return std::string("__psycoop_apply_world_event('") + kind_code + "', '" +
            escape_lua_single_quoted_str(ev.scope, 32) + "', '" +
            escape_lua_single_quoted_str(ev.key, 96) + "', '" +
@@ -1096,6 +1098,12 @@ struct GameModeFxState {
     bool player_collision_synced = false;
     bool last_friendly_fire = false;
     bool friendly_fire_synced = false;
+    int last_enemy_damage_pct = 100;
+    int last_enemy_health_pct = 100;
+    int last_enemy_speed_pct = 100;
+    bool enemy_difficulty_synced = false;
+    bool last_is_area_host = false;
+    bool area_host_synced = false;
     std::array<std::string, kMaxPlayers> last_world_portal_sig{};
 };
 
@@ -1138,6 +1146,8 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.unlock_cu_doors_synced = false;
         fx.player_collision_synced = false;
         fx.friendly_fire_synced = false;
+        fx.enemy_difficulty_synced = false;
+        fx.area_host_synced = false;
         fx.initialized = false;
         return;
     }
@@ -1199,6 +1209,23 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.friendly_fire_synced = true;
         fx.last_friendly_fire = want_ff;
         adapter.set_friendly_fire(want_ff);
+    }
+    const int want_edmg = net.enemy_damage_pct();
+    const int want_ehp = net.enemy_health_pct();
+    const int want_espd = net.enemy_speed_pct();
+    if (!fx.enemy_difficulty_synced || want_edmg != fx.last_enemy_damage_pct ||
+        want_ehp != fx.last_enemy_health_pct || want_espd != fx.last_enemy_speed_pct) {
+        fx.enemy_difficulty_synced = true;
+        fx.last_enemy_damage_pct = want_edmg;
+        fx.last_enemy_health_pct = want_ehp;
+        fx.last_enemy_speed_pct = want_espd;
+        adapter.set_enemy_difficulty(want_edmg, want_ehp, want_espd);
+    }
+    const bool want_area_host = net.session().network_players()[me_idx].is_area_host;
+    if (!fx.area_host_synced || want_area_host != fx.last_is_area_host) {
+        fx.area_host_synced = true;
+        fx.last_is_area_host = want_area_host;
+        adapter.set_area_host_status(want_area_host);
     }
 
     // 1a2. Synchronize Diablo-style player-dropped 3D World Portals across all peers
@@ -2121,6 +2148,10 @@ if __psycoop_helpers_loaded == 1 then return end
                         if GamePrint then GamePrint('[psycoopdx] Shared co-op inventory item: ' .. key) end
                     end
                 end
+            end
+        elseif kind == "ED" then
+            if __psycoop_apply_enemy_damage then
+                __psycoop_apply_enemy_damage(scope, key, val, isNum)
             end
         end
         __psycoop_remote_event = 0
@@ -3297,6 +3328,9 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
                 end
             end
         end
+        if __psycoop_client_check_boss_attack then
+            __psycoop_client_check_boss_attack(ent, name, x, y, z, anim)
+        end
     end
 )lua";
 
@@ -3766,6 +3800,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
             __psycoop_fx_aura_ticks = {}
             __psycoop_ping_ents = {}
             __psycoop_ping_ticks = {}
+            if __psycoop_reset_boss_combat then __psycoop_reset_boss_combat() end
         else
             __psycoop_level_age = __psycoop_level_age + 1
             if (__psycoop_voice_cd_ticks or 0) > 0 then
@@ -4279,6 +4314,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             __psycoop_ff_last_seq[id] = aseq
             __psycoop_ff_iframes = 24
             local p = Global.player
+            __psycoop_in_ff_dmg = 1
             if p.addHealth then
                 p:addHealth(-dmg)
             elseif p.stats and p.stats.psiHealth then
@@ -4286,6 +4322,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 if nh < 1 then nh = 1 end
                 p.stats.psiHealth = nh
             end
+            __psycoop_in_ff_dmg = 0
             if SetVelocity then
                 local nx = (dist > 1.0) and (dx / dist) or 1.0
                 local nz = (dist > 1.0) and (dz / dist) or 0.0
@@ -4418,6 +4455,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
         local lvl = __psycoop_level or ""
         if lvl == "" or lvl == "STMU" or lvl == "MENU" or lvl == "INIT" or lvl == "ST00" then return end
         if __psycoop_tick_player_collision then __psycoop_tick_player_collision() end
+        if __psycoop_tick_boss_combat then __psycoop_tick_boss_combat() end
         -- Music Watchdog: every ~45 ticks (~1.5s), if the level theme stopped unexpectedly outside a cutscene
         -- (e.g. OpenAL streaming underrun or skipped-cutscene stopLevelTheme), resume it immediately.
         __psycoop_music_watch_ticks = (__psycoop_music_watch_ticks or 0) + 1
@@ -4464,12 +4502,728 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
     __psycoop_helpers_loaded = 1
 )lua";
 
+constexpr const char* kSharedLuaHelperChunk4 = R"lua(
+    -- Multi-Player Boss Aggro, Cooperative Boss/Enemy Damage Sync, and Enemy Difficulty Engine (Lua 4.0)
+    __psycoop_is_area_host = 0
+    __psycoop_enemy_dmg_pct = 100
+    __psycoop_enemy_hp_pct = 100
+    __psycoop_enemy_spd_pct = 100
+    __psycoop_in_ff_dmg = 0
+    __psycoop_player_dmg_accum = 0.0
+    __psycoop_boss_scan_ticks = 0
+    __psycoop_boss_aggro_ticks = 0
+    __psycoop_boss_rot_ticks = 0
+    __psycoop_boss_rot_idx = 0
+    __psycoop_boss_hit_iframes = 0
+    __psycoop_tracked_enemies = {}
+    __psycoop_enemy_threat = {}
+    __psycoop_enemy_target_slot = {}
+    __psycoop_enemy_last_local_hit = {}
+    __psycoop_enemy_last_remote_hit = {}
+    __psycoop_local_atk_pending_seq = ""
+    __psycoop_local_atk_pending_anim = ""
+    __psycoop_local_atk_pending_ticks = 0
+    __psycoop_local_atk_last_seq = ""
+
+    function __psycoop_reset_boss_combat()
+        __psycoop_tracked_enemies = {}
+        __psycoop_enemy_threat = {}
+        __psycoop_enemy_target_slot = {}
+        __psycoop_enemy_last_local_hit = {}
+        __psycoop_enemy_last_remote_hit = {}
+        __psycoop_boss_scan_ticks = 0
+        __psycoop_boss_aggro_ticks = 0
+        __psycoop_boss_rot_ticks = 0
+        __psycoop_boss_hit_iframes = 0
+        __psycoop_player_dmg_accum = 0.0
+        __psycoop_local_atk_pending_seq = ""
+        __psycoop_local_atk_pending_anim = ""
+        __psycoop_local_atk_pending_ticks = 0
+        __psycoop_local_atk_last_seq = ""
+    end
+
+    function __psycoop_set_area_host(isHost)
+        __psycoop_is_area_host = (isHost == 1) and 1 or 0
+    end
+
+    function __psycoop_note_enemy_attacker(slot, entName)
+        if not entName or entName == "" then return end
+        local key = entName .. ":" .. tostring(slot)
+        local cur = __psycoop_enemy_threat[key] or 0.0
+        cur = cur + 1400.0
+        if cur > 4500.0 then cur = 4500.0 end
+        __psycoop_enemy_threat[key] = cur
+        __psycoop_enemy_last_remote_hit[entName] = __psycoop_level_age or 0
+    end
+
+    function __psycoop_is_boss_entity(ent)
+        if not ent or type(ent) ~= "table" then return 0 end
+        if ent.modes or ent.orderedModes or ent.setHealthBar or ent.subtractHealthLevel or ent.maxHP then
+            return 1
+        end
+        local et = strlower and strlower(ent.Type or "") or ""
+        local en = strlower and strlower(ent.Name or "") or ""
+        if strfind and (strfind(et, "boss", 1, 1) or strfind(en, "boss", 1, 1)
+            or strfind(en, "lungfish", 1, 1) or strfind(en, "denmother", 1, 1)
+            or strfind(en, "butcher", 1, 1) or strfind(en, "kochamara", 1, 1)
+            or strfind(en, "phantom", 1, 1) or strfind(en, "jasper", 1, 1)
+            or strfind(en, "elodio", 1, 1) or strfind(en, "oleander", 1, 1)
+            or strfind(en, "megacensor", 1, 1) or strfind(en, "tank", 1, 1)) then
+            if ent.takeDamage or ent.onDamage or ent.onNewMoveMelee or ent.onPsiBlast or ent.rTarget ~= nil then
+                return 1
+            end
+        end
+        return 0
+    end
+
+    function __psycoop_is_combat_enemy(ent)
+        if not ent or type(ent) ~= "table" then return 0 end
+        if ent == (Global and Global.player) or ent == __psycoop_local_avatar then return 0 end
+        local ename = ent.Name
+        if type(ename) ~= "string" or ename == "" then return 0 end
+        if strfind and strfind(ename, "PsyCoop", 1, 1) then return 0 end
+        if IsDead and IsDead(ent) == 1 then return 0 end
+        if __psycoop_is_boss_entity(ent) == 1 then return 1 end
+        local et = strlower and strlower(ent.Type or "") or ""
+        if strfind and (strfind(et, "enemies.", 1, 1) or strfind(et, "enemy", 1, 1)
+            or strfind(et, "censor", 1, 1) or strfind(et, "combat", 1, 1)) then
+            return 1
+        end
+        if ent.takeDamage or ent.subtractHealthLevel or ent.onNewMoveMelee or ent.onPsiBlast then
+            if not (strfind and (strfind(et, "props.", 1, 1) or strfind(et, "collectibles.", 1, 1) or strfind(et, "triggers.", 1, 1))) then
+                if EntityHasSkeleton and EntityHasSkeleton(ent) == 1 then return 1 end
+            end
+        end
+        return 0
+    end
+
+    function __psycoop_apply_enemy_scaling(ent)
+        if not ent or type(ent) ~= "table" or (IsDead and IsDead(ent) == 1) then return end
+        local hp_scale = (__psycoop_enemy_hp_pct or 100) / 100.0
+        local spd_scale = (__psycoop_enemy_spd_pct or 100) / 100.0
+
+        -- Scale Lua maxHP / HP (used by BossMain bosses and Lua-HP enemies) preserving current HP ratio
+        if type(ent.maxHP) == "number" and ent.maxHP > 0 then
+            if not ent.__psycoop_base_max_hp then
+                ent.__psycoop_base_max_hp = ent.maxHP
+                ent.__psycoop_has_lua_max_hp = 1
+            end
+            local ratio = 1.0
+            if type(ent.HP) == "number" and ent.maxHP > 0 then
+                ratio = ent.HP / ent.maxHP
+                if ratio < 0.0 then ratio = 0.0 end
+                if ratio > 1.0 then ratio = 1.0 end
+            end
+            local new_max = floor and floor(ent.__psycoop_base_max_hp * hp_scale + 0.5) or (ent.__psycoop_base_max_hp * hp_scale)
+            if new_max < 1 then new_max = 1 end
+            if new_max ~= ent.maxHP then
+                ent.maxHP = new_max
+                if type(ent.HP) == "number" then
+                    local new_hp = floor and floor(new_max * ratio + 0.5) or (new_max * ratio)
+                    if ratio > 0.0 and new_hp < 1 then new_hp = 1 end
+                    ent.HP = new_hp
+                end
+                if ent.setHealthBar and type(ent.HP) == "number" then
+                    ent:setHealthBar(ent.HP, ent.maxHP)
+                end
+            end
+        elseif type(ent.HP) == "number" and ent.HP > 1 and not ent.__psycoop_has_lua_max_hp then
+            if not ent.__psycoop_base_hp then
+                ent.__psycoop_base_hp = ent.HP
+                ent.__psycoop_scaled_hp_pct = 100
+            end
+            if ent.__psycoop_scaled_hp_pct ~= (__psycoop_enemy_hp_pct or 100) then
+                local prev_scale = (ent.__psycoop_scaled_hp_pct or 100) / 100.0
+                if prev_scale < 0.1 then prev_scale = 1.0 end
+                local ratio = ent.HP / (ent.__psycoop_base_hp * prev_scale)
+                if ratio > 1.0 then ratio = 1.0 end
+                if ratio < 0.0 then ratio = 0.0 end
+                local new_hp = floor and floor(ent.__psycoop_base_hp * hp_scale * ratio + 0.5) or (ent.__psycoop_base_hp * hp_scale * ratio)
+                if ratio > 0.0 and new_hp < 1 then new_hp = 1 end
+                ent.HP = new_hp
+                ent.__psycoop_scaled_hp_pct = __psycoop_enemy_hp_pct or 100
+                ent.__psycoop_has_lua_max_hp = 1
+            end
+        end
+
+        -- Scale enemy & boss movement/attack animation speed + chase mode speed
+        if ent.__psycoop_applied_spd_pct ~= (__psycoop_enemy_spd_pct or 100) then
+            ent.__psycoop_applied_spd_pct = __psycoop_enemy_spd_pct or 100
+            if SetEntityAnimSpeedScale then
+                SetEntityAnimSpeedScale(ent, spd_scale)
+            elseif SetAnimSpeedScale then
+                SetAnimSpeedScale(ent, spd_scale)
+            end
+            if type(ent.speed) == "number" then
+                if not ent.__psycoop_base_speed then ent.__psycoop_base_speed = ent.speed end
+                ent.speed = ent.__psycoop_base_speed * spd_scale
+            end
+            if type(ent.maxSpeed) == "number" then
+                if not ent.__psycoop_base_max_speed then ent.__psycoop_base_max_speed = ent.maxSpeed end
+                ent.maxSpeed = ent.__psycoop_base_max_speed * spd_scale
+            end
+            if type(ent.modes) == "table" and next then
+                local mk, mv = next(ent.modes, nil)
+                while mk ~= nil do
+                    if type(mv) == "table" and type(mv.iChaseSpeedScale) == "number" then
+                        if not mv.__psycoop_base_chase_spd then mv.__psycoop_base_chase_spd = mv.iChaseSpeedScale end
+                        mv.iChaseSpeedScale = mv.__psycoop_base_chase_spd * spd_scale
+                    end
+                    mk, mv = next(ent.modes, mk)
+                end
+            end
+        end
+    end
+
+    function __psycoop_set_enemy_difficulty(dmgPct, hpPct, spdPct)
+        if dmgPct and dmgPct >= 50 and dmgPct <= 400 then __psycoop_enemy_dmg_pct = dmgPct end
+        if hpPct and hpPct >= 50 and hpPct <= 500 then __psycoop_enemy_hp_pct = hpPct end
+        if spdPct and spdPct >= 50 and spdPct <= 250 then __psycoop_enemy_spd_pct = spdPct end
+        if next then
+            local k, ent = next(__psycoop_tracked_enemies, nil)
+            while k ~= nil do
+                __psycoop_apply_enemy_scaling(ent)
+                k, ent = next(__psycoop_tracked_enemies, k)
+            end
+        end
+    end
+
+    function __psycoop_hook_player_damage_scale()
+        if not Global or not Global.player then return end
+        local p = Global.player
+        if p.addHealth and not p.__psycoop_orig_add_health then
+            p.__psycoop_orig_add_health = p.addHealth
+            p.addHealth = function(self, delta, a2, a3)
+                local orig = self and self.__psycoop_orig_add_health
+                if not orig then return end
+                if type(delta) == "number" and delta < 0 and (__psycoop_in_ff_dmg or 0) == 0 then
+                    local pct = __psycoop_enemy_dmg_pct or 100
+                    if pct ~= 100 then
+                        local raw = (-delta) * (pct / 100.0)
+                        __psycoop_player_dmg_accum = (__psycoop_player_dmg_accum or 0.0) + raw
+                        local apply = floor and floor(__psycoop_player_dmg_accum + 0.0001) or __psycoop_player_dmg_accum
+                        if apply < 1 and pct >= 100 then apply = 1 end
+                        if apply < 1 then
+                            return
+                        end
+                        __psycoop_player_dmg_accum = __psycoop_player_dmg_accum - apply
+                        if __psycoop_player_dmg_accum < 0.0 then __psycoop_player_dmg_accum = 0.0 end
+                        return orig(self, -apply, a2, a3)
+                    end
+                end
+                return orig(self, delta, a2, a3)
+            end
+        end
+    end
+
+    function __psycoop_scale_non_lua_hp_hit(ent, rawAmt)
+        if not ent or ent.__psycoop_has_lua_max_hp == 1 then return rawAmt end
+        local pct = __psycoop_enemy_hp_pct or 100
+        if pct == 100 then return rawAmt end
+        local scale = pct / 100.0
+        if scale < 0.1 then scale = 0.1 end
+        local eff = (rawAmt or 1) / scale
+        ent.__psycoop_hp_dmg_accum = (ent.__psycoop_hp_dmg_accum or 0.0) + eff
+        local apply = floor and floor(ent.__psycoop_hp_dmg_accum + 0.0001) or ent.__psycoop_hp_dmg_accum
+        if apply < 1 then return 0 end
+        ent.__psycoop_hp_dmg_accum = ent.__psycoop_hp_dmg_accum - apply
+        if ent.__psycoop_hp_dmg_accum < 0.0 then ent.__psycoop_hp_dmg_accum = 0.0 end
+        return apply
+    end
+
+    function __psycoop_emit_enemy_damage(ent, valStr, isNum)
+        if not ent or __psycoop_remote_event == 1 then return end
+        local ename = ent.Name
+        local lvl = __psycoop_level or ""
+        if type(ename) ~= "string" or ename == "" or lvl == "" then return end
+        __psycoop_enemy_last_local_hit[ename] = __psycoop_level_age or 0
+        -- Local player also builds threat against this boss/enemy
+        local tkey = ename .. ":-1"
+        local cur = __psycoop_enemy_threat[tkey] or 0.0
+        cur = cur + 1200.0
+        if cur > 4500.0 then cur = 4500.0 end
+        __psycoop_enemy_threat[tkey] = cur
+        if __psycoop_queue_world_event then
+            __psycoop_queue_world_event("ED", lvl, ename, valStr, isNum)
+        end
+    end
+
+    function __psycoop_hook_enemy_combat(ent)
+        if not ent or type(ent) ~= "table" then return end
+        local ename = ent.Name
+        if type(ename) ~= "string" or ename == "" then return end
+        __psycoop_tracked_enemies[ename] = ent
+        __psycoop_apply_enemy_scaling(ent)
+        if ent.__psycoop_combat_hooked == 1 then return end
+        ent.__psycoop_combat_hooked = 1
+
+        if ent.takeDamage and not ent.__psycoop_orig_take_damage then
+            ent.__psycoop_orig_take_damage = ent.takeDamage
+            ent.takeDamage = function(self, dmg, a2, a3, a4)
+                local orig = self and self.__psycoop_orig_take_damage
+                if not orig then return end
+                local amt = (type(dmg) == "number" and dmg > 0) and dmg or 1
+                if __psycoop_remote_event == 0 then
+                    __psycoop_emit_enemy_damage(self, tostring(amt), 1)
+                end
+                local scaled = __psycoop_scale_non_lua_hp_hit(self, amt)
+                if scaled <= 0 then return end
+                local res = orig(self, scaled, a2, a3, a4)
+                if self.setHealthBar and type(self.HP) == "number" and type(self.maxHP) == "number" then
+                    self:setHealthBar(self.HP, self.maxHP)
+                end
+                return res
+            end
+        end
+
+        if ent.subtractHealthLevel and not ent.__psycoop_orig_sub_hl then
+            ent.__psycoop_orig_sub_hl = ent.subtractHealthLevel
+            ent.subtractHealthLevel = function(self, amt, a2, a3)
+                local orig = self and self.__psycoop_orig_sub_hl
+                if not orig then return end
+                local delta = (type(amt) == "number" and amt > 0) and amt or 1
+                if __psycoop_remote_event == 0 then
+                    __psycoop_emit_enemy_damage(self, "hl:" .. tostring(delta), 0)
+                end
+                local scaled = __psycoop_scale_non_lua_hp_hit(self, delta)
+                if scaled <= 0 then return end
+                return orig(self, scaled, a2, a3)
+            end
+        end
+
+        if ent.onNewMoveMelee and not ent.__psycoop_orig_melee then
+            ent.__psycoop_orig_melee = ent.onNewMoveMelee
+            ent.onNewMoveMelee = function(self, a1, a2, a3)
+                local orig = self and self.__psycoop_orig_melee
+                if not orig then return end
+                if __psycoop_remote_event == 0 and not self.__psycoop_orig_take_damage then
+                    __psycoop_emit_enemy_damage(self, "melee", 0)
+                end
+                local hits = __psycoop_scale_non_lua_hp_hit(self, 1)
+                if hits <= 0 then return end
+                local res = orig(self, a1, a2, a3)
+                if hits >= 2 then
+                    local prev_re = __psycoop_remote_event
+                    __psycoop_remote_event = 1
+                    orig(self, a1, a2, a3)
+                    __psycoop_remote_event = prev_re
+                end
+                return res
+            end
+        end
+
+        if ent.onPsiBlast and not ent.__psycoop_orig_psiblast then
+            ent.__psycoop_orig_psiblast = ent.onPsiBlast
+            ent.onPsiBlast = function(self, a1, a2, a3)
+                local orig = self and self.__psycoop_orig_psiblast
+                if not orig then return end
+                if __psycoop_remote_event == 0 and not self.__psycoop_orig_take_damage then
+                    __psycoop_emit_enemy_damage(self, "psiblast", 0)
+                end
+                local hits = __psycoop_scale_non_lua_hp_hit(self, 1)
+                if hits <= 0 then return end
+                local res = orig(self, a1, a2, a3)
+                if hits >= 2 then
+                    local prev_re = __psycoop_remote_event
+                    __psycoop_remote_event = 1
+                    orig(self, a1, a2, a3)
+                    __psycoop_remote_event = prev_re
+                end
+                return res
+            end
+        end
+    end
+
+    function __psycoop_apply_enemy_damage(lvl, entName, val, isNum)
+        if not entName or entName == "" then return end
+        if lvl and lvl ~= "" and lvl ~= (__psycoop_level or "") then return end
+        local ent = __psycoop_tracked_enemies[entName]
+        if (not ent) and FindScriptObject then
+            ent = FindScriptObject(entName)
+        end
+        if not ent or (IsDead and IsDead(ent) == 1) then return end
+        __psycoop_hook_enemy_combat(ent)
+        __psycoop_enemy_last_remote_hit[entName] = __psycoop_level_age or 0
+        if isNum == 1 then
+            local amt = tonumber and tonumber(val) or 1
+            if not amt or amt <= 0 then amt = 1 end
+            if ent.takeDamage then
+                ent:takeDamage(amt)
+            elseif ent.onDamage then
+                ent:onDamage(amt)
+            elseif ent.onNewMoveMelee then
+                ent:onNewMoveMelee()
+            end
+        elseif val and strfind and strfind(val, "hl:", 1, 1) == 1 then
+            local num_s = strsub and strsub(val, 4) or "1"
+            local delta = tonumber and tonumber(num_s) or 1
+            if ent.subtractHealthLevel then
+                ent:subtractHealthLevel(delta)
+            elseif ent.takeDamage then
+                ent:takeDamage(delta)
+            end
+        elseif val == "psiblast" then
+            if ent.onPsiBlast then
+                ent:onPsiBlast()
+            elseif ent.takeDamage then
+                ent:takeDamage(1)
+            elseif ent.onNewMoveMelee then
+                ent:onNewMoveMelee()
+            end
+        else
+            if ent.onNewMoveMelee then
+                ent:onNewMoveMelee()
+            elseif ent.takeDamage then
+                ent:takeDamage(1)
+            elseif ent.onPsiBlast then
+                ent:onPsiBlast()
+            end
+        end
+        if ent.setHealthBar and type(ent.HP) == "number" and type(ent.maxHP) == "number" then
+            ent:setHealthBar(ent.HP, ent.maxHP)
+        end
+    end
+
+    function __psycoop_enemy_scan_cb(ent)
+        if __psycoop_is_combat_enemy(ent) == 1 then
+            __psycoop_hook_enemy_combat(ent)
+        end
+    end
+)lua";
+
+constexpr const char* kSharedLuaHelperChunk4b = R"lua(
+    function __psycoop_client_check_local_hit()
+        if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 then return end
+        if not Global or not Global.player or not GetPosition or not sqrt then return end
+        local anim = __psycoop_anim or ""
+        local aseq = __psycoop_anim_seq_tag and __psycoop_anim_seq_tag(anim) or ""
+        if aseq ~= "" and aseq ~= __psycoop_local_atk_last_seq and __psycoop_is_combat_or_psi_anim and __psycoop_is_combat_or_psi_anim(anim) == 1 then
+            __psycoop_local_atk_last_seq = aseq
+            __psycoop_local_atk_pending_seq = aseq
+            __psycoop_local_atk_pending_anim = anim
+            __psycoop_local_atk_pending_ticks = 3
+        end
+        if (__psycoop_local_atk_pending_ticks or 0) <= 0 then return end
+        __psycoop_local_atk_pending_ticks = __psycoop_local_atk_pending_ticks - 1
+        if __psycoop_local_atk_pending_ticks > 0 then return end
+
+        local px, py, pz = GetPosition(Global.player)
+        if not px then return end
+        local a = strlower and strlower(__psycoop_local_atk_pending_anim or "") or ""
+        local is_ranged = (strfind and (strfind(a, "psiblast", 1, 1) or strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1))) and 1 or 0
+        local is_slam = (strfind and (strfind(a, "palmbomb", 1, 1) or strfind(a, "bubblebomb", 1, 1) or strfind(a, "slam", 1, 1))) and 1 or 0
+        local ry = __psycoop_ry or 0
+        local rad = ry * 0.0174532925
+        local fx = sin and sin(rad) or 0.0
+        local fz = cos and cos(rad) or 1.0
+        local age = __psycoop_level_age or 0
+
+        local k, ent = next(__psycoop_tracked_enemies, nil)
+        while k ~= nil do
+            if ent and (not IsDead or IsDead(ent) ~= 1) then
+                local last_hit = __psycoop_enemy_last_local_hit[k] or -999
+                if (age - last_hit) > 5 then
+                    local ex, ey, ez = GetPosition(ent)
+                    if ex then
+                        local dx = ex - px
+                        local dy = ey - py
+                        local dz = ez - pz
+                        local dist = sqrt(dx * dx + dy * dy + dz * dz)
+                        local is_boss = __psycoop_is_boss_entity(ent)
+                        local melee_r = (is_boss == 1) and 420.0 or 280.0
+                        local hit = 0
+                        if is_slam == 1 and dist <= (melee_r + 120.0) then
+                            hit = 1
+                        elseif is_ranged == 1 and dist <= 1200.0 and dist > 1.0 then
+                            local dot = (dx * fx + dz * fz) / dist
+                            if dot >= 0.78 then hit = 1 end
+                        elseif dist <= melee_r then
+                            hit = 1
+                        end
+                        if hit == 1 then
+                            if is_ranged == 1 then
+                                __psycoop_emit_enemy_damage(ent, "psiblast", 0)
+                            elseif ent.takeDamage then
+                                __psycoop_emit_enemy_damage(ent, is_slam == 1 and "2" or "1", 1)
+                            else
+                                __psycoop_emit_enemy_damage(ent, "melee", 0)
+                            end
+                            __psycoop_remote_event = 1
+                            if is_ranged == 1 and ent.onPsiBlast then
+                                ent:onPsiBlast()
+                            elseif ent.takeDamage then
+                                ent:takeDamage(is_slam == 1 and 2 or 1)
+                            elseif ent.onNewMoveMelee then
+                                ent:onNewMoveMelee()
+                            end
+                            __psycoop_remote_event = 0
+                            __psycoop_play_sfx("MeleeFistImpact")
+                            return
+                        end
+                    end
+                end
+            end
+            k, ent = next(__psycoop_tracked_enemies, k)
+        end
+    end
+
+    function __psycoop_client_check_boss_attack(ent, name, bx, by, bz, anim)
+        if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 then return end
+        if (__psycoop_boss_hit_iframes or 0) > 0 then return end
+        if not Global or not Global.player or not GetPosition or not sqrt then return end
+        if not anim or anim == "" then return end
+        local a = strlower and strlower(anim) or anim
+        local is_atk = 0
+        if strfind and (strfind(a, "attack", 1, 1) or strfind(a, "swing", 1, 1) or strfind(a, "claw", 1, 1)
+            or strfind(a, "slam", 1, 1) or strfind(a, "charge", 1, 1) or strfind(a, "bite", 1, 1)
+            or strfind(a, "punch", 1, 1) or strfind(a, "swipe", 1, 1) or strfind(a, "smash", 1, 1)
+            or strfind(a, "strike", 1, 1) or strfind(a, "stamp", 1, 1) or strfind(a, "bash", 1, 1)
+            or strfind(a, "slash", 1, 1) or strfind(a, "lunge", 1, 1) or strfind(a, "stomp", 1, 1)) then
+            is_atk = 1
+        end
+        if is_atk == 0 then return end
+        local lx, ly, lz = GetPosition(Global.player)
+        if not lx then return end
+        local dx = lx - bx
+        local dy = ly - by
+        local dz = lz - bz
+        local dist = sqrt(dx * dx + dy * dy + dz * dz)
+        local is_boss = __psycoop_is_boss_entity(ent)
+        local strike_r = (is_boss == 1) and 320.0 or 200.0
+        if dist <= strike_r then
+            __psycoop_boss_hit_iframes = 42
+            local dmg = (is_boss == 1) and 2 or 1
+            local p = Global.player
+            if p.addHealth then
+                p:addHealth(-dmg)
+            end
+            if SetVelocity then
+                local nx = (dist > 1.0) and (dx / dist) or 1.0
+                local nz = (dist > 1.0) and (dz / dist) or 0.0
+                SetVelocity(p, nx * 460.0, 280.0, nz * 460.0)
+            end
+            local tgt = __psycoop_local_avatar or p
+            if tgt and SetEntityAuraColor then
+                if EnableAuras then EnableAuras(1) end
+                SetEntityAuraColor(tgt, 1.0, 0.14, 0.10, 1.0)
+                __psycoop_emote_aura_ticks = 16
+            end
+            __psycoop_play_sfx("raz_melee_hit")
+        end
+    end
+
+    function __psycoop_assign_enemy_target(ent, targetEnt)
+        if not ent or not targetEnt then return end
+        if ent.rTarget ~= nil or __psycoop_is_boss_entity(ent) == 1 then
+            ent.rTarget = targetEnt
+        end
+        if ent.target ~= nil then
+            ent.target = targetEnt
+        end
+        if type(ent.currentMode) == "table" then
+            ent.currentMode.rTarget = targetEnt
+            if ent.currentMode.target ~= nil then ent.currentMode.target = targetEnt end
+        end
+        if type(ent.modes) == "table" and next then
+            local mk, mv = next(ent.modes, nil)
+            while mk ~= nil do
+                if type(mv) == "table" then
+                    mv.rTarget = targetEnt
+                    if mv.target ~= nil then mv.target = targetEnt end
+                end
+                mk, mv = next(ent.modes, mk)
+            end
+        end
+    end
+
+    function __psycoop_tick_boss_aggro()
+        if __psycoop_is_area_host ~= 1 or __psycoop_in_cutscene == 1 then return end
+        if not Global or not Global.player or not GetPosition or not sqrt then return end
+        -- Build list of alive player targets in this level (Host = slot -1, remote puppets = slot id)
+        local cands_slot = {}
+        local cands_ent = {}
+        local cands_x = {}
+        local cands_y = {}
+        local cands_z = {}
+        local n = 0
+        local hx, hy, hz = GetPosition(Global.player)
+        if hx then
+            n = n + 1
+            cands_slot[n] = -1
+            cands_ent[n] = Global.player
+            cands_x[n] = hx
+            cands_y[n] = hy
+            cands_z[n] = hz
+        end
+        local remote_cnt = 0
+        local pid, puppet = next(__psycoop_puppets, nil)
+        while pid ~= nil do
+            if puppet and (not IsDead or IsDead(puppet) ~= 1) then
+                local px = __psycoop_puppet_last_x[pid]
+                local py = __psycoop_puppet_last_y[pid]
+                local pz = __psycoop_puppet_last_z[pid]
+                if px and py and pz then
+                    n = n + 1
+                    remote_cnt = remote_cnt + 1
+                    cands_slot[n] = pid
+                    cands_ent[n] = puppet
+                    cands_x[n] = px
+                    cands_y[n] = py
+                    cands_z[n] = pz
+                end
+            end
+            pid, puppet = next(__psycoop_puppets, pid)
+        end
+        if n == 0 then return end
+
+        -- Rotate fair aggro focus every ~8 seconds across all players in the arena
+        __psycoop_boss_rot_ticks = (__psycoop_boss_rot_ticks or 0) + 15
+        if __psycoop_boss_rot_ticks >= 240 then
+            __psycoop_boss_rot_ticks = 0
+            __psycoop_boss_rot_idx = (__psycoop_boss_rot_idx or 0) + 1
+        end
+        local rot_pick = __psycoop_boss_rot_idx
+        while rot_pick >= n do rot_pick = rot_pick - n end
+        rot_pick = rot_pick + 1
+
+        -- Decay threat gently every 0.5s
+        local tk, tv = next(__psycoop_enemy_threat, nil)
+        while tk ~= nil do
+            local nv = (tv or 0) * 0.88
+            if nv < 10.0 then nv = nil end
+            __psycoop_enemy_threat[tk] = nv
+            tk, tv = next(__psycoop_enemy_threat, tk)
+        end
+
+        local k, ent = next(__psycoop_tracked_enemies, nil)
+        while k ~= nil do
+            if ent and (not IsDead or IsDead(ent) ~= 1) then
+                if remote_cnt == 0 then
+                    __psycoop_assign_enemy_target(ent, Global.player)
+                    __psycoop_enemy_target_slot[k] = -1
+                else
+                    local ex, ey, ez = GetPosition(ent)
+                    if ex then
+                        local best_i = 1
+                        local best_score = -999999.0
+                        local i = 1
+                        while i <= n do
+                            local dx = cands_x[i] - ex
+                            local dy = cands_y[i] - ey
+                            local dz = cands_z[i] - ez
+                            local dist = sqrt(dx * dx + dy * dy + dz * dz)
+                            local prox = 3200.0 - dist
+                            if prox < 0.0 then prox = 0.0 end
+                            local threat = __psycoop_enemy_threat[k .. ":" .. tostring(cands_slot[i])] or 0.0
+                            local rot_bonus = (i == rot_pick) and 700.0 or 0.0
+                            local score = prox * 0.65 + threat + rot_bonus
+                            if score > best_score then
+                                best_score = score
+                                best_i = i
+                            end
+                            i = i + 1
+                        end
+                        __psycoop_assign_enemy_target(ent, cands_ent[best_i])
+                        __psycoop_enemy_target_slot[k] = cands_slot[best_i]
+                    end
+                end
+            else
+                __psycoop_tracked_enemies[k] = nil
+                __psycoop_enemy_target_slot[k] = nil
+            end
+            k, ent = next(__psycoop_tracked_enemies, k)
+        end
+    end
+
+    function __psycoop_atan2_deg(dx, dz)
+        local ax = (dx < 0) and (-dx) or dx
+        local az = (dz < 0) and (-dz) or dz
+        if ax < 0.001 and az < 0.001 then return 0.0 end
+        local ang = 0.0
+        if az >= ax then
+            local t = ax / az
+            ang = t * (45.0 - (t - 1.0) * (14.0 + 3.83 * t))
+        else
+            local t = az / ax
+            ang = 90.0 - t * (45.0 - (t - 1.0) * (14.0 + 3.83 * t))
+        end
+        if dz < 0 then ang = 180.0 - ang end
+        if dx < 0 then ang = -ang end
+        if ang < 0 then ang = ang + 360.0 end
+        return ang
+    end
+
+    function __psycoop_tick_boss_steer()
+        if __psycoop_is_area_host ~= 1 or __psycoop_in_cutscene == 1 then return end
+        if not GetPosition or not GetOrientation or not SetOrientation then return end
+        local k, slot = next(__psycoop_enemy_target_slot, nil)
+        while k ~= nil do
+            if slot and slot >= 0 then
+                local ent = __psycoop_tracked_enemies[k]
+                local puppet = __psycoop_puppets[slot]
+                if ent and puppet and (not IsDead or (IsDead(ent) ~= 1 and IsDead(puppet) ~= 1)) then
+                    local tx = __psycoop_puppet_last_x[slot]
+                    local tz = __psycoop_puppet_last_z[slot]
+                    local ex, ey, ez = GetPosition(ent)
+                    if tx and ex then
+                        local dx = tx - ex
+                        local dz = tz - ez
+                        local d2 = dx * dx + dz * dz
+                        if d2 > 22500.0 and d2 < 10240000.0 then
+                            local rx, ry, rz = GetOrientation(ent)
+                            if ry then
+                                local want = __psycoop_atan2_deg(dx, dz)
+                                local diff = want - ry
+                                while diff > 180.0 do diff = diff - 360.0 end
+                                while diff < -180.0 do diff = diff + 360.0 end
+                                if diff > 12.0 then diff = 12.0
+                                elseif diff < -12.0 then diff = -12.0 end
+                                SetOrientation(ent, rx, ry + diff, rz)
+                            end
+                        end
+                    end
+                end
+            end
+            k, slot = next(__psycoop_enemy_target_slot, k)
+        end
+    end
+
+    function __psycoop_tick_boss_combat()
+        if __psycoop_boss_hit_iframes and __psycoop_boss_hit_iframes > 0 then
+            __psycoop_boss_hit_iframes = __psycoop_boss_hit_iframes - 1
+        end
+        __psycoop_hook_player_damage_scale()
+        __psycoop_boss_scan_ticks = (__psycoop_boss_scan_ticks or 0) + 1
+        if __psycoop_boss_scan_ticks >= 30 then
+            __psycoop_boss_scan_ticks = 0
+            if ForEachEntityInRadius and Global and Global.player and GetPosition then
+                local px, py, pz = GetPosition(Global.player)
+                if px then
+                    ForEachEntityInRadius(px, py, pz, 5500, __psycoop_enemy_scan_cb)
+                end
+            end
+        end
+        if __psycoop_is_area_host == 1 then
+            __psycoop_boss_aggro_ticks = (__psycoop_boss_aggro_ticks or 0) + 1
+            if __psycoop_boss_aggro_ticks >= 15 then
+                __psycoop_boss_aggro_ticks = 0
+                __psycoop_tick_boss_aggro()
+            end
+            __psycoop_tick_boss_steer()
+        else
+            __psycoop_client_check_local_hit()
+        end
+    end
+)lua";
+
 constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk0,
     kSharedLuaHelperChunk1,
     kSharedLuaHelperChunk1b,
     kSharedLuaHelperChunk2,
     kSharedLuaHelperChunk3,
+    kSharedLuaHelperChunk4,
+    kSharedLuaHelperChunk4b,
 };
 
 } // namespace psycoop

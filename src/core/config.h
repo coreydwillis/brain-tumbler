@@ -40,6 +40,9 @@ struct CoopConfig {
     int score_goal = 200;             // Target score for Figment Hunt / King of the Mind
     bool player_collision = false;    // Solid player-to-player body collision / blocking
     bool friendly_fire = false;       // Allow players to damage and knock back each other with melee & PSI powers
+    int enemy_damage_pct = 100;       // Enemy & boss damage multiplier percentage (50..400, 100 = 1.0x)
+    int enemy_health_pct = 100;       // Enemy & boss health multiplier percentage (50..500, 100 = 1.0x)
+    int enemy_speed_pct = 100;        // Enemy & boss speed multiplier percentage (50..250, 100 = 1.0x)
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
@@ -102,6 +105,9 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "score_goal") cfg.score_goal = std::atoi(val.c_str());
             else if (key == "player_collision" || key == "collision") cfg.player_collision = parse_bool_str(val, cfg.player_collision);
             else if (key == "friendly_fire" || key == "pvp") cfg.friendly_fire = parse_bool_str(val, cfg.friendly_fire);
+            else if (key == "enemy_damage_pct" || key == "enemy_damage") cfg.enemy_damage_pct = std::atoi(val.c_str());
+            else if (key == "enemy_health_pct" || key == "enemy_health") cfg.enemy_health_pct = std::atoi(val.c_str());
+            else if (key == "enemy_speed_pct" || key == "enemy_speed") cfg.enemy_speed_pct = std::atoi(val.c_str());
         }
     }
 
@@ -136,6 +142,16 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_SCORE_GOAL")) cfg.score_goal = std::atoi(v);
     if (const char* v = std::getenv("PSYCOOP_PLAYER_COLLISION")) cfg.player_collision = parse_bool_str(v, cfg.player_collision);
     if (const char* v = std::getenv("PSYCOOP_FRIENDLY_FIRE")) cfg.friendly_fire = parse_bool_str(v, cfg.friendly_fire);
+    if (const char* v = std::getenv("PSYCOOP_ENEMY_DAMAGE_PCT")) cfg.enemy_damage_pct = std::atoi(v);
+    if (const char* v = std::getenv("PSYCOOP_ENEMY_HEALTH_PCT")) cfg.enemy_health_pct = std::atoi(v);
+    if (const char* v = std::getenv("PSYCOOP_ENEMY_SPEED_PCT")) cfg.enemy_speed_pct = std::atoi(v);
+
+    if (cfg.enemy_damage_pct < 50) cfg.enemy_damage_pct = 50;
+    if (cfg.enemy_damage_pct > 400) cfg.enemy_damage_pct = 400;
+    if (cfg.enemy_health_pct < 50) cfg.enemy_health_pct = 50;
+    if (cfg.enemy_health_pct > 500) cfg.enemy_health_pct = 500;
+    if (cfg.enemy_speed_pct < 50) cfg.enemy_speed_pct = 50;
+    if (cfg.enemy_speed_pct > 250) cfg.enemy_speed_pct = 250;
 
     return cfg;
 }

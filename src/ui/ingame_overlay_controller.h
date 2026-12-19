@@ -297,6 +297,10 @@ private:
         ToggleAllItems,
         TogglePlayerCollision,
         ToggleFriendlyFire,
+        CycleDifficultyPreset,
+        CycleEnemyDamage,
+        CycleEnemyHealth,
+        CycleEnemySpeed,
         ToggleHubPortal,
         CycleHideTime,
         ToggleCaughtSeekers,
@@ -492,6 +496,27 @@ private:
                                  ? "Friendly Fire (PvP): ON (Danger!)"
                                  : "Friendly Fire (PvP): OFF (Safe)",
                              "/ff"});
+            const int edmg = net.enemy_damage_pct();
+            const int ehp = net.enemy_health_pct();
+            const int espd = net.enemy_speed_pct();
+            std::string diff_name = "Custom";
+            if (edmg == 50 && ehp == 75 && espd == 85) diff_name = "Easy";
+            else if (edmg == 100 && ehp == 100 && espd == 100) diff_name = "Normal";
+            else if (edmg == 150 && ehp == 150 && espd == 125) diff_name = "Hard";
+            else if (edmg == 200 && ehp == 250 && espd == 150) diff_name = "Nightmare";
+            else if (edmg == 250 && ehp == 400 && espd == 150) diff_name = "Raid";
+            items.push_back({MenuActionId::CycleDifficultyPreset,
+                             "Enemy Difficulty Preset: " + diff_name + " (Cycle)",
+                             "/difficulty"});
+            items.push_back({MenuActionId::CycleEnemyDamage,
+                             "Enemy Damage: " + std::to_string(edmg) + "% (Cycle)",
+                             "/enemydmg"});
+            items.push_back({MenuActionId::CycleEnemyHealth,
+                             "Enemy Health: " + std::to_string(ehp) + "% (Cycle)",
+                             "/enemyhp"});
+            items.push_back({MenuActionId::CycleEnemySpeed,
+                             "Enemy Speed: " + std::to_string(espd) + "% (Cycle)",
+                             "/enemyspeed"});
             items.push_back({MenuActionId::ToggleLobbyLock,
                              net.lobby_locked()
                                  ? "Lobby Access: LOCKED (Unlock)"
@@ -628,6 +653,41 @@ private:
             }
             case MenuActionId::ToggleFriendlyFire: {
                 net.set_friendly_fire(!net.friendly_fire(), &adapter);
+                break;
+            }
+            case MenuActionId::CycleDifficultyPreset: {
+                const int d = net.enemy_damage_pct();
+                const int h = net.enemy_health_pct();
+                const int s = net.enemy_speed_pct();
+                if (d == 50 && h == 75 && s == 85) net.set_enemy_difficulty(100, 100, 100, &adapter);
+                else if (d == 100 && h == 100 && s == 100) net.set_enemy_difficulty(150, 150, 125, &adapter);
+                else if (d == 150 && h == 150 && s == 125) net.set_enemy_difficulty(200, 250, 150, &adapter);
+                else if (d == 200 && h == 250 && s == 150) net.set_enemy_difficulty(250, 400, 150, &adapter);
+                else net.set_enemy_difficulty(50, 75, 85, &adapter);
+                break;
+            }
+            case MenuActionId::CycleEnemyDamage: {
+                static constexpr int kSteps[] = {50, 100, 150, 200, 300, 400};
+                const int cur = net.enemy_damage_pct();
+                int nxt = kSteps[0];
+                for (int st : kSteps) { if (st > cur) { nxt = st; break; } }
+                net.set_enemy_difficulty(nxt, net.enemy_health_pct(), net.enemy_speed_pct(), &adapter);
+                break;
+            }
+            case MenuActionId::CycleEnemyHealth: {
+                static constexpr int kSteps[] = {50, 100, 150, 200, 300, 500};
+                const int cur = net.enemy_health_pct();
+                int nxt = kSteps[0];
+                for (int st : kSteps) { if (st > cur) { nxt = st; break; } }
+                net.set_enemy_difficulty(net.enemy_damage_pct(), nxt, net.enemy_speed_pct(), &adapter);
+                break;
+            }
+            case MenuActionId::CycleEnemySpeed: {
+                static constexpr int kSteps[] = {75, 100, 125, 150, 200};
+                const int cur = net.enemy_speed_pct();
+                int nxt = kSteps[0];
+                for (int st : kSteps) { if (st > cur) { nxt = st; break; } }
+                net.set_enemy_difficulty(net.enemy_damage_pct(), net.enemy_health_pct(), nxt, &adapter);
                 break;
             }
             case MenuActionId::ToggleHubPortal: {
@@ -863,6 +923,17 @@ private:
             return matches;
         }
 
+        if (low.rfind("/difficulty ", 0) == 0) {
+            const std::string prefix = low.substr(12);
+            for (const char* opt : {"easy", "normal", "hard", "nightmare", "raid"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/difficulty " + os);
+                }
+            }
+            return matches;
+        }
+
         static constexpr const char* kCommands[] = {
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
             "/w ", "/ready", "/players",
@@ -872,6 +943,7 @@ private:
             "/townportal", "/dropportal ", "/closeportal", "/stats",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
             "/collision ", "/friendlyfire ", "/ff ",
+            "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",
             "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"
         };

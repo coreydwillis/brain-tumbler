@@ -86,7 +86,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), worlds (`/goto `, `/warp `, `/dropportal `, `/seekermap `), modes (`/mode `), `/portal on|off`, `/freeroam on|off`, `/caughtjoin on|off`, and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
 
 ## Chat Commands Reference
-- `/char <name>` - Switch playable character (type `/char` alone to list all 11 short names)
+- `/char <name>` - Switch playable character (type `/char` alone to list all 17 short names)
 - `/goto <world>` - Travel independently to any of the 48 playable levels using friendly names (`camp`, `cabins`, `beach`, `lodge`, `sasha`, `tumbler`, `milla`, `lungfish`, `milkman`, `theater`, `waterloo`, `velvetopia`, `asylum`, `loboto`, `meat`, etc.) or codes (`SACU`, `MMI1`, `CAMA_NIGHT`, etc.); blocked during active competitive rounds
 - `/hub` (alias `/camp`) - Always exit the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`)
 - `/cu` (aliases `/unconscious`, `/doors`) - Enter Psychonauts' Collective Unconscious door room with all 10 Mental World doors unlocked
@@ -94,6 +94,8 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/allitems [on|off]` - Toggle server-wide Unlock All Key Items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Ford's Bacon) and unlock all 10 Collective Unconscious doors (Host)
 - `/collision [on|off]` - Toggle solid player-to-player body collision & blocking (Host; synced server-wide)
 - `/friendlyfire [on|off]` (alias `/ff`) - Toggle PvP Friendly Fire damage and knockback for melee combos, Palm Bombs, and PSI powers (Host; synced server-wide)
+- `/difficulty [easy|normal|hard|nightmare|raid]` (alias `/diff`) - View or set the server-wide Enemy & Boss Difficulty preset (Host; bosses target all players fairly via proximity, threat, and rotation, and every player can damage bosses cooperatively)
+- `/enemydmg <50-400>` / `/enemyhp <50-500>` / `/enemyspeed <50-250>` - Fine-tune Enemy & Boss Damage, Health, and Speed multipliers live (also accepts multiplier format like `1.5x`; Host)
 - `/townportal` (alias `/tpportal`) - Drop a glowing cyan Diablo-style shared Town Portal right in front of you so any player in the map can press `E` to return to Main Hub (`CAMA`)
 - `/dropportal <world>` (alias `/conjure`) - Drop a glowing violet shared Psychic Portal to any of the 48 playable worlds right in front of you for everyone in the map to walk through with `E`
 - `/closeportal` - Close your currently open world portal

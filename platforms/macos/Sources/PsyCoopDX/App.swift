@@ -120,6 +120,24 @@ final class LauncherModel: ObservableObject {
     @Published var friendlyFire: Bool = (UserDefaults.standard.object(forKey: "psycoop.friendlyFire") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(friendlyFire, forKey: "psycoop.friendlyFire") }
     }
+    @Published var enemyDamagePct: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.enemyDamagePct")
+        return v >= 50 ? v : 100
+    }() {
+        didSet { UserDefaults.standard.set(enemyDamagePct, forKey: "psycoop.enemyDamagePct") }
+    }
+    @Published var enemyHealthPct: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.enemyHealthPct")
+        return v >= 50 ? v : 100
+    }() {
+        didSet { UserDefaults.standard.set(enemyHealthPct, forKey: "psycoop.enemyHealthPct") }
+    }
+    @Published var enemySpeedPct: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.enemySpeedPct")
+        return v >= 50 ? v : 100
+    }() {
+        didSet { UserDefaults.standard.set(enemySpeedPct, forKey: "psycoop.enemySpeedPct") }
+    }
     @Published var showStoryIntro: Bool = (UserDefaults.standard.object(forKey: "psycoop.showStoryIntro") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(showStoryIntro, forKey: "psycoop.showStoryIntro") }
     }
@@ -254,7 +272,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.49"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.50"
         return "v\(ver)"
     }()
 
@@ -624,7 +642,10 @@ final class LauncherModel: ObservableObject {
             tagShieldSec: tagShieldSec,
             scoreGoal: scoreGoal,
             playerCollision: playerCollision,
-            friendlyFire: friendlyFire
+            friendlyFire: friendlyFire,
+            enemyDamagePct: enemyDamagePct,
+            enemyHealthPct: enemyHealthPct,
+            enemySpeedPct: enemySpeedPct
         )
         launch(cfg)
     }
@@ -1192,6 +1213,32 @@ struct ContentView: View {
                     Section("Player Interaction & Physics") {
                         Toggle("Player-to-Player Collision (Solid Blocking)", isOn: $model.playerCollision)
                         Toggle("Friendly Fire (PvP Damage & Knockback)", isOn: $model.friendlyFire)
+                    }
+
+                    Section("Enemy & Boss Difficulty") {
+                        Picker("Enemy Damage", selection: $model.enemyDamagePct) {
+                            Text("0.5x (Easy - 50%)").tag(50)
+                            Text("1.0x (Normal - 100%)").tag(100)
+                            Text("1.5x (Hard - 150%)").tag(150)
+                            Text("2.0x (Nightmare - 200%)").tag(200)
+                            Text("3.0x (Brutal - 300%)").tag(300)
+                            Text("4.0x (One-Hit - 400%)").tag(400)
+                        }
+                        Picker("Enemy & Boss Health", selection: $model.enemyHealthPct) {
+                            Text("0.5x (Easy - 50%)").tag(50)
+                            Text("1.0x (Normal - 100%)").tag(100)
+                            Text("1.5x (Hard - 150%)").tag(150)
+                            Text("2.0x (Co-op 2P - 200%)").tag(200)
+                            Text("3.0x (Co-op 4P - 300%)").tag(300)
+                            Text("5.0x (Boss Raid - 500%)").tag(500)
+                        }
+                        Picker("Enemy & Boss Speed", selection: $model.enemySpeedPct) {
+                            Text("0.75x (Slower - 75%)").tag(75)
+                            Text("1.0x (Normal - 100%)").tag(100)
+                            Text("1.25x (Fast - 125%)").tag(125)
+                            Text("1.5x (Turbo - 150%)").tag(150)
+                            Text("2.0x (Hyper - 200%)").tag(200)
+                        }
                     }
 
                     if model.hostConnectionMode == .relay {

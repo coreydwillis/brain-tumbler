@@ -99,6 +99,7 @@ enum class WorldEventKind : std::uint8_t {
     EntityMessage  = 4, // SendMessage(sender, target, value) for doors/switches/enemies/destructibles
     EntityDestroy  = 5, // KillScript / destructible prop broken in scope (level_code)
     InventoryItem  = 6, // Global.player:addToInventory(item) shared tool/quest item in Co-op
+    EnemyDamage    = 7, // Cooperative boss/enemy hit relay in scope (level_code); transient combat event
 };
 
 struct WorldEvent {

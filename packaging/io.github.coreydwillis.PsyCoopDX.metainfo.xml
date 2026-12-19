@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.50" date="2026-12-18">
+      <description>
+        <p>Multi-player Boss Aggro, Cooperative Boss &amp; Enemy Damage Sync, and Server-Wide Enemy Difficulty Scaling: bosses and enemies now target all players in the arena fairly using proximity, damage threat, and periodic target rotation instead of focusing only on the Host, with non-blocking steering and synchronized client attack hit detection; every player (Host and Clients alike) can now damage bosses and enemies cooperatively via transient EnemyDamage combat sync with synchronized boss health bars and fallback hit detection; added server-wide Enemy &amp; Boss Difficulty adjustments for Enemy Damage (50%-400%), Enemy Health (50%-500%), and Enemy Speed (50%-250%) with Easy, Normal, Hard, Nightmare, and Raid presets across config/INI/env, live slash commands (/difficulty, /enemydmg, /enemyhp, /enemyspeed), F2 Quick Menu, and all three launchers (Linux GTK4, macOS SwiftUI, Windows PowerShell).</p>
+      </description>
+    </release>
     <release version="0.9.49" date="2026-12-18">
       <description>
         <p>17-character roster expansion, Player Collision &amp; Friendly Fire toggles, multiplayer music dropout fix, and Linux GTK4 Pango markup fix: added 6 new playable characters extracted from your installed Psychonauts packfiles (Sheegor / Turtle Lady, Dr. Loboto, G-Man, Gloria Von Gouton, Fred Bonaparte with retargeted walk, and Chloe Barge) with native animations and authentic voice lines (bumping character asset cache to v7); fixed background music randomly stopping and restarting in multiplayer by restoring level themes after skipped story cutscenes, rate-limiting synchronous voice bank preloads so OpenAL music streams never underrun, and adding an automatic level-theme watchdog; added server-wide toggles for solid Player-to-Player Collision (/collision) and PvP Friendly Fire (/friendlyfire or /ff with melee, Palm Bomb, and PSI Blast damage, knockback, and invulnerability frames) across F2 Quick Menu and all three launchers; fixed blank SwitchRow titles in the Linux GTK4 launcher caused by unescaped ampersands in Pango markup and added a permanent CI regression test.</p>
