@@ -533,8 +533,15 @@ def launch_psychonauts(
         cmd = ["flatpak-spawn", "--host", f"--directory={cwd}"]
         for k, v in env_overrides.items():
             cmd.append(f"--env={k}={v}")
+        cmd.append("--")
         cmd.extend(raw_cmd)
-        return subprocess.Popen(cmd, cwd=str(cwd))
+        return subprocess.Popen(
+            cmd,
+            cwd=str(cwd),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
     env = dict(os.environ)
     for k in os_env_unset:

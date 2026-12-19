@@ -1175,7 +1175,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             controls=self.controls,
         )
         self._refresh_profile_status_row()
-        self._refresh_hero_pills()
+        self._update_status_pills()
         if show_toast:
             if total == 0:
                 self.toast_overlay.add_toast(
@@ -1212,7 +1212,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 controls=self.controls,
             )
             self._refresh_profile_status_row()
-            self._refresh_hero_pills()
+            self._update_status_pills()
             if modified > 0:
                 self.toast_overlay.add_toast(
                     Adw.Toast.new(f"Auto-synced new profile controls ({total} total).")
