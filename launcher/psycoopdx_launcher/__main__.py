@@ -2319,13 +2319,45 @@ def run_gui(
             threading.Thread(target=worker, daemon=True).start()
 
         def _on_update_installed_relaunch(self, tag: str) -> bool:
+            if tag.startswith("MANUAL_INSTALL|"):
+                parts = tag.split("|", 2)
+                ver = parts[1] if len(parts) > 1 else "latest"
+                bundle_path = parts[2] if len(parts) > 2 else ""
+                reinstall_cmd = f'flatpak install --user -y --reinstall "{bundle_path}"'
+                dlg = Adw.AlertDialog(
+                    heading=f"{APP_NAME} {ver} Downloaded",
+                    body=(
+                        f"Saved to:\n{bundle_path}\n\n"
+                        "Because Flatpak Software Centers cannot overwrite an existing single-file bundle directly, "
+                        "copy and paste this command in your terminal to finish updating (or click Update inside Nebula):\n\n"
+                        f"{reinstall_cmd}"
+                    ),
+                )
+                dlg.add_response("close", "Close")
+                dlg.add_response("releases", "Open Releases")
+                dlg.add_response("copy", "Copy Update Command")
+                dlg.set_response_appearance("copy", Adw.ResponseAppearance.SUGGESTED)
+                dlg.set_default_response("copy")
+
+                def _on_resp(_d, resp_id: str) -> None:
+                    if resp_id == "copy":
+                        disp = Gdk.Display.get_default()
+                        if disp is not None:
+                            disp.get_clipboard().set(reinstall_cmd)
+                        self.show_toast("Update command copied! Paste in Terminal to finish updating.", timeout=6)
+                    elif resp_id == "releases":
+                        webbrowser.open(f"{GITHUB_URL}/releases/latest")
+
+                dlg.connect("response", _on_resp)
+                dlg.present(self)
+                return False
             try:
                 if relaunch_after_update(APP_ID):
                     self.show_toast(f"Updated to {tag}! Relaunching {APP_NAME}…", timeout=4)
                     GLib.timeout_add(450, self._quit_after_update)
                 else:
                     self.show_toast(
-                        f"Opened {tag} in your Software Center. Restart {APP_NAME} after installing.",
+                        f"Downloaded {tag}. Restart {APP_NAME} after installing.",
                         timeout=7,
                     )
             except Exception as exc:

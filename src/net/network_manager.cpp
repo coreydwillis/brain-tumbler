@@ -1752,8 +1752,10 @@ bool CoopNetworkManager::try_switch_local_character(CharacterId character, Engin
     char_switch_cooldown_sec_ = char_switch_cooldown_duration_sec_;
     set_local_character(character, &adapter);
     const auto& next = CharacterRegistry::find_by_id(character);
-    pending_spawn_voice_cues_.clear();
-    adapter.play_priority_random_sound_cue(next.joined_spawn_cues());
+    // Debounce character-switch voice lines by 0.25s so rapid character cycling never
+    // overlaps PlaySound/LoadSoundData streams or exhausts OpenAL's voice pool.
+    pending_spawn_voice_cues_ = next.joined_spawn_cues();
+    pending_spawn_voice_delay_sec_ = 0.25f;
     adapter.show_hud_message("[psycoopdx] Character: " + next.display_name + " (F6 to cycle)");
     return true;
 }

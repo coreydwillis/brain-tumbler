@@ -222,10 +222,11 @@ def download_and_install_flatpak_update(
                     raise RuntimeError("Update download exceeded maximum allowed size.")
                 out.write(chunk)
         if on_progress:
-            on_progress(f"Opening {update.tag} in Software Center...")
-        if not _open_bundle_via_portal(bundle_path):
-            raise RuntimeError(f"Saved {fname} to {stage_dir}; open it in your Software Center to install.")
-        return f"{update.tag} (Software Center)"
+            on_progress(f"Downloaded {update.tag} Flatpak bundle.")
+        # Single-file .flatpak bundles opened via xdg-open/Bazaar fail with "already installed"
+        # when replacing an existing install; return the staged path so the UI can provide a
+        # one-click --reinstall command (or Nebula update).
+        return f"MANUAL_INSTALL|{update.tag}|{bundle_path}"
 
     with tempfile.TemporaryDirectory(prefix=".psycoopdx-update-", dir=str(stage_dir)) as tmp:
         bundle_path = Path(tmp) / fname
