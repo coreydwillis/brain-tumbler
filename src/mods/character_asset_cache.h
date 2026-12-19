@@ -862,7 +862,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v9";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v10";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -923,6 +923,18 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         {"MCBB.ppf", "characters/butcher.plb"},
         {"ASCO.ppf", "characters/fredbonaparte_tshirt.plb"},
         {"CABH.ppf", "characters/crystal.plb"},
+        {"CABH.ppf", "characters/elton.plb"},
+        {"CAGP.ppf", "characters/nils.plb"},
+        {"CAGP.ppf", "characters/jt.plb"},
+        {"CAKC.ppf", "characters/kitty.plb"},
+        {"CAKC.ppf", "characters/franke.plb"},
+        {"CABH.ppf", "characters/flounder.plb"},
+        {"CABH.ppf", "characters/janitorscoutmaster.plb"},
+        {"CABH.ppf", "characters/janitorskipper.plb"},
+        {"BVRB.ppf", "characters/luchalibre_tiger.plb"},
+        {"BVRB.ppf", "characters/luchalibre_dragon.plb"},
+        {"BVRB.ppf", "characters/luchalibre_eagle.plb"},
+        {"ASCO.ppf", "characters/edgarteglee.plb"},
     };
 
     // Group by source .ppf so each packfile is only read once
@@ -1154,12 +1166,37 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"MCTC.apf", "anims/kid_coach/kidcoach_psiblast_reaction.jan"},
             {"MCTC.apf", "anims/kid_coach/kidcoach_talk.jan"},
             // El Cobra (native luchalibre skeleton)
-            {"BVRB.apf", "anims/luchalibre/cobraidle1.jan"},
-            {"BVRB.apf", "anims/luchalibre/cobrawalk.jan"},
-            {"BVRB.apf", "anims/luchalibre/cobraattack1_start.jan"},
-            {"BVRB.apf", "anims/luchalibre/cobraattack1_strike.jan"},
-            {"BVRB.apf", "anims/luchalibre/cobraattack1_end.jan"},
-            {"BVRB.apf", "anims/luchalibre/cobramelee1.jan"},
+            {"BVWC.apf", "anims/luchalibre/cobraidle1.jan"},
+            {"BVWC.apf", "anims/luchalibre/cobrawalk.jan"},
+            {"BVWC.apf", "anims/luchalibre/cobraattack1_start.jan"},
+            {"BVWC.apf", "anims/luchalibre/cobraattack1_strike.jan"},
+            {"BVWC.apf", "anims/luchalibre/cobraattack1_end.jan"},
+            {"BVWC.apf", "anims/luchalibre/cobramelee1.jan"},
+            {"BVWC.apf", "anims/luchalibre/armsraised.jan"},
+            {"BVWC.apf", "anims/luchalibre/berserker.jan"},
+            // El Tiger (native luchalibre skeleton)
+            {"BVWT.apf", "anims/luchalibre/luchalibretigerstance.jan"},
+            {"BVWT.apf", "anims/luchalibre/tigerwalk.jan"},
+            {"BVWT.apf", "anims/luchalibre/tigerattack1_start.jan"},
+            {"BVWT.apf", "anims/luchalibre/tigercrouch.jan"},
+            {"BVWT.apf", "anims/luchalibre/tigercrouch_swipe.jan"},
+            {"BVWT.apf", "anims/luchalibre/headpunch.jan"},
+            // El Dragon (native luchalibre skeleton)
+            {"BVWD.apf", "anims/luchalibre/dragonidle1.jan"},
+            {"BVWD.apf", "anims/luchalibre/dragonwalk.jan"},
+            {"BVWD.apf", "anims/luchalibre/dragonattack_start.jan"},
+            {"BVWD.apf", "anims/luchalibre/dragonmelee1.jan"},
+            {"BVWD.apf", "anims/luchalibre/luchalibredragonstance.jan"},
+            // El Eagle (native luchalibre skeleton)
+            {"BVWE.apf", "anims/luchalibre/eagleidle1.jan"},
+            {"BVWE.apf", "anims/luchalibre/eaglewalk.jan"},
+            {"BVWE.apf", "anims/luchalibre/eagleattack1_start.jan"},
+            {"BVWE.apf", "anims/luchalibre/eaglemelee1.jan"},
+            // Edgar Teglee (native edgar_teglee skeleton + retargeted walk)
+            {"ASCO.apf", "anims/edgar_teglee/edgar_paint_cycle.jan"},
+            {"ASCO.apf", "anims/edgar_teglee/edgar_generictalk_standinga.jan"},
+            {"ASCO.apf", "anims/edgar_teglee/edgar_dialogue.jan"},
+            {"ASCO.apf", "anims/edgar_teglee/edgar_paint_to_posea.jan"},
             // The Butcher (native butcher skeleton)
             {"MCBB.apf", "anims/butcher/butcher_breathe.jan"},
             {"MCBB.apf", "anims/butcher/walk.jan"},
@@ -1243,6 +1280,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/milla/idle01.jan",        "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan",   "anims/milla/psycoop_walk.jan"},
             {"anims/coach/coach_breathe.jan", "anims/kid_coach/kidcoach_idle.jan","anims/kid_coach/kidcoach_run.jan","anims/coach/psycoop_walk.jan"},
             {"anims/fred_bonaparte/fred_wwidle.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/fred_bonaparte/psycoop_walk.jan"},
+            {"anims/edgar_teglee/edgar_generictalk_standinga.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/edgar_teglee/psycoop_walk.jan"},
         };
         for (const auto& job : kRetargets) {
             const auto out_path = work_resource_dir / job.out_rel;
@@ -1272,14 +1310,18 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "kidcoach.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "luchalibre_cobra.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "butcher.plb", ec) &&
-        std::filesystem::is_regular_file(work_resource_dir / "characters" / "fredbonaparte_tshirt.plb", ec);
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "fredbonaparte_tshirt.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "luchalibre_tiger.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "luchalibre_dragon.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "luchalibre_eagle.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "edgarteglee.plb", ec);
     const bool has_anims =
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "sasha" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "milla" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "coach" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims) {
-        const std::string tag = "psycoopdx-character-cache-v9\n";
+        const std::string tag = "psycoopdx-character-cache-v10\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

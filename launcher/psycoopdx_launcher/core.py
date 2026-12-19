@@ -53,6 +53,18 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
     ("butcher", "The Butcher"),
     ("fredtshirt", "Casual Fred (Unused)"),
     ("crystal", "Crystal Flowers"),
+    ("elton", "Elton Fir"),
+    ("nils", "Nils Lutefisk"),
+    ("jt", "J.T. Hoofburger"),
+    ("kitty", "Kitty Bubai"),
+    ("franke", "Franke Athens"),
+    ("clem", "Clem Foote"),
+    ("scoutford", "Scoutmaster Ford"),
+    ("skipperford", "Admiral Ford"),
+    ("tiger", "El Tiger (Luchador)"),
+    ("dragon", "El Dragon (Luchador)"),
+    ("eagle", "El Eagle (Luchador)"),
+    ("edgar", "Edgar Teglee"),
 )
 
 # (id, display_name, role_subtitle, uses_raz_rig, accent_hex)
@@ -90,6 +102,18 @@ CHARACTER_DETAILS: tuple[tuple[str, str, str, bool, str], ...] = (
     ("butcher", "The Butcher", "All Levels · Meat Circus Boss", False, "#db3d3d"),
     ("fredtshirt", "Casual Fred (Unused)", "All Levels · Hidden Cut Model", False, "#b8d6f5"),
     ("crystal", "Crystal Flowers", "All Levels · Camp Kid Rig", False, "#fa8fd1"),
+    ("elton", "Elton Fir", "All Levels · Camp Kid Rig", False, "#70db9e"),
+    ("nils", "Nils Lutefisk", "All Levels · Camp Kid Rig", False, "#8fb8f5"),
+    ("jt", "J.T. Hoofburger", "All Levels · Camp Guitarist", False, "#ebad57"),
+    ("kitty", "Kitty Bubai", "All Levels · Camp Kid Rig", False, "#f56bb8"),
+    ("franke", "Franke Athens", "All Levels · Camp Kid Rig", False, "#b87af5"),
+    ("clem", "Clem Foote", "All Levels · Camp Cheerleader", False, "#5ce0c7"),
+    ("scoutford", "Scoutmaster Ford", "All Levels · Ranger Disguise", False, "#9ed670"),
+    ("skipperford", "Admiral Ford", "All Levels · Boathouse Disguise", False, "#47a3f5"),
+    ("tiger", "El Tiger (Luchador)", "All Levels · Velvetopia Wrestler", False, "#fa9e2e"),
+    ("dragon", "El Dragon (Luchador)", "All Levels · Velvetopia Wrestler", False, "#f54747"),
+    ("eagle", "El Eagle (Luchador)", "All Levels · Velvetopia Wrestler", False, "#f5db47"),
+    ("edgar", "Edgar Teglee", "All Levels · Velvetopia Artist", False, "#e0579e"),
 )
 
 LAUNCHER_PREFS_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "launcher.json"

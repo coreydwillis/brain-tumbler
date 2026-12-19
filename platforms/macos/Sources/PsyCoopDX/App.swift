@@ -93,6 +93,18 @@ struct CharacterVisualInfo {
         case "butcher": return .init(role: "All Levels · Meat Circus Boss", usesRazRig: false, color: Color(red: 0.86, green: 0.24, blue: 0.24))
         case "fredtshirt": return .init(role: "All Levels · Hidden Cut Model", usesRazRig: false, color: Color(red: 0.72, green: 0.84, blue: 0.96))
         case "crystal": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.98, green: 0.56, blue: 0.82))
+        case "elton": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.44, green: 0.86, blue: 0.62))
+        case "nils": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.56, green: 0.72, blue: 0.96))
+        case "jt": return .init(role: "All Levels · Camp Guitarist", usesRazRig: false, color: Color(red: 0.92, green: 0.68, blue: 0.34))
+        case "kitty": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.96, green: 0.42, blue: 0.72))
+        case "franke": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.72, green: 0.48, blue: 0.96))
+        case "clem": return .init(role: "All Levels · Camp Cheerleader", usesRazRig: false, color: Color(red: 0.36, green: 0.88, blue: 0.78))
+        case "scoutford": return .init(role: "All Levels · Ranger Disguise", usesRazRig: false, color: Color(red: 0.62, green: 0.84, blue: 0.44))
+        case "skipperford": return .init(role: "All Levels · Boathouse Disguise", usesRazRig: false, color: Color(red: 0.28, green: 0.64, blue: 0.96))
+        case "tiger": return .init(role: "All Levels · Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.98, green: 0.62, blue: 0.18))
+        case "dragon": return .init(role: "All Levels · Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.96, green: 0.28, blue: 0.28))
+        case "eagle": return .init(role: "All Levels · Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.96, green: 0.86, blue: 0.28))
+        case "edgar": return .init(role: "All Levels · Velvetopia Artist", usesRazRig: false, color: Color(red: 0.88, green: 0.34, blue: 0.62))
         default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
         }
     }
@@ -324,7 +336,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.55"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.56"
         return "v\(ver)"
     }()
 
