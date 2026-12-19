@@ -233,7 +233,10 @@ static void set_linux_mp_no_pause_menu(bool enable) {
     }
     const std::uintptr_t page_start = reinterpret_cast<std::uintptr_t>(s_fn) &
                                       ~static_cast<std::uintptr_t>(page_sz - 1);
-    const std::size_t span = static_cast<std::size_t>(page_sz) * 2;
+    const std::size_t off_in_page = static_cast<std::size_t>(reinterpret_cast<std::uintptr_t>(s_fn) - page_start);
+    const std::size_t span = (off_in_page + sizeof(s_orig_bytes) > static_cast<std::size_t>(page_sz))
+                                 ? static_cast<std::size_t>(page_sz) * 2
+                                 : static_cast<std::size_t>(page_sz);
     if (::mprotect(reinterpret_cast<void*>(page_start), span, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
         s_hook_failed = true;
         return;
@@ -471,11 +474,13 @@ public:
             << "if st.coresInInv and st.coresInInv < " << progression.psi_cores << " then st.coresInInv = " << progression.psi_cores << " end "
             << "if st.websInInv and st.websInInv < " << progression.cobwebs << " then st.websInInv = " << progression.cobwebs << " end "
             << "end ";
-        // Enable unlocked PSI powers via native EnablePower()
+        // Enable unlocked PSI powers via native EnablePower(id, 0).
+        // Second arg is bTrainerActive: passing 1 causes DrawPowerLayout (pressing '2') to
+        // dereference NULL trainer-icon textures for powers without an active tutorial trainer!
         if (progression.unlocked_powers != kPsiNone) {
             for (int bit = 0; bit < 8; ++bit) {
                 if (progression.unlocked_powers & (1u << bit)) {
-                    oss << "if EnablePower then EnablePower(" << bit << ", 1) end ";
+                    oss << "if EnablePower then EnablePower(" << bit << ", 0) end ";
                 }
             }
             if ((progression.unlocked_powers & kPsiAll) == kPsiAll) {
@@ -598,6 +603,18 @@ public:
         do_string(L, paused ? "__psycoop_set_controls_paused(1)" : "__psycoop_set_controls_paused(0)");
     }
 
+    bool is_in_hub_portal() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return false;
+        return read_global_float(L, "__psycoop_in_hub_portal") == 1.0f;
+    }
+
+    bool is_in_cutscene() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return false;
+        return read_global_float(L, "__psycoop_in_cutscene") == 1.0f;
+    }
+
     void set_remote_puppet_seeker(std::uint8_t global_index, bool is_seeker) override {
         lua_State* L = active_lua_state();
         if (!L) return;
@@ -710,6 +727,7 @@ struct LinuxRuntime {
     bool profile_loaded = false;
     bool gameplay_profile_reapplied = false;
     bool was_native_menu_open = false;
+    int menu_sound_resume_ticks = 0;
     LoadedProfileSettings profile_settings{};
     std::chrono::steady_clock::time_point last_frame{};
 };
@@ -797,7 +815,9 @@ static void init_from_config() {
 
     s.configured_gamemode = cfg.gamemode;
     s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
+    s.adapter.set_hub_portal_enabled(cfg.hub_warp_portal);
     s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers);
+    s.net.configure_hub_portal(cfg.hub_warp_portal);
     s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
     s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
@@ -867,11 +887,18 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     s.last_frame = now;
 
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
+    psycoop::g_mp_active.store(mp_session_live, std::memory_order_relaxed);
     psycoop::set_linux_mp_no_pause_menu(mp_session_live);
     const bool native_menu_open = mp_session_live && psycoop::is_linux_ingame_menu_open();
-    if (native_menu_open && !s.was_native_menu_open && s.adapter.is_lua_ready()) {
-        // Keep world audio live instead of muting when opening the pause/journal menu in multiplayer
-        s.adapter.execute_game_lua("if SoundResumeAll then SoundResumeAll() end; if SoundResumeNonMenu then SoundResumeNonMenu() end");
+    if (native_menu_open && !s.was_native_menu_open) {
+        s.menu_sound_resume_ticks = 3;
+    }
+    if (s.menu_sound_resume_ticks > 0) {
+        --s.menu_sound_resume_ticks;
+        if (native_menu_open && s.adapter.is_lua_ready()) {
+            // Keep world audio live instead of muting when opening the pause/journal menu in multiplayer
+            s.adapter.execute_game_lua("if SoundResumeAll then SoundResumeAll() end; if SoundResumeNonMenu then SoundResumeNonMenu() end");
+        }
     }
     s.was_native_menu_open = native_menu_open;
 
@@ -890,7 +917,15 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     if (sdl_key_state) {
         int numkeys = 0;
         const std::uint8_t* keys = sdl_key_state(&numkeys);
-        if (keys && numkeys > 304) {
+        const float ui_dt = std::min(dt, 0.1f);
+        if (native_menu_open) {
+            psycoop::OverlayKeySnapshot empty_snap{};
+            s.overlay.tick(empty_snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
+            s.hotkeys.process(false, false, false, false, false,
+                              s.net, s.adapter, false, &s.gamemode,
+                              false, ui_dt, false, false, false);
+            show_roster = false;
+        } else if (keys && numkeys > 308) {
             psycoop::OverlayKeySnapshot snap{};
             snap.f2        = keys[283] != 0;
             snap.f3        = keys[284] != 0;
@@ -904,6 +939,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             snap.right     = keys[275] != 0;
             snap.left      = keys[276] != 0;
             snap.shift     = (keys[303] != 0) || (keys[304] != 0);
+            snap.alt       = (keys[307] != 0) || (keys[308] != 0);
             snap.space     = keys[32] != 0;
             snap.minus     = keys[45] != 0;
             snap.period    = keys[46] != 0;
@@ -912,7 +948,6 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             snap.semicolon = keys[59] != 0;
             for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = keys[97 + i] != 0;
             for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = keys[48 + i] != 0;
-            const float ui_dt = std::min(dt, 0.1f);
             s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
 
             if (!s.overlay.locks_controls()) {

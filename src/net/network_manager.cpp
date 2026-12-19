@@ -136,6 +136,7 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     session_.global_sync_table().set("gamemode", gamemode_);
     session_.global_sync_table().set("keep_cutscenes", keep_cutscenes_);
     session_.global_sync_table().set("unlock_all_powers", unlock_all_powers_);
+    session_.global_sync_table().set("hub_warp_portal", hub_warp_portal_);
     if (unlock_all_powers_) {
         saved_.unlocked_powers |= kPsiAll;
     }
@@ -180,6 +181,41 @@ void CoopNetworkManager::set_keep_cutscenes(bool keep, EngineAdapter* adapter) {
         adapter->set_cutscenes_enabled(keep_cutscenes_);
     }
     send_chat(keep_cutscenes_ ? "Story Co-op cutscenes enabled." : "Open-World cutscene skipping enabled.");
+}
+
+void CoopNetworkManager::set_hub_warp_portal(bool enabled, EngineAdapter* adapter) {
+    if (role_ != NetworkRole::Host) return;
+    hub_warp_portal_ = enabled;
+    session_.global_sync_table().set("hub_warp_portal", hub_warp_portal_);
+    if (adapter) {
+        adapter->set_hub_portal_enabled(hub_warp_portal_);
+        adapter->play_sound_cue("MenuPopup");
+        adapter->show_hud_message(hub_warp_portal_
+                                      ? "[psycoopdx] Hub Psychic Warp Portal ENABLED in Main Campgrounds."
+                                      : "[psycoopdx] Hub Psychic Warp Portal DISABLED.");
+    }
+    send_chat(hub_warp_portal_
+                  ? "Host enabled the Hub Psychic Warp Portal in Main Campgrounds!"
+                  : "Host disabled the Hub Psychic Warp Portal.");
+}
+
+CharacterId CoopNetworkManager::effective_character_for_player(std::uint8_t global_index) const {
+    if (global_index >= kMaxPlayers) return CharacterId::Raz;
+    const auto& gst = session_.global_sync_table();
+    auto mv = gst.get("gamemode");
+    auto rv = gst.get("roundState");
+    if (mv && std::holds_alternative<std::string>(*mv) &&
+        rv && std::holds_alternative<std::int64_t>(*rv)) {
+        const std::string& m = std::get<std::string>(*mv);
+        if ((m == "infection" || m == "censor_infection" || m == "infect") &&
+            std::get<std::int64_t>(*rv) == 2) {
+            auto sv = session_.player_sync_table(global_index).get("isSeeker");
+            if (sv && std::holds_alternative<bool>(*sv) && std::get<bool>(*sv)) {
+                return CharacterId::Censor;
+            }
+        }
+    }
+    return session_.network_players()[global_index].character;
 }
 
 void CoopNetworkManager::push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text) {
@@ -268,6 +304,9 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     }
     adapter.set_local_controls_paused(false);
     adapter.set_local_character(CharacterId::Raz);
+    adapter.set_hub_portal_enabled(false);
+    keep_cutscenes_ = true;
+    adapter.set_cutscenes_enabled(true);
     if (!sound_cue.empty()) {
         adapter.play_sound_cue(sound_cue);
     }
@@ -687,6 +726,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         local_state_valid_for_level_ = false;
         if (lua_ready) {
             adapter.set_cutscenes_enabled(keep_cutscenes_);
+            adapter.set_hub_portal_enabled(hub_warp_portal_);
         }
         session_.network_players()[local_global_index_].level_code = current_level;
         session_.recompute_area_hosts();
@@ -752,7 +792,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         snapshot_accum_ = 0.0f;
         PlayerState local_state = adapter.read_local_player_state();
         local_state.local_index = 0;
-        local_state.character = local_character_;
+        local_state.character = effective_character_for_player(local_global_index_);
         latest_states_[local_global_index_] = local_state;
         local_state_valid_for_level_ = true;
         send_local_snapshot(local_state);
@@ -838,7 +878,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
         if (same_level && interpolators_[i].has_state()) {
             PlayerState sampled = interpolators_[i].sample(dt_seconds);
-            sampled.character = players[i].character;
+            sampled.character = effective_character_for_player(static_cast<std::uint8_t>(i));
             latest_states_[i] = sampled;
             if (spawned_puppets_[i] && spawned_puppet_chars_[i] != sampled.character) {
                 adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
@@ -1253,6 +1293,19 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
     return true;
 }
 
+bool CoopNetworkManager::return_to_main_hub(EngineAdapter& adapter) {
+    if (!connected_) {
+        adapter.show_hud_message("[psycoopdx] Connect to a lobby before returning to the Main Hub.");
+        return false;
+    }
+    pending_arrival_target_ = 0xFF;
+    pending_arrival_level_.clear();
+    adapter.play_sound_cue("CensorPortalSwoosh");
+    adapter.show_hud_message("[psycoopdx] Returning to Main Hub (Campgrounds)...");
+    adapter.warp_to_level("CAMA");
+    return true;
+}
+
 bool CoopNetworkManager::unstuck_local_player(EngineAdapter& adapter) {
     if (!connected_ || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
         adapter.show_hud_message("[psycoopdx] Enter a playable world before using /unstuck.");
@@ -1444,6 +1497,9 @@ bool CoopNetworkManager::send_ping(EngineAdapter& adapter) {
 }
 
 void CoopNetworkManager::send_quick_emote(EngineAdapter& adapter) {
+    if (!connected_ || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_)) {
+        return;
+    }
     static constexpr const char* kEmotes[] = {
         "Over here! Come check this out!",
         "Follow me!",
@@ -1463,13 +1519,13 @@ void CoopNetworkManager::send_quick_emote(EngineAdapter& adapter) {
         active_mode = std::get<std::string>(*mv);
     }
     const bool is_coop = active_mode.empty() || active_mode == "coop";
-    if (is_coop && coop_rally_cooldown_sec_ <= 0.0f && !last_local_level_.empty()) {
+    if (is_coop && coop_rally_cooldown_sec_ <= 0.0f && has_player_state(local_global_index_)) {
         const auto& players = session_.network_players();
         const Vec3 my_pos = latest_states_[local_global_index_].position;
         bool teammate_near = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
             if (i == local_global_index_ || !players[i].connected) continue;
-            if (players[i].level_code != last_local_level_) continue;
+            if (players[i].level_code != last_local_level_ || !has_player_state(i)) continue;
             if (vec3_dist(my_pos, latest_states_[i].position) <= 400.0f) {
                 teammate_near = true;
                 break;
@@ -2710,6 +2766,17 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
 
             if (table_id == kGlobalSyncTableId) {
                 session_.global_sync_table().apply_remote(change);
+                if (role_ == NetworkRole::Client) {
+                    if (change.key == "hub_warp_portal" && std::holds_alternative<bool>(change.value)) {
+                        hub_warp_portal_ = std::get<bool>(change.value);
+                        adapter.set_hub_portal_enabled(hub_warp_portal_);
+                    } else if (change.key == "keep_cutscenes" && std::holds_alternative<bool>(change.value)) {
+                        keep_cutscenes_ = std::get<bool>(change.value);
+                        adapter.set_cutscenes_enabled(keep_cutscenes_);
+                    } else if (change.key == "unlock_all_powers" && std::holds_alternative<bool>(change.value)) {
+                        unlock_all_powers_ = std::get<bool>(change.value);
+                    }
+                }
                 if (role_ == NetworkRole::Client && pending_mid_round_notice_ &&
                     (change.key == "roundState" || change.key == "gamemode")) {
                     std::string active_mode_label;
@@ -2787,6 +2854,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     }
                     const bool is_coop = active_mode.empty() || active_mode == "coop";
                     if (is_coop && coop_rally_cooldown_sec_ <= 0.0f &&
+                        has_player_state(local_global_index_) &&
+                        has_player_state(hdr.sender_global_index) &&
                         vec3_dist(latest_states_[local_global_index_].position,
                                   latest_states_[hdr.sender_global_index].position) <= 400.0f) {
                         coop_rally_cooldown_sec_ = 5.0f;

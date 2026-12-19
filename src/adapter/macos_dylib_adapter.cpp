@@ -219,8 +219,7 @@ struct MacSymbols {
     void resolve() {
         // Mach-O symtab stores C++ symbols with two leading underscores (__ZN9...),
         // and dlsym() prepends one underscore, so pass a single leading underscore here.
-        const std::intptr_t slide = _dyld_get_image_vmaddr_slide(0);
-        game_app_slot    = reinterpret_cast<GameApp**>(static_cast<std::uintptr_t>(static_cast<std::intptr_t>(gog_macos_addr::kGameAppSingleton) + slide));
+        game_app_slot    = resolve_main_symbol<GameApp**>("gGameApp", gog_macos_addr::kGameAppSingleton);
         get_script_vm    = resolve_main_symbol<GetScriptVMFn>("_ZN7GameApp11GetScriptVMEv", gog_macos_addr::kGetScriptVM);
         get_prefs        = reinterpret_cast<GetPrefsFn>(find_main_macho_symbol("__ZN7GameApp8GetPrefsEv"));
         script_vm_slot   = resolve_main_symbol<EScriptVM**>("_ZN9EScriptVM12m_spScriptVME", gog_macos_addr::kScriptVMSingleton);
@@ -275,7 +274,10 @@ static void set_macos_mp_no_pause_menu(bool enable, std::uintptr_t fn_addr) {
     }
     const vm_address_t page_start = static_cast<vm_address_t>(
         reinterpret_cast<std::uintptr_t>(s_fn) & ~static_cast<std::uintptr_t>(page_sz - 1));
-    const vm_size_t span = static_cast<vm_size_t>(page_sz) * 2;
+    const std::size_t off_in_page = static_cast<std::size_t>(reinterpret_cast<std::uintptr_t>(s_fn) - static_cast<std::uintptr_t>(page_start));
+    const vm_size_t span = (off_in_page + sizeof(s_orig_bytes) > static_cast<std::size_t>(page_sz))
+                               ? static_cast<vm_size_t>(page_sz) * 2
+                               : static_cast<vm_size_t>(page_sz);
     if (vm_protect(mach_task_self(), page_start, span, FALSE,
                    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY) != KERN_SUCCESS) {
         s_hook_failed = true;
@@ -435,7 +437,7 @@ public:
         if (progression.unlocked_powers != kPsiNone) {
             for (int bit = 0; bit < 8; ++bit) {
                 if (progression.unlocked_powers & (1u << bit)) {
-                    oss << "if EnablePower then EnablePower(" << bit << ", 1) end ";
+                    oss << "if EnablePower then EnablePower(" << bit << ", 0) end ";
                 }
             }
             if ((progression.unlocked_powers & kPsiAll) == kPsiAll) {
@@ -558,6 +560,18 @@ public:
         if (!L) return;
         ensure_helpers(L);
         syms_.lua_dostring(L, paused ? "__psycoop_set_controls_paused(1)" : "__psycoop_set_controls_paused(0)");
+    }
+
+    bool is_in_hub_portal() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return false;
+        return read_global_float(L, "__psycoop_in_hub_portal") == 1.0f;
+    }
+
+    bool is_in_cutscene() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return false;
+        return read_global_float(L, "__psycoop_in_cutscene") == 1.0f;
     }
 
     void set_remote_puppet_seeker(std::uint8_t global_index, bool is_seeker) override {
@@ -754,6 +768,7 @@ static void tick_from_macos_loop() {
         write_log_line("[psycoopdx] First main-thread tick running");
     }
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
+    g_mp_active.store(mp_session_live, std::memory_order_relaxed);
     s.adapter.set_no_pause_menu(mp_session_live);
     if (s.menu_sound_resume_ticks > 0) {
         --s.menu_sound_resume_ticks;
@@ -766,7 +781,9 @@ static void tick_from_macos_loop() {
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt);
     s.mods.tick(s.net, s.adapter, dt);
-    tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
+    if (!s.orig_flush_buffer) {
+        tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
+    }
 }
 
 static bool is_macos_app_active() {
@@ -842,12 +859,13 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 snap.semicolon = cg_key_state(1, 0x29);
                 for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = cg_key_state(1, kMacLetters[i]);
                 for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = cg_key_state(1, kMacDigits[i]);
+                const bool was_overlay_locked = s.overlay.locks_controls();
                 s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
                 tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
 
                 if (!s.overlay.locks_controls()) {
                     const bool esc_or_j = snap.escape || snap.letters['j' - 'a'];
-                    if (esc_or_j && !s.prev_esc_or_j && s.net.role() != NetworkRole::Disconnected) {
+                    if (!was_overlay_locked && esc_or_j && !s.prev_esc_or_j && s.net.role() != NetworkRole::Disconnected) {
                         s.menu_sound_resume_ticks = 2;
                     }
                     s.prev_esc_or_j = esc_or_j;
@@ -994,7 +1012,9 @@ static void psycoop_macos_on_load() {
 
     s.configured_gamemode = cfg.gamemode;
     s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
+    s.adapter.set_hub_portal_enabled(cfg.hub_warp_portal);
     s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers);
+    s.net.configure_hub_portal(cfg.hub_warp_portal);
     s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
     s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {

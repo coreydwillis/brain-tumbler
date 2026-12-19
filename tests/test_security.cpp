@@ -1,6 +1,9 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
+#include "mods/character_asset_cache.h"
+#include "mods/character_registry.h"
+#include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
 #include "net/content_filter.h"
 #include "net/lan_discovery.h"
@@ -9,6 +12,7 @@
 #include "net/security_utils.h"
 #include "net/serializer.h"
 #include "net/udp_transport.h"
+#include "ui/ingame_overlay_controller.h"
 
 #include <chrono>
 #include <cmath>
@@ -541,6 +545,124 @@ int main() {
         PSY_CHECK(WorldRegistry::resolve_level_code("CALE") == std::optional<std::string>("CALE"));
         PSY_CHECK(!WorldRegistry::resolve_level_code("mil").has_value());
         PSY_CHECK(!WorldRegistry::resolve_level_code("milkmn").has_value());
+
+        // 11. v0.9.46 regression tests: 48 worlds, Lili/NPC voice & retargeted anims, XAJP retargeter, Hub Portal & Return to Hub
+        PSY_CHECK(WorldRegistry::builtins().size() == 48);
+        PSY_CHECK(WorldRegistry::resolve_level_code("sasha") == std::optional<std::string>("SACU"));
+        PSY_CHECK(WorldRegistry::resolve_level_code("tumbler") == std::optional<std::string>("NIMP"));
+        PSY_CHECK(WorldRegistry::resolve_level_code("campnight") == std::optional<std::string>("CAMA_NIGHT"));
+        PSY_CHECK(WorldRegistry::resolve_level_code("lodge") == std::optional<std::string>("CALI"));
+        PSY_CHECK(WorldRegistry::resolve_level_code("beach") == std::optional<std::string>("CABH"));
+        PSY_CHECK(WorldRegistry::resolve_level_code("bunkhouse") == std::optional<std::string>("CABU"));
+        {
+            const auto& lili = CharacterRegistry::find_by_id(CharacterId::Lili);
+            PSY_CHECK(lili.npc_move_anim == "anims/lili/psycoop_walk.jan");
+            PSY_CHECK(lili.npc_jump_anim == "anims/lili/psycoop_jump.jan");
+            PSY_CHECK(lili.sfx_select == "GLGO032LI");
+            PSY_CHECK(lili.voice_banks.find("camavoice") != std::string::npos);
+            const auto& sasha = CharacterRegistry::find_by_id(CharacterId::Sasha);
+            const auto& milla = CharacterRegistry::find_by_id(CharacterId::Milla);
+            const auto& coach = CharacterRegistry::find_by_id(CharacterId::CoachOleander);
+            const auto& bobby = CharacterRegistry::find_by_id(CharacterId::BobbyZilch);
+            PSY_CHECK(sasha.npc_move_anim == "anims/sasha/psycoop_walk.jan");
+            PSY_CHECK(milla.npc_move_anim == "anims/milla/psycoop_walk.jan");
+            PSY_CHECK(coach.npc_move_anim == "anims/coach/psycoop_walk.jan");
+            PSY_CHECK(coach.voice_banks.find("cavoice") != std::string::npos);
+            PSY_CHECK(bobby.voice_banks.find("cavoice") != std::string::npos);
+        }
+
+        // Synthetic XAJP v201 retargeter verification (preserves exact target joint count & root name)
+        {
+            auto make_synth_jan = [](const std::string& root_name,
+                                     const std::vector<std::string>& joints,
+                                     int frames,
+                                     float rot_x_deg) {
+                detail::XajpAnim a{};
+                a.version = 201;
+                a.root_name = root_name;
+                a.anim_name = "synth";
+                a.num_frames = static_cast<std::uint32_t>(frames);
+                a.max_time = static_cast<float>(frames - 1);
+                a.joints.resize(joints.size());
+                for (std::size_t i = 0; i < joints.size(); ++i) {
+                    a.joints[i].name = joints[i];
+                    a.joints[i].parent_idx = (i == 0) ? -1 : 0;
+                    const float rad = (i == 1 ? rot_x_deg : 0.0f) * 3.14159265f / 180.0f;
+                    const float half = rad * 0.5f;
+                    a.joints[i].def_pos = {0.0f, static_cast<float>(i) * 10.0f, 0.0f};
+                    a.joints[i].def_rot = {std::sin(half), 0.0f, 0.0f, std::cos(half)};
+                    a.joints[i].tx_frames.assign(static_cast<std::size_t>(frames), 0.0f);
+                    a.joints[i].ty_frames.assign(static_cast<std::size_t>(frames), static_cast<float>(i) * 10.0f);
+                    a.joints[i].tz_frames.assign(static_cast<std::size_t>(frames), 0.0f);
+                    a.joints[i].rx_frames.assign(static_cast<std::size_t>(frames), rad);
+                    a.joints[i].ry_frames.assign(static_cast<std::size_t>(frames), 0.0f);
+                    a.joints[i].rz_frames.assign(static_cast<std::size_t>(frames), 0.0f);
+                }
+                return detail::serialize_xajp_anim(a);
+            };
+            const auto tgt_idle = make_synth_jan("ROOTJ_1", {"ROOTJ_1", "PELVISJ_1", "PONYTAILJ_1"}, 2, 0.0f);
+            const auto src_idle = make_synth_jan("ROOTJ",   {"ROOTJ",   "PELVISJ"},                  2, 0.0f);
+            const auto src_walk = make_synth_jan("ROOTJ",   {"ROOTJ",   "PELVISJ"},                  4, 25.0f);
+            std::vector<std::uint8_t> retargeted;
+            PSY_CHECK(detail::retarget_xajp_anim(tgt_idle, src_idle, src_walk, retargeted, "psycoop_walk"));
+            detail::XajpAnim parsed_out{};
+            PSY_CHECK(detail::parse_xajp_anim(retargeted, parsed_out));
+            PSY_CHECK(parsed_out.root_name == "ROOTJ_1");
+            PSY_CHECK(parsed_out.joints.size() == 3);
+            PSY_CHECK(parsed_out.num_frames == 4);
+            PSY_CHECK(std::fabs(parsed_out.joints[1].rx_frames[0]) > 0.25f);
+        }
+
+        // Hub Warp Portal ('E' trigger -> 5-category 48-level picker) and always-available Return to Main Hub
+        {
+            class PortalAdapter final : public EngineAdapter {
+            public:
+                bool in_portal = false;
+                std::string level = "CAMA";
+                std::string last_warped;
+                bool initialize() override { return true; }
+                void shutdown() override {}
+                std::string get_current_level_code() const override { return level; }
+                PlayerState read_local_player_state() const override { return {}; }
+                bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+                void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+                void despawn_remote_puppet(std::uint8_t) override {}
+                void apply_saved_progression(const SavedProgression&) override {}
+                bool execute_game_lua(const std::string&) override { return true; }
+                bool is_in_hub_portal() const override { return in_portal; }
+                void warp_to_level(const std::string& code) override { last_warped = code; level = code; }
+            };
+            PortalAdapter pad;
+            CoopNetworkManager hnet;
+            GameModeManager hgm;
+            InGameOverlayController overlay;
+            hnet.set_lan_broadcast_enabled(false);
+            hnet.configure_hub_portal(true);
+            PSY_CHECK(hnet.start_host(0, "PortalHost"));
+            hnet.tick(pad, 0.05f);
+
+            ChatOverlayState chat_st{};
+            QuickMenuOverlayState menu_st{};
+            pad.in_portal = true;
+            OverlayKeySnapshot k{};
+            k.letters['e' - 'a'] = true;
+            overlay.tick(k, 0.016f, hnet, hgm, pad, chat_st, menu_st);
+            PSY_CHECK(overlay.is_portal_picker_open());
+            PSY_CHECK(menu_st.open);
+            PSY_CHECK(!menu_st.items.empty());
+            // Pick item 1 (BBA1 in Mental Worlds I) via Enter
+            OverlayKeySnapshot k2{};
+            k2.enter = true;
+            overlay.tick(k2, 0.016f, hnet, hgm, pad, chat_st, menu_st);
+            PSY_CHECK(!overlay.is_portal_picker_open());
+            PSY_CHECK(pad.last_warped == "BBA1");
+
+            // Now inside BBA1, return_to_main_hub must ALWAYS warp back to CAMA (even if Hide & Seek is active)
+            hnet.tick(pad, 0.05f);
+            PSY_CHECK(hnet.return_to_main_hub(pad));
+            PSY_CHECK(pad.last_warped == "CAMA");
+            hnet.stop();
+        }
     }
 
     std::cout << "test_security passed\n";

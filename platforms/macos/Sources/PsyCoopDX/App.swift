@@ -117,6 +117,9 @@ final class LauncherModel: ObservableObject {
     @Published var unlockAllPowers: Bool = (UserDefaults.standard.object(forKey: "psycoop.unlockAllPowers") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(unlockAllPowers, forKey: "psycoop.unlockAllPowers") }
     }
+    @Published var hubWarpPortal: Bool = (UserDefaults.standard.object(forKey: "psycoop.hubWarpPortal") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(hubWarpPortal, forKey: "psycoop.hubWarpPortal") }
+    }
     @Published var startLevel: String = UserDefaults.standard.string(forKey: "psycoop.startLevel") ?? "CAMA" {
         didSet { UserDefaults.standard.set(startLevel, forKey: "psycoop.startLevel") }
     }
@@ -189,7 +192,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.45"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.46"
         return "v\(ver)"
     }()
 
@@ -545,7 +548,8 @@ final class LauncherModel: ObservableObject {
             serverName: cleanServer.isEmpty ? "\(playerName)'s Lobby" : cleanServer,
             lobbyPassword: hostPassword.trimmingCharacters(in: .whitespacesAndNewlines),
             publicListing: isPublic,
-            unlockAllPowers: unlockAllPowers
+            unlockAllPowers: unlockAllPowers,
+            hubWarpPortal: hubWarpPortal
         )
         launch(cfg)
     }
@@ -1088,6 +1092,7 @@ struct ContentView: View {
                         Toggle("Start Directly in World (Skip Opening Menus)", isOn: $model.skipIntro)
                         Toggle("Story Co-op (Keep All Cutscenes)", isOn: $model.keepCutscenes)
                         Toggle("Unlock All PSI Powers for Everyone", isOn: $model.unlockAllPowers)
+                        Toggle("Hub Psychic Warp Portal in Main Grounds (48 Levels)", isOn: $model.hubWarpPortal)
                     }
 
                     Section("Psychonauts Installation") {

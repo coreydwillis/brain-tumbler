@@ -115,14 +115,58 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
 }
 
 START_LEVELS: tuple[tuple[str, str], ...] = (
-    ("CAMA", "Whispering Rock Campground (CAMA)"),
-    ("CAGP", "GPC & Wilderness (CAGP)"),
-    ("CAKC", "Kids' Cabins (CAKC)"),
-    ("CASA", "Sasha's Underground Lab (CASA)"),
-    ("MMI1", "The Milkman Conspiracy (MMI1)"),
-    ("BVES", "Black Velvetopia (BVES)"),
-    ("NIMP", "Sasha's Shooting Gallery (NIMP)"),
-    ("MIFL", "Milla's Dance Party (MIFL)"),
+    # Whispering Rock Campgrounds (Day)
+    ("CAMA", "Campgrounds: Main Grounds (CAMA)"),
+    ("CAGP", "Campgrounds: GPC & Wilderness (CAGP)"),
+    ("CAKC", "Campgrounds: Kids' Cabins (CAKC)"),
+    ("CABH", "Campgrounds: Boathouse & Beach (CABH)"),
+    ("CARE", "Campgrounds: Reception Area (CARE)"),
+    ("CALI", "Campgrounds: Main Lodge (CALI)"),
+    ("CABU", "Campgrounds: Bunkhouse (CABU)"),
+    ("CAJA", "Campgrounds: Ford's Sanctuary (CAJA)"),
+    ("CASA", "Campgrounds: Sasha's Underground Lab (CASA)"),
+    ("LLLL", "Lake: Lair of the Lungfish (LLLL)"),
+    # Whispering Rock Campgrounds (Night)
+    ("CAMA_NIGHT", "Campgrounds (Night): Main Grounds (CAMA_NIGHT)"),
+    ("CAGP_NIGHT", "Campgrounds (Night): GPC & Wilderness (CAGP_NIGHT)"),
+    ("CAKC_NIGHT", "Campgrounds (Night): Kids' Cabins (CAKC_NIGHT)"),
+    ("CABH_NIGHT", "Campgrounds (Night): Boathouse & Beach (CABH_NIGHT)"),
+    ("CARE_NIGHT", "Campgrounds (Night): Reception Area (CARE_NIGHT)"),
+    ("CALI_NIGHT", "Campgrounds (Night): Main Lodge (CALI_NIGHT)"),
+    # Thorney Towers Asylum
+    ("ASGR", "Asylum: Grounds (ASGR)"),
+    ("ASCO", "Asylum: Lower Floors (ASCO)"),
+    ("ASUP", "Asylum: Upper Floors (ASUP)"),
+    ("ASLB", "Asylum: Dr. Loboto's Lab (ASLB)"),
+    ("ASRU", "Asylum: Ruins (ASRU)"),
+    # Mental Worlds
+    ("BBA1", "Basic Braining: Course 1 (BBA1)"),
+    ("BBA2", "Basic Braining: Course 2 (BBA2)"),
+    ("BBLT", "Basic Braining: Finale (BBLT)"),
+    ("SACU", "Sasha's Shooting Gallery (SACU)"),
+    ("NIMP", "Brain Tumbler: The Woods (NIMP)"),
+    ("NIBA", "Brain Tumbler: Brain Tank (NIBA)"),
+    ("MIFL", "Milla's Dance Party: Lounge (MIFL)"),
+    ("MIMM", "Milla's Dance Party: Race (MIMM)"),
+    ("MILL", "Milla's Dance Party: Party (MILL)"),
+    ("LOMA", "Lungfishopolis (LOMA)"),
+    ("LOCB", "Lungfishopolis: Kochamara (LOCB)"),
+    ("MMI1", "The Milkman Conspiracy: Neighborhood (MMI1)"),
+    ("MMI2", "The Milkman Conspiracy: Book Depository (MMI2)"),
+    ("MMDM", "The Milkman Conspiracy: Den Mother (MMDM)"),
+    ("THMS", "Gloria's Theater: Stage (THMS)"),
+    ("THCW", "Gloria's Theater: Catwalks (THCW)"),
+    ("THFB", "Gloria's Theater: Boss (THFB)"),
+    ("WWMA", "Waterloo World (WWMA)"),
+    ("BVES", "Black Velvetopia: Sanctuary (BVES)"),
+    ("BVRB", "Black Velvetopia: Bull Run (BVRB)"),
+    ("BVMA", "Black Velvetopia: Matador Arena (BVMA)"),
+    ("BVWT", "Black Velvetopia: El Tiger (BVWT)"),
+    ("BVWE", "Black Velvetopia: El Eagle (BVWE)"),
+    ("BVWD", "Black Velvetopia: El Dragon (BVWD)"),
+    ("BVWC", "Black Velvetopia: El Cobra (BVWC)"),
+    ("MCTC", "Meat Circus: Tent City (MCTC)"),
+    ("MCBB", "Meat Circus: The Big Top (MCBB)"),
 )
 
 
@@ -144,6 +188,7 @@ class LauncherConfig:
     lobby_password: str = ""
     public_listing: bool = True
     unlock_all_powers: bool = False
+    hub_warp_portal: bool = True
 
 
 def parse_steam_library_folders(vdf_path: Path) -> list[Path]:
@@ -270,6 +315,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"server_name = {server_name}\n"
         f"public_listing = {'true' if cfg.public_listing else 'false'}\n"
         f"unlock_all_powers = {'true' if cfg.unlock_all_powers else 'false'}\n"
+        f"hub_warp_portal = {'true' if cfg.hub_warp_portal else 'false'}\n"
     )
     ini_path.write_text(content, encoding="utf-8")
     return ini_path
@@ -420,6 +466,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_PASSWORD={safe_password}",
         f"PSYCOOP_PUBLIC={'1' if cfg.public_listing else '0'}",
         f"PSYCOOP_UNLOCK_ALL_POWERS={'1' if cfg.unlock_all_powers else '0'}",
+        f"PSYCOOP_HUB_PORTAL={'1' if cfg.hub_warp_portal else '0'}",
     ]
     if is_steam_install:
         env_prefix.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])

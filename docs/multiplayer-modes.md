@@ -64,13 +64,16 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **Psychic Waypoint Pings (`F5` / `⌥5`) & Quick Emotes (`F4` / `⌥4`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker, and quick co-op callouts with cyan sparkle aura.
 
 ## Interactive In-Game Chat & Quick Menu
-- **Quick-Action Menu (`F2` / `⌥2`):** Navigate with `Up`/`Down` and press `Enter` to switch characters, open chat, drop a waypoint ping, trigger Psychic Rally/Emote, warp to a teammate, inspect your invite/room code, toggle **Unlock All PSI Powers for Everyone** (Host), toggle Story Co-op vs Open-World cutscenes (Host), cycle gamemodes (Host), start rounds (Host), summon all players (Host), or leave multiplayer cleanly.
-- **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), modes (`/mode `), and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
+- **Quick-Action Menu (`F2` / `⌥2`):** Navigate with `Up`/`Down` (or press `1`-`9`) and press `Enter` to switch characters, open the **Psychic Warp Portal (Jump to Any Level)** across all 48 playable Psychonauts levels, **Exit Map -> Return to Main Hub (Campgrounds)** anytime, open chat, drop a waypoint ping, trigger Psychic Rally/Emote, warp to a teammate, inspect your invite/room code, toggle **Hub Warp Portal** (Host), toggle **Unlock All PSI Powers for Everyone** (Host), toggle Story Co-op vs Open-World cutscenes (Host), cycle gamemodes (Host), start rounds (Host), summon all players (Host), or leave multiplayer cleanly.
+- **Hub Psychic Warp Portal (`E` in Main Campgrounds):** When enabled (default ON in all launchers and toggleable live via `/portal on|off`), a glowing Thought Bubble portal spawns in Whispering Rock Main Grounds (`CAMA` and `CAMA_NIGHT`). Walk inside and press `E` to open the 5-category level picker for direct solo jumps (or Host party warps with `Tab`) into any of the 48 playable levels, including Mental Worlds and boss arenas that have no normal hub door.
+- **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), modes (`/mode `), `/portal on|off`, and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
 
 ## Chat Commands Reference
 - `/char <name>` - Switch playable character (type `/char` alone to list all 11 short names)
-- `/goto <world>` - Travel independently to any Mental World or Campgrounds area using friendly names (`camp`, `milkman`, `velvetopia`, `milla`, `lungfish`, `meat`, etc.) or codes (`MMI1`, `BVES`); blocked during active competitive rounds
-- `/worlds` - List all 16 Psychonauts world aliases and codes
+- `/goto <world>` - Travel independently to any of the 48 playable levels using friendly names (`camp`, `cabins`, `beach`, `lodge`, `sasha`, `tumbler`, `milla`, `lungfish`, `milkman`, `theater`, `waterloo`, `velvetopia`, `asylum`, `loboto`, `meat`, etc.) or codes (`SACU`, `MMI1`, `CAMA_NIGHT`, etc.); blocked during active competitive rounds
+- `/hub` (alias `/camp`) - Always exit the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`)
+- `/portal [on|off]` - Toggle the 3D Hub Psychic Warp Portal in Main Campgrounds (Host)
+- `/worlds` - Show quick overview of all 48 playable Psychonauts worlds and aliases
 - `/unstuck` - Safely reposition upward (or beside a nearby Co-op teammate) if stuck in geometry (10s cooldown; also in `F2`/`⌥2` Quick Menu)
 - `/tp [player]` - Teleport or warp to a specific teammate (automatically disabled during active Hide & Seek, Tag, and Censor Infection rounds)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player

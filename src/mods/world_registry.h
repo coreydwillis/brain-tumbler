@@ -7,35 +7,104 @@
 
 namespace psycoop {
 
+enum class WorldCategory : int {
+    CampgroundsDay = 0,
+    NightAndAsylum = 1,
+    MentalWorldsI  = 2,
+    MentalWorldsII = 3,
+    Velvetopia     = 4,
+};
+
 struct WorldDefinition {
-    std::string code;          // 4-char engine level code (e.g. "MMI1")
+    std::string code;          // Engine level code (e.g. "MMI1", "CAMA_NIGHT")
     std::string short_alias;   // Primary chat/autocomplete alias (e.g. "milkman")
     std::string display_name;  // Human-readable name (e.g. "Milkman Conspiracy")
     std::vector<std::string> aliases;
+    WorldCategory category = WorldCategory::CampgroundsDay;
 };
 
 class WorldRegistry {
 public:
+    static const char* category_label(WorldCategory cat) {
+        switch (cat) {
+            case WorldCategory::CampgroundsDay: return "Campgrounds (Day)";
+            case WorldCategory::NightAndAsylum: return "Campgrounds (Night) & Asylum";
+            case WorldCategory::MentalWorldsI:  return "Mental Worlds I";
+            case WorldCategory::MentalWorldsII: return "Mental Worlds II";
+            case WorldCategory::Velvetopia:     return "Black Velvetopia";
+        }
+        return "Worlds";
+    }
+
     static const std::vector<WorldDefinition>& builtins() {
         static const std::vector<WorldDefinition> kWorlds = {
-            {"CAMA", "camp",       "Campgrounds",             {"camp", "campgrounds", "whispering", "hub"}},
-            {"CAGP", "gpc",        "GPC & Wilderness",        {"gpc", "wilderness", "lake"}},
-            {"CAKC", "cabins",     "Kids' Cabins",            {"cabins", "kidscabins"}},
-            {"CABH", "lodge",      "Bunkhouse & Reception",   {"lodge", "bunkhouse", "reception"}},
-            {"CASA", "lab",        "Sasha's Underground Lab", {"lab", "underground"}},
-            {"BBLT", "braining",   "Basic Braining",          {"braining", "basic", "coach"}},
-            {"NIMP", "sasha",      "Sasha's Shooting Gallery",{"sasha", "shooting", "cube"}},
-            {"MIFL", "milla",      "Milla's Dance Party",     {"milla", "dance", "party"}},
-            {"LOMA", "lungfish",   "Lungfishopolis",          {"lungfish", "lungfishopolis", "linda"}},
-            {"MMI1", "milkman",    "Milkman Conspiracy",      {"milkman", "boyd", "neighborhood"}},
-            {"THMS", "theater",    "Gloria's Theater",        {"theater", "theatre", "gloria"}},
-            {"WWMA", "waterloo",   "Waterloo World",          {"waterloo", "fred", "napoleon"}},
-            {"BVES", "velvetopia", "Black Velvetopia",        {"velvetopia", "edgar", "bull"}},
-            {"ASGR", "asylum",     "Asylum Grounds",          {"asylum", "thorney", "grounds"}},
-            {"ASUP", "tower",      "Asylum Upper Floors",     {"tower", "upper", "loboto"}},
-            {"MCTC", "meat",       "Meat Circus",             {"meat", "circus", "meatcircus"}},
+            // Whispering Rock Campgrounds (Day) - 10 levels
+            {"CAMA",       "camp",           "Campgrounds",                     {"camp", "campgrounds", "whispering", "hub", "main"}, WorldCategory::CampgroundsDay},
+            {"CAGP",       "gpc",            "GPC & Wilderness",                {"gpc", "wilderness", "lake", "geysers"},             WorldCategory::CampgroundsDay},
+            {"CAKC",       "cabins",         "Kids' Cabins",                    {"cabins", "kidscabins"},                             WorldCategory::CampgroundsDay},
+            {"CABH",       "beach",          "Boathouse & Beach",               {"beach", "boathouse", "dock"},                       WorldCategory::CampgroundsDay},
+            {"CARE",       "reception",      "Reception Area",                  {"reception", "parking"},                             WorldCategory::CampgroundsDay},
+            {"CALI",       "lodge",          "Main Lodge",                      {"lodge", "mainlodge"},                               WorldCategory::CampgroundsDay},
+            {"CABU",       "bunkhouse",      "Bunkhouse",                       {"bunkhouse", "bunk"},                                WorldCategory::CampgroundsDay},
+            {"CAJA",       "sanctuary",      "Ford's Sanctuary",                {"sanctuary", "ford", "cruller"},                     WorldCategory::CampgroundsDay},
+            {"CASA",       "lab",            "Sasha's Underground Lab",         {"lab", "underground", "sashalab"},                   WorldCategory::CampgroundsDay},
+            {"LLLL",       "lair",           "Lair of the Lungfish",            {"lair", "linda", "lungfishlair"},                    WorldCategory::CampgroundsDay},
+
+            // Whispering Rock (Night) & Thorney Towers Asylum - 11 levels
+            {"CAMA_NIGHT", "campnight",      "Campgrounds (Night)",             {"campnight", "hubnight"},                            WorldCategory::NightAndAsylum},
+            {"CAGP_NIGHT", "gpcnight",       "GPC & Wilderness (Night)",        {"gpcnight", "wildernessnight"},                      WorldCategory::NightAndAsylum},
+            {"CAKC_NIGHT", "cabinsnight",    "Kids' Cabins (Night)",            {"cabinsnight"},                                      WorldCategory::NightAndAsylum},
+            {"CABH_NIGHT", "beachnight",     "Boathouse & Beach (Night)",       {"beachnight", "boathousenight"},                     WorldCategory::NightAndAsylum},
+            {"CARE_NIGHT", "receptionnight", "Reception Area (Night)",          {"receptionnight"},                                   WorldCategory::NightAndAsylum},
+            {"CALI_NIGHT", "lodgenight",     "Main Lodge (Night)",              {"lodgenight"},                                       WorldCategory::NightAndAsylum},
+            {"ASGR",       "asylum",         "Asylum Grounds",                  {"asylum", "thorney", "grounds"},                     WorldCategory::NightAndAsylum},
+            {"ASCO",       "asylumlower",    "Asylum Lower Floors",             {"asylumlower", "courtyard", "lowerfloors"},          WorldCategory::NightAndAsylum},
+            {"ASUP",       "tower",          "Asylum Upper Floors",             {"tower", "upper", "asylumupper"},                    WorldCategory::NightAndAsylum},
+            {"ASLB",       "loboto",         "Dr. Loboto's Lab",                {"loboto", "lobotolab", "asylumlab"},                 WorldCategory::NightAndAsylum},
+            {"ASRU",       "asylumruins",    "Asylum Ruins",                    {"asylumruins", "ruins"},                             WorldCategory::NightAndAsylum},
+
+            // Mental Worlds I - 12 levels
+            {"BBA1",       "braining1",      "Basic Braining: Course 1",        {"braining1", "basic1", "obstacle1"},                 WorldCategory::MentalWorldsI},
+            {"BBA2",       "braining2",      "Basic Braining: Course 2",        {"braining2", "basic2", "obstacle2"},                 WorldCategory::MentalWorldsI},
+            {"BBLT",       "braining",       "Basic Braining",                  {"braining", "basic", "coach"},                       WorldCategory::MentalWorldsI},
+            {"SACU",       "sasha",          "Sasha's Shooting Gallery",        {"sasha", "shooting", "cube"},                        WorldCategory::MentalWorldsI},
+            {"NIMP",       "tumbler",        "Brain Tumbler: Woods",            {"tumbler", "braintumbler", "woods", "nightmare"},    WorldCategory::MentalWorldsI},
+            {"NIBA",       "braintank",      "Brain Tumbler: Brain Tank",       {"braintank", "tank", "tumblerboss"},                 WorldCategory::MentalWorldsI},
+            {"MIFL",       "milla",          "Milla's Dance Party",             {"milla", "dance", "lounge"},                         WorldCategory::MentalWorldsI},
+            {"MIMM",       "millarace",      "Milla's Dance Party: Race",       {"millarace", "race", "levitation"},                  WorldCategory::MentalWorldsI},
+            {"MILL",       "millaparty",     "Milla's Dance Party: Party",      {"millaparty", "party", "dancefloor"},                WorldCategory::MentalWorldsI},
+            {"LOMA",       "lungfish",       "Lungfishopolis",                  {"lungfish", "lungfishopolis", "city"},               WorldCategory::MentalWorldsI},
+            {"LOCB",       "kochamara",      "Lungfishopolis: Kochamara",       {"kochamara", "lungfishboss"},                        WorldCategory::MentalWorldsI},
+            {"MMI1",       "milkman",        "Milkman Conspiracy",              {"milkman", "boyd", "neighborhood"},                  WorldCategory::MentalWorldsI},
+
+            // Mental Worlds II - 8 levels
+            {"MMI2",       "depository",     "Milkman: Book Depository",        {"depository", "bookdepository"},                     WorldCategory::MentalWorldsII},
+            {"MMDM",       "denmother",      "Milkman: Den Mother",             {"denmother", "milkmanboss"},                         WorldCategory::MentalWorldsII},
+            {"THMS",       "theater",        "Gloria's Theater",                {"theater", "theatre", "gloria", "stage"},            WorldCategory::MentalWorldsII},
+            {"THCW",       "catwalks",       "Gloria's Theater: Catwalks",      {"catwalks", "backstage"},                            WorldCategory::MentalWorldsII},
+            {"THFB",       "phantom",        "Gloria's Theater: Boss",          {"phantom", "theaterboss"},                           WorldCategory::MentalWorldsII},
+            {"WWMA",       "waterloo",       "Waterloo World",                  {"waterloo", "fred", "napoleon"},                     WorldCategory::MentalWorldsII},
+            {"MCTC",       "meat",           "Meat Circus",                     {"meat", "circus", "meatcircus", "tentcity"},         WorldCategory::MentalWorldsII},
+            {"MCBB",       "bigtop",         "Meat Circus: The Big Top",        {"bigtop", "butcher", "finalboss"},                   WorldCategory::MentalWorldsII},
+
+            // Black Velvetopia & Wrestler Arenas - 7 levels
+            {"BVES",       "velvetopia",     "Black Velvetopia",                {"velvetopia", "edgar", "bull"},                      WorldCategory::Velvetopia},
+            {"BVRB",       "bullrun",        "Velvetopia: Bull Run",            {"bullrun", "streets"},                               WorldCategory::Velvetopia},
+            {"BVMA",       "matador",        "Velvetopia: Matador Arena",       {"matador", "elodio"},                                WorldCategory::Velvetopia},
+            {"BVWT",       "tiger",          "Velvetopia: El Tiger",            {"tiger", "eltiger"},                                 WorldCategory::Velvetopia},
+            {"BVWE",       "eagle",          "Velvetopia: El Eagle",            {"eagle", "eleagle"},                                 WorldCategory::Velvetopia},
+            {"BVWD",       "dragon",         "Velvetopia: El Dragon",           {"dragon", "eldragon"},                               WorldCategory::Velvetopia},
+            {"BVWC",       "cobra",          "Velvetopia: El Cobra",            {"cobra", "elcobra"},                                 WorldCategory::Velvetopia},
         };
         return kWorlds;
+    }
+
+    static std::vector<const WorldDefinition*> list_by_category(WorldCategory cat) {
+        std::vector<const WorldDefinition*> out;
+        for (const auto& w : builtins()) {
+            if (w.category == cat) out.push_back(&w);
+        }
+        return out;
     }
 
     static std::string to_lower_ascii(const std::string& s) {

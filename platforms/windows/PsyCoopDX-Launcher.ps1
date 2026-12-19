@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.45"
+$AppVersion = "0.9.46"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -32,17 +32,54 @@ $Characters = @(
 )
 
 $Worlds = @(
-    @{ Code = "CAMA"; Name = "Whispering Rock Campgrounds (CAMA)" },
-    @{ Code = "CAGP"; Name = "Campgrounds Main / GPC (CAGP)" },
-    @{ Code = "CAKC"; Name = "Kids' Cabins (CAKC)" },
-    @{ Code = "CABH"; Name = "Bunkhouse / Reception (CABH)" },
-    @{ Code = "MMI1"; Name = "The Milkman Conspiracy (MMI1)" },
-    @{ Code = "BVES"; Name = "Black Velvetopia (BVES)" },
-    @{ Code = "THMS"; Name = "Gloria's Theater (THMS)" },
-    @{ Code = "WWMA"; Name = "Waterloo World (WWMA)" },
+    @{ Code = "CAMA"; Name = "Campgrounds: Main Grounds (CAMA)" },
+    @{ Code = "CAGP"; Name = "Campgrounds: GPC & Wilderness (CAGP)" },
+    @{ Code = "CAKC"; Name = "Campgrounds: Kids' Cabins (CAKC)" },
+    @{ Code = "CABH"; Name = "Campgrounds: Boathouse & Beach (CABH)" },
+    @{ Code = "CARE"; Name = "Campgrounds: Reception Area (CARE)" },
+    @{ Code = "CALI"; Name = "Campgrounds: Main Lodge (CALI)" },
+    @{ Code = "CABU"; Name = "Campgrounds: Bunkhouse (CABU)" },
+    @{ Code = "CAJA"; Name = "Campgrounds: Ford's Sanctuary (CAJA)" },
+    @{ Code = "CASA"; Name = "Campgrounds: Sasha's Underground Lab (CASA)" },
+    @{ Code = "LLLL"; Name = "Lake: Lair of the Lungfish (LLLL)" },
+    @{ Code = "CAMA_NIGHT"; Name = "Campgrounds (Night): Main Grounds (CAMA_NIGHT)" },
+    @{ Code = "CAGP_NIGHT"; Name = "Campgrounds (Night): GPC & Wilderness (CAGP_NIGHT)" },
+    @{ Code = "CAKC_NIGHT"; Name = "Campgrounds (Night): Kids' Cabins (CAKC_NIGHT)" },
+    @{ Code = "CABH_NIGHT"; Name = "Campgrounds (Night): Boathouse & Beach (CABH_NIGHT)" },
+    @{ Code = "CARE_NIGHT"; Name = "Campgrounds (Night): Reception Area (CARE_NIGHT)" },
+    @{ Code = "CALI_NIGHT"; Name = "Campgrounds (Night): Main Lodge (CALI_NIGHT)" },
+    @{ Code = "ASGR"; Name = "Asylum: Grounds (ASGR)" },
+    @{ Code = "ASCO"; Name = "Asylum: Lower Floors (ASCO)" },
+    @{ Code = "ASUP"; Name = "Asylum: Upper Floors (ASUP)" },
+    @{ Code = "ASLB"; Name = "Asylum: Dr. Loboto's Lab (ASLB)" },
+    @{ Code = "ASRU"; Name = "Asylum: Ruins (ASRU)" },
+    @{ Code = "BBA1"; Name = "Basic Braining: Course 1 (BBA1)" },
+    @{ Code = "BBA2"; Name = "Basic Braining: Course 2 (BBA2)" },
+    @{ Code = "BBLT"; Name = "Basic Braining: Finale (BBLT)" },
+    @{ Code = "SACU"; Name = "Sasha's Shooting Gallery (SACU)" },
+    @{ Code = "NIMP"; Name = "Brain Tumbler: The Woods (NIMP)" },
+    @{ Code = "NIBA"; Name = "Brain Tumbler: Brain Tank (NIBA)" },
+    @{ Code = "MIFL"; Name = "Milla's Dance Party: Lounge (MIFL)" },
+    @{ Code = "MIMM"; Name = "Milla's Dance Party: Race (MIMM)" },
+    @{ Code = "MILL"; Name = "Milla's Dance Party: Party (MILL)" },
     @{ Code = "LOMA"; Name = "Lungfishopolis (LOMA)" },
-    @{ Code = "ASGR"; Name = "Thorney Towers Asylum (ASGR)" },
-    @{ Code = "MCTC"; Name = "Meat Circus (MCTC)" }
+    @{ Code = "LOCB"; Name = "Lungfishopolis: Kochamara (LOCB)" },
+    @{ Code = "MMI1"; Name = "The Milkman Conspiracy: Neighborhood (MMI1)" },
+    @{ Code = "MMI2"; Name = "The Milkman Conspiracy: Book Depository (MMI2)" },
+    @{ Code = "MMDM"; Name = "The Milkman Conspiracy: Den Mother (MMDM)" },
+    @{ Code = "THMS"; Name = "Gloria's Theater: Stage (THMS)" },
+    @{ Code = "THCW"; Name = "Gloria's Theater: Catwalks (THCW)" },
+    @{ Code = "THFB"; Name = "Gloria's Theater: Boss (THFB)" },
+    @{ Code = "WWMA"; Name = "Waterloo World (WWMA)" },
+    @{ Code = "BVES"; Name = "Black Velvetopia: Sanctuary (BVES)" },
+    @{ Code = "BVRB"; Name = "Black Velvetopia: Bull Run (BVRB)" },
+    @{ Code = "BVMA"; Name = "Black Velvetopia: Matador Arena (BVMA)" },
+    @{ Code = "BVWT"; Name = "Black Velvetopia: El Tiger (BVWT)" },
+    @{ Code = "BVWE"; Name = "Black Velvetopia: El Eagle (BVWE)" },
+    @{ Code = "BVWD"; Name = "Black Velvetopia: El Dragon (BVWD)" },
+    @{ Code = "BVWC"; Name = "Black Velvetopia: El Cobra (BVWC)" },
+    @{ Code = "MCTC"; Name = "Meat Circus: Tent City (MCTC)" },
+    @{ Code = "MCBB"; Name = "Meat Circus: The Big Top (MCBB)" }
 )
 
 $Modes = @(
@@ -588,6 +625,7 @@ function Launch-PsyCoop([hashtable]$opts) {
     $skipVal = if ($opts.SkipIntro) { "true" } else { "false" }
     $keepVal = if ($opts.KeepCutscenes) { "true" } else { "false" }
     $allPowVal = if ($opts.UnlockAllPowers) { "true" } else { "false" }
+    $portalVal = if ($null -ne $opts.HubWarpPortal -and -not $opts.HubWarpPortal) { "false" } else { "true" }
 
     $iniLines = @(
         "[psycoopdx]"
@@ -606,6 +644,7 @@ function Launch-PsyCoop([hashtable]$opts) {
         "server_name = $sName"
         "public_listing = $pubVal"
         "unlock_all_powers = $allPowVal"
+        "hub_warp_portal = $portalVal"
     )
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($iniPath, ($iniLines -join "`r`n") + "`r`n", $utf8NoBom)
@@ -870,18 +909,25 @@ $chkUnlockPowers.AutoSize = $true
 $tabHost.Controls.Add($chkUnlockPowers)
 
 $chkSkipIntro = New-Object System.Windows.Forms.CheckBox
-$chkSkipIntro.Text = "Start Directly in World (skip opening logos & title menus)"
+$chkSkipIntro.Text = "Start Directly in World (skip logos/menus)"
 $chkSkipIntro.Checked = $true
 $chkSkipIntro.Location = New-Object System.Drawing.Point(16, 246)
 $chkSkipIntro.AutoSize = $true
 $tabHost.Controls.Add($chkSkipIntro)
 
 $chkKeepCutscenes = New-Object System.Windows.Forms.CheckBox
-$chkKeepCutscenes.Text = "Story Co-op (keep story cutscenes; uncheck for Open-World)"
+$chkKeepCutscenes.Text = "Story Co-op (keep cutscenes)"
 $chkKeepCutscenes.Checked = $false
-$chkKeepCutscenes.Location = New-Object System.Drawing.Point(16, 268)
+$chkKeepCutscenes.Location = New-Object System.Drawing.Point(290, 246)
 $chkKeepCutscenes.AutoSize = $true
 $tabHost.Controls.Add($chkKeepCutscenes)
+
+$chkHubPortal = New-Object System.Windows.Forms.CheckBox
+$chkHubPortal.Text = "Hub Psychic Warp Portal in Main Grounds (direct jump to all 48 levels)"
+$chkHubPortal.Checked = $true
+$chkHubPortal.Location = New-Object System.Drawing.Point(16, 268)
+$chkHubPortal.AutoSize = $true
+$tabHost.Controls.Add($chkHubPortal)
 
 # Online Relay Panel (visible ONLY when "Online - PsyNet Relay" is selected)
 $pnlHostRelay = New-Object System.Windows.Forms.Panel
@@ -1126,6 +1172,7 @@ $btnHostLaunch.Add_Click({
         Password        = $txtHostPass.Text
         PublicListing   = $isPublic
         UnlockAllPowers = $chkUnlockPowers.Checked
+        HubWarpPortal   = $chkHubPortal.Checked
     }
 })
 $tabHost.Controls.Add($btnHostLaunch)

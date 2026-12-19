@@ -77,6 +77,7 @@ public:
     bool teleport_to_player(const std::string& query, EngineAdapter& adapter);
     bool bring_player_to_host(const std::string& query, EngineAdapter& adapter);
     bool goto_world(const std::string& world_query, EngineAdapter& adapter);
+    bool return_to_main_hub(EngineAdapter& adapter);
     bool unstuck_local_player(EngineAdapter& adapter);
     float unstuck_cooldown_remaining() const { return unstuck_cooldown_sec_; }
     void set_unstuck_cooldown_sec(float seconds) { unstuck_cooldown_duration_sec_ = seconds; }
@@ -123,6 +124,11 @@ public:
         start_level_ = start_level;
         unlock_all_powers_ = unlock_all_powers;
     }
+    void configure_hub_portal(bool enabled) {
+        hub_warp_portal_ = enabled;
+    }
+    bool hub_warp_portal() const { return hub_warp_portal_; }
+    void set_hub_warp_portal(bool enabled, EngineAdapter* adapter = nullptr);
     bool unlock_all_powers() const { return unlock_all_powers_; }
     void set_unlock_all_powers(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
@@ -177,6 +183,7 @@ private:
     void broadcast_same_level_from_host(const std::vector<std::uint8_t>& bytes,
                                         const std::string& level_code,
                                         std::uint8_t exclude_index);
+    CharacterId effective_character_for_player(std::uint8_t global_index) const;
     void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);
     static void merge_saved(SavedProgression& dst, const SavedProgression& src);
 
@@ -192,6 +199,7 @@ private:
     bool skip_intro_ = false;
     bool keep_cutscenes_ = true;
     bool unlock_all_powers_ = false;
+    bool hub_warp_portal_ = true;
     bool intro_warp_sent_ = false;
     bool client_joined_host_level_ = false;
     bool status_announced_ = false;
