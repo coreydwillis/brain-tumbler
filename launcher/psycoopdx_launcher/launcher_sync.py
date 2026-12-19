@@ -266,21 +266,17 @@ def _is_elf32_file(path: Path) -> bool:
 
 
 def _system_openal_32bit_available() -> bool:
-    in_flatpak = Path("/.flatpak-info").exists()
-    if not in_flatpak:
-        for p in (
-            Path("/lib/libopenal.so.1"),
-            Path("/usr/lib/libopenal.so.1"),
-            Path("/usr/lib32/libopenal.so.1"),
-            Path("/usr/lib/i386-linux-gnu/libopenal.so.1"),
-        ):
-            if p.exists() and _is_elf32_file(p):
-                return True
-    cmd = ["ldconfig", "-p"]
-    if in_flatpak:
-        cmd = ["flatpak-spawn", "--host", *cmd]
+    for p in (
+        Path("/lib/libopenal.so.1"),
+        Path("/usr/lib/libopenal.so.1"),
+        Path("/usr/lib32/libopenal.so.1"),
+        Path("/usr/lib/i386-linux-gnu/libopenal.so.1"),
+        Path("/app/lib/i386-linux-gnu/libopenal.so.1"),
+    ):
+        if p.exists() and _is_elf32_file(p):
+            return True
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        res = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True, check=False)
         for line in res.stdout.splitlines():
             if "libopenal.so.1" in line and "(libc6)" in line and "x86-64" not in line:
                 return True

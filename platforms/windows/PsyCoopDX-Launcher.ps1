@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.69"
+$AppVersion = "0.9.70"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -62,7 +62,22 @@ $Characters = @(
     @{ Id = "tiger";        Name = "El Tiger / Luchador (All Levels)" },
     @{ Id = "dragon";       Name = "El Dragon / Luchador (All Levels)" },
     @{ Id = "eagle";        Name = "El Eagle / Luchador (All Levels)" },
-    @{ Id = "edgar";        Name = "Edgar Teglee (All Levels)" }
+    @{ Id = "edgar";        Name = "Edgar Teglee (All Levels)" },
+    @{ Id = "crispin";      Name = "Crispin Whytehead (All Levels)" },
+    @{ Id = "becky";        Name = "Becky / Stagehand (All Levels)" },
+    @{ Id = "jasper";       Name = "Jasper Rolls / Critic (All Levels)" },
+    @{ Id = "phantom";      Name = "The Phantom (All Levels)" },
+    @{ Id = "denmother";    Name = "Den Mother (All Levels)" },
+    @{ Id = "squirt";       Name = "Rainbow Squirt (All Levels)" },
+    @{ Id = "kochamara";    Name = "Kochamara / Ultra Coach (All Levels)" },
+    @{ Id = "knifethrower"; Name = "Knife Thrower (All Levels)" },
+    @{ Id = "augustus";     Name = "Augustus Aquato (All Levels)" },
+    @{ Id = "demonbunny";   Name = "Meat Circus Bunny (All Levels)" },
+    @{ Id = "burlycensor";  Name = "Burly Censor (All Levels)" },
+    @{ Id = "bulldog";      Name = "Bulldog Painter (All Levels)" },
+    @{ Id = "knight";       Name = "Hearty Knight (All Levels)" },
+    @{ Id = "milka";        Name = "Milka Phage (All Levels)" },
+    @{ Id = "chops";        Name = "James Chops (All Levels)" }
 )
 
 $Worlds = @(
@@ -1001,7 +1016,7 @@ $txtGuide.Font = New-Object System.Drawing.Font("Consolas", 9.0)
 $txtGuide.Text = @"
 IN-GAME MULTIPLAYER HOTKEYS
 ------------------------------------------------------------
-F2         Interactive Quick-Action Menu & 45-Char Browser
+F2         Interactive Quick-Action Menu & 60-Char Browser
 F3 or /    In-Game Chat & Slash Console (TAB autocomplete)
 B          8-Slice Radial Emote Wheel (Anim & Voiceline)
 F4         Quick Emote & Co-op Psychic Rally (+2 HP)
@@ -1016,7 +1031,7 @@ F12 (x2)   Leave Multiplayer -> Return to Main Menu
 
 POPULAR CHAT COMMANDS
 ------------------------------------------------------------
-/char <name|random>     Swap across all 45 playable models
+/char <name|random>     Swap across all 60 playable models
 /goto <world> | /hub    Warp to any of 48 levels or Hub
 /cu | /townportal       Collective Unconscious / Town Portal
 /mode <mode>            Switch across all 13 modes (Host)

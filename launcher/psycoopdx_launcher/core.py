@@ -65,6 +65,21 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
     ("dragon", "El Dragon (Luchador)"),
     ("eagle", "El Eagle (Luchador)"),
     ("edgar", "Edgar Teglee"),
+    ("crispin", "Crispin Whytehead"),
+    ("becky", "Becky (Stagehand)"),
+    ("jasper", "Jasper Rolls (Critic)"),
+    ("phantom", "The Phantom"),
+    ("denmother", "Den Mother"),
+    ("squirt", "Rainbow Squirt"),
+    ("kochamara", "Kochamara (Ultra Coach)"),
+    ("knifethrower", "Knife Thrower"),
+    ("augustus", "Augustus Aquato"),
+    ("demonbunny", "Meat Circus Bunny"),
+    ("burlycensor", "Burly Censor"),
+    ("bulldog", "Bulldog Painter"),
+    ("knight", "Hearty Knight"),
+    ("milka", "Milka Phage"),
+    ("chops", "James Chops"),
 )
 
 # (id, display_name, role_subtitle, uses_raz_rig, accent_hex)
@@ -114,6 +129,21 @@ CHARACTER_DETAILS: tuple[tuple[str, str, str, bool, str], ...] = (
     ("dragon", "El Dragon (Luchador)", "All Levels · Velvetopia Wrestler", False, "#f54747"),
     ("eagle", "El Eagle (Luchador)", "All Levels · Velvetopia Wrestler", False, "#f5db47"),
     ("edgar", "Edgar Teglee", "All Levels · Velvetopia Artist", False, "#e0579e"),
+    ("crispin", "Crispin Whytehead", "All Levels · Asylum Orderly", False, "#d1e6f5"),
+    ("becky", "Becky (Stagehand)", "All Levels · Gloria's Theater", False, "#b38feb"),
+    ("jasper", "Jasper Rolls (Critic)", "All Levels · Theater Boss", False, "#e6a35c"),
+    ("phantom", "The Phantom", "All Levels · Masked Saboteur", False, "#9e47c7"),
+    ("denmother", "Den Mother", "All Levels · Milkman Boss", False, "#db578f"),
+    ("squirt", "Rainbow Squirt", "All Levels · Milkman Scout", False, "#57db85"),
+    ("kochamara", "Kochamara (Ultra Coach)", "All Levels · Lungfishopolis Boss", False, "#fa5238"),
+    ("knifethrower", "Knife Thrower", "All Levels · Meat Circus Troupe", False, "#f0705c"),
+    ("augustus", "Augustus Aquato", "All Levels · Meat Circus Acrobat", False, "#e03d6b"),
+    ("demonbunny", "Meat Circus Bunny", "All Levels · Flaming Menace", False, "#fa6b8f"),
+    ("burlycensor", "Burly Censor", "All Levels · Heavy Stamp Brute", False, "#eb3342"),
+    ("bulldog", "Bulldog Painter", "All Levels · Velvetopia Painter", False, "#eb8a57"),
+    ("knight", "Hearty Knight", "All Levels · Waterloo Piece", False, "#c7d1e6"),
+    ("milka", "Milka Phage", "All Levels · Camp Kid Rig", False, "#a36be0"),
+    ("chops", "James Chops", "All Levels · Camp Kid Rig", False, "#f09e66"),
 )
 
 LAUNCHER_PREFS_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "launcher.json"
@@ -639,17 +669,6 @@ def _read_display_settings(game_dir: Path | None = None) -> tuple[int, int, bool
 
 
 def _gamescope_available() -> bool:
-    if is_flatpak():
-        try:
-            res = subprocess.run(
-                ["flatpak-spawn", "--host", "sh", "-c", "command -v gamescope >/dev/null 2>&1"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-            return res.returncode == 0
-        except OSError:
-            return False
     return shutil.which("gamescope") is not None
 
 
@@ -705,9 +724,16 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     want_gamescope = (pl_settings.use_gamescope if pl_settings.found else True) and _gamescope_available()
     inherited_env = build_inherited_linux_env(pl_settings, using_gamescope=want_gamescope)
 
+    ld_parts = ["."]
+    existing_ld = os.environ.get("LD_LIBRARY_PATH", "")
+    if existing_ld:
+        ld_parts.append(existing_ld)
+    if is_flatpak() and "/app/lib/i386-linux-gnu" not in existing_ld:
+        ld_parts.append("/app/lib/i386-linux-gnu")
+
     env_prefix = [
         "env",
-        "LD_LIBRARY_PATH=.",
+        f"LD_LIBRARY_PATH={':'.join(ld_parts)}",
         *[f"{k}={v}" for k, v in inherited_env.items()],
         f"PSYCOOP_MODE={safe_mode}",
         f"PSYCOOP_HOST={safe_host}",
@@ -781,8 +807,4 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     log_dir.mkdir(parents=True, exist_ok=True)
     log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
     with open(log_dir / f"game-{log_role}.log", "w", encoding="utf-8", errors="replace") as game_log:
-        if is_flatpak():
-            cmd = ["flatpak-spawn", "--host", f"--directory={game_dir}", *raw_cmd]
-            return subprocess.Popen(cmd, stdout=game_log, stderr=subprocess.STDOUT)
-
         return subprocess.Popen(raw_cmd, cwd=str(game_dir), stdout=game_log, stderr=subprocess.STDOUT)

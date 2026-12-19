@@ -1092,7 +1092,7 @@ int main() {
 
     // 15. v0.9.49 Expanded 17-character roster (Sheegor..Chloe), Music Watchdog, Player Collision & Friendly Fire
     {
-        PSY_CHECK(CharacterRegistry::builtins().size() == 45);
+        PSY_CHECK(CharacterRegistry::builtins().size() == 60);
         const auto sheegor = CharacterRegistry::find_by_short_name("sheegor");
         const auto loboto = CharacterRegistry::find_by_short_name("loboto");
         const auto gman = CharacterRegistry::find_by_short_name("gman");
@@ -1723,10 +1723,14 @@ int main() {
         PSY_CHECK(all_lua.find("bDisableTutorialBoxes") != std::string::npos);
         PSY_CHECK(all_lua.find("AddTutorialBox") != std::string::npos);
 
-        // Verify all 20 rare, unused, Luchador, Ford disguise, and Camp Kid additions resolve cleanly (total 45)
+        // Verify all 35 expanded character additions resolve cleanly (total 60)
+        PSY_CHECK(CharacterRegistry::builtins().size() == 60);
         for (const char* cname : {"bvraz", "ninjaford", "chefford", "kidcoach", "cobra", "butcher", "fredtshirt", "crystal",
                                   "elton", "nils", "jt", "kitty", "franke", "clem", "scoutford", "skipperford",
-                                  "tiger", "dragon", "eagle", "edgar"}) {
+                                  "tiger", "dragon", "eagle", "edgar",
+                                  "crispin", "becky", "jasper", "phantom", "denmother", "squirt", "kochamara",
+                                  "knifethrower", "augustus", "demonbunny", "burlycensor", "bulldog", "knight",
+                                  "milka", "chops"}) {
             const auto def = CharacterRegistry::find_by_short_name(cname);
             PSY_CHECK(def.has_value());
             PSY_CHECK(!def->mesh_path.empty() && !def->sfx_spawn_lines.empty());
@@ -1858,17 +1862,17 @@ int main() {
         PSY_CHECK(koth_hud.subtitle.find("SPOT ") != std::string::npos);
         PSY_CHECK(koth_hud.subtitle.find("/5") != std::string::npos);
 
-        // Verify v0.9.57 In-Game 45-Character Browser modal (F2 -> Browse All 45 Characters) + /char random
+        // Verify In-Game 60-Character Browser modal (F2 -> Browse All 60 Characters) + /char random
         OverlayKeySnapshot kf2{};
         kf2.f2 = true;
         overlay.tick(kf2, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(menu_st.open);
         OverlayKeySnapshot k2{};
-        k2.digits[2] = true; // Item 2 = Browse All 45 Characters
+        k2.digits[2] = true; // Item 2 = Browse All 60 Characters
         overlay.tick(k2, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(overlay.is_char_picker_open());
-        PSY_CHECK(menu_st.open && menu_st.items.size() == 45);
-        PSY_CHECK(menu_st.subtitle.find("/45)") != std::string::npos);
+        PSY_CHECK(menu_st.open && menu_st.items.size() == 60);
+        PSY_CHECK(menu_st.subtitle.find("/60)") != std::string::npos);
         OverlayKeySnapshot kright{};
         kright.right = true;
         overlay.tick(kright, 0.04f, hnet, gm, had, chat_st, menu_st);
