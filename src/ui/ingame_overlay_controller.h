@@ -422,6 +422,8 @@ private:
         ShowLeaderboard,
         VoteYes,
         VoteNo,
+        AcceptDuel,
+        DeclineDuel,
         Unstuck,
         ToggleReady,
         ShowInvite,
@@ -631,6 +633,18 @@ private:
                 const std::string lbl = (vl && std::holds_alternative<std::string>(*vl)) ? std::get<std::string>(*vl) : "Vote";
                 items.push_back({MenuActionId::VoteYes, "Vote YES: " + lbl, "/yes"});
                 items.push_back({MenuActionId::VoteNo,  "Vote NO: " + lbl,  "/no"});
+            }
+        }
+        {
+            auto ds = net.session().global_sync_table().get("duelState");
+            auto dp2 = net.session().global_sync_table().get("duelP2");
+            if (ds && std::holds_alternative<std::int64_t>(*ds) && std::get<std::int64_t>(*ds) == 1 &&
+                dp2 && std::holds_alternative<std::int64_t>(*dp2) &&
+                std::get<std::int64_t>(*dp2) == static_cast<std::int64_t>(net.local_global_index())) {
+                auto p1n = net.session().global_sync_table().get("duelP1Name");
+                const std::string chal = (p1n && std::holds_alternative<std::string>(*p1n)) ? std::get<std::string>(*p1n) : "Challenger";
+                items.push_back({MenuActionId::AcceptDuel, "Accept 1v1 Psychic Duel vs " + chal, "/accept"});
+                items.push_back({MenuActionId::DeclineDuel, "Decline Psychic Duel", "/decline"});
             }
         }
         items.push_back({MenuActionId::Unstuck, "Unstuck / Safe Reposition", "/unstuck"});
@@ -936,6 +950,14 @@ private:
                 gm.handle_chat_command(net, &adapter, "/no");
                 menu_open_ = false;
                 break;
+            case MenuActionId::AcceptDuel:
+                gm.handle_chat_command(net, &adapter, "/accept");
+                menu_open_ = false;
+                break;
+            case MenuActionId::DeclineDuel:
+                gm.handle_chat_command(net, &adapter, "/decline");
+                menu_open_ = false;
+                break;
             case MenuActionId::Unstuck:
                 net.unstuck_local_player(adapter);
                 menu_open_ = false;
@@ -1192,8 +1214,8 @@ private:
         const std::string low = to_lower_copy(raw_input);
 
         if (net) {
-            static const std::array<const char*, 6> kPlayerCmds = {
-                "/tp ", "/bring ", "/kick ", "/ban ", "/w ", "/spectate "
+            static const std::array<const char*, 7> kPlayerCmds = {
+                "/tp ", "/bring ", "/kick ", "/ban ", "/w ", "/spectate ", "/duel "
             };
             for (const char* pcmd : kPlayerCmds) {
                 const std::string cs(pcmd);
@@ -1417,7 +1439,7 @@ private:
 
         static constexpr const char* kCommands[] = {
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/radar ", "/compacthud ", "/unstuck",
-            "/vote ", "/yes", "/no", "/checkpoint", "/cp", "/returncp", "/clearcp",
+            "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart",

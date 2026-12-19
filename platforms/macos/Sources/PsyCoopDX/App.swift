@@ -352,7 +352,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.65"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.66"
         return "v\(ver)"
     }()
 
@@ -2016,6 +2016,9 @@ struct ContentView: View {
                 }
                 LabeledContent("/chaos | /playlist | /nextmode | /vote") {
                     Text("Roll Chaos Mutators, auto-rotate party modes (Host), or vote on next mode/world (/yes, /no)").font(.caption)
+                }
+                LabeledContent("/duel <player> | /accept | /decline") {
+                    Text("Challenge a same-level teammate to a 1v1 Psychic Duel (auto-PvP, +50 pts & 1W to winner)").font(.caption)
                 }
                 LabeledContent("/radar | /compacthud | /photo") {
                     Text("Toggle Psychic Compass Radar, Compact HUD layout, or Photo Mode for screenshots").font(.caption)

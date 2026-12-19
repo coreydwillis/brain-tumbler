@@ -541,6 +541,22 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
         panel.accent = ModeHudAccent::Gold;
         panel.center_alert = "VOTE: " + vlbl + " (" + std::to_string(vyes) + "/" +
                              std::to_string(vneed) + " YES, " + std::to_string(vsec) + "s) - /yes or /no";
+    } else if (read_sync_int(gst, "duelState", 0) == 1 &&
+               read_sync_int(gst, "duelP2", -1) == static_cast<std::int64_t>(me_idx) &&
+               panel.center_alert.empty()) {
+        const std::string p1n = read_sync_str(gst, "duelP1Name");
+        const std::int64_t dsec = read_sync_int(gst, "duelSec", 0);
+        panel.accent = ModeHudAccent::Gold;
+        panel.center_alert = "DUEL CHALLENGE from " + p1n + "! /accept or /decline (" + std::to_string(dsec) + "s)";
+    } else if (read_sync_int(gst, "duelState", 0) == 2 &&
+               (read_sync_int(gst, "duelP1", -1) == static_cast<std::int64_t>(me_idx) ||
+                read_sync_int(gst, "duelP2", -1) == static_cast<std::int64_t>(me_idx)) &&
+               panel.center_alert.empty()) {
+        const std::string p1n = read_sync_str(gst, "duelP1Name");
+        const std::string p2n = read_sync_str(gst, "duelP2Name");
+        const std::int64_t dsec = read_sync_int(gst, "duelSec", 0);
+        panel.accent = ModeHudAccent::Red;
+        panel.center_alert = "PSYCHIC DUEL: " + p1n + " vs " + p2n + " (" + std::to_string(dsec) + "s)";
     } else if (net.is_spectating() && panel.center_alert.empty()) {
         int spec_pos = 0;
         int spec_tot = 0;

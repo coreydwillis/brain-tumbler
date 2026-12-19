@@ -10,7 +10,9 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -134,6 +136,25 @@ int main() {
     }
     PSY_CHECK(got_fwd && forwarded.payload == wrapped);
     PSY_CHECK(relay.relayed_packet_count() >= 1);
+
+    // MOTD in PONG / STATS + atomic JSON status snapshot export (#68)
+    relay.set_motd("Welcome to \"Whispering Rock\"!");
+    send_str(client_sock, relay_ep, "PSYRELAY1|PING");
+    const std::string pong_motd = recv_str(client_sock, relay);
+    PSY_CHECK(pong_motd == "PSYRELAY1|PONG|1|1|Camp Dedicated Relay|Welcome to \"Whispering Rock\"!");
+    const std::string status_json = relay.build_status_json();
+    PSY_CHECK(status_json.find("\"server_name\": \"Camp Dedicated Relay\"") != std::string::npos);
+    PSY_CHECK(status_json.find("\"motd\": \"Welcome to \\\"Whispering Rock\\\"!\"") != std::string::npos);
+    PSY_CHECK(status_json.find("\"code\": \"CAMP-42\"") != std::string::npos);
+    const std::string tmp_json = "test_relay_status_tmp.json";
+    PSY_CHECK(relay.write_status_json_file(tmp_json));
+    {
+        std::ifstream jin(tmp_json);
+        std::string contents((std::istreambuf_iterator<char>(jin)), std::istreambuf_iterator<char>());
+        PSY_CHECK(contents.find("\"public_rooms\": 1") != std::string::npos);
+    }
+    std::remove(tmp_json.c_str());
+    relay.set_motd("");
 
     // Operator STATS health-check response
     send_str(client_sock, relay_ep, "PSYRELAY1|STATS");

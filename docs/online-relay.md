@@ -39,16 +39,21 @@ sudo ufw allow 27779/udp
 
 ### Option 4: Direct Prebuilt Binary (Linux, macOS, Windows Releases)
 ```bash
-./psycoop_relay --port 27779 --name "My Community Relay" --max-rooms 256 --blocklist /path/to/external_wordlist.txt
+./psycoop_relay --port 27779 --name "My Community Relay" \
+                --motd "Welcome to Whispering Rock!" \
+                --status-json /var/run/psycoop-relay-status.json \
+                --max-rooms 256 --blocklist /path/to/external_wordlist.txt
 # Or load settings from an INI file:
 ./psycoop_relay --config /etc/psycoop-relay.ini
 # Query live server uptime, room counts, peers, and relayed packets (used by Docker HEALTHCHECK):
 ./psycoop_relay --health-check 127.0.0.1:27779
 ```
 
-## Built-In Flood Protection & Operator Metrics
+## Built-In Flood Protection, MOTD & Operator Metrics
 - **Per-IP Control Rate Limiting:** Automatically caps control commands (`REGISTER`, `LIST`, `PING`, `JOIN`, `STATS`) per source IP (40/sec sliding window) and replies `PSYRELAY1|RATE_LIMIT` on flood attempts while leaving active gameplay packets unaffected.
-- **Live Health & Stats (`PSYRELAY1|STATS`):** Returns `PSYRELAY1|STATS|<uptime_sec>|<public_rooms>|<total_rooms>|<connected_clients>|<relayed_packets>|<max_rooms>|<server_label>`, wired directly into `docker/Dockerfile.relay` via `HEALTHCHECK`.
+- **Server MOTD (`--motd` / `PSYCOOP_RELAY_MOTD`):** Optional custom banner delivered in `PSYRELAY1|PONG` and `PSYRELAY1|STATS` and shown directly inside the Linux, macOS, and Windows launchers' Relay Status bar.
+- **Atomic JSON Status Snapshots (`--status-json <path>` / `PSYCOOP_RELAY_STATUS_JSON`):** Writes a clean JSON snapshot (`server_name`, `motd`, `port`, `uptime_sec`, `public_rooms`, `total_rooms`, `total_players`, `relayed_packets`, `rate_limited_drops`, and public `rooms[]`) on startup, room changes, and every 5 seconds for web dashboards and Discord bots.
+- **Live Health & Stats (`PSYRELAY1|STATS`):** Returns `PSYRELAY1|STATS|<uptime_sec>|<public_rooms>|<total_rooms>|<connected_clients>|<relayed_packets>|<max_rooms>|<server_label>[|<motd>]`, wired directly into `docker/Dockerfile.relay` via `HEALTHCHECK`.
 
 ## Environment / INI Configuration
 You can also configure PsyNet directly via `psycoopdx.ini` or environment variables:

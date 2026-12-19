@@ -755,9 +755,11 @@ public enum NetworkUtils {
                 let pub = parts.count >= 3 ? (Int(parts[2]) ?? 0) : 0
                 let tot = parts.count >= 4 ? (Int(parts[3]) ?? pub) : pub
                 let label = parts.count >= 5 ? parts[4].trimmingCharacters(in: .whitespaces) : ""
+                let motd = parts.count >= 6 ? parts[5].trimmingCharacters(in: .whitespaces) : ""
                 let prefix = label.isEmpty ? "" : "\(label) - "
+                let suffix = motd.isEmpty ? "" : " | \(motd)"
                 let noun = pub == 1 ? "public server" : "public servers"
-                return RelayPingResult(reachable: true, latencyMs: ms, publicRooms: pub, totalRooms: tot, message: "\(prefix)Online (\(ms) ms) - \(pub) \(noun)")
+                return RelayPingResult(reachable: true, latencyMs: ms, publicRooms: pub, totalRooms: tot, message: "\(prefix)Online (\(ms) ms) - \(pub) \(noun)\(suffix)")
             }
         }
         return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: "No response from \(relayHost):\(relayPort) (is psycoop_relay running on UDP \(relayPort)?).")
