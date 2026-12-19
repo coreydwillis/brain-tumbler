@@ -277,7 +277,7 @@ class ControlSettings:
     modern_cam_vert: bool = True
     invert_fp_vert: bool = False
     auto_center_camera: bool = False        # Maps to SmartCamera in [Global]
-    auto_level_camera_pitch: bool = True    # Maps to CameraAltitudeDampening in [Global]
+    auto_level_camera_pitch: bool = False   # Off by default: keeps aimed vertical camera pitch while moving Raz
     enable_rumble: bool = True              # Maps to EnableRumble in [Global]
     mouse_sensitivity: float = 0.50         # Maps to MouseSensitivity (0.10 - 2.00)
     joystick_deadzone: float = 0.15         # Maps to JoystickDeadzone (0.05 - 0.40)

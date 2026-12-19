@@ -82,7 +82,7 @@ struct ControlSettingsData: Codable, Equatable {
     var modern_cam_vert: Bool = true
     var invert_fp_vert: Bool = false
     var auto_center_camera: Bool = false
-    var auto_level_camera_pitch: Bool = true
+    var auto_level_camera_pitch: Bool = false
     var enable_rumble: Bool = true
     var mouse_sensitivity: Double = 0.50
     var joystick_deadzone: Double = 0.15
@@ -378,7 +378,7 @@ enum MacLauncherCore {
     ]
 
     static var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.9"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.0"
     }
 
     static var psychonautsDataDir: URL {
@@ -982,11 +982,15 @@ enum MacLauncherCore {
             env["SteamNoOverlayUIDrawing"] = "1"
             env.removeValue(forKey: "DYLD_INSERT_LIBRARIES")
         }
-        if !enhancedGraphics.isDefault,
+        let needsNativeHook = !enhancedGraphics.isDefault || !controls.auto_level_camera_pitch
+        if needsNativeHook,
            let dylibURL = Bundle.main.resourceURL?.appendingPathComponent("libpsygraphics.dylib"),
            FileManager.default.fileExists(atPath: dylibURL.path) {
             for (k, v) in enhancedGraphics.envVars() {
                 env[k] = v
+            }
+            if !controls.auto_level_camera_pitch {
+                env["PSY_CAM_NO_AUTO_LEVEL"] = "1"
             }
             if let existing = env["DYLD_INSERT_LIBRARIES"], !existing.isEmpty {
                 env["DYLD_INSERT_LIBRARIES"] = "\(dylibURL.path):\(existing)"
@@ -1508,7 +1512,7 @@ struct ContentView: View {
                 Text("Inverted (Flight Style)").tag(true)
             }
             Toggle("Auto-Center Camera Behind Raz While Moving", isOn: $controls.auto_center_camera)
-            Toggle("Auto-Level Vertical Camera Pitch While Running", isOn: $controls.auto_level_camera_pitch)
+            Toggle("Auto-Level Camera Pitch While Moving (Off = Keep Camera Pitch)", isOn: $controls.auto_level_camera_pitch)
             Slider(value: $controls.mouse_sensitivity, in: 0.10...2.00, step: 0.05) {
                 Text(String(format: "Mouse Sensitivity (%.2f)", controls.mouse_sensitivity))
             }

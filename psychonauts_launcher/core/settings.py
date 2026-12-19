@@ -513,10 +513,22 @@ def launch_psychonauts(
     )
 
     if os_name == "linux":
+        no_auto_level = (
+            (not active_controls.auto_level_camera_pitch)
+            if active_controls is not None
+            else True
+        )
+        using_wayland = (
+            not enable_gs
+            and video_driver != "x11"
+            and bool(os.environ.get("WAYLAND_DISPLAY"))
+        )
         gfx_env = build_linux_graphics_env(
             active_gfx,
             data_dir=display_settings_path(game_dir).parent,
             existing_ld_preload=env_overrides.get("LD_PRELOAD") or os.environ.get("LD_PRELOAD", ""),
+            no_auto_level_camera=no_auto_level,
+            fix_wayland_textinput=using_wayland,
         )
         if gfx_env:
             if enable_gs and "--" in raw_cmd:
@@ -559,6 +571,7 @@ def launch_psychonauts(
                 if env.get("WAYLAND_DISPLAY"):
                     env["SDL_VIDEODRIVER"] = "wayland"
                     env["SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR"] = "1"
+                    env["SDL_ENABLE_SCREEN_KEYBOARD"] = "0"
                 elif env.get("DISPLAY"):
                     env["SDL_VIDEODRIVER"] = "x11"
             if env.get("SDL_AUDIODRIVER") == "pulse":

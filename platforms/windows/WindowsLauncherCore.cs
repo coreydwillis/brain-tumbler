@@ -39,7 +39,7 @@ public sealed class ControlSettingsData
     public bool ModernCamVert { get; set; } = true;
     public bool InvertFpVert { get; set; } = false;
     public bool AutoCenterCamera { get; set; } = false;
-    public bool AutoLevelCameraPitch { get; set; } = true;
+    public bool AutoLevelCameraPitch { get; set; } = false;
     public bool EnableRumble { get; set; } = true;
     public double MouseSensitivity { get; set; } = 0.50;
     public double JoystickDeadzone { get; set; } = 0.15;

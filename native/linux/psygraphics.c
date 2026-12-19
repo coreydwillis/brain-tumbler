@@ -41,6 +41,13 @@ enum FogMode {
 typedef int   (*fn_SDL_GL_SetAttribute)(int attr, int value);
 typedef void  (*fn_SDL_GL_SwapBuffers)(void);
 typedef void *(*fn_SDL_GL_GetProcAddress)(const char *proc);
+typedef int   (*fn_SDL_EnableUNICODE)(int enable);
+typedef int   (*fn_SDL_PollEvent)(void *event);
+typedef int   (*fn_SDL2_IsTextInputActive)(void);
+typedef void  (*fn_SDL2_StopTextInput)(void);
+typedef void *(*fn_SDL3_GetKeyboardFocus)(void);
+typedef uint8_t (*fn_SDL3_TextInputActive)(void *window);
+typedef uint8_t (*fn_SDL3_StopTextInput)(void *window);
 typedef void  (*fn_glTexEnvf)(unsigned int target, unsigned int pname, float param);
 typedef void  (*fn_glEnable)(unsigned int cap);
 typedef void  (*fn_glDisable)(unsigned int cap);
@@ -85,11 +92,23 @@ static int   g_trilinear = 0;
 static int   g_no_bloom = 0;
 static int   g_no_motion_blur = 0;
 static int   g_no_distortion = 0;
+static int   g_cam_no_auto_level = 0;
+static int   g_fix_wayland_textinput = 0;
 
 /* Resolved real SDL / GL functions */
 static fn_SDL_GL_SetAttribute   real_SDL_GL_SetAttribute = NULL;
 static fn_SDL_GL_SwapBuffers    real_SDL_GL_SwapBuffers = NULL;
 static fn_SDL_GL_GetProcAddress real_SDL_GL_GetProcAddress = NULL;
+static fn_SDL_EnableUNICODE     real_SDL_EnableUNICODE = NULL;
+static fn_SDL_PollEvent         real_SDL_PollEvent = NULL;
+static fn_SDL2_IsTextInputActive sym_SDL2_IsTextInputActive = NULL;
+static fn_SDL2_StopTextInput     sym_SDL2_StopTextInput = NULL;
+static fn_SDL3_GetKeyboardFocus  sym_SDL3_GetKeyboardFocus = NULL;
+static fn_SDL3_TextInputActive   sym_SDL3_TextInputActive = NULL;
+static fn_SDL3_StopTextInput     sym_SDL3_StopTextInput = NULL;
+static int g_sdl_textinput_resolved = 0;
+static int g_unicode_requested = 0;
+static int g_textinput_stopped_count = 0;
 static fn_glTexEnvf             real_glTexEnvf = NULL;
 static fn_glEnable              real_glEnable = NULL;
 static fn_glDisable             real_glDisable = NULL;
@@ -124,7 +143,12 @@ static int g_blur_textures_upscaled = 0;
 static int g_shadow_textures_upscaled = 0;
 static int g_shadow_dist_patched = 0;
 static int g_postfx_patched = 0;
+static int g_cam_no_auto_level_patched = 0;
 static int g_logged_hud_scale = 0;
+
+static inline int is_valid_ptr(const void *p) {
+    return ((uintptr_t)p >= 0x10000u && (uintptr_t)p < 0xffff0000u);
+}
 
 /* Per-scene / per-camera tracking so multipliers never compound frame-over-frame */
 static void *g_last_cam = NULL;
@@ -160,12 +184,13 @@ static void reset_diag_log(void) {
     if (!fp) return;
     fprintf(
         fp,
-        "[psygraphics] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d hud_scale=%.2f hud_aspect=%d blur=%dx shadow_res=%dx shadow_dist=%.1fx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d\n",
+        "[psygraphics] loaded pid=%d lod=%d draw_dist=%.2f fog=%d af=%d msaa=%d mip_bias=%.2f fov=%d hud_scale=%.2f hud_aspect=%d blur=%dx shadow_res=%dx shadow_dist=%.1fx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d cam_no_autolevel=%d wl_textfix=%d\n",
         (int)getpid(), g_lod_mode, g_draw_dist_scale, g_fog_mode,
         g_af_level, g_msaa_samples, g_mip_bias, g_fov_override,
         g_hud_scale, g_hud_fix_aspect, g_blur_quality,
         g_shadow_res, g_shadow_dist_scale, g_alpha_to_cov, g_trilinear,
-        g_no_bloom, g_no_motion_blur, g_no_distortion
+        g_no_bloom, g_no_motion_blur, g_no_distortion,
+        g_cam_no_auto_level, g_fix_wayland_textinput
     );
     fclose(fp);
 }
@@ -262,20 +287,74 @@ static void parse_env_config(void) {
 
     v = getenv("PSY_GFX_NO_DISTORTION");
     if (v && *v) g_no_distortion = (atoi(v) != 0) ? 1 : 0;
+
+    v = getenv("PSY_CAM_NO_AUTO_LEVEL");
+    if (v && *v) g_cam_no_auto_level = (atoi(v) != 0) ? 1 : 0;
+
+    v = getenv("PSY_WAYLAND_FIX_TEXTINPUT");
+    if (v && *v) {
+        g_fix_wayland_textinput = (atoi(v) != 0) ? 1 : 0;
+    } else {
+        const char *drv = getenv("SDL_VIDEODRIVER");
+        const char *wl = getenv("WAYLAND_DISPLAY");
+        if ((drv && strcmp(drv, "wayland") == 0) || (!drv && wl && *wl)) {
+            g_fix_wayland_textinput = 1;
+        }
+    }
+}
+
+static void resolve_sdl_textinput_syms(void) {
+    if (g_sdl_textinput_resolved) return;
+    void *h2 = dlopen("libSDL2-2.0.so.0", RTLD_NOLOAD | RTLD_NOW);
+    if (h2) {
+        sym_SDL2_IsTextInputActive = (fn_SDL2_IsTextInputActive)dlsym(h2, "SDL_IsTextInputActive");
+        sym_SDL2_StopTextInput     = (fn_SDL2_StopTextInput)dlsym(h2, "SDL_StopTextInput");
+        dlclose(h2);
+    }
+    void *h3 = dlopen("libSDL3.so.0", RTLD_NOLOAD | RTLD_NOW);
+    if (h3) {
+        sym_SDL3_GetKeyboardFocus = (fn_SDL3_GetKeyboardFocus)dlsym(h3, "SDL_GetKeyboardFocus");
+        sym_SDL3_TextInputActive  = (fn_SDL3_TextInputActive)dlsym(h3, "SDL_TextInputActive");
+        sym_SDL3_StopTextInput    = (fn_SDL3_StopTextInput)dlsym(h3, "SDL_StopTextInput");
+        dlclose(h3);
+    }
+    if (sym_SDL2_StopTextInput || sym_SDL3_StopTextInput) {
+        g_sdl_textinput_resolved = 1;
+    }
+}
+
+static void ensure_wayland_textinput_disabled(void) {
+    if (!g_fix_wayland_textinput) return;
+    resolve_sdl_textinput_syms();
+    if (sym_SDL2_StopTextInput) {
+        if (!sym_SDL2_IsTextInputActive || sym_SDL2_IsTextInputActive()) {
+            sym_SDL2_StopTextInput();
+            g_textinput_stopped_count++;
+        }
+    }
+    if (sym_SDL3_GetKeyboardFocus && sym_SDL3_StopTextInput) {
+        void *win = sym_SDL3_GetKeyboardFocus();
+        if (is_valid_ptr(win)) {
+            if (!sym_SDL3_TextInputActive || sym_SDL3_TextInputActive(win)) {
+                sym_SDL3_StopTextInput(win);
+                g_textinput_stopped_count++;
+            }
+        }
+    }
 }
 
 static void scale_active_ui_sprites(void *app, void *sprite_mgr) {
-    if (!app || !sprite_mgr || !sym_SpriteElementGet) return;
+    if (!is_valid_ptr(app) || !is_valid_ptr(sprite_mgr) || !sym_SpriteElementGet) return;
     void     *data_arr = *(void **)sprite_mgr;
     uint32_t *id_list  = *(uint32_t **)((char *)sprite_mgr + 0x04);
     uint32_t  count    = *(uint32_t *)((char *)sprite_mgr + 0x0c);
-    if (!data_arr || !id_list || count == 0 || count > 4096) return;
+    if (!is_valid_ptr(data_arr) || !is_valid_ptr(id_list) || count == 0 || count > 4096) return;
 
     float sx = g_hud_scale;
     float sy = g_hud_scale;
     if (g_hud_fix_aspect) {
         void *renderer = *(void **)((char *)app + 0x208);
-        if (renderer) {
+        if (is_valid_ptr(renderer)) {
             int sw = *(int *)((char *)renderer + 0x2c4);
             int sh = *(int *)((char *)renderer + 0x2c8);
             if (sw > 0 && sh > 0) {
@@ -296,7 +375,7 @@ static void scale_active_ui_sprites(void *app, void *sprite_mgr) {
 
     for (uint32_t i = 0; i < count; i++) {
         uint8_t *sp = (uint8_t *)sym_SpriteElementGet(data_arr, id_list[i]);
-        if (!sp) continue;
+        if (!is_valid_ptr(sp)) continue;
         float *v = (float *)(sp + 0x24);
         float min_x = v[0], max_x = v[0];
         float min_y = v[1], max_y = v[1];
@@ -341,8 +420,8 @@ static void scale_active_ui_sprites(void *app, void *sprite_mgr) {
 
 static void hook_SpriteManager_DrawAll(void *self, const void *trans, const void *scale) {
     if (!orig_SpriteManager_DrawAll) return;
-    void *app = (sym_gGameApp) ? *sym_gGameApp : NULL;
-    if (app && self) {
+    void *app = is_valid_ptr(sym_gGameApp) ? *sym_gGameApp : NULL;
+    if (is_valid_ptr(app) && is_valid_ptr(self)) {
         scale_active_ui_sprites(app, self);
     }
     orig_SpriteManager_DrawAll(self, trans, scale);
@@ -513,11 +592,46 @@ static void install_postfx_and_texture_patches(void) {
     }
 }
 
-static void apply_frame_enhancements(void);
+static void patch_camera_no_auto_level_if_needed(void) {
+    if (!g_cam_no_auto_level) return;
+    void *fn = dlsym(RTLD_DEFAULT, "_ZN7ECamera17UpdateChaseCameraEPK5Inputf");
+    if (!is_valid_ptr(fn)) return;
+    /*
+     * Inside ECamera::UpdateChaseCamera(Input const*, float), whenever Raz moves or turns,
+     * the engine clears bit 2 (0x04 = m_bPreserveUserAltitude) of this+0xa38:
+     *   0F B6 90 38 0A 00 00   movzbl 0xa38(%eax), %edx
+     *   83 E2 FB               and    $-5, %edx
+     *   88 90 38 0A 00 00      mov    %dl, 0xa38(%eax)
+     * Changing 0xFB -> 0xFF keeps bit 2 intact so the camera holds the vertical pitch
+     * aimed by the player while moving instead of springing back down to default altitude.
+     */
+    static const uint8_t pat[16] = {
+        0x0F, 0xB6, 0x90, 0x38, 0x0A, 0x00, 0x00,
+        0x83, 0xE2, 0xFB,
+        0x88, 0x90, 0x38, 0x0A, 0x00, 0x00,
+    };
+    uint8_t *code = (uint8_t *)fn;
+    for (size_t i = 0; i < 0x2000; i++) {
+        if (memcmp(code + i, pat, sizeof(pat)) == 0) {
+            uint8_t *imm = code + i + 9;
+            long page_sz = sysconf(_SC_PAGESIZE);
+            if (page_sz <= 0) page_sz = 4096;
+            uintptr_t page_start = (uintptr_t)imm & ~(uintptr_t)(page_sz - 1);
+            if (mprotect((void *)page_start, (size_t)page_sz, PROT_READ | PROT_WRITE | PROT_EXEC) == 0) {
+                *imm = 0xFF;
+                mprotect((void *)page_start, (size_t)page_sz, PROT_READ | PROT_EXEC);
+                g_cam_no_auto_level_patched = 1;
+            }
+            break;
+        }
+    }
+}
+
+static void apply_frame_enhancements(void *self_app);
 
 static void hook_RenderFrame(void *self) {
     g_render_started = 1;
-    apply_frame_enhancements();
+    apply_frame_enhancements(self);
     if (orig_RenderFrame) {
         orig_RenderFrame(self);
     }
@@ -560,6 +674,8 @@ static void init_once(void) {
     real_SDL_GL_SetAttribute = (fn_SDL_GL_SetAttribute)dlsym(RTLD_NEXT, "SDL_GL_SetAttribute");
     real_SDL_GL_SwapBuffers = (fn_SDL_GL_SwapBuffers)dlsym(RTLD_NEXT, "SDL_GL_SwapBuffers");
     real_SDL_GL_GetProcAddress = (fn_SDL_GL_GetProcAddress)dlsym(RTLD_NEXT, "SDL_GL_GetProcAddress");
+    real_SDL_EnableUNICODE = (fn_SDL_EnableUNICODE)dlsym(RTLD_NEXT, "SDL_EnableUNICODE");
+    real_SDL_PollEvent = (fn_SDL_PollEvent)dlsym(RTLD_NEXT, "SDL_PollEvent");
 
     sym_gGameApp = (void **)dlsym(RTLD_DEFAULT, "gGameApp");
     if (!sym_gGameApp) {
@@ -586,12 +702,18 @@ static void init_once(void) {
     install_blur_hook_if_needed();
     patch_npc_shadow_distance_if_needed();
     install_postfx_and_texture_patches();
+    patch_camera_no_auto_level_if_needed();
 }
 
-static void apply_frame_enhancements(void) {
-    if (!g_is_psychonauts || !sym_gGameApp) return;
-    void *app = *sym_gGameApp;
-    if (!app) return;
+static void apply_frame_enhancements(void *self_app) {
+    ensure_wayland_textinput_disabled();
+
+    if (!g_is_psychonauts || !is_valid_ptr(sym_gGameApp)) return;
+    void *global_app = *sym_gGameApp;
+    void *app = is_valid_ptr(self_app) ? self_app : global_app;
+    if (!is_valid_ptr(app)) return;
+    /* Guard against mid-shutdown frames where gGameApp has already been cleared or differs */
+    if (is_valid_ptr(self_app) && global_app != NULL && global_app != self_app) return;
 
     /* 1. Mesh LOD / Object Detail Distance (EMesh::GetLODForCamera) */
     if (g_lod_mode == LOD_MAX) {
@@ -600,8 +722,8 @@ static void apply_frame_enhancements(void) {
     } else if (g_lod_mode == LOD_EXTENDED || g_lod_mode == LOD_ULTRA) {
         *((uint8_t *)((char *)app + 0xf0)) = 0;
         void *ch = sym_GetCameraChannel ? sym_GetCameraChannel(app, 0) : NULL;
-        if (!ch && sym_GetRenderChannel) ch = sym_GetRenderChannel(app);
-        if (ch) {
+        if (!is_valid_ptr(ch) && sym_GetRenderChannel) ch = sym_GetRenderChannel(app);
+        if (is_valid_ptr(ch)) {
             /* CameraChannel + 0x14 = m_fLODBias added to camera-to-mesh distance */
             *((float *)((char *)ch + 0x14)) = (g_lod_mode == LOD_ULTRA) ? -5000.0f : -2000.0f;
         }
@@ -630,8 +752,8 @@ static void apply_frame_enhancements(void) {
 
     /* 4. Camera Far Clip Plane (Draw Distance) and Field of View on active gameplay camera */
     void *cam = sym_GetCurrentCamera ? sym_GetCurrentCamera(app) : NULL;
-    if (!cam && sym_GetRenderCamera) cam = sym_GetRenderCamera(app);
-    if (cam) {
+    if (!is_valid_ptr(cam) && sym_GetRenderCamera) cam = sym_GetRenderCamera(app);
+    if (is_valid_ptr(cam)) {
         if (g_draw_dist_scale > 1.01f && sym_GetViewportFarZ && sym_SetViewportFarZ) {
             float cur_farz = sym_GetViewportFarZ(cam);
             if (cur_farz > 10.0f && cur_farz < 900000.0f) {
@@ -662,7 +784,7 @@ static void apply_frame_enhancements(void) {
 
     if (dist_factor > 1.01f) {
         void *freeze_mgr = *(void **)((char *)app + 0x250);
-        if (freeze_mgr) {
+        if (is_valid_ptr(freeze_mgr)) {
             float *thaw_sq   = (float *)((char *)freeze_mgr + 0x44);
             float *freeze_sq = (float *)((char *)freeze_mgr + 0x48);
             float cur_thaw   = *thaw_sq;
@@ -689,8 +811,8 @@ static void apply_frame_enhancements(void) {
     /* 6. Scene Detail Culling (grass/small-object pixelated fade-out) and Distance Fog */
     if (sym_GetSceneManager && sym_GetCurrentScene) {
         void *mgr = sym_GetSceneManager(app);
-        void *scene = mgr ? sym_GetCurrentScene(mgr) : NULL;
-        if (scene) {
+        void *scene = is_valid_ptr(mgr) ? sym_GetCurrentScene(mgr) : NULL;
+        if (is_valid_ptr(scene)) {
             /* Disable Shader LOD on Ultra / Maximum so distant mountains & rocks keep full detail shaders */
             if (g_lod_mode == LOD_ULTRA || g_lod_mode == LOD_MAX) {
                 *((uint8_t *)((char *)scene + 0x15c)) = 0;
@@ -764,13 +886,15 @@ static void apply_frame_enhancements(void) {
         char buf[512];
         snprintf(
             buf, sizeof(buf),
-            "[psygraphics] first frame active: cam=%p spriteDrawHook=%d rtHook=%d blurTex=%d shadowTex=%d shadowDistPatched=%d farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f)\n",
+            "[psygraphics] first frame active: cam=%p spriteDrawHook=%d rtHook=%d blurTex=%d shadowTex=%d shadowDistPatched=%d camNoAutoLevel=%d textInputStopped=%d farZ=%.1f cull=(%.4f,%.4f) freezeSq=(%.1f,%.1f)\n",
             cam,
             orig_SpriteManager_DrawAll != NULL ? 1 : 0,
             orig_CreateBitmapTexture != NULL ? 1 : 0,
             g_blur_textures_upscaled,
             g_shadow_textures_upscaled,
             g_shadow_dist_patched,
+            g_cam_no_auto_level_patched,
+            g_textinput_stopped_count,
             g_last_applied_farz,
             g_last_cull_max, g_last_cull_min,
             g_last_thaw_sq, g_last_freeze_sq
@@ -839,12 +963,67 @@ int SDL_GL_SetAttribute(int attr, int value) {
     return -1;
 }
 
+int SDL_EnableUNICODE(int enable) {
+    init_once();
+    int prev = g_unicode_requested;
+    if (enable >= 0) {
+        g_unicode_requested = (enable != 0) ? 1 : 0;
+    }
+    if (g_is_psychonauts && g_fix_wayland_textinput) {
+        /*
+         * Keep SDL 1.2 UNICODE mode off in sdl12-compat so sdl2-compat / SDL3 never
+         * activates Wayland zwp_text_input_v3 (which causes KDE Plasma 6 KWin to intercept
+         * held letter keys like A, S, D, C for press-and-hold accent/IME popups).
+         * ASCII unicode values for profile/text entry are synthesized cleanly in SDL_PollEvent.
+         */
+        if (real_SDL_EnableUNICODE && enable > 0) {
+            real_SDL_EnableUNICODE(0);
+        }
+        return prev;
+    }
+    if (real_SDL_EnableUNICODE) {
+        return real_SDL_EnableUNICODE(enable);
+    }
+    return prev;
+}
+
+int SDL_PollEvent(void *event) {
+    init_once();
+    if (!real_SDL_PollEvent) return 0;
+    int res = real_SDL_PollEvent(event);
+    if (res == 1 && event && g_is_psychonauts && g_fix_wayland_textinput && g_unicode_requested) {
+        uint8_t *ev = (uint8_t *)event;
+        if (ev[0] == 2) { /* SDL_KEYDOWN */
+            int32_t sym = *(int32_t *)(ev + 8);
+            uint32_t mod = *(uint32_t *)(ev + 12);
+            uint16_t *uni = (uint16_t *)(ev + 16);
+            if (*uni == 0) {
+                if (sym >= 0x20 && sym <= 0x7e) {
+                    int shift = ((mod & 0x03u) != 0) ? 1 : 0;
+                    int caps  = ((mod & 0x2000u) != 0) ? 1 : 0;
+                    if (sym >= 'a' && sym <= 'z' && (shift ^ caps)) {
+                        *uni = (uint16_t)(sym - 'a' + 'A');
+                    } else {
+                        *uni = (uint16_t)sym;
+                    }
+                } else if (sym == 0x08 || sym == 0x09 || sym == 0x0d || sym == 0x1b) {
+                    *uni = (uint16_t)sym;
+                }
+            }
+        }
+    }
+    return res;
+}
+
 void SDL_GL_SwapBuffers(void) {
     init_once();
     g_swap_count++;
+    if (g_swap_count <= 5) {
+        ensure_wayland_textinput_disabled();
+    }
     /* Never touch gGameApp during ERenderer::initPlatform() before GameApp::StartUp() finishes */
     if (orig_RenderFrame == NULL && g_swap_count >= 5) {
-        apply_frame_enhancements();
+        apply_frame_enhancements(NULL);
     }
     if (real_SDL_GL_SwapBuffers) {
         real_SDL_GL_SwapBuffers();

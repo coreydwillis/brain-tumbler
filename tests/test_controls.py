@@ -82,6 +82,11 @@ class TestControls(unittest.TestCase):
             self.assertEqual(ctrl.detect_keyboard_preset(), "classic")
 
     def test_presets_and_conflict_swapping(self) -> None:
+        ctrl = ControlSettings()
+        self.assertFalse(ctrl.auto_level_camera_pitch)
+        self.assertFalse(ctrl.auto_center_camera)
+        self.assertEqual(ctrl.keyboard_bindings, MODERN_KB_BINDINGS)
+
         ctrl = ControlSettings(keyboard_bindings=dict(CLASSIC_KB_BINDINGS))
         self.assertEqual(ctrl.detect_keyboard_preset(), "classic")
 

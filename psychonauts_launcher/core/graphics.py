@@ -288,8 +288,17 @@ def stage_linux_graphics_library(data_dir: Path | None = None) -> Path | None:
     try:
         target_dir.mkdir(parents=True, exist_ok=True)
         dst = target_dir / "libpsygraphics.so"
-        if not dst.exists() or dst.stat().st_size != src.stat().st_size or dst.stat().st_mtime < src.stat().st_mtime:
-            shutil.copy2(src, dst)
+        needs_copy = (
+            not dst.exists()
+            or dst.stat().st_size != src.stat().st_size
+            or dst.stat().st_mtime != src.stat().st_mtime
+        )
+        if needs_copy:
+            # Write to a temp file and atomically rename so any already-running
+            # Psychonauts process keeps its old mapped inode instead of faulting.
+            tmp = target_dir / f".libpsygraphics.so.tmp.{os.getpid()}"
+            shutil.copy2(src, tmp)
+            os.replace(tmp, dst)
         return dst
     except OSError:
         return src
@@ -324,15 +333,22 @@ def build_linux_graphics_env(
     *,
     data_dir: Path | None = None,
     existing_ld_preload: str | None = None,
+    no_auto_level_camera: bool = False,
+    fix_wayland_textinput: bool = False,
 ) -> dict[str, str]:
     """Build environment variables to activate libpsygraphics.so on Linux."""
-    if not sys.platform.startswith("linux") or enh is None or not enh.needs_native_hook():
+    needs_gfx = enh is not None and enh.needs_native_hook()
+    if not sys.platform.startswith("linux") or (not needs_gfx and not no_auto_level_camera and not fix_wayland_textinput):
         return {}
     so_path = stage_linux_graphics_library(data_dir=data_dir)
     if so_path is None:
         return {}
 
-    env = build_graphics_env_vars(enh)
+    env = build_graphics_env_vars(enh) if enh is not None else {}
+    if no_auto_level_camera:
+        env["PSY_CAM_NO_AUTO_LEVEL"] = "1"
+    if fix_wayland_textinput:
+        env["PSY_WAYLAND_FIX_TEXTINPUT"] = "1"
 
     preload = str(so_path)
     existing = (existing_ld_preload if existing_ld_preload is not None else os.environ.get("LD_PRELOAD", "")).strip()

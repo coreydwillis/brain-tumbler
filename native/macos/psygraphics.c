@@ -57,6 +57,8 @@ static int   g_trilinear = 0;
 static int   g_no_bloom = 0;
 static int   g_no_motion_blur = 0;
 static int   g_no_distortion = 0;
+static int   g_cam_no_auto_level = 0;
+static int   g_cam_no_auto_level_patched = 0;
 
 static int   g_logged_first_frame = 0;
 static int   g_blur_tex_upscaled = 0;
@@ -158,6 +160,9 @@ static void psygraphics_init(void) {
     v = getenv("PSY_GFX_NO_DISTORTION");
     if (v && *v) g_no_distortion = (atoi(v) != 0) ? 1 : 0;
 
+    v = getenv("PSY_CAM_NO_AUTO_LEVEL");
+    if (v && *v) g_cam_no_auto_level = (atoi(v) != 0) ? 1 : 0;
+
     /* Optional symbol-based post-processing toggles (applied only if symbol is exported) */
     patch_x64_ret(dlsym(RTLD_DEFAULT, "_ZN19EGameTextureManager18AutoReduceTexturesEj"));
     if (g_no_bloom) {
@@ -170,14 +175,40 @@ static void psygraphics_init(void) {
         patch_x64_ret(dlsym(RTLD_DEFAULT, "_ZN7GameApp25renderPsychedelicToScreenEv"));
         patch_x64_ret(dlsym(RTLD_DEFAULT, "_ZN7GameApp23ApplyDistortionToScreenEjfRK5EVec3P5ERect"));
     }
+#if defined(__x86_64__)
+    if (g_cam_no_auto_level) {
+        void *fn = dlsym(RTLD_DEFAULT, "_ZN7ECamera17UpdateChaseCameraEPK5Inputf");
+        if (fn) {
+            /* Match andb $0xfb, 0xa38(%reg) (80 a0..a7 38 0a 00 00 fb) if present */
+            uint8_t *code = (uint8_t *)fn;
+            for (size_t i = 0; i < 0x2500; i++) {
+                if (code[i] == 0x80 && (code[i + 1] >= 0xA0 && code[i + 1] <= 0xA7) &&
+                    code[i + 2] == 0x38 && code[i + 3] == 0x0A &&
+                    code[i + 4] == 0x00 && code[i + 5] == 0x00 && code[i + 6] == 0xFB) {
+                    uint8_t *imm = code + i + 6;
+                    long page_sz = sysconf(_SC_PAGESIZE);
+                    if (page_sz <= 0) page_sz = 4096;
+                    uintptr_t page_start = (uintptr_t)imm & ~(uintptr_t)(page_sz - 1);
+                    if (mprotect((void *)page_start, (size_t)page_sz, PROT_READ | PROT_WRITE | PROT_EXEC) == 0) {
+                        *imm = 0xFF;
+                        mprotect((void *)page_start, (size_t)page_sz, PROT_READ | PROT_EXEC);
+                        g_cam_no_auto_level_patched = 1;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+#endif
 
     char buf[512];
     snprintf(
         buf, sizeof(buf),
-        "[psygraphics-macos] loaded pid=%d draw_dist=%.2f fog=%d af=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d\n",
+        "[psygraphics-macos] loaded pid=%d draw_dist=%.2f fog=%d af=%d mip_bias=%.2f fov=%d blur=%dx shadow_res=%dx a2c=%d trilin=%d no_bloom=%d no_mblur=%d no_distort=%d cam_no_autolevel=%d(%d)\n",
         (int)getpid(), g_draw_dist_scale, g_fog_mode, g_af_level, g_mip_bias,
         g_fov_override, g_blur_quality, g_shadow_res, g_alpha_to_cov, g_trilinear,
-        g_no_bloom, g_no_motion_blur, g_no_distortion
+        g_no_bloom, g_no_motion_blur, g_no_distortion,
+        g_cam_no_auto_level, g_cam_no_auto_level_patched
     );
     write_diag_log(buf, 1);
 }

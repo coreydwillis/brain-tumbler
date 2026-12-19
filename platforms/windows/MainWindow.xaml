@@ -234,7 +234,7 @@
                                     </ComboBox>
                                 </StackPanel>
                                 <CheckBox x:Name="AutoCenterCamCheck" Content="Auto-Center Camera Behind Raz While Moving" IsChecked="False" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>
-                                <CheckBox x:Name="AutoLevelCamCheck" Content="Auto-Level Vertical Camera Pitch While Running" IsChecked="True" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>
+                                <CheckBox x:Name="AutoLevelCamCheck" Content="Auto-Level Camera Pitch While Moving (Off = Keep Camera Pitch)" IsChecked="False" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>
                                 <CheckBox x:Name="RumbleCheck" Content="Controller Vibration (Rumble)" IsChecked="True" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>
                                 <CheckBox x:Name="ControllerSpinCheck" Content="Fix Modern Controller Camera Spin (Remap Right Stick)" IsChecked="True" Margin="0,3" Checked="SettingChanged" Unchecked="SettingChanged"/>
 

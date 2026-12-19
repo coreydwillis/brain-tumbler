@@ -654,8 +654,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         cam_group.add(self.auto_center_row)
 
         self.auto_level_row = Adw.SwitchRow(
-            title="Auto-Level Camera Pitch",
-            subtitle="Gently returns vertical camera angle toward the horizon while running.",
+            title="Auto-Level Camera Pitch While Moving",
+            subtitle="Off by default so the camera stays at the vertical angle you aimed instead of tilting down when moving Raz.",
         )
         self.auto_level_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
         cam_group.add(self.auto_level_row)

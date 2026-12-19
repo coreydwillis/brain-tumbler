@@ -77,6 +77,20 @@ class TestEnhancedGraphics(unittest.TestCase):
     def test_build_linux_graphics_env_skips_when_default(self) -> None:
         self.assertEqual(build_linux_graphics_env(EnhancedGraphicsSettings()), {})
 
+    def test_build_linux_graphics_env_enables_for_camera_and_wayland_fixes(self) -> None:
+        if not sys.platform.startswith("linux"):
+            self.skipTest("Linux-only env test")
+        fake_so = Path("/tmp/libpsygraphics.so")
+        with patch("psychonauts_launcher.core.graphics.stage_linux_graphics_library", return_value=fake_so):
+            env = build_linux_graphics_env(
+                EnhancedGraphicsSettings(),
+                no_auto_level_camera=True,
+                fix_wayland_textinput=True,
+            )
+        self.assertEqual(env["PSY_CAM_NO_AUTO_LEVEL"], "1")
+        self.assertEqual(env["PSY_WAYLAND_FIX_TEXTINPUT"], "1")
+        self.assertEqual(env["LD_PRELOAD"], "/tmp/libpsygraphics.so")
+
     def test_build_linux_graphics_env_prepends_ld_preload(self) -> None:
         if not sys.platform.startswith("linux"):
             self.skipTest("Linux-only env test")
