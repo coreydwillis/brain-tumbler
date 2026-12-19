@@ -175,6 +175,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._loading = False
         self._watched_game_proc = None
         self._profile_watch_source: int | None = None
+        self._debounced_saves: dict[str, int] = {}
         self._register_actions()
         self.connect("notify::is-active", self._on_window_active_changed)
 
@@ -413,7 +414,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         fov_scale.set_size_request(160, -1)
         fov_scale.set_valign(Gtk.Align.CENTER)
         fov_scale.set_sensitive(self.has_graphics_mod)
-        self.fov_label = Gtk.Label(width_chars=8, xalign=1, css_classes=["numeric", "dim-label"])
+        self.fov_label = Gtk.Label(
+            width_chars=7, max_width_chars=7, xalign=1, css_classes=["numeric", "dim-label"]
+        )
         fov_scale.connect("value-changed", self._on_fov_changed)
         self.fov_scale = fov_scale
         fov_row = Adw.ActionRow(
@@ -863,29 +866,42 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self._loading = False
         self._save_from_ui()
 
+    def _schedule_debounced_save(self, key: str, fn, delay_ms: int = 180) -> None:
+        prev = self._debounced_saves.pop(key, None)
+        if prev is not None:
+            GLib.source_remove(prev)
+
+        def _run() -> bool:
+            self._debounced_saves.pop(key, None)
+            if not self._loading:
+                fn()
+            return False
+
+        self._debounced_saves[key] = GLib.timeout_add(delay_ms, _run)
+
     def _on_gamma_changed(self, *_args) -> None:
         val = self.gamma_scale.get_value()
         self.gamma_label.set_label(f"{val:.2f}")
         if not self._loading:
-            self._save_from_ui()
+            self._schedule_debounced_save("display", self._save_from_ui)
 
     def _on_draw_dist_changed(self, *_args) -> None:
         val = round(self.dd_scale.get_value() * 2.0) / 2.0
         self.dd_label.set_label(f"{val:.1f}x")
         if not self._loading:
-            self._save_enhanced_graphics()
+            self._schedule_debounced_save("enhanced_graphics", self._save_enhanced_graphics)
 
     def _on_fov_changed(self, *_args) -> None:
         val = int(round(self.fov_scale.get_value()))
         self.fov_label.set_label("Default" if val <= 74 else f"{val}°")
         if not self._loading:
-            self._save_enhanced_graphics()
+            self._schedule_debounced_save("enhanced_graphics", self._save_enhanced_graphics)
 
     def _on_hud_scale_changed(self, *_args) -> None:
         val = round(self.hud_scale.get_value() * 20.0) / 20.0
         self.hud_scale_label.set_label(f"{int(round(val * 100))}%")
         if not self._loading:
-            self._save_enhanced_graphics()
+            self._schedule_debounced_save("enhanced_graphics", self._save_enhanced_graphics)
 
     def _save_enhanced_graphics(self) -> None:
         if self._loading:
@@ -906,34 +922,41 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         save_launcher_config(self.cfg)
         self._refresh_dynamic_subtitles()
 
+    @staticmethod
+    def _set_subtitle_if_changed(row: Adw.PreferencesRow, text: str) -> None:
+        if row.get_subtitle() != text:
+            row.set_subtitle(text)
+
     def _refresh_dynamic_subtitles(self) -> None:
-        self.lod_row.set_subtitle(
-            LOD_MODE_DESCRIPTIONS.get(self.enhanced_graphics.lod_mode, LOD_MODE_DESCRIPTIONS["default"])
+        self._set_subtitle_if_changed(
+            self.lod_row,
+            LOD_MODE_DESCRIPTIONS.get(self.enhanced_graphics.lod_mode, LOD_MODE_DESCRIPTIONS["default"]),
         )
-        self.fog_row.set_subtitle(
-            FOG_MODE_DESCRIPTIONS.get(self.enhanced_graphics.fog_mode, FOG_MODE_DESCRIPTIONS["default"])
+        self._set_subtitle_if_changed(
+            self.fog_row,
+            FOG_MODE_DESCRIPTIONS.get(self.enhanced_graphics.fog_mode, FOG_MODE_DESCRIPTIONS["default"]),
         )
-        self.cam_horiz_row.set_subtitle(_CAM_HORIZ_DESCS[0 if self.controls.modern_cam_horiz else 1])
-        self.cam_vert_row.set_subtitle(_CAM_VERT_DESCS[0 if self.controls.modern_cam_vert else 1])
-        self.fp_vert_row.set_subtitle(_FP_VERT_DESCS[1 if self.controls.invert_fp_vert else 0])
+        self._set_subtitle_if_changed(self.cam_horiz_row, _CAM_HORIZ_DESCS[0 if self.controls.modern_cam_horiz else 1])
+        self._set_subtitle_if_changed(self.cam_vert_row, _CAM_VERT_DESCS[0 if self.controls.modern_cam_vert else 1])
+        self._set_subtitle_if_changed(self.fp_vert_row, _FP_VERT_DESCS[1 if self.controls.invert_fp_vert else 0])
         kb_idx = self.kb_preset_row.get_selected()
         if 0 <= kb_idx < len(_KB_PRESET_DESCS):
-            self.kb_preset_row.set_subtitle(_KB_PRESET_DESCS[kb_idx])
+            self._set_subtitle_if_changed(self.kb_preset_row, _KB_PRESET_DESCS[kb_idx])
         gp_idx = self.gp_preset_row.get_selected()
         if 0 <= gp_idx < len(_GP_PRESET_DESCS):
-            self.gp_preset_row.set_subtitle(_GP_PRESET_DESCS[gp_idx])
+            self._set_subtitle_if_changed(self.gp_preset_row, _GP_PRESET_DESCS[gp_idx])
 
     def _on_sens_changed(self, *_args) -> None:
         val = self.sens_scale.get_value()
         self.sens_label.set_label(f"{val:.2f}")
         if not self._loading:
-            self._save_controls_and_fixes()
+            self._schedule_debounced_save("controls", self._save_controls_and_fixes)
 
     def _on_deadzone_changed(self, *_args) -> None:
         val = self.dz_scale.get_value()
         self.dz_label.set_label(f"{val:.2f}")
         if not self._loading:
-            self._save_controls_and_fixes()
+            self._schedule_debounced_save("controls", self._save_controls_and_fixes)
 
     def _on_kb_preset_changed(self, *_args) -> None:
         if self._loading:
