@@ -212,6 +212,32 @@ int main() {
         }
         assert(saw_roll_output);
 
+        // Verify single-match TAB completion advances into command argument completion,
+        // and Alt/Option modifier prevents macOS Opt+2/Opt+3 stray digit or shortcut triggers
+        press_rel([](OverlayKeySnapshot& k) { k.slash = true; });
+        type_str("ch");
+        press_rel([](OverlayKeySnapshot& k) { k.tab = true; });
+        assert(ov.current_input() == "/char ");
+        press_rel([](OverlayKeySnapshot& k) { k.tab = true; });
+        assert(ov.current_input().rfind("/char ", 0) == 0 && ov.current_input().size() > 6);
+        press_rel([](OverlayKeySnapshot& k) { k.escape = true; });
+        assert(!ov.is_chat_open());
+
+        // Simulate macOS Opt+3 opening chat while '3' stays held for 1 frame after Option lifts -> NO stray '3'
+        {
+            OverlayKeySnapshot opt3_down{};
+            opt3_down.f3 = true;
+            opt3_down.alt = true;
+            opt3_down.digits[3] = true;
+            ov.tick(opt3_down, 0.016f, host, gm, host_ad, chat_st, menu_st, &host_mods);
+            assert(ov.is_chat_open());
+            OverlayKeySnapshot opt_lifted{};
+            opt_lifted.digits[3] = true; // '3' still physically held -> prev_.digits[3] is true, no rising edge!
+            ov.tick(opt_lifted, 0.016f, host, gm, host_ad, chat_st, menu_st, &host_mods);
+            assert(ov.current_input().empty());
+            press_rel([](OverlayKeySnapshot& k) { k.escape = true; });
+        }
+
         // Verify /mods prints loaded Lua mod & command list
         host_ad.hud_messages.clear();
         press_rel([](OverlayKeySnapshot& k) { k.slash = true; });
@@ -259,6 +285,31 @@ int main() {
             auto rw = host.session().global_sync_table().get("modLastWinner");
             assert(rw.has_value() && std::holds_alternative<std::string>(*rw));
             assert(std::get<std::string>(*rw) == "ModHost");
+        }
+
+        // Verify failed Lua mods roll back registered hooks & commands (zero leak)
+        {
+            const std::size_t cmds_before = host_mods.registered_commands().size();
+            const std::size_t hooks_before = host_mods.hooks_.size();
+            assert(!host_mods.load_mod_string("broken-mod", R"lua(
+                hook_event(HOOK_UPDATE, function() end)
+                hook_chat_command("ghostcmd", "Should roll back", function() return true end)
+                error("intentional init failure")
+            )lua", &host, &host_ad));
+            assert(host_mods.registered_commands().size() == cmds_before);
+            assert(host_mods.hooks_.size() == hooks_before);
+            assert(!host_mods.dispatch_chat_command(host, host_ad, "/ghostcmd"));
+        }
+
+        // Verify HOOK_ON_CHAT_MESSAGE keeps firing beyond 200 chat messages (monotonic chat seq)
+        {
+            for (int i = 0; i < 210; ++i) {
+                host.send_chat("seq_msg_" + std::to_string(i));
+            }
+            host_mods.tick(host, host_ad, 0.04f);
+            auto last_chat_val = host.session().global_sync_table().get("modLastChat");
+            assert(last_chat_val.has_value() && std::holds_alternative<std::string>(*last_chat_val));
+            assert(std::get<std::string>(*last_chat_val) == "0:seq_msg_209");
         }
 
         // Verify bundled mods/ scripts parse and execute cleanly if repo mods/ is adjacent

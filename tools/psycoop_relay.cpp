@@ -34,7 +34,41 @@ int main(int argc, char** argv) {
     std::string health_check_target;
     std::size_t max_rooms = psycoop::PsyCoopRelayServer::kMaxRooms;
 
-    // Optional environment defaults (ideal for Docker / systemd / Fly.io)
+    // Precedence: --config defaults < environment variables < CLI flags
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if ((arg == "--config" || arg == "-c") && i + 1 < argc) {
+            config_path = argv[++i];
+        }
+    }
+    if (!config_path.empty()) {
+        std::ifstream cfg(config_path);
+        std::string line;
+        std::size_t lines_read = 0;
+        while (lines_read < 1024 && std::getline(cfg, line)) {
+            ++lines_read;
+            if (line.size() > 512) continue;
+            line = trim_str(line);
+            if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
+            const auto eq = line.find('=');
+            if (eq == std::string::npos) continue;
+            const std::string k = trim_str(line.substr(0, eq));
+            const std::string v = trim_str(line.substr(eq + 1));
+            if (k == "port") {
+                const int parsed = std::atoi(v.c_str());
+                if (parsed >= 1 && parsed <= 65535) port = static_cast<std::uint16_t>(parsed);
+            } else if (k == "name" || k == "server_name") {
+                server_name = v;
+            } else if (k == "blocklist") {
+                blocklist_path = v;
+            } else if (k == "max_rooms") {
+                const int parsed = std::atoi(v.c_str());
+                if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
+            }
+        }
+    }
+
+    // Optional environment overrides (ideal for Docker / systemd / Fly.io)
     if (const char* v = std::getenv("PSYCOOP_RELAY_PORT")) {
         const int parsed = std::atoi(v);
         if (parsed >= 1 && parsed <= 65535) port = static_cast<std::uint16_t>(parsed);
@@ -49,7 +83,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if ((arg == "--config" || arg == "-c") && i + 1 < argc) {
-            config_path = argv[++i];
+            ++i; // Already loaded above
         } else if ((arg == "--port" || arg == "-p") && i + 1 < argc) {
             const int parsed = std::atoi(argv[++i]);
             if (parsed >= 1 && parsed <= 65535) {
@@ -65,7 +99,7 @@ int main(int argc, char** argv) {
         } else if (arg == "--health-check") {
             health_check_target = (i + 1 < argc && argv[i + 1][0] != '-')
                                       ? std::string(argv[++i])
-                                      : std::string("127.0.0.1:27779");
+                                      : std::string("127.0.0.1:" + std::to_string(port));
         } else if (arg == "--help" || arg == "-h") {
             std::cout << "psycoop-relay - MIT Dedicated UDP Matchmaking & NAT Hole-Punching Server\n"
                       << "Usage: psycoop_relay [port] [--port 27779] [--name \"My Relay\"]\n"
@@ -115,33 +149,6 @@ int main(int argc, char** argv) {
         }
         std::cerr << "[psycoop-relay] Health check failed: no response from " << ip << ":" << hc_port << "\n";
         return 1;
-    }
-
-    if (!config_path.empty()) {
-        std::ifstream cfg(config_path);
-        std::string line;
-        std::size_t lines_read = 0;
-        while (lines_read < 1024 && std::getline(cfg, line)) {
-            ++lines_read;
-            if (line.size() > 512) continue;
-            line = trim_str(line);
-            if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
-            const auto eq = line.find('=');
-            if (eq == std::string::npos) continue;
-            const std::string k = trim_str(line.substr(0, eq));
-            const std::string v = trim_str(line.substr(eq + 1));
-            if (k == "port") {
-                const int parsed = std::atoi(v.c_str());
-                if (parsed >= 1 && parsed <= 65535) port = static_cast<std::uint16_t>(parsed);
-            } else if (k == "name" || k == "server_name") {
-                server_name = v;
-            } else if (k == "blocklist") {
-                blocklist_path = v;
-            } else if (k == "max_rooms") {
-                const int parsed = std::atoi(v.c_str());
-                if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
-            }
-        }
     }
 
     std::signal(SIGINT, handle_signal);

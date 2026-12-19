@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.43"
+$AppVersion = "0.9.44"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -73,9 +73,17 @@ function Get-PsychonautsLauncherConfig {
     return $null
 }
 
+function Get-ValidPort([string]$raw, [int]$fallback = 27777) {
+    $parsed = 0
+    if ($null -ne $raw -and [int]::TryParse($raw.Trim(), [ref]$parsed) -and $parsed -ge 1 -and $parsed -le 65535) {
+        return $parsed
+    }
+    return $fallback
+}
+
 function Apply-InheritedProfileFixes([string]$gameDir, $plCfg) {
-    if (-not $plCfg -or -not $plCfg.fixes) { return }
-    $f = $plCfg.fixes
+    if (-not $plCfg) { return }
+    $f = if ($plCfg.fixes) { $plCfg.fixes } else { @{} }
     $globalUpdates = @{}
     if ($null -eq $f.uninvert_camera -or $f.uninvert_camera) {
         # In Psychonauts (2005), true = modern uninverted 3rd-person camera; InvertFPCam=false = normal 1st-person
@@ -557,7 +565,7 @@ function Launch-PsyCoop([hashtable]$opts) {
     $iniPath = Join-Path $gameDir "psycoopdx.ini"
     $modeStr = Sanitize-IniValue $opts.Mode 16
     $hostIp  = Sanitize-IniValue $opts.HostIp 64
-    $portVal = [Math]::Max(1, [Math]::Min(65535, [int]$opts.Port))
+    $portVal = Get-ValidPort "$($opts.Port)" 27777
     $pName   = Sanitize-IniValue $opts.PlayerName 32
     if (-not $pName) { $pName = "Raz" }
     $sName   = if ($opts.ServerName) { (Sanitize-IniValue $opts.ServerName).Replace('|', '-') } else { "" }
@@ -611,21 +619,20 @@ function Launch-PsyCoop([hashtable]$opts) {
     if ($plCfg) {
         Apply-InheritedProfileFixes $gameDir $plCfg
         if ($plCfg.extra_args) { $psi.Arguments = "$($plCfg.extra_args)".Trim() }
-        if ($plCfg.fixes) {
-            $uninv = ($null -eq $plCfg.fixes.uninvert_camera -or $plCfg.fixes.uninvert_camera)
-            $psi.EnvironmentVariables["PSYCOOP_UNINVERT_CAMERA"] = if ($uninv) { "1" } else { "0" }
-            $psi.EnvironmentVariables["PSYCOOP_DISABLE_SMART_CAMERA"] = if ($plCfg.fixes.disable_smart_camera) { "1" } else { "0" }
-            $layers = New-Object 'System.Collections.Generic.List[string]'
-            $existingLayer = $psi.EnvironmentVariables["__COMPAT_LAYER"]
-            if ($existingLayer) { foreach ($tok in ($existingLayer -split '\s+')) { if ($tok) { [void]$layers.Add($tok) } } }
-            if (($null -eq $plCfg.fixes.windows_high_dpi_fix -or $plCfg.fixes.windows_high_dpi_fix) -and -not $layers.Contains("HIGHDPIAWARE")) {
-                [void]$layers.Add("HIGHDPIAWARE")
-            }
-            if ($plCfg.fixes.windows_compat_mode -and -not $layers.Contains("WINXPSP3")) {
-                [void]$layers.Add("WINXPSP3")
-            }
-            if ($layers.Count -gt 0) { $psi.EnvironmentVariables["__COMPAT_LAYER"] = ($layers -join " ") }
+        $fixesObj = if ($plCfg.fixes) { $plCfg.fixes } else { @{} }
+        $uninv = ($null -eq $fixesObj.uninvert_camera -or $fixesObj.uninvert_camera)
+        $psi.EnvironmentVariables["PSYCOOP_UNINVERT_CAMERA"] = if ($uninv) { "1" } else { "0" }
+        $psi.EnvironmentVariables["PSYCOOP_DISABLE_SMART_CAMERA"] = if ($fixesObj.disable_smart_camera) { "1" } else { "0" }
+        $layers = New-Object 'System.Collections.Generic.List[string]'
+        $existingLayer = $psi.EnvironmentVariables["__COMPAT_LAYER"]
+        if ($existingLayer) { foreach ($tok in ($existingLayer -split '\s+')) { if ($tok) { [void]$layers.Add($tok) } } }
+        if (($null -eq $fixesObj.windows_high_dpi_fix -or $fixesObj.windows_high_dpi_fix) -and -not $layers.Contains("HIGHDPIAWARE")) {
+            [void]$layers.Add("HIGHDPIAWARE")
         }
+        if ($fixesObj.windows_compat_mode -and -not $layers.Contains("WINXPSP3")) {
+            [void]$layers.Add("WINXPSP3")
+        }
+        if ($layers.Count -gt 0) { $psi.EnvironmentVariables["__COMPAT_LAYER"] = ($layers -join " ") }
     }
     # Pass password via process env var so plaintext passwords are never saved to psycoopdx.ini
     $psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = $pwVal
@@ -1022,10 +1029,10 @@ function Get-RecentRelays {
     try {
         if (Test-Path -LiteralPath $RecentRelaysPath) {
             $arr = Get-Content -LiteralPath $RecentRelaysPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($arr) { return @($arr | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) }
+            if ($arr) { return ,@($arr | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) }
         }
     } catch {}
-    return @()
+    return ,@()
 }
 function Save-RecentRelay([string]$rawSpec) {
     $parsed = Parse-RelayHostPort $rawSpec 27779
@@ -1061,7 +1068,7 @@ $btnCopyInvite.Add_Click({
         [System.Windows.Forms.Clipboard]::SetText($shareVal)
         $lblInvite.Text = "Copied Online Invite:  $shareVal"
     } else {
-        $p = 27777; [void][int]::TryParse($txtHostPort.Text, [ref]$p)
+        $p = Get-ValidPort $txtHostPort.Text 27777
         $code = Encode-InviteCode $lanIp $p
         [System.Windows.Forms.Clipboard]::SetText($code)
         $lblInvite.Text = "Copied Invite Code:  $code   (${lanIp}:${p})"
@@ -1082,7 +1089,7 @@ $btnHostLaunch.ForeColor = [System.Drawing.Color]::White
 $btnHostLaunch.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
 $btnHostLaunch.FlatStyle = "Flat"
 $btnHostLaunch.Add_Click({
-    $p = 27777; [void][int]::TryParse($txtHostPort.Text, [ref]$p)
+    $p = Get-ValidPort $txtHostPort.Text 27777
     $rHost = ""; $rPort = 27779; $rCode = ""; $isPublic = $false
     if ($cmbHostConn.SelectedIndex -eq 2) {
         $parsed = Parse-RelayHostPort $txtHostRelay.Text 27779
@@ -1261,13 +1268,15 @@ $btnJoinLaunch.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Dra
 $btnJoinLaunch.FlatStyle = "Flat"
 $btnJoinLaunch.Add_Click({
     $target = $txtJoinTarget.Text.Trim()
-    $p = 27777; [void][int]::TryParse($txtJoinPort.Text, [ref]$p)
+    $p = Get-ValidPort $txtJoinPort.Text 27777
     if (-not $target) {
         [System.Windows.Forms.MessageBox]::Show("Select a LAN lobby or enter an Online Invite (CAMP-482@host:27779), PSY-... Code, Host IP, or Room Code.", "PsyCoopDX", "OK", "Warning") | Out-Null
         return
     }
     $bundledInvite = Parse-OnlineInvite $target
     if ($bundledInvite) {
+        Save-RecentRelay "$($bundledInvite.Host):$($bundledInvite.Port)"
+        if ($script:RefreshRecentRelaysUi) { & $script:RefreshRecentRelaysUi }
         Launch-PsyCoop @{
             GameDir       = $txtDir.Text
             Mode          = "client"
@@ -1286,6 +1295,7 @@ $btnJoinLaunch.Add_Click({
         }
         return
     }
+    $ipObj = $null
     if ($target.ToUpper().StartsWith("PSY-")) {
         $decoded = Decode-InviteCode $target
         if (-not $decoded) {
@@ -1296,11 +1306,16 @@ $btnJoinLaunch.Add_Click({
         $p = $decoded.Port
     } elseif ($target -match '^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$') {
         $parsedP = 0
-        if ([int]::TryParse($Matches[2], [ref]$parsedP) -and $parsedP -ge 1 -and $parsedP -le 65535) {
-            $target = $Matches[1].Trim()
-            $p = $parsedP
+        if (-not [System.Net.IPAddress]::TryParse($Matches[1].Trim(), [ref]$ipObj) -or
+            -not ([int]::TryParse($Matches[2], [ref]$parsedP) -and $parsedP -ge 1 -and $parsedP -le 65535)) {
+            [System.Windows.Forms.MessageBox]::Show("Invalid IP:Port address '$target'. Port must be 1-65535.", "PsyCoopDX", "OK", "Warning") | Out-Null
+            return
         }
-    } elseif ($target -notmatch '^\d{1,3}(?:\.\d{1,3}){3}$') {
+        $target = $Matches[1].Trim()
+        $p = $parsedP
+    } elseif ([System.Net.IPAddress]::TryParse($target, [ref]$ipObj)) {
+        # Direct IPv4 address using Join Port box
+    } elseif ($target -match '^[A-Za-z0-9_-]{2,32}$' -and $target -notmatch '^\d+$') {
         # Treat as Online Room Code via PsyNet Relay
         $pRelay = Parse-RelayHostPort $txtOnlineRelay.Text 27779
         if (-not $pRelay) {
@@ -1308,6 +1323,8 @@ $btnJoinLaunch.Add_Click({
             $tabs.SelectedTab = $tabOnline
             return
         }
+        Save-RecentRelay "$($pRelay.Host):$($pRelay.Port)"
+        if ($script:RefreshRecentRelaysUi) { & $script:RefreshRecentRelaysUi }
         Launch-PsyCoop @{
             GameDir       = $txtDir.Text
             Mode          = "client"
@@ -1324,6 +1341,9 @@ $btnJoinLaunch.Add_Click({
             RoomCode      = $target
             Password      = $txtJoinPass.Text
         }
+        return
+    } else {
+        [System.Windows.Forms.MessageBox]::Show("Invalid join target '$target'. Enter an Online Invite (CAMP-482@host:27779), PSY-... Code, IP:Port, or Room Code.", "PsyCoopDX", "OK", "Warning") | Out-Null
         return
     }
     Launch-PsyCoop @{
@@ -1398,7 +1418,7 @@ $script:RefreshRecentRelaysUi = {
     $cmbRecentRelays.SelectedIndex = 0
 }
 & $script:RefreshRecentRelaysUi
-$savedRelays = Get-RecentRelays
+$savedRelays = @(Get-RecentRelays)
 if ($savedRelays.Count -gt 0 -and -not $txtHostRelay.Text.Trim()) {
     $txtHostRelay.Text = $savedRelays[0]
     $txtOnlineRelay.Text = $savedRelays[0]
@@ -1442,6 +1462,7 @@ $btnTestOnlineRelay.Add_Click({
     $res = Test-RelayServer $txtOnlineRelay.Text
     $lblOnlineStatus.Text = $res.Message
     $lblOnlineStatus.ForeColor = if ($res.Reachable) { [System.Drawing.Color]::FromArgb(110, 225, 130) } else { [System.Drawing.Color]::FromArgb(255, 135, 120) }
+    if ($res.Reachable) { Save-RecentRelay $txtOnlineRelay.Text; if ($script:RefreshRecentRelaysUi) { & $script:RefreshRecentRelaysUi } }
     $btnTestOnlineRelay.Enabled = $true
 })
 
@@ -1455,6 +1476,7 @@ $btnRefreshOnline.Add_Click({
     $res = Query-RelayLobbies $txtOnlineRelay.Text
     $lblOnlineStatus.Text = $res.Message
     $lblOnlineStatus.ForeColor = if ($res.Reachable) { [System.Drawing.Color]::FromArgb(110, 225, 130) } else { [System.Drawing.Color]::FromArgb(255, 135, 120) }
+    if ($res.Reachable) { Save-RecentRelay $txtOnlineRelay.Text; if ($script:RefreshRecentRelaysUi) { & $script:RefreshRecentRelaysUi } }
     $script:OnlineResults = @($res.Lobbies)
     if (-not $res.Reachable) {
         [void]$lstOnline.Items.Add($res.Message)
@@ -1591,8 +1613,12 @@ $btnRemove.Add_Click({
     }
     $dll = Join-Path $d "dinput8.dll"
     if (Test-Path -LiteralPath $dll) {
-        Remove-Item -LiteralPath $dll -Force -ErrorAction SilentlyContinue
-        [System.Windows.Forms.MessageBox]::Show("Removed dinput8.dll from $d. Psychonauts is back to stock singleplayer.", "PsyCoopDX", "OK", "Information") | Out-Null
+        try {
+            Remove-Item -LiteralPath $dll -Force -ErrorAction Stop
+            [System.Windows.Forms.MessageBox]::Show("Removed dinput8.dll from $d. Psychonauts is back to stock singleplayer.", "PsyCoopDX", "OK", "Information") | Out-Null
+        } catch {
+            [System.Windows.Forms.MessageBox]::Show("Could not remove dinput8.dll (close Psychonauts first if it is running): $($_.Exception.Message)", "PsyCoopDX", "OK", "Warning") | Out-Null
+        }
     } else {
         [System.Windows.Forms.MessageBox]::Show("dinput8.dll is not currently installed in $d.", "PsyCoopDX", "OK", "Information") | Out-Null
     }
@@ -1612,6 +1638,14 @@ if ($JoinInvite -and $JoinInvite.Trim()) {
     if ($invClean -eq "--join" -and $args.Count -gt 0) { $invClean = "$($args[0])".Trim() }
     $invClean = Sanitize-IniValue $invClean 160
     if ($invClean) {
+        $bundledStart = Parse-OnlineInvite $invClean
+        if ($bundledStart) {
+            $spec = "$($bundledStart.Host):$($bundledStart.Port)"
+            $txtHostRelay.Text = $spec
+            $txtOnlineRelay.Text = $spec
+            Save-RecentRelay $spec
+            if ($script:RefreshRecentRelaysUi) { & $script:RefreshRecentRelaysUi }
+        }
         $tabs.SelectedTab = $tabJoin
         $txtJoinTarget.Text = $invClean
     }

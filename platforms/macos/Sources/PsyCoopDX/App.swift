@@ -145,7 +145,13 @@ final class LauncherModel: ObservableObject {
         if !raw.isEmpty && raw.allSatisfy(\.isNumber) { return "" }
         return raw
     }() {
-        didSet { UserDefaults.standard.set(relayServer, forKey: "psycoop.relayServer") }
+        didSet {
+            UserDefaults.standard.set(relayServer, forKey: "psycoop.relayServer")
+            if oldValue != relayServer {
+                relayTestStatus = nil
+                relayTestOnline = nil
+            }
+        }
     }
     @Published var recentRelays: [String] = (UserDefaults.standard.stringArray(forKey: "psycoop.recentRelays") ?? []) {
         didSet { UserDefaults.standard.set(recentRelays, forKey: "psycoop.recentRelays") }
@@ -168,11 +174,14 @@ final class LauncherModel: ObservableObject {
     @Published var passwordPromptRoom: RelayLobby? = nil
     @Published var passwordPromptText: String = ""
     @Published var onlineLobbies: [RelayLobby] = []
+    @Published var queriedOnlineRelay: (host: String, port: UInt16)? = nil
     @Published var isQueryingOnline = false
     @Published var isTestingRelay = false
     @Published var relayTestStatus: String? = nil
     @Published var relayTestOnline: Bool? = nil
     @Published var onlineLastReachable: Bool? = nil
+    private var relayPingSeq: Int = 0
+    private var onlineQuerySeq: Int = 0
     @Published var lanLobbies: [LanLobby] = []
 
     @Published var toastMessage: String? = nil
@@ -180,7 +189,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.43"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.44"
         return "v\(ver)"
     }()
 
@@ -370,11 +379,14 @@ final class LauncherModel: ObservableObject {
             return
         }
         isTestingRelay = true
+        relayPingSeq += 1
+        let reqSeq = relayPingSeq
         relayTestStatus = "Testing \(parsed.host):\(parsed.port)…"
         relayTestOnline = nil
         Task.detached {
             let res = NetworkUtils.pingRelayServer(relayHost: parsed.host, relayPort: parsed.port)
             await MainActor.run {
+                guard reqSeq == self.relayPingSeq else { return }
                 self.isTestingRelay = false
                 self.relayTestStatus = res.message
                 self.relayTestOnline = res.reachable
@@ -504,6 +516,15 @@ final class LauncherModel: ObservableObject {
             if trimmedRoom.isEmpty {
                 trimmedRoom = NetworkUtils.generateRoomCode()
                 roomCode = trimmedRoom
+            } else {
+                let allowedRoom = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+                let filtered = String(trimmedRoom.unicodeScalars.filter { allowedRoom.contains($0) }.prefix(32))
+                if filtered.count < 2 || filtered.allSatisfy(\.isNumber) {
+                    showToast("Room Code must be 2-32 letters, numbers, '-' or '_' (not all digits).")
+                    return
+                }
+                trimmedRoom = filtered
+                roomCode = trimmedRoom
             }
             finalRoom = trimmedRoom
             isPublic = publicListing
@@ -539,17 +560,23 @@ final class LauncherModel: ObservableObject {
             return
         }
         isQueryingOnline = true
+        onlineQuerySeq += 1
+        let reqSeq = onlineQuerySeq
         relayTestStatus = "Querying \(parsed.host):\(parsed.port)…"
         relayTestOnline = nil
         Task.detached {
             let res = NetworkUtils.queryRelayLobbiesEx(relayHost: parsed.host, relayPort: parsed.port)
             await MainActor.run {
+                guard reqSeq == self.onlineQuerySeq else { return }
                 self.onlineLobbies = res.lobbies
+                self.queriedOnlineRelay = (parsed.host, parsed.port)
                 self.onlineLastReachable = res.reachable
                 self.relayTestStatus = res.message
                 self.relayTestOnline = res.reachable
                 self.isQueryingOnline = false
-                if !res.reachable {
+                if res.reachable {
+                    self.recordRecentRelay("\(parsed.host):\(parsed.port)")
+                } else {
                     self.showToast(res.message)
                 }
             }
@@ -573,6 +600,7 @@ final class LauncherModel: ObservableObject {
             }
         case .roomCode:
             if info.ready {
+                recordRecentRelay("\(info.host):\(info.port)")
                 join(ip: info.host, port: info.port, level: nil, relayHost: info.host, relayPort: info.port, roomCode: info.roomCode, password: pw)
                 return
             }
@@ -1236,7 +1264,12 @@ struct ContentView: View {
                             }
                             TextField("Filter Servers (name, host, world, mode)", text: $model.onlineSearch)
                             if model.filteredOnlineLobbies.isEmpty {
-                                if model.onlineLastReachable == true {
+                                let trimmedSearch = model.onlineSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if model.onlineLastReachable == true && !trimmedSearch.isEmpty {
+                                    Text("No public servers match '\(trimmedSearch)'. Clear the filter to see all active lobbies.")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                } else if model.onlineLastReachable == true {
                                     Text("Connected! No public servers are active right now. Host a public lobby or join a private room under 'Invite / Room Code'.")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
@@ -1272,9 +1305,9 @@ struct ContentView: View {
                                             if room.hasPassword {
                                                 model.passwordPromptText = ""
                                                 model.passwordPromptRoom = room
-                                            } else if let parsed = NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
+                                            } else if let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) {
                                                 model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
-                                                           relayHost: parsed.host, relayPort: parsed.port, roomCode: room.roomCode)
+                                                           relayHost: target.host, relayPort: target.port, roomCode: room.roomCode)
                                             }
                                         }
                                         .buttonStyle(.borderedProminent)
@@ -1331,6 +1364,41 @@ struct ContentView: View {
             .padding(20)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
+        }
+        .sheet(item: $model.passwordPromptRoom) { room in
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.fill").foregroundColor(.orange)
+                    Text("Password Required").font(.headline)
+                }
+                Text("Enter the lobby password for \(room.serverName) (\(room.roomCode)):")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                SecureField("Lobby Password", text: $model.passwordPromptText)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Spacer()
+                    Button("Cancel") {
+                        model.passwordPromptRoom = nil
+                        model.passwordPromptText = ""
+                    }
+                    Button("Join & Launch") {
+                        let pw = model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779)
+                        model.passwordPromptRoom = nil
+                        model.passwordPromptText = ""
+                        if let target {
+                            model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
+                                       relayHost: target.host, relayPort: target.port,
+                                       roomCode: room.roomCode, password: pw)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.passwordPromptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .padding(20)
+            .frame(width: 360)
         }
     }
 
@@ -1550,6 +1618,7 @@ struct PsyCoopDXApp: App {
         WindowGroup {
             ContentView()
         }
+        .handlesExternalEvents(matching: Set(["*"]))
         .defaultSize(width: 900, height: 640)
     }
 }

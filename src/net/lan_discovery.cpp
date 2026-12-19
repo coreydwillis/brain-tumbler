@@ -164,15 +164,30 @@ bool LanDiscovery::parse_beacon(const std::string& payload, const std::string& s
     if (!std::getline(iss, level, '|')) return false;
     if (!std::getline(iss, name)) return false;
 
+    auto parse_strict_uint = [](const std::string& s, unsigned long& out_val) -> bool {
+        if (s.empty() || s.size() > 6) return false;
+        for (unsigned char c : s) {
+            if (c < '0' || c > '9') return false;
+        }
+        std::size_t pos = 0;
+        out_val = std::stoul(s, &pos, 10);
+        return pos == s.size();
+    };
     try {
+        unsigned long port_v = 0;
+        unsigned long count_v = 0;
+        unsigned long max_v = 0;
+        if (!parse_strict_uint(port_s, port_v) || port_v < 1 || port_v > 65535) return false;
+        if (!parse_strict_uint(count_s, count_v) || count_v > 255) return false;
+        if (!parse_strict_uint(max_s, max_v) || max_v < 1 || max_v > 255) return false;
         out.host_ip = sender_ip;
-        out.game_port = static_cast<std::uint16_t>(std::stoul(port_s));
-        out.player_count = static_cast<std::uint8_t>(std::stoul(count_s));
-        out.max_players = static_cast<std::uint8_t>(std::stoul(max_s));
+        out.game_port = static_cast<std::uint16_t>(port_v);
+        out.player_count = static_cast<std::uint8_t>(count_v);
+        out.max_players = static_cast<std::uint8_t>(max_v);
         out.gamemode = mode;
         out.host_level = level;
         out.host_name = name;
-        return out.game_port > 0;
+        return true;
     } catch (...) {
         return false;
     }

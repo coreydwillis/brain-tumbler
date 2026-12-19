@@ -93,11 +93,14 @@ public:
         if (hits == 1 && prefix_hit) {
             return prefix_hit->code;
         }
-        // 3. Fallback: accept any safe 4-character alphanumeric Psychonauts level code (e.g. CALE, LOBA, ASCO)
-        if (up.size() >= 3 && up.size() <= 8) {
+        if (hits > 1) {
+            return std::nullopt;
+        }
+        // 3. Fallback: accept any safe 4-character alphanumeric Psychonauts engine level code (e.g. CALE, LOBA, ASCO)
+        if (up.size() == 4) {
             bool all_alnum = true;
             for (unsigned char c : up) {
-                if (!(std::isalnum(c) || c == '_')) {
+                if (!std::isalnum(c)) {
                     all_alnum = false;
                     break;
                 }

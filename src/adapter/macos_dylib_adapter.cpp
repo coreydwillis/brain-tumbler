@@ -728,6 +728,10 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
             using CgFlagsStateFn = std::uint64_t (*)(int);
             static CgKeyStateFn cg_key_state = reinterpret_cast<CgKeyStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceKeyState"));
             static CgFlagsStateFn cg_flags_state = reinterpret_cast<CgFlagsStateFn>(dlsym(RTLD_DEFAULT, "CGEventSourceFlagsState"));
+            static auto s_last_ui_time = std::chrono::steady_clock::now();
+            const auto ui_now = std::chrono::steady_clock::now();
+            const float ui_dt = std::min(0.1f, std::max(0.001f, std::chrono::duration<float>(ui_now - s_last_ui_time).count()));
+            s_last_ui_time = ui_now;
             bool show_roster = s.hotkeys.roster_pinned;
             ChatOverlayState chat_state{};
             QuickMenuOverlayState menu_state{};
@@ -749,27 +753,26 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 OverlayKeySnapshot snap{};
                 snap.f2        = cg_key_state(1, 0x78) || (opt_held && cg_key_state(1, 0x13)); // F2 / Opt+2
                 snap.f3        = cg_key_state(1, 0x63) || (opt_held && cg_key_state(1, 0x14)); // F3 / Opt+3
-                snap.slash     = !opt_held && cg_key_state(1, 0x2C);
+                snap.slash     = cg_key_state(1, 0x2C);
                 snap.enter     = cg_key_state(1, 0x24) || cg_key_state(1, 0x4C);
                 snap.escape    = cg_key_state(1, 0x35);
-                snap.backspace = !opt_held && cg_key_state(1, 0x33);
+                snap.backspace = cg_key_state(1, 0x33);
                 snap.tab       = cg_key_state(1, 0x30);
                 snap.up        = cg_key_state(1, 0x7E);
                 snap.down      = cg_key_state(1, 0x7D);
                 snap.left      = cg_key_state(1, 0x7B);
                 snap.right     = cg_key_state(1, 0x7C);
                 snap.shift     = shift_held;
-                snap.space     = !opt_held && cg_key_state(1, 0x31);
-                snap.minus     = !opt_held && cg_key_state(1, 0x1B);
-                snap.period    = !opt_held && cg_key_state(1, 0x2F);
-                snap.comma     = !opt_held && cg_key_state(1, 0x2B);
-                snap.quote     = !opt_held && cg_key_state(1, 0x27);
-                snap.semicolon = !opt_held && cg_key_state(1, 0x29);
-                if (!opt_held) {
-                    for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = cg_key_state(1, kMacLetters[i]);
-                    for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = cg_key_state(1, kMacDigits[i]);
-                }
-                s.overlay.tick(snap, 0.016f, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
+                snap.alt       = opt_held;
+                snap.space     = cg_key_state(1, 0x31);
+                snap.minus     = cg_key_state(1, 0x1B);
+                snap.period    = cg_key_state(1, 0x2F);
+                snap.comma     = cg_key_state(1, 0x2B);
+                snap.quote     = cg_key_state(1, 0x27);
+                snap.semicolon = cg_key_state(1, 0x29);
+                for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = cg_key_state(1, kMacLetters[i]);
+                for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = cg_key_state(1, kMacDigits[i]);
+                s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
                 tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
 
                 if (!s.overlay.locks_controls()) {
@@ -785,9 +788,21 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                     show_roster = s.hotkeys.process(
                         k_f6, k_f7, k_f8, k_f9, cg_key_state(1, 0x30),
                         s.net, s.adapter, k_f10, &s.gamemode,
-                        k_f12, 0.016f,
+                        k_f12, ui_dt,
                         k_f4, k_f5, k_f11);
                 } else {
+                    s.hotkeys.process(false, false, false, false, false,
+                                      s.net, s.adapter, false, &s.gamemode,
+                                      false, ui_dt, false, false, false);
+                    show_roster = false;
+                }
+            } else {
+                OverlayKeySnapshot empty_snap{};
+                s.overlay.tick(empty_snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
+                s.hotkeys.process(false, false, false, false, false,
+                                  s.net, s.adapter, false, &s.gamemode,
+                                  false, ui_dt, false, false, false);
+                if (s.overlay.locks_controls()) {
                     show_roster = false;
                 }
             }
@@ -846,8 +861,23 @@ static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/
     tick_from_macos_loop();
 }
 
+static bool is_psychonauts_macos_exe() {
+    char exe_buf[4096] = {};
+    uint32_t exe_sz = sizeof(exe_buf);
+    if (_NSGetExecutablePath(exe_buf, &exe_sz) != 0) {
+        return false;
+    }
+    std::string name = std::filesystem::path(exe_buf).filename().string();
+    std::transform(name.begin(), name.end(), name.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return name.find("psychonauts") != std::string::npos;
+}
+
 __attribute__((constructor))
 static void psycoop_macos_on_load() {
+    if (!is_psychonauts_macos_exe()) {
+        return;
+    }
     char exe_buf[4096] = {};
     uint32_t exe_sz = sizeof(exe_buf);
     std::filesystem::path base_dir;
@@ -973,6 +1003,9 @@ static void psycoop_macos_on_load() {
 
 __attribute__((destructor))
 static void psycoop_macos_on_unload() {
+    if (!is_psychonauts_macos_exe()) {
+        return;
+    }
     auto& s = rt();
     if (s.runloop_timer) {
         CFRunLoopTimerInvalidate(s.runloop_timer);

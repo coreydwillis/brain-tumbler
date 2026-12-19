@@ -35,6 +35,7 @@ struct OverlayKeySnapshot {
     bool left = false;
     bool right = false;
     bool shift = false;
+    bool alt = false;
     bool space = false;
     bool minus = false;
     bool period = false;
@@ -82,7 +83,7 @@ public:
 
         const bool f2_pressed = keys.f2 && !prev_.f2;
         const bool f3_pressed = keys.f3 && !prev_.f3;
-        const bool slash_pressed = keys.slash && !prev_.slash;
+        const bool slash_pressed = !keys.alt && keys.slash && !prev_.slash;
         const bool enter_pressed = keys.enter && !prev_.enter;
         const bool esc_pressed = keys.escape && !prev_.escape;
         const bool tab_pressed = keys.tab && !prev_.tab;
@@ -122,15 +123,17 @@ public:
                     menu_selected_ = 0;
                 }
             }
-            // Allow instant 1..9 number-key shortcuts while the Quick Menu is open
+            // Allow instant 1..9 number-key shortcuts while the Quick Menu is open (suppressed while Alt/Option is held)
             int digit_pick = -1;
-            for (int d = 1; d <= 9; ++d) {
-                const auto idx = static_cast<std::size_t>(d);
-                if (keys.digits[idx] && !prev_.digits[idx]) {
-                    if (d - 1 < static_cast<int>(actions.size())) {
-                        digit_pick = d - 1;
+            if (!keys.alt) {
+                for (int d = 1; d <= 9; ++d) {
+                    const auto idx = static_cast<std::size_t>(d);
+                    if (keys.digits[idx] && !prev_.digits[idx]) {
+                        if (d - 1 < static_cast<int>(actions.size())) {
+                            digit_pick = d - 1;
+                        }
+                        break;
                     }
-                    break;
                 }
             }
             if (esc_pressed || f2_pressed) {
@@ -636,6 +639,11 @@ private:
         if (matches.empty()) {
             return false;
         }
+        if (matches.size() == 1) {
+            input_ = matches[0];
+            reset_tab_cycle();
+            return true;
+        }
         tab_candidates_ = std::move(matches);
         tab_active_ = true;
         tab_index_ = 0;
@@ -681,6 +689,11 @@ private:
                 input_.clear();
             }
             reset_tab_cycle();
+            return;
+        }
+
+        // Ignore text insertion while Alt/Option hotkey modifier is held (prevents macOS Opt+3 stray '3')
+        if (keys.alt) {
             return;
         }
 

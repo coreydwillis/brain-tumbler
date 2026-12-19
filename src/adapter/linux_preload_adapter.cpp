@@ -530,6 +530,9 @@ struct LinuxRuntime {
 };
 
 static void sync_linux_user_profile(LinuxRuntime& s) {
+    if (!s.adapter.is_lua_ready()) {
+        return;
+    }
     if (!s.profile_loaded) {
         auto* app = *reinterpret_cast<GameApp**>(gog_linux_addr::kGameAppSingleton);
         if (!app) {
@@ -714,16 +717,20 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             snap.semicolon = keys[59] != 0;
             for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = keys[97 + i] != 0;
             for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = keys[48 + i] != 0;
-            s.overlay.tick(snap, dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
+            const float ui_dt = std::min(dt, 0.1f);
+            s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
 
             if (!s.overlay.locks_controls()) {
                 // SDL1 keycodes: F4=285, F5=286, F6=287, F7=288, F8=289, F9=290, F10=291, F11=292, F12=293, Tab=9
                 show_roster = s.hotkeys.process(
                     keys[287] != 0, keys[288] != 0, keys[289] != 0, keys[290] != 0, keys[9] != 0,
                     s.net, s.adapter, keys[291] != 0, &s.gamemode,
-                    keys[293] != 0, dt,
+                    keys[293] != 0, ui_dt,
                     keys[285] != 0, keys[286] != 0, keys[292] != 0);
             } else {
+                s.hotkeys.process(false, false, false, false, false,
+                                  s.net, s.adapter, false, &s.gamemode,
+                                  false, ui_dt, false, false, false);
                 show_roster = false;
             }
         }
@@ -807,6 +814,9 @@ extern "C" int open(const char* pathname, int flags, ...) {
 
 __attribute__((destructor))
 static void psycoop_linux_on_unload() {
+    if (!psycoop::is_psychonauts_linux_exe()) {
+        return;
+    }
     auto& s = psycoop::linux_rt();
     if (s.initialized) {
         s.net.stop();

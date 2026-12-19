@@ -608,7 +608,7 @@ void LuaModHost::shutdown() {
     prev_connected_.fill(false);
     prev_level_.clear();
     prev_round_state_ = 0;
-    last_chat_seen_ = 0;
+    last_chat_seq_seen_ = 0;
     update_accum_ = 0.0f;
     for (auto& row : touch_cooldowns_) {
         row.fill(0.0f);
@@ -680,6 +680,9 @@ bool LuaModHost::load_mod_string(const std::string& mod_id,
         return false;
     }
 
+    const std::size_t prev_hooks_size = hooks_.size();
+    const std::size_t prev_cmds_size = command_entries_.size();
+
     lua_sethook(L, &instruction_limit_hook, LUA_MASKCOUNT, kInstructionBudgetPerCall);
     const int call_rc = lua_pcall(L, 0, 0, 0);
     lua_sethook(L, nullptr, 0, 0);
@@ -690,6 +693,22 @@ bool LuaModHost::load_mod_string(const std::string& mod_id,
         info.error = err ? err : "Lua runtime error";
         last_error_ = info.error;
         lua_pop(L, 1);
+        // Roll back any hooks or commands registered before the mod errored/aborted
+        while (hooks_.size() > prev_hooks_size) {
+            if (hooks_.back().lua_ref != LUA_NOREF) {
+                luaL_unref(L, LUA_REGISTRYINDEX, hooks_.back().lua_ref);
+            }
+            hooks_.pop_back();
+        }
+        while (command_entries_.size() > prev_cmds_size) {
+            if (command_entries_.back().lua_ref != LUA_NOREF) {
+                luaL_unref(L, LUA_REGISTRYINDEX, command_entries_.back().lua_ref);
+            }
+            command_entries_.pop_back();
+        }
+        if (commands_.size() > prev_cmds_size) {
+            commands_.resize(prev_cmds_size);
+        }
         mods_.push_back(std::move(info));
         return false;
     }
@@ -772,7 +791,7 @@ std::size_t LuaModHost::reload_mods(CoopNetworkManager* net, EngineAdapter* adap
     return load_mods_from_directory(saved_dir, net, adapter);
 }
 
-bool LuaModHost::invoke_lua_ref(int lua_ref, int nargs, const std::string& context, bool* out_bool) {
+bool LuaModHost::invoke_lua_ref(int lua_ref, int nargs, std::string context, bool* out_bool) {
     auto* L = static_cast<lua_State*>(lua_state_);
     if (!L || lua_ref == LUA_NOREF) {
         if (L && nargs > 0) lua_pop(L, nargs);
@@ -805,7 +824,9 @@ void LuaModHost::fire_event_no_args(LuaHookEvent ev) {
     const std::size_t count = hooks_.size();
     for (std::size_t i = 0; i < count && i < hooks_.size(); ++i) {
         if (hooks_[i].event == ev) {
-            invoke_lua_ref(hooks_[i].lua_ref, 0, hooks_[i].mod_id);
+            const int ref = hooks_[i].lua_ref;
+            const std::string mod_id = hooks_[i].mod_id;
+            invoke_lua_ref(ref, 0, mod_id);
         }
     }
 }
@@ -816,8 +837,10 @@ void LuaModHost::fire_event_int(LuaHookEvent ev, int arg1) {
     const std::size_t count = hooks_.size();
     for (std::size_t i = 0; i < count && i < hooks_.size(); ++i) {
         if (hooks_[i].event == ev) {
+            const int ref = hooks_[i].lua_ref;
+            const std::string mod_id = hooks_[i].mod_id;
             lua_pushinteger(L, arg1);
-            invoke_lua_ref(hooks_[i].lua_ref, 1, hooks_[i].mod_id);
+            invoke_lua_ref(ref, 1, mod_id);
         }
     }
 }
@@ -828,40 +851,58 @@ void LuaModHost::fire_event_two_ints(LuaHookEvent ev, int arg1, int arg2) {
     const std::size_t count = hooks_.size();
     for (std::size_t i = 0; i < count && i < hooks_.size(); ++i) {
         if (hooks_[i].event == ev) {
+            const int ref = hooks_[i].lua_ref;
+            const std::string mod_id = hooks_[i].mod_id;
             lua_pushinteger(L, arg1);
             lua_pushinteger(L, arg2);
-            invoke_lua_ref(hooks_[i].lua_ref, 2, hooks_[i].mod_id);
+            invoke_lua_ref(ref, 2, mod_id);
         }
     }
 }
 
-void LuaModHost::fire_event_string(LuaHookEvent ev, const std::string& arg1) {
+void LuaModHost::fire_event_string(LuaHookEvent ev, std::string arg1) {
     auto* L = static_cast<lua_State*>(lua_state_);
     if (!L) return;
     const std::size_t count = hooks_.size();
     for (std::size_t i = 0; i < count && i < hooks_.size(); ++i) {
         if (hooks_[i].event == ev) {
+            const int ref = hooks_[i].lua_ref;
+            const std::string mod_id = hooks_[i].mod_id;
             lua_pushlstring(L, arg1.data(), arg1.size());
-            invoke_lua_ref(hooks_[i].lua_ref, 1, hooks_[i].mod_id);
+            invoke_lua_ref(ref, 1, mod_id);
         }
     }
 }
 
-void LuaModHost::fire_event_int_string(LuaHookEvent ev, int arg1, const std::string& arg2) {
+void LuaModHost::fire_event_int_string(LuaHookEvent ev, int arg1, std::string arg2) {
     auto* L = static_cast<lua_State*>(lua_state_);
     if (!L) return;
     const std::size_t count = hooks_.size();
     for (std::size_t i = 0; i < count && i < hooks_.size(); ++i) {
         if (hooks_[i].event == ev) {
+            const int ref = hooks_[i].lua_ref;
+            const std::string mod_id = hooks_[i].mod_id;
             lua_pushinteger(L, arg1);
             lua_pushlstring(L, arg2.data(), arg2.size());
-            invoke_lua_ref(hooks_[i].lua_ref, 2, hooks_[i].mod_id);
+            invoke_lua_ref(ref, 2, mod_id);
         }
     }
 }
 
 void LuaModHost::tick(CoopNetworkManager& net, EngineAdapter& adapter, float dt_seconds) {
-    if (!lua_state_ || hooks_.empty() || !net.is_connected()) {
+    if (!net.is_connected()) {
+        if (tracking_initialized_) {
+            tracking_initialized_ = false;
+            prev_connected_.fill(false);
+            prev_level_.clear();
+            prev_round_state_ = 0;
+            last_chat_seq_seen_ = 0;
+            update_accum_ = 0.0f;
+            for (auto& row : touch_cooldowns_) row.fill(0.0f);
+        }
+        return;
+    }
+    if (!lua_state_ || hooks_.empty()) {
         return;
     }
 
@@ -879,7 +920,8 @@ void LuaModHost::tick(CoopNetworkManager& net, EngineAdapter& adapter, float dt_
             rv && std::holds_alternative<std::int64_t>(*rv)) {
             prev_round_state_ = std::get<std::int64_t>(*rv);
         }
-        last_chat_seen_ = net.chat_log().size();
+        const auto& chat = net.chat_log();
+        last_chat_seq_seen_ = chat.empty() ? 0 : chat.back().seq;
     } else {
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
             if (players[i].connected && !prev_connected_[i]) {
@@ -908,12 +950,15 @@ void LuaModHost::tick(CoopNetworkManager& net, EngineAdapter& adapter, float dt_
             }
             prev_round_state_ = rs;
         }
-        const auto& chat = net.chat_log();
-        if (chat.size() < last_chat_seen_) {
-            last_chat_seen_ = chat.size();
+        // Snapshot unseen chat entries by value so callbacks mutating chat_log_ cannot UAF or infinite-loop
+        std::vector<ChatEntry> pending_chat;
+        for (const auto& entry : net.chat_log()) {
+            if (entry.seq > last_chat_seq_seen_) {
+                pending_chat.push_back(entry);
+            }
         }
-        while (last_chat_seen_ < chat.size()) {
-            const auto& entry = chat[last_chat_seen_++];
+        for (const auto& entry : pending_chat) {
+            last_chat_seq_seen_ = std::max(last_chat_seq_seen_, entry.seq);
             fire_event_int_string(LuaHookEvent::OnChatMessage,
                                   static_cast<int>(entry.sender_global_index),
                                   entry.text);
@@ -939,10 +984,10 @@ void LuaModHost::tick(CoopNetworkManager& net, EngineAdapter& adapter, float dt_
         fire_event_no_args(LuaHookEvent::Update);
 
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (!players[i].connected || players[i].level_code.empty()) continue;
+            if (!players[i].connected || players[i].level_code.empty() || !net.has_player_state(i)) continue;
             const PlayerState& si = net.latest_player_state(i);
             for (std::uint8_t j = static_cast<std::uint8_t>(i + 1); j < kMaxPlayers; ++j) {
-                if (!players[j].connected || players[j].level_code != players[i].level_code) continue;
+                if (!players[j].connected || players[j].level_code != players[i].level_code || !net.has_player_state(j)) continue;
                 if (touch_cooldowns_[i][j] > 0.0f) continue;
                 const PlayerState& sj = net.latest_player_state(j);
                 if (dist_3d(si.position, sj.position) <= 120.0f) {
@@ -974,13 +1019,15 @@ bool LuaModHost::dispatch_chat_command(CoopNetworkManager& net,
         }
     }
 
-    for (const auto& entry : command_entries_) {
-        if (entry.command == cmd) {
+    for (std::size_t i = 0; i < command_entries_.size(); ++i) {
+        if (command_entries_[i].command == cmd) {
+            const int ref = command_entries_[i].lua_ref;
+            const std::string mod_id = command_entries_[i].mod_id;
             ScopedRuntimeCtx ctx(*this, &net, &adapter);
             auto* L = static_cast<lua_State*>(lua_state_);
             lua_pushlstring(L, arg.data(), arg.size());
             bool handled = true;
-            invoke_lua_ref(entry.lua_ref, 1, entry.mod_id, &handled);
+            invoke_lua_ref(ref, 1, mod_id, &handled);
             return handled;
         }
     }

@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.44" date="2026-12-18">
+      <description>
+        <p>Major cross-platform bug-fixing pass: fixed a Lua 4.0 PlayVideo hook runtime error in Story Co-op, eliminated a Windows startup deadlock and Win32 GDI brush leak on radar redraws, wired real NPC/enemy full-path animation sync, restored audio for non-Raz tinted fallbacks, fixed macOS Option+2/Option+3 chord release glitches and single-match TAB autocomplete cycling, fixed multi-client relay slot/targeting collisions and Direct-P2P relay interference, resolved Lua 5.4 mod hook use-after-free, 200-message chat cutoff, and failed-mod hook leaks, fixed session state cleanup and gamemode arena/proximity/slash-command edge cases, added the missing macOS password prompt sheet, fixed Linux saved character resets, single-instance psycoop:// forwarding, and 32-bit OpenAL ELF checks, and fixed Windows single-relay unrolling and port/join validation.</p>
+      </description>
+    </release>
     <release version="0.9.43" date="2026-12-18">
       <description>
         <p>Security and safety hardening pass: eliminated raw %* argument expansion in the Windows batch launcher wrapper, restricted Windows update links strictly to the official psycoopdx GitHub releases path, sanitized incoming psycoop:// invite URIs across Linux, macOS, and Windows (stripping control characters and capping length), added Host-side per-peer chat and ping flood rate limiting plus bounded world coordinate validation, hardened psycoop_relay against oversized control/PSYR datagrams, binary PSYR packet floods, and invalid JOIN room code reflection, and bounded Lua 5.4 mod teleport coordinates and world name inputs.</p>

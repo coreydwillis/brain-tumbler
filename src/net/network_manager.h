@@ -27,6 +27,7 @@ struct ChatEntry {
     std::uint8_t sender_global_index = 0;
     std::string sender_name;
     std::string text;
+    std::uint64_t seq = 0;
 };
 
 struct CollectedRecord {
@@ -124,6 +125,7 @@ public:
     }
     bool unlock_all_powers() const { return unlock_all_powers_; }
     void set_unlock_all_powers(bool enabled, EngineAdapter* adapter = nullptr);
+    void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
     bool relay_enabled() const { return relay_enabled_; }
     const std::string& room_code() const { return relay_room_code_; }
 
@@ -143,6 +145,11 @@ public:
 
     const PlayerState& latest_player_state(std::uint8_t global_index) const {
         return latest_states_.at(global_index);
+    }
+    bool has_player_state(std::uint8_t global_index) const {
+        if (global_index >= kMaxPlayers) return false;
+        if (global_index == local_global_index_) return local_state_valid_for_level_;
+        return interpolators_[global_index].has_state();
     }
 
 private:
@@ -170,6 +177,7 @@ private:
     void broadcast_same_level_from_host(const std::vector<std::uint8_t>& bytes,
                                         const std::string& level_code,
                                         std::uint8_t exclude_index);
+    void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);
     static void merge_saved(SavedProgression& dst, const SavedProgression& src);
 
     UdpTransport transport_;
@@ -217,6 +225,11 @@ private:
     Endpoint host_endpoint_{};
     std::array<Endpoint, kMaxPlayers> peer_endpoints_{};
     std::array<bool, kMaxPlayers> peer_via_relay_{};
+    std::array<std::uint32_t, kMaxPlayers> peer_client_nonces_{};
+    std::uint32_t local_client_nonce_ = 0;
+    bool local_state_valid_for_level_ = false;
+    bool pending_mid_round_notice_ = false;
+    std::uint64_t next_chat_seq_ = 1;
     std::array<PuppetInterpolator, kMaxPlayers> interpolators_{};
     std::array<PlayerState, kMaxPlayers> latest_states_{};
     std::array<bool, kMaxPlayers> spawned_puppets_{};

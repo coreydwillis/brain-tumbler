@@ -257,17 +257,27 @@ def apply_inherited_profile_fixes(
     return modified
 
 
+def _is_elf32_file(path: Path) -> bool:
+    try:
+        with path.open("rb") as fh:
+            return fh.read(5) == b"\x7fELF\x01"
+    except OSError:
+        return False
+
+
 def _system_openal_32bit_available() -> bool:
-    for p in (
-        Path("/lib/libopenal.so.1"),
-        Path("/usr/lib/libopenal.so.1"),
-        Path("/usr/lib32/libopenal.so.1"),
-        Path("/usr/lib/i386-linux-gnu/libopenal.so.1"),
-    ):
-        if p.exists():
-            return True
+    in_flatpak = Path("/.flatpak-info").exists()
+    if not in_flatpak:
+        for p in (
+            Path("/lib/libopenal.so.1"),
+            Path("/usr/lib/libopenal.so.1"),
+            Path("/usr/lib32/libopenal.so.1"),
+            Path("/usr/lib/i386-linux-gnu/libopenal.so.1"),
+        ):
+            if p.exists() and _is_elf32_file(p):
+                return True
     cmd = ["ldconfig", "-p"]
-    if Path("/.flatpak-info").exists():
+    if in_flatpak:
         cmd = ["flatpak-spawn", "--host", *cmd]
     try:
         res = subprocess.run(cmd, capture_output=True, text=True, check=False)

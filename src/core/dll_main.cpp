@@ -779,7 +779,9 @@ void ensure_win_runtime_initialized() {
             }
             if (s.net.start_host(cfg.port, cfg.player_name)) {
                 s.gamemode.set_mode(s.net, parse_gamemode_name(cfg.gamemode));
-                s.adapter.show_hud_message("[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name);
+                const std::string msg = "[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name;
+                write_win_log(msg);
+                g_win_hud.push_message(msg);
             }
         } else if (cfg.mode == "client") {
             const bool started = (!cfg.relay_host.empty() && !cfg.room_code.empty())
@@ -789,7 +791,8 @@ void ensure_win_runtime_initialized() {
                 const std::string msg = (!cfg.relay_host.empty() && !cfg.room_code.empty())
                     ? ("[psycoopdx] Joining PsyNet room " + cfg.room_code + " via " + cfg.relay_host + ":" + std::to_string(cfg.relay_port))
                     : ("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name);
-                s.adapter.show_hud_message(msg);
+                write_win_log(msg);
+                g_win_hud.push_message(msg);
             }
         } else {
             const std::string msg = "[psycoopdx] Standby mode (edit psycoopdx.ini to set mode = host or client)";
@@ -840,6 +843,7 @@ void tick_win32_game_frame() {
     if (HWND fg = GetForegroundWindow()) {
         GetWindowThreadProcessId(fg, &fg_pid);
     }
+    const float ui_dt = std::min(dt, 0.1f);
     bool show_roster = s.hotkeys.roster_pinned;
     ChatOverlayState chat_state{};
     QuickMenuOverlayState menu_state{};
@@ -858,6 +862,7 @@ void tick_win32_game_frame() {
         snap.left      = kd(VK_LEFT);
         snap.right     = kd(VK_RIGHT);
         snap.shift     = kd(VK_SHIFT);
+        snap.alt       = kd(VK_MENU);
         snap.space     = kd(VK_SPACE);
         snap.minus     = kd(VK_OEM_MINUS);
         snap.period    = kd(VK_OEM_PERIOD);
@@ -866,16 +871,28 @@ void tick_win32_game_frame() {
         snap.semicolon = kd(VK_OEM_1);
         for (int i = 0; i < 26; ++i) snap.letters[static_cast<std::size_t>(i)] = kd('A' + i);
         for (int i = 0; i < 10; ++i) snap.digits[static_cast<std::size_t>(i)] = kd('0' + i);
-        s.overlay.tick(snap, dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
+        s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
 
         if (!s.overlay.locks_controls()) {
             show_roster = s.hotkeys.process(
                 kd(VK_F6), kd(VK_F7), kd(VK_F8), kd(VK_F9), kd(VK_TAB),
                 s.net, s.adapter,
                 kd(VK_F10), &s.gamemode,
-                kd(VK_F12), dt,
+                kd(VK_F12), ui_dt,
                 kd(VK_F4), kd(VK_F5), kd(VK_F11));
         } else {
+            s.hotkeys.process(false, false, false, false, false,
+                              s.net, s.adapter, false, &s.gamemode,
+                              false, ui_dt, false, false, false);
+            show_roster = false;
+        }
+    } else {
+        OverlayKeySnapshot empty_snap{};
+        s.overlay.tick(empty_snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
+        s.hotkeys.process(false, false, false, false, false,
+                          s.net, s.adapter, false, &s.gamemode,
+                          false, ui_dt, false, false, false);
+        if (s.overlay.locks_controls()) {
             show_roster = false;
         }
     }
@@ -894,12 +911,10 @@ void tick_win32_game_frame() {
 }
 
 void worker_loop() {
-    ensure_win_runtime_initialized();
-
     while (g_running.load()) {
-        // When D3D9 Present is hooked, all Lua & netcode ticks run on Psychonauts.exe's
-        // main render thread inside hooked_d3d9_present() to prevent Lua 4.0 thread races.
-        // Only run from the worker thread if D3D9 IAT/Present hooking failed completely.
+        // When D3D9 Present is hooked, all runtime init, Lua, and netcode ticks run on
+        // Psychonauts.exe's main render thread inside hooked_d3d9_present() to avoid
+        // Lua 4.0 thread races and cross-thread HWND deadlocks.
         const bool present_active = g_d3d9_present_seen.load(std::memory_order_acquire);
         const bool d3d9_expected = g_d3d9_iat_hooked.load(std::memory_order_acquire) ||
                                    g_d3d9_present_hooked.load(std::memory_order_acquire);
