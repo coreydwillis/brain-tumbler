@@ -560,8 +560,8 @@ int main() {
             PSY_CHECK(lili.npc_jump_anim == "anims/lili/psycoop_jump.jan");
             PSY_CHECK(lili.sfx_select == "GLGO032LI");
             PSY_CHECK(lili.voice_banks.find("camavoice") != std::string::npos);
-            const auto& sasha = CharacterRegistry::find_by_id(CharacterId::Sasha);
-            const auto& milla = CharacterRegistry::find_by_id(CharacterId::Milla);
+            const auto& sasha = CharacterRegistry::find_by_id(CharacterId::SashaNein);
+            const auto& milla = CharacterRegistry::find_by_id(CharacterId::MillaVodello);
             const auto& coach = CharacterRegistry::find_by_id(CharacterId::CoachOleander);
             const auto& bobby = CharacterRegistry::find_by_id(CharacterId::BobbyZilch);
             PSY_CHECK(sasha.npc_move_anim == "anims/sasha/psycoop_walk.jan");
@@ -574,43 +574,57 @@ int main() {
         // Synthetic XAJP v201 retargeter verification (preserves exact target joint count & root name)
         {
             auto make_synth_jan = [](const std::string& root_name,
-                                     const std::vector<std::string>& joints,
-                                     int frames,
+                                     const std::vector<std::string>& child_names,
+                                     std::uint16_t num_frames,
                                      float rot_x_deg) {
-                detail::XajpAnim a{};
-                a.version = 201;
-                a.root_name = root_name;
-                a.anim_name = "synth";
-                a.num_frames = static_cast<std::uint32_t>(frames);
-                a.max_time = static_cast<float>(frames - 1);
-                a.joints.resize(joints.size());
-                for (std::size_t i = 0; i < joints.size(); ++i) {
-                    a.joints[i].name = joints[i];
-                    a.joints[i].parent_idx = (i == 0) ? -1 : 0;
-                    const float rad = (i == 1 ? rot_x_deg : 0.0f) * 3.14159265f / 180.0f;
+                detail::XajpJointNode root{};
+                root.raw_name = root_name;
+                root.norm_name = detail::normalize_joint_name(root_name);
+                root.has_pos = true;
+                root.has_rot = true;
+                root.pos_keys.push_back(detail::XajpPosKey{0, detail::XajpVec3{0.0f, 0.0f, 0.0f}});
+                root.rot_keys.push_back(detail::XajpRotKey{0, detail::XajpQuat{0.0f, 0.0f, 0.0f, 1.0f}});
+                for (std::size_t i = 0; i < child_names.size(); ++i) {
+                    detail::XajpJointNode ch{};
+                    ch.raw_name = child_names[i];
+                    ch.norm_name = detail::normalize_joint_name(child_names[i]);
+                    ch.has_rot = true;
+                    const float rad = (i == 0 ? rot_x_deg : 0.0f) * 3.14159265f / 180.0f;
                     const float half = rad * 0.5f;
-                    a.joints[i].def_pos = {0.0f, static_cast<float>(i) * 10.0f, 0.0f};
-                    a.joints[i].def_rot = {std::sin(half), 0.0f, 0.0f, std::cos(half)};
-                    a.joints[i].tx_frames.assign(static_cast<std::size_t>(frames), 0.0f);
-                    a.joints[i].ty_frames.assign(static_cast<std::size_t>(frames), static_cast<float>(i) * 10.0f);
-                    a.joints[i].tz_frames.assign(static_cast<std::size_t>(frames), 0.0f);
-                    a.joints[i].rx_frames.assign(static_cast<std::size_t>(frames), rad);
-                    a.joints[i].ry_frames.assign(static_cast<std::size_t>(frames), 0.0f);
-                    a.joints[i].rz_frames.assign(static_cast<std::size_t>(frames), 0.0f);
+                    for (std::uint16_t f = 0; f <= num_frames; ++f) {
+                        const float k = (f % 2 == 0) ? half : -half;
+                        ch.rot_keys.push_back(detail::XajpRotKey{f, detail::XajpQuat{std::sin(k), 0.0f, 0.0f, std::cos(k)}});
+                    }
+                    root.children.push_back(std::move(ch));
                 }
-                return detail::serialize_xajp_anim(a);
+                int nj = 0, c0 = 0, c1 = 0, c2 = 0;
+                detail::count_xajp_channels(root, nj, c0, c1, c2);
+                std::vector<std::uint8_t> buf;
+                buf.insert(buf.end(), {'X', 'A', 'J', 'P'});
+                detail::append_le32(buf, 201u);
+                detail::write_le16(buf, 0u);
+                detail::write_le16(buf, num_frames);
+                buf.push_back(0);
+                buf.push_back(static_cast<std::uint8_t>(nj));
+                buf.push_back(static_cast<std::uint8_t>(c0));
+                buf.push_back(static_cast<std::uint8_t>(c1));
+                buf.push_back(static_cast<std::uint8_t>(c2));
+                buf.push_back(0);
+                detail::serialize_xajp_node(root, buf);
+                return buf;
             };
-            const auto tgt_idle = make_synth_jan("ROOTJ_1", {"ROOTJ_1", "PELVISJ_1", "PONYTAILJ_1"}, 2, 0.0f);
-            const auto src_idle = make_synth_jan("ROOTJ",   {"ROOTJ",   "PELVISJ"},                  2, 0.0f);
-            const auto src_walk = make_synth_jan("ROOTJ",   {"ROOTJ",   "PELVISJ"},                  4, 25.0f);
+            const auto tgt_idle = make_synth_jan("ROOTJ_1", {"PELVISJ_1", "PONYTAILJ_1"}, 2, 0.0f);
+            const auto src_idle = make_synth_jan("ROOTJ",   {"PELVISJ"},                  2, 0.0f);
+            const auto src_walk = make_synth_jan("ROOTJ",   {"PELVISJ"},                  4, 25.0f);
             std::vector<std::uint8_t> retargeted;
-            PSY_CHECK(detail::retarget_xajp_anim(tgt_idle, src_idle, src_walk, retargeted, "psycoop_walk"));
+            PSY_CHECK(detail::retarget_xajp_anim(tgt_idle, src_idle, src_walk, retargeted));
             detail::XajpAnim parsed_out{};
             PSY_CHECK(detail::parse_xajp_anim(retargeted, parsed_out));
-            PSY_CHECK(parsed_out.root_name == "ROOTJ_1");
-            PSY_CHECK(parsed_out.joints.size() == 3);
+            PSY_CHECK(parsed_out.root.raw_name == "ROOTJ_1");
+            PSY_CHECK(parsed_out.num_joints == 3);
             PSY_CHECK(parsed_out.num_frames == 4);
-            PSY_CHECK(std::fabs(parsed_out.joints[1].rx_frames[0]) > 0.25f);
+            PSY_CHECK(!parsed_out.root.children.empty());
+            PSY_CHECK(std::fabs(parsed_out.root.children[0].rot_keys[0].q.x) > 0.15f);
         }
 
         // Hub Warp Portal ('E' trigger -> 5-category 48-level picker) and always-available Return to Main Hub
