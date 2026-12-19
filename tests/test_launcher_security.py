@@ -542,6 +542,14 @@ class LauncherSecurityTests(unittest.TestCase):
         for _gid, glabel in GAMEMODES:
             self.assertLessEqual(len(glabel), 22, f"Game Mode label too long for ComboRow: {glabel}")
 
+        # Ensure Adw.Toast disables Pango markup and every Adw.ComboRow uses the non-ellipsizing list factory
+        import re as _re
+        main_py = (Path(__file__).resolve().parent.parent / "launcher" / "psycoopdx_launcher" / "__main__.py").read_text(encoding="utf-8")
+        self.assertIn("use_markup=False", main_py)
+        combo_count = len(_re.findall(r"Adw\.ComboRow\(", main_py))
+        factory_count = len(_re.findall(r"\.set_list_factory\(self\._wide_list_factory\)", main_py))
+        self.assertGreaterEqual(factory_count, combo_count, "Every Adw.ComboRow must attach _wide_list_factory")
+
 
 if __name__ == "__main__":
     unittest.main()

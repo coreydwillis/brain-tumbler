@@ -71,6 +71,12 @@ struct CharacterVisualInfo {
         case "straitjacket": return .init(role: "All Levels · Full Raz Rig", usesRazRig: true, color: Color(red: 0.78, green: 0.81, blue: 0.88))
         case "bobby": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.95, green: 0.49, blue: 0.22))
         case "censor": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.90, green: 0.28, blue: 0.33))
+        case "sheegor": return .init(role: "All Levels · Turtle Lady", usesRazRig: false, color: Color(red: 0.44, green: 0.78, blue: 0.52))
+        case "loboto": return .init(role: "All Levels · Dr. Loboto", usesRazRig: false, color: Color(red: 0.76, green: 0.88, blue: 0.94))
+        case "gman": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.32, green: 0.38, blue: 0.48))
+        case "gloria": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.86, green: 0.42, blue: 0.72))
+        case "fred": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.34, green: 0.56, blue: 0.86))
+        case "chloe": return .init(role: "All Levels · Auto-Cached", usesRazRig: false, color: Color(red: 0.94, green: 0.76, blue: 0.30))
         default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
         }
     }
@@ -134,7 +140,7 @@ final class LauncherModel: ObservableObject {
     }
     @Published var enemySpeedPct: Int = {
         let v = UserDefaults.standard.integer(forKey: "psycoop.enemySpeedPct")
-        return v >= 50 ? v : 100
+        return v >= 75 ? v : 100
     }() {
         didSet { UserDefaults.standard.set(enemySpeedPct, forKey: "psycoop.enemySpeedPct") }
     }
@@ -278,7 +284,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.51"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.52"
         return "v\(ver)"
     }()
 
@@ -1658,7 +1664,7 @@ struct ContentView: View {
                 .formStyle(.grouped)
                 .scrollDisabled(true)
 
-                Text("Playable Character (11 Verified Models)")
+                Text("Playable Character (17 Verified Models)")
                     .font(.headline)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 12)], spacing: 12) {
@@ -1748,7 +1754,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Cycle Playable Character (2.5s Cooldown)").font(.headline)
-                        Text("Swap live between all 11 verified characters with randomized spawn voice lines.").font(.caption).foregroundColor(.secondary)
+                        Text("Swap live between all 17 verified characters with randomized spawn voice lines.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥6 / F6")
@@ -1817,11 +1823,11 @@ struct ContentView: View {
 
             Section("In-Game Chat Commands") {
                 LabeledContent("/char <name>") {
-                    Text("raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, censor")
+                    Text("raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, censor, sheegor, loboto, gman, gloria, fred, chloe")
                         .font(.caption.monospaced())
                 }
                 LabeledContent("/goto <world> | /worlds") {
-                    Text("Travel independently (camp, milkman, velvetopia, milla, meat, etc.) or list all 16 worlds").font(.caption)
+                    Text("Travel independently (camp, milkman, velvetopia, milla, meat, etc.) or list all 48 worlds").font(.caption)
                 }
                 LabeledContent("/tp [player] | /unstuck") {
                     Text("Warp beside a teammate (with auto-arrival) or safely unstuck from geometry").font(.caption)

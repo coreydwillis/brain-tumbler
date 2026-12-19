@@ -1420,6 +1420,68 @@ int main() {
         hnet.stop();
     }
 
+    // 18. v0.9.52 Deep-Audit Bug-Fix Regression Guards (Lua 4.0 degrees trig, transient dedup,
+    //     re-entrancy guards, bleedout bypass, strict difficulty parsing, rules preservation)
+    {
+        std::string all_lua;
+        for (const char* ch : kSharedLuaHelperChunks) all_lua += ch;
+        // Psychonauts Lua 4.0 sin()/cos() take DEGREES directly; never pre-multiply by pi/180!
+        PSY_CHECK(all_lua.find("0.0174532925") == std::string::npos);
+        // Transient combat/support events must NOT be deduped after 1st occurrence in Lua
+        PSY_CHECK(all_lua.find("kind ~= \"SM\" and kind ~= \"ED\" and kind ~= \"TH\" and kind ~= \"REV\"") != std::string::npos);
+        // Re-entrancy & bleedout & friendly-NPC & dangling-target guards
+        PSY_CHECK(all_lua.find("__psycoop_in_player_dmg_hook") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_in_enemy_dmg_hook") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_bleeding_out") != std::string::npos);
+        PSY_CHECK(all_lua.find("__psycoop_clear_enemy_target_slot") != std::string::npos);
+        // __psycoop_helpers_loaded = 1 must ONLY appear in the final chunk (Chunk4b), never Chunk3
+        PSY_CHECK(std::string(kSharedLuaHelperChunk3).find("__psycoop_helpers_loaded = 1") == std::string::npos);
+        PSY_CHECK(std::string(kSharedLuaHelperChunk4b).find("__psycoop_helpers_loaded = 1") != std::string::npos);
+
+        // Strict numeric validation on /enemydmg (reject garbage instead of clamping 0 -> 50%)
+        class GuardAdapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return {}; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+        };
+        GuardAdapter had;
+        CoopNetworkManager hnet;
+        GameModeManager gm;
+        hnet.set_lan_broadcast_enabled(false);
+        PSY_CHECK(hnet.start_host(0, "GuardHost"));
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/enemydmg 200"));
+        PSY_CHECK(hnet.enemy_damage_pct() == 200);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/enemydmg notanumber"));
+        PSY_CHECK(hnet.enemy_damage_pct() == 200); // Unchanged!
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/enemydmg 1.5x"));
+        PSY_CHECK(hnet.enemy_damage_pct() == 150);
+
+        // /hidestart must preserve configured custom hide_time_sec & unlock party powers/items
+        GameModeRules custom_rules{};
+        custom_rules.hide_time_sec = 45.0f;
+        custom_rules.round_time_sec = 240.0f;
+        gm.configure_rules(custom_rules);
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/hidestart"));
+        PSY_CHECK(static_cast<int>(gm.rules().hide_time_sec) == 45);
+        PSY_CHECK(hnet.unlock_all_powers() && hnet.unlock_all_items());
+
+        // stop_round() must clear isCaught
+        hnet.session().player_sync_table(0).set("isCaught", true);
+        gm.stop_round(hnet, &had);
+        const auto caught_after = hnet.session().player_sync_table(0).get("isCaught");
+        PSY_CHECK(caught_after.has_value() && std::holds_alternative<bool>(*caught_after) && !std::get<bool>(*caught_after));
+
+        hnet.stop();
+    }
+
     std::cout << "test_security passed\n";
     return 0;
 }

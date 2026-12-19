@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.51"
+$AppVersion = "0.9.52"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -747,7 +747,7 @@ $fgMuted  = [System.Drawing.Color]::FromArgb(165, 170, 185)
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "PsyCoopDX v$AppVersion - Psychonauts Multiplayer"
-$form.Size = New-Object System.Drawing.Size(600, 774)
+$form.Size = New-Object System.Drawing.Size(600, 816)
 $form.StartPosition = "CenterScreen"
 $form.BackColor = $bgMain
 $form.ForeColor = $fgText
@@ -829,7 +829,7 @@ $form.Controls.Add($btnBrowse)
 # Tabs
 $tabs = New-Object System.Windows.Forms.TabControl
 $tabs.Location = New-Object System.Drawing.Point(20, 142)
-$tabs.Size = New-Object System.Drawing.Size(544, 514)
+$tabs.Size = New-Object System.Drawing.Size(544, 556)
 $form.Controls.Add($tabs)
 
 $tabHost = New-Object System.Windows.Forms.TabPage
@@ -1037,9 +1037,9 @@ $chkUnlockPowers.AutoSize = $true
 $tabHost.Controls.Add($chkUnlockPowers)
 
 $chkUnlockItems = New-Object System.Windows.Forms.CheckBox
-$chkUnlockItems.Text = "Unlock All Items & CU Doors"
+$chkUnlockItems.Text = "Unlock All Items && CU Doors"
 $chkUnlockItems.Checked = $false
-$chkUnlockItems.Location = New-Object System.Drawing.Point(332, 268)
+$chkUnlockItems.Location = New-Object System.Drawing.Point(306, 266)
 $chkUnlockItems.AutoSize = $true
 $tabHost.Controls.Add($chkUnlockItems)
 
@@ -1053,57 +1053,57 @@ $tabHost.Controls.Add($chkCaughtJoin)
 $chkStoryIntro = New-Object System.Windows.Forms.CheckBox
 $chkStoryIntro.Text = "Play Opening Story Cutscene"
 $chkStoryIntro.Checked = $false
-$chkStoryIntro.Location = New-Object System.Drawing.Point(16, 246)
+$chkStoryIntro.Location = New-Object System.Drawing.Point(16, 244)
 $chkStoryIntro.AutoSize = $true
 $tabHost.Controls.Add($chkStoryIntro)
 
 $chkKeepCutscenes = New-Object System.Windows.Forms.CheckBox
 $chkKeepCutscenes.Text = "Keep In-Game Cutscenes"
 $chkKeepCutscenes.Checked = $false
-$chkKeepCutscenes.Location = New-Object System.Drawing.Point(290, 246)
+$chkKeepCutscenes.Location = New-Object System.Drawing.Point(306, 244)
 $chkKeepCutscenes.AutoSize = $true
 $tabHost.Controls.Add($chkKeepCutscenes)
 
 $chkFreeRoam = New-Object System.Windows.Forms.CheckBox
-$chkFreeRoam.Text = "Override Gated Areas (48 Maps & Portal)"
+$chkFreeRoam.Text = "Override Gated Areas (48 Maps && Portal)"
 $chkFreeRoam.Checked = $false
-$chkFreeRoam.Location = New-Object System.Drawing.Point(16, 268)
+$chkFreeRoam.Location = New-Object System.Drawing.Point(16, 266)
 $chkFreeRoam.AutoSize = $true
 $tabHost.Controls.Add($chkFreeRoam)
+
+$chkCoopRevive = New-Object System.Windows.Forms.CheckBox
+$chkCoopRevive.Text = "Co-op Psychic Revive"
+$chkCoopRevive.Checked = $true
+$chkCoopRevive.Location = New-Object System.Drawing.Point(16, 288)
+$chkCoopRevive.AutoSize = $true
+$tabHost.Controls.Add($chkCoopRevive)
+
+$chkSharedHeal = New-Object System.Windows.Forms.CheckBox
+$chkSharedHeal.Text = "Shared Team Healing"
+$chkSharedHeal.Checked = $true
+$chkSharedHeal.Location = New-Object System.Drawing.Point(306, 288)
+$chkSharedHeal.AutoSize = $true
+$tabHost.Controls.Add($chkSharedHeal)
 
 $chkPlayerCollision = New-Object System.Windows.Forms.CheckBox
 $chkPlayerCollision.Text = "Player Collision (Solid)"
 $chkPlayerCollision.Checked = $false
-$chkPlayerCollision.Location = New-Object System.Drawing.Point(16, 290)
+$chkPlayerCollision.Location = New-Object System.Drawing.Point(16, 310)
 $chkPlayerCollision.AutoSize = $true
 $tabHost.Controls.Add($chkPlayerCollision)
 
 $chkFriendlyFire = New-Object System.Windows.Forms.CheckBox
 $chkFriendlyFire.Text = "Friendly Fire (PvP)"
 $chkFriendlyFire.Checked = $false
-$chkFriendlyFire.Location = New-Object System.Drawing.Point(210, 290)
+$chkFriendlyFire.Location = New-Object System.Drawing.Point(306, 310)
 $chkFriendlyFire.AutoSize = $true
 $tabHost.Controls.Add($chkFriendlyFire)
 
-$chkCoopRevive = New-Object System.Windows.Forms.CheckBox
-$chkCoopRevive.Text = "Co-op Psychic Revive"
-$chkCoopRevive.Checked = $true
-$chkCoopRevive.Location = New-Object System.Drawing.Point(290, 268)
-$chkCoopRevive.AutoSize = $true
-$tabHost.Controls.Add($chkCoopRevive)
-
-$chkSharedHeal = New-Object System.Windows.Forms.CheckBox
-$chkSharedHeal.Text = "Shared Healing"
-$chkSharedHeal.Checked = $true
-$chkSharedHeal.Location = New-Object System.Drawing.Point(368, 290)
-$chkSharedHeal.AutoSize = $true
-$tabHost.Controls.Add($chkSharedHeal)
-
-Add-FieldLabel $tabHost "Enemy Scaling:" 16 316 | Out-Null
+Add-FieldLabel $tabHost "Enemy Scaling:" 16 338 | Out-Null
 $EnemyDmgVals = @(50, 100, 150, 200, 300, 400)
 $cmbEnemyDmg = New-Object System.Windows.Forms.ComboBox
 $cmbEnemyDmg.DropDownStyle = "DropDownList"
-$cmbEnemyDmg.Location = New-Object System.Drawing.Point(130, 313)
+$cmbEnemyDmg.Location = New-Object System.Drawing.Point(130, 335)
 $cmbEnemyDmg.Size = New-Object System.Drawing.Size(124, 24)
 $cmbEnemyDmg.BackColor = $bgInput; $cmbEnemyDmg.ForeColor = $fgText
 @("DMG 0.5x", "DMG 1.0x", "DMG 1.5x", "DMG 2.0x", "DMG 3.0x", "DMG 4.0x") | ForEach-Object { [void]$cmbEnemyDmg.Items.Add($_) }
@@ -1113,7 +1113,7 @@ $tabHost.Controls.Add($cmbEnemyDmg)
 $EnemyHpVals = @(50, 100, 150, 200, 300, 500)
 $cmbEnemyHp = New-Object System.Windows.Forms.ComboBox
 $cmbEnemyHp.DropDownStyle = "DropDownList"
-$cmbEnemyHp.Location = New-Object System.Drawing.Point(260, 313)
+$cmbEnemyHp.Location = New-Object System.Drawing.Point(260, 335)
 $cmbEnemyHp.Size = New-Object System.Drawing.Size(124, 24)
 $cmbEnemyHp.BackColor = $bgInput; $cmbEnemyHp.ForeColor = $fgText
 @("HP 0.5x", "HP 1.0x", "HP 1.5x", "HP 2.0x", "HP 3.0x", "HP 5.0x") | ForEach-Object { [void]$cmbEnemyHp.Items.Add($_) }
@@ -1123,7 +1123,7 @@ $tabHost.Controls.Add($cmbEnemyHp)
 $EnemySpdVals = @(75, 100, 125, 150, 200)
 $cmbEnemySpd = New-Object System.Windows.Forms.ComboBox
 $cmbEnemySpd.DropDownStyle = "DropDownList"
-$cmbEnemySpd.Location = New-Object System.Drawing.Point(390, 313)
+$cmbEnemySpd.Location = New-Object System.Drawing.Point(390, 335)
 $cmbEnemySpd.Size = New-Object System.Drawing.Size(130, 24)
 $cmbEnemySpd.BackColor = $bgInput; $cmbEnemySpd.ForeColor = $fgText
 @("SPD 0.75x", "SPD 1.0x", "SPD 1.25x", "SPD 1.5x", "SPD 2.0x") | ForEach-Object { [void]$cmbEnemySpd.Items.Add($_) }
@@ -1161,8 +1161,8 @@ $chkFreeRoam.Add_CheckedChanged({ Update-HostModeUI })
 
 # Online Relay Panel (visible ONLY when "Online - PsyNet Relay" is selected)
 $pnlHostRelay = New-Object System.Windows.Forms.Panel
-$pnlHostRelay.Location = New-Object System.Drawing.Point(16, 344)
-$pnlHostRelay.Size = New-Object System.Drawing.Size(504, 114)
+$pnlHostRelay.Location = New-Object System.Drawing.Point(16, 366)
+$pnlHostRelay.Size = New-Object System.Drawing.Size(504, 108)
 $pnlHostRelay.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
 $pnlHostRelay.BorderStyle = "FixedSingle"
 $pnlHostRelay.Visible = $false
@@ -1223,8 +1223,8 @@ $pnlHostRelay.Controls.Add($lblHostRelayStatus)
 
 # Non-relay helper card (shown when LAN or Direct / Tailscale is selected)
 $pnlHostHint = New-Object System.Windows.Forms.Panel
-$pnlHostHint.Location = New-Object System.Drawing.Point(16, 344)
-$pnlHostHint.Size = New-Object System.Drawing.Size(504, 62)
+$pnlHostHint.Location = New-Object System.Drawing.Point(16, 366)
+$pnlHostHint.Size = New-Object System.Drawing.Size(504, 58)
 $pnlHostHint.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)
 $pnlHostHint.BorderStyle = "FixedSingle"
 $lblHostConnHint = New-Object System.Windows.Forms.Label
@@ -1236,8 +1236,8 @@ $pnlHostHint.Controls.Add($lblHostConnHint)
 $tabHost.Controls.Add($pnlHostHint)
 
 $pnlModePreview = New-Object System.Windows.Forms.Panel
-$pnlModePreview.Location = New-Object System.Drawing.Point(16, 412)
-$pnlModePreview.Size = New-Object System.Drawing.Size(504, 44)
+$pnlModePreview.Location = New-Object System.Drawing.Point(16, 430)
+$pnlModePreview.Size = New-Object System.Drawing.Size(504, 42)
 $pnlModePreview.BackColor = $bgInput
 $pnlModePreview.BorderStyle = "FixedSingle"
 $lblModePreview = New-Object System.Windows.Forms.Label
@@ -1274,8 +1274,8 @@ function Update-HostConnUI {
         $pnlModePreview.Visible = $true
         $lblHostPort.Visible = $true
         $txtHostPort.Visible = $true
-        $lblInvite.Text = "LAN & Direct Invite:  $code   (${lanIp}:$hp)"
-        $lblHostConnHint.Text = "Wi-Fi / LAN & Direct: Friends on Wi-Fi see your lobby automatically under Join LAN / Code, or share the Invite Code over Tailscale / Direct UDP."
+        $lblInvite.Text = "LAN && Direct Invite:  $code   (${lanIp}:$hp)"
+        $lblHostConnHint.Text = "Wi-Fi / LAN && Direct: Friends on Wi-Fi see your lobby automatically under Join LAN / Code, or share the Invite Code over Tailscale / Direct UDP."
         $btnCopyInvite.Text = "Copy Invite"
     }
 }
@@ -1350,8 +1350,8 @@ $cmbHostMode.Add_SelectedIndexChanged({
 
 $btnHostLaunch = New-Object System.Windows.Forms.Button
 $btnHostLaunch.Text = "Host && Launch Psychonauts"
-$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 464)
-$btnHostLaunch.Size = New-Object System.Drawing.Size(504, 42)
+$btnHostLaunch.Location = New-Object System.Drawing.Point(16, 480)
+$btnHostLaunch.Size = New-Object System.Drawing.Size(504, 38)
 $btnHostLaunch.BackColor = $accent
 $btnHostLaunch.ForeColor = [System.Drawing.Color]::White
 $btnHostLaunch.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
@@ -1419,7 +1419,7 @@ Update-HostModeUI
 Update-HostConnUI
 
 # --- JOIN TAB (Uses single profile from Your Profile tab!) ---
-$lblJoinProfileNote = Add-FieldLabel $tabJoin "Joining with your name & character from the 'Your Profile' tab." 16 18
+$lblJoinProfileNote = Add-FieldLabel $tabJoin "Joining with your name && character from the 'Your Profile' tab." 16 18
 $lblJoinProfileNote.ForeColor = $fgMuted
 
 Add-FieldLabel $tabJoin "Password (Opt):" 16 52 | Out-Null
@@ -1562,7 +1562,7 @@ $btnJoinLaunch.Add_Click({
             Gamemode      = "coop"
             StartLevel    = ""
             SkipIntro     = $chkSkipIntro.Checked
-            KeepCutscenes = $chkKeepCutscenes.Checked
+            KeepCutscenes = $false
             RelayHost     = $bundledInvite.Host
             RelayPort     = $bundledInvite.Port
             RoomCode      = $bundledInvite.RoomCode
@@ -1610,7 +1610,7 @@ $btnJoinLaunch.Add_Click({
             Gamemode      = "coop"
             StartLevel    = ""
             SkipIntro     = $chkSkipIntro.Checked
-            KeepCutscenes = $chkKeepCutscenes.Checked
+            KeepCutscenes = $false
             RelayHost     = $pRelay.Host
             RelayPort     = $pRelay.Port
             RoomCode      = $target
@@ -1631,7 +1631,7 @@ $btnJoinLaunch.Add_Click({
         Gamemode      = "coop"
         StartLevel    = ""
         SkipIntro     = $chkSkipIntro.Checked
-        KeepCutscenes = $chkKeepCutscenes.Checked
+        KeepCutscenes = $false
         Password      = $txtJoinPass.Text
     }
 })
@@ -1793,7 +1793,7 @@ $btnJoinOnline.Add_Click({
             Gamemode      = "coop"
             StartLevel    = ""
             SkipIntro     = $chkSkipIntro.Checked
-            KeepCutscenes = $chkKeepCutscenes.Checked
+            KeepCutscenes = $false
             RelayHost     = $pRelay.Host
             RelayPort     = $pRelay.Port
             RoomCode      = $manualRoom
@@ -1820,7 +1820,7 @@ $btnJoinOnline.Add_Click({
         Gamemode      = "coop"
         StartLevel    = ""
         SkipIntro     = $chkSkipIntro.Checked
-        KeepCutscenes = $chkKeepCutscenes.Checked
+        KeepCutscenes = $false
         RelayHost     = $sel.RelayHost
         RelayPort     = $sel.RelayPort
         RoomCode      = $sel.RoomCode
@@ -1832,7 +1832,7 @@ $tabOnline.Controls.Add($btnJoinOnline)
 # Footer Controls (Open Logs, Check Updates, Uninstall Mod)
 $btnLogs = New-Object System.Windows.Forms.Button
 $btnLogs.Text = "Open Game / Logs Folder"
-$btnLogs.Location = New-Object System.Drawing.Point(20, 668)
+$btnLogs.Location = New-Object System.Drawing.Point(20, 710)
 $btnLogs.Size = New-Object System.Drawing.Size(175, 30)
 $btnLogs.BackColor = $bgCard; $btnLogs.ForeColor = $fgText; $btnLogs.FlatStyle = "Flat"
 $btnLogs.Add_Click({
@@ -1844,7 +1844,7 @@ $form.Controls.Add($btnLogs)
 
 $btnUpdate = New-Object System.Windows.Forms.Button
 $btnUpdate.Text = "Check for Updates"
-$btnUpdate.Location = New-Object System.Drawing.Point(205, 668)
+$btnUpdate.Location = New-Object System.Drawing.Point(205, 710)
 $btnUpdate.Size = New-Object System.Drawing.Size(155, 30)
 $btnUpdate.BackColor = $bgCard; $btnUpdate.ForeColor = $fgText; $btnUpdate.FlatStyle = "Flat"
 $btnUpdate.Add_Click({
@@ -1877,7 +1877,7 @@ $form.Controls.Add($btnUpdate)
 
 $btnRemove = New-Object System.Windows.Forms.Button
 $btnRemove.Text = "Remove Mod from Game"
-$btnRemove.Location = New-Object System.Drawing.Point(370, 668)
+$btnRemove.Location = New-Object System.Drawing.Point(370, 710)
 $btnRemove.Size = New-Object System.Drawing.Size(194, 30)
 $btnRemove.BackColor = $bgCard; $btnRemove.ForeColor = $fgText; $btnRemove.FlatStyle = "Flat"
 $btnRemove.Add_Click({
@@ -1904,7 +1904,7 @@ $lblHotkeys = New-Object System.Windows.Forms.Label
 $lblHotkeys.Text = "In-Game: F2 Menu  |  F3 or / Chat  |  F4 Rally  |  F5 Ping  |  F6 Char  |  F7 Warp  |  TAB Roster  |  F11 Mode  |  F12 Leave"
 $lblHotkeys.Font = New-Object System.Drawing.Font("Segoe UI", 8.0)
 $lblHotkeys.ForeColor = $fgMuted
-$lblHotkeys.Location = New-Object System.Drawing.Point(20, 706)
+$lblHotkeys.Location = New-Object System.Drawing.Point(20, 748)
 $lblHotkeys.Size = New-Object System.Drawing.Size(552, 22)
 $form.Controls.Add($lblHotkeys)
 

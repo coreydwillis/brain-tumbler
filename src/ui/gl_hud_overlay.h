@@ -620,7 +620,22 @@ public:
             const float spx = std::max(1.5f, qpx * 0.78f);
             const float header_h = qlh + (has_sub ? (8.5f * spx + 4.0f) : 0.0f) + qpad * 0.85f;
             const float footer_h = qlh + qpad * 0.5f;
-            const float qh = header_h + static_cast<float>(quick_menu.items.size()) * qlh + footer_h + qpad * 1.1f;
+            const std::size_t total_items = quick_menu.items.size();
+            const int avail_rows = std::max(6, static_cast<int>((static_cast<float>(vp[3]) - header_h - footer_h - qpad * 2.5f - 48.0f) / qlh));
+            const std::size_t max_vis = std::min<std::size_t>(total_items, static_cast<std::size_t>(std::min(avail_rows, 16)));
+            std::size_t win_start = 0;
+            if (total_items > max_vis) {
+                const int sel_clamped = std::clamp(quick_menu.selected_index, 0, static_cast<int>(total_items) - 1);
+                const int half = static_cast<int>(max_vis) / 2;
+                int start_i = sel_clamped - half;
+                if (start_i < 0) start_i = 0;
+                if (start_i + static_cast<int>(max_vis) > static_cast<int>(total_items)) {
+                    start_i = static_cast<int>(total_items) - static_cast<int>(max_vis);
+                }
+                win_start = static_cast<std::size_t>(start_i);
+            }
+            const std::size_t win_end = win_start + max_vis;
+            const float qh = header_h + static_cast<float>(max_vis) * qlh + footer_h + qpad * 1.1f;
             const float qx = std::max(14.0f, (static_cast<float>(vp[2]) - qw) * 0.5f);
             const float qy = std::max(24.0f, (static_cast<float>(vp[3]) - qh) * 0.5f);
 
@@ -639,7 +654,7 @@ public:
             float cy = qy + header_h + qpad * 0.45f;
             const float bpx = std::max(1.45f, qpx * 0.76f);
             const float bcw = 6.0f * bpx;
-            for (std::size_t idx = 0; idx < quick_menu.items.size(); ++idx) {
+            for (std::size_t idx = win_start; idx < win_end; ++idx) {
                 const bool sel = (static_cast<int>(idx) == quick_menu.selected_index);
                 const bool is_confirm = (quick_menu.items[idx].rfind("CONFIRM:", 0) == 0);
                 if (sel) {
@@ -681,8 +696,13 @@ public:
 
             draw_rect(qx + qpad * 0.6f, cy + 2.0f, qw - qpad * 1.2f, 1.0f, 0.55f, 0.70f, 0.85f, 0.30f);
             const float fpx = std::max(1.5f, qpx * 0.82f);
+            std::string footer_str = quick_menu.footer_hint;
+            if (total_items > max_vis) {
+                footer_str = "[" + std::to_string(win_start + 1) + "-" + std::to_string(win_end) +
+                             "/" + std::to_string(total_items) + "] " + footer_str;
+            }
             draw_string_shadow(qx + qpad, cy + 7.0f, fpx,
-                               fit_text(quick_menu.footer_hint, row_max_w, 6.0f * fpx),
+                               fit_text(footer_str, row_max_w, 6.0f * fpx),
                                0.72f, 0.88f, 1.0f, 0.94f);
         }
 

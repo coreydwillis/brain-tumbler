@@ -324,7 +324,7 @@ def run_gui(
             self.menu_btn.set_menu_model(self._build_main_menu_model())
 
         def show_toast(self, message: str, timeout: int = 3) -> None:
-            toast = Adw.Toast(title=message, timeout=timeout)
+            toast = Adw.Toast(title=message, timeout=timeout, use_markup=False)
             self.toast_overlay.add_toast(toast)
 
         # ---- sidebar ----
@@ -690,6 +690,7 @@ def run_gui(
                 description=esc("Customize round timers, seeker count, caught-player rules, and Seeker Start Map."),
             )
             self.round_time_row = Adw.ComboRow(title="Round Length")
+            self.round_time_row.set_list_factory(self._wide_list_factory)
             self.round_time_row.set_model(Gtk.StringList.new([lbl for _, lbl in ROUND_TIME_OPTIONS]))
             rt_vals = [v for v, _ in ROUND_TIME_OPTIONS]
             saved_rt = int(self.prefs.get("round_time_sec", 180))
@@ -698,6 +699,7 @@ def run_gui(
             self.party_rules_group.add(self.round_time_row)
 
             self.hide_time_row = Adw.ComboRow(title="Hiding Countdown")
+            self.hide_time_row.set_list_factory(self._wide_list_factory)
             self.hide_time_row.set_model(Gtk.StringList.new([lbl for _, lbl in HIDE_TIME_OPTIONS]))
             ht_vals = [v for v, _ in HIDE_TIME_OPTIONS]
             saved_ht = int(self.prefs.get("hide_time_sec", 20))
@@ -714,6 +716,7 @@ def run_gui(
             self.party_rules_group.add(self.caught_join_row)
 
             self.initial_seekers_row = Adw.ComboRow(title="Starting Seekers / Alphas")
+            self.initial_seekers_row.set_list_factory(self._wide_list_factory)
             self.initial_seekers_row.set_model(Gtk.StringList.new([lbl for _, lbl in SEEKER_COUNT_OPTIONS]))
             sk_vals = [v for v, _ in SEEKER_COUNT_OPTIONS]
             saved_sk = int(self.prefs.get("initial_seekers", 1))
@@ -742,6 +745,7 @@ def run_gui(
             self.party_rules_group.add(self.seeker_map_row)
 
             self.tag_shield_row = Adw.ComboRow(title="Tag-Back Shield")
+            self.tag_shield_row.set_list_factory(self._wide_list_factory)
             self.tag_shield_row.set_model(Gtk.StringList.new([lbl for _, lbl in TAG_SHIELD_OPTIONS]))
             ts_vals = [v for v, _ in TAG_SHIELD_OPTIONS]
             saved_ts = int(self.prefs.get("tag_shield_sec", 3))
@@ -750,6 +754,7 @@ def run_gui(
             self.party_rules_group.add(self.tag_shield_row)
 
             self.score_goal_row = Adw.ComboRow(title="Target Score")
+            self.score_goal_row.set_list_factory(self._wide_list_factory)
             self.score_goal_row.set_model(Gtk.StringList.new([lbl for _, lbl in SCORE_GOAL_OPTIONS]))
             sg_vals = [v for v, _ in SCORE_GOAL_OPTIONS]
             saved_sg = int(self.prefs.get("score_goal", 200))
@@ -1210,7 +1215,7 @@ def run_gui(
             ident_group.add(self.dir_row)
             body.append(ident_group)
 
-            body.append(Gtk.Label(label="Playable Character (11 Verified Models)", xalign=0, css_classes=["heading"]))
+            body.append(Gtk.Label(label="Playable Character (17 Verified Models)", xalign=0, css_classes=["heading"]))
 
             flow = Gtk.FlowBox(
                 selection_mode=Gtk.SelectionMode.NONE,
@@ -1278,7 +1283,7 @@ def run_gui(
                 ("F3 / /", "In-Game Chat & Slash-Command Console", "Type live chat or commands (/char, /warp, /mode, /invite, /help) with TAB cycling autocomplete."),
                 ("F4", "Quick-Chat, Emote & Co-op Psychic Rally", "Play your character's emote/dance/taunt + callout (restores +2 health to nearby teammates in Co-op)."),
                 ("F5", "Drop Psychic Waypoint Ping", "Place a floating 3D Thought Bubble beacon + pulsing radar marker for teammates."),
-                ("F6", "Cycle Playable Character (2.5s Cooldown)", "Swap seamlessly between all 11 characters with randomized spawn voice lines."),
+                ("F6", "Cycle Playable Character (2.5s Cooldown)", "Swap seamlessly between all 17 characters with randomized spawn voice lines."),
                 ("F7", "Teleport / Warp to Teammate", "Cycle through connected teammates, warping to their level or beside them."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
                 ("TAB / F9", "Centered Roster, Ping & Scores Modal", "Hold TAB or press F9 to open the centered live player list, RTT ping (ms), scores, and roles."),
@@ -1312,7 +1317,7 @@ def run_gui(
 
             cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
             for cmd, desc in [
-                ("/char <name>", "Switch to raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, or censor"),
+                ("/char <name>", "Switch to raz, lili, dogen, sasha, milla, ford, oleander, boyd, straitjacket, bobby, censor, sheegor, loboto, gman, gloria, fred, or chloe"),
                 ("/goto <world>  |  /hub  |  /worlds", "Jump directly to any of the 48 playable levels (Party Modes / Free-Roam), or exit any map back to Main Campgrounds"),
                 ("/save  |  /freeroam <on|off>", "Save Co-op Campaign progress to your active slot, or toggle Gated vs Free-Roam Override (Host)"),
                 ("/hidetime <sec>  |  /roundtime <sec>  |  /seekers <1-3>  |  /caughtjoin <on|off>  |  /seekermap <world>", "Customize Hide & Seek / Tag / Infection timers, seeker counts, caught-become-seekers, and Seeker Start Map (Host)"),
@@ -2056,7 +2061,7 @@ def run_gui(
             if not lobbies:
                 self.lan_empty_row.set_visible(True)
                 self.lan_count_pill.set_visible(False)
-                self._join_mode_btns["lan"].set_label("Wi-Fi / LAN")
+                self._join_mode_btns["lan"].set_label("LAN & Invite Code")
                 self.join_status_pill.set_label("Scanning LAN (UDP 27778)…")
                 self.join_status_pill.remove_css_class("psy-pill-ready")
                 return True
@@ -2064,7 +2069,7 @@ def run_gui(
             self.lan_empty_row.set_visible(False)
             self.lan_count_pill.set_label(str(len(lobbies)))
             self.lan_count_pill.set_visible(True)
-            self._join_mode_btns["lan"].set_label(f"Wi-Fi / LAN ({len(lobbies)})")
+            self._join_mode_btns["lan"].set_label(f"LAN & Invite Code ({len(lobbies)})")
             noun = "Lobby" if len(lobbies) == 1 else "Lobbies"
             self.join_status_pill.set_label(f"{len(lobbies)} Live LAN {noun}")
             self.join_status_pill.add_css_class("psy-pill-ready")
@@ -2263,10 +2268,15 @@ def run_gui(
                     self.show_toast(err, timeout=5)
                     return
                 rhost, rport = parsed_relay
+                self._record_recent_relay(f"{rhost}:{rport}")
                 if not rcode:
                     rcode = generate_room_code()
                     self.host_room_row.set_text(rcode)
-                final_room = rcode
+                clean_rc = "".join(ch for ch in rcode if ch.isalnum() or ch in "_-")[:32]
+                if len(clean_rc) < 2 or clean_rc.isdigit():
+                    self.show_toast("Room Code must be 2-32 letters/numbers (and not all digits, e.g. CAMP-482).", timeout=5)
+                    return
+                final_room = clean_rc
                 is_public = self.host_public_row.get_active()
             mode_id = GAMEMODES[self.host_mode_row.get_selected()][0]
             is_coop = mode_id == "coop"

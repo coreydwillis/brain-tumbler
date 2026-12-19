@@ -36,6 +36,23 @@ public struct LanLobby: Identifiable, Hashable, Sendable {
     public let hostName: String
     public let lastSeen: Date
 
+    public static func == (lhs: LanLobby, rhs: LanLobby) -> Bool {
+        lhs.hostIP == rhs.hostIP && lhs.gamePort == rhs.gamePort &&
+        lhs.playerCount == rhs.playerCount && lhs.maxPlayers == rhs.maxPlayers &&
+        lhs.gamemode == rhs.gamemode && lhs.hostLevel == rhs.hostLevel &&
+        lhs.hostName == rhs.hostName
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(hostIP)
+        hasher.combine(gamePort)
+        hasher.combine(playerCount)
+        hasher.combine(maxPlayers)
+        hasher.combine(gamemode)
+        hasher.combine(hostLevel)
+        hasher.combine(hostName)
+    }
+
     public init(hostIP: String, gamePort: UInt16, playerCount: Int, maxPlayers: Int,
                 gamemode: String, hostLevel: String, hostName: String, lastSeen: Date = Date()) {
         self.hostIP = hostIP

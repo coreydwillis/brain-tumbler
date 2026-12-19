@@ -106,6 +106,10 @@ public:
                              ? "if __psycoop_set_area_host then __psycoop_set_area_host(1) end"
                              : "if __psycoop_set_area_host then __psycoop_set_area_host(0) end");
     }
+    virtual void set_local_player_slot(std::uint8_t slot) {
+        execute_game_lua("if __psycoop_set_local_slot then __psycoop_set_local_slot(" +
+                         std::to_string(static_cast<int>(slot)) + ") end");
+    }
     // Co-op Psychic Revive (downed stasis & teammate rescue) and Shared Co-op Healing toggles
     virtual void set_coop_revive(bool enabled) {
         execute_game_lua(enabled
