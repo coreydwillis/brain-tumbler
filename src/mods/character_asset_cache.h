@@ -869,7 +869,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v11";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v12";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -942,6 +942,21 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         {"BVRB.ppf", "characters/luchalibre_dragon.plb"},
         {"BVRB.ppf", "characters/luchalibre_eagle.plb"},
         {"ASCO.ppf", "characters/edgarteglee.plb"},
+        {"ASCO.ppf", "characters/crispenwhitehead.plb"},
+        {"THMS.ppf", "characters/becky.plb"},
+        {"THFB.ppf", "characters/jasper.plb"},
+        {"THCW.ppf", "characters/phantom.plb"},
+        {"MMDM.ppf", "characters/denmother.plb"},
+        {"MMI1.ppf", "characters/rainbowsquirt.plb"},
+        {"LOCB.ppf", "characters/ultracoach.plb"},
+        {"MCTC.ppf", "characters/knifethrower.plb"},
+        {"MCBB.ppf", "characters/razdad_evil.plb"},
+        {"MCTC.ppf", "characters/bunnydemon.plb"},
+        {"BVRB.ppf", "characters/burlycensor.plb"},
+        {"BVRB.ppf", "characters/bvpainterbulldog.plb"},
+        {"WWMA.ppf", "characters/ww_heartyknight.plb"},
+        {"CAKC.ppf", "characters/milka.plb"},
+        {"CAGP.ppf", "characters/chops.plb"},
     };
 
     // Group by source .ppf so each packfile is only read once
@@ -1211,6 +1226,107 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"MCBB.apf", "anims/butcher/sliceholeintent.jan"},
             {"MCBB.apf", "anims/butcher/butcher_death.jan"},
             {"MCBB.apf", "anims/butcher/butcher_bellylaugh.jan"},
+            // Crispin Whytehead (native orderly skeleton)
+            {"ASCO.apf", "anims/orderly/ord_pose.jan"},
+            {"ASCO.apf", "anims/orderly/ord_run.jan"},
+            {"ASCO.apf", "anims/orderly/ord_walk.jan"},
+            {"ASCO.apf", "anims/orderly/ord_onemoment.jan"},
+            {"ASCO.apf", "anims/orderly/ord_kick_game.jan"},
+            {"ASCO.apf", "anims/orderly/crispin_psiblast_reaction.jan"},
+            {"ASCO.apf", "anims/orderly/ord_taunt.jan"},
+            // Becky (native becky skeleton)
+            {"THCW.apf", "anims/becky/breath_pose01.jan"},
+            {"THCW.apf", "anims/becky/walk_loop.jan"},
+            {"THMS.apf", "anims/becky/flail_loop.jan"},
+            {"THCW.apf", "anims/becky/gesture01.jan"},
+            {"THCW.apf", "anims/becky/gesture02.jan"},
+            {"THMS.apf", "anims/becky/flinch.jan"},
+            {"THCW.apf", "anims/becky/breakdown.jan"},
+            // Jasper Rolls (native jasper skeleton)
+            {"THCW.apf", "anims/jasper/breathidle.jan"},
+            {"THCW.apf", "anims/jasper/breathidle_2.jan"},
+            {"THFB.apf", "anims/jasper/flyidle.jan"},
+            {"THFB.apf", "anims/jasper/falling.jan"},
+            {"THFB.apf", "anims/jasper/shoot.jan"},
+            {"THFB.apf", "anims/jasper/damage.jan"},
+            {"THCW.apf", "anims/jasper/talk_angry.jan"},
+            {"THFB.apf", "anims/jasper/impact.jan"},
+            // The Phantom (native phantom skeleton + retargeted walk)
+            {"THCW.apf", "anims/phantom/phantom_breathe.jan"},
+            {"THCW.apf", "anims/phantom/blocklight_loop.jan"},
+            {"THCW.apf", "anims/phantom/phantomattack.jan"},
+            {"THCW.apf", "anims/phantom/deflect.jan"},
+            {"THCW.apf", "anims/phantom/thbv001pt.jan"},
+            // Den Mother (native denmother skeleton + retargeted walk)
+            {"MMDM.apf", "anims/denmother/dm_combatidle.jan"},
+            {"MMDM.apf", "anims/denmother/combat_talkidle.jan"},
+            {"MMDM.apf", "anims/denmother/jump_loop.jan"},
+            {"MMDM.apf", "anims/denmother/jump_end.jan"},
+            {"MMDM.apf", "anims/denmother/dm_throwgodseye.jan"},
+            {"MMDM.apf", "anims/denmother/dm_damage.jan"},
+            {"MMDM.apf", "anims/denmother/talk2.jan"},
+            // Rainbow Squirt (native rainbow_squirts skeleton)
+            {"MMI1.apf", "anims/rainbow_squirts/idle1.jan"},
+            {"MMI1.apf", "anims/rainbow_squirts/idle2.jan"},
+            {"MMI1.apf", "anims/rainbow_squirts/walk.jan"},
+            {"MMDM.apf", "anims/rainbow_squirts/jumpfromwindow.jan"},
+            {"MMDM.apf", "anims/rainbow_squirts/snipe.jan"},
+            {"MMI1.apf", "anims/rainbow_squirts/psireaction_combined.jan"},
+            {"MMI1.apf", "anims/rainbow_squirts/whisper.jan"},
+            // Kochamara / Ultra Coach (native ultracoach skeleton)
+            {"LOCB.apf", "anims/ultracoach/ultracoachbreathe.jan"},
+            {"LOCB.apf", "anims/ultracoach/ultracoachshufflefwd.jan"},
+            {"LOCB.apf", "anims/ultracoach/ultracoachflycycle.jan"},
+            {"LOCB.apf", "anims/ultracoach/ultracoachkick.jan"},
+            {"LOCB.apf", "anims/ultracoach/kungfuposea.jan"},
+            {"LOCB.apf", "anims/ultracoach/kungfuposeb.jan"},
+            {"LOCB.apf", "anims/ultracoach/ultracoachdamaged.jan"},
+            // Knife Thrower (native knifethrower skeleton)
+            {"MCTC.apf", "anims/knifethrower/breathe_idle.jan"},
+            {"MCTC.apf", "anims/knifethrower/scratch_head_idle.jan"},
+            {"MCTC.apf", "anims/knifethrower/walk.jan"},
+            {"MCTC.apf", "anims/knifethrower/kickattack.jan"},
+            {"MCTC.apf", "anims/knifethrower/attack.jan"},
+            {"MCTC.apf", "anims/knifethrower/damagefront.jan"},
+            {"MCTC.apf", "anims/knifethrower/coughupsword.jan"},
+            // Augustus Aquato / Evil Dad (native razdad skeleton + retargeted walk)
+            {"MCBB.apf", "anims/razdad/evildad_breathe.jan"},
+            {"MCBB.apf", "anims/razdad/evildad_lookaround.jan"},
+            {"MCBB.apf", "anims/razdad/evildad_jump_loop.jan"},
+            {"MCBB.apf", "anims/razdad/evildad_jump_end.jan"},
+            {"MCBB.apf", "anims/razdad/evildad_juggle_throw.jan"},
+            {"MCBB.apf", "anims/razdad/evildad_juggle_loop.jan"},
+            {"MCBB.apf", "anims/razdad/evildad_unfold.jan"},
+            // Meat Circus Demon Bunny (native bunnydemon skeleton)
+            {"MCTC.apf", "anims/bunnydemon/idle.jan"},
+            {"MCTC.apf", "anims/bunnydemon/flamingrun.jan"},
+            {"MCTC.apf", "anims/bunnydemon/airspin_loop.jan"},
+            {"MCBB.apf", "anims/bunnydemon/attack.jan"},
+            {"MCTC.apf", "anims/bunnydemon/damagefront.jan"},
+            {"MCBB.apf", "anims/bunnydemon/taunt.jan"},
+            // Burly Censor (native censor1l burly skeleton)
+            {"BVRB.apf", "anims/censor1l/burly_idle.jan"},
+            {"BVRB.apf", "anims/censor1l/burly_walk.jan"},
+            {"BVRB.apf", "anims/censor1l/burly_jumpup_start.jan"},
+            {"BVRB.apf", "anims/censor1l/burly_jumpup_end.jan"},
+            {"BVRB.apf", "anims/censor1l/burly_overheadattack.jan"},
+            {"BVRB.apf", "anims/censor1l/burly_damagefront.jan"},
+            {"BVRB.apf", "anims/censor1l/burly_scold.jan"},
+            // Bulldog Painter (native streetpainters skeleton)
+            {"BVRB.apf", "anims/streetpainters/breath.jan"},
+            {"BVRB.apf", "anims/streetpainters/idle2.jan"},
+            {"BVES.apf", "anims/streetpainters/run_bulldog.jan"},
+            {"BVRB.apf", "anims/streetpainters/paint_bulldog_jump.jan"},
+            {"BVRB.apf", "anims/streetpainters/recommend1.jan"},
+            {"BVRB.apf", "anims/streetpainters/psiblast_reaction.jan"},
+            {"BVRB.apf", "anims/streetpainters/paint_loop1.jan"},
+            // Hearty Knight (native ww_pieces skeleton)
+            {"WWMA.apf", "anims/ww_pieces/idle.jan"},
+            {"WWMA.apf", "anims/ww_pieces/walk.jan"},
+            {"WWMA.apf", "anims/ww_pieces/hop.jan"},
+            {"WWMA.apf", "anims/ww_pieces/fight_loop.jan"},
+            {"ASCO.apf", "anims/ww_pieces/wobble.jan"},
+            {"WWMA.apf", "anims/ww_pieces/talk1.jan"},
         };
 
         std::unordered_map<std::string, std::vector<std::string>> anims_by_apf;
@@ -1288,6 +1404,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/coach/coach_breathe.jan", "anims/kid_coach/kidcoach_idle.jan","anims/kid_coach/kidcoach_run.jan","anims/coach/psycoop_walk.jan"},
             {"anims/fred_bonaparte/fred_wwidle.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/fred_bonaparte/psycoop_walk.jan"},
             {"anims/edgar_teglee/edgar_generictalk_standinga.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/edgar_teglee/psycoop_walk.jan"},
+            {"anims/phantom/phantom_breathe.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/phantom/psycoop_walk.jan"},
+            {"anims/denmother/dm_combatidle.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/denmother/psycoop_walk.jan"},
+            {"anims/razdad/evildad_breathe.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/razdad/psycoop_walk.jan"},
         };
         for (const auto& job : kRetargets) {
             const auto out_path = work_resource_dir / job.out_rel;
@@ -1325,7 +1444,22 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "luchalibre_tiger.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "luchalibre_dragon.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "luchalibre_eagle.plb", ec) &&
-        std::filesystem::is_regular_file(work_resource_dir / "characters" / "edgarteglee.plb", ec);
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "edgarteglee.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "crispenwhitehead.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "becky.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "jasper.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "phantom.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "denmother.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "rainbowsquirt.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "ultracoach.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "knifethrower.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "razdad_evil.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "bunnydemon.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "burlycensor.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "bvpainterbulldog.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "ww_heartyknight.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "milka.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "chops.plb", ec);
     const bool has_anims =
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_jump.jan", ec) &&
@@ -1333,9 +1467,12 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "milla" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "coach" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "fred_bonaparte" / "psycoop_walk.jan", ec) &&
-        std::filesystem::is_regular_file(work_resource_dir / "anims" / "edgar_teglee" / "psycoop_walk.jan", ec);
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "edgar_teglee" / "psycoop_walk.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "phantom" / "psycoop_walk.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims) {
-        const std::string tag = "psycoopdx-character-cache-v11\n";
+        const std::string tag = "psycoopdx-character-cache-v12\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

@@ -54,7 +54,7 @@ mode = host              ; host | client | standby
 host = 127.0.0.1         ; Host IP (used when mode = client)
 port = 27777             ; UDP lobby port
 name = Raz               ; Display name
-character = raz          ; Any of the 45 playable character IDs (raz, lili, dogen, sasha, milla, ford, sheegor, loboto, ...)
+character = raz          ; Any of the 60 playable character IDs (raz, lili, dogen, sasha, milla, ford, crispin, kochamara, ...)
 gamemode = coop          ; coop | hide_and_seek | tag | figment_hunt | king_of_the_mind | mental_race | infection | boss_rush | keep_away | floor_is_lava | freeze_tag | hot_potato | bounty_hunt
 skip_intro = true        ; Skip opening logos & title menus
 keep_cutscenes = false   ; false = Open-World | true = Story Co-op

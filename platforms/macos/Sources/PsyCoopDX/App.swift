@@ -105,6 +105,21 @@ struct CharacterVisualInfo {
         case "dragon": return .init(role: "All Levels · Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.96, green: 0.28, blue: 0.28))
         case "eagle": return .init(role: "All Levels · Velvetopia Wrestler", usesRazRig: false, color: Color(red: 0.96, green: 0.86, blue: 0.28))
         case "edgar": return .init(role: "All Levels · Velvetopia Artist", usesRazRig: false, color: Color(red: 0.88, green: 0.34, blue: 0.62))
+        case "crispin": return .init(role: "All Levels · Asylum Orderly", usesRazRig: false, color: Color(red: 0.82, green: 0.90, blue: 0.96))
+        case "becky": return .init(role: "All Levels · Gloria's Theater", usesRazRig: false, color: Color(red: 0.70, green: 0.56, blue: 0.92))
+        case "jasper": return .init(role: "All Levels · Theater Boss", usesRazRig: false, color: Color(red: 0.90, green: 0.64, blue: 0.36))
+        case "phantom": return .init(role: "All Levels · Masked Saboteur", usesRazRig: false, color: Color(red: 0.62, green: 0.28, blue: 0.78))
+        case "denmother": return .init(role: "All Levels · Milkman Boss", usesRazRig: false, color: Color(red: 0.86, green: 0.34, blue: 0.56))
+        case "squirt": return .init(role: "All Levels · Milkman Scout", usesRazRig: false, color: Color(red: 0.34, green: 0.86, blue: 0.52))
+        case "kochamara": return .init(role: "All Levels · Lungfishopolis Boss", usesRazRig: false, color: Color(red: 0.98, green: 0.32, blue: 0.22))
+        case "knifethrower": return .init(role: "All Levels · Meat Circus Troupe", usesRazRig: false, color: Color(red: 0.94, green: 0.44, blue: 0.36))
+        case "augustus": return .init(role: "All Levels · Meat Circus Acrobat", usesRazRig: false, color: Color(red: 0.88, green: 0.24, blue: 0.42))
+        case "demonbunny": return .init(role: "All Levels · Flaming Menace", usesRazRig: false, color: Color(red: 0.98, green: 0.42, blue: 0.56))
+        case "burlycensor": return .init(role: "All Levels · Heavy Stamp Brute", usesRazRig: false, color: Color(red: 0.92, green: 0.20, blue: 0.26))
+        case "bulldog": return .init(role: "All Levels · Velvetopia Painter", usesRazRig: false, color: Color(red: 0.92, green: 0.54, blue: 0.34))
+        case "knight": return .init(role: "All Levels · Waterloo Piece", usesRazRig: false, color: Color(red: 0.78, green: 0.82, blue: 0.90))
+        case "milka": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.64, green: 0.42, blue: 0.88))
+        case "chops": return .init(role: "All Levels · Camp Kid Rig", usesRazRig: false, color: Color(red: 0.94, green: 0.62, blue: 0.40))
         default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
         }
     }
@@ -352,7 +367,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.69"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.70"
         return "v\(ver)"
     }()
 
@@ -2123,7 +2138,7 @@ struct ContentView: View {
 
             Section("In-Game Chat Commands") {
                 LabeledContent("/char <name> | /char random") {
-                    Text("All 45 playable characters (raz, lili, dogen, sasha, milla, ford, sheegor, loboto, bvraz, ninjaford, butcher, edgar, luchadores, camp kids, etc.) or Option+2 -> Browse All 45 Characters")
+                    Text("All 60 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, luchadores, camp kids, etc.) or Option+2 -> Browse All 60 Characters")
                         .font(.caption.monospaced())
                 }
                 LabeledContent("/goto <world> | /worlds") {

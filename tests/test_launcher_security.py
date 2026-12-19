@@ -510,15 +510,18 @@ class LauncherSecurityTests(unittest.TestCase):
                 bad_lines.append(f"L{idx}: {line.strip()}")
         self.assertEqual(bad_lines, [], f"Unescaped '&' in GTK4 Adw markup: {bad_lines}")
 
-        # 45 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Edgar, and rare/unused models
-        self.assertEqual(len(CHARACTERS), 45)
-        self.assertEqual(len(CHARACTER_DETAILS), 45)
+        # 60 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Asylum/Theater/Milkman/Meat Circus cast & bosses
+        self.assertEqual(len(CHARACTERS), 60)
+        self.assertEqual(len(CHARACTER_DETAILS), 60)
         char_ids = {cid for cid, _ in CHARACTERS}
         for required in ("raz", "lili", "sheegor", "loboto", "gman", "gloria", "fred", "chloe",
                          "benny", "maloof", "mikhail", "phoebe", "quentin", "vernon", "matador", "napoleon",
                          "bvraz", "ninjaford", "chefford", "kidcoach", "cobra", "butcher", "fredtshirt", "crystal",
                          "elton", "nils", "jt", "kitty", "franke", "clem", "scoutford", "skipperford",
-                         "tiger", "dragon", "eagle", "edgar"):
+                         "tiger", "dragon", "eagle", "edgar",
+                         "crispin", "becky", "jasper", "phantom", "denmother", "squirt", "kochamara",
+                         "knifethrower", "augustus", "demonbunny", "burlycensor", "bulldog", "knight",
+                         "milka", "chops"):
             self.assertIn(required, char_ids)
 
         # Verify LAN beacon parser extracts password-protected flag & server name backward-compatibly
@@ -679,6 +682,27 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn('Id = "bounty_hunt"', ps1_text)
         self.assertIn("/readycheck", ps1_text)
         self.assertIn("/merits", ps1_text)
+
+    def test_v0970_60_character_roster_parity(self):
+        """Verify all 15 new characters (total 60) exist across C++ registry, asset cache v12, and all 3 launchers."""
+        repo = Path(__file__).resolve().parent.parent
+        new_ids = (
+            "crispin", "becky", "jasper", "phantom", "denmother", "squirt", "kochamara",
+            "knifethrower", "augustus", "demonbunny", "burlycensor", "bulldog", "knight",
+            "milka", "chops",
+        )
+        reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
+        cache_text = (repo / "src" / "mods" / "character_asset_cache.h").read_text(encoding="utf-8")
+        swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
+        swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
+        ps1_text = (repo / "platforms" / "windows" / "PsyCoopDX-Launcher.ps1").read_text(encoding="utf-8")
+
+        self.assertIn(".psycoopdx_cache_v12", cache_text)
+        for cid in new_ids:
+            self.assertIn(f'"{cid}"', reg_text)
+            self.assertIn(f'id: "{cid}"', swift_core)
+            self.assertIn(f'case "{cid}":', swift_app)
+            self.assertIn(f'Id = "{cid}"', ps1_text)
 
 
 if __name__ == "__main__":

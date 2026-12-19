@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.70" date="2026-12-19">
+      <description>
+        <p>Expands the playable character roster from 45 to 60 verified Psychonauts characters available across all 48 levels on Linux, macOS, and Windows (character asset cache v12): adds Crispin Whytehead, Becky (Stagehand), Jasper Rolls (Critic), The Phantom, Den Mother, Rainbow Squirt, Kochamara (Ultra Coach), Knife Thrower, Augustus Aquato, Meat Circus Bunny, Burly Censor, Bulldog Painter, Hearty Knight, Milka Phage, and James Chops, each extracted cleanly at runtime from the user's own installed packfiles with verified native or XAJP v201 retargeted locomotion, jump, attack, hurt, and emote animations plus authentic in-game voice banks and spawn lines.</p>
+      </description>
+    </release>
     <release version="0.9.69" date="2026-12-19">
       <description>
         <p>New multiplayer gameplay and social features across Linux, macOS, and Windows: adds 13th built-in gamemode Psychic Bounty Hunt (/bounty, /bountystart, F11, Party Playlist, and all 3 desktop launchers) where one rotating Most Wanted target carries an escalating 50-150 PT bounty with pulsing red radar tracking, 3D seeker aura, survival streak points (+5/5s), and automatic PvP enabling with clean restoration; adds 10 unlockable Psychic Merit Badges (/merits, /title &lt;name|next|clear&gt;, and F2 Quick Menu) earned organically across modes with golden unlock notifications, synced TAB Roster titles, and Lua 5.4 Mod API hooks (psy_merit_count, psy_get_merit_count, psy_award_merit); and adds Smart Lobby Ready-Checks (/readycheck [sec|cancel] and F2 Quick Menu) with a live HUD ready-count banner, dynamic Confirm Ready-Check button, and automatic countdown/round launch once 100% of players confirm Ready.</p>
