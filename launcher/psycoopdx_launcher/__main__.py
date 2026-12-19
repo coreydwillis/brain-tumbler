@@ -847,6 +847,49 @@ def run_gui(
             diff_group.add(self.enemy_spd_row)
             body.append(diff_group)
 
+            # Server-Wide Fun Physics Modifiers (Low Gravity & Player Speed)
+            phys_group = Adw.PreferencesGroup(
+                title=esc("Fun Physics Modifiers"),
+                description=esc("Customize gravity and player movement speed for everyone in the lobby"),
+            )
+            self._gravity_opts = [
+                (50, "50% (Moon Gravity)"),
+                (75, "75% (Low Gravity)"),
+                (100, "100% (Normal Gravity)"),
+                (150, "150% (Heavy Gravity)"),
+            ]
+            self.gravity_row = Adw.ComboRow(
+                title=esc("Server Gravity"),
+                subtitle=esc("Adjust jump hangtime and falling speed (also /moon and /gravity)"),
+                model=Gtk.StringList.new([lbl for _, lbl in self._gravity_opts]),
+            )
+            self.gravity_row.set_list_factory(self._wide_list_factory)
+            grav_vals = [v for v, _ in self._gravity_opts]
+            saved_grav = int(self.prefs.get("gravity_pct", 100))
+            self.gravity_row.set_selected(grav_vals.index(saved_grav) if saved_grav in grav_vals else 2)
+            self.gravity_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            phys_group.add(self.gravity_row)
+
+            self._player_spd_opts = [
+                (75, "75% (Slow)"),
+                (100, "100% (Normal Speed)"),
+                (125, "125% (Fast)"),
+                (150, "150% (Turbo Speed)"),
+                (200, "200% (Hyper Speed)"),
+            ]
+            self.player_spd_row = Adw.ComboRow(
+                title=esc("Player Speed"),
+                subtitle=esc("Scale movement, levitation ball, and grind speed (also /turbo and /speed)"),
+                model=Gtk.StringList.new([lbl for _, lbl in self._player_spd_opts]),
+            )
+            self.player_spd_row.set_list_factory(self._wide_list_factory)
+            pspd_vals = [v for v, _ in self._player_spd_opts]
+            saved_pspd = int(self.prefs.get("player_speed_pct", 100))
+            self.player_spd_row.set_selected(pspd_vals.index(saved_pspd) if saved_pspd in pspd_vals else 1)
+            self.player_spd_row.connect("notify::selected", lambda *_: self._on_lobby_setting_changed())
+            phys_group.add(self.player_spd_row)
+            body.append(phys_group)
+
             # Step 2: Simple 2-Way Connection Selector (Wi-Fi / Direct Invite vs Online Relay Server)
             conn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             conn_box.append(Gtk.Label(label="How Friends Join", xalign=0, css_classes=["heading"]))
@@ -1324,7 +1367,11 @@ def run_gui(
                 ("/portal <on|off>", "Toggle the 3D Psychic Warp Portal in Main Campgrounds (Host)"),
                 ("/tp [player]  |  /unstuck", "Teleport/warp beside a teammate (with auto-arrival) or safely unstuck from geometry"),
                 ("/w <player> <msg>  |  /ready  |  /players", "Private whisper, toggle match Ready check ([RDY]), or list connected players and ping"),
-                ("/mode <coop|hideseek|tag|hunt|koth|race|infection>", "Switch active gamemode live with synced briefings and chimes (Host)"),
+                ("/mode <coop|hideseek|tag|hunt|koth|race|infection|bossrush>", "Switch active gamemode live with synced briefings and chimes (Host)"),
+                ("/bossstart [1..7]  |  /nextboss", "Start 7-boss Co-op Gauntlet or advance to next boss arena (Host)"),
+                ("/gravity <moon|low|normal|heavy>  |  /moon", "Change server gravity or toggle 50% Moon Gravity (Host)"),
+                ("/speed <normal|fast|turbo|hyper>  |  /turbo", "Change player speed or toggle 150% Turbo Speed (Host)"),
+                ("/checkpoint (/cp)  |  /returncp  |  /clearcp", "Drop or warp back to a shared Team Psychic Checkpoint beacon"),
                 ("/hidestart  |  /tagstart  |  /huntstart  |  /kothstart  |  /racestart  |  /infectstart [world]", "Start a competitive round in any named world or code with Top-3 Podium (Host)"),
                 ("/stopround  |  /scores  |  /resetscores", "Cancel an active round cleanly back to Waiting, or view/reset session scores"),
                 ("/warp <world>  |  /bring <player>", "Warp everyone to a world (friendly name or code) or summon one player beside Host"),
@@ -1683,15 +1730,19 @@ def run_gui(
                 "king_of_the_mind": "Hold the rotating golden psychic beacon for points",
                 "mental_race": "5-checkpoint circuit race across the map",
                 "infection": "Survive the growing swarm of infected Censors",
+                "boss_rush": "7-boss Co-op Gauntlet with speedrun timer, all powers & revive",
             }
             self.host_mode_row.set_subtitle(esc(mode_subtitles.get(mode_id, "")))
             is_coop = mode_id == "coop"
+            is_boss_rush = mode_id == "boss_rush"
             free_roam = self.free_roam_override_row.get_active()
             self.coop_rules_group.set_visible(is_coop)
-            self.party_rules_group.set_visible(not is_coop)
-            self.start_cat_row.set_visible((not is_coop) or free_roam)
-            self.start_level_row.set_visible((not is_coop) or free_roam)
-            if not is_coop:
+            self.party_rules_group.set_visible((not is_coop) and (not is_boss_rush))
+            self.start_cat_row.set_visible((not is_coop and not is_boss_rush) or free_roam)
+            self.start_level_row.set_visible((not is_coop and not is_boss_rush) or free_roam)
+            if is_boss_rush:
+                self._set_pill_style(self.mode_unlock_pill, "7-Boss Gauntlet (All Powers & Revive)", "psy-pill-ready")
+            elif not is_coop:
                 self.hide_time_row.set_visible(mode_id == "hide_and_seek")
                 self.caught_join_row.set_visible(mode_id == "hide_and_seek")
                 self.seeker_cat_row.set_visible(mode_id == "hide_and_seek")
@@ -1755,6 +1806,8 @@ def run_gui(
             self.prefs["enemy_damage_pct"] = self._enemy_dmg_opts[self.enemy_dmg_row.get_selected()][0]
             self.prefs["enemy_health_pct"] = self._enemy_hp_opts[self.enemy_hp_row.get_selected()][0]
             self.prefs["enemy_speed_pct"] = self._enemy_spd_opts[self.enemy_spd_row.get_selected()][0]
+            self.prefs["gravity_pct"] = self._gravity_opts[self.gravity_row.get_selected()][0]
+            self.prefs["player_speed_pct"] = self._player_spd_opts[self.player_spd_row.get_selected()][0]
             self.prefs["coop_revive"] = self.coop_revive_row.get_active()
             self.prefs["shared_healing"] = self.shared_healing_row.get_active()
             self.prefs["show_story_intro"] = self.show_story_intro_row.get_active()
@@ -2292,7 +2345,7 @@ def run_gui(
                 gamemode=mode_id,
                 skip_intro=self.skip_intro_row.get_active() if is_coop else True,
                 keep_cutscenes=self.keep_cutscenes_row.get_active() if is_coop else False,
-                start_level="CAMA" if (is_coop and not free_roam) else self._current_start_level_code(),
+                start_level="CAMA" if (is_coop and not free_roam) else ("LLLL" if mode_id == "boss_rush" else self._current_start_level_code()),
                 relay_host=rhost,
                 relay_port=rport,
                 room_code=final_room,
@@ -2317,8 +2370,10 @@ def run_gui(
                 enemy_damage_pct=self._enemy_dmg_opts[self.enemy_dmg_row.get_selected()][0],
                 enemy_health_pct=self._enemy_hp_opts[self.enemy_hp_row.get_selected()][0],
                 enemy_speed_pct=self._enemy_spd_opts[self.enemy_spd_row.get_selected()][0],
-                coop_revive=self.coop_revive_row.get_active() if is_coop else False,
-                shared_healing=self.shared_healing_row.get_active() if is_coop else False,
+                gravity_pct=self._gravity_opts[self.gravity_row.get_selected()][0],
+                player_speed_pct=self._player_spd_opts[self.player_spd_row.get_selected()][0],
+                coop_revive=self.coop_revive_row.get_active() if is_coop else (mode_id == "boss_rush"),
+                shared_healing=self.shared_healing_row.get_active() if is_coop else (mode_id == "boss_rush"),
             )
             self._do_launch(cfg)
 

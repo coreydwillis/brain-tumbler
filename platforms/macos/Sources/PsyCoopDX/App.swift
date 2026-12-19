@@ -144,6 +144,18 @@ final class LauncherModel: ObservableObject {
     }() {
         didSet { UserDefaults.standard.set(enemySpeedPct, forKey: "psycoop.enemySpeedPct") }
     }
+    @Published var gravityPct: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.gravityPct")
+        return v >= 25 ? v : 100
+    }() {
+        didSet { UserDefaults.standard.set(gravityPct, forKey: "psycoop.gravityPct") }
+    }
+    @Published var playerSpeedPct: Int = {
+        let v = UserDefaults.standard.integer(forKey: "psycoop.playerSpeedPct")
+        return v >= 50 ? v : 100
+    }() {
+        didSet { UserDefaults.standard.set(playerSpeedPct, forKey: "psycoop.playerSpeedPct") }
+    }
     @Published var coopRevive: Bool = (UserDefaults.standard.object(forKey: "psycoop.coopRevive") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(coopRevive, forKey: "psycoop.coopRevive") }
     }
@@ -284,7 +296,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.52"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.53"
         return "v\(ver)"
     }()
 
@@ -624,6 +636,7 @@ final class LauncherModel: ObservableObject {
             isPublic = publicListing
         }
         let isCoop = (hostGamemode == "coop")
+        let isBossRush = (hostGamemode == "boss_rush")
         let cfg = CoopLaunchConfig(
             mode: "host",
             hostIP: "127.0.0.1",
@@ -633,7 +646,7 @@ final class LauncherModel: ObservableObject {
             gamemode: hostGamemode,
             skipIntro: isCoop ? skipIntro : true,
             keepCutscenes: isCoop ? keepCutscenes : false,
-            startLevel: (isCoop && !freeRoamOverride) ? "CAMA" : startLevel,
+            startLevel: (isCoop && !freeRoamOverride) ? "CAMA" : (isBossRush ? "LLLL" : startLevel),
             relayHost: rhost,
             relayPort: rport,
             roomCode: finalRoom,
@@ -658,8 +671,10 @@ final class LauncherModel: ObservableObject {
             enemyDamagePct: enemyDamagePct,
             enemyHealthPct: enemyHealthPct,
             enemySpeedPct: enemySpeedPct,
-            coopRevive: isCoop ? coopRevive : false,
-            sharedHealing: isCoop ? sharedHealing : false
+            gravityPct: gravityPct,
+            playerSpeedPct: playerSpeedPct,
+            coopRevive: isCoop ? coopRevive : isBossRush,
+            sharedHealing: isCoop ? sharedHealing : isBossRush
         )
         launch(cfg)
     }
@@ -1128,7 +1143,7 @@ struct ContentView: View {
                             }
                             .padding(.vertical, 4)
                         }
-                        if model.hostGamemode != "coop" || model.freeRoamOverride {
+                        if (model.hostGamemode != "coop" && model.hostGamemode != "boss_rush") || model.freeRoamOverride {
                             Picker("Starting / Arena Map", selection: $model.startLevel) {
                                 ForEach(PsyCoopCatalog.levelCategories) { cat in
                                     Section(cat.name) {
@@ -1167,6 +1182,12 @@ struct ContentView: View {
                             Toggle("Unlock All 8 PSI Powers in Co-op", isOn: $model.unlockAllPowers)
                             Toggle("Unlock All Key Items & Collective Unconscious Doors", isOn: $model.unlockAllItems)
                             Toggle("Skip Title Menus on Launch", isOn: $model.skipIntro)
+                        }
+                    } else if model.hostGamemode == "boss_rush" {
+                        Section("Boss Rush Gauntlet (All 8 Powers, Key Items & Revive ON)") {
+                            Text("7 consecutive Psychonauts boss arenas (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher) with live speedrun clock. Host can press Option+0 to restart or /nextboss to advance.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
                         }
                     } else {
                         Section("Match Rules (All 8 Powers, Key Items & 48 Maps Unlocked)") {
@@ -1227,9 +1248,22 @@ struct ContentView: View {
                     Section("Player Interaction & Physics") {
                         Toggle("Player-to-Player Collision (Solid Blocking)", isOn: $model.playerCollision)
                         Toggle("Friendly Fire (PvP Damage & Knockback)", isOn: $model.friendlyFire)
-                        if model.hostGamemode == "coop" {
+                        if model.hostGamemode == "coop" || model.hostGamemode == "boss_rush" {
                             Toggle("Co-op Psychic Revive (Rescue Downed Teammates)", isOn: $model.coopRevive)
                             Toggle("Shared Co-op Healing (Health Orbs Heal Team)", isOn: $model.sharedHealing)
+                        }
+                        Picker("Server Gravity", selection: $model.gravityPct) {
+                            Text("50% (Moon Gravity)").tag(50)
+                            Text("75% (Low Gravity)").tag(75)
+                            Text("100% (Normal Gravity)").tag(100)
+                            Text("150% (Heavy Gravity)").tag(150)
+                        }
+                        Picker("Player Speed", selection: $model.playerSpeedPct) {
+                            Text("75% (Slow)").tag(75)
+                            Text("100% (Normal Speed)").tag(100)
+                            Text("125% (Fast)").tag(125)
+                            Text("150% (Turbo Speed)").tag(150)
+                            Text("200% (Hyper Speed)").tag(200)
                         }
                     }
 
@@ -1836,7 +1870,7 @@ struct ContentView: View {
                     Text("Private whisper, toggle match Ready check ([RDY]), or list connected players").font(.caption)
                 }
                 LabeledContent("/mode <mode>") {
-                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection").font(.caption.monospaced())
+                    Text("coop | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush").font(.caption.monospaced())
                 }
                 LabeledContent("/hidestart .. /infectstart [world]") {
                     Text("Start any competitive round in a named world or code with Top-3 Podium (Host)").font(.caption)

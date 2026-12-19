@@ -151,6 +151,8 @@ public struct CoopLaunchConfig: Sendable {
     public var enemyDamagePct: Int
     public var enemyHealthPct: Int
     public var enemySpeedPct: Int
+    public var gravityPct: Int
+    public var playerSpeedPct: Int
     public var coopRevive: Bool
     public var sharedHealing: Bool
 
@@ -165,6 +167,7 @@ public struct CoopLaunchConfig: Sendable {
                 initialSeekers: Int = 1, seekerStartMap: String = "CAMA", tagShieldSec: Int = 3,
                 scoreGoal: Int = 200, playerCollision: Bool = false, friendlyFire: Bool = false,
                 enemyDamagePct: Int = 100, enemyHealthPct: Int = 100, enemySpeedPct: Int = 100,
+                gravityPct: Int = 100, playerSpeedPct: Int = 100,
                 coopRevive: Bool = true, sharedHealing: Bool = true) {
         self.mode = mode
         self.hostIP = hostIP
@@ -199,6 +202,8 @@ public struct CoopLaunchConfig: Sendable {
         self.enemyDamagePct = enemyDamagePct
         self.enemyHealthPct = enemyHealthPct
         self.enemySpeedPct = enemySpeedPct
+        self.gravityPct = gravityPct
+        self.playerSpeedPct = playerSpeedPct
         self.coopRevive = coopRevive
         self.sharedHealing = sharedHealing
     }
@@ -267,6 +272,12 @@ public enum PsyCoopCatalog {
             displayName: "Censor Infection (Survive the Growing Censor Swarm)",
             badge: "CENSOR INFECTION",
             summary: "One rotating Alpha Censor morphs into a Censor and hunts Survivors (+15 pts/3s). Tagged players join the swarm; survive 90s for +250 pts."
+        ),
+        .init(
+            id: "boss_rush",
+            displayName: "Boss Rush (7-Boss Co-op Speedrun Gauntlet)",
+            badge: "BOSS RUSH",
+            summary: "Fight all 7 Psychonauts bosses back-to-back with your team (Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, The Butcher). All PSI Powers, Revive & Shared Healing ON!"
         ),
     ]
 
@@ -1185,6 +1196,8 @@ public enum GameLauncher {
         env["PSYCOOP_ENEMY_DAMAGE_PCT"] = String(max(50, min(400, config.enemyDamagePct)))
         env["PSYCOOP_ENEMY_HEALTH_PCT"] = String(max(50, min(500, config.enemyHealthPct)))
         env["PSYCOOP_ENEMY_SPEED_PCT"] = String(max(50, min(250, config.enemySpeedPct)))
+        env["PSYCOOP_GRAVITY_PCT"] = String(max(25, min(200, config.gravityPct)))
+        env["PSYCOOP_PLAYER_SPEED_PCT"] = String(max(50, min(250, config.playerSpeedPct)))
         env["PSYCOOP_COOP_REVIVE"] = config.coopRevive ? "1" : "0"
         env["PSYCOOP_SHARED_HEALING"] = config.sharedHealing ? "1" : "0"
         if appURL.path.lowercased().contains("steamapps") {

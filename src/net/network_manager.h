@@ -47,6 +47,13 @@ struct WorldPortal {
     bool active = false;
 };
 
+struct TeamCheckpoint {
+    std::string level_code;
+    std::string owner_name;
+    Vec3 position{};
+    bool active = false;
+};
+
 class CoopNetworkManager {
 public:
     CoopNetworkManager() = default;
@@ -93,6 +100,10 @@ public:
     bool drop_world_portal(const std::string& dest_query, EngineAdapter& adapter);
     bool close_local_world_portal(EngineAdapter* adapter = nullptr);
     bool enter_world_portal(std::uint8_t owner_slot, EngineAdapter& adapter);
+    bool drop_team_checkpoint(EngineAdapter& adapter);
+    bool warp_to_team_checkpoint(EngineAdapter& adapter);
+    bool clear_team_checkpoint(EngineAdapter* adapter = nullptr);
+    std::optional<TeamCheckpoint> active_team_checkpoint() const;
     std::optional<WorldPortal> active_world_portal(std::uint8_t owner_slot) const;
     std::vector<WorldPortal> list_world_portals_in_level(const std::string& level_code) const;
     static std::string serialize_world_portal(const WorldPortal& portal);
@@ -159,6 +170,10 @@ public:
         enemy_health_pct_ = (enemy_health_pct < 50) ? 50 : ((enemy_health_pct > 500) ? 500 : enemy_health_pct);
         enemy_speed_pct_ = (enemy_speed_pct < 50) ? 50 : ((enemy_speed_pct > 250) ? 250 : enemy_speed_pct);
     }
+    void configure_physics_modifiers(int gravity_pct, int player_speed_pct) {
+        gravity_pct_ = (gravity_pct < 25) ? 25 : ((gravity_pct > 200) ? 200 : gravity_pct);
+        player_speed_pct_ = (player_speed_pct < 50) ? 50 : ((player_speed_pct > 250) ? 250 : player_speed_pct);
+    }
     void configure_coop_support(bool coop_revive, bool shared_healing) {
         coop_revive_ = coop_revive;
         shared_healing_ = shared_healing;
@@ -194,6 +209,9 @@ public:
     int enemy_health_pct() const;
     int enemy_speed_pct() const;
     void set_enemy_difficulty(int damage_pct, int health_pct, int speed_pct, EngineAdapter* adapter = nullptr);
+    int gravity_pct() const;
+    int player_speed_pct() const;
+    void set_physics_modifiers(int gravity_pct, int player_speed_pct, EngineAdapter* adapter = nullptr);
     bool coop_revive() const;
     void set_coop_revive(bool enabled, EngineAdapter* adapter = nullptr);
     bool shared_healing() const;
@@ -272,6 +290,8 @@ private:
     int enemy_damage_pct_ = 100;
     int enemy_health_pct_ = 100;
     int enemy_speed_pct_ = 100;
+    int gravity_pct_ = 100;
+    int player_speed_pct_ = 100;
     bool coop_revive_ = true;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;

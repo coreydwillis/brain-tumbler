@@ -33,6 +33,19 @@ std::string to_lower_ascii(const std::string& s) {
 
 } // namespace
 
+const std::array<BossRushStage, GameModeManager::kBossRushStageCount>& GameModeManager::boss_rush_stages() {
+    static const std::array<BossRushStage, kBossRushStageCount> kStages = {{
+        {"LLLL", "Linda the Lungfish"},
+        {"NIBA", "Brain Tank"},
+        {"LOCB", "Kochamara"},
+        {"MMDM", "Den Mother"},
+        {"THFB", "Jasper Rolls"},
+        {"BVMA", "El Odio"},
+        {"MCBB", "The Butcher"},
+    }};
+    return kStages;
+}
+
 float GameModeManager::distance_3d(const Vec3& a, const Vec3& b) {
     const float dx = a.x - b.x;
     const float dy = a.y - b.y;
@@ -249,6 +262,9 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
         mode_brief = "Censor Infection: Outlast " + std::to_string(rules_.initial_seekers) +
                      " Alpha Censor(s) for " + std::to_string(static_cast<int>(rules_.round_time_sec)) +
                      "s. Host presses F10!";
+    } else if (mode == GameMode::BossRush) {
+        mode_name = "boss_rush";
+        mode_brief = "Co-op Boss Rush: Defeat all 7 Psychonauts bosses back-to-back! All PSI powers, items, Revive & Shared Healing ON. Host presses F10!";
     }
 
     auto& g = net.session().global_sync_table();
@@ -261,6 +277,16 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     g.set("podiumSummary", std::string(""));
     g.set("caughtJoinSeekers", rules_.caught_join_seekers);
     g.set("seekerStartMap", rules_.seeker_start_map);
+    boss_rush_stage_ = 0;
+    boss_rush_elapsed_sec_ = 0.0f;
+    boss_rush_stage_elapsed_sec_ = 0.0f;
+    boss_rush_advance_delay_sec_ = 0.0f;
+    boss_rush_boss_seen_ = false;
+    g.set("bossStage", static_cast<std::int64_t>(0));
+    g.set("bossStageTotal", static_cast<std::int64_t>(kBossRushStageCount));
+    g.set("bossStageName", std::string(""));
+    g.set("bossStageLevel", std::string(""));
+    g.set("bossesCleared", static_cast<std::int64_t>(0));
     all_ready_announced_ = false;
     last_observed_round_state_ = RoundState::Waiting;
     pending_arena_reanchor_level_.clear();
@@ -330,6 +356,9 @@ GameMode GameModeManager::cycle_mode(CoopNetworkManager& net, EngineAdapter* ada
     } else if (cur == GameMode::MentalRace) {
         next = GameMode::Infection;
         label = "Censor Infection (F10 to start round)";
+    } else if (cur == GameMode::Infection) {
+        next = GameMode::BossRush;
+        label = "Boss Rush Gauntlet (F10 to start 7-boss run)";
     } else {
         next = GameMode::Coop;
         label = "Co-op Campaign";
@@ -790,6 +819,126 @@ void GameModeManager::start_infection(CoopNetworkManager& net,
                   std::to_string(last_published_timer_) + "s or infect everyone!");
 }
 
+void GameModeManager::start_boss_rush(CoopNetworkManager& net,
+                                      EngineAdapter* adapter,
+                                      int start_stage) {
+    if (net.role() != NetworkRole::Host) return;
+    const auto& stages = boss_rush_stages();
+    const int stage = std::clamp(start_stage, 0, kBossRushStageCount - 1);
+
+    if (mode_ != GameMode::BossRush) {
+        round_number_ = 0;
+    }
+    mode_ = GameMode::BossRush;
+    pending_arena_reanchor_level_.clear();
+    boss_rush_stage_ = stage;
+    boss_rush_elapsed_sec_ = 0.0f;
+    boss_rush_stage_elapsed_sec_ = 0.0f;
+    boss_rush_advance_delay_sec_ = 0.0f;
+    boss_rush_boss_seen_ = false;
+    timer_sec_ = 0.0f;
+    last_published_timer_ = 0;
+    ++round_number_;
+
+    // Ensure full team kit & Co-op Boss support tools are active
+    if (!net.unlock_all_powers()) net.set_unlock_all_powers(true, adapter);
+    if (!net.unlock_all_items()) net.set_unlock_all_items(true, adapter);
+    if (!net.coop_revive()) net.set_coop_revive(true, adapter);
+    if (!net.shared_healing()) net.set_shared_healing(true, adapter);
+
+    const auto& st = stages[static_cast<std::size_t>(stage)];
+    auto& g = net.session().global_sync_table();
+    g.set("gamemode", std::string("boss_rush"));
+    g.set("arenaLevel", std::string(st.level_code));
+    g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+    g.set("roundNumber", round_number_);
+    g.set("timer", static_cast<std::int64_t>(0));
+    g.set("winner", std::string(""));
+    g.set("bossStage", static_cast<std::int64_t>(stage + 1));
+    g.set("bossStageTotal", static_cast<std::int64_t>(kBossRushStageCount));
+    g.set("bossStageName", std::string(st.boss_title));
+    g.set("bossStageLevel", std::string(st.level_code));
+    g.set("bossesCleared", static_cast<std::int64_t>(stage));
+
+    const auto& players = net.session().network_players();
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        auto& pst = net.session().player_sync_table(i);
+        pst.set("isSeeker", false);
+        pst.set("isCaught", false);
+        pst.set("score", static_cast<std::int64_t>(stage * 100));
+    }
+
+    net.broadcast_warp(st.level_code, adapter);
+    net.send_chat("BOSS RUSH Run #" + std::to_string(round_number_) + " - Stage " +
+                  std::to_string(stage + 1) + "/" + std::to_string(kBossRushStageCount) + ": " +
+                  std::string(st.boss_title) + " (" + std::string(st.level_code) +
+                  ")! Defeat all 7 bosses together (Host can use /nextboss if a script stalls).");
+}
+
+bool GameModeManager::advance_boss_rush_stage(CoopNetworkManager& net,
+                                              EngineAdapter* adapter,
+                                              bool manual_skip) {
+    if (net.role() != NetworkRole::Host) return false;
+    if (current_mode(net) != GameMode::BossRush || round_state(net) != RoundState::Active) {
+        return false;
+    }
+
+    const auto& stages = boss_rush_stages();
+    const auto& players = net.session().network_players();
+    auto& g = net.session().global_sync_table();
+
+    const int cleared_stage = boss_rush_stage_;
+    const std::string cleared_name = stages[static_cast<std::size_t>(cleared_stage)].boss_title;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) continue;
+        add_player_int(net, i, "score", 100);
+    }
+
+    const int next_stage = cleared_stage + 1;
+    g.set("bossesCleared", static_cast<std::int64_t>(next_stage));
+
+    if (next_stage >= kBossRushStageCount) {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            add_player_int(net, i, "score", 300);
+            add_player_int(net, i, "wins", 1);
+        }
+        const std::int64_t total_sec = static_cast<std::int64_t>(boss_rush_elapsed_sec_ + 0.5f);
+        const std::int64_t mins = total_sec / 60;
+        const std::int64_t secs = total_sec % 60;
+        char tbuf[32];
+        std::snprintf(tbuf, sizeof(tbuf), "%02lld:%02lld",
+                      static_cast<long long>(mins), static_cast<long long>(secs));
+        boss_rush_advance_delay_sec_ = 0.0f;
+        boss_rush_boss_seen_ = false;
+        timer_sec_ = 12.0f;
+        last_published_timer_ = 12;
+        g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+        g.set("timer", static_cast<std::int64_t>(12));
+        g.set("winner", std::string("TEAM (") + tbuf + ")");
+        net.send_chat("BOSS RUSH GAUNTLET CLEARED! All 7 Psychonauts bosses defeated in " +
+                      std::string(tbuf) + "!");
+        return true;
+    }
+
+    boss_rush_stage_ = next_stage;
+    boss_rush_stage_elapsed_sec_ = 0.0f;
+    boss_rush_advance_delay_sec_ = 0.0f;
+    boss_rush_boss_seen_ = false;
+    const auto& next_st = stages[static_cast<std::size_t>(next_stage)];
+    g.set("arenaLevel", std::string(next_st.level_code));
+    g.set("bossStage", static_cast<std::int64_t>(next_stage + 1));
+    g.set("bossStageName", std::string(next_st.boss_title));
+    g.set("bossStageLevel", std::string(next_st.level_code));
+    net.broadcast_warp(next_st.level_code, adapter);
+    net.send_chat(std::string(manual_skip ? "Advancing past " : "DEFEATED ") + cleared_name +
+                  "! Next Boss (" + std::to_string(next_stage + 1) + "/" +
+                  std::to_string(kBossRushStageCount) + "): " + std::string(next_st.boss_title) +
+                  " (" + std::string(next_st.level_code) + ")!");
+    return true;
+}
+
 bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter) {
     if (net.role() != NetworkRole::Host) return false;
     const std::string lvl = net.session().network_players()[0].level_code;
@@ -816,6 +965,10 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
     }
     if (active == GameMode::Infection) {
         start_infection(net, adapter, lvl, infection_round_duration_sec_);
+        return true;
+    }
+    if (active == GameMode::BossRush) {
+        start_boss_rush(net, adapter, 0);
         return true;
     }
     return false;
@@ -949,7 +1102,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         std::string arena;
         if (resolve_optional_arena(arena)) {
             if (current_mode(net) != GameMode::FigmentHunt) set_mode(net, GameMode::FigmentHunt, adapter);
-            start_figment_hunt(net, adapter, arena, rules_.score_goal, rules_.round_time_sec);
+            start_figment_hunt(net, adapter, arena, rules_.round_time_sec, rules_.score_goal);
         }
         return true;
     }
@@ -962,7 +1115,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         std::string arena;
         if (resolve_optional_arena(arena)) {
             if (current_mode(net) != GameMode::KingOfTheMind) set_mode(net, GameMode::KingOfTheMind, adapter);
-            start_king_of_the_mind(net, adapter, arena, rules_.score_goal, rules_.round_time_sec);
+            start_king_of_the_mind(net, adapter, arena, rules_.round_time_sec, std::min<std::int64_t>(rules_.score_goal, 500));
         }
         return true;
     }
@@ -989,6 +1142,31 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         if (resolve_optional_arena(arena)) {
             if (current_mode(net) != GameMode::Infection) set_mode(net, GameMode::Infection, adapter);
             start_infection(net, adapter, arena, rules_.round_time_sec);
+        }
+        return true;
+    }
+
+    if (cmd == "/bossstart" || cmd == "/bossrush") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start Boss Rush.");
+            return true;
+        }
+        int stage_1based = 1;
+        if (iss >> stage_1based) {
+            stage_1based = std::clamp(stage_1based, 1, kBossRushStageCount);
+        }
+        if (current_mode(net) != GameMode::BossRush) set_mode(net, GameMode::BossRush, adapter);
+        start_boss_rush(net, adapter, stage_1based - 1);
+        return true;
+    }
+
+    if (cmd == "/nextboss") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can advance the Boss Rush stage.");
+            return true;
+        }
+        if (!advance_boss_rush_stage(net, adapter, true) && adapter) {
+            adapter->show_hud_message("[psycoopdx] No active Boss Rush run. Use /bossstart or F10 in Boss Rush mode.");
         }
         return true;
     }
@@ -1314,6 +1492,114 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/gravity" || cmd == "/grav") {
+        std::string arg;
+        if (!(iss >> arg)) {
+            if (adapter) {
+                adapter->show_hud_message("[psycoopdx] Gravity: " + std::to_string(net.gravity_pct()) +
+                                          "% (Usage: /gravity <25-200|moon|low|normal|heavy>)");
+            }
+            return true;
+        }
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change Server Gravity.");
+            return true;
+        }
+        for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        int pct = -1;
+        if (arg == "moon") pct = 50;
+        else if (arg == "low") pct = 75;
+        else if (arg == "normal" || arg == "default") pct = 100;
+        else if (arg == "heavy" || arg == "high") pct = 150;
+        else {
+            std::string num = arg;
+            if (!num.empty() && num.back() == '%') num.pop_back();
+            char* endp = nullptr;
+            const long v = std::strtol(num.c_str(), &endp, 10);
+            if (!num.empty() && endp && *endp == '\0' && v > 0) pct = static_cast<int>(v);
+        }
+        if (pct < 0) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Invalid gravity value. Use 25-200, moon, low, normal, or heavy.");
+            return true;
+        }
+        net.set_physics_modifiers(pct, net.player_speed_pct(), adapter);
+        return true;
+    }
+
+    if (cmd == "/moon") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Moon Gravity.");
+            return true;
+        }
+        const int next_grav = (net.gravity_pct() == 50) ? 100 : 50;
+        net.set_physics_modifiers(next_grav, net.player_speed_pct(), adapter);
+        return true;
+    }
+
+    if (cmd == "/speed" || cmd == "/playerspeed") {
+        std::string arg;
+        if (!(iss >> arg)) {
+            if (adapter) {
+                adapter->show_hud_message("[psycoopdx] Player Speed: " + std::to_string(net.player_speed_pct()) +
+                                          "% (Usage: /speed <50-250|slow|normal|fast|turbo|hyper>)");
+            }
+            return true;
+        }
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change Player Speed.");
+            return true;
+        }
+        for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        int pct = -1;
+        if (arg == "slow") pct = 75;
+        else if (arg == "normal" || arg == "default") pct = 100;
+        else if (arg == "fast") pct = 125;
+        else if (arg == "turbo") pct = 150;
+        else if (arg == "hyper") pct = 200;
+        else {
+            std::string num = arg;
+            if (!num.empty() && num.back() == '%') num.pop_back();
+            char* endp = nullptr;
+            const long v = std::strtol(num.c_str(), &endp, 10);
+            if (!num.empty() && endp && *endp == '\0' && v > 0) pct = static_cast<int>(v);
+        }
+        if (pct < 0) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Invalid speed value. Use 50-250, slow, normal, fast, turbo, or hyper.");
+            return true;
+        }
+        net.set_physics_modifiers(net.gravity_pct(), pct, adapter);
+        return true;
+    }
+
+    if (cmd == "/turbo") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Turbo Speed.");
+            return true;
+        }
+        const int next_spd = (net.player_speed_pct() == 150) ? 100 : 150;
+        net.set_physics_modifiers(net.gravity_pct(), next_spd, adapter);
+        return true;
+    }
+
+    if (cmd == "/checkpoint" || cmd == "/cp" || cmd == "/setcp") {
+        if (adapter) {
+            net.drop_team_checkpoint(*adapter);
+        }
+        return true;
+    }
+
+    if (cmd == "/returncp" || cmd == "/warpcp" || cmd == "/gotocp") {
+        if (adapter) {
+            net.warp_to_team_checkpoint(*adapter);
+        }
+        return true;
+    }
+
+    if (cmd == "/clearcp") {
+        net.clear_team_checkpoint(adapter);
+        return true;
+    }
+
     if (cmd == "/sharedheal" || cmd == "/sharedhealing") {
         if (net.role() != NetworkRole::Host) {
             if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Shared Co-op Healing.");
@@ -1466,11 +1752,14 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             } else if (m == "infection" || m == "censor_infection" || m == "infect") {
                 set_mode(net, GameMode::Infection, adapter);
                 net.send_chat("Mode switched to Censor Infection! (Press F10 or /infectstart to start)");
+            } else if (m == "boss_rush" || m == "bossrush" || m == "boss") {
+                set_mode(net, GameMode::BossRush, adapter);
+                net.send_chat("Mode switched to Co-op Boss Rush! (Press F10 or /bossstart to begin 7-boss gauntlet)");
             } else if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect");
+                adapter->show_hud_message("[psycoopdx] Modes: coop, hideseek, tag, hunt, koth, race, infect, bossrush");
             }
         } else if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect>");
+            adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|hideseek|tag|hunt|koth|race|infect|bossrush>");
         }
         return true;
     }
@@ -1570,6 +1859,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             else if (m == GameMode::KingOfTheMind) mname = "King of the Mind";
             else if (m == GameMode::MentalRace) mname = "Mental Race";
             else if (m == GameMode::Infection) mname = "Censor Infection";
+            else if (m == GameMode::BossRush) mname = "Boss Rush";
 
             auto kc = net.session().global_sync_table().get("keep_cutscenes");
             const bool keep_cs = (kc.has_value() && std::holds_alternative<bool>(*kc)) ? std::get<bool>(*kc) : false;
@@ -1587,6 +1877,8 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 " | FF=" + (net.friendly_fire() ? "ON" : "OFF") +
                 " | Revive=" + (net.coop_revive() ? "ON" : "OFF") +
                 " | Heal=" + (net.shared_healing() ? "ON" : "OFF") +
+                " | Grav=" + std::to_string(net.gravity_pct()) + "%" +
+                " | Spd=" + std::to_string(net.player_speed_pct()) + "%" +
                 " | FreeRoam=" + (net.free_roam_override() ? "ON" : "OFF") +
                 " | Enemies=" + std::to_string(net.enemy_damage_pct()) + "/" +
                 std::to_string(net.enemy_health_pct()) + "/" +
@@ -1704,9 +1996,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/help") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /goto <world> | /worlds | /tp <p> | /unstuck | /w <p> <msg> | /ready | /players | /rules");
+            adapter->show_hud_message("[psycoopdx] Commands: /char <name> | /goto <world> | /cp | /returncp | /tp <p> | /emote <id> | /unstuck | /ready | /rules");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /warp <world> | /difficulty <preset> | /enemydmg | /enemyhp | /enemyspeed | /collision | /ff | /allpowers | /allitems | /lock");
+                adapter->show_hud_message("[psycoopdx] Host: /mode <name> | /bossstart | /nextboss | /gravity | /moon | /speed | /turbo | /difficulty | /collision | /ff | /lock");
             }
         }
         return true;
@@ -1733,6 +2025,7 @@ GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
         if (m == "king_of_the_mind" || m == "koth") return GameMode::KingOfTheMind;
         if (m == "mental_race" || m == "race") return GameMode::MentalRace;
         if (m == "infection" || m == "censor_infection" || m == "infect") return GameMode::Infection;
+        if (m == "boss_rush" || m == "bossrush" || m == "boss") return GameMode::BossRush;
         return GameMode::Coop;
     }
     return mode_;
@@ -1803,6 +2096,8 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_mental_race(net, dt_seconds);
     } else if (mode_ == GameMode::Infection) {
         tick_infection(net, dt_seconds);
+    } else if (mode_ == GameMode::BossRush) {
+        tick_boss_rush(net, dt_seconds, adapter);
     }
 
     const RoundState cur_rs = round_state(net);
@@ -2654,6 +2949,65 @@ void GameModeManager::tick_infection(CoopNetworkManager& net, float dt_seconds) 
         g.set("tagCooldown", static_cast<std::int64_t>(0));
         g.set("winner", std::string("CENSORS"));
         net.send_chat("All Psychonauts infected! Censors win (+150 pts)!");
+    }
+}
+
+void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    (void)net.drain_collected_records();
+    const RoundState state = round_state(net);
+    auto& g = net.session().global_sync_table();
+
+    if (state == RoundState::Ended) {
+        timer_sec_ -= dt_seconds;
+        const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
+        if (sec_left != last_published_timer_) {
+            last_published_timer_ = sec_left;
+            g.set("timer", sec_left);
+        }
+        if (timer_sec_ <= 0.0f) {
+            g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+            g.set("timer", static_cast<std::int64_t>(0));
+        }
+        return;
+    }
+
+    if (state != RoundState::Active) {
+        return;
+    }
+
+    boss_rush_elapsed_sec_ += dt_seconds;
+    boss_rush_stage_elapsed_sec_ += dt_seconds;
+    const std::int64_t elapsed_i = static_cast<std::int64_t>(boss_rush_elapsed_sec_);
+    if (elapsed_i != last_published_timer_) {
+        last_published_timer_ = elapsed_i;
+        g.set("timer", elapsed_i);
+    }
+
+    const auto& stages = boss_rush_stages();
+    const std::string want_lvl = stages[static_cast<std::size_t>(boss_rush_stage_)].level_code;
+    const std::string& host_lvl = net.session().network_players()[0].level_code;
+
+    // Observe active boss status from GlobalSyncTable on the target stage map
+    std::string bname;
+    std::string blvl;
+    if (auto v = g.get("bossName"); v && std::holds_alternative<std::string>(*v)) bname = std::get<std::string>(*v);
+    if (auto v = g.get("bossLevel"); v && std::holds_alternative<std::string>(*v)) blvl = std::get<std::string>(*v);
+
+    if (host_lvl == want_lvl && !bname.empty() && blvl == want_lvl) {
+        boss_rush_boss_seen_ = true;
+        boss_rush_advance_delay_sec_ = 0.0f;
+    } else if (boss_rush_boss_seen_ && host_lvl == want_lvl && bname.empty() && boss_rush_stage_elapsed_sec_ >= 3.0f) {
+        // Boss was alive in this stage and is now defeated! Wait 4.5s for victory celebration then auto-advance.
+        if (boss_rush_advance_delay_sec_ <= 0.0f) {
+            boss_rush_advance_delay_sec_ = 4.5f;
+            net.send_chat("BOSS DEFEATED! (" + std::string(stages[static_cast<std::size_t>(boss_rush_stage_)].boss_title) +
+                          ") Advancing to next arena in 5s...");
+        } else {
+            boss_rush_advance_delay_sec_ -= dt_seconds;
+            if (boss_rush_advance_delay_sec_ <= 0.0f) {
+                advance_boss_rush_stage(net, adapter, false);
+            }
+        }
     }
 }
 

@@ -48,6 +48,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.53" date="2026-12-18">
+      <description>
+        <p>Adds the 8th gamemode (Co-op Boss Rush 7-stage speedrun gauntlet across Linda, Brain Tank, Kochamara, Den Mother, Jasper Rolls, El Odio, and The Butcher), Server-Wide Fun Physics Modifiers (Low/Moon Gravity and Turbo/Hyper Player Speed via native Psychonauts SetPhysicsConstant), Shared Team Psychic Checkpoints (/cp, /returncp, emerald 3D beacon and radar blip), and fixes /huntstart and /kothstart custom rule argument ordering across Linux, macOS, and Windows.</p>
+      </description>
+    </release>
     <release version="0.9.52" date="2026-12-18">
       <description>
         <p>Deep Bug-Fix &amp; Polish Pass across Lua 4.0, C++ Netcode, In-Game Overlays, and All Three Launchers: fixed Lua 4.0 world-event dedup dropping repeated cooperative enemy hits (ED), team heals (TH), and revives (REV) after the first event per level; fixed Lua 4.0 sin()/cos() degree units (fixing Hub Warp Portal placement, ranged Friendly Fire aiming, and Client ranged boss hit detection); fixed Co-op Psychic Revive infinite bleedout loop, slot-targeted revives, F2/F3 unfreeze while downed, and disconnect/level-change cleanup; added re-entrancy guards so player enemy-damage scaling and enemy HP scaling are never squared and never double-emit hits; prevented friendly NPCs from damaging Clients and reassigned dangling boss targets on puppet despawn; added responsive viewport scrolling to the OpenGL and Win32 F2 Quick Menus so large Host menus never overflow 720p screens; fixed /hidestart../infectstart clobbering custom round rules, strict numeric parsing on /enemydmg, and expanded /rules; fixed the 3-way checkbox overlap and button clipping in the Windows launcher, Pango-safe toasts and remaining wide ComboRows in Linux GTK4, and 1 Hz SwiftUI redraws plus all 17 character cards in macOS.</p>
