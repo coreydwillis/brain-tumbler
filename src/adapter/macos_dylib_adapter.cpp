@@ -575,6 +575,12 @@ public:
         return static_cast<int>(read_global_float(L, "__psycoop_near_portal_slot"));
     }
 
+    std::string read_active_boss_status() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        return read_global_string(L, "__psycoop_boss_hud_info");
+    }
+
     bool is_in_cutscene() const override {
         lua_State* L = active_lua_state();
         if (!L) return false;
@@ -1025,6 +1031,7 @@ static void psycoop_macos_on_load() {
     s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers, cfg.unlock_all_items);
     s.net.configure_interaction_rules(cfg.player_collision, cfg.friendly_fire);
     s.net.configure_difficulty(cfg.enemy_damage_pct, cfg.enemy_health_pct, cfg.enemy_speed_pct);
+    s.net.configure_coop_support(cfg.coop_revive, cfg.shared_healing);
     s.net.configure_hub_portal(cfg.hub_warp_portal);
     s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);
     {

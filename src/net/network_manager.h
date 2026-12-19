@@ -116,6 +116,7 @@ public:
     bool send_whisper(const std::string& target_query, const std::string& text, EngineAdapter& adapter);
     bool send_ping(EngineAdapter& adapter);
     void send_quick_emote(EngineAdapter& adapter);
+    bool send_tactical_emote(const std::string& emote_id, EngineAdapter& adapter);
     const std::vector<ActivePing>& active_pings() const { return active_pings_; }
 
     void set_peer_timeout_sec(float seconds) { peer_timeout_sec_ = seconds; }
@@ -158,6 +159,10 @@ public:
         enemy_health_pct_ = (enemy_health_pct < 50) ? 50 : ((enemy_health_pct > 500) ? 500 : enemy_health_pct);
         enemy_speed_pct_ = (enemy_speed_pct < 50) ? 50 : ((enemy_speed_pct > 250) ? 250 : enemy_speed_pct);
     }
+    void configure_coop_support(bool coop_revive, bool shared_healing) {
+        coop_revive_ = coop_revive;
+        shared_healing_ = shared_healing;
+    }
     void configure_coop_options(bool show_story_intro,
                                 bool free_roam_override,
                                 const std::string& save_slot,
@@ -189,6 +194,10 @@ public:
     int enemy_health_pct() const;
     int enemy_speed_pct() const;
     void set_enemy_difficulty(int damage_pct, int health_pct, int speed_pct, EngineAdapter* adapter = nullptr);
+    bool coop_revive() const;
+    void set_coop_revive(bool enabled, EngineAdapter* adapter = nullptr);
+    bool shared_healing() const;
+    void set_shared_healing(bool enabled, EngineAdapter* adapter = nullptr);
     void set_keep_cutscenes(bool keep, EngineAdapter* adapter = nullptr);
     bool relay_enabled() const { return relay_enabled_; }
     const std::string& room_code() const { return relay_room_code_; }
@@ -263,6 +272,9 @@ private:
     int enemy_damage_pct_ = 100;
     int enemy_health_pct_ = 100;
     int enemy_speed_pct_ = 100;
+    bool coop_revive_ = true;
+    bool shared_healing_ = true;
+    std::string last_published_boss_hud_;
     bool hub_warp_portal_ = true;
     bool show_story_intro_ = false;
     bool story_intro_played_ = false;

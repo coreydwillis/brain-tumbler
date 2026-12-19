@@ -1247,6 +1247,67 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return true;
     }
 
+    if (cmd == "/revive") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Co-op Psychic Revive.");
+            return true;
+        }
+        std::string arg;
+        bool enable = !net.coop_revive();
+        if (iss >> arg) {
+            for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (arg == "on" || arg == "true" || arg == "1") enable = true;
+            else if (arg == "off" || arg == "false" || arg == "0") enable = false;
+        }
+        net.set_coop_revive(enable, adapter);
+        return true;
+    }
+
+    if (cmd == "/sharedheal" || cmd == "/sharedhealing") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can toggle Shared Co-op Healing.");
+            return true;
+        }
+        std::string arg;
+        bool enable = !net.shared_healing();
+        if (iss >> arg) {
+            for (char& c : arg) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (arg == "on" || arg == "true" || arg == "1") enable = true;
+            else if (arg == "off" || arg == "false" || arg == "0") enable = false;
+        }
+        net.set_shared_healing(enable, adapter);
+        return true;
+    }
+
+    if (cmd == "/emote" || cmd == "/e") {
+        std::string which;
+        if (!(iss >> which)) {
+            if (adapter) {
+                adapter->show_hud_message("[psycoopdx] Emotes: /emote <wave|cheer|taunt|help|follow|boss|gg>");
+            }
+            return true;
+        }
+        if (adapter && !net.send_tactical_emote(which, *adapter)) {
+            adapter->show_hud_message("[psycoopdx] Unknown emote. Try: wave, cheer, taunt, help, follow, boss, gg");
+        }
+        return true;
+    }
+
+    if (cmd == "/helpme" || cmd == "/sos") {
+        if (adapter) net.send_tactical_emote("help", *adapter);
+        return true;
+    }
+
+    if (cmd == "/followme") {
+        if (adapter) net.send_tactical_emote("follow", *adapter);
+        return true;
+    }
+
+    if (cmd == "/gg") {
+        if (adapter) net.send_tactical_emote("gg", *adapter);
+        return true;
+    }
+
     if (cmd == "/townportal" || cmd == "/tpportal") {
         if (adapter) {
             net.drop_world_portal("CAMA", *adapter);

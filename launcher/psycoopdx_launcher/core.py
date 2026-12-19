@@ -86,13 +86,13 @@ def save_launcher_prefs(prefs: dict) -> None:
         pass
 
 GAMEMODES: tuple[tuple[str, str], ...] = (
-    ("coop", "Co-op Campaign (Shared World & Progression)"),
-    ("hide_and_seek", "Hide & Seek (Seeker Freeze, Tags & Scores)"),
-    ("tag", "Psychic Tag (Timed Hot-Potato & Survival Points)"),
-    ("figment_hunt", "Figment Hunt (Collectible Race to 200 Pts)"),
-    ("king_of_the_mind", "King of the Mind (Hold Rotating Psychic Beacon)"),
-    ("mental_race", "Mental Race (5-Checkpoint Circuit Race)"),
-    ("infection", "Censor Infection (Survive the Growing Censor Swarm)"),
+    ("coop", "Co-op Campaign"),
+    ("hide_and_seek", "Hide & Seek"),
+    ("tag", "Psychic Tag"),
+    ("figment_hunt", "Figment Hunt"),
+    ("king_of_the_mind", "King of the Mind"),
+    ("mental_race", "Mental Race"),
+    ("infection", "Censor Infection"),
 )
 
 GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
@@ -256,6 +256,8 @@ class LauncherConfig:
     enemy_damage_pct: int = 100
     enemy_health_pct: int = 100
     enemy_speed_pct: int = 100
+    coop_revive: bool = True
+    shared_healing: bool = True
 
 
 COOP_SAVES_DIR = Path.home() / ".local" / "share" / "psycoopdx" / "saves"
@@ -470,6 +472,8 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"enemy_damage_pct = {enemy_dmg}\n"
         f"enemy_health_pct = {enemy_hp}\n"
         f"enemy_speed_pct = {enemy_spd}\n"
+        f"coop_revive = {'true' if cfg.coop_revive else 'false'}\n"
+        f"shared_healing = {'true' if cfg.shared_healing else 'false'}\n"
     )
     ini_path.write_text(content, encoding="utf-8")
     return ini_path
@@ -637,6 +641,8 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_ENEMY_DAMAGE_PCT={max(50, min(400, int(cfg.enemy_damage_pct)))}",
         f"PSYCOOP_ENEMY_HEALTH_PCT={max(50, min(500, int(cfg.enemy_health_pct)))}",
         f"PSYCOOP_ENEMY_SPEED_PCT={max(50, min(250, int(cfg.enemy_speed_pct)))}",
+        f"PSYCOOP_COOP_REVIVE={'1' if cfg.coop_revive else '0'}",
+        f"PSYCOOP_SHARED_HEALING={'1' if cfg.shared_healing else '0'}",
     ]
     if is_steam_install:
         env_prefix.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])

@@ -94,8 +94,11 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/allitems [on|off]` - Toggle server-wide Unlock All Key Items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, Ford's Bacon) and unlock all 10 Collective Unconscious doors (Host)
 - `/collision [on|off]` - Toggle solid player-to-player body collision & blocking (Host; synced server-wide)
 - `/friendlyfire [on|off]` (alias `/ff`) - Toggle PvP Friendly Fire damage and knockback for melee combos, Palm Bombs, and PSI powers (Host; synced server-wide)
-- `/difficulty [easy|normal|hard|nightmare|raid]` (alias `/diff`) - View or set the server-wide Enemy & Boss Difficulty preset (Host; bosses target all players fairly via proximity, threat, and rotation, and every player can damage bosses cooperatively)
+- `/difficulty [easy|normal|hard|nightmare|raid]` (alias `/diff`) - View or set the server-wide Enemy & Boss Difficulty preset (Host; bosses target all players fairly via proximity, threat, and rotation, every player can damage bosses cooperatively, and a live Boss Health & Target HUD bar displays for everyone in the arena)
 - `/enemydmg <50-400>` / `/enemyhp <50-500>` / `/enemyspeed <50-250>` - Fine-tune Enemy & Boss Damage, Health, and Speed multipliers live (also accepts multiplier format like `1.5x`; Host)
+- `/revive [on|off]` - Toggle Co-op Psychic Revive so downed teammates enter 20-second stasis and can be rescued when any teammate walks close (Host; default ON in Co-op)
+- `/sharedheal [on|off]` - Toggle Shared Co-op Healing so grabbing health orbs shares `+1 HP` with teammates in the same map (Host; default ON in Co-op)
+- `/emote <wave|cheer|taunt|help|follow|boss|gg>` (shortcuts `/helpme`, `/followme`, `/gg`) - Trigger tactical Co-op callouts with synced overhead speech bubbles, character voices, psychic aura pulses, and automatic waypoint ping on `/helpme`
 - `/townportal` (alias `/tpportal`) - Drop a glowing cyan Diablo-style shared Town Portal right in front of you so any player in the map can press `E` to return to Main Hub (`CAMA`)
 - `/dropportal <world>` (alias `/conjure`) - Drop a glowing violet shared Psychic Portal to any of the 48 playable worlds right in front of you for everyone in the map to walk through with `E`
 - `/closeportal` - Close your currently open world portal

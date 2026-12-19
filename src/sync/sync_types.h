@@ -100,6 +100,8 @@ enum class WorldEventKind : std::uint8_t {
     EntityDestroy  = 5, // KillScript / destructible prop broken in scope (level_code)
     InventoryItem  = 6, // Global.player:addToInventory(item) shared tool/quest item in Co-op
     EnemyDamage    = 7, // Cooperative boss/enemy hit relay in scope (level_code); transient combat event
+    TeamHeal       = 8, // Shared Co-op healing pulse in scope (level_code); transient support event
+    ReviveAction   = 9, // Co-op Psychic Revive state ("DOWN" / "UP") in scope (level_code); transient
 };
 
 struct WorldEvent {

@@ -297,6 +297,8 @@ private:
         ToggleAllItems,
         TogglePlayerCollision,
         ToggleFriendlyFire,
+        ToggleCoopRevive,
+        ToggleSharedHealing,
         CycleDifficultyPreset,
         CycleEnemyDamage,
         CycleEnemyHealth,
@@ -496,6 +498,18 @@ private:
                                  ? "Friendly Fire (PvP): ON (Danger!)"
                                  : "Friendly Fire (PvP): OFF (Safe)",
                              "/ff"});
+            if (mode == GameMode::Coop) {
+                items.push_back({MenuActionId::ToggleCoopRevive,
+                                 net.coop_revive()
+                                     ? "Co-op Psychic Revive: ON (Rescue Teammates)"
+                                     : "Co-op Psychic Revive: OFF (Standard KO)",
+                                 "/revive"});
+                items.push_back({MenuActionId::ToggleSharedHealing,
+                                 net.shared_healing()
+                                     ? "Shared Co-op Healing: ON (Team Health Orbs)"
+                                     : "Shared Co-op Healing: OFF (Solo Pickups)",
+                                 "/sharedheal"});
+            }
             const int edmg = net.enemy_damage_pct();
             const int ehp = net.enemy_health_pct();
             const int espd = net.enemy_speed_pct();
@@ -653,6 +667,14 @@ private:
             }
             case MenuActionId::ToggleFriendlyFire: {
                 net.set_friendly_fire(!net.friendly_fire(), &adapter);
+                break;
+            }
+            case MenuActionId::ToggleCoopRevive: {
+                net.set_coop_revive(!net.coop_revive(), &adapter);
+                break;
+            }
+            case MenuActionId::ToggleSharedHealing: {
+                net.set_shared_healing(!net.shared_healing(), &adapter);
                 break;
             }
             case MenuActionId::CycleDifficultyPreset: {
@@ -905,7 +927,8 @@ private:
         if (low.rfind("/portal ", 0) == 0 || low.rfind("/freeroam ", 0) == 0 ||
             low.rfind("/caughtjoin ", 0) == 0 || low.rfind("/allitems ", 0) == 0 ||
             low.rfind("/collision ", 0) == 0 || low.rfind("/friendlyfire ", 0) == 0 ||
-            low.rfind("/ff ", 0) == 0) {
+            low.rfind("/ff ", 0) == 0 || low.rfind("/revive ", 0) == 0 ||
+            low.rfind("/sharedheal ", 0) == 0) {
             std::string base = "/portal ";
             if (low.rfind("/freeroam ", 0) == 0) base = "/freeroam ";
             else if (low.rfind("/caughtjoin ", 0) == 0) base = "/caughtjoin ";
@@ -913,11 +936,24 @@ private:
             else if (low.rfind("/collision ", 0) == 0) base = "/collision ";
             else if (low.rfind("/friendlyfire ", 0) == 0) base = "/friendlyfire ";
             else if (low.rfind("/ff ", 0) == 0) base = "/ff ";
+            else if (low.rfind("/revive ", 0) == 0) base = "/revive ";
+            else if (low.rfind("/sharedheal ", 0) == 0) base = "/sharedheal ";
             const std::string prefix = low.substr(base.size());
             for (const char* opt : {"on", "off"}) {
                 const std::string os(opt);
                 if (os.rfind(prefix, 0) == 0) {
                     matches.push_back(base + os);
+                }
+            }
+            return matches;
+        }
+
+        if (low.rfind("/emote ", 0) == 0) {
+            const std::string prefix = low.substr(7);
+            for (const char* opt : {"wave", "cheer", "taunt", "help", "follow", "boss", "gg"}) {
+                const std::string os(opt);
+                if (os.rfind(prefix, 0) == 0) {
+                    matches.push_back("/emote " + os);
                 }
             }
             return matches;
@@ -936,13 +972,13 @@ private:
 
         static constexpr const char* kCommands[] = {
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/unstuck",
-            "/w ", "/ready", "/players",
+            "/w ", "/ready", "/players", "/emote ", "/helpme", "/followme", "/gg",
             "/mode ", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats",
             "/scores", "/resetscores", "/cutscenes ", "/allpowers ", "/allitems ",
-            "/collision ", "/friendlyfire ", "/ff ",
+            "/collision ", "/friendlyfire ", "/ff ", "/revive ", "/sharedheal ",
             "/difficulty ", "/enemydmg ", "/enemyhp ", "/enemyspeed ",
             "/lock ", "/kick ", "/ban ", "/unban",
             "/rules", "/invite", "/leave", "/mods", "/reloadmods", "/help"

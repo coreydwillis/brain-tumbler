@@ -525,6 +525,8 @@ class LauncherSecurityTests(unittest.TestCase):
                 enemy_damage_pct=200,
                 enemy_health_pct=300,
                 enemy_speed_pct=150,
+                coop_revive=True,
+                shared_healing=False,
             )
             ini_text = write_ini(Path(tmp), cfg).read_text(encoding="utf-8")
             self.assertIn("player_collision = true", ini_text)
@@ -532,6 +534,13 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn("enemy_damage_pct = 200", ini_text)
             self.assertIn("enemy_health_pct = 300", ini_text)
             self.assertIn("enemy_speed_pct = 150", ini_text)
+            self.assertIn("coop_revive = true", ini_text)
+            self.assertIn("shared_healing = false", ini_text)
+
+        # Ensure GAMEMODES dropdown labels stay short so GTK4 Adw.ComboRow never truncates them with "..."
+        from psycoopdx_launcher.core import GAMEMODES
+        for _gid, glabel in GAMEMODES:
+            self.assertLessEqual(len(glabel), 22, f"Game Mode label too long for ComboRow: {glabel}")
 
 
 if __name__ == "__main__":

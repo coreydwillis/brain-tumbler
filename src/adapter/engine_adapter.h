@@ -106,6 +106,19 @@ public:
                              ? "if __psycoop_set_area_host then __psycoop_set_area_host(1) end"
                              : "if __psycoop_set_area_host then __psycoop_set_area_host(0) end");
     }
+    // Co-op Psychic Revive (downed stasis & teammate rescue) and Shared Co-op Healing toggles
+    virtual void set_coop_revive(bool enabled) {
+        execute_game_lua(enabled
+                             ? "if __psycoop_set_coop_revive then __psycoop_set_coop_revive(1) end"
+                             : "if __psycoop_set_coop_revive then __psycoop_set_coop_revive(0) end");
+    }
+    virtual void set_shared_healing(bool enabled) {
+        execute_game_lua(enabled
+                             ? "if __psycoop_set_shared_healing then __psycoop_set_shared_healing(1) end"
+                             : "if __psycoop_set_shared_healing then __psycoop_set_shared_healing(0) end");
+    }
+    // Live active boss status string from Area-Host: "BossName|hp_pct|TargetName" (empty if no live boss)
+    virtual std::string read_active_boss_status() const { return {}; }
     // Record which remote player slot dealt damage to an enemy/boss so Area-Host shifts aggro fairly
     virtual void note_remote_enemy_attacker(std::uint8_t attacker_index, const std::string& entity_name) {
         std::string clean;
