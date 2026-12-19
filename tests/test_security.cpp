@@ -2415,8 +2415,8 @@ int main() {
         PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("voteYes")) == 1);
         PSY_CHECK(std::get<std::int64_t>(*hnet.session().global_sync_table().get("voteNeeded")) == 2);
 
-        HudOverlayState hud_vote{};
-        populate_teammate_radar(hnet, had, hud_vote);
+        ModeHudPanel hud_vote{};
+        populate_teammate_radar(hud_vote, hnet, hgm);
         PSY_CHECK(hud_vote.center_alert.find("VOTE:") != std::string::npos);
 
         // Host votes YES -> majority reached (2/2) -> warps both Host and Client to MMI1!
