@@ -318,6 +318,7 @@ final class LauncherModel: ObservableObject {
     }
     @Published var joinPassword: String = ""
     @Published var onlineSearch: String = ""
+    @Published var characterSearch: String = ""
     @Published var passwordPromptTarget: PasswordPromptTarget? = nil
     @Published var passwordPromptText: String = ""
     @Published var onlineLobbies: [RelayLobby] = []
@@ -336,7 +337,7 @@ final class LauncherModel: ObservableObject {
     @Published var isUpdating: Bool = false
 
     let currentTag: String = {
-        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.56"
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.57"
         return "v\(ver)"
     }()
 
@@ -1770,11 +1771,37 @@ struct ContentView: View {
                 .formStyle(.grouped)
                 .scrollDisabled(true)
 
-                Text("Playable Character (17 Verified Models)")
-                    .font(.headline)
+                HStack(spacing: 10) {
+                    Text("Playable Character (\(PsyCoopCatalog.characters.count) Verified Models)")
+                        .font(.headline)
+                    Spacer()
+                    Button {
+                        let pool = PsyCoopCatalog.characters.filter { $0.id != model.hostCharacter }
+                        if let pick = (pool.isEmpty ? PsyCoopCatalog.characters : pool).randomElement() {
+                            model.characterSearch = ""
+                            model.selectCharacter(pick.id, displayName: pick.displayName)
+                        }
+                    } label: {
+                        Label("Surprise Me", systemImage: "shuffle")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+
+                TextField("Search all \(PsyCoopCatalog.characters.count) characters by name or role (e.g. Luchador, Ford, Unused)…", text: $model.characterSearch)
+                    .textFieldStyle(.roundedBorder)
+
+                let trimmedCharQ = model.characterSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let shownChars = PsyCoopCatalog.characters.filter { c in
+                    guard !trimmedCharQ.isEmpty else { return true }
+                    let vis = CharacterVisualInfo.info(for: c.id)
+                    return c.displayName.lowercased().contains(trimmedCharQ) ||
+                           c.id.lowercased().contains(trimmedCharQ) ||
+                           vis.role.lowercased().contains(trimmedCharQ)
+                }
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 12)], spacing: 12) {
-                    ForEach(PsyCoopCatalog.characters) { c in
+                    ForEach(shownChars) { c in
                         let vis = CharacterVisualInfo.info(for: c.id)
                         let selected = model.hostCharacter == c.id
                         Button {
@@ -1843,8 +1870,16 @@ struct ContentView: View {
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
+                        Text("8-Slice Radial Emote Wheel").font(.headline)
+                        Text("Pick Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG with character-specific animations & voice lines.").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    KbdBadge(text: "B")
+                }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("Quick-Chat, Emote & Co-op Psychic Rally").font(.headline)
-                        Text("Play your character's emote/dance/taunt + callout (restores +2 health to nearby teammates in Co-op).").font(.caption).foregroundColor(.secondary)
+                        Text("Instant quick-emote callout (restores +2 health to nearby teammates in Co-op).").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥4 / F4")
@@ -1860,7 +1895,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Cycle Playable Character (2.5s Cooldown)").font(.headline)
-                        Text("Swap live between all 17 verified characters with randomized spawn voice lines.").font(.caption).foregroundColor(.secondary)
+                        Text("Swap live between all \(PsyCoopCatalog.characters.count) verified characters, or browse all in F2 / /char random.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥6 / F6")

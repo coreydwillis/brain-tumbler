@@ -380,6 +380,7 @@ private:
     float char_switch_cooldown_sec_ = 0.0f;
     float char_switch_cooldown_duration_sec_ = 2.5f;
     float coop_rally_cooldown_sec_ = 0.0f;
+    float emote_voice_cooldown_sec_ = 0.0f;
     float unstuck_cooldown_sec_ = 0.0f;
     float unstuck_cooldown_duration_sec_ = 10.0f;
     float peer_timeout_sec_ = 8.0f;

@@ -53,14 +53,16 @@ public:
     static constexpr std::size_t kMaxRecentChat = 5;
 
     bool is_chat_open() const { return chat_open_ || password_prompt_open_; }
-    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_; }
+    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_; }
     bool is_portal_picker_open() const { return portal_picker_open_; }
+    bool is_char_picker_open() const { return char_picker_open_; }
     bool is_emote_wheel_open() const { return emote_wheel_open_; }
     bool is_password_prompt_open() const { return password_prompt_open_; }
-    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || password_prompt_open_; }
+    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || password_prompt_open_; }
     const std::string& current_input() const { return input_; }
     int selected_menu_index() const {
         if (emote_wheel_open_) return emote_wheel_selected_;
+        if (char_picker_open_) return char_picker_selected_;
         return portal_picker_open_ ? portal_selected_ : menu_selected_;
     }
 
@@ -80,6 +82,7 @@ public:
             menu_open_ = false;
             portal_picker_open_ = false;
             emote_wheel_open_ = false;
+            char_picker_open_ = false;
             leave_confirm_armed_ = false;
             if (net.needs_password_prompt()) {
                 if (!password_prompt_open_) {
@@ -231,6 +234,46 @@ public:
                     }
                 }
             }
+        } else if (char_picker_open_) {
+            const auto& chars = CharacterRegistry::builtins();
+            const int total_c = static_cast<int>(chars.size());
+            if (total_c > 0 && (char_picker_selected_ < 0 || char_picker_selected_ >= total_c)) {
+                char_picker_selected_ = 0;
+            }
+            if (esc_pressed || f2_pressed) {
+                char_picker_open_ = false;
+                menu_open_ = false;
+                adapter.play_sound_cue("MenuCancel");
+            } else if (up_pressed && total_c > 0) {
+                char_picker_selected_ = (char_picker_selected_ + total_c - 1) % total_c;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (down_pressed && total_c > 0) {
+                char_picker_selected_ = (char_picker_selected_ + 1) % total_c;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (left_pressed && total_c > 0) {
+                char_picker_selected_ = (char_picker_selected_ + total_c - 10) % total_c;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (right_pressed && total_c > 0) {
+                char_picker_selected_ = (char_picker_selected_ + 10) % total_c;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (tab_pressed && total_c > 1) {
+                const std::size_t ridx = (static_cast<std::size_t>(char_picker_selected_) + 13u +
+                                          static_cast<std::size_t>(net.local_global_index() * 7u)) %
+                                         static_cast<std::size_t>(total_c);
+                char_picker_selected_ = static_cast<int>(ridx);
+                char_picker_open_ = false;
+                menu_open_ = false;
+                if (net.try_switch_local_character(chars[ridx].id, adapter)) {
+                    net.send_chat("Rolled random character: " + chars[ridx].display_name + "!");
+                }
+            } else if (enter_pressed && total_c > 0) {
+                const auto& picked = chars[static_cast<std::size_t>(char_picker_selected_)];
+                char_picker_open_ = false;
+                menu_open_ = false;
+                if (net.try_switch_local_character(picked.id, adapter)) {
+                    net.send_chat("Switched character to " + picked.display_name + "!");
+                }
+            }
         } else if (emote_wheel_open_) {
             int digit_pick = -1;
             if (!keys.alt) {
@@ -357,6 +400,7 @@ public:
 private:
     enum class MenuActionId {
         SwitchCharacter,
+        BrowseCharacters,
         DropTownPortal,
         DropCuPortal,
         OpenWarpPortal,
@@ -481,6 +525,9 @@ private:
         const auto& me = net.session().network_players()[net.local_global_index()];
         items.push_back({MenuActionId::SwitchCharacter,
                          "Switch Character (" + cdef.display_name + ")", kCharKey});
+        items.push_back({MenuActionId::BrowseCharacters,
+                         "Browse All " + std::to_string(CharacterRegistry::builtins().size()) + " Characters",
+                         "/char"});
         if (!me.level_code.empty() && me.level_code != "CAMA") {
             items.push_back({MenuActionId::DropTownPortal,
                              "Drop Town Portal -> Main Hub (Shared)", "/townportal"});
@@ -676,6 +723,21 @@ private:
             case MenuActionId::SwitchCharacter:
                 net.cycle_local_character(adapter);
                 break;
+            case MenuActionId::BrowseCharacters: {
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                char_picker_open_ = true;
+                char_picker_selected_ = 0;
+                const auto& chars = CharacterRegistry::builtins();
+                for (std::size_t i = 0; i < chars.size(); ++i) {
+                    if (chars[i].id == net.local_character()) {
+                        char_picker_selected_ = static_cast<int>(i);
+                        break;
+                    }
+                }
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
             case MenuActionId::DropTownPortal:
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
@@ -1357,6 +1419,24 @@ private:
     QuickMenuOverlayState build_menu_state(const CoopNetworkManager& net,
                                            const GameModeManager& gm) const {
         QuickMenuOverlayState st{};
+        if (char_picker_open_) {
+            st.open = true;
+            const auto& chars = CharacterRegistry::builtins();
+            const auto& cur = CharacterRegistry::find_by_id(net.local_character());
+            st.title = "PLAYABLE CHARACTERS (" + std::to_string(chars.size()) + " VERIFIED)";
+            st.subtitle = "Current: " + cur.display_name + "  |  Use /char <id> or /char random anytime";
+            st.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | TAB RANDOM | ENTER MORPH | ESC CLOSE";
+            st.selected_index = chars.empty()
+                                    ? 0
+                                    : std::clamp(char_picker_selected_, 0, static_cast<int>(chars.size()) - 1);
+            st.items.reserve(chars.size());
+            st.shortcuts.reserve(chars.size());
+            for (const auto& c : chars) {
+                st.items.push_back(c.display_name + (c.id == net.local_character() ? "  (ACTIVE)" : ""));
+                st.shortcuts.push_back(c.short_name);
+            }
+            return st;
+        }
         if (emote_wheel_open_) {
             st.open = false;
             st.emote_wheel.open = true;
@@ -1369,7 +1449,10 @@ private:
             for (int i = 0; i < CoopNetworkManager::kEmoteWheelCount; ++i) {
                 const auto& slot = CoopNetworkManager::emote_wheel_slot(i);
                 st.emote_wheel.labels.push_back(slot.label);
-                st.emote_wheel.subtitles.push_back(slot.chat_msg);
+                std::string sub = slot.chat_msg;
+                if (slot.coop_rally) sub += "  [+2 HP Rally]";
+                if (slot.drop_ping) sub += "  [Ping Beacon]";
+                st.emote_wheel.subtitles.push_back(sub);
             }
             return st;
         }
@@ -1438,6 +1521,8 @@ private:
     bool password_prompt_open_ = false;
     bool menu_open_ = false;
     bool portal_picker_open_ = false;
+    bool char_picker_open_ = false;
+    int char_picker_selected_ = 0;
     bool emote_wheel_open_ = false;
     int emote_wheel_selected_ = 0;
     int portal_category_ = 2; // Default to Mental Worlds I

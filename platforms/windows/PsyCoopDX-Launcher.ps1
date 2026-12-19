@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$AppVersion = "0.9.56"
+$AppVersion = "0.9.57"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DiscoveryPort = 27778
 
@@ -916,20 +916,34 @@ $txtHostName.BackColor = $bgInput; $txtHostName.ForeColor = $fgText; $txtHostNam
 $tabProfile.Controls.Add($txtHostName)
 
 $lblProfChar = New-Object System.Windows.Forms.Label
-$lblProfChar.Text = "Playable Character:"
+$lblProfChar.Text = "Character ($($Characters.Count)):"
 $lblProfChar.Location = New-Object System.Drawing.Point(16, 106)
 $lblProfChar.AutoSize = $true
 $tabProfile.Controls.Add($lblProfChar)
 
 $cmbHostChar = New-Object System.Windows.Forms.ComboBox
 $cmbHostChar.DropDownStyle = "DropDownList"
-$cmbHostChar.DropDownWidth = 370
+$cmbHostChar.DropDownWidth = 340
 $cmbHostChar.Location = New-Object System.Drawing.Point(150, 103)
-$cmbHostChar.Size = New-Object System.Drawing.Size(370, 25)
+$cmbHostChar.Size = New-Object System.Drawing.Size(282, 25)
 $cmbHostChar.BackColor = $bgInput; $cmbHostChar.ForeColor = $fgText
 foreach ($c in $Characters) { [void]$cmbHostChar.Items.Add($c.Name) }
 $cmbHostChar.SelectedIndex = 0
 $tabProfile.Controls.Add($cmbHostChar)
+
+$btnRandChar = New-Object System.Windows.Forms.Button
+$btnRandChar.Text = "Random"
+$btnRandChar.Location = New-Object System.Drawing.Point(438, 102)
+$btnRandChar.Size = New-Object System.Drawing.Size(82, 26)
+$btnRandChar.BackColor = $bgInput; $btnRandChar.ForeColor = $fgText; $btnRandChar.FlatStyle = "Flat"
+$btnRandChar.Add_Click({
+    if ($Characters.Count -gt 1) {
+        $nextIdx = Get-Random -Minimum 0 -Maximum $Characters.Count
+        if ($nextIdx -eq $cmbHostChar.SelectedIndex) { $nextIdx = ($nextIdx + 1) % $Characters.Count }
+        $cmbHostChar.SelectedIndex = $nextIdx
+    }
+})
+$tabProfile.Controls.Add($btnRandChar)
 
 # --- HOST TAB ---
 $lanIp = Get-LocalLanIp

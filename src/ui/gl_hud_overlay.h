@@ -761,10 +761,33 @@ public:
                 }
             }
 
-            // Outer ring, inner hub disc, and radial dividers
+            // Outer ring, radial spoke dividers, inner hub disc, and active directional pointer notch
             draw_circle_ring(wcx, wcy, outer_r + 8.0f, ar, ag, ab, 0.55f, 48);
+            glColor4f_(ar, ag, ab, 0.24f);
+            glBegin_(kGlLines);
+            for (int i = 0; i < n; ++i) {
+                const float spoke_a = -kPi * 0.5f + (static_cast<float>(i) - 0.5f) * slice_rad;
+                glVertex2f_(wcx + std::cos(spoke_a) * inner_r, wcy + std::sin(spoke_a) * inner_r);
+                glVertex2f_(wcx + std::cos(spoke_a) * outer_r, wcy + std::sin(spoke_a) * outer_r);
+            }
+            glEnd_();
             draw_filled_circle(wcx, wcy, inner_r - 2.0f, 0.06f, 0.08f, 0.16f, 0.96f, 36);
             draw_circle_ring(wcx, wcy, inner_r - 2.0f, ar, ag, ab, 0.78f, 36);
+            if (ew.selected_index >= 0 && ew.selected_index < n) {
+                const float pa = -kPi * 0.5f + static_cast<float>(ew.selected_index) * slice_rad;
+                const float px_tip = wcx + std::cos(pa) * (inner_r + 9.0f);
+                const float py_tip = wcy + std::sin(pa) * (inner_r + 9.0f);
+                const float px_l = wcx + std::cos(pa - 0.16f) * (inner_r - 3.0f);
+                const float py_l = wcy + std::sin(pa - 0.16f) * (inner_r - 3.0f);
+                const float px_r = wcx + std::cos(pa + 0.16f) * (inner_r - 3.0f);
+                const float py_r = wcy + std::sin(pa + 0.16f) * (inner_r - 3.0f);
+                glColor4f_(ar, ag, ab, 0.98f);
+                glBegin_(kGlTriangles);
+                glVertex2f_(px_tip, py_tip);
+                glVertex2f_(px_l, py_l);
+                glVertex2f_(px_r, py_r);
+                glEnd_();
+            }
 
             // Slice labels
             const float lpx = std::max(1.65f, std::min(2.5f, px * 0.85f));

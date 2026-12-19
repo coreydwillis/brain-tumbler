@@ -1102,9 +1102,36 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         return false;
     };
 
-    if (cmd == "/char") {
+    if (cmd == "/char" || cmd == "/randomchar") {
         std::string arg;
-        iss >> arg;
+        if (cmd == "/randomchar") {
+            arg = "random";
+        } else {
+            iss >> arg;
+        }
+        std::string low_arg = to_lower_ascii(arg);
+        if (low_arg == "random" || low_arg == "rand") {
+            const auto& all = CharacterRegistry::builtins();
+            if (!all.empty()) {
+                const auto seed_ns = static_cast<std::uint32_t>(
+                    std::chrono::steady_clock::now().time_since_epoch().count());
+                std::mt19937 rng(seed_ns ^ static_cast<std::uint32_t>(all.size() * 7919u));
+                std::size_t pick = rng() % all.size();
+                if (all.size() > 1 && all[pick].id == net.local_character()) {
+                    pick = (pick + 1) % all.size();
+                }
+                const auto& cdef = all[pick];
+                if (adapter) {
+                    if (net.try_switch_local_character(cdef.id, *adapter)) {
+                        net.send_chat("Rolled random character: " + cdef.display_name + "!");
+                    }
+                } else {
+                    net.set_local_character(cdef.id, nullptr);
+                    net.send_chat("Rolled random character: " + cdef.display_name + "!");
+                }
+            }
+            return true;
+        }
         if (auto cdef = CharacterRegistry::find_by_short_name(arg)) {
             if (adapter) {
                 if (net.try_switch_local_character(cdef->id, *adapter)) {
@@ -1115,7 +1142,8 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 net.send_chat("Switched character to " + cdef->display_name + "!");
             }
         } else if (adapter) {
-            std::string list = "[psycoopdx] Characters:";
+            std::string list = "[psycoopdx] " + std::to_string(CharacterRegistry::builtins().size()) +
+                               " Characters (use F2 -> Browse Characters or /char random):";
             for (const auto& c : CharacterRegistry::builtins()) {
                 list += " " + c.short_name;
             }

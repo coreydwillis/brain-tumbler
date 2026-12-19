@@ -722,7 +722,10 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
                                     : "WAIT FOR HOST TO START";
         } else if (rs == RoundState::Active) {
             panel.accent = contested ? ModeHudAccent::Red : ModeHudAccent::Gold;
-            panel.subtitle = "TIME: " + format_mmss(timer) + "  |  GOAL: " + std::to_string(goal) +
+            const std::int64_t z_idx = read_sync_int(gst, "kothZoneIdx", 0);
+            const std::int64_t z_cnt = std::max<std::int64_t>(1, read_sync_int(gst, "kothZoneCount", 5));
+            panel.subtitle = "TIME: " + format_mmss(timer) + "  |  SPOT " +
+                             std::to_string(z_idx + 1) + "/" + std::to_string(z_cnt) +
                              "  |  SHIFT: " + std::to_string(rot_in) + "s";
             const std::int64_t lead = rows.empty() ? 0 : rows.front().score;
             panel.progress_fraction = (goal > 0) ? std::max(0.0f, std::min(1.0f, static_cast<float>(lead) / static_cast<float>(goal))) : 0.0f;
