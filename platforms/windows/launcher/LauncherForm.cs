@@ -23,6 +23,7 @@ namespace PsychonautsLauncher
             Tuple.Create(2560, 1440),
             Tuple.Create(3840, 2160),
         };
+        static readonly string[] LodModes = { "default", "extended", "ultra", "max" };
         static readonly string[] FogModes = { "default", "far", "minimal", "off" };
         static readonly int[] AfLevels = { 0, 2, 4, 8, 16 };
         static readonly int[] MsaaLevels = { 0, 2, 4, 8 };
@@ -59,8 +60,8 @@ namespace PsychonautsLauncher
         // Enhanced Graphics controls
         FluentSlider slDrawDist, slFov;
         InkLabel lblDrawDist, lblFov;
-        FluentCombo cbFog, cbAf, cbMsaa, cbSharpness, cbBlur, cbShadowRes;
-        ToggleSwitch tgAlphaToCov, tgTrilinear;
+        FluentCombo cbLod, cbFog, cbAf, cbMsaa, cbSharpness, cbBlur, cbShadowRes;
+        ToggleSwitch tgAlphaToCov, tgTrilinear, tgNoBloom, tgNoMotionBlur;
 
         // Camera & Controls
         InfoBar profilesBar;
@@ -499,6 +500,8 @@ namespace PsychonautsLauncher
                 ScheduleSave();
             };
 
+            y = AddComboRow(page, y, "Object Detail / LOD Distance", "Keep full-detail models, grass, and props visible farther away",
+                new[] { "Default", "Extended (2x)", "Ultra (3x)", "Maximum (4x / No Pop-in)" }, out cbLod);
             y = AddComboRow(page, y, "Distance Fog", "Push back or disable far fog",
                 new[] { "Default", "2x Farther", "4x Farther", "Disabled" }, out cbFog);
             y = AddComboRow(page, y, "Anisotropic Filtering", "Sharpen angled ground and wall textures",
@@ -521,6 +524,8 @@ namespace PsychonautsLauncher
                 new[] { "Default (1x)", "2x (256 / 128)", "4x (512 / 256)", "8x (1024 / 512)" }, out cbShadowRes);
             y = AddToggleRow(page, y, "Alpha-to-Coverage", "Smooth foliage transparency when MSAA is enabled", out tgAlphaToCov);
             y = AddToggleRow(page, y, "Force Trilinear Filtering", "Eliminate mipmap transition seams", out tgTrilinear);
+            y = AddToggleRow(page, y, "Disable Bloom / Glow", "Remove soft glow bloom pass for a cleaner image", out tgNoBloom);
+            y = AddToggleRow(page, y, "Disable Motion Blur", "Turn off camera and movement motion blur", out tgNoMotionBlur);
 
             var resetBtn = Theme.Button("Reset Enhanced Graphics to Default", false, Theme.GlyphRefresh).Fit(250);
             resetBtn.Location = new Point(4, y + 4);
@@ -767,6 +772,7 @@ namespace PsychonautsLauncher
             slGamma.Value = (int)Math.Round(st.Settings.GammaCorrection * 100);
             lblGamma.Text = st.Settings.GammaCorrection.ToString("0.00", CultureInfo.InvariantCulture);
 
+            cbLod.SelectedIndex = Math.Max(0, Array.IndexOf(LodModes, st.EnhancedGraphics.LodMode));
             slDrawDist.Value = (int)Math.Round(st.EnhancedGraphics.DrawDistanceScale * 10);
             lblDrawDist.Text = st.EnhancedGraphics.DrawDistanceScale.ToString("0.0", CultureInfo.InvariantCulture) + "x";
             cbFog.SelectedIndex = Math.Max(0, Array.IndexOf(FogModes, st.EnhancedGraphics.FogMode));
@@ -779,6 +785,8 @@ namespace PsychonautsLauncher
             cbShadowRes.SelectedIndex = Math.Max(0, Array.IndexOf(ShadowResLevels, st.EnhancedGraphics.ShadowResolution));
             tgAlphaToCov.Checked = st.EnhancedGraphics.AlphaToCoverage;
             tgTrilinear.Checked = st.EnhancedGraphics.TrilinearFiltering;
+            tgNoBloom.Checked = st.EnhancedGraphics.NoBloom;
+            tgNoMotionBlur.Checked = st.EnhancedGraphics.NoMotionBlur;
 
             cbCamHoriz.SelectedIndex = st.Controls.ModernCamHoriz ? 0 : 1;
             cbCamVert.SelectedIndex = st.Controls.ModernCamVert ? 0 : 1;
@@ -847,6 +855,7 @@ namespace PsychonautsLauncher
             double drawDist = Math.Round((slDrawDist.Value / 10.0) * 2.0) / 2.0;
             eg = new EnhancedGraphicsData
             {
+                LodMode = LodModes[Math.Max(0, Math.Min(LodModes.Length - 1, cbLod.SelectedIndex))],
                 DrawDistanceScale = drawDist,
                 FogMode = FogModes[Math.Max(0, Math.Min(FogModes.Length - 1, cbFog.SelectedIndex))],
                 AnisotropicFiltering = AfLevels[Math.Max(0, Math.Min(AfLevels.Length - 1, cbAf.SelectedIndex))],
@@ -857,6 +866,8 @@ namespace PsychonautsLauncher
                 ShadowResolution = ShadowResLevels[Math.Max(0, Math.Min(ShadowResLevels.Length - 1, cbShadowRes.SelectedIndex))],
                 AlphaToCoverage = tgAlphaToCov.Checked,
                 TrilinearFiltering = tgTrilinear.Checked,
+                NoBloom = tgNoBloom.Checked,
+                NoMotionBlur = tgNoMotionBlur.Checked,
             };
         }
 
@@ -1006,6 +1017,7 @@ namespace PsychonautsLauncher
 
         void SetDefaultEnhancedGraphics()
         {
+            cbLod.SelectedIndex = 0;
             slDrawDist.Value = 10;
             lblDrawDist.Text = "1.0x";
             cbFog.SelectedIndex = 0;
@@ -1018,6 +1030,8 @@ namespace PsychonautsLauncher
             cbShadowRes.SelectedIndex = 0;
             tgAlphaToCov.Checked = false;
             tgTrilinear.Checked = false;
+            tgNoBloom.Checked = false;
+            tgNoMotionBlur.Checked = false;
         }
 
         void LaunchGame()

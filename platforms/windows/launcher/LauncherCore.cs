@@ -51,6 +51,7 @@ namespace PsychonautsLauncher
 
     sealed class EnhancedGraphicsData
     {
+        public string LodMode = "default";
         public double DrawDistanceScale = 1.0;
         public string FogMode = "default";
         public int AnisotropicFiltering = 0;
@@ -61,12 +62,15 @@ namespace PsychonautsLauncher
         public int ShadowResolution = 1;
         public bool AlphaToCoverage = false;
         public bool TrilinearFiltering = false;
+        public bool NoBloom = false;
+        public bool NoMotionBlur = false;
 
         public bool IsDefault
         {
             get
             {
-                return Math.Abs(DrawDistanceScale - 1.0) < 0.01
+                return LodMode == "default"
+                    && Math.Abs(DrawDistanceScale - 1.0) < 0.01
                     && FogMode == "default"
                     && AnisotropicFiltering == 0
                     && MsaaSamples == 0
@@ -75,7 +79,9 @@ namespace PsychonautsLauncher
                     && BlurQuality == 1
                     && ShadowResolution == 1
                     && !AlphaToCoverage
-                    && !TrilinearFiltering;
+                    && !TrilinearFiltering
+                    && !NoBloom
+                    && !NoMotionBlur;
             }
         }
 
@@ -83,6 +89,7 @@ namespace PsychonautsLauncher
         {
             return new Dictionary<string, string>
             {
+                { "PSY_GFX_LOD", LodMode },
                 { "PSY_GFX_DRAW_DIST", DrawDistanceScale.ToString("0.00", CultureInfo.InvariantCulture) },
                 { "PSY_GFX_FOG", FogMode },
                 { "PSY_GFX_AF", AnisotropicFiltering.ToString(CultureInfo.InvariantCulture) },
@@ -93,6 +100,8 @@ namespace PsychonautsLauncher
                 { "PSY_GFX_SHADOW_RES", ShadowResolution.ToString(CultureInfo.InvariantCulture) },
                 { "PSY_GFX_ALPHA_TO_COV", AlphaToCoverage ? "1" : "0" },
                 { "PSY_GFX_TRILINEAR", TrilinearFiltering ? "1" : "0" },
+                { "PSY_GFX_NO_BLOOM", NoBloom ? "1" : "0" },
+                { "PSY_GFX_NO_MOTION_BLUR", NoMotionBlur ? "1" : "0" },
             };
         }
     }
@@ -666,6 +675,7 @@ namespace PsychonautsLauncher
                         var eg = MiniJson.Dict(root, "enhanced_graphics");
                         if (eg != null)
                         {
+                            enh.LodMode = MiniJson.Str(eg, "lod_mode", enh.LodMode) ?? "default";
                             enh.DrawDistanceScale = ClampDouble(MiniJson.Double(eg, "draw_distance_scale", enh.DrawDistanceScale), 1.0, 4.0);
                             enh.FogMode = MiniJson.Str(eg, "fog_mode", enh.FogMode) ?? "default";
                             enh.AnisotropicFiltering = MiniJson.Int(eg, "anisotropic_filtering", enh.AnisotropicFiltering);
@@ -676,6 +686,8 @@ namespace PsychonautsLauncher
                             enh.ShadowResolution = MiniJson.Int(eg, "shadow_resolution", enh.ShadowResolution);
                             enh.AlphaToCoverage = MiniJson.Bool(eg, "alpha_to_coverage", enh.AlphaToCoverage);
                             enh.TrilinearFiltering = MiniJson.Bool(eg, "trilinear_filtering", enh.TrilinearFiltering);
+                            enh.NoBloom = MiniJson.Bool(eg, "disable_bloom", enh.NoBloom);
+                            enh.NoMotionBlur = MiniJson.Bool(eg, "disable_motion_blur", enh.NoMotionBlur);
                         }
                     }
                 }
@@ -749,6 +761,7 @@ namespace PsychonautsLauncher
                 },
                 { "enhanced_graphics", new Dictionary<string, object>
                     {
+                        { "lod_mode", enh.LodMode },
                         { "draw_distance_scale", enh.DrawDistanceScale },
                         { "fog_mode", enh.FogMode },
                         { "anisotropic_filtering", enh.AnisotropicFiltering },
@@ -759,6 +772,8 @@ namespace PsychonautsLauncher
                         { "shadow_resolution", enh.ShadowResolution },
                         { "alpha_to_coverage", enh.AlphaToCoverage },
                         { "trilinear_filtering", enh.TrilinearFiltering },
+                        { "disable_bloom", enh.NoBloom },
+                        { "disable_motion_blur", enh.NoMotionBlur },
                     }
                 },
             };
