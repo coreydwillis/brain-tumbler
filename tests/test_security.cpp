@@ -2573,6 +2573,13 @@ int main() {
         }
 
         // (c) Duplicate /vote is rejected while a vote is active, and vote banner shows on STMU
+        // Drain the 3-2-1-GO! duel countdown from section 28 so countdown does not shadow the vote banner
+        for (int i = 0; i < 12; ++i) {
+            hnet.tick(had, 0.45f);
+            cnet.tick(cad, 0.45f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        PSY_CHECK(hnet.countdown_seconds_left() < 0);
         PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/vote lava"));
         for (int i = 0; i < 6; ++i) {
             hnet.tick(had, 0.04f);
@@ -2639,6 +2646,13 @@ int main() {
         PSY_CHECK(std::get<std::string>(*hnet.session().global_sync_table().get("bossStageName")).empty());
 
         // (f) Hot Potato roster has no duplicate [SEEKER] [BOMB], and < 2 players returns cleanly to Waiting
+        had.level = "CAMA";
+        cad.level = "CAMA";
+        for (int i = 0; i < 8; ++i) {
+            hnet.tick(had, 0.04f);
+            cnet.tick(cad, 0.04f);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
         hgm.start_hot_potato(hnet, &had, "CAMA", 15.0f);
         for (int i = 0; i < 6; ++i) {
             hnet.tick(had, 0.04f);
