@@ -2783,10 +2783,11 @@ int main() {
         }
         PSY_CHECK(cnet.is_connected());
 
-        // Switch to Free-Roam Hangout via /hangout -> unlocks powers, items, free-roam, and equips Free-Roam 3-slot kit
+        // Switch to Free-Roam Hangout via /hangout -> unlocks powers, items, Hub Portal, all 48 maps, and equips Free-Roam 3-slot kit
         PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/hangout"));
         PSY_CHECK(hgm.current_mode(hnet) == GameMode::FreeRoam);
-        PSY_CHECK(hnet.unlock_all_powers() && hnet.unlock_all_items() && hnet.free_roam_override());
+        PSY_CHECK(hnet.unlock_all_powers() && hnet.unlock_all_items() &&
+                  hnet.hub_warp_portal() && hnet.are_all_areas_unlocked());
         for (int i = 0; i < 8; ++i) {
             hnet.tick(had, 0.04f);
             cnet.tick(cad, 0.04f);
