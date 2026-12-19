@@ -24,12 +24,13 @@
   2. **Online Server Browser (PsyNet):** Enter a `psycoop_relay` server (`hostname:27779`), click **Test** or **Refresh** (`PSYRELAY1|PING` / `PSYRELAY1|LIST`), and browse public servers with live latency status, search filtering, player counts, world codes, gamemodes, and password prompts for locked rooms.
   3. **Invite / Room Code:** Single smart input with live target detection that automatically recognizes **1-Step Online Invites** (`CAMP-482@host:27779` or `psycoop://host:27779/CAMP-482`), `PSY-XXXX-XXXX-XXXX` Invite Codes, `IP:Port`, bare IPv4 addresses, and PsyNet Room Codes.
 
-### Community Offensive-Word Filter
-To keep public lobbies family-friendly without storing offensive words in this repository, all launchers fetch and cache the community-maintained **LDNOOBW** list over HTTPS from `raw.githubusercontent.com` (refreshed weekly) and block offensive Player Names, Server Names, and Room Codes locally. Self-hosted `psycoop_relay` instances can also enforce any external newline-delimited word list via:
+### Player and server names
+All launchers check player names, server names and room codes locally. They refresh the [shared English list](https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt) weekly and fall back to the bundled list offline. Names are never sent to the list provider. Matching uses whole words, phrases and common digit substitutions. It cannot detect all spellings or languages.
 
-```bash
-psycoop_relay --port 27779 --blocklist /path/to/external_wordlist.txt
-```
+Edit `moderation/blocked-names.txt` (one lowercase word or phrase per line, keep the header), then run **python scripts/sync_names.py** before committing. CI checks every copy. Hosts enforce the bundled list on joining players. The relay checks registrations with its bundled copy by default. Operators can replace that copy at startup with a reviewed local file.
+
+    curl -fsSL https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt -o names.txt
+    psycoop_relay --port 27779 --blocklist names.txt
 
 ### Psychonauts Launcher Fixes & Settings Sync
 If [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) is installed on the same system, `psycoopdx` automatically reads its `config.json` (preferring the most recently modified native or Flatpak config on Linux) and keeps your modernization fixes active during multiplayer (displaying a **Launcher Fixes Synced** badge in the launcher):

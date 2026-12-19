@@ -1,13 +1,6 @@
 from __future__ import annotations
 
-"""
-External community offensive-word / phrase filter for PsyCoopDX.
-
-No offensive words are stored in this repository. Instead, the launcher fetches
-and caches the community-maintained LDNOOBW English word list from GitHub
-(https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words)
-over HTTPS with strict host verification and size limits, refreshing every 7 days.
-"""
+BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys"
 
 import re
 import time
@@ -19,12 +12,9 @@ from . import VERSION
 
 USER_AGENT = f"PsyCoopDX-Launcher/{VERSION}"
 
-DEFAULT_WORDLIST_URL = (
-    "https://raw.githubusercontent.com/LDNOOBW/"
-    "List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/master/en"
-)
+DEFAULT_WORDLIST_URL = "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt"
 TRUSTED_WORDLIST_HOSTS = frozenset({"raw.githubusercontent.com"})
-CACHE_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "word_filter_cache.txt"
+CACHE_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "names_v1.txt"
 CACHE_TTL_SECONDS = 7 * 24 * 3600
 MAX_WORDLIST_BYTES = 512 * 1024
 MAX_WORDLIST_ENTRIES = 20000
@@ -70,7 +60,7 @@ class CommunityWordFilter:
         self.source_url = source_url
         self._single_words: set[str] = set()
         self._phrases: list[str] = []
-        self._loaded = False
+        self.load_from_text(BUNDLED_NAMES)
 
     @property
     def entry_count(self) -> int:
@@ -92,6 +82,8 @@ class CommunityWordFilter:
                 phrases.append(norm)
             else:
                 words.add(norm)
+        if not words and not phrases:
+            return 0
         self._single_words = words
         self._phrases = phrases
         self._loaded = True
@@ -100,8 +92,7 @@ class CommunityWordFilter:
     def load_cached(self) -> bool:
         try:
             if self.cache_path.is_file():
-                self.load_from_text(self.cache_path.read_text(encoding="utf-8", errors="ignore"))
-                return self.entry_count > 0
+                return self.load_from_text(self.cache_path.read_text(encoding="utf-8", errors="ignore")) > 0
         except OSError:
             pass
         return False

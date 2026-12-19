@@ -114,14 +114,18 @@ class LauncherSecurityTests(unittest.TestCase):
         # Trusted URL pinning (HTTPS raw.githubusercontent.com only)
         self.assertTrue(
             is_trusted_wordlist_url(
-                "https://raw.githubusercontent.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/master/en"
+                "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt"
             )
         )
         self.assertFalse(is_trusted_wordlist_url("http://raw.githubusercontent.com/a/b"))
         self.assertFalse(is_trusted_wordlist_url("https://evil.example/words.txt"))
         self.assertFalse(is_trusted_wordlist_url("https://raw.githubusercontent.com/../../etc/passwd"))
 
-        # Synthetic benign test list (zero offensive words stored in repo)
+        defaults = CommunityWordFilter(cache_path=Path("/nonexistent/test_cache.txt"))
+        self.assertTrue(defaults.contains_blocked("Steam_Supp0rt"))
+        self.assertFalse(defaults.contains_blocked("Camp Supporters"))
+        self.assertEqual(defaults.load_from_text("# empty"), 0)
+        self.assertTrue(defaults.contains_blocked("Steam Support"))
         wf = CommunityWordFilter(cache_path=Path("/nonexistent/test_cache.txt"))
         wf.load_from_text("# comment\ngriefword\nspam phrase\n")
         self.assertEqual(wf.entry_count, 2)

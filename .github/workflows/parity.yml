@@ -19,6 +19,7 @@ jobs:
           python-version: '3.12'
       - name: Check feature coverage
         run: python scripts/check_parity.py
+      - run: python scripts/sync_names.py --check
       - name: Test parity checker
         run: python -m unittest discover -s parity/tests -v
 

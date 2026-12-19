@@ -332,7 +332,8 @@ def ping_relay_server(relay_host: str, relay_port: int = 27779, timeout_sec: flo
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.settimeout(timeout_sec)
-            s.sendto(b"PSYRELAY1|PING", (host, port))
+            s.connect((host, port))
+            s.send(b"PSYRELAY1|PING")
             data, _ = s.recvfrom(512)
             latency_ms = max(1, int((time.monotonic() - t0) * 1000))
             parts = data.decode("utf-8", errors="ignore").strip().split("|")
@@ -367,7 +368,8 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.settimeout(0.25)
-            s.sendto(b"PSYRELAY1|LIST", (relay_host, relay_port))
+            s.connect((relay_host, relay_port))
+            s.send(b"PSYRELAY1|LIST")
             deadline = time.monotonic() + timeout_sec
             while time.monotonic() < deadline:
                 try:

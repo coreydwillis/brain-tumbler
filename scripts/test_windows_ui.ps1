@@ -33,6 +33,12 @@ foreach ($theme in "light", "dark") {
 python (Join-Path $PSScriptRoot "check_snapshots.py") $captures
 if ($LASTEXITCODE -ne 0) { throw "Snapshot validation failed" }
 $assembly = [Reflection.Assembly]::LoadFrom($exe)
+$core = $assembly.GetType("PsyCoopDX.PsyCoopCore")
+$resolve = $core.GetMethod("ResolveOnlineInvite")
+$room = $resolve.Invoke($null, @("CAMP-123", "relay.example:27779"))
+if ($room.RoomCode -ne "CAMP-123" -or $room.Host -ne "relay.example" -or
+    $resolve.Invoke($null, @("127.0.0.1", "relay.example")) -or
+    $resolve.Invoke($null, @("123", "relay.example"))) { throw "Room code routing failed" }
 $summary = $assembly.GetType("PsyCoopDX.LauncherForm").GetMethod("SaveSummary", [Reflection.BindingFlags]"NonPublic,Static")
 $slot = Join-Path $OutputDirectory "fixture.psycoop"
 @("PSYCOOPSAVE1", "slot_id=slot1", "last_level=MMI1", "psi_rank=18") | Set-Content -Encoding ascii $slot
