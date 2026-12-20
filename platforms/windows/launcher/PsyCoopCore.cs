@@ -525,6 +525,177 @@ namespace PsyCoopDX
             return found.Values.ToList();
         }
 
+        public static LobbyEntry ParseLanBeacon(string text, string senderIp, string localSub, LobbyEntry previous)
+        {
+            if (string.IsNullOrEmpty(text) || !text.StartsWith("PSYCOOP1|", StringComparison.Ordinal)) return null;
+            var parts = text.Split('|');
+            if (parts.Length < 7) return null;
+            int port;
+            if (!int.TryParse(parts[1], out port) || port < 1 || port > 65535) return null;
+            var chosenIp = senderIp;
+            if (previous != null && previous.Ip != senderIp && !string.IsNullOrEmpty(localSub))
+            {
+                bool exSame = previous.Ip.StartsWith(localSub + ".");
+                bool newSame = senderIp.StartsWith(localSub + ".");
+                if (exSame && !newSame) chosenIp = previous.Ip;
+            }
+            bool hasPw = parts.Length >= 8 && parts[7].Trim() == "1";
+            var sName = parts.Length >= 9 && !string.IsNullOrWhiteSpace(parts[8])
+                ? SanitizeIniValue(parts[8], 48)
+                : (SanitizeIniValue(parts[6], 32) + "'s Lobby");
+            return new LobbyEntry
+            {
+                Ip = chosenIp,
+                Port = port,
+                Players = SanitizeIniValue(parts[2], 8) + "/" + SanitizeIniValue(parts[3], 8),
+                Mode = SanitizeIniValue(parts[4], 24),
+                Level = SanitizeIniValue(parts[5], 16),
+                Host = SanitizeIniValue(parts[6], 32),
+                HasPassword = hasPw,
+                ServerName = sName,
+            };
+        }
+
+        public sealed class LanLobbyWatcher : IDisposable
+        {
+            readonly object gate = new object();
+            readonly Dictionary<string, Tuple<LobbyEntry, long>> seen = new Dictionary<string, Tuple<LobbyEntry, long>>(StringComparer.OrdinalIgnoreCase);
+            readonly Action<List<LobbyEntry>> onChanged;
+            volatile bool running;
+            UdpClient udp;
+            System.Threading.Thread thread;
+
+            public LanLobbyWatcher(Action<List<LobbyEntry>> onChanged)
+            {
+                this.onChanged = onChanged;
+            }
+
+            public void Start()
+            {
+                lock (gate)
+                {
+                    if (running) return;
+                    running = true;
+                }
+                thread = new System.Threading.Thread(RunLoop) { IsBackground = true, Name = "PsyCoopLanWatcher" };
+                thread.Start();
+            }
+
+            public List<LobbyEntry> Snapshot()
+            {
+                lock (gate)
+                {
+                    return seen.Values.Select(v => v.Item1).OrderBy(l => l.ServerName, StringComparer.OrdinalIgnoreCase).ToList();
+                }
+            }
+
+            public void Stop()
+            {
+                UdpClient toClose;
+                lock (gate)
+                {
+                    running = false;
+                    toClose = udp;
+                    udp = null;
+                }
+                if (toClose != null)
+                {
+                    try { toClose.Close(); } catch (Exception) { }
+                }
+            }
+
+            public void Dispose() { Stop(); }
+
+            static bool SameLobby(LobbyEntry a, LobbyEntry b)
+            {
+                if (a == null || b == null) return false;
+                return a.Ip == b.Ip && a.Port == b.Port && a.Players == b.Players &&
+                       a.Mode == b.Mode && a.Level == b.Level && a.Host == b.Host &&
+                       a.HasPassword == b.HasPassword && a.ServerName == b.ServerName;
+            }
+
+            void RunLoop()
+            {
+                var localLan = GetLocalLanIp();
+                var m = Regex.Match(localLan, @"^(\d+\.\d+\.\d+)\.");
+                var localSub = m.Success ? m.Groups[1].Value : "";
+                var clock = Stopwatch.StartNew();
+
+                while (running)
+                {
+                    UdpClient client = null;
+                    try
+                    {
+                        client = new UdpClient();
+                        client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                        client.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoveryPort));
+                        client.Client.ReceiveTimeout = 250;
+                        lock (gate) { udp = client; }
+
+                        while (running)
+                        {
+                            bool changed = false;
+                            try
+                            {
+                                var ep = new IPEndPoint(IPAddress.Any, 0);
+                                var bytes = client.Receive(ref ep);
+                                var text = Encoding.UTF8.GetString(bytes);
+                                var parts = text.Split('|');
+                                if (parts.Length >= 7 && text.StartsWith("PSYCOOP1|", StringComparison.Ordinal))
+                                {
+                                    int port;
+                                    if (int.TryParse(parts[1], out port) && port >= 1 && port <= 65535)
+                                    {
+                                        var key = parts[6].Trim().ToLowerInvariant() + ":" + port;
+                                        lock (gate)
+                                        {
+                                            Tuple<LobbyEntry, long> prev;
+                                            seen.TryGetValue(key, out prev);
+                                            var entry = ParseLanBeacon(text, ep.Address.ToString(), localSub, prev != null ? prev.Item1 : null);
+                                            if (entry != null)
+                                            {
+                                                if (prev == null || !SameLobby(prev.Item1, entry)) changed = true;
+                                                seen[key] = Tuple.Create(entry, clock.ElapsedMilliseconds);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            catch (SocketException) { }
+                            catch (ObjectDisposedException) { break; }
+
+                            // Expire lobbies that stopped broadcasting (> 6s ago)
+                            long nowMs = clock.ElapsedMilliseconds;
+                            lock (gate)
+                            {
+                                var stale = seen.Where(kv => nowMs - kv.Value.Item2 > 6000).Select(kv => kv.Key).ToList();
+                                foreach (var k in stale)
+                                {
+                                    seen.Remove(k);
+                                    changed = true;
+                                }
+                            }
+
+                            if (changed && running && onChanged != null)
+                            {
+                                onChanged(Snapshot());
+                            }
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        if (!running) break;
+                        System.Threading.Thread.Sleep(500);
+                    }
+                    finally
+                    {
+                        lock (gate) { if (udp == client) udp = null; }
+                        if (client != null) { try { client.Close(); } catch (Exception) { } }
+                    }
+                }
+            }
+        }
+
         public static RelayQueryResult PingRelayServer(string relaySpec)
         {
             var hp = ParseRelayHostPort(relaySpec, 27779);

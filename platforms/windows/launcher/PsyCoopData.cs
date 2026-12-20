@@ -29,6 +29,14 @@ namespace PsyCoopDX
         public override string ToString() { return Name; }
     }
 
+    sealed class WorldCategory
+    {
+        public readonly string Name;
+        public readonly WorldEntry[] Levels;
+        public WorldCategory(string name, WorldEntry[] levels) { Name = name; Levels = levels; }
+        public override string ToString() { return Name; }
+    }
+
     sealed class ModeEntry
     {
         public readonly string Id;
@@ -103,6 +111,91 @@ namespace PsyCoopDX
             new CharacterEntry("milka", "Milka Phage", "Camp Secret Agent", "#a36be0"),
             new CharacterEntry("chops", "James Chops", "Whispering Rock Camper", "#f09e66"),
         };
+
+        public static readonly WorldCategory[] WorldCategories =
+        {
+            new WorldCategory("Campgrounds (Day)", new[]
+            {
+                new WorldEntry("CAMA", "Main Grounds (CAMA)"),
+                new WorldEntry("CAGP", "GPC & Wilderness (CAGP)"),
+                new WorldEntry("CAKC", "Kids' Cabins (CAKC)"),
+                new WorldEntry("CABH", "Boathouse & Beach (CABH)"),
+                new WorldEntry("CARE", "Reception Area (CARE)"),
+                new WorldEntry("CALI", "Main Lodge (CALI)"),
+                new WorldEntry("CABU", "Bunkhouse (CABU)"),
+                new WorldEntry("CAJA", "Ford's Sanctuary (CAJA)"),
+                new WorldEntry("CASA", "Sasha's Lab (CASA)"),
+                new WorldEntry("LLLL", "Lair of the Lungfish (LLLL)"),
+            }),
+            new WorldCategory("Campgrounds (Night)", new[]
+            {
+                new WorldEntry("CAMA_NIGHT", "Main Grounds - Night (CAMA_NIGHT)"),
+                new WorldEntry("CAGP_NIGHT", "GPC & Wilderness - Night (CAGP_NIGHT)"),
+                new WorldEntry("CAKC_NIGHT", "Kids' Cabins - Night (CAKC_NIGHT)"),
+                new WorldEntry("CABH_NIGHT", "Boathouse & Beach - Night (CABH_NIGHT)"),
+                new WorldEntry("CARE_NIGHT", "Reception Area - Night (CARE_NIGHT)"),
+                new WorldEntry("CALI_NIGHT", "Main Lodge - Night (CALI_NIGHT)"),
+            }),
+            new WorldCategory("Thorney Towers Asylum", new[]
+            {
+                new WorldEntry("ASGR", "Asylum Grounds (ASGR)"),
+                new WorldEntry("ASCO", "Asylum Lower Floors (ASCO)"),
+                new WorldEntry("ASUP", "Asylum Upper Floors (ASUP)"),
+                new WorldEntry("ASLB", "Dr. Loboto's Lab (ASLB)"),
+                new WorldEntry("ASRU", "Asylum Ruins (ASRU)"),
+            }),
+            new WorldCategory("Mental Worlds I", new[]
+            {
+                new WorldEntry("BBA1", "Basic Braining: Course 1 (BBA1)"),
+                new WorldEntry("BBA2", "Basic Braining: Course 2 (BBA2)"),
+                new WorldEntry("BBLT", "Basic Braining: Finale (BBLT)"),
+                new WorldEntry("SACU", "Sasha's Shooting Gallery (SACU)"),
+                new WorldEntry("NIMP", "Brain Tumbler: Woods (NIMP)"),
+                new WorldEntry("NIBA", "Brain Tumbler: Brain Tank (NIBA)"),
+                new WorldEntry("MIFL", "Milla's Dance Party: Lounge (MIFL)"),
+                new WorldEntry("MIMM", "Milla's Dance Party: Race (MIMM)"),
+                new WorldEntry("MILL", "Milla's Dance Party: Party (MILL)"),
+                new WorldEntry("LOMA", "Lungfishopolis (LOMA)"),
+                new WorldEntry("LOCB", "Lungfishopolis: Kochamara (LOCB)"),
+                new WorldEntry("MMI1", "Milkman: Neighborhood (MMI1)"),
+            }),
+            new WorldCategory("Mental Worlds II", new[]
+            {
+                new WorldEntry("MMI2", "Milkman: Book Depository (MMI2)"),
+                new WorldEntry("MMDM", "Milkman: Den Mother (MMDM)"),
+                new WorldEntry("THMS", "Gloria's Theater: Stage (THMS)"),
+                new WorldEntry("THCW", "Gloria's Theater: Catwalks (THCW)"),
+                new WorldEntry("THFB", "Gloria's Theater: Boss (THFB)"),
+                new WorldEntry("WWMA", "Waterloo World (WWMA)"),
+                new WorldEntry("MCTC", "Meat Circus: Tent City (MCTC)"),
+                new WorldEntry("MCBB", "Meat Circus: The Big Top (MCBB)"),
+            }),
+            new WorldCategory("Black Velvetopia", new[]
+            {
+                new WorldEntry("BVES", "Edgar's Sanctuary (BVES)"),
+                new WorldEntry("BVRB", "Bull Run (BVRB)"),
+                new WorldEntry("BVMA", "Matador Arena (BVMA)"),
+                new WorldEntry("BVWT", "Wrestler: El Tiger (BVWT)"),
+                new WorldEntry("BVWE", "Wrestler: El Eagle (BVWE)"),
+                new WorldEntry("BVWD", "Wrestler: El Dragon (BVWD)"),
+                new WorldEntry("BVWC", "Wrestler: El Cobra (BVWC)"),
+            }),
+        };
+
+        public static Tuple<int, int> FindWorldCategoryAndIndex(string code)
+        {
+            var target = (code ?? "CAMA").Trim().ToUpperInvariant();
+            for (int ci = 0; ci < WorldCategories.Length; ci++)
+            {
+                var lvls = WorldCategories[ci].Levels;
+                for (int li = 0; li < lvls.Length; li++)
+                {
+                    if (string.Equals(lvls[li].Code, target, StringComparison.OrdinalIgnoreCase))
+                        return Tuple.Create(ci, li);
+                }
+            }
+            return Tuple.Create(0, 0);
+        }
 
         public static readonly WorldEntry[] Worlds =
         {

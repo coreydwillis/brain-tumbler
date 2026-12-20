@@ -3821,6 +3821,13 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
                 Global:save('bPlayedCrazyFordIntro', 1, 'CA')
             end
         end
+        if strlen and strsub and strlen(levelCode) > 6 and strsub(levelCode, strlen(levelCode) - 5) == "_NIGHT" then
+            __psycoop_night_level = levelCode
+            __psycoop_night_base = strsub(levelCode, 1, strlen(levelCode) - 6)
+        else
+            __psycoop_night_level = nil
+            __psycoop_night_base = nil
+        end
         LoadNewLevel(levelCode)
     end
 
@@ -5103,6 +5110,21 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         if GetCurrentLevelName then __psycoop_level = GetCurrentLevelName() or "" end
         if __psycoop_level == "" and saved and saved.ST and saved.ST.lastSubLevel then
             __psycoop_level = saved.ST.lastSubLevel
+        end
+        if __psycoop_level ~= "" then
+            if __psycoop_night_base and __psycoop_night_level and __psycoop_level == __psycoop_night_base then
+                __psycoop_level = __psycoop_night_level
+            elseif __psycoop_night_base and __psycoop_level ~= __psycoop_night_level and
+                   __psycoop_level ~= "STMU" and __psycoop_level ~= "MENU" and
+                   __psycoop_level ~= "INIT" and __psycoop_level ~= "ST00" then
+                __psycoop_night_base = nil
+                __psycoop_night_level = nil
+            end
+            if (__psycoop_level == "CAMA" or __psycoop_level == "CAGP" or __psycoop_level == "CAKC" or
+                __psycoop_level == "CABH" or __psycoop_level == "CARE" or __psycoop_level == "CALI") and
+               Global and Global.isNight and Global:isNight() == 1 then
+                __psycoop_level = __psycoop_level .. "_NIGHT"
+            end
         end
         if __psycoop_level ~= __psycoop_prev_level then
             __psycoop_prev_level = __psycoop_level

@@ -40,7 +40,7 @@ namespace PsyCoopDX
         string lastExtractedGameDir = "";
 
         // Host page
-        FluentCombo cbMode, cbWorld, cbHostTransport, cbSaveSlot, cbSeekerMap;
+        FluentCombo cbMode, cbWorldCategory, cbWorld, cbHostTransport, cbSaveSlot, cbSeekerCategory, cbSeekerMap;
         InfoBar modeSummaryBar;
         TextField tbPort, tbInviteCode, tbRelayHost, tbRoomCode, tbServerName, tbHostPassword;
         Surface relayCard, advancedCoopCard, partyRulesCard;
@@ -67,6 +67,7 @@ namespace PsyCoopDX
         List<LobbyEntry> filteredOnlineLobbies = new List<LobbyEntry>();
         FluentButton btnHostLocalRelay, btnBrowserLocalRelay;
         Process localRelayProcess;
+        PsyCoopCore.LanLobbyWatcher lanWatcher;
 
         // Bottom bar
         FluentButton btnPrimaryLaunch;
@@ -101,6 +102,7 @@ namespace PsyCoopDX
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
                 Shown += async (o, e) => {
+                    StartLanWatcher();
                     System.Threading.ThreadPool.QueueUserWorkItem(_ => PsyCoopCore.RefreshNames());
                     BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
                     var spec = await Task.Run(() => PsyCoopCore.DefaultDirectory());
@@ -614,7 +616,7 @@ namespace PsyCoopDX
             y += 66;
 
             y = AddHeading(page, "Mode & Starting World", y);
-            var modeCard = AddCard(page, y, 108);
+            var modeCard = AddCard(page, y, 156);
             var lm = Theme.Label("Game Mode (15 Built-In)", Theme.BodyStrong);
             lm.Location = new Point(16, 14);
             modeCard.Controls.Add(lm);
@@ -624,14 +626,22 @@ namespace PsyCoopDX
             cbMode.SelectedIndexChanged += (o, e) => UpdateModeSummary();
             modeCard.Controls.Add(cbMode);
 
-            var lw = Theme.Label("Starting World (48 Maps)", Theme.BodyStrong);
-            lw.Location = new Point(16, 62);
+            var lwc = Theme.Label("World Category", Theme.BodyStrong);
+            lwc.Location = new Point(16, 62);
+            modeCard.Controls.Add(lwc);
+            cbWorldCategory = new FluentCombo { Bounds = new Rectangle(220, 58, modeCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            foreach (var cat in PsyCoopData.WorldCategories) cbWorldCategory.Items.Add(cat);
+            cbWorldCategory.SelectedIndex = 0;
+            cbWorldCategory.SelectedIndexChanged += (o, e) => PopulateWorldsForCategory(cbWorldCategory, cbWorld, 0);
+            modeCard.Controls.Add(cbWorldCategory);
+
+            var lw = Theme.Label("Starting World", Theme.BodyStrong);
+            lw.Location = new Point(16, 110);
             modeCard.Controls.Add(lw);
-            cbWorld = new FluentCombo { Bounds = new Rectangle(220, 58, modeCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            foreach (var w in PsyCoopData.Worlds) cbWorld.Items.Add(w);
-            cbWorld.SelectedIndex = 0;
+            cbWorld = new FluentCombo { Bounds = new Rectangle(220, 106, modeCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            PopulateWorldsForCategory(cbWorldCategory, cbWorld, 0);
             modeCard.Controls.Add(cbWorld);
-            y += 116;
+            y += 164;
 
             modeSummaryBar = new InfoBar
             {
@@ -760,6 +770,7 @@ namespace PsyCoopDX
             ay = AddToggleRow(advancedCoopCard, ay, "Unlock All 8 PSI Powers", "Start with Pyrokinesis, Telekinesis, Levitation, Invisibility, Clairvoyance, etc.", false, out tgUnlockPowers);
             ay = AddToggleRow(advancedCoopCard, ay, "Unlock All Key Items & Badges", "Provide Bacon, Cobweb Duster, Smelling Salts, and camp tools", false, out tgUnlockItems);
             ay = AddToggleRow(advancedCoopCard, ay, "Free-Roam Override", "Unlock Collective Unconscious doors in Co-op Campaign", false, out tgFreeRoam);
+            tgFreeRoam.CheckedChanged += (o, e) => UpdateModeSummary();
             ay = AddToggleRow(advancedCoopCard, ay, "Show Story Intro Cutscene", "Play Whispering Rock arrival cutscene on new Co-op session", false, out tgShowStoryIntro);
             ay = AddToggleRow(advancedCoopCard, ay, "Hub Warp Portals (/townportal)", "Allow players to drop shared 3D portals back to Campground/CU", true, out tgHubPortal);
             ay = AddToggleRow(advancedCoopCard, ay, "Player Collision", "Allow players to bump and bounce off each other", false, out tgPlayerCollision);
@@ -776,15 +787,23 @@ namespace PsyCoopDX
             ay = AddSliderRow(advancedCoopCard, ay, "Character Scale", "50% Tiny to 175% Giant", 50, 175, 100, "%", out slPlayerScale, out lblPlayerScale);
             advancedCoopCard.Height = ay + 12;
 
-            partyRulesCard = AddCard(page, advancedCoopCard.Bottom + 10, 390);
+            partyRulesCard = AddCard(page, advancedCoopCard.Bottom + 10, 434);
             partyRulesCard.Visible = false;
             int py = 12;
+            var lsc = Theme.Label("Seeker World Category", Theme.BodyStrong);
+            lsc.Location = new Point(16, py + 6);
+            partyRulesCard.Controls.Add(lsc);
+            cbSeekerCategory = new FluentCombo { Bounds = new Rectangle(220, py, partyRulesCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            foreach (var cat in PsyCoopData.WorldCategories) cbSeekerCategory.Items.Add(cat);
+            cbSeekerCategory.SelectedIndex = 0;
+            cbSeekerCategory.SelectedIndexChanged += (o, e) => PopulateWorldsForCategory(cbSeekerCategory, cbSeekerMap, 0);
+            partyRulesCard.Controls.Add(cbSeekerCategory);
+            py += 44;
             var lsm = Theme.Label("Seeker Starting Map", Theme.BodyStrong);
             lsm.Location = new Point(16, py + 6);
             partyRulesCard.Controls.Add(lsm);
             cbSeekerMap = new FluentCombo { Bounds = new Rectangle(220, py, partyRulesCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            foreach (var w in PsyCoopData.Worlds) cbSeekerMap.Items.Add(w);
-            cbSeekerMap.SelectedIndex = 0;
+            PopulateWorldsForCategory(cbSeekerCategory, cbSeekerMap, 0);
             partyRulesCard.Controls.Add(cbSeekerMap);
             py += 44;
             py = AddSliderRow(partyRulesCard, py, "Seeker Freeze / Hide Countdown", "5 to 120 seconds", 5, 120, 20, "s", out slHideTime, out lblHideTime);
@@ -800,6 +819,7 @@ namespace PsyCoopDX
                 advancedCoopCard.Visible = tgShowAdvancedCoop.Checked;
                 partyRulesCard.Visible = tgShowAdvancedCoop.Checked;
             };
+            UpdateModeSummary();
 
             return page;
         }
@@ -1225,11 +1245,50 @@ namespace PsyCoopDX
             RefreshSaveSlots();
         }
 
+        static void PopulateWorldsForCategory(FluentCombo catCombo, FluentCombo worldCombo, int selectIndex)
+        {
+            if (catCombo == null || worldCombo == null) return;
+            var cat = catCombo.SelectedItem as WorldCategory ?? PsyCoopData.WorldCategories[0];
+            worldCombo.Items.Clear();
+            foreach (var w in cat.Levels) worldCombo.Items.Add(w);
+            worldCombo.SelectedIndex = Math.Max(0, Math.Min(cat.Levels.Length - 1, selectIndex));
+            worldCombo.Invalidate();
+        }
+
+        static void SelectWorldCode(FluentCombo catCombo, FluentCombo worldCombo, string code)
+        {
+            var ci = PsyCoopData.FindWorldCategoryAndIndex(code);
+            if (catCombo != null) catCombo.SelectedIndex = ci.Item1;
+            PopulateWorldsForCategory(catCombo, worldCombo, ci.Item2);
+        }
+
         void UpdateModeSummary()
         {
             var m = cbMode.SelectedItem as ModeEntry;
             if (m != null) modeSummaryBar.Text = m.Summary;
             if (resetSlot != null) UpdateSaveControls();
+            if (cbWorldCategory != null && cbWorld != null && m != null)
+            {
+                bool isCoop = m.Id == "coop";
+                bool freeRoam = tgFreeRoam != null && tgFreeRoam.Checked;
+                if (m.Id == "boss_rush")
+                {
+                    SelectWorldCode(cbWorldCategory, cbWorld, "LLLL");
+                    cbWorldCategory.Enabled = false;
+                    cbWorld.Enabled = false;
+                }
+                else if (isCoop && !freeRoam)
+                {
+                    SelectWorldCode(cbWorldCategory, cbWorld, "CAMA");
+                    cbWorldCategory.Enabled = false;
+                    cbWorld.Enabled = false;
+                }
+                else
+                {
+                    cbWorldCategory.Enabled = true;
+                    cbWorld.Enabled = true;
+                }
+            }
         }
 
         void UpdateRelayVisibility()
@@ -1261,6 +1320,9 @@ namespace PsyCoopDX
             var gm = cbMode.SelectedItem as ModeEntry ?? PsyCoopData.Modes[0];
             var wr = cbWorld.SelectedItem as WorldEntry ?? PsyCoopData.Worlds[0];
             var sm = cbSeekerMap.SelectedItem as WorldEntry ?? PsyCoopData.Worlds[0];
+            var startLvl = mode == "client"
+                ? ""
+                : (gm.Id == "boss_rush" ? "LLLL" : (gm.Id == "coop" && !tgFreeRoam.Checked ? "CAMA" : wr.Code));
             var slot = mode == "host" && gm.Id == "coop" && cbSaveSlot.SelectedIndex > 0
                 ? "slot" + cbSaveSlot.SelectedIndex : "";
             return new LaunchOptions
@@ -1271,7 +1333,7 @@ namespace PsyCoopDX
                 PlayerName = tbPlayerName.Text.Trim(),
                 Character = ch.Id,
                 Gamemode = gm.Id,
-                StartLevel = wr.Code,
+                StartLevel = startLvl,
                 SkipIntro = tgSkipIntro.Checked,
                 KeepCutscenes = tgKeepCutscenes.Checked,
                 ServerName = tbServerName.Text.Trim(),
@@ -1449,28 +1511,74 @@ namespace PsyCoopDX
             }
         }
 
-        void ScanLanAsync()
+        void StartLanWatcher()
         {
+            if (lanWatcher != null) return;
             lanStatusBar.Severity = Severity.Info;
-            lanStatusBar.Text = "Scanning LAN on UDP 27778...";
-            Task.Factory.StartNew(() => PsyCoopCore.ScanLanLobbies(1600)).ContinueWith(t =>
+            lanStatusBar.Text = "Listening automatically for LAN games on UDP 27778...";
+            lanWatcher = new PsyCoopCore.LanLobbyWatcher(list =>
             {
                 if (IsDisposed) return;
-                BeginInvoke(new Action(() =>
-                {
-                    lanLobbies = t.IsFaulted ? new List<LobbyEntry>() : t.Result;
-                    lanList.Items.Clear();
-                    foreach (var l in lanLobbies)
-                    {
-                        var lockTag = l.HasPassword ? " [Locked]" : "";
-                        lanList.Items.Add(l.ServerName + lockTag + "  |  " + l.Mode + " (" + l.Level + ")  |  " + l.Players + "  |  " + l.Ip + ":" + l.Port);
-                    }
-                    lanStatusBar.Severity = lanLobbies.Count > 0 ? Severity.Success : Severity.Info;
-                    lanStatusBar.Text = lanLobbies.Count > 0
-                        ? "Found " + lanLobbies.Count + " LAN lobby(ies). Double-click one to join."
-                        : "No LAN lobbies detected. Ensure the host is running and UDP 27778 is allowed.";
-                }));
+                try { BeginInvoke(new Action(() => ApplyLanLobbies(list))); }
+                catch (Exception) { }
             });
+            lanWatcher.Start();
+        }
+
+        void ApplyLanLobbies(List<LobbyEntry> list)
+        {
+            if (IsDisposed) return;
+            string prevKey = null;
+            if (lanList.SelectedIndex >= 0 && lanList.SelectedIndex < lanLobbies.Count)
+            {
+                var sel = lanLobbies[lanList.SelectedIndex];
+                prevKey = sel.Ip + ":" + sel.Port;
+            }
+            lanLobbies = list ?? new List<LobbyEntry>();
+            var rendered = new List<string>(lanLobbies.Count);
+            int restoreIdx = -1;
+            for (int i = 0; i < lanLobbies.Count; i++)
+            {
+                var l = lanLobbies[i];
+                var lockTag = l.HasPassword ? " [Locked]" : "";
+                rendered.Add(l.ServerName + lockTag + "  |  " + l.Mode + " (" + l.Level + ")  |  " + l.Players + "  |  " + l.Ip + ":" + l.Port);
+                if (prevKey != null && (l.Ip + ":" + l.Port) == prevKey) restoreIdx = i;
+            }
+            bool diff = lanList.Items.Count != rendered.Count;
+            if (!diff)
+            {
+                for (int i = 0; i < rendered.Count; i++)
+                {
+                    if (!string.Equals(lanList.Items[i] as string, rendered[i], StringComparison.Ordinal))
+                    {
+                        diff = true;
+                        break;
+                    }
+                }
+            }
+            if (diff)
+            {
+                lanList.BeginUpdate();
+                lanList.Items.Clear();
+                foreach (var row in rendered) lanList.Items.Add(row);
+                if (restoreIdx >= 0 && restoreIdx < lanList.Items.Count) lanList.SelectedIndex = restoreIdx;
+                lanList.EndUpdate();
+            }
+            lanStatusBar.Severity = lanLobbies.Count > 0 ? Severity.Success : Severity.Info;
+            lanStatusBar.Text = lanLobbies.Count > 0
+                ? "Found " + lanLobbies.Count + " LAN lobby(ies) (live). Double-click one to join."
+                : "Listening automatically for LAN games on UDP 27778...";
+        }
+
+        void ScanLanAsync()
+        {
+            if (lanWatcher != null)
+            {
+                lanWatcher.Stop();
+                lanWatcher = null;
+            }
+            StartLanWatcher();
+            ApplyLanLobbies(lanWatcher.Snapshot());
         }
 
         void PingRelayAsync()
@@ -1725,6 +1833,7 @@ namespace PsyCoopDX
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            if (lanWatcher != null) { lanWatcher.Stop(); lanWatcher = null; }
             StopLocalRelay(false);
             Theme.Changed -= OnThemeChanged;
             base.OnFormClosed(e);
