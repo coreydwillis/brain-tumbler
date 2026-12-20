@@ -1193,16 +1193,13 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(ed25519_verify(
             bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"), b"",
             bytes.fromhex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")))
-        try:
-            from cryptography.hazmat.primitives import serialization
-            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-        except ImportError:
-            self.skipTest("cryptography isn't installed")
-        key = Ed25519PrivateKey.generate()
-        pub = base64.b64encode(key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
+        # A fixed test key (seed 0..31) and its signature of this list for v9.9.9, so the check runs
+        # with no extra package.
+        pub = "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg="
         digest = "ab" * 32
         sums = f"{digest}  PsyCoopDX_v9.9.9.flatpak\n{'cd' * 32}  PsyCoopDX_v9.9.9_Windows_Setup.exe\n".encode()
-        sig = base64.b64encode(key.sign(release_message("v9.9.9", sums))).decode()
+        sig = "0IsorpCf5pYgYeyE3Ypin7WaK14qrzRQ8gnVnVrmIu5T/e3eOOe3m0uqyMccQBDUm97Gd5as+oMR95JVZtfzDQ=="
+        self.assertTrue(ed25519_verify(base64.b64decode(pub), release_message("v9.9.9", sums), base64.b64decode(sig)))
         self.assertEqual(signed_sha256(sums, sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v9.9.9"), digest)
         with self.assertRaises(ValueError):
             signed_sha256(sums + b"x", sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v9.9.9")
