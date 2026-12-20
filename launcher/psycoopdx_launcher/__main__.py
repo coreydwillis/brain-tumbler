@@ -17,6 +17,9 @@ from .core import (
     CHARACTER_DETAILS,
     CHARACTERS,
     GAMEMODE_SUMMARIES,
+    SHARED_SCORE_MODES,
+    TIMED_MODES,
+    mode_rules_preview,
     GAMEMODES,
     START_LEVEL_CATEGORIES,
     START_LEVELS,
@@ -2301,7 +2304,8 @@ def run_gui(
                 self.seeker_map_row.set_visible(mode_id == "hide_and_seek")
                 self.initial_seekers_row.set_visible(mode_id in ("hide_and_seek", "infection", "freeze_tag"))
                 self.tag_shield_row.set_visible(mode_id == "tag")
-                self.score_goal_row.set_visible(mode_id in ("figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"))
+                self.round_time_row.set_visible(mode_id in TIMED_MODES)
+                self.score_goal_row.set_visible(mode_id in SHARED_SCORE_MODES)
                 self._set_pill_style(self.mode_unlock_pill, "All 8 Powers & 48 Maps Unlocked", "psy-pill-ready")
             else:
                 if free_roam:
@@ -2478,7 +2482,14 @@ def run_gui(
             if hasattr(self, "mode_preview_badge") and hasattr(self, "mode_preview_desc"):
                 badge_txt, desc_txt = GAMEMODE_SUMMARIES.get(mode_id, (mode_lbl.upper(), ""))
                 self.mode_preview_badge.set_label(badge_txt)
-                self.mode_preview_desc.set_label(desc_txt)
+                preview = mode_rules_preview(
+                    mode_id,
+                    ROUND_TIME_OPTIONS[self.round_time_row.get_selected()][0],
+                    SCORE_GOAL_OPTIONS[self.score_goal_row.get_selected()][0],
+                    HIDE_TIME_OPTIONS[self.hide_time_row.get_selected()][0],
+                    TAG_SHIELD_OPTIONS[self.tag_shield_row.get_selected()][0],
+                )
+                self.mode_preview_desc.set_label(f"{desc_txt}\n{preview}" if preview else desc_txt)
 
         def _select_character_by_id(self, char_id: str, silent: bool = False) -> None:
             ids = [c[0] for c in CHARACTERS]

@@ -1566,6 +1566,11 @@ struct ContentView: View {
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
+                                let rules = PsyCoopCatalog.modeRulesPreview(model.hostGamemode, round: model.roundTimeSec,
+                                    score: model.scoreGoal, hiding: model.hideTimeSec, shield: model.tagShieldSec)
+                                if !rules.isEmpty {
+                                    Text(rules).font(.caption).foregroundColor(.secondary)
+                                }
                             }
                             .padding(.vertical, 4)
                         }
@@ -1644,13 +1649,15 @@ struct ContentView: View {
                         }
                     } else {
                         Section("Match Rules (All 8 Powers, Key Items & 48 Maps Unlocked)") {
-                            Picker("Round Length", selection: $model.roundTimeSec) {
-                                Text("1 minute (60s)").tag(60)
-                                Text("1.5 minutes (90s)").tag(90)
-                                Text("2 minutes (120s)").tag(120)
-                                Text("3 minutes (180s)").tag(180)
-                                Text("4 minutes (240s)").tag(240)
-                                Text("5 minutes (300s)").tag(300)
+                            if PsyCoopCatalog.timedModes.contains(model.hostGamemode) {
+                                Picker("Round Length", selection: $model.roundTimeSec) {
+                                    Text("1 minute (60s)").tag(60)
+                                    Text("1.5 minutes (90s)").tag(90)
+                                    Text("2 minutes (120s)").tag(120)
+                                    Text("3 minutes (180s)").tag(180)
+                                    Text("4 minutes (240s)").tag(240)
+                                    Text("5 minutes (300s)").tag(300)
+                                }
                             }
                             if model.hostGamemode == "hide_and_seek" {
                                 Picker("Hiding Countdown", selection: $model.hideTimeSec) {
@@ -1687,7 +1694,7 @@ struct ContentView: View {
                                     Text("8 seconds").tag(8)
                                 }
                             }
-                            if model.hostGamemode == "figment_hunt" || model.hostGamemode == "king_of_the_mind" || model.hostGamemode == "keep_away" || model.hostGamemode == "bounty_hunt" {
+                            if PsyCoopCatalog.sharedScoreModes.contains(model.hostGamemode) {
                                 Picker("Target Score", selection: $model.scoreGoal) {
                                     Text("100 points").tag(100)
                                     Text("150 points").tag(150)
