@@ -968,6 +968,9 @@ bool CoopNetworkManager::submit_retry_password(const std::string& password, Engi
 }
 
 void CoopNetworkManager::stop() {
+    world_event_budget_.fill({});
+    combat_event_budget_.fill({});
+    collect_budget_.fill({});
     active_night_level_.clear();
     active_night_base_.clear();
     if (connected_ && role_ == NetworkRole::Host && !coop_save_slot_.empty()) {
@@ -3261,18 +3264,34 @@ bool is_synced_world_message(const std::string& m) {
     return kMessages.count(m) > 0;
 }
 
-// A shared inventory item may only spawn a prop class, such as global.props.CobwebDuster.
+// A shared inventory item may only spawn a prop or collectible class, such as
+// global.collectibles.CobwebDuster: "<area>.props.<Name>" or "<area>.collectibles.<Name>".
+// With no class, the receiver checks the named object's own class before adding it.
 bool is_inventory_item_class(const std::string& cls) {
-    if (cls.empty()) return true; // the receiver only looks the item up by name
+    if (cls.empty()) return true;
     std::string low;
     low.reserve(cls.size());
     for (unsigned char c : cls) {
         if (!std::isalnum(c) && c != '_' && c != '.') return false;
         low.push_back(static_cast<char>(std::tolower(c)));
     }
-    const std::size_t pos = low.find(".props.");
-    return pos != std::string::npos && pos > 0 && pos + 7 < low.size() &&
-           low.find('.', pos + 7) == std::string::npos;
+    const std::size_t first = low.find('.');
+    if (first == std::string::npos || first == 0) return false;
+    const std::size_t second = low.find('.', first + 1);
+    if (second == std::string::npos || second + 1 >= low.size() || low.find('.', second + 1) != std::string::npos) {
+        return false;
+    }
+    const std::string kind = low.substr(first + 1, second - first - 1);
+    return kind == "props" || kind == "collectibles";
+}
+
+// Objects the bridge never relays as targets: the player, the game's globals and the mod's
+// own puppets. Mirrors the checks in the bridge's SendMessage and KillScript hooks.
+bool is_reserved_object_name(const std::string& name) {
+    std::string low;
+    low.reserve(name.size());
+    for (unsigned char c : name) low.push_back(static_cast<char>(std::tolower(c)));
+    return low.empty() || low == "dart" || low == "global" || low.find("psycoop") != std::string::npos;
 }
 
 } // namespace
@@ -3304,8 +3323,10 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
         case WorldEventKind::SavedVar:
             return !is_local_only_save_key(ev.key);
         case WorldEventKind::EntityMessage:
-            return ev.scope == players[sender].level_code && is_synced_world_message(ev.value);
+            return ev.scope == players[sender].level_code && is_synced_world_message(ev.value) &&
+                   !is_reserved_object_name(ev.key);
         case WorldEventKind::EntityDestroy:
+            return ev.scope == players[sender].level_code && !is_reserved_object_name(ev.key);
         case WorldEventKind::EnemyDamage:
         case WorldEventKind::TeamHeal:
         case WorldEventKind::ReviveAction:
@@ -3488,6 +3509,10 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     if (peer_index >= kMaxPlayers) return;
     auto& np = session_.network_players()[peer_index];
     if (!np.connected) return;
+    // The next player in this slot starts with a full budget.
+    world_event_budget_[peer_index] = {};
+    combat_event_budget_[peer_index] = {};
+    collect_budget_[peer_index] = {};
 
     const std::string departing_name = np.display_name.empty() ? ("Player " + std::to_string(peer_index)) : np.display_name;
     const bool was_in_my_map = !last_local_level_.empty() && np.level_code == last_local_level_;
@@ -4258,7 +4283,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 // A collected item is named, and its id is that name's hash, as publish_collected_entity
                 // sends it. Re-sending an item already collected scores nothing and isn't relayed.
                 if (entity.entity_name.empty() || entity.entity_id != hash_entity_name(entity.entity_name) ||
-                    was_collected || !take_sender_budget(collect_budget_[hdr.sender_global_index], 32.0f, 8.0f)) {
+                    is_reserved_object_name(entity.entity_name) || was_collected || !take_sender_budget(collect_budget_[hdr.sender_global_index], 32.0f, 8.0f)) {
                     return;
                 }
             }

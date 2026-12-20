@@ -2919,16 +2919,30 @@ if __psycoop_helpers_loaded == 1 then return end
 
     -- Checks an event from another player before it touches this game. These are the same
     -- rules the bridge uses for what it sends, so a normal peer never trips them.
+    function __psycoop_is_reserved_name(name)
+        if type(name) ~= "string" or name == "" or not strlower or not strfind then return 1 end
+        local n = strlower(name)
+        if n == "dart" or n == "global" or strfind(n, "psycoop", 1, 1) then return 1 end
+        return 0
+    end
+
+    -- Items that may be shared: "<area>.props.<Name>" or "<area>.collectibles.<Name>".
+    function __psycoop_is_shareable_item_class(cls)
+        if type(cls) ~= "string" or cls == "" or not strlower or not strfind then return 0 end
+        local c = strlower(cls)
+        if strfind(c, "^[%w_]+%.props%.[%w_]+$") or strfind(c, "^[%w_]+%.collectibles%.[%w_]+$") then return 1 end
+        return 0
+    end
+
     function __psycoop_accept_remote_event(kind, key, val)
         if kind == "S" then
             if __psycoop_is_local_only_save_key(key) == 1 then return 0 end
         elseif kind == "SM" then
-            if __psycoop_is_synced_world_msg(val) ~= 1 then return 0 end
+            if __psycoop_is_synced_world_msg(val) ~= 1 or __psycoop_is_reserved_name(key) == 1 then return 0 end
+        elseif kind == "KILL" then
+            if __psycoop_is_reserved_name(key) == 1 then return 0 end
         elseif kind == "INV" then
-            if type(val) == "string" and val ~= "" then
-                if not strfind or not strlower then return 0 end
-                if not strfind(strlower(val), "^[%w_]+%.props%.[%w_]+$") then return 0 end
-            end
+            if type(val) == "string" and val ~= "" and __psycoop_is_shareable_item_class(val) ~= 1 then return 0 end
         end
         return 1
     end
@@ -3216,7 +3230,7 @@ R"lua(                Global.goalManager:deactivate(key)
         elseif kind == "SM" then
             if FindScriptObject and SendMessage and val ~= "" then
                 local tgt = FindScriptObject(key)
-                if tgt then
+                if tgt and tgt ~= (Global and Global.player) and tgt ~= __psycoop_local_avatar then
                     local sender = (Global and Global.player) or tgt
                     SendMessage(sender, tgt, val, "")
                     if GamePrint then GamePrint('[psycoopdx] World sync msg: ' .. key .. ' -> ' .. val) end
@@ -3234,7 +3248,9 @@ R"lua(                Global.goalManager:deactivate(key)
             end
             if FindScriptObject then
                 local tgt = FindScriptObject(key)
-                if tgt and tgt ~= (Global and Global.player) and tgt ~= __psycoop_local_avatar then
+                local can_break = (__psycoop_is_combat_enemy and __psycoop_is_combat_enemy(tgt) == 1)
+                    or (tgt and __psycoop_is_syncable_destructible(key, tgt.Type) == 1)
+                if tgt and tgt ~= (Global and Global.player) and tgt ~= __psycoop_local_avatar and can_break then
                     if tgt.killSelf then
                         tgt:killSelf()
                     elseif KillScript then
@@ -3253,6 +3269,7 @@ R"lua(                Global.goalManager:deactivate(key)
                 if already == 0 then
                     local obj = nil
                     if FindScriptObject then obj = FindScriptObject(key) end
+                    if obj and __psycoop_is_shareable_item_class(obj.Type) ~= 1 then obj = nil end
                     if not obj and SpawnScript and val and val ~= "" then
                         obj = SpawnScript(val, key)
                     end
@@ -3280,6 +3297,7 @@ R"lua(                Global.goalManager:deactivate(key)
 
     function __psycoop_mark_collected(name)
         if not name or name == "" or not FindScriptObject then return end
+        if __psycoop_is_reserved_name(name) == 1 then return end
         local obj = FindScriptObject(name)
         if not obj then return end
         if obj == (Global and Global.player) or obj == __psycoop_local_avatar then return end

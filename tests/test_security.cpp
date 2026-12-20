@@ -2506,18 +2506,22 @@ int main() {
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EntityDestroy, "CAMA", "CampGate", "", false}));
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EntityMessage, "CASA", "Lili", "Teleport", false}));
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::InventoryItem, "CASA", "Boss", "global.characters.Linda", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::InventoryItem, "CASA", "Odd", "x.y.props.Thing", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EntityMessage, "CASA", "PsyCoopPuppet_1", "Kill", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EntityDestroy, "CASA", "Dart", "", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::InventoryItem, "CASA", "Salts", "global.collectibles.SmellingSalts", false}));
         pump(10);
         // The host is in CAMA, so it only stores the CASA door message; the count shows it was kept.
-        PSY_CHECK(host_saw("bLodgeDoorOpen") && host_saw("Duster"));
-        PSY_CHECK(!host_saw("maxLives") && !host_saw("Boss"));
-        PSY_CHECK(hnet.world_event_count() == 3);
+        PSY_CHECK(host_saw("bLodgeDoorOpen") && host_saw("Duster") && host_saw("Salts"));
+        PSY_CHECK(!host_saw("maxLives") && !host_saw("Boss") && !host_saw("Odd"));
+        PSY_CHECK(hnet.world_event_count() == 4);
 
         // A burst far beyond normal play is cut off.
         for (int i = 0; i < 120; ++i) {
             cnet.publish_world_event(WorldEvent{WorldEventKind::GoalActivate, "", "FloodGoal" + std::to_string(i), "", false});
         }
         pump(10);
-        PSY_CHECK(hnet.world_event_count() < 3 + 120);
+        PSY_CHECK(hnet.world_event_count() < 4 + 120);
 
         // A collected item scores once. Sending it again, or with an id that isn't its name's hash, does nothing.
         (void)hnet.drain_collected_records();
@@ -2536,6 +2540,11 @@ int main() {
         forged.entity_name = "FigmentBunch08";
         forged.revision = 1;
         cnet.publish_entity_state(forged);
+        EntityState puppet = again;
+        puppet.entity_name = "PsyCoopPuppet_2";
+        puppet.entity_id = hash_entity_name(puppet.entity_name);
+        puppet.revision = 1;
+        cnet.publish_entity_state(puppet);
         pump(8);
         PSY_CHECK(hnet.drain_collected_records().empty());
 
