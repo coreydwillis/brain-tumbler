@@ -52,6 +52,25 @@ public:
         if (down && capturing()) cancelled_.store(true, std::memory_order_relaxed);
     }
 
+    // Closes the wheel. Button and key releases may never arrive once another window is in front.
+    void focus_lost() {
+        held_.store(false, std::memory_order_relaxed);
+        hidden_keys_.fill(false);
+        if (capturing()) cancelled_.store(true, std::memory_order_relaxed);
+    }
+
+    // For key events on Linux and macOS, from the thread that reads them. Returns whether to hide a
+    // key press. A key hidden once stays hidden while it repeats, even after the wheel closes.
+    bool key_down(std::size_t key, bool hide, bool repeat) {
+        if (key >= hidden_keys_.size()) return hide;
+        if (!repeat) hidden_keys_[key] = hide;
+        return hidden_keys_[key];
+    }
+    bool key_hidden(std::size_t key) const { return key < hidden_keys_.size() && hidden_keys_[key]; }
+    void key_up(std::size_t key) {
+        if (key < hidden_keys_.size()) hidden_keys_[key] = false;
+    }
+
     // Returns what happened since the last call.
     MouseInput take() {
         MouseInput in;
@@ -76,6 +95,7 @@ private:
     std::atomic<bool> clicked_{false};
     std::atomic<bool> cancelled_{false};
     std::atomic<bool> held_{false};
+    std::array<bool, 512> hidden_keys_{}; // more than SDL 1.2 or macOS has
 };
 
 inline OverlayMouse& overlay_mouse() {
@@ -162,8 +182,20 @@ private:
 inline bool filter_sdl12_event(OverlayMouse& mouse, const std::uint8_t* event) {
     const bool hide = mouse.capturing();
     switch (event[0]) {
-    case 2: // SDL_KEYDOWN
-        return hide;
+    case 1: // SDL_ACTIVEEVENT: type, gain, state. 2 is SDL_APPINPUTFOCUS.
+        if (event[1] == 0 && (event[2] & 2) != 0) mouse.focus_lost();
+        return false;
+    case 2:   // SDL_KEYDOWN: type, which, state, pad, scancode, pad, key at 8
+    case 3: { // SDL_KEYUP
+        std::uint32_t key = 0;
+        std::memcpy(&key, event + 8, sizeof(key));
+        if (event[0] == 3) {
+            mouse.key_up(key);
+            return false;
+        }
+        // SDL doesn't mark repeats, but a hidden key can only come down again after its release.
+        return mouse.key_down(key, hide, mouse.key_hidden(key));
+    }
     case 4: { // SDL_MOUSEMOTION: type, which, state, pad, x, y, xrel, yrel
         std::int16_t rel[2];
         std::memcpy(rel, event + 8, sizeof(rel));
@@ -182,8 +214,7 @@ inline bool filter_sdl12_event(OverlayMouse& mouse, const std::uint8_t* event) {
 
 // macOS: the same for one NSEvent, by its type. Command shortcuts always go through.
 inline bool filter_ns_event(OverlayMouse& mouse, std::uint64_t type, double dx, double dy, bool command_held,
-                            bool repeat) {
-    static bool key_hidden = false; // events arrive on the main thread only
+                            bool repeat, std::size_t key = 0) {
     const bool hide = mouse.capturing();
     switch (type) {
     case 1: mouse.left_button(true); return hide;   // left down
@@ -192,9 +223,8 @@ inline bool filter_ns_event(OverlayMouse& mouse, std::uint64_t type, double dx, 
     case 5: case 6: case 7: case 27:                // moved, or dragged with any button
         mouse.move(static_cast<int>(std::lround(dx)), static_cast<int>(std::lround(dy)));
         return hide;
-    case 10: // key down. Repeats of a hidden key stay hidden after the wheel closes.
-        if (!repeat) key_hidden = hide && !command_held;
-        return key_hidden;
+    case 10: return mouse.key_down(key, hide && !command_held, repeat);
+    case 11: mouse.key_up(key); return false;
     default: return false;
     }
 }
