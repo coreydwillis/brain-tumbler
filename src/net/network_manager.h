@@ -368,7 +368,12 @@ private:
     bool local_character_applied_ = false;
     float intro_retry_accum_ = 0.0f;
     float client_join_wait_sec_ = 0.0f;
+    void warp_and_track_level(EngineAdapter& adapter, const std::string& level_code);
+    std::string normalize_observed_level(const std::string& raw_level);
+
     std::string start_level_ = "CAMA";
+    std::string active_night_level_;
+    std::string active_night_base_;
     std::string gamemode_ = "coop";
     bool relay_enabled_ = false;
     bool relay_registered_ = false;

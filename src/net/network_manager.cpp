@@ -864,8 +864,36 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
         adapter.show_hud_message(hud_message);
     }
     if (adapter.is_lua_ready()) {
-        adapter.warp_to_level("STMU");
+        warp_and_track_level(adapter, "STMU");
     }
+}
+
+void CoopNetworkManager::warp_and_track_level(EngineAdapter& adapter, const std::string& level_code) {
+    if (level_code.size() > 6 && level_code.compare(level_code.size() - 6, 6, "_NIGHT") == 0) {
+        active_night_level_ = level_code;
+        active_night_base_ = level_code.substr(0, level_code.size() - 6);
+    } else {
+        active_night_level_.clear();
+        active_night_base_.clear();
+    }
+    adapter.warp_to_level(level_code);
+}
+
+std::string CoopNetworkManager::normalize_observed_level(const std::string& raw_level) {
+    if (raw_level.empty() || active_night_base_.empty()) {
+        return raw_level;
+    }
+    // Psychonauts' GetCurrentLevelName() returns the 4-letter base code (e.g. "CAGP")
+    // even when a *_NIGHT packfile (e.g. "CAGP_NIGHT.ppf") is loaded. Preserve the
+    // full *_NIGHT code in C++ across Lua VM resets so joiners load the same night map.
+    if (raw_level == active_night_base_) {
+        return active_night_level_;
+    }
+    if (raw_level != active_night_level_ && !is_intro_or_menu_level(raw_level)) {
+        active_night_level_.clear();
+        active_night_base_.clear();
+    }
+    return raw_level;
 }
 
 void CoopNetworkManager::leave_multiplayer(EngineAdapter& adapter) {
@@ -933,6 +961,8 @@ bool CoopNetworkManager::submit_retry_password(const std::string& password, Engi
 }
 
 void CoopNetworkManager::stop() {
+    active_night_level_.clear();
+    active_night_base_.clear();
     if (connected_ && role_ == NetworkRole::Host && !coop_save_slot_.empty()) {
         save_coop_progress(nullptr, true);
     }
@@ -1170,7 +1200,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             adapter.apply_saved_progression(saved_);
         }
     }
-    const std::string current_level = lua_ready ? adapter.get_current_level_code() : std::string{};
+    const std::string current_level = lua_ready ? normalize_observed_level(adapter.get_current_level_code()) : std::string{};
 
     // 1c. Skip main menu and drop straight into the shared world.
     // Wait until Psychonauts actually finishes StartUp() and loads the menu level (e.g. STMU)
@@ -1195,7 +1225,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             intro_retry_accum_ = 0.0f;
             adapter.show_hud_message("[psycoopdx] Joining " + session_.network_players()[0].display_name +
                                      " in " + host_lvl + "...");
-            adapter.warp_to_level(host_lvl);
+            warp_and_track_level(adapter, host_lvl);
         }
     }
 
@@ -1224,12 +1254,12 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                                              ? ("[psycoopdx] Resuming Co-op Save (" + coop_save_slot_ + ") in " +
                                                 WorldRegistry::friendly_name(target_lvl) + "...")
                                              : ("[psycoopdx] Loading " + WorldRegistry::friendly_name(target_lvl) + "..."));
-                adapter.warp_to_level(target_lvl);
+                warp_and_track_level(adapter, target_lvl);
             } else {
                 intro_retry_accum_ += dt_seconds;
                 if (intro_retry_accum_ >= 3.0f) {
                     intro_retry_accum_ = 0.0f;
-                    adapter.warp_to_level(target_lvl);
+                    warp_and_track_level(adapter, target_lvl);
                 }
             }
         }
@@ -2006,7 +2036,7 @@ bool CoopNetworkManager::teleport_to_teammate(EngineAdapter& adapter) {
         pending_arrival_timeout_sec_ = 12.0f;
         adapter.play_sound_cue("CensorPortalSwoosh");
         adapter.show_hud_message("[psycoopdx] Warping to " + tp.display_name + " in " + tp.level_code + "...");
-        adapter.warp_to_level(tp.level_code);
+        warp_and_track_level(adapter, tp.level_code);
         return true;
     }
 
@@ -2049,7 +2079,7 @@ bool CoopNetworkManager::teleport_to_player(const std::string& query, EngineAdap
         pending_arrival_timeout_sec_ = 12.0f;
         adapter.play_sound_cue("CensorPortalSwoosh");
         adapter.show_hud_message("[psycoopdx] Warping to " + tp.display_name + " in " + tp.level_code + "...");
-        adapter.warp_to_level(tp.level_code);
+        warp_and_track_level(adapter, tp.level_code);
         return true;
     }
     if (interpolators_[target].has_state()) {
@@ -2137,7 +2167,7 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
     pending_arrival_level_.clear();
     adapter.play_sound_cue("CensorPortalSwoosh");
     adapter.show_hud_message("[psycoopdx] Traveling to " + WorldRegistry::short_label(*resolved) + "...");
-    adapter.warp_to_level(*resolved);
+    warp_and_track_level(adapter, *resolved);
     return true;
 }
 
@@ -2152,7 +2182,7 @@ bool CoopNetworkManager::return_to_main_hub(EngineAdapter& adapter) {
     pending_arrival_level_.clear();
     adapter.play_sound_cue("CensorPortalSwoosh");
     adapter.show_hud_message("[psycoopdx] Returning to Main Hub (Campgrounds)...");
-    adapter.warp_to_level("CAMA");
+    warp_and_track_level(adapter, "CAMA");
     return true;
 }
 
@@ -2274,7 +2304,7 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
         adapter.show_hud_message("[psycoopdx] Connect to a lobby before opening a Psychic Portal.");
         return false;
     }
-    const std::string cur_level = adapter.get_current_level_code();
+    const std::string cur_level = normalize_observed_level(adapter.get_current_level_code());
     if (cur_level.empty() || !is_safe_level_name(cur_level) || is_intro_or_menu_level(cur_level)) {
         adapter.show_hud_message("[psycoopdx] Enter a playable map before dropping a Psychic Portal.");
         return false;
@@ -2386,7 +2416,7 @@ bool CoopNetworkManager::drop_team_checkpoint(EngineAdapter& adapter) {
         adapter.show_hud_message("[psycoopdx] Team Checkpoints are disabled during active " + blocked_mode + " rounds.");
         return false;
     }
-    const std::string cur_level = adapter.get_current_level_code();
+    const std::string cur_level = normalize_observed_level(adapter.get_current_level_code());
     if (cur_level.empty() || !is_safe_level_name(cur_level) || is_intro_or_menu_level(cur_level)) {
         adapter.show_hud_message("[psycoopdx] Enter a playable map before placing a Team Checkpoint.");
         return false;
@@ -2436,7 +2466,7 @@ bool CoopNetworkManager::warp_to_team_checkpoint(EngineAdapter& adapter) {
         adapter.show_hud_message("[psycoopdx] No Team Checkpoint set yet! Drop one with /checkpoint (or F2).");
         return false;
     }
-    const std::string cur_level = adapter.get_current_level_code();
+    const std::string cur_level = normalize_observed_level(adapter.get_current_level_code());
     if (cur_level != cp->level_code) {
         adapter.play_sound_cue("MenuCancel");
         adapter.show_hud_message("[psycoopdx] Team Checkpoint is in " + WorldRegistry::short_label(cp->level_code) +
@@ -2510,7 +2540,7 @@ bool CoopNetworkManager::enter_world_portal(std::uint8_t owner_slot, EngineAdapt
         adapter.show_hud_message("[psycoopdx] That Psychic Portal has closed.");
         return false;
     }
-    const std::string cur_level = adapter.get_current_level_code();
+    const std::string cur_level = normalize_observed_level(adapter.get_current_level_code());
     if (portal->source_level != cur_level) {
         return false;
     }
@@ -2993,7 +3023,7 @@ void CoopNetworkManager::broadcast_warp(const std::string& level_code, EngineAda
     pending_cu_entry_ = false;
     pending_cu_attempts_ = 0;
     if (adapter) {
-        adapter->warp_to_level(level_code);
+        warp_and_track_level(*adapter, level_code);
     }
 
     PacketWriter w;
@@ -3013,7 +3043,7 @@ void CoopNetworkManager::warp_player_to_level(std::uint8_t target_index,
         pending_cu_entry_ = false;
         pending_cu_attempts_ = 0;
         if (adapter) {
-            adapter->warp_to_level(level_code);
+            warp_and_track_level(*adapter, level_code);
         }
         return;
     }
@@ -3944,7 +3974,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     client_joined_host_level_ = true;
                     intro_warp_sent_ = true;
                     adapter.show_hud_message("[psycoopdx] Joining " + players[0].display_name + " in " + start_level_ + "...");
-                    adapter.warp_to_level(start_level_);
+                    warp_and_track_level(adapter, start_level_);
                 }
             }
             if (!was_connected) {
@@ -3997,7 +4027,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     client_joined_host_level_ = true;
                     intro_warp_sent_ = true;
                     adapter.show_hud_message("[psycoopdx] Joining " + players[0].display_name + " in " + level + "...");
-                    adapter.warp_to_level(level);
+                    warp_and_track_level(adapter, level);
                 }
             }
             if (role_ == NetworkRole::Host) {
@@ -4425,7 +4455,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     pending_arrival_level_ = level;
                     pending_arrival_timeout_sec_ = 12.0f;
                 }
-                adapter.warp_to_level(level);
+                warp_and_track_level(adapter, level);
             }
             break;
         }
