@@ -77,6 +77,7 @@ namespace PsyCoopDX
         public string ServerName = "";
         public string RelayHost = "";
         public int RelayPort = 27779;
+        public bool Joinable = true;
     }
 
     sealed class RelayQueryResult
@@ -781,6 +782,15 @@ namespace PsyCoopDX
             }
         }
 
+        // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
+        const string PsyNetGame = "psychonauts";
+        const string ProtocolVersion = "1";
+
+        static RelayQueryResult UnsupportedGame(Tuple<string, int> server)
+        {
+            return new RelayQueryResult { Message = server.Item1 + ":" + server.Item2 + " doesn't host Psychonauts rooms." };
+        }
+
         public static RelayQueryResult PingRelayServer(string relaySpec)
         {
             var hp = ParseRelayHostPort(relaySpec, 27779);
@@ -791,13 +801,14 @@ namespace PsyCoopDX
                 {
                     udp.Client.ReceiveTimeout = 1200;
                     var sw = Stopwatch.StartNew();
-                    var req = Encoding.UTF8.GetBytes("PSYRELAY1|PING");
+                    var req = Encoding.UTF8.GetBytes("PSYRELAY1|PING|" + PsyNetGame);
                     udp.Connect(hp.Item1, hp.Item2);
                     udp.Send(req, req.Length);
                     var ep = new IPEndPoint(IPAddress.Any, 0);
                     var bytes = udp.Receive(ref ep);
                     int ms = Math.Max(1, (int)sw.ElapsedMilliseconds);
                     var parts = Encoding.UTF8.GetString(bytes).Trim().Split('|');
+                    if (parts.Length >= 2 && parts[0] == "PSYRELAY1" && parts[1] == "UNSUPPORTED_GAME") return UnsupportedGame(hp);
                     if (parts.Length >= 2 && parts[0] == "PSYRELAY1" && parts[1] == "PONG")
                     {
                         int pub = 0;
@@ -835,7 +846,7 @@ namespace PsyCoopDX
                 {
                     udp.Client.ReceiveTimeout = 350;
                     var sw = Stopwatch.StartNew();
-                    var req = Encoding.UTF8.GetBytes("PSYRELAY1|LIST2");
+                    var req = Encoding.UTF8.GetBytes("PSYRELAY1|LIST3|" + PsyNetGame);
                     bool answeredChallenge = false;
                     var strictUtf8 = new UTF8Encoding(false, true);
                     udp.Connect(hp.Item1, hp.Item2);
@@ -854,23 +865,24 @@ namespace PsyCoopDX
                             if (!answeredChallenge && parts.Length == 3 && parts[0] == "PSYRELAY1" &&
                                 parts[1] == "LIST_CHALLENGE" && Regex.IsMatch(parts[2], @"\A[0-9]{1,20}-[0-9]{1,20}\z"))
                             {
-                                var proof = Encoding.ASCII.GetBytes("PSYRELAY1|LIST2|" + parts[2]);
+                                var proof = Encoding.ASCII.GetBytes("PSYRELAY1|LIST3|" + PsyNetGame + "|" + parts[2]);
                                 udp.Send(proof, proof.Length);
                                 answeredChallenge = true;
                                 continue;
                             }
+                            if (parts.Length >= 2 && parts[0] == "PSYRELAY1" && parts[1] == "UNSUPPORTED_GAME") return UnsupportedGame(hp);
                             if (parts.Length >= 2 && parts[0] == "PSYRELAY1" && parts[1] == "LIST_END")
                             {
                                 reachable = true;
                                 break;
                             }
-                            if (parts.Length >= 10 && parts[0] == "PSYRELAY1" && parts[1] == "LOBBY")
+                            if (parts.Length >= 13 && parts[0] == "PSYRELAY1" && parts[1] == "LOBBY")
                             {
                                 reachable = true;
                                 int port;
                                 if (!int.TryParse(parts[4], out port) || port < 1 || port > 65535) continue;
-                                bool hasPw = parts.Length >= 11 && parts[10] == "1";
-                                var rawName = parts.Length >= 12 ? parts[11] : "";
+                                bool hasPw = parts[10] == "1";
+                                var rawName = parts[11];
                                 if (!IsRoomCode(parts[2]) || !ValidPublicName(parts[9], 32) ||
                                     !ValidPublicName(rawName, 48)) continue;
                                 var hostName = parts[9].Trim();
@@ -889,6 +901,7 @@ namespace PsyCoopDX
                                     ServerName = sName,
                                     RelayHost = hp.Item1,
                                     RelayPort = hp.Item2,
+                                    Joinable = parts[12] == ProtocolVersion,
                                 };
                             }
                         }

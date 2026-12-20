@@ -252,7 +252,7 @@
         ],
         [
           "platforms/windows/launcher/PsyCoopCore.cs",
-          "PSYRELAY1|LIST2"
+          "PSYRELAY1|LIST3"
         ],
         [
           "platforms/windows/launcher/PsyCoopCore.cs",
@@ -270,7 +270,7 @@
         ],
         [
           "launcher/psycoopdx_launcher/network_helpers.py",
-          "PSYRELAY1|LIST2"
+          "PSYRELAY1|LIST3"
         ],
         [
           "launcher/psycoopdx_launcher/core.py",
@@ -288,7 +288,7 @@
         ],
         [
           "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift",
-          "PSYRELAY1|LIST2"
+          "PSYRELAY1|LIST3"
         ],
         [
           "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift",

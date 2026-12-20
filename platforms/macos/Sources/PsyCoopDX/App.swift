@@ -145,7 +145,7 @@ final class LauncherModel: ObservableObject {
     @Published var localRelayRunning: Bool = false
     @Published var localRelayAddress: String = ""
     @Published var discoveredDirectory: String = LauncherModel.defaultPsyNetDirectory
-    @Published var showHostAdvancedRelay: Bool = false {
+    @Published var showHostAdvancedRelay: Bool = !(UserDefaults.standard.string(forKey: "psycoop.relayServer") ?? "").isEmpty {
         didSet {
             if oldValue != showHostAdvancedRelay {
                 relayTestStatus = nil
@@ -153,7 +153,7 @@ final class LauncherModel: ObservableObject {
             }
         }
     }
-    @Published var showJoinAdvancedRelay: Bool = false {
+    @Published var showJoinAdvancedRelay: Bool = !(UserDefaults.standard.string(forKey: "psycoop.relayServer") ?? "").isEmpty {
         didSet {
             if oldValue != showJoinAdvancedRelay {
                 relayTestStatus = nil
@@ -556,7 +556,7 @@ final class LauncherModel: ObservableObject {
     }
 
     var isCustomRelayEnabled: Bool {
-        showHostAdvancedRelay || showJoinAdvancedRelay
+        !relayServer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var activeDirectoryServer: String {
@@ -712,12 +712,8 @@ final class LauncherModel: ObservableObject {
         selectedTab = .join
         joinCode = trimmed
         if let bundled = NetworkUtils.parseOnlineInvite(trimmed) {
-            let spec = "\(bundled.host):\(bundled.port)"
-            if spec.lowercased() != discoveredDirectory.lowercased() {
-                relayServer = spec
-                showJoinAdvancedRelay = true
-            }
-            recordRecentRelay(spec)
+            // Joining uses the invite's own server, so the player's server setting stays as it is
+            recordRecentRelay("\(bundled.host):\(bundled.port)")
         }
         showToast("Loaded invite: \(joinTargetInfo.summary)")
     }
@@ -1021,13 +1017,16 @@ final class LauncherModel: ObservableObject {
         case .roomCode:
             if info.ready {
                 recordRecentRelay("\(info.host):\(info.port)")
-                if pw.isEmpty,
-                   let directory = queriedOnlineRelay,
+                if let directory = queriedOnlineRelay,
                    directory.host.caseInsensitiveCompare(info.host) == .orderedSame,
                    directory.port == info.port,
                    let match = onlineLobbies.first(where: {
-                       $0.roomCode.caseInsensitiveCompare(info.roomCode) == .orderedSame && $0.hasPassword
+                       $0.roomCode.caseInsensitiveCompare(info.roomCode) == .orderedSame && (!$0.joinable || ($0.hasPassword && pw.isEmpty))
                    }) {
+                    guard match.joinable else {
+                        showToast("This room uses a different version of PsyCoopDX. You and the host both need the latest one.")
+                        return
+                    }
                     passwordPromptText = ""
                     passwordPromptTarget = PasswordPromptTarget(
                         title: match.serverName,
@@ -1334,6 +1333,12 @@ struct ContentView: View {
                 model.testRelayConnection()
             }
             .disabled(model.isTestingRelay)
+            Button("Use Default") {
+                model.relayServer = ""
+                model.refreshOnlineLobbies(silent: true)
+            }
+            .disabled(!model.isCustomRelayEnabled)
+            .help("Clear the custom server and go back to the default one")
         }
         if !model.recentRelays.isEmpty {
             HStack(spacing: 6) {
@@ -1853,7 +1858,7 @@ struct ContentView: View {
                                         ?? room.gamemode.replacingOccurrences(of: "_", with: " ").capitalized
                                     PillBadge(text: onlineModeName.components(separatedBy: " (").first ?? onlineModeName, tint: .accentColor)
                                     PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
-                                    Button("Join") {
+                                    Button(room.joinable ? "Join" : "Other Version") {
                                         guard let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.activeDirectoryServer, defaultPort: 27779) else {
                                             model.showToast("Enter a valid Custom PsyNet Server (host:port) under Advanced before joining.")
                                             return
@@ -1877,7 +1882,10 @@ struct ContentView: View {
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .controlSize(.small)
+                                    .disabled(!room.joinable)
+                                    .help(room.joinable ? "" : "This room uses a different version of PsyCoopDX. You and the host both need the latest one.")
                                 }
+                                .opacity(room.joinable ? 1 : 0.5)
                             }
                         }
                     }
@@ -2233,8 +2241,8 @@ struct ContentView: View {
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("8-Slice Radial Emote Wheel").font(.headline)
-                        Text("Pick Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG with character-specific animations & voice lines.").font(.caption).foregroundColor(.secondary)
+                        Text("Emote Wheel").font(.headline)
+                        Text("Point with the mouse and click, or use the arrow keys and Enter. Your character stays still until you pick.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "B")

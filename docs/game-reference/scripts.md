@@ -1,0 +1,1600 @@
+# Game Script Classes
+
+All 1594 script classes, where each one is loaded, and the functions it defines. `name/2` takes two arguments, and the first is usually the object itself.
+
+Built by `python scripts/game_files.py reference` from an installed game. Names only, no game content.
+
+- **Actor** (always): angleBetween/4, applyOrientation/5, autoWalkTo/9, closeUp/4, distance/4, endStateConfused/1, endStatePathWalkTo/1, enterStatePathWalkTo/8, findBestTurnCombo/2, getHead/1, getHeight/1, getITMHeight/1, isFacing/5, moveTo/9, pathWalkTo/9, playAllAnims/1, rotateLSO/4, rotateTowards2DBlocking/5, scaleLSO/3, setAppropriateMovementType/7, SetLookThing/2, stateConfused/1, statePathWalkTo/1, turnByAngle/4, turnFor/4, turnTo/6, turnToOrientation/4, walkTo/5, walkTo_relgrav/5, Actor/1
+- **as.ASCO** (ASCO): getHintResponse/1, stateLevelPlay/1, ASCO/1
+- **as.ASCOCutscenes** (ASCO): setCrispinPOV/2, stateBVIncomplete/1, stateCleanupCSBVIncomplete/1, stateCleanupCSCrispinInteraction/1, stateCleanupCSCrispinIntro/1, stateCleanupCSEdgarCured/1, stateCleanupCSEdgarNotCured/1, stateCleanupCSFredIntroduction/1, stateCleanupCSLevelIntro/1, stateCleanupCSOpenDoors/1, stateCleanupCSWWComplete/1, stateCrispinInteraction/1, stateCrispinIntro/1, stateEdgarCured/1, stateEdgarNotCured/1, stateFredIntroduction/1, stateLevelIntro/1, stateOpenDoors/1, stateWWComplete/1, ASCOCutscenes/1
+- **as.ASGR** (ASGR): getHintResponse/1, onSnubbedByCrows/3, onTalkToCrows/3, startAndStopMusic/1, stateLevelSetup/1, stateMMIncomplete/1, stateSnubbedByCrows/1, stateStartMusic/1, stateTalkToCrows/1, stateTestCam/1, stateTHIncomplete/1, ASGR/1
+- **as.ASGRCutscenes** (ASGR): beginStateLungfishWhistleA/1, stateCleanupCSDialogueIntro1/1, stateCleanupCSDialogueIntro2/1, stateCleanupCSDialogueIntro3/1, stateCleanupCSDialogueIntro4/1, stateCleanupCSGloriaInteraction/1, stateCleanupCSGloriaIntro/1, stateCleanupCSMilkmanTransformation/1, stateCleanupCSTHCompleted/1, stateDialogueIntro1/1, stateDialogueIntro2/1, stateDialogueIntro3/1, stateDialogueIntro4/1, stateGloriaInteraction/1, stateGloriaIntro/1, stateMilkmanTransformation/1, stateTHCompleted/1, ASGRCutscenes/1
+- **as.ASLB** (ASLB): getHintResponse/1, killAllConversations/1, onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, stateLevelSetup/1, statePlayTeaRoomIntro/1, ASLB/1
+- **as.ASLBCutscenes** (ASLB): stateCleanupCSElevatorDrop1/1, stateCleanupCSLobotoBustsRaz/1, stateCleanupCSStairsPuzzle/1, stateCleanupCSTeaRoomBusted/1, stateCleanupCSTKPokey/1, stateStairsPuzzle/1, stateTKPokey/1, ASLBCutscenes/1
+- **as.ASLevelScript** (ASCO ASGR ASRU ASUP): ASLevelScript/1
+- **as.ASRU** (ASRU): getHintResponse/1, onEnteredTriggerVolume/3, stateIntroScenes/1, ASRU/1
+- **as.ASUP** (ASUP): getHintResponse/1, onEnteredTriggerVolume/3, ASUP/1
+- **as.characters.AS_Boyd** (ASGR): beginStateDialogue/1, beginStatePatrol/1, endStateDialogue/1, endStatePatrol/1, interrupt/1, onBasicBraining/3, onCollide/3, onRestartRant/1, onTutorialChoice/4, onWaypointWrap/1, resume/1, stateDialogue/1, stateDialogueRepeated/1, stateDraw1/1, stateDraw2/1, stateDraw3/1, stateFeatherReact/1, stateFlinch/1, stateParanoia1/1, stateParanoia2/1, stateParanoia3/1, stateParanoia4/1, stateParanoia5/1, statePatrol/1, stateTurnToPlayer/1, stateWhistleReact/1, AS_Boyd/1
+- **as.characters.AS_BoydRant** (ASGR): advancedMutter/1, mutter/1, onRant/1, onShutUp/1, onSidetrack/2, setupRantArrays/1, speak/3, stateChooseTermOrSemi/1, stateCutscene1/1, stateDoMutter/1, stateGateLocked/1, stateLinkBack/1, stateLoopingAction/1, stateSemiterminal/1, stateStartLevel/1, stateStartRant/1, stateTerminal/1, stateTransitional/1, stateVictim/1, AS_BoydRant/0
+- **as.characters.AS_ClairvoyanceCrow** (ASCO ASGR): endStateStandIdle/1, stateFlyBack/1, stateStandIdle/1, AS_ClairvoyanceCrow/1
+- **as.characters.AS_Crow** (ASCO ASGR): endStateStandIdle/1, stateFlyBack/1, stateStandIdle/1, AS_Crow/1
+- **as.characters.AS_Crow_Bucket** (ASCO): beginStateDown/1, beginStateStandIdle/1, beginStateWallLand/1, endStateDown/1, endStateStandIdle/1, endStateWallLand/1, moveToObj/5, onBucketDone/1, onBucketDown/3, onBucketUp/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateDown/1, stateFlyBack/1, stateScatter/1, stateStandIdle/1, stateUp/1, stateWallLand/1, AS_Crow_Bucket/0
+- **as.characters.AS_Crow_Statue** (ASCO ASGR): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateFlyAway/1, stateScatter/1, AS_Crow_Statue/1
+- **as.characters.AS_CrowBase** (ASCO ASGR ASLB): beginStateAttackPlayer/1, beginStateFlyAway/1, beginStateLand/1, endStateAttackPlayer/1, endStateFlyAway/1, endStateFlyIdle/1, endStateFuss/1, endStateLand/1, endStatePeckJar/1, endStateReady/1, endStateStandIdle/1, hopTowardsTarget/4, onActivate/1, onCollide/3, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateAttackPlayer/1, stateFlyAway/1, stateFlyBack/1, stateFlyIdle/1, stateFuss/1, stateLand/1, statePeckJar/1, stateReady/1, stateReturnToCenter/1, stateScatter/1, stateStandIdle/1, stateWallLand/1, AS_CrowBase/1
+- **as.characters.AS_CrowController** (ASCO ASGR): onBack/3, onScattered/3, AS_CrowController/0
+- **as.characters.AS_CrowFlocking** (ASGR): AS_CrowFlocking/1
+- **as.characters.AS_CrowFlocking_ASGRCliff** (ASGR): beginStateFlySpecial1/1, beginStateFlySpecial3/1, endStateFlySpecial1/1, endStateFlySpecial2/1, endStateFlySpecial3/1, stateFlyBackSpecial1/1, stateFlyBackSpecial2/1, stateFlyBackSpecial3/1, stateFlySpecial1/1, stateFlySpecial2/1, stateFlySpecial3/1, AS_CrowFlocking_ASGRCliff/1
+- **as.characters.AS_CrowSpawn** (ASGR): onBack/3, onScattered/3, AS_CrowSpawn/0
+- **as.characters.AS_Edgar** (ASCO): beginStatePaint/1, killCardHouse/1, onBasicBraining/3, onBrainingDone/3, onCanDestroy/3, onCardHouseCollapsed/3, onItem/3, onTKFail/1, positionPaintingForCutscene/1, setCameraLookAtPlayer/1, setLookThing/2, stateBeingBrained/1, stateCleanupCSCuredASEI/1, stateCleanupCSEdgarIntro/1, stateConfused/1, stateFireStarting/1, stateGotPsiBlasted/1, statePaint/1, statePokeylopeDialog/1, stateReady/1, stateRebuildCards/1, stateSeaUrchinWhistleDialog/1, stateStackCards/1, AS_Edgar/1
+- **as.characters.AS_Fred** (ASCO): checkPieceDistance/4, endStateTestTurnAnimationFred/1, endStateTestTurnAnimationHop/1, endStateTestTurnAnimationNapoleon/1, initPiece/2, initPieces/1, losePiece/1, onLevelIntroDone/1, onWWComplete/1, onWWIncomplete/1, selectDropPoint/1, selectPiece/1, setCameraLookAtEntity/7, stateDropPiece/1, stateNap/1, statePickUpPiece/1, stateReady/1, stateTestTurnAnimationFred/1, stateTestTurnAnimationHop/1, stateTestTurnAnimationNapoleon/1, stateTurnToRaz/1, stateWalkToDropPoint/1, stateWalkToPiece/1, stateWalkToRaz/1, stateWWIncomplete/1, TestTurn/4, AS_Fred/1, constructor/0
+- **as.characters.AS_Gloria** (ASGR): chaseRaz/1, drFilter/1, haltState/1, onActivatedTrophy/3, onBasicBraining/3, onBrainingDone/3, onCrossedTriggerPlane/3, onGIODestroy/3, onResumeState/1, onTutorialChoice/4, resumeState/1, setCameraLookAtEntity/5, setLookThing/2, stateChasePlayer/1, stateCleanupCutsceneTROPHYREJECTION/1, statePsiReaction/1, stateReady/1, stateTHComplete/1, stateWalkBack/1, stateWander/1, walkTo/4, AS_Gloria/1
+- **as.characters.AS_Orderly** (ASCO): checkForAllItems/1, HasAllItems/1, onActivate/1, onBasicBraining/3, onDusted/1, onFireStarting/3, onItem/3, onNewMoveMelee/1, onPsiBlast/3, onSquash/1, orientMe/4, stateBasicBrainingSayLine/1, stateConfused/1, stateFireStartingSayLine/1, statePsiBlastSayLine/1, stateReady/1, stateTaunt/1, AS_Orderly/1
+- **as.characters.BrainRaz** (ASRU): clearInventory/1, onTKPickup/3, onTKRelease/3, onTriggerSurface/4, releaseRaz/1, stateTrackRaz/1, takeOverRaz/1, BrainRaz/1
+- **as.characters.BrainTankClaw** (ASLB): give/1, stateGive/1, stateTake/1, take/1, BrainTankClaw/1
+- **as.characters.Lili** (ASLB): manThatLockIsTough/1, notImmune/1, onActivateChatterDone/1, onDusted/1, onItem/3, onNewMoveMelee/1, onPsiBlast/1, onPsiBlastReflected/1, onSquash/1, onTKFail/1, setPostLobatoBlastedStuff/1, statePsiBlast/1, stateReunionScene/1, Lili/1
+- **as.characters.Lobato** (ASLB): attachPokeyForCutscene/1, beginPostLobatoBlasted/1, beginStateAttach/1, beginStateBackToPedestal/1, beginStateBench/1, beginStateLobatoBlasted/1, beginStatePedestal/1, beginStateTank/1, beginStateToBench/1, beginStateToPedestal/1, beginStateToTank/1, blastForCutscene/1, blastHitForCutscene/1, dropOutDaWindow/1, playBustScenes/1, putBrainInTankForCutscene/1, setHomePosition/1, stateAttach/1, stateBackAtPedestal/1, stateBackToPedestal/1, stateBench/1, stateLobatoBlasted/1, statePedestal/1, statePostLobatoBlasted/1, stateRazCaught/1, stateTank/1, stateToBench/1, stateToPedestal/1, stateToTank/1, Lobato/1
+- **as.characters.Milkman** (ASGR): beginStateThrow/1, onBasicBraining/1, stateCutsceneWalk/1, stateFeatherReact/1, stateFinalWalk/1, stateThrow/1, stateTransitionFromOpenGate/1, Milkman/1
+- **as.characters.Milla** (ASLB): beginStateBlast/1, onItem/3, rebrain/1, standingSphere/1, startBlast/1, stateBlast/1, Milla/1
+- **as.characters.Pokeylope** (ASLB): activateCakeFollowing/1, beginStateCheckForCake/1, onActivate/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onFireFail/1, onTKPickup/1, onTKRelease/3, spin180/1, stateCheckForCake/1, stateFindCake/1, stateLobatoSmellsTurtle/1, stateTKPokey/1, stateTowardsEnter/1, stateTowardsExit/1, Pokeylope/1
+- **as.characters.Sasha** (ASLB): beginStateBlast/1, onItem/3, rebrain/1, standingSphere/1, startBlast/1, stateBlast/1, Sasha/1
+- **as.characters.ScarySheegor** (ASUP): endStateLightning/1, goActorModeForCutscene/1, lightningForCutscene/1, onEndSpotted/1, revealSheegor/1, scare/2, stateLightning/1, statePreScare/1, stateScare/1, unActorModeForCutscene/1, ScarySheegor/1
+- **as.characters.Sheegor** (ASLB): choosePsiReactFilter/2, onFirstLineDone/1, onItem/3, setHomePosition/1, setPostGotPokeylope/1, stateCakeReact/1, stateReceivedPokey/1, Sheegor/1
+- **as.characters.StairsCrow** (ASLB): doAngryCaw/1, endStateStandIdle/1, stateReturnToIdle/1, stateStandIdle/1, StairsCrow/1
+- **as.characters.TKBrainTank** (ASRU): damageRaz/1, firePsiBlast/1, firePsiBlastPOW/1, getShootOrigin/1, goTargettable/1, goUntargettable/1, listenerRazRespawn/1, onTimer/2, onTKCollide/1, playITMFX/1, propRock/1, reloadTankIsDeadStuff/1, resetBattle/1, setUpRazIntoTank/1, smashGlassForCutscene/1, startBattle/1, startRefillForCutscene/1, stateBrainRaz/1, stateFaceRaz/1, statePostCutscene/1, stateRazIntoTank/1, stateRazIsABrainNowStuff/1, stateRazKilledTankButIsNotYetABrainStuff/1, stateWin/1, tankHit/1, TKBrainTank/1
+- **as.characters.TKBrainTankChill** (ASRU): decide/1, endMode/1, stateChill/1, TKBrainTankChill/1
+- **as.characters.TKBrainTankClaw** (ASRU): drop/1, endStateMoveTowardsGoal/1, endStateSmack/1, grab/2, moveTowardsGoal/2, positionAbove/1, smack/2, stateDrop/1, stateGrab/1, stateMoveTowardsGoal/1, stateSmack/1, TKBrainTankClaw/1
+- **as.characters.TKBrainTankFillWall** (ASRU): decide/1, endMode/1, stateFillWall/1, TKBrainTankFillWall/1
+- **as.effects.ASRU_BlastChargeFX** (ASRU): createHeadCharge1/2, createHeadCharge2/2, createHeadCharge3/2, ASRU_BlastChargeFX/1
+- **as.effects.ASUP_ToxicFX** (ASRU ASUP): createBubbles/2, createMist/2, ASUP_ToxicFX/1
+- **as.effects.BadRockFX** (ASRU): createFill/2, createLines/2, BadRockFX/1
+- **as.effects.BrainFailFX** (ASLB): createLightning/2, createOrangeDots/2, createPopDots/2, BrainFailFX/1
+- **as.effects.BrainJuiceSlopFX** (ASRU): createSpit/2, BrainJuiceSlopFX/1
+- **as.effects.BrainTankTopPop2FX** (ASRU): createGlops/2, createShards/2, BrainTankTopPop2FX/1
+- **as.effects.BrainTankTopPop3FX** (ASRU): createGlops/2, createShards/2, BrainTankTopPop3FX/1
+- **as.effects.BrainTankTopPopFX** (ASRU): createGlops/2, createShards/2, BrainTankTopPopFX/1
+- **as.effects.CrowPoofFX** (ASCO ASGR ASLB): createFeathers/2, createPoof/2, CrowPoofFX/1
+- **as.effects.DebrisFX** (ASUP): createDebris/2, createDust/2, createMeshEmitterA/2, createMeshEmitterB/2, createMeshEmitterC/2, DebrisFX/1
+- **as.effects.RockExplodeFX** (ASRU): createChunkSprite/2, createMeshEmitterA/2, createMeshEmitterB/2, createMeshEmitterC/2, createMeshEmitterD/2, createMeshEmitterE/2, createMeshEmitterF/2, createMeshEmitterG/2, createWooshSmoke/2, RockExplodeFX/1
+- **as.effects.RockLandPoofFX** (ASRU): createWooshSmoke/2, RockLandPoofFX/1
+- **as.effects.SpotLightBugFX** (ASGR CABH_NIGHT CAGP_NIGHT CAKC_NIGHT CAMA_NIGHT CARE_NIGHT): createBugs/2, SpotLightBugFX/1
+- **as.effects.TrohpyGlintFX** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): createGlint/2, TrohpyGlintFX/1
+- **as.effects.WaterDripFX** (ASCO ASGR ASRU ASUP CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA NIMP): createdrip1/2, createdrip2/2, WaterDripFX/1
+- **as.props.AS_Branch** (ASGR ASRU CABH CABH_NIGHT CAGP CAGP_NIGHT): endStateChangeDirection/1, endStateHigh/1, endStateLow/1, endStateMedium/1, endStateMount/1, reaction/1, AS_Branch/1
+- **as.props.AS_Bucket** (ASCO): beginStateDown/1, beginStateUp/1, endStateDown/1, endStateUp/1, onItem/3, register/2, release/2, stateDown/1, stateQuiver/1, stateUp/1, trap/2, AS_Bucket/1
+- **as.props.AS_CardHouse** (ASCO): collapse/1, onNewMoveCollide/1, onNewMoveMelee/1, rebuild/1, AS_CardHouse/1
+- **as.props.AS_CrowFeather** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): addClairvoyanceTarget/2, endStateTickle/1, onActivate/3, onActivateFail/3, onActivateFromInventory/3, onDrop/1, stateDrop/1, stateTickle/1, AS_CrowFeather/1
+- **as.props.AS_DogPokerPainting** (ASCO): onActivate/3, stateSetup/1, AS_DogPokerPainting/1
+- **as.props.AS_EdgarChain** (ASCO): AS_EdgarChain/1
+- **as.props.AS_elevator** (ASCO): beginStateElevatorDown/1, beginStateElevatorUp/1, onEnteredTriggerVolume/3, stateElevatorUp/1, AS_elevator/1
+- **as.props.AS_elevatorDoor** (ASCO): onActivate/3, onClose/3, onOpen/3, stateClose/1, stateOpen/1, statePrep/1, AS_elevatorDoor/0
+- **as.props.AS_FireflyPatch** (ASGR): AS_FireflyPatch/1
+- **as.props.AS_hand** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): attachSelfToDart/1, onActivateFail/3, onActivateFromInventory/3, onRemoveCostume/3, onReplaced/3, onSelected/3, onTalkedToCrispin/3, putBackAfterCutscene/1, putInGloriaHandForCutscene/1, putInRazHandForCutscene/1, setArmStatus/2, setHomePosition/1, startGlint/1, stateAttachSelfToDart/1, stateNoUse/1, stopGlint/1, takeOffCostume/1, AS_hand/1
+- **as.props.AS_NewElevator** (ASGR ASLB ASUP): closeDoors/3, damageReact/1, debugSetup/1, disable/1, enable/1, moveToEnd/2, moveToStart/2, onEnteredTriggerVolume/3, onItem/3, onNewMoveMelee/1, onPsiBlast/1, onTimerFadeToBlack/1, openDoors/3, setupDoors/1, stateActivateReaction/1, stateDrop1/1, stateDrop2/1, stateMoveToEnd/1, stateMoveToStart/1, AS_NewElevator/1
+- **as.props.AS_NewGate** (ASGR): close/1, onActivate/3, onOpen/3, onOpenImmediately/3, open/1, setupDialog/1, AS_NewGate/1
+- **as.props.AS_Paintbrush** (ASCO): AS_Paintbrush/0
+- **as.props.AS_Painting** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): accessDenied/1, accessGranted/1, attachSelfToDart/1, listenerInvisibility/2, onAccessGranted/3, onActivateFail/3, onRemoveCostume/3, onReplaced/3, onSelected/3, onTalkedToCrispin/3, stateBecomePickupable/1, takeOffCostume/1, AS_Painting/1
+- **as.props.AS_SeaUrchinWhistle** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): beginStateLevelLoad/1, fail/1, onActivateFromInventory/3, onTutorialChoice/4, stateCheck/1, stateLevelLoad/1, AS_SeaUrchinWhistle/1
+- **as.props.AS_SpotlightBugs** (ASRU): setEmitterPosition/4, setSecondaryAffectorPosition/4, stateInit/1, turnEmitterOff/1, turnEmitterOn/1, AS_SpotlightBugs/1
+- **as.props.AS_StraightJacket** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): accessDenied/1, accessGranted/1, onAccessGranted/3, onActivate/3, onActivateFail/3, onPutOnStraightJacket/1, onRemoveCostume/3, onReplaced/3, onSelected/3, onTakeOffStraightJacket/1, onTalkedToCrispin/3, putOnJacket/1, takeOffCostume/1, takeOffJacket/1, AS_StraightJacket/1
+- **as.props.ASGR_domainControl** (ASGR): onEnteredTriggerVolume/3, ASGR_domainControl/0
+- **as.props.ASLB_domainControl** (ASLB): onEnteredTriggerVolume/3, ASLB_domainControl/0
+- **as.props.BlockedDoor** (ASUP): onItem/3, stateOpen/1, BlockedDoor/1
+- **as.props.Brain** (ASLB): enableBrainHint/1, isInTank/1, isOnPedestalOne/1, isOnPedestalTwo/1, moveToPedstalOne/1, moveToPedstalTwo/1, moveToTank/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onFireFail/1, onItem/3, onLobatoBackToPedestal/1, onLobatoTank/1, onLobatoToTank/1, onTKCollide/3, onTKPickup/1, onTKRelease/3, setBrainType/2, Brain/1
+- **as.props.BrainHelper** (ASLB): BrainHelper/1
+- **as.props.BrainTank** (ASLB): BrainTank/1
+- **as.props.Cage** (ASLB): isMoved/1, onCancelClairvoyance/1, onClairvoyance/3, onItem/1, onNewMoveMelee/1, onPsiBlast/1, onTKRelease/1, stateSetHomePos/1, Cage/1
+- **as.props.Cake** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): onActivateFromInventory/3, Cake/1
+- **as.props.Chair** (ASUP): onTKRelease/1, Chair/1
+- **as.props.Debris** (ASRU): beginStateBob/1, breakTehGame/1, disappear/1, endStateFlyAtRaz/1, getDebrisThrowPosition/1, onNewMoveCollide/5, onPsiBlastReflected/3, onTKCollide/1, onTKRelease/3, onTKThrown/1, rotate/1, stateBob/1, stateBurnBaby/1, stateCheckForHit/1, stateExplode/1, stateFlyAtRaz/1, stateGotoGround/1, stateKillHeldDebris/1, stateMoveToSpot/1, stateSpinFast/1, stateTankHit/1, tossed/1, Debris/1
+- **as.props.DebrisManager** (ASRU): addFlyingPKDebris/3, addFlyingTKDebris/3, findDebrisPosition/3, getDebrisToToss/1, getOpenPKSpot/1, getOpenSpot/5, getOpenTKSpot/1, getPKDebrisPiece/1, getRazAngle/1, getTKDebrisPiece/1, getTKGroundDebrisPiece/1, isThereLOS/1, moveDebrisToPosition/2, onTimer/2, putDebrisOnGround/3, putPKDebrisBack/2, putTKDebrisBack/2, putTKGroundDebrisBack/2, removeFlyingDebris/2, removeFlyingPKDebris/2, removeGroundDebris/2, setPhase/1, stateDestroyDebris/1, stateDropDebris/1, stateUpdateFlyingDebris/1, DebrisManager/1
+- **as.props.DummyTKClaw** (ASLB): DummyTKClaw/1
+- **as.props.FancyCamera** (ASRU): stateCameraAdjust/1, FancyCamera/1
+- **as.props.FredProps** (ASCO): attach/2, capitalizeFirst/2, detach/1, getInterest/1, loseInterest/1, onActivate/1, onTimerTKRelease/1, onTKPickup/1, onTKRelease/1, FredProps/1
+- **as.props.LilisBracelet** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): onActivateFromInventory/1, onClairvoyance/3, stateClairvoyance/1, LilisBracelet/1
+- **as.props.LobatoShield** (ASLB): onNewMoveCollide/3, onNewMoveMelee/3, LobatoShield/1
+- **as.props.PokeyProp** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): defaultItemResponse/1, onActivateFromInventory/1, onReplaced/1, onSelected/1, PokeyProp/1
+- **as.props.ScarePoint** (ASUP): onEnteredTriggerVolume/3, onTimer/3, ScarePoint/1
+- **as.props.Stairs** (ASLB): beginStateGoRamp/1, endStateGoRamp/1, goRamp/1, listenerInvisibility/2, onEnteredTriggerVolume/3, stateGoRamp/1, Stairs/1
+- **as.props.TKRubblePiles** (ASRU): TKRubblePiles/1
+- **bb.BBA1** (BBA1): onCrossedTriggerPlane/4, revisiting/1, spawnChar/2, startLevel/1, stateIntro/1, stateMoreIntro/1, stateRevisit/1, swapOffice/1, BBA1/1
+- **bb.BBA1Cutscenes** (BBA1): cleanupIntro/1, setUpIntro/1, stateBBIntroContinued/1, stateCleanupCSBBA1Introduction/1, stateCleanupCSBBIntroContinued/1, stateCleanupCSDogenIntro/1, stateCleanupCSDogenResponse/1, stateCleanupCSEmoBagCollection/1, stateCleanupCSPostBBLI/1, stateDialogChoice/1, stateDogenIntro/1, stateDogenResponse/1, stateExitPlane/1, statePostBBLI/1, turnOnProjector/1, BBA1Cutscenes/1
+- **bb.BBA2** (BBA2): debugSnowman/1, dropTrapezeKids/1, findRailslides/1, footfall/3, onCrossedTriggerPlane/4, revisiting/1, setupRailslides/1, spawnChar/2, startForCS/2, BBA2/1, sqr_ent_dist/4
+- **bb.BBA2Cutscenes** (BBA2): stateBobbyTurret/1, stateCleanupCSBBA2Introduction/1, stateCleanupCSBobbyTurret/1, stateCleanupCSClemCrystalIntro/1, stateCleanupCSCoachInstructionsIntro/1, stateCleanupCSFailTargets/1, stateCleanupCSPassTargets/1, stateClemCrystalIntro/1, stateCoachInstructionsIntro/1, stateFailTargets/1, stateLoadBBLT/1, statePassTargets/1, BBA2Cutscenes/1
+- **bb.BBLT** (BBLT): onCrossedTriggerPlane/4, stateEndLevel/1, stateFinished/1, BBLT/1
+- **bb.BBLTCutscenes** (BBLT): stateBBLTIntro/1, stateCleanupCSBBLTIntro/1, BBLTCutscenes/1
+- **bb.characters.Benny** (BBA1): onDeath/1, onItem/1, onStartMoving/1, stateBeginStateOne/1, stateDie/1, stopRant/1, Benny/1
+- **bb.characters.Bobby** (BBA1 BBA2): beginStateBBA2/1, beginStateBlockRail/1, beginStateKnockedOffRail/1, blockRail/1, endStateClimb/1, listenerRazRespawn/1, onEnteredTriggerVolume/3, onSplinePointArrive/2, prepForRail/1, stateBBA2/1, stateBlockRail/1, stateClimb/1, stateDoRail/1, stateIdle/1, stateKnockedOffRail/1, Bobby/1
+- **bb.characters.Bunny** (BBA2): beginStateExplode/1, beginStateKnockBack/1, endStateAdvance/1, endStateExplode/1, endStateIdle/1, onCollide/3, onGunHit/1, onItem/1, onNewMoveMelee/2, onPool/1, onPsiBlast/1, onUnpool/1, stateAdvance/1, stateExplode/1, stateIdle/1, stateKnockBack/1, Bunny/1
+- **bb.characters.Campkid** (BBA1 BBA2): blockingDialog/3, dialog/3, explode/2, getState/1, onLineDone/1, Campkid/1
+- **bb.characters.Clem** (BBA2): beginStateActivate/1, beginStateFriendlyTarget/1, beginStateIdle/1, beginStateInGame/1, beginStateIntro/1, beginStatePunched/1, beginStateWin/1, endStateActivate/1, endStateFriendlyTarget/1, endStateIdle/1, endStateInGame/1, endStateIntro/1, endStatePunched/1, endStateWin/1, onGameStart/1, onItem/1, onNewMoveMelee/2, onShutUp/1, onTutorialComplete/1, stateActivate/1, stateFriendlyTarget/1, stateIdle/1, stateInGame/1, stateIntro/1, statePunched/1, stateWin/1, Clem/1
+- **bb.characters.Coach** (BBA1 BBA2 BBLT): Coach/1
+- **bb.characters.Crystal** (BBA2): onActivate/1, onItem/1, onNewMoveMelee/1, statePunched/1, Crystal/1
+- **bb.characters.Dogen** (BBA1): beginStateExplode/1, beginStateExplosionEffect/1, beginStateFollow/1, beginStateIdle/1, beginStateWander/1, endStateExplode/1, endStateExplosionEffect/1, endStateFinish/1, endStateWander/1, onActivate/1, onCrossedTriggerPlane/3, onEnteredTriggerVolume/3, onExplode/2, onNewMoveMelee/1, onReset/3, onSafe/1, onSplinePointArrive/3, stateExplode/1, stateExplosionEffect/1, stateFinish/1, stateFollow/1, stateGetAwayFromEdge/1, stateIdle/1, stateIntro/1, statePostIntro/1, statePunched/1, stateWander/1, Dogen/1
+- **bb.characters.Elton** (BBA1): beginStateActivate/1, beginStatePunched/1, endStateActivate/1, endStatePunched/1, onItem/1, onNewMoveMelee/1, stateActivate/1, stateIdle/1, statePunched/1, Elton/1
+- **bb.characters.Lili** (BBA1): beginStateActivate/1, endStateActivate/1, onItem/1, onNewMoveMelee/1, stateActivate/1, stateIdle/1, statePunched/1, Lili/1
+- **bb.characters.Vernon** (BBA1): endStateFallOut/1, onActivateChatterDone/1, onPlaneDoorDown/1, onPunchLineDone/1, onSwitchToRandom/1, onTutorialComplete/1, stateBeginStateOne/1, stateFallOut/1, stateShimmy/1, Vernon/1
+- **bb.effects.AmbientTracers** (BBA1): createTracers/2, AmbientTracers/1
+- **bb.effects.BBclimbingWallExplosionFX** (BBA1): createBlam/2, createDistorto/2, createDust/2, createPaintSplatter/2, createStarburst/2, BBclimbingWallExplosionFX/1
+- **bb.effects.BBdoorCrashFX** (BBA1): createDust/2, BBdoorCrashFX/1
+- **bb.effects.BBofficeDoorPunchDustFX** (BBA1): createDust/2, BBofficeDoorPunchDustFX/1
+- **bb.effects.BBsnowBurstFX** (BBA2): createSnowDust/2, createSparkles/2, createSparkles2/2, BBsnowBurstFX/1
+- **bb.effects.BigMuzzleBlast** (BBA1 MMI2): createMuzzleBlast1/2, createMuzzleFlare1/2, createMuzzleSmoke/2, BigMuzzleBlast/1
+- **bb.effects.BridgeFireExplosion** (BBA1): createBlam/2, createBlam2/2, createBlam3/2, createDust/2, createDust2/2, createDust3/2, createPaintSplatter/2, createPaintSplatter2/2, createPaintSplatter3/2, BridgeFireExplosion/1
+- **bb.effects.BunnyExplosion** (BBA2): createBlam/2, createEarth/2, createFire/2, createGibs1/2, createGibs2/2, createGibs3/2, createShockring/2, createSmoke/2, createStreaks/2, BunnyExplosion/1
+- **bb.effects.CloudLargeFX** (BBA1): createCloud/2, CloudLargeFX/1
+- **bb.effects.CloudLargeSphereFX** (BBA1): createCloud/2, CloudLargeSphereFX/1
+- **bb.effects.CloudSmallFX** (BBA1): createCloud/2, CloudSmallFX/1
+- **bb.effects.ConcreteHit** (BBA2 MMI2): createConcreteHit/2, ConcreteHit/1
+- **bb.effects.FlameThrowerIdleSmoke** (BBA1 BBA2): createSmoke/2, FlameThrowerIdleSmoke/1
+- **bb.effects.FlameThrowerToasty** (BBA1 BBA2 BVWD): createFire/2, createSnaps1/2, createSnaps2/2, FlameThrowerToasty/1
+- **bb.effects.FlameThrowerToastyIdle** (BBA1): createFire/2, createSnaps/2, FlameThrowerToastyIdle/1
+- **bb.effects.FlameWarningSnaps** (BBA1 BBA2): createWarningSnaps/2, FlameWarningSnaps/1
+- **bb.effects.GroundFire** (BBA1 MMI1): createEmbers/2, createFire/2, createSmoke/2, createSnapPops/2, onNewMoveCollide/3, GroundFire/1
+- **bb.effects.GunshipFXManager** (BBA2): onBeginLevel/1, onTimerFire/1, run/1, stop/1, GunshipFXManager/1
+- **bb.effects.GunshipMuzzleBlast** (BBA2): createMuzzleBlast1/2, createMuzzleFlare1/2, GunshipMuzzleBlast/1
+- **bb.effects.KidExplosion** (BBA1 BBA2): createBlam/2, createFire/2, createSmoke/2, createStreaks/2, KidExplosion/1
+- **bb.effects.MineExplosion** (BBA1): createBlam/2, createDustEmitter/2, createFire/2, createFireRing/2, createSandClump/2, createSandSpray/2, MineExplosion/1
+- **bb.effects.MortarExplosion** (BBA1 BBA2 MMI2): createBlam/2, createEarth/2, createFire/2, createShockring/2, createSmoke/2, createStreaks/2, MortarExplosion/1
+- **bb.effects.MuzzleBlast** (BBA2): createMuzzleBlast1/2, createMuzzleFlare1/2, MuzzleBlast/1
+- **bb.effects.PitFireExplosion** (BBA1): createBlam2/2, createDust2/2, createPaintSplatter2/2, PitFireExplosion/1
+- **bb.effects.PlaneSparks** (BBA1): createSparkDots1/2, createSparkStreaks1/2, PlaneSparks/1
+- **bb.effects.SmokeColumn** (BBA1 WWMA): createSmoke/2, SmokeColumn/1
+- **bb.effects.SnowFlurryFX** (BBA2): createFlurry/2, SnowFlurryFX/1
+- **bb.effects.SnowHit** (BBA2 MMI2): createSnowHit/2, SnowHit/1
+- **bb.props.BigCannons** (BBA1): onAnimCompleted/1, statePlayFX/1, BigCannons/1
+- **bb.props.EmotionalBaggage** (BBA1 BBA2 THMS WWMA): endStateCollection/1, EmotionalBaggage/1
+- **bb.props.EndCannons** (BBA1): stateAttachMuzzleBlast/1, EndCannons/1
+- **bb.props.ExplodingNetPiece** (BBA1): stateExplode/1, ExplodingNetPiece/1
+- **bb.props.ExplosionLocator** (BBA1 BBA2): getAngle/1, ExplosionLocator/0
+- **bb.props.ExplosionManager** (BBA1 BBA2): onItemPooled/2, queueNextExplosion/2, stateExplode/1, turnOff/1, turnOn/1, ExplosionManager/1
+- **bb.props.Fire** (ASCO BBA1 CALI CALI_NIGHT CAMA_NIGHT CARE CARE_NIGHT MMI1): Fire/1
+- **bb.props.FireLightManager** (BBA1): onTimer/2, FireLightManager/1
+- **bb.props.FlagPole** (BBA1 BBA2): beginStateGoUp/1, endStateGoUp/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onSplinePointArrive/1, stateDone/1, stateGoUp/1, FlagPole/1
+- **bb.props.FlameThrower** (BBA1 BBA2): beginStateAlwaysOn/1, beginStateFlameOn/1, drawFire/2, endStateFlameOn/1, onTurnOff/1, onTurnOn/1, setOff/1, setOn/1, stateAlwaysOn/1, stateFlameOn/1, FlameThrower/1
+- **bb.props.GunTurret** (BBA2): beginStateDamage/1, beginStateDelay/1, beginStateTrack/1, beginStateTurnOff/1, beginStateTurnOn/1, disableGunSound/1, drawFire/1, enableGunSound/1, endStateDelay/1, endStateTurnOff/1, endStateTurnOn/1, launchTracer/1, onDelay/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onNewTarget/3, onTimer/2, onWallPunched/1, register/2, stateCenter/1, stateDamage/1, stateDelay/1, stateTrack/1, stateTurnOff/1, stateTurnOn/1, tracerHit/5, unregister/2, GunTurret/1
+- **bb.props.MeleeHatch** (BBA2): endStateExplode/1, onMelee/1, onNewMoveMelee/2, stateCutscene/1, MeleeHatch/1
+- **bb.props.Mine** (BBA1): beginStateExplode/1, endStateExplode/1, listenerRazRespawn/1, onCollide/3, stateExplode/1, Mine/1
+- **bb.props.PlaneLight** (BBA1 CAMA CAMA_NIGHT CARE CARE_NIGHT): onTimer/2, start/1, stop/1, PlaneLight/1
+- **bb.props.PlaneSparks** (BBA1): endStateSparkle/1, onTimer/2, stateSparkle/1, PlaneSparks/1
+- **bb.props.Projector** (BBA1): start/1, stop/1, Projector/1
+- **bb.props.ProjectorDoor** (BBA1): down/1, goDown/2, onNewMoveMelee/3, stateGoDown/1, ProjectorDoor/1
+- **bb.props.PunchingWall** (BBA1 BBA2): endStateGoDown/1, endStateGoDownInit/1, endStateGoUp/1, endStateGoUpInit/1, PunchingWall/1
+- **bb.props.ScoreKeeper** (BBA2): clearDisplay/2, clearScreen/1, display/1, getScore/1, getTime/1, onScore/2, pauseTimer/1, registerListener/3, resetScore/1, resetTimer/1, setScoreDisplay/2, setTimerDisplay/2, startTimer/1, stateRunning/1, unpauseTimer/1, ScoreKeeper/1
+- **bb.props.Snow** (BBA2): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, start/1, stop/1, Snow/1
+- **bb.props.Target** (BBA2): beginStateGoDown/1, beginStateGoUp/1, beginStatePunched/1, cleanup/1, endStateGoDown/1, endStateGoUp/1, endStatePunched/1, onAnimCompleted/1, onDown/3, onExitedTriggerVolume/3, onHarder/2, onNewMoveMelee/3, onUp/2, stateFacing/1, stateGoUp/1, Target/1
+- **bb.props.TargetButton** (BBA2): endStateGoDown/1, endStateGoUp/1, endStateStartGame/1, onFailedTargets/1, onGameStart/1, onMelee/1, onNewMoveMelee/2, onWonTargets/1, stateStartGame/1, stateWon/1, TargetButton/1
+- **bb.props.TargetController** (BBA2): allTargetsDown/1, beginStateNextTarget/1, chooseMainTarget/1, chooseSubTarget/1, easiest/1, easy/1, hard/1, hardest/1, makeFriendly/2, makeUnfriendly/2, medium/1, off/1, onExitedTriggerVolume/3, onTargetDown/2, onTargetScore/2, onTargetsStart/1, onTimer/2, onTimeUp/1, processLevel/3, reset/1, resetLevels/1, spawnGoodies/1, stateNextTarget/1, stateSelfDestruct/1, stateStartGame/1, win/1, TargetController/1
+- **bb.props.TowerOfPower** (BBA2): transition/4, TowerOfPower/1
+- **bb.props.Tracer** (BBA2 MMI2): onCollide/3, onPool/1, onTimer/2, onTracerHit/3, onUnpool/1, Tracer/1
+- **bb.props.Tutorial** (BBA1 BBA2 BBLT): checkWall/1, climbingWall/1, done/1, getOnCantilever/1, neverDone/1, notCollectedFigment/1, onPlaneDoorDown/1, onWallDown/1, planeDoorOut/1, playerStanding/1, railslide/1, setPropagandaTexture/2, shimmy/1, trapeze/1, trapezeTurn/1, Tutorial/1
+- **BB_CrazyLog** (BBLT): applyOrientationAbsolute/5, stateOrient/1, stateRotationLoop/1, BB_CrazyLog/1
+- **BB_MirrorCam** (BBLT): BB_MirrorCam/1
+- **BB_ToothRing** (BBLT): onCollide/3, onTimer/2, staterotationLoop/1, BB_ToothRing/1
+- **bv.BVCharItemMatrix** (BVES BVRB BVWC BVWD BVWE BVWT): getLine/3, stateSayIt/1, BVCharItemMatrix/1
+- **bv.BVES** (BVES): onBullSplinePointArrive/2, onEnteredTriggerVolume/3, stateCleanupCSTowerDone/1, statePlayBVOT/1, BVES/1, stateGiveCardCutscene/0
+- **bv.BVESCutscenes** (BVES BVRB): beginStateSpin/1, getPaintingToComeOutOf/2, stateCardTowerConstruction/1, stateCleanupCSCardTowerConstruction/1, stateCleanupCSEnterPainting/1, stateCleanupCSReturnToHook/1, stateEnterPainting/1, stateReturnToHook/1, stateSpin/1, BVESCutscenes/1
+- **bv.BVMA** (BVMA): getHintResponse/1, listenerRazRespawn/1, stateRespawn/1, BVMA/1
+- **bv.BVRB** (BVRB): csShowConfusionBadge/1, getHintResponse/1, listenerClairvoyance/2, listenerTriggerSurface/4, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onFirstTimeInLevel/1, onTimer/2, onTriggered/3, setupPaintings/2, stateActivateConfusionPower/1, stateLevelSetup/1, stateSayHighSchoolLines/1, BVRB/1
+- **bv.BVRBCutscenes** (BVRB): bulldogPaintTexturesOn/1, stateArchwayPaintingHung/1, stateBulldogGo/1, stateBulldogSuccessCutscene/1, stateCleanupCSArchwayPaintingHung/1, stateCleanupCSBulldogGo/1, stateCleanupCSBulldogSuccessCutscene/1, stateCleanupCSConfusedBulldogCutscene/1, stateCleanupCSIntro/1, stateCleanupCSIntroBulldawg/1, stateCleanupCSMatadorReminds/1, stateCleanupCSReturnFromBVWALost/1, stateCleanupCSReturnFromBVWAWon/1, stateCleanupCSReturnToHook/1, stateCleanupCSVinePaintingHung/1, stateCleanupCSWrestlerPaintingIntro/1, stateConfusedBulldogCutscene/1, stateHangPainting/1, stateIntro/1, stateIntroBulldawg/1, stateMatadorReminds/1, stateReturnFromBVWALost/1, stateReturnFromBVWAWon/1, stateReturnToHook/1, stateSetupCSHangPainting/1, stateVinePaintingHung/1, stateWrestlerPaintingIntro/1, BVRBCutscenes/1
+- **bv.BVWA** (BVWC BVWD BVWE BVWT): beginStateLevelSetup/1, beginStatePopUpYesNoBox/1, fireOffAnnouncerHelp/1, miscDialog/1, removeHealthBars/1, resetCamera/1, setHealthLevel/3, setupHealthBars/1, spewCard/1, stateCameraCheck/1, stateFlashBar/1, stateLevelSetup/1, statePopUpYesNoBox/1, stateRazWon/1, stateReturnToBVRB/1, stateWrestlerWon/1, subtractHealthLevel/3, BVWA/1
+- **bv.BVWACutscenes** (BVWC BVWD BVWE BVWT): jibberRaz/2, jibberWrestler/3, spriteFadeIn/3, spriteFadeOut/3, stateCleanupCSRazWon/1, stateCleanupCSWrestlerIntro/1, stateCleanupCSWrestlerWon/1, stateRazWon/1, stateWrestlerIntro/1, stateWrestlerWon/1, BVWACutscenes/1
+- **bv.BVWC** (BVWC): BVWC/1
+- **bv.BVWD** (BVWD): BVWD/1
+- **bv.BVWE** (BVWE): BVWE/1
+- **bv.BVWT** (BVWT): stateEntrance/1, BVWT/1
+- **bv.characters.Announcer** (BVWC BVWD BVWE BVWT): Announcer/1
+- **bv.characters.Bull** (BVES BVRB): beginStateRealHit/1, endStateDropOff/1, endStateRealHit/1, enterSpline/1, listenerRazRespawn/1, onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onHoofFallRun/3, onLevitation/3, onNewMoveCollide/3, onSplinePointArrive/3, stateConfused/1, stateConfusionEnd/1, stateDropOff/1, stateFakeHit/1, stateLevitated/1, stateRealHit/1, stateRun/1, stateWaitForPlayerRespawn/1, stateWarnPlayer/1, TKPickup/1, TKRelease/1, Bull/1
+- **bv.characters.BullBoss** (BVMA): deflectSpear/1, endStateDie/1, hitMatador/1, killDust/1, matadorDisappeared/1, onCollide/5, onNewMoveMelee/1, onPsiBlast/3, onPsiBlastReflected/3, onTKRelease/1, resetPhase/1, setPhase/2, speared/2, startBattle/1, stateDie/1, stateFaceTarget/1, turnDustOff/1, turnDustOn/1, BullBoss/1
+- **bv.characters.BullController** (BVES BVRB): endConfusion/1, isBullConfused/1, onTimer/2, resetBulls/1, setBullRelSpeed/2, setConfused/3, startBulls/1, BullController/1
+- **bv.characters.BullModeCharge** (BVMA): beginStateCharge/1, decide/1, endMode/1, endStateCharge/1, endStateHitWall/1, endStateStop/1, hitMatador/1, hitRaz/1, hitWall/1, playTurnAnim/1, playTurnStillAnim/1, stateCharge/1, stateChargingFall/1, stateHitMatador/1, stateHitWall/1, stateSpeared/1, stateStop/1, BullModeCharge/1
+- **bv.characters.BullModeConfused** (BVMA): decide/1, endMode/1, hitByMatador/1, stateConfused/1, stateHitByMatador/1, BullModeConfused/1
+- **bv.characters.BullModeRazControl** (BVMA): beginStatePollForVisibility/1, stateKnockDown/1, statePollForInvisibility/1, statePollForVisibility/1, BullModeRazControl/1
+- **bv.characters.ColliePainter** (BVRB): matadorHint/1, onItem/3, ColliePainter/1
+- **bv.characters.DalmationPainter** (BVRB): onItem/3, DalmationPainter/1
+- **bv.characters.DialogTreeManager** (BVRB): addNodeToCurrTree/2, createDialogArray/2, onRazHurt/1, onShowDialog/3, replaceNode/4, replaceNodeInCurrTree/3, setCurrentTree/2, setNextTree/2, setScreenRel/2, stateDisplaySelection/1, DialogTreeManager/1
+- **bv.characters.Edgar** (BVES): getSuitToConstruct/2, giveCardDialog/2, onEnteredTriggerVolume/3, onItem/3, positionForBuilding/1, setMe/1, stateBuildTower/1, statePlayBVIN/1, stateTalk/1, stateTowerCollapse/1, stateWin/1, Edgar/1
+- **bv.characters.Lampita** (BVMA): startCheers/1, Lampita/1
+- **bv.characters.Matador** (BVRB): addWaypoint/2, beginStateTurnOff/1, beginStateTurnOn/1, endStateDoWaypointAction/1, fight/1, ironing/1, mirror/1, onActivate/1, onCollide/3, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onFireStarting/3, onItem/3, onNewMoveMelee/3, onPsiBlast/3, onWaypointReached/3, patrolCallback/1, stateDoNothing/1, stateDoWaypointAction/1, stateMelee/1, statePatrol/1, statePrepareForBulldogCutscene/1, statePsiBlasted/1, stateTeachConfusion/1, stateTurnOff/1, stateTurnOn/1, swordIn/2, window/1, Matador/1
+- **bv.characters.MatadorBoss** (BVMA): appear/1, beginStateFaceBull/1, disappear/1, maybeReappear/1, onCollide/5, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onNewMoveMelee/1, onPsiBlast/1, resetPhase/1, setPhase/2, speared/2, spearedCallback/1, startConfusion/1, stateAppear/1, stateDisappear/1, stateDying/1, stateFaceBull/1, stateFaceRaz/1, unspeared/1, MatadorBoss/1
+- **bv.characters.MatadorModeAttackRaz** (BVMA): decide/1, endMode/1, placeNearRaz/1, stateAttackRaz/1, MatadorModeAttackRaz/1
+- **bv.characters.MatadorModeCharge** (BVMA): beginStateCharge/1, collided/1, decide/1, endMode/1, endStateCharge/1, endStateCollided/1, stateCharge/1, stateCollided/1, MatadorModeCharge/1
+- **bv.characters.MatadorModeDodge** (BVMA): beginStateDodgeBull/1, beginStatePollForDodge/1, decide/1, endMode/1, endStatePullSpear/1, ready/1, stateDodgeBull/1, statePollForDodge/1, statePullSpear/1, stateSwordOut/1, MatadorModeDodge/1
+- **bv.characters.PaintingDude** (BVRB): beginStateShoo/1, cleanUp/1, confirmPurchase/1, endStateConfused/1, endStateShoo/1, getHead/1, lookAtEnt/2, onActivate/3, onDialogTreeSelected/3, onEnteredTriggerVolume/3, playerSayPurchaseLine/1, sayLineFromTable/6, sayRandomLineFromTable/8, setUp/1, shopItemSelected/2, stateCloseShop/1, stateConfirmPurchase/1, stateConfused/1, stateDialog/1, stateNewItemSelected/1, statePaint/1, stateShoo/1, stateShowPainting/1, stopCloseShopDialog/1, construct/0, PaintingDude/1
+- **bv.characters.PlacardingDude** (BVRB): beginStateBullHit/1, beginStateMoveOut/1, beginStatePaint/1, endStateBullHit/1, endStateConfusion/1, endStateGetAttention/1, endStatePaint/1, endStateSuccess/1, onActivate/3, onDusted/1, onNewMoveCollide/3, onNewMoveMelee/1, onSplinePointArrive/3, stateBullHit/1, stateBullHitRecover/1, stateConfusion/1, stateDoNothing/1, stateGetAttention/1, stateIdle/1, stateMelee/1, stateMoveOut/1, statePaint/1, stateRunToPoint/1, stateSendOut/1, stateSuccess/1, stateTalkFinished/1, stopRunning/1, PlacardingDude/1
+- **bv.characters.PokerPainter** (BVES): onItem/3, PokerPainter/1
+- **bv.characters.StBernardPainter** (BVRB): onItem/3, StBernardPainter/1
+- **bv.characters.Wrestler** (BVWC BVWD BVWE BVWT): damageDart/2, endAllAttacks/1, onClairvoyance/3, onCollideBallNMCollide/3, onMelee/4, onNewMoveMelee/4, onQuickStand/3, onTKPickup/1, onTKRelease/1, stateBerzerk/1, stateChase/1, stateDamaged/1, stateDecide/1, stateDie/1, stateDissedByShield/1, stateFaceRazEvenSlower/1, stateFaceRazFast/1, stateFaceRazSlow/1, stateFinishGetUp/1, stateGetUp/1, stateRazStand/1, stateTurn180/1, takeFireDamage/2, Wrestler/1
+- **bv.characters.WrestlerChaseControl** (BVWC BVWD BVWE BVWT): beginStateChase/1, endAttackState/1, endStateChase/1, stateChase/1, WrestlerChaseControl/1
+- **bv.characters.WrestlerCobra** (BVWC): endAttackState/1, onIntroChatterDone/1, stateConfuse/1, stateEnd/1, stateStartSpecial/1, stateStrike/1, WrestlerCobra/1
+- **bv.characters.WrestlerDragon** (BVWD): beginStateRoaring/1, endAttackState/1, stateAttack/1, stateEnd/1, stateRoaring/1, stateStartSpecial/1, stateWaitOutRoar/1, WrestlerDragon/1
+- **bv.characters.WrestlerDragonRoar** (BVWD): beginStateRoar/1, bIsRazOnEffect/1, startRoarEffect/4, stateRoar/1, WrestlerDragonRoar/0
+- **bv.characters.WrestlerEagle** (BVWE): beginStateLand/1, beginStateLaunch/1, canDoSpecial/1, endAttackState/1, endStateLand/1, stateFly/1, stateLand/1, stateStartSpecial/1, WrestlerEagle/1
+- **bv.characters.WrestlerGardening** (BVRB): onConfusion/1, onTKPickup/1, onTKRelease/1, stateConfused/1, WrestlerGardening/1
+- **bv.characters.WrestlerGrappleControl** (BVWC BVWD BVWE BVWT): endAttackState/1, onQuickStand/3, stateFinishGrapple/1, stateGrapple/1, WrestlerGrappleControl/1
+- **bv.characters.WrestlerInvisControl** (BVWC BVWD BVWE BVWT): beginStateSearchForRaz/1, endAttackState/1, stateCheckInvis/1, stateEndInvis/1, stateSearchForRaz/1, WrestlerInvisControl/0
+- **bv.characters.WrestlerLungeControl** (BVWC BVWD BVWE BVWT): beginStateLunge/1, endAttackState/1, startTimer/1, stateLunge/1, WrestlerLungeControl/0
+- **bv.characters.WrestlerMeleeControl** (BVWC BVWD BVWE BVWT): endAttackState/1, stateBlock/1, stateMelee/1, WrestlerMeleeControl/0
+- **bv.characters.WrestlerTiger** (BVWT): canDoSpecial/1, endAttackState/1, specialDamageDart/2, stateLand/1, stateLeap/1, stateStartSpecial/1, stateStrafe/1, stateStrafeShielded/1, stateTigerAttack/1, WrestlerTiger/0
+- **bv.effects.BullImpactFX** (BVMA): createDistorto/2, createDust/2, createHorseshoes/2, createPaintSplatter/2, createStarburst/2, BullImpactFX/1
+- **bv.effects.BullTornadoFX** (BVES): createGas/2, BullTornadoFX/1
+- **bv.effects.BVLedgeDirtFX** (BVES BVRB): createDebris/2, createDust1/2, createDust2/2, BVLedgeDirtFX/1
+- **bv.effects.CardTornadoFX** (BVES): createGas/2, CardTornadoFX/1
+- **bv.effects.ConfettiFX** (BVWC BVWD BVWE BVWT MIMM): createConfetti/2, ConfettiFX/1
+- **bv.effects.EagleFlyUpSwipeFX** (BVWE): makeVisible/1, stateScale/1, turnOff/1, turnOn/1, EagleFlyUpSwipeFX/1
+- **bv.effects.FallingPetalsFX** (BVES): createPetals1/2, createPetals2/2, createPuke1/2, createPuke2/2, FallingPetalsFX/1
+- **bv.effects.FireFistsFX** (BVWC BVWD BVWE BVWT): createFire/2, FireFistsFX/1
+- **bv.effects.FirePunchHitFX** (BVWC BVWD BVWE BVWT): createBlam1/2, createBlam2/2, createChunks/2, createHeatBlam/2, FirePunchHitFX/1
+- **bv.effects.FireWoodFireFX** (BVRB): createFire/2, FireWoodFireFX/1
+- **bv.effects.GuitarPaintFX** (BVES BVRB BVWC BVWD BVWE BVWT): createBlueGlops/2, createGlops1/2, createGoldGlops/2, createMist1/2, createMist2/2, GuitarPaintFX/1
+- **bv.effects.HorseShoeFX** (BVES BVMA BVRB): createShoes/2, HorseShoeFX/1
+- **bv.effects.kissesFX** (BVRB): createKisses/2, kissesFX/1
+- **bv.effects.LuchaDragonShockFX** (BVWD): createDistortion/2, createShockwave1/2, createShockwave2/2, LuchaDragonShockFX/1
+- **bv.effects.LuchaEagleShockFX** (BVWE): createDistortion/2, createShockwave1/2, createShockwave2/2, LuchaEagleShockFX/1
+- **bv.effects.MatadorTeleportPoofFX** (BVMA): createDust/2, createShoes/2, MatadorTeleportPoofFX/1
+- **bv.effects.PaintFountainsFX** (BVRB): createFountain1/2, createFountain2/2, createFountain3/2, PaintFountainsFX/1
+- **bv.effects.PaintingClubFX** (BVES BVRB): createCardSuit/2, createStreaks/2, PaintingClubFX/1
+- **bv.effects.PaintingDiamondFX** (BVES BVRB): createCardSuit/2, createStreaks/2, PaintingDiamondFX/1
+- **bv.effects.PaintingHeartFX** (BVES BVRB): createCardSuit/2, createStreaks/2, PaintingHeartFX/1
+- **bv.effects.PaintingPortalBVRBFX** (BVES BVRB): createRosePetals/2, createStreaks/2, PaintingPortalBVRBFX/1
+- **bv.effects.PaintingPortalRoseFX** (BVES BVRB): createRosePetals/2, createStreaks/2, PaintingPortalRoseFX/1
+- **bv.effects.PaintingSpadeFX** (BVES BVRB): createCardSuit/2, createStreaks/2, PaintingSpadeFX/1
+- **bv.effects.RoseArtFX** (BVES BVRB BVWC BVWD BVWE BVWT): createFlare/2, createFlareStreak/2, createGlops/2, createMagic/2, RoseArtFX/1
+- **bv.effects.SewerPaintDripFX** (BVRB): createdrip/2, SewerPaintDripFX/1
+- **bv.effects.ShowerPaintFX** (BVRB): createshower1/2, createshower2/2, createshower3/2, createshower4/2, createshower5/2, createshower6/2, createshower7/2, createshower8/2, ShowerPaintFX/1
+- **bv.effects.SpearImpactFX** (BVMA): createDust/2, createHorseShoes/2, createPaintSplatter/2, SpearImpactFX/1
+- **bv.effects.TikiPaintFX** (BVES BVRB BVWC BVWD BVWE BVWT): createGlops1/2, createGreenGlops/2, createMist/2, createPurpleGlops/2, TikiPaintFX/1
+- **bv.effects.VinePaintFX** (BVES BVRB BVWC BVWD BVWE BVWT): createGlops1/2, createGreenGlops/2, createMist/2, VinePaintFX/1
+- **bv.effects.WrestlerFireFX** (BVWD): createFire/2, createFlatFire/2, WrestlerFireFX/1
+- **bv.props.BullDropOffLocator** (BVRB): BullDropOffLocator/1
+- **bv.props.BVGIOExplosion** (ASCO ASGR ASLB BVES BVRB NIMP): createWooshSmoke/2, BVGIOExplosion/1
+- **bv.props.BVMARose** (BVMA): onGroundChange/4, onNewMoveCollide/3, onNewMoveMelee/1, onPsiBlast/1, readyForThrow/1, BVMARose/1
+- **bv.props.CantileverFlag** (BVRB): beginStateSwing/1, endStateSwingBack/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onPlayerDetach/1, stateSwing/1, stateSwingBack/1, CantileverFlag/1
+- **bv.props.CantileverLamp** (BVRB WWMA): beginStateSwing/1, endStateSwingBack/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onPlayerDetach/1, stateSwing/1, stateSwingBack/1, CantileverLamp/1
+- **bv.props.Cape** (BVMA BVRB): appear/1, disappear/1, stateAppear/1, stateDisappear/1, Cape/1
+- **bv.props.Card** (BVRB BVWC BVWD BVWE BVWT): getSaveEditables/1, onActivateFail/3, onActivateFromInventory/3, onEnteredTriggerVolume/3, statePlayCutscene/1, Card/1
+- **bv.props.EdgarPaintingExit** (BVES): onCrossedTriggerPlane/3, stateCleanupCSIntoPainting/1, stateIntoPainting/1, EdgarPaintingExit/1
+- **bv.props.FireEscape** (BVRB): onTKPickup/1, stateInit2/1, stateSlide/1, FireEscape/1
+- **bv.props.HouseOfCards** (BVES): onEnteredTriggerVolume/3, onNewMoveCollide/3, onNewMoveMelee/3, onTimer/2, stateCardGo/1, stateCardPartial/1, stateCardSpin/1, stateCollapse/1, HouseOfCards/1
+- **bv.props.IntroSparkles** (BVWC BVWD BVWE BVWT): createSparkles/2, createStreakPop/2, IntroSparkles/1
+- **bv.props.LevelLoadPainting** (BVES BVRB): getPosInFrontOf/3, onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, LevelLoadPainting/1
+- **bv.props.MagicPainting** (BVES BVRB BVWC BVWD BVWE BVWT): cleanupArchway/1, fetchAppropriateEntities/1, getSaveGameName/1, hangImmediately/2, onActivateFail/3, onCrossedTriggerPlane/3, onExitedTriggerVolume/3, onHung/3, setHookVisible/3, shutOffCollision/1, spawnAdditionalEntity/4, stateArchwayHung/1, stateLadderHung/1, stateRoseHung/1, stateVineHung/1, stateWindowHung/1, turnOnCollision/1, MagicPainting/1
+- **bv.props.MagicPaintingArchway** (BVES BVRB BVWC BVWD BVWE BVWT): extend/2, retract/2, stateExtend/1, stateRetract/1, MagicPaintingArchway/1
+- **bv.props.MagicPaintingHook** (BVRB): alphaWallVisuals/3, getHangPoint/2, getProximityHint/1, setVisible/3, setWallCollision/2, vineDown/1, vineUp/2, MagicPaintingHook/1
+- **bv.props.MagicPaintingLadder** (BVES BVRB BVWC BVWD BVWE BVWT): extend/2, initLadder/2, onLadderDown/2, retract/1, stateExtend/1, stateRetract/1, MagicPaintingLadder/1
+- **bv.props.ManholeController** (BVRB): beginStateDive/1, endStateCleanup/1, listenerSplinePointArrive/2, onEnteredTriggerVolume/3, stateCleanup/1, stateDive/1, ManholeController/1
+- **bv.props.MatCard** (BVWC BVWD BVWE BVWT): MatCard/0
+- **bv.props.Mirror** (BVRB): Mirror/0
+- **bv.props.Painting** (BVRB): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, Painting/1
+- **bv.props.Rose** (BVES BVRB BVWC BVWD BVWE BVWT): onActivateFail/3, Rose/1
+- **bv.props.ShopItem** (BVES BVRB BVWC BVWD BVWE BVWT): getItemDescription/1, getPrice/1, getSaveEditables/1, onLookTargetChanged/4, sellItem/1, setPrice/2, stateSold/1, ShopItem/1
+- **bv.props.Spear** (BVMA): appear/1, disappear/1, onCollide/3, onEnteredTriggerVolume/3, onItem/3, onNewMoveMelee/1, onSplinePointArrive/3, onTimer/3, onTKPickup/1, onTKRelease/1, onTKThrown/5, resetToBull/1, resetToGround/1, stateAttach/1, throw/4, Spear/1
+- **bv.props.Sword** (BVRB): stateSwordGrow/1, stateSwordShrink/1, Sword/1
+- **bv.props.WindowPuzzleCam** (BVRB): onCrossedTriggerPlane/3, stateCleanupCSWindowPuzzle1/1, stateCleanupCSWindowPuzzle2/1, stateFly1/1, stateFly2/1, WindowPuzzleCam/1
+- **bv.props.WindowShutters** (BVRB): closeDoors/1, createSpline/1, getRazClairDisguise/2, listenerInvisibility/2, listenerItemSelected/3, noScream/1, onActivate/3, onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onItem/3, onLevitation/1, onSplinePointArrive/3, openDoors/1, scream/1, shutOffCollision/1, stateClose/1, stateFanLoop/1, stateOpen/1, stateSpitRaz/1, turnOnCollision/1, WindowShutters/1
+- **bv.props.WrestlerQuickStandController** (BVWC BVWD BVWE BVWT): endQuickStand/1, handleScriptControls/2, onActivateScriptController/1, onDeactivateScriptController/1, startQuickStand/2, stateCleanUp/1, stateCountInputs/1, stateSetupQuickStand/1, WrestlerQuickStandController/1
+- **bv.props.WrestlerSign** (BVWC BVWD BVWE BVWT): WrestlerSign/1
+- **bv.props.WrestlerYesNoController** (BVWC BVWD BVWE BVWT): handleScriptControls/2, startYesNo/1, stateCleanUp/1, stateSetupYesNo/1, WrestlerYesNoController/1
+- **BVLL_CardsFeelLoader** (BVES): onLevelFinished/1, stateLevelFinished/1, BVLL_CardsFeelLoader/1
+- **BVLL_Flamenco** (BVES): BVLL_Flamenco/0
+- **BVLL_SkySun** (BVES): BVLL_SkySun/0
+- **ca.CABH** (CABH): stateCanoeHack/1, CABH/1
+- **ca.CABH_NIGHT** (CABH_NIGHT): statePlayCALK/1, CABH_NIGHT/1
+- **ca.CABHCutscenes** (CABH CABH_NIGHT): beginStateLungfishWhistleA/1, cleanCABH5MilkaScaresBennyPart3CS/1, prepareCABH5MilkaScaresBennyPart3CS/1, stateCABD/1, stateCleanupCSCABD/1, stateCleanupCSCABH2345BobbyBennyPushProx/1, stateCleanupCSCABH56BobbyPushProx/1, stateCleanupCSEltonMilkaBobbyScareOne/1, stateCleanupCSEltonMilkaBobbyScareThree/1, stateCleanupCSEltonMilkaBobbyScareTwo/1, stateCleanupCSEltonTalkToFish/1, stateCleanupCSFord5AdmiralCanoePass/1, stateCleanupCSFordState1234/1, stateCleanupCSFordState1234Intro/1, stateCleanupCSFordStateNone/1, stateEltonMilkaBobbyScareOne/1, stateEltonMilkaBobbyScareThree/1, stateEltonMilkaBobbyScareTwo/1, stateEltonTalkToFish/1, stateFordState1234/1, stateFordState1234Intro/1, stateFordStateNone/1, waterCurseArmSetup/1, waterCurseArmTaunt/1, CABHCutscenes/1
+- **ca.CABU** (CABU): beginStateWriteOnChalkboard/1, fadeToColorBlock/12, handleScriptControls/2, onActivate/1, onBunkhouseIntro/2, onChangeBunk/2, onCoachCutscene/1, onDeleteProfile/2, onKeyboardCancel/1, onKeyboardPress/1, onKeyboardRelease/1, onProfileCreated/1, onSetProfileName/2, SetChalkboardText/3, setupDream/1, stateBunkhouseIntro/2, stateCoachCutscene/1, stateDream/1, stateLevelLoad/1, statePlayIdles/1, stateProfileCreated/1, stateRazSleep/1, stateWalkToBunk/1, stateWriteOnChalkboard/1, CABU/1
+- **ca.CACutscenes** (CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): endStateTreestumpTeleport/1, fallIntoCaveAnimCallback/1, stateCleanupCSTreestumpTeleport/1, stateCleanupCSTreestumpTeleportExit/1, stateTreestumpTeleport/1, stateTreestumpTeleportExit/1, CACutscenes/1
+- **ca.CAGP** (CAGP): CAGP/1
+- **ca.CAGP_NIGHT** (CAGP_NIGHT): CAGP_NIGHT/1
+- **ca.CAGP_NIGHTCutscenes** (CAGP_NIGHT): CAGP_NIGHTCutscenes/1
+- **ca.CAGPCutscenes** (CAGP CAGP_NIGHT): debugFreeingMaloof/1, scavengerHuntReward/2, stateBennyMikhailMaloofState6/1, stateCleanupCSBennyMikhailMaloofState6/1, stateCleanupCSCAGP2FreeingMaloof/1, stateCleanupCSFordState234/1, stateCleanupCSFordState5/1, stateCleanupCSFordState6/1, stateCleanupCSMaloofReleasedOLD/1, stateFordState234/1, stateFordState5/1, stateFordState6/1, stateMaloofReleasedOLD/1, CAGPCutscenes/1
+- **ca.CAJA** (CAJA): debugKids/2, shouldPlayBurnLine/1, stateDoorwayIntro/1, stateFordIntro/1, stateNoIntro/1, stateObservationExplanation/1, stateObservationIntro/1, stateRedemptionExplanation/1, teachNewPowers/2, CAJA/1
+- **ca.CAJACutscenes** (CAJA): brainJarAndPlayerSetup/1, brainJarCutsceneCleanup/1, brainJarDetach/1, stateCleanupCSCAJAFordIntro/1, stateCleanupCSCAJAInvisTutorialOuttro/1, stateCleanupCSCAJAPKTutorialOuttro/1, stateCleanupCSCAJATelekinesisTutorialOuttro/1, stateCleanupCSCobwebLoomInteraction/1, stateCleanupCSPsiMarkerConstruction/1, stateCleanupCSRebrainKid1stTime/1, stateCleanupCSRebrainKid2ndTime/1, stateCleanupCSRebrainKid3rdTime/1, stateCleanupCSResetAfterTutorial/1, stateCleanupCSTelekinesisOuttro/1, stateCleanupCSTutorialIntro/1, stateCobwebLoomInteraction/1, statePsiMarkerConstruction/1, stateRebrainKid1stTime/1, stateRebrainKid2ndTime/1, stateRebrainKid3rdTime/1, stateResetAfterTutorial/1, stateTelekinesisOuttro/1, stateTutorialIntro/1, CAJACutscenes/1
+- **ca.CAKC** (CAKC): listenerNewMoveMelee/1, listenerOpen/1, listenerPsiBlast/1, onTimerJournalTutorial/1, razAwareOfScavHunt/1, showJournalTutorialBox/1, statePostBB/1, teleportAllKidsToClass/1, CAKC/1
+- **ca.CAKC_NIGHT** (CAKC_NIGHT): CAKC_NIGHT/0
+- **ca.CAKC_NIGHTCutscenes** (CAKC_NIGHT): CAKC_NIGHTCutscenes/1
+- **ca.CAKCCutscenes** (CAKC CAKC_NIGHT): stateCAIO/1, stateCleanupCSCAIO/1, stateCleanupCSCAKC2FrankeKittyNoProx1stTime/1, stateCleanupCSCAKC2FrankeKittyNoProx2ndTime/1, stateCleanupCSCAKC2FrankeKittyYesProx1stTime/1, stateCleanupCSCAKC2FrankeKittyYesProx2ndTime/1, stateCleanupCSCoachState234Try1/1, stateCleanupCSCoachState234Try2/1, stateCleanupCSDogenInteractionOLD/1, stateCleanupCSDogenSquirrelExplosion/1, stateCleanupCSHideNSeek/1, stateCleanupCSKittyFrankePaymentOLD/1, stateCleanupCSLateForClassSceneOLD/1, stateCleanupCSLiliSpeaker/1, stateCleanupCSQPRazBandIdeaOLD/1, stateCleanupCSQPRazMoreIdea/1, stateCleanupCSRazBlockedOLD/1, stateCoachState234Try1/1, stateCoachState234Try2/1, stateDogenInteractionOLD/1, stateDogenSquirrelExplosion/1, stateHideNSeek/1, stateKittyFrankePaymentOLD/1, stateLateForClassSceneOLD/1, stateLiliSpeaker/1, stateQPRazBandIdeaOLD/1, stateQPRazMoreIdea/1, stateRazBlockedOLD/1, subtractArrowheads/1, CAKCCutscenes/1
+- **ca.CALevelScript** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): dance/1, debugRebrainKid/2, listenerAnimCompleted/2, listenerFirstPersonCamera/2, startCaveAmb/1, stopCaveAmb/1, stopVictoryDance/1, CALevelScript/1
+- **ca.CALI** (CALI): CALI/1
+- **ca.CALI_NIGHT** (CALI_NIGHT): CALI_NIGHT/1
+- **ca.CALICutscenes** (CALI CALI_NIGHT): stateCleanupCSFordInteractionOne/1, stateCleanupCSFordInteractionThree/1, stateCleanupCSFordInteractionTwo/1, stateCleanupCSFordOpenShop/1, stateCleanupCSQuentinPhoebeInteractionOne/1, stateCleanupCSQuentinPhoebeInteractionThree/1, stateCleanupCSQuentinPhoebeInteractionTwo/1, stateCleanupCSVernonTV/1, stateFordInteractionOne/1, stateFordInteractionThree/1, stateFordInteractionTwo/1, stateQuentinPhoebeInteractionOne/1, stateQuentinPhoebeInteractionThree/1, stateQuentinPhoebeInteractionTwo/1, stateVernonTV/1, CALICutscenes/1
+- **ca.CAMA** (CAMA): CAMA/1
+- **ca.CAMA_NIGHT** (CAMA_NIGHT): CAMA_NIGHT/1
+- **ca.CAMACutscenes** (CAMA): ccShotCheer/1, ccShotCheerRaz/1, ccShotDown/1, ccShotLong/1, ccShotStraight/1, ccShotUp/1, stateCleanupCSClemCrystalCheerOne/1, stateCleanupCSClemCrystalCheerTwo/1, stateCleanupCSClemCrystalInteractionOne/1, stateCleanupCSClemCrystalInteractionTwo/1, stateCleanupCSKFVernonMisdirection/1, stateCleanupCSLiliBraceletEnvy/1, stateCleanupCSMikhailIntro/1, stateCleanupCSState6BlanketCutscene/1, stateCleanupCSState6ClemCrystalCut/1, stateClemCrystalCheerOne/1, stateClemCrystalCheerTwo/1, stateClemCrystalInteractionOne/1, stateClemCrystalInteractionTwo/1, stateKFVernonMisdirection/1, stateLiliBraceletEnvy/1, stateMikhailIntro/1, stateState6BlanketCutscene/1, stateState6ClemCrystalCut/1, CAMACutscenes/1
+- **ca.CARE** (CARE): listenerItemUsed/2, RegisterAchievement/1, CARE/1
+- **ca.CARE_NIGHT** (CARE_NIGHT): listenerItemUsed/2, RegisterAchievement/1, CARE_NIGHT/1
+- **ca.CARECutscenes** (CARE CARE_NIGHT): fordNSFI/1, stateCleanupCSFordIntro/1, stateCleanupCSFordState1Try2/1, stateCleanupCSFordState2Try2/1, stateCleanupCSFordState2Try3/1, stateCleanupCSFordState3Try2/1, stateCleanupCSFordState4Try2/1, stateCleanupCSFordState5Try2/1, stateCleanupCSFordState6Try2/1, stateFordIntro/1, stateFordState1Try2/1, stateFordState2Try2/1, stateFordState2Try3/1, stateFordState3Try2/1, stateFordState4Try2/1, stateFordState5Try2/1, stateFordState6Try2/1, CARECutscenes/1
+- **ca.CASA** (CASA): getKickoutLocation/2, listenerSaving/1, RazPerfectedEveryLevel/1, setCUIndicators/3, SetRazPerfectedEveryLevel/1, turnOffIndicator/2, turnOnIndicator/2, CASA/1
+- **ca.CASACutscenes** (CASA): stateCleanupCSExitScene/1, stateCleanupCSGoSeeMilla/1, stateCleanupCSGoSeeMillaRedux/1, stateExitScene/1, stateGoSeeMilla/1, stateGoSeeMillaRedux/1, CASACutscenes/1
+- **ca.characters.Benny** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT): onNewMoveCollide/3, runRebrainCutscene/1, stateActivated/1, stateBeginStateFish/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBuddyWithKAndF/1, stateMeditateFlinch/1, statePunched/1, Benny/1
+- **ca.characters.Bobby** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT): beginStateFish/1, damageReact/1, endStateFish/1, fishReady/1, pushCallback/1, pushPlayer/1, runRebrainCutscene/1, stateActivated/1, stateBeginFishTorture/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateThreeFour/1, stateDamageReact/1, stateFish/1, stateMeditateFlinch/1, statePokeylopeReact/1, statePunched/1, turnChatterBackOn/1, Bobby/1
+- **ca.characters.Campkid** (BBA1 BBA2 CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): beginStateFlinch/1, beginStateGoToClass/1, beginStateMeditate/1, beginStatePunched/1, endStateActivated/1, endStateFlinch/1, endStateGoToClass/1, endStatePunched/1, onDusted/1, onLineDone/1, onMeditationLineDone/1, onPunchedLineDone/1, onRantingStop/1, stateActivated/1, stateCutscene/1, stateFlinch/1, stateGoToClass/1, stateMeditate/1, statePunched/1, Campkid/1
+- **ca.characters.Chloe** (CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT): beginStateCatchPlane/1, beginStateThrowPlane/1, endStateCatchPlane/1, endStateThrowPlane/1, onExitedTriggerVolume/3, onSplinePointArrive/2, onSquash/1, placeAtRadio/1, runRebrainCutscene/1, startPlane/1, stateActivated/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateCatchPlane/1, statePokeylopeReact/1, stateThrowPlane/1, stopPlane/1, Chloe/1
+- **ca.characters.Chops** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE_NIGHT): beginStateHideAndSeek/1, endStateHideAndSeek/1, reachedCabin/2, runRebrainCutscene/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateHideAndSeek/1, statePokeylopeReact/1, Chops/1
+- **ca.characters.Clem** (CABH CABH_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): onBottleAppear/3, onCheerDone/1, onStartCrystalCheer/1, pickCheerAnim/1, putAwayPoison/1, runRebrainCutscene/1, startCheering/1, startRant/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, stopRant/1, takeOutPoison/1, Clem/1
+- **ca.characters.Coach** (CABU CAKC CAKC_NIGHT): beginStateRadioIdle/1, beginStateSleepIdle/1, callOnItem/1, onItem/3, stateActivated/1, stateBBDialogTree/1, stateFallAsleep/1, stateRadioIdle/1, stateSleepIdle/1, Coach/1
+- **ca.characters.CookFord** (CALI CALI_NIGHT): onAttemptedThievery/1, onLineEnd/1, onPurchaseLineEnd/1, onShopClose/3, onShopItemPurchaseRequest/3, onShopItemSelected/3, onShopStart/1, setUp/1, stateCloseShop/1, CookFord/1
+- **ca.characters.Crow** (CAGP CAGP_NIGHT CAMA_NIGHT): beginStateFlyAway/1, beginStateFlyBack/1, beginStateLand/1, beginStatePunched/1, endStateFlyAway/1, endStateFlyBack/1, endStateLand/1, endStatePunched/1, onClairvoyance/3, onNewMoveMelee/1, onTimer/3, stateFlyAway/1, stateFlyBack/1, stateIdle/1, stateLand/1, statePunched/1, Crow/1
+- **ca.characters.Crystal** (CABH CABH_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): onBottleAppear/3, onLineDone/1, putAwayPoison/1, runRebrainCutscene/1, startCheering/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, takeOutPoison/1, Crystal/1
+- **ca.characters.CuteBird** (CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): beginStateFlyAway/1, beginStateFlyBack/1, beginStateLand/1, endStateFlyAway/1, endStateFlyBack/1, endStateIdle/1, onActivate/1, onBasicBraining/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onFireDissipate/1, onItem/3, onNewMoveMelee/5, onPsiBlast/1, onSplinePointArrive/3, onTKPickup/1, onTKRelease/1, stateConfused/1, stateFlyAway/1, stateFlyBack/1, stateIdle/1, stateLand/1, turnIntoMeal/1, CuteBird/1
+- **ca.characters.Dogen** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT): damageReact/1, onBasicBraining/3, onPunchedLineDone/1, runRebrainCutscene/1, showGibSmoke/2, stateActivated/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateBeginStateTwoCAGP/1, stateCheckRazDist/1, stateDamageReact/1, stateIdle/1, statePokeylopeReact/1, Dogen/1
+- **ca.characters.Dragonfly** (CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): constructSpline/2, getTarget/1, onSplinePointArrive/3, stateMove/1, Dragonfly/1
+- **ca.characters.Elka** (CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE_NIGHT): onDoneWithChops/1, onDoneWithDogen/1, onDoneWithNils/1, onPunchedLineDone/1, reachedCabin/2, runRebrainCutscene/1, startRant/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateBeginStateTwoCAGP/1, statePokeylopeReact/1, stopRant/1, Elka/1
+- **ca.characters.Elton** (CABH CABH_NIGHT CAJA CAKC CAKC_NIGHT): onDone/1, runRebrainCutscene/1, startRant/1, stateBeginStateFive/1, stateBeginStateFour/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateThree/1, stateBeginStateTwo/1, stopRant/1, Elton/1
+- **ca.characters.Flounder** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE_NIGHT): startTk/1, stateEscape/1, stateFlop/1, stateTk/1, Flounder/1
+- **ca.characters.Ford** (CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT): attachBacon/1, beginStateTalk/1, collectScavItems/1, endStateCAJA/1, fordGoToLastPosition/1, handRazBacon/1, onCABHBeginLevel/1, onCAGPCAMABeginLevel/1, onCAJABeginLevel/1, onCAKCBeginLevel/1, onCAREBeginLevel/1, setFordPosition/2, setRazPosition/2, stateActivated/1, stateCABH/1, stateCAGP/1, stateCAJA/1, stateCAKC/1, stateCAMA/1, stateCARE/1, stateFordAcceptsCanoePass/1, stateSlapRaz/1, stateTalk/1, stateTalkCABH/1, stateTalkCAGP/1, stateTalkCAJA/1, construct/0, Ford/1
+- **ca.characters.Franke** (CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT): runRebrainCutscene/1, stateActivated/1, stateBeginStateFive/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateBlockBridge/1, Franke/1
+- **ca.characters.Grasshopper** (CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): beginStateIdle/1, endStateIdle/1, getTarget/1, onJump/1, onSplinePointArrive/3, onTimerMove/1, stateMove/1, Grasshopper/1
+- **ca.characters.JT** (CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): endStatePsiBlast/1, reachedCabin/2, runRebrainCutscene/1, setStatePsiblast/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, statePokeylopeReact/1, statePsiBlast/1, stateRunCutscene/1, JT/1
+- **ca.characters.Kitty** (CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT): onDoneWithState2Chatter/1, onLineDone/1, runRebrainCutscene/1, stateActivated/1, stateBeginStateFive/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateBlockBridge/1, stateDemandArrowheads/1, Kitty/1
+- **ca.characters.Lili** (CABH CABH_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT): endStateFlinch/1, stateActivated/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateFlinch/1, stateMeditate/1, Lili/1
+- **ca.characters.Maloof** (CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE_NIGHT): attachSmellingSalts/1, beginStateBeginStateThree/1, BeginStateTwo/1, createCutsceneSalts/1, detachSmellingSalts/1, giveSmellingSaltsForCutscene/1, killCutsceneSalts/1, onBallSplinePointArrive/3, onSplinePointArrive/3, pauseCatch/1, playCutscene/1, resumeCatch/1, runRebrainCutscene/1, stateBeginStateFive/1, stateBeginStateFiveCAGP/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateThree/1, stateSaltsScene/1, Maloof/1
+- **ca.characters.Mikhail** (CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT): addWaypoint/2, look/1, onTalkedOut/1, onWaypointReached/3, patrolCallback/1, pauseCatch/1, resumeCatch/1, runRebrainCutscene/1, startRant/1, stateBeginStateFive/1, stateBeginStateFiveCAGP/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateThree/1, stateBeginStateTwo/1, stateCAGPHideSelf/1, stateDoWaypointAction/1, statePatrol/1, stopRant/1, Mikhail/1
+- **ca.characters.Milka** (CABH CABH_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT): goInvisible/1, goVisible/1, onTimer/2, runRebrainCutscene/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateBeginStateTwoCALI/1, stateGoInvisible/1, stateGoVisible/1, Milka/1
+- **ca.characters.Milla** (CABH CABH_NIGHT): dialog/1, onEnteredTriggerVolume/3, onItem/3, Milla/1
+- **ca.characters.Nils** (CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT): beginStateClaivoyancePeek/1, damageReact/1, endStateClairvoyancePeek/1, getClosestChick/1, runRebrainCutscene/1, startRant/1, stateActivated/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSevenWithBrain/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateClairvoyancePeek/1, stateDamageReact/1, statePokeylopeReact/1, stopRant/1, Nils/1
+- **ca.characters.Phoebe** (CABH CABH_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT): onBurnBugs/1, onLineDone/1, runRebrainCutscene/1, startRant/1, stateActivated/1, stateBeginCALIStateSeven/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateTwo/1, stateBurnBugs/1, stopRant/1, Phoebe/1
+- **ca.characters.Quentin** (CABH CABH_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT): makeRantTable/1, onDrumSolo/1, onLineDone/1, onRantEnd/1, onRantStart/1, onScratchSolo/1, runRebrainCutscene/1, startRant/1, stateActivated/1, stateBeginCALIStateSeven/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateRantIdle/1, stopRant/1, Quentin/1
+- **ca.characters.Salamander** (CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): beginStateMove/1, endStateMove/1, getTarget/1, onDestroyed/2, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateHide/1, stateIdle/1, stateMove/1, Salamander/1
+- **ca.characters.Sasha** (CASA): createOarsmansBadge/1, onAttachOarsmansBadge/1, onDetachOarsmansBadge/1, onItem/3, onJunkDestroy/3, resetDartStart/1, stateActivateResponseState2/1, stateActivateResponseState6/1, statePlayMillaCS/1, statePlayPrerender/1, stateSACUEnter/1, Sasha/1
+- **ca.characters.ScavengerSquirrel** (CAGP CAGP_NIGHT): beginStateEmerge/1, beginStateScare/1, emerge/1, endStateScare/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onFireAbort/1, onFireBurn/1, onFireEnd/1, onFireStart/1, onPsiBlast/1, onTKPickup/1, scare/1, stateEmerge/1, stateScare/1, ScavengerSquirrel/1
+- **ca.characters.Seagull** (CABH CABH_NIGHT): beginStateFlyAway/1, beginStateFlyAwayRandom/1, beginStateGlide/1, beginStateLand/1, beginStateNightChill/1, beginStateWalkAround/1, endStateFlyAway/1, endStateFlyAwayRandom/1, endStateIdle/1, endStateLand/1, endStateWalkAround/1, getClosestSplinePoint/2, getPoint/2, onActivate/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onSplinePointArrive/2, stateFlyAway/1, stateFlyAwayRandom/1, stateFlyBack/1, stateGlide/1, stateIdle/1, stateLand/1, stateNightChill/1, statePrepareToGlide/1, stateWalkAround/1, turnAround/1, Seagull/1
+- **ca.characters.Squirrel** (CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): explode/4, findFarthestWaypoint/1, killTimers/1, knockBackCallback/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onFireDissipate/1, onItem/3, onNewMoveMelee/3, onPsiBlast/1, onTKPickup/1, onTKRelease/3, onTKThrown/3, setRandomStartPos/1, stateSitIdle/1, stateStandIdle/1, stateTakeDamage/1, stateTurnAround/1, stateWander/1, turnIntoMeal/1, Squirrel/1
+- **ca.characters.TutorialCensor** (CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT): checkReturn/1, TutorialCensor/1
+- **ca.characters.Vernon** (CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT): beginStateHideAndSeek/1, endStateHideAndSeek/1, onDone/1, onGhostStoryDone/1, react/1, runRebrainCutscene/1, startRant/1, stateBeginCAMAStateFive/1, stateBeginStateFive/1, stateBeginStateOne/1, stateBeginStateSeven/1, stateBeginStateSix/1, stateBeginStateTwo/1, stateCALIStateSeven/1, stateEnterCave/1, stateExitCave/1, stateHideAndSeek/1, stopRant/1, Vernon/1
+- **ca.effects.BirdiePoofFX** (CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): createFeathers/2, createPoof/2, BirdiePoofFX/1
+- **ca.effects.CAGPWaterFX** (CAGP CAGP_NIGHT): createDrops1/2, createDrops2/2, createDrops3/2, createDrops4/2, createGrateBubbles/2, createLogBubbles1/2, createLogBubbles2/2, createRockBubbles1/2, createRockBubbles2/2, CAGPWaterFX/1
+- **ca.effects.CanoeWakeFX** (CABH CABH_NIGHT): createWakeRight/2, CanoeWakeFX/1
+- **ca.effects.CAREWaterFX** (CARE CARE_NIGHT): createDrops1/2, createDrops2/2, createDrops3/2, createDrops4/2, createMist/2, createSplashLower/2, createSplashUpper/2, createSwampBubbles/2, createSwampRipples/2, CAREWaterFX/1
+- **ca.effects.Fire** (CALI CALI_NIGHT CAMA_NIGHT CARE CARE_NIGHT): createFire/2, createSnapPops/2, onNewMoveCollide/3, Fire/1
+- **ca.effects.GeyserIdleFX** (CAGP CAGP_NIGHT): createDrops/2, createWater/2, GeyserIdleFX/1
+- **ca.effects.GeyserPluggedFX** (CAGP CAGP_NIGHT): createDrops/2, createSplish/2, createWater/2, GeyserPluggedFX/1
+- **ca.effects.GeyserPlumeFX** (CAGP CAGP_NIGHT): createDropExplosion/2, createWater/2, growPlume/2, shrinkPlume/2, stateGrowPlume/1, stateShrinkPlume/1, GeyserPlumeFX/1
+- **ca.effects.GeyserUnderShieldFX** (CAGP CAGP_NIGHT): createDrops/2, createSplish/2, createWater/2, GeyserUnderShieldFX/1
+- **ca.effects.HornetSwarmFX** (CARE CARE_NIGHT): createSwarm/2, HornetSwarmFX/1
+- **ca.effects.MarkerMachineFX** (CAJA): createGlow/2, createStreaks/2, MarkerMachineFX/1
+- **ca.effects.Mud** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): createMud/2, Mud/1
+- **ca.effects.PsitaniumChunkFX** (CAJA): createTwinkle/2, PsitaniumChunkFX/1
+- **ca.effects.SeagullPoofFX** (CABH CABH_NIGHT): createFeathers/2, createPoof/2, SeagullPoofFX/1
+- **ca.effects.SquirrelJibSmokeFX** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT): createDust/2, SquirrelJibSmokeFX/1
+- **ca.effects.TikiTorchFX** (ASCO CARE CARE_NIGHT): createSnaps/2, createTeenyFlame1/2, onNewMoveCollide/3, TikiTorchFX/1
+- **ca.props.bracelet** (CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT): bracelet/1
+- **ca.props.Button** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): onActivateFromInventory/1, Button/1
+- **ca.props.Canoe** (CABH CABH_NIGHT): endStateExitCanoe/1, enterCanoe/2, exitCanoe/2, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onItem/3, onNewMoveMelee/3, setCanoePosition/1, setCanoeUsable/1, setInteresting/2, setRazPosition/1, setupParkedPosition/2, stateEnterCanoe/1, stateExitCanoe/1, Canoe/1, cRot/3, cTrans/3
+- **ca.props.CATeleporter** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): CATeleporter/1
+- **ca.props.CoachJeepSound** (CAMA CAMA_NIGHT): onItem/1, onNewMoveMelee/1, onPsiBlast/1, onSquash/1, onTimerAlarm/1, onViolence/1, CoachJeepSound/1
+- **ca.props.CoachJeepTrampoline** (CAMA CAMA_NIGHT): onItem/1, onNewMoveMelee/1, onPsiBlast/1, onSquash/1, onTimerAlarm/1, onViolence/1, stateBounce/1, CoachJeepTrampoline/1
+- **ca.props.CUDoor** (CASA): CUDoor/1
+- **ca.props.DockPlatform** (CABH CABH_NIGHT): onNewMoveCollide/3, resetRigidBody/1, DockPlatform/1, WaterSpring/3
+- **ca.props.EternalFlame** (CALI CALI_NIGHT CARE CARE_NIGHT MMI1): ignite/1, EternalFlame/1
+- **ca.props.FloatingPlatform** (CAJA MCTC): getNewY/1, onPlayerMountTop/3, onSetSinkable/2, onSupporting/3, onSupportingExit/3, onTimer/2, resetHomePosition/1, stateDelayedBounce/1, stateFloat/1, stateRise/1, stateSink/1, FloatingPlatform/1
+- **ca.props.FordTutorials** (CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT): checkCensor/1, checkCensorTK2/1, checkFirestarting/1, checkTelekinesis/1, FordTutorials/1
+- **ca.props.Gate** (CAMA CAMA_NIGHT): initCRH/1, onConfusion/1, onItem/1, onNewMoveMelee/1, onPsiBlast/1, onTKPickup/1, Gate/1
+- **ca.props.Geyser** (CAGP CAGP_NIGHT): onAnimCompleted/3, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onItem/3, onNewMoveMelee/1, solvePuzzle/1, stateSpew/1, Geyser/1
+- **ca.props.GPCdoor** (CAGP CAGP_NIGHT): onItem/3, onNewMoveMelee/1, stateActivated/1, stateOpen/1, statePunched/1, GPCdoor/1
+- **ca.props.GPCSecretDoor** (CAGP CAGP_NIGHT): cleanupForCS/1, close/1, killButton/1, onItem/3, open/1, setupForCS/1, GPCSecretDoor/1
+- **ca.props.Grate** (CAKC CAKC_NIGHT): onEnteredTriggerVolume/1, setToOpenPos/1, Grate/1
+- **ca.props.HistoryStump** (CAMA CAMA_NIGHT): onItem/1, onNewMoveMelee/1, onPsiBlast/1, onViolence/1, HistoryStump/1
+- **ca.props.HornetNest** (CARE CARE_NIGHT): onCollide/3, onPsiBlast/3, HornetNest/1
+- **ca.props.IceBlock** (CAKC CAKC_NIGHT): listenerActivate/1, listenerOpen/1, Melted/1, onFireEnd/1, stateMelt/1, IceBlock/1
+- **ca.props.InfoKiosk** (CABH CABH_NIGHT CAMA CAMA_NIGHT): CheckAchievement/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onItem/1, InfoKiosk/1
+- **ca.props.LodgeTV** (CALI CALI_NIGHT): changeChannel/1, onItem/3, onNewMoveMelee/1, onPsiBlast/1, onViolence/1, LodgeTV/1
+- **ca.props.Loudspeaker** (CAKC CAKC_NIGHT CAMA CAMA_NIGHT): onAllDone/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onLineDone/1, onStartLine/1, speakerOff/1, speakerOn/1, Loudspeaker/1
+- **ca.props.MillasCar** (CAMA CAMA_NIGHT): onItem/1, onNewMoveMelee/1, onPsiBlast/1, onSquash/1, onTimerAlarm/1, onViolence/1, MillasCar/1
+- **ca.props.MineCart** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): actionChanging/3, MineCart/1
+- **ca.props.NewsScreen** (CAJA): stateRotate/1, NewsScreen/1
+- **ca.props.OuthouseDoor** (CAKC CAKC_NIGHT CAMA CAMA_NIGHT): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, OuthouseDoor/1
+- **ca.props.PSIBlastPuzzleHuntItem** (CARE CARE_NIGHT): bShowSelf/2, PSIBlastPuzzleHuntItem/1
+- **ca.props.Psychomaster** (CASA): Psychomaster/1
+- **ca.props.Radio** (CAKC CAKC_NIGHT): onItem/1, Radio/1
+- **ca.props.Roast** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): onItem/3, statePickup/1, Roast/1
+- **ca.props.SA_LAB_Braintumbler** (CASA): goToCU/1, onItem/2, onSwitchOff/1, onSwitchOn/1, setTumblerState/2, stateEnterTumbler/1, stateGoToCU/2, SA_LAB_Braintumbler/1
+- **ca.props.ScavCrowFeather** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): endStateTickle/1, onActivateFromInventory/3, stateTickle/1, ScavCrowFeather/1
+- **ca.props.ScavengerHuntItem** (ASGR CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): onItem/3, statePickup/1, ScavengerHuntItem/1
+- **ca.props.Sign** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT MMI1 MMI2): onFireStart/1, onItem/1, onNewMoveMelee/1, onPsiBlast/1, onViolence/1, Sign/1
+- **ca.props.Trashcan** (CAGP CAGP_NIGHT CAMA CAMA_NIGHT): onItem/3, Trashcan/1
+- **ca.props.TreestumpTeleporter** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): addSelfAsLastElement/1, idleAnimCallback/1, onEnteredTriggerVolume/3, populateList/1, stateInLevelStumpExit/1, stateTeleport/1, TreestumpTeleporter/1
+- **ca.props.TreestumpTeleporterGag** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): onItem/1, TreestumpTeleporterGag/1
+- **ca.props.TutorialFireProp** (CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT): doCollideStuff/2, TutorialFireProp/1
+- **ca.props.TutorialFirePropCar** (CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT): onFireDissipate/1, startMoving/1, stopMoving/1, TutorialFirePropCar/1
+- **ca.props.TutorialTKHoop** (CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT): hideHoop/1, onEnteredTriggerVolume/3, onTKCollide/2, showHoop/1, TutorialTKHoop/1
+- **ca.props.TutorialTKProp** (CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT): onTKAiming/1, onTKCollide/3, onTKPickup/1, onTKRelease/3, onTKThrown/1, TutorialTKProp/1
+- **ca.props.WaterCurse** (CABH CABH_NIGHT MIFL): beginStateArmMiss/1, endStateArmGrab/1, endStateArmMiss/1, stateArmGrab/1, stateArmMiss/1, stateCheckRazY/1, stateDropAtBeach/1, turnOff/1, turnOn/1, WaterCurse/1
+- **CameraAlphaEntity** (ASCO ASLB ASUP BVRB CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT NIMP): CameraAlphaEntity/1
+- **Co_Figment** (MIFL MILL): Co_Figment/0
+- **Dart** (always): adjustHealth/3, adjustPsiBlastAmmo/2, damageFlicker/3, extinguish/1, getMeleeType/1, loadStat/3, loadStats/1, onClairvoyance/3, onConfusion/1, onConfusionDone/1, onDamageDart/4, onDialogBubbleChosen/2, onFirestartPlayer/3, onLoading/1, onSaving/1, onStunPlayer/3, playWarningSound/1, resetStat/2, saveStats/1, sayRandomOuchLines/1, setConfusionMaxAmmo/2, setMeleeType/2, stopWarningSound/1, takeFireDamage/2, Dart/1, patchHeldObjectClairvoyance/0
+- **debug.Breadcrumb** (THFB THMS): AddCrumb/1, AddCrumbPos/5, DrawAllCrumbs/1, Reset/1, stateOff/1, stateOn/1, Toggle/1, Breadcrumb/1
+- **debug.DebugEntity** (always): debugALL/2, debugAS/2, debugBBA2/2, debugBV/2, debugCA/2, debugLL/2, debugMC/2, debugMI/2, debugMM/2, debugNI/2, debugTH/2, debugWW/2, initDebugMenu/1, onDebugMenu/4, onQuickMenu/2, reload/1, AppendEntry/2, DebugEntity/1
+- **dummy** (always): dummy/1
+- **engine.BallTrail** (every level): BallTrail/1
+- **Gen_CollideBall** (every level): beginStateColliding/1, endStateColliding/1, initialize/9, onCollide/5, onNewMoveCollide/5, onNewMoveMelee/5, setActive/2, setRadius/2, stateColliding/1, Gen_CollideBall/1
+- **GEN_dartstart** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT BVES BVMA BVRB CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): GEN_dartstart/1
+- **gen_GravityVolume** (BBA2): onEnteredTriggerVolume/3, gen_GravityVolume/1
+- **GEN_LevelLoad_Volume** (BVRB): loadLevel/1, onEnteredTriggerVolume/3, onSpawnHere/1, GEN_LevelLoad_Volume/0
+- **gen_proploader** (ASCO ASRU ASUP BVES BVRB BVWC BVWD BVWE BVWT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CARE CARE_NIGHT CASA LLLL MILL SACU): gen_proploader/1
+- **gen_quickTeleport** (BBA1): onEnteredTriggerVolume/3, stateTeleport/1, gen_quickTeleport/1
+- **GEN_respawnpoint** (ASGR ASUP BBA1 BBA2 BBLT BVES BVRB CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LOMA MCBB MCTC MIFL MMI1 MMI2 NIBA NIMP SACU THCW WWMA): onEnteredTriggerVolume/3, GEN_respawnpoint/1
+- **GEN_SpawnControl** (ASCO ASGR ASRU CABH CABH_NIGHT): GEN_SpawnControl/0
+- **gen_spriteActivated** (ASGR): onActivate/3, stateMakeSpriteGo/1, gen_spriteActivated/0
+- **gen_WaterCurse** (ASGR ASRU): gen_WaterCurse/1
+- **gen_WaterPlane** (ASGR ASRU CABH CABH_NIGHT LOCB LOMA): onCollide/3, onEnteredTriggerVolume/3, onRespawn/1, SetLookThing/2, stateDrowning/1, stateWaterRespawn/1, gen_WaterPlane/0
+- **GEN_waterrespawnpoint** (ASGR LOMA MCBB WWMA): onEnteredTriggerVolume/3, GEN_waterrespawnpoint/1
+- **genSayLineEntity** (every level): addLine/4, clearQueue/1, initialize/7, onBeginLevel/1, onTimer/2, pause/1, removeLine/1, silence/2, speak/1, startTalking/1, stateSayLine/1, genSayLineEntity/1
+- **global.camera.CameraControl** (every level): camExists/2, checkTriggers/2, dumpStack/1, getViewPortWidth/1, initSettings/5, pushAndSetChase/7, pushAndSetClairvoyance/2, pushAndSetFixedPos/8, pushAndSetFixedPosXYZ/10, pushAndSetRail/10, pushAndSetScript/3, pushAndSetSphericalChase/9, pushAndSetStatic/6, removeCam/3, restoreSecondaryTarget/2, setCamToTop/3, setChase/6, setFixedPos/6, setFixedPosXYZ/8, setRail/8, setScript/1, setSecondaryTarget/4, setSphericalChase/7, setStatic/4, yawHintTo/4, CameraControl/1, GetChaseCameraAzimuthRel/1, SetChaseCameraAzimuthRel/2
+- **global.camera.CameraEntity** (LLLL): beginStateOn/1, endStateOn/1, onBeginLevel/1, stateOn/1, turnOff/1, turnOn/1, CameraEntity/1
+- **global.camera.chaseCamAdjust** (BVRB): adjustCam/1, onCrossedTriggerPlane/3, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, restoreCam/1, turnOff/1, turnOn/1, chaseCamAdjust/1
+- **global.camera.chaseCamAdjustPlane** (NIMP): adjustCam/1, onCrossedTriggerPlane/4, removeCam/1, turnOff/1, turnOn/1, chaseCamAdjustPlane/1
+- **global.camera.chaseCamAdjustSurface** (MIFL): listenerTriggerSurface/4, turnOff/1, turnOn/1, chaseCamAdjustSurface/1
+- **global.camera.chaseCamAdjustVolume** (ASLB ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CAGP CAGP_NIGHT CALI CALI_NIGHT LLLL MCBB MCTC MMI1 MMI2 NIMP SACU THCW THMS WWMA): adjustCam/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, removeCam/1, turnOff/1, turnOn/1, chaseCamAdjustVolume/1
+- **global.camera.CutsceneScript** (every level): camPath/6, camPathTo/12, camPathWait/1, checkVisibility/8, createCamPathEntry/9, cutTo/10, defaultShot/2, endCutscene/5, faceToFace/6, fadeIn/3, fadeToBlack/3, fadeToColor/7, fadeToWhite/3, findAndTakeOneShot/9, findOneShot/9, getChaseIdeal/6, getRef/1, loadCSEmoTag/1, mayaCamPath/4, onCutsceneOverride/1, oneShot/11, overShoulder/13, placeChar/11, runCutscene/10, runCutsceneWithSettings/7, twoShot/13, waitForEnd/2, xRunCutsceneWithSettings/2, CutsceneScript/1
+- **global.camera.DoorCam** (BBA2): onCrossedTriggerPlane/4, stateFly/1, turnOff/1, turnOn/1, DoorCam/1
+- **global.camera.EZSceneThread** (every level): beginStateWalkTo/1, beginStateWalkToAndRotate/1, endStateRotateTo/1, endStateTurnByDegrees/1, endStateWalkTo/1, endStateWalkToAndRotate/1, interrupt/1, removeFromTable/1, rotateTo/5, stateRotateTo/1, stateTurnByDegrees/1, stateWalkTo/1, stateWalkToAndRotate/1, turnByDegrees/6, walkTo/7, walkToAndRotate/10, xRotateTo/5, EZSceneThread/1
+- **global.camera.EZSceneTools** (every level): capture/2, captureall/2, captureCameraFOV/2, captureCameraOrientation/2, captureCameraPosition/2, captureCameraPositionOrientation/2, captureCameraPositionOrientationFOV/2, captureorientation/2, captureposition/2, convertLuaTableToString/2, getPosAndOr/2, playAction/2, playInMemoryScene/2, EZSceneTools/1
+- **global.camera.fixedPosScriptCamVolume** (BVRB CAJA MCTC MMI1 MMI2 THMS): adjustCam/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, removeCam/1, turnOff/1, turnOn/1, fixedPosScriptCamVolume/1
+- **global.camera.railCamVolume** (BVRB CAKC CAKC_NIGHT MIFL MIMM MMI1 MMI2 NIMP WWMA): adjustCam/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, removeCam/1, turnOff/1, turnOn/1, railCamVolume/1
+- **global.camera.sphericalChaseCamVolume** (BBA2 CAGP CAGP_NIGHT MIFL THMS): adjustCam/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, removeCam/1, turnOff/2, turnOn/2, sphericalChaseCamVolume/1
+- **global.camera.yawHintCam** (ASLB ASUP BBA1 BBA2 BBLT BVRB CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL MCBB MIFL MILL NIMP SACU THCW): onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, turnOff/1, turnOn/1, yawHintCam/1
+- **global.characters.ActionActor** (every level): addSpawnedEnt/2, autoWalkTo/10, closeUp/4, endStatePathWalkTo/1, enterStatePathWalkTo/11, findBestTurnCombo/2, findConstrainedPath/6, fleeCheckLeftTurns/7, fleeCheckRightTurns/7, getFleePosition/2, getITMHeight/1, hasFancyTurns/1, isFacing/5, onCancelClairvoyance/1, onClairvoyance/3, pathWalkTo/11, setAppropriateMovementType/7, statePathWalkTo/1, testFleePosition/8, turnByAngle/4, turnFor/4, turnTo/6, turnToOrientation/4, xGetNavDirections/1, ActionActor/1
+- **global.characters.DialogTreeActor** (CALI CALI_NIGHT): onDialogTreeSelected/3, resumeTree/1, startTree/3, treeSelectionResponse/1, DialogTreeActor/1
+- **global.characters.InstaHintFord** (every level): appear/2, attachToRaz/2, changePsiBall/2, CheckHintAchievement/1, cleanUp/1, clearFirstCallSinceNewPsiPower/1, disappear/1, enemySawPlayer/2, forceExit/1, getIntroLine/1, getLevelHintResponse/1, isActive/1, isFirstCallSinceNewPsiPower/1, listenerDamageDart/1, loadCaja/1, makeDemonHintTable/1, makeDialogTreeTable/1, makeHostileTreeTable/3, makeNewPsiPowerTreeTable/2, makePsiBallTreeTable/3, onFordIn/1, playDemonHint/1, playEmitter/2, sayDialogIntroLines/1, setUp/1, stateActivated/1, stateLoadCaja/1, InstaHintFord/1
+- **global.characters.Oatmeal** (BBA1 BBA2 BBLT BVRB MCTC MIFL MILL MIMM MMI1 NIMP THCW THMS): buildDialog/1, enable/1, endTeleport/1, getProximityHint/1, listenerDamageDart/1, onDusted/1, onEnteredTriggerVolume/3, onItem/3, onNewMoveMelee/1, onPsiBlast/1, onRazAppear/1, onRazDisappear/1, placeCamera/1, placePlayer/1, react/1, restoreCamera/1, stateBeginTeleport/1, stateChoose/1, stateEndTeleport/1, Oatmeal/1
+- **global.characters.RedemptionMachine** (MCTC): onItem/1, stateRedemption/1, RedemptionMachine/1
+- **global.characters.Vault** (BBA2 BVRB LOMA MCTC MIFL MMI1 NIMP SACU THCW THMS WWMA): beginStateFlee/1, endStateWaitForGround/1, fleeCallback/2, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onPlayRunSound/1, preConfusionCallback/1, preConfusionDoneCallback/1, preTKGrabCallback/1, preTKReleaseCallback/1, stateDie/1, stateFlee/1, stateHop/1, stateTutorial/1, stateWaitForGround/1, Vault/1
+- **global.characters.Watercurse** (ASGR LOCB LOMA MCBB WWMA): addSpamListener/2, beginStateArmGrab/1, beginStateArmMiss/1, endStateArmGrab/1, endStateArmMiss/1, grabPlayer/1, onCrossedTriggerPlane/4, onEnteredTriggerVolume/7, stateArmGrab/1, stateArmMiss/1, stateDropAtBeach/1, turnOff/1, turnOn/1, Watercurse/1
+- **global.collectibles.Ammo** (every level): applyBounceToPlayer/1, attach/2, beginStateFlyAtPlayer/1, beginStateIdle/1, beginStateRunAtPlayer/1, bounceToPlayer/1, detach/3, ensureTS/1, hitWater/1, onCollide/5, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onTKPickup/1, removeFromRunningList/1, stateFlyAtPlayer/1, stateGroundIdleStart/1, stateIdle/1, stateRunAtPlayer/1, Ammo/1
+- **global.collectibles.Arrowhead** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL): beginStateFlyUp/1, endStateFlyUp/1, onActivate/1, onActivateWithRod/1, onDusted/1, onEnteredTriggerVolume/3, onItem/3, onTimerRespawn/2, onTimerVent/2, proxHintOff/1, proxHintOn/1, reset/1, setIdle/2, setVentOff/1, setVentOn/1, stateFlyToUI/1, stateFlyUp/1, Arrowhead/1
+- **global.collectibles.ArrowheadAmmo** (every level): ArrowheadAmmo/1
+- **global.collectibles.Brain** (ASCO ASGR ASLB ASUP): addToInventory/1, endStateKissBrain/1, onItem/3, stateCheckTutorial/1, stateKissBrain/1, Brain/1
+- **global.collectibles.BrainJar** (ASCO ASGR ASLB ASUP): onActivate/3, onNewMoveMelee/1, proxHintOff/1, proxHintOn/1, BrainJar/1
+- **global.collectibles.Cobweb** (BBA2 BBLT BVRB LOMA MCTC MIFL MILL MMI1 MMI2 NIMP SACU THMS WWMA): collect/2, die/1, onNewMoveCollide/3, onNewMoveMelee/1, setFXOff/1, setFXOn/1, stateCollectionDone/1, stateDie/1, stateJiggle/1, stateSpinWeb/1, stateTakeCobweb/1, Cobweb/1
+- **global.collectibles.CobwebDuster** (every level): attachGrabber/2, beginStateCollectCobweb/1, beginStateDusterMoving/1, beginStateRetracting/1, cobwebDone/1, destroySpline/1, endStateCollectCobweb/1, endStateRetracting/1, getGrabberAttachment/1, onActivateFromInventory/3, onHidItem/1, onNewMoveCollide/5, onSplinePointArrive/3, renderHose/1, setAnim/4, setupRetractSpline/1, setupShootSpline/1, stateCollectCobweb/1, stateDusterMoving/1, stateRetracting/1, stateShootDuster/1, CobwebDuster/1
+- **global.collectibles.ConfusionAmmo** (every level): ConfusionAmmo/1
+- **global.collectibles.DowsingRod** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): beginStateDowsing/1, beginStateVictory/1, endStateDowsing/1, endStateVictory/1, onActivateFromInventory/1, onReplaced/1, onSelected/1, stateDowsing/1, stateVictory/1, DowsingRod/1
+- **global.collectibles.DreamFluff** (every level): beginStateUse/1, beginStateUsePolitely/1, endStateUse/1, endStateUsePolitely/1, onActivateFromInventory/3, onPlayFX/1, onSelected/1, stateUse/1, stateUsePolitely/1, DreamFluff/1
+- **global.collectibles.EmotionalBaggage** (BBA1 BBA2 BVES BVRB LOMA MCTC MIFL MILL MMI1 MMI2 NIMP SACU THCW THMS WWMA): beginStateActivated/1, beginStateCollection/1, endStateActivated/1, getSaveEditables/1, onClairvoyance/3, onDestroyed/2, onEnteredTriggerVolume/3, onItem/1, onTimer/2, stateActivated/1, stateCollection/1, stateDie/1, stateErrorKill/1, EmotionalBaggage/1
+- **global.collectibles.EmotionalBaggageTag** (BBA1 BBA2 BVES BVRB LOMA MCTC MIFL MILL MMI1 MMI2 NIMP SACU THCW THMS WWMA): getBagType/1, getSaveEditables/1, onActivateFail/3, onItem/3, statePickup/1, EmotionalBaggageTag/1
+- **global.collectibles.Figment** (BBA1 BBA2 BBLT BVES BVRB LOMA MCTC MIFL MILL MIMM MMI1 MMI2 NIMP SACU THCW THMS WWMA): enableWaft/1, hide/1, onDestroyed/1, onEnteredTriggerVolume/3, onFreeze/1, onThaw/4, onTimer/2, onTKPickup/1, pickUp/1, setRandomColor/2, show/1, spawnSplineFigment/1, stateDissipate/1, Figment/1
+- **global.collectibles.FigmentCounter** (every level): count/1, FigmentCounter/0
+- **global.collectibles.FigmentGlobals** (every level): getID/2, FigmentGlobals/1
+- **global.collectibles.FigmentSounds** (every level): setUpFigmentSoundTable/1, setUpMI1SoundTable/1, setUpMI2SoundTable/1, setUpMI3SoundTable/1, FigmentSounds/0
+- **global.collectibles.HealthAmmo** (every level): HealthAmmo/1
+- **global.collectibles.MaxAmmoUp** (BVRB LOMA MILL MMI1 THMS WWMA): onItem/3, statePickup/1, MaxAmmoUp/1
+- **global.collectibles.MaxConfusionUp** (BVRB MCTC THCW WWMA): onItem/3, statePickup/1, MaxConfusionUp/1
+- **global.collectibles.MaxLivesUp** (BVRB LOMA MMI1 NIMP WWMA): onItem/3, statePickup/1, MaxLivesUp/1
+- **global.collectibles.MegaArrowhead** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL): pickUp/1, stateGiveArrows/1, MegaArrowhead/1
+- **global.collectibles.MentalMagnet** (every level): MentalMagnet/1
+- **global.collectibles.OneUp** (LOMA MMI1 MMI2 SACU THCW WWMA): onItem/3, statePickup/1, OneUp/1
+- **global.collectibles.PSIBallColor** (CALI CALI_NIGHT): changeColor/1, onAddedToInventory/1, PSIBallColor/1
+- **global.collectibles.PsiBlastAmmo** (every level): PsiBlastAmmo/1
+- **global.collectibles.PSIChallengeCard** (ASCO ASGR ASLB ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): addToInventory/1, onSplinePointArrive/3, useSpline/5, PSIChallengeCard/1
+- **global.collectibles.PSIChallengeCore** (CABU CAJA CALI CALI_NIGHT): PSIChallengeCore/1
+- **global.collectibles.PsiChallengeMarker** (ASCO ASGR ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): beginStateCollect/1, endStateCollect/1, stateCollect/1, statePulsate/1, useFX/2, PsiChallengeMarker/1
+- **global.collectibles.PsiPower** (BVRB MMI1): beginStatePickup/1, getConstant/1, onItem/3, statePickup/1, PsiPower/1
+- **global.collectibles.ScrapbookHandler** (always): onScrapbookActivate/4, statePlayScrapbook/1, ScrapbookHandler/1
+- **global.collectibles.SmellingSalts** (every level): disableLooking/1, enableLooking/1, onActivateFromInventory/3, stateDisable/1, stateUseSalts/1, xCleanUp/2, SmellingSalts/1
+- **global.collectibles.SplineCredits** (CASA STMU): addCreditsText/4, addToSpline/1, hide/1, onGo/1, onSplinePointArrive/3, onTimer/2, setMesh/2, setSplineSpeed/2, show/1, stateJokePause/1, statePause/1, stateReduceSpeed/1, StopSpline/1, SplineCredits/1
+- **global.collectibles.SplineFigment** (BBA1 BBA2 BBLT BVES BVRB MIFL MILL NIMP STMU THCW THMS WWMA): addToSpline/1, beginStateDissipate/1, enableWaft/1, hide/1, onDestroyed/1, onEnteredTriggerVolume/3, onTimer/2, onTKPickup/1, pickUp/1, registerTV/1, setRandomColor/2, setSplineSpeed/2, show/1, stateDissipate/1, SplineFigment/1
+- **global.cutscenes.DemonCutscenes** (MMI1 MMI2): beginStateGoodDemonHoleReturn/1, openGoodDemonHole/1, stateCleanupCSDemonAbduction/1, stateCleanupCSGoodDemonHoleReturn/1, stateDemonAbduction/1, stateGoodDemonHoleReturn/1, DemonCutscenes/1
+- **global.cutscenes.LungfishWhistleCutscenes** (ASGR CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): lungfishWhistleBegin/1, stateCleanupCSLungfishWhistleA/1, stateLungfishWhistleA/1, LungfishWhistleCutscenes/1
+- **global.effects.AHCollectionFX** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL): createBling/2, createPayoff/2, AHCollectionFX/1
+- **global.effects.AHGasFX** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL): createGas/2, createGas2/2, createSplatter/2, AHGasFX/1
+- **global.effects.AHIdleFX** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL): createDots/2, AHIdleFX/1
+- **global.effects.AmmoBallFX** (every level): createScribble/2, AmmoBallFX/1
+- **global.effects.AssFire** (CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): setDistribution/2, AssFire/1
+- **global.effects.BaconFX** (every level): createWaves/2, setFullSim/1, BaconFX/1
+- **global.effects.baconPoofBearFX** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): createMist/2, createScribbles/2, createScribbles2/2, setDistribution/2, baconPoofBearFX/1
+- **global.effects.baconPoofFX** (every level): createMist/2, createScribbles/2, createScribbles2/2, baconPoofFX/1
+- **global.effects.BallPopFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createPop/2, BallPopFX/1
+- **global.effects.BearTKClawLightTrail** (CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): BearTKClawLightTrail/1
+- **global.effects.BloomingBugFX** (CABH_NIGHT CAGP_NIGHT CAKC_NIGHT CAMA_NIGHT CARE_NIGHT): createBloomingBugs/2, BloomingBugFX/1
+- **global.effects.BombCensorFuseFX** (BVRB MIFL NIMP SACU THCW WWMA): createBeams/2, createFuse/2, BombCensorFuseFX/1
+- **global.effects.BrainJarExplodeFX** (ASCO ASGR ASLB ASUP): createGlops/2, createOoze/2, createShards/2, BrainJarExplodeFX/1
+- **global.effects.bvraz.BVBallPopFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createPop/2, BVBallPopFX/1
+- **global.effects.bvraz.BVBounceWooshFX** (BVRB): createWooshSmoke/2, BVBounceWooshFX/1
+- **global.effects.bvraz.BVInvisoEyeFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): attachEmitters/1, createLeftEye/2, createRightEye/2, BVInvisoEyeFX/1
+- **global.effects.bvraz.BVMeleeCraneFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createDistortion/2, createDots/2, BVMeleeCraneFX/1
+- **global.effects.bvraz.BVMeleeHit** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createBlam/2, createStreakSquiggle/2, BVMeleeHit/1
+- **global.effects.bvraz.BVMeleeHitNot** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createBlam/2, createStreakSquiggle/2, BVMeleeHitNot/1
+- **global.effects.bvraz.BVNoAmmoFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createSmallSquiggles/2, BVNoAmmoFX/1
+- **global.effects.bvraz.BVPalmBombFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createDistortion/2, createDots/2, createShockwave/2, BVPalmBombFX/1
+- **global.effects.bvraz.BVPalmBombSuperFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createDistortion/2, createDots/2, createMajorBlam/2, createMajorBlam2/2, createShockwave/2, BVPalmBombSuperFX/1
+- **global.effects.bvraz.BVPalmBombSuperHandsFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createSuperHands/2, BVPalmBombSuperHandsFX/1
+- **global.effects.bvraz.BVPsiBlastAirHit** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createBlam/2, createStreakSquiggle/2, BVPsiBlastAirHit/1
+- **global.effects.bvraz.BVPsiBlastDeflectFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createCircles/2, BVPsiBlastDeflectFX/1
+- **global.effects.bvraz.BVPsiBlastFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createFlare/2, createGreenDots/2, createOrangeDots/2, createRings/2, createRings2/2, createStreakSquiggle/2, BVPsiBlastFX/1
+- **global.effects.bvraz.BVPsiBlastHitFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createBlam/2, createCircles/2, createScribble/2, createShock/2, createSmallSquiggles/2, createStreakSquiggle/2, BVPsiBlastHitFX/1
+- **global.effects.bvraz.BVPsiBlastHitSuperFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createBlamSuper/2, createCircles/2, createScribble/2, createShock/2, createSmallSquiggles/2, createStreakSquiggle/2, BVPsiBlastHitSuperFX/1
+- **global.effects.bvraz.BVPsiRailFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createRings/2, BVPsiRailFX/1
+- **global.effects.bvraz.BVPsiShieldFailFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createOrangeDots/2, createPopDots/2, BVPsiShieldFailFX/1
+- **global.effects.bvraz.BVPsiShieldFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createRings/2, BVPsiShieldFX/1
+- **global.effects.bvraz.BVRazRespawnFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createSquiggleRings/2, createSquiggleRings2/2, createStarBurst/2, createVertDots/2, BVRazRespawnFX/1
+- **global.effects.bvraz.BVRunningRippleFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createRings/2, createSplish/2, BVRunningRippleFX/1
+- **global.effects.bvraz.BVSplashFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createBigRing/2, createDripsNDrops/2, createDrops/2, createFill/2, BVSplashFX/1
+- **global.effects.bvraz.BVWaterRingsFX** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): createBigRings/2, createDripsNDrops/2, BVWaterRingsFX/1
+- **global.effects.CannonBallLightTrail** (WWMA): CannonBallLightTrail/1
+- **global.effects.Censor2BlastFX** (BVRB NIMP THCW WWMA): createBlam/2, createNO/2, createNos/2, Censor2BlastFX/1
+- **global.effects.Censor2BlastFX_SACU** (SACU): createBlam/2, createNO/2, createNos/2, Censor2BlastFX_SACU/1
+- **global.effects.CensorProjectileFX** (BVRB NIMP THCW WWMA): createGongBlur/2, createMiniNo/2, CensorProjectileFX/1
+- **global.effects.CensorProjectileFX_SACU** (SACU): createGongBlur/2, createMiniNo/2, CensorProjectileFX_SACU/1
+- **global.effects.CensorSpawnerTargetFX** (SACU): createWaves/2, CensorSpawnerTargetFX/1
+- **global.effects.CensorSuicideFX** (BVRB MIFL MMI1 MMI2 NIMP SACU THCW): createBlam/2, createCircles/2, createMajorBlam/2, createOrangeDots/2, createScribble/2, createSmallSquiggles/2, createStreakSquiggle/2, CensorSuicideFX/1
+- **global.effects.ClairvoyanceEyeFX** (MMI1): createGlow/2, ClairvoyanceEyeFX/1
+- **global.effects.CobWebSparkleFX** (BBA2 BBLT BVRB LOMA MCTC MIFL MILL MMI1 MMI2 NIMP SACU THMS WWMA): createPurpleSparkles/2, createWhiteSparkles/2, CobWebSparkleFX/1
+- **global.effects.CollectFX** (every level): createGlow/2, CollectFX/1
+- **global.effects.ConfusionAmmoFX** (every level): createGas/2, createTwinkles/2, ConfusionAmmoFX/1
+- **global.effects.ConfusionBombFX** (every level): adjustForRank/1, createBlam/2, createCloudSphere/2, createFlare/2, createMarks/2, createShockring/2, createStreakPop/2, createTwinkles/2, ConfusionBombFX/1
+- **global.effects.ConfusionEmitterObject** (every level): attach/6, run/1, stateShowEmitterOnTarget/1, stop/1, updateEntPosition/1, updateJointPosition/1, ConfusionEmitterObject/1
+- **global.effects.ConfusionFuseFX** (every level): createFuse/2, ConfusionFuseFX/1
+- **global.effects.ConfusionFX** (every level): createPE1/2, createPE2/2, createPE3/2, createPE4/2, createPE5/2, createPE6/2, createTwinkles/2, ConfusionFX/1
+- **global.effects.CougarDirectionalHeatFX** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): adjustLength/2, createRings/2, CougarDirectionalHeatFX/1
+- **global.effects.DemonDeathFX** (MMI1 MMI2): createFragments/2, createPoof/2, setDistribution/2, DemonDeathFX/1
+- **global.effects.DemonDustFX** (MMI1 MMI2): createGas/2, createGas2/2, DemonDustFX/1
+- **global.effects.DemonSacrifceFX** (MMI1 MMI2): createRays/2, createTornado/2, DemonSacrifceFX/1
+- **global.effects.DowsingRodFX** (ASCO ASGR ASLB ASRU ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL): createGlowBlue/2, createGlowPurple/2, createSonar/2, createStars/2, DowsingRodFX/1
+- **global.effects.DreamFluffFX** (every level): createBlam/2, createGlow/2, createSpew/2, createStreakPop/2, createSwirlies/2, DreamFluffFX/1
+- **global.effects.DusterEndFX** (every level): createPoof/2, createSwirls/2, DusterEndFX/1
+- **global.effects.EffectObject** (ASGR ASRU ASUP CABH_NIGHT CAGP_NIGHT CAKC_NIGHT CAMA_NIGHT CARE_NIGHT MCBB NIMP): EffectObject/1
+- **global.effects.EmoBagTearFX** (BBA1 BBA2 BVES BVRB LOMA MCTC MIFL MILL MMI1 MMI2 NIMP SACU THCW THMS WWMA): createTears/2, EmoBagTearFX/1
+- **global.effects.EnemyDeathFX** (ASUP BVRB CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT MCTC MIFL MIMM MMI1 MMI2 NIMP SACU THCW THFB THMS WWMA): createBlam/2, createFlare/2, createNurnies/2, createNurnies2/2, createShockring/2, createSparkles/2, EnemyDeathFX/1
+- **global.effects.ExplodingGeometryGibs** (BBA1 BBA2): createMeshEmitterLarge/2, createMeshEmitterSmall1/2, createMeshEmitterSmall2/2, ExplodingGeometryGibs/1
+- **global.effects.FigmentFX** (every level): createMist/2, createScribble/2, setPoofColors/4, FigmentFX/1
+- **global.effects.FireBrainTankWoodONLY** (ASRU): createFire/2, createHeat/2, setDistribution/2, FireBrainTankWoodONLY/1
+- **global.effects.FireLarge** (LLLL): createFire/2, createHeat/2, setDistribution/2, FireLarge/1
+- **global.effects.FireMedium** (every level): createFire/2, setDistribution/2, FireMedium/1
+- **global.effects.FireSmall** (every level): createFire/2, setDistribution/2, FireSmall/1
+- **global.effects.FireSmallNoScale** (THMS): createFire/2, createHeat/2, setDistribution/2, FireSmallNoScale/1
+- **global.effects.FireStartExplodeFX** (every level): createBlam/2, createChunks/2, createHeatBlam/2, createMajorBlam/2, FireStartExplodeFX/1
+- **global.effects.FireStartExplodeSuperFX** (every level): createBlam/2, createChunks/2, createFire1/2, createFire2/2, createHeatBlam/2, createMajorBlam/2, createMajorBlam2/2, createPKshockwave/2, createShockwaveDistorto/2, FireStartExplodeSuperFX/1
+- **global.effects.FireStartFX** (every level): createHeat/2, createSmoke/2, FireStartFX/1
+- **global.effects.FireStartSuperFX** (every level): createHeat/2, createSmoke/2, FireStartSuperFX/1
+- **global.effects.FlickeringLight** (CALI CALI_NIGHT): onTimer/2, FlickeringLight/1
+- **global.effects.FordHintRootFX** (every level): createRays/2, createScribbles/2, setFullSim/1, FordHintRootFX/1
+- **global.effects.GenEmitter** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT MIFL): attach/3, burst/2, createEmitter/1, detach/1, setEmitterOrientation/4, setEmitterPosition/4, setPositionAndOrientation/2, stateAttached/1, turnOff/1, turnOn/1, GenEmitter/1
+- **global.effects.GenericExplosion** (BBA2 LLLL LOMA WWMA): createBlam/2, createFlare/2, createShockring/2, createSmoke/2, createStreakPop/2, GenericExplosion/1
+- **global.effects.GenGibs** (ASCO ASGR ASUP BBA1 BBA2 BVES BVRB CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL MCTC MIFL MILL MIMM MMI1 MMI2 NIMP SACU THCW THFB THMS WWMA): createGibEmitter/3, GenGibs/1
+- **global.effects.GenReflectionBase** (ASGR CABH CABH_NIGHT LOCB LOMA): GenReflectionBase/0
+- **global.effects.GenReflector** (ASGR ASRU BVRB CABH CABH_NIGHT LOCB LOMA): GenReflector/0
+- **global.effects.GodsEyeLightTrail** (MMDM): GodsEyeLightTrail/1
+- **global.effects.HealthAmmoFX** (every level): createGas/2, createTwinkles/2, HealthAmmoFX/1
+- **global.effects.HindenbugEmitter** (CABH CABH_NIGHT CAGP CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CARE): attachEmitter/2, burnUp/2, createEmitter/1, onTimer/2, setEmitterParameters/6, stateBurning/1, turnOn/2, HindenbugEmitter/1
+- **global.effects.InterestFX** (every level): createSwirlies/2, createTwinkles/2, InterestFX/1
+- **global.effects.IntoTheBrainTankFX** (ASRU): createBeams/2, createDots/2, createScribbles/2, createTwinkles/2, IntoTheBrainTankFX/1
+- **global.effects.invisibilityShockwaveFX** (every level): createDistort/2, createStreamers/2, invisibilityShockwaveFX/1
+- **global.effects.InvisoEyeFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): attachEmitters/1, createLeftEye/2, createRightEye/2, InvisoEyeFX/1
+- **global.effects.LedgeDirtFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT BVMA BVWC BVWD BVWE BVWT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MMDM MMI1 MMI2 NIBA NIMP SACU STMU WWMA): createDebris/2, createDust1/2, createDust2/2, LedgeDirtFX/1
+- **global.effects.LightTrail** (CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT MMDM WWMA): Activate/2, createSamplingTimer/2, Deactivate/2, onTimerSampleTarget/3, renderTrail/1, SamplePoint/2, SampleTarget/1, stateActive/1, stateFadeRetracting/1, stateFading/1, stateRetracting/1, LightTrail/1
+- **global.effects.LungfishWakeFX** (ASGR CABH_NIGHT): createRipples/2, createSplash/2, LungfishWakeFX/1
+- **global.effects.MegaAHCollectionFX** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL): createChunks/2, createDust/2, createPoof/2, createSparkle/2, createStreak/2, MegaAHCollectionFX/1
+- **global.effects.MeleeCraneFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createDistortion/2, createDots/2, MeleeCraneFX/1
+- **global.effects.MeleeFistFade** (every level): createCircles/2, MeleeFistFade/1
+- **global.effects.MeleeHit** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createBlam/2, createStreakSquiggle/2, MeleeHit/1
+- **global.effects.MeleeHitNot** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createBlam/2, createStreakSquiggle/2, MeleeHitNot/1
+- **global.effects.MentalArrowheadFX** (every level): createsparkles1/2, createsparkles2/2, MentalArrowheadFX/1
+- **global.effects.NightHindenbugEmitter** (CABH_NIGHT CAGP_NIGHT CAKC_NIGHT CAMA_NIGHT CARE_NIGHT): attachEmitter/2, burnUp/2, createEmitter/1, onTimer/2, setEmitterParameters/6, stateBurning/1, turnOn/2, NightHindenbugEmitter/1
+- **global.effects.NoAmmoFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createSmallSquiggles/2, NoAmmoFX/1
+- **global.effects.PalmBombFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createDistortion/2, createDots/2, createShockwave/2, PalmBombFX/1
+- **global.effects.PalmBombSuperFeetFX** (every level): createSuperFeet/2, PalmBombSuperFeetFX/1
+- **global.effects.PalmBombSuperFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createDistortion/2, createDots/2, createMajorBlam/2, createMajorBlam2/2, createShockwave/2, PalmBombSuperFX/1
+- **global.effects.PalmBombSuperHandsFX** (every level): createSuperHands/2, PalmBombSuperHandsFX/1
+- **global.effects.PokeyLopePsiBlastFX** (ASLB): createFlare/2, createGreenDots/2, createOrangeDots/2, createRings/2, createRings2/2, createStreakSquiggle/2, PokeyLopePsiBlastFX/1
+- **global.effects.PokeyLopePsiBlastHitFX** (ASLB): createBlam/2, createCircles/2, createScribble/2, createSmallSquiggles/2, createStreakSquiggle/2, PokeyLopePsiBlastHitFX/1
+- **global.effects.PollenEmitter** (CABH CAGP CAKC CAMA CARE): attachEmitter/2, createEmitter/1, onTimer/2, PollenEmitter/1
+- **global.effects.PsiBallRingsBounceFX** (every level): createRings/2, PsiBallRingsBounceFX/1
+- **global.effects.PsiBallRingsFX** (every level): createRings/2, PsiBallRingsFX/1
+- **global.effects.PsiBlastAirHit** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createBlam/2, createStreakSquiggle/2, PsiBlastAirHit/1
+- **global.effects.PsiBlastChargedHitFX** (MCBB): createBlam/2, createCircles/2, createMajorBlam/2, createOrangeDots/2, createScribble/2, createSmallSquiggles/2, createStreakSquiggle/2, PsiBlastChargedHitFX/1
+- **global.effects.PsiBlastDeflectFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createCircles/2, PsiBlastDeflectFX/1
+- **global.effects.PsiBlastFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createFlare/2, createGreenDots/2, createOrangeDots/2, createRings/2, createRings2/2, createStreakSquiggle/2, PsiBlastFX/1
+- **global.effects.PsiBlastHitFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createBlam/2, createCircles/2, createScribble/2, createShock/2, createSmallSquiggles/2, createStreakSquiggle/2, PsiBlastHitFX/1
+- **global.effects.PsiBlastHitSuperFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createBlamSuper/2, createCircles/2, createScribble/2, createShock/2, createSmallSquiggles/2, createStreakSquiggle/2, PsiBlastHitSuperFX/1
+- **global.effects.PsiChallengeCardFX** (ASCO ASGR ASLB ASUP CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA): createSwirlies/2, createTwinkles/2, PsiChallengeCardFX/1
+- **global.effects.PsiCoreFX** (CABU CAJA CALI CALI_NIGHT): createGlow/2, PsiCoreFX/1
+- **global.effects.PsiPowerUpFX** (BVRB MMI1): createFlare/2, createFlare2/2, createRays/2, createSwoops/2, createTwirl/2, PsiPowerUpFX/1
+- **global.effects.PsiRailFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createRings/2, PsiRailFX/1
+- **global.effects.PsiShieldFailFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createOrangeDots/2, createPopDots/2, PsiShieldFailFX/1
+- **global.effects.PsiShieldFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createRings/2, PsiShieldFX/1
+- **global.effects.PsiSkeleton** (MCBB): Activate/2, Deactivate/2, drawElectricity/2, onDestroyed/1, stateSkeletonGrow/1, stateSkeletonRender/1, stateSkeletonShrink/1, PsiSkeleton/1
+- **global.effects.PsiSkeletonFX** (MCBB): createFlare/2, createFlare2/2, createRays/2, createSwoops/2, createTwirl/2, PsiSkeletonFX/1
+- **global.effects.PutAwayFX** (every level): createPoof/2, createTwinkles/2, PutAwayFX/1
+- **global.effects.RailSlideElectroFX** (LOMA MMI1 MMI2): createBolts1/2, createBolts2/2, createSparks/2, setIntensity/2, RailSlideElectroFX/1
+- **global.effects.RailSlideMetalFX** (ASUP BBA1 BBA2 BBLT BVRB CAKC CAKC_NIGHT CARE CARE_NIGHT LLLL MCTC MIFL MILL MMI2): createSparks/2, setIntensity/2, RailSlideMetalFX/1
+- **global.effects.RailSlideSACUFX** (SACU): createBits/2, createDigits/2, setIntensity/2, RailSlideSACUFX/1
+- **global.effects.RailSlideWoodFX** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL THCW THMS WWMA): createBits/2, createDust/2, setIntensity/2, RailSlideWoodFX/1
+- **global.effects.RankUpFX** (every level): createFlare/2, createPoof/2, createSpark/2, createTwinkles/2, RankUpFX/1
+- **global.effects.RazDamageFX** (every level): createDots/2, createScribble/2, createStreakSquiggle/2, RazDamageFX/1
+- **global.effects.RazPreDeathFX** (every level): createGel/2, createLines/2, RazPreDeathFX/1
+- **global.effects.RazRespawnFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createSquiggleRings/2, createSquiggleRings2/2, createStarBurst/2, createVertDots/2, RazRespawnFX/1
+- **global.effects.RazSteamRecoverFX** (every level): createSteam/2, RazSteamRecoverFX/1
+- **global.effects.RunningRippleFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createRings/2, createSplish/2, RunningRippleFX/1
+- **global.effects.SmokelessExplosion** (BVRB CAJA MIFL MIMM NIMP SACU THCW WWMA): createBlam/2, createFlare/2, createShockring/2, createStreakPop/2, SmokelessExplosion/1
+- **global.effects.SpawnerFX** (BVRB MIFL NIMP THCW): createBlam/2, createSteam/2, SpawnerFX/1
+- **global.effects.SplashFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createBigRing/2, createDripsNDrops/2, createDrops/2, createFill/2, SplashFX/1
+- **global.effects.SteamEmitter** (MIFL): createEmitter/1, SteamEmitter/1
+- **global.effects.SupremeInterestFX** (BVRB LOMA MCTC MILL MMI1 MMI2 NIMP SACU THCW THMS WWMA): createRays/2, SupremeInterestFX/1
+- **global.effects.TableEmitter** (every level): beginStateWaitForCompletion/1, createEventEntry/1, endStateWaitForCompletion/1, onTimer/2, run/7, runThenPool/7, setAlwaysDraw/2, stateWaitForCompletion/1, stateWaitOnPerpetual/1, stop/5, xAddEvent/4, xAddFunctionOverTime/5, xCheckCompletion/1, xCheckForRunningEvents/1, xClearAllStateVars/1, xClearPEStateVars/2, xCreateEventList/2, xDoCommand/4, xDoCompletionLogic/1, xEvalParam/3, xMoveIntoProperState/1, xProcessFunctionOverTime/6, xResetOffsets/1, xRunEvents/2, xSetPEMoveVars/10, xSetPEOrientVars/10, TableEmitter/1
+- **global.effects.TankConfusionBombFX** (ASUP NIBA): createBlam/2, createCloudSphere/2, createFlare/2, createMarks/2, createShockring/2, createStreakPop/2, createTwinkles/2, TankConfusionBombFX/1
+- **global.effects.THMSbatBlastFX** (THFB THMS): createDistorto/2, createRings/2, createRings2/2, createStreakSquiggle/2, THMSbatBlastFX/1
+- **global.effects.THMSbatBlastImpactFX** (THFB THMS): createImpact/2, createImpactDistorto/2, THMSbatBlastImpactFX/1
+- **global.effects.TKMonsterEyeFX** (MCBB): attachEmitters/2, createLeftEye/2, createRightEye/2, TKMonsterEyeFX/1
+- **global.effects.Trail** (MCTC SACU): createTrail/2, Trail/1
+- **global.effects.WaterFXManager** (every level): changeSplashSound/2, FXoff/2, getWaterRingsFX/1, makeSplash/5, onCrossedTriggerPlane/8, onEnteredTriggerVolume/7, onExitedTriggerVolume/7, stateRipple/1, WaterFXManager/1
+- **global.effects.WaterRingsFX** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOCB LOMA MCBB MCTC MIFL MILL MIMM MMDM MMI1 MMI2 NIBA NIMP SACU STMU THCW THFB THMS WWMA): createBigRings/2, createDripsNDrops/2, WaterRingsFX/1
+- **global.effects.WaterSplash** (every level): onAnimCompleted/3, run/7, stateRun/1, WaterSplash/1
+- **global.enemies.Bear** (CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): beginStateDamage/1, beginStateExhausted/1, clawDeactivated/1, clawGrabbedPlayer/1, collidersActivate/1, collidersDeactivate/1, collidersDomainChange/2, collidersSetEnemyCollision/2, collidersSetup/1, doDamageReaction/2, doDeathReaction/1, doFireEffect/1, endStateExhausted/1, onCollideBallNMCollide/6, onLeftMeleeSphere/2, onRightMeleeSphere/2, setFireState/1, stateConfusion/1, stateDamage/1, stateDeath/1, stateExhausted/1, stateFlamingReaction/1, stateMelee/1, stateRanged/1, Bear/1
+- **global.enemies.BearTKClaw** (CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): activate/3, activateTrail/1, beginStateAttack/1, beginStateGrabbingPlayer/1, beginStateSmack/1, chaseDecide/1, deactivate/1, deactivateTrail/1, endStateGrabbingPlayer/1, endStateSmack/1, handleScriptControls/2, hitTerrain/1, isActive/1, isCutscenePlaying/1, leadTarget/3, onBeginCutscene/1, onMeleeSphere/2, playHandTKAnim/1, playRazTKAnim/1, setupCollider/1, stateAttack/1, stateChase/1, stateDrop/1, stateGrabbingPlayer/1, stateSmack/1, BearTKClaw/1
+- **global.enemies.BossMain** (ASRU BVMA LLLL LOCB MCBB MMDM NIBA SACU THFB): angleBetweenEntities/3, createHealthBar/1, decide/1, disableHealthBar/2, distanceBetween/3, endAllModes/1, endAllModesSafe/1, hideHealthBar/1, playCombatSound/2, setHealthBar/2, showHealthBar/2, stateDie/1, takeDamage/2, BossMain/1
+- **global.enemies.BossModeChaseNav** (LLLL LOCB MCBB NIBA SACU): decide/1, endMode/1, BossModeChaseNav/1
+- **global.enemies.CannonBall** (WWMA): activateTrail/1, finished/1, CannonBall/1
+- **global.enemies.Censor** (ASUP BVRB CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT MCTC MIFL MIMM MMI1 MMI2 NIMP SACU THCW THFB THMS WWMA): beginStateIdle/1, beginStateInvisibleReaction/1, beginStateMelee/1, beginStateScold/1, checkInvisibleReaction/1, checkMelee/1, chooseIdleAnim/1, collidersActivate/1, collidersDeactivate/1, collidersDomainChange/2, collidersSetEnemyCollision/2, collidersSetup/1, endStateIdle/1, orientToTarget/1, resetEntity/1, scoldCallback/1, scriptSpawned/1, setupGibs/1, shouldBeAwareOfTarget/1, stateIdle/1, stateInvisibleReaction/1, stateMelee/1, stateScold/1, Censor/1, construct/0
+- **global.enemies.CensorBurly** (BVRB THCW WWMA): collidersActivate/1, collidersDeactivate/1, collidersDomainChange/2, collidersSetEnemyCollision/2, collidersSetup/1, doDamageReaction/2, onHitSelf/1, onLeftMeleeSphere/2, onRightMeleeSphere/2, setupGibs/1, CensorBurly/1
+- **global.enemies.CensorHelper** (ASUP BVRB CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT MCTC MIFL MIMM MMI1 MMI2 NIMP SACU THCW THFB THMS WWMA): attach/2, stateSpam/1, CensorHelper/1
+- **global.enemies.CensorMelee** (BVRB CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT MIFL MIMM MMI2 NIMP SACU THCW WWMA): checkMelee/1, doDamageReaction/2, stateDamage/1, CensorMelee/1, construct/0
+- **global.enemies.CensorPortal** (BVRB MIFL NIMP THCW): beginStateOpen/1, endStateOpen/1, spawnEntity/5, stateOpen/1, triggered/1, CensorPortal/1
+- **global.enemies.CensorProjectile** (BVRB NIMP SACU THCW WWMA): createExplosion/1, disable/1, launchAt/11, onCollide/3, onNewMoveMelee/3, onPool/1, onUnpool/1, resetEntity/1, stateBoom/1, CensorProjectile/1
+- **global.enemies.CensorSniper** (BVRB NIMP SACU THCW WWMA): acquireBestJumpLocation/1, acquireJumpLocation/1, beginStateIdle/1, beginStateJump/1, beginStateKnockBack/1, beginStateRanged/1, chaseDecide/1, checkChase/1, checkJump/1, checkTurn/1, chooseIdleAnim/1, doDeathReaction/1, endStateIdle/1, endStateInvisibleReaction/1, endStateKnockBack/1, getHead/2, jumpToLineOfSight/1, launchProjectiles/1, setJumpPointBaseName/2, setupGibs/1, setupProjectile/2, stateDying/1, stateIdle/1, stateKnockBack/1, testJumpPoint/2, CensorSniper/1
+- **global.enemies.CensorSuicide** (BVRB MIFL NIMP SACU THCW): alignFuseFX/1, beginStateMelee/1, checkJumpDrill/1, checkMelee/1, onExplodeSelf/1, setupGibs/1, stateMelee/1, takeDamage/3, CensorSuicide/1
+- **global.enemies.ConfusionRat** (ASUP): beginStateAttackSelf/1, beginStateChase/1, beginStateConfusion/1, beginStateMelee/1, beginStateReorient/1, checkChase/1, checkMelee/1, endStateAttackSelf/1, endStateChase/1, endStateConfusion/1, enterInterpolateState/7, getSqueakTime/1, popRatPosNew/7, stateAttackSelf/1, stateChase/1, stateConfusion/1, stateIdle/1, stateInterpolate/1, stateMelee/1, stateReorient/1, takeDamage/3, ConfusionRat/1
+- **global.enemies.Cougar** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): adjustDirectionalHeatFX/1, checkTurn/1, doDamageReaction/2, doDeathReaction/1, endStateRanged/1, onFirestartRaz/1, onPsiBlast/3, stateDamage/1, stateDeath/1, stateIdle/1, stateRanged/1, stopPlayerHeat/1, Cougar/1
+- **global.enemies.Demon** (MMI1 MMI2): applyAcceleration/4, beginStateSpawn/1, chaseBehavior/1, endStateDamage/1, endStateSpawn/1, getAttackArmPosition/1, getChasePosition/1, onSummonAttackArm/1, playIdleSound/1, preloadAnims/1, removeHealthBars/1, setAlphas/1, setHealthLevel/2, setupHealthBars/1, stateChase/1, stateDamage/1, stateIdle/1, stateRanged/1, stateSpawn/1, stopIdleSound/1, Demon/1
+- **global.enemies.DemonAttackArm** (MMI1 MMI2): attack/1, onCollideBallNMCollide/6, onCreateSwishFX/1, onMeleeSphere/2, setupAttackCollider/1, stateAttack/1, DemonAttackArm/1
+- **global.enemies.DemonGrenade** (MMI1 MMI2): arm/1, beginStateAppear/1, beginStateFlying/1, cleanUp/1, endStateAppear/1, explodeOnDelay/1, onEnteredTriggerVolume/3, onNewMoveMelee/1, onPool/1, onPsiBlast/3, onTKCollide/3, onTKPickup/1, onTKRelease/3, onUnpool/1, stateAppear/1, stateArm/1, stateCountdown/1, stateExplode/1, stateFlying/1, stateSacrificing/1, takeFireDamage/2, DemonGrenade/1
+- **global.enemies.Enemy** (LOMA NIMP): changeTarget/2, fireProjectile/4, fireProjectileOrientation/3, getProjectile/1, isTargetInClearPath/8, spawnGoodie/1, Enemy/1
+- **global.enemies.Knife** (MCBB MCTC): applyGravity/1, beginStateDrop/1, forceOutOfBoard/1, onAttachToBoard/3, onDeflected/5, stateDrop/1, stateInSurface/1, Knife/1
+- **global.enemies.KnifeCantilever** (MCBB MCTC): activate/2, deactivate/1, updatePosition/2, KnifeCantilever/1
+- **global.enemies.KnifeThrower** (MCTC): beginStateDying/1, beginStateIdle/1, beginStateKnockBack/1, beginStateRanged/1, beginStateScratchHead/1, checkTurn/1, chooseIdleAnim/1, doDeathReaction/1, endStateIdle/1, endStateKnockBack/1, endStateRanged/1, endStateResurrect/1, endStateScratchHead/1, getHead/2, launchProjectiles/1, lookAtThings/2, onKnifeGlintFX/1, onShowKnife/1, setupGibs/1, stateDying/1, stateIdle/1, stateKnockBack/1, stateRanged/1, stateResurrect/1, stateScratchHead/1, KnifeThrower/1
+- **global.enemies.KnifeThrowerTunnelOfLove** (MCTC): KnifeThrowerTunnelOfLove/1
+- **global.enemies.Projectile** (LOMA MCBB MCTC MMDM NIMP THFB THMS WWMA): damageDart/3, disable/1, finished/1, getStartPosition/1, launchAt/5, launchWithOrientation/4, leadTarget/5, onCollide/3, onNewMoveMelee/4, setUpForLaunch/1, stateBoom/1, stateFollow/1, Projectile/1
+- **global.enemies.SnailCannon** (WWMA): beginStateIdleStand/1, beginStateIdleTurtle/1, beginStateRanged/1, beginStateRetreat/1, beginStateTurtleDeath/1, checkInvisibility/1, checkRetreat/1, closeEyes/1, endStateRanged/1, getTargetPosition/1, launchProjectiles/1, openEyes/1, pickRetreatPosition/1, retreatDecide/2, saveGlobalDeadVar/1, setupGibs/1, stateDamage/1, stateIdle/1, stateIdleStand/1, stateIdleTurtle/1, stateRanged/1, stateRetreat/1, stateStandToTurtle/1, stateTurtleDeath/1, stateTurtleToStand/1, SnailCannon/1
+- **global.GlobalClass** (always): adjustCALevelState/2, CheckCollectionAchievement/2, clearInventory/2, clearLevelSavedData/2, clearPlayerRespawnPointName/2, clearSaveTable/3, doRichPresence/1, getPhysicalLevel/2, getPlayerRespawnPointName/1, getPlayerWaterCurseRespawnPointName/1, isInInventory/2, isLevelCompleted/2, isMentalLevel/2, load/3, loadGlobal/2, loadInventory/1, loadTable/3, onBBCompleted/1, onClearData/1, prepareNewGame/1, processSaveTable/3, save/4, saveGlobal/3, saveInventory/2, setLevelToCompleted/2, setPlayerRespawnPointName/3, setPlayerWaterCurseRespawnPointName/3, construct/0, GlobalClass/1
+- **global.otherentities.ChallengeManager** (MIFL MILL): chalOffset/2, gatherObjects/1, onCompleted/3, onTimer/3, reset/1, stateCompleted/1, statePostChallengeCompleted/1, targOffset/2, ChallengeManager/1
+- **global.otherentities.ClairCamUpdater** (every level): beginStateTrack/1, canSee/3, endStateTrack/1, revertToPrimaryTarget/1, run/2, selectSecondaryTarget/2, setNewTarget/2, stateTrack/1, stop/1, ClairCamUpdater/1
+- **global.otherentities.CutsceneTV** (BBA1 BBA2 CAGP CAGP_NIGHT LOMA): onEnteredTriggerVolume/3, CutsceneTV/1
+- **global.otherentities.DialogTreeManager** (every level): addNodeToCurrTree/2, cleanUp/1, createDialogArray/2, doResponse/2, replaceNode/4, replaceNodeInCurrTree/3, setCurrentTree/3, setDontShowHUD/2, setNextTree/2, setScreenRel/2, setUp/1, startDialog/3, stateDisplaySelection/1, stopDialog/1, DialogTreeManager/1
+- **global.otherentities.FirestartingGauge** (every level): adjust/3, grabPercentValue/6, FirestartingGauge/1
+- **global.otherentities.FirestartingHelper** (every level): drawThermometer/1, isCutscenePlaying/1, stateDisplay/1, stateHeatLoss/1, FirestartingHelper/1
+- **global.otherentities.Gauge** (every level): adjust/2, hide/1, show/1, Gauge/1
+- **global.otherentities.GibTemplate** (ASCO ASGR ASUP BBA1 BBA2 BVES BVRB CAGP CAGP_NIGHT CAJA CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA MCTC MIFL MILL MMI1 MMI2 NIMP THCW THFB THMS WWMA): getGibs/1, GibTemplate/1
+- **global.otherentities.GoalManager** (always): activate/4, bling/3, clearActive/1, createNode/7, deactivate/3, deactivateAll/1, deactivateAllPrevious/3, deactivateDescendants/3, dump/1, findAncestor/3, initialize/1, isActive/2, isAncestor/3, isPrevious/3, newerNodeActivated/2, reload/1, renderMentalNodes/5, renderMentalNodesStart/4, renderNode/4, renderNodes/4, renderRealNodes/3, saveActiveNodes/1, stateBling/1, TestIsPrevious/1, TestTwoIsPrevious/3, updateJournal/1, GoalManager/1
+- **global.otherentities.GravityTrigger** (MMI1 MMI2): onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, turnOff/1, turnOn/1, GravityTrigger/1
+- **global.otherentities.HazardSurfaceController** (ASCO ASGR ASLB ASRU ASUP BBA1 BBA2 BBLT BVES BVMA BVRB BVWC BVWD BVWE BVWT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LOCB LOMA MCBB MCTC MILL MIMM MMDM NIBA NIMP SACU STMU THCW THFB THMS WWMA): beginStateSurface/1, endStateSurface/1, onTriggerSurface/2, stateSurface/1, HazardSurfaceController/1
+- **global.otherentities.HeightFog** (BBLT): HeightFog/1
+- **global.otherentities.HintTrigger** (CAKC CAKC_NIGHT): onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, popUpHint/2, xVolumeOrPlaneHint/2, HintTrigger/1
+- **global.otherentities.HorizontalThrust** (MIFL THFB): floatEntity/2, getbIsOn/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, setbIsOn/2, stateFloat/1, HorizontalThrust/1
+- **global.otherentities.InvAdder** (every level): beginStateDisplay/1, beginStateToss/1, endStateDisplay/1, endStateToss/1, getPickupSpritePath/2, invItemAdded/7, journalItemAdded/2, removeInvDisplay/1, stateDisplay/1, stateToss/1, InvAdder/1
+- **global.otherentities.LevelSettings** (CABH CABH_NIGHT CAGP CAGP_NIGHT CARE CARE_NIGHT LLLL WWMA): LevelSettings/1
+- **global.otherentities.Mover** (every level): attach/2, detach/1, playAnimBlocking/3, setAnim/4, setMessageTarget/2, Mover/1
+- **global.otherentities.MultiThrust** (MILL WWMA): beginStateFloat/1, endStateFloat/1, floatEntity/2, getbIsOn/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, setbIsOn/2, stateFloat/1, MultiThrust/1
+- **global.otherentities.Race** (MIMM): applyHelpBoost/1, beginRace/1, beginStateRace/1, endStateRace/1, forceBeginRace/1, formatTime/2, initTimer/1, lose/1, onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, onTimer/2, padZeros/2, pauseRace/1, quitRace/1, resumeRace/1, startSpriteScale/4, stateBeginRace/1, stateJournalRestartRace/1, stateRace/1, stopTimer/1, updateTimer/1, win/1, Race/1
+- **global.otherentities.RacePositionTracker** (MIMM): checkPoints/2, getClosestWaypoint/2, getEntityOffset/2, getRacePosition/2, onTimer/2, registerTrackee/3, reset/2, setDefaultPath/1, start/1, startSprites/1, startTrackingPositions/1, stop/1, stopSprites/1, stopTrackingPositions/1, throbSprite/2, toggleAlpha/1, RacePositionTracker/1
+- **global.otherentities.RankBling** (every level): beginStateGo/1, endStateGo/1, go/1, onEndLevel/1, onGo/1, stateGo/1, RankBling/1
+- **global.otherentities.RankPowerManager** (always): getPowerToBeTaught/1, onRank/3, powerTaught/2, reset/1, setbAirMeleeCharge/3, setbChainBlast/3, setbDamageShield/3, setbHealthRegeneration/3, setbInfiniteAmmo/3, setbMaxPsycadetRank/3, setbPKDetonate/3, setbSpikeBall/3, setbSuperChainBlast/3, setbSuperSpikeBall/3, setConfusionDuration/3, setConfusionRadius/2, setInvisCooldown/2, setInvisDuration/3, setPKCooldown/2, setPKHeatRate/2, setPsiBlastDamage/2, setPsiPower/3, setPsiPunchDamage/2, setRank/3, setShieldCooldown/2, setShieldDuration/2, setSuperShield/3, setTKDamage/2, setTKRange/3, RankPowerManager/1
+- **global.otherentities.SetFogAndZ** (BBA1 BBLT CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL MCTC MIMM MMI1 MMI2 NIMP): SetFogAndZ/1
+- **global.otherentities.SnapTargetHelper** (ASRU CAJA): onTKCollide/1, setOwner/3, setSnapRange/2, SnapTargetHelper/1
+- **global.otherentities.Spline** (BBA2 CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT LOMA): Spline/1
+- **global.otherentities.SplineRecorder** (MIMM): onTimer/3, start/1, stop/1, stopy/1, SplineRecorder/1
+- **global.otherentities.Sprite** (every level): adjust/12, adjust2/12, crop/2, disable/1, enable/2, Sprite/1
+- **global.otherentities.TeleportAndRecall** (MMI1 MMI2): beginStateTeleport/1, endStateTeleport/1, onCrossedTriggerPlane/3, onEnteredTriggerVolume/3, stateTeleport/1, TeleportAndRecall/1
+- **global.otherentities.TutorialManager** (BBA1 BBA2 BBLT CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT MIFL MILL): beginStateMonitor/1, endTutorial/1, getTutorial/2, isTutorialAuthorized/2, onBanterDone/1, onBanterOff/1, onBanterOn/1, onCrossedTriggerPlane/3, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onInDialogOff/1, onInDialogOn/1, onLineDone/1, onTimer/2, playDialog/4, shutUp/1, startTutorial/2, stateBanter/1, stateMonitor/1, stateReminder/1, stateStartTutorial/1, TutorialManager/1
+- **global.otherentities.UIElement** (every level): adjustSprite/12, adjustText/12, autoRemove/2, bounce/4, changeText/2, clearElement/1, createSprite/15, createText/19, flashTextColor/5, hide/1, restoreArgs/1, saveArgs/1, setDefaults/1, show/1, spriteFadeOnHUD/2, stateBounce/1, textFadeOnHUD/2, UIElement/1
+- **global.otherentities.VerticalThrust** (MCBB MILL NIMP THFB): beginStateFloat/1, endStateFloat/1, floatEntity/2, getbIsOn/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, setbIsOn/2, stateFloat/1, VerticalThrust/1
+- **global.props.Animator** (every level): chainAnim/2, clearCallback/1, makeCallback/1, onAnimCompleted/3, playAnimBlocking/4, playAnimBlockingCallback/1, playAnimCallback/6, playAnimWait/5, selectNewAnim/1, selectRandomElementByProb/2, setAnim/6, setCallback/4, setNewAction/2, setProbParams/2, setRandomIdles/3, startRandomIdles/1, stopRandomIdles/1, unSetPriAnim/3, Animator/1
+- **global.props.Booster** (MIMM): onEnteredTriggerVolume/3, Booster/1
+- **global.props.BouncyTrampoline** (BBA1 CAKC CAKC_NIGHT MCBB MCTC THCW WWMA): onDestroyed/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onTrampolineRelease/6, BouncyTrampoline/1
+- **global.props.Brainer** (every level): endStateWait/1, onActivateFromInventory/1, onNewGroundCollide/1, onNewMoveCollide/5, stateWait/1, Brainer/1
+- **global.props.BreakableGeometry** (BBA1 BBA2 SACU): isFacingPlayer/1, listenerRazRespawn/1, onAnimCompleted/3, onCrossedTriggerPlane/3, onDown/1, onEnteredTriggerVolume/3, onMelee/3, onNewMoveMelee/3, onPsiBlast/3, onReset/1, onUp/1, stateGoDown/1, stateGoDownInit/1, stateGoUp/1, stateGoUpInit/1, statePunched/1, stateReset/1, BreakableGeometry/1
+- **global.props.CobwebLoom** (CAJA): collect/1, die/1, endStateCollectWebs/1, onBasicBraining/3, onItem/3, stateCollectWebs/1, stateNoMonkeyBusiness/1, CobwebLoom/1
+- **global.props.ConfusionCloud** (ASUP): explode/1, onEnteredTriggerVolume/3, onPool/1, onTimerDie/3, onUnpool/1, setOwner/2, ConfusionCloud/1
+- **global.props.ConfusionGrenade** (every level): explode/1, interrupt/1, onCollide/5, onEnteredTriggerVolume/3, onUnpool/1, queueConfusionMessage/2, ready/1, startFuse/1, throw/2, ConfusionGrenade/1
+- **global.props.DamageTriggerVolume** (MCBB WWMA): damage/2, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateDamage/1, DamageTriggerVolume/1
+- **global.props.DartMeleeHand** (every level): beginStatePalmBomb/1, beginStatePrepPalmBomb/1, beginStatePunch/1, calculatePunchOffset/1, change/3, cleanUpMelee/1, debugHand/2, debugRecordPunchData/2, endStateJumpPunch/1, endStatePalmBomb/1, endStatePunch/1, getAttacking/1, go/5, onAlpha/2, onAlphaIn/2, onAlphaOut/2, onAlwaysPose/1, onMeleeSphere/2, palmBombImpact/1, resetCollisionCrumbs/1, setCollisionData/1, setMeleeType/2, statePalmBomb/1, statePrepPalmBomb/1, statePunch/1, DartMeleeHand/1
+- **global.props.DartShockwave** (every level): explode/1, stateExplode/1, DartShockwave/1
+- **global.props.DeathPlane** (ASLB ASUP BBA1 BBA2 BBLT MCBB MCTC MMDM MMI1 MMI2 THCW): onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, DeathPlane/1
+- **global.props.Decorator** (every level): Decorator/1
+- **global.props.DomainController** (ASCO ASGR ASLB ASUP BBA1 BBA2 BVRB CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL LOMA MCBB MCTC MIFL MILL MIMM MMI1 MMI2 THCW WWMA): domainSleep/2, onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, DomainController/1
+- **global.props.Door** (BVRB CABH CABH_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT MMI1 MMI2 THMS): addListener/3, beginStateClose/1, beginStateOpen/1, beginStateRotate/1, callListeners/6, close/1, endStateRotate/1, fullyOpened/1, isOpen/1, onEnteredTriggerVolume/3, onItem/3, onTriggered/2, open/1, removeListener/3, stateClose/1, stateOpen/1, stateRotate/1, waitForStop/1, Door/1
+- **global.props.Exclamations** (LOMA WWMA): changeState/2, Exclamations/1
+- **global.props.ExplodingGeometry** (BBA1 BBA2): beginStateExplode/1, onCrossedTriggerPlane/3, onEnteredTriggerVolume/3, onExplode/1, stateExplode/1, ExplodingGeometry/1
+- **global.props.GenDoor** (BVRB): beginStateOpen/1, isOpen/1, isRazAtFrontOfDoor/1, onActivate/3, onEnteredTriggerVolume/3, onForceOpen/3, onItem/3, stateOpen/1, GenDoor/1
+- **global.props.GenShakeCantilever** (BVRB WWMA): beginStateHigh/1, beginStateMount/1, endStateHigh/1, endStateMount/1, onPlayerAttach/1, onPlayerChangeDirection/4, onPlayerDetach/1, onPlayerShimmy/3, onPlayerSpin/4, stateChangeDirection/1, stateDismount/1, stateHigh/1, stateLow/1, stateMedium/1, stateMount/1, GenShakeCantilever/0
+- **global.props.Geometry** (always): forceSimulate/2, onAnimCompleted/3, onNewMoveMelee/1, onTransition/3, transition/3, Geometry/1
+- **global.props.GIO** (ASCO ASGR ASLB ASUP BBA1 BBA2 BVES BVRB CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL MCTC MIFL MILL MMI1 MMI2 NIMP SACU THCW THMS WWMA): GIO/1
+- **global.props.GIOBase** (ASCO ASGR ASLB ASUP BBA1 BBA2 BVES BVRB CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL MCTC MIFL MILL MMI1 MMI2 NIMP SACU THCW THMS WWMA): beginStateAnimateThenDie/1, beginStateDie/1, copyTableToSelf/2, createGoodies/1, createTestTemplate/1, destroy/1, doCollideStuff/2, initializeFromEditvars/2, knockBackCallback/1, loadEditvars/2, onAnimCompleted/3, onFreeze/3, onNewMoveMelee/1, onPsiBlast/1, onPushed/1, onThaw/4, onTimerPollStopPushSound/1, onTKLand/3, onTKPickup/3, onTKRelease/2, stateAnimateThenDie/1, stateDie/1, gio_warning/2, GIOBase/1
+- **global.props.GIOTemplate** (ASCO ASGR ASLB ASUP BBA1 BBA2 BVES BVRB CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LLLL MCTC MIFL MILL MMI1 MMI2 NIMP THCW THMS WWMA): GIOTemplate/1
+- **global.props.HeldObject** (every level): addToInventory/3, beNotPickupable/1, bePickupable/1, getSaveEditables/1, onActivateFromInventory/3, onAddedToInventory/3, onClairvoyance/3, onDomainChange/3, onEnteredTriggerVolume/3, onItem/3, onNewMoveCollide/3, onRemovedFromInventory/3, onTKPickup/3, regenInterestFX/1, shouldBeInLevel/1, tkInterpCallback/1, xCanClairvoyOwner/1, HeldObject/1
+- **global.props.InstaHintFordItem** (every level): onActivateFromInventory/3, playEmitter/2, InstaHintFordItem/1
+- **global.props.InteractiveObj** (ASCO BBA1 BBA2 BVRB CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT MMI1 MMI2 SACU WWMA): onGroundChange/4, onTKPickup/3, setNeedsSim/2, setPhysicsEnabled/2, setPhysicsNeeded/2, InteractiveObj/1
+- **global.props.Ladder** (ASGR ASLB ASUP BBA1 BBA2 BVRB CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CARE CARE_NIGHT MCBB MCTC MIFL SACU THCW THFB THMS WWMA): onPlayerAttach/1, onPlayerDetach/1, onPlayerDismountTop/1, setTopless/2, Ladder/1
+- **global.props.Launcher** (MCTC MIFL MILL MIMM): onCollide/3, onSupporting/3, Launcher/1
+- **global.props.LinkedTargets** (MIMM): onMelee/3, onPsiBlast/3, onSupporting/3, stateGoDown/1, stateGoUp/1, stateStartDown/1, stateStartUp/1, LinkedTargets/1
+- **global.props.MovingGeometry** (ASGR ASLB ASUP BVRB CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT CASA MCBB MCTC MIMM MMI1 MMI2 SACU WWMA): MovingGeometry/1
+- **global.props.MovingPlatform** (BBA1 LOMA MIFL MILL MIMM MMI1 MMI2): atLastWaypoint/1, beginStateMoveIt/1, gatherWaypoints/1, getNewY/2, moveToEnd/1, moveToPos/5, onCollide/5, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onGo/1, onReset/1, onSplinePointArrive/3, onSupporting/3, onSupportingExit/3, stateBounce/1, stateIdle/1, stateMoveHome/1, stateMoveIt/1, statePause/1, stateReset/1, stateSplineMoveIt/1, MovingPlatform/1
+- **global.props.MovingPlatformLocator** (BBA1 LOMA MIFL MILL MIMM): MovingPlatformLocator/0
+- **global.props.MovingSphere** (every level): MovingSphere/1
+- **global.props.PSIMarkerCollector** (CAJA): onBasicBraining/3, onItem/3, pooMarker/1, stateCollectPSIComponents/1, stateNoCards/1, stateNoCore/1, stateNoMonkeyBusiness/1, PSIMarkerCollector/1
+- **global.props.Railslide** (ASUP BBA2 BBLT BVRB CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL LOMA MCTC MIFL MILL MMI1 MMI2 SACU THCW THMS WWMA): addTransition/7, getSideDismountPos/4, resetTransition/1, RailAddTransition/6, Railslide/1
+- **global.props.RailSlideObstacle** (ASCO BBA1 BBA2 CALI CALI_NIGHT CAMA_NIGHT CARE CARE_NIGHT MMI1 MMI2 SACU): knockPlayerOffRail/1, onDomainChange/3, RailSlideObstacle/1
+- **global.props.RotatingDecorator** (CAKC CAKC_NIGHT MCBB THFB THMS): beginStateRotate/1, stateRotate/1, RotatingDecorator/1
+- **global.props.RotatingGeometry** (MCBB MCTC WWMA): beginStateRotate/1, stateRotate/1, RotatingGeometry/1
+- **global.props.Scaleable** (NIBA): Scaleable/1
+- **global.props.ScriptSpawner** (ASUP BVRB MCTC MIFL MIMM NIMP SACU THCW WWMA): deathCallback/1, onEnteredTriggerVolume/3, spawn/1, spawnEntity/8, triggered/1, ScriptSpawner/1
+- **global.props.ScriptSpawnerLocator** (ASUP): ScriptSpawnerLocator/1
+- **global.props.ShakingCantilever** (ASGR ASRU CABH CABH_NIGHT CAGP CAGP_NIGHT): beginStateHigh/1, beginStateMount/1, endStateChangeDirection/1, endStateDismount/1, endStateHigh/1, endStateLow/1, endStateMedium/1, endStateMount/1, onPlayerAttach/1, onPlayerChangeDirection/4, onPlayerDetach/1, onPlayerShimmy/3, onPlayerSpin/4, reaction/1, stateChangeDirection/1, stateDismount/1, stateHigh/1, stateLow/1, stateMedium/1, stateMount/1, ShakingCantilever/0
+- **global.props.ShopController** (CALI CALI_NIGHT): closeShop/2, endStateShowItem/1, getCamInfo/2, getWayPointTable/2, handleScriptControls/2, insuffArrow/1, insuffRank/1, onActivateScriptController/1, onConfirmPurchase/3, onDeactivateScriptController/1, onRazHurt/1, onResumeShop/3, queueUpInvNumDisplay/1, restorePreviousItem/1, scrollToItem/2, sellCurrentItem/1, setCameraInformation/7, setInventoryItems/2, setItemPosition/1, setItemZoomInformation/4, setPositionTable/2, startShop/2, stateCleanUp/1, statePurchaseItem/1, stateSell/1, stateSetupShop/1, stateShowItem/1, ShopController/1
+- **global.props.ShopItem** (every level): disconnect/2, getItem/2, getItemDescription/1, getItemExplanation/1, getPrice/1, getRank/1, removeFromNeighbors/1, setNeighbors/5, setPrice/2, sold/1, ShopItem/1
+- **global.props.SimpleDoor** (ASGR ASLB ASUP CASA): close/3, fixAngle/2, open/3, performRotate/4, rotate/6, setClosedOrientation/4, stateRotate/1, SimpleDoor/1
+- **global.props.SplineFollower** (CASA MIFL): SplineFollower/1
+- **global.props.SplineObject** (ASCO ASGR ASLB ASUP BBA1 BBA2 BBLT BVRB CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL LOMA MCBB MCTC MIFL MILL MMI1 MMI2 SACU THCW THFB THMS WWMA): SplineObject/1
+- **global.props.Teleporter** (ASCO ASGR ASLB ASUP BBA1 CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LOMA MCTC MIFL MMI1 MMI2): addEventListener/2, disable/1, enable/1, isEnabled/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, removeEventListener/2, sendEvent/2, stateDetectDirection/1, stateLoadingNewLevel/1, stateTeleport/1, Teleporter/1
+- **global.props.Tightrope** (ASCO ASUP BBA2 BVRB CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LOMA MCBB MCTC THMS WWMA): updateTightrope/1, Tightrope/1
+- **global.props.Trampoline** (ASCO ASGR ASUP BVRB CAMA CAMA_NIGHT MCTC MIMM SACU THFB THMS WWMA): onCollide/5, onNewMoveCollide/5, stateBounce/1, Trampoline/1
+- **global.props.Trigger** (BVRB SACU): notify/2, onNewMoveMelee/1, onSupporting/3, onSupportingExit/3, onTKCollide/3, onTKPickup/3, setToPressed/1, stateMoveToHomeOverTime/1, stateMoveToPressedOverTime/1, Trigger/1
+- **global.props.TriggeredGeometry** (MCTC): onEnteredTriggerVolume/3, TriggeredGeometry/1
+- **global.sound.MusicFaderHelper** (MIFL THMS): startTrack/2, stateTrack/1, stopTracking/1, MusicFaderHelper/1
+- **global.sound.NoiseMaker** (BBA1 BBLT CAMA CAMA_NIGHT): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, statePlay/1, NoiseMaker/1
+- **global.sound.PointAmbientSound** (BBLT CABH CABH_NIGHT CARE CARE_NIGHT): attachSourceToSelf/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateTrackPlayer/1, PointAmbientSound/1
+- **global.sound.RailAmbientSound** (ASRU CAGP CAGP_NIGHT CARE CARE_NIGHT): onTimer/2, startAmbience/1, stateTrackPlayer/1, stopAmbience/1, RailAmbientSound/1
+- **global.sound.RandomAmbiencePlayer** (CABH CABH_NIGHT CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT): onTimer/2, startAmbience/1, startLoopingSound/1, stopAmbience/1, RandomAmbiencePlayer/1
+- **global.sound.SoundSource** (ASRU BBA2 BVRB CAJA CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT CASA LOCB MCBB MCTC MMI1 MMI2 WWMA): changeSound/3, playSound/1, stopSound/1, SoundSource/1
+- **global.sound.TrigVolAmbiencePlayer** (MILL): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, TrigVolAmbiencePlayer/1
+- **global.sound.TrigVolParamAmbPlayer** (LOMA): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateTrackPlayer/1, TrigVolParamAmbPlayer/1
+- **global.util.CharResponseHandler** (every level): addDialog/11, bumpTraverseCount/1, chatterDelay/1, chatterStart/5, chatterStop/1, createPlaylist/1, getTraverseCount/1, onDudeDestroyed/1, reset/2, resetChatterDelay/1, sayNextLine/4, setFilter/2, shutUp/1, stateChatter/1, stateChatterOneGroup/1, stateSayIt/1, wait/1, xDelayedChatterStart/2, xInvokeCallback/3, CharResponseHandler/1
+- **global.util.Pool** (every level): applyToAll/3, bIsPooled/2, get/1, getClosestNotPooled/2, getNotPooled/1, getSpecificPooledEnt/2, notPool/2, pool/2, setLowerLimit/3, setPoolLimit/2, setUpperLimit/2, spawn/1, Pool/1
+- **LevelScript** (every level): beginCutscene/5, enableAppropriatePowers/1, endCutscene/3, get/1, getKickedOutVideoName/2, getKickoutLocation/2, getLevelName/1, getLevelPrefix/1, isTrainingLevel/1, onCutsceneOverride/1, onDestroyed/2, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, playKickedOutVideo/3, playWinningVideo/2, preloadInventory/1, preparePlayer/1, resumeLevelTheme/1, setLevelTheme/3, setSimulationCulling/1, setupJournal/1, startPlayer/1, stopLevelTheme/1, LevelScript/1
+- **ll.characters.Lungfish** (LLLL): addHealthLevel/2, beginStateDazed/1, endStateDazed/1, goToPhase2/1, onBasicBraining/3, onCollide/3, onDoneGrowing/1, onDoneShrinking/1, onNewMoveCollide/3, onNewMoveMelee/3, onStartGrowing/1, onStartMoving/1, onStartShrinking/1, onTimer/3, removeHealthBars/1, setHealthLevel/2, setLungfishPOV/2, setNotDazed/1, setPhase/4, setupHealthBars/1, stateDazed/1, stateFaceRaz/1, stateStartBattle/1, subtractHealthLevel/2, updateOrigin/2, construct/0, Lungfish/1
+- **ll.characters.LungfishBubble** (LLLL): beginStateGrow/1, beginStateShrink/1, BlowEntity/5, continueSpline/1, endMode/1, endStateGrow/1, endStateShrink/1, getWindAccel_drag2/4, grow/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onSplinePointArrive/3, onTimer/3, pauseSpline/1, setPhase/4, setPosition/4, setRadius/2, shrink/1, startSplineMove/1, stateGrow/1, stateShrink/1, stopGrowing/1, stopShrinking/1, updateOrigin/2, LungfishBubble/1
+- **ll.characters.LungfishDebris** (LLLL): onCollide/3, onFireDissipate/1, onItem/3, onNewMoveMelee/1, onPool/1, onPsiBlast/1, onUnpool/1, setRandMesh/1, setRandSpinAnim/1, setRandSpinAnimSucking/1, shootOut/1, stateExplodeNails/1, stateShooting/1, stateSuckIn/1, stopSuckIn/1, suckIn/1, suckInFromNowhere/1, LungfishDebris/0
+- **ll.characters.LungfishModeChase** (LLLL): LungfishModeChase/0
+- **ll.characters.LungfishModeLureJab** (LLLL): decide/1, endMode/1, stateJab/1, stateStayRaz/1, LungfishModeLureJab/1
+- **ll.characters.LungfishStrafe** (LLLL): endMode/1, moveTo/4, moveToRand/2, onTimer/3, setPhase/4, setRadialPos/4, stateMoveTo/1, stateMoveWithBubble/1, updateOrigin/2, LungfishStrafe/0
+- **ll.characters.LungfishWarningArms** (LLLL): appear/1, disappear/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateTrack/1, turnOff/1, turnOn/1, LungfishWarningArms/1
+- **ll.characters.LungfishWaterArms** (LLLL): deactivateTemp/1, grabRaz/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onTimer/3, stateRespawnRaz/1, LungfishWaterArms/1
+- **ll.effects.CoralExplodeFX** (LLLL): createCoral1/2, createCoralDust1/2, CoralExplodeFX/1
+- **ll.effects.GIOCoralFX** (LLLL): createCoral/2, createCoralDust/2, GIOCoralFX/1
+- **ll.effects.GIOSmallCoralFX** (LLLL): createCoral/2, createCoralDust/2, GIOSmallCoralFX/1
+- **ll.effects.LLBubbleSplashFX** (LLLL): createBigRing/2, createDrops/2, createFill/2, createStreaks/2, LLBubbleSplashFX/1
+- **ll.effects.NailBoxExplosionFX** (LLLL): createBoxDebris/2, createDust/2, createNails/2, NailBoxExplosionFX/1
+- **ll.effects.NailBoxProjectileFX** (LLLL): createBoxDebris/2, createDust/2, createNails/2, NailBoxProjectileFX/1
+- **ll.LLLL** (LLLL): footfall/3, getHintResponse/1, getKickoutLocation/2, listenerRazRespawn/3, onCrossedTriggerPlane/3, onEnteredTriggerVolume/3, stateRespawn/1, LLLL/1
+- **ll.LLLLCutscenes** (LLLL): stateCleanupCSDoneWithPhase2/1, stateCleanupCSGoToPhase2/1, stateCleanupCSLungfishDazed/1, stateCleanupCSLungfishEnters/1, stateCleanupCSPart1Path9Cut/1, stateCleanupCSPart2Path20Cut/1, stateCleanupCSStartSucking/1, stateCleanupCSSuckInRaz/1, stateDoneWithPhase2/1, stateGoToPhase2/1, stateLungfishDazed/1, stateLungfishEnters/1, stateNailsHitLungfish/1, statePart1Path9Cut/1, statePart2Path20Cut/1, stateSetupCSGoToPhase2/1, stateSetupCSLungfishEnters/1, stateSetupCSPart1Path9Cut/1, stateSetupCSPart2Path20Cut/1, stateSetupCSStartSucking/1, stateSetupCSSuckInRaz/1, stateStartSucking/1, stateSuckInRaz/1, LLLLCutscenes/1
+- **ll.props.Clam** (LLLL): close/3, onEnteredTriggerVolume/3, onNewMoveMelee/3, onPsiBlast/3, onTimer/3, open/1, releaseLungfish/1, shake/1, stateClose/1, Clam/0
+- **ll.props.Coral** (LLLL): onItem/3, onMelee/3, onNewMoveCollide/3, onNewMoveMelee/3, onPsiBlast/3, punch/1, reset/1, Coral/1
+- **ll.props.Crayfish** (LLLL): drop/1, endStateTurn/1, inside/1, onCollide/3, onFireDissipate/1, onItem/3, onNewMoveMelee/3, onPool/1, onPsiBlast/3, onUnpool/1, outside/1, stateAttack/1, stateDie/1, stateTurn/1, walk/1, Crayfish/0
+- **ll.props.KelpStalk** (LLLL): inside/1, outside/1, KelpStalk/0
+- **ll.props.LungfishFootprints** (LLLL): onItem/3, LungfishFootprints/0
+- **ll.props.Suckerfish** (LLLL): drop/1, endStateAttack/1, inside/1, onCollide/3, onFireDissipate/1, onItem/3, onNewMoveCollide/3, onNewMoveMelee/3, onPool/1, onPsiBlast/3, onUnpool/1, outside/1, stateAttack/1, stateDie/1, stateImpact/1, Suckerfish/1
+- **lo.characters.Beam** (LOMA): beginStateFire/1, createPEs/1, fireBeamForward/1, stateFire/1, stopBeam/1, Beam/1
+- **lo.characters.BigCannon** (LOMA): beginStateTrack/1, canSee/1, endStateTrack/1, fireProjectile/4, fireWeapon/1, interrupt/1, onProjectileCollide/3, onPsiBlast/1, resetReticle/1, resume/1, startAttack/1, stateIntroCutscene/1, stateTrack/1, stopAttack/1, BigCannon/1
+- **lo.characters.BigCannonProjectile** (LOMA): BigCannonProjectile/1
+- **lo.characters.BiPlaneProjectile** (LOMA): beginStateDrop/1, stateDrop/1, BiPlaneProjectile/1
+- **lo.characters.Citizen** (LOMA): die/1, fleeCallback/2, onItem/3, onNewMoveCollide/3, onNewMoveMelee/1, onPool/1, onPsiBlast/1, onShield/3, onSimulationCulled/2, onTimerFleeCheck/1, onTimerVisibilityCheck/1, onUnpool/1, onUnShield/1, ready/1, resetEntity/1, selectCharacter/1, shouldFlee/1, Citizen/1
+- **lo.characters.ElectroTruck** (LOMA): attack/1, beamDone/1, chargeUp/1, checkAttackDist/1, disable/1, findAltTarget/1, killAttackTimers/1, onBeginCutscene/1, startAttack/1, stateChaseTarget/1, stateDeployed/1, stateEndAttack/1, stopAttack/1, ElectroTruck/1
+- **lo.characters.GunShip** (LOMA): deploy/1, die/1, endStateDie/1, onTurretDeath/2, onUnpool/1, setOrientation/4, setPosition/4, stateDeployed/1, stateDie/1, GunShip/1
+- **lo.characters.GunShipProjectile** (LOMA): GunShipProjectile/1
+- **lo.characters.GunShipTurret** (LOMA): findAltTarget/1, GunShipTurret/1
+- **lo.characters.HomingTank** (LOMA): HomingTank/1
+- **lo.characters.HomingTankProjectile** (LOMA): HomingTankProjectile/1
+- **lo.characters.HomingTankTurret** (LOMA): HomingTankTurret/1
+- **lo.characters.LO_TankPlaneExplosion** (LOMA): createExpSmokeEmitter/2, createExpSparks/2, createflameball/2, LO_TankPlaneExplosion/1
+- **lo.characters.LOEnemy** (LOMA): canBePickedUp/1, deploy/1, die/2, isCutscenePlaying/1, onActivateFromInventory/1, onCollide/3, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onNewMoveCollide/3, onNewMoveMelee/4, onPsiBlast/3, onReleased/1, onStartAttack/1, onStopAttack/1, onThrown/1, onTKLand/1, onTKPickup/1, onTKRelease/3, onTKThrown/1, registerDeathListener/2, startAttack/1, stopAttack/1, takeDamage/2, takeFireDamage/1, throwToTarget/1, tkInterpCallback/1, LOEnemy/1
+- **lo.characters.NewsCaster** (LOCB LOMA): NewsCaster/1
+- **lo.characters.Plane** (LOMA): endStateAttack/1, fireBomb/1, getSplineOffset/2, onConfusion/3, onTriggered/3, shouldBomb/1, stateAttack/1, Plane/1
+- **lo.characters.Tank** (LOMA): deploymentCallback/1, disable/1, endStateDeployed/1, endStateMoveTo/1, fireProjectile/4, getProximityHint/1, moveTo/5, onCancelClairvoyance/1, onClairvoyance/3, onLookTargetChanged/4, onTKPickupEnd/1, onTKPickupStart/1, startAttack/1, stateDeployed/1, stateMoveTo/1, stopAttack/1, Tank/1
+- **lo.characters.TankProjectile** (LOMA): stateDone/1, stateExplosion/1, TankProjectile/1
+- **lo.characters.TankTurret** (LOMA): beginStateFireMissile/1, canSee/1, chargeUp/1, createPEs/1, destroyPEs/1, disable/1, enable/1, findAltTarget/1, fireProjectile/4, startAttack/1, stateFireMissile/1, stateTrackTarget/1, stopAttack/1, TankTurret/1
+- **lo.characters.TrainCar** (LOMA): die/1, onNewMoveCollide/3, onNewMoveMelee/5, TrainCar/1
+- **lo.characters.TrainController** (LOMA): startTrain/1, stateSetupTrains/1, stopAllTrains/1, TrainController/1
+- **lo.characters.TrainEngine** (LOMA): die/1, disable/1, enable/1, onNewMoveCollide/3, onSplinePointArrive/2, TrainEngine/1
+- **lo.characters.Turret** (LOMA): enterStateTrackTarget/1, startAttack/1, stateAttackTarget/1, stateTrackTarget/1, Turret/1
+- **lo.characters.UltraCoach** (LOCB): deathStuff/1, flyBackToBattle/1, launchPsiBlast/11, onIntroChatterDone/1, pauseBoss/1, preLaunchPsiBlast/1, PutBossToSleep/1, saveBunny/1, setAnimSpeed/1, setBossStartPosition/1, setCameraMode/2, setPhase/1, shieldOff/1, shieldOn/1, stateDie/1, stateFaceRazEvenSlower/1, stateFaceRazFast/1, stateFaceRazSlow/1, stateSaveBunny/1, stateSetupBalls/1, stateTakeDamage/1, unpauseBoss/1, WakeUpBoss/1, construct/0, UltraCoach/1
+- **lo.characters.UltraCoachModeChase** (LOCB): chaseCallback/1, decide/1, UltraCoachModeChase/1
+- **lo.characters.UltraCoachModeCombo** (LOCB): decide/1, endMode/1, stateCombo/1, UltraCoachModeCombo/1
+- **lo.characters.UltraCoachModeExplode** (LOCB): decide/1, endMode/1, onTimer/3, resetExplodeMode/1, resetShieldOn/1, startExplosionTimer/1, stateExplode/1, UltraCoachModeExplode/1
+- **lo.characters.UltraCoachModeFlyBack** (LOCB): decide/1, endMode/1, stateFlyBack/1, UltraCoachModeFlyBack/1
+- **lo.characters.UltraCoachModeFlyingAttack** (LOCB): beginStateFlyingAttack/1, decide/1, endMode/1, findRotation/1, getYHeight/2, mightyRam/1, onTimer/3, stateBlasted/1, stateFlyingAttack/1, stateStartFlyingAttack/1, swoopIn/1, swoopOut/1, UltraCoachModeFlyingAttack/1
+- **lo.characters.UltraCoachModeInvisReaction** (LOCB): decide/1, endMode/1, stateInvisReaction/1, UltraCoachModeInvisReaction/1
+- **lo.characters.UltraCoachModeKeepFromTower** (LOCB): decide/1, endMode/1, stateKeepFromTower/1, UltraCoachModeKeepFromTower/1
+- **lo.characters.UltraCoachModeKick** (LOCB): decide/1, endMode/1, stateKick/1, UltraCoachModeKick/1
+- **lo.characters.UltraCoachModeLunge** (LOCB): decide/1, endMode/1, stateLunge/1, UltraCoachModeLunge/1
+- **lo.characters.UltraCoachModeShield** (LOCB): decide/1, endMode/1, stateShield/1, UltraCoachModeShield/1
+- **lo.characters.UltraCoachModeShoot** (LOCB): decide/1, endMode/1, stateShoot/1, UltraCoachModeShoot/1
+- **lo.characters.UltraCoachModeShootFast** (LOCB): decide/1, endMode/1, stateShootFast/1, UltraCoachModeShootFast/1
+- **lo.characters.UltraCoachModeZapped** (LOCB): decide/1, endMode/1, stateZapped/1, UltraCoachModeZapped/1
+- **lo.characters.UltraCoachRazKnockDown** (LOCB): stateKnockDownRaz/1, stateRazStand/1, UltraCoachRazKnockDown/1
+- **lo.characters.Zealot** (LOCB LOMA): Zealot/1
+- **lo.effects.BuildingExplosion** (LOCB LOMA): createChunkSprite/2, createMeshEmitterA/2, createMeshEmitterB/2, createMeshEmitterC/2, createPuffSmoke/2, createWooshSmoke/2, BuildingExplosion/1
+- **lo.effects.ElectroTruckBeamFX** (LOMA): createHorizontal/2, createSecondary/2, createVertical/2, setLength/2, ElectroTruckBeamFX/1
+- **lo.effects.GuidedMissileFX** (LOMA): createFire/2, createSmoke/2, createSparks/2, createWave1/2, createWave2/2, GuidedMissileFX/1
+- **lo.effects.LOcarBangFX** (LOMA): createExpSmokeEmitter/2, createExpSparks/2, createflameball/2, LOcarBangFX/1
+- **lo.effects.MicrowaveDamageFX** (LOMA): createLightning/2, MicrowaveDamageFX/1
+- **lo.effects.MicrowavesFX** (LOMA): createWaves1/2, createWaves2/2, MicrowavesFX/1
+- **lo.effects.MicrowavesReflectedFX** (LOMA): createReflectedWaves/2, MicrowavesReflectedFX/1
+- **lo.effects.MissileImpactFX** (LOMA): createBlam/2, createStreaks/2, MissileImpactFX/1
+- **lo.effects.MissileTrail** (LOMA): createFire/2, createSmoke/2, createSparks/2, MissileTrail/1
+- **lo.effects.RadioWavesFX** (LOCB LOMA): createBolts/2, createWaves/2, RadioWavesFX/1
+- **lo.effects.ShipGeyser** (LOMA): createDropExplosion/2, createWater/2, growPlume/2, shrinkPlume/2, stateGrowPlume/1, stateShrinkPlume/1, ShipGeyser/1
+- **lo.effects.SmallBuildingExplosion** (LOCB LOMA): createChunkSprite/2, createWooshSmoke/2, SmallBuildingExplosion/1
+- **lo.effects.UCpowerUpFromRazFX** (LOCB): createElectricJolt/2, createHateBalls/2, createSquiggles/2, UCpowerUpFromRazFX/1
+- **lo.effects.UCShieldOnOffFX** (LOCB): createLightning/2, UCShieldOnOffFX/1
+- **lo.effects.UltraCoachAreaFX** (LOCB): createBlam1/2, createBlam2/2, UltraCoachAreaFX/1
+- **lo.effects.UltraCoachBeamFX** (LOCB): createDashes/2, createGlow/2, UltraCoachBeamFX/1
+- **lo.effects.UltraCoachBeamMuzzle** (LOCB): createMuzzleBlam/2, createMuzzleSparks/2, UltraCoachBeamMuzzle/1
+- **lo.effects.UltraCoachFlashyEyes** (LOCB): stateFlash/1, turnEyesOff/1, turnEyesOn/1, turnFlickerOff/1, turnFlickerOn/1, UltraCoachFlashyEyes/0
+- **lo.effects.UltraCoachMeleeHits** (LOCB): createHitBlam/2, createHitSparks/2, UltraCoachMeleeHits/1
+- **lo.effects.UltraCoachShield** (LOCB): Activate/5, ActivateCollideSphere/5, ActivateTriggerSphere/5, Deactivate/1, DeactivateCollideSphere/1, DeactivateNoShrink/1, DeactivateTriggerSphere/1, Explode/1, IsActive/1, onCollide/5, onDestroyed/3, onEnteredTriggerVolume/3, stateExplode/1, stateGrow/1, stateShrink/1, stateUVSpeedup/1, UVSpeedup/1, UltraCoachShield/1
+- **lo.LOCB** (LOCB): duringKochamaraFight/1, duringTowerClimb/1, footfall/3, getHintResponse/1, listenerCollide/3, listenerControlHandlerChanged/2, listenerRazRespawn/1, onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, onTimerKnockOffBall/1, pauseFXForCutscene/1, resumeFXForCutscene/1, stateEndLevel/1, stomp/2, LOCB/1
+- **lo.LOCBCutscenes** (LOCB): hideNewsBar/1, showNewsBar/1, stateCleanupCSCoachDrainsRaz/1, stateCleanupCSCoachIntro/1, stateCleanupCSUltraCoachDies/1, stateCleanupCSZealotFirstTowerHint/1, stateCleanupCSZealotSecondTowerHint/1, stateCoachDrainsRaz/1, stateCoachIntro/1, stateUltraCoachDies/1, stateZealotFirstTowerHint/1, stateZealotSecondTowerHint/1, LOCBCutscenes/1
+- **lo.LOMA** (LOMA): cleanupCSActors/1, findCitizenPlacement/2, findNearestCitizenSpawner/2, footfall/3, getEnemyTables/2, listenerCollide/3, listenerControlHandlerChanged/2, onBeginCutscene/1, onEnemyDeath/3, onEnteredTriggerVolume/3, onTimerKnockOffBall/1, placeCitizens/3, registerAirbaseDeathListeners/1, registerDeath/2, registerEnemy/5, registerSpawnInfo/6, startAttack/2, startGroup/2, startTriggeredGroups/2, stateIntroCS/1, stomp/2, stopAttack/2, testCitizenPopulation/1, LOMA/1
+- **lo.LOMACutscenes** (LOMA): hideNewsBar/1, showNewsBar/1, stateCleanupCSBlimpPilotBreakout/1, stateCleanupCSElecTruckIntroduction/1, stateCleanupCSElecTruckIntroduction11/1, stateCleanupCSPlaneIntroduction/1, stateCleanupCSReentryIntro/1, stateCleanupCSShipsDocked/1, stateCleanupCSShipsNotDocked/1, stateCleanupCSTankIntroduction/1, stateCleanupCSThePlan/1, stateCleanupCSTurretIntroduction/1, stateCleanupCSZealotIntroduction/1, stateCleanupCSZealotJailBreakout/1, stateSetupCSTankIntroduction/1, stateShipsDocked/1, stateShipsNotDocked/1, stateZealotIntroduction/1, stateZealotJailBreakout/1, toggleBoats/3, LOMACutscenes/1
+- **lo.props.Blimp** (LOMA): onItem/1, onNewMoveMelee/3, onPsiBlast/3, onStartMoving/1, onStopMoving/1, react/1, stateComplain/1, Blimp/1
+- **lo.props.Car** (LOMA): fallFromFreeway/1, onBeginCutscene/1, onCollide/3, onEndCutscene/1, onNewMoveCollide/3, onTKCollide/3, onTKPickup/1, onTKRelease/3, start/3, stateCheck/1, stateFlatten/1, Car/1
+- **lo.props.CarController** (LOMA): CarController/1
+- **lo.props.CitizenScreamManager** (LOMA): getActiveCitizen/1, onBuildingDestroyed/1, CitizenScreamManager/1
+- **lo.props.DestructibleGeometry** (LOCB LOMA): crumble/1, onNewMoveCollide/3, onNewMoveMelee/5, stateDestroyed/1, DestructibleGeometry/1
+- **lo.props.EnemyGroupControler** (LOMA): EnemyGroupControler/1
+- **lo.props.EnemyLocator** (LOMA): EnemyLocator/1
+- **lo.props.FloatingPlatform** (BBA1 LOMA): getNewY/1, onPlayerMountTop/3, onSetSinkable/2, onSupporting/3, onSupportingExit/3, onTimer/2, resetHomePosition/1, stateDelayedBounce/1, stateFloat/1, stateRise/1, stateSink/1, FloatingPlatform/1
+- **lo.props.MediumBuilding** (LOCB LOMA): beginStateCrumble/1, beginStateRespawn/1, endStateCrumble/1, endStateRespawn/1, onNewMoveMelee/4, onPsiBlast/3, onSupporting/3, onTimerRespawn/2, spawnGoodies/1, stateCrumble/1, stateRespawn/1, MediumBuilding/1
+- **lo.props.MicrowaveTunnel** (LOMA): disable/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onTimerCheckTunnel/1, stateAttack/1, stateDamage/1, stateDestroyed/1, MicrowaveTunnel/1
+- **lo.props.PopperPsiShield** (LOCB LOMA): PopperPsiShield/1
+- **lo.props.SatelliteHUD** (LOCB): activate/1, laserHUDOff/1, laserHUDOn/1, laserHUDTracking/2, removeSprites/1, setLaserLevel/2, setTarget/2, stateBlinky/1, SatelliteHUD/1
+- **lo.props.SatelliteLaser** (LOCB): chase/1, drawDot/3, endChase/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, overridePosition/5, setTarget/2, stateChase/1, stateFire/1, stateScan/1, turnOff/1, turnOn/1, SatelliteLaser/1
+- **lo.props.SmallBuilding** (LOCB LOMA): beginStateCrumble/1, crumble/1, endStateCrumble/1, makeCrumbled/1, onCollide/3, onItem/1, onNewMoveMelee/4, onPsiBlast/3, spawnGoodies/1, stateCrumble/1, SmallBuilding/1
+- **lo.props.SpecialPsiBlastAmmo** (LOCB): flyAtCoach/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateFlying/1, SpecialPsiBlastAmmo/1
+- **lo.props.TiltingGeometry** (LOCB LOMA): beginStateDestroyed/1, calculateTiltAxis/1, endStateDestroyed/1, lazarus/1, onCollide/3, onSupporting/3, stateDestroyed/1, TiltingGeometry/1
+- **lo.props.UltraCoachBlast** (LOCB): onNewMoveCollide/3, shoot/2, stateShoot/1, UltraCoachBlast/1
+- **Locator** (always): getOrientation/1, getPosition/1, getScale/1, setOrientation/4, setPosition/4, Locator/0
+- **mc.characters.Bunny** (MCTC): attachToMeadow/1, attachToOle/1, detachFromParent/3, disable/1, enable/1, endBunnyExchange/1, endRescue/1, enterStateRescue/1, evade/1, isHeld/1, makeInvulnerable/1, makeVulnerable/1, onEnteredTriggerVolume/3, onItem/3, onTKPickup/1, onTKRelease/1, pathNotSolid/1, reset/1, startRescue/1, stateRescue/1, stateTurnComplete/1, testBunnyYaw/5, turnComplete/4, turnIncremental/2, turnTo/4, waitForThreat/1, Bunny/1
+- **mc.characters.Butcher** (MCBB): attachPackageToCleaver/1, attachRazToCleaver/1, detachPackage/1, detachRaz/1, enableArmCollision/2, enableHeadCollision/2, endStateKneesClubbed/1, endStateRecoverFromHeadMelee/1, headMeleed/1, kneesHitByClubs/2, onCleaverNMCollide/1, onNewMoveCollide/3, onNewMoveMelee/1, onPhaseEnd/2, onPhaseStart/2, onTKCollide/3, resetForPhase/1, setBossCam/2, setLeftCleaverActive/2, setRightCleaverActive/2, stateDeath/1, stateIntroWalk/1, stateKneesClubbed/1, stateRecoverFromHeadMelee/1, stateThrowPackage/1, stateThrowRaz/1, turnCleaverFireOn/2, turnOff/1, turnOn/1, Butcher/1
+- **mc.characters.ButcherModeChase** (MCBB): decide/1, ButcherModeChase/1
+- **mc.characters.ButcherModeChop** (MCBB): beginStateCleave/1, cleaverNewMoveCollide/3, decide/1, endMode/1, endStateCleave/1, stateCleave/1, stateTaunt/1, ButcherModeChop/1
+- **mc.characters.ButcherModeKick** (MCBB): beginStateKick/1, decide/1, endMode/1, endStateKick/1, onFootCollideBallNMCollide/1, stateKick/1, ButcherModeKick/1
+- **mc.characters.ButcherModeOverheadCleave** (MCBB): beginStateCleave/1, cleaverNewMoveCollide/3, decide/1, endMode/1, endStateBlocked/1, endStateCleave/1, endStatePullOutCleaver/1, showCleaveDecal/1, spawnGoodies/2, startCoolDown/2, stateBlocked/1, stateCleave/1, statePullOutCleaver/1, stateStuckInGround/1, stateTaunt/1, ButcherModeOverheadCleave/1
+- **mc.characters.ButcherModeSideAttack** (MCBB): beginStateCleave/1, cleaverNewMoveCollide/3, decide/1, endMode/1, endStateBlocked/1, endStateCleave/1, stateBlocked/1, stateCleave/1, stateTaunt/1, ButcherModeSideAttack/1
+- **mc.characters.ButcherModeStomp** (MCBB): beginStateStomp/1, decide/1, endMode/1, endStateStomp/1, onFootCollideBallNMCollide/1, stateStomp/1, ButcherModeStomp/1
+- **mc.characters.DemonBunny** (MCTC): beginStateGrinderSpawn/1, disable/1, doDamageReaction/2, doDeathReaction/1, enable/1, listenerClairvoyance/2, onActivateCollision/1, onTimerCheckOle/1, onTKCollide/3, setupForGrinderSpawn/1, setupGibs/1, stateDamage/1, stateGrinderSpawn/1, DemonBunny/1
+- **mc.characters.EvilDad** (MCBB): attackPlayer/1, beginStatePhase3Attack/1, endStatePhase2Attack/1, getPhase3AttackPos/1, getProjectile/1, gotoNextWayPt/2, grow/1, listenerDartDie/1, listenerRazRespawn/1, listenerWaterCurseDropAtBeach/1, listenerWaterCurseGrab/1, onPhaseEnd/2, onPhaseStart/2, processTriggers/4, reset/1, startAttacks/1, startPhase2Attack/2, statePhase2Attack/1, statePhase3Attack/1, stopAttacks/1, stopPhase2Attack/1, throwKnifeAt/10, turnOff/1, turnOffJugglingProp/1, turnOn/1, turnOnJugglingProp/1, EvilDad/1
+- **mc.characters.KidCoach** (MCBB MCTC): beginStateApproachPlayer/1, beginStateLoopUpwards/1, bunnyExchangeInit/1, closeToBunny/1, createBunnies/1, createSplinePath/2, endBunnyCollection/1, endBunnyExchange/1, endLoveRidePath/1, endSplinePath/1, endStateLoopUpwards/1, enterStateChaseBunny/1, findNextPath/1, findShot/1, getCurrentPathNumber/1, onSplinePointArrive/2, processLocatorTable/1, startBunnyCollection/1, startLoveRidePath/1, startOnPath/2, startPathCutscene/2, startPropellorSound/1, stateApproachPlayer/1, stateChaseBunny/1, stateLoopUpwards/1, stateWalkInside/1, stopPropellorSound/1, KidCoach/1
+- **mc.characters.THBModeChase** (MCBB): THBModeChase/1
+- **mc.characters.THBModeClubAttack** (MCBB): decide/1, endMode/1, endStateThrow/1, getProjectile/1, stateThrow/1, THBModeClubAttack/1
+- **mc.characters.THBModeCower** (MCBB): beginStateCower/1, decide/1, endMode/1, endStateMeleed/1, onNewMoveMelee/3, stateCower/1, stateMeleed/1, THBModeCower/1
+- **mc.characters.THBModeDiagAttack** (MCBB): beginStateCleave/1, cleaverNewMoveCollide/3, decide/1, endMode/1, endStateCleave/1, stateCleave/1, THBModeDiagAttack/1
+- **mc.characters.THBModeStomp** (MCBB): beginStateStomp/1, decide/1, endMode/1, endStateStomp/1, onFootCollideBallNMCollide/1, stateStomp/1, THBModeStomp/1
+- **mc.characters.TwoHeadedButcher** (MCBB): addHealthLevel/2, createDialogTable/1, listenerDartDie/1, listenerInvisibility/2, onCleaverSmash/2, onCollideBallNMCollide/3, onFootFall/1, onNewMoveMelee/3, onPhaseEnd/1, onPhaseStart/2, removeHealthBars/1, resetBattle/1, resetForPhase/1, screenShakeAndRumble/5, setHealthLevel/2, setLeftCleaverActive/2, setRightCleaverActive/2, setupHealthBars/1, stateDeath/1, stateMeleed/1, stateWaitForDeath/1, subtractHealthLevel/2, TwoHeadedButcher/1
+- **mc.effects.CleaverFire** (MCBB): createFire/2, setDistribution/2, CleaverFire/1
+- **mc.effects.CleaverStreamFX** (MCBB): createStreamers/2, setDistribution/2, CleaverStreamFX/1
+- **mc.effects.ElectrifySmallFX** (MCBB): createFire/2, createHeat/2, setDistribution/2, ElectrifySmallFX/1
+- **mc.effects.FieryUDRLFx** (MCBB): createFire/2, FieryUDRLFx/1
+- **mc.effects.FireRingFX** (MCBB): createFire/2, FireRingFX/1
+- **mc.effects.FireSmall** (MCBB): createFire/2, createHeat/2, setDistribution/2, FireSmall/1
+- **mc.effects.KnifeGlintFX** (MCTC): createGlint/2, KnifeGlintFX/1
+- **mc.effects.MCcleaverImpactFX** (MCBB): createDistorto/2, createPaintBlurp1/2, createPaintBlurp2/2, createPoof1/2, createPoof2/2, MCcleaverImpactFX/1
+- **mc.effects.MCcleaverPulloutFX** (MCBB): createDistorto/2, createPaintBlurp1/2, createPaintBlurp2/2, createPoof1/2, createPoof2/2, MCcleaverPulloutFX/1
+- **mc.effects.MeatVent** (MCBB): createBubbles/2, MeatVent/1
+- **mc.effects.TKmonsterImpactFX** (MCBB): createDistorto/2, createDust/2, createStarburst/2, TKmonsterImpactFX/1
+- **mc.effects.WaterFX** (MCBB): createWaterSplashes/2, WaterFX/1
+- **mc.MCBB** (MCBB): endPhase/1, listenerNewGroundCollide/1, makeRazFall/2, setUDRLCam/2, startPhase/2, statePhaseTransition/1, stateStart/1, MCBB/1
+- **mc.MCBBCutscenes** (MCBB): stateCleanupCSPhase3Intro/1, stateCleanupCSPhase4Intro/1, stateCleanupCSPhaseTransition12a/1, stateCleanupCSPhaseTransition12c/1, stateCleanupCSPhaseTransition23a/1, statePhase3Intro/1, statePhase4Intro/1, statePhaseTransition12c/1, stateSetupCSCSPhaseTransition23a/1, MCBBCutscenes/1
+- **mc.MCTC** (MCTC): endStateBunnyExchange/1, getDemonBunny/1, getEZSceneActor/2, getHintResponse/1, hideSafetyNets/1, isValid/4, killDemonBunnies/1, listenerDartDie/1, oleDone/1, oleStart/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onPostTeleport/3, onPreTeleport/3, setToCircusAudio/1, setupRailslides/1, startBunnyExchange/1, stateBunnyExchange/1, stateBunnyTentEnd/1, stateLoveRide/1, stateTentIntro/1, MCTC/1
+- **mc.MCTCCutscenes** (MCTC): stateCleanupCSBunnyExchange0/1, stateCleanupCSBunnyExchange1/1, stateCleanupCSBunnyExchange2/1, stateCleanupCSBunnyExchange3/1, stateCleanupCSOleDeath/1, stateCleanupCSOleIntro/1, MCTCCutscenes/1
+- **mc.props.EvilDadClub** (MCBB): stateShowShadow/1, EvilDadClub/1
+- **mc.props.EvilDadClubLarge** (MCBB): blowUp/1, endStateStuckOnGround/1, onNewMoveMelee/1, onPsiBlast/1, onSupporting/3, onTKPickup/1, onTKThrown/1, resetByButcher/1, stateExplode/1, stateShowShadow/1, stateStuckOnGround/1, EvilDadClubLarge/1
+- **mc.props.FatLady** (MCTC): damageReact/1, getAnimFileName/2, loadAnim/4, onAnimCompleted/1, onBasicBraining/3, onCancelClairvoyance/1, onClairvoyance/3, onNewMoveMelee/3, onPsiBlast/3, preloadAnims/1, FatLady/1
+- **mc.props.FloatingMeatPlatform** (MCBB): FloatingMeatPlatform/1
+- **mc.props.GoodDadGhost** (MCBB MCTC): appear/2, calculatePosition/1, disable/1, enable/1, onEnteredTriggerVolume/3, stateAppear/1, GoodDadGhost/1
+- **mc.props.KnifeThrowerWheel** (MCBB MCTC): KnifeThrowerWheel/1
+- **mc.props.Meadow** (MCTC): endStateMove/1, finishMoving/1, move/4, moveSegment/10, reset/1, stateMove/1, Meadow/1
+- **mc.props.MeatGrinder** (MCTC): onStartGrinding/1, stateGrinderShutDown/1, stateSpawnEntity/1, turnOff/1, xLaunch/2, MeatGrinder/1
+- **mc.props.MeatPackage** (MCBB): fold/1, unfold/2, MeatPackage/1
+- **mc.props.NoCantileverCamVolume** (MCTC): isPlayerCantilevering/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, statePolling/1, NoCantileverCamVolume/1
+- **mc.props.OleHealthGauge** (MCBB MCTC): OleHealthGauge/1
+- **mc.props.RingOfFire** (MCBB): onCollide/3, RingOfFire/1
+- **mc.props.RisingWater** (MCBB): beginStateMoving/1, endStateMoving/1, listenerRazRespawnDone/1, listenerWaterCurseDropAtBeach/1, listenerWaterCurseGrab/1, setIncrement/2, startMoving/2, stateMoving/1, stopMoving/1, RisingWater/1
+- **mc.props.SafetyNet** (MCTC): beginStateBounce/1, endStateBounce/1, listenerNewGroundCollide/1, onBeginCutscene/1, onCollide/5, onEnteredTriggerVolume/3, onNewMoveCollide/5, setReturnPoint/2, setTightropeCollision/2, stateBounce/1, SafetyNet/1
+- **mc.props.TentHole** (MCBB): appear/2, disappear/2, stateSuckInRaz/1, TentHole/1
+- **mc.props.TKMonsterPowerGauge** (MCBB): setPercent/2, turnOff/1, turnOn/1, TKMonsterPowerGauge/1
+- **mc.props.TKMonsterPowerUp** (MCBB): beginStateDecreasePower/1, beginStateIncreasePower/1, collected/2, lost/1, showGauge/1, stateDecreasePower/1, stateIncreasePower/1, TKMonsterPowerUp/1
+- **mc.props.TubWater** (MCBB): reset/1, start/1, stateRise/1, TubWater/1
+- **mc.props.WheelWithKnives** (MCBB): placeKnife/2, WheelWithKnives/1
+- **mi.BigFan** (MILL): onToggleStatus/3, stateFloat/1, BigFan/1
+- **mi.BigFanSwitch** (MILL): onActivate/3, onNewMoveCollide/3, onNewMoveMelee/4, stateCleanupCSFanPan/1, stateFanPan/1, stateToggleStatus/1, BigFanSwitch/1
+- **mi.characters.BobbySplineRacer** (MIMM): onCollide/3, onMelee/3, onNewMoveMelee/3, onPsiBlast/3, BobbySplineRacer/1
+- **mi.characters.CampKid** (MIFL): beginStateTK/1, bounceFail/1, bounceSucceed/1, endStateBlasted/1, endStateSquashed/1, fallOffBall/2, idleFail/1, idleSucceed/1, onActivate/3, onBasicBraining/1, onCollide/3, onDusted/1, onMelee/3, onNewMoveCollide/3, onNewMoveMelee/3, onPsiBlast/3, onTKPickup/1, onTKRelease/1, stateBallBounce/1, stateBasicBraining/1, stateBlasted/1, stateConfused/1, stateDance/1, stateSquashed/1, stateTK/1, CampKid/1
+- **mi.characters.CensorDummy** (MIMM): CensorDummy/1
+- **mi.characters.ClemSplineRacer** (MIMM): idle/1, onCollide/3, onMelee/3, onPsiBlast/3, ClemSplineRacer/1
+- **mi.characters.CrystalSplineRacer** (MIMM): idle/1, onCollide/3, onMelee/3, onPsiBlast/3, CrystalSplineRacer/1
+- **mi.characters.DancerCamera** (MIFL MILL MIMM): BeatCallback/2, beginStatePsiFloat/1, beginStatePsiPopFloat/1, beginStateWaitingForBeat/1, endStatePsiFloat/1, endStatePsiLand/1, endStatePsiPopFloat/1, endStatePsiPopLand/1, endStateSquashed/1, endStateWaitingForBeat/1, stateBallBounce/1, stateBlasted/1, stateCameraSetup/1, stateCheer/1, stateConfused/1, stateDance/1, stateFloatToSafety/1, stateLandOnCouch/1, stateLounge/1, statePsiFloat/1, statePsiLand/1, statePsiPopFloat/1, statePsiPopLand/1, statePsiPopped/1, statePulledToHell/1, stateRoutine/1, stateSquashed/1, stateTaunt/1, DancerCamera/1
+- **mi.characters.DancerDlg** (MIFL MILL MIMM): onAddDancerToList/3, onPlayDialog/3, onRemoveDancerFromList/3, stateCheck/1, statePlayDialog/1, DancerDlg/1
+- **mi.characters.DecorativeDancer** (MIMM): DecorativeDancer/1
+- **mi.characters.Demon** (MIFL): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, playHissDialog/1, stateShock/1, stateWalk/1, Demon/1
+- **mi.characters.DummyKid** (MIFL MILL): attachBall/2, cannedScene/4, createSpline/1, detachBall/1, endSplineScene/1, firstJump/1, firstJumpCallback/1, onSplinePointArrive/2, plungerScene/1, secondJump/1, splineScene/3, stateCannedScene/1, DummyKid/1
+- **mi.characters.LampDancer** (MIFL): onSplash/1, stateIdle/1, LampDancer/1
+- **mi.characters.Milla** (MILL): continueDanceMove/2, onActivate/3, onAnimCompleted/3, onBeat/1, selectNewDanceMoveNextBeat/1, selectRandomDanceMove/1, startNewDanceMove/1, stateConfused/1, Milla/1
+- **mi.characters.MillaCamera** (MIFL MILL MIMM): continueDanceMove/2, getBeatMaster/1, getCamera/1, isSayingLine/2, onActivate/3, onBeat/1, onTimer/2, releaseCamera/1, selectNewDanceMoveNextBeat/1, selectRandomDanceMove/1, setupDialog/1, startNewDanceMove/1, stateConfused/1, MillaCamera/1
+- **mi.characters.NewEraDancer** (MIFL MILL): beginStatePsiFloat/1, beginStatePsiPopFloat/1, endStatePsiFloat/1, endStatePsiLand/1, endStatePsiPopFloat/1, endStatePsiPopLand/1, endStateSquashed/1, onCollide/3, onSplinePointArrive/3, stateBallBounce/1, stateBlasted/1, stateCameraSetup/1, stateCheer/1, stateConfused/1, stateDance/1, stateFloatToSafety/1, stateLandOnCouch/1, stateLounge/1, statePsiFloat/1, statePsiLand/1, statePsiPopFloat/1, statePsiPopLand/1, statePsiPopped/1, statePulledToHell/1, stateRoutine/1, stateSquashed/1, stateTaunt/1, NewEraDancer/1
+- **mi.characters.SplineRacer** (MIMM): beginStateRacing/1, boost/1, damageReact/1, endStateRacing/1, idle/1, onExitedTriggerVolume/3, onNewMoveMelee/1, onPsiBlast/1, onTimer/2, reset/1, run/1, stateGo/1, stateHit/1, stateRacing/1, stateStartingLine/1, SplineRacer/1
+- **mi.effects.Boost** (MIFL MIMM): createBoostBlast/2, createSpeedBallBeams/2, createSpeedBallTrail/2, createSpeedSparkles/2, createSpeedSparkles2/2, Boost/1
+- **mi.effects.FloatingBubbles** (MILL): createBubbles/2, FloatingBubbles/1
+- **mi.effects.MIHazardFX** (MIFL): createElectricBolts/2, createElectricDebris/2, createElectricSparks/2, createFire1/2, createFire2/2, createFire3/2, createFire4/2, createGammaBubbles/2, createGammaMist/2, MIHazardFX/1
+- **mi.effects.PlatformFX** (MIFL): createWaves/2, PlatformFX/1
+- **mi.effects.RingShatterFX** (MIFL): createPow/2, RingShatterFX/1
+- **mi.effects.UpDownPlatformRingFX** (MIFL): createRing/2, UpDownPlatformRingFX/1
+- **mi.MIFL** (MIFL): getHintResponse/1, getIntroCutsceneName/1, onCrossedTriggerPlane/4, setMusicMood/3, stateAzimuthHint1/1, MIFL/1
+- **mi.MIFLCutscenes** (MIFL): onTutorialComplete/1, stateBallReturn/1, stateCleanupCSBallReturn/1, stateCleanupCSFloatOverHereDarling/1, stateCleanupCSIntro/1, stateCleanupCSMIFL1ChallengeCompleted/1, stateCleanupCSMIFL2ChallengeCompleted/1, stateCleanupCSPlungerIntro/1, stateCleanupCSQuentinsSecondJump/1, stateCleanupCSTutorialFinished/1, stateFloatOverHereDarling/1, stateIntro/1, stateMIFL1ChallengeCompleted/1, stateMIFL2ChallengeCompleted/1, statePlungerIntro/1, stateTutorialFinished/1, MIFLCutscenes/1
+- **mi.MIFLTutorial** (MIFL): bouncerOpen/1, bubbleJump/1, bubbleJumpIntro/1, crossedDoubleBubbleJumpFloatEnd/1, doubleBubbleJump/1, getBubbleJumpReminder/1, idleBubbleJump2/1, MIFLTutorial/1
+- **mi.MILL** (MILL): getHintResponse/1, onCrossedTriggerPlane/4, onEnteredTriggerVolume/3, onSpinnerMessage/3, unlockDoor/1, MILL/1
+- **mi.MILLCutscenes** (MILL): startFloatKids/1, stateCleanupCSGiveMegaFigment/1, stateCleanupCSIntroFlyBy/1, stateCleanupCSOpenDoor/1, stateCleanupCSYouWin/1, stateGiveMegaFigment/1, stateIntroFlyBy/1, stateOpenDoor/1, stateYouWin/1, stopFloatKids/1, MILLCutscenes/1
+- **mi.MILLTutorial** (MILL): MILLTutorial/1
+- **mi.MIMM** (MIMM): boostPlayer/1, getHintResponse/1, initRacerPositions/1, killBlast/1, killBoost/1, listenerControlHandlerChanged/2, onCustomMenuSelection/3, resetCensors/1, stateFOV/3, stateLoseRace/1, stateRazAtStart/1, stateResetRace/1, stateResetRacePrelim/1, stateStartMusic/1, stateWinRace/1, MIMM/1
+- **mi.MIMMCutscenes** (MIMM): cutToRacer/2, stateCleanupCSLoseRace/1, stateCleanupCSStartRace/1, stateCleanupCSWinRace/1, stateLoseRace/1, stateStartRace/1, stateWinRace/1, MIMMCutscenes/1
+- **mi.props.BallReturn** (MIFL): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onTimer/2, stateBoing/1, stateMagnet/1, stateTurnOn2/1, turnOff/1, turnOn/2, turnOn2/1, BallReturn/1
+- **mi.props.BallReturnLocator** (MIFL): getNum/2, onEnteredTriggerVolume/3, turnOn/1, BallReturnLocator/0
+- **mi.props.Challenge1MIFL1** (MIFL): setCompleted/1, statePostChallengeCompleted/1, Challenge1MIFL1/1
+- **mi.props.Challenge1MIFL2** (MIFL): setCompleted/1, statePostChallengeCompleted/1, Challenge1MIFL2/1
+- **mi.props.Challenge1MILL1** (MILL): statePostChallengeCompleted/1, Challenge1MILL1/1
+- **mi.props.Challenge2MIFL1** (MIFL): stateCompleted/1, statePostChallengeCompleted/1, Challenge2MIFL1/1
+- **mi.props.ChallengeBouncer** (MIFL): onChallengeCompleted/3, onCrossedTriggerPlane/3, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, openUp/1, refuse/1, restoreCameraSettings/1, stateOpenUp/1, stateRefuse/1, storeCurrentCameraSettings/1, ChallengeBouncer/1
+- **mi.props.ChallengeForcefield** (MILL): onChallengeCompleted/3, onChallengeRegister/3, onChallengeReset/1, setUpFade/1, ChallengeForcefield/1
+- **mi.props.ChallengeHoop** (MIFL MILL): onChallengeCompleted/3, onChallengeRegister/3, onChallengeReset/1, onCrossedTriggerPlane/3, onTimer/3, stateFadeOut/1, stateReset/1, stateRotationLoop/1, stateTriggered/1, ChallengeHoop/1
+- **mi.props.ChallengePunchyDoor** (MIFL MILL): lock/1, onChallengeCompleted/3, onChallengeRegister/3, onChallengeReset/1, onNewMoveMelee/5, open/2, unlock/1, ChallengePunchyDoor/1
+- **mi.props.ChallengeTurnstile** (MIMM): onChallengeCompleted/3, onChallengeRegister/3, onChallengeReset/1, onEnteredTriggerVolume/3, onTimer/2, stateReset/1, stateSpun/1, ChallengeTurnstile/0
+- **mi.props.ChallengeTutMIFL1** (MIFL): statePostChallengeCompleted/1, ChallengeTutMIFL1/1
+- **mi.props.CheckeredFlag** (MIMM): createPath/2, flyAway/1, CheckeredFlag/1
+- **mi.props.DemonChest** (MIFL): closeChest/1, onEnteredTriggerVolume/3, onItem/1, openChest/1, stateOpenClose/1, DemonChest/1
+- **mi.props.DemonChestClosed** (MIFL): onNewMoveMelee/3, DemonChestClosed/1
+- **mi.props.DemonChestOpen** (MIFL): DemonChestOpen/1
+- **mi.props.FlagTunnel** (MIMM): onEnteredTriggerVolume/3, onPreBeginLevel/1, stateChangeToFlag/1, FlagTunnel/1
+- **mi.props.FloatingPlatform** (MIFL MILL MIMM): getNewY/1, onPlayerMountTop/3, onSetSinkable/2, onSupporting/3, onSupportingExit/3, onTimer/2, resetHomePosition/1, stateDelayedBounce/1, stateFloat/1, stateRise/1, stateSink/1, FloatingPlatform/1
+- **mi.props.FlyingTV** (MIFL MILL MIMM): getNewTarget/1, onPlayerMountTop/3, stateFollowPlayer/1, FlyingTV/1
+- **mi.props.HazardPlatform** (MIFL): onTriggerSurface/2, stateRotationLoop/1, HazardPlatform/1
+- **mi.props.MovingPlatformBasic** (MIFL MILL MIMM): MovingPlatformBasic/1
+- **mi.props.NoiseMaker** (MIMM): statePlay/1, NoiseMaker/1
+- **mi.props.PetalMovingPlatform** (MIFL MILL MIMM): onChallengeCompleted/3, onChallengeRegister/3, onChallengeReset/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onStartMoving/1, onStopMoving/1, setCollisionState/2, PetalMovingPlatform/1
+- **mi.props.Petals** (MIFL MILL MIMM): Petals/1
+- **mi.props.PetalsClosed** (MIFL MILL MIMM): PetalsClosed/1
+- **mi.props.PetalsHalfOpen** (MIFL MILL MIMM): PetalsHalfOpen/1
+- **mi.props.Plunger** (MIFL): boostPlayer/1, killBoost/1, listenerCollide/3, listenerControlHandlerChanged/2, listenerNewGroundCollide/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onTimer/2, startFixedCam/1, Plunger/1
+- **mi.props.PlungerTutMIFL1** (MIFL): statePostChallengeCompleted/1, PlungerTutMIFL1/1
+- **mi.props.ScreenCamera** (BVES MIFL MILL MIMM): getScreenControl/1, ScreenCamera/1
+- **mi.props.ScreenControl** (BVES MIFL MILL MIMM): manualOverride/2, onTimer/3, r/1, registerCamera/2, resumeCycling/1, s/1, setCamera/1, setMode/5, stateSetCamera/1, ScreenControl/1
+- **mi.props.SimpleThoughtBubble** (MIFL MILL MIMM): SimpleThoughtBubble/0
+- **mi.props.SpotLight** (MIFL): stateRotate/1, SpotLight/1
+- **mm.characters.Boyd** (MMI1): camera/1, cleanUpEye/1, createEye/1, cutsceneCancelClairvoyance/1, endStateFly/1, flyEyeToBoyd/1, interrupt/1, onClairvoyance/3, onLineDone/1, resume/1, stateIdle/1, Boyd/1
+- **mm.characters.CensorRevisit** (MMI2): CensorRevisit/1
+- **mm.characters.CookieSquirt** (MMI1): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, restart/1, stateHound/1, stateKnock/1, stateSkate/1, stateStopHounding/1, stop/1, CookieSquirt/1
+- **mm.characters.Crow** (MMI1): beginStatePunched/1, chooseSpline/1, endStateLand/1, landImmediately/1, onItem/1, onNewMoveMelee/1, onPsiBlast/1, onSplinePointArrive/3, stateFly/1, stateIdle/1, stateLand/1, statePunched/1, Crow/1
+- **mm.characters.DenMother** (MMDM): beginStateTakeDamage/1, cleanUpProjectiles/1, lights/2, onClairvoyance/1, onCookieBoxExplosion/1, onCreateCookieBox/1, onNewMoveMelee/3, onPsiBlast/1, onThrowCookieBox/1, onThrowOne/1, postDeathCutscene/1, postLightsOutSetup/1, prepForAttack/2, removeGodsEye/1, stateBegin/1, stateDie/1, stateTakeDamage/1, stateWaitingToAttack/1, takeDamage/2, throw/1, throwBigBlocking/1, throwBlocking/1, throwHeldBullets/1, construct/0, DenMother/1
+- **mm.characters.DenMotherModeJump** (MMDM): decide/1, endMode/1, findTargetJumpPoint/1, stateJump/1, DenMotherModeJump/1
+- **mm.characters.DenMotherModeShoot** (MMDM): decide/1, endMode/1, findCookieBoxLocation/1, stateDoNothing/1, stateThrowCookieBox/1, stateThrowGodsEye/1, DenMotherModeShoot/1
+- **mm.characters.DoorbellSquirt** (MMI2): beginStateCheckDoor/1, beginStateCheckOutside/1, beginStateLevitating/1, canSeePlayer/2, endStateCheckingDoor/1, endStateCheckOutside/1, endStateGoInside/1, endStateGoInsideQuick/1, monitorDoorFor/4, onDoorActivated/3, onNewMoveMelee/1, onPsiBlast/1, onTKRelease/3, peekDone/1, stateCheckDoor/1, stateCheckOutside/1, stateGoInside/1, stateGoInsideQuick/1, stateLevitating/1, DoorbellSquirt/1
+- **mm.characters.GmanBase** (MMI1 MMI2): beginStateArrest/1, beginStateFollow/1, endStateArrest/1, endStateFollow/1, onChatterLineDone/1, onDestroyed/2, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onPlayerArrested/3, onTimerLookNeighbor/1, onTimerLookRaz/1, stateArrest/1, stateFollow/1, statePutOutFire/1, stateReturn/1, GmanBase/1
+- **mm.characters.GmanFlowers** (MMI1): grieveDone/1, onArrestZone/1, startGrieving/1, stateIdle/1, strafeDone/1, GmanFlowers/1
+- **mm.characters.GmanHedgeTrimmers** (MMI1): onAnimCompleted/2, stateIdle/1, statePunched/1, GmanHedgeTrimmers/1
+- **mm.characters.GmanKeypad** (MMI1): beginStateEnterKeypad/1, beginStateExitBuilding/1, beginStateMonitorPlayer/1, beginStateWalkInside/1, check/1, endStateEnterKeypad/1, endStateExitBuilding/1, endStateWalkInside/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onPool/1, onUnpool/1, reset/1, resetToHome/1, stateEnterKeypad/1, stateExitBuilding/1, stateIdle/1, stateReturn/1, stateStateMonitorPlayer/1, stateWait/1, stateWalkInside/1, stateWalkToKeypad/1, GmanKeypad/1
+- **mm.characters.GmanPhone** (MMI1 MMI2): stateIdle/1, statePunched/1, GmanPhone/1
+- **mm.characters.GmanPlunger** (MMI1): onArrestZone/1, stateIdle/1, statePunched/1, GmanPlunger/1
+- **mm.characters.GmanRifle** (MMI2): onAssassination/1, onAssassinationAnimDone/1, onTimerRevive/1, onTimerSnipe/1, revive/1, stateIdle/1, statePunched/1, stateSnipe/1, temporaryKill/1, GmanRifle/1
+- **mm.characters.GmanRollingPin** (MMI1): stateIdle/1, statePunched/1, GmanRollingPin/1
+- **mm.characters.GmanSign** (MMI1): endStateIdle/1, endStateReturn/1, onSolvedPuzzle/1, stateIdle/1, statePunched/1, GmanSign/1
+- **mm.characters.GmanWaterCan** (MMI1): stateIdle/1, statePunched/1, GmanWaterCan/1
+- **mm.characters.Milkman** (MMI2): beginStateIdle/1, beginStateThrow/1, clearTarget/1, confusionCallback/1, confusionDoneCallback/1, damageCallback/1, endStateThrow/1, findCensor/1, getTarget/1, onCensorSedanSpawn/1, onCreateMilkBottle/1, onLightMilkBottle/1, onThrowMilkBottle/1, orientToTarget/1, sayChatterLine/1, setTarget/2, setToThrow/1, stateIdle/1, stateThrow/1, Milkman/1
+- **mm.characters.RainbowSquirt** (MMI1 MMI2): onTriggerSurface/4, stateIdle/1, RainbowSquirt/1
+- **mm.characters.Vault** (MMI1): onTriggerSurface/4, Vault/1
+- **mm.characters.WhisperSquirt** (MMI1): beginStateWatchRaz/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, restart/1, stateWatchRaz/1, stateWhisper/1, stop/1, WhisperSquirt/1
+- **mm.effects.BoydVisionFX** (MMI1): createDrawings1/2, createDrawings2/2, createDrawings3/2, BoydVisionFX/1
+- **mm.effects.BrambleFireFX** (MMI1): createFire/2, createHeat/2, BrambleFireFX/1
+- **mm.effects.CookieBoxExplosionFX** (MMDM MMI1): createBits/2, createGibs/2, createPoof/2, createShockring/2, CookieBoxExplosionFX/1
+- **mm.effects.DemonFire** (MMI1 MMI2): createFire/2, setDistribution/2, DemonFire/1
+- **mm.effects.FlashBulbFX** (MMI1 MMI2): createFlash/2, createGlint/2, FlashBulbFX/1
+- **mm.effects.GmanSprinklerFX** (MMI1 MMI2): createSprinkler/2, GmanSprinklerFX/1
+- **mm.effects.GmanSteamFX** (MMI1 MMI2): createSteam/2, GmanSteamFX/1
+- **mm.effects.GodsEyeHitFX** (MMDM): createBlam/2, createBlam2/2, createSticks/2, createYarn1/2, createYarn2/2, createYarn3/2, GodsEyeHitFX/1
+- **mm.effects.LeafGunFX** (MMI1): createLeaf/2, LeafGunFX/1
+- **mm.effects.MM_hazardTeleknobFX** (MMI2): createElectricity/2, MM_hazardTeleknobFX/1
+- **mm.effects.MMStuffExplosionFX** (MMI1 MMI2): createChunkSprite/2, createWooshSmoke/2, MMStuffExplosionFX/1
+- **mm.effects.SedanExhaust** (MMI1 MMI2): createExhaust/2, SedanExhaust/1
+- **mm.effects.SniperMuzzleBlastFX** (LOMA MMI2): createMuzzleBlast1/2, createMuzzleFlare1/2, SniperMuzzleBlastFX/1
+- **mm.effects.SpyExplosion** (MMI1 MMI2): createBlam/2, createDustEmitter/2, createFire/2, createFireRing/2, createSandClump/2, createSandSpray/2, SpyExplosion/1
+- **mm.GravityManager** (MMI1 MMI2): CreateSpline/2, initSplines/1, stateRun/1, DumpPoint/1, DumpPoint2/0, GravityManager/1
+- **mm.MMDM** (MMDM): getHintResponse/1, stateIntro/1, MMDM/1
+- **mm.MMI1** (MMI1): beforeCemetery/1, beforeChopper/1, beforeClair/1, beforeFridge/1, beforeMom/1, beforeSewers/1, beforeSniper/1, footfall/3, listenerRazRespawn/1, onCemeteryClue/1, onKeypadEntry/2, revisitingSetup/1, setBasementClairEnabled/3, setupRailslides/1, spawnPhone/1, MMI1/1
+- **mm.MMI1Cutscenes** (MMI1 MMI2): cleanUpRazJumps/1, enqueueAction/2, getRandomArrestLine/1, razJumps/8, setupCemeteryArrest/1, stateArrest/1, stateBramblesBurn/1, stateBramblesInteraction/1, stateChopperClairAgain/1, stateClairvoyKeypad/1, stateCleanupCSArrest/1, stateCleanupCSBramblesBurn/1, stateCleanupCSBramblesInteraction/1, stateCleanupCSCemeteryArrest/1, stateCleanupCSChopperClairAgain/1, stateCleanupCSClairvoyKeypad/1, stateCleanupCSGManInteraction/1, stateCleanupCSHelicopterArrest/1, stateCleanupCSPrison/1, stateCleanupCSSquirtAfterSniperDied/1, stateCleanupCSSquirtInteraction/1, stateCleanupCSSquirtIntro/1, stateFridgeClose/1, stateFridgeOpen/1, stateGManInteraction/1, statePrison/1, stateSquirtAfterSniperDied/1, stateSquirtInteraction/1, stateSquirtIntro/1, MMI1Cutscenes/1
+- **mm.MMI2** (MMI2): beforeCemetery/1, beforeChopper/1, beforeClair/1, beforeFridge/1, beforeMom/1, beforeSewers/1, beforeSniper/1, chopperFlyBy/1, cookieBombExplode/1, footfall/3, onCemeteryClue/1, placeDummiesForSquirtJump/1, resetDummiesForSquirtJump/1, revisitingSetup/1, setupRailslides/1, spawnPhone/1, MMI2/1
+- **mm.MMI2Cutscenes** (MMI2): stateCleanupCSSniperSquirtJump/1, MMI2Cutscenes/1
+- **mm.MMI_Base** (MMI1 MMI2): registerGravity/2, unregisterGravity/2, MMI_Base/1
+- **mm.props.ArrestController** (MMI1 MMI2): addCatch/3, beginStateArrest/1, beginStateMonitor/1, beginStateMonitorDistance/1, endStateArrest/1, endStateMonitor/1, endStateMonitorDistance/1, onArrest/3, onArrestPerimeter/3, onArrestZone/3, onClear/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onSayEntryLine/3, onTimer/2, pause/1, resetTimers/1, stateArrest/1, stateMonitor/1, stateMonitorDistance/1, unpause/1, ArrestController/1
+- **mm.props.AssassinLaser** (MMI2): beginStateAboutToShoot/1, beginStateShoot/1, beginStateTrack/1, drawLaser/4, endStateShoot/1, endStateTrack/1, gotToDestOri/1, onDisguisesDisabled/1, onDisguisesEnabled/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onOff/1, onOn/1, pointLaserAtTarget/1, reset/1, stateAboutToShoot/1, stateShoot/1, stateTarget/1, stateTrack/1, AssassinLaser/1
+- **mm.props.BoydRant** (MMI1): advancedMutter/1, mutter/1, onRant/1, onShutUp/1, onSidetrack/2, setupRantArrays/1, speak/3, stateChooseTermOrSemi/1, stateDoMutter/1, stateLinkBack/1, stateLoopingAction/1, stateSemiterminal/1, stateStartRant/1, stateTerminal/1, stateTransitional/1, stateVictim/1, BoydRant/0
+- **mm.props.BoydsTeleporter** (MMI1 MMI2): beginStateTeleportForCutscene/1, endStateTeleportForCutscene/1, onCrossedTriggerPlane/3, stateTeleportForCutscene/1, BoydsTeleporter/1
+- **mm.props.Camera** (MMI1): beginStateRotate/1, endStateRotate/1, endStateSwitchIn/1, endStateTrack/1, onCancelClairvoyance/1, onClairvoyance/3, onEnteredTriggerVolume/3, onNewMoveMelee/1, onPsiBlast/1, statePunched/1, stateRotate/1, stateSwitchIn/1, stateTrack/1, Camera/1
+- **mm.props.CemetaryClue** (MMI1): onClairvoyance/3, onTKPickup/3, CemetaryClue/1
+- **mm.props.CensorSedan** (MMI2): beginStateIdle/1, endStateIdle/1, onCancelClairvoyance/1, onClairvoyance/3, onItem/3, onNewMoveMelee/1, onPsiBlast/1, onSpawnCensor/1, registerListener/2, stateDamage/1, stateIdle/1, stateSpawn/1, CensorSedan/1
+- **mm.props.Chopper** (MMI1 MMI2): beginStateConfused/1, beginStateFirestarted/1, endStateConfused/1, endStateFirestarted/1, onClairvoyance/3, onConfusion/1, onFireAbort/1, onFireBurn/1, onFireEnd/1, onFireStart/1, onItem/3, onRazOutside/1, stateConfused/1, stateFirestarted/1, Chopper/1
+- **mm.props.CryptBrambles** (MMI1): onConfusion/1, onItem/3, onNewMoveMelee/1, onPsiBlast/1, onSquash/1, stateBurned/1, CryptBrambles/1
+- **mm.props.DMCookieBox** (MMDM): arm/1, beginStateAppear/1, cleanUp/1, doFireEffect/1, endStateAppear/1, explodeOnDelay/1, onCollide/5, onEnteredTriggerVolume/3, onNewMoveMelee/5, onPsiBlast/3, onTKCollide/3, onTKRelease/3, registerLandingSpot/2, stateAppear/1, stateArm/1, stateCountdown/1, stateExplode/1, stateFlying/1, takeFireDamage/2, DMCookieBox/1
+- **mm.props.DMGodsEye** (MMDM): beginStateAppear/1, endStateAppear/1, finished/1, getStartPosition/1, onPool/1, onUnpool/1, stateAppear/1, DMGodsEye/1
+- **mm.props.Door** (ASUP MMI1 MMI2): beginStateClose/1, beginStateOpen/1, close/1, onEnteredTriggerVolume/3, onItem/2, open/1, rotate/2, stateActivated/1, stateClose/1, stateOpen/1, stateRotate/2, Door/1
+- **mm.props.DoorbellDoor** (MMI2): applyOrientationAbsolute/5, beginStateActivated/1, endStateActivated/1, endStateClose/1, endStateOpen/1, onEnteredTriggerVolume/3, onNewMoveMelee/1, onPsiBlast/1, stateActivated/1, stateAjar/1, stateOpen/1, DoorbellDoor/1
+- **mm.props.Feather** (MMDM MMI1 MMI2): endStateTickle/1, onActivateFromInventory/3, stateSettle/1, stateTickle/1, xCanClairvoyOwner/1, Feather/1
+- **mm.props.FridgeDoor** (MMI1 MMI2): onItem/2, onNewMoveMelee/2, FridgeDoor/1
+- **mm.props.FridgeDoorDomained** (MMI1): onNewMoveMelee/2, FridgeDoorDomained/1
+- **mm.props.Gauge** (MMI1 MMI2): beginStateAnimate/1, beginStateFadeOut/1, endStateAnimate/1, endStateFadeOut/1, off/1, onBusted/1, onGaugeOff/2, onGaugeOn/1, stateAnimate/1, stateFadeOut/1, Gauge/1
+- **mm.props.GmanChatterController** (MMI1 MMI2): beginStateTalking/1, checkDoneStatusIn/2, doneTalking/1, endStateTalking/1, startTalking/2, stateTalking/1, stopTalking/1, tryTalkingIn/2, GmanChatterController/1
+- **mm.props.GodsEye** (MMDM): GodsEye/1
+- **mm.props.HedgeMazeDoor** (MMI1): clairvoyanceReaction/1, endStateClose/1, endStateOpen/1, onTriggered/2, HedgeMazeDoor/1
+- **mm.props.HedgeMazeTurnstile** (MMI1): onCrossedTriggerPlane/8, HedgeMazeTurnstile/1
+- **mm.props.IroningBoard** (MMI2): onEnteredTriggerVolume/3, onNewMoveMelee/1, IroningBoard/1
+- **mm.props.Keypad** (MMI1): listenerDamageDart/1, onAllowed/1, onClairvoyance/3, onItem/3, onKeypadEntry/2, onNewMoveMelee/1, onPsiBlast/1, Keypad/1
+- **mm.props.KeypadDoor** (MMI1): KeypadDoor/1
+- **mm.props.MilkBottle** (MMI2): explode/1, killFuseFX/1, lightFuse/1, onCollide/3, onPool/1, onUnpool/1, MilkBottle/1
+- **mm.props.PropBase** (MMDM MMI1 MMI2): beginStatePlayAnims/1, disableAnim/1, enableAnim/1, endStatePlayAnims/1, onSelected/1, statePlayAnims/1, PropBase/1
+- **mm.props.PropFlowers** (MMDM MMI1 MMI2): PropFlowers/1
+- **mm.props.PropHedgeTrimmers** (MMDM MMI1 MMI2): statePlayAnims/1, PropHedgeTrimmers/1
+- **mm.props.PropHelmet** (MMDM MMI1 MMI2): onClairvoyance/3, PropHelmet/1
+- **mm.props.PropPhone** (MMDM MMI1 MMI2): startRing/1, stopRing/1, PropPhone/1
+- **mm.props.PropPlunger** (MMDM MMI1 MMI2): PropPlunger/1
+- **mm.props.PropRifle** (MMDM MMI1 MMI2): PropRifle/1
+- **mm.props.PropRollingPin** (MMDM MMI1 MMI2): PropRollingPin/1
+- **mm.props.PropSign** (MMDM MMI1 MMI2): onSelected/1, PropSign/1
+- **mm.props.PropWaterCan** (MMDM MMI1 MMI2): onActivateFromInventory/1, PropWaterCan/1
+- **mm.props.RazClairDisguise** (every level): endStateOn/1, stateOn/1, turnOff/1, turnOn/1, RazClairDisguise/1
+- **mm.props.Sedan** (MMI1): beginStateOpenTrunk/1, endStateOpenTrunk/1, maybeUseExhaust/1, onCancelClairvoyance/1, onClairvoyance/3, onItem/3, onNewMoveMelee/1, onPsiBlast/1, onSupporting/3, onSupportingExit/3, stateOpenTrunk/1, switchCollision/1, Sedan/1
+- **mm.props.Spies** (MMI1 MMI2): action/1, angleBetweenEntities/3, dead/1, endStatePicture/1, onPushed/1, onSpyExplode/1, onTimerPollStopPushSound/1, onTriggerSurface/4, statePicture/1, statePunched/1, Spies/1
+- **mm.props.SpyCam** (MMI1): chooseSpot/1, endStatePicture/1, loadLocators/1, onTimer/2, statePicture/1, SpyCam/1
+- **mm.props.SpyCamBoyd** (MMI1 MMI2): beginStatePicture/1, endStatePicture/1, onPicture/3, statePicture/1, SpyCamBoyd/1
+- **mm.props.SpyFlamingo** (MMI1): onItem/3, SpyFlamingo/1
+- **mm.props.SpyGarbage** (MMI1): action/1, onItem/3, SpyGarbage/1
+- **mm.props.SpyHydrant** (MMI1): onItem/3, SpyHydrant/1
+- **mm.props.SpyMailbox** (MMI1): onItem/3, SpyMailbox/1
+- **mm.props.SpySquirrel** (MMI2): action/1, stateCutsceneTakePicture/1, statePicture/1, SpySquirrel/1
+- **mm.props.SquirtController** (MMI1): beginStateMonitor/1, endStateMonitor/1, onClear/1, onMonitor/3, stateMonitor/1, SquirtController/1
+- **mm.props.SurfaceController** (MMI1 MMI2): beginStateSurface/1, endStateSurface/1, onTriggerSurface/2, stateSurface/1, SurfaceController/1
+- **mm.props.Teleporter** (MMI1 MMI2): beginStateTeleport/1, endStateTeleport/1, onCrossedTriggerPlane/3, onEnteredTriggerVolume/3, stateTeleport/1, turnOff/1, turnOn/1, Teleporter/1
+- **Mover** (ASGR ASLB ASUP BBA1 BVRB CABH CABH_NIGHT CABU CAGP CAGP_NIGHT CAJA CAKC CAKC_NIGHT CAMA CARE CARE_NIGHT CASA LLLL LOMA MCBB MCTC MIFL MILL MIMM MMI1 MMI2 SACU THCW WWMA): Mover/1
+- **ni.characters.AttackTendon** (NIMP): beginStateAttack/1, beginStateConfusion/1, endStateAttack/1, onCancelClairvoyance/1, onClairvoyance/3, onCollideBallNMCollide/3, onDestroyed/2, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onMeleeSphere/2, onNewMoveMelee/1, onPsiBlast/1, pickState/1, stateAttack/1, stateConfusion/1, stateDie/1, takeDamage/2, takeFireDamage/2, AttackTendon/1
+- **ni.characters.BrainTank** (NIBA): beginStateBlossom/1, beginStateDeath/1, beginStateFlip/1, beginStateRazInvis/1, beginStateUnFlip/1, blossomJump/1, chaseCallback/1, doHintChatter/2, getEffectLoseShieldSmall/1, launchMissile/1, listenerInvisibility/3, onCollide/5, onNewMoveMelee/3, onPsiBlast/3, onPsiBlastReflected/3, onSplinePointArrive/3, resetBattle/1, sayHint/1, stateBlossom/1, stateDeath/1, stateFlip/1, stateRazInvis/1, stateUnFlip/1, switchToFullMesh/2, takeDamage/2, updateHintCount/1, BrainTank/1
+- **ni.characters.BrainTankModeBlossom** (NIBA): beginStateBlossom/1, decide/1, endMode/1, endStateBlossom/1, stateBlossom/1, BrainTankModeBlossom/1
+- **ni.characters.BrainTankModeChase** (NIBA): beginStateRam/1, chaseCallback/2, collided/5, stateRam/1, stateRamCollide/1, BrainTankModeChase/1
+- **ni.characters.BrainTankModeLockedOn** (NIBA): decide/1, endMode/1, stateTrack/1, BrainTankModeLockedOn/1
+- **ni.characters.BrainTankModeSmartChase** (NIBA): BrainTankModeSmartChase/1
+- **ni.characters.BrainTankTarget** (NIBA): beginStateCooldown/1, beginStateStuckOnPlayer/1, beginStateWarmup/1, checkForHit/1, disable/1, enable/1, endStateCooldown/1, endStateStuckOnPlayer/1, endStateWarmup/1, listenerInvisibility/3, shoot/1, stateCooldown/1, statePointForward/1, stateStuckOnPlayer/1, stateWarmup/1, BrainTankTarget/1
+- **ni.characters.Bunny** (NIMP): beginStateContinue/1, beginStateIdle/1, createBunnyHearts/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onPlayHopSound/1, onSplinePointArrive/3, onTKPickup/1, onTKRelease/1, setDestinationWaypoint/2, stateContinue/1, stateIdle/1, stateLookBack/1, Bunny/1
+- **ni.characters.FakeLungfish** (NIMP): beginStateBlow/1, endStateBlow/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onNewMoveMelee/1, onPsiBlast/1, stateBlow/1, stateDeath/1, FakeLungfish/1
+- **ni.effects.BlackFogFX** (NIMP): createBlackFog/2, BlackFogFX/1
+- **ni.effects.BrainTankShieldOffBig** (NIBA): createNumbers/2, createSymbols/2, BrainTankShieldOffBig/1
+- **ni.effects.BrainTankShieldOffSmall** (NIBA): createNumbers/2, createSymbols/2, BrainTankShieldOffSmall/1
+- **ni.effects.CaravanGroundFogFX** (CABU CAJA MCTC NIMP): createFog/2, CaravanGroundFogFX/1
+- **ni.effects.ConfusionMuzzleFX** (NIBA): createBlam/2, createPuff/2, ConfusionMuzzleFX/1
+- **ni.effects.MeatGas** (NIMP): createBigStink/2, createStinkBubbles/2, createStinkGas/2, MeatGas/1
+- **ni.effects.MeatGasBurst** (NIMP): createGasBurst/2, createStinkBubbles/2, MeatGasBurst/1
+- **ni.effects.MediumFogFX** (NIMP): createFog/2, MediumFogFX/1
+- **ni.effects.NIBApsiBlastBeamFX** (NIBA): createTrail/2, NIBApsiBlastBeamFX/1
+- **ni.effects.SmallFogFX** (ASUP NIMP): createFog/2, SmallFogFX/1
+- **ni.effects.Tornado** (NIMP): createTornado/2, Tornado/1
+- **ni.effects.ZoomDustFX** (NIBA): createRings/2, ZoomDustFX/1
+- **ni.NIBA** (NIBA): finishedBattle/1, getHintResponse/1, listenerRazRespawn/1, stateIntro/1, stateLevelDone/1, stateRespawnRaz/1, NIBA/1
+- **ni.NIBACutscenes** (NIBA): stateBlossom/1, stateCleanupCSBlossom/1, stateDeath/1, stateSetupCSBlossom/1, NIBACutscenes/1
+- **ni.NIMP** (NIMP): activateLungfishLight/1, beginStateOpen/1, listenerVault/2, onBrokeEgg/1, onCrossedTriggerPlane/3, onGassyMeatFarting/2, onPreTeleport/3, setDeepLookBox/1, setNormalLookBox/1, setRazCaravanEnvironment/1, setRazEggInteriorEnvironment/1, stateCaravanSteps/1, stateCheapBrainTumbler/1, stateDogenScene/1, stateEnterCaravan/1, stateIntro/1, stateOpenDoor/1, NIMP/1
+- **ni.NIMPCutscenes** (NIMP): stateCleanupCSGoToMI/1, stateCleanupCSMyOwnCreation/1, stateGoToMI/1, stateIntro/1, NIMPCutscenes/1
+- **ni.props.BigAssPillar** (NIBA): deathBlossomPhase/1, onCollide/5, onNewMoveMelee/3, onPsiBlast/3, onTimer/3, stateExplode/1, stateResurface/1, takeDamage/2, BigAssPillar/1
+- **ni.props.Briars** (NIMP): knockAwayPlayer/1, onCollide/5, Briars/1
+- **ni.props.CaravanInside** (NIMP): onEnteredCaravan/1, onNewMoveMelee/4, playHint/1, stateBreak/1, stateHint/1, statePlayMeleeLine/1, stopOrPlayStaticSound/2, CaravanInside/1
+- **ni.props.GassyMeat** (NIMP): onExpelGas/2, onNewMoveMelee/1, onPsiBlast/1, positionLipGasEmitters/1, stateTransform/1, GassyMeat/1
+- **ni.props.Missile** (NIBA): launchAt/2, onCollide/5, onEnteredTriggerVolume/3, onNewMoveCollide/5, onNewMoveMelee/3, onPsiBlast/3, stateExplode/1, stateLaunch/1, Missile/1
+- **ni.props.PhlegmBall** (NIMP): PhlegmBall/1
+- **ni.props.Steak** (NIMP): onNewMoveMelee/4, onPsiBlast/1, stateHit/1, Steak/1
+- **NI_caravanFog** (CABU CAJA MCTC NIMP): onBeginLevelNull/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateFollowPlayer/1, stateInit/1, NI_caravanFog/0
+- **NI_chute** (NIMP): onActivate/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateOpenChute/1, stateTubeStart/1, NI_chute/1
+- **NI_dogen** (NIMP): onActivate/1, setPosRot/1, statedogenSay/1, NI_dogen/1
+- **ParticleEmitter** (always): RetrieveValues/1, ParticleEmitter/0
+- **Prop** (always): addToInventory/1, moveTo/8, moveToLSO/3, rotateLSO/4, scaleAndRotateLSO/5, scaleLSO/3, scaleLSOXYZ/4, Prop/1
+- **PsiBlast** (always): beginStateDeflect/1, beginStateExplode/1, beginStateExplodeExternal/1, createFXPools/1, delayedSetSimulate/3, derefFXPools/1, endStateExplode/1, endStateExplodeExternal/1, onBlastDead/1, onChain/4, onCollide/3, onDeflected/5, onDeflectedFX/5, onDetonate/5, onFire/1, onFireExternal/5, onFizzle/3, onTimerDelayedSetSimulate/2, positionDeflectFX/1, positionFX/5, scaleFX/1, setSimulate/2, spamScales/1, stateDeflect/1, stateExplode/1, stateExplodeExternal/1, PsiBlast/1
+- **PsiShield** (every level): Activate/5, ActivateCollideSphere/5, Deactivate/1, DeactivateCollideSphere/1, Flash/1, IsActive/1, onDestroyed/3, onEnteredTriggerVolume/3, onNewMoveCollide/5, setSuper/2, stateActive/1, stateGrow/1, PsiShield/1
+- **sa.characters.MegaCensor** (SACU): addHealthLevel/2, increaseHealthFromMinionExplosion/1, listenerDamageDart/2, listenerInvisibility/2, listenerRazRespawn/1, onCollideBallCollide/3, onDomainSleep/3, onFaceChange/3, onNewMoveMelee/3, onPsiBlast/3, onTriggered/1, removeHealthBars/1, setHealthLevel/2, setupHealthBars/1, stateDeath/1, stateEnterPhase2/1, stateFaceRaz/1, stateLaugh/1, subtractHealthLevel/2, ventKilled/1, MegaCensor/1
+- **sa.characters.MegaCensorBoil** (SACU): beginStateAttack/1, explode/2, killBoil/1, onNewMoveCollide/3, onNewMoveMelee/3, onPool/1, onPsiBlast/3, onTimer/3, onUnpool/1, resetEntity/1, shootCensor/1, stateAttack/1, turnOff/1, turnOn/1, MegaCensorBoil/1
+- **sa.characters.MegaCensorMinion** (MIFL NIMP SACU): checkMelee/1, doMeleeAttack/1, isMegaCensorActive/1, jumpAtMC/1, onNewMoveCollide/3, pickTarget/1, setupGibs/1, MegaCensorMinion/1
+- **sa.characters.MegaCensorModeChase** (SACU): MegaCensorModeChase/1
+- **sa.characters.MegaCensorModeStamp** (SACU): beginStateStamp/1, decide/1, endMode/1, groundShake/1, handleScriptControls/2, laughAnimCallback/1, razStamped/1, stateCountInputs/1, stateLaughAndWait/1, stateRazFreedFromStamp/1, stateStamp/1, MegaCensorModeStamp/1
+- **sa.characters.MegaCensorModeThrow** (SACU): decide/1, endMode/1, stateThrow/1, MegaCensorModeThrow/1
+- **sa.characters.Sasha** (CASA NIMP SACU): beginStateEmergeFromDoor/1, displayUIHelp/1, doorCleanup/1, doorSetup/2, onItem/3, onLampDestroyed/3, onLampMeleed/3, onLampNotZLocked/3, onLockOnReminder/1, onPalmBombReminder/1, RemoveOrientToGravityFlag/1, stateCloseDoor/1, stateEmergeFromDoor/1, stateFakeDialog/1, stateLampDestroyed/1, Sasha/1
+- **sa.characters.Vault** (SACU): Vault/1
+- **sa.effects.CensorAbsorbFX** (MIFL NIMP SACU): createdrops1/2, createdrops2/2, createdrops3/2, createsplotch/2, CensorAbsorbFX/1
+- **sa.effects.CensorBallBurstFX** (SACU): createdrops1/2, createdrops2/2, createdrops3/2, createsplotch/2, CensorBallBurstFX/1
+- **sa.effects.FlameThrower** (SACU): createFire/2, createSnaps1/2, createSnaps2/2, FlameThrower/1
+- **sa.effects.PipeBurstFX** (MCTC SACU): createdrops1/2, createdrops2/2, creategas/2, PipeBurstFX/1
+- **sa.effects.PipeSquirtFX** (MCTC SACU): createdrops1/2, createdrops2/2, creategas/2, PipeSquirtFX/1
+- **sa.props.CensorSpawner** (MCTC SACU): beginStateShutDown/1, DeathCallback/1, enable/1, endStateShutDown/1, endStateSpawnEntity/1, endStateSpawnGoodies/1, getSpawnPoint/1, killSelf/1, onEnteredTriggerVolume/3, onSplinePointArrive/3, onTriggered/2, revive/1, spawn/1, spawnEntity/5, spawnGoodies/1, stateShutDown/1, stateSpawnEntity/1, stateSpawnGoodies/1, stateTurnOn/1, triggered/1, turnOff/1, turnOn/1, xLaunch/2, CensorSpawner/1
+- **sa.props.CensorSpawnerTrigger** (SACU): fade/2, killSelf/1, revive/1, setProperOrientation/1, CensorSpawnerTrigger/1
+- **sa.props.CensorSwitch** (SACU): onItem/3, CensorSwitch/1
+- **sa.props.Extruder** (SACU): onShoeUnlocked/1, stateClose/1, stateDestroy/1, stateOpen/1, Extruder/1
+- **sa.props.FlameThrower** (SACU): FlameThrower/1
+- **sa.props.Lamp** (SACU): listenersetZLock/2, onNewMoveMelee/1, runGibs/1, stateExplode/1, Lamp/1
+- **sa.props.LampPedal** (SACU): showAllLamps/3, stateRotate/1, LampPedal/1
+- **sa.props.ReentrySwitch** (SACU): onNewMoveMelee/1, onPsiBlast/1, ReentrySwitch/1
+- **sa.props.TutorialCensorSpawner** (SACU): DeathCallback/1, endStateSpawnGoodies/1, goodieCollected/1, setupSpawnPoints/1, spawnGoodies/1, TutorialCensorSpawner/1
+- **sa.props.TutorialGoodie** (SACU): beginStateIdle/1, beginStateRunAtPlayer/1, stateRunAtPlayer/1, TutorialGoodie/1
+- **sa.SACU** (SACU): killAllCensors/1, onFaceChange/3, playNewTheme/1, setLevelToMegaCensor/1, stateDisableKludge/1, testCam/1, SACU/1
+- **sa.SACUCutscenes** (SACU): censorHasLanded/1, getITMHeight/1, stateCleanupCSDudeSeriouslyShootLampsInOrder/1, stateCleanupCSNowRazHasDoneIt/1, stateCleanupCSSAFB1/1, stateCleanupCSSAFB2Fail/1, stateCleanupCSSAIN2/1, stateCleanupCSSAMC/1, stateCleanupCSShutdown1/1, stateCleanupCSShutdown2/1, stateCleanupCSShutdown3/1, stateCleanupCSShutdown6/1, stateCleanupCSZLockFail/1, stateDudeSeriouslyShootLampsInOrder/1, stateNowRazHasDoneIt/1, stateSAFB1/1, stateSAFB2Fail/1, stateSAFB2FailFirestarting/1, stateSAIN2/1, stateSAMC/1, stateSetupCSNowRazHasDoneIt/1, stateSetupCSSAFB1/1, stateSetupCSShutdown1/1, stateSetupCSShutdown2/1, stateSetupCSShutdown3/1, stateShutdown1/1, stateShutdown2/1, stateShutdown3/1, stateShutdown6/1, stateZLockFail/1, SACUCutscenes/1
+- **sa.SACUGravity** (SACU): getFace/2, registerGravityNotify/3, stateDoGravity/1, unregisterGravityNotify/2, SACUGravity/1
+- **SA_Face2MobileChild1** (SACU): beginStateActive/1, onStateChange/3, stateActive/1, statePassive/1, SA_Face2MobileChild1/1
+- **SA_Face2MobileChild2** (SACU): beginStateActive/1, onStateChange/3, stateActive/1, statePassive/1, SA_Face2MobileChild2/1
+- **SA_Face2MobileParent** (SACU): beginStateActive/1, onStateChange/3, stateActive/1, statePassive/1, SA_Face2MobileParent/1
+- **ScriptBase** (always): fixMisplacedFX/2, getOrientation/1, getPosition/1, getRelOrientation/1, getRelPosition/1, getScale/1, initPosition/4, IsA/2, killSelf/1, moveToPosition/4, onBeginLevel/1, onEndLevel/1, onPostBeginLevel/1, onPreBeginLevel/1, onPreLoad/1, onSimulationCulled/2, onSpawn/1, preloadClass/2, preloadMesh/2, preloadTexture/2, safeSetPosition/4, setEverything/2, setOrientation/4, setPosition/5, setScale/5, setState/2, setState_old/2, stateInit/1, stateRotate/1, stateSleep/1, swapState/2, onEndLevel_static/0, ScriptBase/1
+- **scripts/aiutils.lua** (always): DoFile/0
+- **scripts/as/cutscenes/asbgpokeylopetkhint.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASBGPokeylopeTKHint/0
+- **scripts/as/cutscenes/asbqrebraininghint.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASBQRebrainingHint/0
+- **scripts/as/cutscenes/ascocompletedbv.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASCOCompletedBV/0
+- **scripts/as/cutscenes/asgtinvisible.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASGTInvisible/0
+- **scripts/as/cutscenes/asgtnormal.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASGTNormal/0
+- **scripts/as/cutscenes/asgtnormalsecondtime.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASGTNormalSecondTime/0
+- **scripts/as/cutscenes/aslblilirazreunionaslr.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASLBLiliRazReunionASLR/0
+- **scripts/as/cutscenes/aslblobatoturnsslow.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASLBLobatoTurnsSlow/0
+- **scripts/as/cutscenes/aslbpokeylopewalkinghint.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASLBPokeylopeWalkingHint/0
+- **scripts/as/cutscenes/asprrebraining.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASPRRebraining/0
+- **scripts/as/cutscenes/asrubothbrainsintank.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASRUBothBrainsInTank/0
+- **scripts/as/cutscenes/asruglassbreak.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASRUGlassBreak/0
+- **scripts/as/cutscenes/asruglassbreaklasttime.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASRUGlassBreakLastTime/0
+- **scripts/as/cutscenes/asruintro.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ASRUIntro/0
+- **scripts/as/cutscenes/cabinned.lua** (ASCO ASGR ASLB ASRU ASUP): CS_Cabinned/0
+- **scripts/as/cutscenes/elevatorarrive.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ElevatorArrive/0
+- **scripts/as/cutscenes/elevatordrop1.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ElevatorDrop1/0
+- **scripts/as/cutscenes/elevatordrop2.lua** (ASCO ASGR ASLB ASRU ASUP): CS_ElevatorDrop2/0
+- **scripts/as/cutscenes/labintro.lua** (ASCO ASGR ASLB ASRU ASUP): CS_LabIntro/0
+- **scripts/as/cutscenes/lobotoblasted.lua** (ASCO ASGR ASLB ASRU ASUP): CS_LobotoBlasted/0
+- **scripts/as/cutscenes/lobotobustsraz.lua** (ASCO ASGR ASLB ASRU ASUP): CS_LobotoBustsRaz/0
+- **scripts/as/cutscenes/pokeybraincloseup.lua** (ASCO ASGR ASLB ASRU ASUP): CS_PokeyBrainCloseup/0
+- **scripts/as/cutscenes/postassh.lua** (ASCO ASGR ASLB ASRU ASUP): CS_PostASSH/0
+- **scripts/as/cutscenes/sheegorwarningasup.lua** (ASCO ASGR ASLB ASRU ASUP): CS_SheegorWarningASUP/0
+- **scripts/as/cutscenes/sheegorwarningasuplightning.lua** (ASCO ASGR ASLB ASRU ASUP): CS_SheegorWarningASUPLightning/0
+- **scripts/as/cutscenes/tearoombusted.lua** (ASCO ASGR ASLB ASRU ASUP): CS_TeaRoomBusted/0
+- **scripts/as/cutscenes/tearoombustedpostpokeylope.lua** (ASCO ASGR ASLB ASRU ASUP): CS_TeaRoomBustedPostPokeylope/0
+- **scripts/as/cutscenes/tearoomcore.lua** (ASCO ASGR ASLB ASRU ASUP): CS_TeaRoomCore/0
+- **scripts/as/cutscenes/tearoomnotbusted.lua** (ASCO ASGR ASLB ASRU ASUP): CS_TeaRoomNotBusted/0
+- **scripts/bb/cutscenes/bba1introduction.lua** (BBA1 BBA2 BBLT): CS_BBA1Introduction/0
+- **scripts/bb/cutscenes/bba2introduction.lua** (BBA1 BBA2 BBLT): CS_BBA2Introduction/0
+- **scripts/bb/cutscenes/cobwebintroduction.lua** (BBA1 BBA2 BBLT): CS_CobwebIntroduction/0
+- **scripts/bb/cutscenes/emobagtutorial.lua** (BBA1 BBA2 BBLT): CS_EmoBagTutorial/0
+- **scripts/bb/cutscenes/emotagtutorial.lua** (BBA1 BBA2 BBLT): CS_EmoTagTutorial/0
+- **scripts/bb/cutscenes/figmentintroduction.lua** (BBA1 BBA2 BBLT): CS_FigmentIntroduction/0
+- **scripts/bb/cutscenes/trapezeintro.lua** (BBA1 BBA2 BBLT): CS_TrapezeIntro/0
+- **scripts/bb/cutscenes/turretoff.lua** (BBA1 BBA2 BBLT): CS_TurretOff/0
+- **scripts/bb/cutscenes/vaulttutorial.lua** (BBA1 BBA2 BBLT): CS_VaultTutorial/0
+- **scripts/boot.lua** (always): add_hook/2, DontRunPlayerControls/0, RemoveGlobalObjects/0, run_hook/1, SetupGlobalObjects/0, SetupLevelMenu/0
+- **scripts/bv/cutscenes/bulldies.lua** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): CS_BullDies/0
+- **scripts/bv/cutscenes/bulldogconfused.lua** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): CS_BulldogConfused/0
+- **scripts/bv/cutscenes/bvmaintro.lua** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): CS_BVMAIntro/0
+- **scripts/bv/cutscenes/getconfusion.lua** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): CS_GetConfusion/0
+- **scripts/bv/cutscenes/matadorconfused.lua** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): CS_MatadorConfused/0
+- **scripts/bv/cutscenes/phase2hints.lua** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): CS_Phase2Hints/0
+- **scripts/bv/cutscenes/reentryintro.lua** (BVES BVMA BVRB BVWC BVWD BVWE BVWT): CS_ReentryIntro/0
+- **scripts/ca/cutscenes/cabh2345bobbybennypushprox.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH2345BobbyBennyPushProx/0
+- **scripts/ca/cutscenes/cabh234bobbybathysphere.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH234BobbyBathysphere/0
+- **scripts/ca/cutscenes/cabh234bobbybutton.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH234BobbyButton/0
+- **scripts/ca/cutscenes/cabh56bobbypushprox.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH56BobbyPushProx/0
+- **scripts/ca/cutscenes/cabh5bobbybennyactivate.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH5BobbyBennyActivate/0
+- **scripts/ca/cutscenes/cabh5eltonmilkaprox.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH5EltonMilkaProx/0
+- **scripts/ca/cutscenes/cabh5entermillasactivate.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH5EnterMillasActivate/0
+- **scripts/ca/cutscenes/cabh5milkascaresbennypart1.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH5MilkaScaresBennyPart1/0
+- **scripts/ca/cutscenes/cabh5milkascaresbennypart2.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH5MilkaScaresBennyPart2/0
+- **scripts/ca/cutscenes/cabh5milkascaresbennypart3.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH5MilkaScaresBennyPart3/0
+- **scripts/ca/cutscenes/cabh5razseesmilla.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH5RazSeesMilla/0
+- **scripts/ca/cutscenes/cabh6aftermillacaeg.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH6AfterMillaCAEG/0
+- **scripts/ca/cutscenes/cabh6bobbyactivate1sttime.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH6BobbyActivate1stTime/0
+- **scripts/ca/cutscenes/cabh6bobbyactivate2ndtime.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH6BobbyActivate2ndTime/0
+- **scripts/ca/cutscenes/cabh6eltonmilkamakeout.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH6EltonMilkaMakeout/0
+- **scripts/ca/cutscenes/cabh6millaactivate.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH6MillaActivate/0
+- **scripts/ca/cutscenes/cabh7millakidnappingprox.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH7MillaKidnappingProx/0
+- **scripts/ca/cutscenes/cabh7postlilikidnapping.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABH7PostLiliKidnapping/0
+- **scripts/ca/cutscenes/cabhcrawloutofwater.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABHCrawlOutOfWater/0
+- **scripts/ca/cutscenes/cabhwatercurse.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_CABHWaterCurse/0
+- **scripts/ca/cutscenes/cabinned.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_Cabinned/0
+- **scripts/ca/cutscenes/cabucamintro.lua** (CABU CAMA_NIGHT): CS_CABUCamIntro/0
+- **scripts/ca/cutscenes/cagp234chloebutton.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP234ChloeButton/0
+- **scripts/ca/cutscenes/cagp234chopsjtbutton.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP234ChopsJTButton/0
+- **scripts/ca/cutscenes/cagp234chopsprox.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP234ChopsProx/0
+- **scripts/ca/cutscenes/cagp234dogenactivate.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP234DogenActivate/0
+- **scripts/ca/cutscenes/cagp234dogenelkaprox.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP234DogenElkaProx/0
+- **scripts/ca/cutscenes/cagp2freeingmaloof.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP2FreeingMaloof/0
+- **scripts/ca/cutscenes/cagp2maloofgpc.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP2MaloofGPC/0
+- **scripts/ca/cutscenes/cagp2maloofgpcbuttonline.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP2MaloofGPCButtonLine/0
+- **scripts/ca/cutscenes/cagp2maloofgpcline.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP2MaloofGPCLine/0
+- **scripts/ca/cutscenes/cagp5maloofmikhaildamged1st.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP5MaloofMikhailDamged1st/0
+- **scripts/ca/cutscenes/cagp5maloofmikhaildamged2nd.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP5MaloofMikhailDamged2nd/0
+- **scripts/ca/cutscenes/cagp6nilschloebobbyprox.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGP6NilsChloeBobbyProx/0
+- **scripts/ca/cutscenes/cagpbuttonhint.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGPButtonHint/0
+- **scripts/ca/cutscenes/cagpdogenelkabutton1st.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGPDogenElkaButton1st/0
+- **scripts/ca/cutscenes/cagpdogenelkabutton2nd.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGPDogenElkaButton2nd/0
+- **scripts/ca/cutscenes/cagpdogenelkabutton3rd.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGPDogenElkaButton3rd/0
+- **scripts/ca/cutscenes/cagpdogenelkabuttonafter.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGPDogenElkaButtonAfter/0
+- **scripts/ca/cutscenes/cagphatchopen.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_CAGPHatchOpen/0
+- **scripts/ca/cutscenes/cajacomeuphere.lua** (CABU CAJA CAMA_NIGHT): CS_CAJAComeUpHere/0
+- **scripts/ca/cutscenes/cajafindmonster.lua** (CABU CAJA CAMA_NIGHT): CS_CAJAFindMonster/0
+- **scripts/ca/cutscenes/cajafirestartingtutorialintro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJAFirestartingTutorialIntro/0
+- **scripts/ca/cutscenes/cajafordintro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJAFordIntro/0
+- **scripts/ca/cutscenes/cajagogether.lua** (CABU CAJA CAMA_NIGHT): CS_CAJAGoGetHer/0
+- **scripts/ca/cutscenes/cajainvistutorialintro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJAInvisTutorialIntro/0
+- **scripts/ca/cutscenes/cajainvistutorialouttro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJAInvisTutorialOuttro/0
+- **scripts/ca/cutscenes/cajaismellbacon.lua** (CABU CAJA CAMA_NIGHT): CS_CAJAISmellBacon/0
+- **scripts/ca/cutscenes/cajanodusterloominteraction.lua** (CABU CAJA CAMA_NIGHT): CS_CAJANoDusterLoomInteraction/0
+- **scripts/ca/cutscenes/cajanodusterloominteractionagain.lua** (CABU CAJA CAMA_NIGHT): CS_CAJANoDusterLoomInteractionAgain/0
+- **scripts/ca/cutscenes/cajapktutorialouttro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJAPKTutorialOuttro/0
+- **scripts/ca/cutscenes/cajaredemptionmachineintro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJARedemptionMachineIntro/0
+- **scripts/ca/cutscenes/cajatelekinesistutorialcaravanintro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJATelekinesisTutorialCaravanIntro/0
+- **scripts/ca/cutscenes/cajatelekinesistutorialcensorintro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJATelekinesisTutorialCensorIntro/0
+- **scripts/ca/cutscenes/cajatelekinesistutorialhoopintro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJATelekinesisTutorialHoopIntro/0
+- **scripts/ca/cutscenes/cajatelekinesistutorialintro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJATelekinesisTutorialIntro/0
+- **scripts/ca/cutscenes/cajatelekinesistutorialouttro.lua** (CABU CAJA CAMA_NIGHT): CS_CAJATelekinesisTutorialOuttro/0
+- **scripts/ca/cutscenes/cajatherealfordcruller.lua** (CABU CAJA CAMA_NIGHT): CS_CAJATheRealFordCruller/0
+- **scripts/ca/cutscenes/cakc1coach1sttime.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC1Coach1stTime/0
+- **scripts/ca/cutscenes/cakc1coach2ndtime.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC1Coach2ndTime/0
+- **scripts/ca/cutscenes/cakc1dogensquirrels.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC1DogenSquirrels/0
+- **scripts/ca/cutscenes/cakc1dogensquirrelsexplode.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC1DogenSquirrelsExplode/0
+- **scripts/ca/cutscenes/cakc1elkajtchopsprox.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC1ElkaJTChopsProx/0
+- **scripts/ca/cutscenes/cakc1liliactivate.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC1LiliActivate/0
+- **scripts/ca/cutscenes/cakc1quentinphoebeactivate1sttime.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC1QuentinPhoebeActivate1stTime/0
+- **scripts/ca/cutscenes/cakc1smellingsaltscacq.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC1SmellingSaltsCACQ/0
+- **scripts/ca/cutscenes/cakc234coachbutton1sttime.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC234CoachButton1stTime/0
+- **scripts/ca/cutscenes/cakc234coachbutton2ndtime.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC234CoachButton2ndTime/0
+- **scripts/ca/cutscenes/cakc234nilsbutton.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC234NilsButton/0
+- **scripts/ca/cutscenes/cakc234vernonactivate.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC234VernonActivate/0
+- **scripts/ca/cutscenes/cakc234vernonbutton.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC234VernonButton/0
+- **scripts/ca/cutscenes/cakc2frankekittynoprox1sttime.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC2FrankeKittyNoProx1stTime/0
+- **scripts/ca/cutscenes/cakc2frankekittynoprox2ndtime.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC2FrankeKittyNoProx2ndTime/0
+- **scripts/ca/cutscenes/cakc2frankekittyyesprox1sttime.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC2FrankeKittyYesProx1stTime/0
+- **scripts/ca/cutscenes/cakc2frankekittyyesprox2ndtime.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC2FrankeKittyYesProx2ndTime/0
+- **scripts/ca/cutscenes/cakc5maloofmikhaildamged1st.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC5MaloofMikhailDamged1st/0
+- **scripts/ca/cutscenes/cakc5maloofmikhaildamged2nd.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC5MaloofMikhailDamged2nd/0
+- **scripts/ca/cutscenes/cakc5maloofmikhailprox.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC5MaloofMikhailProx/0
+- **scripts/ca/cutscenes/cakc7dogenprox.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC7DogenProx/0
+- **scripts/ca/cutscenes/cakc7jtchopsfree.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC7JTChopsFree/0
+- **scripts/ca/cutscenes/cakc7jtchopsnotfree.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKC7JTChopsNotFree/0
+- **scripts/ca/cutscenes/cakcscavsandwich.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_CAKCScavSandwich/0
+- **scripts/ca/cutscenes/cali234567phoebequentinpunched.lua** (CABU CALI CALI_NIGHT CAMA_NIGHT): CS_CALI234567PhoebeQuentinPunched/0
+- **scripts/ca/cutscenes/cali234phoebequentinbutton.lua** (CABU CALI CALI_NIGHT CAMA_NIGHT): CS_CALI234PhoebeQuentinButton/0
+- **scripts/ca/cutscenes/cali6frankekittyvernonprox.lua** (CABU CALI CALI_NIGHT CAMA_NIGHT): CS_CALI6FrankeKittyVernonProx/0
+- **scripts/ca/cutscenes/calidogenteevee.lua** (CABU CALI CALI_NIGHT CAMA_NIGHT): CS_CALIDogenTeevee/0
+- **scripts/ca/cutscenes/cama234clemcrystalbutton.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234ClemCrystalButton/0
+- **scripts/ca/cutscenes/cama234clemcrystaldamaged.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234ClemCrystalDamaged/0
+- **scripts/ca/cutscenes/cama234clemcrystalintroductionground.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234ClemCrystalIntroductionGround/0
+- **scripts/ca/cutscenes/cama234clemcrystalintroductionhigh.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234ClemCrystalIntroductionHigh/0
+- **scripts/ca/cutscenes/cama234kittyfrankeactivate.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234KittyFrankeActivate/0
+- **scripts/ca/cutscenes/cama234kittyfrankeactivatesashas.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234KittyFrankeActivateSashas/0
+- **scripts/ca/cutscenes/cama234kittyfrankebutton1st.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234KittyFrankeButton1st/0
+- **scripts/ca/cutscenes/cama234kittyfrankebutton2nd.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234KittyFrankeButton2nd/0
+- **scripts/ca/cutscenes/cama234liliactivate.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234LiliActivate/0
+- **scripts/ca/cutscenes/cama234lilibutton.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234LiliButton/0
+- **scripts/ca/cutscenes/cama234mikhailbutton.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA234MikhailButton/0
+- **scripts/ca/cutscenes/cama3mikhailmaloof.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA3MikhailMaloof/0
+- **scripts/ca/cutscenes/cama6clemcrystalactivate.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA6ClemCrystalActivate/0
+- **scripts/ca/cutscenes/cama7maloofmikhail.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA7MaloofMikhail/0
+- **scripts/ca/cutscenes/cama7nilselkaactivate.lua** (CABU CAMA CAMA_NIGHT): CS_CAMA7NilsElkaActivate/0
+- **scripts/ca/cutscenes/camacagp5vernonactivate.lua** (CABU CAGP CAGP_NIGHT CAMA CAMA_NIGHT): CS_CAMACAGP5VernonActivate/0
+- **scripts/ca/cutscenes/care5jtactivate1sttime.lua** (CABU CAMA_NIGHT CARE CARE_NIGHT): CS_CARE5JTActivate1stTime/0
+- **scripts/ca/cutscenes/care5jtactivate2ndtime.lua** (CABU CAMA_NIGHT CARE CARE_NIGHT): CS_CARE5JTActivate2ndTime/0
+- **scripts/ca/cutscenes/care7maloofprox.lua** (CABU CAMA_NIGHT CARE CARE_NIGHT): CS_CARE7MaloofProx/0
+- **scripts/ca/cutscenes/casa3sashaford.lua** (CABU CAMA_NIGHT CASA): CS_CASA3SashaFord/0
+- **scripts/ca/cutscenes/casa3sashaford2ndtime.lua** (CABU CAMA_NIGHT CASA): CS_CASA3SashaFord2ndTime/0
+- **scripts/ca/cutscenes/casa3sashanoford1sttime.lua** (CABU CAMA_NIGHT CASA): CS_CASA3SashaNoFord1stTime/0
+- **scripts/ca/cutscenes/casa3sashanoford2ndtime.lua** (CABU CAMA_NIGHT CASA): CS_CASA3SashaNoFord2ndTime/0
+- **scripts/ca/cutscenes/casa4aftermarksmanshipslam.lua** (CABU CAMA_NIGHT CASA): CS_CASA4AfterMarksmanshipSLAM/0
+- **scripts/ca/cutscenes/casa4entertumbler.lua** (CABU CAMA_NIGHT CASA): CS_CASA4EnterTumbler/0
+- **scripts/ca/cutscenes/casa6entertumblerlasttime.lua** (CABU CAMA_NIGHT CASA): CS_CASA6EnterTumblerLastTime/0
+- **scripts/ca/cutscenes/casa7earford.lua** (CABU CAMA_NIGHT CASA): CS_CASA7EarFord/0
+- **scripts/ca/cutscenes/cuintro.lua** (CABU CAMA_NIGHT CASA): CS_CUIntro/0
+- **scripts/ca/cutscenes/ford1janitorprox.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT): CS_Ford1JanitorProx/0
+- **scripts/ca/cutscenes/ford234admiralbutton.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT CARE CARE_NIGHT): CS_Ford234AdmiralButton/0
+- **scripts/ca/cutscenes/ford234chefbutton.lua** (CABU CALI CALI_NIGHT CAMA_NIGHT): CS_Ford234ChefButton/0
+- **scripts/ca/cutscenes/ford234janitorbutton.lua** (CABU CAKC CAKC_NIGHT CAMA_NIGHT CARE CARE_NIGHT): CS_Ford234JanitorButton/0
+- **scripts/ca/cutscenes/ford234ninjabutton.lua** (CABU CAJA CAMA_NIGHT): CS_Ford234NinjaButton/0
+- **scripts/ca/cutscenes/ford234rangerbutton.lua** (CABU CAGP CAGP_NIGHT CAMA CAMA_NIGHT): CS_Ford234RangerButton/0
+- **scripts/ca/cutscenes/ford2rangeractivate.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_Ford2RangerActivate/0
+- **scripts/ca/cutscenes/ford2scavengerprox.lua** (CABU CAMA CAMA_NIGHT): CS_Ford2ScavengerProx/0
+- **scripts/ca/cutscenes/ford5admiralcanoepass.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_Ford5AdmiralCanoePass/0
+- **scripts/ca/cutscenes/ford5rangeractivate.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_Ford5RangerActivate/0
+- **scripts/ca/cutscenes/ford6admiralactivate.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_Ford6AdmiralActivate/0
+- **scripts/ca/cutscenes/ford7admiralactivate.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_Ford7AdmiralActivate/0
+- **scripts/ca/cutscenes/ford7admiralactivateafterlo.lua** (CABH CABH_NIGHT CABU CAMA_NIGHT): CS_Ford7AdmiralActivateAfterLO/0
+- **scripts/ca/cutscenes/ford7janitoractivate.lua** (CABU CAMA_NIGHT CARE CARE_NIGHT): CS_Ford7JanitorActivate/0
+- **scripts/ca/cutscenes/ford7janitorprox.lua** (CABU CAMA_NIGHT CARE CARE_NIGHT): CS_Ford7JanitorProx/0
+- **scripts/ca/cutscenes/ford7rangeractivate.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_Ford7RangerActivate/0
+- **scripts/ca/cutscenes/fordopenshop.lua** (CABU CALI CALI_NIGHT CAMA_NIGHT): CS_FordOpenShop/0
+- **scripts/ca/cutscenes/fordscavengerfull.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_FordScavengerFull/0
+- **scripts/ca/cutscenes/fordscavengerhalf.lua** (CABU CAGP CAGP_NIGHT CAMA_NIGHT): CS_FordScavengerHalf/0
+- **scripts/ca/cutscenes/rebrainbenny.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainBenny/0
+- **scripts/ca/cutscenes/rebrainbobby.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainBobby/0
+- **scripts/ca/cutscenes/rebrainchloe.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainChloe/0
+- **scripts/ca/cutscenes/rebrainchops.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainChops/0
+- **scripts/ca/cutscenes/rebrainclem.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainClem/0
+- **scripts/ca/cutscenes/rebraincrystal.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainCrystal/0
+- **scripts/ca/cutscenes/rebraindogen.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainDogen/0
+- **scripts/ca/cutscenes/rebrainelkanonilsline.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainElkaNoNilsLine/0
+- **scripts/ca/cutscenes/rebrainelkawithnils.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainElkaWithNils/0
+- **scripts/ca/cutscenes/rebraineltonnomilka.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainEltonNoMilka/0
+- **scripts/ca/cutscenes/rebraineltonwithmilka.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainEltonWithMilka/0
+- **scripts/ca/cutscenes/rebrainfranke.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainFranke/0
+- **scripts/ca/cutscenes/rebrainjtnochops.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainJTNoChops/0
+- **scripts/ca/cutscenes/rebrainjtwithchops.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainJTWithChops/0
+- **scripts/ca/cutscenes/rebrainkitty.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainKitty/0
+- **scripts/ca/cutscenes/rebrainmaloof.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainMaloof/0
+- **scripts/ca/cutscenes/rebrainmikhailnomaloof.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainMikhailNoMaloof/0
+- **scripts/ca/cutscenes/rebrainmikhailwithmaloof.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainMikhailWithMaloof/0
+- **scripts/ca/cutscenes/rebrainmilkanoelton.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainMilkaNoElton/0
+- **scripts/ca/cutscenes/rebrainmilkawithelton.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainMilkaWithElton/0
+- **scripts/ca/cutscenes/rebrainnils.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainNils/0
+- **scripts/ca/cutscenes/rebrainphoebenoquentin.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainPhoebeNoQuentin/0
+- **scripts/ca/cutscenes/rebrainphoebewithquentin.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainPhoebeWithQuentin/0
+- **scripts/ca/cutscenes/rebrainquentinnophoebe.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainQuentinNoPhoebe/0
+- **scripts/ca/cutscenes/rebrainquentinwithphoebe.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainQuentinWithPhoebe/0
+- **scripts/ca/cutscenes/rebrainvernonnokitty.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainVernonNoKitty/0
+- **scripts/ca/cutscenes/rebrainvernonwithkitty.lua** (CABU CAJA CAMA_NIGHT): CS_RebrainVernonWithKitty/0
+- **scripts/dbgcommands.lua** (always): camjumpto/3, DebugCamJumpTo/2, DebugCommand/1, DebugDisplayHelp/2, DebugFillInventory/0, DebugGameSpeed/2, DebugGetPsiHealth/0, DebugHandleConsoleLog/2, DebugHiResCap/0, DebugJumpTo/2, DebugJumpToLevel/2, DebugListPickupItems/0, DebugLowResCap/0, DebugOneTick/2, DebugPickupItem/2, DebugPrintCameraInfo/0, DebugPrintEntityPos/2, DebugRegisterInventoryItem/1, DebugSetDebugState/2, DebugSetPsiHealth/2, DebugSummon/2, DebugUnregisterAllInventoryItems/0, JumpTo/3
+- **scripts/debug/controller.lua** (always): DebugAnalogInput/2, DebugCycleDebugInfo/1, DebugCycleWireframe/1, DebugDigitalInput/2, DebugDropPlayer/1, DebugTeleportPlayer/1, DebugToggleFlyOrTarget/1
+- **scripts/debug/simulate.lua** (always): _getEntityName/1, _getEntityType/1, DumpEntityInfo2/0, DumpEntityInfo3/0, ents/2, isAwake/1, isCer/1, isNoAwake/1, isNoPhys/1, isNoSim/1, isOff/1, isOn/1, isPE/1, isPhys/1, isSim/1, list_filter/3, list_filter2/4, list_minus/2, Report/2, Summary/3
+- **scripts/debug/state.lua** (always): stateClairvoyKeypad/1, stateCleanupCSClairvoyKeypad/1, cs/1, DebugRankAudit/1, DebugRankAuditStat/4, lds/3, LoadDebugState/3, ToggleBull/1
+- **scripts/debug/utility.lua** (always): iterFunc/2, stateFindFig/1, cam/3, classname_to_constructorname/1, classname_to_filename/1, classname_to_function/1, clear_all_methods/1, clear_method_cache/1, come/2, die/0, dump/2, fno/1, fso/1, goto/6, help/1, launch/2, LoadCS/1, ObjList/1, physics/1, reload/2, reset_state/2, rpos/1, shoeme/0, show_constructors/0, show_method_cache/1, spos/1, stophelp/1, summon/2, to_ent/1, to_ndent/1, torail/0, verify_constructor/1
+- **scripts/dfutil.lua** (always): asArgs/3, BlastDataToDamage/1, constructEditvarString/0, DeepCopy/2, FindAndRun/12, findKeyForValue/2, fromArgs/0, isObjectAlive/1, iterate/3, MayaToLipo/1, midpoint/6, NormalizeAngle/1, passEditvars/0, RandInt/2, turnIntoEditvar/3
+- **scripts/global/otherentities/buildgoaltree.lua** (always): BuildGoalTree/1
+- **scripts/global/sound/footsounds.lua** (every level): 
+- **scripts/global/util/deprecated.lua** (always): CreateTimer/3, CreateTimerSecs/3, DoesTriggerVolumeExist/1, QueryPlayerPhysicsFlag/1, QueryPlayerPhysicsState/1, SetPlayerPhysicsFlag/2, SetPlayerPhysicsState/1, UnsetPhysicsState/2, UnsetPlayerPhysicsState/1
+- **scripts/global/util/math.lua** (always): _GetTable/0, BeginMath/0, EndMath/1, InitMath/0, InitQuats/0, InitVectors/0, MathCheckRecursionCount/0, Quat/5, ResetMath/0, StartMath/0, Vector/4, VectorAdd/2, VectorAddEquals/2, VectorAsComponents/1, VectorAsString/1, VectorConcat/2, VectorCross/2, VectorDiv/2, VectorDivEquals/2, VectorDot/2, VectorLength/1, VectorLerp/3, VectorLookupMethod/2, VectorMul/2, VectorMulEquals/2, VectorNegate/1, VectorNormalize/1, VectorSet/4, VectorSub/2, VectorSubEquals/2
+- **scripts/global/util/movement.lua** (always): endStateInterp/1, getCurvedPath/9, getFakeGravSpline/11, getLocatorPathTable/3, getNewLocatorPathTable/2, interpolateNonUniformScale/8, interpolatePosAndOri/12, interpolateScale/6, interpolateToEnt/9, interpolateToPointAt/7, smoothAToB2D/5, stateInterp/1
+- **scripts/ll/cutscenes/cabinned.lua** (LLLL): CS_Cabinned/0
+- **scripts/ll/cutscenes/cabinneddazed.lua** (LLLL): CS_CabinnedDazed/0
+- **scripts/lo/cutscenes/blimppilotbreakout.lua** (LOCB LOMA): CS_BlimpPilotBreakout/0
+- **scripts/lo/cutscenes/blimppilotinstructions.lua** (LOCB LOMA): CS_BlimpPilotInstructions/0
+- **scripts/lo/cutscenes/electruckintroduction.lua** (LOCB LOMA): CS_ElecTruckIntroduction/0
+- **scripts/lo/cutscenes/electruckintroduction11.lua** (LOCB LOMA): CS_ElecTruckIntroduction11/0
+- **scripts/lo/cutscenes/endisneigh.lua** (LOCB LOMA): CS_EndIsNeigh/0
+- **scripts/lo/cutscenes/locbintro.lua** (LOCB LOMA): CS_LOCBIntro/0
+- **scripts/lo/cutscenes/planeintroduction.lua** (LOCB LOMA): CS_PlaneIntroduction/0
+- **scripts/lo/cutscenes/reentryintro.lua** (LOCB LOMA): CS_ReentryIntro/0
+- **scripts/lo/cutscenes/tankintroduction.lua** (LOCB LOMA): CS_TankIntroduction/0
+- **scripts/lo/cutscenes/theplan.lua** (LOCB LOMA): CS_ThePlan/0
+- **scripts/lo/cutscenes/turretintroduction.lua** (LOCB LOMA): CS_TurretIntroduction/0
+- **scripts/mc/cutscenes/bunnyexchange0.lua** (MCBB MCTC): CS_BunnyExchange0/0
+- **scripts/mc/cutscenes/bunnyexchange1.lua** (MCBB MCTC): CS_BunnyExchange1/0
+- **scripts/mc/cutscenes/bunnyexchange2.lua** (MCBB MCTC): CS_BunnyExchange2/0
+- **scripts/mc/cutscenes/bunnyexchange3.lua** (MCBB MCTC): CS_BunnyExchange3/0
+- **scripts/mc/cutscenes/bunnytentend.lua** (MCBB MCTC): CS_BunnyTentEnd/0
+- **scripts/mc/cutscenes/butcherintro.lua** (MCBB MCTC): CS_ButcherIntro/0
+- **scripts/mc/cutscenes/caravanintro.lua** (MCBB MCTC): CS_CaravanIntro/0
+- **scripts/mc/cutscenes/enterbunnytent.lua** (MCBB MCTC): CS_EnterBunnyTent/0
+- **scripts/mc/cutscenes/kidcoachpath1.lua** (MCBB MCTC): CS_KidCoachPath1/0
+- **scripts/mc/cutscenes/kidcoachpath2.lua** (MCBB MCTC): CS_KidCoachPath2/0
+- **scripts/mc/cutscenes/kidcoachpath3.lua** (MCBB MCTC): CS_KidCoachPath3/0
+- **scripts/mc/cutscenes/kidcoachpath4.lua** (MCBB MCTC): CS_KidCoachPath4/0
+- **scripts/mc/cutscenes/loveride.lua** (MCBB MCTC): CS_LoveRide/0
+- **scripts/mc/cutscenes/oledeath.lua** (MCBB MCTC): CS_OleDeath/0
+- **scripts/mc/cutscenes/oleintro.lua** (MCBB MCTC): CS_OleIntro/0
+- **scripts/mc/cutscenes/phasetransition12a.lua** (MCBB MCTC): CS_PhaseTransition12a/0
+- **scripts/mc/cutscenes/phasetransition12b.lua** (MCBB MCTC): CS_PhaseTransition12b/0
+- **scripts/mc/cutscenes/phasetransition23a.lua** (MCBB MCTC): CS_PhaseTransition23a/0
+- **scripts/mc/cutscenes/phasetransition23b.lua** (MCBB MCTC): CS_PhaseTransition23b/0
+- **scripts/mc/cutscenes/phasetransition34a.lua** (MCBB MCTC): CS_PhaseTransition34a/0
+- **scripts/mi/cutscenes/quentinssecondjump.lua** (MIFL MILL MIMM): CS_QuentinsSecondJump/0
+- **scripts/mi/cutscenes/revisitintroearly.lua** (MIFL MILL MIMM): CS_RevisitIntroEarly/0
+- **scripts/mi/cutscenes/revisitintrorebrained.lua** (MIFL MILL MIMM): CS_RevisitIntroRebrained/0
+- **scripts/mi/cutscenes/revisitintrostate7.lua** (MIFL MILL MIMM): CS_RevisitIntroState7/0
+- **scripts/mm/cutscenes/boydafterclair.lua** (MMDM MMI1 MMI2): CS_BoydAfterClair/0
+- **scripts/mm/cutscenes/boydbeforechopper.lua** (MMDM MMI1 MMI2): CS_BoydBeforeChopper/0
+- **scripts/mm/cutscenes/boydbeforeclair.lua** (MMDM MMI1 MMI2): CS_BoydBeforeClair/0
+- **scripts/mm/cutscenes/boydbeforefridge.lua** (MMDM MMI1 MMI2): CS_BoydBeforeFridge/0
+- **scripts/mm/cutscenes/boydbeforemom.lua** (MMDM MMI1 MMI2): CS_BoydBeforeMom/0
+- **scripts/mm/cutscenes/boydbeforesewers.lua** (MMDM MMI1 MMI2): CS_BoydBeforeSewers/0
+- **scripts/mm/cutscenes/boydbeforesniper.lua** (MMDM MMI1 MMI2): CS_BoydBeforeSniper/0
+- **scripts/mm/cutscenes/boydclair.lua** (MMDM MMI1 MMI2): CS_BoydClair/0
+- **scripts/mm/cutscenes/cemeteryarrest.lua** (MMDM MMI1 MMI2): CS_CemeteryArrest/0
+- **scripts/mm/cutscenes/chopperclair.lua** (MMDM MMI1 MMI2): CS_ChopperClair/0
+- **scripts/mm/cutscenes/denmomdies.lua** (MMDM MMI1 MMI2): CS_DenmomDies/0
+- **scripts/mm/cutscenes/denmomlightsoff.lua** (MMDM MMI1 MMI2): CS_DenmomLightsOff/0
+- **scripts/mm/cutscenes/eyefly.lua** (MMDM MMI1 MMI2): CS_EyeFly/0
+- **scripts/mm/cutscenes/firstexitboyds.lua** (MMDM MMI1 MMI2): CS_FirstExitBoyds/0
+- **scripts/mm/cutscenes/intromm.lua** (MMDM MMI1 MMI2): CS_IntroMM/0
+- **scripts/mm/cutscenes/milkman.lua** (MMDM MMI1 MMI2): CS_Milkman/0
+- **scripts/mm/cutscenes/pickupphone.lua** (MMDM MMI1 MMI2): CS_PickUpPhone/0
+- **scripts/mm/cutscenes/revisitintromm.lua** (MMDM MMI1 MMI2): CS_RevisitIntroMM/0
+- **scripts/mm/cutscenes/signgmenclairvoyanceclue.lua** (MMDM MMI1 MMI2): CS_SignGmenClairvoyanceClue/0
+- **scripts/mm/cutscenes/sniperintro.lua** (MMDM MMI1 MMI2): CS_SniperIntro/0
+- **scripts/mm/cutscenes/snipersquirtjump.lua** (MMDM MMI1 MMI2): CS_SniperSquirtJump/0
+- **scripts/ni/cutscenes/myowncreation.lua** (NIBA NIMP): CS_MyOwnCreation/0
+- **scripts/sa/cutscenes/reentrypoststate7firsttime.lua** (SACU): CS_ReentryPostState7FirstTime/0
+- **scripts/sa/cutscenes/reentrypoststate7secondtime.lua** (SACU): CS_ReentryPostState7SecondTime/0
+- **scripts/sa/cutscenes/reentryprestate7.lua** (SACU): CS_ReentryPreState7/0
+- **scripts/sa/cutscenes/reentryrebrained.lua** (SACU): CS_ReentryRebrained/0
+- **scripts/sa/cutscenes/sashadoorhint1.lua** (SACU): CS_SashaDoorHint1/0
+- **scripts/sa/cutscenes/sashadoorhint2.lua** (SACU): CS_SashaDoorHint2/0
+- **scripts/sa/cutscenes/sashadoorhint3.lua** (SACU): CS_SashaDoorHint3/0
+- **scripts/th/cutscenes/bonitaintro.lua** (THCW THFB THMS): CS_BonitaIntro/0
+- **scripts/th/cutscenes/cloudcarhint.lua** (THCW THFB THMS): CS_CloudCarHint/0
+- **scripts/th/cutscenes/daynightswitchintro.lua** (THCW THFB THMS): CS_DayNightSwitchIntro/0
+- **scripts/th/cutscenes/gothagathahome.lua** (THCW THFB THMS): CS_GotHagathaHome/0
+- **scripts/th/cutscenes/gotknightofjoy.lua** (THCW THFB THMS): CS_GotKnightOfJoy/0
+- **scripts/th/cutscenes/gotloveboat.lua** (THCW THFB THMS): CS_GotLoveBoat/0
+- **scripts/th/cutscenes/hagathahomeleftday1.lua** (THCW THFB THMS): CS_HagathaHomeLeftDay1/0
+- **scripts/th/cutscenes/hagathahomeleftday2.lua** (THCW THFB THMS): CS_HagathaHomeLeftDay2/0
+- **scripts/th/cutscenes/hagathahomeleftday3.lua** (THCW THFB THMS): CS_HagathaHomeLeftDay3/0
+- **scripts/th/cutscenes/hagathahomeleftday4.lua** (THCW THFB THMS): CS_HagathaHomeLeftDay4/0
+- **scripts/th/cutscenes/hagathahomeleftnight1.lua** (THCW THFB THMS): CS_HagathaHomeLeftNight1/0
+- **scripts/th/cutscenes/hagathahomemiddleday1.lua** (THCW THFB THMS): CS_HagathaHomeMiddleDay1/0
+- **scripts/th/cutscenes/hagathahomemiddleday2.lua** (THCW THFB THMS): CS_HagathaHomeMiddleDay2/0
+- **scripts/th/cutscenes/hagathahomemiddleday3.lua** (THCW THFB THMS): CS_HagathaHomeMiddleDay3/0
+- **scripts/th/cutscenes/hagathahomemiddleday4.lua** (THCW THFB THMS): CS_HagathaHomeMiddleDay4/0
+- **scripts/th/cutscenes/hagathahomemiddlenight1.lua** (THCW THFB THMS): CS_HagathaHomeMiddleNight1/0
+- **scripts/th/cutscenes/hagathahomemiddlenight2.lua** (THCW THFB THMS): CS_HagathaHomeMiddleNight2/0
+- **scripts/th/cutscenes/hagathahomerightday1.lua** (THCW THFB THMS): CS_HagathaHomeRightDay1/0
+- **scripts/th/cutscenes/hagathahomerightday2.lua** (THCW THFB THMS): CS_HagathaHomeRightDay2/0
+- **scripts/th/cutscenes/hagathahomerightday3.lua** (THCW THFB THMS): CS_HagathaHomeRightDay3/0
+- **scripts/th/cutscenes/hagathahomerightday4.lua** (THCW THFB THMS): CS_HagathaHomeRightDay4/0
+- **scripts/th/cutscenes/hagathahomerightnight1.lua** (THCW THFB THMS): CS_HagathaHomeRightNight1/0
+- **scripts/th/cutscenes/hagathahomerightnight2.lua** (THCW THFB THMS): CS_HagathaHomeRightNight2/0
+- **scripts/th/cutscenes/introleftday.lua** (THCW THFB THMS): CS_IntroLeftDay/0
+- **scripts/th/cutscenes/introleftnight.lua** (THCW THFB THMS): CS_IntroLeftNight/0
+- **scripts/th/cutscenes/intromiddleday.lua** (THCW THFB THMS): CS_IntroMiddleDay/0
+- **scripts/th/cutscenes/intromiddlenight.lua** (THCW THFB THMS): CS_IntroMiddleNight/0
+- **scripts/th/cutscenes/introrightday.lua** (THCW THFB THMS): CS_IntroRightDay/0
+- **scripts/th/cutscenes/introrightnight.lua** (THCW THFB THMS): CS_IntroRightNight/0
+- **scripts/th/cutscenes/jaspercatwalkhint.lua** (THCW THFB THMS): CS_JasperCatwalkHint/0
+- **scripts/th/cutscenes/jasperintro.lua** (THCW THFB THMS): CS_JasperIntro/0
+- **scripts/th/cutscenes/jasperlastintro.lua** (THCW THFB THMS): CS_JasperLastIntro/0
+- **scripts/th/cutscenes/knightofjoyleftday.lua** (THCW THFB THMS): CS_KnightOfJoyLeftDay/0
+- **scripts/th/cutscenes/knightofjoyleftnight.lua** (THCW THFB THMS): CS_KnightOfJoyLeftNight/0
+- **scripts/th/cutscenes/knightofjoymiddleday.lua** (THCW THFB THMS): CS_KnightOfJoyMiddleDay/0
+- **scripts/th/cutscenes/knightofjoymiddlenightdragon.lua** (THCW THFB THMS): CS_KnightOfJoyMiddleNightDragon/0
+- **scripts/th/cutscenes/knightofjoymiddlenightnodragon.lua** (THCW THFB THMS): CS_KnightOfJoyMiddleNightNoDragon/0
+- **scripts/th/cutscenes/knightofjoyrightday.lua** (THCW THFB THMS): CS_KnightOfJoyRightDay/0
+- **scripts/th/cutscenes/knightofjoyrightnight.lua** (THCW THFB THMS): CS_KnightOfJoyRightNight/0
+- **scripts/th/cutscenes/loveboatleftday.lua** (THCW THFB THMS): CS_LoveBoatLeftDay/0
+- **scripts/th/cutscenes/loveboatleftnight.lua** (THCW THFB THMS): CS_LoveBoatLeftNight/0
+- **scripts/th/cutscenes/loveboatmiddleday.lua** (THCW THFB THMS): CS_LoveBoatMiddleDay/0
+- **scripts/th/cutscenes/loveboatmiddlenight.lua** (THCW THFB THMS): CS_LoveBoatMiddleNight/0
+- **scripts/th/cutscenes/loveboatrightday.lua** (THCW THFB THMS): CS_LoveBoatRightDay/0
+- **scripts/th/cutscenes/loveboatrightnight.lua** (THCW THFB THMS): CS_LoveBoatRightNight/0
+- **scripts/th/cutscenes/phantomflee.lua** (THCW THFB THMS): CS_PhantomFlee/0
+- **scripts/th/cutscenes/phantomintro.lua** (THCW THFB THMS): CS_PhantomIntro/0
+- **scripts/th/cutscenes/playinstructions.lua** (THCW THFB THMS): CS_PlayInstructions/0
+- **scripts/th/cutscenes/shortplayinstructions.lua** (THCW THFB THMS): CS_ShortPlayInstructions/0
+- **scripts/th/cutscenes/thintro.lua** (THCW THFB THMS): CS_THIntro/0
+- **scripts/th/cutscenes/threvisit.lua** (THCW THFB THMS): CS_THRevisit/0
+- **scripts/utilityclasses.lua** (always): peek/1, pop/2, push/2, Stack/1
+- **scripts/waypointhelper.lua** (always): addWaypoint/2, createDistanceTable/4, getCurrentWaypoint/1, getNearestReachableWaypoint/4, getNearestWaypoint/1, getNextWaypoint/1, getWaypointDistance/2, initializeWaypoints/6, isCurrentWaypointReachable/4, moved/1, setCurrentWaypoint/2, setFleeMode/2, WaypointHelper/0
+- **scripts/ww/cutscenes/carpenterbecomespiece.lua** (WWMA): CS_CarpenterBecomesPiece/0
+- **scripts/ww/cutscenes/drawbridgeclose.lua** (WWMA): CS_DrawbridgeClose/0
+- **scripts/ww/cutscenes/foundrifle.lua** (WWMA): CS_FoundRifle/0
+- **scripts/ww/cutscenes/gamerules.lua** (WWMA): CS_GameRules/0
+- **scripts/ww/cutscenes/housecarpenter1sttime.lua** (WWMA): CS_HouseCarpenter1stTime/0
+- **scripts/ww/cutscenes/housecarpenter2ndtime.lua** (WWMA): CS_HouseCarpenter2ndTime/0
+- **scripts/ww/cutscenes/houseknight1sttime.lua** (WWMA): CS_HouseKnight1stTime/0
+- **scripts/ww/cutscenes/houseknight2ndtime.lua** (WWMA): CS_HouseKnight2ndTime/0
+- **scripts/ww/cutscenes/housepeasantone1sttime.lua** (WWMA): CS_HousePeasantOne1stTime/0
+- **scripts/ww/cutscenes/housepeasantone2ndtime.lua** (WWMA): CS_HousePeasantOne2ndTime/0
+- **scripts/ww/cutscenes/housepeasantthree1sttime.lua** (WWMA): CS_HousePeasantThree1stTime/0
+- **scripts/ww/cutscenes/housepeasantthreesoldiergone.lua** (WWMA): CS_HousePeasantThreeSoldierGone/0
+- **scripts/ww/cutscenes/housepeasanttwo1sttime.lua** (WWMA): CS_HousePeasantTwo1stTime/0
+- **scripts/ww/cutscenes/housepeasanttwosoldiergone.lua** (WWMA): CS_HousePeasantTwoSoldierGone/0
+- **scripts/ww/cutscenes/knightbecomespiece.lua** (WWMA): CS_KnightBecomesPiece/0
+- **scripts/ww/cutscenes/peasantonebecomessoldier.lua** (WWMA): CS_PeasantOneBecomesSoldier/0
+- **scripts/ww/cutscenes/peasantthreebecomessoldier.lua** (WWMA): CS_PeasantThreeBecomesSoldier/0
+- **scripts/ww/cutscenes/peasanttwobecomessoldier.lua** (WWMA): CS_PeasantTwoBecomesSoldier/0
+- **scripts/ww/cutscenes/peasanttwobecomessoldierquick.lua** (WWMA): CS_PeasantTwoBecomesSoldierQuick/0
+- **scripts/ww/cutscenes/raztakestronghold.lua** (WWMA): CS_RazTakeStronghold/0
+- **scripts/ww/cutscenes/reentryintro.lua** (WWMA): CS_ReentryIntro/0
+- **scripts/ww/cutscenes/scalebintroshot.lua** (WWMA): CS_ScaleBIntroShot/0
+- **scripts/ww/cutscenes/snailsbecomepiece.lua** (WWMA): CS_SnailsBecomePiece/0
+- **scripts/ww/cutscenes/soldier1introduction.lua** (WWMA): CS_Soldier1Introduction/0
+- **scripts/ww/cutscenes/soldier2introduction.lua** (WWMA): CS_Soldier2Introduction/0
+- **scripts/ww/cutscenes/soldier3introduction.lua** (WWMA): CS_Soldier3Introduction/0
+- **scripts/ww/cutscenes/wwin.lua** (WWMA): CS_WWIN/0
+- **scripts/ww/cutscenes/wwns.lua** (WWMA): CS_WWNS/0
+- **scripts/ww/props/wwhextable.lua** (WWMA): 
+- **st.STMU** (STMU): DoorCameraHint/1, onCreditsDone/1, onCurrentDoorClosed/2, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onItemSelected/2, onStartButton/1, SetupCreditText/1, stateCameraHint/1, stateCloseCrackedDoor/1, stateCrackDoor/1, stateJumpToDoor/1, stateLogo/1, stateLoopCredits/1, stateStartButton/1, stateStartNewGame/1, stateUndoCameraHint/1, UndoDoorCameraHint/1, STMU/1
+- **TargetLock** (always): Activate/2, Deactivate/1, getViewPortWidth/1, onTimer/2, stateActive/1, TargetLock/1
+- **th.characters.Becky** (THMS): beginStateRequestBonita/1, beginStateSelectPlay/1, endStateRequestBonita/1, laughSound/1, onConfusionChatterEnd/1, onDialogTreeStarted/1, onDialogTreeStopped/1, onItem/3, onPlayRandomGesture/1, playChosenScript/1, playHagathaHome/1, playKnightOfJoy/1, playLoveBoat/1, playRandomGesture/1, selectMeleeLine/1, selectTKLine/1, startConfusionChatter/1, startFireChatter/1, stateReceiveScript/1, stateRequestBonita/1, stateSelectPlay/1, stopFireChatter/1, Becky/1
+- **th.characters.Birdie** (THMS): playLaughs/1, setHomePosition/7, Birdie/1
+- **th.characters.Bonita** (THMS): candleHint/1, dialogEnd/1, insertNode/2, onActivate/3, onGiftDestroy/3, setIdleAnim/2, showStoreRoom/1, sleepMainStageDomain/1, startTheCrying/1, stateDialog/1, stopTheCrying/1, wakeMainStageDomain/1, Bonita/1
+- **th.characters.DummyActor** (THMS): postCutscene/1, preCutscene/1, setFireToSelf/1, stageWalkTo/7, stateStageWalkTo/1, turnOff/1, DummyActor/1
+- **th.characters.Flower** (THMS): beginStateMaypole/1, choosePsiReactFilter/2, endStateMaypole/1, endTKPK/1, playLaughs/1, postCutscene/1, stageWalkTo/7, startTKPK/1, stateIdle/1, stateMaypole/1, stateStageWalkTo/1, stateWalkToMaypole/1, Flower/1
+- **th.characters.Harpie** (THFB THMS): beginStateDead/1, beginStateIdle/1, checkRanged/1, doScreamDamage/2, endStateDead/1, endStateDropDown/1, endStateIdle/1, endStateScream/1, endStateYankUp/1, facePlayer/1, scaleSoundWaveFX/2, setupGibs/1, stateDead/1, stateDropDown/1, stateIdle/1, stateScream/1, stateYankUp/1, usingTopAndBottomPoints/1, construct/0, Harpie/1
+- **th.characters.Hound** (THFB THMS): activateFireColliders/1, beginStateMelee/1, choosePsiReactFilter/2, createFireCollider/6, deactivateFireColliders/1, doDamageReaction/1, endStateMelee/1, onActivateFireColliders/2, onCollideBallNMCollide/6, onDeactivateFireColliders/1, setupGibs/1, stateDamage/1, stateMelee/1, Hound/1
+- **th.characters.Jasper** (THMS): giveScript/1, onActivate/3, onPsiBlastReflected/1, setIdleAnim/2, spitPopcorn/1, stateDialog/1, stateInsult/1, Jasper/1
+- **th.characters.JasperBoss** (THFB): addHealthLevel/2, becomeVulnerable/1, crash/1, endStateGetUp/1, getUp/1, hitGround/1, onConfusion/1, onNewMoveMelee/3, onPsiBlast/3, onPsiBlastReflected/1, onSplinePointArrive/3, removeHealthBars/1, reset/1, setHealthLevel/2, setPosition/4, setupHealthBars/1, startFight/1, startHover/1, stateCrash/1, stateGetUp/1, stopHover/1, subtractHealthLevel/2, takeDamage/1, JasperBoss/1
+- **th.characters.JasperHoverControl** (THFB): getNewPos/1, resetHomePosition/1, stateHover/1, JasperHoverControl/1
+- **th.characters.JasperInkBall** (THFB): onCollide/3, onNewMoveMelee/1, onPool/1, onPsiBlast/1, onSplinePointArrive/3, onUnpool/1, shootSlow/2, JasperInkBall/1
+- **th.characters.JasperInkControl** (THFB): decide/1, onEnteredTriggerVolume/3, onTimer/3, shootInk/7, shootInkSlow/3, startInkMode/3, startInkSlow/1, stop/1, waitAndDecide/1, JasperInkControl/1
+- **th.characters.JasperInvisControl** (THFB): stateDetectInvis/1, JasperInvisControl/1
+- **th.characters.Phantom** (THCW): beginStateAttack/1, endStateAttack/1, exitDoor/1, flee/1, listenerRazRespawn/3, onConfusionChatterDone/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onNewMoveMelee/1, onPsiBlastPassThrough/1, onTeapotAnim/2, stateAttack/1, stateFaceRaz/1, stateRespawn/1, turnOffChatter/1, Phantom/1
+- **th.characters.Puppy** (THMS): beginStateChasePlayer/1, beginStateIdle/1, playLaughs/1, stateChasePlayer/1, stateIdle/1, Puppy/1
+- **th.characters.StageActorFromActionActor** (THFB THMS): activate/5, activateThruTrapDoor/1, deactivate/2, deactivateThruTrapDoor/2, onSplinePointArrive/3, setHomePosition/7, stateDeactivateThruTrapDoor/1, turnOff/1, turnOn/1, StageActorFromActionActor/1
+- **th.characters.StageActorFromCensor** (THFB THMS): activate/5, activateThruTrapDoor/1, deactivate/2, deactivateThruTrapDoor/2, onSplinePointArrive/3, onTKRelease/3, setHomePosition/7, stateDeactivateThruTrapDoor/1, turnOff/1, turnOn/1, StageActorFromCensor/1
+- **th.characters.Thistle** (THFB THMS): beginStateDizzy/1, beginStateIdle/1, beginStateSpin/1, checkSpin/1, choosePsiReactFilter/2, doDamageReaction/2, endStateDizzy/1, pickSpinDestination/1, setupGibs/1, spinAwayFromPlayer/1, stageWalkTo/7, stateIdle/1, stateSpin/1, stateSpinPrep/1, stateStageWalkTo/1, construct/0, Thistle/1
+- **th.effects.ArcLamp1FX** (THCW THFB): createBurst/2, createFlare/2, createRays/2, ArcLamp1FX/1
+- **th.effects.DizzyFX** (THFB THMS): createTwinkles/2, DizzyFX/1
+- **th.effects.DragonKnightBrawlFX** (THMS): createCloud/2, createHandFoot/2, createLines/2, createSymbols/2, DragonKnightBrawlFX/1
+- **th.effects.HoundFlameThrower** (THFB THMS): createFire/2, HoundFlameThrower/1
+- **th.effects.InkExplosionFX** (THFB): createInk/2, createShockwave/2, createShockwave2/2, createSplat/2, createType/2, createWords/2, InkExplosionFX/1
+- **th.effects.JasperSpitFX** (THMS): createSpit1/2, createSpit2/2, JasperSpitFX/1
+- **th.effects.OrchestraFX** (THFB): createNotes/2, createNotes2/2, OrchestraFX/1
+- **th.effects.PenMuzzleBlastFX** (THFB): createMuzzleBlast1/2, createMuzzleFlare1/2, createShockwave2/2, PenMuzzleBlastFX/1
+- **th.effects.PenProjectileFX** (THFB): createBall/2, createType1/2, createType2/2, PenProjectileFX/1
+- **th.effects.PhantomDotsFX** (THCW): createDots/2, createPoof/2, PhantomDotsFX/1
+- **th.effects.SandBagPoofFX** (THCW WWMA): createWooshSmoke/2, SandBagPoofFX/1
+- **th.effects.SetPlunkPoofFX** (THMS): createWooshSmoke/2, SetPlunkPoofFX/1
+- **th.effects.StageRotatePoofFX** (THMS): createLeftSmoke/2, createRightSmoke/2, StageRotatePoofFX/1
+- **th.effects.StageStuffPoofFX** (THMS): createWooshSmoke/2, StageStuffPoofFX/1
+- **th.effects.THarchSwirlsDayFX** (THMS): createArchSparkles/2, createNotes/2, createStreaks/2, THarchSwirlsDayFX/1
+- **th.effects.THarchSwirlsNightFX** (THMS): createArchSparkles/2, createNotes/2, createStreaks/2, THarchSwirlsNightFX/1
+- **th.effects.THCWLedgeDirtFX** (THCW): createDebris/2, createDust1/2, createDust2/2, THCWLedgeDirtFX/1
+- **th.effects.THFootPoofFX** (THCW): createPoof/2, THFootPoofFX/1
+- **th.effects.THLedgeDirtFX** (THFB THMS): createDebris/2, createDust1/2, createDust2/2, THLedgeDirtFX/1
+- **th.props.ArcLamp** (THCW THFB): attachCandle/2, destroy/1, flicker/1, onItem/3, reset/1, turnOff/1, turnOn/1, ArcLamp/1
+- **th.props.Blocker** (THCW): onClose/1, onOpen/1, Blocker/1
+- **th.props.Boat** (THMS): deactivate/2, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onSplinePointArrive/3, onTimer/3, placeBoatFinalPos/1, playScene/4, razBoatsIn/1, Boat/1
+- **th.props.BoatChest** (THMS): close/1, onSplinePointArrive/3, open/2, spawnFigments/1, stateOpen/1, stateSpawnMonsters/1, BoatChest/1
+- **th.props.BonitaDoor** (THMS): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateDetect/1, BonitaDoor/1
+- **th.props.Candle** (THCW THFB THMS): reset/1, Candle/1
+- **th.props.CloudCar** (THMS): lower/2, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, raise/2, CloudCar/1
+- **th.props.DayNightSwitch** (THMS): attachCandle/2, onItem/3, onNewMoveMelee/4, startRazChatter/1, stateRotate/1, turnOff/1, turnOn/1, DayNightSwitch/1
+- **th.props.Dragon** (THMS): beginStateAttack/1, endStateAttack/1, onConfusion/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onFireStart/1, onNewMoveCollide/3, onNewMoveMelee/1, onPsiBlast/1, onSquash/1, quickDeath/1, stateAttack/1, stateFadeIn/1, stateFadeOut/1, stateKilledAgain/1, stateKilledByKnight/1, Dragon/1
+- **th.props.Elevator** (THCW): goDown/1, goUp/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, stateMove/1, Elevator/1
+- **th.props.Knight** (THMS): onSplinePointArrive/3, playScene/1, stateFallDown/1, Knight/1
+- **th.props.Ladder** (THMS): activate/2, deactivate/2, Ladder/1
+- **th.props.Megaphone** (THCW THMS): onActivateFromInventory/3, stateDialog/1, Megaphone/1
+- **th.props.RazPull** (THMS): drop/1, onSplinePointArrive/3, pull/1, RazPull/1
+- **th.props.Sandbag** (THCW): detachSpline/1, drop/4, explode/1, onCollide/3, onPool/1, onSplinePointArrive/3, onUnpool/1, Sandbag/1
+- **th.props.SandbagSpotlight** (THCW): onEnteredTriggerVolume/3, onTimer/3, startPatrol/1, startTracking/1, stateTrack/1, stopPatrol/1, stopTracking/1, SandbagSpotlight/1
+- **th.props.Script** (THMS): activate/2, attachToBecky/2, deactivate/2, fadeIn/1, fadeOut/1, fakePickupable/1, onSplinePointArrive/3, stateFadeIn/1, stateFadeOut/1, stateThrown/1, Script/1
+- **th.props.Set** (THMS): onSplinePointArrive/3, Set/1
+- **th.props.SetArch** (THMS): activate/2, deactivate/2, fadeToMood/2, onCrossedTriggerPlane/4, onSplinePointArrive/3, SetArch/1
+- **th.props.SetPiece** (THMS): activate/2, deactivate/2, fadeIn/1, fadeOut/1, onSplinePointArrive/3, stateFadeIn/1, stateFadeOut/1, turnOff/1, turnOn/1, SetPiece/1
+- **th.props.TrapDoor** (THFB THMS): appear/7, close/1, disappear/1, open/1, stateAppear/1, stateDisappear/1, TrapDoor/1
+- **th.props.WaterCurse** (THMS): grabRaz/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onSplinePointArrive/3, startGrab/1, WaterCurse/1
+- **th.THCW** (THCW): foundPhantom/1, getHintResponse/1, listenerNewGroundCollide/3, listenerRazRespawn/3, onCrossedTriggerPlane/3, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, THCW/1
+- **th.THFB** (THFB): getHintResponse/1, killHarpies/1, killHounds/1, killThistles/1, listenerRazRespawn/3, spawnEnemies/2, stateRespawn/1, THFB/1
+- **th.THFBCutscenes** (THFB): stateCleanupCSDestroyArcLamp/1, stateCleanupCSJasperBlinded/1, stateCleanupCSJasperBossIntro/1, stateCleanupCSJasperDeath/1, stateDestroyArcLamp/1, stateJasperBlinded/1, stateJasperBossIntro/1, stateJasperDeath/1, stateSetupCSDestroyArcLamp/1, stateSetupCSJasperBossIntro/1, THFBCutscenes/1
+- **th.THMS** (THMS): applyCollisionSphere/4, applySpecialActorConstants/2, beforeStorageRoom/1, getEZSceneActor/2, getHintResponse/1, getSceneName/1, listenerRazRespawn/3, onCrossedTriggerPlane/4, playIntroCutscene/1, revisitingSetup/1, setUpActors/4, setupSets/1, stateRespawn/1, stateRevisit/1, stateSwitchDayNight/1, stateSwitchSet/1, stopMaypole/1, switchDayNight/1, switchLeft/1, switchRight/1, switchSet/5, tearDownActors/5, xCreateSpecialActor/2, xCreateSpecialActors/1, xRetrieveSpecialActor/2, THMS/1
+- **th.THMSCutscenes** (THMS): detachHeadFlowerFromBoat/2, placeHeadFlowerOnBoat/7, prepareThistles/1, stateBonitaHeckled/1, stateCleanupCSBonitaHeckled/1, stateCleanupCSHagathaHomeLeftNight1/1, stateCleanupCSSwitchDayNight/1, stateCleanupCSSwitchLeft/1, stateCleanupCSSwitchRight/1, stateGoUpBalloon/1, stateSetupCSBonitaHeckled/1, stateSetupCSSwitchDayNight/1, stateSetupCSSwitchLeft/1, stateSetupCSSwitchRight/1, stateSwitchDayNight/1, stateSwitchLeft/1, stateSwitchRight/1, stateWaterCursed/1, THMSCutscenes/1
+- **ThoughtBubble** (always): changeColor/2, DeactivateAllEmitters/1, onBubbleUpdate/3, onDoubleJumpEnd/1, onDoubleJumpStart/1, onPop/1, onRollEnd/1, onRollStart/1, reloadSpikeFX/1, ResetAllEmitters/1, setColor/5, MaybeKill/1, ThoughtBubble/1
+- **TKClaw** (always): LaunchTarget/2, MoveToPosition/5, onCollide/3, onNewMoveCollide/3, onSplinePointArrive/3, ReleaseTarget/1, SetGrabTarget/2, stateMoving/1, TKClaw/0
+- **trapeez** (ASUP BBA2 CABH CABH_NIGHT CAKC CAKC_NIGHT CAMA CAMA_NIGHT MCBB MCTC NIMP THCW WWMA): onPlayerSwing/3, stateCameraSwingOut/1, stateCheckForAction/1, stateReturnCam/1, stateSetUpTrapeze/1, trapeez/1
+- **ww.characters.Fred** (WWMA): initResponses/1, onCancelClairvoyance/1, onClairvoyance/3, setDialogFilter/1, stateConfused/1, stateViolence/1, Fred/1
+- **ww.characters.FredAndNapoleon** (WWMA): onLineDone/1, onTalkAnim/1, playDialog/3, setDialogFilter/1, stateActivated/1, FredAndNapoleon/1
+- **ww.characters.GamePiecePerson** (WWMA): getHexOwner/1, onLineDone/1, onTalkAnim/1, playDialog/4, setDialogFilter/1, setExclamationsOn/2, stateActivated/1, turnIntoPiece/1, GamePiecePerson/1
+- **ww.characters.GamePiecePersonCarpenter** (WWMA): onActivate/1, onNewMoveMelee/1, setDialogFilter/1, setupTables/1, statePlayTwoCutscenes/1, GamePiecePersonCarpenter/1
+- **ww.characters.GamePiecePersonKnight** (WWMA): onNewMoveMelee/1, setDialogFilter/1, setupTables/1, GamePiecePersonKnight/1
+- **ww.characters.GamePiecePersonPeasant** (WWMA): onNewMoveMelee/1, setupTables/1, statePlayTwoCutscenes/1, GamePiecePersonPeasant/1
+- **ww.characters.MiniFred** (WWMA): MiniFred/1
+- **ww.characters.MiniNapoleon** (WWMA): MiniNapoleon/1
+- **ww.characters.Napoleon** (WWMA): buildLegCollideSphere/4, endTK/1, onCancelClairvoyance/1, resetForCutscene/1, restoreAfterCutscene/1, startTK/1, stateConfused/1, stateTKPickedup/1, stateViolence/1, stateWalkTo/1, Napoleon/1
+- **ww.characters.Snail** (WWMA): collect/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onNewMoveCollide/3, onTKPickup/3, reset/1, runAway/2, stateFlee/1, tkInterpCallback/1, Snail/1
+- **ww.effects.BrawlCarpenterFX** (WWMA): createCloud/2, createHandFoot/2, createLines/2, createSymbols/2, BrawlCarpenterFX/1
+- **ww.effects.BrawlMilitaryFX** (WWMA): createCloud/2, createHandFoot/2, createLines/2, createSymbols/2, BrawlMilitaryFX/1
+- **ww.effects.BrawlMilitaryLoopingFX** (WWMA): createCloud/2, createHandFoot/2, createLines/2, createSymbols/2, BrawlMilitaryLoopingFX/1
+- **ww.effects.ChampagneFX** (WWMA): createColumn/2, createTop/2, ChampagneFX/1
+- **ww.effects.DrawBridgeDustFX** (WWMA): createDust/2, DrawBridgeDustFX/1
+- **ww.effects.fireFX** (WWMA): createEmbers/2, createFire/2, createSnapPops/2, fireFX/1
+- **ww.effects.PiecesDustFX** (WWMA): createDust/2, PiecesDustFX/1
+- **ww.effects.SnailExplosionFX** (WWMA): createBlast/2, createFlare/2, createRays/2, createShock/2, createSmoke/2, SnailExplosionFX/1
+- **ww.effects.SnailMuzzleBlastFX** (WWMA): createMuzzleBlast1/2, createMuzzleFlare1/2, createSmoke/2, SnailMuzzleBlastFX/1
+- **ww.effects.WWMAsnailCollectionFX** (WWMA): createBling/2, createPayoff/2, WWMAsnailCollectionFX/1
+- **ww.props.Bridge** (WWMA): destroy/2, fix/2, playFX/1, Bridge/1
+- **ww.props.Cork** (WWMA): cork/1, onAnimCompleted/3, onNewMoveMelee/3, unCork/1, Cork/1
+- **ww.props.DrawBridge** (WWMA): closeGate/2, onAnimCompleted/3, onPoofFX/1, open/1, openGate/2, stateOpen/1, DrawBridge/1
+- **ww.props.DrawBridgePin** (WWMA): closeGate/1, onEnteredTriggerVolume/3, onExitedTriggerVolume/3, onTKPickup/3, openGate/1, DrawBridgePin/1
+- **ww.props.FigmentTree** (WWMA): hide/1, onCollide/3, onNewMoveMelee/3, show/1, spewAllFigments/1, spewFigment/1, FigmentTree/1
+- **ww.props.GamePiece** (WWMA): adjustCamera/2, appearOnBoard/1, beginStateBeingTKd/1, die/2, endStateBeingTKd/1, fight/3, getHexUnderClaw/1, getHexUnderSelf/1, onLineDone/1, onTalkAnim/1, onTKLand/1, onTKThrown/1, playAnim/4, playDialogGP/4, playDustCloud/2, setDialogFilter/1, setHexUnderMeOwner/2, setScene/3, stateActivated/1, stateBeingTKd/1, stateDie/1, stateInterActWithAdjPiece/1, stateRespawn/1, GamePiece/1
+- **ww.props.GamePieceAnimator** (WWMA): GamePieceAnimator/1
+- **ww.props.GamePieceCarpenter** (WWMA): setDialogFilter/1, tableSetup/1, GamePieceCarpenter/1
+- **ww.props.GamePieceCow** (WWMA): confusionCallback/1, onRemoveFirstLine/1, tableSetup/1, GamePieceCow/1
+- **ww.props.GamePieceKnight** (WWMA): setDialogFilter/1, tableSetup/1, GamePieceKnight/1
+- **ww.props.GamePieceMilitia** (WWMA): setDialogFilter/1, stateInterActWithAdjPiece/1, tableSetup/1, GamePieceMilitia/1
+- **ww.props.GamePieceSnail** (WWMA): cleanupAfterCS/1, setDialogFilter/1, tableSetup/1, turnOnForCS/1, GamePieceSnail/1
+- **ww.props.GamePieceSoldier** (WWMA): jumpToLoc/9, jumpToLocCleanup/1, onSplinePointArrive/2, setDialogFilter/1, stopAnim/1, tableSetup/1, GamePieceSoldier/1
+- **ww.props.Geyser** (WWMA): Geyser/1
+- **ww.props.Guillotine** (WWMA): onEnteredTriggerVolume/3, onExitedTriggerVolume/3, setCollision/2, stateGoDown/1, stateGoUp/1, Guillotine/1
+- **ww.props.HexController** (WWMA): followOverlayOnEnt/2, followTKClaw/1, getHexFromPosition/4, getHexFromRowCol/3, getNeighborHex/3, initHexGrid/1, isConnected/3, isValidHex/3, rotateByHexDirection/3, scanBoard/2, setHexUnderEntOwner/2, setOverlayToHexPosition/3, setTKOverlayToHex/3, showAllValidHexes/3, stateFollowEnt/1, turnOverlayOff/1, HexController/1
+- **ww.props.Note** (WWMA): onActivateFail/2, onActivateFromInventory/3, Note/1
+- **ww.props.PricelessCoin** (WWMA): onActivateFail/3, onActivateFromInventory/3, onItem/3, tkInterpCallback/1, PricelessCoin/1
+- **ww.props.Rifle** (WWMA): onActivateFail/3, onActivateFromInventory/3, Rifle/1
+- **ww.props.StrongDoor** (WWMA): StrongDoor/1
+- **ww.props.TerritoryController** (WWMA): go/1, TerritoryController/1
+- **ww.props.WineGlass** (WWMA): endStateFadeAway/1, onExitedTriggerVolume/3, onItem/2, onNewMoveMelee/1, registerListener/2, sendMessageToListeners/3, stateActivated/1, stateFadeAway/1, stopAnim/1, WineGlass/1
+- **ww.props.WWHouse** (WWMA): changeState/2, onItem/3, WWHouse/1
+- **ww.props.WWScaler** (WWMA): onActivateFromInventory/3, scaleTo/1, WWScaler/1
+- **ww.WWMA** (WWMA): collectedSnail/1, conditionallySkipLine/2, destroyEnemies/1, disableSnailCounter/1, getTargPosition/6, isBridgeFixed/1, isCarpenterRecruited/1, isMilitiaMan1Positioned/1, isPeasant1Recruited/1, isRazInSnailPatch/1, killSelf/1, listenerVault/2, onCrossedTriggerPlane/4, onDestroyed/2, onGPGFireDissipate/3, onLadderUp/2, onPlayerAttach/1, onPlayerDetach/1, scaleTo/6, setSnailDeadSavedVars/2, showNum/5, spawnCannons/1, spawnEnemiesFromTableLocations/3, stateIntro/1, stateTrackRazLadderHeight/1, trackHeightOnLadder/2, updateSnailCount/2, WWMA/1
+- **ww.WWMACutscenes** (WWMA): stateActivateNapoleonOrFred/1, stateCleanupCSActivateNapoleonOrFred/1, stateCleanupCSFredSaysCoinMelted/1, stateCleanupCSFredSaysCoinMeltedInfo/1, stateCleanupCSFredSignsCaringForm/1, stateCleanupCSHouseCarpenter1stTime/1, stateCleanupCSHouseCarpenter2ndTime/1, stateCleanupCSHouseKnight1stTime/1, stateCleanupCSHouseKnight2ndTime/1, stateCleanupCSPeasantOne1stTime/1, stateCleanupCSPeasantOne2ndTime/1, stateCleanupCSPeasantTwo1stTime/1, stateCleanupCSPeasantTwoSoldierGone/1, stateCleanupCSRazFindsCoin/1, stateCleanupCSScaleBIntroShot/1, stateCleanupCSScaleToA/1, stateCleanupCSScaleToB/1, stateCleanupCSScaleToBJump/1, stateCleanupCSScaleToC/1, stateFredSaysCoinMelted/1, stateFredSaysCoinMeltedInfo/1, stateFredSignsCaringForm/1, stateRazFindsCoin/1, stateScaleToA/1, stateScaleToB/1, stateScaleToBJump/1, stateScaleToC/1, construct/0, WWMACutscenes/1

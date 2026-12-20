@@ -17,6 +17,7 @@
 #include "ui/ingame_overlay_controller.h"
 
 #include <chrono>
+#include "net/packet.h"
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -82,6 +83,23 @@ std::string recv_str(UdpTransport& rx, PsyCoopRelayServer& srv) {
     }
     return {};
 }
+
+// A room as the game registers it
+std::string register_msg(const std::string& code, const std::string& fields) {
+    return "PSYRELAY1|REGISTER3|" + code + "|" + fields + "|psychonauts|" + std::to_string(kProtocolVersion);
+}
+
+// Asks for the rooms, answers the challenge and returns the first reply
+std::string list_rooms(UdpTransport& tx, const Endpoint& to, PsyCoopRelayServer& srv) {
+    const std::string request = "PSYRELAY1|LIST3|psychonauts";
+    const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
+    send_str(tx, to, request);
+    const std::string challenge = recv_str(tx, srv);
+    if (challenge.rfind(prefix, 0) != 0) return challenge;
+    send_str(tx, to, request + "|" + challenge.substr(prefix.size()));
+    return recv_str(tx, srv);
+}
+
 
 } // namespace
 
@@ -219,15 +237,15 @@ int main() {
         PSY_CHECK(owner.bind(0));
         PSY_CHECK(attacker.bind(0));
 
-        send_str(owner, relay_ep, "PSYRELAY1|REGISTER|SAFE-ROOM|1|16|coop|CAMA|RealHost");
+        send_str(owner, relay_ep, register_msg("SAFE-ROOM", "1|16|coop|CAMA|RealHost|1|0|Camp"));
         PSY_CHECK(recv_str(owner, relay).rfind("PSYRELAY1|REGISTERED|SAFE-ROOM|", 0) == 0);
 
         // Attacker attempts to overwrite SAFE-ROOM from a different UDP endpoint
-        send_str(attacker, relay_ep, "PSYRELAY1|REGISTER|SAFE-ROOM|1|16|coop|CAMA|EvilHost");
+        send_str(attacker, relay_ep, register_msg("SAFE-ROOM", "1|16|coop|CAMA|EvilHost|1|0|Camp"));
         PSY_CHECK(recv_str(attacker, relay) == "PSYRELAY1|TAKEN|SAFE-ROOM");
 
         // Invalid room code (path traversal / spaces) is silently ignored
-        send_str(attacker, relay_ep, "PSYRELAY1|REGISTER|../bad room|1|16|coop|CAMA|Evil");
+        send_str(attacker, relay_ep, register_msg("../bad room", "1|16|coop|CAMA|Evil|1|0|Camp"));
         relay.poll_once();
         PSY_CHECK(relay.active_room_count() == 1);
     }
@@ -447,35 +465,34 @@ int main() {
         PSY_CHECK(browser.bind(0));
 
         // Blocked server/player names (including leetspeak & phrase obfuscation) rejected with BLOCKED_NAME
-        send_str(h1, relay_ep, "PSYRELAY1|REGISTER|BAD1|1|16|coop|CAMA|Host|1|0|gr1efw0rd camp");
+        send_str(h1, relay_ep, register_msg("BAD1", "1|16|coop|CAMA|Host|1|0|gr1efw0rd camp"));
         PSY_CHECK(recv_str(h1, relay) == "PSYRELAY1|BLOCKED_NAME|BAD1");
-        send_str(h1, relay_ep, "PSYRELAY1|REGISTER|BAD2|1|16|coop|CAMA|Host|1|0|Total Spam Phrase Lobby");
+        send_str(h1, relay_ep, register_msg("BAD2", "1|16|coop|CAMA|Host|1|0|Total Spam Phrase Lobby"));
         PSY_CHECK(recv_str(h1, relay) == "PSYRELAY1|BLOCKED_NAME|BAD2");
 
         // Benign word containing partial letters must NOT false-positive
-        send_str(h1, relay_ep, "PSYRELAY1|REGISTER|PUB-1|2|16|coop|CAMA|Raz|1|1|Campground Chill");
+        send_str(h1, relay_ep, register_msg("PUB-1", "2|16|coop|CAMA|Raz|1|1|Campground Chill"));
         PSY_CHECK(recv_str(h1, relay).rfind("PSYRELAY1|REGISTERED|PUB-1|", 0) == 0);
 
         // Private (unlisted: public=0) room registers cleanly but MUST NOT appear in LIST
-        send_str(h2, relay_ep, "PSYRELAY1|REGISTER|PRIV-1|1|16|coop|MMI1|Lili|0|1|Friends Only");
+        send_str(h2, relay_ep, register_msg("PRIV-1", "1|16|coop|MMI1|Lili|0|1|Friends Only"));
         PSY_CHECK(recv_str(h2, relay).rfind("PSYRELAY1|REGISTERED|PRIV-1|", 0) == 0);
 
-        send_str(browser, relay_ep, "PSYRELAY1|LIST");
-        const std::string listed = recv_str(browser, relay);
+        const std::string listed = list_rooms(browser, relay_ep, relay);
         PSY_CHECK(listed.find("|PUB-1|") != std::string::npos);
         PSY_CHECK(listed.find("|1|Campground Chill") != std::string::npos); // has_password=1, server_name shown
         PSY_CHECK(listed.find("PRIV-1") == std::string::npos);             // Private room hidden!
 
         // Per-IP room exhaustion limit (kMaxRoomsPerIp = 8)
         for (int i = 0; i < 6; ++i) {
-            send_str(h1, relay_ep, "PSYRELAY1|REGISTER|RM-" + std::to_string(i) + "|1|16|coop|CAMA|Raz|1|0|Room");
+            send_str(h1, relay_ep, register_msg("RM-" + std::to_string(i), "1|16|coop|CAMA|Raz|1|0|Room"));
             (void)recv_str(h1, relay);
         }
-        send_str(h1, relay_ep, "PSYRELAY1|REGISTER|RM-OVERFLOW|1|16|coop|CAMA|Raz|1|0|Room");
+        send_str(h1, relay_ep, register_msg("RM-OVERFLOW", "1|16|coop|CAMA|Raz|1|0|Room"));
         PSY_CHECK(recv_str(h1, relay) == "PSYRELAY1|RATE_LIMIT");
     }
 
-    // 10. Fresh v0.9.43 hardening: cue injection guard, Host chat flood & world coord bounds, Relay PSYR flood/size & JOIN reflection
+    // 10. Fresh v0.9.43 hardening: cue injection guard, Host chat flood & world coord bounds, Relay frame flood & control size
     {
         // EngineAdapter sound cue injection guard
         SecAdapter cue_ad;
@@ -512,7 +529,7 @@ int main() {
         PSY_CHECK(host.chat_rate_limited_drop_count() >= 4);
         PSY_CHECK(std::fabs(host_ad.last_puppet_pos.x) <= 500000.0f);
 
-        // Relay oversized control/PSYR drop, PSYR flood rate limit, and invalid JOIN non-reflection
+        // Relay oversized control drop and frame flood rate limit
         PsyCoopRelayServer relay;
         relay.set_relay_rate_limit(5);
         PSY_CHECK(relay.start(0));
@@ -522,28 +539,22 @@ int main() {
         PSY_CHECK(host_sock.bind(0));
         PSY_CHECK(flood_sock.bind(0));
 
-        send_str(host_sock, relay_ep, "PSYRELAY1|REGISTER|RLY-SEC|1|16|coop|CAMA|Host");
+        send_str(host_sock, relay_ep, register_msg("RLY-SEC", "1|16|coop|CAMA|Host|1|0|Camp"));
         PSY_CHECK(recv_str(host_sock, relay).rfind("PSYRELAY1|REGISTERED|RLY-SEC|", 0) == 0);
 
-        // Invalid JOIN room code must NOT reflect arbitrary payload back via NOTFOUND
-        send_str(flood_sock, relay_ep, "PSYRELAY1|JOIN|../evil|payload");
-        PSY_CHECK(recv_str(flood_sock, relay).empty());
-
-        // Oversized control (>512) and oversized PSYR (>2048) packets must be dropped
+        // Oversized control packets (>512) must be dropped
         send_str(flood_sock, relay_ep, "PSYRELAY1|PING|" + std::string(600, 'X'));
-        std::vector<std::uint8_t> huge_psyr = {'P', 'S', 'Y', 'R', 7, 'R', 'L', 'Y', '-', 'S', 'E', 'C'};
-        huge_psyr.resize(2200, 0x41);
-        flood_sock.send_to(relay_ep, huge_psyr);
         for (int i = 0; i < 5; ++i) {
             relay.poll_once();
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-        PSY_CHECK(relay.oversized_drop_count() >= 2);
+        PSY_CHECK(relay.oversized_drop_count() >= 1);
 
-        // PSYR flood beyond 5 pkt/s must trigger relay_rate_limited_drop_count
-        std::vector<std::uint8_t> ok_psyr = {'P', 'S', 'Y', 'R', 7, 'R', 'L', 'Y', '-', 'S', 'E', 'C', 1, 2, 3, 4};
+        // Frames beyond 5 pkt/s must trigger relay_rate_limited_drop_count
+        std::vector<std::uint8_t> frame = {'P', 'S', 'Y', '2', 'D', 7, 'R', 'L', 'Y', '-', 'S', 'E', 'C'};
+        frame.resize(13 + 16 + 4, 1); // connection id, then payload
         for (int i = 0; i < 12; ++i) {
-            flood_sock.send_to(relay_ep, ok_psyr);
+            flood_sock.send_to(relay_ep, frame);
         }
         for (int i = 0; i < 5; ++i) {
             relay.poll_once();
@@ -1941,6 +1952,48 @@ int main() {
             if (l.find("dartnew/dance01.jan") != std::string::npos) saw_dance_anim = true;
         }
         PSY_CHECK(saw_dance_anim);
+
+        // The key that closed the wheel keeps the player paused until it's released
+        PSY_CHECK(overlay.locks_controls());
+        overlay.tick(kemote_enter, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(overlay.locks_controls());
+        overlay.tick(k0, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(!overlay.locks_controls());
+
+        // Mouse: right picks slot 2 (3 o'clock), down picks slot 4, and a click performs it
+        overlay.tick(kb, 0.04f, hnet, gm, had, chat_st, menu_st);
+        OverlayKeySnapshot aim{};
+        aim.mouse.dx = 80.0f;
+        overlay.tick(aim, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(menu_st.emote_wheel.selected_index == 2);
+        aim.mouse.dx = 0.0f;
+        aim.mouse.dy = 400.0f;
+        overlay.tick(aim, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(menu_st.emote_wheel.selected_index == 4);
+        OverlayKeySnapshot click{};
+        click.mouse.clicked = click.mouse.held = true;
+        had.ran_lua.clear();
+        overlay.tick(click, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(!overlay.is_emote_wheel_open() && !had.ran_lua.empty() && overlay.locks_controls());
+        // A button that never reports its release can't keep the player paused
+        click.mouse.clicked = false;
+        for (int i = 0; i < 25; ++i) overlay.tick(click, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(!overlay.locks_controls());
+
+        // Right click closes without an emote, and so does switching to another window
+        for (const bool lose_focus : {false, true}) {
+            overlay.tick(k0, 0.04f, hnet, gm, had, chat_st, menu_st);
+            overlay.tick(kb, 0.04f, hnet, gm, had, chat_st, menu_st);
+            PSY_CHECK(overlay.is_emote_wheel_open());
+            OverlayKeySnapshot stop{};
+            stop.focused = !lose_focus;
+            stop.mouse.cancelled = !lose_focus;
+            had.ran_lua.clear();
+            overlay.tick(stop, 0.04f, hnet, gm, had, chat_st, menu_st);
+            PSY_CHECK(!overlay.is_emote_wheel_open() && had.ran_lua.empty());
+            overlay.tick(k0, 0.04f, hnet, gm, had, chat_st, menu_st);
+            PSY_CHECK(!overlay.locks_controls());
+        }
 
         // Varied per-map King of the Mind spawns use scanned map-wide spots (not (0,0,0)!) and rotate across them
         gm.start_king_of_the_mind(hnet, &had, "CAMA", 120.0f, 150);
