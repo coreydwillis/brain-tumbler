@@ -2517,6 +2517,26 @@ int main() {
         PSY_CHECK(hgm.stop_round(hnet, &had));
         PSY_CHECK(!hgm.round_in_progress(hnet));
 
+        // A rule vote that started before a round and passes during it applies once the round ends.
+        const bool collision_before = hnet.player_collision();
+        PSY_CHECK(cgm.handle_chat_command(cnet, &cad, "/vote rule collision"));
+        pump(12, false);
+        PSY_CHECK(std::get<bool>(*g.get("voteActive")) == true);
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/bountystart"));
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/yes"));
+        pump(12, false);
+        PSY_CHECK(std::get<bool>(*g.get("voteActive")) == false);
+        PSY_CHECK(hnet.player_collision() == collision_before);
+        PSY_CHECK(hgm.stop_round(hnet, &had));
+        pump(2, false);
+        PSY_CHECK(hnet.player_collision() == !collision_before);
+        hnet.set_player_collision(false, &had);
+
+        // /chaos off with no mutator on changes nothing.
+        hnet.set_physics_modifiers(90, 110, &had);
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/chaos off"));
+        PSY_CHECK(hnet.gravity_pct() == 90 && hnet.player_speed_pct() == 110);
+
         // /chaos off puts back what the host had set, not hard-coded defaults.
         hnet.set_player_collision(true, &had);
         hnet.set_friendly_fire(true, &had);

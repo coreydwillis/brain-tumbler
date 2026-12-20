@@ -239,6 +239,8 @@ private:
     void tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void restore_bounty_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter);
     void clear_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter);
+    void apply_vote_result(CoopNetworkManager& net, EngineAdapter* adapter,
+                           const std::string& kind, const std::string& target);
     void capture_round_roster(const CoopNetworkManager& net);
     void enforce_round_roster(CoopNetworkManager& net);
     void tick_ready_check(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -348,6 +350,9 @@ private:
         bool one_hit_ko = false;
     };
     bool chaos_restore_valid_ = false;
+    // A mode or rule vote that passed during a round, applied when the round ends.
+    std::string held_vote_kind_;
+    std::string held_vote_target_;
     ChaosRestorePoint chaos_restore_{};
     // Players connected when an elimination round (Floor Is Lava, Hot Potato, Battle Royale,
     // Infection) started. Anyone who joins during the round sits it out, or joins the Censors.

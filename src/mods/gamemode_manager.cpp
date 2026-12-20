@@ -306,7 +306,16 @@ void GameModeManager::enforce_round_roster(CoopNetworkManager& net) {
     // A slot whose player left is free for the next joiner, who is not that player.
     round_roster_mask_ &= connected_mask;
     if (roster_connected < 2) {
-        // Not enough of the original players left to keep going without them.
+        // Not enough of the original players left to keep going without them, so take the
+        // joiners in. In Infection they stay Censors; elsewhere they're back in play.
+        if (mode_ != GameMode::Infection) {
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if ((late_join_handled_mask_ & (1u << i)) && (connected_mask & (1u << i))) {
+                    net.session().player_sync_table(i).set("isCaught", false);
+                }
+            }
+        }
+        late_join_handled_mask_ = 0;
         round_roster_mask_ = connected_mask;
         return;
     }
@@ -412,6 +421,8 @@ void GameModeManager::reset_session() {
     last_published_readycheck_sec_ = -1;
     last_chaos_mutator_ = 0;
     chaos_restore_valid_ = false;
+    held_vote_kind_.clear();
+    held_vote_target_.clear();
     round_roster_mask_ = 0;
     late_join_handled_mask_ = 0;
     playlist_enabled_ = false;
@@ -517,6 +528,10 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     freeze_grace_sec_.fill(0.0f);
     round_roster_mask_ = 0;
     late_join_handled_mask_ = 0;
+    if (held_vote_kind_ == "mode") {
+        held_vote_kind_.clear(); // the host picked a mode themselves
+        held_vote_target_.clear();
+    }
     if (net.role() != NetworkRole::Host) return;
     cancel_active_duel(net, adapter);
     restore_bounty_friendly_fire(net, adapter);
@@ -5378,6 +5393,12 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
 
 void GameModeManager::clear_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter) {
     if (net.role() != NetworkRole::Host) return;
+    if (last_chaos_mutator_ == 0 && !chaos_restore_valid_) {
+        // Nothing to undo, so the host's settings stay as they are.
+        net.session().global_sync_table().set("chaosMutator", std::string(""));
+        if (adapter) adapter->show_hud_message("[psycoopdx] No Chaos Mutator is on.");
+        return;
+    }
     // Put back what the host had before the first mutator, not hard-coded defaults.
     const ChaosRestorePoint r = chaos_restore_valid_ ? chaos_restore_ : ChaosRestorePoint{};
     chaos_restore_valid_ = false;
@@ -5413,12 +5434,12 @@ void GameModeManager::apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter
         };
         chaos_restore_valid_ = true;
     }
-    last_chaos_mutator_ = chosen;
-    auto& g = net.session().global_sync_table();
-    if (last_chaos_mutator_ == 0) {
+    if (chosen == 0) {
         clear_chaos_mutator(net, adapter);
         return;
     }
+    last_chaos_mutator_ = chosen;
+    auto& g = net.session().global_sync_table();
     std::string label;
     if (last_chaos_mutator_ == 1) {
         label = "MOON GIANTS (50% Gravity + 160% Giant)";
@@ -5556,8 +5577,46 @@ GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
     return next;
 }
 
+void GameModeManager::apply_vote_result(CoopNetworkManager& net, EngineAdapter* adapter,
+                                        const std::string& kind, const std::string& target) {
+    if (kind == "world") {
+        if (net.is_coop_gated() || net.is_teleport_blocked_by_mode()) {
+            net.send_chat("World warp vote skipped: warps are locked during active rounds or gated Co-op.");
+        } else {
+            net.broadcast_warp(target, adapter);
+        }
+    } else if (kind == "mode") {
+        handle_chat_command(net, adapter, "/mode " + target);
+    } else if (kind == "rule") {
+        if (target == "pvp") {
+            net.set_friendly_fire(!net.friendly_fire(), adapter);
+        } else if (target == "lowgrav") {
+            const int next_grav = (net.gravity_pct() == 50) ? 100 : 50;
+            net.set_physics_modifiers(next_grav, net.player_speed_pct(), adapter);
+        } else if (target == "turbo") {
+            const int next_spd = (net.player_speed_pct() == 150) ? 100 : 150;
+            net.set_physics_modifiers(net.gravity_pct(), next_spd, adapter);
+        } else if (target == "onehit") {
+            net.set_one_hit_ko(!net.one_hit_ko(), adapter);
+        } else if (target == "portal") {
+            net.set_hub_warp_portal(!net.hub_warp_portal(), adapter);
+        } else if (target == "freeroam") {
+            net.set_free_roam_override(!net.free_roam_override(), adapter);
+        } else if (target == "collision") {
+            net.set_player_collision(!net.player_collision(), adapter);
+        }
+    }
+}
+
 void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
     if (net.role() != NetworkRole::Host) return;
+    if (!held_vote_kind_.empty() && !round_in_progress(net)) {
+        const std::string kind = held_vote_kind_;
+        const std::string target = held_vote_target_;
+        held_vote_kind_.clear();
+        held_vote_target_.clear();
+        apply_vote_result(net, adapter, kind, target);
+    }
     const auto& players = net.session().network_players();
     auto& g = net.session().global_sync_table();
 
@@ -5698,34 +5757,12 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
         g.set("voteActive", false);
         net.send_chat("VOTE PASSED (" + std::to_string(yes_cnt) + "/" + std::to_string(connected_cnt) + "): " + lbl + "!");
         if (adapter) adapter->play_sound_cue("GoalAppear");
-        if (knd == "world") {
-            if (net.is_coop_gated() || net.is_teleport_blocked_by_mode()) {
-                net.send_chat("World warp vote skipped: warps are locked during active rounds or gated Co-op.");
-            } else {
-                net.broadcast_warp(tgt, adapter);
-            }
-        } else if ((knd == "mode" || knd == "rule") && round_in_progress(net)) {
-            net.send_chat("Vote result held: the mode and rules can change once this round ends.");
-        } else if (knd == "mode") {
-            handle_chat_command(net, adapter, "/mode " + tgt);
-        } else if (knd == "rule") {
-            if (tgt == "pvp") {
-                net.set_friendly_fire(!net.friendly_fire(), adapter);
-            } else if (tgt == "lowgrav") {
-                const int next_grav = (net.gravity_pct() == 50) ? 100 : 50;
-                net.set_physics_modifiers(next_grav, net.player_speed_pct(), adapter);
-            } else if (tgt == "turbo") {
-                const int next_spd = (net.player_speed_pct() == 150) ? 100 : 150;
-                net.set_physics_modifiers(net.gravity_pct(), next_spd, adapter);
-            } else if (tgt == "onehit") {
-                net.set_one_hit_ko(!net.one_hit_ko(), adapter);
-            } else if (tgt == "portal") {
-                net.set_hub_warp_portal(!net.hub_warp_portal(), adapter);
-            } else if (tgt == "freeroam") {
-                net.set_free_roam_override(!net.free_roam_override(), adapter);
-            } else if (tgt == "collision") {
-                net.set_player_collision(!net.player_collision(), adapter);
-            }
+        if ((knd == "mode" || knd == "rule") && round_in_progress(net)) {
+            held_vote_kind_ = knd;
+            held_vote_target_ = tgt;
+            net.send_chat("Vote passed during the round: it applies when this round ends.");
+        } else {
+            apply_vote_result(net, adapter, knd, tgt);
         }
         return;
     }
