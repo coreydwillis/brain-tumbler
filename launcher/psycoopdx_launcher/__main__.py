@@ -2715,10 +2715,11 @@ def run_gui(
                 self.invite_caption_lbl.set_label("1-STEP ONLINE INVITE (PSYNET RELAY)")
                 vis_str = "Public Online Browser" if self.host_public_row.get_active() else "Private (Invite Only)"
                 if parsed:
-                    bundled = format_online_invite(rcode, raw_relay)
+                    custom_srv = self._is_custom_relay_active() or self._is_local_relay_running()
+                    bundled = format_online_invite(rcode, raw_relay) if custom_srv else rcode
                     self.invite_code_lbl.set_label(bundled)
-                    self.invite_addr_lbl.set_label(f"Friends paste this 1-step invite under Join -> Invite / Room Code  |  {vis_str}")
-                    self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Invite"))
+                    self.invite_addr_lbl.set_label(f"Friends paste this under Join -> Room Code / Invite  |  {vis_str}")
+                    self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Room Code" if not custom_srv else "Copy Invite"))
                 else:
                     self.invite_code_lbl.set_label(rcode)
                     self.invite_addr_lbl.set_label("Enter a valid PsyNet Relay Server below (hostname:27779) before launching.")
@@ -2734,9 +2735,10 @@ def run_gui(
             if self._host_conn_mode == "relay":
                 rcode = self.host_room_row.get_text().strip() or "CAMP-101"
                 raw_relay = self.active_directory_server()
-                to_copy = format_online_invite(rcode, raw_relay)
+                custom_srv = self._is_custom_relay_active() or self._is_local_relay_running()
+                to_copy = format_online_invite(rcode, raw_relay) if custom_srv else rcode
                 Gdk.Display.get_default().get_clipboard().set(to_copy)
-                self.show_toast(f"Copied Online Invite '{to_copy}' to clipboard")
+                self.show_toast(f"Copied '{to_copy}' to clipboard")
             else:
                 code = encode_room_code(self.lan_ip, port) or f"{self.lan_ip}:{port}"
                 Gdk.Display.get_default().get_clipboard().set(code)

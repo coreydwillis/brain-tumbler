@@ -674,9 +674,12 @@ final class LauncherModel: ObservableObject {
     func copyInviteCode() {
         NSPasteboard.general.clearContents()
         if hostConnectionMode == .relay {
-            let invite = NetworkUtils.formatOnlineInvite(roomCode: roomCode, relaySpec: activeDirectoryServer)
+            let cleanCode = roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
+            let invite = (isCustomRelayEnabled || localRelayRunning)
+                ? NetworkUtils.formatOnlineInvite(roomCode: cleanCode, relaySpec: activeDirectoryServer)
+                : cleanCode
             NSPasteboard.general.setString(invite, forType: .string)
-            showToast("Copied Online Invite '\(invite)' to clipboard")
+            showToast("Copied '\(invite)' to clipboard")
         } else {
             NSPasteboard.general.setString(currentInviteCode, forType: .string)
             showToast("Copied \(currentInviteCode) to clipboard")
@@ -1486,8 +1489,11 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         if model.hostConnectionMode == .relay {
                             let activeRelay = model.activeDirectoryServer
-                            let bundledInvite = NetworkUtils.formatOnlineInvite(roomCode: model.roomCode, relaySpec: activeRelay)
-                            Text("1-STEP ONLINE INVITE")
+                            let cleanCode = model.roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let bundledInvite = (model.isCustomRelayEnabled || model.localRelayRunning)
+                                ? NetworkUtils.formatOnlineInvite(roomCode: cleanCode, relaySpec: activeRelay)
+                                : cleanCode
+                            Text((model.isCustomRelayEnabled || model.localRelayRunning) ? "1-STEP ONLINE INVITE" : "ONLINE ROOM CODE")
                                 .font(.caption2.weight(.bold))
                                 .foregroundColor(.secondary)
                             Text(bundledInvite)

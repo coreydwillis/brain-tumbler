@@ -48,6 +48,8 @@ namespace PsyCoopDX
         FluentCombo cbMode, cbWorldCategory, cbWorld, cbHostTransport, cbSaveSlot, cbSeekerCategory, cbSeekerMap;
         InfoBar modeSummaryBar;
         TextField tbPort, tbInviteCode, tbRelayHost, tbRoomCode, tbServerName, tbHostPassword;
+        InkLabel lblPort;
+        Surface netCard;
         Surface hostPage, joinPage;
         bool dpiScaled;
         Surface relayCard, hostAdvancedToggleRow, hostCustomServerCard, advancedCoopCard, partyRulesCard;
@@ -684,20 +686,20 @@ namespace PsyCoopDX
             y += 66;
 
             y = AddHeading(page, "Networking & Invite", y);
-            var netCard = AddCard(page, y, 164);
+            netCard = AddCard(page, y, 164);
             var lt = Theme.Label("Connection Type", Theme.BodyStrong);
             lt.Location = new Point(16, 16);
             netCard.Controls.Add(lt);
             tbPort = new TextField { Bounds = new Rectangle(netCard.Width - 104, 12, 88, 32), Anchor = AnchorStyles.Top | AnchorStyles.Right, Text = "27777" };
             tbPort.Box.TextChanged += (o, e) => RefreshInviteCode();
             netCard.Controls.Add(tbPort);
-            var lp = Theme.Label("UDP Port", Theme.BodyStrong);
-            lp.Location = new Point(tbPort.Left - lp.PreferredWidth - 10, 16);
-            lp.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            netCard.Controls.Add(lp);
+            lblPort = Theme.Label("UDP Port", Theme.BodyStrong);
+            lblPort.Location = new Point(tbPort.Left - lblPort.PreferredWidth - 10, 16);
+            lblPort.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            netCard.Controls.Add(lblPort);
             cbHostTransport = new FluentCombo
             {
-                Bounds = new Rectangle(170, 12, lp.Left - 170 - 16, 32),
+                Bounds = new Rectangle(170, 12, lblPort.Left - 170 - 16, 32),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
             cbHostTransport.Items.Add("LAN / Direct IP / Tailscale");
@@ -1574,6 +1576,15 @@ namespace PsyCoopDX
         void UpdateRelayVisibility()
         {
             bool online = cbHostTransport.SelectedIndex == 1;
+            if (lblPort != null) lblPort.Visible = !online;
+            if (tbPort != null) tbPort.Visible = !online;
+            if (cbHostTransport != null && netCard != null && lblPort != null)
+            {
+                int rightEdge = online
+                    ? (netCard.Width - Theme.S(16))
+                    : (lblPort.Left - Theme.S(16));
+                cbHostTransport.Width = Math.Max(Theme.S(160), rightEdge - cbHostTransport.Left);
+            }
             relayCard.Visible = online;
             if (hostAdvancedToggleRow != null) hostAdvancedToggleRow.Visible = online;
             if (hostCustomServerCard != null) hostCustomServerCard.Visible = online && tgShowHostAdvanced != null && tgShowHostAdvanced.Checked;
@@ -1638,11 +1649,20 @@ namespace PsyCoopDX
             int port = PsyCoopCore.GetValidPort(tbPort.Text, 27777);
             if (cbHostTransport.SelectedIndex == 1)
             {
-                var hp = PsyCoopCore.ParseRelayHostPort(ActiveDirectoryServer(), 27779);
                 var rc = (tbRoomCode.Text ?? "").Trim();
-                tbInviteCode.Text = hp != null && PsyCoopCore.IsRoomCode(rc)
-                    ? rc + "@" + hp.Item1 + ":" + hp.Item2
-                    : "(enter valid Room Code)";
+                if (!PsyCoopCore.IsRoomCode(rc))
+                {
+                    tbInviteCode.Text = "(enter valid Room Code)";
+                }
+                else if (IsCustomDirectoryActive())
+                {
+                    var hp = PsyCoopCore.ParseRelayHostPort(ActiveDirectoryServer(), 27779);
+                    tbInviteCode.Text = hp != null ? (rc + "@" + hp.Item1 + ":" + hp.Item2) : rc;
+                }
+                else
+                {
+                    tbInviteCode.Text = rc;
+                }
             }
             else
             {
