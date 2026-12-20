@@ -794,6 +794,27 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn(f'case "{cid}":', swift_app)
             self.assertIn(f'new CharacterEntry("{cid}"', win_data)
 
+    def test_lan_scanner_limits_work_and_retained_lobbies(self):
+        from unittest.mock import Mock
+        from psycoopdx_launcher.network_helpers import LanLobbyScanner
+
+        scanner = LanLobbyScanner()
+        source = Mock()
+        source.recvfrom.return_value = (b"PSYCOOP1|27777|1|4|coop|CAMA|Camp Host", ("192.168.1.10", 27778))
+        scanner._sock = source
+        self.assertEqual(len(scanner.poll()), 1)
+        self.assertEqual(source.recvfrom.call_count, scanner._MAX_BEACONS_PER_POLL)
+
+        import time
+        now = time.monotonic()
+        scanner._sock = None
+        for i in range(scanner._MAX_LOBBIES + 5):
+            scanner._parse(f"PSYCOOP1|27777|1|4|coop|CAMA|Camp {i}", "192.168.1.10", now)
+        self.assertEqual(len(scanner.poll()), scanner._MAX_LOBBIES)
+        scanner._parse("PSYCOOP1|27777|2|4|coop|CAMA|Camp Host", "192.168.1.10", now)
+        host = next(lobby for lobby in scanner.poll() if lobby.host_name == "Camp Host")
+        self.assertEqual(host.player_count, 2)
+
     def test_existing_portrait_cache_extracts_new_atlas_portraits(self):
         import struct
         from psycoopdx_launcher import portraits

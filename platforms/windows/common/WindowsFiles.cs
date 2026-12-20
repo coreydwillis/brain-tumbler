@@ -36,16 +36,24 @@ namespace PsyCoopDX
         {
             var full = Path.GetFullPath(path);
             Directory.CreateDirectory(Path.GetDirectoryName(full));
-            var tmp = full + ".tmp";
-            File.WriteAllBytes(tmp, data);
-            if (File.Exists(full))
+            var tmp = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write);
+            try
             {
-                File.SetAttributes(full, FileAttributes.Normal);
-                File.Replace(tmp, full, null);
+                using (stream) stream.Write(data, 0, data.Length);
+                if (File.Exists(full))
+                {
+                    File.SetAttributes(full, FileAttributes.Normal);
+                    File.Replace(tmp, full, null);
+                }
+                else
+                {
+                    File.Move(tmp, full);
+                }
             }
-            else
+            finally
             {
-                File.Move(tmp, full);
+                File.Delete(tmp);
             }
         }
     }

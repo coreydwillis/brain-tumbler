@@ -85,39 +85,38 @@ namespace PsyCoopDX
                     throw new InvalidOperationException("Embedded payload is missing from this setup executable.");
                 using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
                 {
-                    foreach (var entry in zip.Entries)
+                    var files = zip.Entries
+                        .Where(entry => !string.IsNullOrEmpty(entry.Name))
+                        .Select(entry => new { Entry = entry, Target = ResolvePayloadPath(dir, entry.FullName) })
+                        .ToList();
+                    if (files.Select(file => file.Target).Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Count)
+                        throw new InvalidDataException("The installer payload contains duplicate files.");
+                    foreach (var file in files)
                     {
-                        if (string.IsNullOrEmpty(entry.Name))
-                            continue;
-                        var rel = entry.FullName.Replace('/', '\\').TrimStart('\\');
-                        var target = Path.GetFullPath(Path.Combine(dir, rel));
-                        if (!IsInside(target, dir))
-                            throw new InvalidOperationException("Blocked unsafe path in installer payload: " + entry.FullName);
-
-                        Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        using (var es = entry.Open())
+                        var target = file.Target;
+                        using (var es = file.Entry.Open())
                         using (var ms = new MemoryStream())
                         {
                             es.CopyTo(ms);
                             FileUtil.WriteAtomic(target, ms.ToArray());
                         }
                         WindowsFiles.Unblock(target);
-                        installedFiles.Add(rel);
-                        log("  + " + rel);
+                        installedFiles.Add(file.Entry.FullName);
+                        log("  + " + file.Entry.FullName);
                     }
                 }
             }
 
             // Copy this setup executable into the install folder as the uninstaller.
             var self = Assembly.GetExecutingAssembly().Location;
-            var setupCopy = Path.Combine(dir, ProductInfo.SetupFileName);
+            var setupCopy = ResolvePayloadPath(dir, ProductInfo.SetupFileName);
             if (!string.Equals(Path.GetFullPath(self), Path.GetFullPath(setupCopy), StringComparison.OrdinalIgnoreCase))
                 FileUtil.WriteAtomic(setupCopy, File.ReadAllBytes(self));
             WindowsFiles.Unblock(setupCopy);
             installedFiles.Add(ProductInfo.SetupFileName);
 
             // Save installed file manifest for clean uninstall without deleting user files.
-            var manifestPath = Path.Combine(dir, ProductInfo.ManifestFile);
+            var manifestPath = ResolvePayloadPath(dir, ProductInfo.ManifestFile);
             FileUtil.WriteAtomic(manifestPath, Encoding.UTF8.GetBytes(string.Join("\r\n", installedFiles.Distinct(StringComparer.OrdinalIgnoreCase)) + "\r\n"));
 
             // Create Start Menu and optional Desktop shortcuts.
@@ -290,6 +289,53 @@ namespace PsyCoopDX
         {
             using (var k = Registry.CurrentUser.OpenSubKey(key))
                 return k != null && IsInside(k.GetValue("InstallLocation") as string, dir);
+        }
+
+        internal static string ResolvePayloadPath(string dir, string entryName)
+        {
+            string root = Path.GetFullPath(dir);
+            string relative = entryName.Replace('/', '\\');
+            if (Path.IsPathRooted(relative))
+                throw new InvalidDataException("The installer payload contains an absolute path.");
+
+            var invalid = Path.GetInvalidFileNameChars();
+            var parts = relative.Split('\\');
+            foreach (var part in parts)
+            {
+                if (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal) ||
+                    part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(invalid) >= 0)
+                    throw new InvalidDataException("The installer payload contains an invalid path.");
+                var stem = part.Split('.')[0].TrimEnd().ToUpperInvariant();
+                if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" ||
+                    (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) ||
+                    stem.StartsWith("LPT", StringComparison.Ordinal)) && "0123456789¹²³".IndexOf(stem[3]) >= 0))
+                    throw new InvalidDataException("The installer payload contains a reserved device name.");
+            }
+
+            string target = Path.GetFullPath(Path.Combine(root, relative));
+            string rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!target.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The installer payload contains a path outside the install folder.");
+
+            string component = root;
+            RejectReparsePoint(component);
+            foreach (var part in parts)
+            {
+                component = Path.Combine(component, part);
+                RejectReparsePoint(component);
+            }
+            return target;
+        }
+
+        static void RejectReparsePoint(string path)
+        {
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("The install folder contains a symbolic link or junction.");
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
         }
 
         static bool IsInside(string path, string dir)
