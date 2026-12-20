@@ -277,6 +277,9 @@ def run_gui(
 
             self._build_sidebar()
             self._build_content()
+            navigation_keys = Gtk.EventControllerKey()
+            navigation_keys.connect("key-pressed", self._on_navigation_key)
+            self.add_controller(navigation_keys)
             self._last_selected_gamemode = GAMEMODES[self.host_mode_row.get_selected()][0]
 
             # Restore saved character selection BEFORE toggling mode widgets so prefs are never overwritten
@@ -516,6 +519,18 @@ def run_gui(
             self.content_title.set_subtitle(sub)
             self.content_stack.set_visible_child_name(key)
             self.split_view.set_show_content(True)
+
+        def _on_navigation_key(self, _controller, keyval, _keycode, state) -> bool:
+            if not state & Gdk.ModifierType.CONTROL_MASK or state & (Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.ALT_MASK):
+                return False
+            pages = {Gdk.KEY_1: "join", Gdk.KEY_2: "host", Gdk.KEY_3: "profile", Gdk.KEY_4: "guide"}
+            if keyval in pages:
+                self.nav_list.select_row(self.nav_rows[pages[keyval]])
+                return True
+            if self.content_stack.get_visible_child_name() == "join" and keyval in (Gdk.KEY_Page_Up, Gdk.KEY_Page_Down):
+                self.join_stack.set_visible_child_name("online" if keyval == Gdk.KEY_Page_Up else "local")
+                return True
+            return False
 
         # ---- main content ----
 
@@ -1266,6 +1281,10 @@ def run_gui(
             self.host_port_row.connect("changed", self._on_port_changed)
             self.lan_port_group.add(self.host_port_row)
             body.append(self.lan_port_group)
+            body.reorder_child_after(conn_box, profile_bar)
+            body.reorder_child_after(invite_card, conn_box)
+            body.reorder_child_after(self.host_online_group, lobby_group)
+            body.reorder_child_after(self.lan_port_group, self.host_online_group)
 
             return self._wrap_clamped_page(body)
 
@@ -1273,37 +1292,6 @@ def run_gui(
 
         def _build_join_page(self) -> Gtk.Widget:
             body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-
-            hero = Gtk.Box(spacing=16, css_classes=["psy-hero-card"])
-            icon = Gtk.Image.new_from_icon_name("network-wireless-symbolic")
-            icon.set_pixel_size(44)
-            hero.append(icon)
-
-            htext = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True, valign=Gtk.Align.CENTER)
-            htext.append(Gtk.Label(label="Join a Friend's Lobby", xalign=0, css_classes=["title-2"]))
-            htext.append(
-                Gtk.Label(
-                    label="Browse Public Online Lobbies, enter a Room Code or Invite, or join a nearby LAN game.",
-                    xalign=0,
-                    wrap=True,
-                    css_classes=["dim-label"],
-                )
-            )
-            self.join_status_pill = make_pill("Scanning LAN (UDP 27778)...")
-            pill_row = Gtk.Box(spacing=6, margin_top=4)
-            pill_row.append(self.join_status_pill)
-            htext.append(pill_row)
-            hero.append(htext)
-
-            join_cta = make_button(
-                "Join & Launch",
-                self._on_join_launch,
-                icon="media-playback-start-symbolic",
-                styles=("suggested-action", "pill"),
-            )
-            join_cta.set_valign(Gtk.Align.CENTER)
-            hero.append(join_cta)
-            body.append(hero)
 
             # Compact Profile Bar (no duplicated name/character fields!)
             jprof_bar = Gtk.Box(spacing=10, css_classes=["psy-hint-box"])
@@ -1327,11 +1315,52 @@ def run_gui(
             jprof_bar.append(jedit_btn)
             body.append(jprof_bar)
 
+            self.join_stack = Gtk.Stack()
+            online = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            local = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            self.join_stack.add_titled(online, "online", "Online")
+            self.join_stack.add_titled(local, "local", "Local")
+            self.join_stack.set_hhomogeneous(False)
+            self.join_stack.set_vhomogeneous(False)
+            switcher = Gtk.StackSwitcher(stack=self.join_stack, halign=Gtk.Align.START)
+            body.append(switcher)
+
+            self.direct_group = Adw.PreferencesGroup(
+                title=esc("Join with an invite"),
+            )
+            self.join_code_row = Adw.EntryRow(title="Room code or invite", text="")
+            self.join_code_row.connect("changed", lambda *_: self._refresh_join_code_classification())
+            self.join_code_row.connect("entry-activated", self._on_join_launch)
+            paste_btn = Gtk.Button(
+                icon_name="edit-paste-symbolic",
+                valign=Gtk.Align.CENTER,
+                tooltip_text="Paste from Clipboard",
+                css_classes=["flat"],
+            )
+            paste_btn.connect("clicked", lambda *_: self._paste_join_code())
+            self.join_code_row.add_suffix(paste_btn)
+            self.direct_group.add(self.join_code_row)
+
+            join_button = make_button("Join & Launch", self._on_join_launch, styles=("suggested-action",))
+            join_button.set_valign(Gtk.Align.CENTER)
+            self.join_code_row.add_suffix(join_button)
+
+            self.join_detect_row = Adw.ActionRow(title="Connection Target", visible=False)
+            self.join_detect_pill = make_pill("Waiting")
+            self.join_detect_row.add_suffix(self.join_detect_pill)
+            self.join_detect_row.set_visible(False)
+            self.direct_group.add(self.join_detect_row)
+            body.append(self.direct_group)
+
+            self.join_stack.connect("notify::visible-child-name", lambda *_: self.join_code_row.set_title(
+                "Invite or IP address" if self.join_stack.get_visible_child_name() == "local" else "Room code or invite"
+            ))
+            body.append(self.join_stack)
+
             # Section 1: Public Online Lobbies (Online Browser - SM64CoopDX style)
             self._online_rows: list[Gtk.Widget] = []
             self.online_group = Adw.PreferencesGroup(
                 title=esc("Public Online Lobbies"),
-                description=esc("Online Browser powered by PsyNet 2. Click Join on any public lobby below."),
             )
             self.online_search_row = Adw.EntryRow(title="Filter Public Lobbies (name, host, world, mode)")
             self.online_search_row.connect("changed", lambda *_: self._render_filtered_online_lobbies())
@@ -1350,7 +1379,7 @@ def run_gui(
                 subtitle=esc("Connecting to the PsyNet 2 directory. Click Refresh anytime or enter a Room Code below."),
             )
             self.online_group.add(self.online_empty_row)
-            body.append(self.online_group)
+            online.append(self.online_group)
             self.online_results_group = Adw.PreferencesGroup()
             self.online_results_scroll = Gtk.ScrolledWindow(
                 child=self.online_results_group,
@@ -1358,55 +1387,25 @@ def run_gui(
                 vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
                 propagate_natural_height=True,
                 max_content_height=340,
+                visible=False,
             )
-            body.append(self.online_results_scroll)
+            online.append(self.online_results_scroll)
 
-            # Section 2: Join by Room Code / Invite
-            self.direct_group = Adw.PreferencesGroup(
-                title=esc("Join with an invite"),
-                description=esc("Paste an invite or enter a room code."),
-            )
-            self.join_code_row = Adw.EntryRow(title="Room Code (CAMP-571), Invite, psycoop://, or IP:Port", text="")
-            self.join_code_row.connect("changed", lambda *_: self._refresh_join_code_classification())
-            self.join_code_row.connect("entry-activated", self._on_join_launch)
-            paste_btn = Gtk.Button(
-                icon_name="edit-paste-symbolic",
-                valign=Gtk.Align.CENTER,
-                tooltip_text="Paste from Clipboard",
-                css_classes=["flat"],
-            )
-            paste_btn.connect("clicked", lambda *_: self._paste_join_code())
-            self.join_code_row.add_suffix(paste_btn)
-            self.direct_group.add(self.join_code_row)
-
-            self.join_detect_row = Adw.ActionRow(
-                title=esc("Connection Target"),
-                subtitle=esc("Enter a bare Room Code (e.g. CAMP-571), full Online Invite, psycoop:// link, PSY-... code, or IP:Port."),
-            )
-            self.join_detect_pill = make_pill("Waiting")
-            self.join_detect_pill.set_valign(Gtk.Align.CENTER)
-            self.join_detect_row.add_suffix(self.join_detect_pill)
-            self.direct_group.add(self.join_detect_row)
-
-            self.join_password_row = Adw.PasswordEntryRow(title="Lobby Password (if required)")
-            self.join_password_row.connect("entry-activated", self._on_join_launch)
-            self.direct_group.add(self.join_password_row)
-            body.append(self.direct_group)
-
-            # Section 3: Live LAN Lobbies
-            self.lan_group = Adw.PreferencesGroup(
-                title="Live LAN Lobbies",
-                description="Lobbies hosted on your same Wi-Fi or local network appear here automatically.",
-            )
+            self.lan_group = Adw.PreferencesGroup(title="Local Network Lobbies")
             self.lan_empty_row = Adw.ActionRow(
-                title=esc("Listening for LAN lobbies..."),
-                subtitle=esc("Lobbies on your Wi-Fi appear automatically once a host clicks 'Host & Launch'."),
+                title="Looking for games on your local network.",
+                subtitle=esc("Ask the host to select Host & Launch on the same Wi-Fi or Ethernet network."),
             )
-            spinner = Gtk.Spinner(spinning=True, valign=Gtk.Align.CENTER)
-            self.lan_empty_row.add_prefix(spinner)
+            self.join_status_pill = make_pill("Listening")
+            self.join_status_pill.set_valign(Gtk.Align.CENTER)
+            self.lan_empty_row.add_suffix(self.join_status_pill)
             self.lan_group.add(self.lan_empty_row)
-            lan_section = Gtk.Expander(label="Local network lobbies", child=self.lan_group)
-            body.append(lan_section)
+            local.append(Gtk.ScrolledWindow(
+                child=self.lan_group,
+                hscrollbar_policy=Gtk.PolicyType.NEVER,
+                propagate_natural_height=True,
+                max_content_height=340,
+            ))
 
             # Section 4: Advanced: Custom Server & Local Relay (collapsed by default)
             self.join_adv_group = Adw.PreferencesGroup()
@@ -1430,6 +1429,9 @@ def run_gui(
             )
             self.test_join_relay_btn.set_valign(Gtk.Align.CENTER)
             self.join_relay_row.add_suffix(self.test_join_relay_btn)
+            self.join_password_row = Adw.PasswordEntryRow(title="Lobby Password (if required)")
+            self.join_password_row.connect("entry-activated", self._on_join_launch)
+            self.join_adv_expander.add_row(self.join_password_row)
             self.join_adv_expander.add_row(self.join_relay_row)
 
             self.online_status_row = Adw.ActionRow(
@@ -1474,7 +1476,7 @@ def run_gui(
             self.join_adv_expander.add_row(self.join_local_relay_row)
 
             self.join_adv_group.add(self.join_adv_expander)
-            body.append(self.join_adv_group)
+            online.append(self.join_adv_group)
 
             return self._wrap_clamped_page(body)
 
@@ -1497,7 +1499,7 @@ def run_gui(
             intro.append(itext)
             body.append(intro)
 
-            ident_group = Adw.PreferencesGroup(title=esc("Player Identity & Game Folder"))
+            ident_group = Adw.PreferencesGroup(title=esc("Player Identity & Installation"))
             default_name = self.prefs.get("player_name") or self.prefs.get("host_name")
             if not default_name:
                 default_name = random.choice(CHARACTER_DETAILS)[1]
@@ -2145,6 +2147,7 @@ def run_gui(
             raw = self.join_code_row.get_text().strip()
             relay_raw = self.active_directory_server()
             info = classify_join_target(raw, relay_raw)
+            self.join_detect_row.set_visible(bool(self.join_code_row.get_text().strip()))
             self.join_detect_row.set_subtitle(esc(info.summary))
             has_bundled_relay = parse_online_invite(raw) is not None
             if info.kind == "invite_code":
@@ -2920,6 +2923,7 @@ def run_gui(
                 hay = f"{room.server_name} {room.host_name} {room.room_code} {room.host_level} {room.gamemode}".lower()
                 if not query or query in hay:
                     rooms.append(room)
+            self.online_results_scroll.set_visible(bool(rooms))
             if not rooms:
                 self.online_empty_row.set_visible(True)
                 if rhost:
@@ -2931,7 +2935,7 @@ def run_gui(
                         self.online_empty_row.set_subtitle(esc("Clear the search filter to see all public online lobbies."))
                     else:
                         self.online_empty_row.set_title(esc(f"No public lobbies active on {rhost}:{rport}"))
-                        self.online_empty_row.set_subtitle(esc("Host a public lobby from Host Game, or enter a private Room Code below."))
+                        self.online_empty_row.set_subtitle(esc("Host a public lobby from Host Game, or enter a room code."))
                 return
             self.online_empty_row.set_visible(False)
             for room in rooms:

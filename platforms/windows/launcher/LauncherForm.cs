@@ -54,7 +54,13 @@ namespace PsyCoopDX
         Surface hostPage, joinPage;
         bool dpiScaled;
         Surface relayCard, hostAdvancedToggleRow, hostCustomServerCard, advancedCoopCard, partyRulesCard;
-        Surface joinAdvancedCard;
+        Surface joinAdvancedCard, onlineListCard, lanListCard;
+        readonly List<Control> onlineJoinControls = new List<Control>();
+        readonly List<Control> localJoinControls = new List<Control>();
+        NavItem onlineJoinTab, localJoinTab;
+        bool joinLocal;
+        InkLabel joinTargetLabel;
+        InkLabel pageTitle;
         InkLabel seekerCategoryCaption, seekerMapCaption;
         ToggleSwitch tgRelayOnly, tgPublicListing, tgDedicatedHost, tgShowHostAdvanced, tgShowJoinAdvanced, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
         ToggleSwitch tgUnlockPowers, tgUnlockItems, tgFreeRoam, tgShowStoryIntro, tgHubPortal;
@@ -248,12 +254,17 @@ namespace PsyCoopDX
                         throw new InvalidOperationException("Status text overlaps the action buttons.");
                     PerformLayout();
                     PerformLayout();
+                    ShowPage(0);
+                    SelectJoinTab(true);
+                    if (!lanStatusBar.Visible || relayStatusBar.Visible) throw new InvalidOperationException("Local tab shows the wrong lobby browser.");
+                    SelectJoinTab(false);
+                    if (lanStatusBar.Visible || !relayStatusBar.Visible) throw new InvalidOperationException("Online tab shows the wrong lobby browser.");
                     for (int i = 0; i < pages.Count; i++)
                     {
                         var message = new Message();
                         if (!ProcessCmdKey(ref message, Keys.Control | (Keys)((int)Keys.D1 + i)))
                             throw new InvalidOperationException("Section shortcut was ignored");
-                        if (btnPrimaryLaunch.Text != (i == 0 ? "Join & Launch" : "Host & Launch"))
+                        if (btnPrimaryLaunch.Visible != (i == 1))
                             throw new InvalidOperationException("Launch action does not match section");
 
                         for (int j = 0; j < pages.Count; j++)
@@ -285,24 +296,24 @@ namespace PsyCoopDX
 
         void BuildLayout()
         {
-            hero.Bounds = new Rectangle(M, 14, W - 2 * M, 84);
+            hero.Bounds = new Rectangle(NavW + 24, 10, W - NavW - 40, 48);
             hero.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            hero.Paint += (o, e) => Banner.Paint(e.Graphics, hero.ClientRectangle, Theme.Window,
-                ProductInfo.Kicker, ProductInfo.Name,
-                "Online Co-op & 15-Mode Multiplayer for Psychonauts (2005) - v" + ProductInfo.Version);
+            pageTitle = Theme.Label("Join Game", Theme.Title);
+            pageTitle.Location = new Point(4, 9);
+            hero.Controls.Add(pageTitle);
             Controls.Add(hero);
             var menuButton = Theme.Button("Menu", false, Theme.GlyphChevronDown).Fit(90);
-            menuButton.Location = new Point(hero.Width - menuButton.Width - 12, 24);
+            menuButton.Location = new Point(hero.Width - menuButton.Width - 12, 8);
             menuButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             menuButton.AccessibleName = "Launcher menu";
             menuButton.Click += (o, e) => ShowLauncherMenu(menuButton);
             hero.Controls.Add(menuButton);
 
-            nav.Bounds = new Rectangle(12, 110, NavW, H - 110 - 68);
+            nav.Bounds = new Rectangle(12, 64, NavW, H - 64 - 68);
             nav.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
             Controls.Add(nav);
 
-            content.Bounds = new Rectangle(NavW + 20, 110, W - NavW - 36, H - 110 - 68);
+            content.Bounds = new Rectangle(NavW + 20, 64, W - NavW - 36, H - 64 - 68);
             content.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(content);
 
@@ -337,20 +348,10 @@ namespace PsyCoopDX
             statusLabel.MaximumSize = new Size(340, 0);
             bottom.Controls.Add(statusLabel);
 
-            btnPrimaryLaunch = Theme.Button("Join & Launch", true, Theme.GlyphPlay).Fit(166);
+            btnPrimaryLaunch = Theme.Button("Host & Launch", true, Theme.GlyphPlay).Fit(166);
             btnPrimaryLaunch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnPrimaryLaunch.Location = new Point(W - M - btnPrimaryLaunch.Width, 16);
-            btnPrimaryLaunch.Click += (o, e) =>
-            {
-                if (currentPage == 0)
-                {
-                    if (!string.IsNullOrWhiteSpace(tbJoinTarget.Text)) JoinFromInput();
-                    else if (onlineList.SelectedIndex >= 0) JoinSelectedOnlineLobby();
-                    else if (lanList.SelectedIndex >= 0) JoinSelectedLanLobby();
-                    else JoinFromInput();
-                }
-                else LaunchHost();
-            };
+            btnPrimaryLaunch.Click += (o, e) => LaunchHost();
             bottom.Controls.Add(btnPrimaryLaunch);
 
             var btnUpdate = Theme.Button("Check Updates", false, Theme.GlyphRefresh).Fit(136);
@@ -419,9 +420,13 @@ namespace PsyCoopDX
                 pages[i].Visible = (i == idx);
                 navItems[i].Selected = (i == idx);
             }
-            if (AutomaticChecks && IsHandleCreated && idx == 0)
-                RefreshOnlineLobbiesAsync();
-            btnPrimaryLaunch.Text = idx == 0 ? "Join & Launch" : "Host & Launch";
+            pageTitle.Text = navItems[idx].Text;
+            btnPrimaryLaunch.Visible = idx == 1;
+            if (idx == 0)
+            {
+                ReflowJoinPage();
+                if (AutomaticChecks && IsHandleCreated && !joinLocal) RefreshOnlineLobbiesAsync();
+            }
         }
 
         Surface NewPage()
@@ -514,7 +519,7 @@ namespace PsyCoopDX
             var page = NewPage();
             int y = 4;
 
-            y = AddHeading(page, "Your Psychonaut Profile", y);
+            y = AddHeading(page, "Player Identity & Installation", y);
             var profCard = AddCard(page, y, 88);
             var ln = Theme.Label("Display Name", Theme.BodyStrong);
             ln.Location = new Point(16, 12);
@@ -523,9 +528,6 @@ namespace PsyCoopDX
             tbPlayerName.Box.TextChanged += (o, e) => UpdateProfileBars();
             profCard.Controls.Add(tbPlayerName);
 
-            var lHint = Theme.Label("Used automatically whenever you Host or Join. Swap live in-game with F6.", Theme.Caption, Ink.Secondary);
-            lHint.Location = new Point(334, 42);
-            profCard.Controls.Add(lHint);
             y += 96;
 
             var privacyFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -541,7 +543,6 @@ namespace PsyCoopDX
                 }
                 catch (Exception) { statusLabel.Text = "Relay preference applies to this session only."; }
             };
-            y = AddHeading(page, "Psychonauts Installation", y);
             var dirCard = AddCard(page, y, 64);
             tbGameDir = new TextField { Bounds = new Rectangle(14, 16, dirCard.Width - 150, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             tbGameDir.Box.TextChanged += (o, e) => UpdateDirStatus();
@@ -557,7 +558,7 @@ namespace PsyCoopDX
             dirCard.Controls.Add(btnBrowse);
             y += 72;
 
-            y = AddHeading(page, "In-Game HUD Overlay", y);
+            y = AddHeading(page, "In-Game HUD Preferences", y);
             y = AddToggleRow(page, y, "Show Teammate & Objective Radar", "Yaw-rotated HUD radar showing peers, beacons, and Safe Zone", true, out tgShowRadar);
             y = AddToggleRow(page, y, "Compact HUD Mode", "Minimal banner and compact roster overlay", false, out tgCompactHud);
             y += 6;
@@ -568,7 +569,7 @@ namespace PsyCoopDX
             lCharTitle.Location = new Point(0, 4);
             charHdr.Controls.Add(lCharTitle);
 
-            var btnRandom = Theme.Button("Surprise Me (Random)", false).Fit(166);
+            var btnRandom = Theme.Button("Surprise Me", false).Fit(166);
             btnRandom.Location = new Point(charHdr.Width - btnRandom.Width, 2);
             btnRandom.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnRandom.Click += (o, e) => PickRandomCharacter();
@@ -676,46 +677,8 @@ namespace PsyCoopDX
             page.Controls.Add(hostProfileBar);
             y += 66;
 
-            y = AddHeading(page, "Mode & Starting World", y);
-            var modeCard = AddCard(page, y, 156);
-            var lm = Theme.Label("Game Mode (15 Built-In)", Theme.BodyStrong);
-            lm.Location = new Point(16, 14);
-            modeCard.Controls.Add(lm);
-            cbMode = new FluentCombo { Bounds = new Rectangle(220, 10, modeCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            foreach (var m in PsyCoopData.Modes) cbMode.Items.Add(m);
-            cbMode.SelectedIndex = 0;
-            cbMode.SelectedIndexChanged += (o, e) => UpdateModeSummary();
-            modeCard.Controls.Add(cbMode);
-
-            var lwc = Theme.Label("World Category", Theme.BodyStrong);
-            lwc.Location = new Point(16, 62);
-            modeCard.Controls.Add(lwc);
-            cbWorldCategory = new FluentCombo { Bounds = new Rectangle(220, 58, modeCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            foreach (var cat in PsyCoopData.WorldCategories) cbWorldCategory.Items.Add(cat);
-            cbWorldCategory.SelectedIndex = 0;
-            cbWorldCategory.SelectedIndexChanged += (o, e) => PopulateWorldsForCategory(cbWorldCategory, cbWorld, 0);
-            modeCard.Controls.Add(cbWorldCategory);
-
-            var lw = Theme.Label("Starting World", Theme.BodyStrong);
-            lw.Location = new Point(16, 110);
-            modeCard.Controls.Add(lw);
-            cbWorld = new FluentCombo { Bounds = new Rectangle(220, 106, modeCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            PopulateWorldsForCategory(cbWorldCategory, cbWorld, 0);
-            modeCard.Controls.Add(cbWorld);
-            y += 164;
-
-            modeSummaryBar = new InfoBar
-            {
-                Bounds = new Rectangle(4, y, CardW, 76),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                Severity = Severity.Info,
-                Text = PsyCoopData.Modes[0].Summary,
-            };
-            page.Controls.Add(modeSummaryBar);
-            y += 84;
-
-            y = AddHeading(page, "Networking & Invite", y);
-            netCard = AddCard(page, y, 164);
+            y = AddHeading(page, "How Friends Join", y);
+            netCard = AddCard(page, y, 106);
             var lt = Theme.Label("Connection Type", Theme.BodyStrong);
             lt.Location = new Point(16, 16);
             netCard.Controls.Add(lt);
@@ -767,25 +730,67 @@ namespace PsyCoopDX
             tbInviteCode.Box.ReadOnly = true;
             netCard.Controls.Add(tbInviteCode);
 
+            y += 114;
+
+            y = AddHeading(page, "Game Mode & Lobby", y);
+            var modeCard = AddCard(page, y, 156);
+            var lm = Theme.Label("Game Mode", Theme.BodyStrong);
+            lm.Location = new Point(16, 14);
+            modeCard.Controls.Add(lm);
+            cbMode = new FluentCombo { Bounds = new Rectangle(220, 10, modeCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            foreach (var m in PsyCoopData.Modes) cbMode.Items.Add(m);
+            cbMode.SelectedIndex = 0;
+            cbMode.SelectedIndexChanged += (o, e) => UpdateModeSummary();
+            modeCard.Controls.Add(cbMode);
+
+            var lwc = Theme.Label("World Category", Theme.BodyStrong);
+            lwc.Location = new Point(16, 62);
+            modeCard.Controls.Add(lwc);
+            cbWorldCategory = new FluentCombo { Bounds = new Rectangle(220, 58, modeCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            foreach (var cat in PsyCoopData.WorldCategories) cbWorldCategory.Items.Add(cat);
+            cbWorldCategory.SelectedIndex = 0;
+            cbWorldCategory.SelectedIndexChanged += (o, e) => PopulateWorldsForCategory(cbWorldCategory, cbWorld, 0);
+            modeCard.Controls.Add(cbWorldCategory);
+
+            var lw = Theme.Label("Starting World", Theme.BodyStrong);
+            lw.Location = new Point(16, 110);
+            modeCard.Controls.Add(lw);
+            cbWorld = new FluentCombo { Bounds = new Rectangle(220, 106, modeCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            PopulateWorldsForCategory(cbWorldCategory, cbWorld, 0);
+            modeCard.Controls.Add(cbWorld);
+            y += 164;
+
+            modeSummaryBar = new InfoBar
+            {
+                Bounds = new Rectangle(4, y, CardW, 76),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Severity = Severity.Info,
+                Text = PsyCoopData.Modes[0].Summary,
+            };
+            page.Controls.Add(modeSummaryBar);
+            y += 84;
+
+            y = AddHeading(page, "Lobby Settings", y);
+            var lobbyNameCard = AddCard(page, y, 56);
             var lpw = Theme.Label("Lobby Password", Theme.BodyStrong);
-            lpw.Location = new Point(16, 114);
-            netCard.Controls.Add(lpw);
-            tbHostPassword = new TextField { Bounds = new Rectangle(170, 110, 200, 32) };
+            lpw.Location = new Point(16, 16);
+            lobbyNameCard.Controls.Add(lpw);
+            tbHostPassword = new TextField { Bounds = new Rectangle(170, 12, 200, 32) };
             tbHostPassword.Box.UseSystemPasswordChar = true;
-            netCard.Controls.Add(tbHostPassword);
+            lobbyNameCard.Controls.Add(tbHostPassword);
 
             var lsn = Theme.Label("Lobby Name", Theme.BodyStrong);
-            lsn.Location = new Point(386, 114);
-            netCard.Controls.Add(lsn);
+            lsn.Location = new Point(386, 16);
+            lobbyNameCard.Controls.Add(lsn);
             int lsnRight = lsn.Left + lsn.PreferredWidth + 10;
             tbServerName = new TextField
             {
-                Bounds = new Rectangle(lsnRight, 110, netCard.Width - lsnRight - 16, 32),
+                Bounds = new Rectangle(lsnRight, 12, lobbyNameCard.Width - lsnRight - 16, 32),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Text = ""
             };
-            netCard.Controls.Add(tbServerName);
-            y += 172;
+            lobbyNameCard.Controls.Add(tbServerName);
+            y += 64;
 
             relayCard = AddCard(page, y, 106);
             relayCard.Visible = false;
@@ -1006,7 +1011,62 @@ namespace PsyCoopDX
             page.Controls.Add(joinProfileBar);
             y += 66;
 
-            y = AddHeading(page, "Public Online Lobbies (Online Browser)", y);
+            var tabs = new Surface
+            {
+                Bounds = new Rectangle(4, y, CardW, 36),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                AccessibleRole = AccessibleRole.PageTabList,
+            };
+            onlineJoinTab = new NavItem { Text = "Online", Bounds = new Rectangle(0, 0, 132, 36), AccessibleRole = AccessibleRole.PageTab };
+            localJoinTab = new NavItem { Text = "Local", Bounds = new Rectangle(136, 0, 132, 36), AccessibleRole = AccessibleRole.PageTab };
+            onlineJoinTab.Click += (o, e) => SelectJoinTab(false);
+            localJoinTab.Click += (o, e) => SelectJoinTab(true);
+            tabs.Controls.AddRange(new Control[] { onlineJoinTab, localJoinTab });
+            page.Controls.Add(tabs);
+            y += 46;
+
+            y = AddHeading(page, "Join with an invite", y);
+            var joinCard = AddCard(page, y, 78);
+            joinTargetLabel = Theme.Label("Invite or room code", Theme.BodyStrong);
+            joinTargetLabel.Location = new Point(16, 12);
+            joinCard.Controls.Add(joinTargetLabel);
+            tbJoinTarget = new TextField { Bounds = new Rectangle(16, 36, joinCard.Width - 170, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            joinCard.Controls.Add(tbJoinTarget);
+
+            var joinInvite = Theme.Button("Join & Launch", true, Theme.GlyphPlay).Fit(142);
+            joinInvite.Location = new Point(joinCard.Width - joinInvite.Width - 16, 36);
+            joinInvite.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            joinInvite.Enabled = false;
+            joinInvite.Click += (o, e) => JoinFromInput();
+            joinCard.Controls.Add(joinInvite);
+            tbJoinTarget.Box.TextChanged += (o, e) => joinInvite.Enabled = !string.IsNullOrWhiteSpace(tbJoinTarget.Text);
+            var btnPaste = Theme.Button("Paste", false, Theme.GlyphCopy).Fit(90);
+            btnPaste.Location = new Point(joinInvite.Left - btnPaste.Width - 8, 36);
+            tbJoinTarget.Width = btnPaste.Left - tbJoinTarget.Left - 8;
+            btnPaste.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnPaste.Click += (o, e) =>
+            {
+                try
+                {
+                    if (Clipboard.ContainsText())
+                    {
+                        tbJoinTarget.Text = PsyCoopCore.ExtractShareInvite(Clipboard.GetText());
+                    }
+                }
+                catch (Exception) { }
+            };
+            joinCard.Controls.Add(btnPaste);
+
+            tbJoinTarget.Box.KeyDown += (o, e) =>
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = true;
+                JoinFromInput();
+            };
+            y += 88;
+
+            int onlineStart = page.Controls.Count;
+            y = AddHeading(page, "Public Online Lobbies", y);
             var srvCard = AddCard(page, y, 56);
             var lsrch = Theme.Label("Filter Lobbies", Theme.BodyStrong);
             lsrch.Location = new Point(16, 16);
@@ -1023,7 +1083,7 @@ namespace PsyCoopDX
             };
             tbOnlineSearch.Box.TextChanged += (o, e) => RenderOnlineLobbies();
             srvCard.Controls.Add(tbOnlineSearch);
-            y += 64;
+            y += 62;
 
             relayStatusBar = new InfoBar
             {
@@ -1033,9 +1093,9 @@ namespace PsyCoopDX
                 Text = "Connecting to PsyNet Community Directory...",
             };
             page.Controls.Add(relayStatusBar);
-            y += 58;
+            y += 48;
 
-            var onlineListCard = AddCard(page, y, 182);
+            onlineListCard = AddCard(page, y, 174);
             onlineList = new ListBox
             {
                 BorderStyle = BorderStyle.None,
@@ -1047,59 +1107,25 @@ namespace PsyCoopDX
             onlineList.DoubleClick += (o, e) => JoinSelectedOnlineLobby();
             onlineListCard.Controls.Add(onlineList);
 
-            var btnJoinOnline = Theme.Button("Join Selected Online Server", true, Theme.GlyphPlay).Fit(220);
+            var btnJoinOnline = Theme.Button("Join Selected Lobby", true, Theme.GlyphPlay).Fit(220);
             btnJoinOnline.Location = new Point(onlineListCard.Width - btnJoinOnline.Width - 12, onlineListCard.Height - 40);
             btnJoinOnline.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
             btnJoinOnline.Click += (o, e) => JoinSelectedOnlineLobby();
             onlineListCard.Controls.Add(btnJoinOnline);
             y += onlineListCard.Height + 16;
 
-            y = AddHeading(page, "Join with an invite", y);
-            var joinCard = AddCard(page, y, 120);
-            var lt = Theme.Label("Invite or room code", Theme.BodyStrong);
-            lt.Location = new Point(16, 12);
-            joinCard.Controls.Add(lt);
-            tbJoinTarget = new TextField { Bounds = new Rectangle(16, 36, joinCard.Width - 170, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            joinCard.Controls.Add(tbJoinTarget);
+            onlineJoinControls.AddRange(page.Controls.Cast<Control>().Skip(onlineStart));
 
-            var btnPaste = Theme.Button("Paste & Join", false, Theme.GlyphCopy).Fit(132);
-            btnPaste.Location = new Point(joinCard.Width - btnPaste.Width - 16, 36);
-            btnPaste.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnPaste.Click += (o, e) =>
-            {
-                try
-                {
-                    if (Clipboard.ContainsText())
-                    {
-                        tbJoinTarget.Text = PsyCoopCore.ExtractShareInvite(Clipboard.GetText());
-                        JoinFromInput();
-                    }
-                }
-                catch (Exception) { }
-            };
-            joinCard.Controls.Add(btnPaste);
-
-            var lp = Theme.Label("Lobby Password (if locked)", Theme.BodyStrong);
-            lp.Location = new Point(16, 80);
-            joinCard.Controls.Add(lp);
-            tbJoinPassword = new TextField { Bounds = new Rectangle(210, 76, 260, 32) };
-            tbJoinPassword.Box.UseSystemPasswordChar = true;
-            joinCard.Controls.Add(tbJoinPassword);
-            y += 130;
-
-            y = AddToggleRow(page, y, "Local network lobbies", "Find games on your Wi-Fi or Ethernet",
-                false, out var showLan);
-            var lanHeadingIndex = page.Controls.Count;
-            y = AddHeading(page, "Live LAN Lobbies", y);
-            var lanHeading = page.Controls[lanHeadingIndex];
+            int localStart = page.Controls.Count;
+            y = AddHeading(page, "Local Network Lobbies", y);
             lanStatusBar = new InfoBar
             {
                 Bounds = new Rectangle(4, y, CardW, 48),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Severity = Severity.Info,
-                Text = "Click Scan LAN to find hosts on your local Wi-Fi or Ethernet network.",
+                Text = "Looking for games on your local network.",
             };
-            var btnScan = Theme.Button("Scan LAN", false, Theme.GlyphRefresh).Fit(116);
+            var btnScan = Theme.Button("Refresh", false, Theme.GlyphRefresh).Fit(116);
             btnScan.Location = new Point(lanStatusBar.Width - btnScan.Width - 10, 8);
             btnScan.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnScan.Click += (o, e) => ScanLanAsync();
@@ -1107,7 +1133,7 @@ namespace PsyCoopDX
             page.Controls.Add(lanStatusBar);
             y += 58;
 
-            var listCard = AddCard(page, y, 220);
+            var listCard = lanListCard = AddCard(page, y, 174);
             lanList = new ListBox
             {
                 BorderStyle = BorderStyle.None,
@@ -1119,24 +1145,16 @@ namespace PsyCoopDX
             lanList.DoubleClick += (o, e) => JoinSelectedLanLobby();
             listCard.Controls.Add(lanList);
 
-            var btnJoinLan = Theme.Button("Join Selected LAN Lobby", true, Theme.GlyphPlay).Fit(210);
+            var btnJoinLan = Theme.Button("Join Selected Lobby", true, Theme.GlyphPlay).Fit(210);
             btnJoinLan.Location = new Point(listCard.Width - btnJoinLan.Width - 12, listCard.Height - 40);
             btnJoinLan.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
             btnJoinLan.Click += (o, e) => JoinSelectedLanLobby();
             listCard.Controls.Add(btnJoinLan);
-            Action toggleLan = () => {
-                lanHeading.Visible = showLan.Checked;
-                lanStatusBar.Visible = showLan.Checked;
-                listCard.Visible = showLan.Checked;
-                if (!showLan.Checked) lanList.ClearSelected();
-                ReflowJoinPage();
-            };
-            showLan.CheckedChanged += (o, e) => toggleLan();
-            toggleLan();
-            y += listCard.Height + 16;
+            localJoinControls.AddRange(page.Controls.Cast<Control>().Skip(localStart));
 
+            int advancedStart = page.Controls.Count;
             y = AddToggleRow(page, y, "Advanced: Custom Server & Local Relay", "Connect to a custom PsyNet server or start a local relay on UDP 27779", false, out tgShowJoinAdvanced);
-            joinAdvancedCard = AddCard(page, y, 108);
+            joinAdvancedCard = AddCard(page, y, 150);
             joinAdvancedCard.Visible = false;
             var lr = Theme.Label("Custom PsyNet Server (host:port)", Theme.BodyStrong);
             lr.Location = new Point(16, 16);
@@ -1161,16 +1179,70 @@ namespace PsyCoopDX
             lJoinRelayNote.Location = new Point(184, 68);
             joinAdvancedCard.Controls.Add(lJoinRelayNote);
 
+            var passwordLabel = Theme.Label("Lobby Password", Theme.BodyStrong);
+            passwordLabel.Location = new Point(16, 108);
+            joinAdvancedCard.Controls.Add(passwordLabel);
+            tbJoinPassword = new TextField { Bounds = new Rectangle(170, 100, 260, 32) };
+            tbJoinPassword.Box.UseSystemPasswordChar = true;
+            joinAdvancedCard.Controls.Add(tbJoinPassword);
+            onlineJoinControls.AddRange(page.Controls.Cast<Control>().Skip(advancedStart));
+
             tgShowJoinAdvanced.CheckedChanged += (o, e) =>
             {
-                joinAdvancedCard.Visible = tgShowJoinAdvanced.Checked;
+                joinAdvancedCard.Visible = !joinLocal && tgShowJoinAdvanced.Checked;
                 ReflowJoinPage();
                 RefreshInviteCode();
                 if (AutomaticChecks && IsHandleCreated && currentPage == 0)
                     RefreshOnlineLobbiesAsync();
             };
 
+            SelectJoinTab(false);
             return page;
+        }
+
+        void SelectJoinTab(bool local)
+        {
+            joinLocal = local;
+            onlineJoinTab.Selected = !local;
+            localJoinTab.Selected = local;
+            joinTargetLabel.Text = local ? "Invite or IP address" : "Room code or invite";
+            foreach (var control in onlineJoinControls)
+                control.Visible = !local && (control != joinAdvancedCard || tgShowJoinAdvanced.Checked);
+            foreach (var control in localJoinControls) control.Visible = local;
+            joinPage.AutoScrollPosition = Point.Empty;
+            UpdateJoinResultsVisibility();
+        }
+
+        void UpdateJoinResultsVisibility()
+        {
+            onlineListCard.Visible = !joinLocal && onlineList.Items.Count > 0;
+            lanListCard.Visible = joinLocal && lanList.Items.Count > 0;
+            ReflowJoinPage();
+        }
+
+        int AddGuideRow(Surface page, int y, string title, string description, string shortcut = "")
+        {
+            var card = AddCard(page, y, 56);
+            int badgeWidth = string.IsNullOrEmpty(shortcut) ? 0 : 110;
+            var heading = Theme.Label(title, Theme.BodyStrong);
+            heading.Location = new Point(14, 8);
+            card.Controls.Add(heading);
+            var detail = Theme.Label(description, Theme.Caption, Ink.Secondary);
+            detail.AutoSize = false;
+            detail.AutoEllipsis = true;
+            detail.Bounds = new Rectangle(14, 30, card.Width - 28 - badgeWidth, 20);
+            detail.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            card.Controls.Add(detail);
+            if (badgeWidth > 0)
+            {
+                var badge = Theme.Label(shortcut, Theme.Mono);
+                badge.AutoSize = false;
+                badge.TextAlign = ContentAlignment.MiddleRight;
+                badge.Bounds = new Rectangle(card.Width - badgeWidth - 14, 10, badgeWidth, 34);
+                badge.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                card.Controls.Add(badge);
+            }
+            return y + 59;
         }
 
         Surface BuildGuidePage()
@@ -1178,45 +1250,32 @@ namespace PsyCoopDX
             var page = NewPage();
             int y = 4;
 
-            y = AddHeading(page, "In-Game Multiplayer Controls & Slash Commands", y);
-            var guide = new TextField(true)
+            y = AddHeading(page, "In-Game Multiplayer Hotkeys", y);
+            var hotkeys = new[]
             {
-                Bounds = new Rectangle(4, y, CardW, 470),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                new[] { "F2", "Interactive Quick-Action Menu", "Browse characters and access in-game actions." },
+                new[] { "F3 / /", "In-Game Chat & Slash Console", "Type chat or commands and use Tab to autocomplete." },
+                new[] { "B", "8-Slice Radial Emote Wheel", "Pick Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG." },
+                new[] { "F4", "Quick Emote & Co-op Psychic Rally", "Send a callout and restore 2 health to nearby teammates in Co-op." },
+                new[] { "F5", "Drop Psychic Waypoint Ping", "Place a temporary beacon and radar marker." },
+                new[] { "F6", "Cycle Playable Character", "Switch characters live or browse the roster from F2." },
+                new[] { "F7", "Teleport / Warp to Teammate", "Cycle through connected teammates and warp to them." },
+                new[] { "F8", "Summon All Players (Host)", "Bring connected teammates to your current level." },
+                new[] { "TAB / F9", "Roster, Ping & Scores", "Open the live player list, latency, scores, and roles." },
+                new[] { "F10", "Start / Restart Match Round (Host)", "Start or restart the active competitive round." },
+                new[] { "F11", "Switch Game Mode Live (Host)", "Cycle through the game modes without restarting the game." },
+                new[] { "F12 × 2", "Leave Multiplayer", "Press twice within five seconds to return to the main menu." },
             };
-            guide.Box.Font = Theme.Mono;
-            guide.Text =
-                "IN-GAME KEYS\r\n" +
-                "  F2          Interactive Quick-Action Menu\r\n" +
-                "  F3 or /     In-Game Chat & Slash Console (TAB autocomplete)\r\n" +
-                "  B           8-Slice Radial Emote Wheel\r\n" +
-                "  F4          Quick-Chat & Psychic Rally (+2 Mental Health in Co-op)\r\n" +
-                "  F5          Drop 3D Psychic Waypoint Ping\r\n" +
-                "  F6          Cycle Playable Character\r\n" +
-                "  F7          Warp to Teammate\r\n" +
-                "  F8          Summon All Players to Your Level (Host)\r\n" +
-                "  TAB / F9    Player Roster, Ping (ms) & Scores\r\n" +
-                "  F10         Start / Restart Match Round (Host)\r\n" +
-                "  F11         Switch Game Mode Live (Host)\r\n" +
-                "  F12 (2x)    Leave Multiplayer -> Main Menu\r\n\r\n" +
-                "SLASH COMMANDS\r\n" +
-                "  /readycheck     Lobby ready-check with auto-start\r\n" +
-                "  /merits         View Psychic Merit Badges & /title\r\n" +
-                "  /chaos          Toggle Party Chaos Mutators\r\n" +
-                "  /vote           Lobby map & mode voting (/yes, /no)\r\n" +
-                "  /duel           1v1 Psychic Duel\r\n" +
-                "  /townportal     Drop a 3D portal back to Campground / /cu\r\n" +
-                "  /photo          Photo Mode  |  /spectate  Teammate Spectate\r\n" +
-                "  /mods           List Lua 5.4 mods  |  /reloadmods  Hot-reload\r\n\r\n" +
-                "HOSTING & CONNECTION MODES\r\n" +
-                "  Online (PsyNet)      Zero setup online play: share your Room Code or list\r\n" +
-                "                       your server in Public Online Lobbies (Online Browser).\r\n" +
-                "  LAN / Direct IP      Direct UDP play over local Wi-Fi, Ethernet, Tailscale,\r\n" +
-                "                       or port-forwarded IP:Port (auto-discovered on LAN).\r\n" +
-                "  Always-On Host Mode  Dedicated Lobby option on Host Game: auto-rotates\r\n" +
-                "                       party modes and lets players vote (/vote) 24/7.\r\n";
-            page.Controls.Add(guide);
-            y += 482;
+            foreach (var row in hotkeys) y = AddGuideRow(page, y, row[1], row[2], row[0]);
+
+            y = AddHeading(page, "How to Play Together", y + 12);
+            y = AddGuideRow(page, y, "Online (PsyNet)", "Browse public lobbies or share your room invite.");
+            y = AddGuideRow(page, y, "LAN / Direct IP", "Use the Local tab on the same network or paste a direct invite.");
+            y = AddGuideRow(page, y, "Always-On Host Mode", "Keep a dedicated lobby running with rotating party modes.");
+            y = AddHeading(page, "Slash Commands", y + 12);
+            y = AddGuideRow(page, y, "/readycheck · /merits · /chaos · /vote", "Check readiness, view merits, toggle mutators, or vote.");
+            y = AddGuideRow(page, y, "/duel · /townportal · /photo · /spectate", "Duel, create a portal, take a photo, or spectate a teammate.");
+            y = AddGuideRow(page, y, "/mods · /reloadmods", "List or reload Lua mods.");
 
             var btnModsFolder = Theme.Button("Open Lua Mods Folder", false, Theme.GlyphFolder).Fit(200);
             btnModsFolder.Location = new Point(4, y);
@@ -2058,8 +2117,9 @@ namespace PsyCoopDX
             }
             lanStatusBar.Severity = lanLobbies.Count > 0 ? Severity.Success : Severity.Info;
             lanStatusBar.Text = lanLobbies.Count > 0
-                ? "Found " + lanLobbies.Count + " LAN lobby(ies) (live). Double-click one to join."
-                : "Listening automatically for LAN games on UDP 27778...";
+                ? "Choose a lobby to join."
+                : "No local lobbies found. Ask a friend to host on your network.";
+            UpdateJoinResultsVisibility();
         }
 
         void ScanLanAsync()
@@ -2136,7 +2196,7 @@ namespace PsyCoopDX
             filteredOnlineLobbies = onlineLobbies
                 .Where(l => string.IsNullOrEmpty(q) || l.ServerName.ToLowerInvariant().Contains(q) ||
                             l.Host.ToLowerInvariant().Contains(q) || l.Mode.ToLowerInvariant().Contains(q) ||
-                            l.RoomCode.ToLowerInvariant().Contains(q))
+                            l.RoomCode.ToLowerInvariant().Contains(q) || l.Level.ToLowerInvariant().Contains(q))
                 .ToList();
             onlineList.Items.Clear();
             foreach (var l in filteredOnlineLobbies)
@@ -2144,6 +2204,9 @@ namespace PsyCoopDX
                 var lockTag = l.HasPassword ? " [Locked]" : "";
                 onlineList.Items.Add(l.ServerName + lockTag + "  |  " + l.RoomCode + "  |  " + l.Mode + " (" + l.Level + ")  |  " + l.Players + "  |  Host: " + l.Host);
             }
+            if (q.Length > 0 && onlineLobbies.Count > 0)
+                relayStatusBar.Text = filteredOnlineLobbies.Count == 0 ? "No lobbies match the filter." : "Choose a lobby to join.";
+            UpdateJoinResultsVisibility();
         }
 
         void UpdateLocalRelayButtons()
@@ -2336,15 +2399,26 @@ namespace PsyCoopDX
         {
             Directory.CreateDirectory(folder);
             var mode = Theme.Dark ? "dark" : "light";
+            relayStatusBar.Text = "No public lobbies are active. Enter a room code or host a game.";
+            lanStatusBar.Text = "No local lobbies found. Ask a friend to host on your network.";
             for (int i = 0; i < pages.Count; i++)
             {
                 ShowPage(i);
-                for (int n = 0; n < 6; n++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
-                using (var bmp = new Bitmap(Width, Height))
-                {
-                    DrawToBitmap(bmp, new Rectangle(Point.Empty, Size));
-                    bmp.Save(Path.Combine(folder, "launcher-" + pageNames[i] + "-" + mode + ".png"), System.Drawing.Imaging.ImageFormat.Png);
-                }
+                SavePageSnapshot(folder, pageNames[i], mode);
+                if (i != 0) continue;
+                SelectJoinTab(true);
+                SavePageSnapshot(folder, "join-local", mode);
+                SelectJoinTab(false);
+            }
+        }
+
+        void SavePageSnapshot(string folder, string pageName, string mode)
+        {
+            for (int n = 0; n < 6; n++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); }
+            using (var bmp = new Bitmap(Width, Height))
+            {
+                DrawToBitmap(bmp, new Rectangle(Point.Empty, Size));
+                bmp.Save(Path.Combine(folder, "launcher-" + pageName + "-" + mode + ".png"), System.Drawing.Imaging.ImageFormat.Png);
             }
         }
 

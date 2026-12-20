@@ -13,13 +13,31 @@ for attempt in {1..30}; do
     fi
     window=$(xdotool search --onlyvisible --pid "$pid" 2>/dev/null | head -1 || true)
     if [[ -n "$window" ]]; then
-        sleep 3
-        import -window "$window" captures/linux.png
-        read -r width height colors < <(identify -format '%w %h %k\n' captures/linux.png)
-        if (( width < 500 || height < 360 || colors < 32 )); then
-            echo "Unexpected GTK window: $width x $height, $colors colors"
-            exit 1
-        fi
+        xdotool windowfocus --sync "$window"
+        for page in join join-local host profile guide; do
+            case "$page" in
+                join) xdotool key --window "$window" ctrl+1 ctrl+Page_Up ;;
+                join-local) xdotool key --window "$window" ctrl+Page_Down ;;
+                host) xdotool key --window "$window" ctrl+2 ;;
+                profile) xdotool key --window "$window" ctrl+3 ;;
+                guide) xdotool key --window "$window" ctrl+4 ;;
+            esac
+            sleep 1
+            image="captures/launcher-$page-linux.png"
+            import -window "$window" "$image"
+            read -r width height colors < <(identify -format '%w %h %k\n' "$image")
+            if (( width < 500 || height < 360 || colors < 32 )); then
+                echo "Unexpected GTK window in $image"
+                exit 1
+            fi
+        done
+        # Compare rendered pixels so a failed navigation shortcut cannot produce five identical captures.
+        for page in join-local host profile guide; do
+            if compare -metric AE captures/launcher-join-linux.png "captures/launcher-$page-linux.png" null: 2>/dev/null; then
+                echo "Navigation to $page did not change the rendered launcher"
+                exit 1
+            fi
+        done
         if grep -q 'Traceback (most recent call last)' captures/application.log; then
             cat captures/application.log
             exit 1
