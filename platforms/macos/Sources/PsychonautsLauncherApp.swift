@@ -94,9 +94,9 @@ struct ControlSettingsData: Codable, Equatable {
     var controller_swap_abxy: Bool = false
     var keyboard_bindings: [String: String] = ControlPresets.modernKeyboard
     var gamepad_bindings: [String: String] = ControlPresets.modernGamepad
+}
 
-    init() {}
-
+extension ControlSettingsData {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         modern_cam_horiz = try c.decodeIfPresent(Bool.self, forKey: .modern_cam_horiz) ?? true
@@ -1801,7 +1801,7 @@ struct ContentView: View {
             if let pending = pendingSave {
                 pending.cancel()
                 pendingSave = nil
-                saveNow()
+                saveImmediate()
             }
             profileWatchTimer?.invalidate()
             profileWatchTimer = nil
