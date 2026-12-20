@@ -9,6 +9,10 @@ Before submitting a pull request, make sure your changes follow both rules:
 1. **No copyrighted game files:** Never commit `Psychonauts.exe`, `.pkg`, `.ppf`, `.lpf`, `.lub`, `.plb`, `.jan`, `.isb`, `.bik`, `.dds`, or raw decompiled copies of Double Fine's original Lua scripts.
 2. **MIT clean-room compatibility:** [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) is licensed under GPLv3 (post-November 2026). Do not copy-paste GPLv3 source files into `psycoopdx`. Record factual findings (offsets, symbol names, Lua API signatures) and write clean MIT-licensed code in `src/adapter/`.
 
+## Finding Your Way Around
+
+Read [Working on psycoopdx Without the Game](docs/developer-guide.md) first. It shows where each feature is, how psycoopdx controls the game, and how to look up game functions, scripts, animations and sounds. Changes should cover Windows, Linux and macOS together.
+
 ## Running Tests Before Opening a PR
 
 ```bash

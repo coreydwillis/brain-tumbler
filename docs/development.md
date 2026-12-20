@@ -1,5 +1,7 @@
 # Development Guide
 
+How to build and test psycoopdx. To find where something is, see [Working on psycoopdx Without the Game](developer-guide.md).
+
 ## Building from Source
 
 ### Linux (64-bit Core Library & Tests)
