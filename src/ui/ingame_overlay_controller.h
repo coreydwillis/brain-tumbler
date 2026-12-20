@@ -343,11 +343,11 @@ public:
                 if (pslot >= 0 && pslot < static_cast<int>(kMaxPlayers)) {
                     net.enter_world_portal(static_cast<std::uint8_t>(pslot), adapter);
                 }
-            } else if (e_pressed && net.hub_warp_portal() && net.are_all_areas_unlocked() && adapter.is_in_hub_portal()) {
+            } else if (e_pressed && net.hub_warp_portal() && adapter.is_in_hub_portal()) {
                 portal_picker_open_ = true;
                 portal_category_ = static_cast<int>(WorldCategory::MentalWorldsI);
                 portal_selected_ = 0;
-                portal_action_mode_ = 1; // Solo Jump default inside Hub Portal; TAB toggles Drop Portal / Party Warp
+                portal_action_mode_ = 1; // Solo Jump default inside Hub Portal; Space toggles Drop Portal / Party Warp
                 adapter.play_sound_cue("MenuPopup");
             }
         }
@@ -527,7 +527,7 @@ private:
             items.push_back({MenuActionId::VisitCollectiveUnconscious,
                              "Visit Collective Unconscious (Mental Door Room)", "/cu"});
         }
-        if (net.are_all_areas_unlocked() && (net.hub_warp_portal() || is_host)) {
+        if (net.hub_warp_portal() || (net.are_all_areas_unlocked() && is_host)) {
             items.push_back({MenuActionId::OpenWarpPortal,
                              "Drop Psychic Portal / Warp (48 Maps)...", "PORTAL"});
         }

@@ -2150,9 +2150,9 @@ bool CoopNetworkManager::goto_world(const std::string& world_query, EngineAdapte
     if (*resolved == "CAMA") {
         return return_to_main_hub(adapter);
     }
-    if (is_coop_gated()) {
+    if (is_coop_gated() && !hub_warp_portal_) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: unlock areas by playing, or enable Free-Roam Override (/freeroam on).");
+        adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: unlock areas by playing, or enable Free-Roam Override (/freeroam on) or Hub Warp Portal (/portal).");
         return false;
     }
     std::string blocked_mode;
@@ -2197,9 +2197,9 @@ bool CoopNetworkManager::enter_collective_unconscious(EngineAdapter& adapter) {
         adapter.show_hud_message("[psycoopdx] Collective Unconscious travel is disabled during active " + blocked_mode + " rounds.");
         return false;
     }
-    if (is_coop_gated() && !unlock_all_items()) {
+    if (is_coop_gated() && !unlock_all_items() && !hub_warp_portal_) {
         adapter.play_sound_cue("MenuCancel");
-        adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: enable Free-Roam (/freeroam on) or All Items (/allitems on) to jump directly to the Collective Unconscious.");
+        adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: enable Free-Roam (/freeroam on), Hub Warp Portal (/portal), or All Items (/allitems on) to jump directly to the Collective Unconscious.");
         return false;
     }
     stop_spectate(&adapter, false);
@@ -2334,9 +2334,9 @@ bool CoopNetworkManager::drop_world_portal(const std::string& dest_query, Engine
             adapter.show_hud_message("[psycoopdx] Destination portals are disabled during active " + blocking_mode + " rounds (Town Portal to Hub still works!).");
             return false;
         }
-        if (is_coop_gated() && !(dest_code == "CU" && unlock_all_items())) {
+        if (is_coop_gated() && !hub_warp_portal_ && !(dest_code == "CU" && unlock_all_items())) {
             adapter.play_sound_cue("MenuCancel");
-            adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: drop a Town Portal to Main Hub (/townportal) or enable /freeroam on for any-map portals.");
+            adapter.show_hud_message("[psycoopdx] Co-op Gated Mode: drop a Town Portal to Main Hub (/townportal) or enable /portal or /freeroam on for any-map portals.");
             return false;
         }
     }
@@ -4554,7 +4554,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (dst_level != "CAMA") {
                 if (is_teleport_blocked_by_mode()) return;
-                if (is_coop_gated() && !(dst_level == "CU" && unlock_all_items_)) return;
+                if (is_coop_gated() && !hub_warp_portal_ && !(dst_level == "CU" && unlock_all_items_)) return;
                 if (dst_level != "CU" && !WorldRegistry::resolve_level_code(dst_level).has_value()) return;
             }
             WorldPortal p{};

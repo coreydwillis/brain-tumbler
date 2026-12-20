@@ -4131,11 +4131,19 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         if bob > 25 then bob = 50 - bob end
         bob = (bob - 12.5) * 1.3
 
+        local cur_base = __psycoop_level or ""
+        if strlen and strsub and strlen(cur_base) > 6 and strsub(cur_base, -6) == "_NIGHT" then
+            cur_base = strsub(cur_base, 1, strlen(cur_base) - 6)
+        end
         local k, wp = next(__psycoop_world_portals, nil)
         while k ~= nil do
             local ent = __psycoop_world_portal_ents[k]
             local beam = __psycoop_world_portal_beams[k]
-            if wp and wp.src == __psycoop_level and Global and Global.player then
+            local wp_base = (wp and wp.src) or ""
+            if strlen and strsub and strlen(wp_base) > 6 and strsub(wp_base, -6) == "_NIGHT" then
+                wp_base = strsub(wp_base, 1, strlen(wp_base) - 6)
+            end
+            if wp and (wp.src == __psycoop_level or (wp_base ~= "" and wp_base == cur_base)) and Global and Global.player then
                 if (not ent) or (IsDead and IsDead(ent) == 1) then
                     ent = __psycoop_spawn_portal_mesh('PsyCoopDropPortal_' .. k)
                     __psycoop_world_portal_ents[k] = ent
