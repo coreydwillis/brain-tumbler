@@ -2517,12 +2517,48 @@ int main() {
         PSY_CHECK(!host_saw("maxLives") && !host_saw("Boss") && !host_saw("Odd") && !host_saw("PsyCoopPuppet_3"));
         PSY_CHECK(hnet.world_event_count() == 4);
 
+        // Goals need a script-style name.
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::GoalActivate, "", "Find the brain!", "", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::GoalActivate, "", "FindTheBrain", "", false}));
+        pump(8);
+        PSY_CHECK(host_saw("FindTheBrain") && !host_saw("Find the brain!"));
+        PSY_CHECK(hnet.world_event_count() == 5);
+
+        // With the host in the same level: hits must be game-sized, and a revive must name a
+        // connected player in that level.
+        had.level = "CASA";
+        pump(10);
+        had.applied.clear();
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EnemyDamage, "CASA", "Censor01", "3", true}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EnemyDamage, "CASA", "Censor02", "99999", true}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EnemyDamage, "CASA", "Censor03", "hl:2", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EnemyDamage, "CASA", "Censor04", "hl:-5", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EnemyDamage, "CASA", "Censor05", "nan", true}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EnemyDamage, "CASA", "Censor06", "melee", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", "UP", "7", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", "WARP", "0", false}));
+        pump(10);
+        auto host_applied = [&](WorldEventKind kind, const std::string& key) {
+            for (const auto& ev : had.applied) {
+                if (ev.kind == kind && ev.key == key) return true;
+            }
+            return false;
+        };
+        PSY_CHECK(host_applied(WorldEventKind::EnemyDamage, "Censor01") && host_applied(WorldEventKind::EnemyDamage, "Censor03") &&
+                  host_applied(WorldEventKind::EnemyDamage, "Censor06"));
+        PSY_CHECK(!host_applied(WorldEventKind::EnemyDamage, "Censor02") && !host_applied(WorldEventKind::EnemyDamage, "Censor04") &&
+                  !host_applied(WorldEventKind::EnemyDamage, "Censor05"));
+        PSY_CHECK(!host_applied(WorldEventKind::ReviveAction, "UP") && !host_applied(WorldEventKind::ReviveAction, "WARP"));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::ReviveAction, "CASA", "UP", "0", false}));
+        pump(8);
+        PSY_CHECK(host_applied(WorldEventKind::ReviveAction, "UP"));
+
         // A burst far beyond normal play is cut off.
         for (int i = 0; i < 120; ++i) {
             cnet.publish_world_event(WorldEvent{WorldEventKind::GoalActivate, "", "FloodGoal" + std::to_string(i), "", false});
         }
         pump(10);
-        PSY_CHECK(hnet.world_event_count() < 4 + 120);
+        PSY_CHECK(hnet.world_event_count() < 5 + 120);
 
         // A collected item scores once. Sending it again, or with an id that isn't its name's hash, does nothing.
         (void)hnet.drain_collected_records();

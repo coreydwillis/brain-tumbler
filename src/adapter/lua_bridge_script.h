@@ -6990,6 +6990,8 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
         if isNum == 1 then
             local amt = tonumber and tonumber(val) or 1
             if not amt or amt <= 0 then amt = 1 end
+            -- The host refuses hits above this; a game hit is never this big.
+            if amt > 1000 then return end
             if ent.takeDamage then
                 ent:takeDamage(amt)
             elseif ent.onDamage then
@@ -7000,6 +7002,7 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
         elseif val and strfind and strfind(val, "hl:", 1, 1) == 1 then
             local num_s = strsub and strsub(val, 4) or "1"
             local delta = tonumber and tonumber(num_s) or 1
+            if not delta or delta <= 0 or delta > 100 then return end
             if ent.subtractHealthLevel then
                 ent:subtractHealthLevel(delta)
             elseif ent.takeDamage then
