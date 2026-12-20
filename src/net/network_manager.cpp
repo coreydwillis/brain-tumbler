@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -3227,6 +3228,95 @@ std::string CoopNetworkManager::world_event_dedup_key(const WorldEvent& ev) {
     return "U:" + ev.scope + ":" + ev.key;
 }
 
+namespace {
+
+// Save keys the game keeps per player. Mirrors __psycoop_is_local_only_save_key in the Lua
+// bridge, which never sends them, so a peer that sends one isn't a normal client.
+bool is_local_only_save_key(const std::string& k) {
+    static const std::unordered_set<std::string> kKeys = {
+        "lastSubLevel", "playerRespawnPointName", "bLoadedFromMainMenu", "bLoadedFromSavedGame",
+        "bFord2ScavengerProxPlayed", "bPlayedCrazyFordIntro", "bSaveGame", "NextEncouragement",
+        "NeedRankIncrement", "PsiBallColor", "bUsedSalts", "GoalBlingQueue", "rank", "maxHealth",
+        "psiHealth", "maxLives", "dartLives", "arrowheads", "numUnredeemedPsitanium",
+        "psiBlastMaxAmmo", "psiBlastAmmo", "confusionMaxAmmo", "confusionAmmo", "figmentPoints",
+        "cardsInInv", "coresInInv", "websInInv", "cardsRedeemed", "cobwebsRedeemed",
+        "totalBrainsHeld", "totalBrainsRedeemed", "numUnredeemedScavengerHuntItems",
+        "numRedeemedScavengerHuntItems", "totalVaults", "baggageMatched", "PSImarkers",
+        "PSIChallengeCards", "PSIChallengeCores", "cobwebs", "figmentsFromLevel", "totalFigments",
+        "brainsFromLevel", "vaultCountFromLevel", "scavItemsFromLevel", "EmotionalBaggageSolved",
+        "figmentPointsFromEntireLevel", "vaultsFromEntireLevel", "cobwebsFromEntireLevel",
+    };
+    if (k.empty() || kKeys.count(k)) return true;
+    return k.find("InstaHintFord") != std::string::npos || k.find("Respawn") != std::string::npos ||
+           k.find("SplineFigmentTVSize") != std::string::npos;
+}
+
+// Messages the Lua bridge relays. Mirrors __psycoop_is_synced_world_msg.
+bool is_synced_world_message(const std::string& m) {
+    static const std::unordered_set<std::string> kMessages = {
+        "Open", "OpenDoor", "Close", "Unlock", "Activate", "Deactivate", "Switch", "Toggle",
+        "LowerBridge", "RaiseBridge", "Die", "Death", "Kill", "Shatter", "Explode", "Break",
+        "Destroyed", "Collected", "VaultOpened",
+    };
+    return kMessages.count(m) > 0;
+}
+
+// A shared inventory item may only spawn a prop class, such as global.props.CobwebDuster.
+bool is_inventory_item_class(const std::string& cls) {
+    if (cls.empty()) return true; // the receiver only looks the item up by name
+    std::string low;
+    low.reserve(cls.size());
+    for (unsigned char c : cls) {
+        if (!std::isalnum(c) && c != '_' && c != '.') return false;
+        low.push_back(static_cast<char>(std::tolower(c)));
+    }
+    const std::size_t pos = low.find(".props.");
+    return pos != std::string::npos && pos > 0 && pos + 7 < low.size() &&
+           low.find('.', pos + 7) == std::string::npos;
+}
+
+} // namespace
+
+bool CoopNetworkManager::take_sender_budget(SenderBudget& b, float capacity, float per_sec) {
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (b.last_sec < 0.0) {
+        b.tokens = capacity;
+    } else {
+        b.tokens = std::min(capacity, b.tokens + static_cast<float>(now - b.last_sec) * per_sec);
+    }
+    b.last_sec = now;
+    if (b.tokens < 1.0f) return false;
+    b.tokens -= 1.0f;
+    return true;
+}
+
+// The host checks each client's world event before applying, saving or relaying it, because
+// every other player's game applies what the host relays.
+bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev) {
+    const auto& players = session_.network_players();
+    const bool transient = (ev.kind == WorldEventKind::EnemyDamage || ev.kind == WorldEventKind::TeamHeal ||
+                            ev.kind == WorldEventKind::ReviveAction);
+    if (!take_sender_budget(transient ? combat_event_budget_[sender] : world_event_budget_[sender],
+                            transient ? 64.0f : 48.0f, transient ? 32.0f : 12.0f)) {
+        return false;
+    }
+    switch (ev.kind) {
+        case WorldEventKind::SavedVar:
+            return !is_local_only_save_key(ev.key);
+        case WorldEventKind::EntityMessage:
+            return ev.scope == players[sender].level_code && is_synced_world_message(ev.value);
+        case WorldEventKind::EntityDestroy:
+        case WorldEventKind::EnemyDamage:
+        case WorldEventKind::TeamHeal:
+        case WorldEventKind::ReviveAction:
+            return ev.scope == players[sender].level_code;
+        case WorldEventKind::InventoryItem:
+            return is_inventory_item_class(ev.value);
+        default:
+            return true;
+    }
+}
+
 bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
     const std::uint8_t k = static_cast<std::uint8_t>(ev.kind);
     if (k < static_cast<std::uint8_t>(WorldEventKind::SavedVar) ||
@@ -3543,6 +3633,19 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     } else if (cmd == "FULL" || cmd == "RATE_LIMIT") {
         adapter.show_hud_message("[psycoopdx] PsyNet relay busy (" + cmd + ") - try again shortly.");
     }
+}
+
+// Keeps a peer's progression inside what the game can hold. Everyone merges it with max/OR into
+// their own save, so an impossible value would stick for the whole lobby.
+void CoopNetworkManager::clamp_saved_progression(SavedProgression& p) {
+    p.unlocked_powers &= kPsiAll;
+    p.psi_rank = std::clamp<std::uint16_t>(p.psi_rank, 1, 101);
+    p.arrowheads = std::min<std::uint16_t>(p.arrowheads, 9999);
+    p.psi_cards = std::min<std::uint16_t>(p.psi_cards, 999);
+    p.psi_cores = std::min<std::uint16_t>(p.psi_cores, 999);
+    p.cobwebs = std::min<std::uint16_t>(p.cobwebs, 999);
+    p.collected_brains_mask &= (1u << 19) - 1u;  // 19 camper brains
+    p.scavenger_items_mask &= (1u << 16) - 1u;   // 16 scavenger hunt items
 }
 
 void CoopNetworkManager::merge_saved(SavedProgression& dst, const SavedProgression& src) {
@@ -4117,8 +4220,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         }
 
         case PacketType::SavedDelta: {
-            const SavedProgression incoming = r.read_saved();
+            SavedProgression incoming = r.read_saved();
             if (!r.ok()) return;
+            clamp_saved_progression(incoming);
             const SavedProgression before = saved_;
             merge_saved(saved_, incoming);
             adapter.apply_saved_progression(saved_);
@@ -4147,8 +4251,19 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 !players[hdr.sender_global_index].is_area_host) {
                 return;
             }
+            const EntityState* prev = entity_store_.find(entity.level_code, entity.entity_id);
+            const bool was_collected = prev && (prev->flags & kEntityCollected);
+            if (role_ == NetworkRole::Host && hdr.sender_global_index != local_global_index_ &&
+                (entity.flags & kEntityCollected)) {
+                // A collected item is named, and its id is that name's hash, as publish_collected_entity
+                // sends it. Re-sending an item already collected scores nothing and isn't relayed.
+                if (entity.entity_name.empty() || entity.entity_id != hash_entity_name(entity.entity_name) ||
+                    was_collected || !take_sender_budget(collect_budget_[hdr.sender_global_index], 32.0f, 8.0f)) {
+                    return;
+                }
+            }
             const bool applied = entity_store_.apply(entity);
-            if (applied && (entity.flags & kEntityCollected) && !entity.entity_name.empty()) {
+            if (applied && !was_collected && (entity.flags & kEntityCollected) && !entity.entity_name.empty()) {
                 if (role_ == NetworkRole::Host) {
                     pending_collected_records_.push_back(
                         CollectedRecord{hdr.sender_global_index, entity.level_code, entity.entity_name});
@@ -4176,6 +4291,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             ev.is_number = r.read_bool();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (!sanitize_world_event(ev)) return;
+            if (role_ == NetworkRole::Host && hdr.sender_global_index != local_global_index_ &&
+                !host_accepts_world_event(hdr.sender_global_index, ev)) {
+                return;
+            }
 
             const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage ||
                                            ev.kind == WorldEventKind::TeamHeal ||

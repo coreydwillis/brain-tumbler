@@ -2917,6 +2917,22 @@ if __psycoop_helpers_loaded == 1 then return end
         return 0
     end
 
+    -- Checks an event from another player before it touches this game. These are the same
+    -- rules the bridge uses for what it sends, so a normal peer never trips them.
+    function __psycoop_accept_remote_event(kind, key, val)
+        if kind == "S" then
+            if __psycoop_is_local_only_save_key(key) == 1 then return 0 end
+        elseif kind == "SM" then
+            if __psycoop_is_synced_world_msg(val) ~= 1 then return 0 end
+        elseif kind == "INV" then
+            if type(val) == "string" and val ~= "" then
+                if not strfind or not strlower then return 0 end
+                if not strfind(strlower(val), "^[%w_]+%.props%.[%w_]+$") then return 0 end
+            end
+        end
+        return 1
+    end
+
 )lua"
 R"lua(    function __psycoop_call_exact(fn, args)
         local n = args.n or 0
@@ -3166,6 +3182,7 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
 
     function __psycoop_apply_world_event(kind, scope, key, val, isNum)
         if not key or key == "" then return end
+        if __psycoop_accept_remote_event and __psycoop_accept_remote_event(kind, key, val) ~= 1 then return end
         __psycoop_remote_event = 1
         if kind == "S" then
             local v = val
@@ -3265,6 +3282,7 @@ R"lua(                Global.goalManager:deactivate(key)
         if not name or name == "" or not FindScriptObject then return end
         local obj = FindScriptObject(name)
         if not obj then return end
+        if obj == (Global and Global.player) or obj == __psycoop_local_avatar then return end
         __psycoop_remote_collecting = 1
         if CollectiblePickedUp then
             CollectiblePickedUp(obj)
