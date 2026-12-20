@@ -85,7 +85,7 @@ public:
         int count = 0;
         for (std::size_t i = 0; i < players.size(); ++i) {
             if (!players[i].connected) continue;
-            if (net.dedicated_server() && i == net.local_global_index()) continue;
+            if (!net.is_mode_player(i)) continue;
             if (count++) names << ",";
             names << "\"" << json_escape(players[i].display_name) << "\"";
         }
@@ -139,7 +139,15 @@ public:
             if (!out) return;
             out << body;
         }
-        std::filesystem::rename(tmp, dir_ / "status.json", ec);
+        // rename won't replace an existing file on Windows, so remove it and try again
+        const auto dst = dir_ / "status.json";
+        std::filesystem::rename(tmp, dst, ec);
+        if (ec) {
+            std::filesystem::remove(dst, ec);
+            ec.clear();
+            std::filesystem::rename(tmp, dst, ec);
+            if (ec) std::filesystem::remove(tmp, ec);
+        }
     }
 
     void tick(float dt, CoopNetworkManager& net, GameModeManager& gm, EngineAdapter& adapter) {

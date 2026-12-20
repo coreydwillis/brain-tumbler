@@ -49,7 +49,6 @@ class ServerSettings:
     host_name: str = "Server"                  # what players see in the roster
     password: str = ""
     gamemode: str = "coop"
-    playlist: bool = False                     # rotate party modes (votes stay on either way)
     public: bool = True
     directory: str = DEFAULT_DIRECTORY         # PsyNet server, host:port; empty = LAN / direct IP only
     room_code: str = ""                        # empty = make one and keep it across restarts
