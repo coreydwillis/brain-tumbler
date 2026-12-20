@@ -4061,7 +4061,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (changed && hdr.sender_global_index != local_global_index_) {
                 const auto& cdef = CharacterRegistry::find_by_id(character);
-                adapter.play_random_sound_cue(cdef.joined_spawn_cues());
+                adapter.play_puppet_voice(hdr.sender_global_index, cdef.joined_spawn_cues());
                 adapter.show_hud_message("[psycoopdx] " + players[hdr.sender_global_index].display_name +
                                          " switched to " + cdef.display_name);
             }
@@ -4363,7 +4363,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (is_emote) {
                 if (players[hdr.sender_global_index].level_code == last_local_level_) {
                     const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
-                    adapter.play_sound_cue(CharacterRegistry::select_emote_voice_cue(sender_cdef, emote_slot));
+                    adapter.play_puppet_voice(hdr.sender_global_index, CharacterRegistry::select_emote_voice_cue(sender_cdef, emote_slot));
                     const std::string remote_anim = CharacterRegistry::select_emote_anim(sender_cdef, emote_slot);
                     std::string safe_anim;
                     safe_anim.reserve(remote_anim.size());

@@ -1348,11 +1348,20 @@ def run_gui(
             )
             self.online_group.add(self.online_empty_row)
             body.append(self.online_group)
+            self.online_results_group = Adw.PreferencesGroup()
+            self.online_results_scroll = Gtk.ScrolledWindow(
+                child=self.online_results_group,
+                hscrollbar_policy=Gtk.PolicyType.NEVER,
+                vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                propagate_natural_height=True,
+                max_content_height=340,
+            )
+            body.append(self.online_results_scroll)
 
             # Section 2: Join by Room Code / Invite
             self.direct_group = Adw.PreferencesGroup(
-                title=esc("Join by Room Code or Invite"),
-                description=esc("Enter a bare Room Code (e.g. CAMP-571), Online Invite (CAMP-571@host:27779), psycoop:// link, PSY-... code, or IP:Port."),
+                title=esc("Join with an invite"),
+                description=esc("Paste an invite or enter a room code."),
             )
             self.join_code_row = Adw.EntryRow(title="Room Code (CAMP-571), Invite, psycoop://, or IP:Port", text="")
             self.join_code_row.connect("changed", lambda *_: self._refresh_join_code_classification())
@@ -2888,7 +2897,7 @@ def run_gui(
             if reachable is None:
                 reachable = self._online_last_reachable
             for row in self._online_rows:
-                self.online_group.remove(row)
+                self.online_results_group.remove(row)
             self._online_rows.clear()
             rhost, rport = self._online_relay_target
             query = self.online_search_row.get_text().strip().lower() if hasattr(self, "online_search_row") else ""
@@ -2938,7 +2947,7 @@ def run_gui(
                 )
                 btn.set_valign(Gtk.Align.CENTER)
                 row.add_suffix(btn)
-                self.online_group.add(row)
+                self.online_results_group.add(row)
                 self._online_rows.append(row)
 
         def _prompt_password_for_server(self, label: str, on_submit) -> None:

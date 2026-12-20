@@ -284,6 +284,13 @@ public:
         execute_game_lua("if __psycoop_play_random_sfx then __psycoop_play_random_sfx('" + pipe_cues + "', 0, 0) end");
     }
 
+    virtual void play_puppet_voice(std::uint8_t id, const std::string& cues) {
+        if (cues.empty() || cues.size() > 256 ||
+            cues.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_|") != std::string::npos) return;
+        execute_game_lua("if __psycoop_play_random_sfx then __psycoop_play_random_sfx('" +
+                         cues + "', 0, 0, " + std::to_string(id) + ") end");
+    }
+
     // Plays a priority random character voice line (spawn greetings) protected from cutoffs
     virtual void play_priority_random_sound_cue(const std::string& pipe_cues) {
         if (pipe_cues.empty() || pipe_cues.size() > 256) return;

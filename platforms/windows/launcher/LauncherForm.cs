@@ -264,7 +264,19 @@ namespace PsyCoopDX
                     }
                 }
             }
-            finally { Size = originalSize; navigatingBack = false; }
+            finally { Size = originalSize; navigatingBack = false; statusLabel.Text = ""; }
+            ShowPage(1);
+            foreach (var list in new[] { lanList, onlineList })
+            {
+                var handle = list.Handle;
+                try
+                {
+                    for (int row = 0; row < 40; row++) list.Items.Add("Test lobby " + row);
+                    list.TopIndex = 38;
+                    if (list.TopIndex < 1) throw new InvalidOperationException("Lobby list cannot scroll.");
+                }
+                finally { list.Items.Clear(); }
+            }
             navigatingBack = true;
             try { ShowPage(original); }
             finally { navigatingBack = false; }
