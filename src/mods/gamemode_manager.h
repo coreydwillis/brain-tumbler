@@ -192,7 +192,7 @@ public:
     bool start_active_mode_round(CoopNetworkManager& net, EngineAdapter* adapter);
     // Cleanly cancels an active round back to Waiting without changing modes (Host /stopround)
     bool stop_round(CoopNetworkManager& net, EngineAdapter* adapter);
-    // Cycles live across all 8 gameplay modes (Host F11 shortcut)
+    // Cycles live across every gameplay mode (Host F11 shortcut)
     GameMode cycle_mode(CoopNetworkManager& net, EngineAdapter* adapter);
     void reset_scores(CoopNetworkManager& net);
 
@@ -208,6 +208,7 @@ public:
     void set_race_radius(float radius) { race_radius_ = radius; }
     void set_infection_radius(float radius) { infection_radius_ = radius; }
     RoundState round_state(const CoopNetworkManager& net) const;
+    bool round_in_progress(const CoopNetworkManager& net) const; // Hiding or Active
     GameMode current_mode(const CoopNetworkManager& net) const;
 
     static std::int64_t collectible_points_for_name(const std::string& entity_name);
@@ -237,6 +238,9 @@ private:
     void tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_battle_royale(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void restore_bounty_friendly_fire(CoopNetworkManager& net, EngineAdapter* adapter);
+    void clear_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter);
+    void capture_round_roster(const CoopNetworkManager& net);
+    void enforce_round_roster(CoopNetworkManager& net);
     void tick_ready_check(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_duel(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -334,6 +338,21 @@ private:
     float readycheck_remaining_sec_ = 0.0f;
     std::int64_t last_published_readycheck_sec_ = -1;
     int last_chaos_mutator_ = 0;
+    // The rules in force before the first Chaos mutator, which /chaos off puts back.
+    struct ChaosRestorePoint {
+        int gravity_pct = 100;
+        int speed_pct = 100;
+        int scale_pct = 100;
+        bool collision = false;
+        bool friendly_fire = false;
+        bool one_hit_ko = false;
+    };
+    bool chaos_restore_valid_ = false;
+    ChaosRestorePoint chaos_restore_{};
+    // Players connected when an elimination round (Floor Is Lava, Hot Potato, Battle Royale,
+    // Infection) started. Anyone who joins during the round sits it out, or joins the Censors.
+    std::uint32_t round_roster_mask_ = 0;
+    std::uint32_t late_join_handled_mask_ = 0;
     bool playlist_enabled_ = false;
     bool playlist_chaos_ = false;
     std::size_t playlist_cursor_ = 0;

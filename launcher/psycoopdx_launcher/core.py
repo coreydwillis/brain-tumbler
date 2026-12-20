@@ -271,8 +271,12 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
 TIMED_MODES = frozenset({
     "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
     "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
+    "bounty_hunt", "battle_royale",
 })
-SHARED_SCORE_MODES = frozenset({"figment_hunt", "king_of_the_mind", "keep_away"})
+SHARED_SCORE_MODES = frozenset({"figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"})
+# The game clamps these modes' round length and score goal to its own limits.
+ROUND_LIMITS = {"bounty_hunt": (45, 360), "battle_royale": (60, 360)}
+SCORE_LIMITS = {"figment_hunt": (50, 1000), "bounty_hunt": (100, 1000)}
 
 
 def mode_rules_preview(mode: str, round_sec: int, score_goal: int, hide_sec: int, shield_sec: int) -> str:
@@ -282,14 +286,12 @@ def mode_rules_preview(mode: str, round_sec: int, score_goal: int, hide_sec: int
     if mode == "tag":
         details.append(f"{max(1, min(10, shield_sec))}s tag-back shield")
     if mode in TIMED_MODES:
-        details.append(f"{max(30, min(600, round_sec))}s round")
+        low, high = ROUND_LIMITS.get(mode, (30, 600))
+        seconds = max(low, min(high, round_sec))
+        details.append(f"{seconds}s after the sky-drop" if mode == "battle_royale" else f"{seconds}s round")
     if mode in SHARED_SCORE_MODES:
-        maximum = 1000 if mode == "figment_hunt" else 500
-        details.append(f"{max(50, min(maximum, score_goal))} pts to win")
-    if mode == "bounty_hunt":
-        details.extend(("150s round", "250 pts to win"))
-    if mode == "battle_royale":
-        details.append("180s after the sky-drop")
+        low, high = SCORE_LIMITS.get(mode, (50, 500))
+        details.append(f"{max(low, min(high, score_goal))} pts to win")
     if mode == "hot_potato":
         details.append("Starts with a 15s fuse")
     return " · ".join(details)

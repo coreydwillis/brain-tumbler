@@ -274,6 +274,59 @@ std::string GameModeManager::build_podium_summary(const CoopNetworkManager& net)
     return out;
 }
 
+void GameModeManager::capture_round_roster(const CoopNetworkManager& net) {
+    const auto& players = net.session().network_players();
+    round_roster_mask_ = 0;
+    late_join_handled_mask_ = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (players[i].connected) round_roster_mask_ |= (1u << i);
+    }
+}
+
+// A player who joins an elimination round after it started would otherwise arrive alive and
+// could win once everyone who played was out. They sit the round out instead (Infection makes
+// them a Censor), and play from the next round.
+void GameModeManager::enforce_round_roster(CoopNetworkManager& net) {
+    if (round_roster_mask_ == 0) return;
+    if (mode_ != GameMode::FloorIsLava && mode_ != GameMode::HotPotato &&
+        mode_ != GameMode::BattleRoyale && mode_ != GameMode::Infection) return;
+    const RoundState rs = round_state(net);
+    if (rs != RoundState::Hiding && rs != RoundState::Active) return;
+    const auto& players = net.session().network_players();
+    std::uint32_t connected_mask = 0;
+    int roster_connected = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!players[i].connected) {
+            late_join_handled_mask_ &= ~(1u << i); // the slot can be reused by someone new
+            continue;
+        }
+        connected_mask |= (1u << i);
+        if (round_roster_mask_ & (1u << i)) ++roster_connected;
+    }
+    // A slot whose player left is free for the next joiner, who is not that player.
+    round_roster_mask_ &= connected_mask;
+    if (roster_connected < 2) {
+        // Not enough of the original players left to keep going without them.
+        round_roster_mask_ = connected_mask;
+        return;
+    }
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        const std::uint32_t bit = 1u << i;
+        if (!(connected_mask & bit) || (round_roster_mask_ & bit) || (late_join_handled_mask_ & bit)) continue;
+        late_join_handled_mask_ |= bit;
+        auto& pst = net.session().player_sync_table(i);
+        if (mode_ == GameMode::Infection) {
+            pst.set("isSeeker", true);
+            pst.set("isCaught", false);
+            net.send_chat(players[i].display_name + " joined mid-round as a Censor.");
+        } else {
+            pst.set("isSeeker", false);
+            pst.set("isCaught", true);
+            net.send_chat(players[i].display_name + " joined mid-round and will play next round.");
+        }
+    }
+}
+
 void GameModeManager::configure_rules(const GameModeRules& rules) {
     rules_ = rules;
     rules_.hide_time_sec = std::clamp(rules_.hide_time_sec, 5.0f, 120.0f);
@@ -297,6 +350,10 @@ void GameModeManager::configure_rules(const GameModeRules& rules) {
     crown_score_goal_ = std::min<std::int64_t>(rules_.score_goal, 500);
     lava_round_duration_sec_ = rules_.round_time_sec;
     freeze_round_duration_sec_ = rules_.round_time_sec;
+    // Same limits as start_bounty_hunt() and start_battle_royale().
+    bounty_round_duration_sec_ = std::clamp(rules_.round_time_sec, 45.0f, 360.0f);
+    bounty_score_goal_ = std::clamp<std::int64_t>(rules_.score_goal, 100, 1000);
+    br_round_duration_sec_ = std::clamp(rules_.round_time_sec, 60.0f, 360.0f);
 }
 
 void GameModeManager::reset_session() {
@@ -354,6 +411,9 @@ void GameModeManager::reset_session() {
     readycheck_remaining_sec_ = 0.0f;
     last_published_readycheck_sec_ = -1;
     last_chaos_mutator_ = 0;
+    chaos_restore_valid_ = false;
+    round_roster_mask_ = 0;
+    late_join_handled_mask_ = 0;
     playlist_enabled_ = false;
     playlist_chaos_ = false;
     playlist_cursor_ = 0;
@@ -455,9 +515,17 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     last_published_cooldown_ = -1;
     initial_seeker_mask_ = 0;
     freeze_grace_sec_.fill(0.0f);
+    round_roster_mask_ = 0;
+    late_join_handled_mask_ = 0;
     if (net.role() != NetworkRole::Host) return;
     cancel_active_duel(net, adapter);
     restore_bounty_friendly_fire(net, adapter);
+    // Chaos mutators are for party modes. Co-op, Free-Roam and Boss Rush go back to the
+    // host's own rules, so a Glass Cannon one-hit KO doesn't follow players into a boss fight.
+    if (last_chaos_mutator_ != 0 &&
+        (mode == GameMode::Coop || mode == GameMode::FreeRoam || mode == GameMode::BossRush)) {
+        clear_chaos_mutator(net, adapter);
+    }
 
     const char* mode_name = "coop";
     std::string mode_brief = "Co-op Campaign: Shared world, collectibles, PSI powers & F4 Psychic Rally!";
@@ -1177,6 +1245,8 @@ void GameModeManager::start_infection(CoopNetworkManager& net,
         pst.set("streak", static_cast<std::int64_t>(0));
     }
 
+    capture_round_roster(net);
+
     if (!arena_level.empty()) {
         bool any_other_level = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -1408,6 +1478,8 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
     last_observed_round_state_ = RoundState::Waiting;
     initial_seeker_mask_ = 0;
     freeze_grace_sec_.fill(0.0f);
+    round_roster_mask_ = 0;
+    late_join_handled_mask_ = 0;
     cancel_active_duel(net, adapter);
     restore_bounty_friendly_fire(net, adapter);
 
@@ -3259,6 +3331,11 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     return false;
 }
 
+bool GameModeManager::round_in_progress(const CoopNetworkManager& net) const {
+    const RoundState rs = round_state(net);
+    return rs == RoundState::Hiding || rs == RoundState::Active;
+}
+
 RoundState GameModeManager::round_state(const CoopNetworkManager& net) const {
     auto val = net.session().global_sync_table().get("roundState");
     if (val.has_value() && std::holds_alternative<std::int64_t>(*val)) {
@@ -3371,6 +3448,8 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         last_observed_round_state_ = round_state(net);
         return;
     }
+
+    enforce_round_roster(net);
 
     if (mode_ == GameMode::Coop || mode_ == GameMode::FreeRoam) {
         tick_coop(net);
@@ -4625,6 +4704,8 @@ void GameModeManager::start_floor_is_lava(CoopNetworkManager& net,
         pst.set("score", static_cast<std::int64_t>(0));
     }
 
+    capture_round_roster(net);
+
     if (!arena_level.empty()) {
         bool any_other_level = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -5049,6 +5130,8 @@ void GameModeManager::start_hot_potato(CoopNetworkManager& net,
         pst.set("tags", static_cast<std::int64_t>(0));
     }
 
+    capture_round_roster(net);
+
     if (!arena_level.empty()) {
         bool any_other_level = false;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -5293,6 +5376,21 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
     }
 }
 
+void GameModeManager::clear_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter) {
+    if (net.role() != NetworkRole::Host) return;
+    // Put back what the host had before the first mutator, not hard-coded defaults.
+    const ChaosRestorePoint r = chaos_restore_valid_ ? chaos_restore_ : ChaosRestorePoint{};
+    chaos_restore_valid_ = false;
+    last_chaos_mutator_ = 0;
+    net.set_physics_modifiers(r.gravity_pct, r.speed_pct, adapter);
+    net.set_player_scale_pct(r.scale_pct, adapter);
+    net.set_player_collision(r.collision, adapter);
+    net.set_friendly_fire(r.friendly_fire, adapter);
+    net.set_one_hit_ko(r.one_hit_ko, adapter);
+    net.session().global_sync_table().set("chaosMutator", std::string(""));
+    net.send_chat("Chaos Mutators OFF - physics, scale and combat rules are back to the host's settings.");
+}
+
 void GameModeManager::apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter, int mutator_idx) {
     if (net.role() != NetworkRole::Host) return;
     int chosen = mutator_idx;
@@ -5300,16 +5398,25 @@ void GameModeManager::apply_chaos_mutator(CoopNetworkManager& net, EngineAdapter
         // Cycle/roll across 1..5 without repeating the last mutator
         chosen = (last_chaos_mutator_ % 5) + 1;
     }
-    last_chaos_mutator_ = std::clamp(chosen, 0, 5);
+    chosen = std::clamp(chosen, 0, 5);
+    // Bounty Hunt and Battle Royale turn PvP on for the round and restore it afterwards.
+    // A mutator changing PvP mid-round would end the round with the wrong setting.
+    if (round_in_progress(net) &&
+        (current_mode(net) == GameMode::BountyHunt || current_mode(net) == GameMode::BattleRoyale)) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] Chaos mutators can change after this round ends.");
+        return;
+    }
+    if (chosen != 0 && last_chaos_mutator_ == 0 && !chaos_restore_valid_) {
+        chaos_restore_ = ChaosRestorePoint{
+            net.gravity_pct(), net.player_speed_pct(), net.player_scale_pct(),
+            net.player_collision(), net.friendly_fire(), net.one_hit_ko(),
+        };
+        chaos_restore_valid_ = true;
+    }
+    last_chaos_mutator_ = chosen;
     auto& g = net.session().global_sync_table();
     if (last_chaos_mutator_ == 0) {
-        net.set_physics_modifiers(100, 100, adapter);
-        net.set_player_scale_pct(100, adapter);
-        net.set_player_collision(false, adapter);
-        net.set_friendly_fire(false, adapter);
-        net.set_one_hit_ko(false, adapter);
-        g.set("chaosMutator", std::string(""));
-        net.send_chat("Chaos Mutators OFF - all physics, scale, and combat rules restored to Normal.");
+        clear_chaos_mutator(net, adapter);
         return;
     }
     std::string label;
@@ -5407,7 +5514,7 @@ void GameModeManager::set_party_playlist(CoopNetworkManager& net,
     if (adapter) adapter->play_sound_cue("GoalAppear");
     net.send_chat(playlist_chaos_
                       ? "PARTY PLAYLIST: CHAOS ON! Auto-rotating party modes + fresh Chaos Mutators every round! (/nextmode to skip)"
-                      : "PARTY PLAYLIST: ON! Auto-rotating through all 12 party modes after each round! (/nextmode to skip)");
+                      : "PARTY PLAYLIST: ON! Auto-rotating through every party mode after each round! (/nextmode to skip)");
 }
 
 GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
@@ -5438,7 +5545,7 @@ GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
         playlist_cursor_ = (playlist_cursor_ + 1) % kCount;
     }
     set_mode(net, next, adapter);
-    if (playlist_chaos_) {
+    if (playlist_chaos_ && next != GameMode::BossRush) {
         apply_chaos_mutator(net, adapter, -1);
     }
     if (auto_start) {
@@ -5481,6 +5588,11 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
             if (c1 == std::string::npos || c2 == std::string::npos) continue;
             const std::string kind = req.substr(0, c1);
             const std::string tgt = req.substr(c1 + 1, c2 - c1 - 1);
+            // Changing the mode or the rules mid-round would abort or unbalance it.
+            if ((kind == "mode" || kind == "rule") && round_in_progress(net)) {
+                net.send_chat("Votes to change the mode or rules can start once this round ends.");
+                continue;
+            }
             if (kind == "world") {
                 if (net.is_coop_gated() || net.is_teleport_blocked_by_mode()) continue;
                 auto resolved = WorldRegistry::resolve_level_code(tgt);
@@ -5592,6 +5704,8 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
             } else {
                 net.broadcast_warp(tgt, adapter);
             }
+        } else if ((knd == "mode" || knd == "rule") && round_in_progress(net)) {
+            net.send_chat("Vote result held: the mode and rules can change once this round ends.");
         } else if (knd == "mode") {
             handle_chat_command(net, adapter, "/mode " + tgt);
         } else if (knd == "rule") {
@@ -6322,6 +6436,8 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
             br_prev_hp_[i] = static_cast<float>(net.latest_player_state(i).health);
         }
     }
+    capture_round_roster(net);
+
 
     auto& g = net.session().global_sync_table();
     g.set("gamemode", std::string("battle_royale"));
