@@ -1,7 +1,9 @@
 """Checks release downloads against a signed list of SHA-256 hashes.
 
 Each release carries SHA256SUMS (lines of "<hex>  <file name>") and SHA256SUMS.sig, the
-base64 Ed25519 signature of SHA256SUMS. The release workflow signs with a key kept as a
+base64 Ed25519 signature of release_message(tag, SHA256SUMS): the release's tag on one line,
+then the list. Signing the tag ties the list to its release, so an older release's list and
+files can't be passed off as a newer one. The release workflow signs with a key kept as a
 GitHub secret; the public half is RELEASE_SIGNING_PUBLIC_KEY below. A download is used only
 if its hash is in a list that this key signed.
 
@@ -111,16 +113,54 @@ def parse_sums(text: str) -> dict[str, str]:
     return sums
 
 
-def signed_sha256(sums_bytes: bytes, signature_text: str, asset_name: str, public_key_b64: str) -> str:
-    """Returns the asset's SHA-256 from a signed SHA256SUMS, or raises ValueError."""
+def release_message(tag: str, sums_bytes: bytes) -> bytes:
+    """What the release workflow signs: the tag, then SHA256SUMS."""
+    return b"PsyCoopDX release " + tag.encode("utf-8") + b"\n" + sums_bytes
+
+
+def signed_sha256(sums_bytes: bytes, signature_text: str, asset_name: str, public_key_b64: str, tag: str) -> str:
+    """Returns the asset's SHA-256 from SHA256SUMS signed for this release tag, or raises ValueError."""
     try:
         public_key = base64.b64decode(public_key_b64.strip(), validate=True)
         signature = base64.b64decode(signature_text.strip(), validate=True)
     except (ValueError, base64.binascii.Error) as exc:
         raise ValueError("The release signature isn't readable.") from exc
-    if not ed25519_verify(public_key, sums_bytes, signature):
-        raise ValueError("The release's file list isn't signed by PsyCoopDX.")
+    if not ed25519_verify(public_key, release_message(tag, sums_bytes), signature):
+        raise ValueError(f"The file list isn't signed by PsyCoopDX for {tag}.")
     digest = parse_sums(sums_bytes.decode("utf-8", "replace")).get(asset_name, "")
     if not digest:
         raise ValueError(f"{asset_name} isn't in the release's signed file list.")
     return digest
+
+
+def _main(argv: list[str]) -> int:
+    """python3 -m psycoopdx_launcher.release_signature SHA256SUMS SHA256SUMS.sig TAG [PUBLIC_KEY]"""
+    import sys
+    if len(argv) not in (3, 4):
+        print(_main.__doc__, file=sys.stderr)
+        return 2
+    sums_path, sig_path, tag = argv[:3]
+    key = argv[3] if len(argv) == 4 else RELEASE_SIGNING_PUBLIC_KEY
+    if not key:
+        print("Give the public key; the launcher doesn't carry one yet.", file=sys.stderr)
+        return 2
+    with open(sums_path, "rb") as fh:
+        sums = fh.read()
+    with open(sig_path, "r", encoding="ascii") as fh:
+        sig = fh.read()
+    try:
+        public_key = base64.b64decode(key.strip(), validate=True)
+        signature = base64.b64decode(sig.strip(), validate=True)
+    except (ValueError, base64.binascii.Error):
+        print("The key or signature isn't readable.", file=sys.stderr)
+        return 1
+    if not ed25519_verify(public_key, release_message(tag, sums), signature):
+        print(f"NOT signed for {tag}.", file=sys.stderr)
+        return 1
+    print(f"SHA256SUMS is signed for {tag}.")
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(_main(sys.argv[1:]))

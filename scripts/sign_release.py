@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Writes SHA256SUMS for every file in a release folder and signs it.
 
-Usage: PSYCOOP_SIGNING_KEY=<base64 private key> python3 scripts/sign_release.py <folder>
+Usage: PSYCOOP_SIGNING_KEY=<base64 private key> python3 scripts/sign_release.py <folder> <tag>
 
 Writes <folder>/SHA256SUMS ("<hex>  <file name>" lines) and <folder>/SHA256SUMS.sig (base64
-Ed25519 signature of SHA256SUMS). If the launchers already carry a public key, the script
-checks that the secret matches it, so a wrong secret can't publish a release that every
-launcher would refuse.
+Ed25519 signature of "PsyCoopDX release <tag>\n" followed by SHA256SUMS). Signing the tag ties
+the list to this release. If the launchers carry a public key, the script checks that all three
+carry the same one and that the secret matches it, so a wrong secret or a mistyped key can't
+publish a release that some launchers would refuse.
 """
 
 import base64
@@ -21,19 +22,34 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIP = {"SHA256SUMS", "SHA256SUMS.sig"}
+LAUNCHER_KEYS = [
+    ("launcher/psycoopdx_launcher/release_signature.py", r'^RELEASE_SIGNING_PUBLIC_KEY = "([^"]*)"'),
+    ("platforms/macos/Sources/LauncherCore/Updates.swift", r'public static let signingPublicKey = "([^"]*)"'),
+    ("platforms/windows/launcher/PsyCoopCore.cs", r'public const string ReleaseSigningPublicKey = "([^"]*)";'),
+]
 
 
-def launcher_public_key() -> str:
-    text = (ROOT / "launcher" / "psycoopdx_launcher" / "release_signature.py").read_text(encoding="utf-8")
-    m = re.search(r'^RELEASE_SIGNING_PUBLIC_KEY = "([^"]*)"', text, re.M)
-    return m.group(1) if m else ""
+def launcher_public_keys() -> dict[str, str]:
+    """The public key each launcher carries. Raises if one can't be found."""
+    keys = {}
+    for rel, pattern in LAUNCHER_KEYS:
+        m = re.search(pattern, (ROOT / rel).read_text(encoding="utf-8"), re.M)
+        if not m:
+            raise RuntimeError(f"Couldn't find the signing public key in {rel}.")
+        keys[rel] = m.group(1)
+    return keys
+
+
+def release_message(tag: str, sums: bytes) -> bytes:
+    return b"PsyCoopDX release " + tag.encode("utf-8") + b"\n" + sums
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 3 or not sys.argv[2].strip():
         print(__doc__, file=sys.stderr)
         return 2
     folder = Path(sys.argv[1])
+    tag = sys.argv[2].strip()
     secret = os.environ.get("PSYCOOP_SIGNING_KEY", "").strip()
     if not secret:
         print("PSYCOOP_SIGNING_KEY isn't set.", file=sys.stderr)
@@ -41,7 +57,16 @@ def main() -> int:
     key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(secret, validate=True))
     public = base64.b64encode(key.public_key().public_bytes(serialization.Encoding.Raw,
                                                             serialization.PublicFormat.Raw)).decode()
-    expected = launcher_public_key()
+    try:
+        keys = launcher_public_keys()
+    except RuntimeError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if len(set(keys.values())) != 1:
+        print("The launchers carry different signing public keys: " +
+              ", ".join(f"{rel}={k or '(empty)'}" for rel, k in keys.items()), file=sys.stderr)
+        return 1
+    expected = next(iter(keys.values()))
     if expected and expected != public:
         print("PSYCOOP_SIGNING_KEY doesn't match the public key in the launchers.", file=sys.stderr)
         return 1
@@ -61,8 +86,8 @@ def main() -> int:
         return 1
     sums = "".join(lines).encode("utf-8")
     (folder / "SHA256SUMS").write_bytes(sums)
-    (folder / "SHA256SUMS.sig").write_text(base64.b64encode(key.sign(sums)).decode() + "\n", encoding="ascii")
-    print(f"Signed {len(lines)} files with key {public}")
+    (folder / "SHA256SUMS.sig").write_text(base64.b64encode(key.sign(release_message(tag, sums))).decode() + "\n", encoding="ascii")
+    print(f"Signed {len(lines)} files for {tag} with key {public}")
     return 0
 
 

@@ -51,6 +51,16 @@ if (-not $verify.Invoke($null, [object[]]@($pk1, "", $sig1)) -or
     $verify.Invoke($null, [object[]]@($pk1, "72", $sig2))) { throw "Release signature check failed the RFC 8032 vectors" }
 $sums = $ed.GetMethod("ParseSums").Invoke($null, [object[]]@(("ab" * 32) + "  PsyCoopDX_9.9.9_Windows_Setup.exe`r`nbad line`n"))
 if ($sums["PsyCoopDX_9.9.9_Windows_Setup.exe"] -ne ("ab" * 32)) { throw "SHA256SUMS parsing failed" }
+$sumsBytes = [Text.Encoding]::UTF8.GetBytes(("ab" * 32) + "  PsyCoopDX_9.9.9_Windows_Setup.exe`n")
+$signed = $ed.GetMethod("SignedSha256")
+$fixturePub = "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg="
+$fixtureSig = "yd9+Qk22c6IHm4geoY+DwZFpH9R064Tfw3qzeXd7m9/GGF3j26XKHzwZH07FQc/LQx3A1mGG6MgIBYlhp1syCg=="
+if ($signed.Invoke($null, [object[]]@($sumsBytes, $fixtureSig, "PsyCoopDX_9.9.9_Windows_Setup.exe", "v9.9.9", $fixturePub)) -ne ("ab" * 32)) {
+    throw "A list signed for v9.9.9 was refused"
+}
+$replayRefused = $false
+try { [void]$signed.Invoke($null, [object[]]@($sumsBytes, $fixtureSig, "PsyCoopDX_9.9.9_Windows_Setup.exe", "v10.0.0", $fixturePub)) } catch { $replayRefused = $true }
+if (-not $replayRefused) { throw "A list signed for v9.9.9 was accepted for v10.0.0" }
 $rules = $assembly.GetType("PsyCoopDX.PsyCoopData").GetMethod("ModeRulesPreview")
 $tag = $rules.Invoke($null, [object[]]@("tag", 90, 300, 15, 5))
 $king = $rules.Invoke($null, [object[]]@("king_of_the_mind", 180, 800, 15, 5))

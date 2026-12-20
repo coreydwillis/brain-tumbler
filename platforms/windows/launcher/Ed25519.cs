@@ -149,8 +149,19 @@ namespace PsyCoopDX
             return sums;
         }
 
-        // Returns the asset's hash from a SHA256SUMS that the given key signed, or throws.
-        public static string SignedSha256(byte[] sums, string signatureBase64, string assetName, string publicKeyBase64)
+        // What the release workflow signs: the tag on one line, then SHA256SUMS. Signing the tag
+        // ties the list to its release, so an older release can't be passed off as a newer one.
+        public static byte[] ReleaseMessage(string tag, byte[] sums)
+        {
+            var head = Encoding.UTF8.GetBytes("PsyCoopDX release " + (tag ?? "") + "\n");
+            var message = new byte[head.Length + sums.Length];
+            Array.Copy(head, message, head.Length);
+            Array.Copy(sums, 0, message, head.Length, sums.Length);
+            return message;
+        }
+
+        // Returns the asset's hash from a SHA256SUMS that the given key signed for this tag, or throws.
+        public static string SignedSha256(byte[] sums, string signatureBase64, string assetName, string tag, string publicKeyBase64)
         {
             byte[] key, sig;
             try
@@ -162,8 +173,8 @@ namespace PsyCoopDX
             {
                 throw new InvalidOperationException("The release signature isn't readable.");
             }
-            if (!Verify(key, sums, sig))
-                throw new InvalidOperationException("The release's file list isn't signed by PsyCoopDX.");
+            if (!Verify(key, ReleaseMessage(tag, sums), sig))
+                throw new InvalidOperationException("The file list isn't signed by PsyCoopDX for " + tag + ".");
             string hex;
             if (!ParseSums(Encoding.UTF8.GetString(sums)).TryGetValue(assetName ?? "", out hex))
                 throw new InvalidOperationException(assetName + " isn't in the release's signed file list.");

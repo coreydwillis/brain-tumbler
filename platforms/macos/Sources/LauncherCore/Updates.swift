@@ -302,7 +302,7 @@ public enum Updates {
     /// Reads SHA256SUMS ("<hex>  <file name>" lines) into a name -> hash map.
     public static func parseSums(_ text: String) -> [String: String] {
         var sums: [String: String] = [:]
-        for raw in text.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
+        for raw in text.split(whereSeparator: { $0.isNewline }) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard line.count > 66 else { continue }
             let hex = String(line.prefix(64)).lowercased()
@@ -317,15 +317,23 @@ public enum Updates {
         return sums
     }
 
-    /// Returns the asset's hash from a SHA256SUMS that the given key signed, or throws.
-    public static func signedSHA256(sums: Data, signature: String, assetName: String, publicKeyBase64: String) throws -> String {
+    /// What the release workflow signs: the tag on one line, then SHA256SUMS. Signing the tag
+    /// ties the list to its release, so an older release can't be passed off as a newer one.
+    public static func releaseMessage(tag: String, sums: Data) -> Data {
+        var message = Data("PsyCoopDX release \(tag)\n".utf8)
+        message.append(sums)
+        return message
+    }
+
+    /// Returns the asset's hash from a SHA256SUMS that the given key signed for this tag, or throws.
+    public static func signedSHA256(sums: Data, signature: String, assetName: String, tag: String, publicKeyBase64: String) throws -> String {
         guard let keyData = Data(base64Encoded: publicKeyBase64.trimmingCharacters(in: .whitespacesAndNewlines)),
               let sigData = Data(base64Encoded: signature.trimmingCharacters(in: .whitespacesAndNewlines)),
               let key = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData) else {
             throw NSError(domain: "psycoopdx", code: 8, userInfo: [NSLocalizedDescriptionKey: "The release signature isn't readable."])
         }
-        guard key.isValidSignature(sigData, for: sums) else {
-            throw NSError(domain: "psycoopdx", code: 9, userInfo: [NSLocalizedDescriptionKey: "The release's file list isn't signed by PsyCoopDX."])
+        guard key.isValidSignature(sigData, for: releaseMessage(tag: tag, sums: sums)) else {
+            throw NSError(domain: "psycoopdx", code: 9, userInfo: [NSLocalizedDescriptionKey: "The file list isn't signed by PsyCoopDX for \(tag)."])
         }
         guard let hex = parseSums(String(decoding: sums, as: UTF8.self))[assetName] else {
             throw NSError(domain: "psycoopdx", code: 10, userInfo: [NSLocalizedDescriptionKey: "\(assetName) isn't in the release's signed file list."])
@@ -343,7 +351,7 @@ public enum Updates {
         }
         let sums = try await fetchSmall(sumsURL, limit: 64 * 1024)
         let sig = try await fetchSmall(sigURL, limit: 1024)
-        return try signedSHA256(sums: sums, signature: String(decoding: sig, as: UTF8.self), assetName: assetName, publicKeyBase64: key)
+        return try signedSHA256(sums: sums, signature: String(decoding: sig, as: UTF8.self), assetName: assetName, tag: update.tag, publicKeyBase64: key)
     }
 
     private static func fetchSmall(_ url: URL, limit: Int) async throws -> Data {
