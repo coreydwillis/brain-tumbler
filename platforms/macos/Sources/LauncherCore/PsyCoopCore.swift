@@ -108,10 +108,13 @@ public struct RelayLobby: Identifiable, Hashable, Sendable {
     public let hostName: String
     public let hasPassword: Bool
     public let serverName: String
+    public let version: Int
+    public var joinable: Bool { version == NetworkUtils.protocolVersion }
 
     public init(roomCode: String, hostIP: String, gamePort: UInt16, playerCount: Int, maxPlayers: Int,
                 gamemode: String, hostLevel: String, hostName: String,
-                hasPassword: Bool = false, serverName: String = "") {
+                hasPassword: Bool = false, serverName: String = "", version: Int = NetworkUtils.protocolVersion) {
+        self.version = version
         self.roomCode = roomCode
         self.hostIP = hostIP
         self.gamePort = gamePort
@@ -801,6 +804,10 @@ public enum NetworkUtils {
         )
     }
 
+    // PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
+    public static let psyNetGame = "psychonauts"
+    public static let protocolVersion = 1
+
     public static func pingRelayServer(relayHost: String, relayPort: UInt16 = 27779) -> RelayPingResult {
         guard isValidHost(relayHost), relayPort > 0 else {
             return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: explainRelayError(relayHost))
@@ -824,7 +831,7 @@ public enum NetworkUtils {
         defer { freeaddrinfo(res) }
 
         let start = Date()
-        let req = Array("PSYRELAY1|PING".utf8)
+        let req = Array("PSYRELAY1|PING|\(psyNetGame)".utf8)
         guard connect(s, first.pointee.ai_addr, first.pointee.ai_addrlen) == 0 else {
             return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: "Unable to connect to the relay.")
         }
@@ -835,6 +842,9 @@ public enum NetworkUtils {
         if n > 0, let line = String(bytes: buf[0..<n], encoding: .utf8) {
             let ms = max(1, Int(Date().timeIntervalSince(start) * 1000))
             let parts = line.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|")
+            if parts.count >= 2, parts[0] == "PSYRELAY1", parts[1] == "UNSUPPORTED_GAME" {
+                return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: "\(relayHost):\(relayPort) doesn't host Psychonauts rooms.")
+            }
             if parts.count >= 2, parts[0] == "PSYRELAY1", parts[1] == "PONG" {
                 let pub = parts.count >= 3 ? (Int(parts[2]) ?? 0) : 0
                 let tot = parts.count >= 4 ? (Int(parts[3]) ?? pub) : pub
@@ -872,7 +882,7 @@ public enum NetworkUtils {
         defer { freeaddrinfo(res) }
 
         let start = Date()
-        let req = Array("PSYRELAY1|LIST2".utf8)
+        let req = Array("PSYRELAY1|LIST3|\(psyNetGame)".utf8)
         guard connect(s, first.pointee.ai_addr, first.pointee.ai_addrlen) == 0 else {
             return RelayQueryResult(reachable: false, latencyMs: 0, lobbies: [], message: "Unable to connect to the relay.")
         }
@@ -901,27 +911,31 @@ public enum NetworkUtils {
                 if !answeredChallenge, parts.count == 3, parts[0] == "PSYRELAY1",
                    parts[1] == "LIST_CHALLENGE",
                    parts[2].range(of: #"^[0-9]{1,20}-[0-9]{1,20}$"#, options: .regularExpression) != nil {
-                    let proof = Array("PSYRELAY1|LIST2|\(parts[2])".utf8)
+                    let proof = Array("PSYRELAY1|LIST3|\(psyNetGame)|\(parts[2])".utf8)
                     _ = send(s, proof, proof.count, 0)
                     answeredChallenge = true
                     continue
+                }
+                if parts.count >= 2, parts[0] == "PSYRELAY1", parts[1] == "UNSUPPORTED_GAME" {
+                    return RelayQueryResult(reachable: false, latencyMs: 0, lobbies: [], message: "\(relayHost):\(relayPort) doesn't host Psychonauts rooms.")
                 }
                 if parts.count >= 2, parts[0] == "PSYRELAY1", parts[1] == "LIST_END" {
                     reachable = true
                     break
                 }
-                if parts.count >= 10, parts[0] == "PSYRELAY1", parts[1] == "LOBBY",
+                if parts.count >= 13, parts[0] == "PSYRELAY1", parts[1] == "LOBBY",
+                   let version = Int(parts[12]),
                    let port = UInt16(parts[4]), port > 0,
                    let cnt = Int(parts[5]), cnt >= 0, cnt <= 255,
                    let maxP = Int(parts[6]), maxP >= 1, maxP <= 255 {
                     reachable = true
                     let rc = sanitizeBeaconField(parts[2], maxLen: 32)
                     guard !rc.isEmpty else { continue }
-                    let rawName = parts.count >= 12 ? parts[11] : ""
+                    let rawName = parts[11]
                     guard CommunityWordFilter.validPublicName(parts[9], limit: 32),
                           CommunityWordFilter.validPublicName(rawName, limit: 48) else { continue }
                     let hn = parts[9].trimmingCharacters(in: .whitespaces)
-                    let hasPw = parts.count >= 11 ? (parts[10].trimmingCharacters(in: .whitespaces) == "1") : false
+                    let hasPw = parts[10].trimmingCharacters(in: .whitespaces) == "1"
                     let rawSn = rawName.trimmingCharacters(in: .whitespaces)
                     let sName = rawSn.isEmpty ? "\(hn.isEmpty ? "Host" : hn)'s Lobby" : rawSn
                     found[rc] = RelayLobby(
@@ -932,7 +946,7 @@ public enum NetworkUtils {
                         gamemode: sanitizeBeaconField(parts[7], maxLen: 32),
                         hostLevel: sanitizeBeaconField(parts[8], maxLen: 16),
                         hostName: hn,
-                        hasPassword: hasPw, serverName: sName
+                        hasPassword: hasPw, serverName: sName, version: version
                     )
                 }
             }

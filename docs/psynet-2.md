@@ -4,17 +4,19 @@ PsyNet 2 gives players room codes, a public lobby list and an encrypted fallback
 
 The server has its own repository, **[psynet-server](https://github.com/coreydwillis/psynet-server)**, because one server can list rooms for several games. Follow its [README](https://github.com/coreydwillis/psynet-server#set-up-a-server) to set one up. If yours runs from this repository's old `deploy/compose.yaml`, see [Move From psycoopdx's `deploy` Folder](https://github.com/coreydwillis/psynet-server/blob/main/docs/admin-guide.md#move-from-psycoopdxs-deploy-folder).
 
-The server keeps each game's rooms apart, so this launcher lists only Psychonauts lobbies. Your server must have `psychonauts` in `PSYNET_GAMES`.
+The server keeps each game's rooms apart, so this launcher lists only Psychonauts lobbies. Your server must run psynet-server 2.0 or later, with `psychonauts` in `PSYNET_GAMES`.
 
-## Use Your Server
+## Use a Different Server
 
-1. In the launcher under **Host Game**, leave **Online (PsyNet)** selected, expand **Advanced: Custom Server & Local Relay**, and enter `YOUR_PUBLIC_IPV4:27779` or a hostname.
-2. Share the invite string (for example `CAMP-571@YOUR_PUBLIC_IPV4:27779`) with a friend. They paste it on **Join Game** without configuring the server.
+You can point the launcher at any PsyNet server, such as your own or a friend's if the default one is down.
+
+1. Under **Join Game** or **Host Game**, open **Advanced: Custom Server & Local Relay** and enter the server's address, such as `YOUR_PUBLIC_IPV4:27779` or a hostname. Both pages share this setting, and the launcher remembers it. The lobby list, hosting and room codes all use that server. Select **Use Default** to go back.
+2. Share the invite string (for example `CAMP-571@YOUR_PUBLIC_IPV4:27779`) with a friend. They paste it on **Join Game** without changing their own server setting.
 3. Try moving, changing levels, disconnecting, and rejoining. The HUD shows whether you're on ICE or the encrypted relay. To test the relay, enable **PsyNet 2 relay only** in **Your Profile** before launching.
 
 For a hostname, create an A record for the server's IPv4 address. In Cloudflare, choose [DNS only](https://developers.cloudflare.com/dns/proxy-status/), because the free proxy can't forward game UDP.
 
-To change the default server without editing files, set `PSYCOOP_DIRECTORY=play.example.org:27779` before starting the launcher. A custom address saved in the launcher takes precedence over [deploy/psynet.txt](../deploy/psynet.txt).
+To change the default server without editing files, set `PSYCOOP_DIRECTORY=play.example.org:27779` before starting the launcher. A server saved in the launcher takes precedence over both this and [deploy/psynet.txt](../deploy/psynet.txt).
 
 You can also set the server in `psycoopdx.ini` with `relay_host`, `relay_port` and `room_code`, or with `PSYCOOP_RELAY_HOST`, `PSYCOOP_RELAY_PORT` and `PSYCOOP_ROOM_CODE`.
 
