@@ -1369,7 +1369,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"CAGP.apf", "anims/squirrel/punch_reaction.jan"},
             {"CAGP.apf", "anims/squirrel/sq_sit_breathe.jan"},
             {"CAGP.apf", "anims/squirrel/sq_take_damage.jan"},
-            {"CAGP.apf", "anims/squirrel/acorn_admireacorn.jan"},
+            {"CAGP.apf", "anims/squirrel/sq_sit_to_stand.jan"},
             {"CAGP.apf", "anims/salamander/idle.jan"},
             {"CAGP.apf", "anims/salamander/run.jan"},
         };

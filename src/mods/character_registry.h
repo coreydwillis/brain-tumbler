@@ -755,7 +755,7 @@ public:
                 "MenuPopup", "FS_Dirt_Land", "MeleeFistImpact", "MenuPopup", "", {"MenuPopup"}, 0.55f},
             {CharacterId::CampSquirrel, "squirrel", "Camp Squirrel", "characters/squirrel.plb", "",
                 "anims/squirrel/sq_stand_breathe.jan", "anims/squirrel/sq_run.jan", "", "anims/squirrel/punch_reaction.jan",
-                "anims/squirrel/sq_sit_breathe.jan", "anims/squirrel/sq_take_damage.jan", "anims/squirrel/acorn_admireacorn.jan", "",
+                "anims/squirrel/sq_sit_breathe.jan", "anims/squirrel/sq_take_damage.jan", "anims/squirrel/sq_sit_to_stand.jan", "",
                 false, 0.89f, 0.60f, 0.38f,
                 "MenuPopup", "TightropeJump", "DoubleJumpBubble", "MeleeFistImpact",
                 "MenuPopup", "FS_Dirt_Land", "MeleeFistImpact", "MenuPopup", "", {"MenuPopup"}, 1.00f},
