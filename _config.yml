@@ -14,8 +14,10 @@ nav:
     links:
       - name: "Home"
         url: "/"
-      - name: "Install &amp; FAQ"
-        url: "/README.html"
+      - name: "Install"
+        url: "/#install"
+      - name: "FAQ"
+        url: "/#faq"
   - heading: "How It Works"
     links:
       - name: "What Each Fix Does"
@@ -25,7 +27,7 @@ nav:
       - name: "Development"
         url: "/docs/development.html"
       - name: "Contributing"
-        url: "/CONTRIBUTING.html"
+        url: "https://github.com/coreydwillis/psychonauts-launcher/blob/main/CONTRIBUTING.md"
       - name: "Third-Party Notices"
         url: "/THIRD_PARTY_NOTICES.html"
   - heading: "Related Projects"

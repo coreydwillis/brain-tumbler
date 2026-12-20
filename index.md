@@ -14,7 +14,7 @@ description: "Fix resolution, camera, controller and graphics problems in the or
   <p class="hero-lead">Fixes the zoomed-in screen, spinning camera and controller problems in the original 2005 <em>Psychonauts</em>. Choose your settings and click Play. Free, and works with your own GOG or Steam copy.</p>
   <div class="hero-actions">
     <a class="btn btn-primary" href="{{ site.releases_url }}">Download Latest Release</a>
-    <a class="btn btn-secondary" href="{{ '/README.html' | relative_url }}">Install &amp; FAQ</a>
+    <a class="btn btn-secondary" href="#install">Install</a>
     <a class="btn btn-secondary" href="{{ '/docs/how-it-works.html' | relative_url }}">What Each Fix Does</a>
   </div>
   <div class="hero-shot">
@@ -52,15 +52,15 @@ description: "Fix resolution, camera, controller and graphics problems in the or
 ## Install
 
 <div class="card-grid">
-  <a class="card" href="{{ '{{ site.releases_url }}' | relative_url }}">
+  <a class="card" href="{{ site.releases_url }}">
     <h3>Windows</h3>
     <p>Run <code>Psychonauts_Launcher_&lt;version&gt;_Windows_Setup.exe</code>.</p>
   </a>
-  <a class="card" href="{{ '{{ site.releases_url }}' | relative_url }}">
+  <a class="card" href="{{ site.releases_url }}">
     <h3>Linux &amp; Steam Deck</h3>
     <p>Use the <code>.flatpak</code> on Steam Deck and Bazzite, the <code>.deb</code> on Ubuntu and Debian, or the <code>.pkg.tar.zst</code> on Arch.</p>
   </a>
-  <a class="card" href="{{ '{{ site.releases_url }}' | relative_url }}">
+  <a class="card" href="{{ site.releases_url }}">
     <h3>Mac</h3>
     <p>Open <code>Psychonauts_Launcher_&lt;version&gt;_macOS.dmg</code> and drag the app to Applications. Needs macOS 14 or later.</p>
   </a>
@@ -77,3 +77,13 @@ Always start the game from the launcher, because some fixes only apply that way.
 ## Play Online
 
 [psycoopdx](https://coreydwillis.github.io/psycoopdx/) adds online multiplayer to the same game and uses your Psychonauts Launcher settings.
+
+## FAQ
+
+**Does it include the game?** No. It works with the copy you own from GOG or Steam, and it finds most installs by itself.
+
+**Will it change my saves?** No. It edits the game's settings files and leaves your progress alone. If you change the button icons, the originals are backed up and come back when you choose **Original**.
+
+**Does it work with Psychonauts 2?** No, only the original 2005 game.
+
+**Something isn't working.** [Open an issue](https://github.com/coreydwillis/psychonauts-launcher/issues) and say which system you use, whether the game is from GOG or Steam, and what happened.
