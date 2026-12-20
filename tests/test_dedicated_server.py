@@ -109,6 +109,18 @@ class ConsoleTests(unittest.TestCase):
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "psycoopdx-server is Linux-only")
+
+class SupervisorTests(unittest.TestCase):
+    def test_virtual_screen_stops_when_launch_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            console = server.Console(Path(tmp) / "spool")
+            sup = server.Supervisor(server.ServerSettings(), Path(tmp), LauncherConfig(), console, headless=True)
+            sup.screen = mock.Mock(display=":99")
+            with mock.patch.object(server, "launch_psychonauts", side_effect=FileNotFoundError("no game")):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(sup.run(), 1)
+            sup.screen.stop.assert_called_once()
+
 class CliTests(unittest.TestCase):
     def test_print_config_send_and_status(self):
         with tempfile.TemporaryDirectory() as td:

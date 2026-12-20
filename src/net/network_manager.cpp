@@ -1400,14 +1400,16 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 beacon.game_port = transport_.local_port();
                 beacon.host_name = local_name_;
                 beacon.host_level = last_local_level_.empty() ? "MENU" : last_local_level_;
-                beacon.max_players = static_cast<std::uint8_t>(kMaxPlayers);
+                // A dedicated server holds a slot but isn't a player, same as the relay listing
+                const bool dedicated = dedicated_server();
+                beacon.max_players = static_cast<std::uint8_t>(kMaxPlayers - (dedicated ? 1 : 0));
                 beacon.has_password = !password_hash_.empty();
                 beacon.server_name = server_name_.empty() ? (local_name_ + "'s Lobby") : server_name_;
                 std::uint8_t count = 0;
                 for (const auto& p : session_.network_players()) {
                     if (p.connected) ++count;
                 }
-                beacon.player_count = count;
+                beacon.player_count = (dedicated && count > 0) ? static_cast<std::uint8_t>(count - 1) : count;
                 if (auto gm = session_.global_sync_table().get("gamemode");
                     gm && std::holds_alternative<std::string>(*gm)) {
                     beacon.gamemode = std::get<std::string>(*gm);

@@ -307,6 +307,19 @@ class Supervisor:
             self.proc.terminate()
 
     def run(self) -> int:
+        try:
+            return self._run()
+        finally:
+            # Every way out, early failures included, takes the game and Xvfb down
+            if self.proc and self.proc.poll() is None:
+                self.proc.terminate()
+                try:
+                    self.proc.wait(15)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+            self.screen.stop()
+
+    def _run(self) -> int:
         backoff = 5
         last_status = ""
         while not self.stopping.is_set():
@@ -340,13 +353,6 @@ class Supervisor:
             if self.stopping.wait(backoff):
                 break
             backoff = min(backoff * 2, 120)
-        if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(15)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-        self.screen.stop()
         print("[server] Stopped.", flush=True)
         return 0
 
