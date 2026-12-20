@@ -27,7 +27,13 @@ FetchContent_Declare(hydrogen
     URL_HASH SHA256=ed7396161899b010cab7297051d9ca1d34f9b6def4855c01bc54d7ccc2bdd99b
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR unused)
-FetchContent_MakeAvailable(juice hydrogen)
+# The PsyNet server, shared with other games: https://github.com/coreydwillis/psynet-server
+FetchContent_Declare(psynet_server
+    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/v1.0.0
+    URL_HASH SHA256=f9bd66a34c1cd798c97dca87dececfa786e46ba07ee328a83e86fe686011b1d9
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR unused)
+FetchContent_MakeAvailable(juice hydrogen psynet_server)
 set(NO_TESTS ON)
 set(NO_SERVER ON)
 set(BUILD_SHARED_LIBS OFF)
@@ -35,6 +41,8 @@ add_subdirectory("${juice_SOURCE_DIR}" "${juice_BINARY_DIR}" EXCLUDE_FROM_ALL)
 add_library(psynet_crypto STATIC "${hydrogen_SOURCE_DIR}/hydrogen.c")
 target_include_directories(psynet_crypto PUBLIC "${hydrogen_SOURCE_DIR}")
 set_target_properties(juice-static psynet_crypto PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+
+add_subdirectory("${psynet_server_SOURCE_DIR}" "${psynet_server_BINARY_DIR}" EXCLUDE_FROM_ALL)
 
 # Embedded MIT Lua 5.4.7 runtime for sandboxed community mods (#3).
 # Compiled with hidden symbol visibility so ZERO lua_* symbols are ever exported
@@ -142,9 +150,9 @@ if (PSYCOOPDX_BUILD_MACOS_DYLIB AND APPLE)
     target_link_libraries(psycoopdx PRIVATE psycoopdx_core "-framework CoreFoundation" "-framework AppKit" objc)
 endif()
 
-# Standalone MIT UDP Matchmaking & NAT Hole-Punching Relay Server (#5)
-add_executable(psycoop_relay tools/psycoop_relay.cpp)
-target_link_libraries(psycoop_relay PRIVATE psycoopdx_core)
+# The PsyNet server under the name the launchers start for Local Relay (#5)
+add_executable(psycoop_relay "${psynet_server_SOURCE_DIR}/src/main.cpp")
+target_link_libraries(psycoop_relay PRIVATE psynet::relay)
 
 if (PSYCOOPDX_BUILD_TESTS)
     enable_testing()
@@ -162,7 +170,7 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_test(NAME test_loopback_session COMMAND test_loopback_session)
 
     add_executable(test_gamemode_and_resilience tests/test_gamemode_and_resilience.cpp)
-    target_link_libraries(test_gamemode_and_resilience PRIVATE psycoopdx_core)
+    target_link_libraries(test_gamemode_and_resilience PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_gamemode_and_resilience COMMAND test_gamemode_and_resilience)
 
     add_executable(test_discovery_and_entities tests/test_discovery_and_entities.cpp)
@@ -174,17 +182,17 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_test(NAME test_win32_scanner COMMAND test_win32_scanner)
 
     add_executable(test_psynet tests/test_psynet.cpp)
-    target_link_libraries(test_psynet PRIVATE psycoopdx_core)
+    target_link_libraries(test_psynet PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_psynet_ice COMMAND test_psynet)
     add_test(NAME test_psynet_relay COMMAND test_psynet relay)
     set_tests_properties(test_psynet_relay PROPERTIES ENVIRONMENT "PSYCOOP_RELAY_ONLY=1")
 
     add_executable(test_relay_server tests/test_relay_server.cpp)
-    target_link_libraries(test_relay_server PRIVATE psycoopdx_core)
+    target_link_libraries(test_relay_server PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_relay_server COMMAND test_relay_server)
 
     add_executable(test_security tests/test_security.cpp)
-    target_link_libraries(test_security PRIVATE psycoopdx_core)
+    target_link_libraries(test_security PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_security COMMAND test_security)
 
     add_executable(test_lua_mod_host tests/test_lua_mod_host.cpp)

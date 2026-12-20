@@ -424,9 +424,7 @@ class LauncherSecurityTests(unittest.TestCase):
             repo_root / "platforms",
             repo_root / "packaging",
             repo_root / "docs",
-            repo_root / "tools",
             repo_root / "scripts",
-            repo_root / "docker",
             repo_root / "deploy",
             repo_root / "README.md",
         ]
