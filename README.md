@@ -97,7 +97,7 @@ Need more help? See the step-by-step [Getting Started guide](docs/getting-starte
 3. Optional: enable **Always-On Host Mode (Dedicated Lobby)** for a 24/7 lobby with auto-rotating party modes and player voting (`/vote`).
 4. Click **Copy Code** to share your room code (like `CAMP-571`) with friends, then click **Host & Launch**.
 
-Want to run your own community PsyNet 2 server? See [Host PsyNet 2 on one machine](docs/psynet-2.md) and the [PsyNet 2 Server Admin Guide](docs/server-admin-guide.md).
+Want to run your own community PsyNet 2 server? See [psynet-server](https://github.com/coreydwillis/psynet-server) and [how to use your own server](docs/psynet-2.md).
 
 ## Controls
 
@@ -149,7 +149,7 @@ Yes. psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guid
 ## Documentation
 
 - **[Documentation Home](docs/README.md)** has every guide in one place.
-- **[Server Admin Guide](docs/server-admin-guide.md)** covers managing a PsyNet 2 directory server, live IP/name moderation, and Always-On Host Mode.
+- **[Host Admin Guide](docs/server-admin-guide.md)** covers in-game host commands, player voting, and Always-On Host Mode.
 - **[How psycoopdx Works](docs/how-it-works.md)** explains the technical details: how it hooks into the game, how syncing works, networking, and more.
 - **[Troubleshooting](docs/troubleshooting.md)** covers common problems and how to report a bug.
 

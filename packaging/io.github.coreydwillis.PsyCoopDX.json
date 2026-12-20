@@ -63,7 +63,7 @@
       "build-commands": [
         "cmake -S sdl12-compat -B build-sdl12-compat -DCMAKE_BUILD_TYPE=Release -DSDL2_INCLUDE_DIR=\"$PWD/SDL2/include\" -DSDL12TESTS=OFF -DSDL12DEVEL=OFF",
         "cmake --build build-sdl12-compat --parallel",
-        "cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON -DPSYCOOPDX_BUILD_TESTS=OFF -DFETCHCONTENT_SOURCE_DIR_JUICE=\"$PWD/juice\" -DFETCHCONTENT_SOURCE_DIR_HYDROGEN=\"$PWD/hydrogen\" -DFETCHCONTENT_SOURCE_DIR_LUA54=\"$PWD/lua54\"",
+        "cmake -B build-linux32 -DCMAKE_BUILD_TYPE=Release -DPSYCOOPDX_BUILD_LINUX_PRELOAD=ON -DPSYCOOPDX_BUILD_TESTS=OFF -DFETCHCONTENT_SOURCE_DIR_JUICE=\"$PWD/juice\" -DFETCHCONTENT_SOURCE_DIR_HYDROGEN=\"$PWD/hydrogen\" -DFETCHCONTENT_SOURCE_DIR_PSYNET_SERVER=\"$PWD/psynet-server\" -DFETCHCONTENT_SOURCE_DIR_LUA54=\"$PWD/lua54\"",
         "cmake --build build-linux32 --parallel",
         "sh packaging/install-app.sh /app"
       ],
@@ -103,6 +103,13 @@
           "url": "https://codeload.github.com/paullouisageneau/libjuice/tar.gz/v1.7.6",
           "sha256": "eeff67ebd5c163e219d93dc1957ec0c60bf9d9e3df5fcf4e7560fdd71d4db062",
           "dest": "juice"
+        },
+        {
+          "type": "archive",
+          "archive-type": "tar-gzip",
+          "url": "https://codeload.github.com/coreydwillis/psynet-server/tar.gz/v1.0.0",
+          "sha256": "f9bd66a34c1cd798c97dca87dececfa786e46ba07ee328a83e86fe686011b1d9",
+          "dest": "psynet-server"
         }
       ]
     }
