@@ -31,7 +31,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### 5. King of the Mind (`king_of_the_mind` / `koth`)
 - A golden 3D Thought Bubble **Psychic Beacon** spawns in the arena (tracked on the Psychic Radar) and shifts to a new zone every **30 seconds**.
-- Hold the beacon solo (`<= 2.8m`) to score **+10 pts/s** (or **+5 pts/s** each while **CONTESTED!** with 2+ players inside). Lead changes trigger **NEW KING!** announcements. First to **150 pts** (or highest score after 120s) wins.
+- Hold the beacon solo (`<= 2.8m`) to score **+10 pts/s** (or **+5 pts/s** each while **CONTESTED!** with 2+ players inside). Lead changes trigger **NEW KING!** announcements. Reach the host's score goal or finish with the highest score when time runs out. The default is **200 points in 180 seconds**.
 
 ### 6. Mental Race (`mental_race` / `race`)
 - A 5-checkpoint circuit generated around the arena, with each player's active checkpoint shown as a 3D Thought Bubble beacon in-world and a cyan blip on the Psychic Radar (`CP 1/5` .. `CP 5/5`).
@@ -40,17 +40,17 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 ### 7. Censor Infection (`infection`)
 - One rotating player starts as the **Alpha Censor** (morphs into the Censor character with a red psychic aura and `CensorScream` cue) while everyone else starts as a **Psychonaut Survivor** earning **+15 pts every 3s**.
 - Touching a Survivor converts them into a Censor (**+100 pts** to the tagger, with **DOUBLE INFECT!**, **UNSTOPPABLE CENSOR!**, and **LAST SURVIVOR!** announcements).
-- Survivors who outlast the 90-second timer earn **+250 pts** + Win; infecting all Survivors awards Censors **+150 pts** + Win, and everyone transforms back to their chosen character when the match ends.
+- Survivors who outlast the host's round timer earn **+250 pts** + Win; infecting all Survivors awards Censors **+150 pts** + Win, and everyone transforms back to their chosen character when the match ends.
 
 ### 8. Co-op Boss Rush Gauntlet (`boss_rush`)
 - Fight all 7 iconic Psychonauts bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
-- Automatically advances to the next arena when a boss falls, and the Host can also advance manually with `/nextboss` or `F2 -> Boss Rush: Next Boss Stage`.
+- Boss Rush advances automatically after a credited defeat. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires all seven defeats.
 
 ### 9. Psychic Crown Keep-Away (`keep_away`)
 - A golden 3D **Psychic Crown** relic spawns at a varied map landmark (tracked by a golden `CROWN` radar blip and 3D beacon while unclaimed).
 - Touch the relic to claim the crown, surround yourself with a golden/psychic aura, and earn **+10 pts/s** while evading rivals.
-- Rivals can tag the crown holder (`<= 1.55m`) after the **2.5-second steal shield** expires to steal the crown immediately for **+25 pts**! If the holder leaves or disconnects, the crown drops right where they stood. First to **150 pts** (or customizable score goal) wins!
+- Rivals can tag the crown holder (`<= 1.55m`) after the **2.5-second steal shield** expires to steal the crown immediately for **+25 pts**! If the holder leaves or disconnects, the crown drops right where they stood. The host chooses the score goal, which defaults to **200 points**.
 
 ### 10. Floor Is Lava (`floor_is_lava` / `lava`)
 - Climb to high ground before each 5-second **Psychic Lava** wave erupts! Your live HUD displays your exact altitude above or below the rising lava line (`ALTITUDE: +1.8m (SAFE)` vs `DANGER - CLIMB!`).

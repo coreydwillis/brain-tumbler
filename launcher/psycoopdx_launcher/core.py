@@ -200,19 +200,19 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     ),
     "hide_and_seek": (
         "HIDE & SEEK",
-        "Seeker freezes for 20s while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders.",
+        "Seekers freeze while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders.",
     ),
     "tag": (
         "PSYCHIC TAG",
-        "Fast 120s hot-potato chase with a 3s tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts).",
+        "Chase with a tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts).",
     ),
     "figment_hunt": (
         "FIGMENT HUNT",
-        "Collectible point sprint to 200 pts: Figments +10, First Find +15 bonus, PSI Cards / Vaults / Baggage +25.",
+        "Collectible point race: Figments +10, First Find +15 bonus, PSI Cards / Vaults / Baggage +25.",
     ),
     "king_of_the_mind": (
         "KING OF THE MIND",
-        "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). Zone shifts every 30s; first to 150 pts wins.",
+        "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). The zone shifts every 30s.",
     ),
     "mental_race": (
         "MENTAL RACE",
@@ -220,7 +220,7 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     ),
     "infection": (
         "CENSOR INFECTION",
-        "One rotating Alpha Censor morphs into a Censor and hunts Survivors (+15 pts/3s). Tagged players join the swarm; survive 90s for +250 pts.",
+        "The Alpha Censor hunts and converts Survivors. Survivors earn +15 pts every 3s and +250 pts if they outlast the round.",
     ),
     "boss_rush": (
         "BOSS RUSH GAUNTLET",
@@ -251,6 +251,33 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
         "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle rivals to be Last Mind Standing (+150 pts)!",
     ),
 }
+
+TIMED_MODES = frozenset({
+    "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
+    "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
+})
+SHARED_SCORE_MODES = frozenset({"figment_hunt", "king_of_the_mind", "keep_away"})
+
+
+def mode_rules_preview(mode: str, round_sec: int, score_goal: int, hide_sec: int, shield_sec: int) -> str:
+    details = []
+    if mode == "hide_and_seek":
+        details.append(f"{max(5, min(120, hide_sec))}s to hide")
+    if mode == "tag":
+        details.append(f"{max(1, min(10, shield_sec))}s tag-back shield")
+    if mode in TIMED_MODES:
+        details.append(f"{max(30, min(600, round_sec))}s round")
+    if mode in SHARED_SCORE_MODES:
+        maximum = 1000 if mode == "figment_hunt" else 500
+        details.append(f"{max(50, min(maximum, score_goal))} pts to win")
+    if mode == "bounty_hunt":
+        details.extend(("150s round", "250 pts to win"))
+    if mode == "battle_royale":
+        details.append("180s after the sky-drop")
+    if mode == "hot_potato":
+        details.append("Starts with a 15s fuse")
+    return " · ".join(details)
+
 
 START_LEVEL_CATEGORIES: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (

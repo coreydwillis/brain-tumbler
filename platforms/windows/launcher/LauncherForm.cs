@@ -55,6 +55,7 @@ namespace PsyCoopDX
         bool dpiScaled;
         Surface relayCard, hostAdvancedToggleRow, hostCustomServerCard, advancedCoopCard, partyRulesCard;
         Surface joinAdvancedCard;
+        InkLabel seekerCategoryCaption, seekerMapCaption;
         ToggleSwitch tgRelayOnly, tgPublicListing, tgDedicatedHost, tgShowHostAdvanced, tgShowJoinAdvanced, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
         ToggleSwitch tgUnlockPowers, tgUnlockItems, tgFreeRoam, tgShowStoryIntro, tgHubPortal;
         ToggleSwitch tgCoopRevive, tgSharedHealing, tgPlayerCollision, tgFriendlyFire, tgOneHitKo;
@@ -705,13 +706,13 @@ namespace PsyCoopDX
 
             modeSummaryBar = new InfoBar
             {
-                Bounds = new Rectangle(4, y, CardW, 58),
+                Bounds = new Rectangle(4, y, CardW, 76),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Severity = Severity.Info,
                 Text = PsyCoopData.Modes[0].Summary,
             };
             page.Controls.Add(modeSummaryBar);
-            y += 66;
+            y += 84;
 
             y = AddHeading(page, "Networking & Invite", y);
             netCard = AddCard(page, y, 164);
@@ -901,6 +902,7 @@ namespace PsyCoopDX
             var lsc = Theme.Label("Seeker World Category", Theme.BodyStrong);
             lsc.Location = new Point(16, py + 6);
             partyRulesCard.Controls.Add(lsc);
+            seekerCategoryCaption = lsc;
             cbSeekerCategory = new FluentCombo { Bounds = new Rectangle(220, py, partyRulesCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             foreach (var cat in PsyCoopData.WorldCategories) cbSeekerCategory.Items.Add(cat);
             cbSeekerCategory.SelectedIndex = 0;
@@ -910,6 +912,7 @@ namespace PsyCoopDX
             var lsm = Theme.Label("Seeker Starting Map", Theme.BodyStrong);
             lsm.Location = new Point(16, py + 6);
             partyRulesCard.Controls.Add(lsm);
+            seekerMapCaption = lsm;
             cbSeekerMap = new FluentCombo { Bounds = new Rectangle(220, py, partyRulesCard.Width - 236, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             PopulateWorldsForCategory(cbSeekerCategory, cbSeekerMap, 0);
             partyRulesCard.Controls.Add(cbSeekerMap);
@@ -917,15 +920,18 @@ namespace PsyCoopDX
             py = AddSliderRow(partyRulesCard, py, "Seeker Freeze / Hide Countdown", "5 to 120 seconds", 5, 120, 20, "s", out slHideTime, out lblHideTime);
             py = AddSliderRow(partyRulesCard, py, "Round Length", "30 to 600 seconds", 30, 600, 180, "s", out slRoundTime, out lblRoundTime);
             py = AddSliderRow(partyRulesCard, py, "Starting Seekers / Taggers", "1 to 3 players", 1, 3, 1, "", out slInitSeekers, out lblInitSeekers);
-            py = AddToggleRow(partyRulesCard, py, "Caught Hiders Join Seekers", "Tagged players switch teams in Hide & Seek / Infection", true, out tgCaughtJoinSeekers);
+            py = AddToggleRow(partyRulesCard, py, "Caught Hiders Join Seekers", "Caught hiders become seekers", true, out tgCaughtJoinSeekers);
             py = AddSliderRow(partyRulesCard, py, "Tag Immunity Shield", "1 to 10 seconds", 1, 10, 3, "s", out slTagShield, out lblTagShield);
             py = AddSliderRow(partyRulesCard, py, "Target Score Goal", "50 to 1000 points", 50, 1000, 200, " pts", out slScoreGoal, out lblScoreGoal);
             partyRulesCard.Height = py + 12;
 
+            foreach (var slider in new[] { slRoundTime, slScoreGoal, slHideTime, slTagShield })
+                slider.ValueChanged += (o, e) => RefreshModeRuleSummary();
+
             tgShowAdvancedCoop.CheckedChanged += (o, e) =>
             {
                 advancedCoopCard.Visible = tgShowAdvancedCoop.Checked;
-                partyRulesCard.Visible = tgShowAdvancedCoop.Checked;
+                UpdatePartyRuleRows();
                 ReflowHostPage();
             };
             UpdateModeSummary();
@@ -993,7 +999,7 @@ namespace PsyCoopDX
 
             joinProfileBar = new ProfileSummaryBar
             {
-                Bounds = new Rectangle(4, y, CardW, 56),
+                Bounds = new Rectangle(4, y, CardW, 72),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             };
             joinProfileBar.EditRequested += (o, e) => ShowPage(2);
@@ -1609,10 +1615,51 @@ namespace PsyCoopDX
             PopulateWorldsForCategory(catCombo, worldCombo, ci.Item2);
         }
 
+        void RefreshModeRuleSummary()
+        {
+            var mode = cbMode.SelectedItem as ModeEntry;
+            if (mode == null || modeSummaryBar == null) return;
+            string rules = PsyCoopData.ModeRulesPreview(mode.Id, slRoundTime?.Value ?? 180,
+                slScoreGoal?.Value ?? 200, slHideTime?.Value ?? 20, slTagShield?.Value ?? 3);
+            modeSummaryBar.Text = rules.Length == 0 ? mode.Summary : mode.Summary + "  " + rules;
+        }
+
+        void UpdatePartyRuleRows()
+        {
+            var mode = cbMode.SelectedItem as ModeEntry;
+            if (mode == null || slScoreGoal == null) return;
+            bool hide = mode.Id == "hide_and_seek";
+            int gap = dpiScaled ? Theme.S(4) : 4;
+            int y = gap * 3;
+            Action<Control, bool> row = (control, visible) => {
+                control.Visible = visible;
+                if (!visible) return;
+                control.Top = y;
+                y += control.Height + gap;
+            };
+            Action<Control, Control> map = (caption, field) => {
+                caption.Visible = hide;
+                if (hide) caption.Top = y + gap;
+                row(field, hide);
+            };
+            map(seekerCategoryCaption, cbSeekerCategory);
+            map(seekerMapCaption, cbSeekerMap);
+            row(slHideTime.Parent, hide);
+            row(slRoundTime.Parent, PsyCoopData.UsesSharedRoundLength(mode.Id));
+            row(slInitSeekers.Parent, hide || mode.Id == "infection" || mode.Id == "freeze_tag");
+            row(tgCaughtJoinSeekers.Parent, hide);
+            row(slTagShield.Parent, mode.Id == "tag");
+            row(slScoreGoal.Parent, PsyCoopData.UsesSharedScoreGoal(mode.Id));
+            partyRulesCard.Height = y + gap * 2;
+            partyRulesCard.Visible = tgShowAdvancedCoop.Checked && y > gap * 3;
+        }
+
         void UpdateModeSummary()
         {
             var m = cbMode.SelectedItem as ModeEntry;
-            if (m != null) modeSummaryBar.Text = m.Summary;
+            RefreshModeRuleSummary();
+            UpdatePartyRuleRows();
+            ReflowHostPage();
             if (resetSlot != null) UpdateSaveControls();
             if (cbWorldCategory != null && cbWorld != null && m != null)
             {

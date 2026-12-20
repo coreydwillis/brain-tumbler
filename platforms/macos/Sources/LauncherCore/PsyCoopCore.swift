@@ -318,25 +318,25 @@ public enum PsyCoopCatalog {
             id: "hide_and_seek",
             displayName: "Hide & Seek (Seeker Freeze, Tags & Scores)",
             badge: "HIDE & SEEK",
-            summary: "Seeker freezes for 20s while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders."
+            summary: "Seekers freeze while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders."
         ),
         .init(
             id: "tag",
-            displayName: "Psychic Tag (Timed Hot-Potato & Survival Points)",
+            displayName: "Psychic Tag (Chase & Survival Points)",
             badge: "PSYCHIC TAG",
-            summary: "Fast 120s hot-potato chase with a 3s tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts)."
+            summary: "Chase with a tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts)."
         ),
         .init(
             id: "figment_hunt",
-            displayName: "Figment Hunt (Collectible Race to 200 Pts)",
+            displayName: "Figment Hunt (Collectible Point Race)",
             badge: "FIGMENT HUNT",
-            summary: "Collectible point sprint to 200 pts: Figments +10, First Find +15 bonus, PSI Cards / Vaults / Baggage +25."
+            summary: "Collectible point race: Figments +10, First Find +15 bonus, PSI Cards / Vaults / Baggage +25."
         ),
         .init(
             id: "king_of_the_mind",
             displayName: "King of the Mind (Hold Rotating Psychic Beacon)",
             badge: "KING OF THE MIND",
-            summary: "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). Zone shifts every 30s; first to 150 pts wins."
+            summary: "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). The zone shifts every 30s."
         ),
         .init(
             id: "mental_race",
@@ -348,7 +348,7 @@ public enum PsyCoopCatalog {
             id: "infection",
             displayName: "Censor Infection (Survive the Growing Censor Swarm)",
             badge: "CENSOR INFECTION",
-            summary: "One rotating Alpha Censor morphs into a Censor and hunts Survivors (+15 pts/3s). Tagged players join the swarm; survive 90s for +250 pts."
+            summary: "The Alpha Censor hunts and converts Survivors. Survivors earn +15 pts every 3s and +250 pts if they outlast the round."
         ),
         .init(
             id: "boss_rush",
@@ -393,6 +393,27 @@ public enum PsyCoopCatalog {
             summary: "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle to be Last Mind Standing (+150 pts)!"
         ),
     ]
+
+    public static let timedModes: Set<String> = [
+        "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
+        "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
+    ]
+    public static let sharedScoreModes: Set<String> = ["figment_hunt", "king_of_the_mind", "keep_away"]
+
+    public static func modeRulesPreview(_ mode: String, round: Int, score: Int, hiding: Int, shield: Int) -> String {
+        var details: [String] = []
+        if mode == "hide_and_seek" { details.append("\(min(120, max(5, hiding)))s to hide") }
+        if mode == "tag" { details.append("\(min(10, max(1, shield)))s tag-back shield") }
+        if timedModes.contains(mode) { details.append("\(min(600, max(30, round)))s round") }
+        if sharedScoreModes.contains(mode) {
+            let maximum = mode == "figment_hunt" ? 1000 : 500
+            details.append("\(min(maximum, max(50, score))) pts to win")
+        }
+        if mode == "bounty_hunt" { details += ["150s round", "250 pts to win"] }
+        if mode == "battle_royale" { details.append("180s after the sky-drop") }
+        if mode == "hot_potato" { details.append("Starts with a 15s fuse") }
+        return details.joined(separator: " · ")
+    }
 
     public static let levelCategories: [LevelCategory] = [
         .init(id: "camp_day", name: "Campgrounds (Day)", levels: [

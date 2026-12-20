@@ -1072,5 +1072,18 @@ class LauncherSecurityTests(unittest.TestCase):
                 self.assertFalse(bad_dst.exists())
 
 
+    def test_mode_previews_use_effective_host_rules(self):
+        from psycoopdx_launcher.core import mode_rules_preview, SHARED_SCORE_MODES, TIMED_MODES
+
+        self.assertEqual(mode_rules_preview("tag", 90, 300, 15, 5), "5s tag-back shield · 90s round")
+        self.assertEqual(mode_rules_preview("infection", 240, 300, 15, 5), "240s round")
+        self.assertEqual(mode_rules_preview("king_of_the_mind", 180, 800, 15, 5), "180s round · 500 pts to win")
+        self.assertEqual(mode_rules_preview("figment_hunt", 180, 800, 15, 5), "180s round · 800 pts to win")
+        self.assertEqual(mode_rules_preview("bounty_hunt", 180, 800, 15, 5), "150s round · 250 pts to win")
+        self.assertNotIn("bounty_hunt", SHARED_SCORE_MODES)
+        self.assertNotIn("hot_potato", TIMED_MODES)
+        self.assertNotIn("battle_royale", TIMED_MODES)
+
+
 if __name__ == "__main__":
     unittest.main()

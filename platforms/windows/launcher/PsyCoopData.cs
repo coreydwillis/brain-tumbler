@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Drawing;
 
@@ -249,16 +250,46 @@ namespace PsyCoopDX
             new WorldEntry("MCBB", "Meat Circus: The Big Top (MCBB)"),
         };
 
+        public static bool UsesSharedRoundLength(string mode)
+        {
+            switch (mode)
+            {
+                case "hide_and_seek": case "tag": case "figment_hunt": case "king_of_the_mind":
+                case "mental_race": case "infection": case "keep_away": case "floor_is_lava":
+                case "freeze_tag": return true;
+                default: return false;
+            }
+        }
+
+        public static bool UsesSharedScoreGoal(string mode)
+        {
+            return mode == "figment_hunt" || mode == "king_of_the_mind" || mode == "keep_away";
+        }
+
+        public static string ModeRulesPreview(string mode, int round, int score, int hiding, int shield)
+        {
+            var details = new List<string>();
+            if (mode == "hide_and_seek") details.Add(Math.Min(120, Math.Max(5, hiding)) + "s to hide");
+            if (mode == "tag") details.Add(Math.Min(10, Math.Max(1, shield)) + "s tag-back shield");
+            if (UsesSharedRoundLength(mode)) details.Add(Math.Min(600, Math.Max(30, round)) + "s round");
+            if (UsesSharedScoreGoal(mode))
+                details.Add(Math.Min(mode == "figment_hunt" ? 1000 : 500, Math.Max(50, score)) + " pts to win");
+            if (mode == "bounty_hunt") details.Add("150s round · 250 pts to win");
+            if (mode == "battle_royale") details.Add("180s after the sky-drop");
+            if (mode == "hot_potato") details.Add("Starts with a 15s fuse");
+            return string.Join(" · ", details);
+        }
+
         public static readonly ModeEntry[] Modes =
         {
             new ModeEntry("coop", "Co-op Campaign (Shared World & Progression)", "CO-OP: Shared PSI powers, collectibles, breakables, F4 Psychic Rally (+2 health), and team Discovery Feed."),
             new ModeEntry("freeroam", "Free-Roam Hangout (Open Sandbox)", "FREE-ROAM: Chill sandbox with all 8 PSI powers, key items & 48 maps unlocked! Drop portals (/townportal), emote (B), or /photo."),
-            new ModeEntry("hide_and_seek", "Hide & Seek (Seeker Freeze, Tags & Scores)", "HIDE & SEEK: 20s Seeker freeze countdown, hidden radar opponents, +100/tag, +250 hider survival win."),
-            new ModeEntry("tag", "Psychic Tag (Timed Hot-Potato & Survival Points)", "PSYCHIC TAG: 120s chase with 3s shield, +10 pts/2s survival, +25 pts to transfer IT."),
-            new ModeEntry("figment_hunt", "Figment Hunt (Collectible Race to 200 Pts)", "FIGMENT HUNT: First to 200 pts wins (Figments +10, First Find +15, Cards/Vaults/Baggage +25)."),
-            new ModeEntry("king_of_the_mind", "King of the Mind (Hold Rotating Psychic Beacon)", "KING OF THE MIND: Hold rotating golden 3D beacon (+10/s solo, +5/s contested). First to 150 pts wins."),
+            new ModeEntry("hide_and_seek", "Hide & Seek (Seeker Freeze, Tags & Scores)", "HIDE & SEEK: Seeker freeze countdown, hidden radar opponents, +100/tag, +250 hider survival win."),
+            new ModeEntry("tag", "Psychic Tag (Chase & Survival Points)", "PSYCHIC TAG: Timed chase with a tag-back shield, +10 pts/2s survival, +25 pts to transfer IT."),
+            new ModeEntry("figment_hunt", "Figment Hunt (Collectible Point Race)", "FIGMENT HUNT: Race to the score goal (Figments +10, First Find +15, Cards/Vaults/Baggage +25)."),
+            new ModeEntry("king_of_the_mind", "King of the Mind (Hold Rotating Psychic Beacon)", "KING OF THE MIND: Hold rotating golden 3D beacon (+10/s solo, +5/s contested)."),
             new ModeEntry("mental_race", "Mental Race (5-Checkpoint Circuit Race)", "MENTAL RACE: Follow personal cyan 3D & radar beacons through 5 checkpoints (+25 each, +100 finish)."),
-            new ModeEntry("infection", "Censor Infection (Survive the Growing Censor Swarm)", "CENSOR INFECTION: Alpha Censor morphs & hunts Survivors (+15/3s). Survive 90s (+250) or infect all."),
+            new ModeEntry("infection", "Censor Infection (Survive the Growing Censor Swarm)", "CENSOR INFECTION: Censors hunt and convert Survivors. Survivors earn +15 pts every 3s and +250 pts for outlasting the round."),
             new ModeEntry("boss_rush", "Boss Rush (7-Boss Co-op Speedrun Gauntlet)", "BOSS RUSH: Defeat all 7 Psychonauts bosses back-to-back with speedrun timer, All PSI Powers & Revive!"),
             new ModeEntry("keep_away", "Psychic Crown (Golden Relic Keep-Away)", "PSYCHIC CROWN: Hold the golden relic (+10 pts/s) and evade rivals; tag holder after 2.5s shield to steal (+25 pts)!"),
             new ModeEntry("floor_is_lava", "Floor Is Lava (Rising Psychic Lava Survival)", "FLOOR IS LAVA: Climb to high ground before each rising lava wave erupts! +30 pts/wave, +150 pts last standing!"),
