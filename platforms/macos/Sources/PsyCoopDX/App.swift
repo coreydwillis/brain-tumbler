@@ -131,6 +131,7 @@ struct PasswordPromptTarget: Identifiable {
     let relayHost: String
     let relayPort: UInt16
     let roomCode: String
+    var hostFingerprint: String = ""
 }
 
 final class LauncherModel: ObservableObject {
@@ -1036,7 +1037,8 @@ final class LauncherModel: ObservableObject {
                         level: match.hostLevel,
                         relayHost: info.host,
                         relayPort: info.port,
-                        roomCode: info.roomCode
+                        roomCode: info.roomCode,
+                        hostFingerprint: info.hostFingerprint
                     )
                     return
                 }
@@ -1983,7 +1985,7 @@ struct ContentView: View {
                 model.passwordPromptText = ""
                 model.join(ip: req.hostIP, port: req.gamePort, level: req.level,
                            relayHost: req.relayHost, relayPort: req.relayPort,
-                           roomCode: req.roomCode, password: pw)
+                           roomCode: req.roomCode, password: pw, hostFingerprint: req.hostFingerprint)
             }
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
