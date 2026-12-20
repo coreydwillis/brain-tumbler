@@ -897,7 +897,6 @@ static void init_from_config() {
         ds.invites = cfg.discord_invites;
         ds.relay_host = cfg.relay_host;
         ds.relay_port = cfg.relay_port;
-        ds.room_code = cfg.room_code;
         ds.public_listing = cfg.public_listing;
         s.discord.configure(ds);
     }
