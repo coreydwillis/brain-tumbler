@@ -29,6 +29,7 @@ std::string trim_str(const std::string& s) {
 int main(int argc, char** argv) {
     std::uint16_t port = psycoop::PsyCoopRelayServer::kDefaultPort;
     std::string blocklist_path;
+    std::string banlist_path;
     std::string server_name;
     std::string motd;
     std::string status_json_path;
@@ -72,6 +73,8 @@ int main(int argc, char** argv) {
                 status_json_path = v;
             } else if (k == "blocklist") {
                 blocklist_path = v;
+            } else if (k == "banlist") {
+                banlist_path = v;
             } else if (k == "max_rooms") {
                 const int parsed = std::atoi(v.c_str());
                 if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
@@ -88,6 +91,7 @@ int main(int argc, char** argv) {
     if (const char* v = std::getenv("PSYCOOP_RELAY_MOTD")) motd = v;
     if (const char* v = std::getenv("PSYCOOP_RELAY_STATUS_JSON")) status_json_path = v;
     if (const char* v = std::getenv("PSYCOOP_RELAY_BLOCKLIST")) blocklist_path = v;
+    if (const char* v = std::getenv("PSYCOOP_RELAY_BANLIST")) banlist_path = v;
     if (const char* v = std::getenv("PSYCOOP_RELAY_MAX_ROOMS")) {
         const int parsed = std::atoi(v);
         if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
@@ -113,6 +117,8 @@ int main(int argc, char** argv) {
             if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
         } else if ((arg == "--blocklist" || arg == "-b") && i + 1 < argc) {
             blocklist_path = argv[++i];
+        } else if (arg == "--banlist" && i + 1 < argc) {
+            banlist_path = argv[++i];
         } else if (arg == "--health-check") {
             run_health_check = true;
             if (i + 1 < argc && argv[i + 1][0] != '\0' && argv[i + 1][0] != '-') {
@@ -123,6 +129,7 @@ int main(int argc, char** argv) {
                       << "Usage: psycoop_relay [port] [--port 27779] [--name \"My Relay\"]\n"
                       << "                     [--motd \"Welcome!\"] [--status-json /tmp/relay-status.json]\n"
                       << "                     [--max-rooms 256] [--blocklist /path/wordlist.txt]\n"
+                      << "                     [--banlist /path/banned-ips.txt]\n"
                       << "                     [--config /etc/psycoop-relay.ini]\n"
                       << "                     [--health-check 127.0.0.1:27779]\n";
             return 0;
@@ -189,7 +196,17 @@ int main(int argc, char** argv) {
             std::cout << "[psycoop-relay] Loaded " << server.blocklist_size()
                       << " external word-filter entries from " << blocklist_path << "\n";
         } else {
-            std::cerr << "[psycoop-relay] Warning: could not open blocklist file " << blocklist_path << "\n";
+            std::cout << "[psycoop-relay] Watching word blocklist path " << blocklist_path
+                      << " (file not present yet; will hot-reload when created)\n";
+        }
+    }
+    if (!banlist_path.empty()) {
+        if (server.load_ip_banlist_file(banlist_path)) {
+            std::cout << "[psycoop-relay] Loaded " << server.banned_ip_count()
+                      << " IP banlist entries from " << banlist_path << "\n";
+        } else {
+            std::cout << "[psycoop-relay] Watching IP banlist path " << banlist_path
+                      << " (file not present yet; will hot-reload when created)\n";
         }
     }
     if (!server.start(port)) {

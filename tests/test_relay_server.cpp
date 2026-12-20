@@ -191,6 +191,49 @@ int main() {
         rl_relay.stop();
     }
 
+    // 1c. Test IP banlist (ban_ip, unban_ip, load_ip_banlist_text) drops banned IPs while allowing others
+    {
+        PsyCoopRelayServer ban_relay;
+        PSY_CHECK(ban_relay.start(0));
+        const Endpoint ban_ep{"127.0.0.1", ban_relay.local_port()};
+        UdpTransport probe;
+        PSY_CHECK(probe.bind(0));
+
+        // Before ban: PING succeeds
+        send_str(probe, ban_ep, "PSYRELAY1|PING");
+        PSY_CHECK(recv_str(probe, ban_relay).rfind("PSYRELAY1|PONG|", 0) == 0);
+
+        // Ban 127.0.0.1: PING and REGISTER are silently dropped
+        ban_relay.ban_ip("127.0.0.1");
+        PSY_CHECK(ban_relay.banned_ip_count() == 1);
+        send_str(probe, ban_ep, "PSYRELAY1|PING");
+        PSY_CHECK(recv_str(probe, ban_relay).empty());
+        send_str(probe, ban_ep, "PSYRELAY1|REGISTER|BANNED-1|1|16|coop|CAMA|BadHost");
+        PSY_CHECK(recv_str(probe, ban_relay).empty());
+        PSY_CHECK(ban_relay.active_room_count() == 0);
+
+        // Unban 127.0.0.1: PING succeeds again
+        ban_relay.unban_ip("127.0.0.1");
+        PSY_CHECK(ban_relay.banned_ip_count() == 0);
+        send_str(probe, ban_ep, "PSYRELAY1|PING");
+        PSY_CHECK(recv_str(probe, ban_relay).rfind("PSYRELAY1|PONG|", 0) == 0);
+
+        // load_ip_banlist_text with comments and multiple IPs blocks 127.0.0.1 and exports banned_ips in JSON
+        ban_relay.load_ip_banlist_text("# Banned IPs\n10.0.0.1 # spammer\n127.0.0.1\n\n");
+        PSY_CHECK(ban_relay.banned_ip_count() == 2);
+        PSY_CHECK(ban_relay.build_status_json().find("\"banned_ips\": 2") != std::string::npos);
+        send_str(probe, ban_ep, "PSYRELAY1|PING");
+        PSY_CHECK(recv_str(probe, ban_relay).empty());
+
+        // load_ip_banlist_text without 127.0.0.1 allows 127.0.0.1 while keeping other IPs banned
+        ban_relay.load_ip_banlist_text("10.0.0.1\n192.168.1.99 # griefer\n");
+        PSY_CHECK(ban_relay.banned_ip_count() == 2);
+        send_str(probe, ban_ep, "PSYRELAY1|PING");
+        PSY_CHECK(recv_str(probe, ban_relay).rfind("PSYRELAY1|PONG|", 0) == 0);
+
+        ban_relay.stop();
+    }
+
     // 2. Test expanded 11-character roster, authentic per-character SFX (no Raz vocals on non-Raz chars),
     // F6 cycle, F7 teleport/warp, F8 summon, Unlock All PSI Powers sync, and TAB/F9 roster lines
     PSY_CHECK(CharacterRegistry::builtins().size() == 60);

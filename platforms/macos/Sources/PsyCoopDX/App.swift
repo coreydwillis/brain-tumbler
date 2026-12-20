@@ -126,6 +126,8 @@ struct PasswordPromptTarget: Identifiable {
 }
 
 final class LauncherModel: ObservableObject {
+    static let defaultPsyNetDirectory = "2.31.227.157:27779"
+
     @Published var selectedTab: SidebarTab = .join
     @Published var theme: String = UserDefaults.standard.string(forKey: "psycoop.theme") ?? "system" {
         didSet { UserDefaults.standard.set(theme, forKey: "psycoop.theme") }
@@ -133,6 +135,24 @@ final class LauncherModel: ObservableObject {
 
     @Published var lanIP: String = NetworkUtils.detectLanIP()
     @Published var localRelayRunning: Bool = false
+    @Published var localRelayAddress: String = ""
+    @Published var discoveredDirectory: String = LauncherModel.defaultPsyNetDirectory
+    @Published var showHostAdvancedRelay: Bool = false {
+        didSet {
+            if oldValue != showHostAdvancedRelay {
+                relayTestStatus = nil
+                relayTestOnline = nil
+            }
+        }
+    }
+    @Published var showJoinAdvancedRelay: Bool = false {
+        didSet {
+            if oldValue != showJoinAdvancedRelay {
+                relayTestStatus = nil
+                relayTestOnline = nil
+            }
+        }
+    }
     private var localRelayProcess: Process?
     @Published var appPath: String = UserDefaults.standard.string(forKey: "psycoop.appPath") ?? GameLauncher.defaultAppURL().path {
         didSet {
@@ -331,8 +351,7 @@ final class LauncherModel: ObservableObject {
            let parsed = HostConnectionMode(rawValue: saved) {
             return parsed
         }
-        let savedRelay = UserDefaults.standard.string(forKey: "psycoop.relayServer") ?? ""
-        return NetworkUtils.parseHostPort(savedRelay, defaultPort: 27779) != nil ? .relay : .lan
+        return .relay
     }() {
         didSet { UserDefaults.standard.set(hostConnectionMode.rawValue, forKey: "psycoop.hostConnMode") }
     }
@@ -411,27 +430,27 @@ final class LauncherModel: ObservableObject {
         wordFilter.refreshInBackground()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            if self.relayServer.isEmpty {
-                var spec = ProcessInfo.processInfo.environment["PSYCOOP_DIRECTORY"] ?? ""
-                if spec.isEmpty {
-                    let url = URL(string: "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt")!
-                    var request = URLRequest(url: url)
-                    request.timeoutInterval = 5
-                    if let (data, response) = try? await URLSession.shared.data(for: request),
-                       (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 264,
-                       let text = String(data: data, encoding: .ascii) {
-                        spec = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    }
-                }
-                if self.relayServer.isEmpty, NetworkUtils.parseHostPort(spec) != nil {
-                    self.relayServer = spec
-                    if UserDefaults.standard.string(forKey: "psycoop.hostConnMode") == nil {
-                        self.hostConnectionMode = .relay
-                    }
+            self.refreshOnlineLobbies(silent: true)
+            var spec = (ProcessInfo.processInfo.environment["PSYCOOP_DIRECTORY"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if spec.isEmpty {
+                let url = URL(string: "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt")!
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 5
+                if let (data, response) = try? await URLSession.shared.data(for: request),
+                   (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 264,
+                   let text = String(data: data, encoding: .ascii) {
+                    spec = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 }
             }
-            if !self.relayServer.isEmpty {
-                self.refreshOnlineLobbies(silent: true)
+            if !spec.isEmpty, NetworkUtils.parseHostPort(spec, defaultPort: 27779) != nil {
+                let prev = self.discoveredDirectory
+                self.discoveredDirectory = spec
+                if UserDefaults.standard.string(forKey: "psycoop.hostConnMode") == nil {
+                    self.hostConnectionMode = .relay
+                }
+                if spec.lowercased() != prev.lowercased() && !self.localRelayRunning {
+                    self.refreshOnlineLobbies(silent: true)
+                }
             }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -528,22 +547,43 @@ final class LauncherModel: ObservableObject {
         }
     }
 
+    var isCustomRelayEnabled: Bool {
+        showHostAdvancedRelay || showJoinAdvancedRelay
+    }
+
+    var activeDirectoryServer: String {
+        if localRelayRunning, !localRelayAddress.isEmpty {
+            return localRelayAddress
+        }
+        if isCustomRelayEnabled {
+            let custom = relayServer.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !custom.isEmpty {
+                return custom
+            }
+        }
+        let disc = discoveredDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
+        return disc.isEmpty ? Self.defaultPsyNetDirectory : disc
+    }
+
     var joinTargetInfo: NetworkUtils.JoinTargetInfo {
-        NetworkUtils.classifyJoinTarget(joinCode, relaySpec: relayServer)
+        NetworkUtils.classifyJoinTarget(joinCode, relaySpec: activeDirectoryServer)
     }
 
     var hostRelayValidationHint: (pill: String, tint: Color, detail: String) {
+        if localRelayRunning, !localRelayAddress.isEmpty {
+            return ("Local Relay", .green, "Using local PsyNet relay at \(localRelayAddress).")
+        }
         if let status = relayTestStatus, let ok = relayTestOnline {
             return (ok ? "Online" : "Unreachable", ok ? .green : .red, status)
         }
-        let raw = relayServer.trimmingCharacters(in: .whitespacesAndNewlines)
-        if raw.isEmpty {
-            return ("Not Set", .orange, "Enter a relay server (hostname:27779) above and click Test.")
+        let custom = relayServer.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isCustomRelayEnabled && !custom.isEmpty {
+            if let parsed = NetworkUtils.parseHostPort(custom, defaultPort: 27779) {
+                return ("Custom Server", .accentColor, "Custom server \(parsed.host):\(parsed.port) (click Ping to verify).")
+            }
+            return ("Invalid Address", .red, NetworkUtils.explainRelayError(custom))
         }
-        if let parsed = NetworkUtils.parseHostPort(raw, defaultPort: 27779) {
-            return ("Valid Format", .accentColor, "Ready to connect to \(parsed.host):\(parsed.port) (click Test to verify).")
-        }
-        return ("Invalid Address", .red, NetworkUtils.explainRelayError(raw))
+        return ("Public Directory", .green, "Using Public Community Directory (\(activeDirectoryServer)).")
     }
 
     func generateRoomCode() {
@@ -585,11 +625,15 @@ final class LauncherModel: ObservableObject {
             localRelayProcess = nil
         }
         localRelayRunning = false
+        localRelayAddress = ""
+        relayTestStatus = nil
+        relayTestOnline = nil
     }
 
     func toggleLocalRelay() {
         if let proc = localRelayProcess, proc.isRunning {
             stopLocalRelay()
+            refreshOnlineLobbies(silent: true)
             showToast("Stopped local PsyNet relay")
             return
         }
@@ -605,18 +649,22 @@ final class LauncherModel: ObservableObject {
         proc.terminationHandler = { [weak self] _ in
             Task { @MainActor in
                 self?.localRelayRunning = false
+                self?.localRelayAddress = ""
                 self?.localRelayProcess = nil
             }
         }
         do {
             try proc.run()
             localRelayProcess = proc
-            localRelayRunning = true
             let ip = lanIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "127.0.0.1" : lanIP
             let addr = "\(ip):27779"
-            relayServer = addr
+            localRelayAddress = addr
+            localRelayRunning = true
+            showHostAdvancedRelay = true
+            showJoinAdvancedRelay = true
             relayTestStatus = nil
             relayTestOnline = nil
+            refreshOnlineLobbies(silent: true)
             showToast("Local PsyNet relay running on \(addr)")
         } catch {
             showToast("Could not start psycoop_relay: \(error.localizedDescription)")
@@ -626,7 +674,7 @@ final class LauncherModel: ObservableObject {
     func copyInviteCode() {
         NSPasteboard.general.clearContents()
         if hostConnectionMode == .relay {
-            let invite = NetworkUtils.formatOnlineInvite(roomCode: roomCode, relaySpec: relayServer)
+            let invite = NetworkUtils.formatOnlineInvite(roomCode: roomCode, relaySpec: activeDirectoryServer)
             NSPasteboard.general.setString(invite, forType: .string)
             showToast("Copied Online Invite '\(invite)' to clipboard")
         } else {
@@ -651,7 +699,10 @@ final class LauncherModel: ObservableObject {
         joinCode = trimmed
         if let bundled = NetworkUtils.parseOnlineInvite(trimmed) {
             let spec = "\(bundled.host):\(bundled.port)"
-            relayServer = spec
+            if spec.lowercased() != discoveredDirectory.lowercased() {
+                relayServer = spec
+                showJoinAdvancedRelay = true
+            }
             recordRecentRelay(spec)
         }
         showToast("Loaded invite: \(joinTargetInfo.summary)")
@@ -673,7 +724,7 @@ final class LauncherModel: ObservableObject {
     }
 
     func testRelayConnection() {
-        let raw = relayServer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = activeDirectoryServer
         guard let parsed = NetworkUtils.parseHostPort(raw, defaultPort: 27779) else {
             let err = NetworkUtils.explainRelayError(raw)
             relayTestStatus = err
@@ -805,7 +856,7 @@ final class LauncherModel: ObservableObject {
         var finalRoom = ""
         var isPublic = false
         if hostConnectionMode == .relay {
-            let rawRelay = relayServer.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawRelay = activeDirectoryServer
             guard let parsedRelay = NetworkUtils.parseHostPort(rawRelay, defaultPort: 27779) else {
                 let err = NetworkUtils.explainRelayError(rawRelay)
                 relayTestStatus = err
@@ -884,7 +935,7 @@ final class LauncherModel: ObservableObject {
     }
 
     func refreshOnlineLobbies(silent: Bool = false) {
-        let raw = relayServer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = activeDirectoryServer
         guard let parsed = NetworkUtils.parseHostPort(raw, defaultPort: 27779) else {
             let err = NetworkUtils.explainRelayError(raw)
             relayTestStatus = err
@@ -925,7 +976,7 @@ final class LauncherModel: ObservableObject {
             showToast("Click Join on a lobby, or paste a Room Code, Invite Code, or IP:Port.")
             return
         }
-        let info = NetworkUtils.classifyJoinTarget(trimmed, relaySpec: relayServer)
+        let info = NetworkUtils.classifyJoinTarget(trimmed, relaySpec: activeDirectoryServer)
         switch info.kind {
         case .inviteCode, .directIP:
             if info.ready {
@@ -970,7 +1021,7 @@ final class LauncherModel: ObservableObject {
                 join(ip: info.host, port: info.port, level: nil, relayHost: info.host, relayPort: info.port, roomCode: info.roomCode, password: pw)
                 return
             }
-            showToast("Room '\(info.roomCode)' needs a PsyNet Relay Server: \(NetworkUtils.explainRelayError(relayServer))")
+            showToast("Room '\(info.roomCode)' needs a PsyNet Relay Server: \(NetworkUtils.explainRelayError(activeDirectoryServer))")
             return
         case .empty, .invalidInvite, .invalid:
             break
@@ -1107,8 +1158,6 @@ struct KbdBadge: View {
 struct ContentView: View {
     @StateObject private var model = LauncherModel()
     @State private var hoveredCharId: String? = nil
-    @State private var showHostAdvancedRelay: Bool = false
-    @State private var showJoinAdvancedRelay: Bool = false
 
     var body: some View {
         NavigationSplitView {
@@ -1255,14 +1304,14 @@ struct ContentView: View {
         .onAppear {
             model.handleCommandLineArgs()
             if model.localRelayRunning {
-                showHostAdvancedRelay = true
-                showJoinAdvancedRelay = true
+                model.showHostAdvancedRelay = true
+                model.showJoinAdvancedRelay = true
             }
         }
         .onChange(of: model.localRelayRunning) { running in
             if running {
-                showHostAdvancedRelay = true
-                showJoinAdvancedRelay = true
+                model.showHostAdvancedRelay = true
+                model.showJoinAdvancedRelay = true
             }
         }
         .onOpenURL { url in
@@ -1436,14 +1485,15 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         if model.hostConnectionMode == .relay {
-                            let bundledInvite = NetworkUtils.formatOnlineInvite(roomCode: model.roomCode, relaySpec: model.relayServer)
+                            let activeRelay = model.activeDirectoryServer
+                            let bundledInvite = NetworkUtils.formatOnlineInvite(roomCode: model.roomCode, relaySpec: activeRelay)
                             Text("1-STEP ONLINE INVITE")
                                 .font(.caption2.weight(.bold))
                                 .foregroundColor(.secondary)
                             Text(bundledInvite)
                                 .font(.system(.title3, design: .monospaced).bold())
                                 .textSelection(.enabled)
-                            if NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) != nil {
+                            if NetworkUtils.parseHostPort(activeRelay, defaultPort: 27779) != nil {
                                 Text("Friends paste this under Join Game  |  \(model.publicListing ? "Public Browser" : "Private Invite")")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
@@ -1537,7 +1587,7 @@ struct ContentView: View {
                             Toggle("List Publicly in Online Browser", isOn: $model.publicListing)
                             TextField("Lobby Name (Optional)", text: $model.serverName)
                             SecureField("Lobby Password (Optional)", text: $model.hostPassword)
-                            DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $showHostAdvancedRelay) {
+                            DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $model.showHostAdvancedRelay) {
                                 advancedRelayContent(onSubmit: { model.testRelayConnection() })
                             }
                         }
@@ -1839,7 +1889,7 @@ struct ContentView: View {
                                     PillBadge(text: onlineModeName.components(separatedBy: " (").first ?? onlineModeName, tint: .accentColor)
                                     PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
                                     Button("Join") {
-                                        guard let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) else {
+                                        guard let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.activeDirectoryServer, defaultPort: 27779) else {
                                             model.showToast("Enter a valid PsyNet Relay Server (host:port) under Advanced before joining.")
                                             return
                                         }
@@ -1975,7 +2025,7 @@ struct ContentView: View {
                     }
 
                     Section {
-                        DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $showJoinAdvancedRelay) {
+                        DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $model.showJoinAdvancedRelay) {
                             advancedRelayContent(onSubmit: { model.refreshOnlineLobbies() })
                         }
                     }

@@ -61,6 +61,7 @@ from .updater import (
 )
 
 APP_NAME = "PsyCoopDX"
+DEFAULT_PSYNET_DIRECTORY = "2.31.227.157:27779"
 
 NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("join", "Join Game", "network-wireless-symbolic"),
@@ -218,6 +219,8 @@ def run_gui(
             self.game_dir = resolve_game_dir(initial_game_dir or saved_dir or game_dir)
             self.lan_ip = detect_lan_ip()
             self._local_relay_proc = None
+            self._local_relay_addr: str = ""
+            self._syncing_adv_expander = False
             self.scanner = LanLobbyScanner()
             self.scanner.start()
             self.word_filter = CommunityWordFilter()
@@ -238,14 +241,14 @@ def run_gui(
             self._host_ping_seq = 0
             self._join_ping_seq = 0
             self._online_query_seq = 0
-            self._discovered_psynet: str = ""
+            self._discovered_psynet: str = DEFAULT_PSYNET_DIRECTORY
             saved_conn = prefs.get("host_conn_mode", "")
             if saved_conn in ("lan", "relay"):
                 self._host_conn_mode = saved_conn
             elif saved_conn == "direct":
                 self._host_conn_mode = "lan"
             else:
-                self._host_conn_mode = "relay" if parse_host_port(prefs.get("relay_server", ""), 27779) else "lan"
+                self._host_conn_mode = "relay"
             self._selected_char_id = prefs.get("character", "raz")
             if self._selected_char_id not in {c[0] for c in CHARACTERS}:
                 self._selected_char_id = "raz"
@@ -290,10 +293,51 @@ def run_gui(
 
             GLib.timeout_add(1000, self._poll_lan_lobbies)
             self._check_updates_async(silent=True)
-            saved_relay = self.host_relay_row.get_text().strip()
-            if saved_relay:
-                GLib.idle_add(self._refresh_online_lobbies_startup)
+            GLib.idle_add(self._refresh_online_lobbies_startup)
             threading.Thread(target=self._discover_psynet, args=(not saved_conn,), daemon=True).start()
+
+        def _is_local_relay_running(self) -> bool:
+            proc = getattr(self, "_local_relay_proc", None)
+            return proc is not None and proc.poll() is None
+
+        def _is_custom_relay_active(self) -> bool:
+            host_exp = getattr(self, "host_adv_expander", None)
+            join_exp = getattr(self, "join_adv_expander", None)
+            return bool(
+                (host_exp is not None and host_exp.get_expanded())
+                or (join_exp is not None and join_exp.get_expanded())
+            )
+
+        def active_directory_server(self) -> str:
+            if self._is_local_relay_running() and getattr(self, "_local_relay_addr", ""):
+                return self._local_relay_addr
+            if self._is_custom_relay_active():
+                custom = ""
+                if hasattr(self, "host_relay_row"):
+                    custom = self.host_relay_row.get_text().strip()
+                elif hasattr(self, "join_relay_row"):
+                    custom = self.join_relay_row.get_text().strip()
+                if custom:
+                    return custom
+            return self._discovered_psynet or DEFAULT_PSYNET_DIRECTORY
+
+        def _on_adv_expander_toggled(self, source: str) -> None:
+            if getattr(self, "_syncing_adv_expander", False):
+                return
+            self._syncing_adv_expander = True
+            try:
+                src_exp = getattr(self, f"{source}_adv_expander", None)
+                other = "join" if source == "host" else "host"
+                other_exp = getattr(self, f"{other}_adv_expander", None)
+                if src_exp is not None and other_exp is not None:
+                    expanded = src_exp.get_expanded()
+                    if other_exp.get_expanded() != expanded:
+                        other_exp.set_expanded(expanded)
+            finally:
+                self._syncing_adv_expander = False
+            self._refresh_host_relay_status_hint()
+            self._refresh_invite_code()
+            self._refresh_join_code_classification()
 
         def _refresh_online_lobbies_startup(self) -> bool:
             self._refresh_online_lobbies(silent=True)
@@ -312,26 +356,16 @@ def run_gui(
                 spec = ""
 
             def apply_directory():
-                current = self.host_relay_row.get_text().strip()
+                prev_dir = self._discovered_psynet
                 if spec:
                     self._discovered_psynet = spec
-                    if not current:
-                        self._sync_relay_text(spec, "discover", save=False)
-                        if first_run:
-                            self._apply_host_conn_mode("relay", save=False)
-                        self._refresh_online_lobbies(silent=True)
-                    elif current.lower() != spec.lower():
-                        # User saved a custom PsyNet server; auto-expand Advanced rows
-                        if hasattr(self, "join_adv_expander"):
-                            self.join_adv_expander.set_expanded(True)
-                        if hasattr(self, "host_adv_expander"):
-                            self.host_adv_expander.set_expanded(True)
-                elif current:
-                    # Offline or discovery unavailable with a saved custom server
-                    if hasattr(self, "join_adv_expander"):
-                        self.join_adv_expander.set_expanded(True)
-                    if hasattr(self, "host_adv_expander"):
-                        self.host_adv_expander.set_expanded(True)
+                if first_run:
+                    self._apply_host_conn_mode("relay", save=False)
+                self._refresh_host_relay_status_hint()
+                self._refresh_invite_code()
+                self._refresh_join_code_classification()
+                if spec and spec.lower() != prev_dir.lower() and not self._is_local_relay_running():
+                    self._refresh_online_lobbies(silent=True)
                 return False
 
             GLib.idle_add(apply_directory)
@@ -1152,6 +1186,7 @@ def run_gui(
                 subtitle=esc("Override the default PsyNet directory, test latency, or run a local relay"),
                 expanded=False,
             )
+            self.host_adv_expander.connect("notify::expanded", lambda *_: self._on_adv_expander_toggled("host"))
             self.host_relay_row = Adw.EntryRow(
                 title="Custom PsyNet Server (host:port)",
                 text=self.prefs.get("relay_server", ""),
@@ -1359,6 +1394,7 @@ def run_gui(
                 subtitle=esc("Override the default PsyNet directory, test latency, or run a local relay"),
                 expanded=False,
             )
+            self.join_adv_expander.connect("notify::expanded", lambda *_: self._on_adv_expander_toggled("join"))
             self.join_relay_row = Adw.EntryRow(
                 title="Custom PsyNet Server (host:port)",
                 text=self.prefs.get("relay_server", ""),
@@ -1870,6 +1906,7 @@ def run_gui(
         def _stop_local_relay(self, update_ui: bool = True) -> None:
             proc = getattr(self, "_local_relay_proc", None)
             self._local_relay_proc = None
+            self._local_relay_addr = ""
             if proc is not None:
                 try:
                     if proc.poll() is None:
@@ -1885,11 +1922,15 @@ def run_gui(
                     btn = getattr(self, attr, None)
                     if btn is not None:
                         btn.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Start Local Relay"))
+                self._refresh_invite_code()
+                self._refresh_host_relay_status_hint()
+                self._refresh_join_code_classification()
 
         def _on_toggle_local_relay(self, *_args) -> None:
             proc = getattr(self, "_local_relay_proc", None)
             if proc is not None and proc.poll() is None:
                 self._stop_local_relay(update_ui=True)
+                self._refresh_online_lobbies(silent=True)
                 self.show_toast("Stopped local PsyNet relay")
                 return
             exe = self._find_local_relay_binary()
@@ -1907,7 +1948,7 @@ def run_gui(
                 return
             ip = (self.lan_ip or "").strip() or "127.0.0.1"
             addr = f"{ip}:27779"
-            self.host_relay_row.set_text(addr)
+            self._local_relay_addr = addr
             for attr in ("host_local_relay_btn", "join_local_relay_btn"):
                 btn = getattr(self, attr, None)
                 if btn is not None:
@@ -1918,27 +1959,34 @@ def run_gui(
                 self.join_adv_expander.set_expanded(True)
             self._refresh_invite_code()
             self._refresh_host_relay_status_hint()
-            self._save_prefs_from_ui()
+            self._refresh_join_code_classification()
+            self._refresh_online_lobbies(silent=True)
             self.show_toast(f"Local PsyNet relay running on {addr}")
 
         def _refresh_host_relay_status_hint(self) -> None:
             if not hasattr(self, "host_relay_status_row"):
                 return
-            raw = self.host_relay_row.get_text().strip()
-            if not raw:
-                self.host_relay_status_row.set_subtitle(esc("Enter a relay server (hostname:27779) above and click Test."))
-                self._set_pill_style(self.host_relay_status_pill, "Not Set", "psy-pill-warn")
+            if self._is_local_relay_running() and self._local_relay_addr:
+                self.host_relay_status_row.set_subtitle(esc(f"Using local PsyNet relay at {self._local_relay_addr}."))
+                self._set_pill_style(self.host_relay_status_pill, "Local Relay", "psy-pill-ready")
+                return
+            raw = self.active_directory_server()
+            custom = self.host_relay_row.get_text().strip() if hasattr(self, "host_relay_row") else ""
+            using_custom = self._is_custom_relay_active() and bool(custom)
+            if not using_custom:
+                self.host_relay_status_row.set_subtitle(esc(f"Using Public Community Directory ({raw})."))
+                self._set_pill_style(self.host_relay_status_pill, "Public Directory", "psy-pill-ready")
                 return
             parsed = parse_host_port(raw, 27779)
             if not parsed:
                 self.host_relay_status_row.set_subtitle(esc(explain_relay_error(raw)))
                 self._set_pill_style(self.host_relay_status_pill, "Invalid Address", "psy-pill-error")
                 return
-            self.host_relay_status_row.set_subtitle(esc(f"Ready to connect to {parsed[0]}:{parsed[1]} (click Test to verify)."))
-            self._set_pill_style(self.host_relay_status_pill, "Valid Format", "psy-pill-accent")
+            self.host_relay_status_row.set_subtitle(esc(f"Custom server {parsed[0]}:{parsed[1]} (click Test to verify)."))
+            self._set_pill_style(self.host_relay_status_pill, "Custom Server", "psy-pill-accent")
 
         def _on_test_host_relay(self, *_args) -> None:
-            raw = self.host_relay_row.get_text().strip()
+            raw = self.active_directory_server()
             parsed = parse_host_port(raw, 27779)
             if not parsed:
                 err = explain_relay_error(raw)
@@ -2001,8 +2049,13 @@ def run_gui(
             self.join_code_row.set_text(s)
             bundled = parse_online_invite(s)
             if bundled:
-                self._sync_relay_text(f"{bundled[1]}:{bundled[2]}", "invite")
-                self._record_recent_relay(f"{bundled[1]}:{bundled[2]}")
+                bundled_spec = f"{bundled[1]}:{bundled[2]}"
+                pub_dir = (self._discovered_psynet or DEFAULT_PSYNET_DIRECTORY).lower()
+                if bundled_spec.lower() != pub_dir:
+                    if hasattr(self, "join_adv_expander"):
+                        self.join_adv_expander.set_expanded(True)
+                    self._sync_relay_text(bundled_spec, "invite")
+                self._record_recent_relay(bundled_spec)
             info = self._refresh_join_code_classification()
             self.show_toast(f"Loaded invite: {info.summary}", timeout=5)
 
@@ -2022,7 +2075,7 @@ def run_gui(
             return False
 
         def _on_test_join_relay(self, *_args) -> None:
-            raw = self.join_relay_row.get_text().strip()
+            raw = self.active_directory_server()
             parsed = parse_host_port(raw, 27779)
             if not parsed:
                 err = explain_relay_error(raw)
@@ -2061,7 +2114,7 @@ def run_gui(
 
         def _refresh_join_code_classification(self) -> JoinTargetInfo:
             raw = self.join_code_row.get_text().strip()
-            relay_raw = self.join_relay_row.get_text().strip() or self._discovered_psynet
+            relay_raw = self.active_directory_server()
             info = classify_join_target(raw, relay_raw)
             self.join_detect_row.set_subtitle(esc(info.summary))
             has_bundled_relay = parse_online_invite(raw) is not None
@@ -2357,7 +2410,12 @@ def run_gui(
             self.prefs["host_conn_mode"] = self._host_conn_mode
             if hasattr(self, "host_relay_row"):
                 relay_val = self.host_relay_row.get_text().strip()
-                if relay_val and self._discovered_psynet and relay_val.lower() == self._discovered_psynet.lower():
+                default_specs = {
+                    DEFAULT_PSYNET_DIRECTORY.lower(),
+                    (self._discovered_psynet or "").lower(),
+                    (self._local_relay_addr or "").lower(),
+                }
+                if relay_val and relay_val.lower() in default_specs:
                     self.prefs["relay_server"] = ""
                 else:
                     self.prefs["relay_server"] = relay_val
@@ -2652,7 +2710,7 @@ def run_gui(
             invite = encode_room_code(self.lan_ip, port) or f"{self.lan_ip}:{port}"
             if self._host_conn_mode == "relay":
                 rcode = self.host_room_row.get_text().strip() or "CAMP-101"
-                raw_relay = self.host_relay_row.get_text().strip()
+                raw_relay = self.active_directory_server()
                 parsed = parse_host_port(raw_relay, 27779)
                 self.invite_caption_lbl.set_label("1-STEP ONLINE INVITE (PSYNET RELAY)")
                 vis_str = "Public Online Browser" if self.host_public_row.get_active() else "Private (Invite Only)"
@@ -2675,7 +2733,7 @@ def run_gui(
             port = self._current_host_port()
             if self._host_conn_mode == "relay":
                 rcode = self.host_room_row.get_text().strip() or "CAMP-101"
-                raw_relay = self.host_relay_row.get_text().strip()
+                raw_relay = self.active_directory_server()
                 to_copy = format_online_invite(rcode, raw_relay)
                 Gdk.Display.get_default().get_clipboard().set(to_copy)
                 self.show_toast(f"Copied Online Invite '{to_copy}' to clipboard")
@@ -2756,7 +2814,7 @@ def run_gui(
             self._refresh_online_lobbies(silent=False)
 
         def _refresh_online_lobbies(self, silent: bool = False) -> None:
-            raw = self.join_relay_row.get_text().strip() or self._discovered_psynet
+            raw = self.active_directory_server()
             parsed = parse_host_port(raw, 27779)
             if not parsed:
                 err = explain_relay_error(raw)
@@ -2951,7 +3009,7 @@ def run_gui(
             final_room = ""
             is_public = False
             if self._host_conn_mode == "relay":
-                raw_relay = self.host_relay_row.get_text().strip()
+                raw_relay = self.active_directory_server()
                 parsed_relay = parse_host_port(raw_relay, 27779)
                 if not parsed_relay:
                     err = explain_relay_error(raw_relay)
@@ -3061,7 +3119,7 @@ def run_gui(
                     return
                 if hasattr(self, "join_adv_expander"):
                     self.join_adv_expander.set_expanded(True)
-                err = explain_relay_error(self.join_relay_row.get_text().strip())
+                err = explain_relay_error(self.active_directory_server())
                 self.show_toast(f"Room '{info.room_code}' needs a PsyNet server: {err}", timeout=5)
                 return
             self.show_toast(info.summary, timeout=5)

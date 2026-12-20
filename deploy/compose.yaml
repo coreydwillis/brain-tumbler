@@ -9,6 +9,10 @@ services:
     environment:
       PSYCOOP_RELAY_NAME: PsyNet 2 Community
       PSYCOOP_RELAY_MAX_ROOMS: "16"
+      PSYCOOP_RELAY_BANLIST: /etc/psynet/banned-ips.txt
+      PSYCOOP_RELAY_BLOCKLIST: /etc/psynet/blocked-names.txt
+    volumes:
+      - ./admin:/etc/psynet:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

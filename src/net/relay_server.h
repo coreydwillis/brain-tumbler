@@ -30,9 +30,11 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace psycoop {
@@ -113,9 +115,73 @@ public:
     void set_max_rooms(std::size_t max_rooms) {
         max_rooms_ = std::max<std::size_t>(1, std::min<std::size_t>(1024, max_rooms));
     }
-    bool load_blocklist_file(const std::string& path) { return content_filter_.load_from_file(path); }
+    bool load_blocklist_file(const std::string& path) {
+        blocklist_path_ = path;
+        std::error_code ec;
+        const auto mtime = std::filesystem::last_write_time(path, ec);
+        if (!ec) {
+            blocklist_mtime_ = mtime;
+            blocklist_has_mtime_ = true;
+        } else {
+            blocklist_has_mtime_ = false;
+        }
+        return content_filter_.load_from_file(path);
+    }
     void load_blocklist_text(const std::string& text) { content_filter_.load_from_text(text); }
     std::size_t blocklist_size() const { return content_filter_.size(); }
+
+    bool load_ip_banlist_file(const std::string& path) {
+        banlist_path_ = path;
+        std::error_code ec;
+        const auto mtime = std::filesystem::last_write_time(path, ec);
+        if (!ec) {
+            banlist_mtime_ = mtime;
+            banlist_has_mtime_ = true;
+        } else {
+            banlist_has_mtime_ = false;
+        }
+        std::ifstream in(path);
+        if (!in.is_open()) return false;
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        load_ip_banlist_text(text);
+        return true;
+    }
+
+    void load_ip_banlist_text(const std::string& text) {
+        banned_ips_.clear();
+        std::size_t pos = 0;
+        while (pos < text.size()) {
+            const std::size_t nl = text.find('\n', pos);
+            std::string line = (nl == std::string::npos) ? text.substr(pos) : text.substr(pos, nl - pos);
+            const std::size_t hash = line.find('#');
+            if (hash != std::string::npos) line = line.substr(0, hash);
+            const std::size_t first = line.find_first_not_of(" \t\r\n");
+            if (first != std::string::npos) {
+                const std::size_t last = line.find_last_not_of(" \t\r\n");
+                std::string entry = line.substr(first, last - first + 1);
+                const std::size_t sp = entry.find_first_of(" \t");
+                if (sp != std::string::npos) entry = entry.substr(0, sp);
+                if (!entry.empty()) {
+                    banned_ips_.insert(entry);
+                }
+            }
+            if (nl == std::string::npos) break;
+            pos = nl + 1;
+        }
+    }
+
+    void ban_ip(const std::string& ip) {
+        const std::size_t first = ip.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return;
+        const std::size_t last = ip.find_last_not_of(" \t\r\n");
+        banned_ips_.insert(ip.substr(first, last - first + 1));
+    }
+
+    void unban_ip(const std::string& ip) {
+        banned_ips_.erase(ip);
+    }
+
+    std::size_t banned_ip_count() const { return banned_ips_.size(); }
 
     // Builds an RFC 8259 JSON status snapshot for web dashboards & Discord bots (#68).
     std::string build_status_json() const {
@@ -142,6 +208,7 @@ public:
             << "  \"total_players\": " << total_players << ",\n"
             << "  \"relayed_packets\": " << relayed_packets_ << ",\n"
             << "  \"rate_limited_drops\": " << (rate_limited_drops_ + relay_rate_limited_drops_) << ",\n"
+            << "  \"banned_ips\": " << banned_ips_.size() << ",\n"
             << "  \"rooms\": [";
         bool first = true;
         for (const auto& [_, room] : rooms_) {
@@ -196,6 +263,7 @@ public:
 
     // Processes all queued UDP datagrams and evicts expired rooms.
     std::size_t poll_once() {
+        check_hot_reload();
         std::size_t processed = 0;
         ReceivedDatagram dgram;
         while (transport_.poll_receive(dgram)) {
@@ -303,6 +371,9 @@ private:
     }
 
     void handle_datagram(const ReceivedDatagram& dgram) {
+        if (banned_ips_.count(dgram.from.ip) > 0) {
+            return;
+        }
         if (dgram.payload.size() >= 4 && std::memcmp(dgram.payload.data(), "PSY2", 4) == 0) {
             route_v2(dgram);
             return;
@@ -618,11 +689,66 @@ private:
         return true;
     }
 
+    void check_hot_reload() {
+        if (banlist_path_.empty() && blocklist_path_.empty()) return;
+        const auto now = std::chrono::steady_clock::now();
+        if (now - last_reload_check_ < std::chrono::seconds(5)) return;
+        last_reload_check_ = now;
+
+        if (!banlist_path_.empty()) {
+            std::error_code ec;
+            const auto mtime = std::filesystem::last_write_time(banlist_path_, ec);
+            if (!ec) {
+                if (!banlist_has_mtime_ || mtime != banlist_mtime_) {
+                    std::ifstream in(banlist_path_);
+                    if (in.is_open()) {
+                        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                        load_ip_banlist_text(text);
+                        banlist_mtime_ = mtime;
+                        banlist_has_mtime_ = true;
+                        std::cout << "[psycoop-relay] Hot-reloaded IP banlist (" << banned_ips_.size()
+                                  << " entries) from " << banlist_path_ << "\n";
+                        std::cout.flush();
+                    }
+                }
+            } else if (banlist_has_mtime_) {
+                banned_ips_.clear();
+                banlist_has_mtime_ = false;
+                std::cout << "[psycoop-relay] IP banlist file removed; cleared active IP bans (0 entries)\n";
+                std::cout.flush();
+            }
+        }
+
+        if (!blocklist_path_.empty()) {
+            std::error_code ec;
+            const auto mtime = std::filesystem::last_write_time(blocklist_path_, ec);
+            if (!ec) {
+                if (!blocklist_has_mtime_ || mtime != blocklist_mtime_) {
+                    if (content_filter_.load_from_file(blocklist_path_)) {
+                        blocklist_mtime_ = mtime;
+                        blocklist_has_mtime_ = true;
+                        std::cout << "[psycoop-relay] Hot-reloaded word blocklist (" << content_filter_.size()
+                                  << " entries) from " << blocklist_path_ << "\n";
+                        std::cout.flush();
+                    }
+                }
+            }
+        }
+    }
+
     UdpTransport transport_;
     std::unordered_map<std::string, RelayRoom> rooms_;
     std::unordered_map<std::string, IpRateWindow> ip_rate_windows_;
     std::unordered_map<std::string, IpRateWindow> relay_rate_windows_;
+    std::unordered_set<std::string> banned_ips_;
     ContentWordFilter content_filter_;
+    std::string banlist_path_;
+    std::filesystem::file_time_type banlist_mtime_{};
+    bool banlist_has_mtime_ = false;
+    std::string blocklist_path_;
+    std::filesystem::file_time_type blocklist_mtime_{};
+    bool blocklist_has_mtime_ = false;
+    std::chrono::steady_clock::time_point last_reload_check_{std::chrono::steady_clock::now()};
     std::string server_label_;
     std::string motd_;
     std::size_t max_rooms_ = kMaxRooms;

@@ -107,6 +107,7 @@ namespace PsyCoopDX
     static class PsyCoopCore
     {
         public const int DiscoveryPort = 27778;
+        public const string CommunityDirectoryFallback = "2.31.227.157:27779";
         static readonly Random Rng = new Random();
         static readonly HashSet<string> AllowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -357,7 +358,7 @@ namespace PsyCoopDX
         public static string GetRelayError(string raw)
         {
             var s = (raw ?? "").Trim();
-            if (string.IsNullOrEmpty(s)) return "Enter a PsyNet relay server address (e.g. relay.example.com:27779).";
+            if (string.IsNullOrEmpty(s)) return "Enter a custom PsyNet server address (e.g. relay.example.com:27779), or turn off Custom Server to use the Community Directory.";
             if (Regex.IsMatch(s, @"^\d+$")) return "'" + s + "' is a port number, not a server address. Include the hostname or IP (e.g. myserver.com:" + s + ").";
             return "Invalid relay address. Use hostname:port or IP:port (e.g. relay.example.com:27779).";
         }
@@ -369,6 +370,7 @@ namespace PsyCoopDX
                 var spec = Environment.GetEnvironmentVariable("PSYCOOP_DIRECTORY");
                 if (String.IsNullOrWhiteSpace(spec))
                 {
+                    ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
                     var request = WebRequest.CreateHttp("https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt");
                     request.Timeout = request.ReadWriteTimeout = 5000;
                     request.AllowAutoRedirect = false;
@@ -377,13 +379,22 @@ namespace PsyCoopDX
                     {
                         var buffer = new char[265];
                         int n = reader.ReadBlock(buffer, 0, buffer.Length);
-                        if (n == buffer.Length) return "";
+                        if (n == buffer.Length) return CommunityDirectoryFallback;
                         spec = new string(buffer, 0, n).Trim();
                     }
                 }
-                return ParseRelayHostPort(spec) == null ? "" : spec;
+                if (!string.IsNullOrWhiteSpace(spec))
+                {
+                    foreach (var rawLine in spec.Split('\n'))
+                    {
+                        var line = rawLine.Trim();
+                        if (line.Length == 0 || line.StartsWith("#")) continue;
+                        if (ParseRelayHostPort(line) != null) return line;
+                    }
+                }
+                return CommunityDirectoryFallback;
             }
-            catch (Exception) { return ""; }
+            catch (Exception) { return CommunityDirectoryFallback; }
         }
 
         public static bool IsRoomCode(string code)
@@ -781,7 +792,7 @@ namespace PsyCoopDX
             }
             catch (Exception)
             {
-                return new RelayQueryResult { Message = "No response from " + hp.Item1 + ":" + hp.Item2 + " (is psycoop_relay running on UDP " + hp.Item2 + "?)." };
+                return new RelayQueryResult { Message = "Could not reach PsyNet server (" + hp.Item1 + ":" + hp.Item2 + ")." };
             }
         }
 
@@ -863,7 +874,7 @@ namespace PsyCoopDX
                     Message = "Online (" + latencyMs + " ms) - " + list.Count + " " + noun,
                 };
             }
-            return new RelayQueryResult { Message = "No response from " + hp.Item1 + ":" + hp.Item2 + ". Check address or start psycoop_relay." };
+            return new RelayQueryResult { Message = "Could not reach PsyNet server (" + hp.Item1 + ":" + hp.Item2 + "). Click Refresh to retry." };
         }
 
         static string Sha256File(string path)

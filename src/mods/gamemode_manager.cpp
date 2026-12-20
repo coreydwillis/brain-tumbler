@@ -1938,13 +1938,32 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         }
         std::string target;
         if (!(iss >> target)) {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /vote <mode_or_world> (e.g. /vote lava, /vote potato, /vote milkman)");
+            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /vote <mode|world> or /vote rule <pvp|lowgrav|turbo|onehit|portal|freeroam|collision>");
             return true;
         }
         std::string low = to_lower_ascii(target);
         std::string kind;
         std::string norm;
-        if (low == "coop" || low == "hide_and_seek" || low == "hideseek" || low == "tag" ||
+        if (low == "rule") {
+            std::string rule_arg;
+            if (!(iss >> rule_arg)) {
+                if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /vote rule <pvp|lowgrav|turbo|onehit|portal|freeroam|collision>");
+                return true;
+            }
+            const std::string rlow = to_lower_ascii(rule_arg);
+            if (rlow == "pvp" || rlow == "ff" || rlow == "friendlyfire") norm = "pvp";
+            else if (rlow == "lowgrav" || rlow == "moon" || rlow == "gravity") norm = "lowgrav";
+            else if (rlow == "turbo" || rlow == "speed") norm = "turbo";
+            else if (rlow == "onehit" || rlow == "hardcore") norm = "onehit";
+            else if (rlow == "portal" || rlow == "hubportal") norm = "portal";
+            else if (rlow == "freeroam" || rlow == "free_roam") norm = "freeroam";
+            else if (rlow == "collision" || rlow == "bump") norm = "collision";
+            else {
+                if (adapter) adapter->show_hud_message("[psycoopdx] Unknown rule '" + rule_arg + "'. Options: pvp, lowgrav, turbo, onehit, portal, freeroam, collision.");
+                return true;
+            }
+            kind = "rule";
+        } else if (low == "coop" || low == "hide_and_seek" || low == "hideseek" || low == "tag" ||
             low == "figment_hunt" || low == "hunt" || low == "king_of_the_mind" || low == "koth" ||
             low == "mental_race" || low == "race" || low == "infection" || low == "infect" ||
             low == "boss_rush" || low == "bossrush" || low == "keep_away" || low == "crown" ||
@@ -1959,13 +1978,13 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             kind = "world";
             norm = *resolved;
         } else {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Unknown vote target '" + target + "'. Try a mode (lava, potato, freeze) or world (milkman, camp).");
+            if (adapter) adapter->show_hud_message("[psycoopdx] Unknown vote target '" + target + "'. Try a mode (lava, potato, freeze), world (milkman, camp), or /vote rule <name>.");
             return true;
         }
         ++local_vote_req_seq_;
         const std::string req = kind + ":" + norm + ":" + std::to_string(local_vote_req_seq_);
         net.session().player_sync_table(net.local_global_index()).set("voteReq", req);
-        if (adapter) adapter->show_hud_message("[psycoopdx] Submitted lobby vote: " + norm + "...");
+        if (adapter) adapter->show_hud_message("[psycoopdx] Submitted lobby vote: " + (kind == "rule" ? ("rule " + norm) : norm) + "...");
         return true;
     }
 
@@ -5464,6 +5483,27 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
                 vote_kind_ = "mode";
                 vote_target_ = low;
                 vote_label_ = "Switch mode to " + low;
+            } else if (kind == "rule") {
+                const std::string low = to_lower_ascii(tgt);
+                if (low == "pvp") {
+                    vote_label_ = std::string("Toggle PvP / Friendly Fire ") + (net.friendly_fire() ? "OFF" : "ON");
+                } else if (low == "lowgrav") {
+                    vote_label_ = std::string("Toggle Low Gravity ") + (net.gravity_pct() == 50 ? "OFF" : "ON");
+                } else if (low == "turbo") {
+                    vote_label_ = std::string("Toggle Turbo Speed ") + (net.player_speed_pct() == 150 ? "OFF" : "ON");
+                } else if (low == "onehit") {
+                    vote_label_ = std::string("Toggle One-Hit KO ") + (net.one_hit_ko() ? "OFF" : "ON");
+                } else if (low == "portal") {
+                    vote_label_ = std::string("Toggle Hub Warp Portal ") + (net.hub_warp_portal() ? "OFF" : "ON");
+                } else if (low == "freeroam") {
+                    vote_label_ = std::string("Toggle Free-Roam Override ") + (net.free_roam_override() ? "OFF" : "ON");
+                } else if (low == "collision") {
+                    vote_label_ = std::string("Toggle Player Collision ") + (net.player_collision() ? "OFF" : "ON");
+                } else {
+                    continue;
+                }
+                vote_kind_ = "rule";
+                vote_target_ = low;
             } else {
                 continue;
             }
@@ -5533,6 +5573,24 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
             }
         } else if (knd == "mode") {
             handle_chat_command(net, adapter, "/mode " + tgt);
+        } else if (knd == "rule") {
+            if (tgt == "pvp") {
+                net.set_friendly_fire(!net.friendly_fire(), adapter);
+            } else if (tgt == "lowgrav") {
+                const int next_grav = (net.gravity_pct() == 50) ? 100 : 50;
+                net.set_physics_modifiers(next_grav, net.player_speed_pct(), adapter);
+            } else if (tgt == "turbo") {
+                const int next_spd = (net.player_speed_pct() == 150) ? 100 : 150;
+                net.set_physics_modifiers(net.gravity_pct(), next_spd, adapter);
+            } else if (tgt == "onehit") {
+                net.set_one_hit_ko(!net.one_hit_ko(), adapter);
+            } else if (tgt == "portal") {
+                net.set_hub_warp_portal(!net.hub_warp_portal(), adapter);
+            } else if (tgt == "freeroam") {
+                net.set_free_roam_override(!net.free_roam_override(), adapter);
+            } else if (tgt == "collision") {
+                net.set_player_collision(!net.player_collision(), adapter);
+            }
         }
         return;
     }
