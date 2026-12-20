@@ -43,6 +43,8 @@ namespace PsyCoopDX
         FluentCombo cbMode, cbWorldCategory, cbWorld, cbHostTransport, cbSaveSlot, cbSeekerCategory, cbSeekerMap;
         InfoBar modeSummaryBar;
         TextField tbPort, tbInviteCode, tbRelayHost, tbRoomCode, tbServerName, tbHostPassword;
+        Surface hostPage;
+        bool dpiScaled;
         Surface relayCard, advancedCoopCard, partyRulesCard;
         ToggleSwitch tgRelayOnly, tgPublicListing, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
         ToggleSwitch tgUnlockPowers, tgUnlockItems, tgFreeRoam, tgShowStoryIntro, tgHubPortal;
@@ -99,6 +101,8 @@ namespace PsyCoopDX
             if (AutomaticChecks) Activated += (o, e) => RefreshSaveSlots();
             ShowPage(string.IsNullOrWhiteSpace(initialJoin) ? 0 : 1);
             Theme.ScaleToDpi(this);
+            dpiScaled = true;
+            ReflowHostPage();
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
                 Shown += async (o, e) => {
@@ -582,6 +586,7 @@ namespace PsyCoopDX
         Surface BuildHostPage()
         {
             var page = NewPage();
+            hostPage = page;
             int y = 4;
 
             updateBar = new InfoBar
@@ -658,28 +663,30 @@ namespace PsyCoopDX
             var lt = Theme.Label("Connection Type", Theme.BodyStrong);
             lt.Location = new Point(16, 16);
             netCard.Controls.Add(lt);
-            cbHostTransport = new FluentCombo { Bounds = new Rectangle(180, 12, 320, 32) };
+            tbPort = new TextField { Bounds = new Rectangle(netCard.Width - 104, 12, 88, 32), Anchor = AnchorStyles.Top | AnchorStyles.Right, Text = "27777" };
+            tbPort.Box.TextChanged += (o, e) => RefreshInviteCode();
+            netCard.Controls.Add(tbPort);
+            var lp = Theme.Label("UDP Port", Theme.BodyStrong);
+            lp.Location = new Point(tbPort.Left - lp.PreferredWidth - 10, 16);
+            lp.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            netCard.Controls.Add(lp);
+            cbHostTransport = new FluentCombo
+            {
+                Bounds = new Rectangle(170, 12, lp.Left - 170 - 16, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
             cbHostTransport.Items.Add("LAN / Direct IP / Tailscale");
             cbHostTransport.Items.Add("Online - PsyNet 2");
             cbHostTransport.SelectedIndex = 0;
             cbHostTransport.SelectedIndexChanged += (o, e) => UpdateRelayVisibility();
             netCard.Controls.Add(cbHostTransport);
 
-            var lp = Theme.Label("UDP Port", Theme.BodyStrong);
-            lp.Location = new Point(516, 16);
-            netCard.Controls.Add(lp);
-            tbPort = new TextField { Bounds = new Rectangle(592, 12, 108, 32), Text = "27777" };
-            tbPort.Box.TextChanged += (o, e) => RefreshInviteCode();
-            netCard.Controls.Add(tbPort);
-
             var li = Theme.Label("Invite Code", Theme.BodyStrong);
             li.Location = new Point(16, 64);
             netCard.Controls.Add(li);
-            tbInviteCode = new TextField { Bounds = new Rectangle(180, 60, 360, 32) };
-            tbInviteCode.Box.ReadOnly = true;
-            netCard.Controls.Add(tbInviteCode);
             var btnCopyCode = Theme.Button("Copy Code", false, Theme.GlyphCopy).Fit(126);
-            btnCopyCode.Location = new Point(550, 60);
+            btnCopyCode.Location = new Point(netCard.Width - btnCopyCode.Width - 16, 60);
+            btnCopyCode.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnCopyCode.Click += (o, e) =>
             {
                 if (!string.IsNullOrEmpty(tbInviteCode.Text))
@@ -688,18 +695,31 @@ namespace PsyCoopDX
                 }
             };
             netCard.Controls.Add(btnCopyCode);
+            tbInviteCode = new TextField
+            {
+                Bounds = new Rectangle(170, 60, btnCopyCode.Left - 170 - 10, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+            tbInviteCode.Box.ReadOnly = true;
+            netCard.Controls.Add(tbInviteCode);
 
             var lpw = Theme.Label("Lobby Password", Theme.BodyStrong);
             lpw.Location = new Point(16, 114);
             netCard.Controls.Add(lpw);
-            tbHostPassword = new TextField { Bounds = new Rectangle(180, 110, 260, 32) };
+            tbHostPassword = new TextField { Bounds = new Rectangle(170, 110, 200, 32) };
             tbHostPassword.Box.UseSystemPasswordChar = true;
             netCard.Controls.Add(tbHostPassword);
 
             var lsn = Theme.Label("Lobby Name", Theme.BodyStrong);
-            lsn.Location = new Point(452, 114);
+            lsn.Location = new Point(386, 114);
             netCard.Controls.Add(lsn);
-            tbServerName = new TextField { Bounds = new Rectangle(542, 110, 158, 32), Text = "" };
+            int lsnRight = lsn.Left + lsn.PreferredWidth + 10;
+            tbServerName = new TextField
+            {
+                Bounds = new Rectangle(lsnRight, 110, netCard.Width - lsnRight - 16, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Text = ""
+            };
             netCard.Controls.Add(tbServerName);
             y += 172;
 
@@ -708,15 +728,26 @@ namespace PsyCoopDX
             var lrh = Theme.Label("PsyNet Relay (host:port)", Theme.BodyStrong);
             lrh.Location = new Point(16, 16);
             relayCard.Controls.Add(lrh);
-            tbRelayHost = new TextField { Bounds = new Rectangle(210, 12, 260, 32), Text = "" };
-            tbRelayHost.Box.TextChanged += (o, e) => RefreshInviteCode();
-            relayCard.Controls.Add(tbRelayHost);
-            var lrc = Theme.Label("Room Code", Theme.BodyStrong);
-            lrc.Location = new Point(486, 16);
-            relayCard.Controls.Add(lrc);
-            tbRoomCode = new TextField { Bounds = new Rectangle(574, 12, 130, 32), Text = PsyCoopCore.NewRoomCode() };
+            tbRoomCode = new TextField
+            {
+                Bounds = new Rectangle(relayCard.Width - 132, 12, 116, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Text = PsyCoopCore.NewRoomCode()
+            };
             tbRoomCode.Box.TextChanged += (o, e) => RefreshInviteCode();
             relayCard.Controls.Add(tbRoomCode);
+            var lrc = Theme.Label("Room Code", Theme.BodyStrong);
+            lrc.Location = new Point(tbRoomCode.Left - lrc.PreferredWidth - 10, 16);
+            lrc.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            relayCard.Controls.Add(lrc);
+            tbRelayHost = new TextField
+            {
+                Bounds = new Rectangle(206, 12, lrc.Left - 206 - 14, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Text = ""
+            };
+            tbRelayHost.Box.TextChanged += (o, e) => RefreshInviteCode();
+            relayCard.Controls.Add(tbRelayHost);
 
             var lpub = Theme.Label("List Publicly in Online Browser", Theme.BodyStrong);
             lpub.Location = new Point(16, 66);
@@ -748,18 +779,18 @@ namespace PsyCoopDX
             var saveLabel = Theme.Label("Co-op Save Slot", Theme.BodyStrong);
             saveLabel.Location = new Point(16, 18);
             saveCard.Controls.Add(saveLabel);
+            resetSlot = Theme.Button("Reset", false, Theme.GlyphRefresh).Fit(90);
+            resetSlot.Location = new Point(saveCard.Width - resetSlot.Width - 16, 12);
+            resetSlot.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            resetSlot.Click += (o, e) => ResetSaveSlot();
+            saveCard.Controls.Add(resetSlot);
             cbSaveSlot = new FluentCombo
             {
-                Bounds = new Rectangle(164, 12, saveCard.Width - 276, 32),
+                Bounds = new Rectangle(164, 12, resetSlot.Left - 164 - 10, 32),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 AccessibleName = "Co-op Save Slot"
             };
             saveCard.Controls.Add(cbSaveSlot);
-            resetSlot = Theme.Button("Reset", false, Theme.GlyphRefresh).Fit(90);
-            resetSlot.Location = new Point(saveCard.Width - resetSlot.Width - 12, 12);
-            resetSlot.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            resetSlot.Click += (o, e) => ResetSaveSlot();
-            saveCard.Controls.Add(resetSlot);
             cbSaveSlot.SelectedIndexChanged += (o, e) => UpdateSaveControls();
             RefreshSaveSlots();
             y += 66;
@@ -818,10 +849,30 @@ namespace PsyCoopDX
             {
                 advancedCoopCard.Visible = tgShowAdvancedCoop.Checked;
                 partyRulesCard.Visible = tgShowAdvancedCoop.Checked;
+                ReflowHostPage();
             };
             UpdateModeSummary();
 
             return page;
+        }
+
+        void ReflowHostPage()
+        {
+            if (hostPage == null || !dpiScaled) return;
+            var scroll = hostPage.AutoScrollPosition;
+            hostPage.SuspendLayout();
+            int y = Theme.S(4) + scroll.Y;
+            bool first = true;
+            foreach (Control c in hostPage.Controls)
+            {
+                if (!c.Visible) continue;
+                bool isHeading = c is InkLabel;
+                if (isHeading && !first) y += Theme.S(6);
+                c.Top = y;
+                y += c.Height + (isHeading ? Theme.S(6) : Theme.S(8));
+                first = false;
+            }
+            hostPage.ResumeLayout(true);
         }
 
         Surface BuildJoinPage()
@@ -1403,6 +1454,7 @@ namespace PsyCoopDX
         void UpdateRelayVisibility()
         {
             relayCard.Visible = cbHostTransport.SelectedIndex == 1;
+            ReflowHostPage();
             RefreshInviteCode();
         }
 
@@ -1869,7 +1921,7 @@ namespace PsyCoopDX
                         updateBar.Text = ProductInfo.Name + " " + upd.Tag + " is available.";
                         btnInstallUpdate.Text = upd.CanSelfInstall ? "Update Now" : "View Release";
                         updateBar.Visible = true;
-                        gameStatusBar.Top = updateBar.Bottom + Theme.S(8);
+                        ReflowHostPage();
                         if (manual)
                         {
                             var ans = MessageDialog.Choose(this, ProductInfo.Name,
