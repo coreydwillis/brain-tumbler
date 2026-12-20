@@ -141,7 +141,8 @@ void test_control_lock() {
         lock(1) lock(0) assert(flag == 1)                            -- downed in co-op
     )";
     lua_State* L = luaL_newstate();
-    luaL_openlibs(L);
+    luaL_requiref(L, "_G", luaopen_base, 1); // only the base library is needed
+    lua_pop(L, 1);
     const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
     if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
     PSY_CHECK(ok);
