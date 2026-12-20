@@ -3328,6 +3328,7 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
         case WorldEventKind::EntityDestroy:
             return ev.scope == players[sender].level_code && !is_reserved_object_name(ev.key);
         case WorldEventKind::EnemyDamage:
+            return ev.scope == players[sender].level_code && !is_reserved_object_name(ev.key);
         case WorldEventKind::TeamHeal:
         case WorldEventKind::ReviveAction:
             return ev.scope == players[sender].level_code;
