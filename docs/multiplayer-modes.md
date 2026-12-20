@@ -69,7 +69,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 ### 13. Psychic Bounty Hunt (`bounty_hunt` / `bounty`)
 - One rotating player is marked **MOST WANTED** with a glowing red 3D aura and a pulsing red `WANTED` radar warning triangle!
 - The Most Wanted bounty starts at **50 PTS** and escalates by **+15 PTS every 10 seconds** they stay alive (up to **150 PTS**), while the Most Wanted player earns **+5 PTS every 5 seconds** of survival (and unlocks the **Untouchable** Merit Badge at a 30s streak!).
-- Friendly Fire auto-enables during active rounds (and cleanly restores when the round ends or mode switches). Claiming the bounty via close-range takedown or PvP KO after the 3-second claim shield awards the full escalating bounty and transfers **MOST WANTED** to the hunter! First to **250 PTS** (or highest score when time expires) wins!
+- Friendly Fire auto-enables during active rounds (and cleanly restores when the round ends or mode switches). Claiming the bounty via close-range takedown or PvP KO after the 3-second claim shield awards the full escalating bounty and transfers **MOST WANTED** to the hunter! First to the host's score goal (100 to 1000 PTS) wins, or the highest score when the host's round time (45 to 360 s) runs out!
 
 ### 14. Psychic Battle Royale (`battle_royale` / `br`)
 - **Slow-Fall Sky Drop:** Every round begins with all players gliding slowly down from high in the sky into the map (`WASD` to steer your landing spot, releasing automatically the moment your feet touch ground or when the 12-second Sky Drop timer ends).
@@ -78,6 +78,12 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### 15. Free-Roam Hangout (`freeroam` / `hangout`)
 - A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, the Hub Psychic Warp Portal unlocked, and **Peaceful Mode (Enemies Attack OFF)** enabled automatically so enemies never bother you while hanging out!
+
+### During a Round
+- **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor.
+- **Votes:** `/vote` for a mode or a rule waits until the round ends, so a round can't be cut short or have PvP switched mid-fight. World votes already worked this way.
+- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. A mutator can't change during a Bounty Hunt or Battle Royale round, which manage PvP themselves.
+- **Round length and score goal:** Bounty Hunt follows the host's round time (45 to 360 s) and score goal (100 to 1000 PTS), and Battle Royale follows the round time (60 to 360 s after the sky drop).
 - Drop Diablo-style portals (`/townportal`, `/cuportal`, `/dropportal`), trigger character emotes with the `B` Radial Emote Wheel, toggle enemies back on anytime with `/peaceful off` (or `/enemiesattack on`), challenge friends with `/duel`, or hide the HUD for group screenshots with `/photo`.
 
 ## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life
