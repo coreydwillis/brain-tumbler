@@ -68,6 +68,10 @@ public:
     void configure_relay(const std::string& relay_host,
                          std::uint16_t relay_port,
                          const std::string& room_code);
+    // Dedicated server: the host is the authority but not a player. It never sends its own
+    // position and reports no level, so no client draws it and nobody treats it as an area host.
+    void set_dedicated_server(bool enabled) { dedicated_server_ = enabled; }
+    bool dedicated_server() const { return dedicated_server_ && role_ == NetworkRole::Host; }
     void configure_lobby_options(const std::string& server_name,
                                  const std::string& password,
                                  bool public_listing = true);
@@ -383,6 +387,7 @@ private:
     std::string server_name_;
     std::string password_hash_;
     bool public_listing_ = true;
+    bool dedicated_server_ = false;
     bool lobby_locked_ = false;
     std::unordered_set<std::string> banned_peers_;
     bool host_reconnecting_ = false;

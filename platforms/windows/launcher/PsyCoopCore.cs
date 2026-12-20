@@ -31,6 +31,7 @@ namespace PsyCoopDX
         public string ServerName = "";
         public bool RelayOnly;
         public bool DedicatedHost;
+        public bool DedicatedServer;
         public bool PublicListing = true;
         public string Password = "";
         public bool UnlockAllPowers = false;
@@ -1179,6 +1180,7 @@ namespace PsyCoopDX
                 "server_name = " + sName,
                 "public_listing = " + (opts.PublicListing ? "true" : "false"),
                 "dedicated_host = " + (opts.DedicatedHost ? "1" : "0"),
+                "dedicated_server = " + (opts.DedicatedServer ? "1" : "0"),
                 "unlock_all_powers = " + (opts.UnlockAllPowers ? "true" : "false"),
                 "unlock_all_items = " + (opts.UnlockAllItems ? "true" : "false"),
                 "player_collision = " + (opts.PlayerCollision ? "true" : "false"),
@@ -1250,6 +1252,7 @@ namespace PsyCoopDX
             psi.EnvironmentVariables["PSYCOOP_MULTIPLAYER"] = "1";
             if (opts.RelayOnly) psi.EnvironmentVariables["PSYCOOP_RELAY_ONLY"] = "1";
             if (opts.DedicatedHost) psi.EnvironmentVariables["PSYCOOP_DEDICATED_HOST"] = "1";
+            if (opts.DedicatedServer) psi.EnvironmentVariables["PSYCOOP_DEDICATED_SERVER"] = "1";
             psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = SanitizeIniValue(opts.Password, 64);
 
             bool isSteam = gameDir.ToLowerInvariant().Contains("steamapps") ||

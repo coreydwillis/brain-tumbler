@@ -1,0 +1,444 @@
+"""psycoopdx-server: run a dedicated PsyCoopDX server with no one at the keyboard.
+
+The host is still the game (Psychonauts has to simulate the world), but in dedicated server mode
+it isn't a player: no character, no slot in modes, nothing drawn for others. This tool starts it
+with no window you need to look at (a virtual screen on Linux), restarts it if it crashes, prints
+who's playing, and turns lines you type into host commands (/mode lava, /kick Bob, /playlist on)
+or chat.
+
+    psycoopdx-server --config server.ini
+    psycoopdx-server --game-dir ~/GOG\\ Games/Psychonauts --name "Whispering Rock 24/7"
+
+Everything here is the same host authority and security checks as a normal hosted game.
+"""
+
+from __future__ import annotations
+
+import argparse
+import configparser
+import dataclasses
+import json
+import os
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from .core import LauncherConfig, launch_psychonauts, resolve_game_dir
+from .content_filter import valid_public_name
+from .network_helpers import ROOM_CODE_PREFIXES, parse_host_port
+
+# Same community PsyNet server the launcher uses (DEFAULT_PSYNET_DIRECTORY in __main__.py).
+DEFAULT_DIRECTORY = "2.31.227.157:27779"
+STATE_DIR = Path.home() / ".local" / "share" / "psycoopdx" / "server"
+
+_BOOL_TRUE = {"1", "true", "yes", "on"}
+_BOOL_FALSE = {"0", "false", "no", "off"}
+# Settings the server owns; server.ini can't change these through the generic rules section
+_RESERVED = {"mode", "host", "dedicated_host", "dedicated_server", "server_console", "relay_only"}
+
+
+@dataclasses.dataclass
+class ServerSettings:
+    game_dir: str = ""
+    name: str = "PsyCoopDX Dedicated Server"   # lobby name in the online list
+    host_name: str = "Server"                  # what players see in the roster
+    password: str = ""
+    gamemode: str = "coop"
+    playlist: bool = False                     # rotate party modes (votes stay on either way)
+    public: bool = True
+    directory: str = DEFAULT_DIRECTORY         # PsyNet server, host:port; empty = LAN / direct IP only
+    room_code: str = ""                        # empty = make one and keep it across restarts
+    port: int = 27777
+    start_level: str = "CAMA"
+    headless: str = "auto"                     # auto | yes | no
+    restart: bool = True
+    rules: dict = dataclasses.field(default_factory=dict)  # any other LauncherConfig setting
+
+
+def parse_bool(value: str, default: bool) -> bool:
+    v = (value or "").strip().lower()
+    if v in _BOOL_TRUE:
+        return True
+    if v in _BOOL_FALSE:
+        return False
+    return default
+
+
+def make_room_code() -> str:
+    """A room code that's hard to guess (the launcher's short codes are meant to be typed)."""
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return f"{secrets.choice(ROOM_CODE_PREFIXES)}-{''.join(secrets.choice(alphabet) for _ in range(8))}"
+
+
+def load_settings(path: Path | None, overrides: dict) -> ServerSettings:
+    st = ServerSettings()
+    fields = {f.name: f for f in dataclasses.fields(ServerSettings)}
+    if path is not None:
+        cp = configparser.ConfigParser(interpolation=None)
+        with open(path, encoding="utf-8") as fh:
+            cp.read_file(fh)
+        sec = cp["server"] if cp.has_section("server") else {}
+        for key, raw in sec.items():
+            key = key.strip().lower()
+            if key in fields and key != "rules":
+                _assign(st, key, raw)
+        if cp.has_section("rules"):
+            st.rules = {k.strip().lower(): v for k, v in cp["rules"].items()}
+    for key, value in overrides.items():
+        if value is not None and key in fields:
+            _assign(st, key, value)
+    return st
+
+
+def _assign(st: ServerSettings, key: str, raw) -> None:
+    cur = getattr(st, key)
+    if isinstance(cur, bool):
+        setattr(st, key, raw if isinstance(raw, bool) else parse_bool(str(raw), cur))
+    elif isinstance(cur, int):
+        try:
+            setattr(st, key, int(str(raw).strip()))
+        except ValueError:
+            raise SystemExit(f"server.ini: {key} must be a number")
+    else:
+        setattr(st, key, str(raw).strip())
+
+
+def apply_rules(cfg: LauncherConfig, rules: dict) -> list[str]:
+    """Copies [rules] into the game config, by LauncherConfig's own field types. Returns unknown keys."""
+    unknown: list[str] = []
+    types = {f.name: f.type for f in dataclasses.fields(LauncherConfig)}
+    for key, raw in rules.items():
+        if key not in types or key in _RESERVED:
+            unknown.append(key)
+            continue
+        cur = getattr(cfg, key)
+        if isinstance(cur, bool):
+            setattr(cfg, key, parse_bool(raw, cur))
+        elif isinstance(cur, int):
+            try:
+                setattr(cfg, key, int(raw))
+            except ValueError:
+                unknown.append(key)
+        else:
+            setattr(cfg, key, str(raw))
+    return unknown
+
+
+def build_config(st: ServerSettings, console_dir: Path) -> LauncherConfig:
+    if not valid_public_name(st.name, 48) or not valid_public_name(st.host_name, 32):
+        raise SystemExit("The server name or host name has characters that can't be shown.")
+    cfg = LauncherConfig()
+    apply_rules(cfg, st.rules)
+    cfg.mode = "host"
+    cfg.name = st.host_name or "Server"
+    cfg.server_name = st.name
+    cfg.lobby_password = st.password
+    cfg.gamemode = st.gamemode or "coop"
+    cfg.public_listing = st.public
+    cfg.port = st.port if 1 <= st.port <= 65535 else 27777
+    cfg.start_level = st.start_level or "CAMA"
+    cfg.skip_intro = True
+    cfg.dedicated_host = True
+    cfg.dedicated_server = True
+    cfg.server_console = str(console_dir)
+    if st.directory:
+        parsed = parse_host_port(st.directory, 27779)
+        if not parsed:
+            raise SystemExit(f"server.ini: directory '{st.directory}' isn't a host:port")
+        cfg.relay_host, cfg.relay_port = parsed
+        cfg.room_code = st.room_code
+    return cfg
+
+
+def persistent_room_code(state_dir: Path, wanted: str) -> str:
+    if wanted:
+        return wanted
+    path = state_dir / "room_code"
+    try:
+        code = path.read_text(encoding="utf-8").strip()
+        if code:
+            return code
+    except OSError:
+        pass
+    code = make_room_code()
+    state_dir.mkdir(parents=True, exist_ok=True)
+    path.write_text(code + "\n", encoding="utf-8")
+    return code
+
+
+def wants_headless(setting: str, env: dict | None = None) -> bool:
+    env = os.environ if env is None else env
+    s = (setting or "auto").strip().lower()
+    if s in _BOOL_TRUE:
+        return True
+    if s in _BOOL_FALSE:
+        return False
+    return sys.platform.startswith("linux") and not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"))
+
+
+class VirtualScreen:
+    """An Xvfb display, so the game has a screen on a machine without one."""
+
+    def __init__(self) -> None:
+        self.proc: subprocess.Popen | None = None
+        self.display = ""
+
+    def start(self) -> str:
+        xvfb = shutil.which("Xvfb")
+        if not xvfb:
+            raise SystemExit("Headless mode needs Xvfb (Debian/Ubuntu: apt install xvfb).")
+        for n in range(90, 140):
+            if Path(f"/tmp/.X11-unix/X{n}").exists() or Path(f"/tmp/.X{n}-lock").exists():
+                continue
+            proc = subprocess.Popen(
+                [xvfb, f":{n}", "-screen", "0", "800x600x24", "-nolisten", "tcp", "-noreset"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            for _ in range(50):
+                if Path(f"/tmp/.X11-unix/X{n}").exists():
+                    self.proc, self.display = proc, f":{n}"
+                    return self.display
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+            if proc.poll() is None:
+                proc.terminate()
+        raise SystemExit("Couldn't start a virtual screen (Xvfb).")
+
+    def stop(self) -> None:
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        self.proc = None
+
+
+class Console:
+    """Turns typed lines into spool files the game picks up (src/core/server_console.h)."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self._seq = 0
+        self._lock = threading.Lock()
+
+    def prepare(self) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.folder, 0o700)
+        for old in self.folder.glob("*.cmd"):
+            old.unlink(missing_ok=True)
+
+    def send(self, line: str) -> bool:
+        text = "".join(ch for ch in line if ch == " " or (ord(ch) >= 0x20 and ord(ch) != 0x7F)).strip()[:256]
+        if not text:
+            return False
+        with self._lock:
+            self._seq += 1
+            name = f"{time.time_ns():020d}-{self._seq:06d}"
+        tmp = self.folder / f"{name}.tmp"
+        tmp.write_text(text + "\n", encoding="utf-8")
+        tmp.replace(self.folder / f"{name}.cmd")
+        return True
+
+    def read_status(self) -> dict | None:
+        try:
+            data = json.loads((self.folder / "status.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
+
+def describe_status(st: dict) -> str:
+    names = [str(n) for n in st.get("names", []) if isinstance(n, str)][:16]
+    who = ", ".join(names) if names else "nobody yet"
+    return f"{st.get('players', 0)}/{st.get('max_players', 15)} players ({who}), mode {st.get('mode') or '?'}"
+
+
+GAME_LOG = Path.home() / ".local" / "share" / "psycoopdx" / "game-host.log"
+
+
+def follow_log(path: Path, stop: threading.Event) -> None:
+    """Echoes the game's own notices (joins, leaves, command results) to the server's output."""
+    pos = 0
+    while not stop.is_set():
+        try:
+            size = path.stat().st_size
+            if size < pos:
+                pos = 0
+            if size > pos:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    fh.seek(pos)
+                    chunk = fh.read(64 * 1024)
+                    pos = fh.tell()
+                for line in chunk.splitlines():
+                    if line.startswith(("[psycoopdx]", "[server]")):
+                        print(line[:300], flush=True)
+        except OSError:
+            pass
+        stop.wait(1.0)
+
+
+class Supervisor:
+    def __init__(self, st: ServerSettings, game_dir: Path, cfg: LauncherConfig, console: Console, headless: bool):
+        self.st = st
+        self.game_dir = game_dir
+        self.cfg = cfg
+        self.console = console
+        self.headless = headless
+        self.screen = VirtualScreen()
+        self.proc: subprocess.Popen | None = None
+        self.stopping = threading.Event()
+
+    def _launch(self) -> subprocess.Popen:
+        if self.headless:
+            os.environ.pop("WAYLAND_DISPLAY", None)
+            os.environ["DISPLAY"] = self.screen.display or self.screen.start()
+        return launch_psychonauts(self.game_dir, self.cfg, headless=self.headless)
+
+    def stop(self, *_args) -> None:
+        self.stopping.set()
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+
+    def run(self) -> int:
+        backoff = 5
+        last_status = ""
+        while not self.stopping.is_set():
+            started = time.monotonic()
+            try:
+                self.proc = self._launch()
+            except (FileNotFoundError, ValueError) as exc:
+                print(f"[server] Can't start the game: {exc}", flush=True)
+                return 1
+            print(f"[server] Game started (pid {self.proc.pid}).", flush=True)
+            log_stop = threading.Event()
+            threading.Thread(target=follow_log, args=(GAME_LOG, log_stop), daemon=True).start()
+            while self.proc.poll() is None and not self.stopping.is_set():
+                time.sleep(1)
+                st = self.console.read_status()
+                if st:
+                    line = describe_status(st)
+                    if line != last_status:
+                        print(f"[server] {line}", flush=True)
+                        last_status = line
+            log_stop.set()
+            if self.stopping.is_set():
+                break
+            code = self.proc.returncode
+            if not self.st.restart:
+                print(f"[server] Game exited with code {code}.", flush=True)
+                return 0 if code == 0 else 1
+            if time.monotonic() - started > 600:
+                backoff = 5
+            print(f"[server] Game exited with code {code}; restarting in {backoff}s.", flush=True)
+            if self.stopping.wait(backoff):
+                break
+            backoff = min(backoff * 2, 120)
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(15)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        self.screen.stop()
+        print("[server] Stopped.", flush=True)
+        return 0
+
+
+def _read_console(console: Console, sup: Supervisor) -> None:
+    for line in sys.stdin:
+        cmd = line.strip()
+        if cmd in ("/quit", "/stop", "/shutdown"):
+            sup.stop()
+            return
+        if cmd in ("/status", "/players"):
+            st = console.read_status()
+            print(f"[server] {describe_status(st) if st else 'no status yet'}", flush=True)
+            if cmd == "/status":
+                continue
+        console.send(cmd)
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(
+        prog="psycoopdx-server",
+        description="Run a dedicated PsyCoopDX server: the host runs the world but isn't a player.",
+    )
+    p.add_argument("--config", type=Path, help="server.ini (see docs/dedicated-server.md)")
+    p.add_argument("--game-dir", help="Psychonauts folder (native Linux build)")
+    p.add_argument("--name", help="Lobby name in the online list")
+    p.add_argument("--password", help="Lobby password")
+    p.add_argument("--gamemode", help="Starting mode, e.g. coop, freeroam, hide_and_seek")
+    p.add_argument("--directory", help="PsyNet server host:port, or '' for LAN / direct IP only")
+    p.add_argument("--room-code", dest="room_code", help="Fixed room code (default: one made and kept)")
+    p.add_argument("--port", type=int, help="Game UDP port (default 27777)")
+    p.add_argument("--headless", choices=("auto", "yes", "no"), help="Use a virtual screen (default auto)")
+    p.add_argument("--no-restart", dest="restart", action="store_false", default=None, help="Don't restart after a crash")
+    p.add_argument("--print-config", action="store_true", help="Show the game settings and exit")
+    p.add_argument("--send", metavar="LINE", help="Send a command or chat line to the running server and exit")
+    p.add_argument("--status", action="store_true", help="Show the running server's players and exit")
+    a = p.parse_args(argv)
+
+    if a.send is not None or a.status:
+        console = Console(STATE_DIR / "console")
+        if not console.folder.is_dir():
+            print("No server is running for this user.", file=sys.stderr)
+            return 1
+        if a.send is not None and not console.send(a.send):
+            return 1
+        st = console.read_status()
+        if a.status:
+            print(describe_status(st) if st else "No status yet.")
+        return 0
+
+    if not sys.platform.startswith("linux") and not a.print_config:
+        print("psycoopdx-server runs on Linux. On Windows or macOS, use Host Game with "
+              "'Dedicated Server' in the launcher.", file=sys.stderr)
+        return 2
+
+    st = load_settings(a.config, {k: getattr(a, k) for k in
+                                  ("game_dir", "name", "password", "gamemode", "directory",
+                                   "room_code", "port", "headless", "restart")})
+    console = Console(STATE_DIR / "console")
+    if st.directory:
+        st.room_code = persistent_room_code(STATE_DIR, st.room_code)
+    cfg = build_config(st, console.folder)
+    unknown = [k for k in st.rules if k not in {f.name for f in dataclasses.fields(LauncherConfig)} or k in _RESERVED]
+    for key in unknown:
+        print(f"[server] Ignoring unknown rule '{key}' in [rules].", file=sys.stderr)
+
+    if a.print_config:
+        shown = dataclasses.asdict(cfg)
+        shown["lobby_password"] = "(set)" if cfg.lobby_password else ""
+        print(json.dumps(shown, indent=2, sort_keys=True))
+        return 0
+
+    game_dir = resolve_game_dir(st.game_dir or None)
+    headless = wants_headless(st.headless)
+    console.prepare()
+    sup = Supervisor(st, game_dir, cfg, console, headless)
+    signal.signal(signal.SIGTERM, sup.stop)
+    signal.signal(signal.SIGINT, sup.stop)
+
+    if cfg.relay_host:
+        print(f"[server] Invite: {cfg.room_code}@{cfg.relay_host}:{cfg.relay_port}  "
+              f"(psycoop://{cfg.relay_host}:{cfg.relay_port}/{cfg.room_code})", flush=True)
+    else:
+        print(f"[server] LAN / direct IP on UDP {cfg.port}.", flush=True)
+    print("[server] Type /commands like /mode lava or /kick Bob, plain text to chat, "
+          "/status for players, /quit to stop. From another terminal: psycoopdx-server --send '/mode lava'.",
+          flush=True)
+    if sys.stdin and sys.stdin.isatty() or os.environ.get("PSYCOOP_SERVER_STDIN") == "1":
+        threading.Thread(target=_read_console, args=(console, sup), daemon=True).start()
+    return sup.run()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
