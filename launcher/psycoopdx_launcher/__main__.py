@@ -169,36 +169,6 @@ def run_gui(
             lbl.add_css_class(extra_class)
         return lbl
 
-    def make_app_logo(size: int = 56) -> Gtk.Widget:
-        icon_path = _find_app_icon_path()
-        if icon_path:
-            try:
-                tex = Gdk.Texture.new_from_filename(str(icon_path))
-                img = Gtk.Image.new_from_paintable(tex)
-                img.set_pixel_size(size)
-                img.set_size_request(size, size)
-                img.set_valign(Gtk.Align.CENTER)
-                img.set_halign(Gtk.Align.CENTER)
-                return img
-            except Exception:
-                pass
-        img = Gtk.Image.new_from_icon_name(APP_ID)
-        img.set_pixel_size(size)
-        img.set_size_request(size, size)
-        img.set_valign(Gtk.Align.CENTER)
-        img.set_halign(Gtk.Align.CENTER)
-        return img
-
-    # Ensure the canonical repo SVG/PNG is discoverable by GTK IconTheme even when running outside Flatpak
-    try:
-        disp = Gdk.Display.get_default()
-        if disp is not None:
-            icon_path = _find_app_icon_path()
-            if icon_path:
-                Gtk.IconTheme.get_for_display(disp).add_search_path(str(icon_path.parent))
-            Gtk.Window.set_default_icon_name(APP_ID)
-    except Exception:
-        pass
 
     class PsyCoopWindow(Adw.ApplicationWindow):
         def __init__(self, app: Adw.Application, game_dir: Path, prefs: dict):
@@ -295,7 +265,7 @@ def run_gui(
             self._refresh_recent_relays_ui()
             self._refresh_join_code_classification()
             self._refresh_game_install_status()
-            self._refresh_hero_badges()
+            self._refresh_mode_preview()
 
             GLib.timeout_add(1000, self._poll_lan_lobbies)
             self._check_updates_async(silent=True)
@@ -596,33 +566,8 @@ def run_gui(
         def _build_host_page(self) -> Gtk.Widget:
             body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
 
-            # Hero card (Nebula GameDetailView style)
-            hero = Gtk.Box(spacing=16, css_classes=["psy-hero-card"])
-            hero.append(make_app_logo(58))
-
-            hero_text = Gtk.Box(
-                orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True, valign=Gtk.Align.CENTER
-            )
-            hero_title = Gtk.Label(label="Psychonauts Multiplayer", xalign=0, css_classes=["title-2"])
-            hero_sub = Gtk.Label(
-                label="Host a LAN or online co-op lobby. Linux, macOS, and Windows play together.",
-                xalign=0,
-                wrap=True,
-                css_classes=["dim-label"],
-            )
-            self.hero_badges_box = Gtk.FlowBox(
-                selection_mode=Gtk.SelectionMode.NONE,
-                row_spacing=4,
-                column_spacing=6,
-                max_children_per_line=5,
-                homogeneous=False,
-                margin_top=4,
-                css_classes=["psy-flow"],
-            )
-            hero_text.append(hero_title)
-            hero_text.append(hero_sub)
-            hero_text.append(self.hero_badges_box)
-            hero.append(hero_text)
+            hero = Gtk.Box(spacing=12, css_classes=["psy-hero-card"])
+            hero.append(Gtk.Label(label="Host a Lobby", xalign=0, hexpand=True, css_classes=["title-2"]))
 
             host_cta = make_button(
                 "Host & Launch",
@@ -1055,9 +1000,9 @@ def run_gui(
             self.diff_group.add(self.peaceful_aggressive_animals_row)
             body.append(self.diff_group)
 
-            # Server-Wide Fun Physics Modifiers (Gravity, Player Speed & Character Scale)
+            # Server-Wide Physics Modifiers (Gravity, Player Speed & Character Scale)
             self.phys_group = Adw.PreferencesGroup(
-                title=esc("Fun Physics Modifiers"),
+                title=esc("Physics Modifiers"),
                 description=esc("Customize gravity, movement speed, and character scale for everyone in the lobby"),
             )
             self._gravity_opts = [
@@ -1856,7 +1801,7 @@ def run_gui(
             self.host_online_group.set_visible(mode == "relay")
             self.lan_port_group.set_visible(mode != "relay")
             self._refresh_invite_code()
-            self._refresh_hero_badges()
+            self._refresh_mode_preview()
             if save:
                 self._save_prefs_from_ui()
 
@@ -2334,7 +2279,7 @@ def run_gui(
                     self.enemies_attack_row.set_active(True)
                 self._last_selected_gamemode = mode_id
             self._refresh_gamemode_controls()
-            self._refresh_hero_badges()
+            self._refresh_mode_preview()
             self._save_prefs_from_ui()
 
         def _pref_int(self, key: str, default: int) -> int:
@@ -2451,39 +2396,17 @@ def run_gui(
             save_launcher_prefs(self.prefs)
 
         def _on_lobby_setting_changed(self) -> None:
-            self._refresh_hero_badges()
+            self._refresh_mode_preview()
             self._save_prefs_from_ui()
 
         def _on_port_changed(self, *_args) -> None:
             self._refresh_invite_code()
-            self._refresh_hero_badges()
+            self._refresh_mode_preview()
             self._save_prefs_from_ui()
 
-        def _refresh_hero_badges(self) -> None:
-            while True:
-                child = self.hero_badges_box.get_child_at_index(0)
-                if child is None:
-                    break
-                self.hero_badges_box.remove(child)
-            port = self._current_host_port()
+        def _refresh_mode_preview(self) -> None:
             mode_id, mode_full = GAMEMODES[self.host_mode_row.get_selected()]
             mode_lbl = mode_full.split(" (")[0]
-            is_coop = mode_id == "coop"
-            lvl_code = "LLLL" if mode_id == "boss_rush" else ("CAMA" if (is_coop and not self.free_roam_override_row.get_active()) else self._current_start_level_code())
-            conn_lbl = "Online (PsyNet)" if self._host_conn_mode == "relay" else f"LAN {port}"
-            self.hero_badges_box.append(make_pill(conn_lbl, "psy-pill-accent"))
-            self.hero_badges_box.append(make_pill(mode_lbl))
-            self.hero_badges_box.append(make_pill(lvl_code))
-            if (not is_coop) or self.unlock_all_powers_row.get_active():
-                self.hero_badges_box.append(make_pill("All PSI Powers", "psy-pill-ready"))
-            if not hasattr(self, "_launcher_fixes_synced"):
-                _ls = load_psychonauts_launcher_settings()
-                self._launcher_fixes_synced = _ls.found
-                self._launcher_enhanced_gfx = bool(_ls.graphics_env)
-            if self._launcher_fixes_synced:
-                self.hero_badges_box.append(make_pill("Fixes Synced", "psy-pill-ready"))
-            if getattr(self, "_launcher_enhanced_gfx", False):
-                self.hero_badges_box.append(make_pill("Enhanced Graphics", "psy-pill-ready"))
             if hasattr(self, "mode_preview_badge") and hasattr(self, "mode_preview_desc"):
                 badge_txt, desc_txt = GAMEMODE_SUMMARIES.get(mode_id, (mode_lbl.upper(), ""))
                 self.mode_preview_badge.set_label(badge_txt)

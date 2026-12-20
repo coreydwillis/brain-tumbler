@@ -170,8 +170,6 @@ final class LauncherModel: ObservableObject {
     }
     @Published var characterPortraits: [String: URL] = [:]
     @Published var charPortraitSize: Double = 48
-    @Published var launcherFixesSynced: Bool = PsychonautsLauncherBridge.load().found
-    @Published var launcherEnhancedGraphics: Bool = !PsychonautsLauncherBridge.load().graphicsEnv.isEmpty
     @Published var isLaunching: Bool = false
 
     // Host tab
@@ -523,10 +521,6 @@ final class LauncherModel: ObservableObject {
         return FileManager.default.isExecutableFile(atPath: bin)
     }
 
-    var activeModeShortName: String {
-        PsyCoopCatalog.gamemodes.first(where: { $0.id == hostGamemode })?.displayName
-            .components(separatedBy: " (").first ?? "Co-op"
-    }
 
     func selectCharacter(_ id: String, displayName: String) {
         hostCharacter = id
@@ -1348,9 +1342,6 @@ struct ContentView: View {
             model.handleIncomingInvite(url.absoluteString)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            let bridge = PsychonautsLauncherBridge.load()
-            model.launcherFixesSynced = bridge.found
-            model.launcherEnhancedGraphics = !bridge.graphicsEnv.isEmpty
             model.objectWillChange.send()
             if model.characterPortraits.isEmpty {
                 model.refreshPortraits(force: false)
@@ -1424,36 +1415,8 @@ struct ContentView: View {
     private var hostView: some View {
         ScrollView {
             VStack(spacing: 16) {
-                // Hero card
-                HStack(spacing: 16) {
-                    AppBrandIcon(size: 58)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Psychonauts Multiplayer")
-                            .font(.title2.bold())
-                        Text("Host a LAN or online co-op lobby. macOS, Linux, and Windows play together.")
-                            .font(.callout)
-                            .foregroundColor(.secondary)
-                        HStack(spacing: 6) {
-                            PillBadge(
-                                text: model.hostConnectionMode == .relay
-                                    ? "Online (PsyNet)"
-                                    : "LAN (UDP \(model.hostPort))",
-                                tint: .accentColor
-                            )
-                            PillBadge(text: model.activeModeShortName)
-                            PillBadge(text: model.hostGamemode == "boss_rush" ? "LLLL" : ((model.hostGamemode == "coop" && !model.freeRoamOverride) ? "CAMA" : model.startLevel))
-                            if model.hostGamemode != "coop" || model.unlockAllPowers {
-                                PillBadge(text: "All PSI Powers", tint: .green)
-                            }
-                            if model.launcherFixesSynced {
-                                PillBadge(text: "Fixes Synced", tint: .green)
-                            }
-                            if model.launcherEnhancedGraphics {
-                                PillBadge(text: "Enhanced Graphics", tint: .green)
-                            }
-                        }
-                        .padding(.top, 2)
-                    }
+                HStack(spacing: 12) {
+                    Text("Host a Lobby").font(.title2.bold())
                     Spacer()
                     Button {
                         model.hostAndLaunch()
@@ -1569,22 +1532,6 @@ struct ContentView: View {
                         }
                         if let activeMode = PsyCoopCatalog.gamemodes.first(where: { $0.id == model.hostGamemode }) {
                             VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    PillBadge(text: activeMode.badge, tint: .accentColor)
-                                    if model.hostGamemode == "boss_rush" {
-                                        PillBadge(text: "7-Boss Gauntlet (All Powers & Revive)", tint: .green)
-                                    } else if model.hostGamemode == "freeroam" {
-                                        PillBadge(text: "Free-Roam Sandbox (All Powers, Items & 48 Maps)", tint: .green)
-                                    } else if model.hostGamemode != "coop" {
-                                        PillBadge(text: "All 8 Powers & 48 Maps Unlocked", tint: .green)
-                                    } else {
-                                        PillBadge(text: model.freeRoamOverride ? "Free-Roam Override" : "Story Co-op", tint: model.freeRoamOverride ? .accentColor : .secondary)
-                                    }
-                                    Spacer()
-                                    Text("⌥0 Start  |  ⌥- Switch")
-                                        .font(.system(.caption2, design: .monospaced))
-                                        .foregroundColor(.secondary)
-                                }
                                 Text(activeMode.summary)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
@@ -1768,7 +1715,7 @@ struct ContentView: View {
                             Toggle("Peaceful Aggressive Animals (Bears/Cougars/Rats Safe & Friendly)", isOn: $model.peacefulAggressiveAnimals)
                         }
 
-                        Section("Fun Physics Modifiers") {
+                        Section("Physics Modifiers") {
                             Picker("Server Gravity", selection: $model.gravityPct) {
                                 Text("50% (Moon Gravity)").tag(50)
                                 Text("75% (Low Gravity)").tag(75)

@@ -54,6 +54,8 @@ namespace PsyCoopDX
         Surface hostPage, joinPage;
         bool dpiScaled;
         Surface relayCard, hostAdvancedToggleRow, hostCustomServerCard, advancedCoopCard, partyRulesCard;
+        readonly List<Control> hostCommonRules = new List<Control>();
+        Control partyRulesHeading;
         Surface joinAdvancedCard, onlineListCard, lanListCard;
         readonly List<Control> onlineJoinControls = new List<Control>();
         readonly List<Control> localJoinControls = new List<Control>();
@@ -889,8 +891,8 @@ namespace PsyCoopDX
             cbSaveSlot.SelectedIndexChanged += (o, e) => UpdateSaveControls();
             RefreshSaveSlots();
             y += 66;
-            y = AddToggleRow(page, y, "Advanced Co-op, Difficulty & Party Options", "Show mutators, wildlife protection and party mode timers", false, out tgShowAdvancedCoop);
-            advancedCoopCard = AddCard(page, y, 860);
+            y = AddToggleRow(page, y, "Advanced Co-op", "Show story, player, difficulty, and physics settings", false, out tgShowAdvancedCoop);
+            advancedCoopCard = AddCard(page, y, 320);
             advancedCoopCard.Visible = false;
             int ay = 12;
             ay = AddToggleRow(advancedCoopCard, ay, "Unlock All 8 PSI Powers", "Start with Pyrokinesis, Telekinesis, Levitation, Invisibility, Clairvoyance, etc.", false, out tgUnlockPowers);
@@ -899,21 +901,30 @@ namespace PsyCoopDX
             tgFreeRoam.CheckedChanged += (o, e) => UpdateModeSummary();
             ay = AddToggleRow(advancedCoopCard, ay, "Show Story Intro Cutscene", "Play Whispering Rock arrival cutscene on new Co-op session", false, out tgShowStoryIntro);
             ay = AddToggleRow(advancedCoopCard, ay, "Hub Warp Portals (/townportal)", "Allow players to drop shared 3D portals back to Campground/CU", true, out tgHubPortal);
-            ay = AddToggleRow(advancedCoopCard, ay, "Player Collision", "Allow players to bump and bounce off each other", false, out tgPlayerCollision);
-            ay = AddToggleRow(advancedCoopCard, ay, "Friendly Fire / PvP", "Allow PSI attacks to damage other players", false, out tgFriendlyFire);
-            ay = AddToggleRow(advancedCoopCard, ay, "One-Hit KO Hardcore Mode", "Any hit defeats a player immediately (/onehit)", false, out tgOneHitKo);
-            ay = AddToggleRow(advancedCoopCard, ay, "Enemies Attack Players", "Turn off for chill peaceful exploration", true, out tgEnemiesAttack);
-            ay = AddToggleRow(advancedCoopCard, ay, "Allow Attacking Passive Animals", "Turn off to protect passive wildlife (squirrels, birds, etc.)", true, out tgAttackPassive);
-            ay = AddToggleRow(advancedCoopCard, ay, "Peaceful Aggressive Animals", "Make cougars, bears, and wild animals friendly", false, out tgPeacefulAggressive);
-            ay = AddSliderRow(advancedCoopCard, ay, "Enemy Damage", "50% to 400%", 50, 400, 100, "%", out slEnemyDmg, out lblEnemyDmg);
-            ay = AddSliderRow(advancedCoopCard, ay, "Enemy Health", "50% to 500%", 50, 500, 100, "%", out slEnemyHp, out lblEnemyHp);
-            ay = AddSliderRow(advancedCoopCard, ay, "Enemy Speed", "50% to 250%", 50, 250, 100, "%", out slEnemySpd, out lblEnemySpd);
-            ay = AddSliderRow(advancedCoopCard, ay, "Gravity", "50% Moon to 200% Heavy", 25, 200, 100, "%", out slGravity, out lblGravity);
-            ay = AddSliderRow(advancedCoopCard, ay, "Player Speed", "50% to 250% Turbo", 50, 250, 100, "%", out slPlayerSpd, out lblPlayerSpd);
-            ay = AddSliderRow(advancedCoopCard, ay, "Character Scale", "50% Tiny to 175% Giant", 50, 175, 100, "%", out slPlayerScale, out lblPlayerScale);
             advancedCoopCard.Height = ay + 12;
+            y += advancedCoopCard.Height + 8;
+            int rulesStart = page.Controls.Count;
+            y = AddHeading(page, "Player Interaction", y);
+            y = AddToggleRow(page, y, "Player Collision", "Allow players to bump and bounce off each other", false, out tgPlayerCollision);
+            y = AddToggleRow(page, y, "Friendly Fire / PvP", "Allow PSI attacks to damage other players", false, out tgFriendlyFire);
+            y = AddHeading(page, "Difficulty & Challenge", y);
+            y = AddToggleRow(page, y, "One-Hit KO", "Any hit defeats a player immediately (/onehit)", false, out tgOneHitKo);
+            y = AddToggleRow(page, y, "Enemies Attack Players", "Turn off for peaceful mode", true, out tgEnemiesAttack);
+            y = AddToggleRow(page, y, "Allow Attacking Passive Animals", "Turn off to protect passive wildlife (squirrels, birds, etc.)", true, out tgAttackPassive);
+            y = AddToggleRow(page, y, "Peaceful Aggressive Animals", "Make cougars, bears, and wild animals friendly", false, out tgPeacefulAggressive);
+            y = AddSliderRow(page, y, "Enemy Damage", "50% to 400%", 50, 400, 100, "%", out slEnemyDmg, out lblEnemyDmg);
+            y = AddSliderRow(page, y, "Enemy Health", "50% to 500%", 50, 500, 100, "%", out slEnemyHp, out lblEnemyHp);
+            y = AddSliderRow(page, y, "Enemy Speed", "50% to 250%", 50, 250, 100, "%", out slEnemySpd, out lblEnemySpd);
+            y = AddHeading(page, "Physics Modifiers", y);
+            y = AddSliderRow(page, y, "Server Gravity", "", 25, 200, 100, "%", out slGravity, out lblGravity);
+            y = AddSliderRow(page, y, "Player Speed", "", 50, 250, 100, "%", out slPlayerSpd, out lblPlayerSpd);
+            y = AddSliderRow(page, y, "Character Scale", "", 50, 175, 100, "%", out slPlayerScale, out lblPlayerScale);
+            hostCommonRules.AddRange(page.Controls.Cast<Control>().Skip(rulesStart));
 
-            partyRulesCard = AddCard(page, advancedCoopCard.Bottom + 10, 434);
+            int partyHeadingIndex = page.Controls.Count;
+            y = AddHeading(page, "Match Rules", y);
+            partyRulesHeading = page.Controls[partyHeadingIndex];
+            partyRulesCard = AddCard(page, y, 434);
             partyRulesCard.Visible = false;
             int py = 12;
             var lsc = Theme.Label("Seeker World Category", Theme.BodyStrong);
@@ -947,9 +958,7 @@ namespace PsyCoopDX
 
             tgShowAdvancedCoop.CheckedChanged += (o, e) =>
             {
-                advancedCoopCard.Visible = tgShowAdvancedCoop.Checked;
-                UpdatePartyRuleRows();
-                ReflowHostPage();
+                UpdateModeSummary();
             };
             UpdateModeSummary();
 
@@ -1648,6 +1657,7 @@ namespace PsyCoopDX
         {
             var mode = cbMode.SelectedItem as ModeEntry;
             cbSaveSlot.Enabled = mode != null && mode.Id == "coop";
+            cbSaveSlot.Parent.Visible = cbSaveSlot.Enabled;
             resetSlot.Enabled = AutomaticChecks && cbSaveSlot.Enabled && cbSaveSlot.SelectedIndex > 0 &&
                 File.Exists(SavePath(cbSaveSlot.SelectedIndex));
         }
@@ -1723,7 +1733,8 @@ namespace PsyCoopDX
             row(slTagShield.Parent, mode.Id == "tag");
             row(slScoreGoal.Parent, PsyCoopData.UsesSharedScoreGoal(mode.Id));
             partyRulesCard.Height = y + gap * 2;
-            partyRulesCard.Visible = tgShowAdvancedCoop.Checked && y > gap * 3;
+            partyRulesCard.Visible = y > gap * 3;
+            partyRulesHeading.Visible = y > gap * 3;
         }
 
         void UpdateModeSummary()
@@ -1731,6 +1742,13 @@ namespace PsyCoopDX
             var m = cbMode.SelectedItem as ModeEntry;
             RefreshModeRuleSummary();
             UpdatePartyRuleRows();
+            if (m != null && advancedCoopCard != null)
+            {
+                bool story = m.Id == "coop";
+                tgShowAdvancedCoop.Parent.Visible = story;
+                advancedCoopCard.Visible = story && tgShowAdvancedCoop.Checked;
+                foreach (var rule in hostCommonRules) rule.Visible = !story || tgShowAdvancedCoop.Checked;
+            }
             ReflowHostPage();
             if (resetSlot != null) UpdateSaveControls();
             if (cbWorldCategory != null && cbWorld != null && m != null)
