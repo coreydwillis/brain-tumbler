@@ -1949,7 +1949,7 @@ int main() {
         overlay.tick(kenter_m, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(overlay.is_char_picker_open());
         PSY_CHECK(menu_st.open && menu_st.items.size() == 68);
-        PSY_CHECK(menu_st.subtitle.find("/60)") != std::string::npos);
+        PSY_CHECK(menu_st.subtitle.find("/" + std::to_string(CharacterRegistry::builtins().size()) + ")") != std::string::npos);
         OverlayKeySnapshot kright{};
         kright.right = true;
         overlay.tick(kright, 0.04f, hnet, gm, had, chat_st, menu_st);

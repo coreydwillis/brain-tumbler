@@ -922,7 +922,8 @@ int main() {
                 assert(chat_st.autocomplete_index == 0);
                 press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
                 assert(ov.current_input() == "/char random");
-                assert(chat_st.hint_line.find("TAB CYCLE (1/61)") != std::string::npos);
+                const auto choices = CharacterRegistry::builtins().size() + 1; // Includes "random".
+                assert(chat_st.hint_line.find("TAB CYCLE (1/" + std::to_string(choices) + ")") != std::string::npos);
                 assert(!chat_st.autocomplete_matches.empty() && chat_st.autocomplete_index >= 0);
                 press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
                 assert(ov.current_input() == "/char raz");

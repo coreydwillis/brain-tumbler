@@ -98,7 +98,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ## All 68 Playable Characters (Available in Every Level)
 
-On first launch, `psycoopdx` extracts all 59 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched (or XAJP v201 retargeted) `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native walking/jumping animations (including walking atop the Levitation Thought Bubble ball), visible held items (including the Cobweb Duster, Dowsing Rod, Smelling Salts, Bacon, and Brainer), authentic character-specific voice & action sound effects, radial wheel emotes, and synced native Psychonauts particle FX across all 48 levels on Linux, macOS, and Windows.
+On first launch, PsyCoopDX caches the roster's models, textures, and animations in WorkResource from your installed copy of *Psychonauts*. Alternate characters use the same controls and abilities as Raz. Available animations and voice lines vary by character. Oversized models are scaled to fit the default gameplay camera.
 
 Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS), or via `/char <name>`:
 
