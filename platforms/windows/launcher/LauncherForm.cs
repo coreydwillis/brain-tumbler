@@ -1976,9 +1976,15 @@ namespace PsyCoopDX
                 cancel.Location = new Point(ok.Left - Theme.S(8) - cancel.Width, Theme.S(102));
                 cancel.Click += (o, e) => dlg.DialogResult = DialogResult.Cancel;
                 dlg.Controls.AddRange(new Control[] { cancel, ok });
-                dlg.AcceptButton = ok;
-                dlg.CancelButton = cancel;
-                dlg.ActiveControl = box.Box;
+                dlg.KeyPreview = true;
+                dlg.KeyDown += (o, e) =>
+                {
+                    if (e.KeyCode == Keys.Escape) cancel.PerformClick();
+                    else if (e.KeyCode == Keys.Enter && box.Box.Focused) ok.PerformClick();
+                    else return;
+                    e.SuppressKeyPress = true;
+                };
+                dlg.Shown += (o, e) => box.Box.Focus();
                 return dlg.ShowDialog(this) == DialogResult.OK ? box.Text : null;
             }
         }
