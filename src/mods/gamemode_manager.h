@@ -358,6 +358,7 @@ private:
     // Infection) started. Anyone who joins during the round sits it out, or joins the Censors.
     std::uint32_t round_roster_mask_ = 0;
     std::uint32_t late_join_handled_mask_ = 0;
+    std::array<std::string, kMaxPlayers> round_roster_names_{};
     bool playlist_enabled_ = false;
     bool playlist_chaos_ = false;
     std::size_t playlist_cursor_ = 0;
