@@ -123,6 +123,9 @@ class LauncherSecurityTests(unittest.TestCase):
 
         defaults = CommunityWordFilter(cache_path=Path("/nonexistent/test_cache.txt"))
         self.assertTrue(defaults.contains_blocked("Steam_Supp0rt"))
+        self.assertTrue(defaults.contains_blocked("Camp s-i-e-g he1l"))
+        invite = classify_join_target("Join my PsyCoopDX room. Paste this in Join Game: psycoop://relay.example:27779/CAMP-123")
+        self.assertEqual((invite.host, invite.room_code), ("relay.example", "CAMP-123"))
         self.assertFalse(defaults.contains_blocked("Camp Supporters"))
         self.assertEqual(defaults.load_from_text("# empty"), 0)
         self.assertTrue(defaults.contains_blocked("Steam Support"))

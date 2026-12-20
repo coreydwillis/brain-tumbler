@@ -127,6 +127,7 @@ public:
         }
         return content_filter_.load_from_file(path);
     }
+    void set_private_only(bool value) { private_only_ = value; }
     void load_blocklist_text(const std::string& text) { content_filter_.load_from_text(text); }
     std::size_t blocklist_size() const { return content_filter_.size(); }
 
@@ -485,7 +486,7 @@ private:
             room.gamemode = sanitize_field(parts[5], 24);
             room.host_level = sanitize_field(parts[6], 16);
             room.host_name = host_name.empty() ? "Host" : host_name;
-            room.is_public = is_public;
+            room.is_public = is_public && !private_only_;
             room.has_password = has_password;
             room.server_name = server_name.empty() ? (room.host_name + "'s Lobby") : server_name;
             room.last_heartbeat = std::chrono::steady_clock::now();
@@ -751,6 +752,7 @@ private:
     std::chrono::steady_clock::time_point last_reload_check_{std::chrono::steady_clock::now()};
     std::string server_label_;
     std::string motd_;
+    bool private_only_ = false;
     std::size_t max_rooms_ = kMaxRooms;
     std::size_t max_control_per_sec_ = kDefaultControlRatePerSec;
     std::size_t max_relay_per_sec_ = kDefaultRelayRatePerSec;

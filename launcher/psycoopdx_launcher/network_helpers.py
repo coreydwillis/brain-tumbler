@@ -257,6 +257,7 @@ def classify_join_target(raw_input: str, relay_spec: str = "") -> JoinTargetInfo
             summary="Paste an Online Invite (CAMP-482@host:27779), Invite Code (PSY-...), IP:Port, or Room Code.",
             ready=False,
         )
+    s = s.removeprefix("Join my PsyCoopDX room. Paste this in Join Game: ").strip()
     online_bundle = parse_online_invite(s)
     if online_bundle:
         rcode, rhost, rport = online_bundle

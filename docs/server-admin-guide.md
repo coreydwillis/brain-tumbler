@@ -153,3 +153,8 @@ When enabled on a Host:
 - **Player Voting (`/vote`):** Connected players can change gamemodes, warp worlds, or toggle server rules on their own using `/vote` and `/yes` / `/no`.
 
 > **Why does this still run Psychonauts?** Psychonauts (2005) is a closed-source binary, so level geometry, physics, and Lua 4.0 scripts currently require a live game instance to host a world. A true headless server with no game window will be possible once the open-source decomp adapter (Issue #6) is ready.
+
+## Invite-only testing
+Set PSYCOOP_RELAY_PRIVATE_ONLY=1 in the relay environment or pass --private-only, then restart the relay. All rooms remain unlisted. Use a lobby password for access control and send the invite privately.
+
+A local blocklist adds to the built-in rules and reloads when its modification time changes. Keep the file below 512 KiB and replace it atomically inside its mounted directory. Failed reads preserve the active rules. Names are checked during registration and on room heartbeats.

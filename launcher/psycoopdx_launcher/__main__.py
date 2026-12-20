@@ -1485,7 +1485,11 @@ def run_gui(
             body.append(intro)
 
             ident_group = Adw.PreferencesGroup(title=esc("Player Identity & Game Folder"))
-            default_name = self.prefs.get("player_name") or self.prefs.get("host_name") or "Raz"
+            default_name = self.prefs.get("player_name") or self.prefs.get("host_name")
+            if not default_name:
+                default_name = random.choice(CHARACTER_DETAILS)[1]
+                self.prefs["player_name"] = default_name
+                save_launcher_prefs(self.prefs)
             self.profile_name_row = Adw.EntryRow(title="Display Name", text=default_name)
             self.profile_name_row.connect("changed", self._on_profile_name_changed)
             ident_group.add(self.profile_name_row)
@@ -2749,10 +2753,12 @@ def run_gui(
             if self._host_conn_mode == "relay":
                 rcode = self.host_room_row.get_text().strip() or "CAMP-101"
                 raw_relay = self.active_directory_server()
-                custom_srv = self._is_custom_relay_active() or self._is_local_relay_running()
-                to_copy = format_online_invite(rcode, raw_relay) if custom_srv else rcode
+                to_copy = format_online_invite(rcode, raw_relay)
+                if "@" in to_copy:
+                    room, server = to_copy.split("@", 1)
+                    to_copy = f"Join my PsyCoopDX room. Paste this in Join Game: psycoop://{server}/{room}"
                 Gdk.Display.get_default().get_clipboard().set(to_copy)
-                self.show_toast(f"Copied '{to_copy}' to clipboard")
+                self.show_toast("Invite copied. Share it in Discord or chat.")
             else:
                 code = encode_room_code(self.lan_ip, port) or f"{self.lan_ip}:{port}"
                 Gdk.Display.get_default().get_clipboard().set(code)

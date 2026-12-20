@@ -167,7 +167,7 @@ final class LauncherModel: ObservableObject {
     @Published var isLaunching: Bool = false
 
     // Host tab
-    @Published var hostName: String = UserDefaults.standard.string(forKey: "psycoop.hostName") ?? "Raz" {
+    @Published var hostName: String = UserDefaults.standard.string(forKey: "psycoop.hostName") ?? (PsyCoopCatalog.characters.randomElement()?.displayName ?? "Raz") {
         didSet { UserDefaults.standard.set(hostName, forKey: "psycoop.hostName") }
     }
     @Published var hostPort: String = UserDefaults.standard.string(forKey: "psycoop.hostPort") ?? "27777" {
@@ -430,6 +430,9 @@ final class LauncherModel: ObservableObject {
 
     init() {
         scanner.start()
+        if UserDefaults.standard.string(forKey: "psycoop.hostName") == nil {
+            UserDefaults.standard.set(hostName, forKey: "psycoop.hostName")
+        }
         wordFilter.refreshInBackground()
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -678,11 +681,14 @@ final class LauncherModel: ObservableObject {
         NSPasteboard.general.clearContents()
         if hostConnectionMode == .relay {
             let cleanCode = roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
-            let invite = (isCustomRelayEnabled || localRelayRunning)
-                ? NetworkUtils.formatOnlineInvite(roomCode: cleanCode, relaySpec: activeDirectoryServer)
-                : cleanCode
-            NSPasteboard.general.setString(invite, forType: .string)
-            showToast("Copied '\(invite)' to clipboard")
+            let invite = NetworkUtils.formatOnlineInvite(roomCode: cleanCode, relaySpec: activeDirectoryServer)
+            if let target = NetworkUtils.parseOnlineInvite(invite) {
+                let link = "psycoop://\(target.host):\(target.port)/\(target.roomCode)"
+                NSPasteboard.general.setString("Join my PsyCoopDX room. Paste this in Join Game: " + link, forType: .string)
+            } else {
+                NSPasteboard.general.setString(invite, forType: .string)
+            }
+            showToast("Invite copied. Share it in Discord or chat.")
         } else {
             NSPasteboard.general.setString(currentInviteCode, forType: .string)
             showToast("Copied \(currentInviteCode) to clipboard")

@@ -25,6 +25,7 @@ namespace PsyCoopDX
         readonly List<Surface> pages = new List<Surface>();
         readonly List<string> pageNames = new List<string>();
         readonly DoubleBufferedPanel hero = new DoubleBufferedPanel();
+        Control firstFooterAction;
         readonly InkLabel statusLabel = Theme.Label("", Theme.Body, Ink.Secondary);
 
         // Profile & Game page
@@ -239,6 +240,12 @@ namespace PsyCoopDX
                 foreach (var size in new[] { originalSize, MinimumSize })
                 {
                     Size = size;
+                    statusLabel.Text = "Character set to The Phantom (Masked Saboteur).";
+                    PerformLayout();
+                    bottom.PerformLayout();
+                    if (statusLabel.Right >= firstFooterAction.Left)
+                        throw new InvalidOperationException("Status text overlaps the action buttons.");
+                    PerformLayout();
                     PerformLayout();
                     for (int i = 0; i < pages.Count; i++)
                     {
@@ -355,6 +362,15 @@ namespace PsyCoopDX
                 else MessageDialog.Show(this, ProductInfo.Name, "Choose a valid Psychonauts folder first.", Severity.Warning);
             };
             bottom.Controls.Add(btnLogs);
+            firstFooterAction = btnLogs;
+            statusLabel.AutoSize = false;
+            statusLabel.MaximumSize = Size.Empty;
+            statusLabel.AutoEllipsis = true;
+            Action fitStatus = () => statusLabel.SetBounds(Theme.S(M), Theme.S(12),
+                Math.Max(0, btnLogs.Left - Theme.S(M + 12)), Theme.S(40));
+            bottom.Layout += (o, e) => fitStatus();
+            btnLogs.LocationChanged += (o, e) => fitStatus();
+            fitStatus();
         }
 
         void AddPage(string title, string glyph, string snapName, Surface page)
@@ -490,7 +506,7 @@ namespace PsyCoopDX
             var ln = Theme.Label("Display Name", Theme.BodyStrong);
             ln.Location = new Point(16, 12);
             profCard.Controls.Add(ln);
-            tbPlayerName = new TextField { Bounds = new Rectangle(16, 36, 300, 32), Text = Environment.UserName };
+            tbPlayerName = new TextField { Bounds = new Rectangle(16, 36, 300, 32), Text = PsyCoopData.Characters[new Random().Next(PsyCoopData.Characters.Length)].DisplayName };
             tbPlayerName.Box.TextChanged += (o, e) => UpdateProfileBars();
             profCard.Controls.Add(tbPlayerName);
 
@@ -711,14 +727,22 @@ namespace PsyCoopDX
             var li = Theme.Label("Invite Code", Theme.BodyStrong);
             li.Location = new Point(16, 64);
             netCard.Controls.Add(li);
-            var btnCopyCode = Theme.Button("Copy Code", false, Theme.GlyphCopy).Fit(126);
+            var btnCopyCode = Theme.Button("Copy Invite", false, Theme.GlyphCopy).Fit(126);
             btnCopyCode.Location = new Point(netCard.Width - btnCopyCode.Width - 16, 60);
             btnCopyCode.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnCopyCode.Click += (o, e) =>
             {
                 if (!string.IsNullOrEmpty(tbInviteCode.Text))
                 {
-                    try { Clipboard.SetText(tbInviteCode.Text); statusLabel.Text = "Copied invite code."; } catch (Exception) { }
+                    try
+                    {
+                        var invite = PsyCoopCore.ResolveOnlineInvite(tbInviteCode.Text, ActiveDirectoryServer());
+                        Clipboard.SetText(invite == null ? tbInviteCode.Text :
+                            "Join my PsyCoopDX room. Paste this in Join Game: " +
+                            "psycoop://" + invite.Host + ":" + invite.Port + "/" + invite.RoomCode);
+                        statusLabel.Text = "Invite copied. Share it in Discord or chat.";
+                    }
+                    catch (Exception) { }
                 }
             };
             netCard.Controls.Add(btnCopyCode);
@@ -993,11 +1017,12 @@ namespace PsyCoopDX
             page.Controls.Add(relayStatusBar);
             y += 58;
 
-            var onlineListCard = AddCard(page, y, 250);
+            var onlineListCard = AddCard(page, y, 182);
             onlineList = new ListBox
             {
                 BorderStyle = BorderStyle.None,
                 Font = Theme.Body,
+                IntegralHeight = false,
                 Bounds = new Rectangle(12, 12, onlineListCard.Width - 24, onlineListCard.Height - 56),
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             };
@@ -1011,9 +1036,9 @@ namespace PsyCoopDX
             onlineListCard.Controls.Add(btnJoinOnline);
             y += onlineListCard.Height + 16;
 
-            y = AddHeading(page, "Join by Room Code, Invite, or Direct IP", y);
+            y = AddHeading(page, "Join with an invite", y);
             var joinCard = AddCard(page, y, 120);
-            var lt = Theme.Label("Room Code (e.g. CAMP-571), Invite Code, or IP:Port", Theme.BodyStrong);
+            var lt = Theme.Label("Invite or room code", Theme.BodyStrong);
             lt.Location = new Point(16, 12);
             joinCard.Controls.Add(lt);
             tbJoinTarget = new TextField { Bounds = new Rectangle(16, 36, joinCard.Width - 170, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -1028,7 +1053,7 @@ namespace PsyCoopDX
                 {
                     if (Clipboard.ContainsText())
                     {
-                        tbJoinTarget.Text = PsyCoopCore.SanitizeIniValue(Clipboard.GetText(), 160);
+                        tbJoinTarget.Text = PsyCoopCore.ExtractShareInvite(Clipboard.GetText());
                         JoinFromInput();
                     }
                 }
@@ -1065,6 +1090,7 @@ namespace PsyCoopDX
             {
                 BorderStyle = BorderStyle.None,
                 Font = Theme.Body,
+                IntegralHeight = false,
                 Bounds = new Rectangle(12, 12, listCard.Width - 24, listCard.Height - 56),
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
             };
@@ -1191,7 +1217,9 @@ namespace PsyCoopDX
             tbGameDir.Text = found;
 
             var savedName = get("player_name");
-            if (!string.IsNullOrWhiteSpace(savedName)) tbPlayerName.Text = savedName;
+            if (!string.IsNullOrWhiteSpace(savedName) &&
+                !string.Equals(savedName.Trim(), Environment.UserName, StringComparison.OrdinalIgnoreCase))
+                tbPlayerName.Text = savedName;
 
             var savedChar = get("character");
             if (!string.IsNullOrWhiteSpace(savedChar))
@@ -1403,7 +1431,7 @@ namespace PsyCoopDX
         {
             Image img = null;
             if (selectedCharacter != null) portraitImages.TryGetValue(selectedCharacter.Id, out img);
-            var pname = tbPlayerName != null ? tbPlayerName.Text : Environment.UserName;
+            var pname = tbPlayerName != null ? tbPlayerName.Text : "Raz";
             if (hostProfileBar != null) hostProfileBar.UpdateProfile(pname, selectedCharacter, img);
             if (joinProfileBar != null) joinProfileBar.UpdateProfile(pname, selectedCharacter, img);
         }
@@ -1768,7 +1796,7 @@ namespace PsyCoopDX
 
         void JoinFromInput()
         {
-            var raw = PsyCoopCore.SanitizeIniValue(tbJoinTarget.Text, 160);
+            var raw = PsyCoopCore.SanitizeIniValue(PsyCoopCore.ExtractShareInvite(tbJoinTarget.Text), 160);
             if (string.IsNullOrWhiteSpace(raw))
             {
                 MessageDialog.Show(this, ProductInfo.Name, "Enter a Room Code (e.g. CAMP-571), Invite Code (PSY-...), or Direct IP:Port.", Severity.Warning);
