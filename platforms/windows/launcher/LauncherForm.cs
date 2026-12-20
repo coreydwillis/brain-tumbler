@@ -41,7 +41,7 @@ namespace PsyCoopDX
 
         const int OnlineRefreshSeconds = 5;
         Timer onlineTimer;
-        int onlineTicks, onlineQuerySeq, onlineMisses;
+        int onlineTicks, onlineQuerySeq, onlineAnsweredSeq, onlineMisses;
         bool onlinePolling, onlineReachable;
         string onlineSpec = "";
         InkLabel lblCharMatchCount, lblCharEmpty, lblPortraitSize;
@@ -2231,7 +2231,9 @@ namespace PsyCoopDX
                 if (IsDisposed) return;
                 BeginInvoke(new Action(() =>
                 {
-                    if (ActiveDirectoryServer() != spec || seq != onlineQuerySeq) return;
+                    if (seq != onlineQuerySeq) return;
+                    onlineAnsweredSeq = seq;
+                    if (ActiveDirectoryServer() != spec) return;
                     ApplyOnlineLobbies(t.IsFaulted ? new RelayQueryResult { Message = "Query failed." } : t.Result, spec, isCustom);
                 }));
             });
@@ -2258,7 +2260,7 @@ namespace PsyCoopDX
         void PollOnlineLobbies()
         {
             onlineTicks++;
-            if (onlinePolling || joinLocal || currentPage != 0 || !Visible || WindowState == FormWindowState.Minimized) return;
+            if (onlinePolling || onlineAnsweredSeq != onlineQuerySeq || joinLocal || currentPage != 0 || !Visible || WindowState == FormWindowState.Minimized) return;
             // Slower while another window is in front
             if (ActiveForm != this && onlineTicks % 3 != 0) return;
             var spec = ActiveDirectoryServer();
@@ -2289,7 +2291,7 @@ namespace PsyCoopDX
 
         static string LobbyKey(LobbyEntry l)
         {
-            return string.Join("|", l.RoomCode, l.ServerName, l.Host, l.Mode, l.Level, l.Players, l.HasPassword, l.Joinable);
+            return string.Join("|", l.RoomCode, l.ServerName, l.Host, l.Mode, l.Level, l.Players, l.HasPassword, l.Joinable, l.Ip, l.Port);
         }
 
         void RenderOnlineLobbies()
