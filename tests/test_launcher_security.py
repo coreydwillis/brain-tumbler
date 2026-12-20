@@ -110,6 +110,35 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertNotIn("password =", body.lower())
             self.assertIn("server_name = Campground - Chill", body)
 
+    def test_linux_launch_keeps_password_out_of_process_arguments(self):
+        from unittest.mock import patch
+        from psycoopdx_launcher import core
+
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp)
+            (game / "Psychonauts").touch()
+            injected = game / "libpsycoopdx.so"
+            injected.touch()
+            for gamescope in (False, True):
+                with patch.object(core.Path, "home", return_value=game), \
+                     patch.object(core, "stage_so_for_host", return_value=injected), \
+                     patch.object(core, "_gamescope_available", return_value=gamescope), \
+                     patch.object(core.subprocess, "Popen") as spawn:
+                    core.launch_psychonauts(game, core.LauncherConfig(lobby_password="test-only-room-password"))
+                    args, kwargs = spawn.call_args
+                    self.assertNotIn("test-only-room-password", str(args[0]))
+                    self.assertEqual(kwargs["env"]["PSYCOOP_PASSWORD"], "test-only-room-password")
+
+    def test_public_name_character_policy(self):
+        from psycoopdx_launcher.content_filter import valid_public_name
+
+        self.assertTrue(valid_public_name("Café — 森", 32))
+        self.assertFalse(valid_public_name("森" * 11, 32))
+        self.assertFalse(valid_public_name("Room|Lobby", 48))
+        self.assertFalse(valid_public_name("Room\u202e", 48))
+        self.assertFalse(valid_public_name("Room\ud800", 48))
+        self.assertTrue(CommunityWordFilter().contains_blocked("Ｓｔｅａｍ Ｓｕｐｐｏｒｔ"))
+
     def test_external_community_word_filter_security_and_matching(self):
         # Trusted URL pinning (HTTPS raw.githubusercontent.com only)
         self.assertTrue(
@@ -123,6 +152,9 @@ class LauncherSecurityTests(unittest.TestCase):
 
         defaults = CommunityWordFilter(cache_path=Path("/nonexistent/test_cache.txt"))
         self.assertTrue(defaults.contains_blocked("Steam_Supp0rt"))
+        self.assertTrue(defaults.contains_blocked("Camp s-i-e-g he1l"))
+        invite = classify_join_target("Join my PsyCoopDX room. Paste this in Join Game: psycoop://relay.example:27779/CAMP-123")
+        self.assertEqual((invite.host, invite.room_code), ("relay.example", "CAMP-123"))
         self.assertFalse(defaults.contains_blocked("Camp Supporters"))
         self.assertEqual(defaults.load_from_text("# empty"), 0)
         self.assertTrue(defaults.contains_blocked("Steam Support"))
@@ -346,10 +378,14 @@ class LauncherSecurityTests(unittest.TestCase):
                     srv.sendto(b"PSYRELAY1|PONG|1|2|Camp Dedicated Relay", addr)
                 elif msg == "PSYRELAY1|LIST2":
                     srv.sendto(
-                        b"PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|RazHost|0|Camp Fun",
+                        "PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森".encode("utf-8"),
                         addr,
                     )
-                    srv.sendto(b"PSYRELAY1|LIST_END|1", addr)
+                    srv.sendto(
+                        "PSYRELAY1|LOBBY|CAMP-483|0.0.0.0|27777|2|16|coop|CAMA|Raz|0|Camp\u202e".encode("utf-8"),
+                        addr,
+                    )
+                    srv.sendto(b"PSYRELAY1|LIST_END|2", addr)
             srv.close()
 
         t = threading.Thread(target=mock_relay, daemon=True)
@@ -362,6 +398,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(list_res.reachable)
         self.assertEqual(len(list_res.lobbies), 1)
         self.assertEqual(list_res.lobbies[0].room_code, "CAMP-482")
+        self.assertEqual(list_res.lobbies[0].server_name, "Café 森")
+        self.assertEqual(list_res.lobbies[0].host_name, "Lili Café")
         t.join(timeout=1.0)
 
         # Verify unlock_all_powers serializes into psycoopdx.ini
@@ -514,9 +552,9 @@ class LauncherSecurityTests(unittest.TestCase):
                 bad_lines.append(f"L{idx}: {line.strip()}")
         self.assertEqual(bad_lines, [], f"Unescaped '&' in GTK4 Adw markup: {bad_lines}")
 
-        # 60 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Asylum/Theater/Milkman/Meat Circus cast & bosses
-        self.assertEqual(len(CHARACTERS), 60)
-        self.assertEqual(len(CHARACTER_DETAILS), 60)
+        # 68 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Asylum/Theater/Milkman/Meat Circus cast & bosses
+        self.assertEqual(len(CHARACTERS), 68)
+        self.assertEqual(len(CHARACTER_DETAILS), 68)
         char_ids = {cid for cid, _ in CHARACTERS}
         for required in ("raz", "lili", "sheegor", "loboto", "gman", "gloria", "fred", "chloe",
                          "benny", "maloof", "mikhail", "phoebe", "quentin", "vernon", "matador", "napoleon",
@@ -690,14 +728,15 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("/readycheck", win_cs)
         self.assertIn("/merits", win_cs)
 
-    def test_v0970_60_character_roster_parity(self):
-        """Verify all 15 new characters (total 60), Clem mesh, SFX fixes, physics fixes, and Flatpak sandboxing."""
+    def test_world_character_roster_parity(self):
+        """Verify built-in character additions, asset caching, physics fixes and Flatpak sandboxing."""
         import re as _re
         repo = Path(__file__).resolve().parent.parent
         new_ids = (
             "crispin", "becky", "jasper", "phantom", "denmother", "squirt", "kochamara",
             "knifethrower", "augustus", "demonbunny", "burlycensor", "bulldog", "knight",
-            "milka", "chops",
+            "milka", "chops", "elka", "bear", "cougar", "elodio",
+            "linda", "megacensor", "squirrel", "salamander",
         )
         reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
         cache_text = (repo / "src" / "mods" / "character_asset_cache.h").read_text(encoding="utf-8")
@@ -709,7 +748,7 @@ class LauncherSecurityTests(unittest.TestCase):
         swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
         win_data = (repo / "platforms" / "windows" / "launcher" / "PsyCoopData.cs").read_text(encoding="utf-8")
 
-        self.assertIn(".psycoopdx_cache_v13", cache_text)
+        self.assertIn(".psycoopdx_cache_v14", cache_text)
         self.assertIn("characters/clem.plb", reg_text)
         self.assertNotIn("characters/flounder.plb", reg_text)
         self.assertIn("characters/clem.plb", cache_text)
@@ -762,10 +801,10 @@ class LauncherSecurityTests(unittest.TestCase):
 
         repo = Path(__file__).resolve().parent.parent
 
-        # 1. Exact 60-character parity between CHARACTER_DETAILS and CHARACTER_PORTRAIT_SOURCES, with zero technical tags
+        # 1. Exact 68-character parity between CHARACTER_DETAILS and CHARACTER_PORTRAIT_SOURCES, with zero technical tags
         detail_ids = {c[0] for c in core.CHARACTER_DETAILS}
         portrait_ids = set(portraits.CHARACTER_PORTRAIT_SOURCES.keys())
-        self.assertEqual(len(detail_ids), 60)
+        self.assertEqual(len(detail_ids), 68)
         self.assertEqual(detail_ids, portrait_ids)
         banned_tags = ("All Levels", "Auto-Cached", "NPC Avatar", "Camp Kid Rig", "Neon Rig", "Unused Model")
         for cid, cname, crole, *_ in core.CHARACTER_DETAILS:
@@ -1038,6 +1077,19 @@ class LauncherSecurityTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     updater._download_verified_asset(upd.asset_url, bad_dst, "0" * 64)
                 self.assertFalse(bad_dst.exists())
+
+
+    def test_mode_previews_use_effective_host_rules(self):
+        from psycoopdx_launcher.core import mode_rules_preview, SHARED_SCORE_MODES, TIMED_MODES
+
+        self.assertEqual(mode_rules_preview("tag", 90, 300, 15, 5), "5s tag-back shield · 90s round")
+        self.assertEqual(mode_rules_preview("infection", 240, 300, 15, 5), "240s round")
+        self.assertEqual(mode_rules_preview("king_of_the_mind", 180, 800, 15, 5), "180s round · 500 pts to win")
+        self.assertEqual(mode_rules_preview("figment_hunt", 180, 800, 15, 5), "180s round · 800 pts to win")
+        self.assertEqual(mode_rules_preview("bounty_hunt", 180, 800, 15, 5), "150s round · 250 pts to win")
+        self.assertNotIn("bounty_hunt", SHARED_SCORE_MODES)
+        self.assertNotIn("hot_potato", TIMED_MODES)
+        self.assertNotIn("battle_royale", TIMED_MODES)
 
 
 if __name__ == "__main__":

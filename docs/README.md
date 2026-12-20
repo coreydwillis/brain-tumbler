@@ -8,7 +8,7 @@ Start here if you just want to play.
 
 - [Getting Started](getting-started.md): install psycoopdx, host a game, and join your friends.
 - [Using the Launcher](launcher.md): every tab and setting in the psycoopdx app.
-- [Game Modes & Characters](multiplayer-modes.md): all 15 modes, all 60 characters, and every chat command.
+- [Game Modes & Characters](multiplayer-modes.md): all 15 modes, all 68 characters, and every chat command.
 - [macOS Guide](macos-guide.md): playing on a Mac, including crossplay with Windows and Linux friends.
 - [Nebula Integration](nebula-integration.md): adding psycoopdx to the Nebula GOG app.
 - [Troubleshooting](troubleshooting.md): fixes for common problems and how to report a bug.

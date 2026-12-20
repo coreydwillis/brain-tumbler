@@ -34,7 +34,12 @@ int main(int argc, char**) {
         return std::string{};
     };
     REQUIRE(list("PSYRELAY1|LIST")=="PSYRELAY1|LIST_END|0");
-    REQUIRE(list("PSYRELAY1|LIST2").starts_with("PSYRELAY1|LOBBY|TEST|0.0.0.0|"));
+    relay.set_require_list_proof(true);
+    const std::string challenge = list("PSYRELAY1|LIST2");
+    const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
+    REQUIRE(challenge.starts_with(prefix));
+    REQUIRE(list("PSYRELAY1|LIST2|" + challenge.substr(prefix.size()))
+            .starts_with("PSYRELAY1|LOBBY|TEST|0.0.0.0|27777|"));
     {
         ReceivedDatagram list_end;
         bool got_end = false;

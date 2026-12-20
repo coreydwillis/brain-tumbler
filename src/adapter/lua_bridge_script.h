@@ -2535,7 +2535,7 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
 inline std::string format_set_local_char_lua(const CharacterDefinition& def) {
     char cmd[2048];
     std::snprintf(cmd, sizeof(cmd),
-                  "__psycoop_set_local_char('%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s', '%s', '%s'); "
+                  "__psycoop_set_local_char('%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s', '%s', '%s', %.3f); "
                   "__psycoop_set_local_char_extra('%s', '%s', '%s', '%s', '%s', '%s', '%s')",
                   def.mesh_path.c_str(),
                   def.fallback_mesh_path.c_str(),
@@ -2548,6 +2548,7 @@ inline std::string format_set_local_char_lua(const CharacterDefinition& def) {
                   def.npc_action_anim.c_str(),
                   def.sfx_jump.c_str(),
                   def.sfx_attack.c_str(),
+                  def.visual_scale,
                   def.npc_hurt_anim.c_str(),
                   def.npc_emote_anim.c_str(),
                   def.npc_land_anim.c_str(),
@@ -2561,7 +2562,7 @@ inline std::string format_set_local_char_lua(const CharacterDefinition& def) {
 inline std::string format_ensure_puppet_lua(std::uint8_t global_index, const CharacterDefinition& def) {
     char cmd[2048];
     std::snprintf(cmd, sizeof(cmd),
-                  "__psycoop_ensure_puppet(%u, '%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s', '%s', '%s'); "
+                  "__psycoop_ensure_puppet(%u, '%s', '%s', %d, %.3f, %.3f, %.3f, '%s', '%s', '%s', '%s', '%s', '%s', '%s', %.3f); "
                   "__psycoop_set_puppet_extra(%u, '%s', '%s', '%s', '%s', '%s', '%s', '%s')",
                   static_cast<unsigned>(global_index),
                   def.mesh_path.c_str(),
@@ -2575,6 +2576,7 @@ inline std::string format_ensure_puppet_lua(std::uint8_t global_index, const Cha
                   def.npc_action_anim.c_str(),
                   def.sfx_jump.c_str(),
                   def.sfx_attack.c_str(),
+                  def.visual_scale,
                   static_cast<unsigned>(global_index),
                   def.npc_hurt_anim.c_str(),
                   def.npc_emote_anim.c_str(),
@@ -2598,6 +2600,7 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_puppet_callout = {}
     __psycoop_puppet_callout_ticks = {}
     __psycoop_puppet_raz_rig = {}
+    __psycoop_puppet_visual_scale = {}
     __psycoop_puppet_idle_anim = {}
     __psycoop_puppet_move_anim = {}
     __psycoop_puppet_jump_anim = {}
@@ -4788,7 +4791,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
         end
     end
 
-    function __psycoop_set_local_char(meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim, jumpSfx, attackSfx)
+    function __psycoop_set_local_char(meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim, jumpSfx, attackSfx, visualScale)
         __psycoop_local_char_applied = 0
         if not Global or not Global.player then return end
         __psycoop_local_sfx_jump = jumpSfx or ""
@@ -4852,6 +4855,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
                     end
                     __psycoop_set_ent_visible(Global.player, 0)
                     __psycoop_local_avatar = avatar
+                    __psycoop_local_visual_scale = (loaded_path == meshPath and visualScale) or 1.0
                     __psycoop_local_char_applied = 1
                     if __psycoop_apply_player_scale then __psycoop_apply_player_scale() end
                     if SetEntityAnimSpeedScale and (__psycoop_player_speed_pct or 100) ~= 100 then
@@ -5315,7 +5319,7 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk3 = R"lua(
-    function __psycoop_ensure_puppet(id, meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim, jumpSfx, attackSfx)
+    function __psycoop_ensure_puppet(id, meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim, jumpSfx, attackSfx, visualScale)
         __psycoop_puppet_ready = 0
         __psycoop_puppet_sfx_jump[id] = jumpSfx or ""
         __psycoop_puppet_sfx_attack[id] = attackSfx or ""
@@ -5390,6 +5394,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 end
 
                 __psycoop_puppets[id] = puppet
+                __psycoop_puppet_visual_scale[id] = (loaded_path == meshPath and visualScale) or 1.0
                 __psycoop_puppet_ready = 1
                 if __psycoop_apply_player_scale then __psycoop_apply_player_scale() end
             end
@@ -7139,13 +7144,13 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
             __psycoop_scale_entity(Global.player, sc)
         end
         if __psycoop_local_avatar and (not IsDead or IsDead(__psycoop_local_avatar) ~= 1) then
-            __psycoop_scale_entity(__psycoop_local_avatar, sc)
+            __psycoop_scale_entity(__psycoop_local_avatar, sc * (__psycoop_local_visual_scale or 1.0))
         end
         if __psycoop_puppets and next then
             local k, pup = next(__psycoop_puppets, nil)
             while k ~= nil do
                 if pup and (not IsDead or IsDead(pup) ~= 1) then
-                    __psycoop_scale_entity(pup, sc)
+                    __psycoop_scale_entity(pup, sc * (__psycoop_puppet_visual_scale[k] or 1.0))
                 end
                 k, pup = next(__psycoop_puppets, k)
             end

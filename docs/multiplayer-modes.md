@@ -31,7 +31,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### 5. King of the Mind (`king_of_the_mind` / `koth`)
 - A golden 3D Thought Bubble **Psychic Beacon** spawns in the arena (tracked on the Psychic Radar) and shifts to a new zone every **30 seconds**.
-- Hold the beacon solo (`<= 2.8m`) to score **+10 pts/s** (or **+5 pts/s** each while **CONTESTED!** with 2+ players inside). Lead changes trigger **NEW KING!** announcements. First to **150 pts** (or highest score after 120s) wins.
+- Hold the beacon solo (`<= 2.8m`) to score **+10 pts/s** (or **+5 pts/s** each while **CONTESTED!** with 2+ players inside). Lead changes trigger **NEW KING!** announcements. Reach the host's score goal or finish with the highest score when time runs out. The default is **200 points in 180 seconds**.
 
 ### 6. Mental Race (`mental_race` / `race`)
 - A 5-checkpoint circuit generated around the arena, with each player's active checkpoint shown as a 3D Thought Bubble beacon in-world and a cyan blip on the Psychic Radar (`CP 1/5` .. `CP 5/5`).
@@ -40,17 +40,17 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 ### 7. Censor Infection (`infection`)
 - One rotating player starts as the **Alpha Censor** (morphs into the Censor character with a red psychic aura and `CensorScream` cue) while everyone else starts as a **Psychonaut Survivor** earning **+15 pts every 3s**.
 - Touching a Survivor converts them into a Censor (**+100 pts** to the tagger, with **DOUBLE INFECT!**, **UNSTOPPABLE CENSOR!**, and **LAST SURVIVOR!** announcements).
-- Survivors who outlast the 90-second timer earn **+250 pts** + Win; infecting all Survivors awards Censors **+150 pts** + Win, and everyone transforms back to their chosen character when the match ends.
+- Survivors who outlast the host's round timer earn **+250 pts** + Win; infecting all Survivors awards Censors **+150 pts** + Win, and everyone transforms back to their chosen character when the match ends.
 
 ### 8. Co-op Boss Rush Gauntlet (`boss_rush`)
 - Fight all 7 iconic Psychonauts bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
-- Automatically advances to the next arena when a boss falls, and the Host can also advance manually with `/nextboss` or `F2 -> Boss Rush: Next Boss Stage`.
+- Boss Rush advances automatically after a credited defeat. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires all seven defeats.
 
 ### 9. Psychic Crown Keep-Away (`keep_away`)
 - A golden 3D **Psychic Crown** relic spawns at a varied map landmark (tracked by a golden `CROWN` radar blip and 3D beacon while unclaimed).
 - Touch the relic to claim the crown, surround yourself with a golden/psychic aura, and earn **+10 pts/s** while evading rivals.
-- Rivals can tag the crown holder (`<= 1.55m`) after the **2.5-second steal shield** expires to steal the crown immediately for **+25 pts**! If the holder leaves or disconnects, the crown drops right where they stood. First to **150 pts** (or customizable score goal) wins!
+- Rivals can tag the crown holder (`<= 1.55m`) after the **2.5-second steal shield** expires to steal the crown immediately for **+25 pts**! If the holder leaves or disconnects, the crown drops right where they stood. The host chooses the score goal, which defaults to **200 points**.
 
 ### 10. Floor Is Lava (`floor_is_lava` / `lava`)
 - Climb to high ground before each 5-second **Psychic Lava** wave erupts! Your live HUD displays your exact altitude above or below the rising lava line (`ALTITUDE: +1.8m (SAFE)` vs `DANGER - CLIMB!`).
@@ -96,9 +96,9 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ---
 
-## All 60 Playable Characters (Available in Every Level)
+## All 68 Playable Characters (Available in Every Level)
 
-On first launch, `psycoopdx` extracts all 59 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched (or XAJP v201 retargeted) `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native walking/jumping animations (including walking atop the Levitation Thought Bubble ball), visible held items (including the Cobweb Duster, Dowsing Rod, Smelling Salts, Bacon, and Brainer), authentic character-specific voice & action sound effects, radial wheel emotes, and synced native Psychonauts particle FX across all 48 levels on Linux, macOS, and Windows.
+On first launch, PsyCoopDX caches the roster's models, textures, and animations in WorkResource from your installed copy of *Psychonauts*. Alternate characters use the same controls and abilities as Raz. Available animations and voice lines vary by character. Oversized models are scaled to fit the default gameplay camera.
 
 Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS), or via `/char <name>`:
 
@@ -164,13 +164,21 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 | `/char knight` | Hearty Knight | `characters/ww_heartyknight.plb` |
 | `/char milka` | Milka Phage | `characters/milka.plb` |
 | `/char chops` | James Chops | `characters/chops.plb` |
+| `/char elka` | Elka Doom | `characters/elka.plb` |
+| `/char bear` | Camp Bear | `characters/bear.plb` |
+| `/char cougar` | Camp Cougar | `characters/cougar.plb` |
+| `/char elodio` | El Odio | `characters/bull.plb` |
+| `/char linda` | Linda | `characters/lungfish.plb` |
+| `/char megacensor` | Mega Censor | `characters/megacensor.plb` |
+| `/char squirrel` | Camp Squirrel | `characters/squirrel.plb` |
+| `/char salamander` | Camp Salamander | `characters/salamander.plb` |
 
 ## Synced Animations, Radial Emote Wheel, Native Particle FX & Held Items
 - **Interactive 8-Slice Radial Emote Wheel (`B` key or `F2 -> Open Emote Wheel`):** Choose from **Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, and GG** via `1`-`8` or Arrows/`WASD` + `Enter`. Each slice plays a character-specific animation (including Raz's native `idle_bowandwave.jan`, `etherdance.jan`, `dance01.jan`, `dartidleshrug.jan`, `kissbrain_idle.jan`, Bobby Zilch's iconic `"Eh, eh-heh! Eh, eh, eh-eh!"` taunt `BBLI009BZ` + `a_taunt01.jan`, Raz's `"Eh, eh-eh! Eh, eh, eheh!"` taunt `BBAP008RA` + `rail_taunt_spineja_1.jan`, and NPC/Camp Kid dances & gestures) paired with an authentic character voiceline synced to nearby teammates!
 - **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus native `Global.Effects.PsiBlastHitFX` ground shockwaves and `Global.Effects.RazDamageFX` hit sparks.
 - **Thought Bubble & Levitation:** Double-jump burst (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball (`Global.Effects.PsiBallRingsFX`), Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
 - **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionEmitterObject` swirling clouds for Confusion, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and psychic ring pulses + auras for Telekinesis & Clairvoyance.
-- **Cobweb Duster & Held Items:** Visible on ALL 60 characters locally AND replicated to remote players with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles!
+- **Cobweb Duster & Held Items:** Visible on ALL 68 characters locally AND replicated to remote players with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles!
 - **Psychic Waypoint Pings (`F5` / `⌥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.
 
 ## Interactive In-Game Chat & Quick Menu
@@ -183,7 +191,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), worlds (`/goto `, `/warp `, `/dropportal `, `/seekermap `), modes (`/mode `), `/portal on|off`, `/freeroam on|off`, `/caughtjoin on|off`, and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
 
 ## Chat Commands Reference
-- `/char <name>` - Switch playable character (type `/char` alone to list all 60 short names, or `/char random` for a surprise pick)
+- `/char <name>` - Switch playable character (type `/char` alone to list all character IDs, or `/char random` for a surprise pick)
 - `/goto <world>` - Travel independently to any of the 48 playable levels using friendly names (`camp`, `cabins`, `beach`, `lodge`, `sasha`, `tumbler`, `milla`, `lungfish`, `milkman`, `theater`, `waterloo`, `velvetopia`, `asylum`, `loboto`, `meat`, etc.) or codes (`SACU`, `MMI1`, `CAMA_NIGHT`, etc.); blocked during active competitive rounds
 - `/hub` (alias `/camp`) - Always exit the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`)
 - `/cu` (aliases `/unconscious`, `/doors`) - Enter Psychonauts' Collective Unconscious door room with all 10 Mental World doors unlocked

@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide walks you through installing `psycoopdx` (`v1.3.0`) and starting your first multiplayer session.
+This guide walks you through installing `psycoopdx` (`v1.4.0`) and starting your first multiplayer session.
 
 ## 1. Install `psycoopdx`
 
@@ -42,7 +42,7 @@ The launcher opens on **Join Game** and automatically loads public rooms from th
 - **LAN / Direct IP:** Switch the connection mode to **LAN / Direct IP** to see automatic Wi-Fi lobbies (`UDP 27778`), or paste a `PSY-...` invite code or `IP:Port` for local network or Tailscale play.
 - **Custom Server:** If you are connecting to a private PsyNet 2 server instead of the community directory, expand **Advanced: Custom Server & Local Relay** to enter its address.
 
-Set your display name and character (60 playable characters) anytime in **Your Profile**.
+Set your display name and character (68 playable characters) anytime in **Your Profile**.
 
 ---
 

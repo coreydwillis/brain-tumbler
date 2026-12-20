@@ -80,6 +80,14 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
     ("knight", "Hearty Knight"),
     ("milka", "Milka Phage"),
     ("chops", "James Chops"),
+    ("elka", "Elka Doom"),
+    ("bear", "Camp Bear"),
+    ("cougar", "Camp Cougar"),
+    ("elodio", "El Odio"),
+    ("linda", "Linda"),
+    ("megacensor", "Mega Censor"),
+    ("squirrel", "Camp Squirrel"),
+    ("salamander", "Camp Salamander"),
 )
 
 # (id, display_name, role_subtitle, uses_raz_rig, accent_hex)
@@ -144,6 +152,14 @@ CHARACTER_DETAILS: tuple[tuple[str, str, str, bool, str], ...] = (
     ("knight", "Hearty Knight", "Waterloo Champion", False, "#c7d1e6"),
     ("milka", "Milka Phage", "Camp Secret Agent", False, "#a36be0"),
     ("chops", "James Chops", "Whispering Rock Camper", False, "#f09e66"),
+    ("elka", "Elka Doom", "Whispering Rock Camper", False, "#b58ce0"),
+    ("bear", "Camp Bear", "Whispering Rock Wildlife", False, "#ac8059"),
+    ("cougar", "Camp Cougar", "Whispering Rock Wildlife", False, "#cfad77"),
+    ("elodio", "El Odio", "Black Velvetopia Boss", False, "#be4e56"),
+    ("linda", "Linda", "Lake Oblongata", False, "#8f9f63"),
+    ("megacensor", "Mega Censor", "Mind Enemy", False, "#bc7959"),
+    ("squirrel", "Camp Squirrel", "Whispering Rock Wildlife", False, "#e29a61"),
+    ("salamander", "Camp Salamander", "Whispering Rock Wildlife", False, "#7fb384"),
 )
 
 LAUNCHER_PREFS_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "launcher.json"
@@ -200,19 +216,19 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     ),
     "hide_and_seek": (
         "HIDE & SEEK",
-        "Seeker freezes for 20s while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders.",
+        "Seekers freeze while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders.",
     ),
     "tag": (
         "PSYCHIC TAG",
-        "Fast 120s hot-potato chase with a 3s tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts).",
+        "Chase with a tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts).",
     ),
     "figment_hunt": (
         "FIGMENT HUNT",
-        "Collectible point sprint to 200 pts: Figments +10, First Find +15 bonus, PSI Cards / Vaults / Baggage +25.",
+        "Collectible point race: Figments +10, First Find +15 bonus, PSI Cards / Vaults / Baggage +25.",
     ),
     "king_of_the_mind": (
         "KING OF THE MIND",
-        "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). Zone shifts every 30s; first to 150 pts wins.",
+        "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). The zone shifts every 30s.",
     ),
     "mental_race": (
         "MENTAL RACE",
@@ -220,7 +236,7 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
     ),
     "infection": (
         "CENSOR INFECTION",
-        "One rotating Alpha Censor morphs into a Censor and hunts Survivors (+15 pts/3s). Tagged players join the swarm; survive 90s for +250 pts.",
+        "The Alpha Censor hunts and converts Survivors. Survivors earn +15 pts every 3s and +250 pts if they outlast the round.",
     ),
     "boss_rush": (
         "BOSS RUSH GAUNTLET",
@@ -251,6 +267,33 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
         "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle rivals to be Last Mind Standing (+150 pts)!",
     ),
 }
+
+TIMED_MODES = frozenset({
+    "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
+    "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
+})
+SHARED_SCORE_MODES = frozenset({"figment_hunt", "king_of_the_mind", "keep_away"})
+
+
+def mode_rules_preview(mode: str, round_sec: int, score_goal: int, hide_sec: int, shield_sec: int) -> str:
+    details = []
+    if mode == "hide_and_seek":
+        details.append(f"{max(5, min(120, hide_sec))}s to hide")
+    if mode == "tag":
+        details.append(f"{max(1, min(10, shield_sec))}s tag-back shield")
+    if mode in TIMED_MODES:
+        details.append(f"{max(30, min(600, round_sec))}s round")
+    if mode in SHARED_SCORE_MODES:
+        maximum = 1000 if mode == "figment_hunt" else 500
+        details.append(f"{max(50, min(maximum, score_goal))} pts to win")
+    if mode == "bounty_hunt":
+        details.extend(("150s round", "250 pts to win"))
+    if mode == "battle_royale":
+        details.append("180s after the sky-drop")
+    if mode == "hot_potato":
+        details.append("Starts with a 15s fuse")
+    return " · ".join(details)
+
 
 START_LEVEL_CATEGORIES: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
@@ -706,6 +749,10 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
             "Open Your Profile -> Psychonauts Game Directory to select your install folder."
         )
 
+    from .content_filter import valid_public_name
+    if not valid_public_name(cfg.name, 32) or not valid_public_name(cfg.server_name, 48):
+        raise ValueError("Invalid player or lobby name. Use visible text within the UTF-8 length limit.")
+
     staged_so = stage_so_for_host()
     if not staged_so:
         raise FileNotFoundError(
@@ -723,7 +770,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     safe_mode = cfg.mode if cfg.mode in ("host", "client", "standby") else "standby"
     safe_port = cfg.port if 1 <= int(cfg.port) <= 65535 else 27777
     safe_host = sanitize_ini_value(cfg.host, 64) or "127.0.0.1"
-    safe_name = sanitize_ini_value(cfg.name, 32) or "Raz"
+    safe_name = cfg.name.strip() or "Raz"
     safe_char = cfg.character if cfg.character in {c[0] for c in CHARACTERS} else "raz"
     safe_gm = cfg.gamemode if cfg.gamemode in {m[0] for m in GAMEMODES} else "coop"
     raw_lvl = "".join(ch for ch in (cfg.start_level or "") if ch.isalnum() or ch == "_")[:16]
@@ -789,8 +836,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         except OSError:
             pass
 
-    env_prefix = [
-        "env",
+    launch_settings = [
         f"LD_LIBRARY_PATH={':'.join(ld_parts)}",
         *[f"{k}={v}" for k, v in inherited_env.items()],
         f"PSYCOOP_MODE={safe_mode}",
@@ -841,7 +887,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_DEDICATED_HOST={'1' if cfg.dedicated_host else '0'}",
     ]
     if is_steam_install:
-        env_prefix.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])
+        launch_settings.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])
     if staged_so:
         preload_parts = [str(staged_so)]
         if pl_settings.found and pl_settings.graphics_env and pl_settings.graphics_lib_path:
@@ -849,10 +895,12 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         existing = os.environ.get("LD_PRELOAD", "")
         if existing:
             preload_parts.append(existing)
-        env_prefix.append(f"LD_PRELOAD={':'.join(preload_parts)}")
+        launch_settings.append(f"LD_PRELOAD={':'.join(preload_parts)}")
 
     extra_cli = parse_safe_extra_args(pl_settings.extra_args) if pl_settings.found else []
-    raw_cmd = [*env_prefix, "./Psychonauts", *extra_cli]
+    raw_cmd = ["./Psychonauts", *extra_cli]
+    child_env = os.environ.copy()
+    child_env.update(item.split("=", 1) for item in launch_settings)
     if want_gamescope:
         game_w, game_h, is_fullscreen = _read_display_settings(game_dir)
         gs_cmd = [
@@ -868,10 +916,15 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         else:
             gs_cmd.extend(["-W", str(game_w), "-H", str(game_h)])
         gs_cmd.append("--")
-        raw_cmd = [*gs_cmd, *raw_cmd]
+        # Keep the game's loader and graphics overrides off Gamescope itself.
+        game_arguments = [value for value in launch_settings if not value.startswith("PSYCOOP_")]
+        raw_cmd = [*gs_cmd, "env", *game_arguments, *raw_cmd]
+        child_env = os.environ.copy()
+        child_env.update(item.split("=", 1) for item in launch_settings if item.startswith("PSYCOOP_"))
 
     log_dir = Path.home() / ".local" / "share" / "psycoopdx"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
     with open(log_dir / f"game-{log_role}.log", "w", encoding="utf-8", errors="replace") as game_log:
-        return subprocess.Popen(raw_cmd, cwd=str(game_dir), stdout=game_log, stderr=subprocess.STDOUT)
+        return subprocess.Popen(raw_cmd, cwd=str(game_dir), stdout=game_log,
+                                stderr=subprocess.STDOUT, env=child_env)

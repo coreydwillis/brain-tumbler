@@ -17,6 +17,9 @@ from .core import (
     CHARACTER_DETAILS,
     CHARACTERS,
     GAMEMODE_SUMMARIES,
+    SHARED_SCORE_MODES,
+    TIMED_MODES,
+    mode_rules_preview,
     GAMEMODES,
     START_LEVEL_CATEGORIES,
     START_LEVELS,
@@ -1348,11 +1351,20 @@ def run_gui(
             )
             self.online_group.add(self.online_empty_row)
             body.append(self.online_group)
+            self.online_results_group = Adw.PreferencesGroup()
+            self.online_results_scroll = Gtk.ScrolledWindow(
+                child=self.online_results_group,
+                hscrollbar_policy=Gtk.PolicyType.NEVER,
+                vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                propagate_natural_height=True,
+                max_content_height=340,
+            )
+            body.append(self.online_results_scroll)
 
             # Section 2: Join by Room Code / Invite
             self.direct_group = Adw.PreferencesGroup(
-                title=esc("Join by Room Code or Invite"),
-                description=esc("Enter a bare Room Code (e.g. CAMP-571), Online Invite (CAMP-571@host:27779), psycoop:// link, PSY-... code, or IP:Port."),
+                title=esc("Join with an invite"),
+                description=esc("Paste an invite or enter a room code."),
             )
             self.join_code_row = Adw.EntryRow(title="Room Code (CAMP-571), Invite, psycoop://, or IP:Port", text="")
             self.join_code_row.connect("changed", lambda *_: self._refresh_join_code_classification())
@@ -1393,7 +1405,8 @@ def run_gui(
             spinner = Gtk.Spinner(spinning=True, valign=Gtk.Align.CENTER)
             self.lan_empty_row.add_prefix(spinner)
             self.lan_group.add(self.lan_empty_row)
-            body.append(self.lan_group)
+            lan_section = Gtk.Expander(label="Local network lobbies", child=self.lan_group)
+            body.append(lan_section)
 
             # Section 4: Advanced: Custom Server & Local Relay (collapsed by default)
             self.join_adv_group = Adw.PreferencesGroup()
@@ -1485,15 +1498,19 @@ def run_gui(
             body.append(intro)
 
             ident_group = Adw.PreferencesGroup(title=esc("Player Identity & Game Folder"))
-            default_name = self.prefs.get("player_name") or self.prefs.get("host_name") or "Raz"
+            default_name = self.prefs.get("player_name") or self.prefs.get("host_name")
+            if not default_name:
+                default_name = random.choice(CHARACTER_DETAILS)[1]
+                self.prefs["player_name"] = default_name
+                save_launcher_prefs(self.prefs)
             self.profile_name_row = Adw.EntryRow(title="Display Name", text=default_name)
             self.profile_name_row.connect("changed", self._on_profile_name_changed)
             ident_group.add(self.profile_name_row)
             self.relay_only_row = Adw.SwitchRow(
-                title="PsyNet 2 relay only",
+                title="Keep my IP private from other players",
                 subtitle="Skip direct connections to keep your network addresses private from other players.",
             )
-            self.relay_only_row.set_active(bool(self.prefs.get("relay_only", False)))
+            self.relay_only_row.set_active(bool(self.prefs.get("relay_only", True)))
             self.relay_only_row.connect("notify::active", self._save_prefs_from_ui)
             ident_group.add(self.relay_only_row)
 
@@ -1783,7 +1800,7 @@ def run_gui(
 
             cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
             for cmd, desc in [
-                ("/char <name>  |  /char random", "Switch across all 60 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, etc.) or open F2 -> Browse All 60 Characters"),
+                ("/char <name>  |  /char random", "Switch across all 68 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, etc.) or open F2 -> Browse All Characters"),
                 ("/goto <world>  |  /hub  |  /worlds", "Jump directly to any of the 48 playable levels (Party Modes / Free-Roam), or exit any map back to Main Campgrounds"),
                 ("/save  |  /freeroam <on|off>", "Save Co-op Campaign progress to your active slot, or toggle Gated vs Free-Roam Override (Host)"),
                 ("/hidetime <sec>  |  /roundtime <sec>  |  /seekers <1-3>  |  /caughtjoin <on|off>  |  /seekermap <world>", "Customize Hide & Seek / Tag / Infection timers, seeker counts, caught-become-seekers, and Seeker Start Map (Host)"),
@@ -2301,7 +2318,8 @@ def run_gui(
                 self.seeker_map_row.set_visible(mode_id == "hide_and_seek")
                 self.initial_seekers_row.set_visible(mode_id in ("hide_and_seek", "infection", "freeze_tag"))
                 self.tag_shield_row.set_visible(mode_id == "tag")
-                self.score_goal_row.set_visible(mode_id in ("figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"))
+                self.round_time_row.set_visible(mode_id in TIMED_MODES)
+                self.score_goal_row.set_visible(mode_id in SHARED_SCORE_MODES)
                 self._set_pill_style(self.mode_unlock_pill, "All 8 Powers & 48 Maps Unlocked", "psy-pill-ready")
             else:
                 if free_roam:
@@ -2478,7 +2496,14 @@ def run_gui(
             if hasattr(self, "mode_preview_badge") and hasattr(self, "mode_preview_desc"):
                 badge_txt, desc_txt = GAMEMODE_SUMMARIES.get(mode_id, (mode_lbl.upper(), ""))
                 self.mode_preview_badge.set_label(badge_txt)
-                self.mode_preview_desc.set_label(desc_txt)
+                preview = mode_rules_preview(
+                    mode_id,
+                    ROUND_TIME_OPTIONS[self.round_time_row.get_selected()][0],
+                    SCORE_GOAL_OPTIONS[self.score_goal_row.get_selected()][0],
+                    HIDE_TIME_OPTIONS[self.hide_time_row.get_selected()][0],
+                    TAG_SHIELD_OPTIONS[self.tag_shield_row.get_selected()][0],
+                )
+                self.mode_preview_desc.set_label(f"{desc_txt}\n{preview}" if preview else desc_txt)
 
         def _select_character_by_id(self, char_id: str, silent: bool = False) -> None:
             ids = [c[0] for c in CHARACTERS]
@@ -2749,10 +2774,12 @@ def run_gui(
             if self._host_conn_mode == "relay":
                 rcode = self.host_room_row.get_text().strip() or "CAMP-101"
                 raw_relay = self.active_directory_server()
-                custom_srv = self._is_custom_relay_active() or self._is_local_relay_running()
-                to_copy = format_online_invite(rcode, raw_relay) if custom_srv else rcode
+                to_copy = format_online_invite(rcode, raw_relay)
+                if "@" in to_copy:
+                    room, server = to_copy.split("@", 1)
+                    to_copy = f"Join my PsyCoopDX room. Paste this in Join Game: psycoop://{server}/{room}"
                 Gdk.Display.get_default().get_clipboard().set(to_copy)
-                self.show_toast(f"Copied '{to_copy}' to clipboard")
+                self.show_toast("Invite copied. Share it in Discord or chat.")
             else:
                 code = encode_room_code(self.lan_ip, port) or f"{self.lan_ip}:{port}"
                 Gdk.Display.get_default().get_clipboard().set(code)
@@ -2882,7 +2909,7 @@ def run_gui(
             if reachable is None:
                 reachable = self._online_last_reachable
             for row in self._online_rows:
-                self.online_group.remove(row)
+                self.online_results_group.remove(row)
             self._online_rows.clear()
             rhost, rport = self._online_relay_target
             query = self.online_search_row.get_text().strip().lower() if hasattr(self, "online_search_row") else ""
@@ -2932,7 +2959,7 @@ def run_gui(
                 )
                 btn.set_valign(Gtk.Align.CENTER)
                 row.add_suffix(btn)
-                self.online_group.add(row)
+                self.online_results_group.add(row)
                 self._online_rows.append(row)
 
         def _prompt_password_for_server(self, label: str, on_submit) -> None:
@@ -3005,6 +3032,11 @@ def run_gui(
             )
 
         def _validate_public_text(self, label: str, value: str) -> bool:
+            from .content_filter import valid_public_name
+            limit = 48 if label == "Server Name" else 32
+            if not valid_public_name(value, limit):
+                self.show_toast(f"{label} must fit in {limit} UTF-8 bytes and contain visible characters without |.", timeout=5)
+                return False
             if value and self.word_filter.contains_blocked(value):
                 self.show_toast(f"{label} contains blocked language. Please choose a different name.", timeout=5)
                 return False
@@ -3120,7 +3152,8 @@ def run_gui(
                 return
             if info.kind == "room_code":
                 if info.ready:
-                    if not pw:
+                    relay_host, relay_port = self._online_relay_target
+                    if not pw and (info.host.lower(), info.port) == (relay_host.lower(), relay_port):
                         for rm in self._online_rooms_cache:
                             if rm.room_code.lower() == info.room_code.lower() and rm.has_password:
                                 self._prompt_password_for_server(
