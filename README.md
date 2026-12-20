@@ -34,8 +34,8 @@
 
 - **Pick any resolution.** Choose 720p, 1080p, 1440p, 4K, Steam Deck (1280x800), or type your own. Toggle fullscreen, VSync, and brightness.
 - **Fix the camera.** Turn off inverted look controls, stop the camera from auto-swinging behind Raz, and fix the famous "camera spins forever" bug with modern controllers.
-- **Better controls.** Use one-click layouts for modern keyboards (E to interact), classic controls, ESDF, or Xbox, PlayStation, and Steam Deck controllers. You can also rebind every button yourself.
-- **Make it look better.** Push the draw distance further, sharpen textures, add anti-aliasing, widen the field of view, fix the stretched HUD on widescreen, and turn off blur or bloom if you don't like them.
+- **Better controls.** Use one-click layouts for modern keyboards (E to interact), classic controls, ESDF, or Xbox, PlayStation (DualShock 4 and DualSense), Nintendo Switch, and Steam Deck controllers. Includes hot-plug and multi-slot support, optional Switch A/B and X/Y button swap, matching in-game button prompt packs, and full per-button rebinding.
+- **Make it look better.** Push draw distance and object detail (LOD) further, adjust fog, widen the gameplay field of view, sharpen textures, add anisotropic filtering and anti-aliasing, and turn off bloom or motion blur on Windows, Linux, and macOS (plus HUD scaling and widescreen HUD fixes on Linux).
 - **Fix common problems automatically.** It handles screen scaling issues on Windows, Retina and Steam Overlay crashes on Mac, and audio and fullscreen problems on Linux and Steam Deck.
 - **Stays up to date.** It tells you when a new version is out.
 
@@ -49,9 +49,11 @@ Download the right file for your computer from the **[Releases page](https://git
 ### Windows
 
 1. Download and run **`Psychonauts_Launcher_<version>_Windows_Setup.exe`**.
-2. Open **Psychonauts Launcher** from your Start Menu or Desktop. Nothing else to install.
+2. Open **Psychonauts Launcher** from your Start Menu or Desktop. Includes the Fluent WinForms app plus the optional 32-bit `d3d9.dll` graphics enhancer and `xinput1_3.dll` controller proxy. Nothing else to install.
 
 ### Linux and Steam Deck
+
+Includes the GTK4/libadwaita app, the 32-bit `libpsygraphics.so` graphics enhancer, and a bundled 32-bit `sdl12-compat` for Wayland support.
 
 - **Ubuntu, Debian, and Linux Mint:** Download **`Psychonauts_Launcher_<version>_Linux_amd64.deb`** and double-click it, or run:
   ```bash
@@ -71,12 +73,12 @@ Then open **Psychonauts Launcher** from your app menu. If you use [Nebula](https
 ### Mac
 
 1. Download **`Psychonauts_Launcher_<version>_macOS.dmg`**, open it, and drag **Psychonauts Launcher** into **Applications**.
-2. Requires macOS 14 or later.
+2. Includes the native SwiftUI app and universal `libpsygraphics.dylib` graphics enhancer. Requires macOS 14 or later.
 
 ## How to Use It
 
 1. **Open Psychonauts Launcher.** It looks for your game automatically. If it doesn't find it, choose the folder where *Psychonauts* is installed.
-2. **Pick your settings.** Start with your screen resolution. If you play with a controller, open the **Camera & Controls** tab and choose the **Modern Controller** layout.
+2. **Pick your settings.** Start with your screen resolution. If you play with a controller, open the **Camera & Controls** tab to pick the **Modern Controller** layout, choose a button prompt pack (Xbox, PlayStation, Nintendo Switch, or Original), and toggle Switch A/B and X/Y button swap if needed.
 3. **Click Play.** Your settings are saved, so next time you can just click **Play**.
 
 > [!TIP]
@@ -91,7 +93,7 @@ Yes, it's free. No, it doesn't include the game. It works with the copy you alre
 Yes, both. It finds most Steam and GOG installs automatically.
 
 **Will it mess up my game or my saves?**
-No. It only changes the game's settings, like resolution, camera, and button layout, which are the same options the game's own menus change. Your story progress isn't touched.
+No. It updates the game's settings files (resolution, camera, and bindings) and leaves your save progress alone. If you select a custom button prompt pack, the original `.tga` icons are backed up automatically and restored when you switch back to **Original**. On Windows, the optional `d3d9.dll` and `xinput1_3.dll` proxies are removed automatically when their options are turned off, and third-party DLLs are never overwritten.
 
 **Does it work with Psychonauts 2?**
 No. It's only for the original 2005 *Psychonauts*.

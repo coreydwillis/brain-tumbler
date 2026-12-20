@@ -4,13 +4,14 @@
 
 | Path | Contents |
 | :--- | :--- |
-| `psychonauts_launcher/` | Linux app (Python, GTK4, libadwaita). `core/` holds settings, controls, fixes, graphics, and updater logic. `ui/` holds the window. |
-| `platforms/macos/` | Native Swift app (`Package.swift`, `build.sh`) |
-| `platforms/windows/` | Native C# launcher, Setup installer, and `build.ps1` |
+| `psychonauts_launcher/` | Linux app (Python, GTK4, libadwaita). `core/` holds settings, controls, button prompt packs, fixes, graphics, and updater logic. `ui/` holds the window. |
+| `platforms/macos/` | Native SwiftUI app (`Package.swift`, `build.sh`) |
+| `platforms/windows/` | Native C# Fluent WinForms launcher, Setup installer, and `build.ps1` |
 | `platforms/shared/product.json` | Shared product name, version, and IDs used by every platform build |
-| `native/` | Graphics enhancer sources for Linux, macOS, and Windows |
-| `packaging/` | Flatpak build script, desktop file, and AppStream metadata |
-| `scripts/` | Helper scripts (Linux graphics library build, icon generation) |
+| `native/` | Graphics enhancer sources for Linux, macOS, and Windows (`d3d9_proxy.cpp`), plus the Windows 32-bit XInput controller proxy (`xinput1_3_proxy.cpp`) |
+| `packaging/` | Flatpak (`flatpak.sh`), Debian/Ubuntu/Mint (`deb.sh`), and Arch Linux (`arch.sh`, `arch/PKGBUILD`) build scripts, desktop file, and AppStream metadata |
+| `parity/` | Cross-platform feature parity contract (`features.json`) and parity checker tests |
+| `scripts/` | Helper scripts (`build_linux_graphics.sh`, `check_parity.py`, `check_snapshots.py`, `generate_icons.py`, UI test scripts) |
 | `tests/` | Python unit tests |
 
 See [How It Works](how-it-works.md) for what each part does.
@@ -29,6 +30,7 @@ Requires Python 3, PyGObject, GTK4, and libadwaita:
 
 ```bash
 python3 -m unittest discover -s tests -v
+python3 scripts/check_parity.py
 ```
 
 ## Building
@@ -52,6 +54,25 @@ Builds the 32-bit `libpsygraphics.so` into `psychonauts_launcher/native/`. Uses 
 - Validates the desktop and AppStream files.
 - Outputs `out/Psychonauts_Launcher_<version>_Linux.flatpak`.
 
+### Linux `.deb` (Ubuntu, Debian, Linux Mint)
+
+```bash
+./packaging/deb.sh
+```
+
+- Builds `libpsygraphics.so` automatically if it's missing. Set `PSY_ALLOW_NO_SO=1` to skip it.
+- Bundles `build-sdl12-compat/libSDL-1.2.so.0` into `/usr/share/psychonauts-launcher/lib32/` if present.
+- Outputs `out/Psychonauts_Launcher_<version>_Linux_amd64.deb`.
+
+### Arch Linux `.pkg.tar.zst`
+
+```bash
+./packaging/arch.sh
+```
+
+- Uses `makepkg` natively on Arch Linux, or builds inside the official `archlinux:base-devel` Docker image on other distros.
+- Outputs `out/psychonauts-launcher-<version>-1-x86_64.pkg.tar.zst`.
+
 ### macOS `.dmg`
 
 Requires macOS 14+ and Swift:
@@ -60,11 +81,11 @@ Requires macOS 14+ and Swift:
 ./platforms/macos/build.sh
 ```
 
-Builds the app, a universal `libpsygraphics.dylib`, and an ad hoc signed `platforms/macos/out/Psychonauts_Launcher_<version>_macOS.dmg`.
+Builds the SwiftUI app, a universal `libpsygraphics.dylib`, and an ad hoc signed `platforms/macos/out/Psychonauts_Launcher_<version>_macOS.dmg`.
 
 ### Windows Setup
 
-Requires the .NET Framework 4 C# compiler (or Roslyn) and MSVC for the x86 graphics DLL:
+Requires the .NET Framework 4 C# compiler (or Roslyn) and MSVC x86 tools for the 32-bit `psygraphics_d3d9.dll` graphics proxy and `xinput1_3.dll` controller proxy:
 
 ```powershell
 .\platforms\windows\build.ps1
@@ -74,8 +95,9 @@ Outputs `platforms/windows/out/Psychonauts_Launcher_<version>_Windows_Setup.exe`
 
 ## Continuous Integration
 
-- **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. It runs the tests on Linux and Windows, then builds the Windows Setup and runs a silent install and uninstall check.
-- **Release** (`.github/workflows/release.yml`) runs on `v*` tags. It builds the Flatpak, `.dmg`, and Windows Setup and attaches them to the GitHub Release. Tags containing `-` are published as prereleases.
+- **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. It runs the unit tests on Linux and Windows, builds the Windows Setup, verifies silent install and uninstall, runs `--navigation-test`, and captures light/dark UI snapshots.
+- **Platform Parity** (`.github/workflows/parity.yml`) runs `scripts/check_parity.py`, builds the macOS SwiftUI frontend, checks the Linux GTK UI under Xvfb, validates the Flatpak manifest, and runs Windows UI checks.
+- **Release** (`.github/workflows/release.yml`) runs on `v*` tags. It builds the Linux Flatpak, `.deb`, and Arch `.pkg.tar.zst`, the macOS `.dmg`, and the Windows Setup `.exe` (with `.sha256`), and attaches them to the GitHub Release. Tags containing `-` are published as prereleases.
 
 ## Environment Variables
 

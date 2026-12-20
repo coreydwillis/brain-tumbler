@@ -23,15 +23,15 @@ Psychonauts Launcher is three native apps that share one design and the same set
 
 | Platform | Technology | Source |
 | :--- | :--- | :--- |
-| Linux | Python, GTK4, libadwaita (Flatpak) | `psychonauts_launcher/` |
-| macOS | Swift, single self-contained app (no Python) | `platforms/macos/` |
-| Windows | C# WinForms on .NET Framework 4, plus a single-file Setup installer | `platforms/windows/` |
+| Linux | Python, GTK4, libadwaita (Flatpak, `.deb`, Arch `.pkg.tar.zst`) | `psychonauts_launcher/` |
+| macOS | SwiftUI, single self-contained app (no Python) | `platforms/macos/` |
+| Windows | C# Fluent WinForms on .NET Framework 4, plus a single-file Setup installer | `platforms/windows/` |
 
 Each app does four things:
 
 1. Reads and writes the game's own `DisplaySettings.ini` and player profile `.ini` files.
-2. Starts the game with the right environment variables, arguments, and compatibility settings.
-3. Optionally loads a small native **graphics enhancer** library into the game.
+2. Starts the game with the right environment variables, controller mappings, arguments, and compatibility settings.
+3. Optionally loads a small native **graphics enhancer** library into the game (and on Windows, an optional 32-bit `xinput1_3.dll` controller proxy).
 4. Checks GitHub Releases for launcher updates.
 
 ## Settings Files
@@ -122,6 +122,12 @@ On Linux, profiles are also re-checked while the game runs (every 3 seconds) and
 
 If your bindings don't match any layout, the launcher shows **Custom**. Rebinding a key that another action already uses swaps the two, so you never end up with a key bound twice.
 
+### Controller Support (Xbox, PlayStation, Nintendo Switch)
+
+- **Windows (`xinput1_3.dll` proxy):** When controller hot-plug/slot routing or Nintendo Switch A/B and X/Y button swap is enabled, the launcher installs a 32-bit `xinput1_3.dll` proxy into the game folder and writes `psycontroller.ini` (also configurable via `PSY_CTRL_HOTPLUG`, `PSY_CTRL_SWAP_ABXY`, and `PSY_CTRL_TRIGGER_DEADZONE`). It routes active controllers across XInput slots 0 to 3 so controllers plugged in after launch or assigned to slots 1 to 3 still work, filters resting trigger noise with a deadzone, and optionally swaps A/B and X/Y for Switch controllers. The DLL exports the `PSYLAUNCHER_XINPUT_PROXY_V1` marker so third-party `xinput1_3.dll` wrappers are never overwritten, and both `xinput1_3.dll` and `psycontroller.ini` are removed when disabled.
+- **Linux and macOS (`SDL_GAMECONTROLLERCONFIG`):** On launch, the launcher passes curated `SDL_GAMECONTROLLERCONFIG` mappings for Sony DualShock 4 (USB and Bluetooth), Sony DualSense (PS5), Nintendo Switch Pro Controller (with optional A/B and X/Y button swap), and Xbox One/Series controllers.
+- **In-game button prompt packs (all platforms):** Choose **Original**, **Xbox**, **PlayStation**, or **Nintendo Switch** button prompts. When a custom pack is selected, the launcher writes 64x64 RGBA `.tga` icons into `<game>/WorkResource/Textures/Icons/UI_Icons/` (or `<game>/game/WorkResource/Textures/Icons/UI_Icons/` on Linux GOG). Before modifying any file, it makes a one-time backup of the original `.tga` files in `.psylauncher_orig_backup/` and records generated filenames in `.psylauncher_prompts_manifest`. Switching back to **Original** restores the backed-up `.tga` files and removes launcher-created ones.
+
 ## Finding Your Game
 
 | Platform | Where it looks |
@@ -143,7 +149,7 @@ If your game is somewhere else, pick the folder manually. On Linux you can also 
 | **Audio driver** | Sets `SDL_AUDIODRIVER` to `pulse` or `alsa` when you choose one. |
 | **System OpenAL** (opt-in) | For crackling or silent audio. Renames the game's bundled `libopenal.so.1` to `libopenal.so.1.bak` so a system 32-bit OpenAL is used instead, and points `ALSOFT_CONF` at a config with `sources = 1024`. Turning it off restores the original file. |
 
-Inside the Flatpak, the launcher also bundles a 32-bit [sdl12-compat](https://github.com/libsdl-org/sdl12-compat) build. This lets the old SDL 1.2 game run on native Wayland with correct scaling. The game itself runs as a 32-bit process inside the sandbox using the `Compat.i386` and `GL32` extensions.
+Inside the Flatpak (and in the `.deb` and Arch packages when built with it), the launcher also bundles a 32-bit [sdl12-compat](https://github.com/libsdl-org/sdl12-compat) library. This lets the old SDL 1.2 game run on native Wayland with correct scaling. In the Flatpak, the game itself runs as a 32-bit process inside the sandbox using the `Compat.i386` and `GL32` extensions.
 
 ### Windows
 
@@ -180,25 +186,27 @@ Settings are passed as `PSY_GFX_*` environment variables. On Windows they are al
 
 | Option | Linux | macOS | Windows |
 | :--- | :---: | :---: | :---: |
-| Level of detail (Extended, Ultra, Max) | ✓ | ✓ | |
-| Draw distance (1x to 4x) | ✓ | ✓ | ✓ |
-| Fog (Far, Minimal, Off) | ✓ | ✓ | ✓ |
+| Object detail / LOD (Extended, Ultra, Max) | ✓ | ✓ | ✓ |
+| Draw distance (1x to 4x: far clip, detail culling, prop freeze distance) | ✓ | ✓ | ✓ |
+| Distance fog (Far, Minimal, Off) | ✓ | ✓ | ✓ |
 | Anisotropic filtering (2x to 16x) | ✓ | ✓ | ✓ |
 | Trilinear filtering | ✓ | ✓ | ✓ |
 | Texture sharpness (mip LOD bias) | ✓ | ✓ | ✓ |
 | MSAA (2x to 8x) | ✓ | | ✓ |
 | Alpha-to-coverage (smoother foliage and fences) | ✓ | ✓ | ✓ |
-| Field of view (75° to 120°, gameplay camera only) | ✓ | ✓ | ✓ |
+| Gameplay field of view (75° to 120°, gameplay camera only) | ✓ | ✓ | ✓ |
 | Higher-resolution shadows and blur | ✓ | ✓ | ✓ |
 | Shadow distance | ✓ | | |
 | HUD scale and widescreen HUD fix | ✓ | | |
-| Disable bloom, motion blur, or screen distortion | ✓ | ✓ | |
+| Disable bloom and motion blur | ✓ | ✓ | ✓ |
+| Disable screen distortion | ✓ | ✓ | |
+| Disable Auto-Level Camera Pitch | ✓ | ✓ | ✓ |
 
 ### How it works
 
 - **Linux and macOS:** the library finds engine functions by symbol name (the game binaries ship with symbols) and installs small inline hooks on functions like `GameApp::RenderFrame`, `ERenderer::CreateBitmapTexture`, and the sprite and LOD managers. Each frame it adjusts LOD, far clip, fog, FOV, and freeze distances. Post-processing passes you turn off are replaced with an immediate return. It also wraps a few OpenGL calls for filtering and alpha-to-coverage. FOV changes apply only to the normal gameplay camera, so cutscenes are left alone.
-- **Windows:** the proxy hooks the Direct3D 9 device (`CreateDevice`, `Present`, `SetTransform`, `SetRenderState`, `SetSamplerState`, and others). It edits the projection matrix for FOV and draw distance, adjusts fog and sampler states, enables MSAA through the present parameters, and upscales shadow and blur render targets.
-- **Camera pitch:** turning **Auto-Level Camera Pitch** off also uses the enhancer on Linux and macOS. Because that's the default, the library is loaded on every launch there. It does nothing extra unless an option is enabled.
+- **Windows:** `d3d9.dll` combines Direct3D 9 device hooks (`CreateDevice`, `Reset`, `Present`, `CreateTexture`, `SetTransform`, `SetRenderState`, `SetSamplerState`) with dynamic runtime scanning of `Psychonauts.exe` (no hardcoded addresses). Through those engine hooks it reaches engine-level parity for Object Detail/LOD, Far Clip, Detail Culling, Prop Freeze Distance, Gameplay FOV, Distance Fog, Disable Bloom, Disable Motion Blur, and `AutoLevelCameraPitch` disable, while the D3D9 hooks handle anisotropic and trilinear filtering, mip LOD bias, MSAA, alpha-to-coverage, and upscaled shadow and blur render targets.
+- **Camera pitch:** turning **Auto-Level Camera Pitch** off is applied by the native graphics library on Linux, macOS, and Windows. Because that's the default, the library is active by default when needed and does nothing extra unless an option is enabled.
 - **Wayland text input (Linux):** on native Wayland without gamescope, the enhancer stops KDE's press-and-hold accent popup from stealing keyboard input.
 
 ### Safety
