@@ -1183,6 +1183,18 @@ class LauncherSecurityTests(unittest.TestCase):
                 self.assertFalse(bad_dst.exists())
 
 
+    def test_invite_host_fingerprint(self):
+        from psycoopdx_launcher.network_helpers import classify_join_target, split_host_fingerprint
+
+        info = classify_join_target("CAMP-482@relay.example.com:27779#abcd-efgh-jkmn-pqrs")
+        self.assertEqual((info.kind, info.room_code, info.host_fingerprint), ("room_code", "CAMP-482", "ABCDEFGHJKMNPQRS"))
+        self.assertEqual(classify_join_target("CAMP-482@relay.example.com:27779").host_fingerprint, "")
+        # Malformed fingerprints are dropped, never passed on.
+        for bad in ("#SHORT", "#ABCDEFGHJKMNPQR0", "#ABCDEFGHJKMNPQRS1", "#ABC$EFGHJKMNPQRS"):
+            self.assertEqual(split_host_fingerprint("CAMP-1@h.example.com" + bad)[1], "")
+        self.assertEqual(classify_join_target("psycoop://relay.example.com/CAMP-9#ABCDEFGHJKMNPQRS").host_fingerprint,
+                         "ABCDEFGHJKMNPQRS")
+
     def test_mode_previews_use_effective_host_rules(self):
         from psycoopdx_launcher.core import mode_rules_preview, SHARED_SCORE_MODES, TIMED_MODES
 

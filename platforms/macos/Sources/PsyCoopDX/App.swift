@@ -1040,7 +1040,8 @@ final class LauncherModel: ObservableObject {
                     )
                     return
                 }
-                join(ip: info.host, port: info.port, level: nil, relayHost: info.host, relayPort: info.port, roomCode: info.roomCode, password: pw)
+                join(ip: info.host, port: info.port, level: nil, relayHost: info.host, relayPort: info.port, roomCode: info.roomCode, password: pw,
+                     hostFingerprint: info.hostFingerprint)
                 return
             }
             showToast("Room '\(info.roomCode)' needs a Custom PsyNet Server: \(NetworkUtils.explainRelayError(activeDirectoryServer))")
@@ -1051,7 +1052,8 @@ final class LauncherModel: ObservableObject {
         showToast(info.summary)
     }
 
-    func join(ip: String, port: UInt16, level: String? = nil, relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "", password: String = "") {
+    func join(ip: String, port: UInt16, level: String? = nil, relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "", password: String = "",
+              hostFingerprint: String = "") {
         let cleanJoinName = activePlayerName
         guard validatePublicText("Player Name", cleanJoinName) else { return }
         let targetLevel: String
@@ -1061,7 +1063,7 @@ final class LauncherModel: ObservableObject {
             // Leave empty so the joining Client waits for and loads directly into the Host's active level
             targetLevel = ""
         }
-        let cfg = CoopLaunchConfig(
+        var cfg = CoopLaunchConfig(
             mode: "client",
             hostIP: ip,
             port: port,
@@ -1078,6 +1080,7 @@ final class LauncherModel: ObservableObject {
             showRadar: showRadar,
             compactHud: compactHud
         )
+        cfg.hostFingerprint = hostFingerprint
         launch(cfg)
     }
 

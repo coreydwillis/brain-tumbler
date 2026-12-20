@@ -68,6 +68,12 @@ public:
     void configure_relay(const std::string& relay_host,
                          std::uint16_t relay_port,
                          const std::string& room_code);
+    // The host key fingerprint from an invite (CODE@relay#FINGERPRINT). With it, a client joins
+    // only the host the invite came from.
+    void set_relay_host_pin(const std::string& pin) { relay_host_pin_ = pin; }
+    // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online.
+    std::string online_invite() const;
+    bool relay_host_verified() const { return psynet_.host_verified(); }
     void configure_lobby_options(const std::string& server_name,
                                  const std::string& password,
                                  bool public_listing = true);
@@ -380,6 +386,8 @@ private:
     bool relay_peer_resolved_ = false;
     Endpoint relay_endpoint_{};
     std::string relay_room_code_;
+    std::string relay_host_name_;
+    std::string relay_host_pin_;
     std::string server_name_;
     std::string password_hash_;
     bool public_listing_ = true;

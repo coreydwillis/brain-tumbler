@@ -28,6 +28,7 @@ namespace PsyCoopDX
         public string RelayHost = "";
         public int RelayPort = 27779;
         public string RoomCode = "";
+        public string HostFingerprint = ""; // the game then joins only the host the invite came from
         public string ServerName = "";
         public bool RelayOnly;
         public bool DedicatedHost;
@@ -94,6 +95,7 @@ namespace PsyCoopDX
         public string RoomCode = "";
         public string Host = "";
         public int Port = 27779;
+        public string HostFingerprint = ""; // from an invite's #FINGERPRINT
     }
 
     sealed class ReleaseUpdateInfo
@@ -418,11 +420,30 @@ namespace PsyCoopDX
             return input.StartsWith(prefix, StringComparison.Ordinal) ? input.Substring(prefix.Length).Trim() : input;
         }
 
+        // Splits "#FINGERPRINT" off an invite. The fingerprint is "" if absent or malformed.
+        public static string SplitHostFingerprint(string raw, out string fingerprint)
+        {
+            fingerprint = "";
+            var s = (raw ?? "").Trim();
+            int hash = s.LastIndexOf('#');
+            if (hash < 0) return s;
+            var fp = s.Substring(hash + 1).Replace("-", "").Replace(" ", "").ToUpperInvariant();
+            if (Regex.IsMatch(fp, "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$")) fingerprint = fp;
+            return s.Substring(0, hash).Trim();
+        }
+
         public static OnlineInvite ParseOnlineInvite(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw) || raw.Length > 160 || Regex.IsMatch(raw, @"[\x00-\x1F\x7F]"))
                 return null;
-            var s = raw.Trim();
+            string fingerprint;
+            var invite = ParseOnlineInviteCore(SplitHostFingerprint(raw, out fingerprint));
+            if (invite != null) invite.HostFingerprint = fingerprint;
+            return invite;
+        }
+
+        static OnlineInvite ParseOnlineInviteCore(string s)
+        {
             if (s.StartsWith("psycoop://", StringComparison.OrdinalIgnoreCase))
             {
                 var rest = s.Substring(10).Trim();
@@ -1176,6 +1197,7 @@ namespace PsyCoopDX
                 "relay_host = " + SanitizeIniValue(opts.RelayHost, 64),
                 "relay_port = " + Clamp(opts.RelayPort, 1, 65535),
                 "room_code = " + rCode,
+                "host_fingerprint = " + Regex.Replace(opts.HostFingerprint ?? "", @"[^A-Za-z0-9]", ""),
                 "server_name = " + sName,
                 "public_listing = " + (opts.PublicListing ? "true" : "false"),
                 "dedicated_host = " + (opts.DedicatedHost ? "1" : "0"),

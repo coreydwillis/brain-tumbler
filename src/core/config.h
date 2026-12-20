@@ -22,6 +22,7 @@ struct CoopConfig {
     std::string relay_host;           // Optional PsyNet open-source online relay hostname/IP
     std::uint16_t relay_port = 27779; // Default PsyCoopRelayServer UDP port
     std::string room_code;            // Online room code registered with/joined via PsyNet relay
+    std::string host_fingerprint;     // Host key fingerprint from an invite (CODE@relay#FINGERPRINT)
     std::string server_name;          // Optional public lobby display name in Online Server Browser
     std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
     bool public_listing = true;       // Show room in PsyNet public server browser when using relay
@@ -112,6 +113,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "relay_host") cfg.relay_host = val;
             else if (key == "relay_port") cfg.relay_port = parse_port_str(val, cfg.relay_port);
             else if (key == "room_code") cfg.room_code = val;
+            else if (key == "host_fingerprint") cfg.host_fingerprint = val;
             else if (key == "server_name") cfg.server_name = val;
             else if (key == "password" || key == "lobby_password") cfg.lobby_password = val;
             else if (key == "public_listing" || key == "public") cfg.public_listing = parse_bool_str(val, cfg.public_listing);
@@ -164,6 +166,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_RELAY_HOST")) cfg.relay_host = v;
     if (const char* v = std::getenv("PSYCOOP_RELAY_PORT")) cfg.relay_port = parse_port_str(v, cfg.relay_port);
     if (const char* v = std::getenv("PSYCOOP_ROOM_CODE")) cfg.room_code = v;
+    if (const char* v = std::getenv("PSYCOOP_HOST_FINGERPRINT")) cfg.host_fingerprint = v;
     if (const char* v = std::getenv("PSYCOOP_SERVER_NAME")) cfg.server_name = v;
     if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
     if (const char* v = std::getenv("PSYCOOP_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
