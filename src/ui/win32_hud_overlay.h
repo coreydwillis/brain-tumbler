@@ -32,6 +32,13 @@ class Win32HudOverlay {
 public:
     ~Win32HudOverlay() { shutdown(); }
 
+    void set_game_hwnd(HWND hwnd) {
+        if (hwnd && IsWindow(hwnd)) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            explicit_game_hwnd_ = hwnd;
+        }
+    }
+
     void set_status_line(const std::string& line) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (status_line_ != line) {
@@ -100,9 +107,9 @@ public:
         if (fg_hwnd) {
             GetWindowThreadProcessId(fg_hwnd, &fg_pid);
         }
+        const bool game_focused = (fg_pid == GetCurrentProcessId());
 
-        if (!game_hwnd || IsIconic(game_hwnd) || !IsWindowVisible(game_hwnd) ||
-            fg_pid != GetCurrentProcessId()) {
+        if (!game_hwnd || IsIconic(game_hwnd) || !IsWindowVisible(game_hwnd)) {
             if (IsWindowVisible(overlay_hwnd_)) {
                 ShowWindow(overlay_hwnd_, SW_HIDE);
             }
@@ -253,20 +260,51 @@ public:
 
         const int target_x = origin.x;
         const int target_y = origin.y;
-        if (target_x != last_x_ || target_y != last_y_ ||
-            desired_w != width_ || desired_h != height_ ||
-            !IsWindowVisible(overlay_hwnd_)) {
-            last_x_ = target_x;
-            last_y_ = target_y;
-            width_ = desired_w;
-            height_ = desired_h;
-            SetWindowPos(overlay_hwnd_, HWND_TOPMOST, target_x, target_y, width_, height_,
-                         SWP_NOACTIVATE | SWP_SHOWWINDOW);
-            need_redraw = true;
+        const bool geom_changed = (target_x != last_x_ || target_y != last_y_ ||
+                                   desired_w != width_ || desired_h != height_ ||
+                                   !IsWindowVisible(overlay_hwnd_));
+        const LONG_PTR exstyle = GetWindowLongPtrA(overlay_hwnd_, GWL_EXSTYLE);
+        const bool is_topmost = (exstyle & WS_EX_TOPMOST) != 0;
+
+        if (game_focused) {
+            const bool need_z_fix = !is_topmost || !is_above_in_zorder(overlay_hwnd_, game_hwnd);
+            if (geom_changed || need_z_fix) {
+                last_x_ = target_x;
+                last_y_ = target_y;
+                width_ = desired_w;
+                height_ = desired_h;
+                SetWindowPos(overlay_hwnd_, HWND_TOPMOST, target_x, target_y, width_, height_,
+                             SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                need_redraw = true;
+            }
+        } else {
+            HWND above_game = GetWindow(game_hwnd, GW_HWNDPREV);
+            const bool already_right_above = !is_topmost && (above_game == overlay_hwnd_);
+            if (geom_changed || !already_right_above) {
+                last_x_ = target_x;
+                last_y_ = target_y;
+                width_ = desired_w;
+                height_ = desired_h;
+                if (is_topmost) {
+                    SetWindowPos(overlay_hwnd_, HWND_NOTOPMOST, 0, 0, 0, 0,
+                                 SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+                    above_game = GetWindow(game_hwnd, GW_HWNDPREV);
+                }
+                HWND insert_after = HWND_TOP;
+                if (above_game && above_game != overlay_hwnd_) {
+                    const LONG_PTR above_ex = GetWindowLongPtrA(above_game, GWL_EXSTYLE);
+                    if ((above_ex & WS_EX_TOPMOST) == 0) {
+                        insert_after = above_game;
+                    }
+                }
+                SetWindowPos(overlay_hwnd_, insert_after, target_x, target_y, width_, height_,
+                             SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                need_redraw = true;
+            }
         }
 
         if (need_redraw) {
-            InvalidateRect(overlay_hwnd_, nullptr, TRUE);
+            InvalidateRect(overlay_hwnd_, nullptr, FALSE);
             UpdateWindow(overlay_hwnd_);
         }
     }
@@ -316,8 +354,34 @@ private:
         return TRUE;
     }
 
+    static bool is_above_in_zorder(HWND upper, HWND lower) {
+        if (!upper || !lower || upper == lower) return false;
+        HWND cur = GetWindow(lower, GW_HWNDPREV);
+        int guard = 0;
+        while (cur && guard++ < 512) {
+            if (cur == upper) return true;
+            cur = GetWindow(cur, GW_HWNDPREV);
+        }
+        return false;
+    }
+
+    static bool is_valid_game_window(HWND hwnd) {
+        if (!hwnd || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) return false;
+        RECT rc{};
+        return GetClientRect(hwnd, &rc) && (rc.right - rc.left) >= 320 && (rc.bottom - rc.top) >= 200;
+    }
+
     HWND find_game_window() {
-        if (game_hwnd_ && IsWindow(game_hwnd_) && IsWindowVisible(game_hwnd_)) {
+        HWND explicit_hwnd = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            explicit_hwnd = explicit_game_hwnd_;
+        }
+        if (is_valid_game_window(explicit_hwnd)) {
+            game_hwnd_ = explicit_hwnd;
+            return explicit_hwnd;
+        }
+        if (is_valid_game_window(game_hwnd_)) {
             return game_hwnd_;
         }
         HWND found = nullptr;
@@ -1304,6 +1368,7 @@ private:
     bool dirty_ = true;
     HWND overlay_hwnd_ = nullptr;
     HWND game_hwnd_ = nullptr;
+    HWND explicit_game_hwnd_ = nullptr;
     HFONT font_ = nullptr;
     HFONT small_font_ = nullptr;
     int width_ = 460;

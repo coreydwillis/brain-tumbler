@@ -167,13 +167,34 @@ using BinkOpenFn = void* (WINAPI*)(const char*, std::uint32_t);
 using GetFileAttributesAFn = DWORD (WINAPI*)(LPCSTR);
 using Direct3DCreate9Fn = void* (WINAPI*)(UINT);
 using D3D9CreateDeviceFn = HRESULT (WINAPI*)(void*, UINT, UINT, HWND, DWORD, void*, void**);
+using D3D9ResetFn = HRESULT (WINAPI*)(void*, void*);
 using D3D9PresentFn = HRESULT (WINAPI*)(void*, const RECT*, const RECT*, HWND, const RGNDATA*);
+
+struct PsyD3D9PresentParams {
+    UINT BackBufferWidth;
+    UINT BackBufferHeight;
+    UINT BackBufferFormat;
+    UINT BackBufferCount;
+    UINT MultiSampleType;
+    DWORD MultiSampleQuality;
+    UINT SwapEffect;
+    HWND hDeviceWindow;
+    BOOL Windowed;
+    BOOL EnableAutoDepthStencil;
+    UINT AutoDepthStencilFormat;
+    DWORD Flags;
+    UINT FullScreen_RefreshRateInHz;
+    UINT PresentationInterval;
+};
+static_assert(sizeof(PsyD3D9PresentParams) == 56, "D3DPRESENT_PARAMETERS x86 ABI size mismatch");
 
 BinkOpenFn g_real_bink_open = nullptr;
 GetFileAttributesAFn g_real_get_file_attributes_a = nullptr;
 Direct3DCreate9Fn g_real_d3d9_create = nullptr;
 D3D9CreateDeviceFn g_real_d3d9_create_device = nullptr;
+D3D9ResetFn g_real_d3d9_reset = nullptr;
 D3D9PresentFn g_real_d3d9_present = nullptr;
+HWND g_d3d9_device_hwnd = nullptr;
 
 std::atomic<bool> g_d3d9_iat_hooked{false};
 std::atomic<bool> g_d3d9_present_hooked{false};
@@ -235,6 +256,44 @@ HRESULT WINAPI hooked_d3d9_present(
     return hr;
 }
 
+void apply_borderless_window_style(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd)) return;
+    HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoA(mon, &mi)) return;
+    LONG_PTR style = GetWindowLongPtrA(hwnd, GWL_STYLE);
+    style &= ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER);
+    style |= WS_POPUP | WS_VISIBLE;
+    SetWindowLongPtrA(hwnd, GWL_STYLE, style);
+    LONG_PTR exstyle = GetWindowLongPtrA(hwnd, GWL_EXSTYLE);
+    exstyle &= ~(WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE);
+    SetWindowLongPtrA(hwnd, GWL_EXSTYLE, exstyle);
+    const int mw = mi.rcMonitor.right - mi.rcMonitor.left;
+    const int mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mw, mh,
+                 SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+}
+
+HRESULT WINAPI hooked_d3d9_reset(void* device, void* presentation_params) {
+    if (!g_real_d3d9_reset) return E_FAIL;
+    auto* pp = reinterpret_cast<PsyD3D9PresentParams*>(presentation_params);
+    if (pp && !pp->Windowed) {
+        HWND target_hwnd = pp->hDeviceWindow ? pp->hDeviceWindow : g_d3d9_device_hwnd;
+        PsyD3D9PresentParams borderless = *pp;
+        borderless.Windowed = TRUE;
+        borderless.FullScreen_RefreshRateInHz = 0;
+        borderless.BackBufferFormat = 0; // D3DFMT_UNKNOWN
+        apply_borderless_window_style(target_hwnd);
+        const HRESULT hr = g_real_d3d9_reset(device, &borderless);
+        if (SUCCEEDED(hr)) {
+            if (target_hwnd) g_win_hud.set_game_hwnd(target_hwnd);
+            return hr;
+        }
+    }
+    return g_real_d3d9_reset(device, presentation_params);
+}
+
 HRESULT WINAPI hooked_d3d9_create_device(
     void* d3d9,
     UINT adapter,
@@ -243,11 +302,44 @@ HRESULT WINAPI hooked_d3d9_create_device(
     DWORD behavior_flags,
     void* presentation_params,
     void** returned_device) {
-    const HRESULT hr = g_real_d3d9_create_device
-        ? g_real_d3d9_create_device(d3d9, adapter, device_type, focus_window,
-                                    behavior_flags, presentation_params, returned_device)
-        : E_FAIL;
+    auto* pp = reinterpret_cast<PsyD3D9PresentParams*>(presentation_params);
+    HWND target_hwnd = (pp && pp->hDeviceWindow) ? pp->hDeviceWindow : focus_window;
+    if (target_hwnd) {
+        g_d3d9_device_hwnd = target_hwnd;
+        g_win_hud.set_game_hwnd(target_hwnd);
+    }
+
+    HRESULT hr = E_FAIL;
+    if (g_real_d3d9_create_device) {
+        bool used_borderless = false;
+        if (pp && !pp->Windowed) {
+            PsyD3D9PresentParams borderless = *pp;
+            borderless.Windowed = TRUE;
+            borderless.FullScreen_RefreshRateInHz = 0;
+            borderless.BackBufferFormat = 0; // D3DFMT_UNKNOWN
+            LONG_PTR prev_style = target_hwnd ? GetWindowLongPtrA(target_hwnd, GWL_STYLE) : 0;
+            LONG_PTR prev_exstyle = target_hwnd ? GetWindowLongPtrA(target_hwnd, GWL_EXSTYLE) : 0;
+            apply_borderless_window_style(target_hwnd);
+            hr = g_real_d3d9_create_device(d3d9, adapter, device_type, focus_window,
+                                           behavior_flags, &borderless, returned_device);
+            if (SUCCEEDED(hr)) {
+                used_borderless = true;
+                write_win_log("[psycoopdx] Converted exclusive fullscreen D3D9 device to borderless fullscreen for reliable HUD overlay");
+            } else if (target_hwnd && IsWindow(target_hwnd)) {
+                SetWindowLongPtrA(target_hwnd, GWL_STYLE, prev_style);
+                SetWindowLongPtrA(target_hwnd, GWL_EXSTYLE, prev_exstyle);
+            }
+        }
+        if (!used_borderless) {
+            hr = g_real_d3d9_create_device(d3d9, adapter, device_type, focus_window,
+                                           behavior_flags, presentation_params, returned_device);
+        }
+    }
     if (SUCCEEDED(hr) && returned_device && *returned_device) {
+        // IDirect3DDevice9::Reset is vtable slot 16 (Microsoft D3D9 COM ABI)
+        patch_com_vtable_slot(*returned_device, 16,
+                              reinterpret_cast<void*>(&hooked_d3d9_reset),
+                              reinterpret_cast<void**>(&g_real_d3d9_reset));
         // IDirect3DDevice9::Present is vtable slot 17 (Microsoft D3D9 COM ABI)
         // Store original function pointer BEFORE overwriting the vtable slot!
         if (patch_com_vtable_slot(*returned_device, 17,
