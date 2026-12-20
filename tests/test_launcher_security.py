@@ -1,4 +1,5 @@
 import tempfile
+import re
 import unittest
 from pathlib import Path
 import sys
@@ -368,24 +369,30 @@ class LauncherSecurityTests(unittest.TestCase):
         srv.settimeout(2.0)
 
         def mock_relay():
-            for _ in range(2):
+            for _ in range(3):
                 try:
                     data, addr = srv.recvfrom(512)
                 except OSError:
                     break
                 msg = data.decode("utf-8", errors="ignore")
-                if msg == "PSYRELAY1|PING":
+                if msg == "PSYRELAY1|PING|psychonauts":
                     srv.sendto(b"PSYRELAY1|PONG|1|2|Camp Dedicated Relay", addr)
-                elif msg == "PSYRELAY1|LIST2":
+                elif msg == "PSYRELAY1|LIST3|psychonauts":
+                    srv.sendto(b"PSYRELAY1|LIST_CHALLENGE|12-34", addr)
+                elif msg == "PSYRELAY1|LIST3|psychonauts|12-34":
                     srv.sendto(
-                        "PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森".encode("utf-8"),
+                        "PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森|1".encode("utf-8"),
                         addr,
                     )
                     srv.sendto(
-                        "PSYRELAY1|LOBBY|CAMP-483|0.0.0.0|27777|2|16|coop|CAMA|Raz|0|Camp\u202e".encode("utf-8"),
+                        "PSYRELAY1|LOBBY|CAMP-483|0.0.0.0|27777|2|16|coop|CAMA|Raz|0|Camp\u202e|1".encode("utf-8"),
                         addr,
                     )
-                    srv.sendto(b"PSYRELAY1|LIST_END|2", addr)
+                    srv.sendto(
+                        b"PSYRELAY1|LOBBY|CAMP-484|0.0.0.0|27777|2|16|coop|CAMA|Sasha|0|Newer camp|999",
+                        addr,
+                    )
+                    srv.sendto(b"PSYRELAY1|LIST_END|3", addr)
             srv.close()
 
         t = threading.Thread(target=mock_relay, daemon=True)
@@ -396,7 +403,7 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("Camp Dedicated Relay", ping_res.message)
         list_res = query_relay_lobbies_ex("127.0.0.1", srv_port, timeout_sec=1.0)
         self.assertTrue(list_res.reachable)
-        self.assertEqual(len(list_res.lobbies), 1)
+        self.assertEqual([(r.room_code, r.joinable) for r in list_res.lobbies], [("CAMP-482", True), ("CAMP-484", False)])
         self.assertEqual(list_res.lobbies[0].room_code, "CAMP-482")
         self.assertEqual(list_res.lobbies[0].server_name, "Café 森")
         self.assertEqual(list_res.lobbies[0].host_name, "Lili Café")
@@ -415,6 +422,32 @@ class LauncherSecurityTests(unittest.TestCase):
         upd = parse_latest_release(releases, "v0.9.26")
         self.assertIsNotNone(upd)
         self.assertEqual(upd.tag, "v0.9.99")
+
+    def test_every_launcher_lists_rooms_for_the_games_protocol_version(self):
+        root = Path(__file__).resolve().parent.parent
+        sources = {
+            "src/net/packet.h": r"kProtocolVersion = (\d+);",
+            "launcher/psycoopdx_launcher/network_helpers.py": r"\nPROTOCOL_VERSION = (\d+)\n",
+            "platforms/windows/launcher/PsyCoopCore.cs": r'ProtocolVersion = "(\d+)";',
+            "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift": r"let protocolVersion = (\d+)\n",
+        }
+        versions = {
+            path: re.findall(pattern, (root / path).read_text(encoding="utf-8")) for path, pattern in sources.items()
+        }
+        self.assertEqual(len(versions["src/net/packet.h"]), 1)
+        self.assertTrue(all(found == versions["src/net/packet.h"] for found in versions.values()), versions)
+
+    def test_every_launcher_can_change_and_reset_the_psynet_server(self):
+        root = Path(__file__).resolve().parent.parent
+        for path in (
+            "launcher/psycoopdx_launcher/__main__.py",
+            "platforms/windows/launcher/LauncherForm.cs",
+            "platforms/macos/Sources/PsyCoopDX/App.swift",
+        ):
+            source = (root / path).read_text(encoding="utf-8")
+            self.assertIn("2.31.227.157:27779" if path.endswith((".py", ".swift")) else "CommunityDirectoryFallback", source)
+            self.assertIn('"Use Default"', source)
+            self.assertIn("Other Version", source)
 
     def test_zero_em_dashes_in_app_and_docs(self):
         repo_root = Path(__file__).resolve().parent.parent

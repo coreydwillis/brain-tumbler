@@ -28,6 +28,11 @@ _HOSTNAME_RE = re.compile(
 _ROOM_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
 
 
+# PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
+PSYNET_GAME = "psychonauts"
+PROTOCOL_VERSION = 1
+
+
 @dataclass
 class LanLobby:
     host_ip: str
@@ -117,6 +122,11 @@ class RelayLobby:
     host_name: str
     has_password: bool = False
     server_name: str = ""
+    version: int = PROTOCOL_VERSION
+
+    @property
+    def joinable(self) -> bool:
+        return self.version == PROTOCOL_VERSION
 
 
 @dataclass
@@ -326,7 +336,7 @@ def classify_join_target(raw_input: str, relay_spec: str = "") -> JoinTargetInfo
 
 
 def ping_relay_server(relay_host: str, relay_port: int = 27779, timeout_sec: float = 1.2) -> RelayPingResult:
-    """Sends PSYRELAY1|PING to verify reachability and round-trip latency."""
+    """Sends PSYRELAY1|PING|psychonauts to verify reachability and round-trip latency."""
     parsed = parse_host_port(f"{relay_host}:{relay_port}", relay_port) if relay_host else None
     if not parsed:
         return RelayPingResult(False, 0, 0, 0, explain_relay_error(relay_host))
@@ -336,10 +346,12 @@ def ping_relay_server(relay_host: str, relay_port: int = 27779, timeout_sec: flo
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.settimeout(timeout_sec)
             s.connect((host, port))
-            s.send(b"PSYRELAY1|PING")
+            s.send(f"PSYRELAY1|PING|{PSYNET_GAME}".encode("ascii"))
             data, _ = s.recvfrom(512)
             latency_ms = max(1, int((time.monotonic() - t0) * 1000))
             parts = data.decode("utf-8", errors="ignore").strip().split("|")
+            if parts[:2] == ["PSYRELAY1", "UNSUPPORTED_GAME"]:
+                return RelayPingResult(False, 0, 0, 0, f"{host}:{port} doesn't host Psychonauts rooms.")
             if len(parts) >= 2 and parts[0] == "PSYRELAY1" and parts[1] == "PONG":
                 pub = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
                 tot = int(parts[3]) if len(parts) >= 4 and parts[3].isdigit() else pub
@@ -361,7 +373,7 @@ def ping_relay_server(relay_host: str, relay_port: int = 27779, timeout_sec: flo
 
 
 def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec: float = 1.2) -> RelayQueryResult:
-    """Queries an open-source PsyNet (psycoop_relay) server via PSYRELAY1|LIST2 with reachability info."""
+    """Asks a PsyNet server for its public Psychonauts rooms, with reachability info."""
     if not relay_host or not _is_valid_host(relay_host):
         return RelayQueryResult(False, 0, [], explain_relay_error(relay_host))
     found: dict[str, RelayLobby] = {}
@@ -372,7 +384,7 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.settimeout(0.25)
             s.connect((relay_host, relay_port))
-            s.send(b"PSYRELAY1|LIST2")
+            s.send(f"PSYRELAY1|LIST3|{PSYNET_GAME}".encode("ascii"))
             answered_challenge = False
             deadline = time.monotonic() + timeout_sec
             while time.monotonic() < deadline:
@@ -391,18 +403,21 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
                 parts = line.split("|")
                 if not answered_challenge and len(parts) == 3 and parts[:2] == ["PSYRELAY1", "LIST_CHALLENGE"]:
                     if re.fullmatch(r"[0-9]{1,20}-[0-9]{1,20}", parts[2]):
-                        s.send(f"PSYRELAY1|LIST2|{parts[2]}".encode("ascii"))
+                        s.send(f"PSYRELAY1|LIST3|{PSYNET_GAME}|{parts[2]}".encode("ascii"))
                         answered_challenge = True
                     continue
+                if parts[:2] == ["PSYRELAY1", "UNSUPPORTED_GAME"]:
+                    return RelayQueryResult(False, 0, [], f"{relay_host}:{relay_port} doesn't host Psychonauts rooms.")
                 if len(parts) >= 2 and parts[0] == "PSYRELAY1" and parts[1] == "LIST_END":
                     reachable = True
                     break
-                if len(parts) >= 10 and parts[0] == "PSYRELAY1" and parts[1] == "LOBBY":
+                if len(parts) >= 13 and parts[0] == "PSYRELAY1" and parts[1] == "LOBBY":
                     reachable = True
                     try:
                         gport = int(parts[4])
                         pcount = int(parts[5])
                         pmax = int(parts[6])
+                        version = int(parts[12])
                         if not (1 <= gport <= 65535 and 0 <= pcount <= 255 and 1 <= pmax <= 255):
                             continue
                         clean_rc = "".join(c for c in parts[2].strip() if 0x20 <= ord(c) < 0x7F)[:32]
@@ -410,13 +425,13 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
                         clean_gm = "".join(c for c in parts[7].strip() if 0x20 <= ord(c) < 0x7F)[:32]
                         clean_lv = "".join(c for c in parts[8].strip() if 0x20 <= ord(c) < 0x7F)[:16]
                         raw_hn = parts[9]
-                        raw_sn = parts[11] if len(parts) >= 12 else ""
+                        raw_sn = parts[11]
                         if not valid_public_name(raw_hn, 32) or not valid_public_name(raw_sn, 48):
                             continue
                         clean_hn = raw_hn.strip()
                         if not _ROOM_CODE_RE.fullmatch(clean_rc) or clean_rc.isdigit():
                             continue
-                        has_pw = (parts[10].strip() == "1") if len(parts) >= 11 else False
+                        has_pw = parts[10].strip() == "1"
                         clean_sn = raw_sn.strip()
                         sname = clean_sn if clean_sn else f"{clean_hn or 'Host'}'s Lobby"
                         found[clean_rc] = RelayLobby(
@@ -430,6 +445,7 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
                             host_name=clean_hn,
                             has_password=has_pw,
                             server_name=sname,
+                            version=version,
                         )
                     except ValueError:
                         pass
@@ -451,7 +467,7 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
 
 
 def query_relay_lobbies(relay_host: str, relay_port: int = 27779, timeout_sec: float = 1.2) -> list[RelayLobby]:
-    """Queries an open-source PsyNet (psycoop_relay) server via PSYRELAY1|LIST2."""
+    """Asks a PsyNet server for its public Psychonauts rooms."""
     return query_relay_lobbies_ex(relay_host, relay_port, timeout_sec).lobbies
 
 

@@ -25,9 +25,13 @@ enum class PacketType : std::uint8_t {
     ModCustomPacket     = 0x50, // Lua Mod API custom RPC packet
 };
 
+// Raise this whenever a packet's layout or meaning changes. PsyNet lists it with each room, so
+// launchers can show rooms they can't join. Each launcher has its own copy, checked by a test.
+inline constexpr std::uint8_t kProtocolVersion = 1;
+
 struct PacketHeader {
     std::uint16_t magic = 0x5043; // 'PC' (psycoopdx)
-    std::uint8_t protocol_version = 1;
+    std::uint8_t protocol_version = kProtocolVersion;
     PacketType type = PacketType::HandshakeHello;
     std::uint8_t sender_global_index = 0;
     std::uint16_t payload_size = 0;
