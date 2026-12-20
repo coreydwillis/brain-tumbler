@@ -281,6 +281,9 @@ class ControlSettings:
     enable_rumble: bool = True              # Maps to EnableRumble in [Global]
     mouse_sensitivity: float = 0.50         # Maps to MouseSensitivity (0.10 - 2.00)
     joystick_deadzone: float = 0.15         # Maps to JoystickDeadzone (0.05 - 0.40)
+    controller_prompts: str = "original"    # "original" | "xbox" | "playstation" | "switch"
+    controller_hotplug_fix: bool = True     # Windows XInput hot-plug & slot routing proxy
+    controller_swap_abxy: bool = False      # Swap A/B & X/Y for Nintendo Switch controllers
 
     keyboard_bindings: dict[str, str] = field(default_factory=lambda: dict(MODERN_KB_BINDINGS))
     gamepad_bindings: dict[str, str] = field(default_factory=lambda: dict(MODERN_GAMEPAD_BINDINGS))
@@ -315,6 +318,10 @@ class ControlSettings:
         except (TypeError, ValueError):
             dz = defaults.joystick_deadzone
 
+        prompts = str(data.get("controller_prompts", defaults.controller_prompts)).strip().lower()
+        if prompts not in ("original", "xbox", "playstation", "switch"):
+            prompts = defaults.controller_prompts
+
         return cls(
             modern_cam_horiz=bool(data.get("modern_cam_horiz", defaults.modern_cam_horiz)),
             modern_cam_vert=bool(data.get("modern_cam_vert", defaults.modern_cam_vert)),
@@ -326,6 +333,13 @@ class ControlSettings:
             enable_rumble=bool(data.get("enable_rumble", defaults.enable_rumble)),
             mouse_sensitivity=round(sens, 2),
             joystick_deadzone=round(dz, 2),
+            controller_prompts=prompts,
+            controller_hotplug_fix=bool(
+                data.get("controller_hotplug_fix", defaults.controller_hotplug_fix)
+            ),
+            controller_swap_abxy=bool(
+                data.get("controller_swap_abxy", defaults.controller_swap_abxy)
+            ),
             keyboard_bindings=kb,
             gamepad_bindings=gp,
         )
@@ -340,6 +354,9 @@ class ControlSettings:
             "enable_rumble": self.enable_rumble,
             "mouse_sensitivity": round(float(self.mouse_sensitivity), 2),
             "joystick_deadzone": round(float(self.joystick_deadzone), 2),
+            "controller_prompts": self.controller_prompts,
+            "controller_hotplug_fix": self.controller_hotplug_fix,
+            "controller_swap_abxy": self.controller_swap_abxy,
             "keyboard_bindings": dict(self.keyboard_bindings),
             "gamepad_bindings": dict(self.gamepad_bindings),
         }

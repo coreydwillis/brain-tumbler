@@ -14,6 +14,10 @@ from pathlib import Path
 from typing import Any
 
 
+from .controller_prompts import (
+    apply_controller_prompt_pack,
+    build_sdl_gamecontroller_config,
+)
 from .controls import ControlSettings, read_controls_from_profile_ini
 from .graphics import (
     EnhancedGraphicsSettings,
@@ -191,15 +195,21 @@ def load_display_settings(path: Path | None = None) -> DisplaySettings:
         key, val = stripped.split("=", 1)
         kv[key.strip().lower()] = val.strip()
 
-    try:
-        if "screenwidth" in kv:
-            settings.screen_width = max(640, int(kv["screenwidth"]))
-        if "screenheight" in kv:
-            settings.screen_height = max(480, int(kv["screenheight"]))
-        if "gammacorrection" in kv:
+    if "screenwidth" in kv:
+        try:
+            settings.screen_width = max(640, min(7680, int(kv["screenwidth"])))
+        except ValueError:
+            pass
+    if "screenheight" in kv:
+        try:
+            settings.screen_height = max(480, min(4320, int(kv["screenheight"])))
+        except ValueError:
+            pass
+    if "gammacorrection" in kv:
+        try:
             settings.gamma_correction = max(0.5, min(2.0, float(kv["gammacorrection"])))
-    except ValueError:
-        pass
+        except ValueError:
+            pass
 
     if "fullscreen" in kv:
         settings.fullscreen = _parse_bool(kv["fullscreen"], settings.fullscreen)
@@ -412,6 +422,9 @@ def launch_psychonauts(
         controls=active_controls,
     )
 
+    if active_controls is not None and os_name != "macos":
+        apply_controller_prompt_pack(game_dir, active_controls.controller_prompts)
+
     os_env_set, os_env_unset = build_os_env_overrides(
         active_fixes,
         os_name,
@@ -451,6 +464,10 @@ def launch_psychonauts(
             for k in os_env_unset:
                 env.pop(k, None)
             env.update(os_env_set)
+            if active_controls is not None:
+                sdl_cfg = build_sdl_gamecontroller_config(swap_abxy=active_controls.controller_swap_abxy)
+                existing_sdl = env.get("SDL_GAMECONTROLLERCONFIG", "").strip()
+                env["SDL_GAMECONTROLLERCONFIG"] = f"{existing_sdl}\n{sdl_cfg}" if existing_sdl else sdl_cfg
             game_args: list[str] = [
                 "-width",
                 str(int(active_settings.screen_width)),
@@ -498,7 +515,10 @@ def launch_psychonauts(
     else:
         raise RuntimeError(f"Could not find Psychonauts executable in {game_dir}")
 
-    exe.chmod(exe.stat().st_mode | 0o755)
+    try:
+        exe.chmod(exe.stat().st_mode | 0o755)
+    except OSError:
+        pass
     active_settings = settings or load_display_settings()
     enable_gs = bool(use_gamescope) and gamescope_available()
     raw_cmd, env_overrides = build_launch_command(
@@ -513,6 +533,10 @@ def launch_psychonauts(
     )
 
     if os_name == "linux":
+        if active_controls is not None:
+            sdl_cfg = build_sdl_gamecontroller_config(swap_abxy=active_controls.controller_swap_abxy)
+            existing_sdl = os.environ.get("SDL_GAMECONTROLLERCONFIG", "").strip()
+            env_overrides["SDL_GAMECONTROLLERCONFIG"] = f"{existing_sdl}\n{sdl_cfg}" if existing_sdl else sdl_cfg
         no_auto_level = (
             (not active_controls.auto_level_camera_pitch)
             if active_controls is not None

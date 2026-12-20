@@ -18,7 +18,7 @@ class ModernizationFixes:
 
     # Universal (Linux, macOS, Windows): applied to Psychonauts profile .ini files
     uninvert_camera: bool = True
-    disable_smart_camera: bool = False
+    disable_smart_camera: bool = True
     fix_controller_spin: bool = True
 
     # Linux-specific

@@ -11,6 +11,10 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from .. import APP_ID, APP_NAME, VERSION  # noqa: E402
+from ..core.controller_prompts import (  # noqa: E402
+    PROMPT_STYLES,
+    apply_controller_prompt_pack,
+)
 from ..core.controls import (  # noqa: E402
     GAMEPAD_OPTIONS,
     INPUT_ACTIONS,
@@ -179,8 +183,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._watched_game_proc = None
         self._profile_watch_source: int | None = None
         self._debounced_saves: dict[str, int] = {}
+        self._debounced_callbacks: dict[str, object] = {}
         self._register_actions()
         self.connect("notify::is-active", self._on_window_active_changed)
+        self.connect("close-request", self._on_close_request)
 
         self.toast_overlay = Adw.ToastOverlay()
         toolbar = Adw.ToolbarView()
@@ -702,6 +708,21 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.controller_spin_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
         cam_group.add(self.controller_spin_row)
 
+        self.controller_prompts_row = _make_combo_row(
+            "In-Game Button Prompts",
+            [label for _, label in PROMPT_STYLES],
+            subtitle="Replaces in-game controller prompt icons with Xbox, PlayStation, or Nintendo Switch icons (original icons are backed up safely).",
+        )
+        self.controller_prompts_row.connect("notify::selected", lambda *_: self._save_controls_and_fixes())
+        cam_group.add(self.controller_prompts_row)
+
+        self.controller_swap_abxy_row = Adw.SwitchRow(
+            title="Swap Nintendo Switch A/B &amp; X/Y Face Buttons",
+            subtitle="Matches physical Nintendo Switch Pro Controller layout when launching with SDL gamepad mappings.",
+        )
+        self.controller_swap_abxy_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
+        cam_group.add(self.controller_swap_abxy_row)
+
         self.profiles_row = Adw.ActionRow(title="Player Profiles")
         cam_group.add(self.profiles_row)
         controls_page.add(cam_group)
@@ -892,6 +913,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.dz_label.set_label(f"{c.joystick_deadzone:.2f}")
             self.rumble_row.set_active(c.enable_rumble)
             self.controller_spin_row.set_active(f.fix_controller_spin)
+            prompt_keys = [k for k, _ in PROMPT_STYLES]
+            self.controller_prompts_row.set_selected(
+                prompt_keys.index(c.controller_prompts) if c.controller_prompts in prompt_keys else 0
+            )
+            self.controller_swap_abxy_row.set_active(c.controller_swap_abxy)
 
             self.openal_row.set_active(f.linux_use_system_openal and self.has_system_openal)
             self._refresh_profile_status_row()
@@ -976,14 +1002,31 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         prev = self._debounced_saves.pop(key, None)
         if prev is not None:
             GLib.source_remove(prev)
+        self._debounced_callbacks[key] = fn
 
         def _run() -> bool:
             self._debounced_saves.pop(key, None)
-            if not self._loading:
-                fn()
+            cb = self._debounced_callbacks.pop(key, None)
+            if not self._loading and callable(cb):
+                cb()
             return False
 
         self._debounced_saves[key] = GLib.timeout_add(delay_ms, _run)
+
+    def _on_close_request(self, *_args) -> bool:
+        pending = list(self._debounced_saves.items())
+        self._debounced_saves.clear()
+        callbacks = list(self._debounced_callbacks.values())
+        self._debounced_callbacks.clear()
+        for _key, source_id in pending:
+            GLib.source_remove(source_id)
+        for cb in callbacks:
+            if callable(cb):
+                try:
+                    cb()
+                except Exception:
+                    pass
+        return False
 
     def _on_gamma_changed(self, *_args) -> None:
         val = self.gamma_scale.get_value()
@@ -1145,6 +1188,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.controls.mouse_sensitivity = round(float(self.sens_scale.get_value()), 2)
         self.controls.joystick_deadzone = round(float(self.dz_scale.get_value()), 2)
         self.controls.enable_rumble = self.rumble_row.get_active()
+        prompt_keys = [k for k, _ in PROMPT_STYLES]
+        p_idx = self.controller_prompts_row.get_selected()
+        self.controls.controller_prompts = prompt_keys[p_idx] if 0 <= p_idx < len(prompt_keys) else "original"
+        self.controls.controller_swap_abxy = self.controller_swap_abxy_row.get_active()
 
         self.fixes.fix_controller_spin = self.controller_spin_row.get_active()
         self.fixes.linux_use_system_openal = self.openal_row.get_active()
@@ -1165,8 +1212,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             game_dir=gdir,
             controls=self.controls,
         )
-        if gdir and is_valid_game_dir(gdir) and self.has_system_openal:
-            apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
+        if gdir and is_valid_game_dir(gdir):
+            apply_controller_prompt_pack(gdir, self.controls.controller_prompts)
+            if self.has_system_openal:
+                apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
 
     @staticmethod
     def _detect_monitor_size() -> tuple[int, int] | None:
@@ -1222,8 +1271,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             game_dir=gdir,
             controls=self.controls,
         )
-        if gdir and is_valid_game_dir(gdir) and self.has_system_openal:
-            apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
+        if gdir and is_valid_game_dir(gdir):
+            apply_controller_prompt_pack(gdir, self.controls.controller_prompts)
+            if self.has_system_openal:
+                apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
         self._populate_ui()
         self.toast_overlay.add_toast(Adw.Toast.new("Restored recommended display, camera, and control defaults"))
 
@@ -1389,10 +1440,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 upd = check_for_update()
             except Exception as exc:
                 if manual:
-                    GLib.idle_add(
-                        self.toast_overlay.add_toast,
-                        Adw.Toast.new(f"Update check failed: {exc}"),
-                    )
+                    err_msg = f"Update check failed: {exc}"
+                    GLib.idle_add(lambda m=err_msg: (self.toast_overlay.add_toast(Adw.Toast.new(m)), False)[1])
                 return
             GLib.idle_add(self._on_update_check_result, upd, manual)
 

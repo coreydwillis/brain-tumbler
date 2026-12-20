@@ -11,13 +11,13 @@ from typing import Any
 LOD_MODES: tuple[tuple[str, str], ...] = (
     ("default", "Default"),
     ("extended", "Extended (2x)"),
-    ("ultra", "Ultra (4x)"),
+    ("ultra", "Ultra (3x)"),
     ("max", "Maximum (No Pop-In)"),
 )
 LOD_MODE_DESCRIPTIONS: dict[str, str] = {
     "default": "Original distance-based mesh pop-in.",
     "extended": "Pushes 3D mesh LOD transitions 2x farther out.",
-    "ultra": "Pushes 3D mesh LOD transitions 4x farther out.",
+    "ultra": "Pushes 3D mesh LOD transitions 3x farther out.",
     "max": "Forces highest polygon detail at all distances (zero pop-in).",
 }
 _VALID_LOD_MODES = {k for k, _ in LOD_MODES}

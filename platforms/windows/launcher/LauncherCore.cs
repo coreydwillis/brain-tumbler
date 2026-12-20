@@ -45,6 +45,9 @@ namespace PsychonautsLauncher
         public bool EnableRumble = true;
         public double MouseSensitivity = 0.50;
         public double JoystickDeadzone = 0.15;
+        public string ControllerPrompts = "original";
+        public bool ControllerHotplugFix = true;
+        public bool ControllerSwapAbxy = false;
         public Dictionary<string, string> KeyboardBindings = new Dictionary<string, string>(LauncherCore.ModernKbPreset, StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> GamepadBindings = new Dictionary<string, string>(LauncherCore.ModernGpPreset, StringComparer.OrdinalIgnoreCase);
     }
@@ -141,6 +144,7 @@ namespace PsychonautsLauncher
     static class LauncherCore
     {
         static readonly byte[] ProxyMarker = Encoding.ASCII.GetBytes("PSYGRAPHICS_D3D9_PROXY_V1");
+        static readonly byte[] XInputProxyMarker = Encoding.ASCII.GetBytes("PSYLAUNCHER_XINPUT_PROXY_V1");
         static readonly HashSet<string> AllowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "github.com",
@@ -411,7 +415,8 @@ namespace PsychonautsLauncher
                     {
                         var name = Path.GetFileName(ini);
                         if (name.Equals("DisplaySettings.ini", StringComparison.OrdinalIgnoreCase) ||
-                            name.Equals("psygraphics.ini", StringComparison.OrdinalIgnoreCase))
+                            name.Equals("psygraphics.ini", StringComparison.OrdinalIgnoreCase) ||
+                            name.Equals("psycontroller.ini", StringComparison.OrdinalIgnoreCase))
                             continue;
                         if (seen.Add(Path.GetFullPath(ini)))
                             result.Add(ini);
@@ -583,13 +588,13 @@ namespace PsychonautsLauncher
             return -1;
         }
 
-        public static bool SyncD3D9Proxy(string gameDir, EnhancedGraphicsData enh)
+        public static bool SyncD3D9Proxy(string gameDir, EnhancedGraphicsData enh, bool noAutoLevelCamera = false)
         {
             if (!IsValidGameDir(gameDir)) return false;
             var dstDll = Path.Combine(gameDir, "d3d9.dll");
             var dstIni = Path.Combine(gameDir, "psygraphics.ini");
 
-            if (enh.IsDefault)
+            if (enh.IsDefault && !noAutoLevelCamera)
             {
                 if (File.Exists(dstDll) && IsOurProxyDll(dstDll))
                 {
@@ -615,10 +620,336 @@ namespace PsychonautsLauncher
                 sb.AppendLine("[EnhancedGraphics]");
                 foreach (var kv in enh.BuildEnvVars())
                     sb.AppendLine(kv.Key + "=" + kv.Value);
+                sb.AppendLine("PSY_CAM_NO_AUTO_LEVEL=" + (noAutoLevelCamera ? "1" : "0"));
                 File.WriteAllText(dstIni, sb.ToString(), new UTF8Encoding(false));
                 return true;
             }
             catch (Exception) { return false; }
+        }
+
+        public static string FindBundledXInputProxy()
+        {
+            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string[] candidates =
+            {
+                Path.Combine(baseDir, "native", "xinput1_3.dll"),
+                Path.Combine(baseDir, "xinput1_3.dll"),
+            };
+            foreach (var c in candidates)
+            {
+                if (File.Exists(c)) return c;
+            }
+            return null;
+        }
+
+        static bool IsOurXInputProxyDll(string path)
+        {
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                return IndexOfBytes(bytes, XInputProxyMarker) >= 0;
+            }
+            catch (Exception) { return false; }
+        }
+
+        public static bool SyncXInputProxy(string gameDir, ControlSettingsData controls)
+        {
+            if (!IsValidGameDir(gameDir)) return false;
+            var dstDll = Path.Combine(gameDir, "xinput1_3.dll");
+            var dstIni = Path.Combine(gameDir, "psycontroller.ini");
+
+            if (!controls.ControllerHotplugFix && !controls.ControllerSwapAbxy)
+            {
+                if (File.Exists(dstDll) && IsOurXInputProxyDll(dstDll))
+                {
+                    try { File.Delete(dstDll); } catch (Exception) { }
+                }
+                if (File.Exists(dstIni))
+                {
+                    try { File.Delete(dstIni); } catch (Exception) { }
+                }
+                return false;
+            }
+
+            var srcDll = FindBundledXInputProxy();
+            if (srcDll == null) return false;
+            if (File.Exists(dstDll) && !IsOurXInputProxyDll(dstDll))
+                return false;
+
+            try
+            {
+                File.Copy(srcDll, dstDll, true);
+                WindowsFiles.Unblock(dstDll);
+                var sb = new StringBuilder();
+                sb.AppendLine("[Controller]");
+                sb.AppendLine("PSY_CTRL_HOTPLUG=" + (controls.ControllerHotplugFix ? "1" : "0"));
+                sb.AppendLine("PSY_CTRL_SWAP_ABXY=" + (controls.ControllerSwapAbxy ? "1" : "0"));
+                File.WriteAllText(dstIni, sb.ToString(), new UTF8Encoding(false));
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        static readonly Dictionary<string, string[]> Font5x7 = new Dictionary<string, string[]>
+        {
+            { "A", new[] { "01110", "10001", "10001", "11111", "10001", "10001", "10001" } },
+            { "B", new[] { "11110", "10001", "10001", "11110", "10001", "10001", "11110" } },
+            { "X", new[] { "10001", "10001", "01010", "00100", "01010", "10001", "10001" } },
+            { "Y", new[] { "10001", "10001", "01010", "00100", "00100", "00100", "00100" } },
+            { "L", new[] { "10000", "10000", "10000", "10000", "10000", "10000", "11111" } },
+            { "R", new[] { "11110", "10001", "10001", "11110", "10100", "10010", "10001" } },
+            { "T", new[] { "11111", "00100", "00100", "00100", "00100", "00100", "00100" } },
+            { "Z", new[] { "11111", "00001", "00010", "00100", "01000", "10000", "11111" } },
+            { "1", new[] { "00100", "01100", "00100", "00100", "00100", "00100", "01110" } },
+            { "2", new[] { "01110", "10001", "00001", "00110", "01000", "10000", "11111" } },
+        };
+
+        static byte[] RenderButtonTga(string kind, string symbol, byte fr, byte fg, byte fb, byte tr, byte tg, byte tb)
+        {
+            const int size = 64;
+            var tga = new byte[18 + size * size * 4];
+            tga[2] = 2; // uncompressed true-color
+            tga[12] = (byte)(size & 0xFF);
+            tga[13] = (byte)((size >> 8) & 0xFF);
+            tga[14] = (byte)(size & 0xFF);
+            tga[15] = (byte)((size >> 8) & 0xFF);
+            tga[16] = 32;
+            tga[17] = 0x28; // top-left origin + 8-bit alpha
+
+            double cx = (size - 1) * 0.5;
+            double cy = (size - 1) * 0.5;
+
+            Action<int, int, byte, byte, byte, byte> setPx = (x, y, r, g, b, a) =>
+            {
+                if (x < 0 || x >= size || y < 0 || y >= size) return;
+                int idx = 18 + (y * size + x) * 4;
+                tga[idx] = b;
+                tga[idx + 1] = g;
+                tga[idx + 2] = r;
+                tga[idx + 3] = a;
+            };
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    if (kind == "circle")
+                    {
+                        double dx = x - cx, dy = y - cy;
+                        double dist = Math.Sqrt(dx * dx + dy * dy);
+                        if (dist <= 28.0)
+                        {
+                            byte a = (byte)(Math.Max(0.0, Math.Min(1.0, 28.0 - dist)) * 255.0);
+                            if (dist >= 24.5) setPx(x, y, 235, 240, 245, a);
+                            else setPx(x, y, fr, fg, fb, a);
+                        }
+                    }
+                    else
+                    {
+                        double dx = Math.Max(0.0, Math.Abs(x - cx) - 17.0);
+                        double dy = Math.Max(0.0, Math.Abs(y - cy) - 7.0);
+                        double dist = Math.Sqrt(dx * dx + dy * dy);
+                        if (dist <= 10.5)
+                        {
+                            byte a = (byte)(Math.Max(0.0, Math.Min(1.0, 10.5 - dist)) * 255.0);
+                            if (dist >= 7.5) setPx(x, y, 225, 232, 240, a);
+                            else setPx(x, y, fr, fg, fb, a);
+                        }
+                    }
+                }
+            }
+
+            if (symbol == "CROSS")
+            {
+                double invSq2 = 1.0 / Math.Sqrt(2.0);
+                for (int y = 18; y < 46; y++)
+                    for (int x = 18; x < 46; x++)
+                    {
+                        double d1 = Math.Abs((x - cx) - (y - cy)) * invSq2;
+                        double d2 = Math.Abs((x - cx) + (y - cy)) * invSq2;
+                        if (Math.Min(d1, d2) <= 2.8 && Math.Max(Math.Abs(x - cx), Math.Abs(y - cy)) <= 12.0)
+                            setPx(x, y, tr, tg, tb, 255);
+                    }
+            }
+            else if (symbol == "CIRCLE")
+            {
+                for (int y = 16; y < 48; y++)
+                    for (int x = 16; x < 48; x++)
+                    {
+                        double d = Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                        if (d >= 9.5 && d <= 14.0) setPx(x, y, tr, tg, tb, 255);
+                    }
+            }
+            else if (symbol == "SQUARE")
+            {
+                for (int y = 19; y < 45; y++)
+                    for (int x = 19; x < 45; x++)
+                    {
+                        double m = Math.Max(Math.Abs(x - cx), Math.Abs(y - cy));
+                        if (m >= 8.5 && m <= 12.5) setPx(x, y, tr, tg, tb, 255);
+                    }
+            }
+            else if (symbol == "TRIANGLE")
+            {
+                Func<double, double, double, double, double, double, double> segDist = (x0, y0, x1, y1, x2, y2) =>
+                {
+                    double vx = x2 - x1, vy = y2 - y1;
+                    double wx = x0 - x1, wy = y0 - y1;
+                    double denom = vx * vx + vy * vy;
+                    double t = denom > 0 ? Math.Max(0.0, Math.Min(1.0, (wx * vx + wy * vy) / denom)) : 0.0;
+                    double px = x1 + t * vx - x0, py = y1 + t * vy - y0;
+                    return Math.Sqrt(px * px + py * py);
+                };
+                for (int y = 15; y < 47; y++)
+                    for (int x = 15; x < 49; x++)
+                    {
+                        double d = Math.Min(segDist(x, y, cx, 18.0, 19.0, 42.0),
+                                   Math.Min(segDist(x, y, 19.0, 42.0, 45.0, 42.0),
+                                            segDist(x, y, 45.0, 42.0, cx, 18.0)));
+                        if (d <= 2.4) setPx(x, y, tr, tg, tb, 255);
+                    }
+            }
+            else
+            {
+                int scale = symbol.Length == 1 ? 4 : 3;
+                int charW = 5 * scale;
+                int charH = 7 * scale;
+                int gap = symbol.Length > 1 ? scale : 0;
+                int totalW = symbol.Length * charW + (symbol.Length - 1) * gap;
+                int startX = (int)Math.Round(cx - totalW * 0.5);
+                int startY = (int)Math.Round(cy - charH * 0.5);
+                for (int ci = 0; ci < symbol.Length; ci++)
+                {
+                    string[] rows;
+                    if (!Font5x7.TryGetValue(symbol.Substring(ci, 1), out rows)) continue;
+                    int ox = startX + ci * (charW + gap);
+                    for (int ry = 0; ry < rows.Length; ry++)
+                        for (int rx = 0; rx < rows[ry].Length; rx++)
+                            if (rows[ry][rx] == '1')
+                                for (int sy = 0; sy < scale; sy++)
+                                    for (int sx = 0; sx < scale; sx++)
+                                        setPx(ox + rx * scale + sx, startY + ry * scale + sy, tr, tg, tb, 255);
+                }
+            }
+
+            return tga;
+        }
+
+        public static void ApplyControllerPromptPack(string gameDir, string style)
+        {
+            if (!IsValidGameDir(gameDir)) return;
+            var norm = (style ?? "original").Trim().ToLowerInvariant();
+            if (norm != "xbox" && norm != "playstation" && norm != "switch") norm = "original";
+
+            var iconsDir = Path.Combine(gameDir, "WorkResource", "Textures", "Icons", "UI_Icons");
+            var backupDir = Path.Combine(iconsDir, ".psylauncher_orig_backup");
+            var manifestPath = Path.Combine(iconsDir, ".psylauncher_prompts_manifest");
+
+            if (norm == "original")
+            {
+                try
+                {
+                    if (Directory.Exists(backupDir))
+                    {
+                        foreach (var orig in Directory.EnumerateFiles(backupDir, "*.tga"))
+                            File.Copy(orig, Path.Combine(iconsDir, Path.GetFileName(orig)), true);
+                    }
+                    if (File.Exists(manifestPath))
+                    {
+                        foreach (var line in File.ReadAllLines(manifestPath))
+                        {
+                            var fname = line.Trim();
+                            if (string.IsNullOrEmpty(fname)) continue;
+                            var target = Path.Combine(iconsDir, fname);
+                            if (File.Exists(target) && !File.Exists(Path.Combine(backupDir, fname)))
+                                File.Delete(target);
+                        }
+                        File.Delete(manifestPath);
+                    }
+                }
+                catch (Exception) { }
+                return;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(iconsDir);
+                Directory.CreateDirectory(backupDir);
+            }
+            catch (Exception) { return; }
+
+            var slots = new[]
+            {
+                Tuple.Create("button_a.tga", "south"),
+                Tuple.Create("button_b.tga", "east"),
+                Tuple.Create("button_x.tga", "west"),
+                Tuple.Create("button_y.tga", "north"),
+                Tuple.Create("button_lb.tga", "lb"),
+                Tuple.Create("button_rb.tga", "rb"),
+                Tuple.Create("button_white.tga", "lb"),
+                Tuple.Create("button_black.tga", "rb"),
+                Tuple.Create("button_lt.tga", "lt"),
+                Tuple.Create("button_rt.tga", "rt"),
+                Tuple.Create("button_l.tga", "lt"),
+                Tuple.Create("button_r.tga", "rt"),
+            };
+
+            var written = new List<string>();
+            bool hadManifest = File.Exists(manifestPath);
+            foreach (var entry in slots)
+            {
+                var fname = entry.Item1;
+                var slot = entry.Item2;
+                var target = Path.Combine(iconsDir, fname);
+                var backup = Path.Combine(backupDir, fname);
+                try
+                {
+                    if (File.Exists(target) && !File.Exists(backup) && !hadManifest)
+                        File.Copy(target, backup, false);
+
+                    string kind = "circle", sym = "A";
+                    byte fr = 16, fg = 124, fb = 16, tr = 255, tg = 255, tb = 255;
+                    if (norm == "xbox")
+                    {
+                        if (slot == "south") { kind = "circle"; sym = "A"; fr = 16; fg = 124; fb = 16; }
+                        else if (slot == "east") { kind = "circle"; sym = "B"; fr = 216; fg = 59; fb = 1; }
+                        else if (slot == "west") { kind = "circle"; sym = "X"; fr = 0; fg = 120; fb = 212; }
+                        else if (slot == "north") { kind = "circle"; sym = "Y"; fr = 230; fg = 165; fb = 0; tr = 20; tg = 20; tb = 20; }
+                        else if (slot == "lb") { kind = "pill"; sym = "LB"; fr = 55; fg = 65; fb = 81; }
+                        else if (slot == "rb") { kind = "pill"; sym = "RB"; fr = 55; fg = 65; fb = 81; }
+                        else if (slot == "lt") { kind = "pill"; sym = "LT"; fr = 31; fg = 41; fb = 55; }
+                        else { kind = "pill"; sym = "RT"; fr = 31; fg = 41; fb = 55; }
+                    }
+                    else if (norm == "playstation")
+                    {
+                        fr = 30; fg = 41; fb = 59;
+                        if (slot == "south") { kind = "circle"; sym = "CROSS"; tr = 94; tg = 155; tb = 255; }
+                        else if (slot == "east") { kind = "circle"; sym = "CIRCLE"; tr = 255; tg = 102; tb = 102; }
+                        else if (slot == "west") { kind = "circle"; sym = "SQUARE"; tr = 232; tg = 121; tb = 249; }
+                        else if (slot == "north") { kind = "circle"; sym = "TRIANGLE"; tr = 45; tg = 212; tb = 191; }
+                        else if (slot == "lb") { kind = "pill"; sym = "L1"; fr = 45; fg = 55; fb = 72; }
+                        else if (slot == "rb") { kind = "pill"; sym = "R1"; fr = 45; fg = 55; fb = 72; }
+                        else if (slot == "lt") { kind = "pill"; sym = "L2"; }
+                        else { kind = "pill"; sym = "R2"; }
+                    }
+                    else
+                    {
+                        if (slot == "south") { kind = "circle"; sym = "B"; fr = 220; fg = 38; fb = 38; }
+                        else if (slot == "east") { kind = "circle"; sym = "A"; fr = 220; fg = 38; fb = 38; }
+                        else if (slot == "west") { kind = "circle"; sym = "Y"; fr = 51; fg = 65; fb = 85; }
+                        else if (slot == "north") { kind = "circle"; sym = "X"; fr = 51; fg = 65; fb = 85; }
+                        else if (slot == "lb") { kind = "pill"; sym = "L"; fr = 51; fg = 65; fb = 85; }
+                        else if (slot == "rb") { kind = "pill"; sym = "R"; fr = 51; fg = 65; fb = 85; }
+                        else if (slot == "lt") { kind = "pill"; sym = "ZL"; fr = 30; fg = 41; fb = 59; }
+                        else { kind = "pill"; sym = "ZR"; fr = 30; fg = 41; fb = 59; }
+                    }
+
+                    File.WriteAllBytes(target, RenderButtonTga(kind, sym, fr, fg, fb, tr, tg, tb));
+                    written.Add(fname);
+                }
+                catch (Exception) { }
+            }
+            try { File.WriteAllLines(manifestPath, written, new UTF8Encoding(false)); } catch (Exception) { }
         }
 
         public static LoadedState LoadAll(string overrideGameDir = null)
@@ -629,7 +960,8 @@ namespace PsychonautsLauncher
             var controls = new ControlSettingsData();
             var enh = new EnhancedGraphicsData();
 
-            if (File.Exists(ConfigPath))
+            bool configExisted = File.Exists(ConfigPath);
+            if (configExisted)
             {
                 try
                 {
@@ -662,6 +994,10 @@ namespace PsychonautsLauncher
                             controls.EnableRumble = MiniJson.Bool(c, "enable_rumble", controls.EnableRumble);
                             controls.MouseSensitivity = ClampDouble(MiniJson.Double(c, "mouse_sensitivity", controls.MouseSensitivity), 0.1, 2.0);
                             controls.JoystickDeadzone = ClampDouble(MiniJson.Double(c, "joystick_deadzone", controls.JoystickDeadzone), 0.05, 0.4);
+                            var pr = (MiniJson.Str(c, "controller_prompts", controls.ControllerPrompts) ?? "original").Trim().ToLowerInvariant();
+                            controls.ControllerPrompts = (pr == "xbox" || pr == "playstation" || pr == "switch") ? pr : "original";
+                            controls.ControllerHotplugFix = MiniJson.Bool(c, "controller_hotplug_fix", controls.ControllerHotplugFix);
+                            controls.ControllerSwapAbxy = MiniJson.Bool(c, "controller_swap_abxy", controls.ControllerSwapAbxy);
                             var kb = MiniJson.Dict(c, "keyboard_bindings");
                             if (kb != null)
                                 foreach (var kv in kb)
@@ -702,7 +1038,10 @@ namespace PsychonautsLauncher
 
             var settings = LoadDisplaySettings(gameDir);
             int total;
-            ApplyProfileFixes(controls, fixes.FixControllerSpin, gameDir, out total);
+            if (configExisted)
+                ApplyProfileFixes(controls, fixes.FixControllerSpin, gameDir, out total);
+            else
+                total = FindProfileInis(gameDir).Count;
             return new LoadedState
             {
                 Settings = settings,
@@ -755,6 +1094,9 @@ namespace PsychonautsLauncher
                         { "enable_rumble", controls.EnableRumble },
                         { "mouse_sensitivity", controls.MouseSensitivity },
                         { "joystick_deadzone", controls.JoystickDeadzone },
+                        { "controller_prompts", controls.ControllerPrompts },
+                        { "controller_hotplug_fix", controls.ControllerHotplugFix },
+                        { "controller_swap_abxy", controls.ControllerSwapAbxy },
                         { "keyboard_bindings", controls.KeyboardBindings },
                         { "gamepad_bindings", controls.GamepadBindings },
                     }
@@ -780,7 +1122,9 @@ namespace PsychonautsLauncher
 
             File.WriteAllText(ConfigPath, MiniJson.Write(configObj), new UTF8Encoding(false));
             SaveDisplaySettings(settings, gameDir);
-            SyncD3D9Proxy(gameDir, enh);
+            SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch);
+            SyncXInputProxy(gameDir, controls);
+            ApplyControllerPromptPack(gameDir, controls.ControllerPrompts);
             ApplyProfileFixes(controls, fixes.FixControllerSpin, gameDir, out profilesFound);
             validGame = IsValidGameDir(gameDir);
             profileNames = ListProfileNames(gameDir);
@@ -837,10 +1181,17 @@ namespace PsychonautsLauncher
             if (compat.Count > 0)
                 psi.EnvironmentVariables["__COMPAT_LAYER"] = string.Join(" ", compat);
 
-            if (!enh.IsDefault)
+            if (!enh.IsDefault || !controls.AutoLevelCameraPitch)
             {
                 foreach (var kv in enh.BuildEnvVars())
                     psi.EnvironmentVariables[kv.Key] = kv.Value;
+                if (!controls.AutoLevelCameraPitch)
+                    psi.EnvironmentVariables["PSY_CAM_NO_AUTO_LEVEL"] = "1";
+            }
+            if (controls.ControllerHotplugFix || controls.ControllerSwapAbxy)
+            {
+                psi.EnvironmentVariables["PSY_CTRL_HOTPLUG"] = controls.ControllerHotplugFix ? "1" : "0";
+                psi.EnvironmentVariables["PSY_CTRL_SWAP_ABXY"] = controls.ControllerSwapAbxy ? "1" : "0";
             }
 
             PrepareSinglePlayer(psi);
@@ -891,7 +1242,8 @@ namespace PsychonautsLauncher
 
             var list = MiniJson.Parse(raw) as List<object>;
             if (list == null) return null;
-            var cur = ParseSemver("v" + ProductInfo.Version);
+            var bestVer = ParseSemver("v" + ProductInfo.Version);
+            ReleaseUpdateInfo bestInfo = null;
 
             foreach (var item in list)
             {
@@ -899,7 +1251,8 @@ namespace PsychonautsLauncher
                 if (rel == null || MiniJson.Bool(rel, "draft")) continue;
                 var tag = (MiniJson.Str(rel, "tag_name", "") ?? "").Trim();
                 if (string.IsNullOrEmpty(tag)) continue;
-                if (Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ParseSemver(tag), cur) <= 0) return null;
+                var ver = ParseSemver(tag);
+                if (Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ver, bestVer) <= 0) continue;
 
                 var htmlUrl = MiniJson.Str(rel, "html_url", ProductInfo.RepoUrl + "/releases");
                 if (!IsTrustedUrl(htmlUrl)) htmlUrl = ProductInfo.RepoUrl + "/releases";
@@ -921,9 +1274,10 @@ namespace PsychonautsLauncher
                         break;
                     }
                 }
-                return info;
+                bestVer = ver;
+                bestInfo = info;
             }
-            return null;
+            return bestInfo;
         }
 
         public static void DownloadAndRunUpdate(ReleaseUpdateInfo upd)

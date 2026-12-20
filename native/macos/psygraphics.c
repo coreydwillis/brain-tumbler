@@ -810,8 +810,13 @@ static void wrap_glSamplerParameteri(GLuint sampler, GLenum pname, GLint param) 
         param = GL_LINEAR_MIPMAP_LINEAR;
     }
     real_glSamplerParameteri(sampler, pname, param);
-    if (g_is_psychonauts && g_af_level > 0 && pname == GL_TEXTURE_MIN_FILTER && real_glSamplerParameterf) {
-        real_glSamplerParameterf(sampler, GL_TEXTURE_MAX_ANISOTROPY_EXT, (GLfloat)g_af_level);
+    if (g_is_psychonauts && g_af_level > 0 && pname == GL_TEXTURE_MIN_FILTER) {
+        if (!real_glSamplerParameterf) {
+            real_glSamplerParameterf = (fn_glSamplerParameterf)dlsym(RTLD_DEFAULT, "glSamplerParameterf");
+        }
+        if (real_glSamplerParameterf) {
+            real_glSamplerParameterf(sampler, GL_TEXTURE_MAX_ANISOTROPY_EXT, (GLfloat)g_af_level);
+        }
     }
 }
 

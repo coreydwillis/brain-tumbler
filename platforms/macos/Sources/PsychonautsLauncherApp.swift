@@ -89,8 +89,31 @@ struct ControlSettingsData: Codable, Equatable {
     var enable_rumble: Bool = true
     var mouse_sensitivity: Double = 0.50
     var joystick_deadzone: Double = 0.15
+    var controller_prompts: String = "original"
+    var controller_hotplug_fix: Bool = true
+    var controller_swap_abxy: Bool = false
     var keyboard_bindings: [String: String] = ControlPresets.modernKeyboard
     var gamepad_bindings: [String: String] = ControlPresets.modernGamepad
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        modern_cam_horiz = try c.decodeIfPresent(Bool.self, forKey: .modern_cam_horiz) ?? true
+        modern_cam_vert = try c.decodeIfPresent(Bool.self, forKey: .modern_cam_vert) ?? true
+        invert_fp_vert = try c.decodeIfPresent(Bool.self, forKey: .invert_fp_vert) ?? false
+        auto_center_camera = try c.decodeIfPresent(Bool.self, forKey: .auto_center_camera) ?? false
+        auto_level_camera_pitch = try c.decodeIfPresent(Bool.self, forKey: .auto_level_camera_pitch) ?? false
+        enable_rumble = try c.decodeIfPresent(Bool.self, forKey: .enable_rumble) ?? true
+        mouse_sensitivity = try c.decodeIfPresent(Double.self, forKey: .mouse_sensitivity) ?? 0.50
+        joystick_deadzone = try c.decodeIfPresent(Double.self, forKey: .joystick_deadzone) ?? 0.15
+        let rawPrompts = (try c.decodeIfPresent(String.self, forKey: .controller_prompts) ?? "original").lowercased()
+        controller_prompts = ["original", "xbox", "playstation", "switch"].contains(rawPrompts) ? rawPrompts : "original"
+        controller_hotplug_fix = try c.decodeIfPresent(Bool.self, forKey: .controller_hotplug_fix) ?? true
+        controller_swap_abxy = try c.decodeIfPresent(Bool.self, forKey: .controller_swap_abxy) ?? false
+        keyboard_bindings = try c.decodeIfPresent([String: String].self, forKey: .keyboard_bindings) ?? ControlPresets.modernKeyboard
+        gamepad_bindings = try c.decodeIfPresent([String: String].self, forKey: .gamepad_bindings) ?? ControlPresets.modernGamepad
+    }
 }
 
 struct ActionCatalogItem: Identifiable, Equatable {
@@ -830,13 +853,27 @@ enum MacLauncherCore {
                 if let v = eg["lod_mode"] as? String, ["default", "extended", "ultra", "max"].contains(v) {
                     enhancedGraphics.lod_mode = v
                 }
-                if let v = eg["draw_distance_scale"] as? Double { enhancedGraphics.draw_distance_scale = max(1.0, min(4.0, v)) }
-                if let v = eg["fog_mode"] as? String { enhancedGraphics.fog_mode = v }
-                if let v = eg["anisotropic_filtering"] as? Int { enhancedGraphics.anisotropic_filtering = v }
-                if let v = eg["texture_lod_bias"] as? Double { enhancedGraphics.texture_lod_bias = v }
-                if let v = eg["fov_override"] as? Int { enhancedGraphics.fov_override = v }
-                if let v = eg["blur_quality"] as? Int { enhancedGraphics.blur_quality = v }
-                if let v = eg["shadow_resolution"] as? Int { enhancedGraphics.shadow_resolution = v }
+                if let v = eg["draw_distance_scale"] as? Double {
+                    enhancedGraphics.draw_distance_scale = max(1.0, min(4.0, (v * 2.0).rounded() / 2.0))
+                }
+                if let v = eg["fog_mode"] as? String, ["default", "far", "minimal", "off"].contains(v) {
+                    enhancedGraphics.fog_mode = v
+                }
+                if let v = eg["anisotropic_filtering"] as? Int, [0, 2, 4, 8, 16].contains(v) {
+                    enhancedGraphics.anisotropic_filtering = v
+                }
+                if let v = eg["texture_lod_bias"] as? Double {
+                    enhancedGraphics.texture_lod_bias = max(-2.0, min(1.0, v))
+                }
+                if let v = eg["fov_override"] as? Int {
+                    enhancedGraphics.fov_override = (v == 0) ? 0 : max(75, min(120, v))
+                }
+                if let v = eg["blur_quality"] as? Int, [1, 2, 4, 8].contains(v) {
+                    enhancedGraphics.blur_quality = v
+                }
+                if let v = eg["shadow_resolution"] as? Int, [1, 2, 4, 8].contains(v) {
+                    enhancedGraphics.shadow_resolution = v
+                }
                 if let v = eg["alpha_to_coverage"] as? Bool { enhancedGraphics.alpha_to_coverage = v }
                 if let v = eg["trilinear_filtering"] as? Bool { enhancedGraphics.trilinear_filtering = v }
                 if let v = eg["disable_bloom"] as? Bool { enhancedGraphics.disable_bloom = v }
@@ -905,6 +942,9 @@ enum MacLauncherCore {
                 "enable_rumble": controls.enable_rumble,
                 "mouse_sensitivity": controls.mouse_sensitivity,
                 "joystick_deadzone": controls.joystick_deadzone,
+                "controller_prompts": controls.controller_prompts,
+                "controller_hotplug_fix": controls.controller_hotplug_fix,
+                "controller_swap_abxy": controls.controller_swap_abxy,
                 "keyboard_bindings": controls.keyboard_bindings,
                 "gamepad_bindings": controls.gamepad_bindings,
             ],
@@ -928,7 +968,263 @@ enum MacLauncherCore {
         try jsonData.write(to: launcherConfigURL, options: .atomic)
 
         try saveDisplaySettings(settings, gameDir: gameDir)
+        applyControllerPromptPack(gameDir: gameDir, style: controls.controller_prompts)
         return applyProfileFixes(controls: controls, fixControllerSpin: syncedFixes.fix_controller_spin, gameDir: gameDir)
+    }
+
+    static func buildSDLGameControllerConfig(swapABXY: Bool) -> String {
+        let swFace = swapABXY ? "b:b1,a:b0,y:b3,x:b2" : "a:b1,b:b0,x:b3,y:b2"
+        let stdAxes = "dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,leftshoulder:b4,rightshoulder:b5,leftx:a0,lefty:a1"
+        let dsTail = "back:b8,guide:b10,leftstick:b11,lefttrigger:a2,rightstick:b12,righttrigger:a5,rightx:a3,righty:a4,start:b9,x:b3,y:b2,"
+        return [
+            "030000004c050000c405000011010000,PS4 Controller,a:b0,b:b1,\(stdAxes),\(dsTail)",
+            "030000004c050000cc09000011010000,PS4 Controller v2,a:b0,b:b1,\(stdAxes),\(dsTail)",
+            "030000004c050000e60c000011010000,PS5 DualSense,a:b0,b:b1,\(stdAxes),\(dsTail)",
+            "030000007e0500000920000011010000,Switch Pro Controller,\(swFace),back:b8,guide:b12,\(stdAxes),leftstick:b10,lefttrigger:b6,rightstick:b11,righttrigger:b7,rightx:a2,righty:a3,start:b9,",
+            "030000005e040000120b000005050000,Xbox Series Controller,a:b0,b:b1,back:b6,guide:b8,\(stdAxes),leftstick:b9,lefttrigger:a2,rightstick:b10,righttrigger:a5,rightx:a3,righty:a4,start:b7,x:b2,y:b3,",
+        ].joined(separator: "\n")
+    }
+
+    private static func resolveUIIconsDir(gameDir: String) -> URL? {
+        guard !gameDir.isEmpty else { return nil }
+        let root = URL(fileURLWithPath: gameDir)
+        let rel = "WorkResource/Textures/Icons/UI_Icons"
+        let candidates: [URL] = [
+            root.appendingPathComponent(rel),
+            root.appendingPathComponent("Contents/Resources/\(rel)"),
+            root.appendingPathComponent("Psychonauts.app/Contents/Resources/\(rel)"),
+        ]
+        let fm = FileManager.default
+        for c in candidates where fm.fileExists(atPath: c.path) {
+            return c
+        }
+        return root.pathExtension.lowercased() == "app"
+            ? root.appendingPathComponent("Contents/Resources/\(rel)")
+            : root.appendingPathComponent(rel)
+    }
+
+    private static func renderButtonTGA(
+        isCircle: Bool,
+        symbol: String,
+        fill: (UInt8, UInt8, UInt8),
+        fg: (UInt8, UInt8, UInt8)
+    ) -> Data {
+        let size = 64
+        var bytes = [UInt8](repeating: 0, count: 18 + size * size * 4)
+        bytes[2] = 2
+        bytes[12] = UInt8(size & 0xFF)
+        bytes[14] = UInt8(size & 0xFF)
+        bytes[16] = 32
+        bytes[17] = 0x28
+
+        let cx = Double(size - 1) * 0.5
+        let cy = Double(size - 1) * 0.5
+        func setPx(_ x: Int, _ y: Int, _ r: UInt8, _ g: UInt8, _ b: UInt8, _ a: UInt8) {
+            guard x >= 0 && x < size && y >= 0 && y < size else { return }
+            let idx = 18 + (y * size + x) * 4
+            bytes[idx] = b; bytes[idx + 1] = g; bytes[idx + 2] = r; bytes[idx + 3] = a
+        }
+
+        for y in 0..<size {
+            for x in 0..<size {
+                if isCircle {
+                    let dist = hypot(Double(x) - cx, Double(y) - cy)
+                    if dist <= 28.0 {
+                        let a = UInt8(max(0.0, min(1.0, 28.0 - dist)) * 255.0)
+                        if dist >= 24.5 { setPx(x, y, 235, 240, 245, a) }
+                        else { setPx(x, y, fill.0, fill.1, fill.2, a) }
+                    }
+                } else {
+                    let dx = max(0.0, abs(Double(x) - cx) - 17.0)
+                    let dy = max(0.0, abs(Double(y) - cy) - 7.0)
+                    let dist = hypot(dx, dy)
+                    if dist <= 10.5 {
+                        let a = UInt8(max(0.0, min(1.0, 10.5 - dist)) * 255.0)
+                        if dist >= 7.5 { setPx(x, y, 225, 232, 240, a) }
+                        else { setPx(x, y, fill.0, fill.1, fill.2, a) }
+                    }
+                }
+            }
+        }
+
+        let font: [Character: [String]] = [
+            "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+            "B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+            "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
+            "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+            "L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+            "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+            "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+            "Z": ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
+            "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+            "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
+        ]
+
+        if symbol == "CROSS" {
+            let inv = 1.0 / sqrt(2.0)
+            for y in 18..<46 {
+                for x in 18..<46 {
+                    let d1 = abs((Double(x) - cx) - (Double(y) - cy)) * inv
+                    let d2 = abs((Double(x) - cx) + (Double(y) - cy)) * inv
+                    if min(d1, d2) <= 2.8 && max(abs(Double(x) - cx), abs(Double(y) - cy)) <= 12.0 {
+                        setPx(x, y, fg.0, fg.1, fg.2, 255)
+                    }
+                }
+            }
+        } else if symbol == "CIRCLE" {
+            for y in 16..<48 {
+                for x in 16..<48 {
+                    let d = hypot(Double(x) - cx, Double(y) - cy)
+                    if d >= 9.5 && d <= 14.0 { setPx(x, y, fg.0, fg.1, fg.2, 255) }
+                }
+            }
+        } else if symbol == "SQUARE" {
+            for y in 19..<45 {
+                for x in 19..<45 {
+                    let m = max(abs(Double(x) - cx), abs(Double(y) - cy))
+                    if m >= 8.5 && m <= 12.5 { setPx(x, y, fg.0, fg.1, fg.2, 255) }
+                }
+            }
+        } else if symbol == "TRIANGLE" {
+            func segDist(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> Double {
+                let vx = x2 - x1, vy = y2 - y1
+                let wx = x0 - x1, wy = y0 - y1
+                let denom = vx * vx + vy * vy
+                let t = denom > 0 ? max(0.0, min(1.0, (wx * vx + wy * vy) / denom)) : 0.0
+                return hypot(x0 - (x1 + t * vx), y0 - (y1 + t * vy))
+            }
+            for y in 15..<47 {
+                for x in 15..<49 {
+                    let d = min(
+                        segDist(Double(x), Double(y), cx, 18.0, 19.0, 42.0),
+                        min(segDist(Double(x), Double(y), 19.0, 42.0, 45.0, 42.0),
+                            segDist(Double(x), Double(y), 45.0, 42.0, cx, 18.0))
+                    )
+                    if d <= 2.4 { setPx(x, y, fg.0, fg.1, fg.2, 255) }
+                }
+            }
+        } else {
+            let chars = Array(symbol)
+            let scale = chars.count == 1 ? 4 : 3
+            let charW = 5 * scale
+            let charH = 7 * scale
+            let gap = chars.count > 1 ? scale : 0
+            let totalW = chars.count * charW + (chars.count - 1) * gap
+            let startX = Int((cx - Double(totalW) * 0.5).rounded())
+            let startY = Int((cy - Double(charH) * 0.5).rounded())
+            for (ci, ch) in chars.enumerated() {
+                guard let rows = font[ch] else { continue }
+                let ox = startX + ci * (charW + gap)
+                for (ry, row) in rows.enumerated() {
+                    for (rx, bit) in row.enumerated() where bit == "1" {
+                        for sy in 0..<scale {
+                            for sx in 0..<scale {
+                                setPx(ox + rx * scale + sx, startY + ry * scale + sy, fg.0, fg.1, fg.2, 255)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return Data(bytes)
+    }
+
+    static func applyControllerPromptPack(gameDir: String, style: String) {
+        let norm = style.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let activeStyle = ["xbox", "playstation", "switch"].contains(norm) ? norm : "original"
+        guard let iconsDir = resolveUIIconsDir(gameDir: gameDir) else { return }
+        let fm = FileManager.default
+        let backupDir = iconsDir.appendingPathComponent(".psylauncher_orig_backup", isDirectory: true)
+        let manifestURL = iconsDir.appendingPathComponent(".psylauncher_prompts_manifest")
+
+        if activeStyle == "original" {
+            if let backups = try? fm.contentsOfDirectory(at: backupDir, includingPropertiesForKeys: nil) {
+                for orig in backups where orig.pathExtension.lowercased() == "tga" {
+                    let dst = iconsDir.appendingPathComponent(orig.lastPathComponent)
+                    try? fm.removeItem(at: dst)
+                    try? fm.copyItem(at: orig, to: dst)
+                }
+            }
+            if let manifestText = try? String(contentsOf: manifestURL, encoding: .utf8) {
+                for line in manifestText.components(separatedBy: .newlines) {
+                    let fname = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !fname.isEmpty else { continue }
+                    let dst = iconsDir.appendingPathComponent(fname)
+                    let bak = backupDir.appendingPathComponent(fname)
+                    if fm.fileExists(atPath: dst.path) && !fm.fileExists(atPath: bak.path) {
+                        try? fm.removeItem(at: dst)
+                    }
+                }
+                try? fm.removeItem(at: manifestURL)
+            }
+            return
+        }
+
+        try? fm.createDirectory(at: iconsDir, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: backupDir, withIntermediateDirectories: true)
+        let hadManifest = fm.fileExists(atPath: manifestURL.path)
+
+        let slots: [(String, String)] = [
+            ("button_a.tga", "south"), ("button_b.tga", "east"),
+            ("button_x.tga", "west"), ("button_y.tga", "north"),
+            ("button_lb.tga", "lb"), ("button_rb.tga", "rb"),
+            ("button_white.tga", "lb"), ("button_black.tga", "rb"),
+            ("button_lt.tga", "lt"), ("button_rt.tga", "rt"),
+            ("button_l.tga", "lt"), ("button_r.tga", "rt"),
+        ]
+
+        var written: [String] = []
+        for (fname, slot) in slots {
+            let dst = iconsDir.appendingPathComponent(fname)
+            let bak = backupDir.appendingPathComponent(fname)
+            if fm.fileExists(atPath: dst.path) && !fm.fileExists(atPath: bak.path) && !hadManifest {
+                try? fm.copyItem(at: dst, to: bak)
+            }
+            var isCircle = true
+            var sym = "A"
+            var fill: (UInt8, UInt8, UInt8) = (16, 124, 16)
+            var fg: (UInt8, UInt8, UInt8) = (255, 255, 255)
+            if activeStyle == "xbox" {
+                switch slot {
+                case "south": sym = "A"; fill = (16, 124, 16)
+                case "east": sym = "B"; fill = (216, 59, 1)
+                case "west": sym = "X"; fill = (0, 120, 212)
+                case "north": sym = "Y"; fill = (230, 165, 0); fg = (20, 20, 20)
+                case "lb": isCircle = false; sym = "LB"; fill = (55, 65, 81)
+                case "rb": isCircle = false; sym = "RB"; fill = (55, 65, 81)
+                case "lt": isCircle = false; sym = "LT"; fill = (31, 41, 55)
+                default: isCircle = false; sym = "RT"; fill = (31, 41, 55)
+                }
+            } else if activeStyle == "playstation" {
+                fill = (30, 41, 59)
+                switch slot {
+                case "south": sym = "CROSS"; fg = (94, 155, 255)
+                case "east": sym = "CIRCLE"; fg = (255, 102, 102)
+                case "west": sym = "SQUARE"; fg = (232, 121, 249)
+                case "north": sym = "TRIANGLE"; fg = (45, 212, 191)
+                case "lb": isCircle = false; sym = "L1"; fill = (45, 55, 72)
+                case "rb": isCircle = false; sym = "R1"; fill = (45, 55, 72)
+                case "lt": isCircle = false; sym = "L2"
+                default: isCircle = false; sym = "R2"
+                }
+            } else {
+                switch slot {
+                case "south": sym = "B"; fill = (220, 38, 38)
+                case "east": sym = "A"; fill = (220, 38, 38)
+                case "west": sym = "Y"; fill = (51, 65, 85)
+                case "north": sym = "X"; fill = (51, 65, 85)
+                case "lb": isCircle = false; sym = "L"; fill = (51, 65, 85)
+                case "rb": isCircle = false; sym = "R"; fill = (51, 65, 85)
+                case "lt": isCircle = false; sym = "ZL"; fill = (30, 41, 59)
+                default: isCircle = false; sym = "ZR"; fill = (30, 41, 59)
+                }
+            }
+            let data = renderButtonTGA(isCircle: isCircle, symbol: sym, fill: fill, fg: fg)
+            if (try? data.write(to: dst, options: .atomic)) != nil {
+                written.append(fname)
+            }
+        }
+        try? (written.joined(separator: "\n") + "\n").write(to: manifestURL, atomically: true, encoding: .utf8)
     }
 
     private static func splitShellArgs(_ raw: String) -> [String] {
@@ -980,6 +1276,12 @@ enum MacLauncherCore {
         }
 
         var env = ProcessInfo.processInfo.environment
+        let sdlCfg = buildSDLGameControllerConfig(swapABXY: controls.controller_swap_abxy)
+        if let existingSDL = env["SDL_GAMECONTROLLERCONFIG"], !existingSDL.isEmpty {
+            env["SDL_GAMECONTROLLERCONFIG"] = "\(existingSDL)\n\(sdlCfg)"
+        } else {
+            env["SDL_GAMECONTROLLERCONFIG"] = sdlCfg
+        }
         if fixes.macos_disable_retina_hidpi {
             env["SDL_VIDEO_HIGHDPI_DISABLED"] = "1"
         } else {
@@ -1060,11 +1362,13 @@ enum MacLauncherCore {
         let (data, _) = try await URLSession.shared.data(for: req)
         guard let releases = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
 
-        let currentTuple = parseSemver("v\(currentVersion)")
+        var bestTuple = parseSemver("v\(currentVersion)")
+        var bestUpdate: ReleaseUpdate? = nil
         for rel in releases {
             if (rel["draft"] as? Bool) == true { continue }
             guard let tag = (rel["tag_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tag.isEmpty else { continue }
-            if !(parseSemver(tag) > currentTuple) { return nil }
+            let ver = parseSemver(tag)
+            if !(ver > bestTuple) { continue }
 
             let rawHTML = (rel["html_url"] as? String) ?? ""
             let htmlURL = isTrustedGitHubURL(rawHTML) ? rawHTML : "https://github.com/\(repo)/releases"
@@ -1081,7 +1385,8 @@ enum MacLauncherCore {
                     }
                 }
             }
-            return ReleaseUpdate(
+            bestTuple = ver
+            bestUpdate = ReleaseUpdate(
                 tag: tag,
                 title: (rel["name"] as? String) ?? "Psychonauts Launcher \(tag)",
                 htmlURL: htmlURL,
@@ -1089,7 +1394,7 @@ enum MacLauncherCore {
                 assetURL: assetURL
             )
         }
-        return nil
+        return bestUpdate
     }
 
     static func installDMGUpdate(_ upd: ReleaseUpdate) async throws -> String {
@@ -1148,10 +1453,19 @@ enum MacLauncherCore {
         try? fm.removeItem(at: stagedApp)
         try runTool("/usr/bin/ditto", [srcApp.path, stagedApp.path])
         try? fm.removeItem(at: backupApp)
+        var movedOld = false
         if fm.fileExists(atPath: targetApp.path) {
             try fm.moveItem(at: targetApp, to: backupApp)
+            movedOld = true
         }
-        try fm.moveItem(at: stagedApp, to: targetApp)
+        do {
+            try fm.moveItem(at: stagedApp, to: targetApp)
+        } catch {
+            if movedOld, fm.fileExists(atPath: backupApp.path), !fm.fileExists(atPath: targetApp.path) {
+                try? fm.moveItem(at: backupApp, to: targetApp)
+            }
+            throw error
+        }
         try? fm.removeItem(at: backupApp)
         return "Updated to Psychonauts Launcher \(upd.tag). Restarting…"
     }
@@ -1484,6 +1798,11 @@ struct ContentView: View {
             syncProfilesNow(showFeedback: false)
         }
         .onDisappear {
+            if let pending = pendingSave {
+                pending.cancel()
+                pendingSave = nil
+                saveNow()
+            }
             profileWatchTimer?.invalidate()
             profileWatchTimer = nil
         }
@@ -1689,6 +2008,13 @@ struct ContentView: View {
             }
             Toggle("Controller Vibration (Rumble)", isOn: $controls.enable_rumble)
             Toggle("Fix Modern Controller Camera Spin (Remap Right Stick)", isOn: $fixes.fix_controller_spin)
+            Picker("In-Game Button Prompts", selection: $controls.controller_prompts) {
+                Text("Original (Game Default)").tag("original")
+                Text("Xbox (A / B / X / Y)").tag("xbox")
+                Text("PlayStation (Cross / Circle / Square / Triangle)").tag("playstation")
+                Text("Nintendo Switch (B / A / Y / X)").tag("switch")
+            }
+            Toggle("Swap Nintendo Switch A/B & X/Y Face Buttons", isOn: $controls.controller_swap_abxy)
             Text(
                 profilesFound > 0
                     ? "Synced automatically with \(profilesFound) saved profile(s)."

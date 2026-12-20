@@ -93,7 +93,7 @@ jobs:
           $testDir = Join-Path $env:RUNNER_TEMP "psychonauts-launcher-install-test"
           $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
-          foreach ($req in "PsychonautsLauncher.exe", "PsychonautsLauncher_Setup.exe", "native\psygraphics_d3d9.dll") {
+          foreach ($req in "PsychonautsLauncher.exe", "PsychonautsLauncher_Setup.exe", "native\psygraphics_d3d9.dll", "native\xinput1_3.dll") {
             if (-not (Test-Path (Join-Path $testDir $req))) { throw "Missing installed file: $req" }
           }
           $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru

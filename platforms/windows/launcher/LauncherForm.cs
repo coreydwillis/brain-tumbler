@@ -51,6 +51,8 @@ namespace PsychonautsLauncher
         Surface customResCard;
         int customResGap = 62;
         bool customResExpanded = true;
+        bool updateBarExpanded = false;
+        readonly List<Control> displayControlsBelowStatus = new List<Control>();
         readonly List<Control> displayControlsBelowCustomRes = new List<Control>();
         TextField tbWidth, tbHeight;
         ToggleSwitch tgFullscreen, tgVSync, tgShadows, tgFsaa, tgFsfx, tgShading;
@@ -65,8 +67,9 @@ namespace PsychonautsLauncher
 
         // Camera & Controls
         InfoBar profilesBar;
-        FluentCombo cbCamHoriz, cbCamVert, cbFpVert;
-        ToggleSwitch tgAutoCenter, tgAutoLevel, tgRumble, tgSpinFix;
+        FluentCombo cbCamHoriz, cbCamVert, cbFpVert, cbControllerPrompts;
+        ToggleSwitch tgAutoCenter, tgAutoLevel, tgRumble, tgSpinFix, tgHotplugFix, tgSwapAbxy;
+        static readonly string[] PromptModes = { "original", "xbox", "playstation", "switch" };
         FluentSlider slMouseSens, slDeadzone;
         InkLabel lblMouseSens, lblDeadzone;
         readonly Dictionary<string, string> kbBindings = new Dictionary<string, string>(LauncherCore.ModernKbPreset, StringComparer.OrdinalIgnoreCase);
@@ -428,6 +431,7 @@ namespace PsychonautsLauncher
             gameStatusBar.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             page.Controls.Add(gameStatusBar);
             y += 58;
+            int beforeBelowStatusCount = page.Controls.Count;
 
             y = AddHeading(page, "Display Settings", y);
             y = AddComboRow(page, y, "Resolution", "Written directly to DisplaySettings.ini",
@@ -565,11 +569,25 @@ namespace PsychonautsLauncher
             tbExtraArgs.Box.TextChanged += (o, e) => ScheduleSave();
             argsCard.Controls.Add(tbExtraArgs);
 
+            for (int ci = beforeBelowStatusCount; ci < page.Controls.Count; ci++)
+                displayControlsBelowStatus.Add(page.Controls[ci]);
             for (int ci = beforeBelowCount; ci < page.Controls.Count; ci++)
                 displayControlsBelowCustomRes.Add(page.Controls[ci]);
             SetCustomResVisible(false);
 
             return page;
+        }
+
+        void SetUpdateBarVisible(bool show)
+        {
+            updateBar.Visible = show;
+            if (show == updateBarExpanded) return;
+            int step = updateBar.Height + (IsHandleCreated ? Theme.S(8) : 8);
+            int delta = show ? step : -step;
+            gameStatusBar.Top += delta;
+            foreach (var c in displayControlsBelowStatus)
+                c.Top += delta;
+            updateBarExpanded = show;
         }
 
         void SetCustomResVisible(bool show)
@@ -615,6 +633,11 @@ namespace PsychonautsLauncher
             y = AddToggleRow(page, y, "Auto-Level Camera Pitch", "Off keeps your vertical camera angle while moving", out tgAutoLevel);
             y = AddToggleRow(page, y, "Controller Vibration (Rumble)", "Enable force feedback on gamepads", out tgRumble);
             y = AddToggleRow(page, y, "Fix Modern Controller Camera Spin", "Remaps right stick axes (JoyRotX / JoyRotY)", out tgSpinFix);
+            y = AddComboRow(page, y, "In-Game Button Prompts", "Replaces button prompt icons (originals are backed up safely)",
+                new[] { "Original (Game Default)", "Xbox (A / B / X / Y)", "PlayStation (Cross / Circle / Square / Triangle)", "Nintendo Switch (B / A / Y / X)" },
+                out cbControllerPrompts);
+            y = AddToggleRow(page, y, "Controller Hot-Plug & Any-Slot Fix", "Routes any active XInput controller to slot 0 and enables hot-plugging", out tgHotplugFix);
+            y = AddToggleRow(page, y, "Swap Nintendo Switch A/B & X/Y Buttons", "Matches physical Nintendo Switch face-button layout via XInput proxy", out tgSwapAbxy);
 
             y = AddSliderRow(page, y, "Mouse Sensitivity", "Camera turn speed (0.10 to 2.00)", 10, 200, 50, out slMouseSens, out lblMouseSens);
             slMouseSens.ValueChanged += (o, e) =>
@@ -795,6 +818,9 @@ namespace PsychonautsLauncher
             tgAutoLevel.Checked = st.Controls.AutoLevelCameraPitch;
             tgRumble.Checked = st.Controls.EnableRumble;
             tgSpinFix.Checked = st.Fixes.FixControllerSpin;
+            cbControllerPrompts.SelectedIndex = Math.Max(0, Array.IndexOf(PromptModes, st.Controls.ControllerPrompts));
+            tgHotplugFix.Checked = st.Controls.ControllerHotplugFix;
+            tgSwapAbxy.Checked = st.Controls.ControllerSwapAbxy;
             slMouseSens.Value = (int)Math.Round(st.Controls.MouseSensitivity * 100);
             lblMouseSens.Text = st.Controls.MouseSensitivity.ToString("0.00", CultureInfo.InvariantCulture);
             slDeadzone.Value = (int)Math.Round(st.Controls.JoystickDeadzone * 100);
@@ -849,6 +875,9 @@ namespace PsychonautsLauncher
                 EnableRumble = tgRumble.Checked,
                 MouseSensitivity = slMouseSens.Value / 100.0,
                 JoystickDeadzone = slDeadzone.Value / 100.0,
+                ControllerPrompts = PromptModes[Math.Max(0, Math.Min(PromptModes.Length - 1, cbControllerPrompts.SelectedIndex))],
+                ControllerHotplugFix = tgHotplugFix.Checked,
+                ControllerSwapAbxy = tgSwapAbxy.Checked,
                 KeyboardBindings = new Dictionary<string, string>(kbBindings, StringComparer.OrdinalIgnoreCase),
                 GamepadBindings = new Dictionary<string, string>(gpBindings, StringComparer.OrdinalIgnoreCase),
             };
@@ -883,10 +912,21 @@ namespace PsychonautsLauncher
             if (loading || !AutomaticChecks) return;
             DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg;
             Collect(out s, out f, out c, out eg);
-            bool valid; int total; List<string> names;
-            LauncherCore.SaveAll(s, f, c, eg, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), out valid, out total, out names);
-            UpdateStatusBars(valid, total, names);
-            statusLabel.Text = "Saved.";
+            try
+            {
+                bool valid; int total; List<string> names;
+                LauncherCore.SaveAll(s, f, c, eg, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), out valid, out total, out names);
+                UpdateStatusBars(valid, total, names);
+                statusLabel.Text = "Saved.";
+            }
+            catch (UnauthorizedAccessException)
+            {
+                statusLabel.Text = "Could not save settings: folder is read-only or requires administrator permission.";
+            }
+            catch (IOException ex)
+            {
+                statusLabel.Text = "Could not save settings: " + ex.Message;
+            }
         }
 
         void UpdateStatusBars(bool validGame, int profiles, List<string> names)
@@ -931,7 +971,7 @@ namespace PsychonautsLauncher
         {
             loading = true;
             cbResolution.SelectedIndex = 2;
-            customResCard.Enabled = false;
+            SetCustomResVisible(false);
             tbWidth.Text = "1920";
             tbHeight.Text = "1080";
             tgFullscreen.Checked = true;
@@ -950,6 +990,9 @@ namespace PsychonautsLauncher
             tgAutoLevel.Checked = false;
             tgRumble.Checked = true;
             tgSpinFix.Checked = true;
+            cbControllerPrompts.SelectedIndex = 0;
+            tgHotplugFix.Checked = true;
+            tgSwapAbxy.Checked = false;
             slMouseSens.Value = 50;
             lblMouseSens.Text = "0.50";
             slDeadzone.Value = 15;
@@ -970,7 +1013,7 @@ namespace PsychonautsLauncher
         {
             loading = true;
             cbResolution.SelectedIndex = 2;
-            customResCard.Enabled = false;
+            SetCustomResVisible(false);
             tbWidth.Text = "1920";
             tbHeight.Text = "1080";
             tgFullscreen.Checked = true;
@@ -989,6 +1032,9 @@ namespace PsychonautsLauncher
             tgAutoLevel.Checked = true;
             tgRumble.Checked = true;
             tgSpinFix.Checked = false;
+            cbControllerPrompts.SelectedIndex = 0;
+            tgHotplugFix.Checked = false;
+            tgSwapAbxy.Checked = false;
             slMouseSens.Value = 50;
             lblMouseSens.Text = "0.50";
             slDeadzone.Value = 15;
@@ -1054,39 +1100,43 @@ namespace PsychonautsLauncher
             if (manual) statusLabel.Text = "Checking for updates...";
             Task.Factory.StartNew(() => LauncherCore.CheckForUpdate()).ContinueWith(t =>
             {
-                if (IsDisposed) return;
-                BeginInvoke(new Action(() =>
+                try
                 {
-                    if (t.IsFaulted)
+                    if (IsDisposed || !IsHandleCreated) return;
+                    BeginInvoke(new Action(() =>
                     {
-                        if (manual) statusLabel.Text = "Update check failed.";
-                        return;
-                    }
-                    var upd = t.Result;
-                    if (upd != null)
-                    {
-                        pendingUpdate = upd;
-                        updateBar.Text = ProductInfo.Name + " " + upd.Tag + " is available.";
-                        btnInstallUpdate.Text = upd.CanSelfInstall ? "Update Now" : "View Release";
-                        updateBar.Visible = true;
-                        gameStatusBar.Top = updateBar.Bottom + Theme.S(8);
-                        if (manual)
+                        if (t.IsFaulted)
                         {
-                            var ans = MessageDialog.Choose(this, ProductInfo.Name,
-                                ProductInfo.Name + " " + upd.Tag + " is available (current: v" + ProductInfo.Version + ").",
-                                Severity.Info, upd.CanSelfInstall ? "Install Update" : "Open Releases", upd.CanSelfInstall ? "View Release" : null);
-                            if (ans == DialogResult.OK)
-                                InstallUpdate();
-                            else if (ans == DialogResult.No)
-                                OpenReleasePage();
+                            if (manual) statusLabel.Text = "Update check failed.";
+                            return;
                         }
-                    }
-                    else if (manual)
-                    {
-                        statusLabel.Text = "You are up to date (v" + ProductInfo.Version + ").";
-                        MessageDialog.Show(this, ProductInfo.Name, "Psychonauts Launcher v" + ProductInfo.Version + " is up to date.", Severity.Success);
-                    }
-                }));
+                        var upd = t.Result;
+                        if (upd != null)
+                        {
+                            pendingUpdate = upd;
+                            updateBar.Text = ProductInfo.Name + " " + upd.Tag + " is available.";
+                            btnInstallUpdate.Text = upd.CanSelfInstall ? "Update Now" : "View Release";
+                            SetUpdateBarVisible(true);
+                            if (manual)
+                            {
+                                var ans = MessageDialog.Choose(this, ProductInfo.Name,
+                                    ProductInfo.Name + " " + upd.Tag + " is available (current: v" + ProductInfo.Version + ").",
+                                    Severity.Info, upd.CanSelfInstall ? "Install Update" : "Open Releases", upd.CanSelfInstall ? "View Release" : null);
+                                if (ans == DialogResult.OK)
+                                    InstallUpdate();
+                                else if (ans == DialogResult.No)
+                                    OpenReleasePage();
+                            }
+                        }
+                        else if (manual)
+                        {
+                            statusLabel.Text = "You are up to date (v" + ProductInfo.Version + ").";
+                            MessageDialog.Show(this, ProductInfo.Name, "Psychonauts Launcher v" + ProductInfo.Version + " is up to date.", Severity.Success);
+                        }
+                    }));
+                }
+                catch (ObjectDisposedException) { }
+                catch (InvalidOperationException) { }
             });
         }
 
@@ -1111,20 +1161,25 @@ namespace PsychonautsLauncher
             var upd = pendingUpdate;
             Task.Factory.StartNew(() => LauncherCore.DownloadAndRunUpdate(upd)).ContinueWith(t =>
             {
-                if (IsDisposed) return;
-                BeginInvoke(new Action(() =>
+                try
                 {
-                    if (t.IsFaulted)
+                    if (IsDisposed || !IsHandleCreated) return;
+                    BeginInvoke(new Action(() =>
                     {
-                        btnInstallUpdate.Enabled = true;
-                        btnInstallUpdate.Text = "Retry";
-                        var msg = t.Exception != null && t.Exception.InnerException != null ? t.Exception.InnerException.Message : "Update failed.";
-                        statusLabel.Text = msg;
-                        MessageDialog.Show(this, ProductInfo.Name, msg, Severity.Error);
-                        return;
-                    }
-                    Close();
-                }));
+                        if (t.IsFaulted)
+                        {
+                            btnInstallUpdate.Enabled = true;
+                            btnInstallUpdate.Text = "Retry";
+                            var msg = t.Exception != null && t.Exception.InnerException != null ? t.Exception.InnerException.Message : "Update failed.";
+                            statusLabel.Text = msg;
+                            MessageDialog.Show(this, ProductInfo.Name, msg, Severity.Error);
+                            return;
+                        }
+                        Close();
+                    }));
+                }
+                catch (ObjectDisposedException) { }
+                catch (InvalidOperationException) { }
             });
         }
 
@@ -1146,6 +1201,11 @@ namespace PsychonautsLauncher
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            if (saveDebounce.Enabled)
+            {
+                saveDebounce.Stop();
+                SaveImmediate();
+            }
             Theme.Changed -= OnThemeChanged;
             saveDebounce.Dispose();
             base.OnFormClosed(e);

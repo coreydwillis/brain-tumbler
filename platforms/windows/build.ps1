@@ -84,12 +84,16 @@ Invoke-Checked "PsychonautsLauncher.exe" {
     & $csc @cscBase "/out:$launcherExe" $verCs @commonSrc @launcherSrc
 }
 
-# Build 32-bit Windows Direct3D 9 graphics enhancer proxy (psygraphics_d3d9.dll for 32-bit Psychonauts.exe)
+# Build 32-bit Windows Direct3D 9 graphics enhancer proxy (psygraphics_d3d9.dll)
+# and 32-bit XInput controller proxy (xinput1_3.dll) for 32-bit Psychonauts.exe.
 $proxySrc = (Resolve-Path "..\..\native\windows\d3d9_proxy.cpp").Path
 $proxyDef = (Resolve-Path "..\..\native\windows\d3d9_proxy.def").Path
+$xinputSrc = (Resolve-Path "..\..\native\windows\xinput1_3_proxy.cpp").Path
+$xinputDef = (Resolve-Path "..\..\native\windows\xinput1_3_proxy.def").Path
 $nativeOutDir = Join-Path $stageDir "native"
 New-Item -ItemType Directory -Force -Path $nativeOutDir | Out-Null
 $proxyDll = Join-Path $nativeOutDir "psygraphics_d3d9.dll"
+$xinputDll = Join-Path $nativeOutDir "xinput1_3.dll"
 
 $vcvars = $null
 if ($vsPath) {
@@ -104,8 +108,16 @@ if ($vcvars) {
         throw "Failed to compile psygraphics_d3d9.dll (exit $LASTEXITCODE)"
     }
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $nativeOutDir "psygraphics_d3d9.lib"), (Join-Path $nativeOutDir "psygraphics_d3d9.exp")
+
+    Write-Host "== Building xinput1_3.dll (x86 for Psychonauts.exe)"
+    $cmdX = "`"$vcvars`" >nul && cl /nologo /O2 /MT /LD /EHsc `"$xinputSrc`" /Fo:`"$objDir\xinput1_3_proxy.obj`" /Fe:`"$xinputDll`" /link /DEF:`"$xinputDef`" user32.lib kernel32.lib"
+    cmd.exe /c $cmdX
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path $xinputDll)) {
+        throw "Failed to compile xinput1_3.dll (exit $LASTEXITCODE)"
+    }
+    Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $nativeOutDir "xinput1_3.lib"), (Join-Path $nativeOutDir "xinput1_3.exp")
 } else {
-    throw "MSVC x86 toolset not found; required to build psygraphics_d3d9.dll."
+    throw "MSVC x86 toolset not found; required to build psygraphics_d3d9.dll and xinput1_3.dll."
 }
 
 Copy-Item (Join-Path $repoRoot "LICENSE") $stageDir

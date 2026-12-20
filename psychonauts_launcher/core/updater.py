@@ -122,6 +122,9 @@ def parse_latest_release(
     want_suffix = (asset_suffix or desired_asset_suffix()).lower()
     fallback_html = f"https://github.com/{LAUNCHER_REPO}/releases"
 
+    best_update: ReleaseUpdate | None = None
+    best_ver = parse_semver_tuple(current_tag)
+
     for rel in releases:
         if not isinstance(rel, dict) or rel.get("draft"):
             continue
@@ -129,8 +132,11 @@ def parse_latest_release(
         if is_pre and not include_prereleases:
             continue
         tag = str(rel.get("tag_name") or "").strip()
-        if not tag or not is_version_outdated(current_tag, tag):
-            return None
+        if not tag:
+            continue
+        ver = parse_semver_tuple(tag)
+        if ver <= best_ver:
+            continue
 
         raw_html = str(rel.get("html_url") or "")
         html_url = raw_html if is_trusted_github_url(raw_html) else fallback_html
@@ -147,7 +153,8 @@ def parse_latest_release(
                 asset_url = dl
                 break
 
-        return ReleaseUpdate(
+        best_ver = ver
+        best_update = ReleaseUpdate(
             tag=tag,
             title=str(rel.get("name") or f"{APP_NAME} {tag}"),
             notes=str(rel.get("body") or "").strip(),
@@ -156,7 +163,7 @@ def parse_latest_release(
             asset_url=asset_url,
             prerelease=is_pre,
         )
-    return None
+    return best_update
 
 
 def can_self_install(update: ReleaseUpdate, *, os_name: str | None = None, flatpak: bool | None = None) -> bool:
@@ -332,9 +339,19 @@ def install_update(
                 backup_app = target_app.parent / f".{target_app.name}.old"
                 if backup_app.exists():
                     shutil.rmtree(backup_app, ignore_errors=True)
+                moved_old = False
                 if target_app.exists():
                     target_app.rename(backup_app)
-                staged_app.rename(target_app)
+                    moved_old = True
+                try:
+                    staged_app.rename(target_app)
+                except OSError:
+                    if moved_old and backup_app.exists() and not target_app.exists():
+                        try:
+                            backup_app.rename(target_app)
+                        except OSError:
+                            pass
+                    raise
                 if backup_app.exists():
                     shutil.rmtree(backup_app, ignore_errors=True)
             finally:

@@ -184,6 +184,7 @@ namespace PsychonautsLauncher
             toRemove.Add(ProductInfo.SetupFileName);
             toRemove.Add(ProductInfo.ManifestFile);
             toRemove.Add(@"native\psygraphics_d3d9.dll");
+            toRemove.Add(@"native\xinput1_3.dll");
 
             foreach (var rel in toRemove)
             {
