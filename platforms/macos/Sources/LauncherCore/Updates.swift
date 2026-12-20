@@ -360,7 +360,7 @@ public enum Updates {
         }
         var req = URLRequest(url: url, timeoutInterval: 30)
         req.setValue("psycoopdx", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw NSError(domain: "psycoopdx", code: http.statusCode,
                           userInfo: [NSLocalizedDescriptionKey: "Release file list returned HTTP \(http.statusCode)."])
@@ -368,8 +368,13 @@ public enum Updates {
         if let finalURL = response.url, !isTrustedGitHubURL(finalURL) {
             throw NSError(domain: "psycoopdx", code: 5, userInfo: [NSLocalizedDescriptionKey: "Blocked untrusted update redirect."])
         }
-        guard data.count <= limit else {
-            throw NSError(domain: "psycoopdx", code: 6, userInfo: [NSLocalizedDescriptionKey: "Release file list is too large."])
+        // Stop reading as soon as the file passes the limit, so a huge file is never held in memory.
+        var data = Data()
+        for try await byte in bytes {
+            if data.count >= limit {
+                throw NSError(domain: "psycoopdx", code: 6, userInfo: [NSLocalizedDescriptionKey: "Release file list is too large."])
+            }
+            data.append(byte)
         }
         return data
     }
