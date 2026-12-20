@@ -114,7 +114,7 @@ psycoopdx uses a custom fixed-width, little-endian **UDP** protocol that works t
 
 - **LAN:** the host broadcasts its lobby on `27778`, and the Join tab lists it automatically.
 - **Invite codes:** a `PSY-XXXX-XXXX-XXXX` code encodes the host's address and port. This works over LAN, Tailscale, ZeroTier, or a forwarded port.
-- **PsyNet relay:** a small dedicated server (`psycoop_relay`) that anyone can self-host with Docker, `systemd`, or Fly.io. It provides room codes (like `CAMP-482`), one-string invites (`CAMP-482@relay.example.com:27779` or `psycoop://` links), and a public server browser.
+- **PsyNet relay:** a small dedicated server (`psycoop_relay`) that anyone can [self-host](https://github.com/coreydwillis/psynet-server). It provides room codes (like `CAMP-482`), one-string invites (`CAMP-482@relay.example.com:27779` or `psycoop://` links), and a public server browser.
 
 ### NAT traversal
 
@@ -126,7 +126,7 @@ When a player joins through the relay, the relay tells both sides about each oth
 - The relay has brute-force rate limiting and flood protection.
 - The [name filter](launcher.md#player-and-server-names) checks player and server names locally.
 
-More: [Online Relay & Dedicated Server Guide](online-relay.md) and [Online Matchmaking Design](online-matchmaking-design.md).
+More: [Host a PsyNet 2 Server](psynet-2.md) and [Online Matchmaking Design](online-matchmaking-design.md).
 
 ## Playable Characters
 
@@ -203,8 +203,7 @@ All game-specific calls go through an **engine adapter** layer (`src/adapter/`),
 | `src/ui/` | HUD overlay, chat, and quick menu |
 | `launcher/` | Linux GTK4 launcher |
 | `platforms/` | macOS and Windows launcher apps |
-| `tools/` | `psycoop_relay` dedicated server source |
-| `deploy/`, `docker/` | Relay deployment configs (Fly.io, `systemd`, Docker Compose) |
+| `deploy/` | Default PsyNet 2 server address. The server is in [psynet-server](https://github.com/coreydwillis/psynet-server) |
 | `scripts/` | Command-line launch scripts and the `psychonauts-decomp` sync tool |
 | `mods/` | Bundled sample Lua mods |
 | `tests/` | Unit and regression tests (run with CTest) |
