@@ -75,6 +75,12 @@ float vec3_dist(const Vec3& a, const Vec3& b) {
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+// Emote lines come from many levels' banks, so load the right one before playing the cue.
+static void preload_voice_bank(EngineAdapter& adapter, const std::string& bank) {
+    if (bank.empty() || bank == "commonvoice") return;
+    adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('" + bank + "', 1) end");
+}
+
 int match_emote_wheel_slot(const std::string& text) {
     for (int i = 0; i < CoopNetworkManager::kEmoteWheelCount; ++i) {
         if (text == CoopNetworkManager::emote_wheel_slot(i).chat_msg) {
@@ -2769,13 +2775,11 @@ bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
     const int idx = ((slot % kEmoteWheelCount) + kEmoteWheelCount) % kEmoteWheelCount;
     const auto& info = emote_wheel_slot(idx);
     const auto& cdef = CharacterRegistry::find_by_id(local_character_);
-    const std::string voice_cue = CharacterRegistry::select_emote_voice_cue(cdef, idx);
+    const auto voice = CharacterRegistry::select_emote_voice(cdef, idx);
     const std::string anim_path = CharacterRegistry::select_emote_anim(cdef, idx);
     if (emote_voice_cooldown_sec_ <= 0.0f) {
-        if (voice_cue.size() >= 2 && voice_cue[0] == 'B' && voice_cue[1] == 'B') {
-            adapter.execute_game_lua("if __psycoop_preload_voice_banks then __psycoop_preload_voice_banks('bbvoice', 1) end");
-        }
-        adapter.play_priority_sound_cue(voice_cue);
+        preload_voice_bank(adapter, voice.bank);
+        adapter.play_priority_sound_cue(voice.cue);
         emote_voice_cooldown_sec_ = 1.2f;
     }
     if (!anim_path.empty()) {
@@ -2784,7 +2788,8 @@ bool CoopNetworkManager::send_wheel_emote(int slot, EngineAdapter& adapter) {
         for (unsigned char ch : anim_path) {
             if (ch >= 0x20 && ch <= 0x7E && ch != '\'' && ch != '\\') safe_anim.push_back(static_cast<char>(ch));
         }
-        adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx('" + safe_anim + "') end");
+        adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx('" + safe_anim + "', " +
+                                 std::to_string(emote_anim_ticks(anim_path)) + ") end");
     } else {
         adapter.execute_game_lua("if __psycoop_local_emote_fx then __psycoop_local_emote_fx() end");
     }
@@ -4371,7 +4376,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (is_emote) {
                 if (players[hdr.sender_global_index].level_code == last_local_level_) {
                     const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
-                    adapter.play_puppet_voice(hdr.sender_global_index, CharacterRegistry::select_emote_voice_cue(sender_cdef, emote_slot));
+                    const auto voice = CharacterRegistry::select_emote_voice(sender_cdef, emote_slot);
+                    preload_voice_bank(adapter, voice.bank);
+                    adapter.play_puppet_voice(hdr.sender_global_index, voice.cue);
                     const std::string remote_anim = CharacterRegistry::select_emote_anim(sender_cdef, emote_slot);
                     std::string safe_anim;
                     safe_anim.reserve(remote_anim.size());
@@ -4381,7 +4388,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     // Animate remote teammate's puppet with their exact character emote anim + sparkle aura
                     if (!safe_anim.empty()) {
                         adapter.execute_game_lua("if __psycoop_remote_emote_fx then __psycoop_remote_emote_fx(" +
-                                                 std::to_string(hdr.sender_global_index) + ", '" + safe_anim + "') end");
+                                                 std::to_string(hdr.sender_global_index) + ", '" + safe_anim + "', " +
+                                                 std::to_string(emote_anim_ticks(remote_anim)) + ") end");
                     } else {
                         adapter.execute_game_lua("if __psycoop_remote_emote_fx then __psycoop_remote_emote_fx(" +
                                                  std::to_string(hdr.sender_global_index) + ") end");

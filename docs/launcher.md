@@ -9,10 +9,12 @@
 
 The launcher opens directly on **Join Game** so you can jump into a lobby right away, followed by **Host Game**, **Your Profile**, and **Controls & Guide**.
 
-### 1. Join Game (Default Tab)
-- **Online (PsyNet) - Default:** Automatically loads **Public Online Lobbies** from the community PsyNet 2 directory on startup, showing server names, player counts, worlds, gamemodes, and password locks. Click **Join** on any public lobby, or paste a short room code (such as `CAMP-571`) or invite string (`CAMP-571@host:27779` or `psycoop://host:27779/CAMP-571`) and click **Join & Launch**. Connections automatically use direct P2P via libjuice/ICE with encrypted fallback relay through PsyNet 2, with no port forwarding or VPN required.
-- **LAN / Direct IP:** Discovers lobbies on your local Wi-Fi/LAN over `UDP 27778` (deduplicated across multi-NIC hosts) with one-click **Join**, or accepts a `PSY-XXXX-XXXX-XXXX` invite code, `IP:Port`, or bare IPv4 address for LAN and Tailscale play.
-- **Advanced: Custom Server & Local Relay:** Collapsed by default. Expand it to point the browser at a custom PsyNet 2 directory address (`hostname:27779`) or run a local `psycoop_relay` instance.
+### 1. Join Game
+
+- **Online** opens by default. Paste a room code or invite and select **Join & Launch**, or refresh and browse **Public Online Lobbies**.
+- **Local** shows lobbies discovered on your network. You can also paste an invite or enter an IP address and port.
+- Locked lobbies prompt for a password. Expand **Lobby Password** under the invite to supply one before joining. **Advanced** on the Online tab contains custom PsyNet and local relay tools.
+- **Edit Profile** changes the display name and playable character used for joining or hosting.
 
 ### 2. Host Game
 - **Connection Mode Picker:**

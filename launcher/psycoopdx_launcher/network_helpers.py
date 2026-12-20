@@ -458,6 +458,9 @@ def query_relay_lobbies(relay_host: str, relay_port: int = 27779, timeout_sec: f
 class LanLobbyScanner:
     """Non-blocking UDP listener for PSYCOOP1 LAN lobby beacons (deduplicated across multi-NIC hosts)."""
 
+    _MAX_BEACONS_PER_POLL = 128
+    _MAX_LOBBIES = 256
+
     def __init__(self, port: int = DISCOVERY_PORT):
         self.port = port
         self._sock: socket.socket | None = None
@@ -466,6 +469,7 @@ class LanLobbyScanner:
 
     def start(self) -> bool:
         self.stop()
+        s = None
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -475,10 +479,13 @@ class LanLobbyScanner:
                 except OSError:
                     pass
             s.setblocking(False)
+            # Listen on all interfaces to receive broadcast beacons from each LAN adapter.
             s.bind(("", self.port))
             self._sock = s
             return True
         except OSError:
+            if s is not None:
+                s.close()
             return False
 
     def stop(self) -> None:
@@ -491,8 +498,11 @@ class LanLobbyScanner:
 
     def poll(self, timeout_sec: float = 6.0) -> list[LanLobby]:
         now = time.monotonic()
+        self._lobbies = {
+            k: v for k, v in self._lobbies.items() if (now - v.last_seen) <= timeout_sec
+        }
         if self._sock is not None:
-            while True:
+            for _ in range(self._MAX_BEACONS_PER_POLL):
                 try:
                     data, addr = self._sock.recvfrom(512)
                 except BlockingIOError:
@@ -501,10 +511,6 @@ class LanLobbyScanner:
                     break
                 self._parse(data.decode("utf-8", errors="ignore"), addr[0], now)
 
-        # Prune expired lobbies
-        self._lobbies = {
-            k: v for k, v in self._lobbies.items() if (now - v.last_seen) <= timeout_sec
-        }
         return sorted(self._lobbies.values(), key=lambda x: (x.host_name.lower(), x.host_ip))
 
     def _parse(self, payload: str, sender_ip: str, now: float) -> None:
@@ -524,6 +530,8 @@ class LanLobbyScanner:
         clean_hn = "".join(c for c in parts[6].strip() if 0x20 <= ord(c) < 0x7F)[:32]
         key = (clean_hn.lower(), game_port)
         existing = self._lobbies.get(key)
+        if existing is None and len(self._lobbies) >= self._MAX_LOBBIES:
+            return
         chosen_ip = sender_ip
         if existing is not None and existing.host_ip != sender_ip:
             # Prefer the interface in our own /24 subnet; otherwise keep the existing IP while fresh

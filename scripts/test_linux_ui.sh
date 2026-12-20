@@ -13,13 +13,30 @@ for attempt in {1..30}; do
     fi
     window=$(xdotool search --onlyvisible --pid "$pid" 2>/dev/null | head -1 || true)
     if [[ -n "$window" ]]; then
-        sleep 3
-        import -window "$window" captures/linux.png
-        read -r width height colors < <(identify -format '%w %h %k\n' captures/linux.png)
-        if (( width < 500 || height < 360 || colors < 32 )); then
-            echo "Unexpected GTK window: $width x $height, $colors colors"
-            exit 1
-        fi
+        xdotool windowfocus --sync "$window"
+        for page in join join-local host profile guide; do
+            case "$page" in
+                join) xdotool key ctrl+1 ctrl+Page_Up; expected="Join Game / Online" ;;
+                join-local) xdotool key ctrl+Page_Down; expected="Join Game / Local" ;;
+                host) xdotool key ctrl+2; expected="Host Game" ;;
+                profile) xdotool key ctrl+3; expected="Your Profile" ;;
+                guide) xdotool key ctrl+4; expected="Controls & Guide" ;;
+            esac
+            sleep 1
+            title=$(xdotool getwindowname "$window")
+            if [[ "$title" != *"$expected" ]]; then
+                echo "Expected $expected, got $title"
+                cat captures/application.log
+                exit 1
+            fi
+            image="captures/launcher-$page-linux.png"
+            import -window "$window" "$image"
+            read -r width height colors < <(identify -format '%w %h %k\n' "$image")
+            if (( width < 500 || height < 360 || colors < 32 )); then
+                echo "Unexpected GTK window in $image"
+                exit 1
+            fi
+        done
         if grep -q 'Traceback (most recent call last)' captures/application.log; then
             cat captures/application.log
             exit 1
