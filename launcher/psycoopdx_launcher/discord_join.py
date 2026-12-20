@@ -150,6 +150,16 @@ class _Conn:
         else:
             raise OSError("not connected")
 
+    def _read_exact(self, n: int) -> bytes:
+        """Unbuffered pipe reads can return fewer bytes than asked for, so read until n arrive."""
+        data = bytearray()
+        while len(data) < n:
+            part = self.pipe.read(n - len(data))
+            if not part:
+                raise OSError("Discord closed the connection")
+            data.extend(part)
+        return bytes(data)
+
     def recv(self, timeout: float) -> list[tuple[int, str]]:
         if self.sock is not None:
             self.sock.settimeout(timeout)
@@ -162,13 +172,11 @@ class _Conn:
         elif self.pipe is not None:
             # Named pipe reads block; Discord sends READY and events promptly, and this runs on
             # its own daemon thread, so a blocking read is fine here.
-            header = self.pipe.read(8)
-            if not header or len(header) < 8:
-                raise OSError("Discord closed the connection")
+            header = self._read_exact(8)
             _op, n = struct.unpack("<II", header)
             if n > MAX_FRAME_BYTES:
                 raise OSError("bad Discord frame")
-            chunk = header + (self.pipe.read(n) if n else b"")
+            chunk = header + (self._read_exact(n) if n else b"")
         else:
             raise OSError("not connected")
         self.buf.extend(chunk)

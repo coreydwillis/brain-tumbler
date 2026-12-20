@@ -26,6 +26,7 @@ namespace psycoop {
 namespace {
 
 constexpr std::uint32_t kMaxFrameBytes = 64 * 1024;
+constexpr std::size_t kMaxDiscordSecretBytes = 128;
 constexpr auto kMinActivityGap = std::chrono::seconds(5);   // Discord allows 5 updates per 20 s
 constexpr auto kReconnectGap = std::chrono::seconds(35);    // Discord allows 2 connects per minute
 
@@ -265,7 +266,10 @@ bool is_valid_discord_app_id(const std::string& id) {
 std::string build_discord_join_secret(const std::string& relay_host, std::uint16_t relay_port,
                                       const std::string& room_code) {
     if (relay_port == 0 || !valid_hostname(relay_host) || !valid_room_code(room_code)) return {};
-    return "psycoop://" + relay_host + ":" + std::to_string(relay_port) + "/" + room_code;
+    std::string secret = "psycoop://" + relay_host + ":" + std::to_string(relay_port) + "/" + room_code;
+    // Discord keeps 128 bytes of a secret; a cut invite would point at the wrong room
+    if (secret.size() > kMaxDiscordSecretBytes) return {};
+    return secret;
 }
 
 std::string build_discord_party_id() {

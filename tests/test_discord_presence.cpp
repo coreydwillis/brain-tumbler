@@ -44,6 +44,11 @@ void test_pure_helpers() {
     assert(build_discord_join_secret("psynet.example.com", 27779, "CAMP 482").empty());
     assert(build_discord_join_secret("psynet.example.com", 0, "CAMP-482").empty());
     assert(build_discord_join_secret("-bad.example.com", 27779, "CAMP-482").empty());
+    // A valid but long host name would make an invite Discord cuts off: publish none
+    const std::string long_host = std::string(60, 'a') + "." + std::string(60, 'b') + ".example.com";
+    assert(build_discord_join_secret(long_host, 27779, "CAMP-482").empty());
+    const std::string ok_host = std::string(60, 'a') + ".example.com";
+    assert(build_discord_join_secret(ok_host, 27779, "CAMP-482").size() <= 128);
 
     const std::string party = build_discord_party_id();
     assert(party.size() == 36 && party.rfind("psy-", 0) == 0);
