@@ -1,14 +1,24 @@
-# macOS Crossplay Guide (Native 64-bit - Linux ↔ macOS ↔ Windows)
+# macOS Crossplay Guide (Native 64-bit - Linux, macOS, Windows)
 
-## Native macOS Support (Recommended - No Wine Required!)
+## Native macOS Support (Recommended, No Wine Required)
 
-GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a **native 64-bit `x86_64` Mach-O binary** that runs directly on Intel Macs and via Rosetta 2 on Apple Silicon (M1–M4) Macs. Even better, the executable is unstripped, so `psycoopdx` injects cleanly via `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` - **no Wine or CrossOver needed!**
+GOG's updated macOS release (`psychonauts_enUS_gog_3_46977.pkg`, 2021+) ships a **native 64-bit `x86_64` Mach-O binary** that runs directly on Intel Macs and via Rosetta 2 on Apple Silicon (M1-M4) Macs. Because the executable is unstripped, `psycoopdx` injects via `DYLD_INSERT_LIBRARIES` with `libpsycoopdx.dylib` without Wine or CrossOver.
 
 ### 4-Step Setup on macOS (Native `.app` / `.dmg`)
 1. Install *Psychonauts* to `/Applications/Psychonauts.app` from your GOG macOS `.pkg` installer.
 2. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases), open it, and drag **psycoopdx.app** to **Applications**.
-3. Open **psycoopdx**. Because the app is signed ad hoc (not notarized), macOS stops it the first time - go to **System Settings > Privacy & Security** and click **Open Anyway**.
-4. Use the **Host Game** tab (with 1-click **Copy Code**) or **Join Game** tab (with **Live LAN Lobbies** and Invite Code input) and click **Launch Psychonauts**!
+3. Open **psycoopdx**. Because the app is signed ad hoc (not notarized), macOS blocks it the first time: go to **System Settings > Privacy & Security** and click **Open Anyway**.
+4. The launcher opens on **Join Game** with public online lobbies loaded automatically from the community PsyNet 2 directory. Click **Join** on a lobby, paste a short room code (like `CAMP-571`), or switch to **Host Game** to create your own room.
+
+### macOS In-Game Controls
+On macOS, use **Option (`⌥`) + number** instead of F-keys:
+- `⌥2`: MP Menu (`F2`)
+- `⌥3` or `/`: Chat and commands (`F3` or `/`)
+- `⌥9`: Toggle Player Roster (`F9`; `Tab` stays bound to the native Stats screen)
+- `B`: Emote Wheel (no `1-9` hotkey conflicts)
+- `E`: Enter Hub and World Portals
+- `Escape`: Native game menu (stays live without pausing multiplayer)
+- `⌥⌫`: Leave the game (press twice, `F12`)
 
 ### Optional CLI Launch (`psycoopdx-macos-x86_64.tar.gz`)
 If you prefer launching from Terminal:
@@ -19,16 +29,17 @@ xattr -dr com.apple.quarantine ./psycoopdx-macos-x86_64
 ```
 
 > [!TIP]
-> You can also put a `psycoopdx.ini` file in the current directory or pass `--app /path/to/Psychonauts.app` if your game is installed outside `/Applications`.
+> You can also place a `psycoopdx.ini` file in the current directory or pass `--app /path/to/Psychonauts.app` if your game is installed outside `/Applications`.
 
 ---
 
 ## Alternative: Windows Copy via Whisky / CrossOver / Wine
 
 If you only have the Windows copy of *Psychonauts*, you can still play on macOS by running `PsyCoopDX_<version>_Windows_Setup.exe` inside your Wine/CrossOver bottle (or copying `dinput8.dll` from an install):
-1. Drop `dinput8.dll` and `psycoopdx.ini` next to `Psychonauts.exe` in your bottle.
+1. Place `dinput8.dll` and `psycoopdx.ini` next to `Psychonauts.exe` in your bottle.
 2. Add a Wine DLL override for `dinput8` set to **`native, builtin`** (or launch with `WINEDLLOVERRIDES="dinput8=n,b"`).
 
 ### Firewall & Online Crossplay
-- Allow **UDP `27777`** (gameplay) and **UDP `27778`** (LAN discovery) in macOS Firewall if hosting.
-- For online play across different networks without port forwarding, use a **PsyNet Relay Server** (`psycoop_relay`, UDP `27779`) from the launcher's Online Relay tab, or connect directly over [Tailscale](https://tailscale.com) using the host's Tailscale IP or Invite Code.
+- For internet play across different networks without port forwarding or a VPN, use the default **Online (PsyNet)** mode. It connects directly over P2P via libjuice/ICE and falls back to the encrypted PsyNet 2 relay automatically.
+- For **LAN / Direct IP** hosting, allow **UDP `27777`** (gameplay) and **UDP `27778`** (LAN discovery) in macOS Firewall, or connect over [Tailscale](https://tailscale.com) using the host's Tailscale IP or `PSY-...` Invite Code.
+- To connect to a self-hosted PsyNet 2 server instead of the community directory, expand **Advanced: Custom Server & Local Relay** in the launcher.

@@ -44,7 +44,7 @@ Ever wanted to run around Whispering Rock with your friends? **psycoopdx** adds 
 
 - **Psychonauts (2005) for PC** from [GOG](https://www.gog.com/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/).
 - **A Windows 10/11 PC, a Linux PC or Steam Deck, or a Mac.**
-- **Friends to play with!** Everyone in the group needs psycoopdx and their own copy of the game.
+- **Friends to play with.** Everyone in the group needs psycoopdx and their own copy of the game.
 
 ## Install
 
@@ -83,37 +83,38 @@ Need more help? See the step-by-step [Getting Started guide](docs/getting-starte
 
 ## Play with Friends
 
-**To host a game:**
-
-1. Open psycoopdx, type your name, and pick your character.
-2. Go to **Host Game** and choose a mode (start with **Co-op Campaign**).
-3. Click **Copy Code** and send the invite code to your friends.
-4. Click **Host & Launch**.
-
 **To join a game:**
 
-1. Open psycoopdx, type your name, and pick your character.
-2. Go to **Join Game**.
-3. If you're on the same Wi-Fi as the host, their game shows up in the list. Just click **Join**.
-4. Otherwise, paste the invite code your friend sent you and click **Join & Launch**.
+1. Open psycoopdx. The launcher opens on **Join Game** and automatically loads public lobbies from the community PsyNet 2 directory.
+2. Set your name and character in **Your Profile** if you want to customize them.
+3. Click **Join** on any public lobby, or paste a short room code (like `CAMP-571`) or invite into the code field and click **Join & Launch**.
+4. For local Wi-Fi or Tailscale/Direct IP games, switch the connection mode to **LAN / Direct IP**.
 
-**Playing over the internet?** Select PsyNet 2, enter your community server if needed, and share the full invite. A friend running 1.1 can paste it directly. To run a community server, see [Host PsyNet 2 on one machine](docs/psynet-2.md).
+**To host a game:**
+
+1. Open **Host Game** and choose a mode (start with **Co-op Campaign**).
+2. Leave **Online (PsyNet)** selected for internet play (direct P2P via libjuice/ICE with automatic encrypted relay fallback, no port forwarding or VPN required), or switch to **LAN / Direct IP** for local network / Tailscale play.
+3. Optional: enable **Always-On Host Mode (Dedicated Lobby)** for a 24/7 lobby with auto-rotating party modes and player voting (`/vote`).
+4. Click **Copy Code** to share your room code (like `CAMP-571`) with friends, then click **Host & Launch**.
+
+Want to run your own community PsyNet 2 server? See [Host PsyNet 2 on one machine](docs/psynet-2.md) and the [PsyNet 2 Server Admin Guide](docs/server-admin-guide.md).
 
 ## Controls
 
-These work on top of the normal *Psychonauts* controls. On a Mac, use **Option (⌥) + number** instead of the F-keys.
+These work on top of the normal *Psychonauts* controls. In multiplayer, the native `Escape` menu stays live without pausing the game, `Tab` stays bound to the native Stats screen, and `E` enters Hub and World Portals. On a Mac, use **Option (⌥) + number** instead of the F-keys.
 
 | What it does | Windows / Linux | Mac |
 | :--- | :--- | :--- |
-| Open the quick menu | `F2` | `⌥2` |
+| Open the MP quick menu | `F2` | `⌥2` |
 | Chat or type a command | `F3` or `/` | `⌥3` or `/` |
-| Emote wheel (animations and voice lines) | `B` | `B` |
+| Emote wheel (animations and voice lines, no `1-9` conflicts) | `B` | `B` |
+| Enter Hub or World Portals | `E` | `E` |
 | Cheer on your team (heals nearby friends in Co-op) | `F4` | `⌥4` |
 | Drop a waypoint marker | `F5` | `⌥5` |
 | Switch character | `F6` | `⌥6` |
 | Teleport to a friend | `F7` | `⌥7` |
 | Bring everyone to your level (host) | `F8` | `⌥8` |
-| See who's playing, ping, and scores | Hold `TAB` | Hold `TAB` |
+| Toggle player roster, ping, and scores (`Tab` stays native Stats) | `F9` | `⌥9` |
 | Start or restart a round (host) | `F10` | `⌥0` |
 | Change game mode (host) | `F11` | `⌥-` |
 | Leave the game (press twice) | `F12` | `⌥⌫` |
@@ -138,7 +139,7 @@ Check that you're on the same network and that your firewall isn't blocking it. 
 No. psycoopdx is only for the original 2005 *Psychonauts*.
 
 **Can I make my own mods or game modes?**
-Yes! psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guide](docs/modding-api.md).
+Yes. psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guide](docs/modding-api.md).
 
 ## Works Great With
 
@@ -148,7 +149,8 @@ Yes! psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guid
 ## Documentation
 
 - **[Documentation Home](docs/README.md)** has every guide in one place.
-- **[How psycoopdx Works](docs/how-it-works.md)** explains the technical details for the curious: how it hooks into the game, how syncing works, networking, and more.
+- **[Server Admin Guide](docs/server-admin-guide.md)** covers managing a PsyNet 2 directory server, live IP/name moderation, and Always-On Host Mode.
+- **[How psycoopdx Works](docs/how-it-works.md)** explains the technical details: how it hooks into the game, how syncing works, networking, and more.
 - **[Troubleshooting](docs/troubleshooting.md)** covers common problems and how to report a bug.
 
 ## Contributing

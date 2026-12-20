@@ -159,7 +159,7 @@ The HUD (chat, quick menu, radar, roster, pings, and alerts) is drawn by psycoop
 - **Linux and macOS:** an OpenGL 2.1 overlay drawn inside the frame hook.
 - **Windows:** a double-buffered, layered Win32 GDI overlay window.
 
-The radar rotates with your camera and shows teammates and objectives. Ping in the `TAB` roster is real UDP round-trip time. Settings such as `show_radar` and `compact_hud` are saved to `psycoopdx.ini`. While chat is open, game movement input is locked so typing doesn't move Raz.
+The radar rotates with your camera and shows teammates and objectives. Ping in the `F9` roster (`Tab` stays bound to the native Stats screen) is real UDP round-trip time. Settings such as `show_radar` and `compact_hud` are saved to `psycoopdx.ini`. While chat is open, game movement input is locked so typing doesn't move Raz.
 
 ## The Launchers and Packaging
 
@@ -167,7 +167,7 @@ Each platform has a native launcher app that finds your game, writes `psycoopdx.
 
 | Platform | Launcher | Package |
 | :--- | :--- | :--- |
-| Linux | GTK4 / libadwaita | Flatpak (`io.github.coreydwillis.PsyCoopDX`) using `org.freedesktop.Platform.Compat.i386` and `GL32` for the 32-bit game. Also a plain `.tar.gz` with `launch_linux_gog.sh`. |
+| Linux | GTK4 / libadwaita | Flatpak (`io.github.coreydwillis.PsyCoopDX`) using `org.freedesktop.Platform.Compat.i386` and `GL32` for the 32-bit game, `.deb` (Ubuntu/Debian/Mint), Arch `.pkg.tar.zst`, and a plain `.tar.gz` with `launch_linux_gog.sh`. |
 | macOS | SwiftUI | `.dmg` (ad hoc signed, not notarized). Also a CLI `.tar.gz` with `launch_macos_gog.sh`. |
 | Windows | Native Fluent app | Single-file `PsyCoopDX_<version>_Windows_Setup.exe` that installs the launcher, `dinput8.dll`, `psycoop_relay.exe`, and sample mods, with a normal uninstaller. |
 
