@@ -276,6 +276,10 @@ namespace PsyCoopDX
             }
             finally { Size = originalSize; navigatingBack = false; statusLabel.Text = ""; }
             ShowPage(1);
+            int profileIndex = hostPage.Controls.GetChildIndex(hostProfileBar);
+            var previousHostSection = hostPage.Controls.Cast<Control>().Take(profileIndex).Last(c => c.Visible);
+            if (hostProfileBar.Top - previousHostSection.Bottom > Theme.S(12))
+                throw new InvalidOperationException("A hidden host section left a gap in the page.");
             foreach (var list in new[] { lanList, onlineList })
             {
                 var handle = list.Handle;
@@ -417,6 +421,10 @@ namespace PsyCoopDX
             {
                 ReflowJoinPage();
                 if (AutomaticChecks && IsHandleCreated && !joinLocal) RefreshOnlineLobbiesAsync();
+            }
+            else if (idx == 1)
+            {
+                ReflowHostPage();
             }
         }
 
@@ -1749,8 +1757,8 @@ namespace PsyCoopDX
                 advancedCoopCard.Visible = story && tgShowAdvancedCoop.Checked;
                 foreach (var rule in hostCommonRules) rule.Visible = !story || tgShowAdvancedCoop.Checked;
             }
-            ReflowHostPage();
             if (resetSlot != null) UpdateSaveControls();
+            ReflowHostPage();
             if (cbWorldCategory != null && cbWorld != null && m != null)
             {
                 bool isCoop = m.Id == "coop";

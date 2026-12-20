@@ -55,7 +55,6 @@ from .network_helpers import (
     record_recent_relay,
 )
 from .content_filter import CommunityWordFilter
-from .launcher_sync import load_psychonauts_launcher_settings
 from .updater import (
     ReleaseUpdate,
     check_for_update,
