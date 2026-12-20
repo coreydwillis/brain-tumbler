@@ -1006,7 +1006,11 @@ final class LauncherModel: ObservableObject {
             let res = NetworkUtils.queryRelayLobbiesEx(relayHost: target.host, relayPort: target.port)
             await MainActor.run {
                 self.onlinePollRunning = false
-                guard seq == self.onlineQuerySeq else { return }
+                // The address may have changed while this was running
+                guard seq == self.onlineQuerySeq,
+                      let current = NetworkUtils.parseHostPort(self.activeDirectoryServer, defaultPort: 27779),
+                      current.host == target.host, current.port == target.port
+                else { return }
                 if res.reachable {
                     self.onlinePollMisses = 0
                     if self.onlineLastReachable == true && res.lobbies == self.onlineLobbies { return }
