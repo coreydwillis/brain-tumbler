@@ -179,7 +179,7 @@ namespace PsyCoopDX
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Theme.Window;
-            editBtn = Theme.Button("Change Profile", false, Theme.GlyphPeople).Fit(132);
+            editBtn = Theme.Button("Edit Profile", false, Theme.GlyphPeople).Fit(132);
             editBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             editBtn.Click += (o, e) => { if (EditRequested != null) EditRequested(this, EventArgs.Empty); };
             Controls.Add(editBtn);

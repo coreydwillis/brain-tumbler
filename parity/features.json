@@ -64,6 +64,38 @@
         ]
       ]
     },
+    "online and local join tabs": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "self.join_stack.add_titled(online, \"online\", \"Online\")"
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "self.join_stack.add_titled(local, \"local\", \"Local\")"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "Picker(\"Join method\", selection: $joinLocal)"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "Text(\"Local\").tag(true)"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "SelectJoinTab(true)"
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "onlineJoinControls.AddRange"
+        ]
+      ]
+    },
     "profile page": {
       "linux": [
         [

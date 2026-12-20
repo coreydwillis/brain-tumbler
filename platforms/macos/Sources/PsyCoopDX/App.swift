@@ -1186,6 +1186,7 @@ struct KbdBadge: View {
 
 struct ContentView: View {
     @StateObject private var model = LauncherModel()
+    @State private var joinLocal = false
     @State private var hoveredCharId: String? = nil
 
     var body: some View {
@@ -1803,51 +1804,6 @@ struct ContentView: View {
     private var joinView: some View {
         ScrollView {
             VStack(spacing: 16) {
-                HStack(spacing: 16) {
-                    Image(systemName: "network")
-                        .font(.largeTitle)
-                        .foregroundColor(.accentColor)
-                        .frame(width: 48)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Join a Friend's Lobby")
-                            .font(.title2.bold())
-                        Text("Browse public online lobbies, enter a Room Code or Invite, or pick a LAN lobby.")
-                            .font(.callout)
-                            .foregroundColor(.secondary)
-                        HStack(spacing: 6) {
-                            if model.isQueryingOnline {
-                                PillBadge(text: "Scanning Online...", tint: .secondary)
-                            } else if !model.filteredOnlineLobbies.isEmpty {
-                                PillBadge(
-                                    text: "\(model.filteredOnlineLobbies.count) Online \(model.filteredOnlineLobbies.count == 1 ? "Lobby" : "Lobbies")",
-                                    tint: .green
-                                )
-                            } else if model.onlineLastReachable == true {
-                                PillBadge(text: "Online Ready", tint: .green)
-                            }
-                            PillBadge(
-                                text: model.lanLobbies.isEmpty
-                                    ? "Scanning LAN (UDP 27778)..."
-                                    : "\(model.lanLobbies.count) Live LAN \(model.lanLobbies.count == 1 ? "Lobby" : "Lobbies")",
-                                tint: model.lanLobbies.isEmpty ? .secondary : .green
-                            )
-                        }
-                        .padding(.top, 2)
-                    }
-                    Spacer()
-                    Button {
-                        model.joinByCode()
-                    } label: {
-                        Label(model.isLaunching ? "Launching..." : "Join & Launch", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(model.isLaunching)
-                }
-                .padding(18)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
-
                 // Compact Profile Summary Bar
                 let joinVis = CharacterVisualInfo.info(for: model.hostCharacter)
                 HStack(spacing: 10) {
@@ -1871,8 +1827,56 @@ struct ContentView: View {
                 .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
 
+                Picker("Join method", selection: $joinLocal) {
+                    Text("Online").tag(false)
+                    Text("Local").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 264)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
                 Form {
-                    Section("Online Browser (Public Lobbies)") {
+                    Section("Join with an invite") {
+                        HStack {
+                            TextField(joinLocal ? "Invite or IP address" : "Room code or invite", text: $model.joinCode)
+                                .onSubmit {
+                                    model.joinByCode()
+                                }
+                            Button("Paste") { model.pasteJoinCode() }
+                            Button("Join & Launch") { model.joinByCode() }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(model.isLaunching)
+                        }
+                        let target = model.joinTargetInfo
+                        let hasBundledRelay = NetworkUtils.parseOnlineInvite(model.joinCode) != nil
+                        if target.kind != .empty {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Connection Target").font(.subheadline)
+                                Text(target.summary)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            switch target.kind {
+                            case .inviteCode:
+                                PillBadge(text: "Invite Code", tint: .green)
+                            case .directIP:
+                                PillBadge(text: "Direct IP", tint: .green)
+                            case .roomCode:
+                                PillBadge(text: target.ready ? (hasBundledRelay ? "Online Invite" : "Online Room") : "Needs Relay", tint: target.ready ? .green : .orange)
+                            case .invalidInvite, .invalid:
+                                PillBadge(text: "Invalid", tint: .red)
+                            case .empty:
+                                PillBadge(text: "Waiting")
+                            }
+                        }
+                        }
+                    }
+
+                    if !joinLocal {
+                    Section("Public Online Lobbies") {
                         HStack {
                             TextField("Filter lobbies (name, host, world, mode)", text: $model.onlineSearch)
                             Button(model.isQueryingOnline ? "Scanning..." : "Refresh") {
@@ -1895,7 +1899,7 @@ struct ContentView: View {
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             } else if model.onlineLastReachable == true {
-                                Text("Connected! No public lobbies are active right now. Host a public lobby or enter a Room Code below.")
+                                Text("Connected! No public lobbies are active right now. Host a public lobby or enter a room code.")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             } else {
@@ -1957,49 +1961,8 @@ struct ContentView: View {
                         }
                     }
 
-                    Section("Join by Room Code / Invite") {
-                        HStack {
-                            TextField("CAMP-571, Invite Code, or IP:Port", text: $model.joinCode)
-                                .onSubmit {
-                                    model.joinByCode()
-                                }
-                            Button { model.pasteJoinCode() } label: {
-                                Image(systemName: "doc.on.clipboard")
-                            }
-                            .buttonStyle(.borderless)
-                            .help("Paste from Clipboard")
-                        }
-                        let target = model.joinTargetInfo
-                        let hasBundledRelay = NetworkUtils.parseOnlineInvite(model.joinCode) != nil
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Connection Target").font(.subheadline)
-                                Text(target.summary)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            switch target.kind {
-                            case .inviteCode:
-                                PillBadge(text: "Invite Code", tint: .green)
-                            case .directIP:
-                                PillBadge(text: "Direct IP", tint: .green)
-                            case .roomCode:
-                                PillBadge(text: target.ready ? (hasBundledRelay ? "Online Invite" : "Online Room") : "Needs Relay", tint: target.ready ? .green : .orange)
-                            case .invalidInvite, .invalid:
-                                PillBadge(text: "Invalid", tint: .red)
-                            case .empty:
-                                PillBadge(text: "Waiting")
-                            }
-                        }
-                        SecureField("Lobby Password (if required)", text: $model.joinPassword)
-                            .onSubmit {
-                                model.joinByCode()
-                            }
-                    }
-
-                    Section {
-                      DisclosureGroup("Local network lobbies") {
+                    } else {
+                    Section("Local Network Lobbies") {
                         if model.lanLobbies.isEmpty {
                             HStack(spacing: 10) {
                                 ProgressView().controlSize(.small)
@@ -2064,12 +2027,14 @@ struct ContentView: View {
                             }
                         }
                     }
-
                     }
+                    if !joinLocal {
                     Section {
                         DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $model.showJoinAdvancedRelay) {
+                            SecureField("Lobby Password (if required)", text: $model.joinPassword)
                             advancedRelayContent(onSubmit: { model.refreshOnlineLobbies() })
                         }
+                    }
                     }
                 }
                 .formStyle(.grouped)
