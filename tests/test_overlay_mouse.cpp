@@ -83,7 +83,9 @@ void test_linux() {
     std::uint8_t motion[12] = {4};
     const std::int16_t rel[2] = {9, -4};
     std::memcpy(motion + 8, rel, sizeof(rel));
-    const std::uint8_t down[8] = {5, 0, 1}, up[8] = {6, 0, 1}, key_down[8] = {2}, key_up[8] = {3}, quit[8] = {12};
+    const std::uint8_t down[8] = {5, 0, 1}, up[8] = {6, 0, 1}, quit[8] = {12};
+    const std::uint8_t key_down[12] = {2, 0, 1, 0, 0, 0, 0, 0, 101}, key_up[12] = {3, 0, 0, 0, 0, 0, 0, 0, 101};
+    const std::uint8_t other_key[12] = {2, 0, 1, 0, 0, 0, 0, 0, 102};
     for (const std::uint8_t* e : std::initializer_list<const std::uint8_t*>{motion, down, up, key_down, key_up, quit}) {
         PSY_CHECK(!filter_sdl12_event(mouse, e));
     }
@@ -95,6 +97,27 @@ void test_linux() {
     filter_sdl12_event(mouse, motion);
     const MouseInput in = mouse.take();
     PSY_CHECK(in.dx == 9.0f && in.dy == -4.0f && !in.held);
+
+    // A hidden key that repeats after the wheel closes stays hidden until it's released
+    PSY_CHECK(filter_sdl12_event(mouse, key_down));
+    mouse.set_capturing(false);
+    PSY_CHECK(filter_sdl12_event(mouse, key_down) && !filter_sdl12_event(mouse, other_key));
+    PSY_CHECK(!filter_sdl12_event(mouse, key_up) && !filter_sdl12_event(mouse, key_down));
+
+    // Switching to another window closes the wheel. The mouse only leaving the window doesn't.
+    const std::uint8_t blur[4] = {1, 0, 2}, mouse_left[4] = {1, 0, 1}, focus[4] = {1, 1, 2};
+    mouse.set_capturing(true);
+    (void)filter_sdl12_event(mouse, down);
+    (void)filter_sdl12_event(mouse, key_down);
+    (void)mouse.take();
+    PSY_CHECK(!filter_sdl12_event(mouse, mouse_left) && !filter_sdl12_event(mouse, focus));
+    PSY_CHECK(!mouse.take().cancelled);
+    PSY_CHECK(!filter_sdl12_event(mouse, blur)); // the game still hears about it
+    const MouseInput lost = mouse.take();
+    PSY_CHECK(lost.cancelled && !lost.held);
+    mouse.set_capturing(false);
+    PSY_CHECK(!filter_sdl12_event(mouse, blur) && !mouse.take().cancelled); // the wheel isn't open
+    PSY_CHECK(!filter_sdl12_event(mouse, key_down));
 }
 
 void test_macos() {
@@ -111,6 +134,16 @@ void test_macos() {
     mouse.set_capturing(false);
     PSY_CHECK(filter_ns_event(mouse, 10, 0, 0, false, true));   // the same key repeating
     PSY_CHECK(!filter_ns_event(mouse, 10, 0, 0, false, false)); // a new press
+
+    // Another key, or a Command shortcut, doesn't bring a hidden key back
+    mouse.set_capturing(true);
+    PSY_CHECK(filter_ns_event(mouse, 10, 0, 0, false, false, 14));
+    PSY_CHECK(!filter_ns_event(mouse, 10, 0, 0, true, false, 12));
+    PSY_CHECK(filter_ns_event(mouse, 10, 0, 0, false, true, 14));
+    mouse.set_capturing(false);
+    PSY_CHECK(filter_ns_event(mouse, 10, 0, 0, false, true, 14));
+    PSY_CHECK(!filter_ns_event(mouse, 11, 0, 0, false, false, 14)); // released
+    PSY_CHECK(!filter_ns_event(mouse, 10, 0, 0, false, true, 14));
 }
 
 void test_never_stuck() {
@@ -119,6 +152,9 @@ void test_never_stuck() {
     PSY_CHECK(mouse.capturing());
     std::this_thread::sleep_for(std::chrono::milliseconds(650)); // the game stopped drawing frames
     PSY_CHECK(!mouse.capturing());
+    mouse.focus_lost(); // the wheel still closes once frames resume
+    mouse.set_capturing(true);
+    PSY_CHECK(mouse.take().cancelled);
 }
 
 // The wheel pauses the player with the game's own on/off flag. It must put back what it found.
