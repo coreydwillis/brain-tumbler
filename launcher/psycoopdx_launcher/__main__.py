@@ -689,6 +689,14 @@ def run_gui(
 
             self.host_password_row = Adw.PasswordEntryRow(title="Lobby Password (Optional)")
             lobby_group.add(self.host_password_row)
+
+            self.dedicated_host_row = Adw.SwitchRow(
+                title="Always-On Host Mode (Dedicated Lobby)",
+                subtitle="Keep this lobby running persistently in the background so friends can drop in and out anytime",
+                active=bool(self.prefs.get("dedicated_host", False)),
+            )
+            self.dedicated_host_row.connect("notify::active", self._save_prefs_from_ui)
+            lobby_group.add(self.dedicated_host_row)
             body.append(lobby_group)
 
             # Live Gamemode Preview Card
@@ -1094,7 +1102,7 @@ def run_gui(
             self.phys_group.add(self.player_scale_row)
             body.append(self.phys_group)
 
-            # Step 2: Simple 2-Way Connection Selector (Online - PsyNet 2 vs Wi-Fi / LAN)
+            # Step 2: Simple 2-Way Connection Selector (Online (PsyNet) vs LAN / Direct IP)
             conn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             conn_box.append(Gtk.Label(label="How Friends Join", xalign=0, css_classes=["heading"]))
 
@@ -1102,8 +1110,8 @@ def run_gui(
             self._host_mode_btns: dict[str, Gtk.ToggleButton] = {}
             first_btn: Gtk.ToggleButton | None = None
             for key, lbl in (
-                ("relay", "Online - PsyNet 2"),
-                ("lan", "Wi-Fi / LAN"),
+                ("relay", "Online (PsyNet)"),
+                ("lan", "LAN / Direct IP"),
             ):
                 btn = Gtk.ToggleButton(label=lbl)
                 if first_btn is None:
@@ -1149,9 +1157,9 @@ def run_gui(
             invite_card.append(self.copy_share_btn)
             body.append(invite_card)
 
-            # Online Settings (shown ONLY when "Online - PsyNet 2" is selected)
+            # Online Settings (shown ONLY when "Online (PsyNet)" is selected)
             self.host_online_group = Adw.PreferencesGroup(
-                title=esc("Online - PsyNet 2"),
+                title=esc("Online (PsyNet)"),
                 description=esc("Share your Room Code or Invite with friends, or list your lobby in the Online Browser."),
             )
             saved_room = (self.prefs.get("room_code", "") or "").strip() or generate_room_code()
@@ -1754,15 +1762,19 @@ def run_gui(
             how_group = Adw.PreferencesGroup(title="How to Play Together")
             for title, sub in [
                 (
-                    "1. Same Wi-Fi / LAN (Automatic)",
-                    "Host clicks 'Host & Launch'. Friends open 'Join Game' and click the lobby that appears automatically.",
+                    "1. Online (PsyNet)",
+                    "Pick 'Online (PsyNet)' in Host Game (default) to play over the internet with direct P2P and no port forwarding or VPN. Share your Room Code or list publicly in the Online Browser.",
                 ),
                 (
-                    "2. Seamless Online (Dedicated PsyNet Relay - No Tailscale Needed)",
-                    "Pick 'Online Relay Server' in Host Game, enter a psycoop_relay server (Docker, Fly.io, or VPS), and copy your 1-step invite (CAMP-482@host:27779 or psycoop:// link) or browse Online Browser.",
+                    "2. LAN / Direct IP",
+                    "Pick 'LAN / Direct IP' for same Wi-Fi/LAN auto-discovery under Join Game, or share your Invite Code over Tailscale or Direct UDP.",
                 ),
                 (
-                    "3. Crossplay: Linux ↔ macOS ↔ Windows",
+                    "3. Always-On Host Mode",
+                    "Enable 'Always-On Host Mode (Dedicated Lobby)' in Host Game to keep your lobby running persistently in the background for friends to drop in and out.",
+                ),
+                (
+                    "4. Crossplay: Linux ↔ macOS ↔ Windows",
                     "Native Linux (Flatpak / Nebula), native macOS (.dmg), and Windows (dinput8.dll) all join the exact same UDP lobby.",
                 ),
             ]:
@@ -1830,8 +1842,8 @@ def run_gui(
                     self._syncing_mode = False
 
             hints = {
-                "lan": "Friends on your Wi-Fi click your lobby automatically under Join Game. Also works over Tailscale / port forwarding with the Invite Code below.",
-                "relay": "Play over the internet with a Room Code or Online Browser using a psycoop_relay server (no VPN or router port forwarding).",
+                "relay": "Play over the internet with anyone (direct P2P, no port forwarding or VPN needed). Share your Room Code or list publicly.",
+                "lan": "Play on the same Wi-Fi/LAN (auto-discovered) or over Tailscale / Direct UDP with your Invite Code.",
             }
             self.host_conn_hint_lbl.set_label(hints[mode])
             self.host_online_group.set_visible(mode == "relay")
@@ -2425,6 +2437,8 @@ def run_gui(
                 self.prefs["server_name"] = self.host_server_name_row.get_text().strip()
             if hasattr(self, "host_public_row"):
                 self.prefs["public_listing"] = self.host_public_row.get_active()
+            if hasattr(self, "dedicated_host_row"):
+                self.prefs["dedicated_host"] = self.dedicated_host_row.get_active()
             save_launcher_prefs(self.prefs)
 
         def _on_lobby_setting_changed(self) -> None:
@@ -2447,7 +2461,7 @@ def run_gui(
             mode_lbl = mode_full.split(" (")[0]
             is_coop = mode_id == "coop"
             lvl_code = "LLLL" if mode_id == "boss_rush" else ("CAMA" if (is_coop and not self.free_roam_override_row.get_active()) else self._current_start_level_code())
-            conn_lbl = "Online - PsyNet 2" if self._host_conn_mode == "relay" else f"LAN {port}"
+            conn_lbl = "Online (PsyNet)" if self._host_conn_mode == "relay" else f"LAN {port}"
             self.hero_badges_box.append(make_pill(conn_lbl, "psy-pill-accent"))
             self.hero_badges_box.append(make_pill(mode_lbl))
             self.hero_badges_box.append(make_pill(lvl_code))
@@ -2712,7 +2726,7 @@ def run_gui(
                 rcode = self.host_room_row.get_text().strip() or "CAMP-101"
                 raw_relay = self.active_directory_server()
                 parsed = parse_host_port(raw_relay, 27779)
-                self.invite_caption_lbl.set_label("1-STEP ONLINE INVITE (PSYNET RELAY)")
+                self.invite_caption_lbl.set_label("ONLINE INVITE (PSYNET)")
                 vis_str = "Public Online Browser" if self.host_public_row.get_active() else "Private (Invite Only)"
                 if parsed:
                     custom_srv = self._is_custom_relay_active() or self._is_local_relay_running()
@@ -2722,7 +2736,7 @@ def run_gui(
                     self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Room Code" if not custom_srv else "Copy Invite"))
                 else:
                     self.invite_code_lbl.set_label(rcode)
-                    self.invite_addr_lbl.set_label("Enter a valid PsyNet Relay Server below (hostname:27779) before launching.")
+                    self.invite_addr_lbl.set_label("Enter a valid Custom PsyNet Server below (hostname:27779) before launching.")
                     self.copy_share_btn.set_child(Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy Room Code"))
             else:
                 self.invite_caption_lbl.set_label("LOCAL NETWORK (LAN) - AUTOMATIC DISCOVERY")
@@ -3082,6 +3096,7 @@ def run_gui(
                 shared_healing=self.shared_healing_row.get_active() if (is_coop or mode_id == "boss_rush") else False,
                 show_radar=self.show_radar_row.get_active(),
                 compact_hud=self.compact_hud_row.get_active(),
+                dedicated_host=self.dedicated_host_row.get_active(),
             )
             self._do_launch(cfg)
 

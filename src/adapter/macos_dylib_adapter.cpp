@@ -1109,12 +1109,21 @@ static void psycoop_macos_on_load() {
             s.net.configure_relay(cfg.relay_host, cfg.relay_port, cfg.room_code);
         }
         if (s.net.start_host(cfg.port, cfg.player_name)) {
-            s.gamemode.set_mode(s.net, parse_gamemode_name(cfg.gamemode));
+            const GameMode initial_mode = parse_gamemode_name(cfg.gamemode);
+            s.gamemode.set_mode(s.net, initial_mode);
             const std::string msg = "[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name;
             write_log_line(msg + " (skip_intro=" + (cfg.skip_intro ? "1" : "0") +
                            ", keep_cutscenes=" + (cfg.keep_cutscenes ? "1" : "0") +
                            ", start_level=" + cfg.start_level + ")");
             g_hud().push_message(msg);
+            if (cfg.dedicated_host) {
+                if (initial_mode != GameMode::Coop && initial_mode != GameMode::FreeRoam) {
+                    s.gamemode.set_party_playlist(s.net, &s.adapter, true, false);
+                }
+                const std::string ded_msg = "[psycoopdx] Always-On Dedicated Host active (auto-rotating modes + /vote enabled)";
+                write_log_line(ded_msg);
+                g_hud().push_message(ded_msg);
+            }
         } else {
             write_log_line("[psycoopdx] ERROR: Failed to bind UDP port " + std::to_string(cfg.port));
         }

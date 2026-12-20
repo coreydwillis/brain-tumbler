@@ -54,6 +54,7 @@ struct CoopConfig {
     bool shared_healing = true;       // Shared Co-op Healing: health pickups share +1 HP with teammates in the same map
     bool show_radar = true;           // Show circular Psychic Compass Radar HUD overlay (#67)
     bool compact_hud = false;         // Compact HUD layout: hides bottom hotkey strip & trims status bar (#67)
+    bool dedicated_host = false;      // Always-On Dedicated Host mode (auto-rotates party modes + /vote enabled)
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
@@ -145,6 +146,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "shared_healing" || key == "shared_heal") cfg.shared_healing = parse_bool_str(val, cfg.shared_healing);
             else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
             else if (key == "compact_hud" || key == "compact") cfg.compact_hud = parse_bool_str(val, cfg.compact_hud);
+            else if (key == "dedicated_host" || key == "always_on_host") cfg.dedicated_host = parse_bool_str(val, cfg.dedicated_host);
         }
     }
 
@@ -166,6 +168,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
     if (const char* v = std::getenv("PSYCOOP_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
     if (const char* v = std::getenv("PSYCOOP_COMPACT_HUD")) cfg.compact_hud = parse_bool_str(v, cfg.compact_hud);
+    if (const char* v = std::getenv("PSYCOOP_DEDICATED_HOST")) cfg.dedicated_host = parse_bool_str(v, cfg.dedicated_host);
     if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_ITEMS")) cfg.unlock_all_items = parse_bool_str(v, cfg.unlock_all_items);

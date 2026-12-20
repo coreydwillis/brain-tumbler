@@ -54,7 +54,7 @@ namespace PsyCoopDX
         bool dpiScaled;
         Surface relayCard, hostAdvancedToggleRow, hostCustomServerCard, advancedCoopCard, partyRulesCard;
         Surface joinAdvancedCard;
-        ToggleSwitch tgRelayOnly, tgPublicListing, tgShowHostAdvanced, tgShowJoinAdvanced, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
+        ToggleSwitch tgRelayOnly, tgPublicListing, tgDedicatedHost, tgShowHostAdvanced, tgShowJoinAdvanced, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
         ToggleSwitch tgUnlockPowers, tgUnlockItems, tgFreeRoam, tgShowStoryIntro, tgHubPortal;
         ToggleSwitch tgCoopRevive, tgSharedHealing, tgPlayerCollision, tgFriendlyFire, tgOneHitKo;
         ToggleSwitch tgEnemiesAttack, tgAttackPassive, tgPeacefulAggressive, tgCaughtJoinSeekers;
@@ -126,8 +126,8 @@ namespace PsyCoopDX
                     if (!string.IsNullOrWhiteSpace(spec))
                         discoveredDirectory = spec;
                     UpdateDirectoryNotes();
-                    if (cbHostTransport.SelectedIndex != 1)
-                        cbHostTransport.SelectedIndex = 1;
+                    if (cbHostTransport.SelectedIndex < 0)
+                        cbHostTransport.SelectedIndex = 0;
                     RefreshInviteCode();
                     RefreshOnlineLobbiesAsync();
                 };
@@ -702,8 +702,8 @@ namespace PsyCoopDX
                 Bounds = new Rectangle(170, 12, lblPort.Left - 170 - 16, 32),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
-            cbHostTransport.Items.Add("LAN / Direct IP / Tailscale");
-            cbHostTransport.Items.Add("Online - PsyNet 2");
+            cbHostTransport.Items.Add("Online (PsyNet)");
+            cbHostTransport.Items.Add("LAN / Direct IP");
             cbHostTransport.SelectedIndex = 0;
             cbHostTransport.SelectedIndexChanged += (o, e) => UpdateRelayVisibility();
             netCard.Controls.Add(cbHostTransport);
@@ -815,6 +815,7 @@ namespace PsyCoopDX
             y = AddToggleRow(page, y, "Story Co-op (Keep Cutscenes)", "Play through campaign cutscenes instead of skipping them", false, out tgKeepCutscenes);
             y = AddToggleRow(page, y, "Co-op Psychic Revive", "Downed teammates can be revived nearby instead of respawning alone", true, out tgCoopRevive);
             y = AddToggleRow(page, y, "Shared Healing & F4 Psychic Rally", "Quick-chat rally heals nearby teammates (+2 Mental Health)", true, out tgSharedHealing);
+            y = AddToggleRow(page, y, "Always-On Host Mode (Dedicated Lobby)", "Auto-rotate party modes and let players vote (/vote) while hosting 24/7", false, out tgDedicatedHost);
             var saveCard = AddCard(page, y, 56);
             var saveLabel = Theme.Label("Co-op Save Slot", Theme.BodyStrong);
             saveLabel.Location = new Point(16, 18);
@@ -1123,7 +1124,7 @@ namespace PsyCoopDX
             y = AddHeading(page, "In-Game Multiplayer Controls & Slash Commands", y);
             var guide = new TextField(true)
             {
-                Bounds = new Rectangle(4, y, CardW, 380),
+                Bounds = new Rectangle(4, y, CardW, 470),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             };
             guide.Box.Font = Theme.Mono;
@@ -1149,9 +1150,16 @@ namespace PsyCoopDX
                 "  /duel           1v1 Psychic Duel\r\n" +
                 "  /townportal     Drop a 3D portal back to Campground / /cu\r\n" +
                 "  /photo          Photo Mode  |  /spectate  Teammate Spectate\r\n" +
-                "  /mods           List Lua 5.4 mods  |  /reloadmods  Hot-reload\r\n";
+                "  /mods           List Lua 5.4 mods  |  /reloadmods  Hot-reload\r\n\r\n" +
+                "HOSTING & CONNECTION MODES\r\n" +
+                "  Online (PsyNet)      Zero setup online play: share your Room Code or list\r\n" +
+                "                       your server in Public Online Lobbies (Online Browser).\r\n" +
+                "  LAN / Direct IP      Direct UDP play over local Wi-Fi, Ethernet, Tailscale,\r\n" +
+                "                       or port-forwarded IP:Port (auto-discovered on LAN).\r\n" +
+                "  Always-On Host Mode  Dedicated Lobby option on Host Game: auto-rotates\r\n" +
+                "                       party modes and lets players vote (/vote) 24/7.\r\n";
             page.Controls.Add(guide);
-            y += 392;
+            y += 482;
 
             var btnModsFolder = Theme.Button("Open Lua Mods Folder", false, Theme.GlyphFolder).Fit(200);
             btnModsFolder.Location = new Point(4, y);
@@ -1205,6 +1213,7 @@ namespace PsyCoopDX
             if (get("keep_cutscenes") == "1") tgKeepCutscenes.Checked = true;
             if (get("free_roam_override") == "1") tgFreeRoam.Checked = true;
             if (get("public_listing") == "0") tgPublicListing.Checked = false;
+            if (get("dedicated_host") == "1") tgDedicatedHost.Checked = true;
 
             var savedMode = get("gamemode");
             if (!string.IsNullOrWhiteSpace(savedMode))
@@ -1222,9 +1231,11 @@ namespace PsyCoopDX
             if (!string.IsNullOrWhiteSpace(savedSeeker))
                 SelectWorldCode(cbSeekerCategory, cbSeekerMap, savedSeeker);
 
-            int tr;
-            if (int.TryParse(get("host_transport"), out tr) && tr >= 0 && tr < cbHostTransport.Items.Count)
-                cbHostTransport.SelectedIndex = tr;
+            var savedTransport = get("host_transport");
+            if (string.Equals(savedTransport, "lan", StringComparison.OrdinalIgnoreCase))
+                cbHostTransport.SelectedIndex = 1;
+            else
+                cbHostTransport.SelectedIndex = 0;
 
             var savedPort = get("port");
             if (!string.IsNullOrWhiteSpace(savedPort)) tbPort.Text = savedPort;
@@ -1288,10 +1299,11 @@ namespace PsyCoopDX
                 { "keep_cutscenes", tgKeepCutscenes.Checked ? "1" : "0" },
                 { "free_roam_override", tgFreeRoam.Checked ? "1" : "0" },
                 { "public_listing", tgPublicListing.Checked ? "1" : "0" },
+                { "dedicated_host", tgDedicatedHost.Checked ? "1" : "0" },
                 { "gamemode", gm.Id },
                 { "start_level", wr.Code },
                 { "seeker_start_map", sm.Code },
-                { "host_transport", cbHostTransport.SelectedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                { "host_transport", cbHostTransport.SelectedIndex == 1 ? "lan" : "online" },
                 { "port", tbPort.Text.Trim() },
                 { "custom_relay_enabled", !string.IsNullOrEmpty(savedRelayHost) ? "1" : "0" },
                 { "relay_host", savedRelayHost },
@@ -1575,7 +1587,7 @@ namespace PsyCoopDX
 
         void UpdateRelayVisibility()
         {
-            bool online = cbHostTransport.SelectedIndex == 1;
+            bool online = cbHostTransport.SelectedIndex == 0;
             if (lblPort != null) lblPort.Visible = !online;
             if (tbPort != null) tbPort.Visible = !online;
             if (cbHostTransport != null && netCard != null && lblPort != null)
@@ -1647,7 +1659,7 @@ namespace PsyCoopDX
         void RefreshInviteCode()
         {
             int port = PsyCoopCore.GetValidPort(tbPort.Text, 27777);
-            if (cbHostTransport.SelectedIndex == 1)
+            if (cbHostTransport.SelectedIndex == 0)
             {
                 var rc = (tbRoomCode.Text ?? "").Trim();
                 if (!PsyCoopCore.IsRoomCode(rc))
@@ -1694,6 +1706,7 @@ namespace PsyCoopDX
                 KeepCutscenes = tgKeepCutscenes.Checked,
                 ServerName = tbServerName.Text.Trim(),
                 RelayOnly = tgRelayOnly.Checked,
+                DedicatedHost = mode == "host" && tgDedicatedHost.Checked,
                 PublicListing = tgPublicListing.Checked,
                 UnlockAllPowers = tgUnlockPowers.Checked,
                 UnlockAllItems = tgUnlockItems.Checked,
@@ -1732,7 +1745,7 @@ namespace PsyCoopDX
             SaveCurrentPrefs();
             var opts = CollectBaseOptions("host");
             opts.Password = tbHostPassword.Text;
-            if (cbHostTransport.SelectedIndex == 1)
+            if (cbHostTransport.SelectedIndex == 0)
             {
                 var dirSpec = ActiveDirectoryServer();
                 var hp = PsyCoopCore.ParseRelayHostPort(dirSpec, 27779);

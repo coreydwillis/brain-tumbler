@@ -21,22 +21,22 @@ enum SidebarTab: String, Hashable, CaseIterable {
 }
 
 enum HostConnectionMode: String, Hashable, CaseIterable {
-    case lan = "lan"
     case relay = "relay"
+    case lan = "lan"
 
     var title: String {
         switch self {
-        case .lan: return "Wi-Fi / Direct Invite"
-        case .relay: return "Online Relay Server"
+        case .relay: return "Online (PsyNet)"
+        case .lan: return "LAN / Direct IP"
         }
     }
 
     var hint: String {
         switch self {
-        case .lan:
-            return "Friends on your Wi-Fi see your lobby automatically under Join Game. Also works over Tailscale / port forwarding with the Invite Code below."
         case .relay:
-            return "Play over the internet without VPNs or port forwarding using a psycoop_relay server."
+            return "Play over the internet with anyone (direct P2P, no port forwarding or VPN needed). Share your Room Code or list publicly."
+        case .lan:
+            return "Play on the same Wi-Fi/LAN (auto-discovered) or over Tailscale / Direct UDP with your Invite Code."
         }
     }
 }
@@ -386,6 +386,9 @@ final class LauncherModel: ObservableObject {
     }
     @Published var publicListing: Bool = (UserDefaults.standard.object(forKey: "psycoop.publicListing") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(publicListing, forKey: "psycoop.publicListing") }
+    }
+    @Published var dedicatedHost: Bool = UserDefaults.standard.bool(forKey: "psycoop.dedicatedHost") {
+        didSet { UserDefaults.standard.set(dedicatedHost, forKey: "psycoop.dedicatedHost") }
     }
     @Published var joinPassword: String = ""
     @Published var onlineSearch: String = ""
@@ -932,7 +935,8 @@ final class LauncherModel: ObservableObject {
             coopRevive: (isCoop || isBossRush) ? coopRevive : false,
             sharedHealing: (isCoop || isBossRush) ? sharedHealing : false,
             showRadar: showRadar,
-            compactHud: compactHud
+            compactHud: compactHud,
+            dedicatedHost: dedicatedHost
         )
         launch(cfg)
     }
@@ -1024,7 +1028,7 @@ final class LauncherModel: ObservableObject {
                 join(ip: info.host, port: info.port, level: nil, relayHost: info.host, relayPort: info.port, roomCode: info.roomCode, password: pw)
                 return
             }
-            showToast("Room '\(info.roomCode)' needs a PsyNet Relay Server: \(NetworkUtils.explainRelayError(activeDirectoryServer))")
+            showToast("Room '\(info.roomCode)' needs a Custom PsyNet Server: \(NetworkUtils.explainRelayError(activeDirectoryServer))")
             return
         case .empty, .invalidInvite, .invalid:
             break
@@ -1409,7 +1413,7 @@ struct ContentView: View {
                         HStack(spacing: 6) {
                             PillBadge(
                                 text: model.hostConnectionMode == .relay
-                                    ? "Online Relay"
+                                    ? "Online (PsyNet)"
                                     : "LAN (UDP \(model.hostPort))",
                                 tint: .accentColor
                             )
@@ -1504,7 +1508,7 @@ struct ContentView: View {
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             } else {
-                                Text("Configure a valid Relay Server under Advanced below before launching.")
+                                Text("Configure a valid Custom PsyNet Server under Advanced below before launching.")
                                     .font(.caption)
                                     .foregroundColor(.orange)
                             }
@@ -1580,6 +1584,7 @@ struct ContentView: View {
                             SecureField("Lobby Password (Optional)", text: $model.hostPassword)
                             TextField("Local UDP Game Port", text: $model.hostPort)
                         }
+                        Toggle("Always-On Host Mode (Dedicated Lobby)", isOn: $model.dedicatedHost)
                     }
 
                     if model.hostConnectionMode == .relay {
@@ -1896,7 +1901,7 @@ struct ContentView: View {
                                     PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
                                     Button("Join") {
                                         guard let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.activeDirectoryServer, defaultPort: 27779) else {
-                                            model.showToast("Enter a valid PsyNet Relay Server (host:port) under Advanced before joining.")
+                                            model.showToast("Enter a valid Custom PsyNet Server (host:port) under Advanced before joining.")
                                             return
                                         }
                                         if room.hasPassword {
@@ -2403,13 +2408,16 @@ struct ContentView: View {
             }
 
             Section("How to Play Together") {
-                LabeledContent("1. Same Wi-Fi / LAN") {
-                    Text("Host clicks Host & Launch. Friends open Join Game and click the lobby that appears.")
+                LabeledContent("1. Online (PsyNet)") {
+                    Text("Pick 'Online (PsyNet)' in Host Game (default) to play over the internet with direct P2P and no port forwarding or VPN. Share your Room Code or list publicly in the Online Browser.")
                 }
-                LabeledContent("2. Seamless Online (No Tailscale Needed)") {
-                    Text("Pick 'Online Relay Server' in Host Game, enter a psycoop_relay server (Docker, Fly.io, or VPS), and copy your 1-step invite (CAMP-482@host:27779 or psycoop:// link).")
+                LabeledContent("2. LAN / Direct IP") {
+                    Text("Pick 'LAN / Direct IP' for same Wi-Fi/LAN auto-discovery under Join Game, or share your Invite Code over Tailscale or Direct UDP.")
                 }
-                LabeledContent("3. Crossplay") {
+                LabeledContent("3. Always-On Host Mode") {
+                    Text("Enable 'Always-On Host Mode (Dedicated Lobby)' in Host Game to keep your lobby running persistently in the background for friends to drop in and out.")
+                }
+                LabeledContent("4. Crossplay") {
                     Text("Native macOS plays directly with Native Linux (Flatpak / Nebula) and Windows.")
                 }
             }

@@ -171,6 +171,7 @@ public struct CoopLaunchConfig: Sendable {
     public var sharedHealing: Bool
     public var showRadar: Bool
     public var compactHud: Bool
+    public var dedicatedHost: Bool
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
@@ -187,7 +188,7 @@ public struct CoopLaunchConfig: Sendable {
                 playerScalePct: Int = 100, oneHitKo: Bool = false, enemiesAttack: Bool = true,
                 attackPassiveAnimals: Bool = true, peacefulAggressiveAnimals: Bool = false,
                 coopRevive: Bool = true, sharedHealing: Bool = true,
-                showRadar: Bool = true, compactHud: Bool = false) {
+                showRadar: Bool = true, compactHud: Bool = false, dedicatedHost: Bool = false) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -232,6 +233,7 @@ public struct CoopLaunchConfig: Sendable {
         self.sharedHealing = sharedHealing
         self.showRadar = showRadar
         self.compactHud = compactHud
+        self.dedicatedHost = dedicatedHost
     }
 }
 
@@ -757,7 +759,7 @@ public enum NetworkUtils {
             }
             return JoinTargetInfo(
                 kind: .roomCode,
-                summary: "Online Room Code '\(s)' - enter a PsyNet Relay Server below to join.",
+                summary: "Online Room Code '\(s)' - enter a Custom PsyNet Server below to join.",
                 ready: false, host: "", port: 27779, roomCode: s
             )
         }
@@ -1355,6 +1357,7 @@ public enum GameLauncher {
         env["PSYCOOP_SHARED_HEALING"] = config.sharedHealing ? "1" : "0"
         env["PSYCOOP_SHOW_RADAR"] = config.showRadar ? "1" : "0"
         env["PSYCOOP_COMPACT_HUD"] = config.compactHud ? "1" : "0"
+        env["PSYCOOP_DEDICATED_HOST"] = config.dedicatedHost ? "1" : "0"
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"
