@@ -5,15 +5,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum SidebarTab: String, Hashable, CaseIterable {
-    case host = "Host Game"
     case join = "Join Game"
+    case host = "Host Game"
     case profile = "Your Profile"
     case guide = "Controls & Guide"
 
     var icon: String {
         switch self {
-        case .host: return "server.rack"
         case .join: return "network"
+        case .host: return "server.rack"
         case .profile: return "person.crop.circle"
         case .guide: return "book.pages"
         }
@@ -37,18 +37,6 @@ enum HostConnectionMode: String, Hashable, CaseIterable {
             return "Friends on your Wi-Fi see your lobby automatically under Join Game. Also works over Tailscale / port forwarding with the Invite Code below."
         case .relay:
             return "Play over the internet without VPNs or port forwarding using a psycoop_relay server."
-        }
-    }
-}
-
-enum JoinViewMode: String, Hashable, CaseIterable {
-    case lan = "lan"
-    case online = "online"
-
-    var title: String {
-        switch self {
-        case .lan: return "LAN & Invite Code"
-        case .online: return "Online Browser"
         }
     }
 }
@@ -138,7 +126,7 @@ struct PasswordPromptTarget: Identifiable {
 }
 
 final class LauncherModel: ObservableObject {
-    @Published var selectedTab: SidebarTab = .host
+    @Published var selectedTab: SidebarTab = .join
     @Published var theme: String = UserDefaults.standard.string(forKey: "psycoop.theme") ?? "system" {
         didSet { UserDefaults.standard.set(theme, forKey: "psycoop.theme") }
     }
@@ -348,7 +336,6 @@ final class LauncherModel: ObservableObject {
     }() {
         didSet { UserDefaults.standard.set(hostConnectionMode.rawValue, forKey: "psycoop.hostConnMode") }
     }
-    @Published var joinViewMode: JoinViewMode = .lan
     @Published var relayServer: String = {
         let raw = (UserDefaults.standard.string(forKey: "psycoop.relayServer") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !raw.isEmpty && raw.allSatisfy(\.isNumber) { return "" }
@@ -423,21 +410,28 @@ final class LauncherModel: ObservableObject {
         scanner.start()
         wordFilter.refreshInBackground()
         Task { @MainActor [weak self] in
-            guard let self, self.relayServer.isEmpty else { return }
-            var spec = ProcessInfo.processInfo.environment["PSYCOOP_DIRECTORY"] ?? ""
-            if spec.isEmpty {
-                let url = URL(string: "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt")!
-                var request = URLRequest(url: url)
-                request.timeoutInterval = 5
-                guard let (data, response) = try? await URLSession.shared.data(for: request),
-                      (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 264,
-                      let text = String(data: data, encoding: .ascii) else { return }
-                spec = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let self else { return }
+            if self.relayServer.isEmpty {
+                var spec = ProcessInfo.processInfo.environment["PSYCOOP_DIRECTORY"] ?? ""
+                if spec.isEmpty {
+                    let url = URL(string: "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt")!
+                    var request = URLRequest(url: url)
+                    request.timeoutInterval = 5
+                    if let (data, response) = try? await URLSession.shared.data(for: request),
+                       (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 264,
+                       let text = String(data: data, encoding: .ascii) {
+                        spec = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                }
+                if self.relayServer.isEmpty, NetworkUtils.parseHostPort(spec) != nil {
+                    self.relayServer = spec
+                    if UserDefaults.standard.string(forKey: "psycoop.hostConnMode") == nil {
+                        self.hostConnectionMode = .relay
+                    }
+                }
             }
-            guard self.relayServer.isEmpty, NetworkUtils.parseHostPort(spec) != nil else { return }
-            self.relayServer = spec
-            if UserDefaults.standard.string(forKey: "psycoop.hostConnMode") == nil {
-                self.hostConnectionMode = .relay
+            if !self.relayServer.isEmpty {
+                self.refreshOnlineLobbies(silent: true)
             }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -654,7 +648,6 @@ final class LauncherModel: ObservableObject {
         let trimmed = String(cleaned.prefix(160))
         guard !trimmed.isEmpty else { return }
         selectedTab = .join
-        joinViewMode = .lan
         joinCode = trimmed
         if let bundled = NetworkUtils.parseOnlineInvite(trimmed) {
             let spec = "\(bundled.host):\(bundled.port)"
@@ -890,19 +883,21 @@ final class LauncherModel: ObservableObject {
         launch(cfg)
     }
 
-    func refreshOnlineLobbies() {
+    func refreshOnlineLobbies(silent: Bool = false) {
         let raw = relayServer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let parsed = NetworkUtils.parseHostPort(raw, defaultPort: 27779) else {
             let err = NetworkUtils.explainRelayError(raw)
             relayTestStatus = err
             relayTestOnline = false
-            showToast(err)
+            if !silent {
+                showToast(err)
+            }
             return
         }
         isQueryingOnline = true
         onlineQuerySeq += 1
         let reqSeq = onlineQuerySeq
-        relayTestStatus = "Querying \(parsed.host):\(parsed.port)…"
+        relayTestStatus = "Querying \(parsed.host):\(parsed.port)..."
         relayTestOnline = nil
         Task.detached {
             let res = NetworkUtils.queryRelayLobbiesEx(relayHost: parsed.host, relayPort: parsed.port)
@@ -916,7 +911,7 @@ final class LauncherModel: ObservableObject {
                 self.isQueryingOnline = false
                 if res.reachable {
                     self.recordRecentRelay("\(parsed.host):\(parsed.port)")
-                } else {
+                } else if !silent {
                     self.showToast(res.message)
                 }
             }
@@ -927,8 +922,7 @@ final class LauncherModel: ObservableObject {
         let trimmed = joinCode.trimmingCharacters(in: .whitespacesAndNewlines)
         let pw = joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            joinViewMode = .lan
-            showToast("Click Join on a LAN lobby, or paste an Invite Code, Room Code, or IP:Port.")
+            showToast("Click Join on a lobby, or paste a Room Code, Invite Code, or IP:Port.")
             return
         }
         let info = NetworkUtils.classifyJoinTarget(trimmed, relaySpec: relayServer)
@@ -1113,6 +1107,8 @@ struct KbdBadge: View {
 struct ContentView: View {
     @StateObject private var model = LauncherModel()
     @State private var hoveredCharId: String? = nil
+    @State private var showHostAdvancedRelay: Bool = false
+    @State private var showJoinAdvancedRelay: Bool = false
 
     var body: some View {
         NavigationSplitView {
@@ -1120,8 +1116,11 @@ struct ContentView: View {
                 HStack {
                     Label(tab.rawValue, systemImage: tab.icon)
                     Spacer()
-                    if tab == .join && !model.lanLobbies.isEmpty {
-                        PillBadge(text: "\(model.lanLobbies.count)", tint: .accentColor)
+                    if tab == .join {
+                        let totalLobbies = model.lanLobbies.count + model.filteredOnlineLobbies.count
+                        if totalLobbies > 0 {
+                            PillBadge(text: "\(totalLobbies)", tint: .accentColor)
+                        }
                     } else if tab == .profile {
                         PillBadge(text: "\(PsyCoopCatalog.characters.count)")
                     }
@@ -1186,8 +1185,8 @@ struct ContentView: View {
 
                     Group {
                         switch model.selectedTab {
-                        case .host: hostView
                         case .join: joinView
+                        case .host: hostView
                         case .profile: profileView
                         case .guide: guideView
                         }
@@ -1212,9 +1211,9 @@ struct ContentView: View {
             .toolbar {
             ToolbarItem {
                 Menu {
-                    Button(SidebarTab.host.rawValue) { model.selectedTab = .host }
-                        .keyboardShortcut("1", modifiers: .command)
                     Button(SidebarTab.join.rawValue) { model.selectedTab = .join }
+                        .keyboardShortcut("1", modifiers: .command)
+                    Button(SidebarTab.host.rawValue) { model.selectedTab = .host }
                         .keyboardShortcut("2", modifiers: .command)
                     Button(SidebarTab.profile.rawValue) { model.selectedTab = .profile }
                         .keyboardShortcut("3", modifiers: .command)
@@ -1255,6 +1254,16 @@ struct ContentView: View {
         .preferredColorScheme(model.preferredColorScheme)
         .onAppear {
             model.handleCommandLineArgs()
+            if model.localRelayRunning {
+                showHostAdvancedRelay = true
+                showJoinAdvancedRelay = true
+            }
+        }
+        .onChange(of: model.localRelayRunning) { running in
+            if running {
+                showHostAdvancedRelay = true
+                showJoinAdvancedRelay = true
+            }
         }
         .onOpenURL { url in
             model.handleIncomingInvite(url.absoluteString)
@@ -1266,6 +1275,69 @@ struct ContentView: View {
             model.objectWillChange.send()
             if model.characterPortraits.isEmpty {
                 model.refreshPortraits(force: false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func advancedRelayContent(onSubmit: @escaping () -> Void) -> some View {
+        HStack {
+            TextField("Custom PsyNet Server (host:port)", text: $model.relayServer)
+                .onChange(of: model.relayServer) { _ in
+                    model.relayTestStatus = nil
+                    model.relayTestOnline = nil
+                }
+                .onSubmit {
+                    onSubmit()
+                }
+            Button(model.isTestingRelay ? "Pinging..." : "Ping") {
+                model.testRelayConnection()
+            }
+            .disabled(model.isTestingRelay)
+        }
+        if !model.recentRelays.isEmpty {
+            HStack(spacing: 6) {
+                Text("Recent:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.recentRelays, id: \.self) { spec in
+                            Button(spec) {
+                                model.relayServer = spec
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                    }
+                }
+            }
+        }
+        let relayStatus = model.hostRelayValidationHint
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Server Status").font(.subheadline)
+                Text(relayStatus.detail)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            PillBadge(text: relayStatus.pill, tint: relayStatus.tint)
+        }
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Local or Dedicated Relay Server").font(.subheadline)
+                Text("Start a local relay on UDP 27779 (LAN/testing or forwarded port), or run Docker Compose on a VPS.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            Button(model.localRelayRunning ? "Stop Local Relay" : "Start Local Relay") {
+                model.toggleLocalRelay()
+            }
+            .buttonStyle(.borderedProminent)
+            Button("Copy Command") {
+                model.copyRelayCommand()
             }
         }
     }
@@ -1372,11 +1444,11 @@ struct ContentView: View {
                                 .font(.system(.title3, design: .monospaced).bold())
                                 .textSelection(.enabled)
                             if NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) != nil {
-                                Text("Friends paste this under Join Game -> LAN & Invite Code  |  \(model.publicListing ? "Public Browser" : "Private Invite")")
+                                Text("Friends paste this under Join Game  |  \(model.publicListing ? "Public Browser" : "Private Invite")")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             } else {
-                                Text("Enter a valid Relay Server address below (hostname:27779) before launching.")
+                                Text("Configure a valid Relay Server under Advanced below before launching.")
                                     .font(.caption)
                                     .foregroundColor(.orange)
                             }
@@ -1448,9 +1520,26 @@ struct ContentView: View {
                                 }
                             }
                         }
-                        SecureField("Lobby Password (Optional)", text: $model.hostPassword)
                         if model.hostConnectionMode != .relay {
+                            SecureField("Lobby Password (Optional)", text: $model.hostPassword)
                             TextField("Local UDP Game Port", text: $model.hostPort)
+                        }
+                    }
+
+                    if model.hostConnectionMode == .relay {
+                        Section("Online Lobby Settings") {
+                            HStack {
+                                TextField("Room Code", text: $model.roomCode)
+                                Button("Random Code") {
+                                    model.generateRoomCode()
+                                }
+                            }
+                            Toggle("List Publicly in Online Browser", isOn: $model.publicListing)
+                            TextField("Lobby Name (Optional)", text: $model.serverName)
+                            SecureField("Lobby Password (Optional)", text: $model.hostPassword)
+                            DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $showHostAdvancedRelay) {
+                                advancedRelayContent(onSubmit: { model.testRelayConnection() })
+                            }
                         }
                     }
 
@@ -1611,78 +1700,6 @@ struct ContentView: View {
                             }
                         }
                     }
-
-                    if model.hostConnectionMode == .relay {
-                        Section("Online Relay Settings") {
-                            HStack {
-                                TextField("PsyNet 2 server (hostname:27779)", text: $model.relayServer)
-                                    .onChange(of: model.relayServer) { _ in
-                                        model.relayTestStatus = nil
-                                        model.relayTestOnline = nil
-                                    }
-                                    .onSubmit {
-                                        model.testRelayConnection()
-                                    }
-                                Button(model.isTestingRelay ? "Testing…" : "Test") {
-                                    model.testRelayConnection()
-                                }
-                                .disabled(model.isTestingRelay)
-                            }
-                            if !model.recentRelays.isEmpty {
-                                HStack(spacing: 6) {
-                                    Text("Recent:")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                    ScrollView(.horizontal, showsIndicators: false) {
-                                        HStack(spacing: 6) {
-                                            ForEach(model.recentRelays, id: \.self) { spec in
-                                                Button(spec) {
-                                                    model.relayServer = spec
-                                                }
-                                                .buttonStyle(.bordered)
-                                                .controlSize(.mini)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            let relayStatus = model.hostRelayValidationHint
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Server Status").font(.subheadline)
-                                    Text(relayStatus.detail)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                PillBadge(text: relayStatus.pill, tint: relayStatus.tint)
-                            }
-                            HStack {
-                                TextField("Room Code", text: $model.roomCode)
-                                Button("New") {
-                                    model.generateRoomCode()
-                                }
-                            }
-                            Toggle("Show in Online Server Browser", isOn: $model.publicListing)
-                            TextField("Lobby Display Name (Optional)", text: $model.serverName)
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Local or Dedicated Relay Server").font(.subheadline)
-                                    Text("Start a local relay on UDP 27779 (LAN/testing or forwarded port), or run Docker Compose on a VPS.")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                Button(model.localRelayRunning ? "Stop Local Relay" : "Start Local Relay") {
-                                    model.toggleLocalRelay()
-                                }
-                                .buttonStyle(.borderedProminent)
-                                Button("Copy Command") {
-                                    model.copyRelayCommand()
-                                }
-                            }
-                        }
-                    }
                 }
                 .formStyle(.grouped)
                 .scrollDisabled(true)
@@ -1704,15 +1721,27 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Join a Friend's Lobby")
                             .font(.title2.bold())
-                        Text("Choose LAN, Online Server Browser, or paste an Invite Code / Room Code below.")
+                        Text("Browse public online lobbies, enter a Room Code or Invite, or pick a LAN lobby.")
                             .font(.callout)
                             .foregroundColor(.secondary)
-                        PillBadge(
-                            text: model.lanLobbies.isEmpty
-                                ? "Scanning LAN (UDP 27778)…"
-                                : "\(model.lanLobbies.count) Live LAN \(model.lanLobbies.count == 1 ? "Lobby" : "Lobbies")",
-                            tint: model.lanLobbies.isEmpty ? .secondary : .green
-                        )
+                        HStack(spacing: 6) {
+                            if model.isQueryingOnline {
+                                PillBadge(text: "Scanning Online...", tint: .secondary)
+                            } else if !model.filteredOnlineLobbies.isEmpty {
+                                PillBadge(
+                                    text: "\(model.filteredOnlineLobbies.count) Online \(model.filteredOnlineLobbies.count == 1 ? "Lobby" : "Lobbies")",
+                                    tint: .green
+                                )
+                            } else if model.onlineLastReachable == true {
+                                PillBadge(text: "Online Ready", tint: .green)
+                            }
+                            PillBadge(
+                                text: model.lanLobbies.isEmpty
+                                    ? "Scanning LAN (UDP 27778)..."
+                                    : "\(model.lanLobbies.count) Live LAN \(model.lanLobbies.count == 1 ? "Lobby" : "Lobbies")",
+                                tint: model.lanLobbies.isEmpty ? .secondary : .green
+                            )
+                        }
                         .padding(.top, 2)
                     }
                     Spacer()
@@ -1752,250 +1781,202 @@ struct ContentView: View {
                 .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
 
-                // 2-Way Join Mode Switcher
-                Picker("Join Method", selection: $model.joinViewMode) {
-                    Text(model.lanLobbies.isEmpty ? "LAN & Invite Code" : "LAN & Invite Code (\(model.lanLobbies.count))").tag(JoinViewMode.lan)
-                    Text("Online Browser").tag(JoinViewMode.online)
-                }
-                .onChange(of: model.joinViewMode) { method in
-                    if method == .online && !model.relayServer.isEmpty { model.refreshOnlineLobbies() }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-
                 Form {
-                    if model.joinViewMode == .lan {
-                        Section("Live LAN Lobbies") {
-                            if model.lanLobbies.isEmpty {
+                    Section("Online Browser (Public Lobbies)") {
+                        HStack {
+                            TextField("Filter lobbies (name, host, world, mode)", text: $model.onlineSearch)
+                            Button(model.isQueryingOnline ? "Scanning..." : "Refresh") {
+                                model.refreshOnlineLobbies()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(model.isQueryingOnline)
+                        }
+                        if model.filteredOnlineLobbies.isEmpty {
+                            let trimmedSearch = model.onlineSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if model.isQueryingOnline {
                                 HStack(spacing: 10) {
                                     ProgressView().controlSize(.small)
+                                    Text("Loading public online lobbies...")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            } else if model.onlineLastReachable == true && !trimmedSearch.isEmpty {
+                                Text("No public lobbies match '\(trimmedSearch)'. Clear the filter to see all active lobbies.")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            } else if model.onlineLastReachable == true {
+                                Text("Connected! No public lobbies are active right now. Host a public lobby or enter a Room Code below.")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            } else {
+                                Text("Click Refresh to browse public online lobbies, or configure a custom server under Advanced below.")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        } else {
+                            ForEach(model.filteredOnlineLobbies) { room in
+                                HStack(spacing: 10) {
+                                    Circle().fill(Color.green).frame(width: 8, height: 8)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Listening for LAN lobbies…")
-                                        Text("Ask the host to click 'Host & Launch', paste an Invite Code below, or switch to 'Online Browser' above.")
+                                        HStack(spacing: 6) {
+                                            if room.hasPassword {
+                                                Image(systemName: "lock.fill")
+                                                    .font(.caption)
+                                                    .foregroundColor(.orange)
+                                            }
+                                            Text(room.serverName).font(.headline)
+                                        }
+                                        Text("Host: \(room.hostName) • Code: \(room.roomCode) • World: \(room.hostLevel)")
                                             .font(.caption)
                                             .foregroundColor(.secondary)
                                     }
-                                }
-                            } else {
-                                ForEach(model.lanLobbies) { lobby in
-                                    HStack(spacing: 10) {
-                                        Circle().fill(Color.green).frame(width: 8, height: 8)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            HStack(spacing: 6) {
-                                                if lobby.hasPassword {
-                                                    Image(systemName: "lock.fill")
-                                                        .font(.caption)
-                                                        .foregroundColor(.orange)
-                                                }
-                                                Text(lobby.serverName).font(.headline)
-                                            }
-                                            Text("\(lobby.hostIP):\(String(lobby.gamePort)) • Host: \(lobby.hostName) • World: \(lobby.hostLevel)")
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
-                                        }
-                                        Spacer()
-                                        if lobby.hasPassword {
-                                            PillBadge(text: "Locked", tint: .orange)
-                                        }
-                                        let lanModeName = PsyCoopCatalog.gamemodes.first(where: { $0.id == lobby.gamemode })?.displayName
-                                            ?? lobby.gamemode.replacingOccurrences(of: "_", with: " ").capitalized
-                                        PillBadge(text: lanModeName.components(separatedBy: " (").first ?? lanModeName, tint: .accentColor)
-                                        PillBadge(text: "\(lobby.playerCount)/\(lobby.maxPlayers)")
-                                        Button("Join") {
-                                            let existingPw = model.joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
-                                            if lobby.hasPassword && existingPw.isEmpty {
-                                                model.passwordPromptText = ""
-                                                model.passwordPromptTarget = PasswordPromptTarget(
-                                                    title: lobby.serverName,
-                                                    subtitle: "\(lobby.hostIP):\(lobby.gamePort)",
-                                                    hostIP: lobby.hostIP,
-                                                    gamePort: lobby.gamePort,
-                                                    level: lobby.hostLevel,
-                                                    relayHost: "",
-                                                    relayPort: 27779,
-                                                    roomCode: ""
-                                                )
-                                            } else {
-                                                model.join(
-                                                    ip: lobby.hostIP,
-                                                    port: lobby.gamePort,
-                                                    level: lobby.hostLevel,
-                                                    password: existingPw
-                                                )
-                                            }
-                                        }
-                                        .buttonStyle(.borderedProminent)
-                                        .controlSize(.small)
+                                    Spacer()
+                                    if room.hasPassword {
+                                        PillBadge(text: "Locked", tint: .orange)
                                     }
-                                }
-                            }
-                        }
-                    }
-
-                    if model.joinViewMode == .online {
-                        Section("Online Server Browser (PsyNet)") {
-                            HStack {
-                                TextField("PsyNet Relay Server (hostname:27779)", text: $model.relayServer)
-                                    .onChange(of: model.relayServer) { _ in
-                                        model.relayTestStatus = nil
-                                        model.relayTestOnline = nil
-                                    }
-                                    .onSubmit {
-                                        model.refreshOnlineLobbies()
-                                    }
-                                Button(model.isTestingRelay ? "Testing…" : "Test") {
-                                    model.testRelayConnection()
-                                }
-                                .disabled(model.isTestingRelay)
-                                Button(model.isQueryingOnline ? "Scanning…" : "Refresh") {
-                                    model.refreshOnlineLobbies()
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(model.isQueryingOnline)
-                            }
-                            if !model.recentRelays.isEmpty {
-                                HStack(spacing: 6) {
-                                    Text("Recent:")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                    ScrollView(.horizontal, showsIndicators: false) {
-                                        HStack(spacing: 6) {
-                                            ForEach(model.recentRelays, id: \.self) { spec in
-                                                Button(spec) {
-                                                    model.relayServer = spec
-                                                }
-                                                .buttonStyle(.bordered)
-                                                .controlSize(.mini)
-                                            }
+                                    let onlineModeName = PsyCoopCatalog.gamemodes.first(where: { $0.id == room.gamemode })?.displayName
+                                        ?? room.gamemode.replacingOccurrences(of: "_", with: " ").capitalized
+                                    PillBadge(text: onlineModeName.components(separatedBy: " (").first ?? onlineModeName, tint: .accentColor)
+                                    PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
+                                    Button("Join") {
+                                        guard let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) else {
+                                            model.showToast("Enter a valid PsyNet Relay Server (host:port) under Advanced before joining.")
+                                            return
                                         }
-                                    }
-                                }
-                            }
-                            let relayStatus = model.hostRelayValidationHint
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Relay Status").font(.subheadline)
-                                    Text(relayStatus.detail)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                PillBadge(text: relayStatus.pill, tint: relayStatus.tint)
-                            }
-                            TextField("Filter Servers (name, host, world, mode)", text: $model.onlineSearch)
-                            if model.filteredOnlineLobbies.isEmpty {
-                                let trimmedSearch = model.onlineSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-                                if model.onlineLastReachable == true && !trimmedSearch.isEmpty {
-                                    Text("No public servers match '\(trimmedSearch)'. Clear the filter to see all active lobbies.")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                } else if model.onlineLastReachable == true {
-                                    Text("Connected! No public servers are active right now. Host a public lobby or join a private room under 'LAN & Invite Code'.")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                } else {
-                                    Text("Enter a psycoop_relay server (hostname:27779) above and click Refresh to browse public online servers.")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            } else {
-                                ForEach(model.filteredOnlineLobbies) { room in
-                                    HStack(spacing: 10) {
-                                        Circle().fill(Color.green).frame(width: 8, height: 8)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            HStack(spacing: 6) {
-                                                if room.hasPassword {
-                                                    Image(systemName: "lock.fill")
-                                                        .font(.caption)
-                                                        .foregroundColor(.orange)
-                                                }
-                                                Text(room.serverName).font(.headline)
-                                            }
-                                            Text("Host: \(room.hostName) • Code: \(room.roomCode) • World: \(room.hostLevel)")
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
-                                        }
-                                        Spacer()
                                         if room.hasPassword {
-                                            PillBadge(text: "Locked", tint: .orange)
+                                            model.passwordPromptText = ""
+                                            model.passwordPromptTarget = PasswordPromptTarget(
+                                                title: room.serverName,
+                                                subtitle: room.roomCode,
+                                                hostIP: room.hostIP,
+                                                gamePort: room.gamePort,
+                                                level: room.hostLevel,
+                                                relayHost: target.host,
+                                                relayPort: target.port,
+                                                roomCode: room.roomCode
+                                            )
+                                        } else {
+                                            model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
+                                                       relayHost: target.host, relayPort: target.port, roomCode: room.roomCode)
                                         }
-                                        let onlineModeName = PsyCoopCatalog.gamemodes.first(where: { $0.id == room.gamemode })?.displayName
-                                            ?? room.gamemode.replacingOccurrences(of: "_", with: " ").capitalized
-                                        PillBadge(text: onlineModeName.components(separatedBy: " (").first ?? onlineModeName, tint: .accentColor)
-                                        PillBadge(text: "\(room.playerCount)/\(room.maxPlayers)")
-                                        Button("Join") {
-                                            guard let target = model.queriedOnlineRelay ?? NetworkUtils.parseHostPort(model.relayServer, defaultPort: 27779) else {
-                                                model.showToast("Enter a valid PsyNet Relay Server (hostname:27779) before joining.")
-                                                return
-                                            }
-                                            if room.hasPassword {
-                                                model.passwordPromptText = ""
-                                                model.passwordPromptTarget = PasswordPromptTarget(
-                                                    title: room.serverName,
-                                                    subtitle: room.roomCode,
-                                                    hostIP: room.hostIP,
-                                                    gamePort: room.gamePort,
-                                                    level: room.hostLevel,
-                                                    relayHost: target.host,
-                                                    relayPort: target.port,
-                                                    roomCode: room.roomCode
-                                                )
-                                            } else {
-                                                model.join(ip: room.hostIP, port: room.gamePort, level: room.hostLevel,
-                                                           relayHost: target.host, relayPort: target.port, roomCode: room.roomCode)
-                                            }
-                                        }
-                                        .buttonStyle(.borderedProminent)
-                                        .controlSize(.small)
                                     }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
                                 }
                             }
                         }
                     }
 
-                    if model.joinViewMode == .lan {
-                        Section("Join by Invite Code, Room Code, or Direct IP") {
-                            HStack {
-                                TextField("Online Invite (CAMP-482@host:27779), PSY-… Code, IP:Port, or Room", text: $model.joinCode)
-                                    .onSubmit {
-                                        model.joinByCode()
-                                    }
-                                Button { model.pasteJoinCode() } label: {
-                                    Image(systemName: "doc.on.clipboard")
-                                }
-                                .buttonStyle(.borderless)
-                                .help("Paste from Clipboard")
-                            }
-                            let target = model.joinTargetInfo
-                            let hasBundledRelay = NetworkUtils.parseOnlineInvite(model.joinCode) != nil
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Connection Target").font(.subheadline)
-                                    Text(target.summary)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                switch target.kind {
-                                case .inviteCode:
-                                    PillBadge(text: "Invite Code", tint: .green)
-                                case .directIP:
-                                    PillBadge(text: "Direct IP", tint: .green)
-                                case .roomCode:
-                                    PillBadge(text: target.ready ? (hasBundledRelay ? "Online Invite" : "Online Room") : "Needs Relay", tint: target.ready ? .green : .orange)
-                                case .invalidInvite, .invalid:
-                                    PillBadge(text: "Invalid", tint: .red)
-                                case .empty:
-                                    PillBadge(text: "Waiting")
-                                }
-                            }
-                            if target.kind == .roomCode && !hasBundledRelay {
-                                TextField("PsyNet Relay Server (hostname:27779)", text: $model.relayServer)
-                            }
-                            SecureField("Lobby Password (if required)", text: $model.joinPassword)
+                    Section("Join by Room Code / Invite") {
+                        HStack {
+                            TextField("CAMP-571, Invite Code, or IP:Port", text: $model.joinCode)
                                 .onSubmit {
                                     model.joinByCode()
                                 }
+                            Button { model.pasteJoinCode() } label: {
+                                Image(systemName: "doc.on.clipboard")
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Paste from Clipboard")
+                        }
+                        let target = model.joinTargetInfo
+                        let hasBundledRelay = NetworkUtils.parseOnlineInvite(model.joinCode) != nil
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Connection Target").font(.subheadline)
+                                Text(target.summary)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            switch target.kind {
+                            case .inviteCode:
+                                PillBadge(text: "Invite Code", tint: .green)
+                            case .directIP:
+                                PillBadge(text: "Direct IP", tint: .green)
+                            case .roomCode:
+                                PillBadge(text: target.ready ? (hasBundledRelay ? "Online Invite" : "Online Room") : "Needs Relay", tint: target.ready ? .green : .orange)
+                            case .invalidInvite, .invalid:
+                                PillBadge(text: "Invalid", tint: .red)
+                            case .empty:
+                                PillBadge(text: "Waiting")
+                            }
+                        }
+                        SecureField("Lobby Password (if required)", text: $model.joinPassword)
+                            .onSubmit {
+                                model.joinByCode()
+                            }
+                    }
+
+                    Section("Live LAN Lobbies") {
+                        if model.lanLobbies.isEmpty {
+                            HStack(spacing: 10) {
+                                ProgressView().controlSize(.small)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Listening for LAN lobbies...")
+                                    Text("Ask the host to click 'Host & Launch', browse Online Lobbies above, or enter a Room Code / Invite.")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        } else {
+                            ForEach(model.lanLobbies) { lobby in
+                                HStack(spacing: 10) {
+                                    Circle().fill(Color.green).frame(width: 8, height: 8)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            if lobby.hasPassword {
+                                                Image(systemName: "lock.fill")
+                                                    .font(.caption)
+                                                    .foregroundColor(.orange)
+                                            }
+                                            Text(lobby.serverName).font(.headline)
+                                        }
+                                        Text("\(lobby.hostIP):\(String(lobby.gamePort)) • Host: \(lobby.hostName) • World: \(lobby.hostLevel)")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                    if lobby.hasPassword {
+                                        PillBadge(text: "Locked", tint: .orange)
+                                    }
+                                    let lanModeName = PsyCoopCatalog.gamemodes.first(where: { $0.id == lobby.gamemode })?.displayName
+                                        ?? lobby.gamemode.replacingOccurrences(of: "_", with: " ").capitalized
+                                    PillBadge(text: lanModeName.components(separatedBy: " (").first ?? lanModeName, tint: .accentColor)
+                                    PillBadge(text: "\(lobby.playerCount)/\(lobby.maxPlayers)")
+                                    Button("Join") {
+                                        let existingPw = model.joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        if lobby.hasPassword && existingPw.isEmpty {
+                                            model.passwordPromptText = ""
+                                            model.passwordPromptTarget = PasswordPromptTarget(
+                                                title: lobby.serverName,
+                                                subtitle: "\(lobby.hostIP):\(lobby.gamePort)",
+                                                hostIP: lobby.hostIP,
+                                                gamePort: lobby.gamePort,
+                                                level: lobby.hostLevel,
+                                                relayHost: "",
+                                                relayPort: 27779,
+                                                roomCode: ""
+                                            )
+                                        } else {
+                                            model.join(
+                                                ip: lobby.hostIP,
+                                                port: lobby.gamePort,
+                                                level: lobby.hostLevel,
+                                                password: existingPw
+                                            )
+                                        }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                }
+                            }
+                        }
+                    }
+
+                    Section {
+                        DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $showJoinAdvancedRelay) {
+                            advancedRelayContent(onSubmit: { model.refreshOnlineLobbies() })
                         }
                     }
                 }

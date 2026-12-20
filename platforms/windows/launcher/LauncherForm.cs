@@ -43,10 +43,11 @@ namespace PsyCoopDX
         FluentCombo cbMode, cbWorldCategory, cbWorld, cbHostTransport, cbSaveSlot, cbSeekerCategory, cbSeekerMap;
         InfoBar modeSummaryBar;
         TextField tbPort, tbInviteCode, tbRelayHost, tbRoomCode, tbServerName, tbHostPassword;
-        Surface hostPage;
+        Surface hostPage, joinPage;
         bool dpiScaled;
-        Surface relayCard, advancedCoopCard, partyRulesCard;
-        ToggleSwitch tgRelayOnly, tgPublicListing, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
+        Surface relayCard, hostAdvancedToggleRow, hostCustomServerCard, advancedCoopCard, partyRulesCard;
+        Surface joinAdvancedCard;
+        ToggleSwitch tgRelayOnly, tgPublicListing, tgShowHostAdvanced, tgShowJoinAdvanced, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
         ToggleSwitch tgUnlockPowers, tgUnlockItems, tgFreeRoam, tgShowStoryIntro, tgHubPortal;
         ToggleSwitch tgCoopRevive, tgSharedHealing, tgPlayerCollision, tgFriendlyFire, tgOneHitKo;
         ToggleSwitch tgEnemiesAttack, tgAttackPassive, tgPeacefulAggressive, tgCaughtJoinSeekers;
@@ -99,10 +100,11 @@ namespace PsyCoopDX
             BuildLayout();
             LoadInitialState();
             if (AutomaticChecks) Activated += (o, e) => RefreshSaveSlots();
-            ShowPage(string.IsNullOrWhiteSpace(initialJoin) ? 0 : 1);
+            ShowPage(0);
             Theme.ScaleToDpi(this);
             dpiScaled = true;
             ReflowHostPage();
+            ReflowJoinPage();
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
                 Shown += async (o, e) => {
@@ -113,7 +115,12 @@ namespace PsyCoopDX
                     if (!IsDisposed && spec.Length > 0 && tbRelayHost.Text.Length == 0 && tbBrowserRelay.Text.Length == 0)
                     {
                         tbRelayHost.Text = spec;
+                        tbBrowserRelay.Text = spec;
                         cbHostTransport.SelectedIndex = 1;
+                    }
+                    if (!IsDisposed && currentPage == 0 && tbBrowserRelay.Text.Trim().Length > 0)
+                    {
+                        RefreshOnlineLobbiesAsync();
                     }
                 };
         }
@@ -230,7 +237,7 @@ namespace PsyCoopDX
                         var message = new Message();
                         if (!ProcessCmdKey(ref message, Keys.Control | (Keys)((int)Keys.D1 + i)))
                             throw new InvalidOperationException("Section shortcut was ignored");
-                        if (btnPrimaryLaunch.Text != (i == 1 ? "Join & Launch" : "Host & Launch"))
+                        if (btnPrimaryLaunch.Text != (i == 0 ? "Join & Launch" : "Host & Launch"))
                             throw new InvalidOperationException("Launch action does not match section");
 
                         for (int j = 0; j < pages.Count; j++)
@@ -281,10 +288,18 @@ namespace PsyCoopDX
             Controls.Add(bottom);
 
             BuildBottomBar();
-            AddPage("Host Game", Theme.GlyphPlay, "host", BuildHostPage());
             AddPage("Join Game", Theme.GlyphGlobe, "join", BuildJoinPage());
+            AddPage("Host Game", Theme.GlyphPlay, "host", BuildHostPage());
             AddPage("Your Profile", Theme.GlyphPeople, "profile", BuildProfilePage());
             AddPage("Controls & Guide", Theme.GlyphBook, "guide", BuildGuidePage());
+            tbBrowserRelay.Box.TextChanged += (o, e) =>
+            {
+                if (tbRelayHost.Text != tbBrowserRelay.Text) tbRelayHost.Text = tbBrowserRelay.Text;
+            };
+            tbRelayHost.Box.TextChanged += (o, e) =>
+            {
+                if (tbBrowserRelay.Text != tbRelayHost.Text) tbBrowserRelay.Text = tbRelayHost.Text;
+            };
             RestyleLists();
         }
 
@@ -294,12 +309,12 @@ namespace PsyCoopDX
             statusLabel.MaximumSize = new Size(340, 0);
             bottom.Controls.Add(statusLabel);
 
-            btnPrimaryLaunch = Theme.Button("Host & Launch", true, Theme.GlyphPlay).Fit(166);
+            btnPrimaryLaunch = Theme.Button("Join & Launch", true, Theme.GlyphPlay).Fit(166);
             btnPrimaryLaunch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnPrimaryLaunch.Location = new Point(W - M - btnPrimaryLaunch.Width, 16);
             btnPrimaryLaunch.Click += (o, e) =>
             {
-                if (currentPage == 1)
+                if (currentPage == 0)
                 {
                     if (!string.IsNullOrWhiteSpace(tbJoinTarget.Text)) JoinFromInput();
                     else if (onlineList.SelectedIndex >= 0) JoinSelectedOnlineLobby();
@@ -367,9 +382,9 @@ namespace PsyCoopDX
                 pages[i].Visible = (i == idx);
                 navItems[i].Selected = (i == idx);
             }
-            if (AutomaticChecks && idx == 1 && tbBrowserRelay.Text.Trim().Length > 0)
+            if (AutomaticChecks && IsHandleCreated && idx == 0 && tbBrowserRelay.Text.Trim().Length > 0)
                 RefreshOnlineLobbiesAsync();
-            btnPrimaryLaunch.Text = idx == 1 ? "Join & Launch" : "Host & Launch";
+            btnPrimaryLaunch.Text = idx == 0 ? "Join & Launch" : "Host & Launch";
         }
 
         Surface NewPage()
@@ -589,20 +604,6 @@ namespace PsyCoopDX
             hostPage = page;
             int y = 4;
 
-            updateBar = new InfoBar
-            {
-                Bounds = new Rectangle(4, y, CardW, 48),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                Severity = Severity.Info,
-                Visible = false,
-            };
-            btnInstallUpdate = Theme.Button("Update Now", true, Theme.GlyphDownload).Fit(126);
-            btnInstallUpdate.Location = new Point(updateBar.Width - btnInstallUpdate.Width - 10, 8);
-            btnInstallUpdate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnInstallUpdate.Click += (o, e) => InstallUpdate();
-            updateBar.Controls.Add(btnInstallUpdate);
-            page.Controls.Add(updateBar);
-
             gameStatusBar = new InfoBar
             {
                 Bounds = new Rectangle(4, y, CardW, 48),
@@ -723,52 +724,65 @@ namespace PsyCoopDX
             netCard.Controls.Add(tbServerName);
             y += 172;
 
-            relayCard = AddCard(page, y, 146);
+            relayCard = AddCard(page, y, 106);
             relayCard.Visible = false;
-            var lrh = Theme.Label("PsyNet Relay (host:port)", Theme.BodyStrong);
-            lrh.Location = new Point(16, 16);
-            relayCard.Controls.Add(lrh);
+            var lrc = Theme.Label("Room Code", Theme.BodyStrong);
+            lrc.Location = new Point(16, 16);
+            relayCard.Controls.Add(lrc);
+            var btnNewRoom = Theme.Button("Random Code", false, Theme.GlyphRefresh).Fit(136);
+            btnNewRoom.Location = new Point(relayCard.Width - btnNewRoom.Width - 16, 12);
+            btnNewRoom.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnNewRoom.Click += (o, e) => { tbRoomCode.Text = PsyCoopCore.NewRoomCode(); };
+            relayCard.Controls.Add(btnNewRoom);
             tbRoomCode = new TextField
             {
-                Bounds = new Rectangle(relayCard.Width - 132, 12, 116, 32),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Bounds = new Rectangle(170, 12, btnNewRoom.Left - 170 - 10, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Text = PsyCoopCore.NewRoomCode()
             };
             tbRoomCode.Box.TextChanged += (o, e) => RefreshInviteCode();
             relayCard.Controls.Add(tbRoomCode);
-            var lrc = Theme.Label("Room Code", Theme.BodyStrong);
-            lrc.Location = new Point(tbRoomCode.Left - lrc.PreferredWidth - 10, 16);
-            lrc.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            relayCard.Controls.Add(lrc);
-            tbRelayHost = new TextField
-            {
-                Bounds = new Rectangle(206, 12, lrc.Left - 206 - 14, 32),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                Text = ""
-            };
-            tbRelayHost.Box.TextChanged += (o, e) => RefreshInviteCode();
-            relayCard.Controls.Add(tbRelayHost);
 
             var lpub = Theme.Label("List Publicly in Online Browser", Theme.BodyStrong);
             lpub.Location = new Point(16, 66);
             relayCard.Controls.Add(lpub);
-            tgPublicListing = new ToggleSwitch { Checked = true, Location = new Point(260, 60) };
+            tgPublicListing = new ToggleSwitch
+            {
+                Checked = true,
+                Location = new Point(relayCard.Width - 116, 60),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
             relayCard.Controls.Add(tgPublicListing);
-            var btnNewRoom = Theme.Button("Random Code", false, Theme.GlyphRefresh).Fit(130);
-            btnNewRoom.Location = new Point(relayCard.Width - btnNewRoom.Width - 16, 60);
-            btnNewRoom.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnNewRoom.Click += (o, e) => { tbRoomCode.Text = PsyCoopCore.NewRoomCode(); };
-            relayCard.Controls.Add(btnNewRoom);
+            y += 114;
+
+            y = AddToggleRow(page, y, "Advanced: Custom Server & Local Relay", "Use a custom PsyNet server or start a local relay on UDP 27779", false, out tgShowHostAdvanced);
+            hostAdvancedToggleRow = (Surface)page.Controls[page.Controls.Count - 1];
+            hostAdvancedToggleRow.Visible = false;
+            tgShowHostAdvanced.CheckedChanged += (o, e) => UpdateRelayVisibility();
+
+            hostCustomServerCard = AddCard(page, y, 108);
+            hostCustomServerCard.Visible = false;
+            var lrh = Theme.Label("PsyNet Server (host:port)", Theme.BodyStrong);
+            lrh.Location = new Point(16, 16);
+            hostCustomServerCard.Controls.Add(lrh);
             btnHostLocalRelay = Theme.Button("Start Local Relay", false).Fit(156);
-            btnHostLocalRelay.Location = new Point(btnNewRoom.Left - 8 - btnHostLocalRelay.Width, 60);
+            btnHostLocalRelay.Location = new Point(hostCustomServerCard.Width - btnHostLocalRelay.Width - 16, 12);
             btnHostLocalRelay.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnHostLocalRelay.Click += (o, e) => ToggleLocalRelay();
-            relayCard.Controls.Add(btnHostLocalRelay);
+            hostCustomServerCard.Controls.Add(btnHostLocalRelay);
+            tbRelayHost = new TextField
+            {
+                Bounds = new Rectangle(206, 12, btnHostLocalRelay.Left - 206 - 10, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Text = ""
+            };
+            tbRelayHost.Box.TextChanged += (o, e) => RefreshInviteCode();
+            hostCustomServerCard.Controls.Add(tbRelayHost);
 
             var lRelayNote = Theme.Label("Local Relay starts psycoop_relay on UDP 27779 (LAN/testing, or internet with UDP 27779 forwarded).", Theme.Caption, Ink.Secondary);
-            lRelayNote.Location = new Point(16, 108);
-            relayCard.Controls.Add(lRelayNote);
-            y += 154;
+            lRelayNote.Location = new Point(16, 64);
+            hostCustomServerCard.Controls.Add(lRelayNote);
+            y += 116;
 
             y = AddHeading(page, "Co-op & Session Rules", y);
             y = AddToggleRow(page, y, "Skip Opening Logos & Menu", "Jump straight into the selected starting world", true, out tgSkipIntro);
@@ -875,10 +889,44 @@ namespace PsyCoopDX
             hostPage.ResumeLayout(true);
         }
 
+        void ReflowJoinPage()
+        {
+            if (joinPage == null || !dpiScaled) return;
+            var scroll = joinPage.AutoScrollPosition;
+            joinPage.SuspendLayout();
+            int y = Theme.S(4) + scroll.Y;
+            bool first = true;
+            foreach (Control c in joinPage.Controls)
+            {
+                if (!c.Visible) continue;
+                bool isHeading = c is InkLabel;
+                if (isHeading && !first) y += Theme.S(6);
+                c.Top = y;
+                y += c.Height + (isHeading ? Theme.S(6) : Theme.S(8));
+                first = false;
+            }
+            joinPage.ResumeLayout(true);
+        }
+
         Surface BuildJoinPage()
         {
             var page = NewPage();
+            joinPage = page;
             int y = 4;
+
+            updateBar = new InfoBar
+            {
+                Bounds = new Rectangle(4, y, CardW, 48),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Severity = Severity.Info,
+                Visible = false,
+            };
+            btnInstallUpdate = Theme.Button("Update Now", true, Theme.GlyphDownload).Fit(126);
+            btnInstallUpdate.Location = new Point(updateBar.Width - btnInstallUpdate.Width - 10, 8);
+            btnInstallUpdate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnInstallUpdate.Click += (o, e) => InstallUpdate();
+            updateBar.Controls.Add(btnInstallUpdate);
+            page.Controls.Add(updateBar);
 
             joinProfileBar = new ProfileSummaryBar
             {
@@ -889,9 +937,56 @@ namespace PsyCoopDX
             page.Controls.Add(joinProfileBar);
             y += 66;
 
-            y = AddHeading(page, "Join by Invite Code, Direct IP, or Online Room", y);
+            y = AddHeading(page, "Public Online Lobbies (Online Browser)", y);
+            var srvCard = AddCard(page, y, 56);
+            var lsrch = Theme.Label("Filter Lobbies", Theme.BodyStrong);
+            lsrch.Location = new Point(16, 16);
+            srvCard.Controls.Add(lsrch);
+            var btnRefresh = Theme.Button("Refresh", true, Theme.GlyphRefresh).Fit(108);
+            btnRefresh.Location = new Point(srvCard.Width - btnRefresh.Width - 12, 12);
+            btnRefresh.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnRefresh.Click += (o, e) => RefreshOnlineLobbiesAsync();
+            srvCard.Controls.Add(btnRefresh);
+            tbOnlineSearch = new TextField
+            {
+                Bounds = new Rectangle(126, 12, btnRefresh.Left - 126 - 10, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+            tbOnlineSearch.Box.TextChanged += (o, e) => RenderOnlineLobbies();
+            srvCard.Controls.Add(tbOnlineSearch);
+            y += 64;
+
+            relayStatusBar = new InfoBar
+            {
+                Bounds = new Rectangle(4, y, CardW, 48),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Severity = Severity.Info,
+                Text = "Connecting to PsyNet Community Directory...",
+            };
+            page.Controls.Add(relayStatusBar);
+            y += 58;
+
+            var onlineListCard = AddCard(page, y, 250);
+            onlineList = new ListBox
+            {
+                BorderStyle = BorderStyle.None,
+                Font = Theme.Body,
+                Bounds = new Rectangle(12, 12, onlineListCard.Width - 24, onlineListCard.Height - 56),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            };
+            onlineList.DoubleClick += (o, e) => JoinSelectedOnlineLobby();
+            onlineListCard.Controls.Add(onlineList);
+
+            var btnJoinOnline = Theme.Button("Join Selected Online Server", true, Theme.GlyphPlay).Fit(220);
+            btnJoinOnline.Location = new Point(onlineListCard.Width - btnJoinOnline.Width - 12, onlineListCard.Height - 40);
+            btnJoinOnline.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+            btnJoinOnline.Click += (o, e) => JoinSelectedOnlineLobby();
+            onlineListCard.Controls.Add(btnJoinOnline);
+            y += onlineListCard.Height + 16;
+
+            y = AddHeading(page, "Join by Room Code, Invite, or Direct IP", y);
             var joinCard = AddCard(page, y, 120);
-            var lt = Theme.Label("Invite Code / IP:Port / ROOM@relay:27779 / psycoop://", Theme.BodyStrong);
+            var lt = Theme.Label("Room Code (e.g. CAMP-571), Invite Code, or IP:Port", Theme.BodyStrong);
             lt.Location = new Point(16, 12);
             joinCard.Controls.Add(lt);
             tbJoinTarget = new TextField { Bounds = new Rectangle(16, 36, joinCard.Width - 170, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -938,7 +1033,7 @@ namespace PsyCoopDX
             page.Controls.Add(lanStatusBar);
             y += 58;
 
-            var listCard = AddCard(page, y, 250);
+            var listCard = AddCard(page, y, 220);
             lanList = new ListBox
             {
                 BorderStyle = BorderStyle.None,
@@ -956,72 +1051,37 @@ namespace PsyCoopDX
             listCard.Controls.Add(btnJoinLan);
             y += listCard.Height + 16;
 
-            y = AddHeading(page, "Online Browser - PsyNet Relay Servers (UDP 27779)", y);
-            var srvCard = AddCard(page, y, 108);
-            var lr = Theme.Label("Relay Address", Theme.BodyStrong);
+            y = AddToggleRow(page, y, "Advanced: Custom Server & Local Relay", "Connect to a custom PsyNet server or start a local relay on UDP 27779", false, out tgShowJoinAdvanced);
+            joinAdvancedCard = AddCard(page, y, 108);
+            joinAdvancedCard.Visible = false;
+            var lr = Theme.Label("Custom PsyNet Server (host:port)", Theme.BodyStrong);
             lr.Location = new Point(16, 16);
-            srvCard.Controls.Add(lr);
-            tbBrowserRelay = new TextField { Bounds = new Rectangle(130, 12, srvCard.Width - 380, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            srvCard.Controls.Add(tbBrowserRelay);
-            tbBrowserRelay.Box.TextChanged += (o,e) => {
-                if (tbRelayHost.Text != tbBrowserRelay.Text) tbRelayHost.Text = tbBrowserRelay.Text;
-            };
-            tbRelayHost.Box.TextChanged += (o,e) => {
-                if (tbBrowserRelay.Text != tbRelayHost.Text) tbBrowserRelay.Text = tbRelayHost.Text;
-            };
-
-            var btnRefresh = Theme.Button("Refresh", true, Theme.GlyphRefresh).Fit(108);
-            btnRefresh.Location = new Point(srvCard.Width - btnRefresh.Width - 12, 12);
-            btnRefresh.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnRefresh.Click += (o, e) => RefreshOnlineLobbiesAsync();
-            srvCard.Controls.Add(btnRefresh);
-
+            joinAdvancedCard.Controls.Add(lr);
             var btnPing = Theme.Button("Ping").Fit(86);
-            btnPing.Location = new Point(btnRefresh.Left - 8 - btnPing.Width, 12);
+            btnPing.Location = new Point(joinAdvancedCard.Width - btnPing.Width - 16, 12);
             btnPing.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnPing.Click += (o, e) => PingRelayAsync();
-            srvCard.Controls.Add(btnPing);
-
-            var lsrch = Theme.Label("Filter Servers", Theme.BodyStrong);
-            lsrch.Location = new Point(16, 64);
-            srvCard.Controls.Add(lsrch);
-            tbOnlineSearch = new TextField { Bounds = new Rectangle(130, 60, srvCard.Width - 320, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            tbOnlineSearch.Box.TextChanged += (o, e) => RenderOnlineLobbies();
-            srvCard.Controls.Add(tbOnlineSearch);
+            joinAdvancedCard.Controls.Add(btnPing);
+            tbBrowserRelay = new TextField
+            {
+                Bounds = new Rectangle(246, 12, btnPing.Left - 246 - 10, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+            joinAdvancedCard.Controls.Add(tbBrowserRelay);
 
             btnBrowserLocalRelay = Theme.Button("Start Local Relay").Fit(156);
-            btnBrowserLocalRelay.Location = new Point(srvCard.Width - btnBrowserLocalRelay.Width - 12, 60);
-            btnBrowserLocalRelay.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnBrowserLocalRelay.Location = new Point(16, 60);
             btnBrowserLocalRelay.Click += (o, e) => ToggleLocalRelay();
-            srvCard.Controls.Add(btnBrowserLocalRelay);
-            y += 116;
+            joinAdvancedCard.Controls.Add(btnBrowserLocalRelay);
+            var lJoinRelayNote = Theme.Label("Runs psycoop_relay on UDP 27779 locally.", Theme.Caption, Ink.Secondary);
+            lJoinRelayNote.Location = new Point(184, 68);
+            joinAdvancedCard.Controls.Add(lJoinRelayNote);
 
-            relayStatusBar = new InfoBar
+            tgShowJoinAdvanced.CheckedChanged += (o, e) =>
             {
-                Bounds = new Rectangle(4, y, CardW, 48),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                Severity = Severity.Info,
-                Text = "Enter a PsyNet relay server (host:27779) and click Refresh.",
+                joinAdvancedCard.Visible = tgShowJoinAdvanced.Checked;
+                ReflowJoinPage();
             };
-            page.Controls.Add(relayStatusBar);
-            y += 58;
-
-            var onlineListCard = AddCard(page, y, 270);
-            onlineList = new ListBox
-            {
-                BorderStyle = BorderStyle.None,
-                Font = Theme.Body,
-                Bounds = new Rectangle(12, 12, onlineListCard.Width - 24, onlineListCard.Height - 56),
-                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-            };
-            onlineList.DoubleClick += (o, e) => JoinSelectedOnlineLobby();
-            onlineListCard.Controls.Add(onlineList);
-
-            var btnJoinOnline = Theme.Button("Join Selected Online Server", true, Theme.GlyphPlay).Fit(220);
-            btnJoinOnline.Location = new Point(onlineListCard.Width - btnJoinOnline.Width - 12, onlineListCard.Height - 40);
-            btnJoinOnline.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-            btnJoinOnline.Click += (o, e) => JoinSelectedOnlineLobby();
-            onlineListCard.Controls.Add(btnJoinOnline);
 
             return page;
         }
@@ -1453,7 +1513,10 @@ namespace PsyCoopDX
 
         void UpdateRelayVisibility()
         {
-            relayCard.Visible = cbHostTransport.SelectedIndex == 1;
+            bool online = cbHostTransport.SelectedIndex == 1;
+            relayCard.Visible = online;
+            if (hostAdvancedToggleRow != null) hostAdvancedToggleRow.Visible = online;
+            if (hostCustomServerCard != null) hostCustomServerCard.Visible = online && tgShowHostAdvanced != null && tgShowHostAdvanced.Checked;
             ReflowHostPage();
             RefreshInviteCode();
         }
@@ -1562,7 +1625,7 @@ namespace PsyCoopDX
             var raw = PsyCoopCore.SanitizeIniValue(tbJoinTarget.Text, 160);
             if (string.IsNullOrWhiteSpace(raw))
             {
-                MessageDialog.Show(this, ProductInfo.Name, "Enter an Invite Code (PSY-...), Direct IP:Port, or Online Room (ROOM@relay:27779).", Severity.Warning);
+                MessageDialog.Show(this, ProductInfo.Name, "Enter a Room Code (e.g. CAMP-571), Invite Code (PSY-...), or Direct IP:Port.", Severity.Warning);
                 return;
             }
             var opts = CollectBaseOptions("client");
@@ -1764,7 +1827,7 @@ namespace PsyCoopDX
         {
             var spec = tbBrowserRelay.Text.Trim();
             relayStatusBar.Severity = Severity.Info;
-            relayStatusBar.Text = "Querying PsyNet relay...";
+            relayStatusBar.Text = "Loading Public Online Lobbies...";
             Task.Factory.StartNew(() => PsyCoopCore.QueryRelayLobbies(spec)).ContinueWith(t =>
             {
                 if (IsDisposed) return;
@@ -1868,6 +1931,10 @@ namespace PsyCoopDX
                 var addr = ip + ":27779";
                 tbRelayHost.Text = addr;
                 tbBrowserRelay.Text = addr;
+                if (tgShowJoinAdvanced != null && !tgShowJoinAdvanced.Checked)
+                    tgShowJoinAdvanced.Checked = true;
+                if (tgShowHostAdvanced != null && !tgShowHostAdvanced.Checked)
+                    tgShowHostAdvanced.Checked = true;
                 RefreshInviteCode();
                 UpdateLocalRelayButtons();
                 statusLabel.Text = "Local PsyNet relay running on " + addr + " (UDP 27779).";
@@ -1921,7 +1988,7 @@ namespace PsyCoopDX
                         updateBar.Text = ProductInfo.Name + " " + upd.Tag + " is available.";
                         btnInstallUpdate.Text = upd.CanSelfInstall ? "Update Now" : "View Release";
                         updateBar.Visible = true;
-                        ReflowHostPage();
+                        ReflowJoinPage();
                         if (manual)
                         {
                             var ans = MessageDialog.Choose(this, ProductInfo.Name,

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import os
 import random
+import shutil
+import subprocess
 import sys
 import threading
-import os
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -61,8 +63,8 @@ from .updater import (
 APP_NAME = "PsyCoopDX"
 
 NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
-    ("host", "Host Game", "applications-games-symbolic"),
     ("join", "Join Game", "network-wireless-symbolic"),
+    ("host", "Host Game", "applications-games-symbolic"),
     ("profile", "Your Profile", "avatar-default-symbolic"),
     ("guide", "Controls & Guide", "help-about-symbolic"),
 )
@@ -236,6 +238,7 @@ def run_gui(
             self._host_ping_seq = 0
             self._join_ping_seq = 0
             self._online_query_seq = 0
+            self._discovered_psynet: str = ""
             saved_conn = prefs.get("host_conn_mode", "")
             if saved_conn in ("lan", "relay"):
                 self._host_conn_mode = saved_conn
@@ -243,7 +246,6 @@ def run_gui(
                 self._host_conn_mode = "lan"
             else:
                 self._host_conn_mode = "relay" if parse_host_port(prefs.get("relay_server", ""), 27779) else "lan"
-            self._join_view_mode = "lan"
             self._selected_char_id = prefs.get("character", "raz")
             if self._selected_char_id not in {c[0] for c in CHARACTERS}:
                 self._selected_char_id = "raz"
@@ -274,10 +276,9 @@ def run_gui(
             # Restore saved character selection BEFORE toggling mode widgets so prefs are never overwritten
             self._select_character_by_id(self._selected_char_id, silent=True)
 
-            # Select initial page
-            self.nav_list.select_row(self.nav_rows["host"])
+            # Select initial page (Join Game first, SM64CoopDX style)
+            self.nav_list.select_row(self.nav_rows["join"])
             self._apply_host_conn_mode(self._host_conn_mode, save=False)
-            self._apply_join_view_mode("lan")
             self._refresh_gamemode_controls()
             self._refresh_profile_summary_pills()
             self._refresh_invite_code()
@@ -289,8 +290,14 @@ def run_gui(
 
             GLib.timeout_add(1000, self._poll_lan_lobbies)
             self._check_updates_async(silent=True)
-            if not self.host_relay_row.get_text().strip():
-                threading.Thread(target=self._discover_psynet, args=(not saved_conn,), daemon=True).start()
+            saved_relay = self.host_relay_row.get_text().strip()
+            if saved_relay:
+                GLib.idle_add(self._refresh_online_lobbies_startup)
+            threading.Thread(target=self._discover_psynet, args=(not saved_conn,), daemon=True).start()
+
+        def _refresh_online_lobbies_startup(self) -> bool:
+            self._refresh_online_lobbies(silent=True)
+            return False
 
         def _discover_psynet(self, first_run: bool) -> None:
             spec = os.environ.get("PSYCOOP_DIRECTORY", "").strip()
@@ -300,16 +307,33 @@ def run_gui(
                     with urllib.request.urlopen(url, timeout=5) as response:
                         spec = response.read(265).decode("ascii").strip()
                 except (OSError, UnicodeError, ValueError):
-                    return
-            if len(spec) > 260 or not parse_host_port(spec, 27779):
-                return
+                    spec = ""
+            if spec and (len(spec) > 260 or not parse_host_port(spec, 27779)):
+                spec = ""
 
             def apply_directory():
-                if not self.host_relay_row.get_text().strip():
-                    self.host_relay_row.set_text(spec)
-                    if first_run:
-                        self._apply_host_conn_mode("relay", save=False)
+                current = self.host_relay_row.get_text().strip()
+                if spec:
+                    self._discovered_psynet = spec
+                    if not current:
+                        self._sync_relay_text(spec, "discover", save=False)
+                        if first_run:
+                            self._apply_host_conn_mode("relay", save=False)
+                        self._refresh_online_lobbies(silent=True)
+                    elif current.lower() != spec.lower():
+                        # User saved a custom PsyNet server; auto-expand Advanced rows
+                        if hasattr(self, "join_adv_expander"):
+                            self.join_adv_expander.set_expanded(True)
+                        if hasattr(self, "host_adv_expander"):
+                            self.host_adv_expander.set_expanded(True)
+                elif current:
+                    # Offline or discovery unavailable with a saved custom server
+                    if hasattr(self, "join_adv_expander"):
+                        self.join_adv_expander.set_expanded(True)
+                    if hasattr(self, "host_adv_expander"):
+                        self.host_adv_expander.set_expanded(True)
                 return False
+
             GLib.idle_add(apply_directory)
 
         # ---- actions & menu ----
@@ -443,10 +467,10 @@ def run_gui(
         def _on_nav_selected(self, _listbox, row: Gtk.ListBoxRow | None) -> None:
             if not row:
                 return
-            key = getattr(row, "_nav_key", "host")
+            key = getattr(row, "_nav_key", "join")
             titles = {
+                "join": ("Join Game", "Browse public online lobbies, enter a room code, or join on LAN"),
                 "host": ("Host Game", "Pick a mode, configure rules, and launch"),
-                "join": ("Join Game", "Join a nearby LAN lobby, Online Server, or paste an Invite Code"),
                 "profile": ("Your Profile", "Set your name, character, and Psychonauts folder once"),
                 "guide": ("Controls & Guide", "Hotkeys, online play, and chat commands"),
             }
@@ -460,7 +484,7 @@ def run_gui(
 
         def _build_content(self) -> None:
             content_toolbar = Adw.ToolbarView()
-            self.content_title = Adw.WindowTitle(title="Host Game")
+            self.content_title = Adw.WindowTitle(title="Join Game")
             header = Adw.HeaderBar(title_widget=self.content_title)
 
             logs_btn = Gtk.Button(
@@ -496,7 +520,7 @@ def run_gui(
 
             content_toolbar.set_content(self.content_stack)
             self.split_view.set_content(
-                Adw.NavigationPage(child=content_toolbar, title="Host Game")
+                Adw.NavigationPage(child=content_toolbar, title="Join Game")
             )
 
         def _wrap_clamped_page(self, body: Gtk.Box) -> Gtk.ScrolledWindow:
@@ -1036,7 +1060,7 @@ def run_gui(
             self.phys_group.add(self.player_scale_row)
             body.append(self.phys_group)
 
-            # Step 2: Simple 2-Way Connection Selector (Wi-Fi / Direct Invite vs Online Relay Server)
+            # Step 2: Simple 2-Way Connection Selector (Online - PsyNet 2 vs Wi-Fi / LAN)
             conn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             conn_box.append(Gtk.Label(label="How Friends Join", xalign=0, css_classes=["heading"]))
 
@@ -1044,8 +1068,8 @@ def run_gui(
             self._host_mode_btns: dict[str, Gtk.ToggleButton] = {}
             first_btn: Gtk.ToggleButton | None = None
             for key, lbl in (
-                ("lan", "Wi-Fi / Direct Invite"),
-                ("relay", "Online Relay Server"),
+                ("relay", "Online - PsyNet 2"),
+                ("lan", "Wi-Fi / LAN"),
             ):
                 btn = Gtk.ToggleButton(label=lbl)
                 if first_btn is None:
@@ -1074,7 +1098,7 @@ def run_gui(
                 css_classes=["caption-heading", "dim-label"],
             )
             self.invite_code_lbl = Gtk.Label(
-                label="Calculating…", xalign=0, selectable=True, css_classes=["psy-invite-code"]
+                label="Calculating...", xalign=0, selectable=True, css_classes=["psy-invite-code"]
             )
             self.invite_addr_lbl = Gtk.Label(
                 label="", xalign=0, wrap=True, css_classes=["caption", "dim-label"]
@@ -1091,26 +1115,58 @@ def run_gui(
             invite_card.append(self.copy_share_btn)
             body.append(invite_card)
 
-            # Online Relay Settings (shown ONLY when "Online Relay Server" is selected)
+            # Online Settings (shown ONLY when "Online - PsyNet 2" is selected)
             self.host_online_group = Adw.PreferencesGroup(
-                title=esc("Online Relay Settings"),
-                description=esc("PsyNet 2 connects automatically. Share the invite with friends running 1.1 or newer."),
+                title=esc("Online - PsyNet 2"),
+                description=esc("Share your Room Code or Invite with friends, or list your lobby in the Online Browser."),
+            )
+            saved_room = (self.prefs.get("room_code", "") or "").strip() or generate_room_code()
+            self.host_room_row = Adw.EntryRow(title="Room Code", text=saved_room)
+            self.host_room_row.connect("changed", self._on_host_room_changed)
+            gen_room_btn = make_button(
+                "Random", self._on_generate_room_code, icon="view-refresh-symbolic", styles=("flat",)
+            )
+            gen_room_btn.set_valign(Gtk.Align.CENTER)
+            gen_room_btn.set_tooltip_text("Generate a random Room Code")
+            self.host_room_row.add_suffix(gen_room_btn)
+            self.host_online_group.add(self.host_room_row)
+
+            self.host_public_row = Adw.SwitchRow(
+                title="List Publicly in Online Browser",
+                subtitle="Turn off for an unlisted private room (friends join with your Room Code or Invite)",
+            )
+            self.host_public_row.set_active(bool(self.prefs.get("public_listing", True)))
+            self.host_public_row.connect("notify::active", self._on_host_public_changed)
+            self.host_online_group.add(self.host_public_row)
+
+            self.host_server_name_row = Adw.EntryRow(
+                title="Lobby Name (Optional)",
+                text=self.prefs.get("server_name", ""),
+            )
+            self.host_server_name_row.connect("changed", self._save_prefs_from_ui)
+            self.host_online_group.add(self.host_server_name_row)
+
+            # Advanced: Custom Server & Local Relay (collapsed by default)
+            self.host_adv_expander = Adw.ExpanderRow(
+                title=esc("Advanced: Custom Server & Local Relay"),
+                subtitle=esc("Override the default PsyNet directory, test latency, or run a local relay"),
+                expanded=False,
             )
             self.host_relay_row = Adw.EntryRow(
-                title="Relay Server Address (hostname:27779)",
+                title="Custom PsyNet Server (host:port)",
                 text=self.prefs.get("relay_server", ""),
             )
             self.host_relay_row.connect("changed", self._on_host_relay_changed)
             self.host_relay_row.connect("entry-activated", self._on_test_host_relay)
             self.test_host_relay_btn = make_button(
-                "Test",
+                "Test / Ping",
                 self._on_test_host_relay,
                 icon="network-transmit-receive-symbolic",
                 styles=("flat",),
             )
             self.test_host_relay_btn.set_valign(Gtk.Align.CENTER)
             self.host_relay_row.add_suffix(self.test_host_relay_btn)
-            self.host_online_group.add(self.host_relay_row)
+            self.host_adv_expander.add_row(self.host_relay_row)
 
             self.host_recent_relays_row = Adw.ActionRow(title=esc("Recent Relays"))
             self.host_recent_relays_flow = Gtk.FlowBox(
@@ -1123,41 +1179,16 @@ def run_gui(
             self.host_recent_relays_flow.set_valign(Gtk.Align.CENTER)
             self.host_recent_relays_row.add_suffix(self.host_recent_relays_flow)
             self.host_recent_relays_row.set_visible(False)
-            self.host_online_group.add(self.host_recent_relays_row)
+            self.host_adv_expander.add_row(self.host_recent_relays_row)
 
             self.host_relay_status_row = Adw.ActionRow(
                 title=esc("Server Status"),
-                subtitle=esc("Enter your relay server address above and click Test."),
+                subtitle=esc("Using auto-discovered PsyNet directory, or enter a custom host:port above."),
             )
             self.host_relay_status_pill = make_pill("Not Configured")
             self.host_relay_status_pill.set_valign(Gtk.Align.CENTER)
             self.host_relay_status_row.add_suffix(self.host_relay_status_pill)
-            self.host_online_group.add(self.host_relay_status_row)
-
-            saved_room = (self.prefs.get("room_code", "") or "").strip() or generate_room_code()
-            self.host_room_row = Adw.EntryRow(title="Room Code", text=saved_room)
-            self.host_room_row.connect("changed", self._on_host_room_changed)
-            gen_room_btn = make_button(
-                "New", self._on_generate_room_code, icon="view-refresh-symbolic", styles=("flat",)
-            )
-            gen_room_btn.set_valign(Gtk.Align.CENTER)
-            self.host_room_row.add_suffix(gen_room_btn)
-            self.host_online_group.add(self.host_room_row)
-
-            self.host_public_row = Adw.SwitchRow(
-                title="Show in Online Server Browser",
-                subtitle="Turn off for an unlisted private room (friends join with your invite)",
-            )
-            self.host_public_row.set_active(bool(self.prefs.get("public_listing", True)))
-            self.host_public_row.connect("notify::active", self._on_host_public_changed)
-            self.host_online_group.add(self.host_public_row)
-
-            self.host_server_name_row = Adw.EntryRow(
-                title="Lobby Display Name (Optional)",
-                text=self.prefs.get("server_name", ""),
-            )
-            self.host_server_name_row.connect("changed", self._save_prefs_from_ui)
-            self.host_online_group.add(self.host_server_name_row)
+            self.host_adv_expander.add_row(self.host_relay_status_row)
 
             self.host_relay_help_row = Adw.ActionRow(
                 title=esc("Local or Dedicated Relay Server"),
@@ -1176,7 +1207,9 @@ def run_gui(
             )
             copy_cmd_btn.set_valign(Gtk.Align.CENTER)
             self.host_relay_help_row.add_suffix(copy_cmd_btn)
-            self.host_online_group.add(self.host_relay_help_row)
+            self.host_adv_expander.add_row(self.host_relay_help_row)
+
+            self.host_online_group.add(self.host_adv_expander)
             body.append(self.host_online_group)
 
             # Hidden-by-default advanced UDP port row kept cleanly in LAN settings
@@ -1204,13 +1237,13 @@ def run_gui(
             htext.append(Gtk.Label(label="Join a Friend's Lobby", xalign=0, css_classes=["title-2"]))
             htext.append(
                 Gtk.Label(
-                    label="Choose LAN, Online Server Browser, or paste an Invite Code / Room Code below.",
+                    label="Browse Public Online Lobbies, enter a Room Code or Invite, or join a nearby LAN game.",
                     xalign=0,
                     wrap=True,
                     css_classes=["dim-label"],
                 )
             )
-            self.join_status_pill = make_pill("Scanning LAN (UDP 27778)…")
+            self.join_status_pill = make_pill("Scanning LAN (UDP 27778)...")
             pill_row = Gtk.Box(spacing=6, margin_top=4)
             pill_row.append(self.join_status_pill)
             htext.append(pill_row)
@@ -1248,59 +1281,14 @@ def run_gui(
             jprof_bar.append(jedit_btn)
             body.append(jprof_bar)
 
-            # Clean 2-Way Join Mode Switcher
-            join_bar = Gtk.Box(homogeneous=True, css_classes=["linked", "psy-mode-switcher"])
-            self._join_mode_btns: dict[str, Gtk.ToggleButton] = {}
-            first_jbtn: Gtk.ToggleButton | None = None
-            for key, lbl in (
-                ("lan", "LAN & Invite Code"),
-                ("online", "Online Browser"),
-            ):
-                btn = Gtk.ToggleButton(label=lbl)
-                if first_jbtn is None:
-                    first_jbtn = btn
-                else:
-                    btn.set_group(first_jbtn)
-                btn.connect("toggled", lambda b, k=key: self._on_join_view_toggled(b, k))
-                self._join_mode_btns[key] = btn
-                join_bar.append(btn)
-            body.append(join_bar)
-
-            # View A: Live LAN Lobbies
-            self.lan_group = Adw.PreferencesGroup(
-                title="Live LAN Lobbies",
-                description="Lobbies hosted on your same Wi-Fi or local network appear here automatically.",
-            )
-            self.lan_empty_row = Adw.ActionRow(
-                title=esc("Listening for LAN lobbies…"),
-                subtitle=esc("Ask the host to click 'Host & Launch', paste an Invite Code below, or switch to 'Online Browser' above."),
-            )
-            spinner = Gtk.Spinner(spinning=True, valign=Gtk.Align.CENTER)
-            self.lan_empty_row.add_prefix(spinner)
-            self.lan_group.add(self.lan_empty_row)
-            body.append(self.lan_group)
-
-            # View B: Online Server Browser (PsyNet Relay)
+            # Section 1: Public Online Lobbies (Online Browser - SM64CoopDX style)
             self._online_rows: list[Gtk.Widget] = []
             self.online_group = Adw.PreferencesGroup(
-                title=esc("Online Server Browser (PsyNet)"),
-                description=esc("Enter a psycoop_relay server address (hostname:27779) and click Refresh to see public online lobbies."),
+                title=esc("Public Online Lobbies"),
+                description=esc("Online Browser powered by PsyNet 2. Click Join on any public lobby below."),
             )
-            self.join_relay_row = Adw.EntryRow(
-                title="PsyNet Relay Server (hostname:27779)",
-                text=self.prefs.get("relay_server", ""),
-            )
-            self.join_relay_row.connect("changed", self._on_join_relay_changed)
-            self.join_relay_row.connect("entry-activated", self._on_refresh_online_lobbies)
-            self.test_join_relay_btn = make_button(
-                "Test",
-                self._on_test_join_relay,
-                icon="network-transmit-receive-symbolic",
-                styles=("flat",),
-            )
-            self.test_join_relay_btn.set_valign(Gtk.Align.CENTER)
-            self.join_relay_row.add_suffix(self.test_join_relay_btn)
-
+            self.online_search_row = Adw.EntryRow(title="Filter Public Lobbies (name, host, world, mode)")
+            self.online_search_row.connect("changed", lambda *_: self._render_filtered_online_lobbies())
             self.refresh_online_btn = make_button(
                 "Refresh",
                 self._on_refresh_online_lobbies,
@@ -1308,48 +1296,22 @@ def run_gui(
                 styles=("suggested-action", "pill"),
             )
             self.refresh_online_btn.set_valign(Gtk.Align.CENTER)
-            self.join_relay_row.add_suffix(self.refresh_online_btn)
-            self.online_group.add(self.join_relay_row)
-
-            self.join_recent_relays_row = Adw.ActionRow(title=esc("Recent Relays"))
-            self.join_recent_relays_flow = Gtk.FlowBox(
-                selection_mode=Gtk.SelectionMode.NONE,
-                row_spacing=4,
-                column_spacing=6,
-                max_children_per_line=4,
-                homogeneous=False,
-            )
-            self.join_recent_relays_flow.set_valign(Gtk.Align.CENTER)
-            self.join_recent_relays_row.add_suffix(self.join_recent_relays_flow)
-            self.join_recent_relays_row.set_visible(False)
-            self.online_group.add(self.join_recent_relays_row)
-
-            self.online_status_row = Adw.ActionRow(
-                title=esc("Relay Status"),
-                subtitle=esc("Enter a relay server address above and click Refresh."),
-            )
-            self.online_status_pill = make_pill("Not Connected")
-            self.online_status_pill.set_valign(Gtk.Align.CENTER)
-            self.online_status_row.add_suffix(self.online_status_pill)
-            self.online_group.add(self.online_status_row)
-
-            self.online_search_row = Adw.EntryRow(title="Filter Servers (name, host, world, mode)")
-            self.online_search_row.connect("changed", lambda *_: self._render_filtered_online_lobbies())
+            self.online_search_row.add_suffix(self.refresh_online_btn)
             self.online_group.add(self.online_search_row)
 
             self.online_empty_row = Adw.ActionRow(
-                title=esc("No online servers loaded yet"),
-                subtitle=esc("Enter a PsyNet relay server above and click Refresh, or join a private room under 'LAN & Invite Code'."),
+                title=esc("Loading public online lobbies..."),
+                subtitle=esc("Connecting to the PsyNet 2 directory. Click Refresh anytime or enter a Room Code below."),
             )
             self.online_group.add(self.online_empty_row)
             body.append(self.online_group)
 
-            # View C: Join by Invite Code, Direct IP, or Online Room Code
+            # Section 2: Join by Room Code / Invite
             self.direct_group = Adw.PreferencesGroup(
-                title="Join by Online Invite, Invite Code, Direct IP, or Room Code",
-                description="Paste a 1-step Online Invite (CAMP-482@host:27779), PSY-... Invite Code, IP:Port, or Room Code.",
+                title=esc("Join by Room Code or Invite"),
+                description=esc("Enter a bare Room Code (e.g. CAMP-571), Online Invite (CAMP-571@host:27779), psycoop:// link, PSY-... code, or IP:Port."),
             )
-            self.join_code_row = Adw.EntryRow(title="Online Invite, PSY-… Code, IP:Port, or Room", text="")
+            self.join_code_row = Adw.EntryRow(title="Room Code (CAMP-571), Invite, psycoop://, or IP:Port", text="")
             self.join_code_row.connect("changed", lambda *_: self._refresh_join_code_classification())
             self.join_code_row.connect("entry-activated", self._on_join_launch)
             paste_btn = Gtk.Button(
@@ -1364,25 +1326,98 @@ def run_gui(
 
             self.join_detect_row = Adw.ActionRow(
                 title=esc("Connection Target"),
-                subtitle=esc("Paste an Invite Code (PSY-...), Host IP:Port, or Online Room Code."),
+                subtitle=esc("Enter a bare Room Code (e.g. CAMP-571), full Online Invite, psycoop:// link, PSY-... code, or IP:Port."),
             )
             self.join_detect_pill = make_pill("Waiting")
             self.join_detect_pill.set_valign(Gtk.Align.CENTER)
             self.join_detect_row.add_suffix(self.join_detect_pill)
             self.direct_group.add(self.join_detect_row)
 
-            self.code_relay_row = Adw.EntryRow(
-                title="PsyNet Relay Server (for Online Room Codes)",
-                text=self.prefs.get("relay_server", ""),
-            )
-            self.code_relay_row.connect("changed", self._on_code_relay_changed)
-            self.code_relay_row.set_visible(False)
-            self.direct_group.add(self.code_relay_row)
-
             self.join_password_row = Adw.PasswordEntryRow(title="Lobby Password (if required)")
             self.join_password_row.connect("entry-activated", self._on_join_launch)
             self.direct_group.add(self.join_password_row)
             body.append(self.direct_group)
+
+            # Section 3: Live LAN Lobbies
+            self.lan_group = Adw.PreferencesGroup(
+                title="Live LAN Lobbies",
+                description="Lobbies hosted on your same Wi-Fi or local network appear here automatically.",
+            )
+            self.lan_empty_row = Adw.ActionRow(
+                title=esc("Listening for LAN lobbies..."),
+                subtitle=esc("Lobbies on your Wi-Fi appear automatically once a host clicks 'Host & Launch'."),
+            )
+            spinner = Gtk.Spinner(spinning=True, valign=Gtk.Align.CENTER)
+            self.lan_empty_row.add_prefix(spinner)
+            self.lan_group.add(self.lan_empty_row)
+            body.append(self.lan_group)
+
+            # Section 4: Advanced: Custom Server & Local Relay (collapsed by default)
+            self.join_adv_group = Adw.PreferencesGroup()
+            self.join_adv_expander = Adw.ExpanderRow(
+                title=esc("Advanced: Custom Server & Local Relay"),
+                subtitle=esc("Override the default PsyNet directory, test latency, or run a local relay"),
+                expanded=False,
+            )
+            self.join_relay_row = Adw.EntryRow(
+                title="Custom PsyNet Server (host:port)",
+                text=self.prefs.get("relay_server", ""),
+            )
+            self.join_relay_row.connect("changed", self._on_join_relay_changed)
+            self.join_relay_row.connect("entry-activated", self._on_refresh_online_lobbies)
+            self.test_join_relay_btn = make_button(
+                "Test / Ping",
+                self._on_test_join_relay,
+                icon="network-transmit-receive-symbolic",
+                styles=("flat",),
+            )
+            self.test_join_relay_btn.set_valign(Gtk.Align.CENTER)
+            self.join_relay_row.add_suffix(self.test_join_relay_btn)
+            self.join_adv_expander.add_row(self.join_relay_row)
+
+            self.online_status_row = Adw.ActionRow(
+                title=esc("Relay Status"),
+                subtitle=esc("Using auto-discovered PsyNet directory, or enter a custom host:port above."),
+            )
+            self.online_status_pill = make_pill("Connecting...")
+            self.online_status_pill.set_valign(Gtk.Align.CENTER)
+            self.online_status_row.add_suffix(self.online_status_pill)
+            self.join_adv_expander.add_row(self.online_status_row)
+
+            self.join_recent_relays_row = Adw.ActionRow(title=esc("Recent Relays"))
+            self.join_recent_relays_flow = Gtk.FlowBox(
+                selection_mode=Gtk.SelectionMode.NONE,
+                row_spacing=4,
+                column_spacing=6,
+                max_children_per_line=4,
+                homogeneous=False,
+            )
+            self.join_recent_relays_flow.set_valign(Gtk.Align.CENTER)
+            self.join_recent_relays_row.add_suffix(self.join_recent_relays_flow)
+            self.join_recent_relays_row.set_visible(False)
+            self.join_adv_expander.add_row(self.join_recent_relays_row)
+
+            self.join_local_relay_row = Adw.ActionRow(
+                title=esc("Local or Dedicated Relay Server"),
+                subtitle=esc("Start a local relay on UDP 27779 (LAN/testing or forwarded port), or run Docker Compose on a VPS."),
+            )
+            self.join_local_relay_btn = make_button(
+                "Start Local Relay",
+                self._on_toggle_local_relay,
+                icon="media-playback-start-symbolic",
+                styles=("suggested-action",),
+            )
+            self.join_local_relay_btn.set_valign(Gtk.Align.CENTER)
+            self.join_local_relay_row.add_suffix(self.join_local_relay_btn)
+            join_copy_cmd_btn = make_button(
+                "Copy Command", self._on_copy_relay_command, icon="edit-copy-symbolic", styles=("flat",)
+            )
+            join_copy_cmd_btn.set_valign(Gtk.Align.CENTER)
+            self.join_local_relay_row.add_suffix(join_copy_cmd_btn)
+            self.join_adv_expander.add_row(self.join_local_relay_row)
+
+            self.join_adv_group.add(self.join_adv_expander)
+            body.append(self.join_adv_group)
 
             return self._wrap_clamped_page(body)
 
@@ -1770,25 +1805,7 @@ def run_gui(
             if save:
                 self._save_prefs_from_ui()
 
-        def _on_join_view_toggled(self, btn: Gtk.ToggleButton, view: str) -> None:
-            if not btn.get_active():
-                return
-            self._apply_join_view_mode(view)
-
-        def _apply_join_view_mode(self, view: str) -> None:
-            if view not in ("lan", "online"):
-                view = "lan"
-            self._join_view_mode = view
-            btn = self._join_mode_btns.get(view)
-            if btn and not btn.get_active():
-                btn.set_active(True)
-            self.lan_group.set_visible(view == "lan")
-            self.direct_group.set_visible(view == "lan")
-            self.online_group.set_visible(view == "online")
-            if view == "online" and self.join_relay_row.get_text().strip():
-                self._on_refresh_online_lobbies()
-
-        def _sync_relay_text(self, value: str, source: str) -> None:
+        def _sync_relay_text(self, value: str, source: str, save: bool = True) -> None:
             if self._syncing_relay:
                 return
             self._syncing_relay = True
@@ -1796,7 +1813,6 @@ def run_gui(
                 for name, row in (
                     ("host", getattr(self, "host_relay_row", None)),
                     ("join", getattr(self, "join_relay_row", None)),
-                    ("code", getattr(self, "code_relay_row", None)),
                 ):
                     if row is not None and name != source and row.get_text().strip() != value:
                         row.set_text(value)
@@ -1805,16 +1821,14 @@ def run_gui(
             self._refresh_host_relay_status_hint()
             self._refresh_invite_code()
             self._refresh_join_code_classification()
-            self._save_prefs_from_ui()
+            if save:
+                self._save_prefs_from_ui()
 
         def _on_host_relay_changed(self, *_args) -> None:
             self._sync_relay_text(self.host_relay_row.get_text().strip(), "host")
 
         def _on_join_relay_changed(self, *_args) -> None:
             self._sync_relay_text(self.join_relay_row.get_text().strip(), "join")
-
-        def _on_code_relay_changed(self, *_args) -> None:
-            self._sync_relay_text(self.code_relay_row.get_text().strip(), "code")
 
         def _on_host_room_changed(self, *_args) -> None:
             self._refresh_invite_code()
@@ -1866,8 +1880,11 @@ def run_gui(
                             proc.kill()
                 except Exception:
                     pass
-            if update_ui and hasattr(self, "host_local_relay_btn"):
-                self.host_local_relay_btn.set_label("Start Local Relay")
+            if update_ui:
+                for attr in ("host_local_relay_btn", "join_local_relay_btn"):
+                    btn = getattr(self, attr, None)
+                    if btn is not None:
+                        btn.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Start Local Relay"))
 
         def _on_toggle_local_relay(self, *_args) -> None:
             proc = getattr(self, "_local_relay_proc", None)
@@ -1891,7 +1908,14 @@ def run_gui(
             ip = (self.lan_ip or "").strip() or "127.0.0.1"
             addr = f"{ip}:27779"
             self.host_relay_row.set_text(addr)
-            self.host_local_relay_btn.set_label("Stop Local Relay")
+            for attr in ("host_local_relay_btn", "join_local_relay_btn"):
+                btn = getattr(self, attr, None)
+                if btn is not None:
+                    btn.set_child(Adw.ButtonContent(icon_name="media-playback-stop-symbolic", label="Stop Local Relay"))
+            if hasattr(self, "host_adv_expander"):
+                self.host_adv_expander.set_expanded(True)
+            if hasattr(self, "join_adv_expander"):
+                self.join_adv_expander.set_expanded(True)
             self._refresh_invite_code()
             self._refresh_host_relay_status_hint()
             self._save_prefs_from_ui()
@@ -1974,7 +1998,6 @@ def run_gui(
                 return
             self.nav_list.select_row(self.nav_rows["join"])
             self.content_stack.set_visible_child_name("join")
-            self._apply_join_view_mode("lan")
             self.join_code_row.set_text(s)
             bundled = parse_online_invite(s)
             if bundled:
@@ -2038,11 +2061,10 @@ def run_gui(
 
         def _refresh_join_code_classification(self) -> JoinTargetInfo:
             raw = self.join_code_row.get_text().strip()
-            relay_raw = self.code_relay_row.get_text().strip()
+            relay_raw = self.join_relay_row.get_text().strip() or self._discovered_psynet
             info = classify_join_target(raw, relay_raw)
             self.join_detect_row.set_subtitle(esc(info.summary))
             has_bundled_relay = parse_online_invite(raw) is not None
-            self.code_relay_row.set_visible(info.kind == "room_code" and not has_bundled_relay)
             if info.kind == "invite_code":
                 self._set_pill_style(self.join_detect_pill, "Invite Code", "psy-pill-ready")
             elif info.kind == "direct_ip":
@@ -2055,7 +2077,7 @@ def run_gui(
                         "psy-pill-ready",
                     )
                 else:
-                    self._set_pill_style(self.join_detect_pill, "Needs Relay", "psy-pill-warn")
+                    self._set_pill_style(self.join_detect_pill, "Needs Server", "psy-pill-warn")
             elif info.kind in ("invalid_invite", "invalid"):
                 self._set_pill_style(self.join_detect_pill, "Invalid", "psy-pill-error")
             else:
@@ -2334,7 +2356,11 @@ def run_gui(
             self.prefs["game_dir"] = self.dir_row.get_text().strip()
             self.prefs["host_conn_mode"] = self._host_conn_mode
             if hasattr(self, "host_relay_row"):
-                self.prefs["relay_server"] = self.host_relay_row.get_text().strip()
+                relay_val = self.host_relay_row.get_text().strip()
+                if relay_val and self._discovered_psynet and relay_val.lower() == self._discovered_psynet.lower():
+                    self.prefs["relay_server"] = ""
+                else:
+                    self.prefs["relay_server"] = relay_val
             if hasattr(self, "host_room_row"):
                 self.prefs["room_code"] = self.host_room_row.get_text().strip()
             if hasattr(self, "host_server_name_row"):
@@ -2363,7 +2389,7 @@ def run_gui(
             mode_lbl = mode_full.split(" (")[0]
             is_coop = mode_id == "coop"
             lvl_code = "LLLL" if mode_id == "boss_rush" else ("CAMA" if (is_coop and not self.free_roam_override_row.get_active()) else self._current_start_level_code())
-            conn_lbl = "Online Relay" if self._host_conn_mode == "relay" else f"LAN {port}"
+            conn_lbl = "Online - PsyNet 2" if self._host_conn_mode == "relay" else f"LAN {port}"
             self.hero_badges_box.append(make_pill(conn_lbl, "psy-pill-accent"))
             self.hero_badges_box.append(make_pill(mode_lbl))
             self.hero_badges_box.append(make_pill(lvl_code))
@@ -2684,15 +2710,13 @@ def run_gui(
             if not lobbies:
                 self.lan_empty_row.set_visible(True)
                 self.lan_count_pill.set_visible(False)
-                self._join_mode_btns["lan"].set_label("LAN & Invite Code")
-                self.join_status_pill.set_label("Scanning LAN (UDP 27778)…")
+                self.join_status_pill.set_label("Scanning LAN (UDP 27778)...")
                 self.join_status_pill.remove_css_class("psy-pill-ready")
                 return True
 
             self.lan_empty_row.set_visible(False)
             self.lan_count_pill.set_label(str(len(lobbies)))
             self.lan_count_pill.set_visible(True)
-            self._join_mode_btns["lan"].set_label(f"LAN & Invite Code ({len(lobbies)})")
             noun = "Lobby" if len(lobbies) == 1 else "Lobbies"
             self.join_status_pill.set_label(f"{len(lobbies)} Live LAN {noun}")
             self.join_status_pill.add_css_class("psy-pill-ready")
@@ -2729,30 +2753,39 @@ def run_gui(
             return True
 
         def _on_refresh_online_lobbies(self, *_args) -> None:
-            raw = self.join_relay_row.get_text().strip()
+            self._refresh_online_lobbies(silent=False)
+
+        def _refresh_online_lobbies(self, silent: bool = False) -> None:
+            raw = self.join_relay_row.get_text().strip() or self._discovered_psynet
             parsed = parse_host_port(raw, 27779)
             if not parsed:
                 err = explain_relay_error(raw)
                 self.online_status_row.set_subtitle(esc(err))
                 self._set_pill_style(self.online_status_pill, "Invalid Address", "psy-pill-error")
-                self.show_toast(err, timeout=5)
+                if not silent:
+                    if hasattr(self, "join_adv_expander"):
+                        self.join_adv_expander.set_expanded(True)
+                    self.show_toast(err, timeout=5)
                 return
             rhost, rport = parsed
             self._online_query_seq += 1
             req_seq = self._online_query_seq
-            self.online_status_row.set_subtitle(esc(f"Querying {rhost}:{rport}…"))
-            self._set_pill_style(self.online_status_pill, "Scanning…", "psy-pill-accent")
+            self.online_status_row.set_subtitle(esc(f"Querying {rhost}:{rport}..."))
+            self._set_pill_style(self.online_status_pill, "Scanning...", "psy-pill-accent")
             if hasattr(self, "refresh_online_btn"):
                 self.refresh_online_btn.set_sensitive(False)
-            self.show_toast(f"Querying PsyNet relay {rhost}:{rport}…")
+            if not silent:
+                self.show_toast(f"Refreshing public online lobbies from {rhost}:{rport}...")
 
             def worker():
                 res = query_relay_lobbies_ex(rhost, rport)
-                GLib.idle_add(self._apply_online_lobbies, req_seq, rhost, rport, res)
+                GLib.idle_add(self._apply_online_lobbies, req_seq, rhost, rport, res, silent)
 
             threading.Thread(target=worker, daemon=True).start()
 
-        def _apply_online_lobbies(self, req_seq: int, rhost: str, rport: int, res: RelayQueryResult) -> bool:
+        def _apply_online_lobbies(
+            self, req_seq: int, rhost: str, rport: int, res: RelayQueryResult, silent: bool = False
+        ) -> bool:
             if req_seq != self._online_query_seq:
                 return False
             if hasattr(self, "refresh_online_btn"):
@@ -2766,7 +2799,8 @@ def run_gui(
                 self._set_pill_style(self.online_status_pill, f"Online ({res.latency_ms} ms)", "psy-pill-ready")
             else:
                 self._set_pill_style(self.online_status_pill, "Unreachable", "psy-pill-error")
-                self.show_toast(res.message, timeout=5)
+                if not silent:
+                    self.show_toast(res.message, timeout=5)
             self._render_filtered_online_lobbies(reachable=res.reachable)
             return False
 
@@ -2795,8 +2829,8 @@ def run_gui(
                         self.online_empty_row.set_title(esc(f"No servers match '{query}'"))
                         self.online_empty_row.set_subtitle(esc("Clear the search filter to see all public online lobbies."))
                     else:
-                        self.online_empty_row.set_title(esc(f"Connected to {rhost}:{rport} (0 public servers active)"))
-                        self.online_empty_row.set_subtitle(esc("Host a public room from Host Game, or join a private room under 'LAN & Invite Code'."))
+                        self.online_empty_row.set_title(esc(f"No public lobbies active on {rhost}:{rport}"))
+                        self.online_empty_row.set_subtitle(esc("Host a public lobby from Host Game, or enter a private Room Code below."))
                 return
             self.online_empty_row.set_visible(False)
             for room in rooms:
@@ -2923,6 +2957,8 @@ def run_gui(
                     err = explain_relay_error(raw_relay)
                     self.host_relay_status_row.set_subtitle(esc(err))
                     self._set_pill_style(self.host_relay_status_pill, "Invalid Address", "psy-pill-error")
+                    if hasattr(self, "host_adv_expander"):
+                        self.host_adv_expander.set_expanded(True)
                     self.show_toast(err, timeout=5)
                     return
                 rhost, rport = parsed_relay
@@ -2993,8 +3029,7 @@ def run_gui(
             raw = self.join_code_row.get_text().strip()
             pw = self.join_password_row.get_text().strip()
             if not raw:
-                self._apply_join_view_mode("lan")
-                self.show_toast("Click Join on a LAN lobby, or paste an Invite Code, Room Code, or IP:Port.")
+                self.show_toast("Click Join on a public or LAN lobby, or enter a Room Code (e.g. CAMP-571), Invite, or IP:Port.")
                 return
             info = self._refresh_join_code_classification()
             if info.kind in ("invite_code", "direct_ip") and info.ready:
@@ -3024,8 +3059,10 @@ def run_gui(
                         info.host, info.port, "", info.host, info.port, info.room_code, password=pw
                     )
                     return
-                err = explain_relay_error(self.code_relay_row.get_text().strip())
-                self.show_toast(f"Room '{info.room_code}' needs a PsyNet Relay Server: {err}", timeout=5)
+                if hasattr(self, "join_adv_expander"):
+                    self.join_adv_expander.set_expanded(True)
+                err = explain_relay_error(self.join_relay_row.get_text().strip())
+                self.show_toast(f"Room '{info.room_code}' needs a PsyNet server: {err}", timeout=5)
                 return
             self.show_toast(info.summary, timeout=5)
 
