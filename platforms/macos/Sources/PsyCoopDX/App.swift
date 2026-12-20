@@ -1135,36 +1135,6 @@ struct PillBadge: View {
     }
 }
 
-struct AppBrandIcon: View {
-    let size: CGFloat
-
-    private static let loadedImage: NSImage? = {
-        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "png"),
-           let img = NSImage(contentsOf: url) {
-            return img
-        }
-        return NSApp.applicationIconImage
-    }()
-
-    var body: some View {
-        if let nsImg = Self.loadedImage {
-            Image(nsImage: nsImg)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: size, height: size)
-        } else {
-            RoundedRectangle(cornerRadius: size * 0.22)
-                .fill(LinearGradient(
-                    colors: [Color(red: 0.17, green: 0.09, blue: 0.30), Color(red: 0.08, green: 0.33, blue: 0.30)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
-                .frame(width: size, height: size)
-        }
-    }
-}
-
 struct KbdBadge: View {
     let text: String
 
