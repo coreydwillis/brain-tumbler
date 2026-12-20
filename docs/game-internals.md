@@ -2,7 +2,7 @@
 
 See also [File Formats](game-files.md), and the [list of every game function](game-reference/functions.md).
 
-This clean-room technical reference documents verified engine interfaces, Lua 4.0 conventions, packfile layouts, and cross-platform binary hooks used by `psycoopdx`. Research incorporates public progress and factual symbol maps from [DrDecki/psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) (GPL-3.0; no source code is copied into `psycoopdx`).
+What psycoopdx relies on inside the game: its scripting engine, model rules, script functions and where psycoopdx hooks in on each system. Some facts and symbol names come from [DrDecki/psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) (GPL-3.0). No code is copied from it.
 
 ---
 
@@ -35,7 +35,7 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
   - `characters/boyd.plb` - `MMI1`, `ASGR`; idle `anims/boyd/idle1.jan`
 - **Critical `EPlayerEntity::SetupMesh` constraint:**
   - `LoadNewPlayerMesh(path)` calls `EPlayerEntity::SetupMesh`, which unconditionally looks up `hatRoot_1`, `headJEnd_1`, `PackRootJ_1`, and `spineJC_1` and calls `pHatSkel->Constrain(...)` without a null check. Calling `LoadNewPlayerMesh` on an NPC mesh crashes with a null dereference.
-  - `psycoopdx` instead spawns a physics-disabled visual avatar (`Global.OtherEntities.Mover`, fallback `Global.Props.Geometry`), ignores collisions with `Global.player`, loads the NPC `.plb`, and hides Raz via `SetEntityVisible(Global.player, 0)`. If the NPC `.plb` is not packed in the current level, `psycoopdx` cleanly falls back to `characters/dartnew.plb` tinted with `SetEntityColor(ent, r, g, b)`.
+  - `psycoopdx` instead spawns a physics-disabled visual avatar (`Global.OtherEntities.Mover`, fallback `Global.Props.Geometry`), ignores collisions with `Global.player`, loads the NPC `.plb`, and hides Raz via `SetEntityVisible(Global.player, 0)`. If the NPC `.plb` is not packed in the current level, `psycoopdx` falls back to `characters/dartnew.plb` tinted with `SetEntityColor(ent, r, g, b)`.
 
 ---
 
@@ -44,7 +44,7 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 | Function | Verified Signature | Purpose in `psycoopdx` |
 |---|---|---|
 | `SpawnScript` | `(className, instanceName)` | Spawns `Global.OtherEntities.Mover` / `Global.Props.Geometry` puppets & avatars (`common.lpf`) |
-| `KillScript` | `(entity)` | Despawns puppets/avatars cleanly on disconnect or level transition |
+| `KillScript` | `(entity)` | Removes puppets and avatars on disconnect or level change |
 | `LoadMesh` | `(entity, path [, isCommon]) -> 1\|nil` | Loads `.plb` onto puppets/avatars; returns `nil` safely when mesh is absent from current `.ppf` |
 | `LoadAnim` | `(entity, fullPath, blendSec, loop)` | Plays `anims/dartnew/<file>` on Raz-rigged puppets and native idle `.jan` on NPC puppets |
 | `GetCurrentAnimName` | `(entity) -> string` | Returns bare filename (e.g. `listen.jan`); normalized to `anims/dartnew/<file>` in C++ |

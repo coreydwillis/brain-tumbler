@@ -39,6 +39,8 @@ All three then do the same steps:
 | Levels | `src/mods/world_registry.h` |
 | Game modes, rules, chat commands | `src/mods/gamemode_manager.cpp`, `src/net/network_manager.cpp` |
 | Packets | `src/net/packet.h`, `src/net/network_manager.cpp` |
+| Effects on other players | [Effects on Other Players](#effects-on-other-players) |
+| Character portraits | [Character Portraits](game-files.md#character-portraits) |
 | Settings | `src/core/config.h`, and every launcher |
 
 The launchers are separate programs that must offer the same features:
@@ -50,6 +52,8 @@ The launchers are separate programs that must offer the same features:
 | macOS | `platforms/macos/Sources/PsyCoopDX/App.swift` | `Sources/LauncherCore/PsyCoopCore.swift` |
 
 `parity/features.json` lists where each feature is in each launcher, and `scripts/check_parity.py` fails if one is missing. Windows writes settings to `psycoopdx.ini`. Linux and macOS pass them as `PSYCOOP_*` environment variables. Windows launcher code must build as C# 7.3.
+
+The **Online** list on the Join page refreshes every 5 seconds, or every 15 while another window is in front. The time is set by `ONLINE_REFRESH_SECONDS` on Linux, `OnlineRefreshSeconds` on Windows and `onlineRefreshSeconds` on macOS. Hosts send their room to the server every 5 seconds, so asking more often shows nothing new.
 
 ## The Lua Bridge
 
@@ -68,6 +72,26 @@ psycoopdx controls the game by running Lua text in the game's own Lua 4.0. The f
 | `3` | Other players: creating, moving, naming |
 | `3b` | Player collision, items, Collective Unconscious, King of the Mind spots |
 | `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, revive, checkpoints |
+
+### Effects on Other Players
+
+The game plays its own effects for your character. Other players are models without the game's player script, so psycoopdx adds theirs:
+
+- `__psycoop_sync_actor_fx` adds objects that stay attached: the punching arm, levitation bubble and beam.
+- `__psycoop_sync_actor_particles` starts particle effects. It runs every frame for each player you can see, and picks effects from the player's animation name and the `kFx` bits in `src/sync/sync_types.h`.
+- `__psycoop_burst_fx` plays one effect class. At most four run at once, and each stops after 26 ticks.
+
+Use the class the game uses for the same move, and play it as often as the game does. Find classes in [scripts.md](game-reference/scripts.md) by searching for `global.effects`. Check which levels have them: Black Velvetopia has its own versions, named `Global.Effects.BVRaz.BV...`.
+
+| Move | Effect | When |
+| :--- | :--- | :--- |
+| Ground slam | `PalmBombFX` | Once, when `palmbomb_end` starts |
+| Crane chop | `MeleeCraneFX` | Once, when `crane` starts |
+| Double jump | `PsiBallRingsBounceFX`, `BallPopFX` | Every 18 ticks at most |
+| Psi blast | `PsiBlastFX`, `PsiRailFX` | Every 10 ticks at most |
+| Hurt | `RazDamageFX` | Every 16 ticks at most |
+
+For a move with one impact, remember the last state and play the effect when it changes, as `__psycoop_fx_slam` does. A timer such as `__psycoop_fx_ready` repeats for as long as the animation lasts.
 
 ### Rules for Bridge Code
 

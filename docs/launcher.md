@@ -27,7 +27,7 @@ The launcher opens directly on **Join Game** so you can jump into a lobby right 
 - **Lobby Password (Optional):** Protected with salted SHA-256 hashing before transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
 
 ### 3. Your Profile
-- **Player Name & Playable Character:** Set your name and choose from **68 playable characters** with search filtering and local runtime character portraits extracted from your own game files.
+- **Player Name & Playable Character:** Set your name and choose from **68 playable characters** with search. Portraits are made from your own game files the first time.
 - **Game Directory & HUD Preferences:** Configure your *Psychonauts* install path if auto-detection needs an override, toggle Psychic Compass Radar (`show_radar`) and Compact HUD (`compact_hud`), and toggle **PsyNet 2 Relay Only** if you prefer not to share ICE network candidates with peers.
 
 ### 4. Controls & Guide
@@ -46,8 +46,8 @@ If [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) 
 - **Windows:** Applies `windows_high_dpi_fix` (`HIGHDPIAWARE`), `windows_compat_mode` (`WINXPSP3`), and `windows_limit_cpu_cores` (2-core CPU affinity).
 
 ### Host Quit & Disconnect Handling
-- When the Host exits cleanly or leaves via `F12` (`⌥⌫` on macOS), all connected clients are notified immediately (`PeerDisconnect`), remote puppets despawn, an alert sound plays, and clients return cleanly to the Main Menu (`STMU`).
-- If a Host crashes or drops off the network unexpectedly, clients display a red **Host Connection Lost - Reconnecting...** countdown banner for 8 seconds before returning cleanly to the Main Menu.
+- When the Host exits or leaves via `F12` (`⌥⌫` on macOS), all connected clients are notified immediately (`PeerDisconnect`), remote puppets despawn, an alert sound plays, and clients return to the Main Menu (`STMU`).
+- If a Host crashes or drops off the network unexpectedly, clients display a red **Host Connection Lost - Reconnecting...** countdown banner for 8 seconds before returning to the Main Menu.
 
 ---
 
