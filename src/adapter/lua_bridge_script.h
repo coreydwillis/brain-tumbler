@@ -3585,14 +3585,14 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
         if ent then __psycoop_set_ent_visible(ent, 0) end
     end
 
-    function __psycoop_local_emote_fx(animPath)
+    function __psycoop_local_emote_fx(animPath, ticks)
         local tgt = __psycoop_local_avatar or (Global and Global.player)
         if tgt and SetEntityAuraColor then
             if EnableAuras then EnableAuras(1) end
             SetEntityAuraColor(tgt, 1.0, 0.85, 0.25, 1.0)
             __psycoop_emote_aura_ticks = 66
         end
-        __psycoop_local_emote_ticks = 66
+        __psycoop_local_emote_ticks = ticks or 66
 )lua"
 R"lua(        __psycoop_local_emote_override = (type(animPath) == "string") and animPath or ""
         if tgt and __psycoop_local_emote_override ~= "" and LoadAnim then
@@ -3605,10 +3605,10 @@ R"lua(        __psycoop_local_emote_override = (type(animPath) == "string") and 
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk1a = R"lua(
-    function __psycoop_remote_emote_fx(id, animPath)
+    function __psycoop_remote_emote_fx(id, animPath, ticks)
         local puppet = __psycoop_puppets[id]
         if not puppet or (IsDead and IsDead(puppet) == 1) then return end
-        __psycoop_puppet_emote_ticks[id] = 66
+        __psycoop_puppet_emote_ticks[id] = ticks or 66
         if not __psycoop_puppet_emote_override then __psycoop_puppet_emote_override = {} end
         __psycoop_puppet_emote_override[id] = (type(animPath) == "string") and animPath or ""
         if __psycoop_puppet_emote_override[id] ~= "" and LoadAnim then
@@ -4961,6 +4961,11 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
         if __psycoop_local_avatar_raz_rig == 1 then
             if (__psycoop_local_emote_ticks or 0) > 0 then
                 __psycoop_local_emote_ticks = __psycoop_local_emote_ticks - 1
+                if __psycoop_is_moving_anim(__psycoop_anim) == 1 or __psycoop_is_jump_anim(__psycoop_anim) == 1 or __psycoop_is_combat_or_psi_anim(__psycoop_anim) == 1 then
+                    __psycoop_local_emote_ticks = 0
+                end
+            end
+            if (__psycoop_local_emote_ticks or 0) > 0 then
                 local em = __psycoop_local_emote_override or ""
                 if em ~= "" and em ~= __psycoop_local_avatar_anim then
                     __psycoop_load_raz_anim_smart(__psycoop_local_avatar, em)

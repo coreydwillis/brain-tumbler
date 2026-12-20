@@ -1,5 +1,7 @@
 #pragma once
 
+#include "mods/emote_tables.h"
+
 #include "sync/sync_types.h"
 #include <algorithm>
 #include <cctype>
@@ -769,93 +771,60 @@ public:
         return kBuiltins;
     }
 
-    // Selects a distinct verified animation for each of the 8 Emote Wheel slots (0..7)
-    // matching the character's exact skeleton (Raz rig vs Campkids vs unique NPC rig).
+    // Animation for an Emote Wheel slot (0..7), always from the character's own skeleton.
     static std::string select_emote_anim(const CharacterDefinition& cdef, int slot) {
         const int s = ((slot % 8) + 8) % 8;
-        if (cdef.uses_raz_rig) {
-            static constexpr const char* kRazEmotes[8] = {
-                "anims/dartnew/idle_bowandwave.jan",      // 0: Wave
-                "anims/dartnew/dance02.jan",              // 1: Cheer
-                "anims/dartnew/etherdance.jan",           // 2: Dance
-                "anims/dartnew/rail_taunt_spineja_1.jan", // 3: Taunt ("Eh, eh-eh!")
-                "anims/dartnew/dance01.jan",              // 4: Laugh
-                "anims/dartnew/gogglesup_spineja.jan",    // 5: Help
-                "anims/dartnew/givecard_idle.jan",        // 6: Follow
-                "anims/dartnew/kissbrain_idle.jan",       // 7: GG
-            };
-            return kRazEmotes[s];
-        }
-        const bool is_campkid = (cdef.npc_move_anim.find("anims/campkids/") != std::string::npos);
-        if (is_campkid) {
-            switch (s) {
-                case 0: return cdef.npc_emote_anim.empty() ? "anims/campkids/hideseeklook1.jan" : cdef.npc_emote_anim;
-                case 1: return "anims/campkids/jumpjoy01.jan";
-                case 2: return "anims/campkids/dance01.jan";
-                case 3: return "anims/campkids/angry_phoebe.jan";
-                case 4: return "anims/campkids/dance07.jan";
-                case 5: return "anims/campkids/cower01.jan";
-                case 6: return "anims/campkids/hideseeklook1.jan";
-                case 7: return cdef.npc_emote_anim.empty() ? "anims/campkids/dance01.jan" : cdef.npc_emote_anim;
-                default: break;
+        const std::string& emote = cdef.npc_emote_anim;
+        // Campers with a dance of their own keep it
+        if (s == 2 && emote.rfind("anims/campkids/dance", 0) == 0) return emote;
+        const std::string rig_path = cdef.uses_raz_rig ? std::string("anims/dartnew/")
+                                   : !cdef.npc_move_anim.empty() ? cdef.npc_move_anim : cdef.npc_idle_anim;
+        // Lili shares the campers' run cycle but not their skeleton, so check her emote folder first
+        for (const std::string& path : {emote, rig_path}) {
+            for (const auto& row : kEmoteAnimRows) {
+                if (path.rfind(row.rig_prefix, 0) != 0) continue;
+                if (!row.slots[s].empty()) return std::string(row.slots[s]);
             }
         }
-        if (cdef.id == CharacterId::BobbyZilch && s == 3) {
-            return "anims/bobby/a_taunt01.jan"; // Iconic Bobby Zilch mocking taunt ("Eh, eh-heh!")
-        }
-        // Unique NPC skeleton: rotate through verified native gesture/action/jump/hurt/emote .jan files
-        const std::string primary_emote = !cdef.npc_emote_anim.empty() ? cdef.npc_emote_anim : cdef.npc_idle_anim;
-        const std::string action = !cdef.npc_action_anim.empty() ? cdef.npc_action_anim : primary_emote;
-        const std::string jump = !cdef.npc_jump_anim.empty() ? cdef.npc_jump_anim : primary_emote;
-        const std::string hurt = !cdef.npc_hurt_anim.empty() ? cdef.npc_hurt_anim : primary_emote;
+        // No dedicated gesture: fall back to the character's verified generic animations
+        const std::string primary = !emote.empty() ? emote : cdef.npc_idle_anim;
         switch (s) {
-            case 0: return primary_emote; // Wave
-            case 1: return jump;          // Cheer
-            case 2: return primary_emote; // Dance
-            case 3: return action;        // Taunt
-            case 4: return primary_emote; // Laugh
-            case 5: return hurt;          // Help
-            case 6: return action;        // Follow
-            case 7: return primary_emote; // GG
-            default: return primary_emote;
+            case 1: return !cdef.npc_jump_anim.empty() ? cdef.npc_jump_anim : primary;     // Cheer
+            case 3: return !cdef.npc_action_anim.empty() ? cdef.npc_action_anim : primary; // Taunt
+            case 5: return !cdef.npc_hurt_anim.empty() ? cdef.npc_hurt_anim : primary;     // Help
+            default: return primary;
         }
     }
 
-    // Selects a distinct character-specific voice cue for each Emote Wheel slot (0..7).
-    static std::string select_emote_voice_cue(const CharacterDefinition& cdef, int slot) {
+    struct EmoteVoice {
+        std::string cue;
+        std::string bank; // Sound bank holding the cue, or "" when it is always loaded
+    };
+
+    // Voice line for an Emote Wheel slot (0..7), chosen by what the character says in it.
+    static EmoteVoice select_emote_voice(const CharacterDefinition& cdef, int slot) {
         const int s = ((slot % 8) + 8) % 8;
-        // Signature "Eh, eh-eh!" mocking taunt voice lines for Bobby Zilch & Raz (bbvoice.isb)
-        if (s == 3) {
-            if (cdef.id == CharacterId::BobbyZilch) return "BBLI009BZ";
-            if (cdef.uses_raz_rig) return "BBAP008RA";
+        const std::string first = cdef.sfx_emote.substr(0, cdef.sfx_emote.find('|'));
+        // Voice cues are named AAAA000XX, where XX is the speaker
+        const bool spoken = first.size() == 9 && first.find_first_of("0123456789") == 4;
+        if (!spoken) return {first.empty() ? std::string("MenuPopup") : first, ""};
+        const std::string speaker = first.substr(7);
+        for (const auto& row : kEmoteCueRows) {
+            if (row.speaker != speaker) continue;
+            std::string_view pick = row.slots[s];
+            // Dance, GG and Cheer may borrow another happy line. The rest stay neutral, because a
+            // line that means something else is worse than none.
+            if (pick.empty() && (s == 2 || s == 7)) pick = row.slots[1];
+            if (pick.empty() && (s == 1 || s == 2 || s == 7)) pick = row.slots[4];
+            if (pick.empty()) break;
+            const std::size_t at = pick.find('@');
+            return {std::string(pick.substr(0, at)), std::string(pick.substr(at + 1))};
         }
-        std::vector<std::string> pool;
-        auto push_pipe = [&](const std::string& pipe_str) {
-            std::size_t start = 0;
-            while (start < pipe_str.size()) {
-                const std::size_t bar = pipe_str.find('|', start);
-                const std::string tok = (bar == std::string::npos) ? pipe_str.substr(start) : pipe_str.substr(start, bar - start);
-                if (!tok.empty() && std::find(pool.begin(), pool.end(), tok) == pool.end()) {
-                    pool.push_back(tok);
-                }
-                if (bar == std::string::npos) break;
-                start = bar + 1;
-            }
-        };
-        push_pipe(cdef.sfx_emote);
-        for (const auto& line : cdef.sfx_spawn_lines) {
-            if (!line.empty() && std::find(pool.begin(), pool.end(), line) == pool.end()) {
-                pool.push_back(line);
-            }
-        }
-        if (pool.empty()) {
-            push_pipe(cdef.sfx_ping);
-        }
-        if (pool.empty()) {
-            return cdef.sfx_select.empty() ? "MenuPopup" : cdef.sfx_select;
-        }
-        const std::size_t idx = static_cast<std::size_t>(((slot % 8) + 8) % 8) % pool.size();
-        return pool[idx];
+        return {"MenuPopup", ""};
+    }
+
+    static std::string select_emote_voice_cue(const CharacterDefinition& cdef, int slot) {
+        return select_emote_voice(cdef, slot).cue;
     }
 
     static std::optional<CharacterDefinition> find_by_short_name(std::string query) {
