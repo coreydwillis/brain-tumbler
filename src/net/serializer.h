@@ -231,7 +231,7 @@ public:
         h.type = static_cast<PacketType>(read_u8());
         h.sender_global_index = read_u8();
         h.payload_size = read_u16();
-        if (h.magic != 0x5043 || h.protocol_version != 1 || h.payload_size > remaining()) {
+        if (h.magic != 0x5043 || h.protocol_version != kProtocolVersion || h.payload_size > remaining()) {
             ok_ = false;
         } else {
             size_ = pos_ + h.payload_size;

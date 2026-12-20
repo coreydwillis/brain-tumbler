@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide walks you through installing `psycoopdx` (`v1.4.0`) and starting your first multiplayer session.
+This guide walks you through installing `psycoopdx` (`v1.5.0`) and starting your first multiplayer session.
 
 ## 1. Install `psycoopdx`
 
@@ -64,7 +64,7 @@ Set your display name and character (68 playable characters) anytime in **Your P
 - `F2` (`⌥2` on Mac): MP Menu.
 - `F3` or `/` (`⌥3` or `/` on Mac): Chat and commands.
 - `F9` (`⌥9` on Mac): Player Roster, ping, and scores (`Tab` stays bound to the native Stats screen).
-- `B`: Emote Wheel (no `1-9` hotkey conflicts).
+- `B`: Emote Wheel. Point with the mouse and click.
 - `E`: Enter Hub and World Portals.
 
 Check the **Controls & Guide** tab in the launcher for the full key list.

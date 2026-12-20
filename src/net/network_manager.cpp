@@ -3485,9 +3485,10 @@ void CoopNetworkManager::send_relay_register() {
     const std::string lvl = last_local_level_.empty() ? (start_level_.empty() ? "CAMA" : start_level_) : last_local_level_;
     const std::string sname = server_name_.empty() ? (safe_host_name + "'s Lobby") : server_name_;
     std::ostringstream oss;
-    oss << "PSYRELAY1|REGISTER2|" << relay_room_code_ << "|" << std::max(1, count) << "|"
+    oss << "PSYRELAY1|REGISTER3|" << relay_room_code_ << "|" << std::max(1, count) << "|"
         << static_cast<int>(kMaxPlayers) << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
-        << (public_listing_ ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname;
+        << (public_listing_ ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname
+        << "|psychonauts|" << static_cast<unsigned>(kProtocolVersion);
     const std::string msg = oss.str();
     transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(msg.begin(), msg.end()));
 }
@@ -3532,7 +3533,9 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     } else if (cmd == "TAKEN" && role_ == NetworkRole::Host) {
         adapter.show_hud_message("[psycoopdx] PsyNet room code already in use: " + relay_room_code_);
     } else if (cmd == "INVALID_ROOM") {
-        adapter.show_hud_message("[psycoopdx] The relay rejected the room settings. Check that both builds are current.");
+        adapter.show_hud_message("[psycoopdx] The relay rejected the room settings. Check that PsyCoopDX is current.");
+    } else if (cmd == "UNSUPPORTED_GAME") {
+        adapter.show_hud_message("[psycoopdx] This PsyNet server doesn't host Psychonauts rooms.");
     } else if (cmd == "INVALID_NAME") {
         adapter.show_hud_message("[psycoopdx] Invalid lobby or player name. Check length and unsupported characters.");
     } else if (cmd == "BLOCKED_NAME") {

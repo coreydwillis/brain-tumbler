@@ -1,6 +1,6 @@
 # Using the Launcher
 
-`psycoopdx` (`v1.4.0`) ships native GUI launchers for all three platforms:
+`psycoopdx` (`v1.5.0`) ships native GUI launchers for all three platforms:
 - **Windows:** Native Fluent desktop app installed via `PsyCoopDX_<version>_Windows_Setup.exe` that stages `dinput8.dll` automatically.
 - **Linux:** GTK4 / libadwaita app distributed as Flatpak (`io.github.coreydwillis.PsyCoopDX`), `.deb` (Ubuntu/Debian/Mint), and `.pkg.tar.zst` (Arch Linux).
 - **macOS:** Native SwiftUI app bundle (`psycoopdx.app` inside `.dmg`) with built-in updater and `⌥+2`..`⌥+⌫` Option hotkeys.
@@ -22,7 +22,7 @@ The launcher opens directly on **Join Game** so you can jump into a lobby right 
   2. **LAN / Direct IP:** Broadcasts on local Wi-Fi (`UDP 27778`) and displays your `PSY-XXXX-XXXX-XXXX` invite code and UDP port (`27777`) for local network, Tailscale, or port-forwarded UDP sessions.
   - **Advanced: Custom Server & Local Relay:** Expand to use a self-hosted PsyNet 2 directory or launch a local `psycoop_relay` process.
 - **Dynamic Share Card:** Updates at the top of Host Game with 1-click **Copy Code** for your short room code (`CAMP-571`), full online invite, or `PSY-...` LAN/Direct IP code.
-- **Always-On Host Mode (Dedicated Lobby):** Toggle to run a 24/7 lobby from a spare PC. Enables drop-in/drop-out play, automatic party mode rotation (`/playlist`), and player voting (`/vote <mode>`, `/vote rule <rule>`). See [PsyNet 2 Server Admin Guide](server-admin-guide.md#5-always-on-dedicated-host-mode) for details.
+- **Always-On Host Mode (Dedicated Lobby):** Toggle to run a 24/7 lobby from a spare PC. Enables drop-in/drop-out play, automatic party mode rotation (`/playlist`), and player voting (`/vote <mode>`, `/vote rule <rule>`). See [Host Admin Guide](server-admin-guide.md#always-on-dedicated-host-mode) for details.
 - **Gamemode, Starting World & Server Rules:** Pick any of the **15 built-in modes** (`Co-op Campaign`, `Free-Roam Hangout`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`), Co-op Save Slots 1-3, Gated vs Free-Roam progression, Unlock All Powers/Items, Peaceful Mode (`Enemies Attack`), Player Collision, Friendly Fire, Co-op Revive, Shared Healing, Enemy Difficulty Scaling, Gravity, Player Speed, Character Scale (50%-175%), and One-Hit KO Challenge.
 - **Lobby Password (Optional):** Protected with salted SHA-256 hashing before transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
 
@@ -36,7 +36,7 @@ The launcher opens directly on **Join Game** so you can jump into a lobby right 
 ### Player and Server Names
 All launchers check player names, server names, and room codes locally. They refresh the [shared English list](https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt) weekly and fall back to the bundled list offline. Names are never sent to the list provider. Matching uses whole words, phrases, and common digit substitutions.
 
-Edit `moderation/blocked-names.txt` (one lowercase word or phrase per line, keep the header), then run `python scripts/sync_names.py` before committing. CI checks every copy. Hosts enforce the bundled list on joining players. Server operators can also live-reload `deploy/admin/blocked-names.txt` and `deploy/admin/banned-ips.txt` with `scripts/psynet_admin.py` (see [PsyNet 2 Server Admin Guide](server-admin-guide.md)).
+Edit `moderation/blocked-names.txt` (one lowercase word or phrase per line, keep the header), then run `python scripts/sync_names.py` before committing. CI checks every copy. Hosts enforce the bundled list on joining players. PsyNet 2 servers have their own list (see the [psynet-server admin guide](https://github.com/coreydwillis/psynet-server/blob/main/docs/admin-guide.md)).
 
 ### Psychonauts Launcher Fixes & Settings Sync
 If [Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher) is installed on the same system, `psycoopdx` automatically reads its `config.json` (preferring the most recently modified native or Flatpak config on Linux) and keeps your fixes active during multiplayer (displaying a **Launcher Fixes Synced** badge):
@@ -61,7 +61,7 @@ mode = host              ; host | client | standby
 host = 127.0.0.1         ; Host IP (used when mode = client in LAN / Direct IP mode)
 port = 27777             ; UDP lobby port
 name = Raz               ; Display name
-character = raz          ; Any of the 60 playable character IDs (raz, lili, dogen, sasha, milla, ford, crispin, kochamara, ...)
+character = raz          ; Any of the 68 playable character IDs (raz, lili, dogen, sasha, milla, ford, crispin, kochamara, ...)
 gamemode = coop          ; coop | freeroam | battle_royale | hide_and_seek | tag | figment_hunt | king_of_the_mind | mental_race | infection | boss_rush | keep_away | floor_is_lava | freeze_tag | hot_potato | bounty_hunt
 dedicated_host = false   ; true = Always-On Host Mode (Dedicated Lobby) with auto-rotating playlist & /vote
 enemies_attack = true    ; true = normal enemy/boss AI | false = Peaceful Mode (default in freeroam)

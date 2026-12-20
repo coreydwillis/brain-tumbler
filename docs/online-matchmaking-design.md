@@ -1,5 +1,7 @@
 # Open-Source Online Matchmaking & Nebula Friend-Invite Design
 
+> **This is the original plan, kept for its reasoning.** Online play was built as PsyNet 2, which works differently: see [Host a PsyNet 2 Server](psynet-2.md) and the [PsyNet protocol](https://github.com/coreydwillis/psynet-server/blob/main/docs/protocol.md). The Nebula friend invites weren't built.
+
 `psycoopdx` uses a permissive **MIT-licensed** networking stack so every platform (Windows, macOS, Linux, GOG, and Steam) can play together without proprietary SDKs or developer-portal keys.
 
 ## Why Not GOG Galaxy `IMatchmaking` Inside *Psychonauts*?

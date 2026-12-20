@@ -1,0 +1,163 @@
+# Working on psycoopdx Without the Game
+
+This is the map for changing psycoopdx when you can't run Psychonauts, for example when you only have this repository. It covers where things are, how a frame runs, and what you can and can't check.
+
+Read [Game Internals](game-internals.md) for how the game behaves, and [File Formats](game-files.md) for how to look up game functions, scripts, animations and sounds.
+
+## How One Frame Runs
+
+Each system calls into psycoopdx once per drawn frame:
+
+| System | File | Called from |
+| :--- | :--- | :--- |
+| Windows | `src/core/dll_main.cpp` | `tick_win32_game_frame`, from Direct3D 9 `Present` |
+| Linux | `src/adapter/linux_preload_adapter.cpp` | `SDL_GL_SwapBuffers` |
+| macOS | `src/adapter/macos_dylib_adapter.cpp` | `flushBuffer` |
+
+All three then do the same steps:
+
+1. `net.tick` reads the player from the game, sends and receives packets, and moves the other players.
+2. `gamemode.tick` runs the mode's rules, and `mods.tick` runs Lua mods.
+3. The keyboard and mouse are read into an `OverlayKeySnapshot`.
+4. `overlay.tick` handles chat, menus and the emote wheel.
+5. `tick_gamemode_effects` applies the results to the game, including pausing the player.
+6. The overlay is drawn.
+
+**The three files are near copies. A change to one usually belongs in all three.** Shared logic goes in a header that all of them include.
+
+## Where to Make a Change
+
+| To change | Edit |
+| :--- | :--- |
+| Chat, menus, emote wheel, keys | `src/ui/ingame_overlay_controller.h` |
+| Mouse for the emote wheel | `src/ui/overlay_mouse.h`, with `src/core/win32_input_hook.h` on Windows |
+| How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS) and `src/ui/win32_hud_overlay.h` (Windows) |
+| Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
+| A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |
+| Characters | `src/mods/character_registry.h` |
+| Emote animations and voice lines | `src/mods/emote_tables.h` |
+| Levels | `src/mods/world_registry.h` |
+| Game modes, rules, chat commands | `src/mods/gamemode_manager.cpp`, `src/net/network_manager.cpp` |
+| Packets | `src/net/packet.h`, `src/net/network_manager.cpp` |
+| Settings | `src/core/config.h`, and every launcher |
+
+The launchers are separate programs that must offer the same features:
+
+| System | Screens | Logic |
+| :--- | :--- | :--- |
+| Linux | `launcher/psycoopdx_launcher/__main__.py` | `core.py`, `network_helpers.py` |
+| Windows | `platforms/windows/launcher/LauncherForm.cs` | `PsyCoopCore.cs` |
+| macOS | `platforms/macos/Sources/PsyCoopDX/App.swift` | `Sources/LauncherCore/PsyCoopCore.swift` |
+
+`parity/features.json` lists where each feature is in each launcher, and `scripts/check_parity.py` fails if one is missing. Windows writes settings to `psycoopdx.ini`. Linux and macOS pass them as `PSYCOOP_*` environment variables. Windows launcher code must build as C# 7.3.
+
+## The Lua Bridge
+
+psycoopdx controls the game by running Lua text in the game's own Lua 4.0. The functions it needs are in `lua_bridge_script.h`, named `__psycoop_*`.
+
+- C++ calls them with `do_string(L, "__psycoop_set_controls_paused(1)")`.
+- C++ reads answers from globals, such as `read_global_float(L, "__psycoop_in_hub_portal")`.
+- Changing level wipes them. `ensure_helpers` loads them again when `__psycoop_helpers_loaded` isn't set. Anything kept in a Lua global is lost at that point, so keep lasting state in C++.
+
+| Chunk | What's in it |
+| :--- | :--- |
+| `0`, `0b` | Cutscene skipping, sharing collectibles, doors and kills, control pause |
+| `1`, `1a` | Sounds, voice lines, messages, pings, emote effects, warping |
+| `1b` | Portals, effects on other players, creature sharing |
+| `2`, `2b` | Your own character's model and animations, reading your position and state |
+| `3` | Other players: creating, moving, naming |
+| `3b` | Player collision, items, Collective Unconscious, King of the Mind spots |
+| `4`, `4a`, `4b` | Combat, difficulty, spectating, scaling, power loadouts, bosses, revive, checkpoints |
+
+### Rules for Bridge Code
+
+- **Use Lua 4.0 only.** No `#`, `string.`, `table.`, `for ... in pairs`, `true` or `false`. Use `strlen`, `strsub`, `strfind`, `while`, `next`, and `1` or `nil`.
+- **Zero is true.** Compare with `== 1`.
+- **Functions can't see outer locals.** Use globals, or `%name` to copy a value in.
+- Check that a game function exists before calling it: `if PausePlayerControls then`.
+- Check entities with `IsDead(ent) == 1` before using them. A dead one can crash the game.
+- Escape any player text you put into a script. Use the existing escaping helpers.
+- Keep each chunk well under 32,768 characters. A test checks this, because Microsoft's compiler and the game both have limits.
+- Don't undo something you didn't do. The game uses the same flags, so remember what you found and put that back. `__psycoop_set_controls_paused` is an example.
+
+## Pausing the Player and Taking Input
+
+Chat, menus, the emote wheel and some modes stop the player from moving. `locks_controls()` in the overlay says when. `tick_gamemode_effects` then calls the game's `PausePlayerControls`, which is an on/off flag and not a counter.
+
+Pausing doesn't hide the mouse or keyboard from the game's own menus and camera, so the emote wheel also hides input:
+
+| System | Where events are caught |
+| :--- | :--- |
+| Windows | DirectInput `GetDeviceData` (mouse) and `GetDeviceState` (keyboard) |
+| Linux | `SDL_PollEvent` and `SDL_GetRelativeMouseState` |
+| macOS | `-[NSApplication nextEventMatchingMask:untilDate:inMode:dequeue:]` |
+
+These rules keep input from getting stuck:
+
+- Only new presses and movement are hidden. Releases always reach the game.
+- The wheel closes if the window loses focus, the level changes, a cutscene starts or you disconnect.
+- If frames stop for half a second, hiding turns off by itself.
+- After a choice, the player stays paused until the button is released, for at most 0.75 seconds.
+
+Windows and macOS can't tell when the game's own pause menu is open, so psycoopdx's keys still work there. Linux can, and ignores them.
+
+## Packets
+
+`PacketType` in `src/net/packet.h` lists them all. Numbers are fixed-width and little-endian.
+
+To change what's sent, add fields at the end and let the reader cope without them, or raise `kProtocolVersion`. Raising it means players on the old version can't join, and it must be raised in each launcher too. A test compares them.
+
+Anything received is untrusted. Check lengths, clean text, and check that the sender is allowed to do it.
+
+## Add an Action: Checklist
+
+1. Find a game function for it in [functions.md](game-reference/functions.md), or a class method in [scripts.md](game-reference/scripts.md).
+2. Write a `__psycoop_*` function in `lua_bridge_script.h`.
+3. Add a virtual function to `engine_adapter.h`, and override it in `dll_main.cpp`, `linux_preload_adapter.cpp`, `macos_dylib_adapter.cpp` and `decomp_engine_adapter.h`.
+4. Call it from the network, mode or overlay code.
+5. Add a test with a mock adapter. `tests/test_security.cpp` has several.
+6. If players see it, update every launcher's guide page, the docs and `parity/features.json`.
+
+## What You Can Check
+
+Without the game:
+
+```sh
+cmake -B build && cmake --build build --parallel && ctest --test-dir build --output-on-failure
+python -m unittest tests.test_launcher_security
+python scripts/check_parity.py
+python scripts/sync_names.py --check
+```
+
+Pull requests also build the game library and launcher on all three systems.
+
+| Test | Covers |
+| :--- | :--- |
+| `test_security` | Overlay, characters, emotes, untrusted input |
+| `test_gamemode_and_resilience` | Modes, rules, reconnecting |
+| `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
+| `test_psynet`, `test_relay_server` | Online connections and the room server |
+| `test_discovery_and_entities`, `test_loopback_session`, `test_net_protocol`, `test_sync_table` | Local lobbies, shared world state, packets |
+| `test_win32_scanner` | Finding the game's functions on Windows |
+| `test_lua_mod_host` | Mods |
+| `test_decomp_adapter` | The future native adapter |
+| `test_launcher_security.py` | Linux launcher, and rules that apply to all launchers |
+
+**Only the game can show** whether an animation looks right, a sound is heard, a function does what its name suggests, or input feels right. Tests use a stand-in for the game. Say in the pull request what wasn't tried in the game.
+
+## Scripts
+
+| Script | What it does |
+| :--- | :--- |
+| `game_files.py` | Reads an installed game. See [File Formats](game-files.md) |
+| `check_parity.py` | Checks that every launcher has every feature in `parity/features.json` |
+| `check_snapshots.py` | Checks the Windows launcher's test screenshots |
+| `sync_names.py` | Copies `moderation/blocked-names.txt` into each launcher and the game library |
+| `sync_decomp.py` | Reports new findings in `psychonauts-decomp` |
+| `generate_icons.py` | Makes every icon from the SVG |
+| `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with psycoopdx, without the launcher |
+| `test_linux_ui.sh`, `test_windows_ui.ps1` | Open each launcher page and take screenshots |
+
+## Releases
+
+Set the version in `CMakeLists.txt`, `launcher/psycoopdx_launcher/__init__.py`, `packaging/arch/PKGBUILD` and the metainfo file. Pushing a `v*` tag makes `.github/workflows/release.yml` build and publish every system's files.

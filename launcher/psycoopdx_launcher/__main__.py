@@ -64,6 +64,7 @@ from .updater import (
 
 APP_NAME = "PsyCoopDX"
 DEFAULT_PSYNET_DIRECTORY = "2.31.227.157:27779"
+OTHER_VERSION_MESSAGE = "This room uses a different version of PsyCoopDX. You and the host both need the latest one."
 
 NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("join", "Join Game", "network-wireless-symbolic"),
@@ -277,25 +278,22 @@ def run_gui(
             return proc is not None and proc.poll() is None
 
         def _is_custom_relay_active(self) -> bool:
-            host_exp = getattr(self, "host_adv_expander", None)
-            join_exp = getattr(self, "join_adv_expander", None)
-            return bool(
-                (host_exp is not None and host_exp.get_expanded())
-                or (join_exp is not None and join_exp.get_expanded())
-            )
+            return bool(self._custom_relay_text())
+
+        def _custom_relay_text(self) -> str:
+            """The server the player chose, or "" for the default one. The host and join rows stay in sync."""
+            row = getattr(self, "host_relay_row", None) or getattr(self, "join_relay_row", None)
+            return row.get_text().strip() if row is not None else ""
+
+        def _on_use_default_relay(self, *_args) -> None:
+            self._sync_relay_text("", "reset")
+            self.show_toast("Using the default PsyNet server.")
+            self._refresh_online_lobbies(silent=True)
 
         def active_directory_server(self) -> str:
             if self._is_local_relay_running() and getattr(self, "_local_relay_addr", ""):
                 return self._local_relay_addr
-            if self._is_custom_relay_active():
-                custom = ""
-                if hasattr(self, "host_relay_row"):
-                    custom = self.host_relay_row.get_text().strip()
-                elif hasattr(self, "join_relay_row"):
-                    custom = self.join_relay_row.get_text().strip()
-                if custom:
-                    return custom
-            return self._discovered_psynet or DEFAULT_PSYNET_DIRECTORY
+            return self._custom_relay_text() or self._discovered_psynet or DEFAULT_PSYNET_DIRECTORY
 
         def _on_adv_expander_toggled(self, source: str) -> None:
             if getattr(self, "_syncing_adv_expander", False):
@@ -1157,8 +1155,8 @@ def run_gui(
             # Advanced: Custom Server & Local Relay (collapsed by default)
             self.host_adv_expander = Adw.ExpanderRow(
                 title=esc("Advanced: Custom Server & Local Relay"),
-                subtitle=esc("Override the default PsyNet directory, test latency, or run a local relay"),
-                expanded=False,
+                subtitle=esc("Use a different PsyNet server, test latency, or run a local relay"),
+                expanded=bool(self.prefs.get("relay_server", "")),
             )
             self.host_adv_expander.connect("notify::expanded", lambda *_: self._on_adv_expander_toggled("host"))
             self.host_relay_row = Adw.EntryRow(
@@ -1175,6 +1173,10 @@ def run_gui(
             )
             self.test_host_relay_btn.set_valign(Gtk.Align.CENTER)
             self.host_relay_row.add_suffix(self.test_host_relay_btn)
+            host_default_btn = make_button("Use Default", self._on_use_default_relay, styles=("flat",))
+            host_default_btn.set_valign(Gtk.Align.CENTER)
+            host_default_btn.set_tooltip_text("Clear the custom server and go back to the default one")
+            self.host_relay_row.add_suffix(host_default_btn)
             self.host_adv_expander.add_row(self.host_relay_row)
 
             self.host_recent_relays_row = Adw.ActionRow(title=esc("Recent Relays"))
@@ -1362,8 +1364,8 @@ def run_gui(
             self.join_adv_group = Adw.PreferencesGroup()
             self.join_adv_expander = Adw.ExpanderRow(
                 title=esc("Advanced: Custom Server & Local Relay"),
-                subtitle=esc("Override the default PsyNet directory, test latency, or run a local relay"),
-                expanded=False,
+                subtitle=esc("Use a different PsyNet server, test latency, or run a local relay"),
+                expanded=bool(self.prefs.get("relay_server", "")),
             )
             self.join_adv_expander.connect("notify::expanded", lambda *_: self._on_adv_expander_toggled("join"))
             self.join_relay_row = Adw.EntryRow(
@@ -1380,6 +1382,10 @@ def run_gui(
             )
             self.test_join_relay_btn.set_valign(Gtk.Align.CENTER)
             self.join_relay_row.add_suffix(self.test_join_relay_btn)
+            join_default_btn = make_button("Use Default", self._on_use_default_relay, styles=("flat",))
+            join_default_btn.set_valign(Gtk.Align.CENTER)
+            join_default_btn.set_tooltip_text("Clear the custom server and go back to the default one")
+            self.join_relay_row.add_suffix(join_default_btn)
             self.join_adv_expander.add_row(self.join_relay_row)
 
             self.online_status_row = Adw.ActionRow(
@@ -1703,7 +1709,7 @@ def run_gui(
             for key_text, title, sub in [
                 ("F2", "Interactive Quick-Action Menu & Character Browser", f"Open the in-game menu to browse all {len(CHARACTER_DETAILS)} characters, drop portals, or adjust rules."),
                 ("F3 / /", "In-Game Chat & Slash-Command Console", "Type live chat or commands (/char, /char random, /warp, /mode, /invite, /help) with TAB autocomplete."),
-                ("B", "8-Slice Radial Emote Wheel (Anim & Voiceline)", "Pick Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG with character-specific animations & voice lines."),
+                ("B", "Emote Wheel", "Point with the mouse and click, or use the arrow keys and Enter. Your character stays still until you pick."),
                 ("F4", "Quick Emote & Co-op Psychic Rally", "Send a callout and restore 2 health to nearby teammates in Co-op."),
                 ("F5", "Drop Psychic Waypoint Ping", "Place a floating 3D Thought Bubble beacon + pulsing radar marker for teammates."),
                 ("F6", "Cycle Playable Character (2.5s Cooldown)", f"Switch characters during a game."),
@@ -1944,9 +1950,7 @@ def run_gui(
                 self._set_pill_style(self.host_relay_status_pill, "Local Relay", "psy-pill-ready")
                 return
             raw = self.active_directory_server()
-            custom = self.host_relay_row.get_text().strip() if hasattr(self, "host_relay_row") else ""
-            using_custom = self._is_custom_relay_active() and bool(custom)
-            if not using_custom:
+            if not self._is_custom_relay_active():
                 self.host_relay_status_row.set_subtitle(esc(f"Using Public Community Directory ({raw})."))
                 self._set_pill_style(self.host_relay_status_pill, "Public Directory", "psy-pill-ready")
                 return
@@ -2022,13 +2026,8 @@ def run_gui(
             self.join_code_row.set_text(s)
             bundled = parse_online_invite(s)
             if bundled:
-                bundled_spec = f"{bundled[1]}:{bundled[2]}"
-                pub_dir = (self._discovered_psynet or DEFAULT_PSYNET_DIRECTORY).lower()
-                if bundled_spec.lower() != pub_dir:
-                    if hasattr(self, "join_adv_expander"):
-                        self.join_adv_expander.set_expanded(True)
-                    self._sync_relay_text(bundled_spec, "invite")
-                self._record_recent_relay(bundled_spec)
+                # Joining uses the invite's own server, so the player's server setting stays as it is
+                self._record_recent_relay(f"{bundled[1]}:{bundled[2]}")
             info = self._refresh_join_code_classification()
             self.show_toast(f"Loaded invite: {info.summary}", timeout=5)
 
@@ -2882,6 +2881,10 @@ def run_gui(
                     styles=("suggested-action", "pill"),
                 )
                 btn.set_valign(Gtk.Align.CENTER)
+                if not room.joinable:
+                    btn.set_label("Other Version")
+                    row.set_tooltip_text(OTHER_VERSION_MESSAGE)
+                    row.set_sensitive(False)
                 row.add_suffix(btn)
                 self.online_results_group.add(row)
                 self._online_rows.append(row)
@@ -3077,9 +3080,14 @@ def run_gui(
             if info.kind == "room_code":
                 if info.ready:
                     relay_host, relay_port = self._online_relay_target
-                    if not pw and (info.host.lower(), info.port) == (relay_host.lower(), relay_port):
+                    if (info.host.lower(), info.port) == (relay_host.lower(), relay_port):
                         for rm in self._online_rooms_cache:
-                            if rm.room_code.lower() == info.room_code.lower() and rm.has_password:
+                            if rm.room_code.lower() != info.room_code.lower():
+                                continue
+                            if not rm.joinable:
+                                self.show_toast(OTHER_VERSION_MESSAGE, timeout=5)
+                                return
+                            if rm.has_password and not pw:
                                 self._prompt_password_for_server(
                                     rm.server_name or rm.room_code,
                                     lambda p: self._launch_client(

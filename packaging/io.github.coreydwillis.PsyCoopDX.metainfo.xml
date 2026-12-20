@@ -55,6 +55,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.5.0" date="2026-12-20">
+      <description>
+        <p>Matches emotes to their animations and voice lines, adds a setting for a different PsyNet server, and marks online rooms that use another version. Everyone playing online needs 1.5.0.</p>
+      </description>
+    </release>
     <release version="1.4.0" date="2026-12-19">
       <description>
         <p>Adds eight playable characters, reduces the size of oversized avatars, improves lobby invites and password prompts, and updates relay moderation and Boss Rush rewards.</p>

@@ -12,6 +12,7 @@
 #include "mods/world_registry.h"
 #include "net/network_manager.h"
 #include "ui/mode_hud_types.h"
+#include "ui/overlay_mouse.h"
 
 #include <algorithm>
 #include <array>
@@ -44,6 +45,8 @@ struct OverlayKeySnapshot {
     bool semicolon = false;
     std::array<bool, 26> letters{}; // a..z
     std::array<bool, 10> digits{};  // 0..9
+    MouseInput mouse;
+    bool focused = true; // false while another window or the game's own menu is in front
 };
 
 class InGameOverlayController {
@@ -58,7 +61,7 @@ public:
     bool is_char_picker_open() const { return char_picker_open_; }
     bool is_emote_wheel_open() const { return emote_wheel_open_; }
     bool is_password_prompt_open() const { return password_prompt_open_; }
-    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || password_prompt_open_; }
+    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
     const std::string& current_input() const { return input_; }
     int selected_menu_index() const {
         if (emote_wheel_open_) return emote_wheel_selected_;
@@ -77,7 +80,15 @@ public:
         const bool enter_pressed = keys.enter && !prev_.enter;
         const bool esc_pressed = keys.escape && !prev_.escape;
 
+        // The click or key that closes the wheel is still down for a moment. Keep the player still
+        // until it's released, so it doesn't also punch or jump. It never lasts longer than this.
+        if (emote_release_sec_ > 0.0f) {
+            const bool held = keys.mouse.held || keys.enter || keys.space || keys.escape || keys.letters['b' - 'a'];
+            emote_release_sec_ = held ? emote_release_sec_ - dt_seconds : 0.0f;
+        }
+
         if (net.role() == NetworkRole::Disconnected) {
+            emote_release_sec_ = 0.0f;
             chat_open_ = false;
             menu_open_ = false;
             portal_picker_open_ = false;
@@ -263,26 +274,24 @@ public:
                 }
             }
         } else if (emote_wheel_open_) {
-            if (esc_pressed || b_pressed) {
-                emote_wheel_open_ = false;
+            const int aimed = emote_pointer_.move(keys.mouse.dx, keys.mouse.dy, CoopNetworkManager::kEmoteWheelCount,
+                                                  emote_wheel_selected_);
+            if (!keys.focused || adapter.is_in_cutscene() || adapter.get_current_level_code() != emote_wheel_level_) {
+                close_emote_wheel();
+            } else if (esc_pressed || b_pressed || keys.mouse.cancelled) {
+                close_emote_wheel();
                 adapter.play_sound_cue("MenuCancel");
-            } else if (enter_pressed || space_pressed) {
-                emote_wheel_open_ = false;
+            } else if (enter_pressed || space_pressed || keys.mouse.clicked) {
+                emote_wheel_selected_ = aimed;
+                close_emote_wheel();
                 net.send_wheel_emote(emote_wheel_selected_, adapter);
                 GameModeManager::award_merit(net, net.local_global_index(), MeritId::CampLegend, &adapter);
-            } else if (right_pressed || d_pressed) {
-                emote_wheel_selected_ = (emote_wheel_selected_ + 1) % CoopNetworkManager::kEmoteWheelCount;
-                adapter.play_sound_cue("MenuLetterToggle");
-            } else if (left_pressed || a_pressed) {
-                emote_wheel_selected_ = (emote_wheel_selected_ + CoopNetworkManager::kEmoteWheelCount - 1) %
-                                        CoopNetworkManager::kEmoteWheelCount;
-                adapter.play_sound_cue("MenuLetterToggle");
-            } else if (up_pressed || w_pressed) {
-                emote_wheel_selected_ = (emote_wheel_selected_ + CoopNetworkManager::kEmoteWheelCount - 1) %
-                                        CoopNetworkManager::kEmoteWheelCount;
-                adapter.play_sound_cue("MenuLetterToggle");
-            } else if (down_pressed || s_pressed) {
-                emote_wheel_selected_ = (emote_wheel_selected_ + 1) % CoopNetworkManager::kEmoteWheelCount;
+            } else if (right_pressed || d_pressed || down_pressed || s_pressed) {
+                spin_emote_wheel(1, adapter);
+            } else if (left_pressed || a_pressed || up_pressed || w_pressed) {
+                spin_emote_wheel(CoopNetworkManager::kEmoteWheelCount - 1, adapter);
+            } else if (aimed != emote_wheel_selected_) {
+                emote_wheel_selected_ = aimed;
                 adapter.play_sound_cue("MenuLetterToggle");
             }
         } else if (menu_open_) {
@@ -336,8 +345,7 @@ public:
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuPopup");
             } else if (b_pressed) {
-                emote_wheel_open_ = true;
-                adapter.play_sound_cue("MenuPopup");
+                open_emote_wheel(adapter);
             } else if (e_pressed && adapter.nearby_world_portal_slot() >= 0) {
                 const int pslot = adapter.nearby_world_portal_slot();
                 if (pslot >= 0 && pslot < static_cast<int>(kMaxPlayers)) {
@@ -358,6 +366,25 @@ public:
     }
 
 private:
+    void open_emote_wheel(EngineAdapter& adapter) {
+        if (adapter.is_in_cutscene()) return;
+        emote_wheel_open_ = true;
+        emote_wheel_level_ = adapter.get_current_level_code();
+        emote_pointer_.reset();
+        adapter.play_sound_cue("MenuPopup");
+    }
+
+    void close_emote_wheel() {
+        emote_wheel_open_ = false;
+        emote_release_sec_ = kEmoteReleaseSec;
+    }
+
+    void spin_emote_wheel(int by, EngineAdapter& adapter) {
+        emote_wheel_selected_ = (emote_wheel_selected_ + by) % CoopNetworkManager::kEmoteWheelCount;
+        emote_pointer_.reset();
+        adapter.play_sound_cue("MenuLetterToggle");
+    }
+
     enum class MenuActionId {
         SwitchCharacter,
         BrowseCharacters,
@@ -933,8 +960,7 @@ private:
             case MenuActionId::QuickEmote:
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
-                emote_wheel_open_ = true;
-                adapter.play_sound_cue("MenuPopup");
+                open_emote_wheel(adapter);
                 break;
             case MenuActionId::WarpToTeammate:
                 net.teleport_to_teammate(adapter);
@@ -1790,7 +1816,7 @@ private:
             st.emote_wheel.selected_index = std::clamp(emote_wheel_selected_, 0, CoopNetworkManager::kEmoteWheelCount - 1);
             const auto& cdef = CharacterRegistry::find_by_id(net.local_character());
             st.emote_wheel.character_name = cdef.display_name;
-            st.emote_wheel.footer_hint = "ARROWS/WASD SPIN | ENTER/SPACE PERFORM | ESC/B CLOSE";
+            st.emote_wheel.footer_hint = "MOUSE/ARROWS PICK | CLICK/ENTER PERFORM | ESC/B CLOSE";
             st.emote_wheel.labels.reserve(CoopNetworkManager::kEmoteWheelCount);
             st.emote_wheel.subtitles.reserve(CoopNetworkManager::kEmoteWheelCount);
             for (int i = 0; i < CoopNetworkManager::kEmoteWheelCount; ++i) {
@@ -1943,6 +1969,10 @@ private:
     int char_picker_selected_ = 0;
     bool emote_wheel_open_ = false;
     int emote_wheel_selected_ = 0;
+    std::string emote_wheel_level_;
+    WheelPointer emote_pointer_;
+    static constexpr float kEmoteReleaseSec = 0.75f;
+    float emote_release_sec_ = 0.0f;
     int portal_category_ = 2; // Default to Mental Worlds I
     int portal_selected_ = 0;
     int portal_action_mode_ = 0; // 0 = Drop Shared Portal, 1 = Solo Jump, 2 = Host Party Warp

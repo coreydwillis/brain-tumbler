@@ -281,6 +281,12 @@ namespace PsyCoopDX
             var previousHostSection = hostPage.Controls.Cast<Control>().Take(profileIndex).Last(c => c.Visible);
             if (hostProfileBar.Top - previousHostSection.Bottom > Theme.S(12))
                 throw new InvalidOperationException("A hidden host section left a gap in the page.");
+            tbRelayHost.Text = "other.example:27780";
+            if (ActiveDirectoryServer() != "other.example:27780" || !tbInviteCode.Text.EndsWith("@other.example:27780", StringComparison.Ordinal))
+                throw new InvalidOperationException("A custom server only applies while Advanced is open.");
+            tbRelayHost.Text = "";
+            if (IsCustomDirectoryActive() || tbInviteCode.Text.Contains("@"))
+                throw new InvalidOperationException("Clearing the custom server did not restore the default one.");
             foreach (var list in new[] { lanList, onlineList })
             {
                 var handle = list.Handle;
@@ -371,6 +377,7 @@ namespace PsyCoopDX
             tbRelayHost.Box.TextChanged += (o, e) =>
             {
                 if (tbBrowserRelay.Text != tbRelayHost.Text) tbBrowserRelay.Text = tbRelayHost.Text;
+                RefreshInviteCode();
             };
             RestyleLists();
         }
@@ -867,12 +874,12 @@ namespace PsyCoopDX
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Text = ""
             };
-            tbRelayHost.Box.TextChanged += (o, e) => RefreshInviteCode();
             hostCustomServerCard.Controls.Add(tbRelayHost);
 
-            lHostRelayNote = Theme.Label("Community Directory: " + discoveredDirectory + " (leave blank to use). Local Relay runs on UDP 27779.", Theme.Caption, Ink.Secondary);
-            lHostRelayNote.Location = new Point(16, 64);
+            lHostRelayNote = Theme.Label("Default: " + discoveredDirectory + " (leave blank to use)", Theme.Caption, Ink.Secondary);
+            lHostRelayNote.Location = new Point(16, 68);
             hostCustomServerCard.Controls.Add(lHostRelayNote);
+            AddUseDefaultButton(hostCustomServerCard);
             y += 116;
 
             y = AddHeading(page, "Co-op & Session Rules", y);
@@ -1226,9 +1233,10 @@ namespace PsyCoopDX
             btnBrowserLocalRelay.Location = new Point(16, 60);
             btnBrowserLocalRelay.Click += (o, e) => ToggleLocalRelay();
             joinAdvancedCard.Controls.Add(btnBrowserLocalRelay);
-            lJoinRelayNote = Theme.Label("Community Directory: " + discoveredDirectory + " (leave blank to use).", Theme.Caption, Ink.Secondary);
+            lJoinRelayNote = Theme.Label("Default: " + discoveredDirectory + " (leave blank to use)", Theme.Caption, Ink.Secondary);
             lJoinRelayNote.Location = new Point(184, 68);
             joinAdvancedCard.Controls.Add(lJoinRelayNote);
+            AddUseDefaultButton(joinAdvancedCard);
 
             onlineJoinControls.AddRange(page.Controls.Cast<Control>().Skip(advancedStart));
 
@@ -1236,9 +1244,6 @@ namespace PsyCoopDX
             {
                 joinAdvancedCard.Visible = !joinLocal && tgShowJoinAdvanced.Checked;
                 ReflowJoinPage();
-                RefreshInviteCode();
-                if (AutomaticChecks && IsHandleCreated && currentPage == 0)
-                    RefreshOnlineLobbiesAsync();
             };
 
             SelectJoinTab(false);
@@ -1300,7 +1305,7 @@ namespace PsyCoopDX
             {
                 new[] { "F2", "Interactive Quick-Action Menu", "Browse characters and access in-game actions." },
                 new[] { "F3 / /", "In-Game Chat & Slash Console", "Type chat or commands and use Tab to autocomplete." },
-                new[] { "B", "8-Slice Radial Emote Wheel", "Pick Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG." },
+                new[] { "B", "Emote Wheel", "Point with the mouse and click, or use the arrow keys and Enter. Your character stays still until you pick." },
                 new[] { "F4", "Quick Emote & Co-op Psychic Rally", "Send a callout and restore 2 health to nearby teammates in Co-op." },
                 new[] { "F5", "Drop Psychic Waypoint Ping", "Place a temporary beacon and radar marker." },
                 new[] { "F6", "Cycle Playable Character", "Switch characters live or browse the roster from F2." },
@@ -1403,21 +1408,13 @@ namespace PsyCoopDX
             var savedPort = get("port");
             if (!string.IsNullOrWhiteSpace(savedPort)) tbPort.Text = savedPort;
 
-            var savedCustomEnabled = get("custom_relay_enabled") == "1";
             var savedRelay = get("relay_host");
-            if (!string.IsNullOrWhiteSpace(savedRelay) && savedCustomEnabled)
+            if (!string.IsNullOrWhiteSpace(savedRelay))
             {
                 tbRelayHost.Text = savedRelay;
                 tbBrowserRelay.Text = savedRelay;
                 tgShowJoinAdvanced.Checked = true;
                 tgShowHostAdvanced.Checked = true;
-            }
-            else if (!string.IsNullOrWhiteSpace(savedRelay) && !IsPrivateLanAddress(savedRelay) &&
-                     !string.Equals(savedRelay, PsyCoopCore.CommunityDirectoryFallback, StringComparison.OrdinalIgnoreCase))
-            {
-                // Preserve non-LAN custom server from older prefs without hijacking Community Directory
-                tbRelayHost.Text = savedRelay;
-                tbBrowserRelay.Text = savedRelay;
             }
 
             var savedRoom = get("room_code");
@@ -1443,13 +1440,6 @@ namespace PsyCoopDX
             var gm = cbMode.SelectedItem as ModeEntry ?? PsyCoopData.Modes[0];
             var wr = cbWorld.SelectedItem as WorldEntry ?? PsyCoopData.Worlds[0];
             var sm = cbSeekerMap.SelectedItem as WorldEntry ?? PsyCoopData.Worlds[0];
-            bool customOn = (tgShowJoinAdvanced != null && tgShowJoinAdvanced.Checked) ||
-                            (tgShowHostAdvanced != null && tgShowHostAdvanced.Checked);
-            var relayVal = tbRelayHost.Text.Trim();
-            bool isStoppedLocalRelay = !IsLocalRelayRunning() &&
-                ((!string.IsNullOrEmpty(startedLocalRelayAddr) && string.Equals(relayVal, startedLocalRelayAddr, StringComparison.OrdinalIgnoreCase)) ||
-                 IsPrivateLanAddress(relayVal));
-            var savedRelayHost = (customOn && !string.IsNullOrWhiteSpace(relayVal) && !isStoppedLocalRelay) ? relayVal : "";
             var prefs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 { "game_dir", tbGameDir.Text.Trim() },
@@ -1468,8 +1458,7 @@ namespace PsyCoopDX
                 { "seeker_start_map", sm.Code },
                 { "host_transport", cbHostTransport.SelectedIndex == 1 ? "lan" : "online" },
                 { "port", tbPort.Text.Trim() },
-                { "custom_relay_enabled", !string.IsNullOrEmpty(savedRelayHost) ? "1" : "0" },
-                { "relay_host", savedRelayHost },
+                { "relay_host", CustomServer() },
                 { "room_code", tbRoomCode.Text.Trim() },
                 { "server_name", tbServerName.Text.Trim() },
                 { "join_target", tbJoinTarget.Text.Trim() },
@@ -1829,36 +1818,37 @@ namespace PsyCoopDX
             catch (Exception) { return false; }
         }
 
-        static bool IsPrivateLanAddress(string raw)
+        // The server the player chose, or "" for the default one. The host and join boxes stay in sync.
+        string CustomServer()
         {
-            if (string.IsNullOrWhiteSpace(raw)) return false;
-            var hp = PsyCoopCore.ParseRelayHostPort(raw, 27779);
-            var host = hp != null ? hp.Item1 : raw.Trim();
-            return host.StartsWith("192.168.", StringComparison.Ordinal) ||
-                   host.StartsWith("10.", StringComparison.Ordinal) ||
-                   host.StartsWith("127.", StringComparison.Ordinal) ||
-                   string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
+            return tbBrowserRelay == null ? "" : tbBrowserRelay.Text.Trim();
         }
 
         bool IsCustomDirectoryActive()
         {
-            if (IsLocalRelayRunning() && tbBrowserRelay != null && !string.IsNullOrWhiteSpace(tbBrowserRelay.Text))
-                return true;
-            bool advOn = (tgShowJoinAdvanced != null && tgShowJoinAdvanced.Checked) ||
-                         (tgShowHostAdvanced != null && tgShowHostAdvanced.Checked);
-            return advOn && tbBrowserRelay != null && !string.IsNullOrWhiteSpace(tbBrowserRelay.Text);
+            return IsLocalRelayRunning() || CustomServer().Length > 0;
+        }
+
+        void AddUseDefaultButton(Surface card)
+        {
+            var reset = Theme.Button("Use Default").Fit(120);
+            reset.Location = new Point(card.Width - reset.Width - 16, 60);
+            reset.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            reset.Click += (o, e) =>
+            {
+                tbRelayHost.Text = "";
+                tbBrowserRelay.Text = "";
+                SaveCurrentPrefs();
+                statusLabel.Text = "Using the default PsyNet server.";
+                RefreshOnlineLobbiesAsync();
+            };
+            card.Controls.Add(reset);
         }
 
         string ActiveDirectoryServer()
         {
-            if (IsLocalRelayRunning() && tbBrowserRelay != null && !string.IsNullOrWhiteSpace(tbBrowserRelay.Text))
-                return tbBrowserRelay.Text.Trim();
-            if ((tgShowJoinAdvanced != null && tgShowJoinAdvanced.Checked) ||
-                (tgShowHostAdvanced != null && tgShowHostAdvanced.Checked))
-            {
-                if (tbBrowserRelay != null && !string.IsNullOrWhiteSpace(tbBrowserRelay.Text))
-                    return tbBrowserRelay.Text.Trim();
-            }
+            if (IsLocalRelayRunning()) return startedLocalRelayAddr;
+            if (CustomServer().Length > 0) return CustomServer();
             return string.IsNullOrWhiteSpace(discoveredDirectory)
                 ? PsyCoopCore.CommunityDirectoryFallback
                 : discoveredDirectory;
@@ -1870,9 +1860,9 @@ namespace PsyCoopDX
                 ? PsyCoopCore.CommunityDirectoryFallback
                 : discoveredDirectory;
             if (lHostRelayNote != null && !lHostRelayNote.IsDisposed)
-                lHostRelayNote.Text = "Community Directory: " + dir + " (leave blank to use). Local Relay runs on UDP 27779.";
+                lHostRelayNote.Text = "Default: " + dir + " (leave blank to use)";
             if (lJoinRelayNote != null && !lJoinRelayNote.IsDisposed)
-                lJoinRelayNote.Text = "Community Directory: " + dir + " (leave blank to use).";
+                lJoinRelayNote.Text = "Default: " + dir + " (leave blank to use)";
         }
 
         void RefreshInviteCode()
@@ -2002,11 +1992,11 @@ namespace PsyCoopDX
                 opts.RelayHost = online.Host;
                 opts.RelayPort = online.Port;
                 opts.RoomCode = online.RoomCode;
-                var lobby = onlineLobbies.Find(l => l.HasPassword &&
+                var lobby = onlineLobbies.Find(l =>
                     string.Equals(l.RoomCode, online.RoomCode, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals(l.RelayHost, online.Host, StringComparison.OrdinalIgnoreCase) &&
                     l.RelayPort == online.Port);
-                if (ReadJoinPassword(opts, lobby)) TryLaunch(opts);
+                if (CanJoin(lobby) && ReadJoinPassword(opts, lobby)) TryLaunch(opts);
                 return;
             }
 
@@ -2051,7 +2041,14 @@ namespace PsyCoopDX
                 }
             }
             opts.RoomCode = lob.RoomCode;
-            if (ReadJoinPassword(opts, lob)) TryLaunch(opts);
+            if (CanJoin(lob) && ReadJoinPassword(opts, lob)) TryLaunch(opts);
+        }
+
+        bool CanJoin(LobbyEntry lobby)
+        {
+            if (lobby == null || lobby.Joinable) return true;
+            MessageDialog.Show(this, ProductInfo.Name, "This room uses a different version of PsyCoopDX. You and the host both need the latest one.", Severity.Warning);
+            return false;
         }
 
         bool ReadJoinPassword(LaunchOptions opts, LobbyEntry lobby)
@@ -2251,7 +2248,7 @@ namespace PsyCoopDX
             foreach (var l in filteredOnlineLobbies)
             {
                 var lockTag = l.HasPassword ? " [Locked]" : "";
-                onlineList.Items.Add(l.ServerName + lockTag + "  |  " + l.RoomCode + "  |  " + l.Mode + " (" + l.Level + ")  |  " + l.Players + "  |  Host: " + l.Host);
+                onlineList.Items.Add(l.ServerName + lockTag + "  |  " + l.RoomCode + "  |  " + l.Mode + " (" + l.Level + ")  |  " + l.Players + "  |  Host: " + l.Host + (l.Joinable ? "" : "  |  Other Version"));
             }
             if (q.Length > 0 && onlineLobbies.Count > 0)
                 relayStatusBar.Text = filteredOnlineLobbies.Count == 0 ? "No lobbies match the filter." : "Choose a lobby to join.";
@@ -2283,6 +2280,7 @@ namespace PsyCoopDX
             if (updateUi && !IsDisposed)
             {
                 UpdateLocalRelayButtons();
+                RefreshInviteCode();
                 statusLabel.Text = "Stopped local PsyNet relay.";
             }
         }
@@ -2318,7 +2316,7 @@ namespace PsyCoopDX
                 {
                     if (!IsDisposed)
                     {
-                        try { BeginInvoke(new Action(() => UpdateLocalRelayButtons())); }
+                        try { BeginInvoke(new Action(() => { UpdateLocalRelayButtons(); RefreshInviteCode(); })); }
                         catch (Exception) { }
                     }
                 };
@@ -2329,8 +2327,6 @@ namespace PsyCoopDX
                 if (string.IsNullOrWhiteSpace(ip)) ip = "127.0.0.1";
                 var addr = ip + ":27779";
                 startedLocalRelayAddr = addr;
-                tbRelayHost.Text = addr;
-                tbBrowserRelay.Text = addr;
                 if (tgShowJoinAdvanced != null && !tgShowJoinAdvanced.Checked)
                     tgShowJoinAdvanced.Checked = true;
                 if (tgShowHostAdvanced != null && !tgShowHostAdvanced.Checked)
