@@ -1183,6 +1183,54 @@ class LauncherSecurityTests(unittest.TestCase):
                 self.assertFalse(bad_dst.exists())
 
 
+    def test_signed_release_file_list(self):
+        import base64
+        from unittest import mock
+        from psycoopdx_launcher import updater
+        from psycoopdx_launcher.release_signature import ed25519_verify, signed_sha256
+
+        # RFC 8032 test vector 1.
+        self.assertTrue(ed25519_verify(
+            bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"), b"",
+            bytes.fromhex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")))
+        try:
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        except ImportError:
+            self.skipTest("cryptography isn't installed")
+        key = Ed25519PrivateKey.generate()
+        pub = base64.b64encode(key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
+        digest = "ab" * 32
+        sums = f"{digest}  PsyCoopDX_v9.9.9.flatpak\n{'cd' * 32}  PsyCoopDX_v9.9.9_Windows_Setup.exe\n".encode()
+        sig = base64.b64encode(key.sign(sums)).decode()
+        self.assertEqual(signed_sha256(sums, sig, "PsyCoopDX_v9.9.9.flatpak", pub), digest)
+        with self.assertRaises(ValueError):
+            signed_sha256(sums + b"x", sig, "PsyCoopDX_v9.9.9.flatpak", pub)
+        with self.assertRaises(ValueError):
+            signed_sha256(sums, sig, "Other.flatpak", pub)
+
+        releases = [{
+            "tag_name": "v9.9.9", "prerelease": False, "draft": False,
+            "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v9.9.9",
+            "assets": [
+                {"name": "SHA256SUMS", "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/SHA256SUMS"},
+                {"name": "SHA256SUMS.sig", "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/SHA256SUMS.sig"},
+                {"name": "PsyCoopDX_v9.9.9.flatpak", "digest": "sha256:" + "ef" * 32,
+                 "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/PsyCoopDX_v9.9.9.flatpak"},
+            ],
+        }]
+        upd = updater.parse_latest_release(releases, "v1.0.0", asset_suffix=".flatpak")
+        self.assertTrue(upd.sums_url.endswith("/SHA256SUMS") and upd.sig_url.endswith("/SHA256SUMS.sig"))
+        # Without a signing key, the hash GitHub reports is used as before.
+        self.assertEqual(updater.expected_sha256(upd, ""), "ef" * 32)
+        # With a key, the signed list decides, and the GitHub digest is ignored.
+        files = {upd.sums_url: sums, upd.sig_url: sig.encode()}
+        with mock.patch.object(updater, "_fetch_small", side_effect=lambda url, limit=0: files[url]):
+            self.assertEqual(updater.expected_sha256(upd, pub), digest)
+        unsigned = updater.parse_latest_release([dict(releases[0], assets=releases[0]["assets"][2:])], "v1.0.0")
+        with self.assertRaises(RuntimeError):
+            updater.expected_sha256(unsigned or upd.__class__(tag="v9.9.9", title="", notes="", html_url=""), pub)
+
     def test_mode_previews_use_effective_host_rules(self):
         from psycoopdx_launcher.core import mode_rules_preview, SHARED_SCORE_MODES, TIMED_MODES
 
