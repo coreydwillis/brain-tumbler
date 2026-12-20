@@ -13,7 +13,7 @@ The launcher opens directly on **Join Game** so you can jump into a lobby right 
 
 - **Online** opens by default. Paste a room code or invite and select **Join & Launch**, or refresh and browse **Public Online Lobbies**.
 - **Local** shows lobbies discovered on your network. You can also paste an invite or enter an IP address and port.
-- Locked lobbies prompt for a password. **Advanced** on the Online tab contains the optional password field, custom PsyNet server, and local relay tools.
+- Locked lobbies prompt for a password. Expand **Lobby Password** under the invite to supply one before joining. **Advanced** on the Online tab contains custom PsyNet and local relay tools.
 - **Edit Profile** changes the display name and playable character used for joining or hosting.
 
 ### 2. Host Game

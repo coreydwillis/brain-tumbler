@@ -1790,6 +1790,10 @@ struct ContentView: View {
                             }
                         }
                         }
+                        DisclosureGroup("Lobby Password") {
+                            SecureField("Password", text: $model.joinPassword)
+                                .onSubmit { model.joinByCode() }
+                        }
                     }
 
                     if !joinLocal {
@@ -1948,7 +1952,6 @@ struct ContentView: View {
                     if !joinLocal {
                     Section {
                         DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $model.showJoinAdvancedRelay) {
-                            SecureField("Lobby Password (if required)", text: $model.joinPassword)
                             advancedRelayContent(onSubmit: { model.refreshOnlineLobbies() })
                         }
                     }
