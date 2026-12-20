@@ -6983,6 +6983,8 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
         end
         if not ent or (IsDead and IsDead(ent) == 1) then return end
         if __psycoop_is_protected_animal and __psycoop_is_protected_animal(ent) == 1 then return end
+        -- Only enemies take remote hits, never the player, a puppet or a prop.
+        if not __psycoop_tracked_enemies[entName] and __psycoop_is_combat_enemy and __psycoop_is_combat_enemy(ent) ~= 1 then return end
         __psycoop_hook_enemy_combat(ent)
         __psycoop_enemy_last_remote_hit[entName] = __psycoop_level_age or 0
         if isNum == 1 then
