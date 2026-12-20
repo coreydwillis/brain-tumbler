@@ -688,15 +688,15 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
     constexpr const char* kStartRoundHint = "PRESS OPT+0 TO START";
     if (!net.compact_hud()) {
         panel.hotkey_strip = (net.role() == NetworkRole::Host)
-                                 ? "[OPT+2] MENU  [OPT+3] CHAT  [B] EMOTES  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+0] ROUND  [OPT+-] MODE"
-                                 : "[OPT+2] MENU  [OPT+3] CHAT  [B] EMOTES  [OPT+5] PING  [OPT+6] CHAR  [TAB] ROSTER  [OPT+DEL] LEAVE";
+                                 ? "[OPT+2] MENU  [OPT+3] CHAT  [B] EMOTES  [OPT+5] PING  [OPT+6] CHAR  [OPT+9] ROSTER  [OPT+0] ROUND  [OPT+-] MODE"
+                                 : "[OPT+2] MENU  [OPT+3] CHAT  [B] EMOTES  [OPT+5] PING  [OPT+6] CHAR  [OPT+9] ROSTER  [OPT+DEL] LEAVE";
     }
 #else
     constexpr const char* kStartRoundHint = "PRESS F10 TO START";
     if (!net.compact_hud()) {
         panel.hotkey_strip = (net.role() == NetworkRole::Host)
-                                 ? "[F2] MENU  [F3] CHAT  [B] EMOTES  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F10] ROUND  [F11] MODE"
-                                 : "[F2] MENU  [F3] CHAT  [B] EMOTES  [F5] PING  [F6] CHAR  [TAB] ROSTER  [F12] LEAVE";
+                                 ? "[F2] MENU  [F3] CHAT  [B] EMOTES  [F5] PING  [F6] CHAR  [F9] ROSTER  [F10] ROUND  [F11] MODE"
+                                 : "[F2] MENU  [F3] CHAT  [B] EMOTES  [F5] PING  [F6] CHAR  [F9] ROSTER  [F12] LEAVE";
     }
 #endif
 
@@ -1525,7 +1525,7 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
 #ifdef __APPLE__
                     "  |  HOLD TAB / OPT+9 TO TOGGLE");
 #else
-                    "  |  HOLD TAB / F9 TO TOGGLE");
+                    "  |  PRESS F9 TO TOGGLE");
 #endif
     const GameMode mode = gm.current_mode(net);
     const std::uint8_t local_idx = net.local_global_index();
@@ -1599,9 +1599,9 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
     }
 #else
     if (net.role() == NetworkRole::Host) {
-        lines.push_back("F2=MENU F3=CHAT F4=EMOTE F5=PING F6=CHAR F7=TP F8=SUMMON F9/TAB=ROSTER F10=ROUND F11=MODE F12=LEAVE");
+        lines.push_back("F2=MENU F3=CHAT F4=EMOTE F5=PING F6=CHAR F7=TP F8=SUMMON F9=ROSTER F10=ROUND F11=MODE F12=LEAVE");
     } else {
-        lines.push_back("F2=MENU F3=CHAT F4=EMOTE F5=PING F6=CHAR F7=TP F9/TAB=ROSTER F12=LEAVE MP");
+        lines.push_back("F2=MENU F3=CHAT F4=EMOTE F5=PING F6=CHAR F7=TP F9=ROSTER F12=LEAVE MP");
     }
 #endif
     return lines;

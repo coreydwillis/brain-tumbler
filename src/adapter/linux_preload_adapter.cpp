@@ -1009,9 +1009,9 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
 
             if (!s.overlay.locks_controls()) {
-                // SDL1 keycodes: F4=285, F5=286, F6=287, F7=288, F8=289, F9=290, F10=291, F11=292, F12=293, Tab=9
+                // SDL1 keycodes: F4=285, F5=286, F6=287, F7=288, F8=289, F9=290, F10=291, F11=292, F12=293 (leave Tab free for native Stats)
                 show_roster = s.hotkeys.process(
-                    keys[287] != 0, keys[288] != 0, keys[289] != 0, keys[290] != 0, keys[9] != 0,
+                    keys[287] != 0, keys[288] != 0, keys[289] != 0, keys[290] != 0, false,
                     s.net, s.adapter, keys[291] != 0, &s.gamemode,
                     keys[293] != 0, ui_dt,
                     keys[285] != 0, keys[286] != 0, keys[292] != 0);

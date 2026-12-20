@@ -912,7 +912,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                     const bool k_f11 = cg_key_state(1, 0x67) || (opt_held && cg_key_state(1, 0x1B)); // Opt+-
                     const bool k_f12 = cg_key_state(1, 0x6F) || (opt_held && cg_key_state(1, 0x33)); // Opt+Delete
                     show_roster = s.hotkeys.process(
-                        k_f6, k_f7, k_f8, k_f9, cg_key_state(1, 0x30),
+                        k_f6, k_f7, k_f8, k_f9, false,
                         s.net, s.adapter, k_f10, &s.gamemode,
                         k_f12, ui_dt,
                         k_f4, k_f5, k_f11);

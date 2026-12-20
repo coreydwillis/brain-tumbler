@@ -176,18 +176,6 @@ public:
                 (portal_selected_ < 0 || portal_selected_ >= static_cast<int>(worlds.size()))) {
                 portal_selected_ = 0;
             }
-            int digit_pick = -1;
-            if (!keys.alt) {
-                for (int d = 1; d <= 9; ++d) {
-                    const auto idx = static_cast<std::size_t>(d);
-                    if (keys.digits[idx] && !prev_.digits[idx]) {
-                        if (d - 1 < static_cast<int>(worlds.size())) {
-                            digit_pick = d - 1;
-                        }
-                        break;
-                    }
-                }
-            }
             if (esc_pressed || f2_pressed) {
                 portal_picker_open_ = false;
                 menu_open_ = false;
@@ -214,8 +202,8 @@ public:
             } else if (down_pressed && !worlds.empty()) {
                 portal_selected_ = (portal_selected_ + 1) % static_cast<int>(worlds.size());
                 adapter.play_sound_cue("MenuLetterToggle");
-            } else if ((enter_pressed || digit_pick >= 0) && !worlds.empty()) {
-                const int pick = (digit_pick >= 0) ? digit_pick : portal_selected_;
+            } else if (enter_pressed && !worlds.empty()) {
+                const int pick = portal_selected_;
                 const WorldDefinition* chosen = worlds[static_cast<std::size_t>(pick)];
                 portal_picker_open_ = false;
                 menu_open_ = false;
@@ -305,18 +293,6 @@ public:
                 }
             }
             // Allow instant 1..9 number-key shortcuts while the Quick Menu is open (suppressed while Alt/Option is held)
-            int digit_pick = -1;
-            if (!keys.alt) {
-                for (int d = 1; d <= 9; ++d) {
-                    const auto idx = static_cast<std::size_t>(d);
-                    if (keys.digits[idx] && !prev_.digits[idx]) {
-                        if (d - 1 < static_cast<int>(actions.size())) {
-                            digit_pick = d - 1;
-                        }
-                        break;
-                    }
-                }
-            }
             if (esc_pressed || f2_pressed) {
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
@@ -329,9 +305,6 @@ public:
                 reset_tab_cycle();
                 history_cursor_ = -1;
                 adapter.play_sound_cue("MenuPopup");
-            } else if (digit_pick >= 0) {
-                menu_selected_ = digit_pick;
-                execute_menu_action(actions[static_cast<std::size_t>(digit_pick)].id, net, gm, adapter);
             } else if (up_pressed && !actions.empty()) {
                 menu_selected_ = (menu_selected_ + static_cast<int>(actions.size()) - 1) %
                                  static_cast<int>(actions.size());
@@ -345,7 +318,7 @@ public:
                 execute_menu_action(actions[static_cast<std::size_t>(menu_selected_)].id, net, gm, adapter);
             }
         } else {
-            if (f2_pressed || (esc_pressed && net.role() != NetworkRole::Disconnected)) {
+            if (f2_pressed) {
                 menu_open_ = true;
                 menu_selected_ = 0;
                 leave_confirm_armed_ = false;
@@ -450,7 +423,6 @@ private:
         ToggleCaughtSeekers,
         ToggleLobbyLock,
         ResetScores,
-        OpenJournal,
         LeaveMultiplayer,
     };
 
@@ -866,9 +838,6 @@ private:
             }
         }
 
-        items.push_back({MenuActionId::OpenJournal,
-                         "Open Native Journal / Pause Menu",
-                         "J"});
         items.push_back({MenuActionId::LeaveMultiplayer,
                          leave_confirm_armed_
                              ? "CONFIRM: Leave Multiplayer -> Main Menu"
@@ -1206,14 +1175,6 @@ private:
                 gm.reset_scores(net);
                 adapter.play_sound_cue("MenuPopup");
                 menu_open_ = false;
-                break;
-            case MenuActionId::OpenJournal:
-                menu_open_ = false;
-                adapter.execute_game_lua(
-                    "if Global and Global.levelScript and Global.levelScript.openJournal then "
-                    "Global.levelScript:openJournal() "
-                    "elseif Global and Global.player and Global.player.openJournal then "
-                    "Global.player:openJournal() end");
                 break;
             case MenuActionId::LeaveMultiplayer:
                 if (leave_confirm_armed_) {
@@ -1887,10 +1848,11 @@ private:
         st.subtitle = role_tag + " | " + cdef.display_name + " | " + lvl_tag + " | " +
                       std::to_string(player_count) + "/16 | " + mode_display_name(gm.current_mode(net));
 
+        st.show_row_numbers = false;
 #ifdef __APPLE__
-        st.footer_hint = "UP/DOWN OR 1-9 SELECT | ENTER RUN | ESC OR OPT+2 CLOSE";
+        st.footer_hint = "UP/DOWN SELECT | ENTER RUN | ESC OR OPT+2 CLOSE";
 #else
-        st.footer_hint = "UP/DOWN OR 1-9 SELECT | ENTER RUN | ESC OR F2 CLOSE";
+        st.footer_hint = "UP/DOWN SELECT | ENTER RUN | ESC OR F2 CLOSE";
 #endif
         const auto actions = build_menu_actions(net, gm);
         st.selected_index = actions.empty()
@@ -1944,7 +1906,6 @@ private:
                 case MenuActionId::StartReadyCheck:
                 case MenuActionId::StartCountdown:
                     return 2; // HOST CONTROLS
-                case MenuActionId::OpenJournal:
                 case MenuActionId::LeaveMultiplayer:
                     return 4; // SESSION
                 default:

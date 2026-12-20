@@ -1892,9 +1892,12 @@ int main() {
         kf2.f2 = true;
         overlay.tick(kf2, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(menu_st.open);
-        OverlayKeySnapshot k2{};
-        k2.digits[2] = true; // Item 2 = Browse All 60 Characters
-        overlay.tick(k2, 0.04f, hnet, gm, had, chat_st, menu_st);
+        OverlayKeySnapshot kdown_m{};
+        kdown_m.down = true;
+        overlay.tick(kdown_m, 0.04f, hnet, gm, had, chat_st, menu_st);
+        OverlayKeySnapshot kenter_m{};
+        kenter_m.enter = true; // Item 2 = Browse All 60 Characters
+        overlay.tick(kenter_m, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(overlay.is_char_picker_open());
         PSY_CHECK(menu_st.open && menu_st.items.size() == 60);
         PSY_CHECK(menu_st.subtitle.find("/60)") != std::string::npos);

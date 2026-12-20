@@ -900,9 +900,9 @@ int main() {
                 }
                 assert(saw_section_break);
                 assert(menu_st.subtitle.find("HOST |") != std::string::npos);
-                // Instant digit '1' triggers item #1 (Switch Character)
+                // Enter triggers selected item #1 (Switch Character); digit keys 1-9 stay free for in-game Inventory/PSI Powers
                 const CharacterId before_char = mhost.local_character();
-                press_and_release([](OverlayKeySnapshot& k) { k.digits[1] = true; });
+                press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
                 assert(mhost.local_character() != before_char);
                 // Find the Cycle Gamemode item and execute it via Enter
                 int cycle_idx = -1;

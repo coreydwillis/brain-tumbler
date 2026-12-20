@@ -837,6 +837,8 @@ struct WinRuntimeState {
     std::string configured_gamemode = "coop";
     bool gamemode_auto_started = false;
     GameModeFxState gamemode_fx;
+    int menu_sound_resume_ticks = 0;
+    bool prev_esc_or_j = false;
     std::chrono::steady_clock::time_point last_frame{};
     std::mutex tick_mutex;
 };
@@ -978,7 +980,7 @@ void ensure_win_runtime_initialized() {
     });
 }
 
-void ensure_game_wndproc_hook(HWND hwnd);
+void set_win_mp_no_pause_menu(bool enable);
 
 void tick_win32_game_frame() {
     ensure_win_runtime_initialized();
@@ -1011,7 +1013,16 @@ void tick_win32_game_frame() {
         }
     }
 
-    g_mp_active.store(s.net.role() != NetworkRole::Disconnected, std::memory_order_relaxed);
+    const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
+    g_mp_active.store(mp_session_live, std::memory_order_relaxed);
+    set_win_mp_no_pause_menu(mp_session_live);
+    if (s.menu_sound_resume_ticks > 0) {
+        --s.menu_sound_resume_ticks;
+        if (s.menu_sound_resume_ticks == 0 && mp_session_live && s.adapter.is_lua_ready()) {
+            // Keep world audio live instead of muting when opening the native Escape/Journal menu in multiplayer
+            s.adapter.execute_game_lua("if SoundPauseNonMenu then SoundPauseNonMenu(0) end");
+        }
+    }
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt, &s.adapter);
@@ -1020,9 +1031,6 @@ void tick_win32_game_frame() {
     DWORD fg_pid = 0;
     if (HWND fg = GetForegroundWindow()) {
         GetWindowThreadProcessId(fg, &fg_pid);
-        if (fg_pid == GetCurrentProcessId()) {
-            ensure_game_wndproc_hook(fg);
-        }
     }
     const float ui_dt = std::min(dt, 0.1f);
     bool show_roster = s.hotkeys.roster_pinned;
@@ -1052,11 +1060,18 @@ void tick_win32_game_frame() {
         snap.semicolon = kd(VK_OEM_1);
         for (int i = 0; i < 26; ++i) snap.letters[static_cast<std::size_t>(i)] = kd('A' + i);
         for (int i = 0; i < 10; ++i) snap.digits[static_cast<std::size_t>(i)] = kd('0' + i);
+        const bool was_overlay_locked = s.overlay.locks_controls();
         s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
 
         if (!s.overlay.locks_controls()) {
+            const bool esc_or_j = snap.escape || snap.letters['j' - 'a'];
+            if (!was_overlay_locked && esc_or_j && !s.prev_esc_or_j && mp_session_live) {
+                s.menu_sound_resume_ticks = 2;
+            }
+            s.prev_esc_or_j = esc_or_j;
+            // Use F9 for Roster (leave Tab free for Psychonauts' native Stats screen)
             show_roster = s.hotkeys.process(
-                kd(VK_F6), kd(VK_F7), kd(VK_F8), kd(VK_F9), kd(VK_TAB),
+                kd(VK_F6), kd(VK_F7), kd(VK_F8), kd(VK_F9), false,
                 s.net, s.adapter,
                 kd(VK_F10), &s.gamemode,
                 kd(VK_F12), ui_dt,
@@ -1107,6 +1122,7 @@ void worker_loop() {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 
+    set_win_mp_no_pause_menu(false);
     g_win_hud.shutdown();
     if (g_win_runtime_ready.load(std::memory_order_acquire)) {
         auto& s = win_rt();
@@ -1133,99 +1149,69 @@ void ensure_real_dinput8() {
     }
 }
 
-using DICreateDeviceFn = HRESULT(STDMETHODCALLTYPE*)(void*, REFIID, void**, void*);
-using DIGetDeviceStateFn = HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, LPVOID);
-using DIGetDeviceDataFn = HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, LPVOID, LPDWORD, DWORD);
+void set_win_mp_no_pause_menu(bool enable) {
+    struct PatchSite {
+        std::uint8_t* addr;
+        std::uint8_t orig[3];
+        std::uint8_t patched[3];
+    };
+    static bool s_scanned = false;
+    static bool s_patched = false;
+    static std::vector<PatchSite> s_sites;
 
-DICreateDeviceFn g_orig_di_create_device = nullptr;
-DIGetDeviceStateFn g_orig_di_get_device_state = nullptr;
-DIGetDeviceDataFn g_orig_di_get_device_data = nullptr;
-WNDPROC g_orig_game_wndproc = nullptr;
-HWND g_hooked_game_hwnd = nullptr;
-
-void* patch_com_vtable_slot(void* obj, std::size_t slot, void* detour) {
-    if (!obj || !detour) return nullptr;
-    void** vtbl = *reinterpret_cast<void***>(obj);
-    if (!vtbl || vtbl[slot] == detour) return nullptr;
-    DWORD old_prot = 0;
-    if (!VirtualProtect(&vtbl[slot], sizeof(void*), PAGE_EXECUTE_READWRITE, &old_prot)) {
-        return nullptr;
-    }
-    void* orig = vtbl[slot];
-    vtbl[slot] = detour;
-    VirtualProtect(&vtbl[slot], sizeof(void*), old_prot, &old_prot);
-    return orig;
-}
-
-HRESULT STDMETHODCALLTYPE hooked_di_get_device_state(void* self, DWORD cbData, LPVOID lpvData) {
-    const HRESULT hr = g_orig_di_get_device_state ? g_orig_di_get_device_state(self, cbData, lpvData) : E_FAIL;
-    if (SUCCEEDED(hr) && g_mp_active.load(std::memory_order_relaxed) && cbData == 256 && lpvData) {
-        // Suppress DIK_ESCAPE (0x01) so Escape opens the live multiplayer menu without pausing Psychonauts.
-        reinterpret_cast<BYTE*>(lpvData)[0x01] = 0;
-    }
-    return hr;
-}
-
-HRESULT STDMETHODCALLTYPE hooked_di_get_device_data(
-    void* self, DWORD cbObjectData, LPVOID rgdod, LPDWORD pdwInOut, DWORD dwFlags) {
-    const HRESULT hr = g_orig_di_get_device_data
-                           ? g_orig_di_get_device_data(self, cbObjectData, rgdod, pdwInOut, dwFlags)
-                           : E_FAIL;
-    if (SUCCEEDED(hr) && g_mp_active.load(std::memory_order_relaxed) &&
-        rgdod && pdwInOut && *pdwInOut > 0 && cbObjectData >= 16) {
-        BYTE* base = reinterpret_cast<BYTE*>(rgdod);
-        const DWORD count = *pdwInOut;
-        DWORD out = 0;
-        for (DWORD i = 0; i < count; ++i) {
-            const DWORD ofs = *reinterpret_cast<const DWORD*>(base + i * cbObjectData);
-            if (ofs == 0x01) continue; // Strip DIK_ESCAPE
-            if (out != i) {
-                std::memcpy(base + out * cbObjectData, base + i * cbObjectData, cbObjectData);
+    if (!s_scanned) {
+        s_scanned = true;
+        HMODULE exe = GetModuleHandleA(nullptr);
+        if (exe) {
+            auto* img = reinterpret_cast<std::uint8_t*>(exe);
+            auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(img);
+            if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
+                auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(img + dos->e_lfanew);
+                if (nt->Signature == IMAGE_NT_SIGNATURE) {
+                    const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+                    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+                        if (std::memcmp(sec[i].Name, ".text", 5) == 0) {
+                            std::uint8_t* base = img + sec[i].VirtualAddress;
+                            const std::size_t len = sec[i].Misc.VirtualSize;
+                            // Match inlined EInGamePage::IsDebugMenuActive():
+                            //   mov r1, [page+0x100]; xor r2, r2; cmp r1, [page+0x15c]; sete r2_lo (0F 94 C0/C2)
+                            for (std::size_t off = 0; off + 16 < len; ++off) {
+                                if (base[off] == 0x00 && base[off + 1] == 0x01 &&
+                                    base[off + 2] == 0x00 && base[off + 3] == 0x00 &&
+                                    base[off + 4] == 0x33 && base[off + 6] == 0x3B &&
+                                    base[off + 8] == 0x5C && base[off + 9] == 0x01 &&
+                                    base[off + 10] == 0x00 && base[off + 11] == 0x00 &&
+                                    base[off + 12] == 0x0F && base[off + 13] == 0x94 &&
+                                    (base[off + 14] == 0xC0 || base[off + 14] == 0xC2)) {
+                                    PatchSite site{};
+                                    site.addr = base + off + 12;
+                                    std::memcpy(site.orig, site.addr, 3);
+                                    // Replace `sete al` (0F 94 C0) with `mov al, 1; nop` (B0 01 90)
+                                    // or `sete dl` (0F 94 C2) with `mov dl, 1; nop` (B2 01 90)
+                                    site.patched[0] = (base[off + 14] == 0xC0) ? 0xB0 : 0xB2;
+                                    site.patched[1] = 0x01;
+                                    site.patched[2] = 0x90;
+                                    s_sites.push_back(site);
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
             }
-            ++out;
-        }
-        *pdwInOut = out;
-    }
-    return hr;
-}
-
-HRESULT STDMETHODCALLTYPE hooked_di_create_device(void* self, REFIID rguid, void** ppDev, void* pUnkOuter) {
-    const HRESULT hr = g_orig_di_create_device
-                           ? g_orig_di_create_device(self, rguid, ppDev, pUnkOuter)
-                           : E_FAIL;
-    if (SUCCEEDED(hr) && ppDev && *ppDev) {
-        if (!g_orig_di_get_device_state) {
-            void* prev = patch_com_vtable_slot(*ppDev, 9, reinterpret_cast<void*>(&hooked_di_get_device_state));
-            if (prev) g_orig_di_get_device_state = reinterpret_cast<DIGetDeviceStateFn>(prev);
-        }
-        if (!g_orig_di_get_device_data) {
-            void* prev = patch_com_vtable_slot(*ppDev, 10, reinterpret_cast<void*>(&hooked_di_get_device_data));
-            if (prev) g_orig_di_get_device_data = reinterpret_cast<DIGetDeviceDataFn>(prev);
         }
     }
-    return hr;
-}
 
-LRESULT CALLBACK hooked_game_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    if (g_mp_active.load(std::memory_order_relaxed) && wp == VK_ESCAPE &&
-        (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR)) {
-        return 0;
+    if (s_sites.empty() || s_patched == enable) return;
+    for (const auto& site : s_sites) {
+        DWORD old_prot = 0;
+        if (VirtualProtect(site.addr, 3, PAGE_EXECUTE_READWRITE, &old_prot)) {
+            std::memcpy(site.addr, enable ? site.patched : site.orig, 3);
+            FlushInstructionCache(GetCurrentProcess(), site.addr, 3);
+            VirtualProtect(site.addr, 3, old_prot, &old_prot);
+        }
     }
-    return g_orig_game_wndproc ? CallWindowProcA(g_orig_game_wndproc, hwnd, msg, wp, lp)
-                               : DefWindowProcA(hwnd, msg, wp, lp);
-}
-
-void ensure_game_wndproc_hook(HWND hwnd) {
-    if (!hwnd || hwnd == g_hooked_game_hwnd || !IsWindow(hwnd)) return;
-    char cls[64] = {};
-    GetClassNameA(hwnd, cls, sizeof(cls));
-    if (std::string(cls) == "PsyCoopDXHudOverlay") return;
-    WNDPROC prev = reinterpret_cast<WNDPROC>(
-        SetWindowLongPtrA(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&hooked_game_wndproc)));
-    if (prev && prev != &hooked_game_wndproc) {
-        g_orig_game_wndproc = prev;
-        g_hooked_game_hwnd = hwnd;
-    }
+    s_patched = enable;
 }
 
 } // namespace
@@ -1253,12 +1239,7 @@ extern "C" HRESULT WINAPI PsyCoop_DirectInput8Create(
     if (!real_fn) {
         return E_FAIL;
     }
-    const HRESULT hr = real_fn(hinst, dwVersion, riidltf, ppvOut, punkOuter);
-    if (SUCCEEDED(hr) && psycoop::multiplayer_requested && ppvOut && *ppvOut && !psycoop::g_orig_di_create_device) {
-        void* prev = psycoop::patch_com_vtable_slot(*ppvOut, 3, reinterpret_cast<void*>(&psycoop::hooked_di_create_device));
-        if (prev) psycoop::g_orig_di_create_device = reinterpret_cast<psycoop::DICreateDeviceFn>(prev);
-    }
-    return hr;
+    return real_fn(hinst, dwVersion, riidltf, ppvOut, punkOuter);
 }
 
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved) {
