@@ -25,7 +25,7 @@ namespace PsyCoopDX
         readonly List<Surface> pages = new List<Surface>();
         readonly List<string> pageNames = new List<string>();
         readonly DoubleBufferedPanel hero = new DoubleBufferedPanel();
-        Control firstFooterAction;
+        InkLabel sidebarGameStatus;
         readonly InkLabel statusLabel = Theme.Label("", Theme.Body, Ink.Secondary);
 
         // Profile & Game page
@@ -90,9 +90,6 @@ namespace PsyCoopDX
         string startedLocalRelayAddr = "";
         PsyCoopCore.LanLobbyWatcher lanWatcher;
 
-        // Bottom bar
-        FluentButton btnPrimaryLaunch;
-
         ReleaseUpdateInfo pendingUpdate;
         int currentPage;
         readonly string initialJoin;
@@ -124,6 +121,7 @@ namespace PsyCoopDX
             ReflowHostPage();
             ReflowJoinPage();
             Theme.Changed += OnThemeChanged;
+            Shown += (o, e) => StartPortraitExtractionAsync(tbGameDir.Text.Trim());
             if (AutomaticChecks)
                 Shown += async (o, e) => {
                     StartLanWatcher();
@@ -193,6 +191,7 @@ namespace PsyCoopDX
                 if (Directory.Exists(dir)) WindowsFiles.OpenFolder(dir);
                 else MessageDialog.Show(this, ProductInfo.Name, "Choose a valid Psychonauts folder first.", Severity.Warning);
             });
+            menu.Items.Add("Remove Mod", null, (o, e) => RemoveModFromGame());
             menu.Items.Add("Open Network Log", null, (o, e) =>
             {
                 var dir = tbGameDir.Text.Trim();
@@ -250,8 +249,8 @@ namespace PsyCoopDX
                     statusLabel.Text = "Character set to The Phantom (Masked Saboteur).";
                     PerformLayout();
                     bottom.PerformLayout();
-                    if (statusLabel.Right >= firstFooterAction.Left)
-                        throw new InvalidOperationException("Status text overlaps the action buttons.");
+                    if (statusLabel.Right > bottom.ClientSize.Width)
+                        throw new InvalidOperationException("Status text is clipped.");
                     PerformLayout();
                     PerformLayout();
                     ShowPage(0);
@@ -264,9 +263,6 @@ namespace PsyCoopDX
                         var message = new Message();
                         if (!ProcessCmdKey(ref message, Keys.Control | (Keys)((int)Keys.D1 + i)))
                             throw new InvalidOperationException("Section shortcut was ignored");
-                        if (btnPrimaryLaunch.Visible != (i == 1))
-                            throw new InvalidOperationException("Launch action does not match section");
-
                         for (int j = 0; j < pages.Count; j++)
                             if (pages[j].Visible != (i == j) || navItems[j].Selected != (i == j))
                                 throw new InvalidOperationException("Navigation failed at page " + i + ", item " + j);
@@ -308,16 +304,46 @@ namespace PsyCoopDX
             menuButton.AccessibleName = "Launcher menu";
             menuButton.Click += (o, e) => ShowLauncherMenu(menuButton);
             hero.Controls.Add(menuButton);
+            var updates = Theme.Button("", false, Theme.GlyphRefresh);
+            updates.AccessibleName = "Check for Updates";
+            updates.Bounds = new Rectangle(menuButton.Left - 46, 8, 38, 32);
+            updates.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            charTooltips.SetToolTip(updates, updates.AccessibleName);
+            updates.Click += (o, e) => CheckUpdatesAsync(true);
+            hero.Controls.Add(updates);
+            var folder = Theme.Button("", false, Theme.GlyphFolder);
+            folder.AccessibleName = "Open Game Folder";
+            folder.Bounds = new Rectangle(updates.Left - 46, 8, 38, 32);
+            folder.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            charTooltips.SetToolTip(folder, folder.AccessibleName);
+            folder.Click += (o, e) =>
+            {
+                var path = tbGameDir.Text.Trim();
+                if (Directory.Exists(path)) WindowsFiles.OpenFolder(path);
+                else ShowPage(2);
+            };
+            hero.Controls.Add(folder);
 
-            nav.Bounds = new Rectangle(12, 64, NavW, H - 64 - 68);
+
+            nav.Bounds = new Rectangle(12, 64, NavW, H - 64 - 36);
             nav.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
             Controls.Add(nav);
+            var quickHost = Theme.Button("Quick Host", true, Theme.GlyphPlay);
+            quickHost.Bounds = new Rectangle(4, nav.Height - 40, NavW - 8, 34);
+            quickHost.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            quickHost.Click += (o, e) => LaunchHost();
+            nav.Controls.Add(quickHost);
+            sidebarGameStatus = Theme.Label("Checking game", Theme.Caption, Ink.Secondary);
+            sidebarGameStatus.Location = new Point(8, quickHost.Top - 24);
+            sidebarGameStatus.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+            nav.Controls.Add(sidebarGameStatus);
 
-            content.Bounds = new Rectangle(NavW + 20, 64, W - NavW - 36, H - 64 - 68);
+
+            content.Bounds = new Rectangle(NavW + 20, 64, W - NavW - 36, H - 64 - 36);
             content.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(content);
 
-            bottom.Bounds = new Rectangle(0, H - 64, W, 64);
+            bottom.Bounds = new Rectangle(0, H - 36, W, 36);
             bottom.Dock = DockStyle.Bottom;
             bottom.Paint += (o, e) =>
             {
@@ -344,47 +370,11 @@ namespace PsyCoopDX
 
         void BuildBottomBar()
         {
-            statusLabel.Location = new Point(M, 22);
-            statusLabel.MaximumSize = new Size(340, 0);
-            bottom.Controls.Add(statusLabel);
-
-            btnPrimaryLaunch = Theme.Button("Host & Launch", true, Theme.GlyphPlay).Fit(166);
-            btnPrimaryLaunch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnPrimaryLaunch.Location = new Point(W - M - btnPrimaryLaunch.Width, 16);
-            btnPrimaryLaunch.Click += (o, e) => LaunchHost();
-            bottom.Controls.Add(btnPrimaryLaunch);
-
-            var btnUpdate = Theme.Button("Check Updates", false, Theme.GlyphRefresh).Fit(136);
-            btnUpdate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnUpdate.Location = new Point(btnPrimaryLaunch.Left - 8 - btnUpdate.Width, 16);
-            btnUpdate.Click += (o, e) => CheckUpdatesAsync(true);
-            bottom.Controls.Add(btnUpdate);
-
-            var btnRemove = Theme.Button("Remove Mod", false, Theme.GlyphDelete).Fit(126);
-            btnRemove.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnRemove.Location = new Point(btnUpdate.Left - 8 - btnRemove.Width, 16);
-            btnRemove.Click += (o, e) => RemoveModFromGame();
-            bottom.Controls.Add(btnRemove);
-
-            var btnLogs = Theme.Button("Game Folder", false, Theme.GlyphFolder).Fit(124);
-            btnLogs.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnLogs.Location = new Point(btnRemove.Left - 8 - btnLogs.Width, 16);
-            btnLogs.Click += (o, e) =>
-            {
-                var d = tbGameDir.Text.Trim();
-                if (Directory.Exists(d)) WindowsFiles.OpenFolder(d);
-                else MessageDialog.Show(this, ProductInfo.Name, "Choose a valid Psychonauts folder first.", Severity.Warning);
-            };
-            bottom.Controls.Add(btnLogs);
-            firstFooterAction = btnLogs;
+            statusLabel.Bounds = new Rectangle(NavW + 24, 4, W - NavW - 46, 28);
+            statusLabel.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
             statusLabel.AutoSize = false;
-            statusLabel.MaximumSize = Size.Empty;
             statusLabel.AutoEllipsis = true;
-            Action fitStatus = () => statusLabel.SetBounds(Theme.S(M), Theme.S(12),
-                Math.Max(0, btnLogs.Left - Theme.S(M + 12)), Theme.S(40));
-            bottom.Layout += (o, e) => fitStatus();
-            btnLogs.LocationChanged += (o, e) => fitStatus();
-            fitStatus();
+            bottom.Controls.Add(statusLabel);
         }
 
         void AddPage(string title, string glyph, string snapName, Surface page)
@@ -421,7 +411,6 @@ namespace PsyCoopDX
                 navItems[i].Selected = (i == idx);
             }
             pageTitle.Text = navItems[idx].Text;
-            btnPrimaryLaunch.Visible = idx == 1;
             if (idx == 0)
             {
                 ReflowJoinPage();
@@ -480,22 +469,26 @@ namespace PsyCoopDX
 
         int AddSliderRow(Control parent, int y, string title, string subtitle, int min, int max, int initial, string suffix, out FluentSlider slider, out InkLabel valLbl)
         {
+            bool compact = string.IsNullOrWhiteSpace(subtitle);
             var card = new Surface
             {
                 IsCard = true,
-                Bounds = new Rectangle(4, y, parent is Surface && ((Surface)parent).IsCard ? parent.Width - 24 : CardW, 58),
+                Bounds = new Rectangle(4, y, parent is Surface && ((Surface)parent).IsCard ? parent.Width - 24 : CardW, compact ? 44 : 58),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             };
             parent.Controls.Add(card);
             var t = Theme.Label(title, Theme.BodyStrong);
-            t.Location = new Point(16, 8);
+            t.Location = new Point(16, compact ? 13 : 8);
             card.Controls.Add(t);
-            var sub = Theme.Label(subtitle, Theme.Caption, Ink.Secondary);
-            sub.Location = new Point(16, 30);
-            card.Controls.Add(sub);
+            if (!compact)
+            {
+                var sub = Theme.Label(subtitle, Theme.Caption, Ink.Secondary);
+                sub.Location = new Point(16, 30);
+                card.Controls.Add(sub);
+            }
 
             valLbl = Theme.Label(initial + suffix, Theme.BodyStrong, Ink.Accent);
-            valLbl.Location = new Point(card.Width - 76, 18);
+            valLbl.Location = new Point(card.Width - 76, compact ? 13 : 18);
             valLbl.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             card.Controls.Add(valLbl);
 
@@ -505,13 +498,13 @@ namespace PsyCoopDX
                 Minimum = min,
                 Maximum = max,
                 Value = initial,
-                Location = new Point(card.Width - 296, 13),
+                Location = new Point(card.Width - 296, compact ? 6 : 13),
                 Width = 210,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
             };
             slider.ValueChanged += (o, e) => capturedLbl.Text = ((FluentSlider)o).Value + suffix;
             card.Controls.Add(slider);
-            return y + 64;
+            return y + card.Height + 6;
         }
 
         Surface BuildProfilePage()
@@ -520,15 +513,15 @@ namespace PsyCoopDX
             int y = 4;
 
             y = AddHeading(page, "Player Identity & Installation", y);
-            var profCard = AddCard(page, y, 88);
+            var profCard = AddCard(page, y, 56);
             var ln = Theme.Label("Display Name", Theme.BodyStrong);
-            ln.Location = new Point(16, 12);
+            ln.Location = new Point(16, 16);
             profCard.Controls.Add(ln);
-            tbPlayerName = new TextField { Bounds = new Rectangle(16, 36, 300, 32), Text = PsyCoopData.Characters[new Random().Next(PsyCoopData.Characters.Length)].DisplayName };
+            tbPlayerName = new TextField { Bounds = new Rectangle(150, 12, profCard.Width - 166, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Text = PsyCoopData.Characters[new Random().Next(PsyCoopData.Characters.Length)].DisplayName };
             tbPlayerName.Box.TextChanged += (o, e) => UpdateProfileBars();
             profCard.Controls.Add(tbPlayerName);
 
-            y += 96;
+            y += 64;
 
             var privacyFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "PsyCoopDX", "relay-only");
@@ -563,13 +556,12 @@ namespace PsyCoopDX
             y = AddToggleRow(page, y, "Compact HUD Mode", "Minimal banner and compact roster overlay", false, out tgCompactHud);
             y += 6;
 
-            // Playable Character (60 Verified Models) header + match count + Surprise Me
             var charHdr = new Surface { Bounds = new Rectangle(4, y, CardW, 36), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            var lCharTitle = Theme.Label("Playable Character (" + PsyCoopData.Characters.Length + " Verified Models)", Theme.BodyStrong);
+            var lCharTitle = Theme.Label("Playable Characters (" + PsyCoopData.Characters.Length + ")", Theme.BodyStrong);
             lCharTitle.Location = new Point(0, 4);
             charHdr.Controls.Add(lCharTitle);
 
-            var btnRandom = Theme.Button("Surprise Me", false).Fit(166);
+            var btnRandom = Theme.Button("Surprise Me", false).Fit(108);
             btnRandom.Location = new Point(charHdr.Width - btnRandom.Width, 2);
             btnRandom.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnRandom.Click += (o, e) => PickRandomCharacter();
@@ -582,18 +574,27 @@ namespace PsyCoopDX
             page.Controls.Add(charHdr);
             y += 42;
 
-            var searchCard = AddCard(page, y, 56);
-            tbCharSearch = new TextField { Bounds = new Rectangle(14, 12, searchCard.Width - 126, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            tbCharSearch.Box.TextChanged += (o, e) => FilterCharacters();
+            var searchCard = AddCard(page, y, 50);
+            var searchLabel = Theme.Label("Search", Theme.BodyStrong);
+            searchLabel.Location = new Point(14, 16);
+            searchCard.Controls.Add(searchLabel);
+            tbCharSearch = new TextField { Bounds = new Rectangle(82, 9, searchCard.Width - 185, 32), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            tbCharSearch.Box.AccessibleName = "Search by name or role";
+            tbCharSearch.Box.TextChanged += (o, e) =>
+            {
+                btnClearCharSearch.Enabled = tbCharSearch.Text.Length > 0;
+                FilterCharacters();
+            };
             searchCard.Controls.Add(tbCharSearch);
-            btnClearCharSearch = Theme.Button("Clear").Fit(92);
-            btnClearCharSearch.Location = new Point(searchCard.Width - btnClearCharSearch.Width - 14, 12);
+            btnClearCharSearch = Theme.Button("Clear").Fit(76);
+            btnClearCharSearch.Enabled = false;
+            btnClearCharSearch.Location = new Point(searchCard.Width - btnClearCharSearch.Width - 14, 9);
             btnClearCharSearch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnClearCharSearch.Click += (o, e) => tbCharSearch.Text = "";
             searchCard.Controls.Add(btnClearCharSearch);
-            y += 64;
+            y += 56;
 
-            y = AddSliderRow(page, y, "Portrait Size", "Shrink to see more characters at once, or enlarge for a closer look", 36, 96, 48, " px", out slPortraitSize, out lblPortraitSize);
+            y = AddSliderRow(page, y, "Portrait Size", "", 36, 96, 48, " px", out slPortraitSize, out lblPortraitSize);
             portraitLayoutTimer = new Timer { Interval = 25 };
             portraitLayoutTimer.Tick += (o, e) =>
             {
@@ -660,6 +661,17 @@ namespace PsyCoopDX
             hostPage = page;
             int y = 4;
 
+            var overview = AddCard(page, y, 64);
+            var heading = Theme.Label("Host a Lobby", Theme.Subtitle);
+            heading.Location = new Point(16, 18);
+            overview.Controls.Add(heading);
+            var hostLaunch = Theme.Button("Host & Launch", true, Theme.GlyphPlay).Fit(146);
+            hostLaunch.Location = new Point(overview.Width - hostLaunch.Width - 16, 16);
+            hostLaunch.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            hostLaunch.Click += (o, e) => LaunchHost();
+            overview.Controls.Add(hostLaunch);
+            y += 72;
+
             gameStatusBar = new InfoBar
             {
                 Bounds = new Rectangle(4, y, CardW, 48),
@@ -668,7 +680,7 @@ namespace PsyCoopDX
             page.Controls.Add(gameStatusBar);
             y += 58;
 
-            hostProfileBar = new ProfileSummaryBar
+            hostProfileBar = new ProfileSummaryBar("Playing as")
             {
                 Bounds = new Rectangle(4, y, CardW, 56),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
@@ -1002,7 +1014,7 @@ namespace PsyCoopDX
             updateBar.Controls.Add(btnInstallUpdate);
             page.Controls.Add(updateBar);
 
-            joinProfileBar = new ProfileSummaryBar
+            joinProfileBar = new ProfileSummaryBar("Joining as")
             {
                 Bounds = new Rectangle(4, y, CardW, 72),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
@@ -1125,11 +1137,6 @@ namespace PsyCoopDX
                 Severity = Severity.Info,
                 Text = "Looking for games on your local network.",
             };
-            var btnScan = Theme.Button("Refresh", false, Theme.GlyphRefresh).Fit(116);
-            btnScan.Location = new Point(lanStatusBar.Width - btnScan.Width - 10, 8);
-            btnScan.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnScan.Click += (o, e) => ScanLanAsync();
-            lanStatusBar.Controls.Add(btnScan);
             page.Controls.Add(lanStatusBar);
             y += 58;
 
@@ -1435,7 +1442,10 @@ namespace PsyCoopDX
         void UpdateDirStatus()
         {
             var d = tbGameDir.Text.Trim();
-            if (PsyCoopCore.IsValidGameDir(d))
+            bool ready = PsyCoopCore.IsValidGameDir(d);
+            sidebarGameStatus.Text = ready ? "Game Ready" : "Game Not Found";
+            gameStatusBar.Visible = !ready;
+            if (ready)
             {
                 bool hasDll = File.Exists(Path.Combine(d, "dinput8.dll"));
                 gameStatusBar.Severity = Severity.Success;
@@ -1448,6 +1458,7 @@ namespace PsyCoopDX
                 gameStatusBar.Text = "Psychonauts.exe not found yet. Click Browse to locate your Steam or GOG install.";
             }
             UpdateProfileBars();
+            ReflowHostPage();
         }
 
         static Image LoadPortraitBitmap(string path)
@@ -1464,9 +1475,8 @@ namespace PsyCoopDX
 
         void StartPortraitExtractionAsync(string gameDir)
         {
-            if (string.IsNullOrWhiteSpace(gameDir)) return;
-            if (string.Equals(lastExtractedGameDir, gameDir, StringComparison.OrdinalIgnoreCase) && portraitImages.Count >= 50)
-                return;
+            if (string.IsNullOrWhiteSpace(gameDir) || !IsHandleCreated) return;
+            if (string.Equals(lastExtractedGameDir, gameDir, StringComparison.OrdinalIgnoreCase)) return;
             lastExtractedGameDir = gameDir;
 
             Task.Factory.StartNew(() => PortraitExtractor.ExtractAll(gameDir)).ContinueWith(t =>
@@ -1571,7 +1581,10 @@ namespace PsyCoopDX
                 charGridPanel.ResumeLayout(true);
 
                 if (lblCharMatchCount != null)
+                {
                     lblCharMatchCount.Text = shown + " of " + PsyCoopData.Characters.Length;
+                    lblCharMatchCount.Visible = q.Length > 0;
+                }
                 if (lblCharEmpty != null)
                     lblCharEmpty.Visible = shown == 0;
             }
@@ -2122,17 +2135,6 @@ namespace PsyCoopDX
             UpdateJoinResultsVisibility();
         }
 
-        void ScanLanAsync()
-        {
-            if (lanWatcher != null)
-            {
-                lanWatcher.Stop();
-                lanWatcher = null;
-            }
-            StartLanWatcher();
-            ApplyLanLobbies(lanWatcher.Snapshot());
-        }
-
         void PingRelayAsync()
         {
             var spec = ActiveDirectoryServer();
@@ -2405,6 +2407,13 @@ namespace PsyCoopDX
             {
                 ShowPage(i);
                 SavePageSnapshot(folder, pageNames[i], mode);
+                if (i == 2)
+                {
+                    var profile = pages[i];
+                    profile.AutoScrollPosition = new Point(0, profile.DisplayRectangle.Height);
+                    SavePageSnapshot(folder, "roster-end", mode);
+                    profile.AutoScrollPosition = Point.Empty;
+                }
                 if (i != 0) continue;
                 SelectJoinTab(true);
                 SavePageSnapshot(folder, "join-local", mode);
@@ -2424,7 +2433,7 @@ namespace PsyCoopDX
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            SaveCurrentPrefs();
+            if (AutomaticChecks) SaveCurrentPrefs();
             if (portraitLayoutTimer != null)
             {
                 portraitLayoutTimer.Stop();

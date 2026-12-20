@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 import struct
 
-PAGES = ['host', 'join', 'join-local', 'profile', 'guide']
+PAGES = ['host', 'join', 'join-local', 'profile', 'roster-end', 'guide']
 
 def main():
     parser = argparse.ArgumentParser()

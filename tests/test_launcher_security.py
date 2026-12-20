@@ -794,6 +794,42 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn(f'case "{cid}":', swift_app)
             self.assertIn(f'new CharacterEntry("{cid}"', win_data)
 
+    def test_existing_portrait_cache_extracts_new_atlas_portraits(self):
+        import struct
+        from psycoopdx_launcher import portraits
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / "cache"
+            pack_dir = root / "WorkResource" / "PCLevelPackFiles"
+            cache.mkdir()
+            pack_dir.mkdir(parents=True)
+            old_roster = sorted(portraits.CHARACTER_PORTRAIT_SOURCES.keys() - portraits._ATLAS_CHARACTERS)
+            for cid in old_roster:
+                (cache / f"{cid}.png").write_bytes(b"existing image")
+            (cache / ".portraits_v1").write_text("extracted=60", encoding="utf-8")
+
+            atlases = {}
+            for cid in portraits._ATLAS_CHARACTERS:
+                packs, path = portraits.CHARACTER_PORTRAIT_SOURCES[cid]
+                x, y, size = portraits._ATLAS_CROPS[path]
+                name = path.replace("/", "\\").encode("ascii") + b"\0"
+                width, height = x + size, y + size
+                header = struct.pack("<11I", 0, 0, 0, 0, width, height, 1, 0, 0, 0, 0)
+                entry = struct.pack("<H", len(name)) + name + header + bytes([5, 20, 100, 255]) * (width * height)
+                atlases.setdefault(packs[0], bytearray(b"TPAK")).extend(entry)
+            for name, data in atlases.items():
+                (pack_dir / name).write_bytes(data + b"MPAK")
+
+            extracted = portraits.extract_character_portraits(root, cache)
+            self.assertEqual(set(extracted), set(portraits.CHARACTER_PORTRAIT_SOURCES))
+            self.assertEqual(extracted[old_roster[0]].read_bytes(), b"existing image")
+            for cid in portraits._ATLAS_CHARACTERS:
+                _, path = portraits.CHARACTER_PORTRAIT_SOURCES[cid]
+                size = portraits._ATLAS_CROPS[path][2]
+                self.assertEqual(struct.unpack_from(">II", extracted[cid].read_bytes(), 16), (size, size))
+            self.assertTrue((cache / portraits.PORTRAIT_MARKER).is_file())
+
     def test_v0971_modes_portraits_ui_and_emotes(self):
         """Verify v0.9.71: 15 modes (Battle Royale & Free-Roam), local portrait extractor, clean roles, UI polish, and Bobby/Raz taunt."""
         import struct

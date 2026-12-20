@@ -171,11 +171,13 @@ namespace PsyCoopDX
         string playerName = "Raz";
         Image portrait;
         readonly FluentButton editBtn;
+        readonly string verb;
 
         public event EventHandler EditRequested;
 
-        public ProfileSummaryBar()
+        public ProfileSummaryBar(string verb)
         {
+            this.verb = verb;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Theme.Window;
@@ -229,7 +231,7 @@ namespace PsyCoopDX
             var titleRect = new Rectangle(textX, Theme.S(9), textW, Theme.S(20));
             var subRect = new Rectangle(textX, Theme.S(29), textW, Theme.S(18));
 
-            TextRenderer.DrawText(g, "Playing as " + playerName, Theme.BodyStrong, titleRect, Theme.Text,
+            TextRenderer.DrawText(g, verb + " " + playerName, Theme.BodyStrong, titleRect, Theme.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             TextRenderer.DrawText(g, entry.DisplayName + "  \u00B7  " + entry.Role, Theme.Caption, subRect, Theme.TextSecondary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);

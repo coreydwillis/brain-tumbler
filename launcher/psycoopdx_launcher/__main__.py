@@ -1485,20 +1485,6 @@ def run_gui(
         def _build_profile_page(self) -> Gtk.Widget:
             body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
 
-            intro = Gtk.Box(spacing=12, css_classes=["psy-hero-card"])
-            itext = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
-            itext.append(Gtk.Label(label="Your Psychonaut Profile", xalign=0, css_classes=["title-2"]))
-            itext.append(
-                Gtk.Label(
-                    label="Set your player name and character once here. Used automatically whenever you Host or Join. You can also swap characters live in-game with F6.",
-                    xalign=0,
-                    wrap=True,
-                    css_classes=["dim-label"],
-                )
-            )
-            intro.append(itext)
-            body.append(intro)
-
             ident_group = Adw.PreferencesGroup(title=esc("Player Identity & Installation"))
             default_name = self.prefs.get("player_name") or self.prefs.get("host_name")
             if not default_name:
@@ -1549,7 +1535,7 @@ def run_gui(
             char_hdr = Gtk.Box(spacing=10)
             char_hdr.append(
                 Gtk.Label(
-                    label=f"Playable Character ({len(CHARACTER_DETAILS)} Verified Models)",
+                    label=f"Playable Characters ({len(CHARACTER_DETAILS)})",
                     xalign=0,
                     hexpand=True,
                     css_classes=["heading"],
@@ -1557,14 +1543,15 @@ def run_gui(
             )
             self.char_match_pill = make_pill(f"{len(CHARACTER_DETAILS)} of {len(CHARACTER_DETAILS)}")
             self.char_match_pill.set_valign(Gtk.Align.CENTER)
+            self.char_match_pill.set_visible(False)
             char_hdr.append(self.char_match_pill)
-            rand_char_btn = Gtk.Button(label="Surprise Me (Random)", css_classes=["pill"])
+            rand_char_btn = Gtk.Button(label="Surprise Me", css_classes=["pill"])
             rand_char_btn.connect("clicked", lambda *_: self._pick_random_character())
             char_hdr.append(rand_char_btn)
             body.append(char_hdr)
 
             self.char_search_entry = Gtk.SearchEntry(
-                placeholder_text=f"Search all {len(CHARACTER_DETAILS)} characters by name or role (e.g. Luchador, Ford, Boss)..."
+                placeholder_text=f"Search by name or role"
             )
             self.char_search_entry.connect("search-changed", lambda *_: self._filter_character_cards())
             body.append(self.char_search_entry)
@@ -1736,6 +1723,7 @@ def run_gui(
                 if vis:
                     shown += 1
             if hasattr(self, "char_match_pill"):
+                self.char_match_pill.set_visible(bool(q))
                 self.char_match_pill.set_label(f"{shown} of {total}")
             if hasattr(self, "char_empty_box"):
                 self.char_empty_box.set_visible(shown == 0)
@@ -1762,9 +1750,9 @@ def run_gui(
                 ("F2", "Interactive Quick-Action Menu & Character Browser", f"Open the in-game menu to browse all {len(CHARACTER_DETAILS)} characters, drop portals, or adjust rules."),
                 ("F3 / /", "In-Game Chat & Slash-Command Console", "Type live chat or commands (/char, /char random, /warp, /mode, /invite, /help) with TAB autocomplete."),
                 ("B", "8-Slice Radial Emote Wheel (Anim & Voiceline)", "Pick Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG with character-specific animations & voice lines."),
-                ("F4", "Quick Emote & Co-op Psychic Rally", "Instant quick-emote callout (restores +2 health to nearby teammates in Co-op)."),
+                ("F4", "Quick Emote & Co-op Psychic Rally", "Send a callout and restore 2 health to nearby teammates in Co-op."),
                 ("F5", "Drop Psychic Waypoint Ping", "Place a floating 3D Thought Bubble beacon + pulsing radar marker for teammates."),
-                ("F6", "Cycle Playable Character (2.5s Cooldown)", f"Swap seamlessly between all {len(CHARACTER_DETAILS)} verified characters with randomized spawn voice lines."),
+                ("F6", "Cycle Playable Character (2.5s Cooldown)", f"Switch characters during a game."),
                 ("F7", "Teleport / Warp to Teammate", "Cycle through connected teammates, warping to their level or beside them."),
                 ("F8", "Summon All Players (Host)", "Bring every connected teammate into your current level."),
                 ("TAB / F9", "Centered Roster, Ping & Scores Modal", "Hold TAB or press F9 to open the centered live player list, RTT ping (ms), scores, and roles."),
@@ -1794,7 +1782,7 @@ def run_gui(
                 ),
                 (
                     "4. Crossplay: Linux ↔ macOS ↔ Windows",
-                    "Native Linux (Flatpak / Nebula), native macOS (.dmg), and Windows (dinput8.dll) all join the exact same UDP lobby.",
+                    "Players on Linux, macOS, and Windows can join the same lobby.",
                 ),
             ]:
                 how_group.add(Adw.ActionRow(title=esc(title), subtitle=esc(sub)))

@@ -16,11 +16,11 @@ for attempt in {1..30}; do
         xdotool windowfocus --sync "$window"
         for page in join join-local host profile guide; do
             case "$page" in
-                join) xdotool key --window "$window" ctrl+1 ctrl+Page_Up ;;
-                join-local) xdotool key --window "$window" ctrl+Page_Down ;;
-                host) xdotool key --window "$window" ctrl+2 ;;
-                profile) xdotool key --window "$window" ctrl+3 ;;
-                guide) xdotool key --window "$window" ctrl+4 ;;
+                join) xdotool key ctrl+1 ctrl+Page_Up ;;
+                join-local) xdotool key ctrl+Page_Down ;;
+                host) xdotool key ctrl+2 ;;
+                profile) xdotool key ctrl+3 ;;
+                guide) xdotool key ctrl+4 ;;
             esac
             sleep 1
             image="captures/launcher-$page-linux.png"
