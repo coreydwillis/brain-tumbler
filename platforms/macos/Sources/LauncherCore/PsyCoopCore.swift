@@ -909,9 +909,12 @@ public enum NetworkUtils {
                     reachable = true
                     let rc = sanitizeBeaconField(parts[2], maxLen: 32)
                     guard !rc.isEmpty else { continue }
-                    let hn = sanitizeBeaconField(parts[9], maxLen: 32)
+                    let rawName = parts.count >= 12 ? parts[11] : ""
+                    guard CommunityWordFilter.validPublicName(parts[9], limit: 32),
+                          CommunityWordFilter.validPublicName(rawName, limit: 48) else { continue }
+                    let hn = parts[9].trimmingCharacters(in: .whitespaces)
                     let hasPw = parts.count >= 11 ? (parts[10].trimmingCharacters(in: .whitespaces) == "1") : false
-                    let rawSn = parts.count >= 12 ? sanitizeBeaconField(parts[11], maxLen: 48) : ""
+                    let rawSn = rawName.trimmingCharacters(in: .whitespaces)
                     let sName = rawSn.isEmpty ? "\(hn.isEmpty ? "Host" : hn)'s Lobby" : rawSn
                     found[rc] = RelayLobby(
                         roomCode: rc,
