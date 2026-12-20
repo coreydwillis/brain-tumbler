@@ -1,0 +1,265 @@
+// Discord Rich Presence and invites: JSON, framing, invite secret, and a live fake Discord on POSIX.
+#include "mods/gamemode_manager.h"
+#include "net/discord_presence.h"
+#include "net/network_manager.h"
+
+#include <cassert>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <string>
+#include <thread>
+
+#ifndef _WIN32
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#endif
+
+using namespace psycoop;
+
+namespace {
+
+bool contains(const std::string& hay, const std::string& needle) { return hay.find(needle) != std::string::npos; }
+
+void test_pure_helpers() {
+    assert(discord_json_escape("a\"b\\c\n\x01" "d") == "a\\\"b\\\\cd");
+    // Never splits a UTF-8 character when cutting
+    const std::string umlaut = "\xC3\xBC\xC3\xBC";  // two u-umlauts, 4 bytes
+    assert(discord_json_escape(umlaut, 3) == "\xC3\xBC");
+
+    assert(is_valid_discord_app_id("123456789012345678"));
+    assert(!is_valid_discord_app_id(""));
+    assert(!is_valid_discord_app_id("12345"));
+    assert(!is_valid_discord_app_id("12345678901234567x"));
+
+    assert(build_discord_join_secret("psynet.example.com", 27779, "CAMP-482") == "psycoop://psynet.example.com:27779/CAMP-482");
+    assert(build_discord_join_secret("203.0.113.9", 27779, "Lodge_7") == "psycoop://203.0.113.9:27779/Lodge_7");
+    assert(build_discord_join_secret("", 27779, "CAMP-482").empty());
+    assert(build_discord_join_secret("bad host", 27779, "CAMP-482").empty());
+    assert(build_discord_join_secret("evil.example/x", 27779, "CAMP-482").empty());
+    assert(build_discord_join_secret("psynet.example.com", 27779, "1234").empty());       // all digits is a port, not a room
+    assert(build_discord_join_secret("psynet.example.com", 27779, "C").empty());
+    assert(build_discord_join_secret("psynet.example.com", 27779, "CAMP 482").empty());
+    assert(build_discord_join_secret("psynet.example.com", 0, "CAMP-482").empty());
+    assert(build_discord_join_secret("-bad.example.com", 27779, "CAMP-482").empty());
+
+    const std::string secret = "psycoop://psynet.example.com:27779/CAMP-482";
+    const std::string party = build_discord_party_id(secret);
+    assert(party.size() == 36 && party.rfind("psy-", 0) == 0);
+    assert(party == build_discord_party_id(secret));
+    assert(!contains(party, "CAMP"));
+    assert(build_discord_party_id("").empty());
+
+    assert(build_discord_handshake_json("123456789012345678") == "{\"v\":1,\"client_id\":\"123456789012345678\"}");
+}
+
+void test_activity_json() {
+    DiscordPresenceState st;
+    st.in_session = true;
+    st.is_host = true;
+    st.details = "Hide & Seek";
+    st.state = "Whispering Rock Summer Camp";
+    st.party_id = "psy-abc";
+    st.party_size = 3;
+    st.party_max = 16;
+    st.party_public = true;
+    st.join_secret = "psycoop://psynet.example.com:27779/CAMP-482";
+    st.start_unix = 1766246400;
+    const std::string j = build_discord_set_activity_json(st, 4242, "7");
+    assert(contains(j, "\"cmd\":\"SET_ACTIVITY\""));
+    assert(contains(j, "\"pid\":4242"));
+    assert(contains(j, "\"details\":\"Hide & Seek\""));
+    assert(contains(j, "\"party\":{\"id\":\"psy-abc\",\"size\":[3,16],\"privacy\":1}"));
+    assert(contains(j, "\"secrets\":{\"join\":\"psycoop://psynet.example.com:27779/CAMP-482\"}"));
+    assert(contains(j, "\"timestamps\":{\"start\":1766246400}"));
+    assert(contains(j, "\"nonce\":\"7\""));
+
+    // No party: no secret either, even if one was set by mistake
+    DiscordPresenceState solo;
+    solo.details = "Playing solo";
+    solo.join_secret = "psycoop://x.example.com:1/AB";
+    const std::string s = build_discord_set_activity_json(solo, 1, "1");
+    assert(!contains(s, "\"party\""));
+    assert(!contains(s, "\"secrets\""));
+    assert(contains(s, "\"state\":\"In the menus\""));
+
+    // Clamps a bogus party size
+    st.party_size = 99;
+    assert(contains(build_discord_set_activity_json(st, 1, "1"), "\"size\":[16,16]"));
+
+    assert(build_discord_clear_activity_json(9, "bye") == "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":9},\"nonce\":\"bye\"}");
+}
+
+void test_framing() {
+    const auto f = encode_discord_frame(DiscordOpcode::Frame, "{\"a\":1}");
+    assert(f.size() == 8 + 7);
+    assert(f[0] == 1 && f[1] == 0 && f[4] == 7 && f[5] == 0);
+
+    std::vector<std::uint8_t> buf(f.begin(), f.begin() + 10);
+    DiscordOpcode op{};
+    std::string json;
+    bool bad = false;
+    assert(!decode_discord_frame(buf, op, json, bad) && !bad);   // partial
+    buf.insert(buf.end(), f.begin() + 10, f.end());
+    const auto g = encode_discord_frame(DiscordOpcode::Ping, "{}");
+    buf.insert(buf.end(), g.begin(), g.end());
+    assert(decode_discord_frame(buf, op, json, bad));
+    assert(op == DiscordOpcode::Frame && json == "{\"a\":1}");
+    assert(decode_discord_frame(buf, op, json, bad));
+    assert(op == DiscordOpcode::Ping && json == "{}");
+    assert(buf.empty());
+
+    std::vector<std::uint8_t> huge = {1, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0x7F};
+    assert(!decode_discord_frame(huge, op, json, bad) && bad);
+    std::vector<std::uint8_t> wrong_op = {9, 0, 0, 0, 0, 0, 0, 0};
+    assert(!decode_discord_frame(wrong_op, op, json, bad) && bad);
+}
+
+void test_mode_labels() {
+    assert(discord_mode_label(static_cast<std::uint8_t>(GameMode::Coop)) == "Co-op Campaign");
+    assert(discord_mode_label(static_cast<std::uint8_t>(GameMode::FloorIsLava)) == "Floor Is Lava");
+    assert(discord_mode_label(200) == "Co-op Campaign");
+}
+
+void test_compute_state() {
+    DiscordPresenceSettings ds;
+    ds.app_id = "";  // stays off: compute_state still works, and no thread starts
+    ds.relay_host = "psynet.example.com";
+    ds.relay_port = 27779;
+    ds.room_code = "CAMP-482";
+    ds.public_listing = true;
+    DiscordPresence dp;
+    dp.configure(ds);
+    assert(!dp.enabled());
+    assert(!dp.due(5.0f));
+
+    CoopNetworkManager idle;
+    GameModeManager gm;
+    const auto solo = dp.compute_state(idle, gm, "CASA");
+    assert(!solo.in_session && solo.details == "Playing solo" && solo.join_secret.empty() && solo.party_id.empty());
+
+    CoopNetworkManager host;
+    assert(host.start_host(0, "HostRaz"));
+    const auto hs = dp.compute_state(host, gm, "CASA");
+    assert(hs.in_session && hs.is_host);
+    assert(hs.join_secret == "psycoop://psynet.example.com:27779/CAMP-482");
+    assert(!hs.party_id.empty() && hs.party_size == 1 && hs.party_max == static_cast<int>(kMaxPlayers));
+    assert(hs.party_public);
+    assert(hs.start_unix > 0);
+
+    // Private rooms still get Invite to Join, but not the public Join button on profiles
+    ds.public_listing = false;
+    DiscordPresence priv;
+    priv.configure(ds);
+    assert(!priv.compute_state(host, gm, "CASA").party_public);
+
+    // Invites off: presence only
+    ds.invites = false;
+    DiscordPresence quiet;
+    quiet.configure(ds);
+    const auto q = quiet.compute_state(host, gm, "CASA");
+    assert(q.join_secret.empty() && q.party_id.empty());
+
+    // LAN or direct IP: no relay, no secret (never hands out a home address)
+    ds.invites = true;
+    ds.relay_host.clear();
+    DiscordPresence lan;
+    lan.configure(ds);
+    assert(lan.compute_state(host, gm, "CASA").join_secret.empty());
+}
+
+#ifndef _WIN32
+// A fake Discord desktop app on a Unix socket in a private XDG_RUNTIME_DIR.
+void test_live_ipc() {
+    char tmpl[] = "/tmp/psydiscordXXXXXX";
+    const char* dir = mkdtemp(tmpl);
+    assert(dir);
+    setenv("XDG_RUNTIME_DIR", dir, 1);
+    unsetenv("TMPDIR");
+    const std::string path = std::string(dir) + "/discord-ipc-0";
+
+    const int srv = socket(AF_UNIX, SOCK_STREAM, 0);
+    assert(srv >= 0);
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    std::strncpy(addr.sun_path, path.c_str(), sizeof(addr.sun_path) - 1);
+    assert(bind(srv, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
+    assert(listen(srv, 2) == 0);
+
+    std::string handshake, activity;
+    std::thread fake([&] {
+        const int c = accept(srv, nullptr, nullptr);
+        assert(c >= 0);
+        std::vector<std::uint8_t> buf;
+        auto read_frame = [&](DiscordOpcode& op, std::string& json) {
+            for (;;) {
+                bool bad = false;
+                if (decode_discord_frame(buf, op, json, bad)) return true;
+                if (bad) return false;
+                std::uint8_t tmp[2048];
+                const ssize_t n = recv(c, tmp, sizeof(tmp), 0);
+                if (n <= 0) return false;
+                buf.insert(buf.end(), tmp, tmp + n);
+            }
+        };
+        DiscordOpcode op{};
+        assert(read_frame(op, handshake) && op == DiscordOpcode::Handshake);
+        const auto ready = encode_discord_frame(DiscordOpcode::Frame,
+            "{\"cmd\":\"DISPATCH\",\"evt\":\"READY\",\"data\":{\"v\":1}}");
+        assert(send(c, ready.data(), ready.size(), 0) == static_cast<ssize_t>(ready.size()));
+        const auto ping = encode_discord_frame(DiscordOpcode::Ping, "{\"p\":1}");
+        assert(send(c, ping.data(), ping.size(), 0) == static_cast<ssize_t>(ping.size()));
+        std::string json;
+        while (read_frame(op, json)) {
+            if (op == DiscordOpcode::Frame && contains(json, "SET_ACTIVITY")) {
+                activity = json;
+                break;
+            }
+        }
+        close(c);
+    });
+
+    DiscordPresenceSettings ds;
+    ds.app_id = "123456789012345678";
+    DiscordPresence dp;
+    dp.configure(ds);
+    assert(dp.enabled());
+    DiscordPresenceState st;
+    st.in_session = true;
+    st.details = "Floor Is Lava";
+    st.state = "Basic Braining";
+    st.party_id = build_discord_party_id("psycoop://psynet.example.com:27779/LAVA-1");
+    st.party_size = 2;
+    st.party_max = 16;
+    st.join_secret = "psycoop://psynet.example.com:27779/LAVA-1";
+    dp.submit(st);
+
+    fake.join();
+    dp.shutdown();
+    close(srv);
+    unlink(path.c_str());
+    rmdir(dir);
+
+    assert(contains(handshake, "\"client_id\":\"123456789012345678\""));
+    assert(contains(activity, "\"details\":\"Floor Is Lava\""));
+    assert(contains(activity, "\"join\":\"psycoop://psynet.example.com:27779/LAVA-1\""));
+    assert(contains(activity, "\"size\":[2,16]"));
+}
+#endif
+
+} // namespace
+
+int main() {
+    test_pure_helpers();
+    test_activity_json();
+    test_framing();
+    test_mode_labels();
+    test_compute_state();
+#ifndef _WIN32
+    test_live_ipc();
+#endif
+    std::cout << "test_discord_presence: all checks passed\n";
+    return 0;
+}

@@ -55,6 +55,9 @@ struct CoopConfig {
     bool show_radar = true;           // Show circular Psychic Compass Radar HUD overlay (#67)
     bool compact_hud = false;         // Compact HUD layout: hides bottom hotkey strip & trims status bar (#67)
     bool dedicated_host = false;      // Always-On Dedicated Host mode (auto-rotates party modes + /vote enabled)
+    bool discord_presence = true;     // Show "Playing PsyCoopDX" in Discord (needs the Discord desktop app)
+    bool discord_invites = true;      // Add Discord's Join / Invite to Join buttons for online rooms
+    std::string discord_app_id;       // Overrides the built-in Discord application (digits only)
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
@@ -147,6 +150,9 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
             else if (key == "compact_hud" || key == "compact") cfg.compact_hud = parse_bool_str(val, cfg.compact_hud);
             else if (key == "dedicated_host" || key == "always_on_host") cfg.dedicated_host = parse_bool_str(val, cfg.dedicated_host);
+            else if (key == "discord_presence" || key == "discord") cfg.discord_presence = parse_bool_str(val, cfg.discord_presence);
+            else if (key == "discord_invites") cfg.discord_invites = parse_bool_str(val, cfg.discord_invites);
+            else if (key == "discord_app_id") cfg.discord_app_id = val;
         }
     }
 
@@ -169,6 +175,9 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
     if (const char* v = std::getenv("PSYCOOP_COMPACT_HUD")) cfg.compact_hud = parse_bool_str(v, cfg.compact_hud);
     if (const char* v = std::getenv("PSYCOOP_DEDICATED_HOST")) cfg.dedicated_host = parse_bool_str(v, cfg.dedicated_host);
+    if (const char* v = std::getenv("PSYCOOP_DISCORD_PRESENCE")) cfg.discord_presence = parse_bool_str(v, cfg.discord_presence);
+    if (const char* v = std::getenv("PSYCOOP_DISCORD_INVITES")) cfg.discord_invites = parse_bool_str(v, cfg.discord_invites);
+    if (const char* v = std::getenv("PSYCOOP_DISCORD_APP_ID")) cfg.discord_app_id = v;
     if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_ITEMS")) cfg.unlock_all_items = parse_bool_str(v, cfg.unlock_all_items);
