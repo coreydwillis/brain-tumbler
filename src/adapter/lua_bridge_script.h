@@ -1908,8 +1908,9 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
                                   bool force_pause_controls = false) {
     if (!net.is_connected()) {
         if (fx.controls_paused != force_pause_controls) {
-            fx.controls_paused = force_pause_controls;
+            // Don't let go during a cutscene. Try again each frame until it ends.
             if (force_pause_controls || !adapter.is_in_cutscene()) {
+                fx.controls_paused = force_pause_controls;
                 adapter.set_local_controls_paused(force_pause_controls);
             }
         }
@@ -1995,8 +1996,9 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
                                 (rs == RoundState::Active) &&
                                 !me_seeker && me_caught);
     if (should_freeze != fx.controls_paused) {
-        fx.controls_paused = should_freeze;
+        // Don't let go during a cutscene. Try again each frame until it ends.
         if (should_freeze || !adapter.is_in_cutscene()) {
+            fx.controls_paused = should_freeze;
             adapter.set_local_controls_paused(should_freeze);
         }
     }
@@ -3276,12 +3278,26 @@ R"lua(                Global.goalManager:deactivate(key)
     end
 
     function __psycoop_set_controls_paused(paused)
-        if paused == 0 and (__psycoop_local_downed or 0) == 1 then
+        -- PausePlayerControls is a plain on/off flag that the game uses too. Remember if the game
+        -- had already paused the player, and leave that pause alone when we let go.
+        if not PausePlayerControls then return end
+        local now = nil
+        if ControlsArePaused and ControlsArePaused() == 1 then now = 1 end
+        if paused == 1 then
+            if not __psycoop_controls_held then
+                __psycoop_controls_held = 1
+                __psycoop_game_paused = now
+            elseif not now then
+                __psycoop_game_paused = nil
+            end
+            PausePlayerControls(1)
             return
         end
-        if PausePlayerControls then
-            PausePlayerControls(paused)
-        end
+        local keep = __psycoop_game_paused
+        __psycoop_controls_held = nil
+        __psycoop_game_paused = nil
+        if keep or (__psycoop_local_downed or 0) == 1 then return end
+        PausePlayerControls(0)
     end
 )lua";
 

@@ -15,7 +15,7 @@ On macOS, use **Option (`⌥`) + number** instead of F-keys:
 - `⌥2`: MP Menu (`F2`)
 - `⌥3` or `/`: Chat and commands (`F3` or `/`)
 - `⌥9`: Toggle Player Roster (`F9`; `Tab` stays bound to the native Stats screen)
-- `B`: Emote Wheel (no `1-9` hotkey conflicts)
+- `B`: Emote Wheel. Point with the mouse and click
 - `E`: Enter Hub and World Portals
 - `Escape`: Native game menu (stays live without pausing multiplayer)
 - `⌥⌫`: Leave the game (press twice, `F12`)

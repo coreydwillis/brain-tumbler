@@ -1305,7 +1305,7 @@ namespace PsyCoopDX
             {
                 new[] { "F2", "Interactive Quick-Action Menu", "Browse characters and access in-game actions." },
                 new[] { "F3 / /", "In-Game Chat & Slash Console", "Type chat or commands and use Tab to autocomplete." },
-                new[] { "B", "8-Slice Radial Emote Wheel", "Pick Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG." },
+                new[] { "B", "Emote Wheel", "Point with the mouse and click, or use the arrow keys and Enter. Your character stays still until you pick." },
                 new[] { "F4", "Quick Emote & Co-op Psychic Rally", "Send a callout and restore 2 health to nearby teammates in Co-op." },
                 new[] { "F5", "Drop Psychic Waypoint Ping", "Place a temporary beacon and radar marker." },
                 new[] { "F6", "Cycle Playable Character", "Switch characters live or browse the roster from F2." },

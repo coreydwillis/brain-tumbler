@@ -15,6 +15,7 @@
 #include "adapter/win32_scanner.h"
 #include "core/config.h"
 #include "core/profile_settings_sync.h"
+#include "core/win32_input_hook.h"
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
@@ -1161,6 +1162,7 @@ void tick_win32_game_frame() {
         snap.semicolon = kd(VK_OEM_1);
         for (int i = 0; i < 26; ++i) snap.letters[static_cast<std::size_t>(i)] = kd('A' + i);
         for (int i = 0; i < 10; ++i) snap.digits[static_cast<std::size_t>(i)] = kd('0' + i);
+        snap.mouse = overlay_mouse().take();
         const bool was_overlay_locked = s.overlay.locks_controls();
         s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
 
@@ -1185,6 +1187,7 @@ void tick_win32_game_frame() {
         }
     } else {
         OverlayKeySnapshot empty_snap{};
+        empty_snap.focused = false;
         s.overlay.tick(empty_snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
         s.hotkeys.process(false, false, false, false, false,
                           s.net, s.adapter, false, &s.gamemode,
@@ -1193,6 +1196,7 @@ void tick_win32_game_frame() {
             show_roster = false;
         }
     }
+    overlay_mouse().set_capturing(s.overlay.is_emote_wheel_open());
     tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
     ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {
@@ -1340,7 +1344,11 @@ extern "C" HRESULT WINAPI PsyCoop_DirectInput8Create(
     if (!real_fn) {
         return E_FAIL;
     }
-    return real_fn(hinst, dwVersion, riidltf, ppvOut, punkOuter);
+    const HRESULT result = real_fn(hinst, dwVersion, riidltf, ppvOut, punkOuter);
+    if (SUCCEEDED(result) && ppvOut && *ppvOut && psycoop::multiplayer_requested) {
+        psycoop::win32_input::hook_direct_input(*ppvOut);
+    }
+    return result;
 }
 
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved) {

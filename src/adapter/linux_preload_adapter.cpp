@@ -998,6 +998,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
         const float ui_dt = std::min(dt, 0.1f);
         if (native_menu_open) {
             psycoop::OverlayKeySnapshot empty_snap{};
+            empty_snap.focused = false;
             s.overlay.tick(empty_snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
             s.hotkeys.process(false, false, false, false, false,
                               s.net, s.adapter, false, &s.gamemode,
@@ -1026,6 +1027,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             snap.semicolon = keys[59] != 0;
             for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = keys[97 + i] != 0;
             for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = keys[48 + i] != 0;
+            snap.mouse = psycoop::overlay_mouse().take();
             s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
 
             if (!s.overlay.locks_controls()) {
@@ -1043,6 +1045,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             }
         }
     }
+    psycoop::overlay_mouse().set_capturing(s.overlay.is_emote_wheel_open());
     psycoop::tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls() || native_menu_open);
     psycoop::ModeHudPanel panel = psycoop::build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {
@@ -1082,6 +1085,38 @@ static void psycoop_linux_on_load() {
         psycoop::linux_syms().resolved_from_elf && psycoop::linux_syms().main_page_seen_logos != 0) {
         *reinterpret_cast<volatile std::uint8_t*>(psycoop::linux_syms().main_page_seen_logos) = 1;
     }
+}
+
+static bool psycoop_in_game() {
+    static const bool in_game = psycoop::is_psychonauts_linux_exe();
+    return in_game;
+}
+
+// The game reads the mouse through SDL 1.2. These see its events first, for the emote wheel.
+extern "C" int SDL_PollEvent(void* event) {
+    using PollFn = int (*)(void*);
+    static PollFn real_poll = reinterpret_cast<PollFn>(dlsym(RTLD_NEXT, "SDL_PollEvent"));
+    if (!real_poll) return 0;
+    int found = real_poll(event);
+    if (!psycoop_in_game()) return found;
+    while (found && event &&
+           psycoop::filter_sdl12_event(psycoop::overlay_mouse(), static_cast<const std::uint8_t*>(event))) {
+        found = real_poll(event);
+    }
+    return found;
+}
+
+extern "C" std::uint8_t SDL_GetRelativeMouseState(int* x, int* y) {
+    using RelativeFn = std::uint8_t (*)(int*, int*);
+    static RelativeFn real_relative = reinterpret_cast<RelativeFn>(dlsym(RTLD_NEXT, "SDL_GetRelativeMouseState"));
+    int dx = 0;
+    int dy = 0;
+    const std::uint8_t buttons = real_relative ? real_relative(&dx, &dy) : 0;
+    const bool hide = psycoop_in_game() && psycoop::overlay_mouse().capturing();
+    if (hide) psycoop::overlay_mouse().move(dx, dy);
+    if (x) *x = hide ? 0 : dx;
+    if (y) *y = hide ? 0 : dy;
+    return hide ? 0 : buttons;
 }
 
 extern "C" int access(const char* pathname, int mode) noexcept {

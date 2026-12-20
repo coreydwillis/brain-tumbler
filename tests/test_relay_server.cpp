@@ -8,6 +8,7 @@
 #include "net/udp_transport.h"
 #include "ui/ingame_overlay_controller.h"
 
+#include "net/packet.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>

@@ -904,6 +904,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 snap.semicolon = cg_key_state(1, 0x29);
                 for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = cg_key_state(1, kMacLetters[i]);
                 for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = cg_key_state(1, kMacDigits[i]);
+                snap.mouse = overlay_mouse().take();
                 const bool was_overlay_locked = s.overlay.locks_controls();
                 s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
 
@@ -935,6 +936,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 }
             } else {
                 OverlayKeySnapshot empty_snap{};
+                empty_snap.focused = false;
                 s.overlay.tick(empty_snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
                 s.hotkeys.process(false, false, false, false, false,
                                   s.net, s.adapter, false, &s.gamemode,
@@ -943,6 +945,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                     show_roster = false;
                 }
             }
+            overlay_mouse().set_capturing(s.overlay.is_emote_wheel_open());
             tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
             ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
             if (s.hotkeys.leave_confirm_sec > 0.0f) {
@@ -990,6 +993,45 @@ static void install_nsopengl_flush_hook() {
     }
     rt().orig_flush_buffer = method_setImplementation(method, reinterpret_cast<IMP>(psycoop_nsopengl_flush_buffer));
     write_log_line(std::string("[psycoopdx] Swizzled -[") + class_getName(target_cls) + " flushBuffer] for per-frame ticking");
+}
+
+// SDL 2 is built into the macOS game, so its events are read where it takes them from Cocoa.
+using NextEventFn = id (*)(id, SEL, unsigned long long, id, id, signed char);
+static NextEventFn s_orig_next_event = nullptr;
+
+static id psycoop_next_event(id self, SEL _cmd, unsigned long long mask, id until, id mode, signed char dequeue) {
+    id event = s_orig_next_event(self, _cmd, mask, until, mode, dequeue);
+    while (event && dequeue) {
+        const auto type = reinterpret_cast<unsigned long (*)(id, SEL)>(objc_msgSend)(event, sel_registerName("type"));
+        double dx = 0.0;
+        double dy = 0.0;
+        if (type == 5 || type == 6 || type == 7 || type == 27) { // only mouse events have a delta
+            using DeltaFn = double (*)(id, SEL);
+            dx = reinterpret_cast<DeltaFn>(objc_msgSend)(event, sel_registerName("deltaX"));
+            dy = reinterpret_cast<DeltaFn>(objc_msgSend)(event, sel_registerName("deltaY"));
+        }
+        bool command = false;
+        bool repeat = false;
+        if (type == 10) { // key down
+            const auto flags = reinterpret_cast<unsigned long (*)(id, SEL)>(objc_msgSend)(event, sel_registerName("modifierFlags"));
+            command = (flags & 0x00100000UL) != 0;
+            repeat = reinterpret_cast<signed char (*)(id, SEL)>(objc_msgSend)(event, sel_registerName("isARepeat")) != 0;
+        }
+        if (!filter_ns_event(overlay_mouse(), type, dx, dy, command, repeat)) break;
+        event = s_orig_next_event(self, _cmd, mask, until, mode, dequeue);
+    }
+    return event;
+}
+
+static void install_mouse_hook() {
+    Class app_cls = objc_getClass("NSApplication");
+    Method method = app_cls ? class_getInstanceMethod(app_cls, sel_registerName("nextEventMatchingMask:untilDate:inMode:dequeue:")) : nullptr;
+    if (!method) {
+        write_log_line("[psycoopdx] WARN: no mouse hook; use the arrow keys on the emote wheel");
+        return;
+    }
+    s_orig_next_event = reinterpret_cast<NextEventFn>(method_getImplementation(method));
+    method_setImplementation(method, reinterpret_cast<IMP>(psycoop_next_event));
 }
 
 static void psycoop_runloop_timer_cb(CFRunLoopTimerRef /*timer*/, void* /*info*/) {
@@ -1146,6 +1188,7 @@ static void psycoop_macos_on_load() {
 
     // 1. Swizzle -[NSOpenGLContext flushBuffer], which statically linked SDL2 Cocoa_GL_SwapWindow calls every frame.
     install_nsopengl_flush_hook();
+    install_mouse_hook();
 
     // 2. Attach a 30 Hz CFRunLoopTimer to CFRunLoopGetMain() in kCFRunLoopCommonModes
     //    so ticks also fire whenever SDL2 Cocoa_PumpEvents polls NSApp events.
