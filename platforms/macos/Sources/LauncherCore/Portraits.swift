@@ -11,7 +11,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum CharacterPortraitExtractor {
-    public static let markerFileName = ".portraits_v1"
+    public static let markerFileName = ".portraits_v2"
 
     public static var defaultCacheDirectory: URL {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -81,15 +81,31 @@ public enum CharacterPortraitExtractor {
         "knight":       (["WWMA.ppf"], "knight_sayline.dds"),
         "milka":        (["common.ppf"], "milka.dds"),
         "chops":        (["common.ppf"], "chops.dds"),
-        "elka": (["common.ppf"], "elka.dds"),
-        "bear": (["CAGP.ppf"], "bear.dds"),
-        "cougar": (["CAGP.ppf"], "cougar.dds"),
-        "elodio": (["BVRB.ppf"], "bv_bull.dds"),
-        "linda": (["LLLL.ppf"], "ll_healthbar_lungfish.dds"),
-        "megacensor": (["SACU.ppf"], "sa_healthbar_megacensor.dds"),
-        "squirrel": (["CAGP.ppf"], "squirrel.dds"),
-        "salamander": (["CAGP.ppf"], "salamander.dds"),
+        "elka": (["common.ppf"], "textures/icons/inventoryitems/co_brainpolaroidelka.dds"),
+        "bear": (["CAGP.ppf"], "textures/characters/bear/bear.dds"),
+        "cougar": (["CAGP.ppf"], "textures/characters/cougar/cougar.dds"),
+        "elodio": (["BVMA.ppf"], "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds"),
+        "linda": (["LLLL.ppf"], "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds"),
+        "megacensor": (["SACU.ppf"], "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds"),
+        "squirrel": (["CAGP.ppf"], "textures/characters/squirrel/squirrel.dds"),
+        "salamander": (["CAGP.ppf"], "textures/characters/salamander/salamander.dds"),
     ]
+
+    private static let atlasCrops: [String: (x: Int, y: Int, size: Int)] = [
+        "textures/icons/inventoryitems/co_brainpolaroidelka.dds": (19, 6, 100),
+        "textures/characters/bear/bear.dds": (0, 181, 75),
+        "textures/characters/cougar/cougar.dds": (88, 196, 60),
+        "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds": (61, 6, 114),
+        "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds": (61, 6, 114),
+        "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds": (61, 6, 114),
+        "textures/characters/squirrel/squirrel.dds": (67, 174, 78),
+        "textures/characters/salamander/salamander.dds": (74, 80, 48),
+    ]
+
+    private static let atlasCharacters = Set(sources.compactMap { id, source in
+        atlasCrops[source.dds] == nil ? nil : id
+    })
+
 
     public static func findPackfilesDirectory(gameAppURL: URL) -> URL? {
         let fm = FileManager.default
@@ -219,14 +235,11 @@ public enum CharacterPortraitExtractor {
     ) -> [String: URL] {
         let dir = cacheDir ?? defaultCacheDirectory
         let fm = FileManager.default
-        var out: [String: URL] = [:]
+        var out: [String: URL] = force ? [:] : cachedPortraits(cacheDir: dir)
 
         let marker = dir.appendingPathComponent(markerFileName)
-        if !force && fm.fileExists(atPath: marker.path) {
-            out = cachedPortraits(cacheDir: dir)
-            if out.count >= 50 {
-                return out
-            }
+        if !force && fm.fileExists(atPath: marker.path) && atlasCharacters.isSubset(of: out.keys) {
+            return out
         }
 
         guard let packDir = findPackfilesDirectory(gameAppURL: gameAppURL) else {
@@ -317,7 +330,7 @@ public enum CharacterPortraitExtractor {
             }
         }
 
-        if out.count >= 20 {
+        if atlasCharacters.isSubset(of: out.keys) {
             try? "ok\n".data(using: .utf8)?.write(to: marker, options: .atomic)
         }
         appendPortraitLog("packDir=\(packDir.path) ppfs=\(ppfMap.count) extracted=\(out.count)")
@@ -355,17 +368,16 @@ public enum CharacterPortraitExtractor {
 
         for base in wantedBasenames {
             let baseLow = base.lowercased()
-            let needles: [[UInt8]] = [
-                Array("heads\\\(baseLow)".utf8),
-                Array("heads/\(baseLow)".utf8),
-            ]
+            let exactPath = baseLow.hasPrefix("textures/")
+            let path = exactPath ? baseLow : "heads/" + baseLow
+            let needles = [Array(path.replacingOccurrences(of: "/", with: "\\").utf8), Array(path.utf8)]
             var decoded = false
             for needle in needles {
                 var scanPos = 0
                 while scanPos < tpakEnd, let hit = findBytes(needle, in: lowBytes, start: scanPos, end: tpakEnd) {
                     scanPos = hit + 1
                     let searchStart = max(0, hit - 40)
-                    let s0 = rfindBytes(texturesBackslash, in: lowBytes, start: searchStart, end: hit)
+                    let s0 = exactPath ? hit : rfindBytes(texturesBackslash, in: lowBytes, start: searchStart, end: hit)
                         ?? rfindBytes(texturesSlash, in: lowBytes, start: searchStart, end: hit)
                     guard let nameStart = s0, nameStart >= 2 else { continue }
 
@@ -373,7 +385,7 @@ public enum CharacterPortraitExtractor {
                     if slen < 14 || slen > 256 || nameStart + slen + 44 > tpakEnd {
                         continue
                     }
-                    if ppfData[nameStart + slen - 1] != 0 {
+                    if hit + needle.count != nameStart + slen - 1 || ppfData[nameStart + slen - 1] != 0 {
                         continue
                     }
 
@@ -397,7 +409,19 @@ public enum CharacterPortraitExtractor {
                         rgba = decodeRaw(data: ppfData, offset: dataOff, width: w, height: h, fmt: fmt)
                     }
 
-                    if let pixels = rgba, let png = encodePNG(width: w, height: h, rgba: pixels) {
+                    guard var pixels = rgba else { continue }
+                    var width = w
+                    var height = h
+                    if let crop = atlasCrops[baseLow] {
+                        guard crop.x + crop.size <= w, crop.y + crop.size <= h else { continue }
+                        pixels = (crop.y..<(crop.y + crop.size)).flatMap { row -> ArraySlice<UInt8> in
+                            let start = (row * w + crop.x) * 4
+                            return pixels[start..<(start + crop.size * 4)]
+                        }
+                        width = crop.size
+                        height = crop.size
+                    }
+                    if let png = encodePNG(width: width, height: height, rgba: pixels) {
                         results[baseLow] = png
                         decoded = true
                         break

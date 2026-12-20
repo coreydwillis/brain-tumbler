@@ -170,8 +170,6 @@ final class LauncherModel: ObservableObject {
     }
     @Published var characterPortraits: [String: URL] = [:]
     @Published var charPortraitSize: Double = 48
-    @Published var launcherFixesSynced: Bool = PsychonautsLauncherBridge.load().found
-    @Published var launcherEnhancedGraphics: Bool = !PsychonautsLauncherBridge.load().graphicsEnv.isEmpty
     @Published var isLaunching: Bool = false
 
     // Host tab
@@ -523,10 +521,6 @@ final class LauncherModel: ObservableObject {
         return FileManager.default.isExecutableFile(atPath: bin)
     }
 
-    var activeModeShortName: String {
-        PsyCoopCatalog.gamemodes.first(where: { $0.id == hostGamemode })?.displayName
-            .components(separatedBy: " (").first ?? "Co-op"
-    }
 
     func selectCharacter(_ id: String, displayName: String) {
         hostCharacter = id
@@ -1141,36 +1135,6 @@ struct PillBadge: View {
     }
 }
 
-struct AppBrandIcon: View {
-    let size: CGFloat
-
-    private static let loadedImage: NSImage? = {
-        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "png"),
-           let img = NSImage(contentsOf: url) {
-            return img
-        }
-        return NSApp.applicationIconImage
-    }()
-
-    var body: some View {
-        if let nsImg = Self.loadedImage {
-            Image(nsImage: nsImg)
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: size, height: size)
-        } else {
-            RoundedRectangle(cornerRadius: size * 0.22)
-                .fill(LinearGradient(
-                    colors: [Color(red: 0.17, green: 0.09, blue: 0.30), Color(red: 0.08, green: 0.33, blue: 0.30)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ))
-                .frame(width: size, height: size)
-        }
-    }
-}
-
 struct KbdBadge: View {
     let text: String
 
@@ -1186,6 +1150,7 @@ struct KbdBadge: View {
 
 struct ContentView: View {
     @StateObject private var model = LauncherModel()
+    @State private var joinLocal = false
     @State private var hoveredCharId: String? = nil
 
     var body: some View {
@@ -1347,9 +1312,6 @@ struct ContentView: View {
             model.handleIncomingInvite(url.absoluteString)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            let bridge = PsychonautsLauncherBridge.load()
-            model.launcherFixesSynced = bridge.found
-            model.launcherEnhancedGraphics = !bridge.graphicsEnv.isEmpty
             model.objectWillChange.send()
             if model.characterPortraits.isEmpty {
                 model.refreshPortraits(force: false)
@@ -1423,36 +1385,8 @@ struct ContentView: View {
     private var hostView: some View {
         ScrollView {
             VStack(spacing: 16) {
-                // Hero card
-                HStack(spacing: 16) {
-                    AppBrandIcon(size: 58)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Psychonauts Multiplayer")
-                            .font(.title2.bold())
-                        Text("Host a LAN or online co-op lobby. macOS, Linux, and Windows play together.")
-                            .font(.callout)
-                            .foregroundColor(.secondary)
-                        HStack(spacing: 6) {
-                            PillBadge(
-                                text: model.hostConnectionMode == .relay
-                                    ? "Online (PsyNet)"
-                                    : "LAN (UDP \(model.hostPort))",
-                                tint: .accentColor
-                            )
-                            PillBadge(text: model.activeModeShortName)
-                            PillBadge(text: model.hostGamemode == "boss_rush" ? "LLLL" : ((model.hostGamemode == "coop" && !model.freeRoamOverride) ? "CAMA" : model.startLevel))
-                            if model.hostGamemode != "coop" || model.unlockAllPowers {
-                                PillBadge(text: "All PSI Powers", tint: .green)
-                            }
-                            if model.launcherFixesSynced {
-                                PillBadge(text: "Fixes Synced", tint: .green)
-                            }
-                            if model.launcherEnhancedGraphics {
-                                PillBadge(text: "Enhanced Graphics", tint: .green)
-                            }
-                        }
-                        .padding(.top, 2)
-                    }
+                HStack(spacing: 12) {
+                    Text("Host a Lobby").font(.title2.bold())
                     Spacer()
                     Button {
                         model.hostAndLaunch()
@@ -1568,22 +1502,6 @@ struct ContentView: View {
                         }
                         if let activeMode = PsyCoopCatalog.gamemodes.first(where: { $0.id == model.hostGamemode }) {
                             VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    PillBadge(text: activeMode.badge, tint: .accentColor)
-                                    if model.hostGamemode == "boss_rush" {
-                                        PillBadge(text: "7-Boss Gauntlet (All Powers & Revive)", tint: .green)
-                                    } else if model.hostGamemode == "freeroam" {
-                                        PillBadge(text: "Free-Roam Sandbox (All Powers, Items & 48 Maps)", tint: .green)
-                                    } else if model.hostGamemode != "coop" {
-                                        PillBadge(text: "All 8 Powers & 48 Maps Unlocked", tint: .green)
-                                    } else {
-                                        PillBadge(text: model.freeRoamOverride ? "Free-Roam Override" : "Story Co-op", tint: model.freeRoamOverride ? .accentColor : .secondary)
-                                    }
-                                    Spacer()
-                                    Text("⌥0 Start  |  ⌥- Switch")
-                                        .font(.system(.caption2, design: .monospaced))
-                                        .foregroundColor(.secondary)
-                                }
                                 Text(activeMode.summary)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
@@ -1767,7 +1685,7 @@ struct ContentView: View {
                             Toggle("Peaceful Aggressive Animals (Bears/Cougars/Rats Safe & Friendly)", isOn: $model.peacefulAggressiveAnimals)
                         }
 
-                        Section("Fun Physics Modifiers") {
+                        Section("Physics Modifiers") {
                             Picker("Server Gravity", selection: $model.gravityPct) {
                                 Text("50% (Moon Gravity)").tag(50)
                                 Text("75% (Low Gravity)").tag(75)
@@ -1803,51 +1721,6 @@ struct ContentView: View {
     private var joinView: some View {
         ScrollView {
             VStack(spacing: 16) {
-                HStack(spacing: 16) {
-                    Image(systemName: "network")
-                        .font(.largeTitle)
-                        .foregroundColor(.accentColor)
-                        .frame(width: 48)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Join a Friend's Lobby")
-                            .font(.title2.bold())
-                        Text("Browse public online lobbies, enter a Room Code or Invite, or pick a LAN lobby.")
-                            .font(.callout)
-                            .foregroundColor(.secondary)
-                        HStack(spacing: 6) {
-                            if model.isQueryingOnline {
-                                PillBadge(text: "Scanning Online...", tint: .secondary)
-                            } else if !model.filteredOnlineLobbies.isEmpty {
-                                PillBadge(
-                                    text: "\(model.filteredOnlineLobbies.count) Online \(model.filteredOnlineLobbies.count == 1 ? "Lobby" : "Lobbies")",
-                                    tint: .green
-                                )
-                            } else if model.onlineLastReachable == true {
-                                PillBadge(text: "Online Ready", tint: .green)
-                            }
-                            PillBadge(
-                                text: model.lanLobbies.isEmpty
-                                    ? "Scanning LAN (UDP 27778)..."
-                                    : "\(model.lanLobbies.count) Live LAN \(model.lanLobbies.count == 1 ? "Lobby" : "Lobbies")",
-                                tint: model.lanLobbies.isEmpty ? .secondary : .green
-                            )
-                        }
-                        .padding(.top, 2)
-                    }
-                    Spacer()
-                    Button {
-                        model.joinByCode()
-                    } label: {
-                        Label(model.isLaunching ? "Launching..." : "Join & Launch", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(model.isLaunching)
-                }
-                .padding(18)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
-
                 // Compact Profile Summary Bar
                 let joinVis = CharacterVisualInfo.info(for: model.hostCharacter)
                 HStack(spacing: 10) {
@@ -1871,8 +1744,60 @@ struct ContentView: View {
                 .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
 
+                Picker("Join method", selection: $joinLocal) {
+                    Text("Online").tag(false)
+                    Text("Local").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 264)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
                 Form {
-                    Section("Online Browser (Public Lobbies)") {
+                    Section("Join with an invite") {
+                        HStack {
+                            TextField(joinLocal ? "Invite or IP address" : "Room code or invite", text: $model.joinCode)
+                                .onSubmit {
+                                    model.joinByCode()
+                                }
+                            Button("Paste") { model.pasteJoinCode() }
+                            Button("Join & Launch") { model.joinByCode() }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(model.isLaunching)
+                        }
+                        let target = model.joinTargetInfo
+                        let hasBundledRelay = NetworkUtils.parseOnlineInvite(model.joinCode) != nil
+                        if target.kind != .empty {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Connection Target").font(.subheadline)
+                                Text(target.summary)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            switch target.kind {
+                            case .inviteCode:
+                                PillBadge(text: "Invite Code", tint: .green)
+                            case .directIP:
+                                PillBadge(text: "Direct IP", tint: .green)
+                            case .roomCode:
+                                PillBadge(text: target.ready ? (hasBundledRelay ? "Online Invite" : "Online Room") : "Needs Relay", tint: target.ready ? .green : .orange)
+                            case .invalidInvite, .invalid:
+                                PillBadge(text: "Invalid", tint: .red)
+                            case .empty:
+                                PillBadge(text: "Waiting")
+                            }
+                        }
+                        }
+                        DisclosureGroup("Lobby Password") {
+                            SecureField("Password", text: $model.joinPassword)
+                                .onSubmit { model.joinByCode() }
+                        }
+                    }
+
+                    if !joinLocal {
+                    Section("Public Online Lobbies") {
                         HStack {
                             TextField("Filter lobbies (name, host, world, mode)", text: $model.onlineSearch)
                             Button(model.isQueryingOnline ? "Scanning..." : "Refresh") {
@@ -1895,7 +1820,7 @@ struct ContentView: View {
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             } else if model.onlineLastReachable == true {
-                                Text("Connected! No public lobbies are active right now. Host a public lobby or enter a Room Code below.")
+                                Text("Connected! No public lobbies are active right now. Host a public lobby or enter a room code.")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             } else {
@@ -1957,49 +1882,8 @@ struct ContentView: View {
                         }
                     }
 
-                    Section("Join by Room Code / Invite") {
-                        HStack {
-                            TextField("CAMP-571, Invite Code, or IP:Port", text: $model.joinCode)
-                                .onSubmit {
-                                    model.joinByCode()
-                                }
-                            Button { model.pasteJoinCode() } label: {
-                                Image(systemName: "doc.on.clipboard")
-                            }
-                            .buttonStyle(.borderless)
-                            .help("Paste from Clipboard")
-                        }
-                        let target = model.joinTargetInfo
-                        let hasBundledRelay = NetworkUtils.parseOnlineInvite(model.joinCode) != nil
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Connection Target").font(.subheadline)
-                                Text(target.summary)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            switch target.kind {
-                            case .inviteCode:
-                                PillBadge(text: "Invite Code", tint: .green)
-                            case .directIP:
-                                PillBadge(text: "Direct IP", tint: .green)
-                            case .roomCode:
-                                PillBadge(text: target.ready ? (hasBundledRelay ? "Online Invite" : "Online Room") : "Needs Relay", tint: target.ready ? .green : .orange)
-                            case .invalidInvite, .invalid:
-                                PillBadge(text: "Invalid", tint: .red)
-                            case .empty:
-                                PillBadge(text: "Waiting")
-                            }
-                        }
-                        SecureField("Lobby Password (if required)", text: $model.joinPassword)
-                            .onSubmit {
-                                model.joinByCode()
-                            }
-                    }
-
-                    Section {
-                      DisclosureGroup("Local network lobbies") {
+                    } else {
+                    Section("Local Network Lobbies") {
                         if model.lanLobbies.isEmpty {
                             HStack(spacing: 10) {
                                 ProgressView().controlSize(.small)
@@ -2064,12 +1948,13 @@ struct ContentView: View {
                             }
                         }
                     }
-
                     }
+                    if !joinLocal {
                     Section {
                         DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $model.showJoinAdvancedRelay) {
                             advancedRelayContent(onSubmit: { model.refreshOnlineLobbies() })
                         }
+                    }
                     }
                 }
                 .formStyle(.grouped)
@@ -2123,18 +2008,6 @@ struct ContentView: View {
     private var profileView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Your Psychonaut Profile")
-                        .font(.title2.bold())
-                    Text("Set your display name, character, and Psychonauts.app path once here. Used automatically when Hosting or Joining.")
-                        .font(.callout)
-                        .foregroundColor(.secondary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
-
                 Form {
                     Section("Player Identity & Installation") {
                         TextField("Display Name", text: $model.hostName)
@@ -2187,9 +2060,11 @@ struct ContentView: View {
                 }
 
                 HStack(spacing: 10) {
-                    Text("Playable Character (\(PsyCoopCatalog.characters.count) Verified Models)")
+                    Text("Playable Characters (\(PsyCoopCatalog.characters.count))")
                         .font(.headline)
-                    PillBadge(text: "\(shownChars.count) of \(PsyCoopCatalog.characters.count)")
+                    if !trimmedCharQ.isEmpty {
+                        PillBadge(text: "\(shownChars.count) of \(PsyCoopCatalog.characters.count)")
+                    }
                     Spacer()
                     Button {
                         let pool = PsyCoopCatalog.characters.filter { $0.id != model.hostCharacter }
@@ -2205,7 +2080,7 @@ struct ContentView: View {
                 }
 
                 HStack(spacing: 6) {
-                    TextField("Search all \(PsyCoopCatalog.characters.count) characters by name or role (e.g. Luchador, Ford, Boss)…", text: $model.characterSearch)
+                    TextField("Search by name or role", text: $model.characterSearch)
                         .textFieldStyle(.roundedBorder)
                     if !model.characterSearch.isEmpty {
                         Button {
@@ -2367,7 +2242,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Quick-Chat, Emote & Co-op Psychic Rally").font(.headline)
-                        Text("Instant quick-emote callout (restores +2 health to nearby teammates in Co-op).").font(.caption).foregroundColor(.secondary)
+                        Text("Send a callout and restore 2 health to nearby teammates in Co-op.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥4 / F4")
@@ -2383,7 +2258,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Cycle Playable Character (2.5s Cooldown)").font(.headline)
-                        Text("Swap live between all \(PsyCoopCatalog.characters.count) verified characters, or browse all in F2 / /char random.").font(.caption).foregroundColor(.secondary)
+                        Text("Switch characters during a game. Browse the roster with F2.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥6 / F6")
@@ -2449,7 +2324,7 @@ struct ContentView: View {
                     Text("Enable 'Always-On Host Mode (Dedicated Lobby)' in Host Game to keep your lobby running persistently in the background for friends to drop in and out.")
                 }
                 LabeledContent("4. Crossplay") {
-                    Text("Native macOS plays directly with Native Linux (Flatpak / Nebula) and Windows.")
+                    Text("Players on Linux, macOS, and Windows can join the same lobby.")
                 }
             }
 

@@ -16,10 +16,10 @@ import zlib
 from pathlib import Path
 
 PORTRAIT_CACHE_DIR = Path.home() / ".cache" / "psycoopdx" / "portraits"
-PORTRAIT_MARKER = ".portraits_v1"
+PORTRAIT_MARKER = ".portraits_v2"
 
 # Mapping from psycoopdx character id -> (preferred_ppf_filenames, sayline_dds_basename)
-# All basenames are matched case-insensitively against TPAK entries ending in "heads/<name>".
+# A full texture path selects an atlas crop; other names select dialogue heads.
 CHARACTER_PORTRAIT_SOURCES: dict[str, tuple[tuple[str, ...], str]] = {
     "raz":           (("ASCO.ppf", "CAMA.ppf"), "raz.dds"),
     "lili":          (("ASLB.ppf", "CAMA.ppf"), "lili.dds"),
@@ -81,15 +81,28 @@ CHARACTER_PORTRAIT_SOURCES: dict[str, tuple[tuple[str, ...], str]] = {
     "knight":        (("WWMA.ppf",), "knight_sayline.dds"),
     "milka":         (("common.ppf",), "milka.dds"),
     "chops":         (("common.ppf",), "chops.dds"),
-    "elka": (("common.ppf",), "elka.dds"),
-    "bear": (("CAGP.ppf",), "bear.dds"),
-    "cougar": (("CAGP.ppf",), "cougar.dds"),
-    "elodio": (("BVRB.ppf",), "bv_bull.dds"),
-    "linda": (("LLLL.ppf",), "ll_healthbar_lungfish.dds"),
-    "megacensor": (("SACU.ppf",), "sa_healthbar_megacensor.dds"),
-    "squirrel": (("CAGP.ppf",), "squirrel.dds"),
-    "salamander": (("CAGP.ppf",), "salamander.dds"),
+    "elka": (("common.ppf",), "textures/icons/inventoryitems/co_brainpolaroidelka.dds"),
+    "bear": (("CAGP.ppf",), "textures/characters/bear/bear.dds"),
+    "cougar": (("CAGP.ppf",), "textures/characters/cougar/cougar.dds"),
+    "elodio": (("BVMA.ppf",), "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds"),
+    "linda": (("LLLL.ppf",), "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds"),
+    "megacensor": (("SACU.ppf",), "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds"),
+    "squirrel": (("CAGP.ppf",), "textures/characters/squirrel/squirrel.dds"),
+    "salamander": (("CAGP.ppf",), "textures/characters/salamander/salamander.dds"),
 }
+
+_ATLAS_CROPS = {
+    "textures/icons/inventoryitems/co_brainpolaroidelka.dds": (19, 6, 100),
+    "textures/characters/bear/bear.dds": (0, 181, 75),
+    "textures/characters/cougar/cougar.dds": (88, 196, 60),
+    "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds": (61, 6, 114),
+    "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds": (61, 6, 114),
+    "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds": (61, 6, 114),
+    "textures/characters/squirrel/squirrel.dds": (67, 174, 78),
+    "textures/characters/salamander/salamander.dds": (74, 80, 48),
+}
+_ATLAS_CHARACTERS = {cid for cid, (_, dds) in CHARACTER_PORTRAIT_SOURCES.items() if dds in _ATLAS_CROPS}
+
 
 
 def _rgb565_to_rgb888(c: int) -> tuple[int, int, int]:
@@ -259,22 +272,24 @@ def _extract_head_dds_from_ppf(ppf_bytes: bytes, wanted_basenames: set[str]) -> 
 
     for base in list(wanted_basenames):
         found = False
-        for sep in (b"heads\\" + base.encode("ascii"), b"heads/" + base.encode("ascii")):
+        path = base if base.startswith("textures/") else f"heads/{base}"
+        for sep in (path.replace("/", "\\").encode("ascii"), path.encode("ascii")):
             scan_pos = 0
             while scan_pos < tpak_end:
                 hit = low_buf.find(sep, scan_pos)
                 if hit < 0:
                     break
                 scan_pos = hit + 1
-                s0 = low_buf.rfind(b"textures\\", max(0, hit - 40), hit)
-                if s0 < 0:
-                    s0 = low_buf.rfind(b"textures/", max(0, hit - 40), hit)
+                s0 = hit if base.startswith("textures/") else max(
+                    low_buf.rfind(b"textures\\", max(0, hit - 40), hit),
+                    low_buf.rfind(b"textures/", max(0, hit - 40), hit),
+                )
                 if s0 < 2:
                     continue
                 slen = struct.unpack_from("<H", ppf_bytes, s0 - 2)[0]
                 if slen < 14 or slen > 256 or s0 + slen + 44 > tpak_end:
                     continue
-                if ppf_bytes[s0 + slen - 1] != 0:
+                if hit + len(sep) != s0 + slen - 1 or ppf_bytes[s0 + slen - 1] != 0:
                     continue
                 hdr_off = s0 + slen
                 fmt, f1, _f2, w, h, _mips = struct.unpack_from("<6I", ppf_bytes, hdr_off + 4)
@@ -291,6 +306,12 @@ def _extract_head_dds_from_ppf(ppf_bytes: bytes, wanted_basenames: set[str]) -> 
                     rgba = _decode_raw_rgba(ppf_bytes, data_off, w, h, fmt)
                     if rgba is None:
                         continue
+                if base in _ATLAS_CROPS:
+                    x, y, size = _ATLAS_CROPS[base]
+                    if x + size > w or y + size > h:
+                        continue
+                    rgba = b"".join(rgba[(row * w + x) * 4:(row * w + x + size) * 4] for row in range(y, y + size))
+                    w = h = size
                 results[base] = _encode_png_rgba(w, h, rgba)
                 found = True
                 break
@@ -327,12 +348,12 @@ def extract_character_portraits(
     """Extracts local character portraits from the user's own Psychonauts .ppf packfiles into cache_dir."""
     out: dict[str, Path] = {}
     marker = cache_dir / PORTRAIT_MARKER
-    if not force and marker.is_file():
+    if not force:
         for cid in CHARACTER_PORTRAIT_SOURCES:
             p = cache_dir / f"{cid}.png"
             if p.is_file():
                 out[cid] = p
-        if len(out) >= 50:
+        if marker.is_file() and _ATLAS_CHARACTERS <= out.keys():
             return out
 
     pack_dir = find_packfiles_dir(game_dir)
@@ -398,7 +419,7 @@ def extract_character_portraits(
                 except OSError:
                     pass
 
-    if len(out) >= 40:
+    if _ATLAS_CHARACTERS <= out.keys():
         try:
             marker.write_text(f"extracted={len(out)}\n", encoding="utf-8")
         except OSError:

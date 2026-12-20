@@ -75,7 +75,10 @@ namespace PsyCoopDX
 
             bool update = IsInstalled(dir);
             log(update ? "Updating existing installation in " + dir : "Installing to " + dir);
-            Directory.CreateDirectory(dir);
+            string rootPrefix = dir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var setupCopy = ResolvePayloadPath(dir, ProductInfo.SetupFileName);
+            var manifestPath = ResolvePayloadPath(dir, ProductInfo.ManifestFile);
+            using (new FolderLock(dir)) { }
 
             var installedFiles = new List<string>();
             var asm = Assembly.GetExecutingAssembly();
@@ -85,39 +88,39 @@ namespace PsyCoopDX
                     throw new InvalidOperationException("Embedded payload is missing from this setup executable.");
                 using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
                 {
-                    foreach (var entry in zip.Entries)
+                    var files = zip.Entries
+                        .Where(entry => !string.IsNullOrEmpty(entry.Name))
+                        .Select(entry => new { Entry = entry, Target = ResolvePayloadPath(dir, entry.FullName) })
+                        .ToList();
+                    if (files.Select(file => file.Target).Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Count)
+                        throw new InvalidDataException("The installer payload contains duplicate files.");
+                    foreach (var file in files)
                     {
-                        if (string.IsNullOrEmpty(entry.Name))
-                            continue;
-                        var rel = entry.FullName.Replace('/', '\\').TrimStart('\\');
-                        var target = Path.GetFullPath(Path.Combine(dir, rel));
-                        if (!IsInside(target, dir))
-                            throw new InvalidOperationException("Blocked unsafe path in installer payload: " + entry.FullName);
-
-                        Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        using (var es = entry.Open())
+                        var target = file.Target;
+                        if (!target.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("The installer payload contains a path outside the install folder.");
+                        string installedPath = target.Substring(rootPrefix.Length);
+                        using (var es = file.Entry.Open())
                         using (var ms = new MemoryStream())
                         {
                             es.CopyTo(ms);
                             FileUtil.WriteAtomic(target, ms.ToArray());
                         }
                         WindowsFiles.Unblock(target);
-                        installedFiles.Add(rel);
-                        log("  + " + rel);
+                        installedFiles.Add(installedPath);
+                        log("  + " + installedPath);
                     }
                 }
             }
 
             // Copy this setup executable into the install folder as the uninstaller.
             var self = Assembly.GetExecutingAssembly().Location;
-            var setupCopy = Path.Combine(dir, ProductInfo.SetupFileName);
             if (!string.Equals(Path.GetFullPath(self), Path.GetFullPath(setupCopy), StringComparison.OrdinalIgnoreCase))
                 FileUtil.WriteAtomic(setupCopy, File.ReadAllBytes(self));
             WindowsFiles.Unblock(setupCopy);
             installedFiles.Add(ProductInfo.SetupFileName);
 
             // Save installed file manifest for clean uninstall without deleting user files.
-            var manifestPath = Path.Combine(dir, ProductInfo.ManifestFile);
             FileUtil.WriteAtomic(manifestPath, Encoding.UTF8.GetBytes(string.Join("\r\n", installedFiles.Distinct(StringComparer.OrdinalIgnoreCase)) + "\r\n"));
 
             // Create Start Menu and optional Desktop shortcuts.
@@ -290,6 +293,37 @@ namespace PsyCoopDX
         {
             using (var k = Registry.CurrentUser.OpenSubKey(key))
                 return k != null && IsInside(k.GetValue("InstallLocation") as string, dir);
+        }
+
+        internal static string ResolvePayloadPath(string dir, string entryName)
+        {
+            string root = Path.GetFullPath(dir);
+            string relative = entryName.Replace('/', '\\');
+            if (Path.IsPathRooted(relative))
+                throw new InvalidDataException("The installer payload contains an absolute path.");
+
+            var invalid = Path.GetInvalidFileNameChars();
+            var parts = relative.Split('\\');
+            foreach (var part in parts)
+            {
+                if (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal) ||
+                    part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(invalid) >= 0)
+                    throw new InvalidDataException("The installer payload contains an invalid path.");
+                var stem = part.Split('.')[0].TrimEnd().ToUpperInvariant();
+                if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" ||
+                    (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) ||
+                    stem.StartsWith("LPT", StringComparison.Ordinal)) && "0123456789¹²³".IndexOf(stem[3]) >= 0))
+                    throw new InvalidDataException("The installer payload contains a reserved device name.");
+            }
+
+            string target = Path.GetFullPath(Path.Combine(root, relative));
+            string rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!target.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The installer payload contains a path outside the install folder.");
+
+            // Early check so nothing is written if the path is bad. WriteAtomic checks again and holds the folders.
+            FolderLock.RejectLinks(target);
+            return target;
         }
 
         static bool IsInside(string path, string dir)

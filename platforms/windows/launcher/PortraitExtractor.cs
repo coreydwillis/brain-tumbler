@@ -19,10 +19,10 @@ namespace PsyCoopDX
         sealed class PortraitSource
         {
             public readonly string[] PreferredPpfs;
-            public readonly string DdsBasename;
-            public PortraitSource(string ddsBasename, params string[] preferredPpfs)
+            public readonly string DdsPath;
+            public PortraitSource(string ddsPath, params string[] preferredPpfs)
             {
-                DdsBasename = ddsBasename;
+                DdsPath = ddsPath;
                 PreferredPpfs = preferredPpfs;
             }
         }
@@ -89,15 +89,34 @@ namespace PsyCoopDX
             { "knight",       new PortraitSource("knight_sayline.dds", "WWMA.ppf") },
             { "milka",        new PortraitSource("milka.dds", "common.ppf") },
             { "chops",        new PortraitSource("chops.dds", "common.ppf") },
-            { "elka", new PortraitSource("elka.dds", "common.ppf") },
-            { "bear", new PortraitSource("bear.dds", "CAGP.ppf") },
-            { "cougar", new PortraitSource("cougar.dds", "CAGP.ppf") },
-            { "elodio", new PortraitSource("bv_bull.dds", "BVRB.ppf") },
-            { "linda", new PortraitSource("ll_healthbar_lungfish.dds", "LLLL.ppf") },
-            { "megacensor", new PortraitSource("sa_healthbar_megacensor.dds", "SACU.ppf") },
-            { "squirrel", new PortraitSource("squirrel.dds", "CAGP.ppf") },
-            { "salamander", new PortraitSource("salamander.dds", "CAGP.ppf") },
+            { "elka", new PortraitSource("textures/icons/inventoryitems/co_brainpolaroidelka.dds", "common.ppf") },
+            { "bear", new PortraitSource("textures/characters/bear/bear.dds", "CAGP.ppf") },
+            { "cougar", new PortraitSource("textures/characters/cougar/cougar.dds", "CAGP.ppf") },
+            { "elodio", new PortraitSource("textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds", "BVMA.ppf") },
+            { "linda", new PortraitSource("textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds", "LLLL.ppf") },
+            { "megacensor", new PortraitSource("textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds", "SACU.ppf") },
+            { "squirrel", new PortraitSource("textures/characters/squirrel/squirrel.dds", "CAGP.ppf") },
+            { "salamander", new PortraitSource("textures/characters/salamander/salamander.dds", "CAGP.ppf") },
         };
+
+        static readonly Dictionary<string, Rectangle> AtlasCrops = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "textures/icons/inventoryitems/co_brainpolaroidelka.dds", new Rectangle(19, 6, 100, 100) },
+            { "textures/characters/bear/bear.dds", new Rectangle(0, 181, 75, 75) },
+            { "textures/characters/cougar/cougar.dds", new Rectangle(88, 196, 60, 60) },
+            { "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds", new Rectangle(61, 6, 114, 114) },
+            { "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds", new Rectangle(61, 6, 114, 114) },
+            { "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds", new Rectangle(61, 6, 114, 114) },
+            { "textures/characters/squirrel/squirrel.dds", new Rectangle(67, 174, 78, 78) },
+            { "textures/characters/salamander/salamander.dds", new Rectangle(74, 80, 48, 48) },
+        };
+
+        static bool HasAtlasPortraits(Dictionary<string, string> portraits)
+        {
+            foreach (var source in Sources)
+                if (AtlasCrops.ContainsKey(source.Value.DdsPath) && !portraits.ContainsKey(source.Key)) return false;
+            return true;
+        }
 
         public static string CacheDir
         {
@@ -116,21 +135,18 @@ namespace PsyCoopDX
             return File.Exists(p) ? p : null;
         }
 
-        public static Dictionary<string, string> ExtractAll(string gameDir)
+        public static Dictionary<string, string> ExtractAll(string gameDir, string cacheDirectory = null)
         {
             var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var cacheDir = CacheDir;
-            var marker = Path.Combine(cacheDir, ".portraits_v1");
+            var cacheDir = cacheDirectory ?? CacheDir;
+            var marker = Path.Combine(cacheDir, ".portraits_v2");
 
-            if (File.Exists(marker))
+            foreach (var cid in Sources.Keys)
             {
-                foreach (var cid in Sources.Keys)
-                {
-                    var p = Path.Combine(cacheDir, cid + ".png");
-                    if (File.Exists(p)) result[cid] = p;
-                }
-                if (result.Count >= 50) return result;
+                var cached = Path.Combine(cacheDir, cid + ".png");
+                if (File.Exists(cached)) result[cid] = cached;
             }
+            if (File.Exists(marker) && HasAtlasPortraits(result)) return result;
 
             var packDir = FindPackfilesDir(gameDir);
             if (string.IsNullOrEmpty(packDir)) return result;
@@ -157,7 +173,7 @@ namespace PsyCoopDX
                     result[cid] = target;
                     continue;
                 }
-                var baseLow = kv.Value.DdsBasename.ToLowerInvariant();
+                var baseLow = kv.Value.DdsPath.ToLowerInvariant();
                 List<string> cidList;
                 if (!baseToCids.TryGetValue(baseLow, out cidList))
                 {
@@ -225,7 +241,7 @@ namespace PsyCoopDX
                 }
             }
 
-            if (result.Count >= 40)
+            if (HasAtlasPortraits(result))
             {
                 try { File.WriteAllText(marker, "extracted=" + result.Count + "\n", Encoding.UTF8); }
                 catch (Exception) { }
@@ -295,11 +311,9 @@ namespace PsyCoopDX
             foreach (var baseName in wanted)
             {
                 bool found = false;
-                byte[][] seps =
-                {
-                    Encoding.ASCII.GetBytes("heads\\" + baseName.ToLowerInvariant()),
-                    Encoding.ASCII.GetBytes("heads/" + baseName.ToLowerInvariant()),
-                };
+                bool exactPath = baseName.StartsWith("textures/", StringComparison.Ordinal);
+                string path = exactPath ? baseName : "heads/" + baseName;
+                byte[][] seps = { Encoding.ASCII.GetBytes(path.Replace('/', '\\')), Encoding.ASCII.GetBytes(path) };
                 foreach (var sep in seps)
                 {
                     int scanPos = 0;
@@ -310,13 +324,13 @@ namespace PsyCoopDX
                         scanPos = hit + 1;
 
                         int minS = Math.Max(0, hit - 40);
-                        int s0 = RFindAscii(low, minS, hit, texBs);
-                        if (s0 < 0) s0 = RFindAscii(low, minS, hit, texFs);
+                        int s0 = exactPath ? hit : Math.Max(RFindAscii(low, minS, hit, texBs),
+                            RFindAscii(low, minS, hit, texFs));
                         if (s0 < 2) continue;
 
                         int slen = BitConverter.ToUInt16(ppf, s0 - 2);
                         if (slen < 14 || slen > 256 || s0 + slen + 44 > tpakEnd) continue;
-                        if (ppf[s0 + slen - 1] != 0) continue;
+                        if (hit + sep.Length != s0 + slen - 1 || ppf[s0 + slen - 1] != 0) continue;
 
                         int hdrOff = s0 + slen;
                         uint fmt = BitConverter.ToUInt32(ppf, hdrOff + 4);
@@ -340,6 +354,18 @@ namespace PsyCoopDX
                             if (bgra == null) continue;
                         }
 
+                        Rectangle crop;
+                        if (AtlasCrops.TryGetValue(baseName, out crop))
+                        {
+                            if (crop.Right > w || crop.Bottom > h) continue;
+                            var pixels = new byte[crop.Width * crop.Height * 4];
+                            for (int row = 0; row < crop.Height; row++)
+                                Buffer.BlockCopy(bgra, ((row + crop.Y) * (int)w + crop.X) * 4,
+                                    pixels, row * crop.Width * 4, crop.Width * 4);
+                            bgra = pixels;
+                            w = (uint)crop.Width;
+                            h = (uint)crop.Height;
+                        }
                         results[baseName] = EncodePngBgra((int)w, (int)h, bgra);
                         found = true;
                         break;

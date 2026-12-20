@@ -1807,8 +1807,32 @@ int main() {
         // Raz-rig emote wheel maps Wave/Dance/Taunt to distinct native common.ppf animations
         const auto& raz_def = CharacterRegistry::find_by_id(CharacterId::Raz);
         PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 0) == "anims/dartnew/idle_bowandwave.jan");
-        PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 2) == "anims/dartnew/etherdance.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 2) == "anims/dartnew/dance01.jan");
         PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, 3) == "anims/dartnew/rail_taunt_spineja_1.jan");
+        for (int slot = 0; slot < 8; ++slot) {
+            // Only the Dance slot dances, and each slot speaks the line picked for it
+            if (slot != 2) {
+                PSY_CHECK(CharacterRegistry::select_emote_anim(raz_def, slot).find("/dance") == std::string::npos);
+            }
+        }
+        PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 2) == "MIAB007RA");
+        PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 3) == "BBAP008RA");
+        PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 4) == "GLRA064RA");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 2).bank == "mivoice");
+        PSY_CHECK(emote_anim_ticks("anims/dartnew/idle_bowandwave.jan") > emote_anim_ticks("anims/dartnew/dance01.jan"));
+        for (const auto& c : CharacterRegistry::builtins()) {
+            for (int slot = 0; slot < 8; ++slot) {
+                const auto voice = CharacterRegistry::select_emote_voice(c, slot);
+                PSY_CHECK(!voice.cue.empty() && voice.cue.find('@') == std::string::npos);
+                // A spoken emote is always in that character's own voice
+                if (!voice.bank.empty()) {
+                    PSY_CHECK(voice.cue.size() == 9 && c.sfx_emote.substr(7, 2) == voice.cue.substr(7));
+                }
+                const std::string anim = CharacterRegistry::select_emote_anim(c, slot);
+                const bool raz_anim = anim.rfind("anims/dartnew/", 0) == 0;
+                PSY_CHECK(!anim.empty() && raz_anim == c.uses_raz_rig);
+            }
+        }
 
         // Verify LAN discovery beacon serializes & parses has_password + server_name backward-compatibly
         DiscoveredLobby locked_info{};
@@ -1914,7 +1938,7 @@ int main() {
         PSY_CHECK(!had.played_sfx.empty());
         bool saw_dance_anim = false;
         for (const auto& l : had.ran_lua) {
-            if (l.find("etherdance.jan") != std::string::npos) saw_dance_anim = true;
+            if (l.find("dartnew/dance01.jan") != std::string::npos) saw_dance_anim = true;
         }
         PSY_CHECK(saw_dance_anim);
 
