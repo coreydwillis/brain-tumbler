@@ -378,10 +378,14 @@ class LauncherSecurityTests(unittest.TestCase):
                     srv.sendto(b"PSYRELAY1|PONG|1|2|Camp Dedicated Relay", addr)
                 elif msg == "PSYRELAY1|LIST2":
                     srv.sendto(
-                        b"PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|RazHost|0|Camp Fun",
+                        "PSYRELAY1|LOBBY|CAMP-482|0.0.0.0|27777|2|16|coop|CAMA|Lili Café|0|Café 森".encode("utf-8"),
                         addr,
                     )
-                    srv.sendto(b"PSYRELAY1|LIST_END|1", addr)
+                    srv.sendto(
+                        "PSYRELAY1|LOBBY|CAMP-483|0.0.0.0|27777|2|16|coop|CAMA|Raz|0|Camp\u202e".encode("utf-8"),
+                        addr,
+                    )
+                    srv.sendto(b"PSYRELAY1|LIST_END|2", addr)
             srv.close()
 
         t = threading.Thread(target=mock_relay, daemon=True)
@@ -394,6 +398,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(list_res.reachable)
         self.assertEqual(len(list_res.lobbies), 1)
         self.assertEqual(list_res.lobbies[0].room_code, "CAMP-482")
+        self.assertEqual(list_res.lobbies[0].server_name, "Café 森")
+        self.assertEqual(list_res.lobbies[0].host_name, "Lili Café")
         t.join(timeout=1.0)
 
         # Verify unlock_all_powers serializes into psycoopdx.ini

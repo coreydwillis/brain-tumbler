@@ -837,6 +837,7 @@ namespace PsyCoopDX
                     var sw = Stopwatch.StartNew();
                     var req = Encoding.UTF8.GetBytes("PSYRELAY1|LIST2");
                     bool answeredChallenge = false;
+                    var strictUtf8 = new UTF8Encoding(false, true);
                     udp.Connect(hp.Item1, hp.Item2);
                     udp.Send(req, req.Length);
                     while (sw.ElapsedMilliseconds < 1200)
@@ -846,7 +847,10 @@ namespace PsyCoopDX
                             var ep = new IPEndPoint(IPAddress.Any, 0);
                             var bytes = udp.Receive(ref ep);
                             if (latencyMs == 0) latencyMs = Math.Max(1, (int)sw.ElapsedMilliseconds);
-                            var parts = Encoding.UTF8.GetString(bytes).Trim().Split('|');
+                            string response;
+                            try { response = strictUtf8.GetString(bytes); }
+                            catch (DecoderFallbackException) { continue; }
+                            var parts = response.Split('|');
                             if (!answeredChallenge && parts.Length == 3 && parts[0] == "PSYRELAY1" &&
                                 parts[1] == "LIST_CHALLENGE" && Regex.IsMatch(parts[2], @"\A[0-9]{1,20}-[0-9]{1,20}\z"))
                             {
@@ -866,8 +870,11 @@ namespace PsyCoopDX
                                 int port;
                                 if (!int.TryParse(parts[4], out port) || port < 1 || port > 65535) continue;
                                 bool hasPw = parts.Length >= 11 && parts[10] == "1";
-                                var hostName = SanitizeIniValue(parts[9], 32);
-                                var sName = parts.Length >= 12 && !string.IsNullOrWhiteSpace(parts[11]) ? SanitizeIniValue(parts[11], 48) : (hostName + "'s Lobby");
+                                var rawName = parts.Length >= 12 ? parts[11] : "";
+                                if (!IsRoomCode(parts[2]) || !ValidPublicName(parts[9], 32) ||
+                                    !ValidPublicName(rawName, 48)) continue;
+                                var hostName = parts[9].Trim();
+                                var sName = string.IsNullOrWhiteSpace(rawName) ? (hostName + "'s Lobby") : rawName.Trim();
                                 if (TestWordBlocked(sName) || TestWordBlocked(hostName)) continue;
                                 found[parts[2]] = new LobbyEntry
                                 {

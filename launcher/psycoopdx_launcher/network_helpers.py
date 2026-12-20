@@ -7,6 +7,8 @@ import socket
 import time
 from dataclasses import dataclass
 
+from .content_filter import valid_public_name
+
 DISCOVERY_PORT = 27778
 ROOM_CODE_PREFIXES: tuple[str, ...] = (
     "CAMP",
@@ -382,7 +384,10 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
                     continue
                 if latency_ms == 0:
                     latency_ms = max(1, int((time.monotonic() - t0) * 1000))
-                line = data.decode("utf-8", errors="ignore").strip()
+                try:
+                    line = data.decode("utf-8")
+                except UnicodeDecodeError:
+                    continue
                 parts = line.split("|")
                 if not answered_challenge and len(parts) == 3 and parts[:2] == ["PSYRELAY1", "LIST_CHALLENGE"]:
                     if re.fullmatch(r"[0-9]{1,20}-[0-9]{1,20}", parts[2]):
@@ -404,12 +409,15 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
                         clean_ip = "".join(c for c in parts[3].strip() if 0x20 <= ord(c) < 0x7F)[:64]
                         clean_gm = "".join(c for c in parts[7].strip() if 0x20 <= ord(c) < 0x7F)[:32]
                         clean_lv = "".join(c for c in parts[8].strip() if 0x20 <= ord(c) < 0x7F)[:16]
-                        clean_hn = "".join(c for c in parts[9].strip() if 0x20 <= ord(c) < 0x7F)[:32]
-                        if not clean_rc:
+                        raw_hn = parts[9]
+                        raw_sn = parts[11] if len(parts) >= 12 else ""
+                        if not valid_public_name(raw_hn, 32) or not valid_public_name(raw_sn, 48):
+                            continue
+                        clean_hn = raw_hn.strip()
+                        if not _ROOM_CODE_RE.fullmatch(clean_rc) or clean_rc.isdigit():
                             continue
                         has_pw = (parts[10].strip() == "1") if len(parts) >= 11 else False
-                        raw_sn = parts[11] if len(parts) >= 12 else ""
-                        clean_sn = "".join(c for c in raw_sn.strip() if 0x20 <= ord(c) < 0x7F)[:48]
+                        clean_sn = raw_sn.strip()
                         sname = clean_sn if clean_sn else f"{clean_hn or 'Host'}'s Lobby"
                         found[clean_rc] = RelayLobby(
                             room_code=clean_rc,
