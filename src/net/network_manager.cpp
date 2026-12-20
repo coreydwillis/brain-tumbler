@@ -1412,9 +1412,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             adapter.set_cutscenes_enabled(keep_cutscenes_);
             adapter.set_hub_portal_enabled(hub_warp_portal_);
         }
-        session_.network_players()[local_global_index_].level_code = current_level;
-        session_.recompute_area_hosts();
-        send_level_change(current_level);
+        if (dedicated_server()) {
+            // A dedicated server has no avatar in any level (see set_dedicated_server)
+            session_.network_players()[local_global_index_].level_code.clear();
+            session_.recompute_area_hosts();
+        } else {
+            session_.network_players()[local_global_index_].level_code = current_level;
+            session_.recompute_area_hosts();
+            send_level_change(current_level);
+        }
 
         // Apply shared progression, collectibles, and world events recorded for this session/level
         if (lua_ready && !current_level.empty() && !is_intro_or_menu_level(current_level)) {
@@ -3167,7 +3173,7 @@ void CoopNetworkManager::send_level_change(const std::string& level_code) {
 }
 
 void CoopNetworkManager::send_local_snapshot(const PlayerState& state) {
-    if (last_local_level_.empty()) {
+    if (last_local_level_.empty() || dedicated_server()) {
         return;
     }
 
@@ -3485,8 +3491,11 @@ void CoopNetworkManager::send_relay_register() {
     const std::string lvl = last_local_level_.empty() ? (start_level_.empty() ? "CAMA" : start_level_) : last_local_level_;
     const std::string sname = server_name_.empty() ? (safe_host_name + "'s Lobby") : server_name_;
     std::ostringstream oss;
-    oss << "PSYRELAY1|REGISTER3|" << relay_room_code_ << "|" << std::max(1, count) << "|"
-        << static_cast<int>(kMaxPlayers) << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
+    // A dedicated server holds a slot but isn't a player, so the list shows players only
+    const int listed_players = dedicated_server() ? std::max(0, count - 1) : std::max(1, count);
+    const int listed_max = static_cast<int>(kMaxPlayers) - (dedicated_server() ? 1 : 0);
+    oss << "PSYRELAY1|REGISTER3|" << relay_room_code_ << "|" << listed_players << "|"
+        << listed_max << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
         << (public_listing_ ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname
         << "|psychonauts|" << static_cast<unsigned>(kProtocolVersion);
     const std::string msg = oss.str();

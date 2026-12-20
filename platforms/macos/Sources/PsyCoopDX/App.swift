@@ -396,6 +396,9 @@ final class LauncherModel: ObservableObject {
     @Published var dedicatedHost: Bool = UserDefaults.standard.bool(forKey: "psycoop.dedicatedHost") {
         didSet { UserDefaults.standard.set(dedicatedHost, forKey: "psycoop.dedicatedHost") }
     }
+    @Published var dedicatedServer: Bool = UserDefaults.standard.bool(forKey: "psycoop.dedicatedServer") {
+        didSet { UserDefaults.standard.set(dedicatedServer, forKey: "psycoop.dedicatedServer") }
+    }
     @Published var joinPassword: String = ""
     @Published var onlineSearch: String = ""
     @Published var characterSearch: String = ""
@@ -945,7 +948,8 @@ final class LauncherModel: ObservableObject {
             sharedHealing: (isCoop || isBossRush) ? sharedHealing : false,
             showRadar: showRadar,
             compactHud: compactHud,
-            dedicatedHost: dedicatedHost
+            dedicatedHost: dedicatedHost,
+            dedicatedServer: dedicatedServer
         )
         launch(cfg)
     }
@@ -1535,6 +1539,8 @@ struct ContentView: View {
                             TextField("Local UDP Game Port", text: $model.hostPort)
                         }
                         Toggle("Always-On Host Mode (Dedicated Lobby)", isOn: $model.dedicatedHost)
+                        Toggle("Dedicated Server (Host Doesn't Play)", isOn: $model.dedicatedServer)
+                            .help("This Mac runs the world with no character, so everyone who joins plays. Type host commands in the game's chat.")
                     }
 
                     if model.hostConnectionMode == .relay {

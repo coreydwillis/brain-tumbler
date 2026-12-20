@@ -195,6 +195,10 @@ if (PSYCOOPDX_BUILD_TESTS)
     target_link_libraries(test_security PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_security COMMAND test_security)
 
+    add_executable(test_dedicated_server tests/test_dedicated_server.cpp)
+    target_link_libraries(test_dedicated_server PRIVATE psycoopdx_core)
+    add_test(NAME test_dedicated_server COMMAND test_dedicated_server)
+
     add_executable(test_lua_mod_host tests/test_lua_mod_host.cpp)
     target_link_libraries(test_lua_mod_host PRIVATE psycoopdx_core)
     add_test(NAME test_lua_mod_host COMMAND test_lua_mod_host)
@@ -219,6 +223,7 @@ if (PSYCOOPDX_BUILD_TESTS)
         test_psynet
         test_relay_server
         test_security
+        test_dedicated_server
         test_lua_mod_host
         test_decomp_adapter
         test_overlay_mouse
