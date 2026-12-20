@@ -281,6 +281,12 @@ namespace PsyCoopDX
             var previousHostSection = hostPage.Controls.Cast<Control>().Take(profileIndex).Last(c => c.Visible);
             if (hostProfileBar.Top - previousHostSection.Bottom > Theme.S(12))
                 throw new InvalidOperationException("A hidden host section left a gap in the page.");
+            tbRelayHost.Text = "other.example:27780";
+            if (ActiveDirectoryServer() != "other.example:27780" || !tbInviteCode.Text.EndsWith("@other.example:27780", StringComparison.Ordinal))
+                throw new InvalidOperationException("A custom server only applies while Advanced is open.");
+            tbRelayHost.Text = "";
+            if (IsCustomDirectoryActive() || tbInviteCode.Text.Contains("@"))
+                throw new InvalidOperationException("Clearing the custom server did not restore the default one.");
             foreach (var list in new[] { lanList, onlineList })
             {
                 var handle = list.Handle;
@@ -371,6 +377,7 @@ namespace PsyCoopDX
             tbRelayHost.Box.TextChanged += (o, e) =>
             {
                 if (tbBrowserRelay.Text != tbRelayHost.Text) tbBrowserRelay.Text = tbRelayHost.Text;
+                RefreshInviteCode();
             };
             RestyleLists();
         }
@@ -867,7 +874,6 @@ namespace PsyCoopDX
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Text = ""
             };
-            tbRelayHost.Box.TextChanged += (o, e) => RefreshInviteCode();
             hostCustomServerCard.Controls.Add(tbRelayHost);
 
             lHostRelayNote = Theme.Label("Default: " + discoveredDirectory + " (leave blank to use)", Theme.Caption, Ink.Secondary);
