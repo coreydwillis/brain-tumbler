@@ -23,14 +23,14 @@ class SettingsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             ini = Path(td) / "server.ini"
             ini.write_text(
-                "[server]\nname = Camp 24/7\npassword = hunter2\ngamemode = freeroam\nplaylist = yes\n"
+                "[server]\nname = Camp 24/7\npassword = hunter2\ngamemode = freeroam\n"
                 "public = no\nport = 27800\ndirectory = psynet.example.com:27790\n"
                 "[rules]\nfriendly_fire = true\nround_time_sec = 240\nmode = client\ndedicated_server = 0\nnot_a_rule = 1\n",
                 encoding="utf-8",
             )
             st = server.load_settings(ini, {"name": "Override Name", "port": None})
         self.assertEqual(st.name, "Override Name")
-        self.assertEqual((st.password, st.gamemode, st.playlist, st.public, st.port), ("hunter2", "freeroam", True, False, 27800))
+        self.assertEqual((st.password, st.gamemode, st.public, st.port), ("hunter2", "freeroam", False, 27800))
         cfg = server.build_config(st, Path("/tmp/console"))
         # The server owns these, whatever [rules] says
         self.assertEqual(cfg.mode, "host")

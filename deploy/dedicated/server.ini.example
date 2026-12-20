@@ -11,6 +11,7 @@ host_name = Server
 password =
 ; Starting mode: coop, freeroam, hide_and_seek, tag, figment_hunt, king_of_the_mind, mental_race,
 ; infection, boss_rush, floor_is_lava, freeze_tag, hot_potato, bounty_hunt, battle_royale
+; Party modes rotate between rounds by themselves; send /playlist off (or on, or chaos) to change that.
 gamemode = freeroam
 ; Show in the public online list
 public = yes

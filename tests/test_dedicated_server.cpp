@@ -1,5 +1,6 @@
 #include "adapter/engine_adapter.h"
 #include "core/server_console.h"
+#include "adapter/lua_bridge_script.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 
@@ -125,6 +126,11 @@ int main() {
     assert(c1.session().network_players()[me].is_area_host);
     assert(host.session().network_players()[me].is_area_host);
     assert(!host.session().network_players()[0].is_area_host);
+    // Clients know it's a server too, so their lists and joins leave it out
+    assert(c1.server_is_dedicated() && host.server_is_dedicated());
+    assert(!c1.is_mode_player(0) && c1.is_mode_player(me));
+    assert(c1.anchor_level() == "CASA" && host.anchor_level() == "CASA");
+    assert(host.anchor_slot() == me);
     // The server still sees the player (it is the authority)
     assert(host_ad.puppets.size() == 1);
 
@@ -166,6 +172,14 @@ int main() {
         auto v = host.session().player_sync_table(idx).get("isSeeker");
         return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
     };
+    // Configured party mode starts by itself once two players share a level (the server doesn't count)
+    {
+        bool auto_started = false;
+        tick_host_gamemode_automation(host, gm, host_ad, "tag", auto_started);
+        assert(auto_started);
+        assert(gm.current_mode(host) == GameMode::Tag);
+        assert(!seeker(0));
+    }
     for (int round = 0; round < 12; ++round) {
         if (round % 3 == 0) gm.start_tag(host, &host_ad, "", 60.0f);
         else if (round % 3 == 1) gm.start_infection(host, &host_ad, "", 60.0f);

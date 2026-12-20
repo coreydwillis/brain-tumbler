@@ -14,25 +14,14 @@ namespace psycoop {
 
 namespace {
 
-// A dedicated server host holds slot 0 but isn't a player: it is never picked, scored or counted.
+// A dedicated server holds slot 0 but isn't a player: it is never picked, scored or counted,
+// and modes centre on the players' level and position (see CoopNetworkManager).
 template <typename Index>
 bool mode_player(const CoopNetworkManager& net, Index idx) {
-    const auto i = static_cast<std::size_t>(idx);
-    if (i >= kMaxPlayers) return false;
-    if (!net.session().network_players()[i].connected) return false;
-    return !(net.dedicated_server() && i == net.local_global_index());
+    return net.is_mode_player(static_cast<std::size_t>(idx));
 }
 
-// The level modes centre on: the host's, or with a dedicated server (which is in no level)
-// the first player's.
-std::string anchor_level(const CoopNetworkManager& net) {
-    const auto& players = net.session().network_players();
-    if (!net.dedicated_server()) return players[0].level_code;
-    for (std::size_t i = 0; i < kMaxPlayers; ++i) {
-        if (mode_player(net, i) && !players[i].level_code.empty()) return players[i].level_code;
-    }
-    return {};
-}
+std::string anchor_level(const CoopNetworkManager& net) { return net.anchor_level(); }
 
 bool is_player_seeker(const CoopNetworkManager& net, std::uint8_t idx) {
     auto val = net.session().player_sync_table(idx).get("isSeeker");
@@ -834,7 +823,7 @@ void GameModeManager::start_tag(CoopNetworkManager& net,
     ++round_number_;
 
     const auto& players = net.session().network_players();
-    const std::uint8_t it_idx = (round_number_ == 1 && !net.dedicated_server()) ? 0 : pick_next_rotated_player(net);
+    const std::uint8_t it_idx = (round_number_ == 1 && !net.server_is_dedicated()) ? 0 : pick_next_rotated_player(net);
     last_seeker_index_ = it_idx;
 
     auto& g = net.session().global_sync_table();
@@ -931,7 +920,7 @@ void GameModeManager::rebuild_koth_zones(CoopNetworkManager& net,
                                          EngineAdapter* adapter,
                                          const std::string& level_code) {
     koth_zones_.clear();
-    const Vec3 anchor = net.latest_player_state(0).position;
+    const Vec3 anchor = net.latest_player_state(net.anchor_slot()).position;
 
     // 1. Prefer live grounded map-wide candidate spots scanned from the current Psychonauts level
     if (adapter) {
@@ -991,7 +980,7 @@ void GameModeManager::rebuild_koth_zones(CoopNetworkManager& net,
 
 void GameModeManager::publish_koth_zone(CoopNetworkManager& net, int zone_idx) {
     if (koth_zones_.empty()) {
-        koth_zones_.push_back(net.latest_player_state(0).position);
+        koth_zones_.push_back(net.latest_player_state(net.anchor_slot()).position);
     }
     const int n = static_cast<int>(koth_zones_.size());
     koth_zone_index_ = ((zone_idx % n) + n) % n;
@@ -1090,7 +1079,7 @@ void GameModeManager::start_mental_race(CoopNetworkManager& net,
     ++round_number_;
 
     // Generate a 5-checkpoint circuit around Host's starting coordinates
-    const Vec3 anchor = net.latest_player_state(0).position;
+    const Vec3 anchor = net.latest_player_state(net.anchor_slot()).position;
     static constexpr std::array<Vec3, kRaceCheckpointCount> kOffsets = {{
         Vec3{350.0f, 0.0f, 100.0f},
         Vec3{250.0f, 0.0f, 450.0f},
@@ -3317,8 +3306,8 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
     // If Host warped to a new arena for King of the Mind or Mental Race, re-anchor beacons once Host arrives!
     if (!pending_arena_reanchor_level_.empty() &&
         anchor_level(net) == pending_arena_reanchor_level_ &&
-        net.has_player_state(0)) {
-        const Vec3 anchor = net.latest_player_state(0).position;
+        net.has_player_state(net.anchor_slot())) {
+        const Vec3 anchor = net.latest_player_state(net.anchor_slot()).position;
         auto& g = net.session().global_sync_table();
         if (pending_arena_reanchor_mode_ == GameMode::KingOfTheMind && mode_ == GameMode::KingOfTheMind) {
             rebuild_koth_zones(net, adapter, pending_arena_reanchor_level_);
@@ -3938,7 +3927,7 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
 
     // Evaluate players inside the active Psychic Beacon radius
     if (koth_zones_.empty()) {
-        koth_zones_.push_back(net.latest_player_state(0).position);
+        koth_zones_.push_back(net.latest_player_state(net.anchor_slot()).position);
     }
     const int safe_zidx = ((koth_zone_index_ % static_cast<int>(koth_zones_.size())) +
                            static_cast<int>(koth_zones_.size())) %
@@ -4379,7 +4368,7 @@ void GameModeManager::start_psychic_crown(CoopNetworkManager& net,
     } else if (!koth_zones_.empty()) {
         crown_pos_ = koth_zones_[0];
     } else {
-        const Vec3 anchor = net.latest_player_state(0).position;
+        const Vec3 anchor = net.latest_player_state(net.anchor_slot()).position;
         crown_pos_ = Vec3{anchor.x + 380.0f, anchor.y, anchor.z + 180.0f};
     }
 
@@ -6323,7 +6312,7 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
 
     const auto& players = net.session().network_players();
     const std::string target_lvl = arena_level.empty() ? anchor_level(net) : arena_level;
-    br_zone_center_ = net.has_player_state(0) ? net.latest_player_state(0).position : Vec3{0.0f, 0.0f, 0.0f};
+    br_zone_center_ = net.has_player_state(net.anchor_slot()) ? net.latest_player_state(net.anchor_slot()).position : Vec3{0.0f, 0.0f, 0.0f};
     rebuild_koth_zones(net, adapter, target_lvl);
     if (!koth_zones_.empty()) {
         br_zone_center_ = koth_zones_[static_cast<std::size_t>(round_number_) % koth_zones_.size()];

@@ -72,6 +72,14 @@ public:
     // position and reports no level, so no client draws it and nobody treats it as an area host.
     void set_dedicated_server(bool enabled) { dedicated_server_ = enabled; }
     bool dedicated_server() const { return dedicated_server_ && role_ == NetworkRole::Host; }
+    // True on the server and on every client of one (the server marks the session).
+    bool server_is_dedicated() const;
+    // Slot i is a player who counts in modes (connected, and not the dedicated server).
+    bool is_mode_player(std::size_t i) const;
+    // The level modes centre on: the host's, or the first player's when the host is a server.
+    std::string anchor_level() const;
+    // The slot whose position anchors arenas: the host, or the first player with a position.
+    std::uint8_t anchor_slot() const;
     void configure_lobby_options(const std::string& server_name,
                                  const std::string& password,
                                  bool public_listing = true);
