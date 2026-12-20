@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <sstream>
@@ -3294,6 +3295,33 @@ bool is_reserved_object_name(const std::string& name) {
     return low.empty() || low == "dart" || low == "global" || low.find("psycoop") != std::string::npos;
 }
 
+// An enemy hit as the bridge sends it: a positive amount, "hl:<amount>", "psiblast" or
+// "melee". Amounts above these limits never come from the game.
+constexpr double kMaxEnemyHit = 1000.0;
+constexpr double kMaxEnemyHealthLevels = 100.0;
+
+bool parse_positive_amount(const std::string& text, double limit) {
+    if (text.empty() || text.size() > 24) return false;
+    char* end = nullptr;
+    const double v = std::strtod(text.c_str(), &end);
+    return end && *end == '\0' && std::isfinite(v) && v > 0.0 && v <= limit;
+}
+
+bool is_valid_enemy_hit(const std::string& value, bool is_number) {
+    if (is_number) return parse_positive_amount(value, kMaxEnemyHit);
+    if (value == "psiblast" || value == "melee") return true;
+    return value.rfind("hl:", 0) == 0 && parse_positive_amount(value.substr(3), kMaxEnemyHealthLevels);
+}
+
+// Goal names are short script identifiers, such as "FindTheBrain" or "goal.CAMA.Bridge".
+bool is_goal_name(const std::string& name) {
+    if (name.empty() || name.size() > 64) return false;
+    for (unsigned char c : name) {
+        if (!std::isalnum(c) && c != '_' && c != '.' && c != '-') return false;
+    }
+    return true;
+}
+
 } // namespace
 
 bool CoopNetworkManager::take_sender_budget(SenderBudget& b, float capacity, float per_sec) {
@@ -3328,10 +3356,38 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
         case WorldEventKind::EntityDestroy:
             return ev.scope == players[sender].level_code && !is_reserved_object_name(ev.key);
         case WorldEventKind::EnemyDamage:
-            return ev.scope == players[sender].level_code && !is_reserved_object_name(ev.key);
+            return ev.scope == players[sender].level_code && !is_reserved_object_name(ev.key) &&
+                   is_valid_enemy_hit(ev.value, ev.is_number);
         case WorldEventKind::TeamHeal:
-        case WorldEventKind::ReviveAction:
             return ev.scope == players[sender].level_code;
+        case WorldEventKind::ReviveAction: {
+            if (ev.scope != players[sender].level_code) return false;
+            if (ev.key == "DOWN" || ev.key == "BLEED") return true;
+            if (ev.key != "UP") return false;
+            // A revive names the player it brought back, who must be connected and in the
+            // reviver's level.
+            char* end = nullptr;
+            const long tgt = std::strtol(ev.value.c_str(), &end, 10);
+            if (ev.value.empty() || !end || *end != '\0' || tgt < 0 || tgt >= static_cast<long>(kMaxPlayers)) {
+                return false;
+            }
+            const auto& target = players[static_cast<std::size_t>(tgt)];
+            return target.connected && target.level_code == players[sender].level_code;
+        }
+        case WorldEventKind::GoalActivate:
+        case WorldEventKind::GoalDeactivate: {
+            if (!is_goal_name(ev.key)) return false;
+            // Goals share the world-event log with everything else, so cap how many distinct goals
+            // it holds; a known goal can still change state.
+            constexpr std::size_t kMaxGoalKeys = 256;
+            if (world_events_.count(world_event_dedup_key(ev))) return true;
+            std::size_t goals = 0;
+            for (const auto& [dkey, stored] : world_events_) {
+                (void)dkey;
+                if (stored.kind == WorldEventKind::GoalActivate || stored.kind == WorldEventKind::GoalDeactivate) ++goals;
+            }
+            return goals < kMaxGoalKeys;
+        }
         case WorldEventKind::InventoryItem:
             return is_inventory_item_class(ev.value) && !is_reserved_object_name(ev.key);
         default:
@@ -4261,7 +4317,12 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 announce_progression_milestones(before, saved_, who, adapter);
             }
             if (role_ == NetworkRole::Host) {
-                broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                // Relay the clamped values, so peers never see out-of-range progression.
+                PacketWriter relay;
+                relay.write_header(PacketHeader{0x5043, 1, PacketType::SavedDelta, hdr.sender_global_index, 0});
+                relay.write_saved(incoming);
+                relay.finalize_header();
+                broadcast_from_host(relay.bytes(), hdr.sender_global_index);
             }
             break;
         }
