@@ -1,6 +1,6 @@
 # Roadmap & Cross-Platform Multiplayer Status
 
-## Shipped (`v1.4.0`)
+## Shipped (`v1.5.0`)
 - **PsyNet 2 Online Multiplayer & Public Community Directory:** Default **Online (PsyNet)** mode across Windows, Linux, and macOS with auto-loaded Public Online Lobbies, short room codes (`CAMP-571`), direct P2P via libjuice/ICE with libhydrogen Noise N encrypted relay fallback, zero port forwarding or VPN required, and **LAN / Direct IP** mode for local Wi-Fi and Tailscale play. Custom server and local relay options live under **Advanced: Custom Server & Local Relay**.
 - **Always-On Host Mode (Dedicated Lobby) & Server Admin Tooling:** Toggle **Always-On Host Mode (Dedicated Lobby)** (`dedicated_host = true`) to run 24/7 lobbies with auto-rotating party modes (`/playlist`) and player voting (`/vote <mode>`, `/vote <world>`, `/vote rule <rule>`). Dedicated PsyNet 2 directory operators get hot-reloading IP banlists and username blocklists (see [psynet-server](https://github.com/coreydwillis/psynet-server)).
 - **Unified Cross-Platform Launchers & Installers:** Join-first launcher UI (**Join Game**, **Host Game**, **Your Profile**, **Controls & Guide**) packaged as Windows Setup `.exe`, macOS `.dmg`, Linux Flatpak (`io.github.coreydwillis.PsyCoopDX`), `.deb` (Ubuntu/Debian/Mint), and Arch `.pkg.tar.zst`.
