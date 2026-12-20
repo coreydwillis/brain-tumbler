@@ -15,6 +15,7 @@ from typing import Callable
 
 from . import VERSION
 from .core import is_flatpak
+from .release_signature import RELEASE_SIGNING_PUBLIC_KEY, signed_sha256
 
 PSYCOOP_REPO = "coreydwillis/psycoopdx"
 RELEASES_URL = f"https://api.github.com/repos/{PSYCOOP_REPO}/releases?per_page=10"
@@ -72,6 +73,8 @@ class ReleaseUpdate:
     asset_url: str = ""
     prerelease: bool = False
     sha256: str = ""
+    sums_url: str = ""  # SHA256SUMS, signed by the release workflow
+    sig_url: str = ""   # SHA256SUMS.sig
 
 
 def parse_semver_tuple(tag: str) -> tuple[int, int, int, int, int]:
@@ -123,18 +126,25 @@ def parse_latest_release(
         asset_name = ""
         asset_url = ""
         asset_sha256 = ""
+        sums_url = ""
+        sig_url = ""
         for asset in rel.get("assets") or []:
             if not isinstance(asset, dict):
                 continue
             name = safe_asset_filename(str(asset.get("name") or ""), "")
             dl = str(asset.get("browser_download_url") or "")
-            if name and name.lower().endswith(want_suffix) and is_trusted_github_url(dl):
+            if not is_trusted_github_url(dl):
+                continue
+            if name == "SHA256SUMS":
+                sums_url = dl
+            elif name == "SHA256SUMS.sig":
+                sig_url = dl
+            elif not asset_name and name and name.lower().endswith(want_suffix):
                 asset_name = name
                 asset_url = dl
                 digest = str(asset.get("digest") or "").strip()
                 if digest.lower().startswith("sha256:"):
                     asset_sha256 = digest[7:].strip().lower()
-                break
 
         best_ver = ver
         best_rel = ReleaseUpdate(
@@ -146,6 +156,8 @@ def parse_latest_release(
             asset_url=asset_url,
             prerelease=is_pre,
             sha256=asset_sha256,
+            sums_url=sums_url,
+            sig_url=sig_url,
         )
     return best_rel
 
@@ -196,6 +208,32 @@ def _open_bundle_via_portal(bundle_path: Path) -> bool:
     return False
 
 
+def _fetch_small(url: str, limit: int = 64 * 1024) -> bytes:
+    if not is_trusted_github_url(url):
+        raise RuntimeError("Blocked untrusted update URL.")
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with _trusted_opener().open(req, timeout=30) as resp:
+        data = resp.read(limit + 1)
+    if len(data) > limit:
+        raise RuntimeError("Release file list is too large.")
+    return data
+
+
+def expected_sha256(update: ReleaseUpdate, public_key_b64: str | None = None) -> str:
+    """The hash a download must match. With a signing key, it comes from the release's signed
+    SHA256SUMS, and an unsigned or wrongly signed release is refused."""
+    key = RELEASE_SIGNING_PUBLIC_KEY if public_key_b64 is None else public_key_b64
+    if not key:
+        return update.sha256
+    if not update.sums_url or not update.sig_url:
+        raise RuntimeError(f"{update.tag} has no signed file list, so it won't be installed.")
+    try:
+        return signed_sha256(_fetch_small(update.sums_url), _fetch_small(update.sig_url, 1024).decode("ascii", "replace"),
+                             update.asset_name, key)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
+
+
 def _download_verified_asset(url: str, dst_path: Path, expected_sha256: str = "") -> None:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     hasher = hashlib.sha256()
@@ -244,7 +282,7 @@ def download_and_install_flatpak_update(
         bundle_path = stage_dir / fname
         if on_progress:
             on_progress(f"Downloading {update.tag}...")
-        _download_verified_asset(update.asset_url, bundle_path, update.sha256)
+        _download_verified_asset(update.asset_url, bundle_path, expected_sha256(update))
         if on_progress:
             on_progress(f"Downloaded {update.tag} Flatpak bundle.")
         # Single-file .flatpak bundles opened via xdg-open/Bazaar fail with "already installed"
@@ -257,7 +295,7 @@ def download_and_install_flatpak_update(
         if on_progress:
             on_progress(f"Downloading {update.tag}...")
 
-        _download_verified_asset(update.asset_url, bundle_path, update.sha256)
+        _download_verified_asset(update.asset_url, bundle_path, expected_sha256(update))
 
         if on_progress:
             on_progress(f"Installing {update.tag} Flatpak...")
