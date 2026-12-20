@@ -1,53 +1,70 @@
 # Getting Started
 
-This guide walks you through installing `psycoopdx` and starting your first multiplayer session.
+This guide walks you through installing `psycoopdx` (`v1.3.0`) and starting your first multiplayer session.
 
 ## 1. Install `psycoopdx`
 
-### Linux (Flatpak - Recommended for Bazzite / SteamOS / Nebula GOG)
-1. Download `PsyCoopDX_<version>_Linux.flatpak` from [Releases](https://github.com/coreydwillis/psycoopdx/releases).
-2. Install it:
-   ```bash
-   flatpak install --user -y PsyCoopDX_<version>_Linux.flatpak
-   ```
-3. Open **psycoopdx** from your application menu or via **Nebula GOG**.
-
-### Linux (Standalone Archive)
-1. Download `psycoopdx-linux-x86.tar.gz` and extract it.
-2. Copy `psycoopdx.ini.example` to `psycoopdx.ini` in your game directory (`~/Games/GOG/Psychonauts/game`).
-3. Launch with `./launch_linux_gog.sh`.
+Download the installer for your platform from [Releases](https://github.com/coreydwillis/psycoopdx/releases).
 
 ### Windows
-1. Download `PsyCoopDX_<version>_Windows_Setup.exe` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and run it (zero extra runtimes required).
-2. Open **PsyCoopDX** from the Start Menu or Desktop shortcut (automatically detects both Steam and GOG installs, stages `dinput8.dll`, and inherits Psychonauts Launcher fixes if installed).
+1. Download and run `PsyCoopDX_<version>_Windows_Setup.exe` (no extra runtimes required).
+2. Open **PsyCoopDX** from the Start Menu or Desktop shortcut. It detects Steam and GOG installs automatically, stages `dinput8.dll`, and inherits Psychonauts Launcher fixes if installed.
+
+### Linux and Steam Deck
+- **Ubuntu, Debian, and Linux Mint (`.deb`):**
+  ```bash
+  sudo apt install ./PsyCoopDX_<version>_Linux_amd64.deb
+  ```
+- **Arch Linux (`.pkg.tar.zst`):**
+  ```bash
+  sudo pacman -U psycoopdx-<version>-1-x86_64.pkg.tar.zst
+  ```
+- **Steam Deck, Bazzite, and Flatpak desktops (`.flatpak`):**
+  ```bash
+  flatpak install --user -y PsyCoopDX_<version>_Linux.flatpak
+  ```
+- **Standalone archive (`.tar.gz`):** Extract `psycoopdx-linux-x86.tar.gz`, copy `psycoopdx.ini.example` to `psycoopdx.ini` in your game directory, and run `./launch_linux_gog.sh`.
+
+Open **psycoopdx** from your application menu or via **Nebula GOG**.
 
 ### macOS
-1. Download `PsyCoopDX_<version>_macOS.dmg` from [Releases](https://github.com/coreydwillis/psycoopdx/releases) and drag `psycoopdx.app` into `/Applications`.
-2. Launch `psycoopdx.app` (supports native 64-bit GOG `Psychonauts.app` on Intel & Apple Silicon Macs; see [macOS Guide](macos-guide.md) for Wine/CrossOver details).
+1. Install *Psychonauts* from GOG to `/Applications/Psychonauts.app`.
+2. Download `PsyCoopDX_<version>_macOS.dmg`, open it, and drag `psycoopdx.app` into `/Applications`.
+3. On first launch, go to **System Settings > Privacy & Security** and click **Open Anyway** (the app is ad hoc signed). See the [macOS Guide](macos-guide.md) for Rosetta 2, CLI, and Wine/CrossOver details.
 
 ---
 
-## 2. How to Host a Game
+## 2. How to Join a Game
 
-1. Open **PsyCoopDX**, set your **Player Name** & **Character** (60 playable characters) in **Your Profile**, then select **Host Game**.
+The launcher opens on **Join Game** and automatically loads public rooms from the community PsyNet 2 directory.
+
+- **Online (PsyNet) - Default:** Pick a room under **Public Online Lobbies** and click **Join**, or paste a short room code (such as `CAMP-571`) or invite string and click **Join & Launch**. Direct P2P via libjuice/ICE is used automatically, with encrypted relay fallback if a router blocks direct UDP. No port forwarding or VPN is needed.
+- **LAN / Direct IP:** Switch the connection mode to **LAN / Direct IP** to see automatic Wi-Fi lobbies (`UDP 27778`), or paste a `PSY-...` invite code or `IP:Port` for local network or Tailscale play.
+- **Custom Server:** If you are connecting to a private PsyNet 2 server instead of the community directory, expand **Advanced: Custom Server & Local Relay** to enter its address.
+
+Set your display name and character (60 playable characters) anytime in **Your Profile**.
+
+---
+
+## 3. How to Host a Game
+
+1. Open **Host Game**.
 2. Choose your **Gamemode** (`Co-op Campaign`, `Free-Roam Hangout`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`).
-3. Click **Copy Code** to copy your Invite Code (e.g., `PSY-C0A8-012A-6C81`) and send it to friends, or configure a `psycoop_relay` server for online public/password-protected lobbies.
-4. Click **Host & Launch**.
-
-Your lobby automatically broadcasts on your local Wi-Fi/LAN (`UDP 27778`) so friends on the same network can click **Join** directly.
-
----
-
-## 3. How to Join a Game
-
-- **Same Wi-Fi / LAN:** Open **Join Game**. The host's lobby appears automatically under **Live LAN Lobbies** - click **Join**.
-- **Online Server Browser (PsyNet):** Enter a `psycoop_relay` address (`host:27779`), click **Refresh**, and join any public or password-protected lobby.
-- **Direct IP / Invite Code (Tailscale / ZeroTier / Port Forward):** Paste the host's `PSY-...` Invite Code, `IP:Port`, or PsyNet Room Code, choose your character, and click **Join & Launch**.
+3. Pick your connection mode:
+   - **Online (PsyNet)** (default): registers your room on the community PsyNet 2 directory with a short room code like `CAMP-571`. Choose whether to list it publicly or keep it unlisted, and optionally set a lobby password.
+   - **LAN / Direct IP**: broadcasts on your local Wi-Fi (`UDP 27778`) and provides a `PSY-...` invite code for LAN or Tailscale play.
+4. Optional: toggle **Always-On Host Mode (Dedicated Lobby)** if you want to leave a 24/7 lobby running with auto-rotating party modes (`/playlist`) and player voting (`/vote`).
+5. Click **Copy Code** to share your room code or invite with friends, then click **Host & Launch**.
 
 ---
 
-## 4. Playing Online Without Port Forwarding
+## 4. In-Game Controls Quick Reference
 
-You have two built-in options for cross-platform internet play (Linux ↔ macOS ↔ Windows):
-1. **PsyNet Relay (`psycoop_relay`):** Included in `psycoopdx`, supports public server browsing, unlisted private room codes, and SHA-256 salted lobby passwords.
-2. **Tailscale:** Install [Tailscale](https://tailscale.com) on both devices, share your Tailscale Invite Code (`PSY-...`), and join directly over UDP `27777`.
+- `Escape`: native game menu (stays live without pausing multiplayer).
+- `F2` (`⌥2` on Mac): MP Menu.
+- `F3` or `/` (`⌥3` or `/` on Mac): Chat and commands.
+- `F9` (`⌥9` on Mac): Player Roster, ping, and scores (`Tab` stays bound to the native Stats screen).
+- `B`: Emote Wheel (no `1-9` hotkey conflicts).
+- `E`: Enter Hub and World Portals.
+
+Check the **Controls & Guide** tab in the launcher for the full key list.

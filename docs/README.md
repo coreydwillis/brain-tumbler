@@ -1,6 +1,6 @@
 # psycoopdx Documentation
 
-Welcome! The guides are split into two groups. **Player guides** are for anyone who wants to install psycoopdx and play. **Under the hood** is for modders, server hosts, and anyone curious about how it all works.
+The guides are split into two groups. **Player guides** are for anyone who wants to install psycoopdx and play. **Under the hood** is for modders, server hosts, and anyone curious about how it works.
 
 ## Player Guides
 
@@ -21,7 +21,9 @@ For the technically curious, modders, and server hosts.
 - [Multiplayer Architecture](multiplayer.md): independent levels, Area Host authority, shared progression, and sync tables.
 - [Technical Architecture](architecture.md): code layers and the two-phase plan for native decomp support.
 - [Game Internals](game-internals.md): the game's Lua 4.0 engine, packfiles, and per-platform binary hooks.
-- [Online Relay & Dedicated Server](online-relay.md): run your own `psycoop_relay` server with Docker, `systemd`, or Fly.io.
+- [Host PsyNet 2 on One Machine](psynet-2.md): deploy a PsyNet 2 directory, encrypted relay, and STUN server with Docker Compose.
+- [PsyNet 2 Server Admin Guide](server-admin-guide.md): live IP banlist and username blocklist management (`scripts/psynet_admin.py`), routine upkeep, in-game host moderation, and Always-On Host Mode.
+- [PsyNet Legacy Relay Reference](online-relay.md): legacy `psycoop_relay` CLI flags, systemd/Fly.io configs, and v1.0 protocol reference.
 - [Online Matchmaking Design](online-matchmaking-design.md): design notes for online lobbies and matchmaking.
 - [Lua 5.4 Modding API](modding-api.md): write and hot-reload your own `mods/*.lua` scripts.
 

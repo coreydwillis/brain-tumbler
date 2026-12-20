@@ -25,7 +25,7 @@ CompanionSpec(
 
 > [!NOTE]
 > **Multi-Companion Support in `nebula-gog`:**
-> Currently `nebula_app/core/companions.py`'s `find_companion_for_game()` returns only the *first* matching `CompanionSpec` (which is `psychonauts-launcher` for *Psychonauts*). Adding `find_companions_for_game()` (returning a `list[CompanionSpec]`) in `nebula-gog` will allow *Psychonauts* to display **both** `Psychonauts Launcher` (recommended) and `psycoopdx` (optional add-on) in the game detail view and install wizard!
+> `nebula_app/core/companions.py`'s `find_companion_for_game()` returns only the first matching `CompanionSpec` (which is `psychonauts-launcher` for *Psychonauts*). Adding `find_companions_for_game()` (returning a `list[CompanionSpec]`) in `nebula-gog` allows *Psychonauts* to display both `Psychonauts Launcher` (recommended) and `psycoopdx` (optional add-on) in the game detail view and install wizard.
 
 ## 2. Testing Immediately via `~/.config/nebula/companions.json`
 

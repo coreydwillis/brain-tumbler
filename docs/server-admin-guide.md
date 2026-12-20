@@ -107,7 +107,7 @@ All other inbound ports should remain closed.
 
 ## 4. In-Game Host Admin Commands
 
-Type these in the in-game chat box (`T` or `Enter`).
+Type these in the in-game chat box (`F3` or `/`; on macOS, `⌥3` or `/`).
 
 ### Gamemodes & Playlists (Host Only)
 
@@ -144,7 +144,7 @@ Any connected player can start a 20-second majority vote:
 
 ## 5. Always-On Dedicated Host Mode
 
-You can run a 24/7 community lobby from a spare Windows, Linux, or macOS PC (such as a laptop or mini-PC) by enabling the **Always-On Host Mode** toggle in the launcher (or setting `dedicated_host = true` in `psycoopdx.ini` / `PSYCOOP_DEDICATED_HOST=1`).
+You can run a 24/7 community lobby from a spare Windows, Linux, or macOS PC (such as a laptop or mini-PC) by enabling the **Always-On Host Mode (Dedicated Lobby)** toggle in the launcher (or setting `dedicated_host = true` in `psycoopdx.ini` / `PSYCOOP_DEDICATED_HOST=1`).
 
 When enabled on a Host:
 
