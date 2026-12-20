@@ -1,5 +1,7 @@
 # Psychonauts (2005) Engine & Script Internals Reference
 
+See also [File Formats](game-files.md), and the [list of every game function](game-reference/functions.md).
+
 This clean-room technical reference documents verified engine interfaces, Lua 4.0 conventions, packfile layouts, and cross-platform binary hooks used by `psycoopdx`. Research incorporates public progress and factual symbol maps from [DrDecki/psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) (GPL-3.0; no source code is copied into `psycoopdx`).
 
 ---
@@ -51,7 +53,8 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 | `SetEntityVisible` | `(entity, 0\|1)` | Hides Raz's mesh when wearing a local NPC visual avatar |
 | `SetEntityColor` | `(entity, r, g, b [, time])` | Tints fallback Raz puppets/avatars (`0.0..1.0` RGB) |
 | `EnableAuras` / `SetEntityAuraColor` | `(0\|1)` / `(ent, r, g, b, a)` | Highlights Seekers & IT players with a red psychic aura in Hide & Seek and Tag |
-| `PausePlayerControls` | `(0\|1 [, arg2])` | Freezes Seekers during the Hide & Seek hiding countdown |
+| `PausePlayerControls` | `(0\|1 [, arg2])` | Stops the player from moving during chat, menus, the emote wheel and some modes. See [Control Pause](#5-control-pause-and-input) |
+| `ControlsArePaused` | `() -> 1\|0` | Tells whether the game or psycoopdx has paused the player |
 | `CollectiblePickedUp` | `(entity)` | Native engine hook that updates `saved.<LEVEL>.Collectibles` / `GIOCollectibles` & figment textures; wrapped in Lua for real-time co-op collectible sync |
 | `EnablePower` / `IsPowerEnabled` | `(0..7, bQuiet)` / `(0..7)` | Reads and quietly enables the 8 PSI powers (`8` = `kPOWER_ALL`) |
 | `LoadNewLevel` | `(levelCode)` | Direct-to-world warping (preceded by `Global:prepareNewGame()` and `saved.Global.bLoadedFromMainMenu = 1`) |
@@ -67,3 +70,34 @@ In retail PC builds (`bPackFileMode = true`), `EMeshManager::LoadMesh(path, data
 | **macOS (64-bit x86_64)** | GOG `Psychonauts.app` (Mach-O PIE) | `DYLD_INSERT_LIBRARIES` swizzling `-[NSOpenGLContext flushBuffer]` + `CFRunLoopTimer` | `dlsym` + ASLR slide fallback (`EScriptVM::m_spScriptVM` `0x1006c0210` & `GameApp` `0x1006bf068`) |
 | **Windows (32-bit x86)** | Steam `Psychonauts.exe` (`sha1 21e9b89c...`) & GOG/shifted builds | Drop-in `dinput8.dll` proxy (D3D9 `Present` hook) + Win32 layered HUD overlay | Multi-strategy PE auto-detector (`detect_win32_offsets_in_image`: ASLR-rebased Steam RVAs + GOG/shifted `lua_gettop`..`lua_dostring` signature & string-xref scanner + `bRequirePreload` scan) or `[win32_offsets]` in `psycoopdx.ini` |
 | **Phase 2 Native (64-bit)** | [`DrDecki/psychonauts-decomp`](https://github.com/DrDecki/psychonauts-decomp) (WIP) | Direct in-process C/C++ hook table (`DecompEngineAdapter` in `src/adapter/decomp_engine_adapter.h`) | Zero injection; calls `DecompEngineHooks` directly into the source port's embedded Lua 4.0 VM |
+
+---
+
+## 5. Control Pause and Input
+
+- `PausePlayerControls` sets one on/off flag. It doesn't count calls, so a single `PausePlayerControls(0)` undoes every earlier pause, including the game's own. Check `ControlsArePaused()` first and only undo your own.
+- It stops the player character. It doesn't stop the game reading the mouse and keyboard.
+- **Windows** reads input with DirectInput 8. The mouse is buffered (`GetDeviceData`, 20-byte events, at most six a frame) and the keyboard is a 256-byte state (`GetDeviceState`).
+- **Linux** uses SDL 1.2. psycoopdx intercepts `SDL_PollEvent` and `SDL_GetRelativeMouseState`. Which of them the game uses for the camera hasn't been confirmed in the game.
+- **macOS** input passes through the application's `nextEventMatchingMask`.
+
+### Windows Addresses
+
+Found in the GOG `Psychonauts.exe`. Other builds differ, so don't use these without checking the build first.
+
+| Address | What it is |
+|---|---|
+| `0x782EF0` | DirectInput object |
+| `0x782EFC` | Mouse device |
+| `0x782EF8` | Keyboard device |
+| `0x78BB14` | Control pause flag, set by the function at `0x4E6960` |
+| `0x78BC20` | Pointer to the `GameApp` object |
+
+| `GameApp` offset | What it is |
+|---|---|
+| `0x8C64` | Menus. The function at `0x654030` finds a page by name, such as `InGameMenu` |
+| `0x8C80` | Saving and loading |
+| `0x9A34` | Script manager |
+| `0x9A3C` | Lua state |
+
+No safe way to detect the open pause menu on Windows has been found yet.

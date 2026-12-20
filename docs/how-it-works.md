@@ -116,14 +116,15 @@ psycoopdx uses a custom fixed-width, little-endian **UDP** protocol that works t
 - **Invite codes:** a `PSY-XXXX-XXXX-XXXX` code encodes the host's address and port. This works over LAN, Tailscale, ZeroTier, or a forwarded port.
 - **PsyNet relay:** a small dedicated server (`psycoop_relay`) that anyone can [self-host](https://github.com/coreydwillis/psynet-server). It provides room codes (like `CAMP-482`), one-string invites (`CAMP-482@relay.example.com:27779` or `psycoop://` links), and a public server browser.
 
-### NAT traversal
+### Direct or relayed
 
-When a player joins through the relay, the relay tells both sides about each other and they attempt a direct connection with **3-probe UDP hole punching**. If that fails within **1.5 seconds** (common with strict or carrier-grade NAT), traffic falls back to being tunneled through the relay automatically.
+An online game starts on the encrypted relay, so it works at once. The players' games then look for a direct path using ICE (libjuice). If they find one, traffic moves to it. If it stops working, traffic returns to the relay.
 
 ### Security
 
+- Online game traffic is encrypted between players, so the relay can't read it. LAN and direct IP games aren't encrypted.
 - Lobby passwords are **SHA-256 hashed with a salt**. No plaintext password is sent over UDP or stored in `psycoopdx.ini`.
-- The relay has brute-force rate limiting and flood protection.
+- The server limits requests and repeated password attempts.
 - The [name filter](launcher.md#player-and-server-names) checks player and server names locally.
 
 More: [Host a PsyNet 2 Server](psynet-2.md) and [Online Matchmaking Design](online-matchmaking-design.md).
@@ -134,7 +135,7 @@ All 68 characters are built from **your own installed copy of the game**. The fi
 
 Because Raz's player entity crashes if you give it another character's skeleton, psycoopdx uses a different approach. It spawns a physics-disabled visual avatar with the chosen character's model, hides Raz's mesh, and drives the avatar's animations from Raz's movement. Animations are native where available and retargeted otherwise. If a character's model isn't available in the current level, it falls back to a tinted Raz model.
 
-More: [Game Modes & Characters](multiplayer-modes.md#all-60-playable-characters-available-in-every-level) and [Game Internals: Packfile Mesh & Skeleton Rules](game-internals.md#2-packfile-mesh--skeleton-rules-playable-characters).
+More: [Game Modes & Characters](multiplayer-modes.md#all-68-playable-characters-available-in-every-level) and [Game Internals: Packfile Mesh & Skeleton Rules](game-internals.md#2-packfile-mesh--skeleton-rules-playable-characters).
 
 ## Game Modes and the Mod API
 
@@ -159,7 +160,7 @@ The HUD (chat, quick menu, radar, roster, pings, and alerts) is drawn by psycoop
 - **Linux and macOS:** an OpenGL 2.1 overlay drawn inside the frame hook.
 - **Windows:** a double-buffered, layered Win32 GDI overlay window.
 
-The radar rotates with your camera and shows teammates and objectives. Ping in the `F9` roster (`Tab` stays bound to the native Stats screen) is real UDP round-trip time. Settings such as `show_radar` and `compact_hud` are saved to `psycoopdx.ini`. While chat is open, game movement input is locked so typing doesn't move Raz.
+The radar rotates with your camera and shows teammates and objectives. Ping in the `F9` roster (`Tab` stays bound to the native Stats screen) is real UDP round-trip time. Settings such as `show_radar` and `compact_hud` are saved to `psycoopdx.ini`. While chat, a menu or the emote wheel is open, your character stays still.
 
 ## The Launchers and Packaging
 
@@ -204,8 +205,8 @@ All game-specific calls go through an **engine adapter** layer (`src/adapter/`),
 | `launcher/` | Linux GTK4 launcher |
 | `platforms/` | macOS and Windows launcher apps |
 | `deploy/` | Default PsyNet 2 server address. The server is in [psynet-server](https://github.com/coreydwillis/psynet-server) |
-| `scripts/` | Command-line launch scripts and the `psychonauts-decomp` sync tool |
+| `scripts/` | Launch scripts, repository checks, and [`game_files.py`](game-files.md) for reading an installed game |
 | `mods/` | Bundled sample Lua mods |
 | `tests/` | Unit and regression tests (run with CTest) |
 
-Ready to build it yourself? See the [Development Guide](development.md).
+Ready to change something? See [Working on psycoopdx Without the Game](developer-guide.md). To build it, see the [Development Guide](development.md).
