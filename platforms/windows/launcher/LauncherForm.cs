@@ -1027,12 +1027,121 @@ namespace PsyCoopDX
 
         void LoadInitialState()
         {
-            var found = !string.IsNullOrWhiteSpace(overrideGameDir) ? overrideGameDir : PsyCoopCore.FindPsychonautsDir();
+            var prefs = AutomaticChecks ? PsyCoopCore.LoadLauncherPrefs() : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Func<string, string> get = key =>
+            {
+                string v;
+                return prefs.TryGetValue(key, out v) ? v : "";
+            };
+
+            var savedDir = get("game_dir");
+            var found = !string.IsNullOrWhiteSpace(overrideGameDir)
+                ? overrideGameDir
+                : (!string.IsNullOrWhiteSpace(savedDir) && PsyCoopCore.IsValidGameDir(savedDir)
+                    ? savedDir
+                    : PsyCoopCore.FindPsychonautsDir());
             tbGameDir.Text = found;
+
+            var savedName = get("player_name");
+            if (!string.IsNullOrWhiteSpace(savedName)) tbPlayerName.Text = savedName;
+
+            var savedChar = get("character");
+            if (!string.IsNullOrWhiteSpace(savedChar))
+            {
+                var foundChar = PsyCoopData.Characters.FirstOrDefault(c => string.Equals(c.Id, savedChar, StringComparison.OrdinalIgnoreCase));
+                if (foundChar != null) SelectCharacter(foundChar);
+            }
+
+            int pSize;
+            if (int.TryParse(get("portrait_size"), out pSize) && pSize >= 36 && pSize <= 96)
+            {
+                slPortraitSize.Value = pSize;
+                lblPortraitSize.Text = pSize + " px";
+            }
+
+            if (get("show_radar") == "0") tgShowRadar.Checked = false;
+            if (get("compact_hud") == "1") tgCompactHud.Checked = true;
+            if (get("skip_intro") == "0") tgSkipIntro.Checked = false;
+            if (get("keep_cutscenes") == "1") tgKeepCutscenes.Checked = true;
+            if (get("free_roam_override") == "1") tgFreeRoam.Checked = true;
+            if (get("public_listing") == "0") tgPublicListing.Checked = false;
+
+            var savedMode = get("gamemode");
+            if (!string.IsNullOrWhiteSpace(savedMode))
+            {
+                int mi = Array.FindIndex(PsyCoopData.Modes, m => string.Equals(m.Id, savedMode, StringComparison.OrdinalIgnoreCase));
+                if (mi >= 0) cbMode.SelectedIndex = mi;
+            }
+            UpdateModeSummary();
+
+            var savedLevel = get("start_level");
+            if (!string.IsNullOrWhiteSpace(savedLevel) && cbWorld.Enabled)
+                SelectWorldCode(cbWorldCategory, cbWorld, savedLevel);
+
+            var savedSeeker = get("seeker_start_map");
+            if (!string.IsNullOrWhiteSpace(savedSeeker))
+                SelectWorldCode(cbSeekerCategory, cbSeekerMap, savedSeeker);
+
+            int tr;
+            if (int.TryParse(get("host_transport"), out tr) && tr >= 0 && tr < cbHostTransport.Items.Count)
+                cbHostTransport.SelectedIndex = tr;
+
+            var savedPort = get("port");
+            if (!string.IsNullOrWhiteSpace(savedPort)) tbPort.Text = savedPort;
+
+            var savedRelay = get("relay_host");
+            if (!string.IsNullOrWhiteSpace(savedRelay))
+            {
+                tbRelayHost.Text = savedRelay;
+                tbBrowserRelay.Text = savedRelay;
+            }
+
+            var savedRoom = get("room_code");
+            if (!string.IsNullOrWhiteSpace(savedRoom) && PsyCoopCore.IsRoomCode(savedRoom))
+                tbRoomCode.Text = savedRoom;
+
+            var savedServer = get("server_name");
+            if (!string.IsNullOrWhiteSpace(savedServer)) tbServerName.Text = savedServer;
+
             if (!string.IsNullOrWhiteSpace(initialJoin))
                 tbJoinTarget.Text = PsyCoopCore.SanitizeIniValue(initialJoin, 160);
+            else if (!string.IsNullOrWhiteSpace(get("join_target")))
+                tbJoinTarget.Text = get("join_target");
+
             UpdateDirStatus();
+            UpdateRelayVisibility();
             RefreshInviteCode();
+        }
+
+        void SaveCurrentPrefs()
+        {
+            if (!AutomaticChecks) return;
+            var gm = cbMode.SelectedItem as ModeEntry ?? PsyCoopData.Modes[0];
+            var wr = cbWorld.SelectedItem as WorldEntry ?? PsyCoopData.Worlds[0];
+            var sm = cbSeekerMap.SelectedItem as WorldEntry ?? PsyCoopData.Worlds[0];
+            var prefs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "game_dir", tbGameDir.Text.Trim() },
+                { "player_name", tbPlayerName.Text.Trim() },
+                { "character", selectedCharacter != null ? selectedCharacter.Id : "raz" },
+                { "portrait_size", slPortraitSize.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                { "show_radar", tgShowRadar.Checked ? "1" : "0" },
+                { "compact_hud", tgCompactHud.Checked ? "1" : "0" },
+                { "skip_intro", tgSkipIntro.Checked ? "1" : "0" },
+                { "keep_cutscenes", tgKeepCutscenes.Checked ? "1" : "0" },
+                { "free_roam_override", tgFreeRoam.Checked ? "1" : "0" },
+                { "public_listing", tgPublicListing.Checked ? "1" : "0" },
+                { "gamemode", gm.Id },
+                { "start_level", wr.Code },
+                { "seeker_start_map", sm.Code },
+                { "host_transport", cbHostTransport.SelectedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                { "port", tbPort.Text.Trim() },
+                { "relay_host", tbRelayHost.Text.Trim() },
+                { "room_code", tbRoomCode.Text.Trim() },
+                { "server_name", tbServerName.Text.Trim() },
+                { "join_target", tbJoinTarget.Text.Trim() },
+            };
+            PsyCoopCore.SaveLauncherPrefs(prefs);
         }
 
         void UpdateDirStatus()
@@ -1373,6 +1482,7 @@ namespace PsyCoopDX
 
         void LaunchHost()
         {
+            SaveCurrentPrefs();
             var opts = CollectBaseOptions("host");
             opts.Password = tbHostPassword.Text;
             if (cbHostTransport.SelectedIndex == 1)
@@ -1833,6 +1943,7 @@ namespace PsyCoopDX
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            SaveCurrentPrefs();
             if (lanWatcher != null) { lanWatcher.Stop(); lanWatcher = null; }
             StopLocalRelay(false);
             Theme.Changed -= OnThemeChanged;

@@ -1523,7 +1523,7 @@ inline std::vector<std::string> build_coop_roster_lines(const CoopNetworkManager
     lines.push_back("PLAYERS & SCORES (" + std::to_string(connected_cnt) + "/16)" +
                     (locked ? " [LOBBY LOCKED]" : "") +
 #ifdef __APPLE__
-                    "  |  HOLD TAB / OPT+9 TO TOGGLE");
+                    "  |  PRESS OPT+9 TO TOGGLE");
 #else
                     "  |  PRESS F9 TO TOGGLE");
 #endif

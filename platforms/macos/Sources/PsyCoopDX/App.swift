@@ -2270,7 +2270,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Interactive Quick-Action Menu").font(.headline)
-                        Text("Open the in-game menu with 1-9 instant shortcuts, live session info, and keybind badges.").font(.caption).foregroundColor(.secondary)
+                        Text("Open the in-game menu with Up/Down + Enter navigation, live session info, and keybind badges.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥2 / F2")

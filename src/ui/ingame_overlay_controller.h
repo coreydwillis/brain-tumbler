@@ -188,7 +188,7 @@ public:
                 portal_category_ = (portal_category_ + 1) % 5;
                 portal_selected_ = 0;
                 adapter.play_sound_cue("MenuLetterToggle");
-            } else if (tab_pressed) {
+            } else if (space_pressed) {
                 if (net.role() == NetworkRole::Host) {
                     portal_action_mode_ = (portal_action_mode_ + 1) % 3;
                 } else {
@@ -1817,9 +1817,10 @@ private:
             st.title = "PSYCHIC PORTAL (" + scope_tag + ")";
             st.subtitle = "< " + std::to_string(portal_category_ + 1) + "/5: " +
                           WorldRegistry::category_label(cat) + " >";
+            st.show_row_numbers = false;
             st.footer_hint = is_host
-                                 ? "LEFT/RIGHT CATEGORY | 1-9/ENTER PICK | TAB DROP/SOLO/PARTY | ESC CLOSE"
-                                 : "LEFT/RIGHT CATEGORY | 1-9/ENTER PICK | TAB DROP PORTAL/SOLO | ESC CLOSE";
+                                 ? "LEFT/RIGHT CATEGORY | UP/DOWN PICK | SPACE DROP/SOLO/PARTY | ENTER GO | ESC CLOSE"
+                                 : "LEFT/RIGHT CATEGORY | UP/DOWN PICK | SPACE DROP PORTAL/SOLO | ENTER GO | ESC CLOSE";
             st.selected_index = worlds.empty()
                                     ? 0
                                     : std::clamp(portal_selected_, 0, static_cast<int>(worlds.size()) - 1);

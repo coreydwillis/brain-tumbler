@@ -1092,25 +1092,14 @@ public:
             const float lpx = std::max(1.55f, std::min(2.35f, px * 0.80f));
             const float lcw = 6.0f * lpx;
             const float llh = 8.0f * lpx;
-            const float kpx = std::max(1.35f, lpx * 0.82f);
             for (int i = 0; i < n; ++i) {
                 const bool sel = (i == ew.selected_index);
                 const float mid_a = -kPi * 0.5f + static_cast<float>(i) * slice_rad;
                 const float lx = wcx + std::cos(mid_a) * mid_r;
                 const float ly = wcy + std::sin(mid_a) * mid_r;
-                const std::string num_s = std::to_string(i + 1);
-                const float kw = 6.0f * kpx + 8.0f;
-                const float kh = 7.0f * kpx + 4.0f;
-                const float kx = lx - kw * 0.5f;
-                const float ky = ly - llh * 0.95f - 2.0f;
-                draw_rect(kx, ky, kw, kh, sel ? ar : 0.08f, sel ? ag : 0.12f, sel ? ab : 0.22f, (sel ? 0.34f : 0.82f) * wheel_ease);
-                draw_border_rect(kx, ky, kw, kh, ar, ag, ab, (sel ? 0.92f : 0.35f) * wheel_ease);
-                draw_string_shadow(kx + 4.0f, ky + 2.0f, kpx, num_s,
-                                   sel ? 1.0f : ar, sel ? 1.0f : ag, sel ? 1.0f : ab, 1.0f * wheel_ease);
-
                 const std::string& elbl = ew.labels[static_cast<std::size_t>(i)];
                 const float tw = static_cast<float>(elbl.size()) * lcw;
-                draw_string_shadow(lx - tw * 0.5f, ly + 2.0f, lpx, elbl,
+                draw_string_shadow(lx - tw * 0.5f, ly - llh * 0.45f, lpx, elbl,
                                    sel ? 1.0f : 0.86f, sel ? 1.0f : 0.93f, 1.0f, 1.0f * wheel_ease);
             }
 

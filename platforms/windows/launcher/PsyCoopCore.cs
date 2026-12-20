@@ -124,6 +124,54 @@ namespace PsyCoopDX
 
         public static string AppDir { get { return AppDomain.CurrentDomain.BaseDirectory; } }
 
+        public static string PrefsPath
+        {
+            get
+            {
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "PsyCoopDX", "launcher_prefs.ini");
+            }
+        }
+
+        public static Dictionary<string, string> LoadLauncherPrefs()
+        {
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!File.Exists(PrefsPath)) return dict;
+                foreach (var raw in File.ReadAllLines(PrefsPath, Encoding.UTF8))
+                {
+                    var line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith("#") || line.StartsWith("[")) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    var k = line.Substring(0, eq).Trim();
+                    var v = line.Substring(eq + 1).Trim();
+                    if (k.Length > 0) dict[k] = v;
+                }
+            }
+            catch (Exception) { }
+            return dict;
+        }
+
+        public static void SaveLauncherPrefs(Dictionary<string, string> prefs)
+        {
+            if (prefs == null) return;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(PrefsPath));
+                var sb = new StringBuilder();
+                sb.AppendLine("[launcher]");
+                foreach (var kv in prefs)
+                {
+                    sb.Append(kv.Key).Append('=').AppendLine(SanitizeIniValue(kv.Value ?? "", 200));
+                }
+                File.WriteAllText(PrefsPath, sb.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception) { }
+        }
+
         public static string UserConfigPath
         {
             get
