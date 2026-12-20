@@ -985,6 +985,44 @@ final class LauncherModel: ObservableObject {
         }
     }
 
+    static let onlineRefreshSeconds: UInt64 = 5
+    private var onlinePollTicks = 0
+    private var onlinePollRunning = false
+    private var onlinePollMisses = 0
+
+    /// Keeps the open Online list current, without touching anything that hasn't changed.
+    func pollOnlineLobbies() {
+        onlinePollTicks += 1
+        guard !onlinePollRunning, !isQueryingOnline, NSApp.occlusionState.contains(.visible),
+              // Slower while another app is in front
+              NSApp.isActive || onlinePollTicks % 3 == 0,
+              // A different address may still be half typed. It's used once the player refreshes.
+              let target = NetworkUtils.parseHostPort(activeDirectoryServer, defaultPort: 27779),
+              let queried = queriedOnlineRelay, queried.host == target.host, queried.port == target.port
+        else { return }
+        onlinePollRunning = true
+        let seq = onlineQuerySeq
+        Task.detached {
+            let res = NetworkUtils.queryRelayLobbiesEx(relayHost: target.host, relayPort: target.port)
+            await MainActor.run {
+                self.onlinePollRunning = false
+                guard seq == self.onlineQuerySeq else { return }
+                if res.reachable {
+                    self.onlinePollMisses = 0
+                    if self.onlineLastReachable == true && res.lobbies == self.onlineLobbies { return }
+                } else {
+                    self.onlinePollMisses += 1
+                    // One lost reply doesn't mean the server is down
+                    if self.onlineLastReachable != true || self.onlinePollMisses < 3 { return }
+                }
+                self.onlineLobbies = res.lobbies
+                self.onlineLastReachable = res.reachable
+                self.relayTestStatus = res.message
+                self.relayTestOnline = res.reachable
+            }
+        }
+    }
+
     func joinByCode() {
         let trimmed = joinCode.trimmingCharacters(in: .whitespacesAndNewlines)
         let pw = joinPassword.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1757,6 +1795,12 @@ struct ContentView: View {
                 .labelsHidden()
                 .frame(width: 264)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .task(id: joinLocal) {
+                    while !joinLocal {
+                        do { try await Task.sleep(nanoseconds: LauncherModel.onlineRefreshSeconds * 1_000_000_000) } catch { return }
+                        model.pollOnlineLobbies()
+                    }
+                }
 
                 Form {
                     Section("Join with an invite") {
