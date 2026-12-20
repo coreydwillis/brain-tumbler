@@ -75,6 +75,9 @@ namespace PsyCoopDX
 
             bool update = IsInstalled(dir);
             log(update ? "Updating existing installation in " + dir : "Installing to " + dir);
+            string rootPrefix = dir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var setupCopy = ResolvePayloadPath(dir, ProductInfo.SetupFileName);
+            var manifestPath = ResolvePayloadPath(dir, ProductInfo.ManifestFile);
             Directory.CreateDirectory(dir);
 
             var installedFiles = new List<string>();
@@ -94,6 +97,9 @@ namespace PsyCoopDX
                     foreach (var file in files)
                     {
                         var target = file.Target;
+                        if (!target.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("The installer payload contains a path outside the install folder.");
+                        string installedPath = target.Substring(rootPrefix.Length);
                         using (var es = file.Entry.Open())
                         using (var ms = new MemoryStream())
                         {
@@ -101,22 +107,20 @@ namespace PsyCoopDX
                             FileUtil.WriteAtomic(target, ms.ToArray());
                         }
                         WindowsFiles.Unblock(target);
-                        installedFiles.Add(file.Entry.FullName);
-                        log("  + " + file.Entry.FullName);
+                        installedFiles.Add(installedPath);
+                        log("  + " + installedPath);
                     }
                 }
             }
 
             // Copy this setup executable into the install folder as the uninstaller.
             var self = Assembly.GetExecutingAssembly().Location;
-            var setupCopy = ResolvePayloadPath(dir, ProductInfo.SetupFileName);
             if (!string.Equals(Path.GetFullPath(self), Path.GetFullPath(setupCopy), StringComparison.OrdinalIgnoreCase))
                 FileUtil.WriteAtomic(setupCopy, File.ReadAllBytes(self));
             WindowsFiles.Unblock(setupCopy);
             installedFiles.Add(ProductInfo.SetupFileName);
 
             // Save installed file manifest for clean uninstall without deleting user files.
-            var manifestPath = ResolvePayloadPath(dir, ProductInfo.ManifestFile);
             FileUtil.WriteAtomic(manifestPath, Encoding.UTF8.GetBytes(string.Join("\r\n", installedFiles.Distinct(StringComparer.OrdinalIgnoreCase)) + "\r\n"));
 
             // Create Start Menu and optional Desktop shortcuts.
