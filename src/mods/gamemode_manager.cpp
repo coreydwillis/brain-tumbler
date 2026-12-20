@@ -279,7 +279,11 @@ void GameModeManager::capture_round_roster(const CoopNetworkManager& net) {
     round_roster_mask_ = 0;
     late_join_handled_mask_ = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (players[i].connected) round_roster_mask_ |= (1u << i);
+        round_roster_names_[i].clear();
+        if (players[i].connected) {
+            round_roster_mask_ |= (1u << i);
+            round_roster_names_[i] = players[i].display_name;
+        }
     }
 }
 
@@ -301,6 +305,10 @@ void GameModeManager::enforce_round_roster(CoopNetworkManager& net) {
             continue;
         }
         connected_mask |= (1u << i);
+        // A slot can be freed and given to someone new between two ticks.
+        if ((round_roster_mask_ & (1u << i)) && players[i].display_name != round_roster_names_[i]) {
+            round_roster_mask_ &= ~(1u << i);
+        }
         if (round_roster_mask_ & (1u << i)) ++roster_connected;
     }
     // A slot whose player left is free for the next joiner, who is not that player.
@@ -308,12 +316,18 @@ void GameModeManager::enforce_round_roster(CoopNetworkManager& net) {
     if (roster_connected < 2) {
         // Not enough of the original players left to keep going without them, so take the
         // joiners in. In Infection they stay Censors; elsewhere they're back in play.
-        if (mode_ != GameMode::Infection) {
-            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-                if ((late_join_handled_mask_ & (1u << i)) && (connected_mask & (1u << i))) {
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            const std::uint32_t bit = 1u << i;
+            if (!(connected_mask & bit)) continue;
+            if (mode_ == GameMode::Infection) {
+                if (!(round_roster_mask_ & bit) && !(late_join_handled_mask_ & bit)) {
+                    net.session().player_sync_table(i).set("isSeeker", true);
                     net.session().player_sync_table(i).set("isCaught", false);
                 }
+            } else if (late_join_handled_mask_ & bit) {
+                net.session().player_sync_table(i).set("isCaught", false);
             }
+            round_roster_names_[i] = players[i].display_name;
         }
         late_join_handled_mask_ = 0;
         round_roster_mask_ = connected_mask;
