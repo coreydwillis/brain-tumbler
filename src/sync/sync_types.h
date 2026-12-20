@@ -76,6 +76,14 @@ enum class CharacterId : std::uint16_t {
     HeartyKnight = 57,
     Milka = 58,
     Chops = 59,
+    Elka = 60,
+    CampBear = 61,
+    CampCougar = 62,
+    ElOdio = 63,
+    Linda = 64,
+    MegaCensor = 65,
+    CampSquirrel = 66,
+    CampSalamander = 67,
     CustomBase = 1000,
 };
 

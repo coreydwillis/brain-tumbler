@@ -108,6 +108,14 @@ struct CharacterVisualInfo {
         case "knight": return .init(role: "Waterloo Champion", usesRazRig: false, color: Color(red: 0.78, green: 0.82, blue: 0.90))
         case "milka": return .init(role: "Camp Secret Agent", usesRazRig: false, color: Color(red: 0.64, green: 0.42, blue: 0.88))
         case "chops": return .init(role: "Whispering Rock Camper", usesRazRig: false, color: Color(red: 0.94, green: 0.62, blue: 0.40))
+        case "elka": return .init(role: "Whispering Rock Camper", usesRazRig: false, color: Color(red: 0.71, green: 0.55, blue: 0.88))
+        case "bear": return .init(role: "Whispering Rock Wildlife", usesRazRig: false, color: Color(red: 0.67, green: 0.50, blue: 0.35))
+        case "cougar": return .init(role: "Whispering Rock Wildlife", usesRazRig: false, color: Color(red: 0.81, green: 0.68, blue: 0.47))
+        case "elodio": return .init(role: "Black Velvetopia Boss", usesRazRig: false, color: Color(red: 0.75, green: 0.31, blue: 0.34))
+        case "linda": return .init(role: "Lake Oblongata", usesRazRig: false, color: Color(red: 0.56, green: 0.62, blue: 0.39))
+        case "megacensor": return .init(role: "Mind Enemy", usesRazRig: false, color: Color(red: 0.74, green: 0.47, blue: 0.35))
+        case "squirrel": return .init(role: "Whispering Rock Wildlife", usesRazRig: false, color: Color(red: 0.89, green: 0.60, blue: 0.38))
+        case "salamander": return .init(role: "Whispering Rock Wildlife", usesRazRig: false, color: Color(red: 0.50, green: 0.70, blue: 0.52))
         default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
         }
     }
@@ -167,7 +175,7 @@ final class LauncherModel: ObservableObject {
     @Published var isLaunching: Bool = false
 
     // Host tab
-    @Published var hostName: String = UserDefaults.standard.string(forKey: "psycoop.hostName") ?? "Raz" {
+    @Published var hostName: String = UserDefaults.standard.string(forKey: "psycoop.hostName") ?? (PsyCoopCatalog.characters.randomElement()?.displayName ?? "Raz") {
         didSet { UserDefaults.standard.set(hostName, forKey: "psycoop.hostName") }
     }
     @Published var hostPort: String = UserDefaults.standard.string(forKey: "psycoop.hostPort") ?? "27777" {
@@ -381,7 +389,7 @@ final class LauncherModel: ObservableObject {
         didSet { UserDefaults.standard.set(serverName, forKey: "psycoop.serverName") }
     }
     @Published var hostPassword: String = ""
-    @Published var relayOnly = UserDefaults.standard.bool(forKey: "psycoop.relayOnly") {
+    @Published var relayOnly = (UserDefaults.standard.object(forKey: "psycoop.relayOnly") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(relayOnly, forKey: "psycoop.relayOnly") }
     }
     @Published var publicListing: Bool = (UserDefaults.standard.object(forKey: "psycoop.publicListing") as? Bool) ?? true {
@@ -430,6 +438,9 @@ final class LauncherModel: ObservableObject {
 
     init() {
         scanner.start()
+        if UserDefaults.standard.string(forKey: "psycoop.hostName") == nil {
+            UserDefaults.standard.set(hostName, forKey: "psycoop.hostName")
+        }
         wordFilter.refreshInBackground()
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -678,11 +689,14 @@ final class LauncherModel: ObservableObject {
         NSPasteboard.general.clearContents()
         if hostConnectionMode == .relay {
             let cleanCode = roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
-            let invite = (isCustomRelayEnabled || localRelayRunning)
-                ? NetworkUtils.formatOnlineInvite(roomCode: cleanCode, relaySpec: activeDirectoryServer)
-                : cleanCode
-            NSPasteboard.general.setString(invite, forType: .string)
-            showToast("Copied '\(invite)' to clipboard")
+            let invite = NetworkUtils.formatOnlineInvite(roomCode: cleanCode, relaySpec: activeDirectoryServer)
+            if let target = NetworkUtils.parseOnlineInvite(invite) {
+                let link = "psycoop://\(target.host):\(target.port)/\(target.roomCode)"
+                NSPasteboard.general.setString("Join my PsyCoopDX room. Paste this in Join Game: " + link, forType: .string)
+            } else {
+                NSPasteboard.general.setString(invite, forType: .string)
+            }
+            showToast("Invite copied. Share it in Discord or chat.")
         } else {
             NSPasteboard.general.setString(currentInviteCode, forType: .string)
             showToast("Copied \(currentInviteCode) to clipboard")
@@ -826,6 +840,11 @@ final class LauncherModel: ObservableObject {
     }
 
     private func validatePublicText(_ label: String, _ value: String) -> Bool {
+        let limit = label == "Server Name" ? 48 : 32
+        guard CommunityWordFilter.validPublicName(value, limit: limit) else {
+            showToast("\(label) must fit in \(limit) UTF-8 bytes and contain visible characters without |.")
+            return false
+        }
         if !value.isEmpty && wordFilter.containsBlocked(value) {
             showToast("\(label) contains blocked language. Please choose a different name.")
             return false
@@ -1009,6 +1028,9 @@ final class LauncherModel: ObservableObject {
             if info.ready {
                 recordRecentRelay("\(info.host):\(info.port)")
                 if pw.isEmpty,
+                   let directory = queriedOnlineRelay,
+                   directory.host.caseInsensitiveCompare(info.host) == .orderedSame,
+                   directory.port == info.port,
                    let match = onlineLobbies.first(where: {
                        $0.roomCode.caseInsensitiveCompare(info.roomCode) == .orderedSame && $0.hasPassword
                    }) {
@@ -1566,6 +1588,11 @@ struct ContentView: View {
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
+                                let rules = PsyCoopCatalog.modeRulesPreview(model.hostGamemode, round: model.roundTimeSec,
+                                    score: model.scoreGoal, hiding: model.hideTimeSec, shield: model.tagShieldSec)
+                                if !rules.isEmpty {
+                                    Text(rules).font(.caption).foregroundColor(.secondary)
+                                }
                             }
                             .padding(.vertical, 4)
                         }
@@ -1644,13 +1671,15 @@ struct ContentView: View {
                         }
                     } else {
                         Section("Match Rules (All 8 Powers, Key Items & 48 Maps Unlocked)") {
-                            Picker("Round Length", selection: $model.roundTimeSec) {
-                                Text("1 minute (60s)").tag(60)
-                                Text("1.5 minutes (90s)").tag(90)
-                                Text("2 minutes (120s)").tag(120)
-                                Text("3 minutes (180s)").tag(180)
-                                Text("4 minutes (240s)").tag(240)
-                                Text("5 minutes (300s)").tag(300)
+                            if PsyCoopCatalog.timedModes.contains(model.hostGamemode) {
+                                Picker("Round Length", selection: $model.roundTimeSec) {
+                                    Text("1 minute (60s)").tag(60)
+                                    Text("1.5 minutes (90s)").tag(90)
+                                    Text("2 minutes (120s)").tag(120)
+                                    Text("3 minutes (180s)").tag(180)
+                                    Text("4 minutes (240s)").tag(240)
+                                    Text("5 minutes (300s)").tag(300)
+                                }
                             }
                             if model.hostGamemode == "hide_and_seek" {
                                 Picker("Hiding Countdown", selection: $model.hideTimeSec) {
@@ -1687,7 +1716,7 @@ struct ContentView: View {
                                     Text("8 seconds").tag(8)
                                 }
                             }
-                            if model.hostGamemode == "figment_hunt" || model.hostGamemode == "king_of_the_mind" || model.hostGamemode == "keep_away" || model.hostGamemode == "bounty_hunt" {
+                            if PsyCoopCatalog.sharedScoreModes.contains(model.hostGamemode) {
                                 Picker("Target Score", selection: $model.scoreGoal) {
                                     Text("100 points").tag(100)
                                     Text("150 points").tag(150)
@@ -1969,7 +1998,8 @@ struct ContentView: View {
                             }
                     }
 
-                    Section("Live LAN Lobbies") {
+                    Section {
+                      DisclosureGroup("Local network lobbies") {
                         if model.lanLobbies.isEmpty {
                             HStack(spacing: 10) {
                                 ProgressView().controlSize(.small)
@@ -2035,6 +2065,7 @@ struct ContentView: View {
                         }
                     }
 
+                    }
                     Section {
                         DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $model.showJoinAdvancedRelay) {
                             advancedRelayContent(onSubmit: { model.refreshOnlineLobbies() })
@@ -2107,7 +2138,7 @@ struct ContentView: View {
                 Form {
                     Section("Player Identity & Installation") {
                         TextField("Display Name", text: $model.hostName)
-                        Toggle("PsyNet 2 relay only", isOn: $model.relayOnly)
+                        Toggle("Keep my IP private from other players", isOn: $model.relayOnly)
                             .help("Skip direct connections to keep your network addresses private from other players.")
                         HStack {
                             Image(systemName: model.isGameInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -2424,7 +2455,7 @@ struct ContentView: View {
 
             Section("In-Game Chat Commands") {
                 LabeledContent("/char <name> | /char random") {
-                    Text("All 60 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, luchadores, camp kids, etc.) or Option+2 -> Browse All 60 Characters")
+                    Text("All 68 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, luchadores, camp kids, etc.) or Option+2 -> Browse All Characters")
                         .font(.caption.monospaced())
                 }
                 LabeledContent("/goto <world> | /worlds") {

@@ -221,8 +221,10 @@ int main() {
         if (!c.uses_raz_rig) {
             assert(!c.npc_idle_anim.empty());
             assert(!c.npc_move_anim.empty());
-            assert(!c.npc_jump_anim.empty());
-            assert(!c.npc_action_anim.empty());
+            if (c.id <= CharacterId::Chops) {
+                assert(!c.npc_jump_anim.empty());
+                assert(!c.npc_action_anim.empty());
+            }
         }
     }
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "net/public_name.h"
+
 // Generated fallback refreshed by scripts/sync_names.py
 
 #include <algorithm>
@@ -13,8 +15,8 @@ namespace psycoop {
 
 class ContentWordFilter {
 public:
+    static constexpr const char* BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys\nnig ger\nn i g g e r\nnigg er\nnigguh\nnig guh\nfag got\nf a g g o t\nfa ggot\nwhite p o w e r\ns i e g heil";
     ContentWordFilter() {
-        static constexpr const char* BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys";
         load_from_text(BUNDLED_NAMES);
     }
 
@@ -23,8 +25,14 @@ public:
     bool load_from_file(const std::string& path) {
         std::ifstream in(path);
         if (!in.is_open()) return false;
-        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        load_from_text(text);
+        std::string text(512 * 1024 + 1, '\0');
+        in.read(text.data(), static_cast<std::streamsize>(text.size()));
+        if (in.bad() || in.gcount() == static_cast<std::streamsize>(text.size())) return false;
+        text.resize(static_cast<std::size_t>(in.gcount()));
+        ContentWordFilter updated;
+        text.insert(0, std::string(BUNDLED_NAMES) + "\n");
+        updated.load_from_text(text);
+        *this = std::move(updated);
         return true;
     }
 
@@ -62,8 +70,11 @@ public:
         std::string out;
         out.reserve(raw.size());
         bool prev_space = true;
-        for (unsigned char c : raw) {
-            char m = static_cast<char>(std::tolower(c));
+        for (std::size_t pos = 0; pos < raw.size();) {
+            std::uint32_t cp = 0;
+            if (!read_utf8(raw, pos, cp)) cp = ' ';
+            if (cp >= 0xff01 && cp <= 0xff5e) cp -= 0xfee0;
+            char m = cp <= 127 ? static_cast<char>(std::tolower(static_cast<unsigned char>(cp))) : ' ';
             if (m == '@' || m == '4') m = 'a';
             else if (m == '3') m = 'e';
             else if (m == '1') m = 'i';

@@ -857,8 +857,7 @@ inline std::filesystem::path find_work_resource_dir(const std::filesystem::path&
     return {};
 }
 
-// Extracts the 10 non-Raz playable character meshes, textures, and native animations once into
-// WorkResource/ so ALL 11 characters load with full models, textures, and animations in every level.
+// Extracts playable character meshes, textures, and native animations into WorkResource.
 inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesystem::path& work_resource_dir) {
     CharacterAssetCacheStats stats{};
     if (work_resource_dir.empty()) return stats;
@@ -869,7 +868,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v13";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v14";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -957,6 +956,14 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         {"WWMA.ppf", "characters/ww_heartyknight.plb"},
         {"CAKC.ppf", "characters/milka.plb"},
         {"CAGP.ppf", "characters/chops.plb"},
+        {"CAGP.ppf", "characters/elka.plb"},
+        {"CAGP.ppf", "characters/bear.plb"},
+        {"CAGP.ppf", "characters/cougar.plb"},
+        {"BVRB.ppf", "characters/bull.plb"},
+        {"LLLL.ppf", "characters/lungfish.plb"},
+        {"SACU.ppf", "characters/megacensor.plb"},
+        {"CAGP.ppf", "characters/squirrel.plb"},
+        {"CAGP.ppf", "characters/salamander.plb"},
     };
 
     // Group by source .ppf so each packfile is only read once
@@ -1327,6 +1334,44 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"WWMA.apf", "anims/ww_pieces/fight_loop.jan"},
             {"ASCO.apf", "anims/ww_pieces/wobble.jan"},
             {"WWMA.apf", "anims/ww_pieces/talk1.jan"},
+            {"CAKC.apf", "anims/campkids/elka_comehere.jan"},
+            {"CAGP.apf", "anims/bear/idle.jan"},
+            {"CAGP.apf", "anims/bear/run.jan"},
+            {"CAGP.apf", "anims/bear/jump_loop.jan"},
+            {"CAGP.apf", "anims/bear/meleeattack1.jan"},
+            {"CAGP.apf", "anims/bear/flinch.jan"},
+            {"CAGP.apf", "anims/bear/swipeup.jan"},
+            {"CAGP.apf", "anims/bear/jump_end.jan"},
+            {"CAGP.apf", "anims/cougar/idle.jan"},
+            {"CAGP.apf", "anims/cougar/walk.jan"},
+            {"CAGP.apf", "anims/cougar/attack.jan"},
+            {"CAGP.apf", "anims/cougar/damagefront.jan"},
+            {"CAGP.apf", "anims/cougar/confusion.jan"},
+            {"BVRB.apf", "anims/bull/idle1.jan"},
+            {"BVRB.apf", "anims/bull/run.jan"},
+            {"BVRB.apf", "anims/bull/jump.jan"},
+            {"BVRB.apf", "anims/bull/charge.jan"},
+            {"BVRB.apf", "anims/bull/idle2.jan"},
+            {"BVRB.apf", "anims/bull/damagedwhilerunning.jan"},
+            {"BVRB.apf", "anims/bull/hoofing.jan"},
+            {"LLLL.apf", "anims/lungfish/lungfishposea_breathe.jan"},
+            {"LLLL.apf", "anims/lungfish/lungfishwalk.jan"},
+            {"LLLL.apf", "anims/lungfish/lungfish_hthattack.jan"},
+            {"LLLL.apf", "anims/lungfish/debrisdamage.jan"},
+            {"LLLL.apf", "anims/lungfish/blowair.jan"},
+            {"SACU.apf", "anims/megacensor/idle.jan"},
+            {"SACU.apf", "anims/megacensor/run.jan"},
+            {"SACU.apf", "anims/megacensor/attack_slow.jan"},
+            {"SACU.apf", "anims/megacensor/rage.jan"},
+            {"SACU.apf", "anims/megacensor/laugh.jan"},
+            {"CAGP.apf", "anims/squirrel/sq_stand_breathe.jan"},
+            {"CAGP.apf", "anims/squirrel/sq_run.jan"},
+            {"CAGP.apf", "anims/squirrel/punch_reaction.jan"},
+            {"CAGP.apf", "anims/squirrel/sq_sit_breathe.jan"},
+            {"CAGP.apf", "anims/squirrel/sq_take_damage.jan"},
+            {"CAGP.apf", "anims/squirrel/sq_sit_to_stand.jan"},
+            {"CAGP.apf", "anims/salamander/idle.jan"},
+            {"CAGP.apf", "anims/salamander/run.jan"},
         };
 
         std::unordered_map<std::string, std::vector<std::string>> anims_by_apf;
@@ -1459,7 +1504,15 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "bvpainterbulldog.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "ww_heartyknight.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "milka.plb", ec) &&
-        std::filesystem::is_regular_file(work_resource_dir / "characters" / "chops.plb", ec);
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "chops.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "elka.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "bear.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "cougar.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "bull.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "lungfish.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "megacensor.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "squirrel.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "salamander.plb", ec);
     const bool has_anims =
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_jump.jan", ec) &&
@@ -1472,7 +1525,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims) {
-        const std::string tag = "psycoopdx-character-cache-v12\n";
+        const std::string tag = "psycoopdx-character-cache-v14\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

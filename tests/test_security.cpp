@@ -1108,7 +1108,7 @@ int main() {
 
     // 15. v0.9.49 Expanded 17-character roster (Sheegor..Chloe), Music Watchdog, Player Collision & Friendly Fire
     {
-        PSY_CHECK(CharacterRegistry::builtins().size() == 60);
+        PSY_CHECK(CharacterRegistry::builtins().size() == 68);
         const auto sheegor = CharacterRegistry::find_by_short_name("sheegor");
         const auto loboto = CharacterRegistry::find_by_short_name("loboto");
         const auto gman = CharacterRegistry::find_by_short_name("gman");
@@ -1602,8 +1602,56 @@ int main() {
             PSY_CHECK(gm.handle_chat_command(hnet, &had, "/nextboss"));
         }
         PSY_CHECK(had.level == "MCBB");
-        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/nextboss")); // Final boss cleared!
+        PSY_CHECK(gm.handle_chat_command(hnet, &had, "/nextboss")); // End an all-skipped run.
         PSY_CHECK(gm.round_state(hnet) == RoundState::Ended);
+        auto& boss_globals = hnet.session().global_sync_table();
+        auto& boss_player = hnet.session().player_sync_table(0);
+        PSY_CHECK(read_sync_int(boss_globals, "bossesCleared", -1) == 0);
+        PSY_CHECK(read_sync_int(boss_player, "score", -1) == 0);
+        const auto boss_slayer = std::int64_t{1} << static_cast<int>(MeritId::BossSlayer);
+        PSY_CHECK((read_sync_int(boss_player, "meritMask") & boss_slayer) == 0);
+        PSY_CHECK(read_sync_int(boss_player, "wins", 0) == 0);
+        PSY_CHECK(read_sync_str(boss_globals, "winner") == "Run ended with skipped stages");
+
+        // Starting at stage 7 and defeating it earns the stage reward only.
+        gm.start_boss_rush(hnet, &had, 6);
+        PSY_CHECK(gm.advance_boss_rush_stage(hnet, &had, false));
+        PSY_CHECK(read_sync_int(boss_globals, "bossesCleared", -1) == 1);
+        PSY_CHECK(read_sync_int(boss_player, "score", -1) == 100);
+        PSY_CHECK((read_sync_int(boss_player, "meritMask") & boss_slayer) != 0);
+        PSY_CHECK(read_sync_int(boss_player, "wins", 0) == 0);
+
+        // A level change cancels an automatic transition based on the old observation.
+        gm.start_boss_rush(hnet, &had, 0);
+        auto& boss_host = hnet.session().network_players()[0];
+        boss_host.level_code = "LLLL";
+        boss_globals.set("bossName", std::string("Linda"));
+        boss_globals.set("bossLevel", std::string("LLLL"));
+        gm.tick(hnet, 3.0f, &had);
+        boss_globals.set("bossName", std::string{});
+        gm.tick(hnet, 0.1f, &had);
+        boss_host.level_code = "CAMA";
+        gm.tick(hnet, 1.0f, &had);
+        boss_host.level_code = "LLLL";
+        gm.tick(hnet, 5.0f, &had);
+        PSY_CHECK(read_sync_int(boss_globals, "bossStage") == 1);
+        PSY_CHECK(read_sync_int(boss_globals, "bossesCleared", -1) == 0);
+        boss_globals.set("bossName", std::string("Linda"));
+        gm.tick(hnet, 0.1f, &had);
+        boss_globals.set("bossName", std::string{});
+        gm.tick(hnet, 0.1f, &had);
+        gm.tick(hnet, 4.6f, &had);
+        PSY_CHECK(read_sync_int(boss_globals, "bossStage") == 2);
+        PSY_CHECK(read_sync_int(boss_globals, "bossesCleared") == 1);
+
+        // A run with all seven credited defeats earns the full-clear bonus.
+        gm.start_boss_rush(hnet, &had, 0);
+        for (int stage = 0; stage < GameModeManager::kBossRushStageCount; ++stage) {
+            PSY_CHECK(gm.advance_boss_rush_stage(hnet, &had, false));
+        }
+        PSY_CHECK(read_sync_int(boss_globals, "bossesCleared", -1) == 7);
+        PSY_CHECK(read_sync_int(boss_player, "score", -1) == 1000);
+        PSY_CHECK(read_sync_int(boss_player, "wins", 0) == 1);
 
         // 19c. Server-Wide Physics Modifiers (/moon, /turbo, /gravity, /speed) sync to Client
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/moon"));
@@ -1740,7 +1788,7 @@ int main() {
         PSY_CHECK(all_lua.find("AddTutorialBox") != std::string::npos);
 
         // Verify all 35 expanded character additions resolve cleanly (total 60)
-        PSY_CHECK(CharacterRegistry::builtins().size() == 60);
+        PSY_CHECK(CharacterRegistry::builtins().size() == 68);
         for (const char* cname : {"bvraz", "ninjaford", "chefford", "kidcoach", "cobra", "butcher", "fredtshirt", "crystal",
                                   "elton", "nils", "jt", "kitty", "franke", "clem", "scoutford", "skipperford",
                                   "tiger", "dragon", "eagle", "edgar",
@@ -1888,7 +1936,7 @@ int main() {
         PSY_CHECK(koth_hud.subtitle.find("SPOT ") != std::string::npos);
         PSY_CHECK(koth_hud.subtitle.find("/5") != std::string::npos);
 
-        // Verify In-Game 60-Character Browser modal (F2 -> Browse All 60 Characters) + /char random
+        // Verify In-game character browser modal (F2 -> Browse All Characters) + /char random
         OverlayKeySnapshot kf2{};
         kf2.f2 = true;
         overlay.tick(kf2, 0.04f, hnet, gm, had, chat_st, menu_st);
@@ -1897,11 +1945,11 @@ int main() {
         kdown_m.down = true;
         overlay.tick(kdown_m, 0.04f, hnet, gm, had, chat_st, menu_st);
         OverlayKeySnapshot kenter_m{};
-        kenter_m.enter = true; // Item 2 = Browse All 60 Characters
+        kenter_m.enter = true; // Item 2 = Browse All Characters
         overlay.tick(kenter_m, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(overlay.is_char_picker_open());
-        PSY_CHECK(menu_st.open && menu_st.items.size() == 60);
-        PSY_CHECK(menu_st.subtitle.find("/60)") != std::string::npos);
+        PSY_CHECK(menu_st.open && menu_st.items.size() == 68);
+        PSY_CHECK(menu_st.subtitle.find("/" + std::to_string(CharacterRegistry::builtins().size()) + ")") != std::string::npos);
         OverlayKeySnapshot kright{};
         kright.right = true;
         overlay.tick(kright, 0.04f, hnet, gm, had, chat_st, menu_st);

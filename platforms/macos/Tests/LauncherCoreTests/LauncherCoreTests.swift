@@ -188,7 +188,7 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(flatCodes.count, 48)
         XCTAssertEqual(catCodes.count, Set(catCodes).count)
         XCTAssertEqual(Set(catCodes), Set(flatCodes))
-        XCTAssertEqual(PsyCoopCatalog.characters.count, 60)
+        XCTAssertEqual(PsyCoopCatalog.characters.count, 68)
         XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "sheegor" }))
         XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "matador" }))
         XCTAssertTrue(PsyCoopCatalog.characters.contains(where: { $0.id == "napoleon" }))

@@ -18,6 +18,10 @@ from __future__ import annotations
 import argparse
 import datetime
 import ipaddress
+import os
+import re
+import stat
+import tempfile
 import socket
 import sys
 from pathlib import Path
@@ -27,7 +31,27 @@ UDP_TIMEOUT_SEC = 2.0
 
 
 def default_admin_dir() -> Path:
+    if directory := os.environ.get("PSYNET_ADMIN_DIR"):
+        return Path(directory).expanduser().resolve()
     return Path(__file__).resolve().parent.parent / "deploy" / "admin"
+
+
+def write_policy(path: Path, lines: list[str]) -> None:
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o640
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                     dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            os.chmod(temporary, mode)
+            stream.writelines(line + "\n" for line in lines)
+        except BaseException:
+            stream.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def parse_ip_line(line: str) -> str:
@@ -58,14 +82,11 @@ def cmd_ban_ip(admin_dir: Path, ip_raw: str, reason_parts: list[str]) -> int:
             print(f"IP {ip} is already in {ban_file}.")
             return 0
 
-    reason = " ".join(reason_parts).strip()
+    reason = " ".join(" ".join(reason_parts).split())[:160]
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
     entry = f"{ip} # {reason} ({stamp})" if reason else f"{ip} # added {stamp}"
 
-    with ban_file.open("a", encoding="utf-8", newline="\n") as fh:
-        if existing and not ban_file.read_text(encoding="utf-8", errors="replace").endswith("\n"):
-            fh.write("\n")
-        fh.write(entry + "\n")
+    write_policy(ban_file, [*existing, entry])
 
     print(f"Banned {ip} in {ban_file} (relay hot-reloads within 5 seconds).")
     return 0
@@ -96,16 +117,15 @@ def cmd_unban_ip(admin_dir: Path, ip_raw: str) -> int:
         print(f"IP {target} was not found in {ban_file}.")
         return 1
 
-    text = "\n".join(kept) + ("\n" if kept else "")
-    ban_file.write_text(text, encoding="utf-8", newline="\n")
+    write_policy(ban_file, kept)
     print(f"Unbanned {target} ({removed} entry removed; relay hot-reloads within 5 seconds).")
     return 0
 
 
 def cmd_block_name(admin_dir: Path, word_parts: list[str]) -> int:
     word = " ".join(word_parts).strip()
-    if len(word) < 2:
-        print("Error: blocked word or phrase must be at least 2 characters.", file=sys.stderr)
+    if len(word) < 2 or len(word) > 100 or word.startswith("#") or not word.isprintable():
+        print("Error: enter 2 to 100 printable characters without a leading #.", file=sys.stderr)
         return 1
 
     admin_dir.mkdir(parents=True, exist_ok=True)
@@ -120,10 +140,7 @@ def cmd_block_name(admin_dir: Path, word_parts: list[str]) -> int:
         print(f"'{word}' is already in {block_file}.")
         return 0
 
-    with block_file.open("a", encoding="utf-8", newline="\n") as fh:
-        if existing and not block_file.read_text(encoding="utf-8", errors="replace").endswith("\n"):
-            fh.write("\n")
-        fh.write(word + "\n")
+    write_policy(block_file, [*existing, word])
 
     print(f"Added '{word}' to {block_file} (relay hot-reloads within 5 seconds).")
     return 0
@@ -169,9 +186,10 @@ def parse_host_port(target: str) -> tuple[str, int]:
     return target or "127.0.0.1", DEFAULT_PORT
 
 
-def query_list(sock: socket.socket, addr: tuple[str, int], command: str) -> list[dict[str, str]]:
+def query_list(sock: socket.socket, command: str) -> list[dict[str, str]]:
     rooms: list[dict[str, str]] = []
-    sock.sendto(f"PSYRELAY1|{command}".encode("utf-8"), addr)
+    sock.send(f"PSYRELAY1|{command}".encode("utf-8"))
+    answered_challenge = False
     while True:
         try:
             data, _ = sock.recvfrom(4096)
@@ -180,6 +198,11 @@ def query_list(sock: socket.socket, addr: tuple[str, int], command: str) -> list
         text = data.decode("utf-8", errors="replace")
         parts = text.split("|")
         if len(parts) < 2 or parts[0] != "PSYRELAY1":
+            continue
+        if not answered_challenge and len(parts) == 3 and parts[1] == "LIST_CHALLENGE":
+            if re.fullmatch(r"[0-9]{1,20}-[0-9]{1,20}", parts[2]):
+                sock.send(f"PSYRELAY1|{command}|{parts[2]}".encode("ascii"))
+                answered_challenge = True
             continue
         if parts[1] == "LOBBY" and len(parts) >= 12:
             rooms.append(
@@ -222,7 +245,8 @@ def cmd_status(target: str) -> int:
     addr = (ip, port)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.settimeout(UDP_TIMEOUT_SEC)
-        sock.sendto(b"PSYRELAY1|STATS", addr)
+        sock.connect(addr)
+        sock.send(b"PSYRELAY1|STATS")
         try:
             data, _ = sock.recvfrom(4096)
         except socket.timeout:
@@ -253,8 +277,8 @@ def cmd_status(target: str) -> int:
             f"relayed_routes={active_routes} | relayed_packets={relayed_pkts}"
         )
 
-        rooms = query_list(sock, addr, "LIST2")
-        rooms.extend(query_list(sock, addr, "LIST"))
+        rooms = query_list(sock, "LIST2")
+
         print()
         if not rooms:
             print("Live Public Rooms: (none)")

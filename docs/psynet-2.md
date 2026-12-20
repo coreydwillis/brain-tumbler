@@ -1,6 +1,6 @@
 # Host PsyNet 2 on One Machine
 
-Use the current `v1.3.0` build for the game host, friends, and directory server. One public Linux machine can serve many rooms. The host runs the game and controls the world. The server runs a directory, encrypted fallback relay, and STUN discovery. It needs no game files, Steam account, VPN, or proprietary SDK.
+Use the current `v1.4.0` build for the game host, friends, and directory server. One public Linux machine can serve many rooms. The host runs the game and controls the world. The server runs a directory, encrypted fallback relay, and STUN discovery. It needs no game files, Steam account, VPN, or proprietary SDK.
 
 `psycoopdx` ships with a default community PsyNet 2 directory configured in [deploy/psynet.txt](../deploy/psynet.txt), so most players do not need to host a server. Follow this guide if you want to run your own private or community directory server. For day-to-day moderation, live IP bans, and Always-On Host Mode, see the [PsyNet 2 Server Admin Guide](server-admin-guide.md).
 
@@ -19,7 +19,7 @@ Use the current `v1.3.0` build for the game host, friends, and directory server.
 ```sh
 git clone https://github.com/coreydwillis/psycoopdx.git
 cd psycoopdx
-git checkout v1.3.0
+git checkout v1.4.0
 docker compose -f deploy/compose.yaml up -d --build --wait
 docker compose -f deploy/compose.yaml ps
 python3 scripts/check_psynet.py 127.0.0.1

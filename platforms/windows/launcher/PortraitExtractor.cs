@@ -89,6 +89,14 @@ namespace PsyCoopDX
             { "knight",       new PortraitSource("knight_sayline.dds", "WWMA.ppf") },
             { "milka",        new PortraitSource("milka.dds", "common.ppf") },
             { "chops",        new PortraitSource("chops.dds", "common.ppf") },
+            { "elka", new PortraitSource("elka.dds", "common.ppf") },
+            { "bear", new PortraitSource("bear.dds", "CAGP.ppf") },
+            { "cougar", new PortraitSource("cougar.dds", "CAGP.ppf") },
+            { "elodio", new PortraitSource("bv_bull.dds", "BVRB.ppf") },
+            { "linda", new PortraitSource("ll_healthbar_lungfish.dds", "LLLL.ppf") },
+            { "megacensor", new PortraitSource("sa_healthbar_megacensor.dds", "SACU.ppf") },
+            { "squirrel", new PortraitSource("squirrel.dds", "CAGP.ppf") },
+            { "salamander", new PortraitSource("salamander.dds", "CAGP.ppf") },
         };
 
         public static string CacheDir

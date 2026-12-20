@@ -1,6 +1,6 @@
 # PsyNet Relay Reference
 
-**For `v1.3.0`, use the [PsyNet 2 setup guide](psynet-2.md) and [PsyNet 2 Server Admin Guide](server-admin-guide.md).** The launcher connects to the community PsyNet 2 directory by default under **Online (PsyNet)**, using automatic direct P2P via libjuice/ICE with encrypted relay fallback. This page documents `psycoop_relay` CLI flags, deployment templates, and the legacy v1.0 relay protocol.
+**For `v1.4.0`, use the [PsyNet 2 setup guide](psynet-2.md) and [PsyNet 2 Server Admin Guide](server-admin-guide.md).** The launcher connects to the community PsyNet 2 directory by default under **Online (PsyNet)**, using automatic direct P2P via libjuice/ICE with encrypted relay fallback. This page documents `psycoop_relay` CLI flags, deployment templates, and the legacy v1.0 relay protocol.
 
 Inspired by `sm64coopdx`'s CoopNet, `psycoopdx` includes an open-source, MIT-licensed, zero-dependency UDP matchmaking, NAT hole-punching, and relay server (`psycoop_relay`). It allows players on Linux, macOS, and Windows to play *Psychonauts* online without Tailscale, VPNs, or router port forwarding.
 

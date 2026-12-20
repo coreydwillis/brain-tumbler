@@ -81,6 +81,14 @@ CHARACTER_PORTRAIT_SOURCES: dict[str, tuple[tuple[str, ...], str]] = {
     "knight":        (("WWMA.ppf",), "knight_sayline.dds"),
     "milka":         (("common.ppf",), "milka.dds"),
     "chops":         (("common.ppf",), "chops.dds"),
+    "elka": (("common.ppf",), "elka.dds"),
+    "bear": (("CAGP.ppf",), "bear.dds"),
+    "cougar": (("CAGP.ppf",), "cougar.dds"),
+    "elodio": (("BVRB.ppf",), "bv_bull.dds"),
+    "linda": (("LLLL.ppf",), "ll_healthbar_lungfish.dds"),
+    "megacensor": (("SACU.ppf",), "sa_healthbar_megacensor.dds"),
+    "squirrel": (("CAGP.ppf",), "squirrel.dds"),
+    "salamander": (("CAGP.ppf",), "salamander.dds"),
 }
 
 

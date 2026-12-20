@@ -277,6 +277,7 @@ private:
     bool last_survivor_announced_ = false;
     bool all_ready_announced_ = false;
     int boss_rush_stage_ = 0;
+    int boss_rush_defeated_ = 0;
     float boss_rush_elapsed_sec_ = 0.0f;
     float boss_rush_stage_elapsed_sec_ = 0.0f;
     float boss_rush_advance_delay_sec_ = 0.0f;

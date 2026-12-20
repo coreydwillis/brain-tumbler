@@ -319,6 +319,7 @@ void GameModeManager::reset_session() {
     last_survivor_announced_ = false;
     all_ready_announced_ = false;
     boss_rush_stage_ = 0;
+    boss_rush_defeated_ = 0;
     boss_rush_elapsed_sec_ = 0.0f;
     boss_rush_stage_elapsed_sec_ = 0.0f;
     boss_rush_advance_delay_sec_ = 0.0f;
@@ -483,7 +484,7 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     } else if (mode == GameMode::Infection) {
         mode_name = "infection";
         mode_brief = "Censor Infection: Outlast " + std::to_string(rules_.initial_seekers) +
-                     " Alpha Censor(s) for " + std::to_string(static_cast<int>(rules_.round_time_sec)) +
+                     " Alpha Censor(s) for " + std::to_string(static_cast<int>(infection_round_duration_sec_)) +
                      "s. Host presses F10!";
     } else if (mode == GameMode::BossRush) {
         mode_name = "boss_rush";
@@ -525,6 +526,7 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     g.set("caughtJoinSeekers", rules_.caught_join_seekers);
     g.set("seekerStartMap", rules_.seeker_start_map);
     boss_rush_stage_ = 0;
+    boss_rush_defeated_ = 0;
     boss_rush_elapsed_sec_ = 0.0f;
     boss_rush_stage_elapsed_sec_ = 0.0f;
     boss_rush_advance_delay_sec_ = 0.0f;
@@ -1205,6 +1207,7 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
     mode_ = GameMode::BossRush;
     pending_arena_reanchor_level_.clear();
     boss_rush_stage_ = stage;
+    boss_rush_defeated_ = 0;
     boss_rush_elapsed_sec_ = 0.0f;
     boss_rush_stage_elapsed_sec_ = 0.0f;
     boss_rush_advance_delay_sec_ = 0.0f;
@@ -1231,7 +1234,7 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
     g.set("bossStageTotal", static_cast<std::int64_t>(kBossRushStageCount));
     g.set("bossStageName", std::string(st.boss_title));
     g.set("bossStageLevel", std::string(st.level_code));
-    g.set("bossesCleared", static_cast<std::int64_t>(stage));
+    g.set("bossesCleared", static_cast<std::int64_t>(0));
 
     const auto& players = net.session().network_players();
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -1239,14 +1242,15 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
         auto& pst = net.session().player_sync_table(i);
         pst.set("isSeeker", false);
         pst.set("isCaught", false);
-        pst.set("score", static_cast<std::int64_t>(stage * 100));
+        pst.set("score", static_cast<std::int64_t>(0));
     }
 
     net.broadcast_warp(st.level_code, adapter);
     net.send_chat("BOSS RUSH Run #" + std::to_string(round_number_) + " - Stage " +
                   std::to_string(stage + 1) + "/" + std::to_string(kBossRushStageCount) + ": " +
                   std::string(st.boss_title) + " (" + std::string(st.level_code) +
-                  ")! Defeat all 7 bosses together (Host can use /nextboss if a script stalls).");
+                  (stage == 0 ? ")! Defeat all 7 bosses together. Use /nextboss to skip a stalled stage." :
+                                ")! Practice run with earlier stages skipped. Defeat bosses for stage points."));
 }
 
 bool GameModeManager::advance_boss_rush_stage(CoopNetworkManager& net,
@@ -1263,20 +1267,26 @@ bool GameModeManager::advance_boss_rush_stage(CoopNetworkManager& net,
 
     const int cleared_stage = boss_rush_stage_;
     const std::string cleared_name = stages[static_cast<std::size_t>(cleared_stage)].boss_title;
-    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (!players[i].connected) continue;
-        add_player_int(net, i, "score", 100);
-        award_merit(net, i, MeritId::BossSlayer, i == net.local_global_index() ? adapter : nullptr);
+    if (!manual_skip) {
+        ++boss_rush_defeated_;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!players[i].connected) continue;
+            add_player_int(net, i, "score", 100);
+            award_merit(net, i, MeritId::BossSlayer, i == net.local_global_index() ? adapter : nullptr);
+        }
     }
 
     const int next_stage = cleared_stage + 1;
-    g.set("bossesCleared", static_cast<std::int64_t>(next_stage));
+    g.set("bossesCleared", static_cast<std::int64_t>(boss_rush_defeated_));
 
     if (next_stage >= kBossRushStageCount) {
-        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (!players[i].connected) continue;
-            add_player_int(net, i, "score", 300);
-            add_player_int(net, i, "wins", 1);
+        const bool full_clear = boss_rush_defeated_ == kBossRushStageCount;
+        if (full_clear) {
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (!players[i].connected) continue;
+                add_player_int(net, i, "score", 300);
+                add_player_int(net, i, "wins", 1);
+            }
         }
         const std::int64_t total_sec = static_cast<std::int64_t>(boss_rush_elapsed_sec_ + 0.5f);
         const std::int64_t mins = total_sec / 60;
@@ -1290,9 +1300,16 @@ bool GameModeManager::advance_boss_rush_stage(CoopNetworkManager& net,
         last_published_timer_ = 12;
         g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
         g.set("timer", static_cast<std::int64_t>(12));
-        g.set("winner", std::string("TEAM (") + tbuf + ")");
-        net.send_chat("BOSS RUSH GAUNTLET CLEARED! All 7 Psychonauts bosses defeated in " +
-                      std::string(tbuf) + "!");
+        if (full_clear) {
+            g.set("winner", std::string("TEAM (") + tbuf + ")");
+            net.send_chat("BOSS RUSH GAUNTLET CLEARED! All 7 Psychonauts bosses defeated in " +
+                          std::string(tbuf) + "!");
+        } else {
+            g.set("winner", std::string("Run ended with skipped stages"));
+            net.send_chat("Boss Rush ended in " + std::string(tbuf) + ". " +
+                          std::to_string(boss_rush_defeated_) + "/" +
+                          std::to_string(kBossRushStageCount) + " bosses defeated.");
+        }
         return true;
     }
 
@@ -1306,7 +1323,7 @@ bool GameModeManager::advance_boss_rush_stage(CoopNetworkManager& net,
     g.set("bossStageName", std::string(next_st.boss_title));
     g.set("bossStageLevel", std::string(next_st.level_code));
     net.broadcast_warp(next_st.level_code, adapter);
-    net.send_chat(std::string(manual_skip ? "Advancing past " : "DEFEATED ") + cleared_name +
+    net.send_chat(std::string(manual_skip ? "Skipped " : "DEFEATED ") + cleared_name +
                   "! Next Boss (" + std::to_string(next_stage + 1) + "/" +
                   std::to_string(kBossRushStageCount) + "): " + std::string(next_st.boss_title) +
                   " (" + std::string(next_st.level_code) + ")!");
@@ -1400,6 +1417,7 @@ bool GameModeManager::stop_round(CoopNetworkManager& net, EngineAdapter* adapter
     g.set("winner", std::string(""));
     g.set("podiumSummary", std::string(""));
     boss_rush_stage_ = 0;
+    boss_rush_defeated_ = 0;
     boss_rush_elapsed_sec_ = 0.0f;
     boss_rush_stage_elapsed_sec_ = 0.0f;
     boss_rush_advance_delay_sec_ = 0.0f;
@@ -4291,7 +4309,10 @@ void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, 
     if (auto v = g.get("bossName"); v && std::holds_alternative<std::string>(*v)) bname = std::get<std::string>(*v);
     if (auto v = g.get("bossLevel"); v && std::holds_alternative<std::string>(*v)) blvl = std::get<std::string>(*v);
 
-    if (host_lvl == want_lvl && !bname.empty() && blvl == want_lvl) {
+    if (host_lvl != want_lvl) {
+        boss_rush_boss_seen_ = false;
+        boss_rush_advance_delay_sec_ = 0.0f;
+    } else if (!bname.empty() && blvl == want_lvl) {
         boss_rush_boss_seen_ = true;
         boss_rush_advance_delay_sec_ = 0.0f;
     } else if (boss_rush_boss_seen_ && host_lvl == want_lvl && bname.empty() && boss_rush_stage_elapsed_sec_ >= 3.0f) {

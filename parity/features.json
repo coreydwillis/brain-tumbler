@@ -216,7 +216,7 @@
         ],
         [
           "platforms/windows/launcher/LauncherForm.cs",
-          "PsyNet 2 relay only"
+          "Keep my IP private from other players"
         ],
         [
           "platforms/windows/launcher/PsyCoopCore.cs",
@@ -234,7 +234,7 @@
         ],
         [
           "launcher/psycoopdx_launcher/__main__.py",
-          "PsyNet 2 relay only"
+          "Keep my IP private from other players"
         ],
         [
           "launcher/psycoopdx_launcher/network_helpers.py",
@@ -252,7 +252,7 @@
         ],
         [
           "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "PsyNet 2 relay only"
+          "Keep my IP private from other players"
         ],
         [
           "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift",

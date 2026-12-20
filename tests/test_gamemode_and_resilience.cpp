@@ -414,6 +414,47 @@ int main() {
     assert(normalize_raz_anim_path("run.jan") == "anims/dartnew/run.jan");
     assert(normalize_raz_anim_path("..\\evil.jan").empty());
 
+    // Password prompts and retries over the real loopback PsyNet directory and relay.
+    {
+        PsyCoopRelayServer relay;
+        assert(relay.start(0));
+        const auto port = relay.local_port();
+        MockAdapter rhost_ad;
+        MockAdapter rcli_ad;
+        CoopNetworkManager rhost;
+        CoopNetworkManager rcli;
+        rhost.set_lan_broadcast_enabled(false);
+        rhost.configure_relay("127.0.0.1", port, "LOCK-CAMP");
+        rhost.configure_lobby_options("Locked Camp", "relay-test-password", false);
+        assert(rhost.start_host(0, "LockedHost"));
+        assert(rcli.start_client_via_relay("127.0.0.1", port, "LOCK-CAMP", "RelayGuest"));
+
+        auto poll_join = [&] {
+            for (int i = 0; i < 150 && !rcli.is_connected() && !rcli.needs_password_prompt(); ++i) {
+                relay.poll_once();
+                rhost.tick(rhost_ad, 0.05f);
+                relay.poll_once();
+                rcli.tick(rcli_ad, 0.05f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(4));
+            }
+        };
+        poll_join();
+        assert(!rcli.is_connected());
+        assert(rcli.needs_password_prompt());
+        assert(rcli.last_disconnect_reason().find("Password required") != std::string::npos);
+
+        assert(rcli.submit_retry_password("incorrect", rcli_ad));
+        poll_join();
+        assert(!rcli.is_connected());
+        assert(rcli.needs_password_prompt());
+        assert(rcli.last_disconnect_reason().find("Incorrect server password") != std::string::npos);
+
+        assert(rcli.submit_retry_password("relay-test-password", rcli_ad));
+        poll_join();
+        assert(rcli.is_connected());
+        assert(!rcli.needs_password_prompt());
+    }
+
     // --- Test PsyNet Open-Source Relay (Host <-> Relay <-> Client by Room Code) + Client Join Host Level + F12 Exit ---
     {
         PsyCoopRelayServer relay;
@@ -529,10 +570,13 @@ int main() {
             if (!cdef.uses_raz_rig) {
                 assert(!cdef.npc_idle_anim.empty());
                 assert(!cdef.npc_move_anim.empty());
-                assert(!cdef.npc_jump_anim.empty());
-                assert(!cdef.npc_action_anim.empty());
-                assert(!cdef.npc_hurt_anim.empty());
-                assert(!cdef.npc_emote_anim.empty());
+                // Some wildlife rigs have only locomotion and idle animations.
+                if (cdef.id <= CharacterId::Chops) {
+                    assert(!cdef.npc_jump_anim.empty());
+                    assert(!cdef.npc_action_anim.empty());
+                    assert(!cdef.npc_hurt_anim.empty());
+                    assert(!cdef.npc_emote_anim.empty());
+                }
             }
             const std::string lcmd = format_set_local_char_lua(cdef);
             assert(lcmd.find("__psycoop_set_local_char(") != std::string::npos);
@@ -540,6 +584,11 @@ int main() {
             const std::string pcmd = format_ensure_puppet_lua(1, cdef);
             assert(pcmd.find("__psycoop_ensure_puppet(1,") != std::string::npos);
             assert(pcmd.find("; __psycoop_set_puppet_extra(1,") != std::string::npos);
+            if (cdef.id == CharacterId::Linda) {
+                assert(cdef.visual_scale < 1.0f);
+                assert(lcmd.find(", 0.250); __psycoop_set_local_char_extra(") != std::string::npos);
+                assert(pcmd.find(", 0.250); __psycoop_set_puppet_extra(") != std::string::npos);
+            }
         }
         {
             MockAdapter cd_ad;
@@ -873,7 +922,8 @@ int main() {
                 assert(chat_st.autocomplete_index == 0);
                 press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
                 assert(ov.current_input() == "/char random");
-                assert(chat_st.hint_line.find("TAB CYCLE (1/61)") != std::string::npos);
+                const auto choices = CharacterRegistry::builtins().size() + 1; // Includes "random".
+                assert(chat_st.hint_line.find("TAB CYCLE (1/" + std::to_string(choices) + ")") != std::string::npos);
                 assert(!chat_st.autocomplete_matches.empty() && chat_st.autocomplete_index >= 0);
                 press_and_release([](OverlayKeySnapshot& k) { k.tab = true; });
                 assert(ov.current_input() == "/char raz");

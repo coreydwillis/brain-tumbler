@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys"
+BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys\nnig ger\nn i g g e r\nnigg er\nnigguh\nnig guh\nfag got\nf a g g o t\nfa ggot\nwhite p o w e r\ns i e g heil"
 
 import re
 import time
@@ -46,8 +46,21 @@ def is_trusted_wordlist_url(url: str) -> bool:
     )
 
 
+_UNSUPPORTED_NAME = re.compile(
+    r"[\x00-\x1f\x7f-\x9f|\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff"
+    r"\ufdd0-\ufdef\U000e0000-\U000e007f]"
+)
+
+def valid_public_name(value: str, limit: int) -> bool:
+    try:
+        return (len(value.encode("utf-8")) <= limit and not _UNSUPPORTED_NAME.search(value)
+                and all(ord(char) & 0xffff < 0xfffe for char in value))
+    except UnicodeEncodeError:
+        return False
+
 def normalize_for_filter(text: str) -> str:
-    lowered = (text or "").lower().translate(_LEET_MAP)
+    narrow = "".join(chr(ord(c) - 0xfee0) if "\uff01" <= c <= "\uff5e" else c for c in (text or ""))
+    lowered = narrow.lower().translate(_LEET_MAP)
     cleaned = re.sub(r"[^a-z0-9]+", " ", lowered)
     return " ".join(cleaned.split())
 

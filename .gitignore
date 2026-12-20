@@ -44,3 +44,6 @@ Psychonauts.exe
 WorkResource/
 GameFiles/
 upstream/psychonauts-decomp/
+
+# Operator-local data can contain player IPs and private notes.
+/deploy/admin/

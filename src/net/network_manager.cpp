@@ -3526,6 +3526,10 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         }
     } else if (cmd == "TAKEN" && role_ == NetworkRole::Host) {
         adapter.show_hud_message("[psycoopdx] PsyNet room code already in use: " + relay_room_code_);
+    } else if (cmd == "INVALID_ROOM") {
+        adapter.show_hud_message("[psycoopdx] The relay rejected the room settings. Check that both builds are current.");
+    } else if (cmd == "INVALID_NAME") {
+        adapter.show_hud_message("[psycoopdx] Invalid lobby or player name. Check length and unsupported characters.");
     } else if (cmd == "BLOCKED_NAME") {
         adapter.show_hud_message("[psycoopdx] PsyNet rejected room or player name (blocked word).");
     } else if (cmd == "FULL" || cmd == "RATE_LIMIT") {
@@ -3744,7 +3748,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
                 win.count = 0;
             }
-            const std::string name = sanitize_printable_text(raw_name, 32);
+            if (!valid_public_name(raw_name, 32)) {
+                send_reject("Player name has unsupported characters or exceeds 32 UTF-8 bytes");
+                return;
+            }
+            const std::string name = raw_name;
             const std::string safe_name = name.empty() ? "Player" : name;
             const std::string level = is_safe_level_name(raw_level) ? raw_level : std::string{};
 
@@ -4061,7 +4069,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             }
             if (changed && hdr.sender_global_index != local_global_index_) {
                 const auto& cdef = CharacterRegistry::find_by_id(character);
-                adapter.play_random_sound_cue(cdef.joined_spawn_cues());
+                adapter.play_puppet_voice(hdr.sender_global_index, cdef.joined_spawn_cues());
                 adapter.show_hud_message("[psycoopdx] " + players[hdr.sender_global_index].display_name +
                                          " switched to " + cdef.display_name);
             }
@@ -4363,7 +4371,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (is_emote) {
                 if (players[hdr.sender_global_index].level_code == last_local_level_) {
                     const auto& sender_cdef = CharacterRegistry::find_by_id(players[hdr.sender_global_index].character);
-                    adapter.play_sound_cue(CharacterRegistry::select_emote_voice_cue(sender_cdef, emote_slot));
+                    adapter.play_puppet_voice(hdr.sender_global_index, CharacterRegistry::select_emote_voice_cue(sender_cdef, emote_slot));
                     const std::string remote_anim = CharacterRegistry::select_emote_anim(sender_cdef, emote_slot);
                     std::string safe_anim;
                     safe_anim.reserve(remote_anim.size());

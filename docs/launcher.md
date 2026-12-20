@@ -1,6 +1,6 @@
 # Using the Launcher
 
-`psycoopdx` (`v1.3.0`) ships native GUI launchers for all three platforms:
+`psycoopdx` (`v1.4.0`) ships native GUI launchers for all three platforms:
 - **Windows:** Native Fluent desktop app installed via `PsyCoopDX_<version>_Windows_Setup.exe` that stages `dinput8.dll` automatically.
 - **Linux:** GTK4 / libadwaita app distributed as Flatpak (`io.github.coreydwillis.PsyCoopDX`), `.deb` (Ubuntu/Debian/Mint), and `.pkg.tar.zst` (Arch Linux).
 - **macOS:** Native SwiftUI app bundle (`psycoopdx.app` inside `.dmg`) with built-in updater and `⌥+2`..`⌥+⌫` Option hotkeys.
@@ -25,7 +25,7 @@ The launcher opens directly on **Join Game** so you can jump into a lobby right 
 - **Lobby Password (Optional):** Protected with salted SHA-256 hashing before transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
 
 ### 3. Your Profile
-- **Player Name & Playable Character:** Set your name and choose from **60 playable characters** with search filtering and local runtime character portraits extracted from your own game files.
+- **Player Name & Playable Character:** Set your name and choose from **68 playable characters** with search filtering and local runtime character portraits extracted from your own game files.
 - **Game Directory & HUD Preferences:** Configure your *Psychonauts* install path if auto-detection needs an override, toggle Psychic Compass Radar (`show_radar`) and Compact HUD (`compact_hud`), and toggle **PsyNet 2 Relay Only** if you prefer not to share ICE network candidates with peers.
 
 ### 4. Controls & Guide

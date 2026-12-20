@@ -299,6 +299,14 @@ public enum PsyCoopCatalog {
         .init(id: "knight", displayName: "Hearty Knight"),
         .init(id: "milka", displayName: "Milka Phage"),
         .init(id: "chops", displayName: "James Chops"),
+        .init(id: "elka", displayName: "Elka Doom"),
+        .init(id: "bear", displayName: "Camp Bear"),
+        .init(id: "cougar", displayName: "Camp Cougar"),
+        .init(id: "elodio", displayName: "El Odio"),
+        .init(id: "linda", displayName: "Linda"),
+        .init(id: "megacensor", displayName: "Mega Censor"),
+        .init(id: "squirrel", displayName: "Camp Squirrel"),
+        .init(id: "salamander", displayName: "Camp Salamander"),
     ]
 
     public static let gamemodes: [GameModeOption] = [
@@ -318,25 +326,25 @@ public enum PsyCoopCatalog {
             id: "hide_and_seek",
             displayName: "Hide & Seek (Seeker Freeze, Tags & Scores)",
             badge: "HIDE & SEEK",
-            summary: "Seeker freezes for 20s while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders."
+            summary: "Seekers freeze while Hiders scatter. Opposing teams stay hidden on Psychic Radar. +100 pts per tag, +250 pts for surviving Hiders."
         ),
         .init(
             id: "tag",
-            displayName: "Psychic Tag (Timed Hot-Potato & Survival Points)",
+            displayName: "Psychic Tag (Chase & Survival Points)",
             badge: "PSYCHIC TAG",
-            summary: "Fast 120s hot-potato chase with a 3s tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts)."
+            summary: "Chase with a tag-back shield and glowing red IT aura. Safe players score +10 pts every 2s; tagging transfers IT (+25 pts)."
         ),
         .init(
             id: "figment_hunt",
-            displayName: "Figment Hunt (Collectible Race to 200 Pts)",
+            displayName: "Figment Hunt (Collectible Point Race)",
             badge: "FIGMENT HUNT",
-            summary: "Collectible point sprint to 200 pts: Figments +10, First Find +15 bonus, PSI Cards / Vaults / Baggage +25."
+            summary: "Collectible point race: Figments +10, First Find +15 bonus, PSI Cards / Vaults / Baggage +25."
         ),
         .init(
             id: "king_of_the_mind",
             displayName: "King of the Mind (Hold Rotating Psychic Beacon)",
             badge: "KING OF THE MIND",
-            summary: "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). Zone shifts every 30s; first to 150 pts wins."
+            summary: "Hold the rotating golden 3D Thought Bubble beacon (+10 pts/s solo, +5 pts/s contested). The zone shifts every 30s."
         ),
         .init(
             id: "mental_race",
@@ -348,7 +356,7 @@ public enum PsyCoopCatalog {
             id: "infection",
             displayName: "Censor Infection (Survive the Growing Censor Swarm)",
             badge: "CENSOR INFECTION",
-            summary: "One rotating Alpha Censor morphs into a Censor and hunts Survivors (+15 pts/3s). Tagged players join the swarm; survive 90s for +250 pts."
+            summary: "The Alpha Censor hunts and converts Survivors. Survivors earn +15 pts every 3s and +250 pts if they outlast the round."
         ),
         .init(
             id: "boss_rush",
@@ -393,6 +401,27 @@ public enum PsyCoopCatalog {
             summary: "Float slowly down from the sky into the map (steer with WASD), stay inside the shrinking golden Safe Zone beacon, and battle to be Last Mind Standing (+150 pts)!"
         ),
     ]
+
+    public static let timedModes: Set<String> = [
+        "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
+        "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
+    ]
+    public static let sharedScoreModes: Set<String> = ["figment_hunt", "king_of_the_mind", "keep_away"]
+
+    public static func modeRulesPreview(_ mode: String, round: Int, score: Int, hiding: Int, shield: Int) -> String {
+        var details: [String] = []
+        if mode == "hide_and_seek" { details.append("\(min(120, max(5, hiding)))s to hide") }
+        if mode == "tag" { details.append("\(min(10, max(1, shield)))s tag-back shield") }
+        if timedModes.contains(mode) { details.append("\(min(600, max(30, round)))s round") }
+        if sharedScoreModes.contains(mode) {
+            let maximum = mode == "figment_hunt" ? 1000 : 500
+            details.append("\(min(maximum, max(50, score))) pts to win")
+        }
+        if mode == "bounty_hunt" { details += ["150s round", "250 pts to win"] }
+        if mode == "battle_royale" { details.append("180s after the sky-drop") }
+        if mode == "hot_potato" { details.append("Starts with a 15s fuse") }
+        return details.joined(separator: " · ")
+    }
 
     public static let levelCategories: [LevelCategory] = [
         .init(id: "camp_day", name: "Campgrounds (Day)", levels: [
@@ -720,7 +749,9 @@ public enum NetworkUtils {
                 ready: false, host: "", port: 27777, roomCode: ""
             )
         }
-        if let bundled = parseOnlineInvite(s) {
+        let sharePrefix = "Join my PsyCoopDX room. Paste this in Join Game: "
+        let invite = s.hasPrefix(sharePrefix) ? String(s.dropFirst(sharePrefix.count)) : s
+        if let bundled = parseOnlineInvite(invite) {
             return JoinTargetInfo(
                 kind: .roomCode,
                 summary: "Online Invite -> Room '\(bundled.roomCode)' on \(bundled.host):\(bundled.port)",
@@ -794,7 +825,10 @@ public enum NetworkUtils {
 
         let start = Date()
         let req = Array("PSYRELAY1|PING".utf8)
-        _ = sendto(s, req, req.count, 0, first.pointee.ai_addr, first.pointee.ai_addrlen)
+        guard connect(s, first.pointee.ai_addr, first.pointee.ai_addrlen) == 0 else {
+            return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: "Unable to connect to the relay.")
+        }
+        _ = send(s, req, req.count, 0)
 
         var buf = [UInt8](repeating: 0, count: 512)
         let n = recv(s, &buf, buf.count, 0)
@@ -839,7 +873,11 @@ public enum NetworkUtils {
 
         let start = Date()
         let req = Array("PSYRELAY1|LIST2".utf8)
-        _ = sendto(s, req, req.count, 0, first.pointee.ai_addr, first.pointee.ai_addrlen)
+        guard connect(s, first.pointee.ai_addr, first.pointee.ai_addrlen) == 0 else {
+            return RelayQueryResult(reachable: false, latencyMs: 0, lobbies: [], message: "Unable to connect to the relay.")
+        }
+        _ = send(s, req, req.count, 0)
+        var answeredChallenge = false
 
         var found: [String: RelayLobby] = [:]
         var reachable = false
@@ -860,6 +898,14 @@ public enum NetworkUtils {
             }
             if let line = String(bytes: buf[0..<n], encoding: .utf8) {
                 let parts = line.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|")
+                if !answeredChallenge, parts.count == 3, parts[0] == "PSYRELAY1",
+                   parts[1] == "LIST_CHALLENGE",
+                   parts[2].range(of: #"^[0-9]{1,20}-[0-9]{1,20}$"#, options: .regularExpression) != nil {
+                    let proof = Array("PSYRELAY1|LIST2|\(parts[2])".utf8)
+                    _ = send(s, proof, proof.count, 0)
+                    answeredChallenge = true
+                    continue
+                }
                 if parts.count >= 2, parts[0] == "PSYRELAY1", parts[1] == "LIST_END" {
                     reachable = true
                     break
@@ -871,9 +917,12 @@ public enum NetworkUtils {
                     reachable = true
                     let rc = sanitizeBeaconField(parts[2], maxLen: 32)
                     guard !rc.isEmpty else { continue }
-                    let hn = sanitizeBeaconField(parts[9], maxLen: 32)
+                    let rawName = parts.count >= 12 ? parts[11] : ""
+                    guard CommunityWordFilter.validPublicName(parts[9], limit: 32),
+                          CommunityWordFilter.validPublicName(rawName, limit: 48) else { continue }
+                    let hn = parts[9].trimmingCharacters(in: .whitespaces)
                     let hasPw = parts.count >= 11 ? (parts[10].trimmingCharacters(in: .whitespaces) == "1") : false
-                    let rawSn = parts.count >= 12 ? sanitizeBeaconField(parts[11], maxLen: 48) : ""
+                    let rawSn = rawName.trimmingCharacters(in: .whitespaces)
                     let sName = rawSn.isEmpty ? "\(hn.isEmpty ? "Host" : hn)'s Lobby" : rawSn
                     found[rc] = RelayLobby(
                         roomCode: rc,
@@ -1433,7 +1482,7 @@ public enum CoopSaveBrowser {
     }
 }
 
-private let BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys"
+private let BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys\nnig ger\nn i g g e r\nnigg er\nnigguh\nnig guh\nfag got\nf a g g o t\nfa ggot\nwhite p o w e r\ns i e g heil"
 public final class CommunityWordFilter: @unchecked Sendable {
     public static let defaultWordlistURL = URL(
         string: "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/moderation/blocked-names.txt"
@@ -1454,6 +1503,18 @@ public final class CommunityWordFilter: @unchecked Sendable {
         loadCached()
     }
 
+    public static func validPublicName(_ raw: String, limit: Int) -> Bool {
+        guard raw.utf8.count <= limit else { return false }
+        return raw.unicodeScalars.allSatisfy { scalar in
+            let cp = scalar.value
+            return cp >= 0x20 && !(0x7f...0x9f).contains(cp) && cp != 0x7c &&
+                cp != 0xad && cp != 0x61c && cp != 0xfeff &&
+                !(0x200b...0x200f).contains(cp) && !(0x2028...0x202e).contains(cp) &&
+                !(0x2060...0x206f).contains(cp) && !(0xe0000...0xe007f).contains(cp) &&
+                !(0xfdd0...0xfdef).contains(cp) && (cp & 0xffff) < 0xfffe
+        }
+    }
+
     public static func normalize(_ raw: String) -> String {
         let map: [Character: Character] = [
             "@": "a", "4": "a", "3": "e", "1": "i",
@@ -1461,7 +1522,10 @@ public final class CommunityWordFilter: @unchecked Sendable {
         ]
         var out = ""
         var prevSpace = true
-        for ch in raw.lowercased() {
+        let narrow = String(String.UnicodeScalarView(raw.unicodeScalars.map { scalar in
+            (0xff01...0xff5e).contains(scalar.value) ? UnicodeScalar(scalar.value - 0xfee0)! : scalar
+        }))
+        for ch in narrow.lowercased() {
             let m = map[ch] ?? ch
             if (m >= "a" && m <= "z") || (m >= "0" && m <= "9") {
                 out.append(m)

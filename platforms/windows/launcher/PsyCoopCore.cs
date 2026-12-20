@@ -119,7 +119,7 @@ namespace PsyCoopDX
             "github-releases.githubusercontent.com",
         };
 
-        const string BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys";
+        const string BUNDLED_NAMES = "nigger\nniggers\nnigga\nniggas\nfaggot\nfaggots\nkike\nchink\nspic\ntranny\nretard\nretarded\nwhite power\nwhite supremacy\nheil hitler\nsieg heil\ngas the jews\nkill all jews\nneo nazi\nkill yourself\nkillyourself\ngo die\nkys\ni will kill you\ni will rape you\nrape\nrapist\ndox you\nswat you\nfuck\nfucker\nfucking\nmotherfucker\nshit\nbullshit\nshithead\nasshole\nbitch\ncunt\ndickhead\ncock\npussy\nblowjob\nporn\npornhub\nhentai\nchild porn\nsend nudes\npsycoopdx staff\npsycoopdx admin\nofficial psycoopdx\nsteam support\nsend password\nfree steam keys\nnig ger\nn i g g e r\nnigg er\nnigguh\nnig guh\nfag got\nf a g g o t\nfa ggot\nwhite p o w e r\ns i e g heil";
         static readonly object filterLock = new object();
         static HashSet<string> blockedWords;
         static List<string> blockedPhrases;
@@ -411,6 +411,12 @@ namespace PsyCoopDX
             return ParseOnlineInvite(raw + "@" + relay);
         }
 
+        public static string ExtractShareInvite(string input)
+        {
+            const string prefix = "Join my PsyCoopDX room. Paste this in Join Game: ";
+            return input.StartsWith(prefix, StringComparison.Ordinal) ? input.Substring(prefix.Length).Trim() : input;
+        }
+
         public static OnlineInvite ParseOnlineInvite(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw) || raw.Length > 160 || Regex.IsMatch(raw, @"[\x00-\x1F\x7F]"))
@@ -440,10 +446,29 @@ namespace PsyCoopDX
             return null;
         }
 
+        public static bool ValidPublicName(string raw, int limit)
+        {
+            if (raw == null) return true;
+            try { if (new UTF8Encoding(false, true).GetByteCount(raw) > limit) return false; }
+            catch (EncoderFallbackException) { return false; }
+            for (int index = 0; index < raw.Length; index++)
+            {
+                int cp = char.ConvertToUtf32(raw, index);
+                if (cp >= 0x10000) index++;
+                if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f) || cp == '|' ||
+                    cp == 0xad || cp == 0x61c || cp == 0xfeff ||
+                    (cp >= 0x200b && cp <= 0x200f) || (cp >= 0x2028 && cp <= 0x202e) ||
+                    (cp >= 0x2060 && cp <= 0x206f) || (cp >= 0xe0000 && cp <= 0xe007f) ||
+                    (cp >= 0xfdd0 && cp <= 0xfdef) || (cp & 0xffff) >= 0xfffe) return false;
+            }
+            return true;
+        }
+
         static string NormalizeFilterText(string raw)
         {
             if (string.IsNullOrEmpty(raw)) return "";
-            var s = raw.ToLowerInvariant().Replace('@', 'a').Replace('4', 'a').Replace('3', 'e')
+            var narrow = new string(raw.Select(c => c >= '\uff01' && c <= '\uff5e' ? (char)(c - 0xfee0) : c).ToArray());
+            var s = narrow.ToLowerInvariant().Replace('@', 'a').Replace('4', 'a').Replace('3', 'e')
                 .Replace('1', 'i').Replace('0', 'o').Replace('$', 's').Replace('5', 's').Replace('7', 't');
             return Regex.Replace(s, @"[^a-z0-9]+", " ").Trim();
         }
@@ -811,6 +836,8 @@ namespace PsyCoopDX
                     udp.Client.ReceiveTimeout = 350;
                     var sw = Stopwatch.StartNew();
                     var req = Encoding.UTF8.GetBytes("PSYRELAY1|LIST2");
+                    bool answeredChallenge = false;
+                    var strictUtf8 = new UTF8Encoding(false, true);
                     udp.Connect(hp.Item1, hp.Item2);
                     udp.Send(req, req.Length);
                     while (sw.ElapsedMilliseconds < 1200)
@@ -820,7 +847,18 @@ namespace PsyCoopDX
                             var ep = new IPEndPoint(IPAddress.Any, 0);
                             var bytes = udp.Receive(ref ep);
                             if (latencyMs == 0) latencyMs = Math.Max(1, (int)sw.ElapsedMilliseconds);
-                            var parts = Encoding.UTF8.GetString(bytes).Trim().Split('|');
+                            string response;
+                            try { response = strictUtf8.GetString(bytes); }
+                            catch (DecoderFallbackException) { continue; }
+                            var parts = response.Split('|');
+                            if (!answeredChallenge && parts.Length == 3 && parts[0] == "PSYRELAY1" &&
+                                parts[1] == "LIST_CHALLENGE" && Regex.IsMatch(parts[2], @"\A[0-9]{1,20}-[0-9]{1,20}\z"))
+                            {
+                                var proof = Encoding.ASCII.GetBytes("PSYRELAY1|LIST2|" + parts[2]);
+                                udp.Send(proof, proof.Length);
+                                answeredChallenge = true;
+                                continue;
+                            }
                             if (parts.Length >= 2 && parts[0] == "PSYRELAY1" && parts[1] == "LIST_END")
                             {
                                 reachable = true;
@@ -832,8 +870,11 @@ namespace PsyCoopDX
                                 int port;
                                 if (!int.TryParse(parts[4], out port) || port < 1 || port > 65535) continue;
                                 bool hasPw = parts.Length >= 11 && parts[10] == "1";
-                                var hostName = SanitizeIniValue(parts[9], 32);
-                                var sName = parts.Length >= 12 && !string.IsNullOrWhiteSpace(parts[11]) ? SanitizeIniValue(parts[11], 48) : (hostName + "'s Lobby");
+                                var rawName = parts.Length >= 12 ? parts[11] : "";
+                                if (!IsRoomCode(parts[2]) || !ValidPublicName(parts[9], 32) ||
+                                    !ValidPublicName(rawName, 48)) continue;
+                                var hostName = parts[9].Trim();
+                                var sName = string.IsNullOrWhiteSpace(rawName) ? (hostName + "'s Lobby") : rawName.Trim();
                                 if (TestWordBlocked(sName) || TestWordBlocked(hostName)) continue;
                                 found[parts[2]] = new LobbyEntry
                                 {
@@ -1095,6 +1136,8 @@ namespace PsyCoopDX
                 catch (Exception) { }
             }
 
+            if (!ValidPublicName(opts.PlayerName, 32) || !ValidPublicName(opts.ServerName, 48))
+                throw new InvalidOperationException("Use visible text without |. Player names allow 32 UTF-8 bytes and lobby names allow 48.");
             var pName = SanitizeIniValue(opts.PlayerName, 32);
             if (string.IsNullOrEmpty(pName)) pName = "Raz";
             var sName = SanitizeIniValue(opts.ServerName, 64).Replace('|', '-');
