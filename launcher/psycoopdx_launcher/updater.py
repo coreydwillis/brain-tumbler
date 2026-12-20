@@ -1,6 +1,7 @@
 """GitHub Release update checker and Flatpak self-updater for psycoopdx (modeled on nebula-gog)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -70,6 +71,7 @@ class ReleaseUpdate:
     asset_name: str = ""
     asset_url: str = ""
     prerelease: bool = False
+    sha256: str = ""
 
 
 def parse_semver_tuple(tag: str) -> tuple[int, int, int, int, int]:
@@ -120,6 +122,7 @@ def parse_latest_release(
 
         asset_name = ""
         asset_url = ""
+        asset_sha256 = ""
         for asset in rel.get("assets") or []:
             if not isinstance(asset, dict):
                 continue
@@ -128,6 +131,9 @@ def parse_latest_release(
             if name and name.lower().endswith(want_suffix) and is_trusted_github_url(dl):
                 asset_name = name
                 asset_url = dl
+                digest = str(asset.get("digest") or "").strip()
+                if digest.lower().startswith("sha256:"):
+                    asset_sha256 = digest[7:].strip().lower()
                 break
 
         best_ver = ver
@@ -139,6 +145,7 @@ def parse_latest_release(
             asset_name=asset_name,
             asset_url=asset_url,
             prerelease=is_pre,
+            sha256=asset_sha256,
         )
     return best_rel
 
@@ -189,6 +196,33 @@ def _open_bundle_via_portal(bundle_path: Path) -> bool:
     return False
 
 
+def _download_verified_asset(url: str, dst_path: Path, expected_sha256: str = "") -> None:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    hasher = hashlib.sha256()
+    total = 0
+    try:
+        with _trusted_opener().open(req, timeout=60) as resp, open(dst_path, "wb") as out:
+            while True:
+                chunk = resp.read(128 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_UPDATE_BYTES:
+                    raise RuntimeError("Update download exceeded maximum allowed size.")
+                hasher.update(chunk)
+                out.write(chunk)
+        if expected_sha256:
+            actual = hasher.hexdigest().lower()
+            if actual != expected_sha256.strip().lower():
+                raise RuntimeError("Downloaded update failed SHA-256 verification.")
+    except Exception:
+        try:
+            dst_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def download_and_install_flatpak_update(
     update: ReleaseUpdate,
     on_progress: Callable[[str], None] | None = None,
@@ -210,17 +244,7 @@ def download_and_install_flatpak_update(
         bundle_path = stage_dir / fname
         if on_progress:
             on_progress(f"Downloading {update.tag}...")
-        req = urllib.request.Request(update.asset_url, headers={"User-Agent": USER_AGENT})
-        total = 0
-        with _trusted_opener().open(req, timeout=60) as resp, open(bundle_path, "wb") as out:
-            while True:
-                chunk = resp.read(128 * 1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > MAX_UPDATE_BYTES:
-                    raise RuntimeError("Update download exceeded maximum allowed size.")
-                out.write(chunk)
+        _download_verified_asset(update.asset_url, bundle_path, update.sha256)
         if on_progress:
             on_progress(f"Downloaded {update.tag} Flatpak bundle.")
         # Single-file .flatpak bundles opened via xdg-open/Bazaar fail with "already installed"
@@ -233,17 +257,7 @@ def download_and_install_flatpak_update(
         if on_progress:
             on_progress(f"Downloading {update.tag}...")
 
-        req = urllib.request.Request(update.asset_url, headers={"User-Agent": USER_AGENT})
-        total = 0
-        with _trusted_opener().open(req, timeout=60) as resp, open(bundle_path, "wb") as out:
-            while True:
-                chunk = resp.read(128 * 1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > MAX_UPDATE_BYTES:
-                    raise RuntimeError("Update download exceeded maximum allowed size.")
-                out.write(chunk)
+        _download_verified_asset(update.asset_url, bundle_path, update.sha256)
 
         if on_progress:
             on_progress(f"Installing {update.tag} Flatpak...")

@@ -681,7 +681,17 @@ private:
     }
 
     static int do_string(lua_State* L, const char* code) {
-        auto fn = reinterpret_cast<LuaDoStringFn>(linux_syms().lua_dostring);
+        const auto& syms = linux_syms();
+        auto fn = reinterpret_cast<LuaDoStringFn>(syms.lua_dostring);
+        if (!fn) return -1;
+        auto get_top = reinterpret_cast<LuaGetTopFn>(syms.lua_gettop);
+        auto set_top = reinterpret_cast<LuaSetTopFn>(syms.lua_settop);
+        if (get_top && set_top) {
+            const int saved_top = get_top(L);
+            const int rc = fn(L, code);
+            set_top(L, saved_top);
+            return rc;
+        }
         return fn(L, code);
     }
 
@@ -832,7 +842,8 @@ static void init_from_config() {
     g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
     g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
                              std::memory_order_relaxed);
-    if (mp_active && cfg.skip_intro && is_psychonauts_linux_exe()) {
+    if (mp_active && cfg.skip_intro && is_psychonauts_linux_exe() &&
+        linux_syms().resolved_from_elf && linux_syms().main_page_seen_logos != 0) {
         *reinterpret_cast<volatile std::uint8_t*>(linux_syms().main_page_seen_logos) = 1;
     }
     init_linux_log_files(cfg.mode);
@@ -1058,7 +1069,8 @@ static void psycoop_linux_on_load() {
     psycoop::g_show_story_intro.store(cfg.show_story_intro && (cfg.gamemode.empty() || cfg.gamemode == "coop"),
                                       std::memory_order_relaxed);
     // Skip C++ EMainPage::RenderMenu() opening Double Fine logo (dflogo.bik) BEFORE main() runs.
-    if (mp_active && cfg.skip_intro) {
+    if (mp_active && cfg.skip_intro &&
+        psycoop::linux_syms().resolved_from_elf && psycoop::linux_syms().main_page_seen_logos != 0) {
         *reinterpret_cast<volatile std::uint8_t*>(psycoop::linux_syms().main_page_seen_logos) = 1;
     }
 }

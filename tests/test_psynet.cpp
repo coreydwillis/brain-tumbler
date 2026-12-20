@@ -35,6 +35,17 @@ int main(int argc, char**) {
     };
     REQUIRE(list("PSYRELAY1|LIST")=="PSYRELAY1|LIST_END|0");
     REQUIRE(list("PSYRELAY1|LIST2").starts_with("PSYRELAY1|LOBBY|TEST|0.0.0.0|"));
+    {
+        ReceivedDatagram list_end;
+        bool got_end = false;
+        for (int i=0;i<100 && !got_end;i++) {
+            relay.poll_once();
+            if (browser.poll_receive(list_end)) got_end = true;
+            else std::this_thread::sleep_for(1ms);
+        }
+        REQUIRE(got_end && std::string(list_end.payload.begin(),list_end.payload.end())=="PSYRELAY1|LIST_END|1");
+    }
+    REQUIRE(list("PSYRELAY1|JOIN|TEST")=="PSYRELAY1|ERROR|TEST|PSYNET2_REQUIRED");
     for (int i=1;i<=2;++i) REQUIRE(links[i].start(sockets[i],ep,"TEST",false));
 
     bool sent[3]{}, received[3]{};

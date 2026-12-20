@@ -990,6 +990,55 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("__psycoop_is_passive_animal", bridge)
         self.assertIn("__psycoop_is_aggressive_animal", bridge)
 
+    def test_updater_sha256_digest_parsing_and_verification(self) -> None:
+        import hashlib
+        import io
+        from unittest import mock
+        from psycoopdx_launcher import updater
+
+        payload = b"psycoopdx-test-flatpak-payload"
+        expected_sha = hashlib.sha256(payload).hexdigest()
+        releases = [
+            {
+                "tag_name": "v9.9.9",
+                "name": "v9.9.9",
+                "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v9.9.9",
+                "assets": [
+                    {
+                        "name": "PsyCoopDX_9.9.9_Linux.flatpak",
+                        "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/PsyCoopDX_9.9.9_Linux.flatpak",
+                        "digest": f"sha256:{expected_sha.upper()}",
+                    }
+                ],
+            }
+        ]
+        upd = updater.parse_latest_release(releases, "v1.0.0", asset_suffix=".flatpak")
+        self.assertIsNotNone(upd)
+        self.assertEqual(upd.sha256, expected_sha)
+
+        class _FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.close()
+
+        class _FakeOpener:
+            def open(self, req, timeout=60):
+                return _FakeResp(payload)
+
+        with tempfile.TemporaryDirectory() as td:
+            good_dst = Path(td) / "good.flatpak"
+            bad_dst = Path(td) / "bad.flatpak"
+            with mock.patch.object(updater, "_trusted_opener", return_value=_FakeOpener()):
+                updater._download_verified_asset(upd.asset_url, good_dst, expected_sha)
+                self.assertTrue(good_dst.is_file())
+                self.assertEqual(good_dst.read_bytes(), payload)
+
+                with self.assertRaises(RuntimeError):
+                    updater._download_verified_asset(upd.asset_url, bad_dst, "0" * 64)
+                self.assertFalse(bad_dst.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

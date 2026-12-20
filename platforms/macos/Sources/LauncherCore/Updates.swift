@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 
 public struct ReleaseUpdate: Sendable, Equatable {
@@ -8,14 +9,16 @@ public struct ReleaseUpdate: Sendable, Equatable {
     public let assetName: String?
     public let assetURL: URL?
     public let prerelease: Bool
+    public let sha256: String?
 
-    public init(tag: String, title: String, htmlURL: URL, assetName: String?, assetURL: URL?, prerelease: Bool) {
+    public init(tag: String, title: String, htmlURL: URL, assetName: String?, assetURL: URL?, prerelease: Bool, sha256: String? = nil) {
         self.tag = tag
         self.title = title
         self.htmlURL = htmlURL
         self.assetName = assetName
         self.assetURL = assetURL
         self.prerelease = prerelease
+        self.sha256 = sha256
     }
 }
 
@@ -104,6 +107,7 @@ public enum Updates {
 
             var assetName: String?
             var assetURL: URL?
+            var assetSha256: String?
             if let assets = rel["assets"] as? [[String: Any]] {
                 for a in assets {
                     if let rawName = a["name"] as? String,
@@ -114,6 +118,13 @@ public enum Updates {
                         if !safeName.isEmpty && safeName.lowercased().hasSuffix(".dmg") {
                             assetName = safeName
                             assetURL = u
+                            if let digest = a["digest"] as? String,
+                               digest.lowercased().hasPrefix("sha256:") {
+                                let hex = String(digest.dropFirst(7)).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                                if !hex.isEmpty {
+                                    assetSha256 = hex
+                                }
+                            }
                             break
                         }
                     }
@@ -121,7 +132,7 @@ public enum Updates {
             }
             bestVer = ver
             bestRel = ReleaseUpdate(tag: tag, title: title, htmlURL: htmlURL,
-                                    assetName: assetName, assetURL: assetURL, prerelease: isPre)
+                                    assetName: assetName, assetURL: assetURL, prerelease: isPre, sha256: assetSha256)
         }
         return bestRel
     }
@@ -172,6 +183,13 @@ public enum Updates {
            let sz = (attrs[.size] as? NSNumber)?.int64Value, sz > maxUpdateBytes {
             try? FileManager.default.removeItem(at: tmpFile)
             throw NSError(domain: "psycoopdx", code: 6, userInfo: [NSLocalizedDescriptionKey: "Update download exceeded maximum allowed size."])
+        }
+        if let expected = update.sha256, !expected.isEmpty {
+            let actual = try sha256Hex(ofFileAt: tmpFile)
+            if actual != expected.lowercased() {
+                try? FileManager.default.removeItem(at: tmpFile)
+                throw NSError(domain: "psycoopdx", code: 7, userInfo: [NSLocalizedDescriptionKey: "Downloaded update failed SHA-256 verification."])
+            }
         }
 
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("psycoopdx-upd-\(UUID().uuidString)")
@@ -251,5 +269,18 @@ public enum Updates {
         try relaunch.run()
         await MainActor.run { NSApplication.shared.terminate(nil) }
         return true
+    }
+
+    public static func sha256Hex(ofFileAt url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while autoreleasepool(invoking: {
+            let chunk = handle.readData(ofLength: 128 * 1024)
+            if chunk.isEmpty { return false }
+            hasher.update(data: chunk)
+            return true
+        }) {}
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }

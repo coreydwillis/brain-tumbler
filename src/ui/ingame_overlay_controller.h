@@ -292,7 +292,7 @@ public:
                     menu_selected_ = 0;
                 }
             }
-            // Allow instant 1..9 number-key shortcuts while the Quick Menu is open (suppressed while Alt/Option is held)
+            // Navigate Quick Menu with Up/Down and confirm with Enter/Right (1..9 shortcuts omitted to avoid overlapping in-game controls)
             if (esc_pressed || f2_pressed) {
                 menu_open_ = false;
                 leave_confirm_armed_ = false;

@@ -3716,9 +3716,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
             };
             if (!password_hash_.empty()) {
+                // Under PsyNet 2 (relay_enabled_), dgram.from.ip is the 16-byte peer link.id
+                // bound to the encrypted channel rather than attacker-controlled client_nonce.
                 const std::string src_key = relay_enabled_
-                    ? (client_nonce != 0 ? ("relay_nonce:" + std::to_string(client_nonce))
-                                         : ("relay:" + sanitize_printable_text(raw_name, 32)))
+                    ? ("psynet:" + dgram.from.ip)
                     : dgram.from.ip;
                 if (auth_failures_.size() > 256 && auth_failures_.find(src_key) == auth_failures_.end()) {
                     auth_failures_.clear();

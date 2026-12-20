@@ -9,6 +9,7 @@
 #include "net/content_filter.h"
 #include "net/lan_discovery.h"
 #include "net/network_manager.h"
+#include "net/psynet.h"
 #include "net/relay_server.h"
 #include "net/security_utils.h"
 #include "net/serializer.h"
@@ -2912,6 +2913,81 @@ int main() {
 
         cnet.leave_multiplayer(cad);
         hnet.stop();
+    }
+
+    // Issue #94: PsyNet 2 auth lockout must key on peer link.id, not attacker-supplied client_nonce
+    {
+        PsyCoopRelayServer relay;
+        PSY_CHECK(relay.start(0));
+        const Endpoint relay_ep{"127.0.0.1", relay.local_port()};
+
+        SecAdapter host_ad;
+        CoopNetworkManager host;
+        host.set_lan_broadcast_enabled(false);
+        host.configure_lobby_options("Locked PsyNet", "SuperSecret94", true);
+        host.configure_relay("127.0.0.1", relay.local_port(), "LOCK94");
+        PSY_CHECK(host.start_host(0, "HostRaz"));
+
+        UdpTransport att_sock;
+        PSY_CHECK(att_sock.bind(0));
+        PsyNet att_link;
+        PSY_CHECK(att_link.start(att_sock, relay_ep, "LOCK94", false));
+
+        auto pump = [&]() {
+            relay.poll_once();
+            host.tick(host_ad, 0.02f);
+            ReceivedDatagram d;
+            while (att_sock.poll_receive(d)) {
+                att_link.input(d.payload);
+            }
+            att_link.tick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        };
+
+        Endpoint host_peer{};
+        for (int i = 0; i < 400; ++i) {
+            pump();
+            host_peer = att_link.host_address();
+            if (host_peer.port != 0) break;
+        }
+        PSY_CHECK(host_peer.port != 0);
+
+        auto send_hello_and_recv_reject = [&](std::uint32_t nonce, const std::string& pw) -> std::string {
+            PacketWriter w;
+            w.write_header(PacketHeader{0x5043, 1, PacketType::HandshakeHello, 0, 0});
+            w.write_string("Attacker");
+            w.write_string("CAMA");
+            w.write_u16(static_cast<std::uint16_t>(CharacterId::Raz));
+            w.write_string(hash_lobby_password(pw));
+            w.write_u32(nonce);
+            w.finalize_header();
+            att_link.send(host_peer, w.bytes());
+
+            for (int i = 0; i < 200; ++i) {
+                pump();
+                ReceivedDatagram resp;
+                while (att_link.poll(resp)) {
+                    PacketReader r(resp.payload.data(), resp.payload.size());
+                    const PacketHeader hdr = r.read_header();
+                    if (r.ok() && hdr.type == PacketType::HandshakeReject) {
+                        return r.read_string();
+                    }
+                }
+            }
+            return {};
+        };
+
+        for (std::uint32_t k = 1; k <= 5; ++k) {
+            const std::string reason = send_hello_and_recv_reject(1000u + k, "WrongPass" + std::to_string(k));
+            PSY_CHECK(reason.find("Incorrect server password") != std::string::npos);
+        }
+
+        // 6th attempt with a fresh client_nonce (and even the right password) must still be locked out
+        const std::string locked = send_hello_and_recv_reject(9999u, "SuperSecret94");
+        PSY_CHECK(locked.find("Too many failed password attempts") != std::string::npos);
+
+        host.stop();
+        relay.stop();
     }
 
     std::cout << "test_security passed\n";

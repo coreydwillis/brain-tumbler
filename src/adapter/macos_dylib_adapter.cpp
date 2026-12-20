@@ -323,7 +323,7 @@ public:
         lua_State* L = active_lua_state();
         if (!L) return {};
         ensure_helpers(L);
-        syms_.lua_dostring(L, "__psycoop_poll_local()");
+        do_string(L, "__psycoop_poll_local()");
         std::string lvl = read_global_string(L, "__psycoop_level");
         static std::string s_last_logged_lvl = "__unset__";
         if (lvl != s_last_logged_lvl) {
@@ -364,7 +364,7 @@ public:
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
         const std::string cmd = format_ensure_puppet_lua(global_index, def);
-        syms_.lua_dostring(L, cmd.c_str());
+        do_string(L, cmd.c_str());
         return read_global_float(L, "__psycoop_puppet_ready") == 1.0f;
     }
 
@@ -376,7 +376,7 @@ public:
         if (!L) return;
         ensure_helpers(L);
         const std::string cmd = "__psycoop_set_puppet_name(" + std::to_string(global_index) + ", '" + escape_lua_single_quoted_str(display_name) + "')";
-        syms_.lua_dostring(L, cmd.c_str());
+        do_string(L, cmd.c_str());
     }
 
     void update_remote_puppet(std::uint8_t global_index, const PlayerState& state) override {
@@ -396,13 +396,13 @@ public:
                       sanitize_net_float(state.rotation_deg.z));
         const std::string cmd = std::string(prefix) + anim + "', " +
                                 std::to_string(static_cast<unsigned>(state.active_psi_power)) + ")";
-        syms_.lua_dostring(L, cmd.c_str());
+        do_string(L, cmd.c_str());
         if (read_global_float(L, "__psycoop_puppet_missing") == 1.0f) {
             if (ensure_remote_puppet(global_index, state.character)) {
                 if (global_index < kMaxPlayers && !cached_names_[global_index].empty()) {
                     set_remote_puppet_name(global_index, cached_names_[global_index]);
                 }
-                syms_.lua_dostring(L, cmd.c_str());
+                do_string(L, cmd.c_str());
             }
         }
     }
@@ -413,7 +413,7 @@ public:
         ensure_helpers(L);
         char cmd[96];
         std::snprintf(cmd, sizeof(cmd), "__psycoop_despawn_puppet(%u)", static_cast<unsigned>(global_index));
-        syms_.lua_dostring(L, cmd);
+        do_string(L, cmd);
     }
 
     SavedProgression read_local_saved_progression() const override {
@@ -458,7 +458,7 @@ public:
                     << "end ";
             }
         }
-        syms_.lua_dostring(L, oss.str().c_str());
+        do_string(L, oss.str().c_str());
     }
 
     void warp_to_level(const std::string& level_code) override {
@@ -467,7 +467,7 @@ public:
         ensure_helpers(L);
         write_log_line("[psycoopdx] Warping to level " + level_code);
         const std::string cmd = "__psycoop_warp_to_level('" + escape_lua_single_quoted_str(level_code, 16) + "')";
-        syms_.lua_dostring(L, cmd.c_str());
+        do_string(L, cmd.c_str());
     }
 
     void teleport_local_player(const Vec3& pos) override {
@@ -477,7 +477,7 @@ public:
         char cmd[128];
         std::snprintf(cmd, sizeof(cmd), "__psycoop_teleport_local(%.3f, %.3f, %.3f)",
                       sanitize_net_float(pos.x), sanitize_net_float(pos.y), sanitize_net_float(pos.z));
-        syms_.lua_dostring(L, cmd);
+        do_string(L, cmd);
     }
 
     bool set_local_character(CharacterId character) override {
@@ -486,7 +486,7 @@ public:
         ensure_helpers(L);
         const auto& def = CharacterRegistry::find_by_id(character);
         const std::string cmd = format_set_local_char_lua(def);
-        syms_.lua_dostring(L, cmd.c_str());
+        do_string(L, cmd.c_str());
         return read_global_float(L, "__psycoop_local_char_applied") == 1.0f;
     }
 
@@ -497,7 +497,7 @@ public:
         if (!L) return;
         ensure_helpers(L);
         const std::string cmd = "__psycoop_hud_msg('" + escape_lua_single_quoted_str(message) + "')";
-        syms_.lua_dostring(L, cmd.c_str());
+        do_string(L, cmd.c_str());
     }
 
     void set_cutscenes_enabled(bool enabled) override {
@@ -506,7 +506,7 @@ public:
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        syms_.lua_dostring(L, enabled ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
+        do_string(L, enabled ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
     }
 
     std::vector<std::string> drain_local_collected_entities() override {
@@ -515,7 +515,7 @@ public:
         ensure_helpers(L);
         const std::string csv = read_global_string(L, "__psycoop_collected_csv");
         if (csv.empty()) return {};
-        syms_.lua_dostring(L, "__psycoop_collected_csv = ''");
+        do_string(L, "__psycoop_collected_csv = ''");
         return split_pipe_delimited(csv);
     }
 
@@ -524,7 +524,7 @@ public:
         if (!L || entity_name.empty()) return;
         ensure_helpers(L);
         const std::string cmd = "__psycoop_mark_collected('" + escape_lua_single_quoted_str(entity_name) + "')";
-        syms_.lua_dostring(L, cmd.c_str());
+        do_string(L, cmd.c_str());
     }
 
     std::vector<WorldEvent> drain_local_world_events() override {
@@ -533,7 +533,7 @@ public:
         ensure_helpers(L);
         const std::string wire = read_global_string(L, "__psycoop_world_events_csv");
         if (wire.empty()) return {};
-        syms_.lua_dostring(L, "__psycoop_world_events_csv = ''");
+        do_string(L, "__psycoop_world_events_csv = ''");
         return parse_world_events_wire(wire);
     }
 
@@ -542,17 +542,17 @@ public:
         if (!L || ev.key.empty()) return;
         ensure_helpers(L);
         const std::string cmd = format_apply_world_event_lua(ev);
-        syms_.lua_dostring(L, cmd.c_str());
+        do_string(L, cmd.c_str());
     }
 
     std::vector<NpcSyncEntry> read_local_npc_states() override {
         lua_State* L = active_lua_state();
         if (!L) return {};
         ensure_helpers(L);
-        syms_.lua_dostring(L, "__psycoop_poll_npcs()");
+        do_string(L, "__psycoop_poll_npcs()");
         const std::string wire = read_global_string(L, "__psycoop_npc_states_csv");
         if (wire.empty()) return {};
-        syms_.lua_dostring(L, "__psycoop_npc_states_csv = ''");
+        do_string(L, "__psycoop_npc_states_csv = ''");
         return parse_npc_states_wire(wire);
     }
 
@@ -562,7 +562,7 @@ public:
         ensure_helpers(L);
         for (const auto& e : npcs) {
             const std::string cmd = format_apply_npc_state_lua(e);
-            syms_.lua_dostring(L, cmd.c_str());
+            do_string(L, cmd.c_str());
         }
     }
 
@@ -570,7 +570,7 @@ public:
         lua_State* L = active_lua_state();
         if (!L) return;
         ensure_helpers(L);
-        syms_.lua_dostring(L, paused ? "__psycoop_set_controls_paused(1)" : "__psycoop_set_controls_paused(0)");
+        do_string(L, paused ? "__psycoop_set_controls_paused(1)" : "__psycoop_set_controls_paused(0)");
     }
 
     bool is_in_hub_portal() const override {
@@ -597,7 +597,7 @@ public:
         ensure_helpers(L);
         std::string csv = read_global_string(L, "__psycoop_koth_spots_csv");
         if (csv.empty() && syms_.lua_dostring) {
-            syms_.lua_dostring(L, "if __psycoop_scan_koth_spots then __psycoop_scan_koth_spots(1) end");
+            do_string(L, "if __psycoop_scan_koth_spots then __psycoop_scan_koth_spots(1) end");
             csv = read_global_string(L, "__psycoop_koth_spots_csv");
         }
         return csv;
@@ -616,14 +616,14 @@ public:
         char cmd[96];
         std::snprintf(cmd, sizeof(cmd), "__psycoop_set_puppet_seeker(%u, %d)",
                       static_cast<unsigned>(global_index), is_seeker ? 1 : 0);
-        syms_.lua_dostring(L, cmd);
+        do_string(L, cmd);
     }
 
     bool execute_game_lua(const std::string& lua_chunk) override {
         lua_State* L = active_lua_state();
         if (!L) return false;
         ensure_helpers(L);
-        return syms_.lua_dostring(L, lua_chunk.c_str()) == 0;
+        return do_string(L, lua_chunk.c_str()) == 0;
     }
 
     void set_no_pause_menu(bool enable) const {
@@ -647,6 +647,17 @@ private:
         return syms_.get_global_state(vm);
     }
 
+    int do_string(lua_State* L, const char* code) const {
+        if (!syms_.lua_dostring) return -1;
+        if (syms_.lua_gettop && syms_.lua_settop) {
+            const int saved_top = syms_.lua_gettop(L);
+            const int rc = syms_.lua_dostring(L, code);
+            syms_.lua_settop(L, saved_top);
+            return rc;
+        }
+        return syms_.lua_dostring(L, code);
+    }
+
     void ensure_helpers(lua_State* L) const {
         if (g_mp_active.load(std::memory_order_relaxed) && syms_.game_app_slot && *syms_.game_app_slot && syms_.get_prefs) {
             std::uint8_t* prefs = syms_.get_prefs(*syms_.game_app_slot);
@@ -656,9 +667,9 @@ private:
         }
         if (read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) {
             for (const char* chunk : kSharedLuaHelperChunks) {
-                syms_.lua_dostring(L, chunk);
+                do_string(L, chunk);
             }
-            syms_.lua_dostring(L, keep_cutscenes_ ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
+            do_string(L, keep_cutscenes_ ? "__psycoop_keep_cutscenes = 1" : "__psycoop_keep_cutscenes = 0");
         }
     }
 

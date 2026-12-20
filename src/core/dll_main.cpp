@@ -1020,7 +1020,7 @@ void tick_win32_game_frame() {
         --s.menu_sound_resume_ticks;
         if (s.menu_sound_resume_ticks == 0 && mp_session_live && s.adapter.is_lua_ready()) {
             // Keep world audio live instead of muting when opening the native Escape/Journal menu in multiplayer
-            s.adapter.execute_game_lua("if SoundPauseNonMenu then SoundPauseNonMenu(0) end");
+            s.adapter.execute_game_lua("if SoundResumeAll then SoundResumeAll() end; if SoundResumeNonMenu then SoundResumeNonMenu() end");
         }
     }
     s.net.tick(s.adapter, dt);

@@ -148,13 +148,6 @@ target_link_libraries(psycoop_relay PRIVATE psycoopdx_core)
 
 if (PSYCOOPDX_BUILD_TESTS)
     enable_testing()
-    # The network fixtures use assert for both setup and verification.
-    # Keep them active even when CI builds the production library in Release.
-    if (MSVC)
-        add_compile_options(/UNDEBUG)
-    else()
-        add_compile_options(-UNDEBUG)
-    endif()
 
     add_executable(test_sync_table tests/test_sync_table.cpp)
     target_link_libraries(test_sync_table PRIVATE psycoopdx_core)
@@ -201,4 +194,27 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_decomp_adapter tests/test_decomp_adapter.cpp)
     target_link_libraries(test_decomp_adapter PRIVATE psycoopdx_core)
     add_test(NAME test_decomp_adapter COMMAND test_decomp_adapter)
+
+    # The network fixtures use assert for both setup and verification.
+    # Keep them active on test targets only, without leaking into production targets.
+    set(PSYCOOPDX_TEST_TARGETS
+        test_sync_table
+        test_net_protocol
+        test_loopback_session
+        test_gamemode_and_resilience
+        test_discovery_and_entities
+        test_win32_scanner
+        test_psynet
+        test_relay_server
+        test_security
+        test_lua_mod_host
+        test_decomp_adapter
+    )
+    foreach(test_target IN LISTS PSYCOOPDX_TEST_TARGETS)
+        if (MSVC)
+            target_compile_options(${test_target} PRIVATE /UNDEBUG)
+        else()
+            target_compile_options(${test_target} PRIVATE -UNDEBUG)
+        endif()
+    endforeach()
 endif()

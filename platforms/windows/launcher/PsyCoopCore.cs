@@ -964,6 +964,91 @@ namespace PsyCoopDX
             }
         }
 
+        static void StageBundledMods(string srcDir, string dstDir)
+        {
+            Directory.CreateDirectory(dstDir);
+            foreach (var file in Directory.GetFiles(srcDir))
+            {
+                var dstFile = Path.Combine(dstDir, Path.GetFileName(file));
+                if (!File.Exists(dstFile))
+                    File.Copy(file, dstFile, false);
+            }
+            foreach (var sub in Directory.GetDirectories(srcDir))
+            {
+                StageBundledMods(sub, Path.Combine(dstDir, Path.GetFileName(sub)));
+            }
+        }
+
+        static Dictionary<string, string> BuildInheritedGraphicsEnv(IDictionary<string, object> eg)
+        {
+            var env = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (eg == null) return env;
+
+            var lodRaw = (MiniJson.Str(eg, "lod_mode", "default") ?? "default").Trim().ToLowerInvariant();
+            string lod = (lodRaw == "default" || lodRaw == "extended" || lodRaw == "ultra" || lodRaw == "max") ? lodRaw : "default";
+
+            var fogRaw = (MiniJson.Str(eg, "fog_mode", "default") ?? "default").Trim().ToLowerInvariant();
+            string fog = (fogRaw == "default" || fogRaw == "far" || fogRaw == "minimal" || fogRaw == "off") ? fogRaw : "default";
+
+            double drawDist = Math.Max(1.0, Math.Min(4.0, MiniJson.Double(eg, "draw_distance_scale", 1.0)));
+
+            int afRaw = MiniJson.Int(eg, "anisotropic_filtering", 0);
+            int af = (afRaw == 0 || afRaw == 2 || afRaw == 4 || afRaw == 8 || afRaw == 16) ? afRaw : 0;
+
+            int msaaRaw = MiniJson.Int(eg, "msaa_samples", 0);
+            int msaa = (msaaRaw == 0 || msaaRaw == 2 || msaaRaw == 4 || msaaRaw == 8) ? msaaRaw : 0;
+
+            double mipBias = Math.Max(-2.0, Math.Min(0.0, MiniJson.Double(eg, "texture_lod_bias", 0.0)));
+
+            int fovRaw = MiniJson.Int(eg, "fov_override", 0);
+            int fov = fovRaw == 0 ? 0 : Math.Max(60, Math.Min(120, fovRaw));
+
+            double hudScale = Math.Max(0.5, Math.Min(1.0, MiniJson.Double(eg, "hud_scale", 1.0)));
+            bool hudAspect = MiniJson.Bool(eg, "hud_fix_aspect", false);
+
+            int blurRaw = MiniJson.Int(eg, "blur_quality", 1);
+            int blurQ = (blurRaw == 1 || blurRaw == 2 || blurRaw == 4 || blurRaw == 8) ? blurRaw : 1;
+
+            int shadowResRaw = MiniJson.Int(eg, "shadow_resolution", 1);
+            int shadowRes = (shadowResRaw == 1 || shadowResRaw == 2 || shadowResRaw == 4 || shadowResRaw == 8) ? shadowResRaw : 1;
+
+            double shadowDist = Math.Max(1.0, Math.Min(10.0, MiniJson.Double(eg, "shadow_distance_scale", 1.0)));
+            bool a2c = MiniJson.Bool(eg, "alpha_to_coverage", false);
+            bool trilinear = MiniJson.Bool(eg, "trilinear_filtering", false);
+            bool noBloom = MiniJson.Bool(eg, "disable_bloom", false);
+            bool noMotionBlur = MiniJson.Bool(eg, "disable_motion_blur", false);
+            bool noVolFog = MiniJson.Bool(eg, "disable_volume_fog", false);
+            bool noDistort = MiniJson.Bool(eg, "disable_screen_distortion", false);
+
+            bool isDefault =
+                lod == "default" && Math.Abs(drawDist - 1.0) < 0.001 && fog == "default" &&
+                af == 0 && msaa == 0 && Math.Abs(mipBias) < 0.001 && fov == 0 &&
+                Math.Abs(hudScale - 1.0) < 0.001 && !hudAspect && blurQ == 1 &&
+                shadowRes == 1 && Math.Abs(shadowDist - 1.0) < 0.001 && !a2c &&
+                !trilinear && !noBloom && !noMotionBlur && !noVolFog && !noDistort;
+            if (isDefault) return env;
+
+            env["PSY_GFX_LOD"] = lod;
+            env["PSY_GFX_DRAW_DIST"] = drawDist.ToString("0.00", CultureInfo.InvariantCulture);
+            env["PSY_GFX_FOG"] = fog;
+            env["PSY_GFX_AF"] = af.ToString(CultureInfo.InvariantCulture);
+            env["PSY_GFX_MSAA"] = msaa.ToString(CultureInfo.InvariantCulture);
+            env["PSY_GFX_MIP_BIAS"] = mipBias.ToString("0.00", CultureInfo.InvariantCulture);
+            env["PSY_GFX_FOV"] = fov.ToString(CultureInfo.InvariantCulture);
+            env["PSY_GFX_HUD_SCALE"] = hudScale.ToString("0.00", CultureInfo.InvariantCulture);
+            env["PSY_GFX_HUD_ASPECT"] = hudAspect ? "1" : "0";
+            env["PSY_GFX_BLUR_QUALITY"] = blurQ.ToString(CultureInfo.InvariantCulture);
+            env["PSY_GFX_SHADOW_RES"] = shadowRes.ToString(CultureInfo.InvariantCulture);
+            env["PSY_GFX_SHADOW_DIST"] = shadowDist.ToString("0.00", CultureInfo.InvariantCulture);
+            env["PSY_GFX_ALPHA_TO_COV"] = a2c ? "1" : "0";
+            env["PSY_GFX_TRILINEAR"] = trilinear ? "1" : "0";
+            env["PSY_GFX_NO_BLOOM"] = noBloom ? "1" : "0";
+            env["PSY_GFX_NO_MOTION_BLUR"] = noMotionBlur ? "1" : "0";
+            env["PSY_GFX_NO_VOLUME_FOG"] = noVolFog ? "1" : "0";
+            env["PSY_GFX_NO_DISTORTION"] = noDistort ? "1" : "0";
+            return env;
+        }
+
         public static void Launch(LaunchOptions opts)
         {
             var gameDir = (opts.GameDir ?? "").Trim();
@@ -985,16 +1070,15 @@ namespace PsyCoopDX
                 throw new InvalidOperationException("dinput8.dll was not found next to PsyCoopDX.exe or in the Psychonauts folder.");
             }
 
-            // Copy sample Lua mods folder into the game directory if not present yet.
+            // Stage bundled sample Lua mods recursively into <gameDir>\psycoopdx_mods without deleting user mods.
             var srcMods = Path.Combine(AppDir, "mods");
-            var dstMods = Path.Combine(gameDir, "mods");
-            if (Directory.Exists(srcMods) && !Directory.Exists(dstMods))
+            var dstMods = Path.Combine(gameDir, "psycoopdx_mods");
+            if (Directory.Exists(srcMods) &&
+                !string.Equals(Path.GetFullPath(srcMods), Path.GetFullPath(dstMods), StringComparison.OrdinalIgnoreCase))
             {
                 try
                 {
-                    Directory.CreateDirectory(dstMods);
-                    foreach (var f in Directory.GetFiles(srcMods, "*.lua"))
-                        File.Copy(f, Path.Combine(dstMods, Path.GetFileName(f)), false);
+                    StageBundledMods(srcMods, dstMods);
                 }
                 catch (Exception) { }
             }
@@ -1074,21 +1158,9 @@ namespace PsyCoopDX
                 var extra = (MiniJson.Str(plCfg, "extra_args", "") ?? "").Trim();
                 if (!string.IsNullOrEmpty(extra)) psi.Arguments = extra;
                 var eg = MiniJson.Dict(plCfg, "enhanced_graphics");
-                if (eg != null)
+                foreach (var kv in BuildInheritedGraphicsEnv(eg))
                 {
-                    var lod = MiniJson.Str(eg, "lod_mode");
-                    if (!string.IsNullOrEmpty(lod)) psi.EnvironmentVariables["PSY_GFX_LOD"] = lod;
-                    if (eg.ContainsKey("draw_distance_scale")) psi.EnvironmentVariables["PSY_GFX_DRAW_DIST"] = MiniJson.Double(eg, "draw_distance_scale", 1.0).ToString("0.00", CultureInfo.InvariantCulture);
-                    var fog = MiniJson.Str(eg, "fog_mode");
-                    if (!string.IsNullOrEmpty(fog)) psi.EnvironmentVariables["PSY_GFX_FOG"] = fog;
-                    if (eg.ContainsKey("anisotropic_filtering")) psi.EnvironmentVariables["PSY_GFX_AF"] = MiniJson.Int(eg, "anisotropic_filtering", 0).ToString(CultureInfo.InvariantCulture);
-                    if (eg.ContainsKey("msaa_samples")) psi.EnvironmentVariables["PSY_GFX_MSAA"] = MiniJson.Int(eg, "msaa_samples", 0).ToString(CultureInfo.InvariantCulture);
-                    if (eg.ContainsKey("texture_lod_bias")) psi.EnvironmentVariables["PSY_GFX_MIP_BIAS"] = MiniJson.Double(eg, "texture_lod_bias", 0.0).ToString("0.00", CultureInfo.InvariantCulture);
-                    if (eg.ContainsKey("fov_override")) psi.EnvironmentVariables["PSY_GFX_FOV"] = MiniJson.Int(eg, "fov_override", 0).ToString(CultureInfo.InvariantCulture);
-                    if (eg.ContainsKey("blur_quality")) psi.EnvironmentVariables["PSY_GFX_BLUR_QUALITY"] = MiniJson.Int(eg, "blur_quality", 1).ToString(CultureInfo.InvariantCulture);
-                    if (eg.ContainsKey("shadow_resolution")) psi.EnvironmentVariables["PSY_GFX_SHADOW_RES"] = MiniJson.Int(eg, "shadow_resolution", 1).ToString(CultureInfo.InvariantCulture);
-                    if (eg.ContainsKey("alpha_to_coverage")) psi.EnvironmentVariables["PSY_GFX_ALPHA_TO_COV"] = MiniJson.Bool(eg, "alpha_to_coverage", false) ? "1" : "0";
-                    if (eg.ContainsKey("trilinear_filtering")) psi.EnvironmentVariables["PSY_GFX_TRILINEAR"] = MiniJson.Bool(eg, "trilinear_filtering", false) ? "1" : "0";
+                    psi.EnvironmentVariables[kv.Key] = kv.Value;
                 }
                 var fixes = MiniJson.Dict(plCfg, "fixes");
                 bool uninv = fixes == null || MiniJson.Bool(fixes, "uninvert_camera", true);
@@ -1132,7 +1204,7 @@ namespace PsyCoopDX
         {
             if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir)) return 0;
             int removed = 0;
-            foreach (var name in new[] { "dinput8.dll", "psycoopdx.ini", "psycoopdx.log" })
+            foreach (var name in new[] { "dinput8.dll", "psycoopdx.ini", "psycoopdx.log", "psycoopdx-host.log", "psycoopdx-client.log", "psycoopdx-standby.log" })
             {
                 var p = Path.Combine(gameDir, name);
                 if (File.Exists(p))
@@ -1181,14 +1253,16 @@ namespace PsyCoopDX
             }
             var list = MiniJson.Parse(raw) as List<object>;
             if (list == null) return null;
-            var cur = ParseSemver("v" + ProductInfo.Version);
+            var bestVer = ParseSemver("v" + ProductInfo.Version);
+            ReleaseUpdateInfo bestInfo = null;
             foreach (var item in list)
             {
                 var rel = item as IDictionary<string, object>;
                 if (rel == null || MiniJson.Bool(rel, "draft")) continue;
                 var tag = (MiniJson.Str(rel, "tag_name", "") ?? "").Trim();
                 if (string.IsNullOrEmpty(tag)) continue;
-                if (Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ParseSemver(tag), cur) <= 0) return null;
+                var ver = ParseSemver(tag);
+                if (Comparer<Tuple<int, int, int, int, int>>.Default.Compare(ver, bestVer) <= 0) continue;
 
                 var htmlUrl = MiniJson.Str(rel, "html_url", ProductInfo.RepoUrl + "/releases");
                 if (!IsTrustedUrl(htmlUrl) || !htmlUrl.StartsWith("https://github.com/coreydwillis/psycoopdx/releases/", StringComparison.OrdinalIgnoreCase))
@@ -1210,9 +1284,67 @@ namespace PsyCoopDX
                         break;
                     }
                 }
-                return info;
+                bestVer = ver;
+                bestInfo = info;
             }
-            return null;
+            return bestInfo;
+        }
+
+        static void DownloadTrustedFile(string url, string dstPath, string userAgent)
+        {
+            const int maxRedirects = 5;
+            const long maxBytes = 256L * 1024 * 1024;
+            string currentUrl = url;
+            for (int hop = 0; hop <= maxRedirects; hop++)
+            {
+                if (!IsTrustedUrl(currentUrl))
+                    throw new InvalidOperationException("Blocked untrusted update URL.");
+
+                var req = (HttpWebRequest)WebRequest.Create(currentUrl);
+                req.UserAgent = userAgent;
+                req.AllowAutoRedirect = false;
+                req.Timeout = 60000;
+                req.ReadWriteTimeout = 60000;
+
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                {
+                    int code = (int)resp.StatusCode;
+                    if (code >= 300 && code < 400)
+                    {
+                        var loc = resp.Headers["Location"];
+                        if (string.IsNullOrEmpty(loc))
+                            throw new InvalidOperationException("Update redirect missing Location header.");
+                        Uri nextUri;
+                        if (!Uri.TryCreate(new Uri(currentUrl), loc, out nextUri) || !IsTrustedUrl(nextUri.AbsoluteUri))
+                            throw new InvalidOperationException("Blocked untrusted update redirect host.");
+                        currentUrl = nextUri.AbsoluteUri;
+                        continue;
+                    }
+                    if (code != 200)
+                        throw new InvalidOperationException("Update download returned HTTP " + code + ".");
+                    if (resp.ResponseUri != null && !IsTrustedUrl(resp.ResponseUri.AbsoluteUri))
+                        throw new InvalidOperationException("Blocked untrusted update response host.");
+
+                    using (var src = resp.GetResponseStream())
+                    using (var dst = File.Create(dstPath))
+                    {
+                        if (src == null)
+                            throw new InvalidOperationException("Empty update response stream.");
+                        var buf = new byte[128 * 1024];
+                        long total = 0;
+                        int n;
+                        while ((n = src.Read(buf, 0, buf.Length)) > 0)
+                        {
+                            total += n;
+                            if (total > maxBytes)
+                                throw new InvalidOperationException("Update download exceeded maximum allowed size.");
+                            dst.Write(buf, 0, n);
+                        }
+                    }
+                    return;
+                }
+            }
+            throw new InvalidOperationException("Too many redirects while downloading update.");
         }
 
         public static void DownloadAndRunUpdate(ReleaseUpdateInfo upd)
@@ -1226,10 +1358,14 @@ namespace PsyCoopDX
             var setupPath = Path.Combine(tmpDir, safeName);
 
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            using (var wc = new WebClient())
+            try
             {
-                wc.Headers[HttpRequestHeader.UserAgent] = "PsyCoopDX-WinLauncher/" + ProductInfo.Version;
-                wc.DownloadFile(upd.AssetUrl, setupPath);
+                DownloadTrustedFile(upd.AssetUrl, setupPath, "PsyCoopDX-WinLauncher/" + ProductInfo.Version);
+            }
+            catch
+            {
+                try { if (File.Exists(setupPath)) File.Delete(setupPath); } catch (Exception) { }
+                throw;
             }
 
             if (!string.IsNullOrEmpty(upd.Sha256))

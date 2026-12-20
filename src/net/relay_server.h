@@ -500,7 +500,10 @@ private:
                 return;
             }
             auto& room = it->second;
-            if (room.psynet2) return;
+            if (room.psynet2) {
+                send_text(transport_, dgram.from, "PSYRELAY1|ERROR|" + room.room_code + "|PSYNET2_REQUIRED");
+                return;
+            }
             // Coordinate simultaneous NAT hole-punching between Client and Host.
             // Clients are added to room.clients only if/when they actually send PSYR relay packets,
             // so direct-P2P clients never receive unwanted relayed traffic from other peers.
