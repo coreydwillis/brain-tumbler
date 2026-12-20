@@ -11,7 +11,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum CharacterPortraitExtractor {
-    public static let markerFileName = ".portraits_v3"
+    public static let markerFileName = ".portraits_v4"
 
     public static var defaultCacheDirectory: URL {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -89,6 +89,38 @@ public enum CharacterPortraitExtractor {
         "megacensor": (["SACU.ppf"], "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds"),
         "squirrel": (["CAGP.ppf"], "characters/squirrel.plb"),
         "salamander": (["CAGP.ppf"], "characters/salamander.plb"),
+        "collie": (["BVES.ppf", "BVRB.ppf"], "streetpainter_collie.dds"),
+        "dalmatian": (["BVES.ppf", "BVRB.ppf"], "streetpainter_dalmation.dds"),
+        "stbernard": (["BVES.ppf", "BVRB.ppf"], "streetpainter_stbernard.dds"),
+        "lampita": (["BVMA.ppf"], "characters/flamencodancer.plb"),
+        "bigcensor": (["SACU.ppf"], "characters/censorlevel2.plb"),
+        "bombcensor": (["SACU.ppf"], "characters/censorsuicide.plb"),
+        "pokeylope": (["ASLB.ppf"], "pokelope_sayline.dds"),
+        "milkman": (["MMI2.ppf"], "milkman.dds"),
+        "pigtaildancer": (["MIFL.ppf", "MILL.ppf"], "dancera.dds"),
+        "afrodancer": (["MIFL.ppf", "MILL.ppf"], "dancerb.dds"),
+        "conedancer": (["MIFL.ppf", "MILL.ppf"], "dancerd.dds"),
+        "tophatdancer": (["MIFL.ppf", "MILL.ppf"], "dancere.dds"),
+        "zealot": (["LOCB.ppf", "LOMA.ppf"], "lfczealot.dds"),
+        "lungfishofficer": (["LOMA.ppf"], "lfcpoliceman.dds"),
+        "lungfishlady": (["LOMA.ppf"], "lfcwoman.dds"),
+        "lungfishgent": (["LOMA.ppf"], "lfctophat.dds"),
+        "hellhound": (["THFB.ppf", "THMS.ppf"], "hellhound.dds"),
+        "thistle": (["THFB.ppf", "THMS.ppf"], "thistle.dds"),
+        "flower": (["THMS.ppf"], "flower.dds"),
+        "puppy": (["THMS.ppf"], "puppie.dds"),
+        "harpy": (["THFB.ppf", "THMS.ppf"], "harpie.dds"),
+        "birdie": (["THMS.ppf"], "birdie.dds"),
+        "snails": (["WWMA.ppf"], "wwsnail_sayline.dds"),
+        "carpenter": (["WWMA.ppf"], "carpenter_sayline.dds"),
+        "militia": (["WWMA.ppf"], "peasant_sayline.dds"),
+        "soldier": (["WWMA.ppf"], "soldier.dds"),
+        "cannon": (["WWMA.ppf"], "characters/walkingcannon.plb"),
+        "nightmare": (["MMI1.ppf", "MMI2.ppf"], "textures/leveltextures/mm_milkmanconspiracy/mm_healthbar_deamon.dds"),
+        "rat": (["ASUP.ppf"], "characters/as_rat.plb"),
+        "rabbit": (["MCTC.ppf"], "characters/meatcircus_bunny.plb"),
+        "seagull": (["CABH.ppf"], "characters/seagull.plb"),
+        "crow": (["ASLB.ppf"], "characters/crow.plb"),
     ]
 
     private static let atlasCrops: [String: (x: Int, y: Int, size: Int)] = [
@@ -96,6 +128,7 @@ public enum CharacterPortraitExtractor {
         "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds": (61, 6, 114),
         "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds": (61, 6, 114),
         "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds": (61, 6, 114),
+        "textures/leveltextures/mm_milkmanconspiracy/mm_healthbar_deamon.dds": (61, 6, 114),
     ]
 
     struct ModelView {
@@ -105,7 +138,7 @@ public enum CharacterPortraitExtractor {
         let textures: [String]
     }
 
-    // The animals have no portrait in the game, and their textures are unwrapped skins, so their models are drawn instead.
+    // These characters have no portrait in the game, and their textures are unwrapped skins, so their models are drawn instead.
     // One texture for each part of the model; "" skips a far-away copy.
     static let modelSize = 160
     static let modelViews: [String: ModelView] = [
@@ -117,6 +150,31 @@ public enum CharacterPortraitExtractor {
                                              textures: ["squirrel/furplate", "squirrel/squirrel", "", "", ""]),
         "characters/salamander.plb": ModelView(yaw: 1.3, pitch: 3.55, lookAt: (30, 14, -16), half: 27,
                                                textures: ["salamander/salamander"]),
+        "characters/flamencodancer.plb": ModelView(yaw: 0.4, pitch: 0.05, lookAt: (3, 384, 0), half: 52,
+            textures: ["flamenco dancer/flamencodancer_body", "flamenco dancer/flamencodancer_body", "flamenco dancer/flamencodancer_body", "flamenco dancer/flamencodancer_body", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head",
+                       "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head",
+                       "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head",
+                       "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head",
+                       "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "", "",
+                       "", "", "", "", "", "",
+                       "", "", "", "", "", "",
+                       "", "", ""]),
+        "characters/censorlevel2.plb": ModelView(yaw: 0.35, pitch: 0.05, lookAt: (0, 232, 10), half: 82,
+            textures: ["censor/level2censor_head", "censor/level2censor_head", "censor/level2censor_head", "censor/level2censor_head", "censor/level2censor_body", "censor/level2censor_body",
+                       "censor/level2censor_body", "", "", "", "censor/level2censor_head", "censor/level2censor_head"]),
+        "characters/censorsuicide.plb": ModelView(yaw: 0.35, pitch: 0.05, lookAt: (0, 60, 0), half: 48,
+            textures: ["censorsuicide/censorsuicide_reg", "censorsuicide/censorsuicide_reg"]),
+        "characters/walkingcannon.plb": ModelView(yaw: 0.35, pitch: 0.0, lookAt: (0, 262, -110), half: 150,
+            textures: ["walkingcannon/walkingcannon", "walkingcannon/walkingcannon", "walkingcannon/mean_eyes", "walkingcannon/walkingcannon"]),
+        "characters/as_rat.plb": ModelView(yaw: 0.6, pitch: 0.1, lookAt: (2, 24, 8), half: 34,
+            textures: ["as_rat/rat", "as_rat/rat", "as_rat/rat"]),
+        "characters/meatcircus_bunny.plb": ModelView(yaw: 0.4, pitch: 0.1, lookAt: (0, 46, 0), half: 56,
+            textures: ["meat bunny/meatbunnycircusmodel_uv", "meat bunny/meatbunnycircusmodel_uv", "meat bunny/meatbunnycircusmodel_uv"]),
+        "characters/seagull.plb": ModelView(yaw: 0.5, pitch: 0.05, lookAt: (2, 70, 12), half: 32,
+            textures: ["seagull/seagull", "seagull/seagull"]),
+        "characters/crow.plb": ModelView(yaw: 0.75, pitch: 0.0, lookAt: (0, 42, 20), half: 40,
+            textures: ["crow/crow", "crow/crow", "", "", "", "",
+                       "crow/crow"]),
     ]
 
     private static let modelCharacters = Set(sources.compactMap { id, source in

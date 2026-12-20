@@ -131,11 +131,11 @@ More: [Host a PsyNet 2 Server](psynet-2.md) and [Online Matchmaking Design](onli
 
 ## Playable Characters
 
-All 68 characters are built from **your own installed copy of the game**. The first time you play, psycoopdx reads the character models, animations, and voice lines out of your game's packfiles and caches what it needs locally ([where portraits go](game-files.md#character-portraits)). Nothing copyrighted is stored in this repository or in the release downloads.
+All 100 characters are built from **your own installed copy of the game**. The first time you play, psycoopdx reads the character models, animations, and voice lines out of your game's packfiles and caches what it needs locally ([where portraits go](game-files.md#character-portraits)). Nothing copyrighted is stored in this repository or in the release downloads.
 
 Because Raz's player entity crashes if you give it another character's skeleton, psycoopdx uses a different approach. It spawns a physics-disabled visual avatar with the chosen character's model, hides Raz's mesh, and drives the avatar's animations from Raz's movement. Animations are native where available and retargeted otherwise. If a character's model isn't available in the current level, it falls back to a tinted Raz model.
 
-More: [Game Modes & Characters](multiplayer-modes.md#all-68-playable-characters-available-in-every-level) and [Game Internals: Packfile Mesh & Skeleton Rules](game-internals.md#2-packfile-mesh--skeleton-rules-playable-characters).
+More: [Game Modes & Characters](multiplayer-modes.md#all-100-playable-characters-available-in-every-level) and [Game Internals: Packfile Mesh & Skeleton Rules](game-internals.md#2-packfile-mesh--skeleton-rules-playable-characters).
 
 ## Game Modes and the Mod API
 

@@ -32,7 +32,7 @@ Ever wanted to run around Whispering Rock with your friends? **psycoopdx** adds 
 
 - **Play the story together.** Everyone shares progress. Unlock a PSI power, earn a rank, or find a collectible, and the whole group gets it.
 - **Go where you want.** You don't have to stick together. One friend can be in the Milkman Conspiracy while you're in Black Velvetopia.
-- **Be anyone.** Play as Raz, Lili, Sasha, Milla, Coach Oleander, Boyd, Fred, Gloria, the campers, the bosses, and more. There are 68 characters, and every one works in every level.
+- **Be anyone.** Play as Raz, Lili, Sasha, Milla, Coach Oleander, Boyd, Fred, Gloria, the campers, the bosses, and more. There are 100 characters, and every one works in every level.
 - **Party games.** There are 15 modes beyond the story, including Hide & Seek, Tag, Battle Royale, Floor Is Lava, Boss Rush, races, and a relaxed Free-Roam Hangout with every power unlocked.
 - **Play with anyone.** Windows, Linux (including Steam Deck), and Mac players can all join the same game.
 - **Chat and goof around.** You get in-game chat, an emote wheel with character voice lines, a teammate radar, waypoint pings, and a photo mode.

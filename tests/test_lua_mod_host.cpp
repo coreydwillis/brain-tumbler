@@ -314,7 +314,7 @@ int main() {
 
         // Verify Lua 5.4 Mod API v2 (#66) & v0.9.69 Psychic Merits API
         assert(host_mods.load_mod_string("v2-api-host", R"lua(
-            assert(psy_character_count() == 68, "68 playable characters")
+            assert(psy_character_count() == 100, "100 playable characters")
             assert(psy_gamemode_count() == 15, "15 gamemodes")
             assert(psy_merit_count() == 10, "10 psychic merits")
             assert(psy_get_merit_count(0) == 0, "0 initial merits")
