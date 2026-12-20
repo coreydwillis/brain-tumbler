@@ -1012,12 +1012,16 @@ static id psycoop_next_event(id self, SEL _cmd, unsigned long long mask, id unti
         }
         bool command = false;
         bool repeat = false;
-        if (type == 10) { // key down
+        std::size_t key = 0;
+        if (type == 10 || type == 11) { // key down or up
+            key = reinterpret_cast<unsigned short (*)(id, SEL)>(objc_msgSend)(event, sel_registerName("keyCode"));
+        }
+        if (type == 10) {
             const auto flags = reinterpret_cast<unsigned long (*)(id, SEL)>(objc_msgSend)(event, sel_registerName("modifierFlags"));
             command = (flags & 0x00100000UL) != 0;
             repeat = reinterpret_cast<signed char (*)(id, SEL)>(objc_msgSend)(event, sel_registerName("isARepeat")) != 0;
         }
-        if (!filter_ns_event(overlay_mouse(), type, dx, dy, command, repeat)) break;
+        if (!filter_ns_event(overlay_mouse(), type, dx, dy, command, repeat, key)) break;
         event = s_orig_next_event(self, _cmd, mask, until, mode, dequeue);
     }
     return event;
