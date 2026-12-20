@@ -593,9 +593,9 @@ class LauncherSecurityTests(unittest.TestCase):
                 bad_lines.append(f"L{idx}: {line.strip()}")
         self.assertEqual(bad_lines, [], f"Unescaped '&' in GTK4 Adw markup: {bad_lines}")
 
-        # 68 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Asylum/Theater/Milkman/Meat Circus cast & bosses
-        self.assertEqual(len(CHARACTERS), 68)
-        self.assertEqual(len(CHARACTER_DETAILS), 68)
+        # 100 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Asylum/Theater/Milkman/Meat Circus cast & bosses
+        self.assertEqual(len(CHARACTERS), 100)
+        self.assertEqual(len(CHARACTER_DETAILS), 100)
         char_ids = {cid for cid, _ in CHARACTERS}
         for required in ("raz", "lili", "sheegor", "loboto", "gman", "gloria", "fred", "chloe",
                          "benny", "maloof", "mikhail", "phoebe", "quentin", "vernon", "matador", "napoleon",
@@ -778,6 +778,10 @@ class LauncherSecurityTests(unittest.TestCase):
             "knifethrower", "augustus", "demonbunny", "burlycensor", "bulldog", "knight",
             "milka", "chops", "elka", "bear", "cougar", "elodio",
             "linda", "megacensor", "squirrel", "salamander",
+            "collie", "dalmatian", "stbernard", "lampita", "bigcensor", "bombcensor", "pokeylope", "milkman",
+            "pigtaildancer", "afrodancer", "conedancer", "tophatdancer", "zealot", "lungfishofficer", "lungfishlady", "lungfishgent",
+            "hellhound", "thistle", "flower", "puppy", "harpy", "birdie", "snails", "carpenter",
+            "militia", "soldier", "cannon", "nightmare", "rat", "rabbit", "seagull", "crow",
         )
         reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
         cache_text = (repo / "src" / "mods" / "character_asset_cache.h").read_text(encoding="utf-8")
@@ -789,7 +793,7 @@ class LauncherSecurityTests(unittest.TestCase):
         swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
         win_data = (repo / "platforms" / "windows" / "launcher" / "PsyCoopData.cs").read_text(encoding="utf-8")
 
-        self.assertIn(".psycoopdx_cache_v15", cache_text)
+        self.assertIn(".psycoopdx_cache_v16", cache_text)
         self.assertIn("characters/clem.plb", reg_text)
         self.assertNotIn("characters/flounder.plb", reg_text)
         self.assertIn("characters/clem.plb", cache_text)
@@ -898,15 +902,14 @@ class LauncherSecurityTests(unittest.TestCase):
                 header = struct.pack("<11I", 0, 0, 0, 0, width, height, 1, 0, 0, 0, 0)
                 entry = struct.pack("<H", len(name)) + name + header + bytes([5, 20, 100, 255]) * (width * height)
                 atlases.setdefault(packs[0], bytearray(b"TPAK")).extend(entry)
-            models = bytearray(b"MPAK")
+            models = {}
             for cid in portraits._MODEL_CHARACTERS:
                 packs, path = portraits.CHARACTER_PORTRAIT_SOURCES[cid]
                 textures, _, _, (x, y, z), half = portraits._MODEL_VIEWS[path]
-                self.assertEqual(packs, ("CAGP.ppf",))
                 for texture in {t for t in textures if t}:
                     name = f"textures\\characters\\{texture}.dds".replace("/", "\\").encode("ascii") + b"\0"
                     header = struct.pack("<11I", 0, 0, 0, 0, 16, 16, 1, 0, 0, 0, 0)
-                    atlases.setdefault("CAGP.ppf", bytearray(b"TPAK")).extend(
+                    atlases.setdefault(packs[0], bytearray(b"TPAK")).extend(
                         struct.pack("<H", len(name)) + name + header + bytes([5, 20, 100, 255]) * 256)
                 # One square on the point the camera looks at, with a front and a back
                 corners = [(x - half / 2, y - half / 2, z), (x + half / 2, y - half / 2, z),
@@ -918,9 +921,10 @@ class LauncherSecurityTests(unittest.TestCase):
                     plb += struct.pack("<III10H", 0, 10, 4, 0, 1, 2, 3, 3, 1, 1, 0, 3, 2)
                 plb += bytes(64)
                 name = path.replace("/", "\\").encode("ascii") + b"\0"
-                models += struct.pack("<H", len(name)) + name + struct.pack("<HI", 3, len(plb)) + plb
+                models.setdefault(packs[0], bytearray(b"MPAK")).extend(
+                    struct.pack("<H", len(name)) + name + struct.pack("<HI", 3, len(plb)) + plb)
             for name, data in atlases.items():
-                (pack_dir / name).write_bytes(data + (models if name == "CAGP.ppf" else b"MPAK"))
+                (pack_dir / name).write_bytes(data + models.get(name, b"MPAK"))
 
             extracted = portraits.extract_character_portraits(root, cache)
             self.assertEqual(set(extracted), set(portraits.CHARACTER_PORTRAIT_SOURCES))
@@ -941,7 +945,7 @@ class LauncherSecurityTests(unittest.TestCase):
                 self.assertEqual(rows[1:5], bytes(4), cid)  # nothing in the corner
             self.assertTrue((cache / portraits.PORTRAIT_MARKER).is_file())
 
-    def test_every_launcher_draws_the_animals_from_the_same_angles(self):
+    def test_every_launcher_draws_the_models_from_the_same_angles(self):
         from psycoopdx_launcher import portraits
 
         root = Path(__file__).resolve().parent.parent
@@ -960,10 +964,10 @@ class LauncherSecurityTests(unittest.TestCase):
 
         repo = Path(__file__).resolve().parent.parent
 
-        # 1. Exact 68-character parity between CHARACTER_DETAILS and CHARACTER_PORTRAIT_SOURCES, with zero technical tags
+        # 1. Exact 100-character parity between CHARACTER_DETAILS and CHARACTER_PORTRAIT_SOURCES, with zero technical tags
         detail_ids = {c[0] for c in core.CHARACTER_DETAILS}
         portrait_ids = set(portraits.CHARACTER_PORTRAIT_SOURCES.keys())
-        self.assertEqual(len(detail_ids), 68)
+        self.assertEqual(len(detail_ids), 100)
         self.assertEqual(detail_ids, portrait_ids)
         banned_tags = ("All Levels", "Auto-Cached", "NPC Avatar", "Camp Kid Rig", "Neon Rig", "Unused Model")
         for cid, cname, crole, *_ in core.CHARACTER_DETAILS:

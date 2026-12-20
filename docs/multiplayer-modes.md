@@ -96,7 +96,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ---
 
-## All 68 Playable Characters (Available in Every Level)
+## All 100 Playable Characters (Available in Every Level)
 
 On first launch, PsyCoopDX caches the roster's models, textures, and animations in WorkResource from your installed copy of *Psychonauts*. Alternate characters use the same controls and abilities as Raz. Available animations and voice lines vary by character. Oversized models are scaled to fit the default gameplay camera.
 
@@ -172,13 +172,45 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 | `/char megacensor` | Mega Censor | `characters/megacensor.plb` |
 | `/char squirrel` | Camp Squirrel | `characters/squirrel.plb` |
 | `/char salamander` | Camp Salamander | `characters/salamander.plb` |
+| `/char collie` | Collie Painter | `characters/bvpaintercollie.plb` |
+| `/char dalmatian` | Dalmatian Painter | `characters/bvpainterdalmation.plb` |
+| `/char stbernard` | St. Bernard Painter | `characters/bvpainterstbernard.plb` |
+| `/char lampita` | Lampita Pasionado | `characters/flamencodancer.plb` |
+| `/char bigcensor` | Big Censor | `characters/censorlevel2.plb` |
+| `/char bombcensor` | Bomb Censor | `characters/censorsuicide.plb` |
+| `/char pokeylope` | Mr. Pokeylope | `characters/pokeylope.plb` |
+| `/char milkman` | The Milkman | `characters/milkman_andmilkcrate.plb` |
+| `/char pigtaildancer` | Pigtail Dancer | `characters/dancera.plb` |
+| `/char afrodancer` | Afro Dancer | `characters/dancerb.plb` |
+| `/char conedancer` | Cone Hat Dancer | `characters/dancerd.plb` |
+| `/char tophatdancer` | Top Hat Dancer | `characters/dancere.plb` |
+| `/char zealot` | Lungfish Zealot | `characters/lfcminizealot.plb` |
+| `/char lungfishofficer` | Lungfish Officer | `characters/lowrezlfcpoliceman.plb` |
+| `/char lungfishlady` | Lungfish Lady | `characters/lowrezlfcwoman.plb` |
+| `/char lungfishgent` | Lungfish Gentleman | `characters/lowrezlfctophat.plb` |
+| `/char hellhound` | Hellhound | `characters/hound.plb` |
+| `/char thistle` | Thistle | `characters/thistle.plb` |
+| `/char flower` | Happy Flower | `characters/flower.plb` |
+| `/char puppy` | Happy Puppy | `characters/puppies.plb` |
+| `/char harpy` | Harpy | `characters/harpie.plb` |
+| `/char birdie` | Happy Bird | `characters/birdie.plb` |
+| `/char snails` | Bucket of Snails | `characters/ww_bucketofsnails.plb` |
+| `/char carpenter` | Waterloo Carpenter | `characters/ww_carpenter.plb` |
+| `/char militia` | Peasant Militia | `characters/ww_militia.plb` |
+| `/char soldier` | Waterloo Soldier | `characters/ww_soldier.plb` |
+| `/char cannon` | Walking Cannon | `characters/walkingcannon.plb` |
+| `/char nightmare` | Nightmare | `characters/demon.plb` |
+| `/char rat` | Asylum Rat | `characters/as_rat.plb` |
+| `/char rabbit` | Circus Rabbit | `characters/meatcircus_bunny.plb` |
+| `/char seagull` | Seagull | `characters/seagull.plb` |
+| `/char crow` | Asylum Crow | `characters/crow.plb` |
 
 ## Synced Animations, Radial Emote Wheel, Native Particle FX & Held Items
 - **Emote Wheel (`B`, or `F2` > Open Emote Wheel):** Point the mouse at Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG and click. You can also use the arrow keys or `WASD`, then `Enter` or `Space`. Right-click, `Esc`, or `B` closes it. Your character and camera stay still while it's open. Each character uses its own animations and voice lines, listed in `src/mods/emote_tables.h`.
 - **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus the game's own `PalmBombFX` shockwave when a slam lands and `Global.Effects.RazDamageFX` hit sparks.
 - **Thought Bubble & Levitation:** Double-jump burst (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball (`Global.Effects.PsiBallRingsFX`), Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
 - **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionEmitterObject` swirling clouds for Confusion, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and psychic ring pulses + auras for Telekinesis & Clairvoyance.
-- **Cobweb Duster & Held Items:** Shown on all 68 characters, for you and for other players, with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles.
+- **Cobweb Duster & Held Items:** Shown on all 100 characters, for you and for other players, with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles.
 - **Psychic Waypoint Pings (`F5` / `⌥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.
 
 ## Interactive In-Game Chat & Quick Menu

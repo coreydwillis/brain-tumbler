@@ -52,6 +52,10 @@ inline constexpr EmoteAnimRow kEmoteAnimRows[] = {
     {"anims/bull/", {"anims/bull/wave.jan", "", "", "", "", "", "", ""}},
     {"anims/lungfish/", {"", "", "", "anims/lungfish/lungfishb_roar.jan", "", "", "", ""}},
     {"anims/matador/", {"anims/matador/matador_talk.jan", "", "", "", "anims/matador/matador_talk.jan", "", "anims/matador/matador_talk.jan", "anims/matador/matador_talk.jan"}},
+    {"anims/milladancers/", {"anims/milladancers/dancer_cheering.jan", "anims/milladancers/dancer_cheering_extended.jan", "anims/milladancers/dancer_dee_lite_dance_loop.jan", "anims/milladancers/dancer_bubble_taunt.jan", "", "", "anims/milladancers/dancer_swinging_arms_loop.jan", "anims/milladancers/dancer_groovin.jan"}},
+    {"anims/flamencodancer/", {"anims/flamencodancer/fldancer_throwrose.jan", "anims/flamencodancer/cheerleader_cheer.jan", "anims/flamencodancer/fldancer_dance.jan", "", "", "anims/flamencodancer/lampita_cry.jan", "", "anims/flamencodancer/cheerleader_cheer.jan"}},
+    {"anims/thistles/", {"anims/thistles/thistletalk.jan", "anims/thistles/act2_loop.jan", "anims/thistles/act1_loop.jan", "anims/thistles/thistlebasicmelee.jan", "", "anims/thistles/thistledizzy.jan", "anims/thistles/thistletalk.jan", "anims/thistles/act3_loop.jan"}},
+    {"anims/flowers/", {"anims/flowers/flowtalk.jan", "anims/flowers/act2_loop.jan", "anims/flowers/flowdance2.jan", "", "anims/flowers/flowtalk2.jan", "", "anims/flowers/flowtalk.jan", "anims/flowers/act3_loop.jan"}},
 };
 
 inline constexpr EmoteCueRow kEmoteCueRows[] = {
@@ -103,6 +107,21 @@ inline constexpr EmoteCueRow kEmoteCueRows[] = {
     {"KN", {"", "", "", "", "", "WWBD002KN@wwvoice", "WWBZ009KN@wwvoice", "WWBZ009KN@wwvoice"}},
     {"MP", {"", "CAAR015MP@cabhvoice", "", "CAGC004MP@cavoice", "", "CAGX001MP@calivoice", "", ""}},
     {"CP", {"MIAB002CP@mivoice", "", "MIAB002CP@mivoice", "BBBM017CP@bbvoice", "GLGO013CP@commonvoice", "", "", "CAPQ004CP@cagpvoice"}},
+    {"CL", {"BVCO004CL@bvvoice", "BVCO060CL@bvvoice", "", "BVCO018CL@bvvoice", "", "BVCO022CL@bvvoice", "BVCO076CL@bvvoice", "BVCO067CL@bvvoice"}},
+    {"SB", {"BVST061SB@bvvoice", "BVST007SB@bvvoice", "", "BVST016SB@bvvoice", "", "BVST064SB@bvvoice", "BVST003SB@bvvoice", "BVST018SB@bvvoice"}},
+    {"DA", {"BVDA006DA@bvvoice", "BVDA048DA@bvvoice", "", "BVDA060DA@bvvoice", "BVDA015DA@bvvoice", "BVDA066DA@bvvoice", "BVDA006DA@bvvoice", "BVDA048DA@bvvoice"}},
+    {"LA", {"", "BVCH003LA@bvvoice", "BVCH020LA@bvvoice", "BVCH024LA@bvvoice", "BVCH005LA@bvvoice", "BVVI012LA@bvvoice", "BVCH006LA@bvvoice", "BVCH009LA@bvvoice"}},
+    {"PL", {"ASAA001PL@asvoice", "ASAA013PL@asvoice", "", "ASAA014PL@asvoice", "", "ASAA000PL@asvoice", "ASSH013PL@asvoice", "ASAA013PL@asvoice"}},
+    {"DN", {"MIDD004DN@mivoice", "MIDD001DN@mivoice", "MIDD005DN@mivoice", "MIDD010DN@mivoice", "MIDD002DN@mivoice", "MIDD027DN@mivoice", "MIDD005DN@mivoice", "MIDD003DN@mivoice"}},
+    {"LC", {"", "LOCP005LC@lovoice", "", "LOCP036LC@lovoice", "", "LOCP006LC@lovoice", "", "LOCP029LC@lovoice"}},
+    {"LP", {"LOIN001LP@lovoice", "LOIN005LP@lovoice", "", "", "", "LOIN007LP@lovoice", "", "LOIN005LP@lovoice"}},
+    {"LY", {"LOIN002LY@lovoice", "", "", "", "", "LOIN006LY@lovoice", "", ""}},
+    {"HT", {"", "THAK010HT@thvoice", "", "THAL007HT@thvoice", "THAJ007HT@thvoice", "THAU003HT@thvoice", "", "THAL007HT@thvoice"}},
+    {"HF", {"THAZ002HF@thvoice", "THSD034HF@thvoice", "THSD104HF@thvoice", "", "THSD039HF@thvoice", "THAX001HF@thvoice", "", "THSD067HF@thvoice"}},
+    {"SN", {"", "WWBC003SN@wwvoice", "", "WWAO001SN@wwvoice", "", "WWAP000SN@wwvoice", "WWAQ000SN@wwvoice", "WWBC003SN@wwvoice"}},
+    {"CN", {"", "WWAX002CN@wwvoice", "", "WWAF001CN@wwvoice", "WWAR010CN@wwvoice", "WWAR004CN@wwvoice", "WWAK002CN@wwvoice", "WWAX002CN@wwvoice"}},
+    {"MM", {"", "WWAS004MM@wwvoice", "", "", "", "", "WWAS001MM@wwvoice", ""}},
+    {"SD", {"", "WWAW002SD@wwvoice", "", "WWBS005SD@wwvoice", "WWAV002SD@wwvoice", "WWBA004SD@wwvoice", "WWAW002SD@wwvoice", ""}},
 };
 
 // Ticks an emote stays on screen. Most gestures fit in about two seconds. Raz's wave starts with
