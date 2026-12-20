@@ -152,6 +152,9 @@ void test_never_stuck() {
     PSY_CHECK(mouse.capturing());
     std::this_thread::sleep_for(std::chrono::milliseconds(650)); // the game stopped drawing frames
     PSY_CHECK(!mouse.capturing());
+    mouse.focus_lost(); // the wheel still closes once frames resume
+    mouse.set_capturing(true);
+    PSY_CHECK(mouse.take().cancelled);
 }
 
 // The wheel pauses the player with the game's own on/off flag. It must put back what it found.

@@ -56,7 +56,8 @@ public:
     void focus_lost() {
         held_.store(false, std::memory_order_relaxed);
         hidden_keys_.fill(false);
-        if (capturing()) cancelled_.store(true, std::memory_order_relaxed);
+        // Not capturing(): the wheel is still open if the game has only stopped drawing.
+        if (capturing_.load(std::memory_order_acquire)) cancelled_.store(true, std::memory_order_relaxed);
     }
 
     // For key events on Linux and macOS, from the thread that reads them. Returns whether to hide a
