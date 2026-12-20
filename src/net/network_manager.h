@@ -319,6 +319,7 @@ private:
     void send_world_events_to_peer(std::uint8_t target_index);
     static std::string world_event_dedup_key(const WorldEvent& ev);
     static bool sanitize_world_event(WorldEvent& ev);
+    bool host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev);
     void flush_dirty_sync_tables();
     void check_peer_timeouts(EngineAdapter& adapter);
     void disconnect_peer(std::uint8_t peer_index, EngineAdapter& adapter, bool notify_others);
@@ -329,6 +330,7 @@ private:
     CharacterId effective_character_for_player(std::uint8_t global_index) const;
     void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);
     static void merge_saved(SavedProgression& dst, const SavedProgression& src);
+    static void clamp_saved_progression(SavedProgression& p);
 
     UdpTransport transport_;
     PsyNet psynet_;
@@ -447,6 +449,15 @@ private:
     std::vector<ActivePing> active_pings_;
     std::vector<std::string> pending_local_hud_;
     std::vector<CollectedRecord> pending_collected_records_;
+    // Per-sender limits on what a client may push into everyone's game and the co-op save.
+    struct SenderBudget {
+        float tokens = 0.0f;
+        double last_sec = -1.0;
+    };
+    std::array<SenderBudget, kMaxPlayers> world_event_budget_{};
+    std::array<SenderBudget, kMaxPlayers> combat_event_budget_{};
+    std::array<SenderBudget, kMaxPlayers> collect_budget_{};
+    static bool take_sender_budget(SenderBudget& b, float capacity, float per_sec);
     std::unordered_map<std::string, WorldEvent> world_events_;
     std::vector<std::string> world_event_order_;
     bool password_prompt_needed_ = false;

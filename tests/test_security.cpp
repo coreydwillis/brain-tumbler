@@ -2449,6 +2449,111 @@ int main() {
         hnet.stop();
     }
 
+    // 24y. The host checks a client's world events, collected items and progression before
+    //      applying, saving or relaying them to everyone else.
+    {
+        class CheckAdapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState state{};
+            std::vector<WorldEvent> applied;
+            std::vector<std::string> collected;
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+            void warp_to_level(const std::string& code) override { level = code; }
+            void apply_remote_world_event(const WorldEvent& ev) override { applied.push_back(ev); }
+            void mark_remote_entity_collected(const std::string& name) override { collected.push_back(name); }
+        };
+        CheckAdapter had, cad;
+        CoopNetworkManager hnet, cnet;
+        hnet.set_lan_broadcast_enabled(false);
+        cnet.set_lan_broadcast_enabled(false);
+        hnet.configure_world_entry(false, false, "CAMA", true, true);
+        PSY_CHECK(hnet.start_host(0, "CheckHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "CheckGuest"));
+        cad.level = "CASA";
+        auto pump = [&](int n) {
+            for (int i = 0; i < n; ++i) {
+                hnet.tick(had, 0.04f);
+                cnet.tick(cad, 0.04f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+        };
+        pump(25);
+        PSY_CHECK(cnet.is_connected());
+        PSY_CHECK(hnet.session().network_players()[cnet.local_global_index()].level_code == "CASA");
+        auto host_saw = [&](const std::string& key) {
+            for (const auto& ev : had.applied) {
+                if (ev.key == key) return true;
+            }
+            return false;
+        };
+
+        // Normal co-op events still go through.
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::SavedVar, "CA", "bLodgeDoorOpen", "1", true}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EntityMessage, "CASA", "LodgeDoor", "Open", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::InventoryItem, "CASA", "Duster", "Global.Props.CobwebDuster", false}));
+        // These don't: a per-player save key, a level the sender isn't in, a message the bridge
+        // never relays, and an item that isn't a prop.
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::SavedVar, "Global", "maxLives", "99", true}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EntityDestroy, "CAMA", "CampGate", "", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EntityMessage, "CASA", "Lili", "Teleport", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::InventoryItem, "CASA", "Boss", "global.characters.Linda", false}));
+        pump(10);
+        // The host is in CAMA, so it only stores the CASA door message; the count shows it was kept.
+        PSY_CHECK(host_saw("bLodgeDoorOpen") && host_saw("Duster"));
+        PSY_CHECK(!host_saw("maxLives") && !host_saw("Boss"));
+        PSY_CHECK(hnet.world_event_count() == 3);
+
+        // A burst far beyond normal play is cut off.
+        for (int i = 0; i < 120; ++i) {
+            cnet.publish_world_event(WorldEvent{WorldEventKind::GoalActivate, "", "FloodGoal" + std::to_string(i), "", false});
+        }
+        pump(10);
+        PSY_CHECK(hnet.world_event_count() < 3 + 120);
+
+        // A collected item scores once. Sending it again, or with an id that isn't its name's hash, does nothing.
+        (void)hnet.drain_collected_records();
+        PSY_CHECK(cnet.publish_collected_entity("CASA", "FigmentBunch07"));
+        pump(8);
+        PSY_CHECK(hnet.drain_collected_records().size() == 1);
+        EntityState again{};
+        again.entity_id = hash_entity_name("FigmentBunch07");
+        again.level_code = "CASA";
+        again.flags = kEntityCollected;
+        again.revision = 9;
+        again.entity_name = "FigmentBunch07";
+        cnet.publish_entity_state(again);
+        EntityState forged = again;
+        forged.entity_id = 12345;
+        forged.entity_name = "FigmentBunch08";
+        forged.revision = 1;
+        cnet.publish_entity_state(forged);
+        pump(8);
+        PSY_CHECK(hnet.drain_collected_records().empty());
+
+        // Progression from a peer stays within what the game can hold.
+        SavedProgression big{};
+        big.psi_rank = 65535;
+        big.unlocked_powers = 0xFFFFFFFFu;
+        big.collected_brains_mask = 0xFFFFFFFFu;
+        cnet.publish_saved_progression(big);
+        pump(8);
+        PSY_CHECK(hnet.saved_progression().psi_rank == 101);
+        PSY_CHECK(hnet.saved_progression().unlocked_powers == kPsiAll);
+        PSY_CHECK(hnet.saved_progression().collected_brains_mask == (1u << 19) - 1u);
+
+        cnet.stop();
+        hnet.stop();
+    }
+
     // 25. v0.9.62 Expanded Features: Psychic Hot Potato (12th Mode), Party Chaos Mutators,
     //     Random Party Mode & Multiplayer Lobby Map/Mode Voting
     {
