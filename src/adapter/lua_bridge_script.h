@@ -2942,6 +2942,7 @@ if __psycoop_helpers_loaded == 1 then return end
         elseif kind == "KILL" then
             if __psycoop_is_reserved_name(key) == 1 then return 0 end
         elseif kind == "INV" then
+            if __psycoop_is_reserved_name(key) == 1 then return 0 end
             if type(val) == "string" and val ~= "" and __psycoop_is_shareable_item_class(val) ~= 1 then return 0 end
         end
         return 1
@@ -3268,9 +3269,12 @@ R"lua(                Global.goalManager:deactivate(key)
                 end
                 if already == 0 then
                     local obj = nil
-                    if FindScriptObject then obj = FindScriptObject(key) end
-                    if obj and __psycoop_is_shareable_item_class(obj.Type) ~= 1 then obj = nil end
-                    if not obj and SpawnScript and val and val ~= "" then
+                    local found = nil
+                    if FindScriptObject then found = FindScriptObject(key) end
+                    -- Use an existing object only if it is a shareable item, and never spawn a
+                    -- new one over a name that's already taken by something else.
+                    if found and __psycoop_is_shareable_item_class(found.Type) == 1 then obj = found end
+                    if not found and SpawnScript and val and val ~= "" then
                         obj = SpawnScript(val, key)
                     end
                     if obj then
