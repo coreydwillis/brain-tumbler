@@ -17,6 +17,7 @@
 #include "ui/ingame_overlay_controller.h"
 
 #include <chrono>
+#include "net/packet.h"
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -37,22 +38,6 @@
 namespace {
 
 using namespace psycoop;
-
-// A room as the game registers it
-std::string register_msg(const std::string& code, const std::string& fields) {
-    return "PSYRELAY1|REGISTER3|" + code + "|" + fields + "|psychonauts|" + std::to_string(kProtocolVersion);
-}
-
-// Asks for the rooms, answers the challenge and returns the first reply
-std::string list_rooms(UdpTransport& tx, const Endpoint& to, PsyCoopRelayServer& srv) {
-    const std::string request = "PSYRELAY1|LIST3|psychonauts";
-    const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
-    send_str(tx, to, request);
-    const std::string challenge = recv_str(tx, srv);
-    if (challenge.rfind(prefix, 0) != 0) return challenge;
-    send_str(tx, to, request + "|" + challenge.substr(prefix.size()));
-    return recv_str(tx, srv);
-}
 
 class SecAdapter final : public EngineAdapter {
 public:
@@ -98,6 +83,23 @@ std::string recv_str(UdpTransport& rx, PsyCoopRelayServer& srv) {
     }
     return {};
 }
+
+// A room as the game registers it
+std::string register_msg(const std::string& code, const std::string& fields) {
+    return "PSYRELAY1|REGISTER3|" + code + "|" + fields + "|psychonauts|" + std::to_string(kProtocolVersion);
+}
+
+// Asks for the rooms, answers the challenge and returns the first reply
+std::string list_rooms(UdpTransport& tx, const Endpoint& to, PsyCoopRelayServer& srv) {
+    const std::string request = "PSYRELAY1|LIST3|psychonauts";
+    const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
+    send_str(tx, to, request);
+    const std::string challenge = recv_str(tx, srv);
+    if (challenge.rfind(prefix, 0) != 0) return challenge;
+    send_str(tx, to, request + "|" + challenge.substr(prefix.size()));
+    return recv_str(tx, srv);
+}
+
 
 } // namespace
 
@@ -1950,6 +1952,48 @@ int main() {
             if (l.find("dartnew/dance01.jan") != std::string::npos) saw_dance_anim = true;
         }
         PSY_CHECK(saw_dance_anim);
+
+        // The key that closed the wheel keeps the player paused until it's released
+        PSY_CHECK(overlay.locks_controls());
+        overlay.tick(kemote_enter, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(overlay.locks_controls());
+        overlay.tick(k0, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(!overlay.locks_controls());
+
+        // Mouse: right picks slot 2 (3 o'clock), down picks slot 4, and a click performs it
+        overlay.tick(kb, 0.04f, hnet, gm, had, chat_st, menu_st);
+        OverlayKeySnapshot aim{};
+        aim.mouse.dx = 80.0f;
+        overlay.tick(aim, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(menu_st.emote_wheel.selected_index == 2);
+        aim.mouse.dx = 0.0f;
+        aim.mouse.dy = 400.0f;
+        overlay.tick(aim, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(menu_st.emote_wheel.selected_index == 4);
+        OverlayKeySnapshot click{};
+        click.mouse.clicked = click.mouse.held = true;
+        had.ran_lua.clear();
+        overlay.tick(click, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(!overlay.is_emote_wheel_open() && !had.ran_lua.empty() && overlay.locks_controls());
+        // A button that never reports its release can't keep the player paused
+        click.mouse.clicked = false;
+        for (int i = 0; i < 25; ++i) overlay.tick(click, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(!overlay.locks_controls());
+
+        // Right click closes without an emote, and so does switching to another window
+        for (const bool lose_focus : {false, true}) {
+            overlay.tick(k0, 0.04f, hnet, gm, had, chat_st, menu_st);
+            overlay.tick(kb, 0.04f, hnet, gm, had, chat_st, menu_st);
+            PSY_CHECK(overlay.is_emote_wheel_open());
+            OverlayKeySnapshot stop{};
+            stop.focused = !lose_focus;
+            stop.mouse.cancelled = !lose_focus;
+            had.ran_lua.clear();
+            overlay.tick(stop, 0.04f, hnet, gm, had, chat_st, menu_st);
+            PSY_CHECK(!overlay.is_emote_wheel_open() && had.ran_lua.empty());
+            overlay.tick(k0, 0.04f, hnet, gm, had, chat_st, menu_st);
+            PSY_CHECK(!overlay.locks_controls());
+        }
 
         // Varied per-map King of the Mind spawns use scanned map-wide spots (not (0,0,0)!) and rotate across them
         gm.start_king_of_the_mind(hnet, &had, "CAMA", 120.0f, 150);

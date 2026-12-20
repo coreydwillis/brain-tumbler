@@ -2241,8 +2241,8 @@ struct ContentView: View {
                 }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("8-Slice Radial Emote Wheel").font(.headline)
-                        Text("Pick Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG with character-specific animations & voice lines.").font(.caption).foregroundColor(.secondary)
+                        Text("Emote Wheel").font(.headline)
+                        Text("Point with the mouse and click, or use the arrow keys and Enter. Your character stays still until you pick.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "B")

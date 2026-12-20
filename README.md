@@ -107,7 +107,7 @@ These work on top of the normal *Psychonauts* controls. In multiplayer, the nati
 | :--- | :--- | :--- |
 | Open the MP quick menu | `F2` | `⌥2` |
 | Chat or type a command | `F3` or `/` | `⌥3` or `/` |
-| Emote wheel (animations and voice lines, no `1-9` conflicts) | `B` | `B` |
+| Emote wheel (point with the mouse and click) | `B` | `B` |
 | Enter Hub or World Portals | `E` | `E` |
 | Cheer on your team (heals nearby friends in Co-op) | `F4` | `⌥4` |
 | Drop a waypoint marker | `F5` | `⌥5` |

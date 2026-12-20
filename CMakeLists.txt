@@ -199,6 +199,10 @@ if (PSYCOOPDX_BUILD_TESTS)
     target_link_libraries(test_lua_mod_host PRIVATE psycoopdx_core)
     add_test(NAME test_lua_mod_host COMMAND test_lua_mod_host)
 
+    add_executable(test_overlay_mouse tests/test_overlay_mouse.cpp)
+    target_link_libraries(test_overlay_mouse PRIVATE psycoopdx_core psycoopdx_lua54)
+    add_test(NAME test_overlay_mouse COMMAND test_overlay_mouse)
+
     add_executable(test_decomp_adapter tests/test_decomp_adapter.cpp)
     target_link_libraries(test_decomp_adapter PRIVATE psycoopdx_core)
     add_test(NAME test_decomp_adapter COMMAND test_decomp_adapter)
@@ -217,6 +221,7 @@ if (PSYCOOPDX_BUILD_TESTS)
         test_security
         test_lua_mod_host
         test_decomp_adapter
+        test_overlay_mouse
     )
     foreach(test_target IN LISTS PSYCOOPDX_TEST_TARGETS)
         if (MSVC)

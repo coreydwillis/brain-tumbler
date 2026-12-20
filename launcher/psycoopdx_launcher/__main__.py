@@ -1709,7 +1709,7 @@ def run_gui(
             for key_text, title, sub in [
                 ("F2", "Interactive Quick-Action Menu & Character Browser", f"Open the in-game menu to browse all {len(CHARACTER_DETAILS)} characters, drop portals, or adjust rules."),
                 ("F3 / /", "In-Game Chat & Slash-Command Console", "Type live chat or commands (/char, /char random, /warp, /mode, /invite, /help) with TAB autocomplete."),
-                ("B", "8-Slice Radial Emote Wheel (Anim & Voiceline)", "Pick Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG with character-specific animations & voice lines."),
+                ("B", "Emote Wheel", "Point with the mouse and click, or use the arrow keys and Enter. Your character stays still until you pick."),
                 ("F4", "Quick Emote & Co-op Psychic Rally", "Send a callout and restore 2 health to nearby teammates in Co-op."),
                 ("F5", "Drop Psychic Waypoint Ping", "Place a floating 3D Thought Bubble beacon + pulsing radar marker for teammates."),
                 ("F6", "Cycle Playable Character (2.5s Cooldown)", f"Switch characters during a game."),
