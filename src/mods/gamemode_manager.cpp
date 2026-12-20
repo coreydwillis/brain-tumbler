@@ -2949,9 +2949,17 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 if (p.connected) ++count;
             }
             if (net.relay_enabled() && !net.room_code().empty()) {
-                adapter->show_hud_message("[psycoopdx] Online Room Code: " + net.room_code() +
-                                          " (UDP:" + std::to_string(net.local_port()) + ", " +
-                                          std::to_string(count) + "/16 players)");
+                const std::string invite = net.online_invite();
+                if (!invite.empty()) {
+                    // The part after # lets friends check they reached this game and not a stand-in.
+                    adapter->show_hud_message("[psycoopdx] Invite: " + invite + " (" + std::to_string(count) +
+                                              "/16 players)");
+                } else {
+                    adapter->show_hud_message("[psycoopdx] Online Room Code: " + net.room_code() +
+                                              " (UDP:" + std::to_string(net.local_port()) + ", " +
+                                              std::to_string(count) + "/16 players)" +
+                                              (net.relay_host_verified() ? ", host verified" : ""));
+                }
             } else if (net.role() == NetworkRole::Host) {
                 adapter->show_hud_message("[psycoopdx] Hosting LAN on UDP:" + std::to_string(net.local_port()) +
                                           " (" + std::to_string(count) + "/16 players; visible on Join tab)");

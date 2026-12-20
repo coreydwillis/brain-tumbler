@@ -1054,6 +1054,7 @@ void ensure_win_runtime_initialized() {
                 }
             }
         } else if (cfg.mode == "client") {
+            s.net.set_relay_host_pin(cfg.host_fingerprint);
             const bool started = (!cfg.relay_host.empty() && !cfg.room_code.empty())
                 ? s.net.start_client_via_relay(cfg.relay_host, cfg.relay_port, cfg.room_code, cfg.player_name)
                 : s.net.start_client(cfg.host_ip, cfg.port, cfg.player_name);
