@@ -45,12 +45,9 @@ void test_pure_helpers() {
     assert(build_discord_join_secret("psynet.example.com", 0, "CAMP-482").empty());
     assert(build_discord_join_secret("-bad.example.com", 27779, "CAMP-482").empty());
 
-    const std::string secret = "psycoop://psynet.example.com:27779/CAMP-482";
-    const std::string party = build_discord_party_id(secret);
+    const std::string party = build_discord_party_id();
     assert(party.size() == 36 && party.rfind("psy-", 0) == 0);
-    assert(party == build_discord_party_id(secret));
-    assert(!contains(party, "CAMP"));
-    assert(build_discord_party_id("").empty());
+    assert(party != build_discord_party_id());   // random each session, never derived from the room
 
     assert(build_discord_handshake_json("123456789012345678") == "{\"v\":1,\"client_id\":\"123456789012345678\"}");
 }
@@ -126,9 +123,8 @@ void test_mode_labels() {
 void test_compute_state() {
     DiscordPresenceSettings ds;
     ds.app_id = "";  // stays off: compute_state still works, and no thread starts
-    ds.relay_host = "psynet.example.com";
+    ds.relay_host = "127.0.0.1";
     ds.relay_port = 27779;
-    ds.room_code = "CAMP-482";
     ds.public_listing = true;
     DiscordPresence dp;
     dp.configure(ds);
@@ -140,14 +136,26 @@ void test_compute_state() {
     const auto solo = dp.compute_state(idle, gm, "CASA");
     assert(!solo.in_session && solo.details == "Playing solo" && solo.join_secret.empty() && solo.party_id.empty());
 
+    // A LAN / direct-IP host: presence only, even with relay settings left in the config
+    CoopNetworkManager lan_host;
+    assert(lan_host.start_host(0, "LanRaz"));
+    const auto lan = dp.compute_state(lan_host, gm, "CASA");
+    assert(lan.in_session && lan.join_secret.empty() && lan.party_id.empty());
+
     CoopNetworkManager host;
+    host.configure_relay("127.0.0.1", 27779, "CAMP-482");
+    assert(host.relay_enabled());
     assert(host.start_host(0, "HostRaz"));
-    const auto hs = dp.compute_state(host, gm, "CASA");
+    DiscordPresence online;
+    online.configure(ds);
+    const auto hs = online.compute_state(host, gm, "CASA");
     assert(hs.in_session && hs.is_host);
-    assert(hs.join_secret == "psycoop://psynet.example.com:27779/CAMP-482");
-    assert(!hs.party_id.empty() && hs.party_size == 1 && hs.party_max == static_cast<int>(kMaxPlayers));
+    assert(hs.join_secret == "psycoop://127.0.0.1:27779/CAMP-482");
+    assert(hs.party_id.size() == 36 && hs.party_size == 1 && hs.party_max == static_cast<int>(kMaxPlayers));
     assert(hs.party_public);
     assert(hs.start_unix > 0);
+    // The party id stays the same for the whole session
+    assert(online.compute_state(host, gm, "CASB").party_id == hs.party_id);
 
     // Private rooms still get Invite to Join, but not the public Join button on profiles
     ds.public_listing = false;
@@ -161,13 +169,8 @@ void test_compute_state() {
     quiet.configure(ds);
     const auto q = quiet.compute_state(host, gm, "CASA");
     assert(q.join_secret.empty() && q.party_id.empty());
-
-    // LAN or direct IP: no relay, no secret (never hands out a home address)
-    ds.invites = true;
-    ds.relay_host.clear();
-    DiscordPresence lan;
-    lan.configure(ds);
-    assert(lan.compute_state(host, gm, "CASA").join_secret.empty());
+    host.stop();
+    lan_host.stop();
 }
 
 #ifndef _WIN32
@@ -230,7 +233,7 @@ void test_live_ipc() {
     st.in_session = true;
     st.details = "Floor Is Lava";
     st.state = "Basic Braining";
-    st.party_id = build_discord_party_id("psycoop://psynet.example.com:27779/LAVA-1");
+    st.party_id = build_discord_party_id();
     st.party_size = 2;
     st.party_max = 16;
     st.join_secret = "psycoop://psynet.example.com:27779/LAVA-1";

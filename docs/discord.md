@@ -19,7 +19,7 @@ Discord invites need the Discord desktop app. The browser version of Discord can
 ## How it works
 
 - No Discord SDK is shipped. The game talks to the Discord desktop app over its local socket (`discord-ipc-0` to `discord-ipc-9`), on a background thread so a missing or slow Discord never affects the frame rate. Code: `src/net/discord_presence.cpp`.
-- The game sets a Discord activity with a party (an id made from a hash of the invite, so it doesn't reveal the room code) and a join secret, which is the room's invite.
+- The game sets a Discord activity with a party (a random id for the session, so it doesn't reveal the room code) and a join secret, which is the room's invite.
 - Each launcher registers a `discord-<application id>` link so Discord can start it, subscribes to Discord's `ACTIVITY_JOIN` event, and passes the invite to its normal invite parser before joining. A Discord join can't do anything a pasted invite link couldn't. Code: `launcher/psycoopdx_launcher/discord_join.py`, `platforms/windows/launcher/DiscordJoin.cs`, `platforms/macos/Sources/LauncherCore/DiscordJoin.swift`.
 
 ## Setting up the Discord application (maintainers)

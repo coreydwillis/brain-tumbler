@@ -44,7 +44,7 @@ struct DiscordPresenceState {
     bool is_host = false;
     std::string details;           // e.g. "Hide & Seek"
     std::string state;             // e.g. "Whispering Rock Summer Camp"
-    std::string party_id;          // stable, non-secret id for the room (empty: no party)
+    std::string party_id;          // random id for this session (empty: no party)
     int party_size = 0;
     int party_max = 0;
     bool party_public = false;     // public parties let friends press Join on the profile
@@ -74,8 +74,8 @@ bool is_valid_discord_app_id(const std::string& id);
 std::string build_discord_join_secret(const std::string& relay_host, std::uint16_t relay_port,
                                       const std::string& room_code);
 
-// A party id that groups everyone in one room without revealing the room code.
-std::string build_discord_party_id(const std::string& join_secret);
+// A fresh random party id for one session (never derived from the room code).
+std::string build_discord_party_id();
 
 std::string build_discord_handshake_json(const std::string& app_id);
 std::string build_discord_set_activity_json(const DiscordPresenceState& st, long pid,
@@ -103,7 +103,6 @@ struct DiscordPresenceSettings {
     bool invites = true;             // add the party and Join button for online rooms
     std::string relay_host;          // from the launcher's config, for the invite
     std::uint16_t relay_port = 27779;
-    std::string room_code;
     bool public_listing = true;
 };
 
@@ -136,6 +135,7 @@ private:
     bool enabled_ = false;
     float accum_ = 1.0f;
     std::int64_t session_start_unix_ = 0;
+    std::string party_id_;
     bool was_in_session_ = false;
 
     std::mutex mu_;

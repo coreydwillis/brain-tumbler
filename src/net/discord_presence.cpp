@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <random>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -267,9 +268,14 @@ std::string build_discord_join_secret(const std::string& relay_host, std::uint16
     return "psycoop://" + relay_host + ":" + std::to_string(relay_port) + "/" + room_code;
 }
 
-std::string build_discord_party_id(const std::string& join_secret) {
-    if (join_secret.empty()) return {};
-    return "psy-" + sha256_hex("psycoopdx-discord-party:" + join_secret).substr(0, 32);
+std::string build_discord_party_id() {
+    // Random, not derived from the room: room codes are short enough that a hash of one could be
+    // reversed by trying them all.
+    std::random_device rd;
+    std::string seed;
+    for (int i = 0; i < 8; ++i) seed += std::to_string(rd()) + ":";
+    seed += std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    return "psy-" + sha256_hex("psycoopdx-discord-party:" + seed).substr(0, 32);
 }
 
 std::string build_discord_handshake_json(const std::string& app_id) {
@@ -414,6 +420,7 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
     }
     if (!was_in_session_) {
         was_in_session_ = true;
+        party_id_ = build_discord_party_id();
         session_start_unix_ = static_cast<std::int64_t>(
             std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
     }
@@ -425,16 +432,13 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
         if (p.connected) ++connected;
     }
 
-    if (settings_.invites) {
-        // Online rooms only: LAN addresses mean nothing to a friend elsewhere, and a direct
-        // IP would hand out the host's home address.
-        const std::string room = net.room_code().empty() ? settings_.room_code : net.room_code();
-        if (!settings_.relay_host.empty() && !room.empty()) {
-            st.join_secret = build_discord_join_secret(settings_.relay_host, settings_.relay_port, room);
-        }
+    if (settings_.invites && net.relay_enabled() && !net.room_code().empty()) {
+        // Only a live PsyNet session: LAN addresses mean nothing to a friend elsewhere, a direct
+        // IP would hand out the host's home address, and a relay that failed to resolve isn't in use.
+        st.join_secret = build_discord_join_secret(settings_.relay_host, settings_.relay_port, net.room_code());
     }
     if (!st.join_secret.empty()) {
-        st.party_id = build_discord_party_id(st.join_secret);
+        st.party_id = party_id_;
         st.party_size = connected < 1 ? 1 : connected;
         st.party_max = static_cast<int>(kMaxPlayers);
         st.party_public = st.is_host && settings_.public_listing;
