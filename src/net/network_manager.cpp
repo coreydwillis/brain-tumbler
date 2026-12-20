@@ -1492,15 +1492,19 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     // 4b. Drain any collectibles & world events (Global:save, goals, doors/switches/enemies)
     if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+        // A dedicated server's own idle character must never collect, open or trigger anything
+        // for the players, so its local events are drained and dropped.
+        const bool own_events_count = !dedicated_server();
         for (const auto& name : adapter.drain_local_collected_entities()) {
-            publish_collected_entity(last_local_level_, name);
+            if (own_events_count) publish_collected_entity(last_local_level_, name);
         }
         for (const auto& ev : adapter.drain_local_world_events()) {
-            publish_world_event(ev);
+            if (own_events_count) publish_world_event(ev);
         }
     }
 
-    if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_) && !local_character_applied_) {
+    if (lua_ready && !dedicated_server() && !last_local_level_.empty() &&
+        !is_intro_or_menu_level(last_local_level_) && !local_character_applied_) {
         bool applied = true;
         if (local_character_ != CharacterId::Raz) {
             applied = adapter.set_local_character(local_character_);
@@ -1547,7 +1551,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
 
     // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank/arrowheads
-    if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+    // (not a dedicated server's own: it isn't a player, so it unlocks nothing for anyone)
+    if (lua_ready && !dedicated_server() && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
         progression_poll_accum_ += dt_seconds;
         if (progression_poll_accum_ >= 0.5f) {
             progression_poll_accum_ = 0.0f;

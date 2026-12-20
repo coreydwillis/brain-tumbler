@@ -46,6 +46,15 @@ public:
     }
 
     bool execute_game_lua(const std::string& /*lua_chunk*/) override { return true; }
+
+    std::vector<std::string> pending_collects;
+    SavedProgression local_progress{};
+    std::vector<std::string> drain_local_collected_entities() override {
+        auto out = pending_collects;
+        pending_collects.clear();
+        return out;
+    }
+    SavedProgression read_local_saved_progression() const override { return local_progress; }
 };
 
 void step(CoopNetworkManager& host, MockEngineAdapter& host_ad,
@@ -126,6 +135,16 @@ int main() {
     assert(c1.session().network_players()[me].is_area_host);
     assert(host.session().network_players()[me].is_area_host);
     assert(!host.session().network_players()[0].is_area_host);
+    // The server's own idle character can't collect or unlock anything for the players
+    host_ad.pending_collects.push_back("Arrowhead_Bundle_7");
+    host_ad.local_progress.arrowheads = 500;
+    host_ad.local_progress.psi_rank = 40;
+    step(host, host_ad, c1, c1_ad, 20);
+    assert(host_ad.pending_collects.empty());   // drained...
+    assert(host.saved_progression().arrowheads == 0 && host.saved_progression().psi_rank < 40);   // ...and dropped
+    assert(c1.saved_progression().arrowheads == 0);
+    assert(host.entity_store().list_all_collected().empty());
+
     // Clients know it's a server too, so their lists and joins leave it out
     assert(c1.server_is_dedicated() && host.server_is_dedicated());
     assert(!c1.is_mode_player(0) && c1.is_mode_player(me));
