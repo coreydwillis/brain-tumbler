@@ -16,8 +16,8 @@ for attempt in {1..30}; do
         xdotool windowfocus --sync "$window"
         for page in join join-local host profile guide; do
             case "$page" in
-                join) xdotool key ctrl+1 ctrl+Page_Up; expected="Join Game — Online" ;;
-                join-local) xdotool key ctrl+Page_Down; expected="Join Game — Local" ;;
+                join) xdotool key ctrl+1 ctrl+Page_Up; expected="Join Game / Online" ;;
+                join-local) xdotool key ctrl+Page_Down; expected="Join Game / Local" ;;
                 host) xdotool key ctrl+2; expected="Host Game" ;;
                 profile) xdotool key ctrl+3; expected="Your Profile" ;;
                 guide) xdotool key ctrl+4; expected="Controls & Guide" ;;

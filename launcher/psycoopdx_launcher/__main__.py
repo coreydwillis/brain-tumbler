@@ -488,7 +488,7 @@ def run_gui(
             self.content_title.set_title(t)
             self.content_title.set_subtitle(sub)
             self.content_stack.set_visible_child_name(key)
-            self.set_title(f"{APP_NAME} — {t}")
+            self.set_title(f"{APP_NAME} / {t}")
             if key == "join":
                 self._on_join_tab_changed()
             self.split_view.set_show_content(True)
@@ -1430,7 +1430,7 @@ def run_gui(
             local = self.join_stack.get_visible_child_name() == "local"
             self.join_code_row.set_title("Invite or IP address" if local else "Room code or invite")
             if self.content_stack.get_visible_child_name() == "join":
-                self.set_title(f"{APP_NAME} — Join Game — {'Local' if local else 'Online'}")
+                self.set_title(f"{APP_NAME} / Join Game / {'Local' if local else 'Online'}")
 
         # ---- PAGE 3: YOUR PROFILE (Single place for Name, Character, and Game Folder) ----
 
