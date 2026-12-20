@@ -1425,6 +1425,7 @@ public enum GameLauncher {
         env["PSYCOOP_COMPACT_HUD"] = config.compactHud ? "1" : "0"
         env["PSYCOOP_DEDICATED_HOST"] = config.dedicatedHost ? "1" : "0"
         env["PSYCOOP_DEDICATED_SERVER"] = config.dedicatedServer ? "1" : "0"
+        env["PSYCOOP_SERVER_CONSOLE"] = "" // only psycoopdx-server (Linux) uses a console folder
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"
