@@ -215,6 +215,7 @@ def run_gui(
             self._host_ping_seq = 0
             self._join_ping_seq = 0
             self._online_query_seq = 0
+            self._online_answered_seq = 0
             self._online_poll_ticks = 0
             self._online_poll_running = False
             self._online_poll_misses = 0
@@ -2817,6 +2818,7 @@ def run_gui(
             suspended = getattr(self, "is_suspended", lambda: False)()  # GTK 4.12 and later
             if (
                 self._online_poll_running
+                or self._online_answered_seq != self._online_query_seq  # a refresh is still running
                 or suspended
                 or not self.join_stack.get_mapped()
                 or self.join_stack.get_visible_child_name() != "online"
@@ -2857,6 +2859,7 @@ def run_gui(
         ) -> bool:
             if req_seq != self._online_query_seq:
                 return False
+            self._online_answered_seq = req_seq
             if hasattr(self, "refresh_online_btn"):
                 self.refresh_online_btn.set_sensitive(True)
             self._online_rooms_cache = list(res.lobbies)
