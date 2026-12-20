@@ -108,6 +108,14 @@ struct CharacterVisualInfo {
         case "knight": return .init(role: "Waterloo Champion", usesRazRig: false, color: Color(red: 0.78, green: 0.82, blue: 0.90))
         case "milka": return .init(role: "Camp Secret Agent", usesRazRig: false, color: Color(red: 0.64, green: 0.42, blue: 0.88))
         case "chops": return .init(role: "Whispering Rock Camper", usesRazRig: false, color: Color(red: 0.94, green: 0.62, blue: 0.40))
+        case "elka": return .init(role: "Whispering Rock Camper", usesRazRig: false, color: Color(red: 0.71, green: 0.55, blue: 0.88))
+        case "bear": return .init(role: "Whispering Rock Wildlife", usesRazRig: false, color: Color(red: 0.67, green: 0.50, blue: 0.35))
+        case "cougar": return .init(role: "Whispering Rock Wildlife", usesRazRig: false, color: Color(red: 0.81, green: 0.68, blue: 0.47))
+        case "elodio": return .init(role: "Black Velvetopia Boss", usesRazRig: false, color: Color(red: 0.75, green: 0.31, blue: 0.34))
+        case "linda": return .init(role: "Lake Oblongata", usesRazRig: false, color: Color(red: 0.56, green: 0.62, blue: 0.39))
+        case "megacensor": return .init(role: "Mind Enemy", usesRazRig: false, color: Color(red: 0.74, green: 0.47, blue: 0.35))
+        case "squirrel": return .init(role: "Whispering Rock Wildlife", usesRazRig: false, color: Color(red: 0.89, green: 0.60, blue: 0.38))
+        case "salamander": return .init(role: "Whispering Rock Wildlife", usesRazRig: false, color: Color(red: 0.50, green: 0.70, blue: 0.52))
         default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
         }
     }
@@ -1020,6 +1028,9 @@ final class LauncherModel: ObservableObject {
             if info.ready {
                 recordRecentRelay("\(info.host):\(info.port)")
                 if pw.isEmpty,
+                   let directory = queriedOnlineRelay,
+                   directory.host.caseInsensitiveCompare(info.host) == .orderedSame,
+                   directory.port == info.port,
                    let match = onlineLobbies.first(where: {
                        $0.roomCode.caseInsensitiveCompare(info.roomCode) == .orderedSame && $0.hasPassword
                    }) {
@@ -2444,7 +2455,7 @@ struct ContentView: View {
 
             Section("In-Game Chat Commands") {
                 LabeledContent("/char <name> | /char random") {
-                    Text("All 60 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, luchadores, camp kids, etc.) or Option+2 -> Browse All 60 Characters")
+                    Text("All 68 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, luchadores, camp kids, etc.) or Option+2 -> Browse All Characters")
                         .font(.caption.monospaced())
                 }
                 LabeledContent("/goto <world> | /worlds") {

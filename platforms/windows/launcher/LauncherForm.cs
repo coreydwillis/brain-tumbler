@@ -1192,7 +1192,7 @@ namespace PsyCoopDX
                 "  B           8-Slice Radial Emote Wheel\r\n" +
                 "  F4          Quick-Chat & Psychic Rally (+2 Mental Health in Co-op)\r\n" +
                 "  F5          Drop 3D Psychic Waypoint Ping\r\n" +
-                "  F6          Cycle Playable Character (all 60)\r\n" +
+                "  F6          Cycle Playable Character\r\n" +
                 "  F7          Warp to Teammate\r\n" +
                 "  F8          Summon All Players to Your Level (Host)\r\n" +
                 "  TAB / F9    Player Roster, Ping (ms) & Scores\r\n" +
@@ -1883,25 +1883,22 @@ namespace PsyCoopDX
                 opts.RelayHost = online.Host;
                 opts.RelayPort = online.Port;
                 opts.RoomCode = online.RoomCode;
-                TryLaunch(opts);
+                var lobby = onlineLobbies.Find(l => l.HasPassword &&
+                    string.Equals(l.RoomCode, online.RoomCode, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(l.RelayHost, online.Host, StringComparison.OrdinalIgnoreCase) &&
+                    l.RelayPort == online.Port);
+                if (ReadJoinPassword(opts, lobby)) TryLaunch(opts);
                 return;
             }
 
-            var inv = PsyCoopCore.DecodeInviteCode(raw);
-            if (inv != null)
-            {
-                opts.HostIp = inv.Item1;
-                opts.Port = inv.Item2;
-                TryLaunch(opts);
-                return;
-            }
-
-            var direct = PsyCoopCore.ParseRelayHostPort(raw, 27777);
+            var direct = PsyCoopCore.DecodeInviteCode(raw) ?? PsyCoopCore.ParseRelayHostPort(raw, 27777);
             if (direct != null)
             {
                 opts.HostIp = direct.Item1;
                 opts.Port = direct.Item2;
-                TryLaunch(opts);
+                var lobby = lanLobbies.Find(l => l.HasPassword && l.Port == opts.Port &&
+                    string.Equals(l.Ip, opts.HostIp, StringComparison.OrdinalIgnoreCase));
+                if (ReadJoinPassword(opts, lobby)) TryLaunch(opts);
                 return;
             }
 
@@ -1915,9 +1912,7 @@ namespace PsyCoopDX
             var opts = CollectBaseOptions("client");
             opts.HostIp = lob.Ip;
             opts.Port = lob.Port;
-            opts.Password = lob.HasPassword ? PromptPassword(lob.ServerName) : "";
-            if (lob.HasPassword && opts.Password == null) return;
-            TryLaunch(opts);
+            if (ReadJoinPassword(opts, lob)) TryLaunch(opts);
         }
 
         void JoinSelectedOnlineLobby()
@@ -1937,9 +1932,15 @@ namespace PsyCoopDX
                 }
             }
             opts.RoomCode = lob.RoomCode;
-            opts.Password = lob.HasPassword ? PromptPassword(lob.ServerName) : "";
-            if (lob.HasPassword && opts.Password == null) return;
-            TryLaunch(opts);
+            if (ReadJoinPassword(opts, lob)) TryLaunch(opts);
+        }
+
+        bool ReadJoinPassword(LaunchOptions opts, LobbyEntry lobby)
+        {
+            if (lobby == null || !lobby.HasPassword || !string.IsNullOrWhiteSpace(opts.Password))
+                return true;
+            opts.Password = PromptPassword(lobby.ServerName);
+            return !string.IsNullOrWhiteSpace(opts.Password);
         }
 
         string PromptPassword(string serverName)
@@ -1967,12 +1968,17 @@ namespace PsyCoopDX
                 var ok = Theme.Button("Join", true).Fit(96);
                 ok.Size = new Size(Theme.S(ok.Width), Theme.S(ok.Height));
                 ok.Location = new Point(Theme.S(362) - ok.Width, Theme.S(102));
+                ok.Enabled = false;
+                box.Box.TextChanged += (o, e) => ok.Enabled = !string.IsNullOrWhiteSpace(box.Text);
                 ok.Click += (o, e) => dlg.DialogResult = DialogResult.OK;
                 var cancel = Theme.Button("Cancel").Fit(96);
                 cancel.Size = new Size(Theme.S(cancel.Width), Theme.S(cancel.Height));
                 cancel.Location = new Point(ok.Left - Theme.S(8) - cancel.Width, Theme.S(102));
                 cancel.Click += (o, e) => dlg.DialogResult = DialogResult.Cancel;
                 dlg.Controls.AddRange(new Control[] { cancel, ok });
+                dlg.AcceptButton = ok;
+                dlg.CancelButton = cancel;
+                dlg.ActiveControl = box.Box;
                 return dlg.ShowDialog(this) == DialogResult.OK ? box.Text : null;
             }
         }

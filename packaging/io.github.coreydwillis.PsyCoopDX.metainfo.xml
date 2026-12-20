@@ -55,6 +55,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.4.0" date="2026-12-19">
+      <description>
+        <p>Adds eight playable characters, reduces the size of oversized avatars, improves lobby invites and password prompts, and updates relay moderation and Boss Rush rewards.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-19">
       <description><p>PsyNet 2 adds encrypted online rooms, automatic ICE connections and a dedicated relay fallback. Use version 1.1 on all peers and the server.</p></description>
     </release>
@@ -139,7 +144,7 @@
     </release>
     <release version="0.9.70" date="2026-12-19">
       <description>
-        <p>Expands the playable character roster from 45 to 60 verified Psychonauts characters available across all 48 levels (character asset cache v13) and delivers four major stability, gameplay, audio, and sandboxing upgrades: adds Crispin Whytehead, Becky (Stagehand), Jasper Rolls (Critic), The Phantom, Den Mother, Rainbow Squirt, Kochamara (Ultra Coach), Knife Thrower, Augustus Aquato, Meat Circus Bunny, Burly Censor, Bulldog Painter, Hearty Knight, Milka Phage, and James Chops; fixes a Linux particle emitter cap crash (ParticleEmitterEntity.cpp:2293) with a bounded 6-slot emitter ring buffer and fixes Clem Foote's mesh path (characters/clem.plb); audits and fixes missing spawn voice lines, voice bank reloads, and non-Raz attack, hurt, jump, and landing SFX across all 60 characters; fixes Fun Physics Modifiers so Server Gravity, Player Speed (SetPlayerMovementScale + SetEntityAnimationMovementScale + PHYSICS_PC_RUN/WALK/CREEP), Character Scale (SetSkeletonScale + SetScale), and One-Hit KO (per-frame HP-drop enforcement) all work reliably in game; and hardens the Linux Flatpak sandbox (Issue #9) by removing --talk-name=org.freedesktop.Flatpak and running 32-bit Psychonauts cleanly inside the sandbox via org.freedesktop.Platform.Compat.i386 and org.freedesktop.Platform.GL32.</p>
+        <p>Expands the playable character roster from 45 to 60 verified Psychonauts characters available across all 48 levels (character asset cache v13) and delivers four major stability, gameplay, audio, and sandboxing upgrades: adds Crispin Whytehead, Becky (Stagehand), Jasper Rolls (Critic), The Phantom, Den Mother, Rainbow Squirt, Kochamara (Ultra Coach), Knife Thrower, Augustus Aquato, Meat Circus Bunny, Burly Censor, Bulldog Painter, Hearty Knight, Milka Phage, and James Chops; fixes a Linux particle emitter cap crash (ParticleEmitterEntity.cpp:2293) with a bounded 6-slot emitter ring buffer and fixes Clem Foote's mesh path (characters/clem.plb); audits and fixes missing spawn voice lines, voice bank reloads, and non-Raz attack, hurt, jump, and landing SFX across all 68 characters; fixes Fun Physics Modifiers so Server Gravity, Player Speed (SetPlayerMovementScale + SetEntityAnimationMovementScale + PHYSICS_PC_RUN/WALK/CREEP), Character Scale (SetSkeletonScale + SetScale), and One-Hit KO (per-frame HP-drop enforcement) all work reliably in game; and hardens the Linux Flatpak sandbox (Issue #9) by removing --talk-name=org.freedesktop.Flatpak and running 32-bit Psychonauts cleanly inside the sandbox via org.freedesktop.Platform.Compat.i386 and org.freedesktop.Platform.GL32.</p>
       </description>
     </release>
     <release version="0.9.69" date="2026-12-19">

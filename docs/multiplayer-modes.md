@@ -96,7 +96,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ---
 
-## All 60 Playable Characters (Available in Every Level)
+## All 68 Playable Characters (Available in Every Level)
 
 On first launch, `psycoopdx` extracts all 59 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched (or XAJP v201 retargeted) `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native walking/jumping animations (including walking atop the Levitation Thought Bubble ball), visible held items (including the Cobweb Duster, Dowsing Rod, Smelling Salts, Bacon, and Brainer), authentic character-specific voice & action sound effects, radial wheel emotes, and synced native Psychonauts particle FX across all 48 levels on Linux, macOS, and Windows.
 
@@ -164,13 +164,21 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 | `/char knight` | Hearty Knight | `characters/ww_heartyknight.plb` |
 | `/char milka` | Milka Phage | `characters/milka.plb` |
 | `/char chops` | James Chops | `characters/chops.plb` |
+| `/char elka` | Elka Doom | `characters/elka.plb` |
+| `/char bear` | Camp Bear | `characters/bear.plb` |
+| `/char cougar` | Camp Cougar | `characters/cougar.plb` |
+| `/char elodio` | El Odio | `characters/bull.plb` |
+| `/char linda` | Linda | `characters/lungfish.plb` |
+| `/char megacensor` | Mega Censor | `characters/megacensor.plb` |
+| `/char squirrel` | Camp Squirrel | `characters/squirrel.plb` |
+| `/char salamander` | Camp Salamander | `characters/salamander.plb` |
 
 ## Synced Animations, Radial Emote Wheel, Native Particle FX & Held Items
 - **Interactive 8-Slice Radial Emote Wheel (`B` key or `F2 -> Open Emote Wheel`):** Choose from **Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, and GG** via `1`-`8` or Arrows/`WASD` + `Enter`. Each slice plays a character-specific animation (including Raz's native `idle_bowandwave.jan`, `etherdance.jan`, `dance01.jan`, `dartidleshrug.jan`, `kissbrain_idle.jan`, Bobby Zilch's iconic `"Eh, eh-heh! Eh, eh, eh-eh!"` taunt `BBLI009BZ` + `a_taunt01.jan`, Raz's `"Eh, eh-eh! Eh, eh, eheh!"` taunt `BBAP008RA` + `rail_taunt_spineja_1.jan`, and NPC/Camp Kid dances & gestures) paired with an authentic character voiceline synced to nearby teammates!
 - **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus native `Global.Effects.PsiBlastHitFX` ground shockwaves and `Global.Effects.RazDamageFX` hit sparks.
 - **Thought Bubble & Levitation:** Double-jump burst (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball (`Global.Effects.PsiBallRingsFX`), Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
 - **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionEmitterObject` swirling clouds for Confusion, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and psychic ring pulses + auras for Telekinesis & Clairvoyance.
-- **Cobweb Duster & Held Items:** Visible on ALL 60 characters locally AND replicated to remote players with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles!
+- **Cobweb Duster & Held Items:** Visible on ALL 68 characters locally AND replicated to remote players with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles!
 - **Psychic Waypoint Pings (`F5` / `⌥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.
 
 ## Interactive In-Game Chat & Quick Menu
@@ -183,7 +191,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), worlds (`/goto `, `/warp `, `/dropportal `, `/seekermap `), modes (`/mode `), `/portal on|off`, `/freeroam on|off`, `/caughtjoin on|off`, and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
 
 ## Chat Commands Reference
-- `/char <name>` - Switch playable character (type `/char` alone to list all 60 short names, or `/char random` for a surprise pick)
+- `/char <name>` - Switch playable character (type `/char` alone to list all character IDs, or `/char random` for a surprise pick)
 - `/goto <world>` - Travel independently to any of the 48 playable levels using friendly names (`camp`, `cabins`, `beach`, `lodge`, `sasha`, `tumbler`, `milla`, `lungfish`, `milkman`, `theater`, `waterloo`, `velvetopia`, `asylum`, `loboto`, `meat`, etc.) or codes (`SACU`, `MMI1`, `CAMA_NIGHT`, etc.); blocked during active competitive rounds
 - `/hub` (alias `/camp`) - Always exit the current map and return straight to the Whispering Rock Main Grounds hub (`CAMA`)
 - `/cu` (aliases `/unconscious`, `/doors`) - Enter Psychonauts' Collective Unconscious door room with all 10 Mental World doors unlocked

@@ -299,6 +299,14 @@ public enum PsyCoopCatalog {
         .init(id: "knight", displayName: "Hearty Knight"),
         .init(id: "milka", displayName: "Milka Phage"),
         .init(id: "chops", displayName: "James Chops"),
+        .init(id: "elka", displayName: "Elka Doom"),
+        .init(id: "bear", displayName: "Camp Bear"),
+        .init(id: "cougar", displayName: "Camp Cougar"),
+        .init(id: "elodio", displayName: "El Odio"),
+        .init(id: "linda", displayName: "Linda"),
+        .init(id: "megacensor", displayName: "Mega Censor"),
+        .init(id: "squirrel", displayName: "Camp Squirrel"),
+        .init(id: "salamander", displayName: "Camp Salamander"),
     ]
 
     public static let gamemodes: [GameModeOption] = [

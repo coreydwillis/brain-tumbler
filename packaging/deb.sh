@@ -70,7 +70,7 @@ Recommends: desktop-file-utils
 Suggests: gamescope, libc6-i386
 Description: Online cooperative and multiplayer mod for Psychonauts (2005)
  Play Psychonauts (2005) online with friends with shared campaign progression,
- 60 playable characters, 15 game modes, and LAN or PsyNet Relay lobbies.
+ 68 playable characters, 15 game modes, and LAN or PsyNet Relay lobbies.
 EOF
 
 cat > "$root/DEBIAN/postinst" <<'EOF'

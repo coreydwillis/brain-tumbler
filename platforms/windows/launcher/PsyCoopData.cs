@@ -111,6 +111,14 @@ namespace PsyCoopDX
             new CharacterEntry("knight", "Hearty Knight", "Waterloo Champion", "#c7d1e6"),
             new CharacterEntry("milka", "Milka Phage", "Camp Secret Agent", "#a36be0"),
             new CharacterEntry("chops", "James Chops", "Whispering Rock Camper", "#f09e66"),
+            new CharacterEntry("elka", "Elka Doom", "Whispering Rock Camper", "#b58ce0"),
+            new CharacterEntry("bear", "Camp Bear", "Whispering Rock Wildlife", "#ac8059"),
+            new CharacterEntry("cougar", "Camp Cougar", "Whispering Rock Wildlife", "#cfad77"),
+            new CharacterEntry("elodio", "El Odio", "Black Velvetopia Boss", "#be4e56"),
+            new CharacterEntry("linda", "Linda", "Lake Oblongata", "#8f9f63"),
+            new CharacterEntry("megacensor", "Mega Censor", "Mind Enemy", "#bc7959"),
+            new CharacterEntry("squirrel", "Camp Squirrel", "Whispering Rock Wildlife", "#e29a61"),
+            new CharacterEntry("salamander", "Camp Salamander", "Whispering Rock Wildlife", "#7fb384"),
         };
 
         public static readonly WorldCategory[] WorldCategories =

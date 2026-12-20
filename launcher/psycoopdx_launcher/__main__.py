@@ -1800,7 +1800,7 @@ def run_gui(
 
             cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
             for cmd, desc in [
-                ("/char <name>  |  /char random", "Switch across all 60 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, etc.) or open F2 -> Browse All 60 Characters"),
+                ("/char <name>  |  /char random", "Switch across all 68 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, etc.) or open F2 -> Browse All Characters"),
                 ("/goto <world>  |  /hub  |  /worlds", "Jump directly to any of the 48 playable levels (Party Modes / Free-Roam), or exit any map back to Main Campgrounds"),
                 ("/save  |  /freeroam <on|off>", "Save Co-op Campaign progress to your active slot, or toggle Gated vs Free-Roam Override (Host)"),
                 ("/hidetime <sec>  |  /roundtime <sec>  |  /seekers <1-3>  |  /caughtjoin <on|off>  |  /seekermap <world>", "Customize Hide & Seek / Tag / Infection timers, seeker counts, caught-become-seekers, and Seeker Start Map (Host)"),
@@ -3152,7 +3152,8 @@ def run_gui(
                 return
             if info.kind == "room_code":
                 if info.ready:
-                    if not pw:
+                    relay_host, relay_port = self._online_relay_target
+                    if not pw and (info.host.lower(), info.port) == (relay_host.lower(), relay_port):
                         for rm in self._online_rooms_cache:
                             if rm.room_code.lower() == info.room_code.lower() and rm.has_password:
                                 self._prompt_password_for_server(

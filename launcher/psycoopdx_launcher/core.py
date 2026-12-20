@@ -80,6 +80,14 @@ CHARACTERS: tuple[tuple[str, str], ...] = (
     ("knight", "Hearty Knight"),
     ("milka", "Milka Phage"),
     ("chops", "James Chops"),
+    ("elka", "Elka Doom"),
+    ("bear", "Camp Bear"),
+    ("cougar", "Camp Cougar"),
+    ("elodio", "El Odio"),
+    ("linda", "Linda"),
+    ("megacensor", "Mega Censor"),
+    ("squirrel", "Camp Squirrel"),
+    ("salamander", "Camp Salamander"),
 )
 
 # (id, display_name, role_subtitle, uses_raz_rig, accent_hex)
@@ -144,6 +152,14 @@ CHARACTER_DETAILS: tuple[tuple[str, str, str, bool, str], ...] = (
     ("knight", "Hearty Knight", "Waterloo Champion", False, "#c7d1e6"),
     ("milka", "Milka Phage", "Camp Secret Agent", False, "#a36be0"),
     ("chops", "James Chops", "Whispering Rock Camper", False, "#f09e66"),
+    ("elka", "Elka Doom", "Whispering Rock Camper", False, "#b58ce0"),
+    ("bear", "Camp Bear", "Whispering Rock Wildlife", False, "#ac8059"),
+    ("cougar", "Camp Cougar", "Whispering Rock Wildlife", False, "#cfad77"),
+    ("elodio", "El Odio", "Black Velvetopia Boss", False, "#be4e56"),
+    ("linda", "Linda", "Lake Oblongata", False, "#8f9f63"),
+    ("megacensor", "Mega Censor", "Mind Enemy", False, "#bc7959"),
+    ("squirrel", "Camp Squirrel", "Whispering Rock Wildlife", False, "#e29a61"),
+    ("salamander", "Camp Salamander", "Whispering Rock Wildlife", False, "#7fb384"),
 )
 
 LAUNCHER_PREFS_PATH = Path.home() / ".local" / "share" / "psycoopdx" / "launcher.json"

@@ -552,9 +552,9 @@ class LauncherSecurityTests(unittest.TestCase):
                 bad_lines.append(f"L{idx}: {line.strip()}")
         self.assertEqual(bad_lines, [], f"Unescaped '&' in GTK4 Adw markup: {bad_lines}")
 
-        # 60 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Asylum/Theater/Milkman/Meat Circus cast & bosses
-        self.assertEqual(len(CHARACTERS), 60)
-        self.assertEqual(len(CHARACTER_DETAILS), 60)
+        # 68 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Asylum/Theater/Milkman/Meat Circus cast & bosses
+        self.assertEqual(len(CHARACTERS), 68)
+        self.assertEqual(len(CHARACTER_DETAILS), 68)
         char_ids = {cid for cid, _ in CHARACTERS}
         for required in ("raz", "lili", "sheegor", "loboto", "gman", "gloria", "fred", "chloe",
                          "benny", "maloof", "mikhail", "phoebe", "quentin", "vernon", "matador", "napoleon",
@@ -728,14 +728,15 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertIn("/readycheck", win_cs)
         self.assertIn("/merits", win_cs)
 
-    def test_v0970_60_character_roster_parity(self):
-        """Verify all 15 new characters (total 60), Clem mesh, SFX fixes, physics fixes, and Flatpak sandboxing."""
+    def test_world_character_roster_parity(self):
+        """Verify built-in character additions, asset caching, physics fixes and Flatpak sandboxing."""
         import re as _re
         repo = Path(__file__).resolve().parent.parent
         new_ids = (
             "crispin", "becky", "jasper", "phantom", "denmother", "squirt", "kochamara",
             "knifethrower", "augustus", "demonbunny", "burlycensor", "bulldog", "knight",
-            "milka", "chops",
+            "milka", "chops", "elka", "bear", "cougar", "elodio",
+            "linda", "megacensor", "squirrel", "salamander",
         )
         reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
         cache_text = (repo / "src" / "mods" / "character_asset_cache.h").read_text(encoding="utf-8")
@@ -747,7 +748,7 @@ class LauncherSecurityTests(unittest.TestCase):
         swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
         win_data = (repo / "platforms" / "windows" / "launcher" / "PsyCoopData.cs").read_text(encoding="utf-8")
 
-        self.assertIn(".psycoopdx_cache_v13", cache_text)
+        self.assertIn(".psycoopdx_cache_v14", cache_text)
         self.assertIn("characters/clem.plb", reg_text)
         self.assertNotIn("characters/flounder.plb", reg_text)
         self.assertIn("characters/clem.plb", cache_text)
@@ -800,10 +801,10 @@ class LauncherSecurityTests(unittest.TestCase):
 
         repo = Path(__file__).resolve().parent.parent
 
-        # 1. Exact 60-character parity between CHARACTER_DETAILS and CHARACTER_PORTRAIT_SOURCES, with zero technical tags
+        # 1. Exact 68-character parity between CHARACTER_DETAILS and CHARACTER_PORTRAIT_SOURCES, with zero technical tags
         detail_ids = {c[0] for c in core.CHARACTER_DETAILS}
         portrait_ids = set(portraits.CHARACTER_PORTRAIT_SOURCES.keys())
-        self.assertEqual(len(detail_ids), 60)
+        self.assertEqual(len(detail_ids), 68)
         self.assertEqual(detail_ids, portrait_ids)
         banned_tags = ("All Levels", "Auto-Cached", "NPC Avatar", "Camp Kid Rig", "Neon Rig", "Unused Model")
         for cid, cname, crole, *_ in core.CHARACTER_DETAILS:
