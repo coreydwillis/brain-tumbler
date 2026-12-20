@@ -274,10 +274,10 @@ namespace PsyCoopDX
             if (UsesSharedRoundLength(mode)) details.Add(Math.Min(600, Math.Max(30, round)) + "s round");
             if (UsesSharedScoreGoal(mode))
                 details.Add(Math.Min(mode == "figment_hunt" ? 1000 : 500, Math.Max(50, score)) + " pts to win");
-            if (mode == "bounty_hunt") details.Add("150s round Â· 250 pts to win");
+            if (mode == "bounty_hunt") details.Add("150s round · 250 pts to win");
             if (mode == "battle_royale") details.Add("180s after the sky-drop");
             if (mode == "hot_potato") details.Add("Starts with a 15s fuse");
-            return string.Join(" Â· ", details);
+            return string.Join(" · ", details);
         }
 
         public static readonly ModeEntry[] Modes =

@@ -2,22 +2,22 @@
 
 ## Built-In Game Modes
 
-Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows) / **`âŒ¥-`** (macOS), and start/restart competitive rounds with **`F10`** / **`âŒ¥0`**:
+Switch modes before launch or live in-game as Host with **`F11`** (Linux/Windows) / **`⌥-`** (macOS), and start/restart competitive rounds with **`F10`** / **`⌥0`**:
 
 ### 1. Co-op Campaign (`coop`)
 Explore Whispering Rock and Mental Worlds together or independently while sharing PSI powers, PSI rank, arrowheads, collectibles, broken objects, quest goals, doors/switches, shared inventory items, and 10 Hz Area-Host NPC/enemy sync.
 - **Natural Gated Progression (Default):** Co-op Campaign starts at Whispering Rock Main Grounds (`CAMA`) and respects Psychonauts' natural gated world progression unless the Host enables **Override Gated Progression (Free-Roam)** in the launcher or live via `/freeroam on` (which unlocks all 48 maps and the Hub Psychic Warp Portal).
-- **Multiplayer Co-op Saves:** Choose **Save Slot 1, 2, or 3** in the launcher to persist your team's shared PSI rank, arrowheads, unlocked powers, collected items, synced world flags, and last visited map across sessions (auto-saved on map transitions, progression updates, and session exit, or manually anytime via `/save` or `F2`/`âŒ¥2`).
+- **Multiplayer Co-op Saves:** Choose **Save Slot 1, 2, or 3** in the launcher to persist your team's shared PSI rank, arrowheads, unlocked powers, collected items, synced world flags, and last visited map across sessions (auto-saved on map transitions, progression updates, and session exit, or manually anytime via `/save` or `F2`/`⌥2`).
 - **Opening Story Cutscene & In-Game Cutscenes:** Toggle whether to play the opening story intro movie (`INTRO.bik`) before starting, and choose whether to skip or keep in-game cutscenes.
 - **Map Join / Leave Notifications:** Players automatically get a chime and HUD alert whenever a teammate joins or leaves the map they are currently in.
 - **Co-op Discovery Feed:** Automatically celebrates with HUD banners and native sound cues whenever a teammate reaches a new PSI Rank (`RankUpPsi`) or unlocks a new PSI Power (`Find_PSI`).
-- **Psychic Rally (`F4` / `âŒ¥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
+- **Psychic Rally (`F4` / `⌥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
 
 ### Party, Sandbox & Competitive Modes (All 8 PSI Powers, Auto 3-Slot Kits, Key Items & All 48 Maps Unlocked)
 All fourteen sandbox and competitive modes below automatically unlock all 8 PSI powers, equip the 3 most useful PSI powers for your mode and role into your 3 Quick-Pick slots (`RMB`, `E`, `Q`, re-equippable anytime via `/loadout`), unlock all key Psychonauts inventory items (Psychic Portal, Smelling Salts, Cobweb Duster, Dowsing Rod, Dream Fluff, Mental Magnet, and Ford's Bacon), open all 10 Collective Unconscious mental doors, and enable all 48 playable Psychonauts maps and the Hub Psychic Warp Portal so players can jump straight into any arena with full gear. Every rule below can be customized from the Host launcher or live via slash commands.
 
 ### 2. Hide & Seek (`hide_and_seek`)
-- Host starts a round (`F10` / `âŒ¥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
+- Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
 - When the Seeker Start Map differs from the Arena Map, Seekers hold in the Seeker Start Map while Hiders scatter in the Arena, and Seekers automatically warp into the Arena the moment the hiding countdown ends!
 - The bottom-right **Psychic Radar** automatically hides opposing teams during active Hide & Seek so Seekers cannot cheat!
 - Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**.
@@ -45,7 +45,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 ### 8. Co-op Boss Rush Gauntlet (`boss_rush`)
 - Fight all 7 iconic Psychonauts bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
-- Automatically advances to the next arena when a boss falls, and the Host can also advance manually with `/nextboss` or `F2 -> Boss Rush: Next Boss Stage`.
+- Boss Rush advances automatically after a credited defeat. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires all seven defeats.
 
 ### 9. Psychic Crown Keep-Away (`keep_away`)
 - A golden 3D **Psychic Crown** relic spawns at a varied map landmark (tracked by a golden `CROWN` radar blip and 3D beacon while unclaimed).
@@ -100,7 +100,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 On first launch, `psycoopdx` extracts all 59 non-Raz character `.plb` meshes, `.dds` textures, and native skeleton-matched (or XAJP v201 retargeted) `.jan` animations directly from your own installed *Psychonauts* packfiles into `WorkResource/` (no copyrighted assets are distributed with `psycoopdx`). Every character works with full models, textures, native walking/jumping animations (including walking atop the Levitation Thought Bubble ball), visible held items (including the Cobweb Duster, Dowsing Rod, Smelling Salts, Bacon, and Brainer), authentic character-specific voice & action sound effects, radial wheel emotes, and synced native Psychonauts particle FX across all 48 levels on Linux, macOS, and Windows.
 
-Cycle characters live in-game with **`F6`** (Linux/Windows) / **`âŒ¥6`** (macOS), or via `/char <name>`:
+Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS), or via `/char <name>`:
 
 | Command | Character | Mesh Path |
 | :--- | :--- | :--- |
@@ -171,16 +171,16 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`âŒ¥6`** (mac
 - **Thought Bubble & Levitation:** Double-jump burst (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball (`Global.Effects.PsiBallRingsFX`), Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
 - **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionEmitterObject` swirling clouds for Confusion, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and psychic ring pulses + auras for Telekinesis & Clairvoyance.
 - **Cobweb Duster & Held Items:** Visible on ALL 60 characters locally AND replicated to remote players with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles!
-- **Psychic Waypoint Pings (`F5` / `âŒ¥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.
+- **Psychic Waypoint Pings (`F5` / `⌥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.
 
 ## Interactive In-Game Chat & Quick Menu
-- **Quick-Action Menu (`F2` / `âŒ¥2`):** Navigate with `Up`/`Down` (or press `1`-`9`) and press `Enter` to switch characters, **Drop a Diablo-Style Town Portal -> Main Hub**, **Drop a Shared Psychic Portal to Any of 48 Levels**, close your active portal, return instantly to Main Hub, save Co-op progress, open chat, drop a waypoint ping, trigger Psychic Rally/Emote, warp to a teammate, inspect your invite/room code, toggle Free-Roam / Hub Portal / Unlock All PSI Powers / Cutscenes (Host), cycle gamemodes (Host), start/stop rounds (Host), summon all players (Host), or leave multiplayer cleanly.
+- **Quick-Action Menu (`F2` / `⌥2`):** Navigate with `Up`/`Down` (or press `1`-`9`) and press `Enter` to switch characters, **Drop a Diablo-Style Town Portal -> Main Hub**, **Drop a Shared Psychic Portal to Any of 48 Levels**, close your active portal, return instantly to Main Hub, save Co-op progress, open chat, drop a waypoint ping, trigger Psychic Rally/Emote, warp to a teammate, inspect your invite/room code, toggle Free-Roam / Hub Portal / Unlock All PSI Powers / Cutscenes (Host), cycle gamemodes (Host), start/stop rounds (Host), summon all players (Host), or leave multiplayer cleanly.
 - **Diablo-Style Droppable World Portals (`[E]` to Enter):** Any player can conjure a glowing, spinning 3D Psychic Portal right in front of them in the world (`F2` Quick Menu, `/townportal`, `/cuportal`, or `/dropportal <world>`) that replicates live to every player in the same map and shows up on the Psychic Radar!
   - **Town Portals (Cyan-Blue Glow):** Drop a shared portal back to Whispering Rock Main Grounds (`CAMA`) in ANY mode (even gated Co-op!) so your whole team can step through with `[E]`.
   - **Collective Unconscious Doors (Golden Glow):** Drop a shared golden door straight into Psychonauts' native **Collective Unconscious** room (`CASA` at `PlayerCULocator`) with all 10 iconic Mental World doors (`CU_BBdoor`..`CU_MCdoor`) unlocked and walkable, or jump straight there with `/cu` or `F2`.
   - **Destination Portals (Violet-Magenta Glow):** In Free-Roam Co-op or any Party Mode, drop a shared portal to ANY of the 48 playable Psychonauts levels (or press `TAB` in the Portal Picker to toggle between **Drop Shared Portal**, **Jump Solo**, and **Host Party Warp**).
 - **Hub Psychic Warp Portal (`E` in Main Campgrounds):** When Free-Roam or a Party Mode is active, a glowing Thought Bubble portal also stands ready in Whispering Rock Main Grounds (`CAMA` and `CAMA_NIGHT`). Walk inside and press `E` to open the 5-category level picker.
-- **In-Game Chat & Slash-Command Console (`F3` / `âŒ¥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), worlds (`/goto `, `/warp `, `/dropportal `, `/seekermap `), modes (`/mode `), `/portal on|off`, `/freeroam on|off`, `/caughtjoin on|off`, and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`âŒ¥3`) to close.
+- **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), worlds (`/goto `, `/warp `, `/dropportal `, `/seekermap `), modes (`/mode `), `/portal on|off`, `/freeroam on|off`, `/caughtjoin on|off`, and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
 
 ## Chat Commands Reference
 - `/char <name>` - Switch playable character (type `/char` alone to list all 60 short names, or `/char random` for a surprise pick)
@@ -202,7 +202,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`âŒ¥6`** (mac
 - `/stats` - Display live Team Stats (PSI Rank, Arrowheads, unlocked PSI Powers, collectibles, active portals, and player count)
 - `/portal [on|off]` - Toggle the 3D Hub Psychic Warp Portal in Main Campgrounds (Host)
 - `/worlds` - Show quick overview of all 48 playable Psychonauts worlds and aliases
-- `/unstuck` - Safely reposition upward (or beside a nearby Co-op teammate) if stuck in geometry (10s cooldown; also in `F2`/`âŒ¥2` Quick Menu)
+- `/unstuck` - Safely reposition upward (or beside a nearby Co-op teammate) if stuck in geometry (10s cooldown; also in `F2`/`⌥2` Quick Menu)
 - `/tp [player]` - Teleport or warp to a specific teammate (automatically disabled during active Hide & Seek, Tag, and Censor Infection rounds)
 - `/w <player> <message>` (aliases `/whisper`, `/msg`) - Send a private whisper to one connected player
 - `/ready` - Toggle Ready status (`[RDY]` in roster and waiting HUD; notifies Host when all players are ready)
