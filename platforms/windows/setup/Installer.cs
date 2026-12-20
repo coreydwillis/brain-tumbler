@@ -78,7 +78,7 @@ namespace PsyCoopDX
             string rootPrefix = dir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var setupCopy = ResolvePayloadPath(dir, ProductInfo.SetupFileName);
             var manifestPath = ResolvePayloadPath(dir, ProductInfo.ManifestFile);
-            Directory.CreateDirectory(dir);
+            using (new FolderLock(dir)) { }
 
             var installedFiles = new List<string>();
             var asm = Assembly.GetExecutingAssembly();
@@ -321,25 +321,9 @@ namespace PsyCoopDX
             if (!target.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The installer payload contains a path outside the install folder.");
 
-            string component = root;
-            RejectReparsePoint(component);
-            foreach (var part in parts)
-            {
-                component = Path.Combine(component, part);
-                RejectReparsePoint(component);
-            }
+            // Early check so nothing is written if the path is bad. WriteAtomic checks again and holds the folders.
+            FolderLock.RejectLinks(target);
             return target;
-        }
-
-        static void RejectReparsePoint(string path)
-        {
-            try
-            {
-                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                    throw new InvalidDataException("The install folder contains a symbolic link or junction.");
-            }
-            catch (FileNotFoundException) { }
-            catch (DirectoryNotFoundException) { }
         }
 
         static bool IsInside(string path, string dir)

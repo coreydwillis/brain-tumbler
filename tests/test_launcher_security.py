@@ -748,7 +748,7 @@ class LauncherSecurityTests(unittest.TestCase):
         swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
         win_data = (repo / "platforms" / "windows" / "launcher" / "PsyCoopData.cs").read_text(encoding="utf-8")
 
-        self.assertIn(".psycoopdx_cache_v14", cache_text)
+        self.assertIn(".psycoopdx_cache_v15", cache_text)
         self.assertIn("characters/clem.plb", reg_text)
         self.assertNotIn("characters/flounder.plb", reg_text)
         self.assertIn("characters/clem.plb", cache_text)
@@ -794,6 +794,18 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertIn(f'case "{cid}":', swift_app)
             self.assertIn(f'new CharacterEntry("{cid}"', win_data)
 
+    def test_emote_animations_are_available_in_every_level(self):
+        import re
+
+        mods = Path(__file__).resolve().parents[1] / "src" / "mods"
+        emotes = set(re.findall(r'"(anims/[^"]+\.jan)"', (mods / "emote_tables.h").read_text(encoding="utf-8")))
+        cached = set(re.findall(r'"(anims/[^"]+\.jan)"', (mods / "character_asset_cache.h").read_text(encoding="utf-8")))
+        # Raz's own animations are always loaded; everyone else's must be extracted first
+        missing = {a for a in emotes if not a.startswith("anims/dartnew/")} - cached
+        self.assertEqual(missing, set())
+        # This one is not in the game's files, so Raz's Help emote used to play nothing
+        self.assertNotIn("anims/dartnew/gogglesup_spineja.jan", emotes)
+
     def test_lan_scanner_limits_work_and_retained_lobbies(self):
         from unittest.mock import Mock
         from psycoopdx_launcher.network_helpers import LanLobbyScanner
@@ -811,7 +823,10 @@ class LauncherSecurityTests(unittest.TestCase):
         for i in range(scanner._MAX_LOBBIES + 5):
             scanner._parse(f"PSYCOOP1|27777|1|4|coop|CAMA|Camp {i}", "192.168.1.10", now)
         self.assertEqual(len(scanner.poll()), scanner._MAX_LOBBIES)
+        # A full list still refreshes a lobby it already holds: "Camp Host" came from the first poll
+        self.assertIn("Camp Host", [lobby.host_name for lobby in scanner.poll()])
         scanner._parse("PSYCOOP1|27777|2|4|coop|CAMA|Camp Host", "192.168.1.10", now)
+        self.assertEqual(len(scanner.poll()), scanner._MAX_LOBBIES)
         host = next(lobby for lobby in scanner.poll() if lobby.host_name == "Camp Host")
         self.assertEqual(host.player_count, 2)
 
@@ -911,10 +926,11 @@ class LauncherSecurityTests(unittest.TestCase):
         # 5. Bobby Zilch & Raz "Eh, eh-eh!" Taunt cues + Battle Royale & Power Loadout Lua bridge hooks
         reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
         bridge_text = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
-        self.assertIn("BBLI009BZ", reg_text)
-        self.assertIn("BBAP008RA", reg_text)
-        self.assertIn("anims/bobby/a_taunt01.jan", reg_text)
-        self.assertIn("anims/dartnew/rail_taunt_spineja_1.jan", reg_text)
+        emote_text = (repo / "src" / "mods" / "emote_tables.h").read_text(encoding="utf-8")
+        self.assertIn("BBLI009BZ@bbvoice", emote_text)
+        self.assertIn("BBAP008RA@bbvoice", emote_text)
+        self.assertIn("anims/bobby/a_taunt01.jan", emote_text)
+        self.assertIn("anims/dartnew/rail_taunt_spineja_1.jan", emote_text)
         self.assertIn('"bbvoice"', reg_text)
         self.assertIn("__psycoop_set_power_loadout", bridge_text)
         self.assertIn("MapPowerToButton", bridge_text)

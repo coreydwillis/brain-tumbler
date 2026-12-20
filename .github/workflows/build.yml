@@ -114,6 +114,13 @@ jobs:
               if ($_.Exception.GetBaseException() -isnot [System.IO.InvalidDataException]) { throw }
             }
           }
+          $elsewhere = Join-Path $env:RUNNER_TEMP "psycoopdx-elsewhere"
+          $junction = Join-Path $env:RUNNER_TEMP "psycoopdx-junction"
+          $null = New-Item -ItemType Directory -Force $elsewhere
+          $null = New-Item -ItemType Junction -Path $junction -Target $elsewhere
+          # The install folder itself does not exist yet, only the junction above it
+          $p0 = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$junction\app" -Wait -PassThru
+          if ($p0.ExitCode -eq 0 -or (Get-ChildItem $elsewhere)) { throw "Installer wrote through a junction" }
           $p = Start-Process $setup -ArgumentList "/install", "/silent", "/nodesktop", "/nostartmenu", "/dir=$testDir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Silent install failed (exit $($p.ExitCode))" }
           foreach ($req in "PsyCoopDX.exe", "PsyCoopDX_Setup.exe", "dinput8.dll", "psycoop_relay.exe") {
