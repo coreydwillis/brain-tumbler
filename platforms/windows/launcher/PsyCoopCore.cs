@@ -1181,6 +1181,7 @@ namespace PsyCoopDX
                 "public_listing = " + (opts.PublicListing ? "true" : "false"),
                 "dedicated_host = " + (opts.DedicatedHost ? "1" : "0"),
                 "dedicated_server = " + (opts.DedicatedServer ? "1" : "0"),
+                "server_console = ", // only psycoopdx-server (Linux) uses a console folder
                 "unlock_all_powers = " + (opts.UnlockAllPowers ? "true" : "false"),
                 "unlock_all_items = " + (opts.UnlockAllItems ? "true" : "false"),
                 "player_collision = " + (opts.PlayerCollision ? "true" : "false"),
