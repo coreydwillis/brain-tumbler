@@ -41,6 +41,26 @@ class DiscordFramingTests(unittest.TestCase):
             discord_join.decode_frames(bytearray(struct.pack("<II", 9, 0)))
 
 
+class DiscordPipeReadTests(unittest.TestCase):
+    def test_short_pipe_reads_are_joined(self):
+        frame = discord_join.encode_frame(discord_join.OP_FRAME, {"a": 1})
+
+        class TrickleePipe:
+            def __init__(self, data):
+                self.data = data
+
+            def read(self, n):
+                part, self.data = self.data[: min(n, 3)], self.data[min(n, 3) :]
+                return part
+
+        c = discord_join._Conn()
+        c.pipe = TrickleePipe(frame + frame)
+        self.assertEqual(c.recv(1.0), [(discord_join.OP_FRAME, '{"a":1}')])
+        self.assertEqual(c.recv(1.0), [(discord_join.OP_FRAME, '{"a":1}')])
+        with self.assertRaises(OSError):
+            c.recv(1.0)
+
+
 class DiscordInviteTests(unittest.TestCase):
     def test_accepts_only_valid_psynet_invites(self):
         good = "psycoop://psynet.example.com:27779/CAMP-482"
