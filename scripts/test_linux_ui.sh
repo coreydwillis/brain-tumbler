@@ -16,25 +16,24 @@ for attempt in {1..30}; do
         xdotool windowfocus --sync "$window"
         for page in join join-local host profile guide; do
             case "$page" in
-                join) xdotool key ctrl+1 ctrl+Page_Up ;;
-                join-local) xdotool key ctrl+Page_Down ;;
-                host) xdotool key ctrl+2 ;;
-                profile) xdotool key ctrl+3 ;;
-                guide) xdotool key ctrl+4 ;;
+                join) xdotool key ctrl+1 ctrl+Page_Up; expected="Join Game — Online" ;;
+                join-local) xdotool key ctrl+Page_Down; expected="Join Game — Local" ;;
+                host) xdotool key ctrl+2; expected="Host Game" ;;
+                profile) xdotool key ctrl+3; expected="Your Profile" ;;
+                guide) xdotool key ctrl+4; expected="Controls & Guide" ;;
             esac
             sleep 1
+            title=$(xdotool getwindowname "$window")
+            if [[ "$title" != *"$expected" ]]; then
+                echo "Expected $expected, got $title"
+                cat captures/application.log
+                exit 1
+            fi
             image="captures/launcher-$page-linux.png"
             import -window "$window" "$image"
             read -r width height colors < <(identify -format '%w %h %k\n' "$image")
             if (( width < 500 || height < 360 || colors < 32 )); then
                 echo "Unexpected GTK window in $image"
-                exit 1
-            fi
-        done
-        # Compare rendered pixels so a failed navigation shortcut cannot produce five identical captures.
-        for page in join-local host profile guide; do
-            if compare -metric AE captures/launcher-join-linux.png "captures/launcher-$page-linux.png" null: 2>/dev/null; then
-                echo "Navigation to $page did not change the rendered launcher"
                 exit 1
             fi
         done
