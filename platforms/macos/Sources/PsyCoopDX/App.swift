@@ -381,7 +381,7 @@ final class LauncherModel: ObservableObject {
         didSet { UserDefaults.standard.set(serverName, forKey: "psycoop.serverName") }
     }
     @Published var hostPassword: String = ""
-    @Published var relayOnly = UserDefaults.standard.bool(forKey: "psycoop.relayOnly") {
+    @Published var relayOnly = (UserDefaults.standard.object(forKey: "psycoop.relayOnly") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(relayOnly, forKey: "psycoop.relayOnly") }
     }
     @Published var publicListing: Bool = (UserDefaults.standard.object(forKey: "psycoop.publicListing") as? Bool) ?? true {
@@ -832,6 +832,11 @@ final class LauncherModel: ObservableObject {
     }
 
     private func validatePublicText(_ label: String, _ value: String) -> Bool {
+        let limit = label == "Server Name" ? 48 : 32
+        guard CommunityWordFilter.validPublicName(value, limit: limit) else {
+            showToast("\(label) must fit in \(limit) UTF-8 bytes and contain visible characters without |.")
+            return false
+        }
         if !value.isEmpty && wordFilter.containsBlocked(value) {
             showToast("\(label) contains blocked language. Please choose a different name.")
             return false
@@ -2115,7 +2120,7 @@ struct ContentView: View {
                 Form {
                     Section("Player Identity & Installation") {
                         TextField("Display Name", text: $model.hostName)
-                        Toggle("PsyNet 2 relay only", isOn: $model.relayOnly)
+                        Toggle("Keep my IP private from other players", isOn: $model.relayOnly)
                             .help("Skip direct connections to keep your network addresses private from other players.")
                         HStack {
                             Image(systemName: model.isGameInstalled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")

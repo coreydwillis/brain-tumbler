@@ -110,6 +110,35 @@ class LauncherSecurityTests(unittest.TestCase):
             self.assertNotIn("password =", body.lower())
             self.assertIn("server_name = Campground - Chill", body)
 
+    def test_linux_launch_keeps_password_out_of_process_arguments(self):
+        from unittest.mock import patch
+        from psycoopdx_launcher import core
+
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp)
+            (game / "Psychonauts").touch()
+            injected = game / "libpsycoopdx.so"
+            injected.touch()
+            for gamescope in (False, True):
+                with patch.object(core.Path, "home", return_value=game), \
+                     patch.object(core, "stage_so_for_host", return_value=injected), \
+                     patch.object(core, "_gamescope_available", return_value=gamescope), \
+                     patch.object(core.subprocess, "Popen") as spawn:
+                    core.launch_psychonauts(game, core.LauncherConfig(lobby_password="test-only-room-password"))
+                    args, kwargs = spawn.call_args
+                    self.assertNotIn("test-only-room-password", str(args[0]))
+                    self.assertEqual(kwargs["env"]["PSYCOOP_PASSWORD"], "test-only-room-password")
+
+    def test_public_name_character_policy(self):
+        from psycoopdx_launcher.content_filter import valid_public_name
+
+        self.assertTrue(valid_public_name("Café — 森", 32))
+        self.assertFalse(valid_public_name("森" * 11, 32))
+        self.assertFalse(valid_public_name("Room|Lobby", 48))
+        self.assertFalse(valid_public_name("Room\u202e", 48))
+        self.assertFalse(valid_public_name("Room\ud800", 48))
+        self.assertTrue(CommunityWordFilter().contains_blocked("Ｓｔｅａｍ Ｓｕｐｐｏｒｔ"))
+
     def test_external_community_word_filter_security_and_matching(self):
         # Trusted URL pinning (HTTPS raw.githubusercontent.com only)
         self.assertTrue(

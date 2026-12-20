@@ -1504,10 +1504,10 @@ def run_gui(
             self.profile_name_row.connect("changed", self._on_profile_name_changed)
             ident_group.add(self.profile_name_row)
             self.relay_only_row = Adw.SwitchRow(
-                title="PsyNet 2 relay only",
+                title="Keep my IP private from other players",
                 subtitle="Skip direct connections to keep your network addresses private from other players.",
             )
-            self.relay_only_row.set_active(bool(self.prefs.get("relay_only", False)))
+            self.relay_only_row.set_active(bool(self.prefs.get("relay_only", True)))
             self.relay_only_row.connect("notify::active", self._save_prefs_from_ui)
             ident_group.add(self.relay_only_row)
 
@@ -3021,6 +3021,11 @@ def run_gui(
             )
 
         def _validate_public_text(self, label: str, value: str) -> bool:
+            from .content_filter import valid_public_name
+            limit = 48 if label == "Server Name" else 32
+            if not valid_public_name(value, limit):
+                self.show_toast(f"{label} must fit in {limit} UTF-8 bytes and contain visible characters without |.", timeout=5)
+                return False
             if value and self.word_filter.contains_blocked(value):
                 self.show_toast(f"{label} contains blocked language. Please choose a different name.", timeout=5)
                 return False

@@ -1,6 +1,7 @@
 """Probe a PsyNet 2 directory and STUN listener without creating a lobby."""
 import argparse
 import secrets
+import re
 import socket
 import struct
 
@@ -10,7 +11,15 @@ def exchange(host, port, payload):
         sock.settimeout(3)
         sock.connect((host, port))
         sock.send(payload)
-        return sock.recv(2048)
+        reply = sock.recv(2048)
+        prefix = b"PSYRELAY1|LIST_CHALLENGE|"
+        if payload == b"PSYRELAY1|LIST2" and reply.startswith(prefix):
+            token = reply[len(prefix):]
+            if not re.fullmatch(rb"[0-9]{1,20}-[0-9]{1,20}", token):
+                raise SystemExit("Invalid directory challenge")
+            sock.send(payload + b"|" + token)
+            reply = sock.recv(2048)
+        return reply
 
 
 def check(host, port):

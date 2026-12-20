@@ -46,8 +46,21 @@ def is_trusted_wordlist_url(url: str) -> bool:
     )
 
 
+_UNSUPPORTED_NAME = re.compile(
+    r"[\x00-\x1f\x7f-\x9f|\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff"
+    r"\ufdd0-\ufdef\U000e0000-\U000e007f]"
+)
+
+def valid_public_name(value: str, limit: int) -> bool:
+    try:
+        return (len(value.encode("utf-8")) <= limit and not _UNSUPPORTED_NAME.search(value)
+                and all(ord(char) & 0xffff < 0xfffe for char in value))
+    except UnicodeEncodeError:
+        return False
+
 def normalize_for_filter(text: str) -> str:
-    lowered = (text or "").lower().translate(_LEET_MAP)
+    narrow = "".join(chr(ord(c) - 0xfee0) if "\uff01" <= c <= "\uff5e" else c for c in (text or ""))
+    lowered = narrow.lower().translate(_LEET_MAP)
     cleaned = re.sub(r"[^a-z0-9]+", " ", lowered)
     return " ".join(cleaned.split())
 

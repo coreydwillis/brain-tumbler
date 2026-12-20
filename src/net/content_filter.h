@@ -1,5 +1,7 @@
 #pragma once
 
+#include "net/public_name.h"
+
 // Generated fallback refreshed by scripts/sync_names.py
 
 #include <algorithm>
@@ -68,8 +70,11 @@ public:
         std::string out;
         out.reserve(raw.size());
         bool prev_space = true;
-        for (unsigned char c : raw) {
-            char m = static_cast<char>(std::tolower(c));
+        for (std::size_t pos = 0; pos < raw.size();) {
+            std::uint32_t cp = 0;
+            if (!read_utf8(raw, pos, cp)) cp = ' ';
+            if (cp >= 0xff01 && cp <= 0xff5e) cp -= 0xfee0;
+            char m = cp <= 127 ? static_cast<char>(std::tolower(static_cast<unsigned char>(cp))) : ' ';
             if (m == '@' || m == '4') m = 'a';
             else if (m == '3') m = 'e';
             else if (m == '1') m = 'i';

@@ -3526,6 +3526,10 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         }
     } else if (cmd == "TAKEN" && role_ == NetworkRole::Host) {
         adapter.show_hud_message("[psycoopdx] PsyNet room code already in use: " + relay_room_code_);
+    } else if (cmd == "INVALID_ROOM") {
+        adapter.show_hud_message("[psycoopdx] The relay rejected the room settings. Check that both builds are current.");
+    } else if (cmd == "INVALID_NAME") {
+        adapter.show_hud_message("[psycoopdx] Invalid lobby or player name. Check length and unsupported characters.");
     } else if (cmd == "BLOCKED_NAME") {
         adapter.show_hud_message("[psycoopdx] PsyNet rejected room or player name (blocked word).");
     } else if (cmd == "FULL" || cmd == "RATE_LIMIT") {
@@ -3744,7 +3748,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
                 win.count = 0;
             }
-            const std::string name = sanitize_printable_text(raw_name, 32);
+            if (!valid_public_name(raw_name, 32)) {
+                send_reject("Player name has unsupported characters or exceeds 32 UTF-8 bytes");
+                return;
+            }
+            const std::string name = raw_name;
             const std::string safe_name = name.empty() ? "Player" : name;
             const std::string level = is_safe_level_name(raw_level) ? raw_level : std::string{};
 

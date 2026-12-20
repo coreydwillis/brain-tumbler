@@ -29,6 +29,10 @@ std::string trim_str(const std::string& s) {
 int main(int argc, char** argv) {
     std::uint16_t port = psycoop::PsyCoopRelayServer::kDefaultPort;
     std::string blocklist_path;
+    const char* proof = std::getenv("PSYCOOP_RELAY_REQUIRE_LIST_PROOF");
+    bool require_list_proof = proof && std::string(proof) == "1";
+    const char* legacy = std::getenv("PSYCOOP_RELAY_ALLOW_LEGACY");
+    bool allow_legacy = legacy && std::string(legacy) == "1";
     const char* privacy = std::getenv("PSYCOOP_RELAY_PRIVATE_ONLY");
     bool private_only = privacy && std::string(privacy) == "1";
     std::string banlist_path;
@@ -117,6 +121,10 @@ int main(int argc, char** argv) {
         } else if (arg == "--max-rooms" && i + 1 < argc) {
             const int parsed = std::atoi(argv[++i]);
             if (parsed >= 1 && parsed <= 1024) max_rooms = static_cast<std::size_t>(parsed);
+        } else if (arg == "--require-list-proof") {
+            require_list_proof = true;
+        } else if (arg == "--allow-legacy") {
+            allow_legacy = true;
         } else if (arg == "--private-only") {
             private_only = true;
         } else if ((arg == "--blocklist" || arg == "-b") && i + 1 < argc) {
@@ -132,7 +140,7 @@ int main(int argc, char** argv) {
             std::cout << "psycoop-relay - MIT Dedicated UDP Matchmaking & NAT Hole-Punching Server\n"
                       << "Usage: psycoop_relay [port] [--port 27779] [--name \"My Relay\"]\n"
                       << "                     [--motd \"Welcome!\"] [--status-json /tmp/relay-status.json]\n"
-                      << "                     [--max-rooms 256] [--private-only] [--blocklist /path/wordlist.txt]\n"
+                      << "                     [--max-rooms 256] [--private-only] [--allow-legacy] [--require-list-proof] [--blocklist /path/wordlist.txt]\n"
                       << "                     [--banlist /path/banned-ips.txt]\n"
                       << "                     [--config /etc/psycoop-relay.ini]\n"
                       << "                     [--health-check 127.0.0.1:27779]\n";
@@ -190,6 +198,8 @@ int main(int argc, char** argv) {
     psycoop::PsyCoopRelayServer server;
     server.set_max_rooms(max_rooms);
     server.set_private_only(private_only);
+    server.set_allow_legacy(allow_legacy);
+    server.set_require_list_proof(require_list_proof);
     if (!server_name.empty()) {
         server.set_server_label(server_name);
     }

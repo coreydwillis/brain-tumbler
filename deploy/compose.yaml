@@ -12,7 +12,7 @@ services:
       PSYCOOP_RELAY_BANLIST: /etc/psynet/banned-ips.txt
       PSYCOOP_RELAY_BLOCKLIST: /etc/psynet/blocked-names.txt
     volumes:
-      - ./admin:/etc/psynet:ro
+      - "${PSYNET_ADMIN_DIR:-./admin}:/etc/psynet:ro"
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

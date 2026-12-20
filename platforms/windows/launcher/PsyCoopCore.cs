@@ -446,10 +446,29 @@ namespace PsyCoopDX
             return null;
         }
 
+        public static bool ValidPublicName(string raw, int limit)
+        {
+            if (raw == null) return true;
+            try { if (new UTF8Encoding(false, true).GetByteCount(raw) > limit) return false; }
+            catch (EncoderFallbackException) { return false; }
+            for (int index = 0; index < raw.Length; index++)
+            {
+                int cp = char.ConvertToUtf32(raw, index);
+                if (cp >= 0x10000) index++;
+                if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f) || cp == '|' ||
+                    cp == 0xad || cp == 0x61c || cp == 0xfeff ||
+                    (cp >= 0x200b && cp <= 0x200f) || (cp >= 0x2028 && cp <= 0x202e) ||
+                    (cp >= 0x2060 && cp <= 0x206f) || (cp >= 0xe0000 && cp <= 0xe007f) ||
+                    (cp >= 0xfdd0 && cp <= 0xfdef) || (cp & 0xffff) >= 0xfffe) return false;
+            }
+            return true;
+        }
+
         static string NormalizeFilterText(string raw)
         {
             if (string.IsNullOrEmpty(raw)) return "";
-            var s = raw.ToLowerInvariant().Replace('@', 'a').Replace('4', 'a').Replace('3', 'e')
+            var narrow = new string(raw.Select(c => c >= '\uff01' && c <= '\uff5e' ? (char)(c - 0xfee0) : c).ToArray());
+            var s = narrow.ToLowerInvariant().Replace('@', 'a').Replace('4', 'a').Replace('3', 'e')
                 .Replace('1', 'i').Replace('0', 'o').Replace('$', 's').Replace('5', 's').Replace('7', 't');
             return Regex.Replace(s, @"[^a-z0-9]+", " ").Trim();
         }
@@ -817,6 +836,7 @@ namespace PsyCoopDX
                     udp.Client.ReceiveTimeout = 350;
                     var sw = Stopwatch.StartNew();
                     var req = Encoding.UTF8.GetBytes("PSYRELAY1|LIST2");
+                    bool answeredChallenge = false;
                     udp.Connect(hp.Item1, hp.Item2);
                     udp.Send(req, req.Length);
                     while (sw.ElapsedMilliseconds < 1200)
@@ -827,6 +847,14 @@ namespace PsyCoopDX
                             var bytes = udp.Receive(ref ep);
                             if (latencyMs == 0) latencyMs = Math.Max(1, (int)sw.ElapsedMilliseconds);
                             var parts = Encoding.UTF8.GetString(bytes).Trim().Split('|');
+                            if (!answeredChallenge && parts.Length == 3 && parts[0] == "PSYRELAY1" &&
+                                parts[1] == "LIST_CHALLENGE" && Regex.IsMatch(parts[2], @"\A[0-9]{1,20}-[0-9]{1,20}\z"))
+                            {
+                                var proof = Encoding.ASCII.GetBytes("PSYRELAY1|LIST2|" + parts[2]);
+                                udp.Send(proof, proof.Length);
+                                answeredChallenge = true;
+                                continue;
+                            }
                             if (parts.Length >= 2 && parts[0] == "PSYRELAY1" && parts[1] == "LIST_END")
                             {
                                 reachable = true;
@@ -1101,6 +1129,8 @@ namespace PsyCoopDX
                 catch (Exception) { }
             }
 
+            if (!ValidPublicName(opts.PlayerName, 32) || !ValidPublicName(opts.ServerName, 48))
+                throw new InvalidOperationException("Use visible text without |. Player names allow 32 UTF-8 bytes and lobby names allow 48.");
             var pName = SanitizeIniValue(opts.PlayerName, 32);
             if (string.IsNullOrEmpty(pName)) pName = "Raz";
             var sName = SanitizeIniValue(opts.ServerName, 64).Replace('|', '-');

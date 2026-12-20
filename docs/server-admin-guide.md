@@ -158,3 +158,11 @@ When enabled on a Host:
 Set PSYCOOP_RELAY_PRIVATE_ONLY=1 in the relay environment or pass --private-only, then restart the relay. All rooms remain unlisted. Use a lobby password for access control and send the invite privately.
 
 A local blocklist adds to the built-in rules and reloads when its modification time changes. Keep the file below 512 KiB and replace it atomically inside its mounted directory. Failed reads preserve the active rules. Names are checked during registration and on room heartbeats.
+
+## Public relay hardening
+
+- Public directories accept PsyNet 2 by default. Keep older clients on a separate, private relay if you enable --allow-legacy. Legacy listings expose host addresses.
+- After players update their launchers, set PSYCOOP_RELAY_REQUIRE_LIST_PROOF=1 for the directory service or use --require-list-proof. A browser must return a short-lived token from the same UDP socket before receiving the lobby list. Older browsers need an update to list rooms when this flag is set. Existing full invites still work. The relay bounds control response traffic and work per polling cycle even with the flag off.
+- For operator files outside the checkout, set PSYNET_ADMIN_DIR to an absolute path in your Compose environment and shell. Use that path for the admin tool too. Grant the container read access through a dedicated group. Keep the banlist and its notes private and publish only aggregate statistics.
+- The launcher enables relay-only for new profiles. This keeps the player's network addresses out of peer discovery. The relay operator still sees source addresses. Private rooms still need a password for access control.
+- The relay validates UTF-8. Player names can use up to 32 bytes and lobby names up to 48. Control codes, bidi overrides, and the protocol separator | are rejected. Moderation recognizes full-width Latin substitutions in addition to the shared list.

@@ -796,7 +796,10 @@ public enum NetworkUtils {
 
         let start = Date()
         let req = Array("PSYRELAY1|PING".utf8)
-        _ = sendto(s, req, req.count, 0, first.pointee.ai_addr, first.pointee.ai_addrlen)
+        guard connect(s, first.pointee.ai_addr, first.pointee.ai_addrlen) == 0 else {
+            return RelayPingResult(reachable: false, latencyMs: 0, publicRooms: 0, totalRooms: 0, message: "Unable to connect to the relay.")
+        }
+        _ = send(s, req, req.count, 0)
 
         var buf = [UInt8](repeating: 0, count: 512)
         let n = recv(s, &buf, buf.count, 0)
@@ -841,7 +844,11 @@ public enum NetworkUtils {
 
         let start = Date()
         let req = Array("PSYRELAY1|LIST2".utf8)
-        _ = sendto(s, req, req.count, 0, first.pointee.ai_addr, first.pointee.ai_addrlen)
+        guard connect(s, first.pointee.ai_addr, first.pointee.ai_addrlen) == 0 else {
+            return RelayQueryResult(reachable: false, latencyMs: 0, lobbies: [], message: "Unable to connect to the relay.")
+        }
+        _ = send(s, req, req.count, 0)
+        var answeredChallenge = false
 
         var found: [String: RelayLobby] = [:]
         var reachable = false
@@ -862,6 +869,14 @@ public enum NetworkUtils {
             }
             if let line = String(bytes: buf[0..<n], encoding: .utf8) {
                 let parts = line.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|")
+                if !answeredChallenge, parts.count == 3, parts[0] == "PSYRELAY1",
+                   parts[1] == "LIST_CHALLENGE",
+                   parts[2].range(of: #"^[0-9]{1,20}-[0-9]{1,20}$"#, options: .regularExpression) != nil {
+                    let proof = Array("PSYRELAY1|LIST2|\(parts[2])".utf8)
+                    _ = send(s, proof, proof.count, 0)
+                    answeredChallenge = true
+                    continue
+                }
                 if parts.count >= 2, parts[0] == "PSYRELAY1", parts[1] == "LIST_END" {
                     reachable = true
                     break
@@ -1456,6 +1471,18 @@ public final class CommunityWordFilter: @unchecked Sendable {
         loadCached()
     }
 
+    public static func validPublicName(_ raw: String, limit: Int) -> Bool {
+        guard raw.utf8.count <= limit else { return false }
+        return raw.unicodeScalars.allSatisfy { scalar in
+            let cp = scalar.value
+            return cp >= 0x20 && !(0x7f...0x9f).contains(cp) && cp != 0x7c &&
+                cp != 0xad && cp != 0x61c && cp != 0xfeff &&
+                !(0x200b...0x200f).contains(cp) && !(0x2028...0x202e).contains(cp) &&
+                !(0x2060...0x206f).contains(cp) && !(0xe0000...0xe007f).contains(cp) &&
+                !(0xfdd0...0xfdef).contains(cp) && (cp & 0xffff) < 0xfffe
+        }
+    }
+
     public static func normalize(_ raw: String) -> String {
         let map: [Character: Character] = [
             "@": "a", "4": "a", "3": "e", "1": "i",
@@ -1463,7 +1490,10 @@ public final class CommunityWordFilter: @unchecked Sendable {
         ]
         var out = ""
         var prevSpace = true
-        for ch in raw.lowercased() {
+        let narrow = String(String.UnicodeScalarView(raw.unicodeScalars.map { scalar in
+            (0xff01...0xff5e).contains(scalar.value) ? UnicodeScalar(scalar.value - 0xfee0)! : scalar
+        }))
+        for ch in narrow.lowercased() {
             let m = map[ch] ?? ch
             if (m >= "a" && m <= "z") || (m >= "0" && m <= "9") {
                 out.append(m)

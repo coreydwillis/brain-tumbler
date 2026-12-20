@@ -529,14 +529,14 @@ namespace PsyCoopDX
 
             var privacyFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "PsyCoopDX", "relay-only");
-            y = AddToggleRow(page, y, "PsyNet 2 relay only", "Keep your network addresses private from other players",
-                File.Exists(privacyFile), out tgRelayOnly);
+            y = AddToggleRow(page, y, "Keep my IP private from other players", "Use the PsyNet relay for online gameplay",
+                !File.Exists(privacyFile + ".direct"), out tgRelayOnly);
             tgRelayOnly.CheckedChanged += (o, e) => {
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(privacyFile));
-                    if (tgRelayOnly.Checked) File.WriteAllText(privacyFile, "1");
-                    else File.Delete(privacyFile);
+                    if (tgRelayOnly.Checked) File.Delete(privacyFile + ".direct");
+                    else File.WriteAllText(privacyFile + ".direct", "1");
                 }
                 catch (Exception) { statusLabel.Text = "Relay preference applies to this session only."; }
             };

@@ -26,12 +26,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <charconv>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -80,6 +82,7 @@ public:
         oversized_drops_ = 0;
         ip_rate_windows_.clear();
         relay_rate_windows_.clear();
+        list_proofs_.clear();
         return transport_.bind(port);
     }
 
@@ -88,6 +91,7 @@ public:
         rooms_.clear();
         ip_rate_windows_.clear();
         relay_rate_windows_.clear();
+        list_proofs_.clear();
     }
 
     std::uint16_t local_port() const { return transport_.local_port(); }
@@ -127,6 +131,8 @@ public:
         }
         return content_filter_.load_from_file(path);
     }
+    void set_require_list_proof(bool value) { require_list_proof_ = value; }
+    void set_allow_legacy(bool value) { allow_legacy_ = value; }
     void set_private_only(bool value) { private_only_ = value; }
     void load_blocklist_text(const std::string& text) { content_filter_.load_from_text(text); }
     std::size_t blocklist_size() const { return content_filter_.size(); }
@@ -267,7 +273,7 @@ public:
         check_hot_reload();
         std::size_t processed = 0;
         ReceivedDatagram dgram;
-        while (transport_.poll_receive(dgram)) {
+        while (processed < 256 && transport_.poll_receive(dgram)) {
             ++processed;
             handle_datagram(dgram);
         }
@@ -276,9 +282,18 @@ public:
     }
 
 private:
-    static void send_text(UdpTransport& tx, const Endpoint& to, const std::string& text) {
-        std::vector<std::uint8_t> bytes(text.begin(), text.end());
-        tx.send_to(to, bytes);
+    void send_text(UdpTransport& tx, const Endpoint& to, const std::string& text) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now - control_send_window_ >= std::chrono::seconds(1)) {
+            control_send_window_ = now;
+            control_send_bytes_ = 0;
+        }
+        // Include IPv4 and UDP headers in the directory-wide response budget.
+        constexpr std::size_t max_bytes = 128 * 1024;
+        constexpr std::size_t packet_overhead = 28;
+        if (text.size() + packet_overhead > max_bytes - control_send_bytes_) return;
+        control_send_bytes_ += text.size() + packet_overhead;
+        tx.send_to(to, {text.begin(), text.end()});
     }
 
     static std::vector<std::string> split_fields(const std::string& line) {
@@ -294,6 +309,11 @@ private:
             start = bar + 1;
         }
         return out;
+    }
+
+    static bool read_player_count(std::string_view input, unsigned& value) {
+        const auto result = std::from_chars(input.data(), input.data() + input.size(), value);
+        return result.ec == std::errc{} && result.ptr == input.data() + input.size() && value <= 16;
     }
 
     static bool is_valid_room_code(const std::string& code) {
@@ -371,6 +391,44 @@ private:
         ++relayed_packets_;
     }
 
+    struct ListProof {
+        std::string token;
+        std::chrono::steady_clock::time_point expires;
+    };
+
+    bool allow_listing(const Endpoint& from, const std::vector<std::string>& parts) {
+        if (!require_list_proof_) return parts.size() == 2;
+        const std::string key = from.ip + ":" + std::to_string(from.port);
+        const auto now = std::chrono::steady_clock::now();
+        auto existing = list_proofs_.find(key);
+        if (parts.size() == 3) {
+            if (existing == list_proofs_.end() || existing->second.expires <= now ||
+                existing->second.token != parts[2]) return false;
+            list_proofs_.erase(existing);
+            return true;
+        }
+        if (parts.size() != 2) return false;
+        if (existing == list_proofs_.end() || existing->second.expires <= now) {
+            if (list_proofs_.size() >= 512) {
+                std::erase_if(list_proofs_, [now](const auto& entry) {
+                    return entry.second.expires <= now;
+                });
+                if (list_proofs_.size() >= 512) return false;
+            }
+            try {
+                std::ostringstream token;
+                token << random_() << "-" << random_();
+                existing = list_proofs_.insert_or_assign(key, ListProof{
+                    token.str(), now + std::chrono::seconds(3)
+                }).first;
+            } catch (const std::exception&) {
+                return false;
+            }
+        }
+        send_text(transport_, from, "PSYRELAY1|LIST_CHALLENGE|" + existing->second.token);
+        return false;
+    }
+
     void handle_datagram(const ReceivedDatagram& dgram) {
         if (banned_ips_.count(dgram.from.ip) > 0) {
             return;
@@ -389,6 +447,7 @@ private:
         if (!is_control && dgram.payload.size() >= 6 &&
             dgram.payload[0] == 'P' && dgram.payload[1] == 'S' &&
             dgram.payload[2] == 'Y' && dgram.payload[3] == 'R') {
+            if (!allow_legacy_) return;
             if (dgram.payload.size() > kMaxRelayPacketBytes) {
                 ++oversized_drops_;
                 return;
@@ -437,10 +496,26 @@ private:
         }
 
         const std::string& cmd = parts[1];
+        if (!allow_legacy_ && (cmd == "REGISTER" || cmd == "JOIN" || cmd == "LIST")) return;
         if ((cmd == "REGISTER" || cmd == "REGISTER2") && parts.size() >= 8) {
             const std::string& code = parts[2];
             if (!is_valid_room_code(code)) return;
 
+            if (cmd == "REGISTER2" &&
+                (parts.size() != 11 || !valid_public_name(parts[7], 32) || !valid_public_name(parts[10], 48) ||
+                 (parts[8] != "0" && parts[8] != "1") || (parts[9] != "0" && parts[9] != "1"))) {
+                send_text(transport_, dgram.from, "PSYRELAY1|INVALID_NAME|" + code);
+                return;
+            }
+            unsigned players = 0;
+            unsigned max_players = 0;
+            if (cmd == "REGISTER2" &&
+                (!read_player_count(parts[3], players) || !read_player_count(parts[4], max_players) ||
+                 max_players == 0 || players > max_players || !is_valid_room_code(parts[5]) ||
+                 parts[5].size() > 24 || !is_valid_room_code(parts[6]) || parts[6].size() > 16)) {
+                send_text(transport_, dgram.from, "PSYRELAY1|INVALID_ROOM|" + code);
+                return;
+            }
             const std::string host_name = sanitize_field(parts[7], 32);
             const bool is_public = (parts.size() >= 9) ? (parts[8] != "0") : true;
             const bool has_password = (parts.size() >= 10) ? (parts[9] == "1") : false;
@@ -479,8 +554,8 @@ private:
             room.psynet2 = cmd == "REGISTER2";
             room.room_code = code;
             room.host_endpoint = dgram.from;
-            const int pcount = std::atoi(parts[3].c_str());
-            const int maxp = std::atoi(parts[4].c_str());
+            const int pcount = cmd == "REGISTER2" ? static_cast<int>(players) : std::atoi(parts[3].c_str());
+            const int maxp = cmd == "REGISTER2" ? static_cast<int>(max_players) : std::atoi(parts[4].c_str());
             room.player_count = static_cast<std::uint8_t>(std::max(0, std::min(16, pcount)));
             room.max_players = static_cast<std::uint8_t>(std::max(1, std::min(16, maxp)));
             room.gamemode = sanitize_field(parts[5], 24);
@@ -546,13 +621,14 @@ private:
         }
 
         if (cmd == "LIST" || cmd == "LIST2") {
+            if (!allow_listing(dgram.from, parts)) return;
             std::size_t sent = 0;
             for (const auto& [_, room] : rooms_) {
                 if (!room.is_public || room.psynet2 != (cmd == "LIST2")) continue;
                 if (sent >= kMaxListResults) break;
                 std::ostringstream oss;
                 oss << "PSYRELAY1|LOBBY|" << room.room_code << "|"
-                    << (room.psynet2 ? "0.0.0.0" : room.host_endpoint.ip) << "|" << room.host_endpoint.port << "|"
+                    << (room.psynet2 ? "0.0.0.0" : room.host_endpoint.ip) << "|" << (room.psynet2 ? 27777 : room.host_endpoint.port) << "|"
                     << static_cast<unsigned>(room.player_count) << "|"
                     << static_cast<unsigned>(room.max_players) << "|"
                     << room.gamemode << "|" << room.host_level << "|" << room.host_name << "|"
@@ -752,7 +828,13 @@ private:
     std::chrono::steady_clock::time_point last_reload_check_{std::chrono::steady_clock::now()};
     std::string server_label_;
     std::string motd_;
+    bool require_list_proof_ = false;
+    bool allow_legacy_ = true;
+    std::random_device random_;
+    std::unordered_map<std::string, ListProof> list_proofs_;
     bool private_only_ = false;
+    std::chrono::steady_clock::time_point control_send_window_{};
+    std::size_t control_send_bytes_ = 0;
     std::size_t max_rooms_ = kMaxRooms;
     std::size_t max_control_per_sec_ = kDefaultControlRatePerSec;
     std::size_t max_relay_per_sec_ = kDefaultRelayRatePerSec;

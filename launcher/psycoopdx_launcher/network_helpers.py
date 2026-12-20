@@ -371,6 +371,7 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
             s.settimeout(0.25)
             s.connect((relay_host, relay_port))
             s.send(b"PSYRELAY1|LIST2")
+            answered_challenge = False
             deadline = time.monotonic() + timeout_sec
             while time.monotonic() < deadline:
                 try:
@@ -383,6 +384,11 @@ def query_relay_lobbies_ex(relay_host: str, relay_port: int = 27779, timeout_sec
                     latency_ms = max(1, int((time.monotonic() - t0) * 1000))
                 line = data.decode("utf-8", errors="ignore").strip()
                 parts = line.split("|")
+                if not answered_challenge and len(parts) == 3 and parts[:2] == ["PSYRELAY1", "LIST_CHALLENGE"]:
+                    if re.fullmatch(r"[0-9]{1,20}-[0-9]{1,20}", parts[2]):
+                        s.send(f"PSYRELAY1|LIST2|{parts[2]}".encode("ascii"))
+                        answered_challenge = True
+                    continue
                 if len(parts) >= 2 and parts[0] == "PSYRELAY1" and parts[1] == "LIST_END":
                     reachable = True
                     break

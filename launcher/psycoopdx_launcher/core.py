@@ -706,6 +706,10 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
             "Open Your Profile -> Psychonauts Game Directory to select your install folder."
         )
 
+    from .content_filter import valid_public_name
+    if not valid_public_name(cfg.name, 32) or not valid_public_name(cfg.server_name, 48):
+        raise ValueError("Invalid player or lobby name. Use visible text within the UTF-8 length limit.")
+
     staged_so = stage_so_for_host()
     if not staged_so:
         raise FileNotFoundError(
@@ -723,7 +727,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     safe_mode = cfg.mode if cfg.mode in ("host", "client", "standby") else "standby"
     safe_port = cfg.port if 1 <= int(cfg.port) <= 65535 else 27777
     safe_host = sanitize_ini_value(cfg.host, 64) or "127.0.0.1"
-    safe_name = sanitize_ini_value(cfg.name, 32) or "Raz"
+    safe_name = cfg.name.strip() or "Raz"
     safe_char = cfg.character if cfg.character in {c[0] for c in CHARACTERS} else "raz"
     safe_gm = cfg.gamemode if cfg.gamemode in {m[0] for m in GAMEMODES} else "coop"
     raw_lvl = "".join(ch for ch in (cfg.start_level or "") if ch.isalnum() or ch == "_")[:16]
@@ -789,8 +793,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         except OSError:
             pass
 
-    env_prefix = [
-        "env",
+    launch_settings = [
         f"LD_LIBRARY_PATH={':'.join(ld_parts)}",
         *[f"{k}={v}" for k, v in inherited_env.items()],
         f"PSYCOOP_MODE={safe_mode}",
@@ -841,7 +844,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_DEDICATED_HOST={'1' if cfg.dedicated_host else '0'}",
     ]
     if is_steam_install:
-        env_prefix.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])
+        launch_settings.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])
     if staged_so:
         preload_parts = [str(staged_so)]
         if pl_settings.found and pl_settings.graphics_env and pl_settings.graphics_lib_path:
@@ -849,10 +852,12 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         existing = os.environ.get("LD_PRELOAD", "")
         if existing:
             preload_parts.append(existing)
-        env_prefix.append(f"LD_PRELOAD={':'.join(preload_parts)}")
+        launch_settings.append(f"LD_PRELOAD={':'.join(preload_parts)}")
 
     extra_cli = parse_safe_extra_args(pl_settings.extra_args) if pl_settings.found else []
-    raw_cmd = [*env_prefix, "./Psychonauts", *extra_cli]
+    raw_cmd = ["./Psychonauts", *extra_cli]
+    child_env = os.environ.copy()
+    child_env.update(item.split("=", 1) for item in launch_settings)
     if want_gamescope:
         game_w, game_h, is_fullscreen = _read_display_settings(game_dir)
         gs_cmd = [
@@ -868,10 +873,15 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         else:
             gs_cmd.extend(["-W", str(game_w), "-H", str(game_h)])
         gs_cmd.append("--")
-        raw_cmd = [*gs_cmd, *raw_cmd]
+        # Keep the game's loader and graphics overrides off Gamescope itself.
+        game_arguments = [value for value in launch_settings if not value.startswith("PSYCOOP_")]
+        raw_cmd = [*gs_cmd, "env", *game_arguments, *raw_cmd]
+        child_env = os.environ.copy()
+        child_env.update(item.split("=", 1) for item in launch_settings if item.startswith("PSYCOOP_"))
 
     log_dir = Path.home() / ".local" / "share" / "psycoopdx"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
     with open(log_dir / f"game-{log_role}.log", "w", encoding="utf-8", errors="replace") as game_log:
-        return subprocess.Popen(raw_cmd, cwd=str(game_dir), stdout=game_log, stderr=subprocess.STDOUT)
+        return subprocess.Popen(raw_cmd, cwd=str(game_dir), stdout=game_log,
+                                stderr=subprocess.STDOUT, env=child_env)
