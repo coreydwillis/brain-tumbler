@@ -2842,7 +2842,7 @@ def run_gui(
 
         def _apply_online_poll(self, seq: int, target: tuple[str, int], res: RelayQueryResult) -> bool:
             self._online_poll_running = False
-            if seq != self._online_query_seq:
+            if seq != self._online_query_seq or parse_host_port(self.active_directory_server(), 27779) != target:
                 return False
             if res.reachable:
                 self._online_poll_misses = 0
