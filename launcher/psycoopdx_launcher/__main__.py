@@ -1298,6 +1298,11 @@ def run_gui(
             self.join_detect_row.add_suffix(self.join_detect_pill)
             self.join_detect_row.set_visible(False)
             self.direct_group.add(self.join_detect_row)
+            password_options = Adw.ExpanderRow(title="Lobby Password", expanded=False)
+            self.join_password_row = Adw.PasswordEntryRow(title="Password")
+            self.join_password_row.connect("entry-activated", self._on_join_launch)
+            password_options.add_row(self.join_password_row)
+            self.direct_group.add(password_options)
             body.append(self.direct_group)
 
             self.join_stack.connect("notify::visible-child-name", self._on_join_tab_changed)
@@ -1375,9 +1380,6 @@ def run_gui(
             )
             self.test_join_relay_btn.set_valign(Gtk.Align.CENTER)
             self.join_relay_row.add_suffix(self.test_join_relay_btn)
-            self.join_password_row = Adw.PasswordEntryRow(title="Lobby Password (if required)")
-            self.join_password_row.connect("entry-activated", self._on_join_launch)
-            self.join_adv_expander.add_row(self.join_password_row)
             self.join_adv_expander.add_row(self.join_relay_row)
 
             self.online_status_row = Adw.ActionRow(

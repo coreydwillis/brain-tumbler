@@ -257,6 +257,7 @@ namespace PsyCoopDX
                     PerformLayout();
                     ShowPage(0);
                     SelectJoinTab(true);
+                    if (!tbJoinPassword.Parent.Visible) throw new InvalidOperationException("Join password options are hidden on Local.");
                     if (!lanStatusBar.Visible || relayStatusBar.Visible) throw new InvalidOperationException("Local tab shows the wrong lobby browser.");
                     SelectJoinTab(false);
                     if (lanStatusBar.Visible || !relayStatusBar.Visible) throw new InvalidOperationException("Online tab shows the wrong lobby browser.");
@@ -1092,6 +1093,32 @@ namespace PsyCoopDX
                 e.SuppressKeyPress = true;
                 JoinFromInput();
             };
+            var passwordButton = Theme.Button("Lobby Password", false, Theme.GlyphChevronDown).Fit(126);
+            passwordButton.Location = new Point(joinCard.Width - passwordButton.Width - 16, 4);
+            passwordButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            joinCard.Controls.Add(passwordButton);
+            tbJoinPassword = new TextField
+            {
+                Bounds = new Rectangle(16, 76, joinCard.Width - 32, 32),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Visible = false,
+            };
+            tbJoinPassword.Box.AccessibleName = "Lobby Password";
+            tbJoinPassword.Box.UseSystemPasswordChar = true;
+            tbJoinPassword.Box.KeyDown += (o, e) =>
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = true;
+                JoinFromInput();
+            };
+            joinCard.Controls.Add(tbJoinPassword);
+            passwordButton.Click += (o, e) =>
+            {
+                tbJoinPassword.Visible = !tbJoinPassword.Visible;
+                joinCard.Height = Theme.S(tbJoinPassword.Visible ? 120 : 78);
+                ReflowJoinPage();
+                if (tbJoinPassword.Visible) tbJoinPassword.Box.Focus();
+            };
             y += 88;
 
             int onlineStart = page.Controls.Count;
@@ -1178,7 +1205,7 @@ namespace PsyCoopDX
 
             int advancedStart = page.Controls.Count;
             y = AddToggleRow(page, y, "Advanced: Custom Server & Local Relay", "Connect to a custom PsyNet server or start a local relay on UDP 27779", false, out tgShowJoinAdvanced);
-            joinAdvancedCard = AddCard(page, y, 150);
+            joinAdvancedCard = AddCard(page, y, 108);
             joinAdvancedCard.Visible = false;
             var lr = Theme.Label("Custom PsyNet Server (host:port)", Theme.BodyStrong);
             lr.Location = new Point(16, 16);
@@ -1203,12 +1230,6 @@ namespace PsyCoopDX
             lJoinRelayNote.Location = new Point(184, 68);
             joinAdvancedCard.Controls.Add(lJoinRelayNote);
 
-            var passwordLabel = Theme.Label("Lobby Password", Theme.BodyStrong);
-            passwordLabel.Location = new Point(16, 108);
-            joinAdvancedCard.Controls.Add(passwordLabel);
-            tbJoinPassword = new TextField { Bounds = new Rectangle(170, 100, 260, 32) };
-            tbJoinPassword.Box.UseSystemPasswordChar = true;
-            joinAdvancedCard.Controls.Add(tbJoinPassword);
             onlineJoinControls.AddRange(page.Controls.Cast<Control>().Skip(advancedStart));
 
             tgShowJoinAdvanced.CheckedChanged += (o, e) =>
