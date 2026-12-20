@@ -1402,7 +1402,8 @@ def run_gui(
             spinner = Gtk.Spinner(spinning=True, valign=Gtk.Align.CENTER)
             self.lan_empty_row.add_prefix(spinner)
             self.lan_group.add(self.lan_empty_row)
-            body.append(self.lan_group)
+            lan_section = Gtk.Expander(label="Local network lobbies", child=self.lan_group)
+            body.append(lan_section)
 
             # Section 4: Advanced: Custom Server & Local Relay (collapsed by default)
             self.join_adv_group = Adw.PreferencesGroup()

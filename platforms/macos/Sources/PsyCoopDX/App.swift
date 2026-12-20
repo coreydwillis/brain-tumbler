@@ -1975,7 +1975,8 @@ struct ContentView: View {
                             }
                     }
 
-                    Section("Live LAN Lobbies") {
+                    Section {
+                      DisclosureGroup("Local network lobbies") {
                         if model.lanLobbies.isEmpty {
                             HStack(spacing: 10) {
                                 ProgressView().controlSize(.small)
@@ -2041,6 +2042,7 @@ struct ContentView: View {
                         }
                     }
 
+                    }
                     Section {
                         DisclosureGroup("Advanced: Custom Server & Local Relay", isExpanded: $model.showJoinAdvancedRelay) {
                             advancedRelayContent(onSubmit: { model.refreshOnlineLobbies() })

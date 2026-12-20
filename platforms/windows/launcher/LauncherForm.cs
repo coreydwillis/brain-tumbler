@@ -1081,7 +1081,11 @@ namespace PsyCoopDX
             joinCard.Controls.Add(tbJoinPassword);
             y += 130;
 
-            y = AddHeading(page, "Live LAN Lobbies (UDP 27778)", y);
+            y = AddToggleRow(page, y, "Local network lobbies", "Find games on your Wi-Fi or Ethernet",
+                false, out var showLan);
+            var lanHeadingIndex = page.Controls.Count;
+            y = AddHeading(page, "Live LAN Lobbies", y);
+            var lanHeading = page.Controls[lanHeadingIndex];
             lanStatusBar = new InfoBar
             {
                 Bounds = new Rectangle(4, y, CardW, 48),
@@ -1114,6 +1118,15 @@ namespace PsyCoopDX
             btnJoinLan.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
             btnJoinLan.Click += (o, e) => JoinSelectedLanLobby();
             listCard.Controls.Add(btnJoinLan);
+            Action toggleLan = () => {
+                lanHeading.Visible = showLan.Checked;
+                lanStatusBar.Visible = showLan.Checked;
+                listCard.Visible = showLan.Checked;
+                if (!showLan.Checked) lanList.ClearSelected();
+                ReflowJoinPage();
+            };
+            showLan.CheckedChanged += (o, e) => toggleLan();
+            toggleLan();
             y += listCard.Height + 16;
 
             y = AddToggleRow(page, y, "Advanced: Custom Server & Local Relay", "Connect to a custom PsyNet server or start a local relay on UDP 27779", false, out tgShowJoinAdvanced);
