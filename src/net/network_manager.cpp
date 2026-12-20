@@ -1232,6 +1232,10 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (server_is_dedicated()) {
             host_lvl.clear();
             server_room_empty = true;
+            if (auto sl = session_.global_sync_table().get("serverLevel"); sl && std::holds_alternative<std::string>(*sl)) {
+                const std::string& lvl = std::get<std::string>(*sl);
+                if (is_safe_level_name(lvl)) host_lvl = lvl;   // the level the server is running
+            }
             for (std::size_t i = 1; i < kMaxPlayers; ++i) {
                 if (i == local_global_index_ || !ps[i].connected) continue;
                 server_room_empty = false;
@@ -1436,9 +1440,13 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             adapter.set_hub_portal_enabled(hub_warp_portal_);
         }
         if (dedicated_server()) {
-            // A dedicated server has no avatar in any level (see set_dedicated_server)
+            // A dedicated server has no avatar in any level (see set_dedicated_server), but the
+            // first player to join an empty room loads the level it's running.
             session_.network_players()[local_global_index_].level_code.clear();
             session_.recompute_area_hosts();
+            if (!current_level.empty() && !is_intro_or_menu_level(current_level)) {
+                session_.global_sync_table().set("serverLevel", current_level);
+            }
         } else {
             session_.network_players()[local_global_index_].level_code = current_level;
             session_.recompute_area_hosts();
@@ -3216,7 +3224,9 @@ std::string CoopNetworkManager::anchor_level() const {
     const auto& players = session_.network_players();
     if (!server_is_dedicated()) return players[0].level_code;
     for (std::size_t i = 1; i < kMaxPlayers; ++i) {
-        if (is_mode_player(i) && !players[i].level_code.empty()) return players[i].level_code;
+        if (is_mode_player(i) && !players[i].level_code.empty() && !is_intro_or_menu_level(players[i].level_code)) {
+            return players[i].level_code;
+        }
     }
     return {};
 }

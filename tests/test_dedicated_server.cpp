@@ -150,6 +150,11 @@ int main() {
     assert(!c1.is_mode_player(0) && c1.is_mode_player(me));
     assert(c1.anchor_level() == "CASA" && host.anchor_level() == "CASA");
     assert(host.anchor_slot() == me);
+    // A first joiner learns the level the server runs (its slot's own level stays empty)
+    {
+        auto sl = c1.session().global_sync_table().get("serverLevel");
+        assert(sl && std::holds_alternative<std::string>(*sl) && std::get<std::string>(*sl) == "CASA");
+    }
     // The server still sees the player (it is the authority)
     assert(host_ad.puppets.size() == 1);
 
@@ -211,6 +216,16 @@ int main() {
             assert(std::get<std::string>(*arena) == "CASA");   // the players' level, not the server's empty one
         }
     }
+
+    // A player in a menu never becomes the arena; the next player in a real level does
+    c1_ad.level_code = "STMU";
+    for (int i = 0; i < 15; ++i) {
+        host.tick(host_ad, 0.04f);
+        c1.tick(c1_ad, 0.04f);
+        c2.tick(c2_ad, 0.04f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    assert(host.anchor_level() == "CASA");
 
     host.stop();
     c1.stop();
