@@ -3332,7 +3332,7 @@ bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const Wor
         case WorldEventKind::ReviveAction:
             return ev.scope == players[sender].level_code;
         case WorldEventKind::InventoryItem:
-            return is_inventory_item_class(ev.value);
+            return is_inventory_item_class(ev.value) && !is_reserved_object_name(ev.key);
         default:
             return true;
     }

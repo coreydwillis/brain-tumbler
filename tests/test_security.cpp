@@ -2510,10 +2510,11 @@ int main() {
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EntityMessage, "CASA", "PsyCoopPuppet_1", "Kill", false}));
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::EntityDestroy, "CASA", "Dart", "", false}));
         PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::InventoryItem, "CASA", "Salts", "global.collectibles.SmellingSalts", false}));
+        PSY_CHECK(cnet.publish_world_event(WorldEvent{WorldEventKind::InventoryItem, "CASA", "PsyCoopPuppet_3", "global.collectibles.SmellingSalts", false}));
         pump(10);
         // The host is in CAMA, so it only stores the CASA door message; the count shows it was kept.
         PSY_CHECK(host_saw("bLodgeDoorOpen") && host_saw("Duster") && host_saw("Salts"));
-        PSY_CHECK(!host_saw("maxLives") && !host_saw("Boss") && !host_saw("Odd"));
+        PSY_CHECK(!host_saw("maxLives") && !host_saw("Boss") && !host_saw("Odd") && !host_saw("PsyCoopPuppet_3"));
         PSY_CHECK(hnet.world_event_count() == 4);
 
         // A burst far beyond normal play is cut off.
