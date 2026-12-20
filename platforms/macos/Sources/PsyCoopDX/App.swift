@@ -2088,18 +2088,6 @@ struct ContentView: View {
     private var profileView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Your Psychonaut Profile")
-                        .font(.title2.bold())
-                    Text("Set your display name, character, and Psychonauts.app path once here. Used automatically when Hosting or Joining.")
-                        .font(.callout)
-                        .foregroundColor(.secondary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.09), lineWidth: 1))
-
                 Form {
                     Section("Player Identity & Installation") {
                         TextField("Display Name", text: $model.hostName)
@@ -2152,9 +2140,11 @@ struct ContentView: View {
                 }
 
                 HStack(spacing: 10) {
-                    Text("Playable Character (\(PsyCoopCatalog.characters.count) Verified Models)")
+                    Text("Playable Characters (\(PsyCoopCatalog.characters.count))")
                         .font(.headline)
-                    PillBadge(text: "\(shownChars.count) of \(PsyCoopCatalog.characters.count)")
+                    if !trimmedCharQ.isEmpty {
+                        PillBadge(text: "\(shownChars.count) of \(PsyCoopCatalog.characters.count)")
+                    }
                     Spacer()
                     Button {
                         let pool = PsyCoopCatalog.characters.filter { $0.id != model.hostCharacter }
@@ -2170,7 +2160,7 @@ struct ContentView: View {
                 }
 
                 HStack(spacing: 6) {
-                    TextField("Search all \(PsyCoopCatalog.characters.count) characters by name or role (e.g. Luchador, Ford, Boss)…", text: $model.characterSearch)
+                    TextField("Search by name or role", text: $model.characterSearch)
                         .textFieldStyle(.roundedBorder)
                     if !model.characterSearch.isEmpty {
                         Button {
@@ -2332,7 +2322,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Quick-Chat, Emote & Co-op Psychic Rally").font(.headline)
-                        Text("Instant quick-emote callout (restores +2 health to nearby teammates in Co-op).").font(.caption).foregroundColor(.secondary)
+                        Text("Send a callout and restore 2 health to nearby teammates in Co-op.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥4 / F4")
@@ -2348,7 +2338,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Cycle Playable Character (2.5s Cooldown)").font(.headline)
-                        Text("Swap live between all \(PsyCoopCatalog.characters.count) verified characters, or browse all in F2 / /char random.").font(.caption).foregroundColor(.secondary)
+                        Text("Switch characters during a game. Browse the roster with F2.").font(.caption).foregroundColor(.secondary)
                     }
                     Spacer()
                     KbdBadge(text: "⌥6 / F6")
@@ -2414,7 +2404,7 @@ struct ContentView: View {
                     Text("Enable 'Always-On Host Mode (Dedicated Lobby)' in Host Game to keep your lobby running persistently in the background for friends to drop in and out.")
                 }
                 LabeledContent("4. Crossplay") {
-                    Text("Native macOS plays directly with Native Linux (Flatpak / Nebula) and Windows.")
+                    Text("Players on Linux, macOS, and Windows can join the same lobby.")
                 }
             }
 
