@@ -68,12 +68,13 @@ final class LauncherCoreTests: XCTestCase {
         let pub = key.publicKey.rawRepresentation.base64EncodedString()
         let digest = String(repeating: "ab", count: 32)
         let sums = Data("\(digest)  PsyCoopDX_9.9.9_macOS.dmg\n\(String(repeating: "cd", count: 32))  Other.flatpak\n".utf8)
-        let sig = try key.signature(for: sums).base64EncodedString()
-        XCTAssertEqual(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", publicKeyBase64: pub), digest)
-        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums + Data("x".utf8), signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", publicKeyBase64: pub))
-        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "Missing.dmg", publicKeyBase64: pub))
+        let sig = try key.signature(for: Updates.releaseMessage(tag: "v9.9.9", sums: sums)).base64EncodedString()
+        XCTAssertEqual(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", tag: "v9.9.9", publicKeyBase64: pub), digest)
+        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums + Data("x".utf8), signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", tag: "v9.9.9", publicKeyBase64: pub))
+        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "Missing.dmg", tag: "v9.9.9", publicKeyBase64: pub))
+        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", tag: "v10.0.0", publicKeyBase64: pub))
         let other = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
-        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", publicKeyBase64: other))
+        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", tag: "v9.9.9", publicKeyBase64: other))
 
         let json = """
         [{"tag_name": "v9.9.9", "draft": false, "prerelease": false,

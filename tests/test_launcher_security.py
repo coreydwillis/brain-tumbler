@@ -1187,7 +1187,7 @@ class LauncherSecurityTests(unittest.TestCase):
         import base64
         from unittest import mock
         from psycoopdx_launcher import updater
-        from psycoopdx_launcher.release_signature import ed25519_verify, signed_sha256
+        from psycoopdx_launcher.release_signature import ed25519_verify, release_message, signed_sha256
 
         # RFC 8032 test vector 1.
         self.assertTrue(ed25519_verify(
@@ -1202,12 +1202,15 @@ class LauncherSecurityTests(unittest.TestCase):
         pub = base64.b64encode(key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
         digest = "ab" * 32
         sums = f"{digest}  PsyCoopDX_v9.9.9.flatpak\n{'cd' * 32}  PsyCoopDX_v9.9.9_Windows_Setup.exe\n".encode()
-        sig = base64.b64encode(key.sign(sums)).decode()
-        self.assertEqual(signed_sha256(sums, sig, "PsyCoopDX_v9.9.9.flatpak", pub), digest)
+        sig = base64.b64encode(key.sign(release_message("v9.9.9", sums))).decode()
+        self.assertEqual(signed_sha256(sums, sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v9.9.9"), digest)
         with self.assertRaises(ValueError):
-            signed_sha256(sums + b"x", sig, "PsyCoopDX_v9.9.9.flatpak", pub)
+            signed_sha256(sums + b"x", sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v9.9.9")
         with self.assertRaises(ValueError):
-            signed_sha256(sums, sig, "Other.flatpak", pub)
+            signed_sha256(sums, sig, "Other.flatpak", pub, "v9.9.9")
+        # A list signed for one release isn't accepted for another.
+        with self.assertRaises(ValueError):
+            signed_sha256(sums, sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v10.0.0")
 
         releases = [{
             "tag_name": "v9.9.9", "prerelease": False, "draft": False,

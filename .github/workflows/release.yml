@@ -178,13 +178,14 @@ jobs:
       - name: Sign the release file list
         env:
           PSYCOOP_SIGNING_KEY: ${{ secrets.PSYCOOP_SIGNING_KEY }}
+          TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           if [ -z "$PSYCOOP_SIGNING_KEY" ]; then
             echo "::warning::PSYCOOP_SIGNING_KEY isn't set, so this release has no signed SHA256SUMS. Launchers with a signing key will refuse it."
             exit 0
           fi
           python -m pip install --quiet "cryptography==50.0.1"
-          python scripts/sign_release.py artifacts
+          python scripts/sign_release.py artifacts "$TAG_NAME"
 
       - name: Create or update GitHub Release
         env:

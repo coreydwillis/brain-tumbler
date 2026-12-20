@@ -1433,7 +1433,7 @@ namespace PsyCoopDX
                 throw new InvalidOperationException(upd.Tag + " has no signed file list, so it won't be installed.");
             var sums = fetch(upd.SumsUrl, 64 * 1024);
             var sig = Encoding.ASCII.GetString(fetch(upd.SigUrl, 1024));
-            return Ed25519.SignedSha256(sums, sig, upd.AssetName, publicKeyBase64);
+            return Ed25519.SignedSha256(sums, sig, upd.AssetName, upd.Tag, publicKeyBase64);
         }
 
         static byte[] FetchSmallTrustedFile(string url, long maxBytes)

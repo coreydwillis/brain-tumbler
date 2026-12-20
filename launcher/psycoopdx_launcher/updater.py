@@ -229,7 +229,7 @@ def expected_sha256(update: ReleaseUpdate, public_key_b64: str | None = None) ->
         raise RuntimeError(f"{update.tag} has no signed file list, so it won't be installed.")
     try:
         return signed_sha256(_fetch_small(update.sums_url), _fetch_small(update.sig_url, 1024).decode("ascii", "replace"),
-                             update.asset_name, key)
+                             update.asset_name, key, update.tag)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
 

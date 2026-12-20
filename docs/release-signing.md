@@ -4,7 +4,9 @@ Every launcher can update itself from GitHub Releases. To make sure an update re
 from this project, each release can carry two extra files:
 
 - `SHA256SUMS`: one line per release file, `<sha256>  <file name>`.
-- `SHA256SUMS.sig`: the base64 Ed25519 signature of `SHA256SUMS`.
+- `SHA256SUMS.sig`: the base64 Ed25519 signature of the line `PsyCoopDX release <tag>`
+  followed by `SHA256SUMS`. Signing the tag ties the list to its release, so an older
+  release's files can't be passed off as a newer release.
 
 The release workflow writes both, signing with the repository secret `PSYCOOP_SIGNING_KEY`.
 Each launcher carries the matching public key. Once a launcher has a key, it installs an update
@@ -33,8 +35,8 @@ before. That keeps old and new releases working until the key is set up.
    - `platforms/macos/Sources/LauncherCore/Updates.swift`: `Updates.signingPublicKey`
    - `platforms/windows/launcher/PsyCoopCore.cs`: `PsyCoopCore.ReleaseSigningPublicKey`
 
-   From then on, `scripts/sign_release.py` also refuses to sign with a secret that doesn't match
-   the key in the launchers.
+   From then on, `scripts/sign_release.py` refuses to sign if the three launchers carry
+   different keys, or if the secret doesn't match them.
 
 Step 3 comes before step 4 so that launchers with the key always find a signed release to
 update to.
@@ -45,8 +47,15 @@ update to.
 sha256sum -c SHA256SUMS --ignore-missing
 ```
 
-checks the files you downloaded against the list. To check the signature itself, use the
-public key with any Ed25519 tool, or `launcher/psycoopdx_launcher/release_signature.py`.
+checks the files you downloaded against the list. To check the signature itself, from the
+`launcher` folder of a checkout:
+
+```sh
+python3 -m psycoopdx_launcher.release_signature SHA256SUMS SHA256SUMS.sig v1.5.1 <public key>
+```
+
+It prints whether the list is signed for that tag. Without the public key it uses the one the
+launcher carries.
 
 ## If the private key leaks
 
