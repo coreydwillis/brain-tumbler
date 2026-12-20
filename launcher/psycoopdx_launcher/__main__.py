@@ -247,6 +247,7 @@ def run_gui(
             self._build_sidebar()
             self._build_content()
             navigation_keys = Gtk.EventControllerKey()
+            navigation_keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
             navigation_keys.connect("key-pressed", self._on_navigation_key)
             self.add_controller(navigation_keys)
             self._last_selected_gamemode = GAMEMODES[self.host_mode_row.get_selected()][0]
@@ -487,6 +488,9 @@ def run_gui(
             self.content_title.set_title(t)
             self.content_title.set_subtitle(sub)
             self.content_stack.set_visible_child_name(key)
+            self.set_title(f"{APP_NAME} — {t}")
+            if key == "join":
+                self._on_join_tab_changed()
             self.split_view.set_show_content(True)
 
         def _on_navigation_key(self, _controller, keyval, _keycode, state) -> bool:
@@ -1296,9 +1300,7 @@ def run_gui(
             self.direct_group.add(self.join_detect_row)
             body.append(self.direct_group)
 
-            self.join_stack.connect("notify::visible-child-name", lambda *_: self.join_code_row.set_title(
-                "Invite or IP address" if self.join_stack.get_visible_child_name() == "local" else "Room code or invite"
-            ))
+            self.join_stack.connect("notify::visible-child-name", self._on_join_tab_changed)
             body.append(self.join_stack)
 
             # Section 1: Public Online Lobbies (Online Browser - SM64CoopDX style)
@@ -1423,6 +1425,12 @@ def run_gui(
             online.append(self.join_adv_group)
 
             return self._wrap_clamped_page(body)
+
+        def _on_join_tab_changed(self, *_args) -> None:
+            local = self.join_stack.get_visible_child_name() == "local"
+            self.join_code_row.set_title("Invite or IP address" if local else "Room code or invite")
+            if self.content_stack.get_visible_child_name() == "join":
+                self.set_title(f"{APP_NAME} — Join Game — {'Local' if local else 'Online'}")
 
         # ---- PAGE 3: YOUR PROFILE (Single place for Name, Character, and Game Folder) ----
 
