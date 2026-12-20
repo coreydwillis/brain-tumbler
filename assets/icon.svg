@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <!-- Moody purple-to-teal squircle backdrop matching the app theme -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2b174c"/>
+      <stop offset="52%" stop-color="#1e314a"/>
+      <stop offset="100%" stop-color="#14534c"/>
+    </linearGradient>
+
+    <!-- Soft ambient psychic glow behind the goggles -->
+    <radialGradient id="ambientGlow" cx="50%" cy="52%" r="45%">
+      <stop offset="0%" stop-color="#a8ff3e" stop-opacity="0.16"/>
+      <stop offset="65%" stop-color="#7ee830" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#7ee830" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Luminous lime inner bezel highlight -->
+    <linearGradient id="limeBright" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#cbff59"/>
+      <stop offset="55%" stop-color="#a8f638"/>
+      <stop offset="100%" stop-color="#7fd624"/>
+    </linearGradient>
+
+    <!-- Deeper lime for thick outer cylindrical welding cups & side strap loops -->
+    <linearGradient id="cupOuter" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a6f23a"/>
+      <stop offset="100%" stop-color="#69bc1d"/>
+    </linearGradient>
+
+    <!-- Recessed dark tinted welding-goggle glass lens -->
+    <radialGradient id="lensGlass" cx="38%" cy="35%" r="68%">
+      <stop offset="0%" stop-color="#1f494c"/>
+      <stop offset="58%" stop-color="#132638"/>
+      <stop offset="100%" stop-color="#0b1420"/>
+    </radialGradient>
+
+    <!-- Subtle drop shadow for physical welding-goggle cup depth -->
+    <filter id="goggleShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2.8" flood-color="#070d16" flood-opacity="0.46"/>
+    </filter>
+  </defs>
+
+  <!-- Rounded-square app icon container -->
+  <rect x="0" y="0" width="128" height="128" rx="28" fill="url(#bgGrad)"/>
+  <rect x="0" y="0" width="128" height="128" rx="28" fill="url(#ambientGlow)"/>
+  <rect x="1" y="1" width="126" height="126" rx="27" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1.5"/>
+
+  <!-- Razputin's Welding Goggles -->
+  <g filter="url(#goggleShadow)">
+    <!-- Left & right thick helmet strap buckle housings -->
+    <rect x="14.5" y="56.5" width="13.5" height="15" rx="4.2" fill="url(#cupOuter)"/>
+    <rect x="17.3" y="59.8" width="4" height="8.4" rx="1.8" fill="#172a3e" opacity="0.72"/>
+
+    <rect x="100" y="56.5" width="13.5" height="15" rx="4.2" fill="url(#cupOuter)"/>
+    <rect x="106.7" y="59.8" width="4" height="8.4" rx="1.8" fill="#172a3e" opacity="0.72"/>
+
+    <!-- Heavy straight center welding-goggle bridge strap -->
+    <path d="M55 57.5 Q64 55.8 73 57.5 L73 70.5 Q64 68.8 55 70.5 Z" fill="url(#cupOuter)"/>
+    <rect x="57.5" y="61.5" width="13" height="5" rx="2.5" fill="url(#limeBright)"/>
+
+    <!-- LEFT WELDING GOGGLE CUP -->
+    <g transform="translate(41.5, 64)">
+      <!-- Thick outer cylindrical welding housing -->
+      <circle cx="0" cy="0" r="21.5" fill="url(#cupOuter)"/>
+      <!-- Stepped recessed seam groove separating outer cup from inner metallic ring -->
+      <circle cx="0" cy="0" r="17.2" fill="#132232"/>
+      <!-- Bright inner metallic lens bezel -->
+      <circle cx="0" cy="0" r="15.6" fill="url(#limeBright)"/>
+      <!-- Recessed dark tinted welding lens -->
+      <circle cx="0" cy="0" r="12.5" fill="url(#lensGlass)"/>
+      <!-- Subtle Raz-style 3-arm psychic swirl reflection inside lens -->
+      <g fill="none" stroke="#a8ff3e" stroke-width="1.8" stroke-linecap="round" opacity="0.34">
+        <path d="M0,0 C1.5,-3.2 5.2,-4.6 8.2,-2.2"/>
+        <path d="M0,0 C2.0,2.8 1.5,6.8 -2.1,8.2"/>
+        <path d="M0,0 C-3.4,0.4 -6.6,-2.2 -6.2,-6.0"/>
+      </g>
+      <circle cx="0" cy="0" r="1.7" fill="#b4ff4a" opacity="0.42"/>
+      <!-- Crisp upper-left glass specular glint -->
+      <path d="M-8.4,-3.8 A9.3,9.3 0 0 1 -1.8,-9.0"
+            fill="none" stroke="#e2ff99" stroke-width="2.2" stroke-linecap="round" opacity="0.75"/>
+    </g>
+
+    <!-- RIGHT WELDING GOGGLE CUP -->
+    <g transform="translate(86.5, 64)">
+      <!-- Thick outer cylindrical welding housing -->
+      <circle cx="0" cy="0" r="21.5" fill="url(#cupOuter)"/>
+      <!-- Stepped recessed seam groove separating outer cup from inner metallic ring -->
+      <circle cx="0" cy="0" r="17.2" fill="#132232"/>
+      <!-- Bright inner metallic lens bezel -->
+      <circle cx="0" cy="0" r="15.6" fill="url(#limeBright)"/>
+      <!-- Recessed dark tinted welding lens -->
+      <circle cx="0" cy="0" r="12.5" fill="url(#lensGlass)"/>
+      <!-- Subtle mirrored Raz-style 3-arm psychic swirl reflection inside lens -->
+      <g fill="none" stroke="#a8ff3e" stroke-width="1.8" stroke-linecap="round" opacity="0.34" transform="scale(-1, 1)">
+        <path d="M0,0 C1.5,-3.2 5.2,-4.6 8.2,-2.2"/>
+        <path d="M0,0 C2.0,2.8 1.5,6.8 -2.1,8.2"/>
+        <path d="M0,0 C-3.4,0.4 -6.6,-2.2 -6.2,-6.0"/>
+      </g>
+      <circle cx="0" cy="0" r="1.7" fill="#b4ff4a" opacity="0.42"/>
+      <!-- Crisp upper-left glass specular glint -->
+      <path d="M-8.4,-3.8 A9.3,9.3 0 0 1 -1.8,-9.0"
+            fill="none" stroke="#e2ff99" stroke-width="2.2" stroke-linecap="round" opacity="0.75"/>
+    </g>
+  </g>
+</svg>
