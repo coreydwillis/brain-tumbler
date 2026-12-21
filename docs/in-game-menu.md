@@ -6,29 +6,50 @@ Host or join from Psychonauts' own main menu, the brain with four doors. Choose 
 
 ## Doors
 
+From left to right:
+
 | Door | In single player | In multiplayer |
 | :--- | :--- | :--- |
-| 1 | New Game | Host a Game |
-| 2 | Continue | Join a Game |
-| 3 | Load | Choose a Character |
+| 1 | New Game | Join a Game |
+| 2 | Continue | Choose a Character |
+| 3 | Load | Host a Game |
 | 4 | Options | Options (the game's own) |
 
-- **Host** uses the settings from the launcher's Host Game page. You can switch between online and local, and choose whether the room is in the public list.
-- **Join** lists games on your network, and takes a room code, an invite or an address.
-- **Choose a Character** lasts until you quit the game. The launcher's choice comes back next time.
+- **Host** starts from the launcher's Host Game settings. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. Left and Right change the selected setting. The panel's top line says how the selected mode is won.
+- **Rules**, at the bottom of Host, has the rest of the launcher's Host page, with the same values. Each mode shows only the rules it uses:
+
+  | Group | Rules |
+  | :--- | :--- |
+  | Co-op Campaign only | Save slot, unlock all PSI powers, unlock all key items, unlock all 48 areas, opening story movie |
+  | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, caught hiders become seekers, tag-back shield and target score |
+  | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
+  | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, always-on host |
+- **Join** opens on public online rooms from the launcher's PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Local Servers** for games on your network, or choose **Join by Code** to enter a room code, invite or address. **Online Servers** takes you back to the public list.
+- **Choose a Character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
 
 Raz jumps through the door once hosting or connecting has worked. If it fails, he stays in the menu.
 
 ## Controls
 
-Up and Down pick, Enter confirms, Esc goes back. Left and Right move ten characters at a time. The panels need a keyboard. A controller still works for walking to a door and choosing it.
+Up and Down (or W and S) pick, Enter confirms, Esc goes back. Left and Right (or A and D) change a Host setting, or move ten characters at a time. The panels need a keyboard. A controller still works for walking to a door and choosing it.
+
+## Saved Choices
+
+The menu remembers your name, character, game mode, starting world, story cutscenes, online or local, the public list, the room name and the Rules. They're kept in `in-game-menu.ini`:
+
+| System | Folder |
+| :--- | :--- |
+| Windows | `%APPDATA%\PsyCoopDX` |
+| Linux | `$XDG_CONFIG_HOME/psycoopdx`, or `~/.config/psycoopdx` |
+| macOS | `~/Library/Application Support/PsyCoopDX` |
+
+In the menu, these choices win over the launcher's. The password isn't saved. Delete the file to go back to the launcher's settings.
 
 ## Not Built Yet
 
-- The online room list. Join by code, or use the launcher.
 - Controller and mouse input in the panels
-- Changing the game mode, world and rules
-- Changing your name, and saving anything back to the launcher
+- The seeker start map, and each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
+- Settings that aren't about hosting, such as the HUD, Discord and the PsyNet directory
 
 ## How It Works
 
@@ -37,7 +58,10 @@ The launcher starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MOD
 | Part | File |
 | :--- | :--- |
 | Labels, door takeover, holding Raz still, the jump | `kSharedLuaHelperChunkMenu` in `src/adapter/lua_bridge_script.h` |
-| Panels, input, joining and hosting | `src/ui/brain_menu.h` |
+| Panels, input, joining and hosting, the character on the brain | `src/ui/brain_menu.h` |
+| Turning the character on show | `__psycoop_brain_menu_turn` in `kSharedLuaHelperChunkMenu` |
+| The Rules list | `src/ui/menu_rules.h` |
+| Saved choices | `src/core/menu_settings.h` |
 | Starting a session, shared by the launcher and the menu | `src/core/session_start.h` |
 | Test, with a stand-in for the menu level | `tests/test_brain_menu.cpp` |
 
@@ -45,7 +69,7 @@ The launcher starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MOD
 
 | Name | What it does |
 | :--- | :--- |
-| `currentDoor` | The door Raz is standing at: 1 New Game, 2 Continue, 3 Load, 4 Options. `nil` when he isn't at one |
+| `currentDoor` | The door Raz is standing at: 1 New Game, 2 Continue, 3 Load, 4 Options. `nil` when he isn't at one. psycoopdx makes 1 Join, 2 Choose a Character and 3 Host |
 | `onItemSelected` | The game calls it when the player picks the door. It sets the state `JumpToDoor` |
 | `stateJumpToDoor` | Plays the jump and the camera move, then calls `MainMenuProcessSelection(currentDoor)` |
 | `MainMenuProcessSelection(n)` | Starts a new game, continues, loads or opens the options |
@@ -68,3 +92,11 @@ Without a saved game, the level never creates doors 2 and 3, so the menu adds th
 4. Once connected, `__psycoop_brain_menu_jump` runs the level's own `JumpToDoor`.
 5. At the end of the jump the level calls `MainMenuProcessSelection`. Ours marks the jump finished, and the hold is released.
 6. The session loads the level as usual. If the jump never finishes, the hold is released after 10 seconds.
+
+### The Character on the Brain
+
+The menu level only has Raz's own model. Other characters come from the files psycoopdx caches from your installed game at startup (`src/mods/character_asset_cache.h`), the same way as in a session.
+
+- `BrainMenu` calls `set_local_character`, which hides Raz and puts the character's model where he stands. `__psycoop_poll_local` keeps it on him every frame.
+- While Choose a Character is open, `__psycoop_brain_menu_turn(deg)` turns the model a little each frame. It turns upright around the vertical, without the tilt Raz has from the curve of the brain, so the model doesn't swing into the surface. Raz himself is turned directly, and put back the way he faced when the panel closes.
+- The network manager leaves the menu level's character alone (`is_intro_or_menu_level`), and puts Raz back when a session ends. The menu then shows the player's character again.

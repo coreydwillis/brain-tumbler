@@ -103,6 +103,7 @@ add_library(psycoopdx_core STATIC
     src/net/discord_presence.cpp
     src/net/lan_discovery.cpp
     src/net/network_manager.cpp
+    src/net/online_lobbies.cpp
     src/net/psynet.cpp
     src/net/udp_transport.cpp
     src/sync/sync_table.cpp
@@ -219,7 +220,7 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_test(NAME test_overlay_mouse COMMAND test_overlay_mouse)
 
     add_executable(test_brain_menu tests/test_brain_menu.cpp)
-    target_link_libraries(test_brain_menu PRIVATE psycoopdx_core psycoopdx_lua54)
+    target_link_libraries(test_brain_menu PRIVATE psycoopdx_core psycoopdx_lua54 psynet::relay)
     add_test(NAME test_brain_menu COMMAND test_brain_menu)
 
     add_executable(test_decomp_adapter tests/test_decomp_adapter.cpp)
