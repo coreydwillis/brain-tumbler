@@ -429,7 +429,7 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
             std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
     }
     st.start_unix = session_start_unix_;
-    st.details = discord_mode_label(static_cast<std::uint8_t>(gm.current_mode(net)));
+    st.details = gm.mode_label(net);
 
     int connected = 0;
     // A dedicated server isn't a player, so it doesn't count.

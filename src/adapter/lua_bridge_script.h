@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -96,21 +97,7 @@ inline std::string normalize_raz_anim_path(const std::string& raw_anim) {
 }
 
 inline GameMode parse_gamemode_name(const std::string& name) {
-    if (name == "hide_and_seek" || name == "hideseek") return GameMode::HideAndSeek;
-    if (name == "tag") return GameMode::Tag;
-    if (name == "figment_hunt" || name == "hunt") return GameMode::FigmentHunt;
-    if (name == "king_of_the_mind" || name == "koth") return GameMode::KingOfTheMind;
-    if (name == "mental_race" || name == "race") return GameMode::MentalRace;
-    if (name == "infection" || name == "censor_infection" || name == "infect") return GameMode::Infection;
-    if (name == "boss_rush" || name == "bossrush" || name == "boss") return GameMode::BossRush;
-    if (name == "keep_away" || name == "keepaway" || name == "crown" || name == "psychic_crown") return GameMode::PsychicCrown;
-    if (name == "floor_is_lava" || name == "floorislava" || name == "lava") return GameMode::FloorIsLava;
-    if (name == "freeze_tag" || name == "freezetag" || name == "freeze") return GameMode::FreezeTag;
-    if (name == "hot_potato" || name == "hotpotato" || name == "potato" || name == "bomb") return GameMode::HotPotato;
-    if (name == "bounty_hunt" || name == "bountyhunt" || name == "bounty") return GameMode::BountyHunt;
-    if (name == "battle_royale" || name == "battleroyale" || name == "br" || name == "royale") return GameMode::BattleRoyale;
-    if (name == "freeroam" || name == "free_roam" || name == "hangout" || name == "chill") return GameMode::FreeRoam;
-    return GameMode::Coop;
+    return GameModeManager::mode_from_name(name).value_or(GameMode::Coop);
 }
 
 inline std::string format_mmss(std::int64_t total_sec) {
@@ -667,7 +654,7 @@ inline void populate_teammate_radar(ModeHudPanel& panel,
     }
 }
 
-inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const GameModeManager& gm) {
+inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const GameModeManager& gm) {
     ModeHudPanel panel{};
     if (net.is_reconnecting_to_host()) {
         panel.visible = true;
@@ -1437,7 +1424,9 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             panel.accent = me_caught ? ModeHudAccent::Red : (outside_storm ? ModeHudAccent::Red : ModeHudAccent::Gold);
             panel.subtitle = "ALIVE: " + std::to_string(alive) + "  |  ZONE: " + std::to_string(rad_m) +
                              "m  |  TIME " + format_mmss(timer);
-            panel.progress_fraction = std::clamp(static_cast<float>((zrad - 260.0) / (2800.0 - 260.0)), 0.0f, 1.0f);
+            const double zstart = read_sync_double(gst, "brZoneStart", 2800.0);
+            const double zend = read_sync_double(gst, "brZoneEnd", 260.0);
+            panel.progress_fraction = std::clamp(static_cast<float>((zrad - zend) / std::max(1.0, zstart - zend)), 0.0f, 1.0f);
             panel.progress_label = "SAFE ZONE " + std::to_string(rad_m) + "m";
             if (me_caught) {
                 panel.role_banner = out_banner("ELIMINATED! SPECTATE (/spectate) UNTIL NEXT DROP");
@@ -1463,6 +1452,40 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             line += r_out ? " [OUT]" : " [ALIVE]";
             if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
             panel.scoreboard_lines.push_back(line);
+        }
+        populate_teammate_radar(panel, net, gm);
+        return panel;
+    }
+
+    if (mode == GameMode::Custom) {
+        // Everything comes from the host, so players without the mod see the same as those with it.
+        std::string name = gm.mode_label(net);
+        for (char& c : name) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);
+        panel.title = name + (round_num > 0 ? "  R" + std::to_string(round_num) : "");
+        const std::string text = read_sync_str(gst, "modeText");
+        const std::string mine = read_sync_str(net.session().player_sync_table(me_idx), "modeText");
+        if (rs == RoundState::Waiting) {
+            panel.accent = ModeHudAccent::Cyan;
+            panel.subtitle = "WAITING TO START";
+            panel.role_banner = (net.role() == NetworkRole::Host) ? kStartRoundHint : "WAIT FOR HOST TO START";
+        } else if (rs == RoundState::Ended) {
+            panel.accent = ModeHudAccent::Gold;
+            panel.subtitle = "ROUND OVER  |  NEXT IN " + std::to_string(timer) + "s";
+            panel.center_alert = winner.empty() ? "ROUND OVER" : winner + " WINS!";
+        } else {
+            panel.accent = me_caught ? ModeHudAccent::Gold : (me_seeker ? ModeHudAccent::Red : ModeHudAccent::Cyan);
+            if (timer > 0) panel.subtitle = "TIME " + format_mmss(timer);
+            if (!text.empty()) panel.subtitle += (panel.subtitle.empty() ? "" : "  |  ") + text;
+            panel.role_banner = !mine.empty() ? mine
+                              : me_caught ? "YOU'RE OUT! /spectate TO WATCH"
+                              : me_seeker ? "YOU'RE IT!" : "";
+        }
+        for (std::size_t k = 0; k < std::min<std::size_t>(rows.size(), 5); ++k) {
+            const auto& r = rows[k];
+            const bool out = read_sync_bool(net.session().player_sync_table(r.idx), "isCaught");
+            panel.scoreboard_lines.push_back(std::to_string(k + 1) + ". " + r.name + "  " + std::to_string(r.score) + "PTS " +
+                                             std::to_string(r.wins) + "W" + (out ? " [OUT]" : (r.seeker ? " [IT]" : "")));
+            if (r.idx == me_idx) panel.local_rank_index = static_cast<int>(k);
         }
         populate_teammate_radar(panel, net, gm);
         return panel;
@@ -1515,6 +1538,26 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
         panel.scoreboard_lines.push_back(line);
     }
     populate_teammate_radar(panel, net, gm);
+    return panel;
+}
+
+inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const GameModeManager& gm) {
+    ModeHudPanel panel = build_mode_hud_base(net, gm);
+    const GameMode mode = gm.current_mode(net);
+    if (!panel.visible || !net.is_connected() || mode == GameMode::Coop || mode == GameMode::FreeRoam) return panel;
+    const auto& gst = net.session().global_sync_table();
+    const std::int64_t match = read_sync_int(gst, "matchWins");
+    if (match > 0) panel.title += "  FIRST TO " + std::to_string(match);
+    if (gm.round_state(net) != RoundState::Ended) return panel;
+    std::istringstream highlights(read_sync_str(gst, "roundHighlights"));
+    for (std::string line; std::getline(highlights, line, '|');) {
+        const auto start = line.find_first_not_of(' ');
+        if (start != std::string::npos) panel.scoreboard_lines.push_back(line.substr(start));
+    }
+    const std::string champion = read_sync_str(gst, "matchChampion");
+    if (!champion.empty() && !read_sync_bool(gst, "readyCheckActive") && !read_sync_bool(gst, "voteActive")) {
+        panel.center_alert = champion + " WINS THE MATCH!";
+    }
     return panel;
 }
 
@@ -2537,7 +2580,7 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
     } else if (parsed == GameMode::FreezeTag) {
         gm.start_freeze_tag(net, &adapter, host_lvl, r.round_time_sec);
     } else if (parsed == GameMode::HotPotato) {
-        gm.start_hot_potato(net, &adapter, host_lvl, 15.0f);
+        gm.start_hot_potato(net, &adapter, host_lvl, gm.setting(GameModeManager::PotatoFuse));
     } else if (parsed == GameMode::BountyHunt) {
         gm.start_bounty_hunt(net, &adapter, host_lvl, r.round_time_sec, std::max<std::int64_t>(r.score_goal, 200));
     } else if (parsed == GameMode::BattleRoyale) {
