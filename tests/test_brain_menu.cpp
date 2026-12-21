@@ -664,7 +664,10 @@ void test_join_browser() {
 
     wait_for_list("Public games on PsyNet");
     PSY_CHECK(p.list.items.size() == 7 && p.list.items[5] == "Online Camp - Co-op Campaign, Campgrounds" &&
-              p.list.shortcuts[5] == "2/8");
+              p.list.shortcuts[5] == "2/8 PLAYERS");
+    // Lines before the games and before Back
+    PSY_CHECK(p.list.section_breaks.size() == 7 && !p.list.section_breaks[5].empty() && !p.list.section_breaks[6].empty() &&
+              p.list.section_breaks[4].empty());
     PSY_CHECK(p.list.items[p.list.selected_index] == "Back");
     p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
@@ -708,6 +711,7 @@ void test_online_filter() {
         PSY_CHECK(p.list.items.size() == 9);
         // Most players first
         PSY_CHECK(p.list.items[5].rfind("Full Milkman - Hide & Seek, Milkman Conspiracy", 0) == 0);
+        PSY_CHECK(p.list.shortcuts[5] == "FULL");
         PSY_CHECK(p.list.items[6] == "Locked Tag - Psychic Tag, Campgrounds  (password)");
         PSY_CHECK(p.list.items[7].rfind("Camp Friends", 0) == 0);
 

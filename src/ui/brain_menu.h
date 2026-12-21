@@ -418,16 +418,15 @@ private:
                 out.push_back({std::string("Sort: ") + kSortLabels[online_sort_], "< >", Action::CycleSort});
                 for (const std::size_t i : visible_online()) {
                     const auto& room = online_games_.rooms[i];
-                    out.push_back({room_label(room),
-                                   room.compatible ? std::to_string(room.players) + "/" + std::to_string(room.capacity)
-                                                   : "VERSION MISMATCH", Action::JoinOnline, i});
+                    out.push_back({room_label(room), room_badge(room.compatible, room.players, room.capacity),
+                                   Action::JoinOnline, i});
                 }
             } else {
                 for (std::size_t i = 0; i < lan_games_.size(); ++i) {
                     const auto& lobby = lan_games_[i].lobby;
                     const std::string name = lobby.server_name.empty() ? lobby.host_name + "'s Lobby" : lobby.server_name;
                     out.push_back({name + (lobby.has_password ? "  (password)" : ""),
-                                   std::to_string(lobby.player_count) + "/" + std::to_string(lobby.max_players), Action::JoinLan, i});
+                                   room_badge(true, lobby.player_count, lobby.max_players), Action::JoinLan, i});
                 }
             }
             out.push_back({"Back", "", Action::Back});
@@ -1071,6 +1070,13 @@ private:
         return world.empty() ? mode : mode + ", " + world;
     }
 
+    // The players in a room, FULL when there's no room left, or OTHER VERSION when it can't be joined
+    static std::string room_badge(bool compatible, unsigned players, unsigned capacity) {
+        if (!compatible) return "OTHER VERSION";
+        if (capacity > 0 && players >= capacity) return "FULL";
+        return std::to_string(players) + "/" + std::to_string(capacity) + " PLAYERS";
+    }
+
     static std::string room_label(const OnlineLobby& room) {
         const std::string details = room_details(room);
         return room.name + (details.empty() ? "" : " - " + details) + (room.has_password ? "  (password)" : "");
@@ -1210,9 +1216,17 @@ private:
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | ENTER PICK | ESC BACK";
         }
         if (!error_.empty()) out_menu.subtitle = error_;
-        for (const Row& r : rows()) {
+        const std::vector<Row> list = rows();
+        for (const Row& r : list) {
             out_menu.items.push_back(r.label);
             out_menu.shortcuts.push_back(r.badge);
+        }
+        // Lines between the Join list's controls, its games, and Back, so the games read as a list
+        if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
+            const std::size_t first = panel_ == Panel::JoinOnline ? kFirstOnlineRow : kFirstLobbyRow;
+            out_menu.section_breaks.assign(list.size(), "");
+            if (first < list.size()) out_menu.section_breaks[first] = list.size() - 1 > first ? "Games" : "";
+            if (list.size() > 1) out_menu.section_breaks[list.size() - 1] = "Back";
         }
         out_menu.selected_index = std::clamp(selected_, 0, static_cast<int>(out_menu.items.size()) - 1);
     }
