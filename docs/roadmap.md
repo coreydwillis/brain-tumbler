@@ -1,16 +1,16 @@
-# Roadmap & Cross-Platform Multiplayer Status
+# Roadmap
 
-## Shipped (`v1.5.0`)
-- **PsyNet 2 Online Multiplayer & Public Community Directory:** Default **Online (PsyNet)** mode across Windows, Linux, and macOS with auto-loaded Public Online Lobbies, short room codes (`CAMP-571`), direct P2P via libjuice/ICE with libhydrogen Noise N encrypted relay fallback, zero port forwarding or VPN required, and **LAN / Direct IP** mode for local Wi-Fi and Tailscale play. Custom server and local relay options live under **Advanced: Custom Server & Local Relay**.
-- **Always-On Host Mode (Dedicated Lobby) & Server Admin Tooling:** Toggle **Always-On Host Mode (Dedicated Lobby)** (`dedicated_host = true`) to run 24/7 lobbies with auto-rotating party modes (`/playlist`) and player voting (`/vote <mode>`, `/vote <world>`, `/vote rule <rule>`). Dedicated PsyNet 2 directory operators get hot-reloading IP banlists and username blocklists (see [psynet-server](https://github.com/coreydwillis/psynet-server)).
-- **Unified Cross-Platform Launchers & Installers:** Join-first launcher UI (**Join Game**, **Host Game**, **Your Profile**, **Controls & Guide**) packaged as Windows Setup `.exe`, macOS `.dmg`, Linux Flatpak (`io.github.coreydwillis.PsyCoopDX`), `.deb` (Ubuntu/Debian/Mint), and Arch `.pkg.tar.zst`.
-- **15 Live-Switchable Multiplayer Modes, Auto 3-Slot PSI Loadouts & Party Playlists:** Co-op Campaign (Save Slots 1-3, Gated vs Free-Roam mode, Co-op Psychic Revive, Shared Healing, Discovery Feed, `F4`/`⌥4` Psychic Rally), Free-Roam Hangout, Psychic Battle Royale (Sky Drop + shrinking Safe Zone), Hide & Seek, Psychic Tag, Figment Hunt, King of the Mind, Mental Race, Censor Infection, Boss Rush Gauntlet (all 7 bosses), Psychic Crown Keep-Away, Floor Is Lava, Psychic Freeze Tag, Psychic Hot Potato, and Psychic Bounty Hunt.
-- **In-Game Controls & Overlay:** OpenGL 2.1 (Linux/macOS) and double-buffered Win32 GDI (Windows) HUDs, live native `Escape` menu without pausing multiplayer, `F2` MP Menu, `F3`/`/` Chat, `F9` Player Roster (`Tab` stays native Stats), `B` 8-slice Emote Wheel (no `1-9` hotkey conflicts), `E` Hub/World Portals, Psychic Compass Radar (`/radar`), Compact HUD (`/compacthud`), 10 Psychic Merit Badges (`/merits`), Ready-Checks (`/readycheck`), Party Chaos mutators (`/chaos`), 1v1 Duels (`/duel`), Photo Mode (`/photo`), and Ghost-Cam Spectate (`/spectate`).
-- **68 Playable Characters:** Clean-room runtime extraction from the user's own installed packfiles across Linux, macOS, and Windows with local portraits, character animations, held items, voice lines, and bounded native particle FX.
-- **Sandboxed Lua 5.4 Mod API v2:** Embedded Lua 5.4.7 runtime isolated from Psychonauts' Lua 4.0, exposing `gGlobalSyncTable`, `gPlayerSyncTable`, `gNetworkPlayers`, `HOOK_*`, and bundled community mods.
-- **Phase 2 Native Decomp Foundation (`#6` progress):** Header-only 64-bit `DecompEngineAdapter` (`src/adapter/decomp_engine_adapter.h`) with C-ABI `DecompEngineHooks` and unit tests (`test_decomp_adapter`).
+## Working Now
 
----
+- **Online play:** public and private rooms through PsyNet 2, with room codes and an encrypted relay when a direct connection isn't possible. LAN and direct IP also work.
+- **Any PsyNet server:** every launcher can [use a different server](psynet-2.md#use-a-different-server).
+- **15 game modes,** including the story in co-op. See [Game Modes & Characters](multiplayer-modes.md).
+- **68 characters** on Windows, Linux and macOS, with portraits, animations and voice lines from the player's own game files.
+- **Always-on lobbies** with mode rotation and player voting. See the [Host Admin Guide](server-admin-guide.md).
+- **Lua mods.** See the [Modding API](modding-api.md).
 
-## Upcoming Milestones
-1. **[#6](https://github.com/coreydwillis/psycoopdx/issues/6) - Phase 2 Native `DecompEngineAdapter` & Headless Server:** Wire `DecompEngineAdapter` directly into `DrDecki/psychonauts-decomp` once its native C++ engine build reaches runnable completion, enabling native 64-bit builds across Linux, Windows, and Apple Silicon macOS as well as a true headless dedicated server without a live game window.
+What changed in each version is on the [Releases page](https://github.com/coreydwillis/psycoopdx/releases).
+
+## Next
+
+- **[Issue 6](https://github.com/coreydwillis/psycoopdx/issues/6): run on the decompiled game.** Connect `src/adapter/decomp_engine_adapter.h` to [psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) when it can build a playable game. That would allow native 64-bit versions and a server that doesn't need the game open. The adapter and its tests exist, but nothing uses them yet.
