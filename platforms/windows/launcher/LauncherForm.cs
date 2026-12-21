@@ -81,6 +81,13 @@ namespace PsychonautsLauncher
         ToggleSwitch tgHighDpi, tgCompatMode, tgLimitCpu;
         TextField tbGameDir, tbExtraArgs;
 
+        // Multiplayer (PsyCoopDX)
+        ToggleSwitch tgMultiplayer;
+        InkLabel lblModStatus;
+        FluentButton btnInstallMod;
+        ReleaseUpdateInfo modRelease;
+        bool modBusy;
+
         // Bottom buttons
         FluentButton btnPlay, btnCheckUpdates;
 
@@ -112,8 +119,8 @@ namespace PsychonautsLauncher
             Theme.ScaleToDpi(this);
             Theme.Changed += OnThemeChanged;
             if (AutomaticChecks)
-                Shown += (o, e) => BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
-            Activated += (o, e) => { if (AutomaticChecks && !loading) SyncProfiles(false); };
+                Shown += (o, e) => BeginInvoke(new Action(() => { CheckUpdatesAsync(false); CheckModAsync(); }));
+            Activated += (o, e) => { if (AutomaticChecks && !loading) { SyncProfiles(false); RefreshModRow(); } };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -432,6 +439,23 @@ namespace PsychonautsLauncher
             page.Controls.Add(gameStatusBar);
             y += 58;
             int beforeBelowStatusCount = page.Controls.Count;
+
+            y = AddHeading(page, "Multiplayer", y);
+            y = AddToggleRow(page, y, "Play in Multiplayer", "Play opens the multiplayer menu, where you host or join a room. Off starts the normal game.", out tgMultiplayer);
+            tgMultiplayer.CheckedChanged += (o, e) => RefreshModRow();
+            var modCard = AddCard(page, y, 58);
+            var modTitle = Theme.Label(Multiplayer.ModName, Theme.BodyStrong);
+            modTitle.Location = new Point(16, 10);
+            modCard.Controls.Add(modTitle);
+            lblModStatus = Theme.Label("", Theme.Caption, Ink.Secondary);
+            lblModStatus.Location = new Point(16, 32);
+            modCard.Controls.Add(lblModStatus);
+            btnInstallMod = Theme.Button("Install", true, Theme.GlyphDownload).Fit(126);
+            btnInstallMod.Location = new Point(modCard.Width - btnInstallMod.Width - 16, 13);
+            btnInstallMod.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnInstallMod.Click += (o, e) => InstallMod(false);
+            modCard.Controls.Add(btnInstallMod);
+            y += 72;
 
             y = AddHeading(page, "Display Settings", y);
             y = AddComboRow(page, y, "Resolution", "Written directly to DisplaySettings.ini",
@@ -836,8 +860,10 @@ namespace PsychonautsLauncher
             tgLimitCpu.Checked = st.Fixes.WindowsLimitCpuCores;
             tbGameDir.Text = st.GameDir;
             tbExtraArgs.Text = st.ExtraArgs;
+            tgMultiplayer.Checked = st.Multiplayer;
 
             loading = false;
+            RefreshModRow();
             UpdateStatusBars(st.ValidGame, st.ProfilesFound, st.ProfileNames);
         }
 
@@ -915,7 +941,7 @@ namespace PsychonautsLauncher
             try
             {
                 bool valid; int total; List<string> names;
-                LauncherCore.SaveAll(s, f, c, eg, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), out valid, out total, out names);
+                LauncherCore.SaveAll(s, f, c, eg, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim(), tgMultiplayer.Checked, out valid, out total, out names);
                 UpdateStatusBars(valid, total, names);
                 statusLabel.Text = "Saved.";
             }
@@ -940,7 +966,7 @@ namespace PsychonautsLauncher
             else
             {
                 gameStatusBar.Severity = Severity.Warning;
-                gameStatusBar.Text = "Psychonauts.exe not found yet. Scroll down to Psychonauts Install Folder to choose your install directory.";
+                gameStatusBar.Text = "Psychonauts.exe wasn't found. Choose Psychonauts Install Folder further down.";
             }
             btnPlay.Enabled = validGame;
 
@@ -1047,6 +1073,7 @@ namespace PsychonautsLauncher
             tgCompatMode.Checked = false;
             tgLimitCpu.Checked = false;
             tbExtraArgs.Text = "";
+            tgMultiplayer.Checked = false;
             loading = false;
             SaveImmediate();
             statusLabel.Text = "Reset to original Psychonauts (2005) defaults.";
@@ -1086,6 +1113,11 @@ namespace PsychonautsLauncher
             {
                 DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg;
                 Collect(out s, out f, out c, out eg);
+                if (tgMultiplayer.Checked)
+                {
+                    PlayMultiplayer();
+                    return;
+                }
                 LauncherCore.LaunchGame(s, f, c, eg, tbGameDir.Text.Trim(), tbExtraArgs.Text.Trim());
                 statusLabel.Text = "Psychonauts launched.";
             }
@@ -1093,6 +1125,110 @@ namespace PsychonautsLauncher
             {
                 MessageDialog.Show(this, ProductInfo.Name, ex.Message, Severity.Error);
             }
+        }
+
+        // PsyCoopDX applies the settings the launcher saved, so save them before starting it
+        void PlayMultiplayer()
+        {
+            if (modBusy)
+            {
+                statusLabel.Text = Multiplayer.ModName + " is still installing.";
+                return;
+            }
+            saveDebounce.Stop();
+            SaveImmediate();
+            var exe = Multiplayer.FindExe();
+            RefreshModRow();
+            if (exe == null)
+            {
+                if (MessageDialog.Ask(this, ProductInfo.Name,
+                    "Multiplayer needs " + Multiplayer.ModName + ", a free mod. Download it from its GitHub releases and install it now?",
+                    Severity.Info, "Install"))
+                    InstallMod(true);
+                return;
+            }
+            Multiplayer.Launch(exe, tbGameDir.Text.Trim());
+            statusLabel.Text = "Opening the multiplayer menu...";
+        }
+
+        void RefreshModRow()
+        {
+            if (btnPlay == null || lblModStatus == null) return;
+            btnPlay.Text = tgMultiplayer.Checked ? "Play Multiplayer" : "Play Psychonauts";
+            if (modBusy) return;
+            var exe = Multiplayer.FindExe();
+            var version = Multiplayer.InstalledVersion(exe);
+            btnInstallMod.Enabled = true;
+            if (exe == null)
+            {
+                lblModStatus.Text = "Not installed. It's a free download from its GitHub releases.";
+                btnInstallMod.Text = "Install";
+                btnInstallMod.Visible = true;
+                return;
+            }
+            var installed = version.Length > 0 ? "Version " + version + " is installed." : "Installed.";
+            bool update = modRelease != null && Multiplayer.IsNewer(modRelease.Tag, version);
+            lblModStatus.Text = update ? installed + " " + modRelease.Tag + " is available." : installed;
+            btnInstallMod.Text = "Update";
+            btnInstallMod.Visible = update;
+        }
+
+        // Looks for a newer PsyCoopDX, only when it's installed. Offline, there's just no update to show.
+        void CheckModAsync()
+        {
+            if (Multiplayer.FindExe() == null) return;
+            Task.Factory.StartNew(() => Multiplayer.LatestRelease()).ContinueWith(t =>
+            {
+                var release = t.IsFaulted ? null : t.Result;
+                if (t.IsFaulted) t.Exception.Handle(ex => true);
+                OnUi(() => { if (release != null) modRelease = release; RefreshModRow(); });
+            });
+        }
+
+        void InstallMod(bool playAfter)
+        {
+            if (modBusy) return;
+            modBusy = true;
+            btnInstallMod.Visible = true;
+            btnInstallMod.Enabled = false;
+            btnInstallMod.Text = "Installing...";
+            lblModStatus.Text = "Downloading and installing " + Multiplayer.ModName + "...";
+            statusLabel.Text = lblModStatus.Text;
+            Task.Factory.StartNew(() =>
+            {
+                var release = Multiplayer.LatestRelease();
+                Multiplayer.Install(release);
+                return release;
+            }).ContinueWith(t =>
+            {
+                var error = t.IsFaulted ? t.Exception.GetBaseException().Message : null;
+                var release = t.IsFaulted ? null : t.Result;
+                OnUi(() =>
+                {
+                    modBusy = false;
+                    if (release != null) modRelease = release;
+                    RefreshModRow();
+                    if (error != null)
+                    {
+                        statusLabel.Text = Multiplayer.ModName + " wasn't installed.";
+                        MessageDialog.Show(this, ProductInfo.Name, "Couldn't install " + Multiplayer.ModName + ": " + error, Severity.Error);
+                        return;
+                    }
+                    statusLabel.Text = Multiplayer.ModName + " " + release.Tag + " is installed.";
+                    if (playAfter && tgMultiplayer.Checked) LaunchGame();
+                });
+            });
+        }
+
+        void OnUi(Action action)
+        {
+            try
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke(new Action(() => { if (!IsDisposed) action(); }));
+            }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
         }
 
         void CheckUpdatesAsync(bool manual)

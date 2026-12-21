@@ -55,3 +55,21 @@ foreach ($fixtureText in "MZ third-party", "$legacy PSYCOOP_MULTIPLAYER", $legac
         throw "Unexpected change to third-party or current proxy"
     }
 }
+
+# PsyCoopDX: how it's started, which versions count as newer, and that nothing runs without a checksum
+$flags = [Reflection.BindingFlags]"NonPublic,Public,Static"
+$mod = $assembly.GetType("PsychonautsLauncher.Multiplayer")
+$start = $mod.GetMethod("StartInfo", $flags).Invoke($null, [object[]]@("C:\Mods\PsyCoopDX.exe", "C:\My Games\Psychonauts\"))
+if ($start.Arguments -ne '--game-dir "C:\My Games\Psychonauts"') { throw "Unexpected PsyCoopDX arguments: $($start.Arguments)" }
+$newer = $mod.GetMethod("IsNewer", $flags)
+foreach ($case in @(@("v1.9.0", "1.8.0", $true), @("v1.10.0", "1.9.0", $true), @("v1.8.0", "1.8.0", $false), @("v1.9.0", "", $false))) {
+    if ($newer.Invoke($null, [object[]]@($case[0], $case[1])) -ne $case[2]) { throw "Wrong version order: $case" }
+}
+$release = [Activator]::CreateInstance($assembly.GetType("PsychonautsLauncher.ReleaseUpdateInfo"))
+$release.AssetName = "PsyCoopDX_1.9.0_Windows_Setup.exe"
+foreach ($case in @(@("https://github.com/x/y.exe", "checksum"), @("https://example.com/y.exe", "No PsyCoopDX installer"))) {
+    $release.AssetUrl = $case[0]
+    $message = ""
+    try { $mod.GetMethod("Install", $flags).Invoke($null, [object[]]@($release)) } catch { $message = "$($_.Exception.InnerException.Message)" }
+    if ($message -notlike "*$($case[1])*") { throw "PsyCoopDX installer wasn't refused: '$message'" }
+}

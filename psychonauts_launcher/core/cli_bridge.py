@@ -91,6 +91,8 @@ def _cmd_save(args: argparse.Namespace) -> Any:
         cfg["game_dir"] = str(payload["game_dir"] or "")
     if "extra_args" in payload:
         cfg["extra_args"] = str(payload["extra_args"] or "")
+    if "multiplayer" in payload:
+        cfg["multiplayer"] = bool(payload["multiplayer"])
 
     merged_fixes = ModernizationFixes.from_dict(
         cfg.get("fixes") if isinstance(cfg.get("fixes"), dict) else None
@@ -206,6 +208,7 @@ def _cmd_install_update(args: argparse.Namespace) -> Any:
         asset_name=str(payload.get("asset_name") or ""),
         asset_url=str(payload.get("asset_url") or ""),
         prerelease=bool(payload.get("prerelease", False)),
+        sha256=str(payload.get("sha256") or ""),
     )
     msg = install_update(upd)
     return {"message": msg, "tag": upd.tag}

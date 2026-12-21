@@ -44,6 +44,7 @@ from ..core.graphics import (  # noqa: E402
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
+from ..core import multiplayer  # noqa: E402
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
     DisplaySettings,
@@ -65,6 +66,7 @@ from ..core.updater import (  # noqa: E402
     can_self_install,
     check_for_update,
     install_update,
+    is_flatpak,
     relaunch_after_update,
 )
 
@@ -179,6 +181,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             )
         self._pending_update: ReleaseUpdate | None = None
         self._updating = False
+        self._mod_status = multiplayer.mod_status()
+        self._mod_release: ReleaseUpdate | None = None
+        self._mod_busy = False
+        self._mod_checking = False
         self._loading = False
         self._watched_game_proc = None
         self._profile_watch_source: int | None = None
@@ -200,7 +206,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         # Header bar
         header = Adw.HeaderBar(title_widget=switcher)
         play_btn = Gtk.Button()
-        play_btn.set_child(Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Play"))
+        self.play_content = Adw.ButtonContent(icon_name="media-playback-start-symbolic", label="Play")
+        play_btn.set_child(self.play_content)
         play_btn.add_css_class("suggested-action")
         play_btn.connect("clicked", lambda *_: self._on_play())
         self.play_btn = play_btn
@@ -271,6 +278,24 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         hero_card.append(hero_text)
         hero_group.add(hero_card)
         display_page.add(hero_group)
+
+        # ---- Multiplayer group ----
+        mp_group = Adw.PreferencesGroup(
+            title="Multiplayer",
+            description="Play online with friends through PsyCoopDX, using the same settings as single player.",
+        )
+        self.multiplayer_row = Adw.SwitchRow(
+            title="Play in Multiplayer",
+            subtitle="Play opens the multiplayer menu, where you host or join a room. Off starts the normal game.",
+        )
+        self.multiplayer_row.connect("notify::active", lambda *_: self._save_launcher_opts())
+        mp_group.add(self.multiplayer_row)
+        self.mod_row = Adw.ActionRow(title=multiplayer.MOD_NAME)
+        self.mod_btn = Gtk.Button(label="Install", valign=Gtk.Align.CENTER)
+        self.mod_btn.connect("clicked", lambda *_: self._install_mod())
+        self.mod_row.add_suffix(self.mod_btn)
+        mp_group.add(self.mod_row)
+        display_page.add(mp_group)
 
         # ---- Display group ----
         display_group = Adw.PreferencesGroup(
@@ -771,6 +796,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         self._populate_ui()
         self._check_updates_async(manual=False)
+        self._check_mod_async()
 
     def _make_binding_handler(self, action_key: str, *, gamepad: bool):
         def _handler(row: Adw.ComboRow, *_args) -> None:
@@ -899,6 +925,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.driver_row.set_selected(driver_idx)
             self.gamescope_row.set_active(bool(self.cfg.get("use_gamescope", True)) and self.has_gamescope)
             self.args_row.set_text(self.cfg.get("extra_args", ""))
+            self.multiplayer_row.set_active(bool(self.cfg.get("multiplayer", False)))
+            self._refresh_mod_row()
 
             f = self.fixes
             c = self.controls
@@ -1174,7 +1202,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["video_driver"] = ("auto", "x11", "wayland")[self.driver_row.get_selected()]
         self.cfg["use_gamescope"] = self.gamescope_row.get_active()
         self.cfg["extra_args"] = self.args_row.get_text()
+        self.cfg["multiplayer"] = self.multiplayer_row.get_active()
         save_launcher_config(self.cfg)
+        self._refresh_mod_row()
         self._update_status_pills()
 
     def _save_controls_and_fixes(self) -> None:
@@ -1304,6 +1334,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.cfg["video_driver"] = "auto"
         self.cfg["use_gamescope"] = False
         self.cfg["extra_args"] = ""
+        self.cfg["multiplayer"] = False
         self.cfg["fixes"] = self.fixes.to_dict()
         self.cfg["controls"] = self.controls.to_dict()
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
@@ -1342,6 +1373,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         if not is_valid_game_dir(gdir):
             self.toast_overlay.add_toast(Adw.Toast.new("Choose your Psychonauts install folder first."))
             return
+        if self.cfg.get("multiplayer"):
+            self._play_multiplayer(gdir)
+            return
         try:
             proc = launch_psychonauts(
                 Path(gdir),
@@ -1358,6 +1392,168 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.toast_overlay.add_toast(Adw.Toast.new("Launching Psychonauts…"))
         except Exception as exc:
             self.toast_overlay.add_toast(Adw.Toast.new(f"Could not launch: {exc}"))
+
+    # ------------------------------------------------------------------
+    # Multiplayer (PsyCoopDX)
+    # ------------------------------------------------------------------
+    def _refresh_mod_row(self) -> None:
+        on = bool(self.cfg.get("multiplayer", False))
+        self.play_content.set_label("Play Multiplayer" if on else "Play")
+        if self._mod_busy:
+            return
+        status = self._mod_status
+        self.mod_btn.set_sensitive(True)
+        self.mod_btn.remove_css_class("suggested-action")
+        if not status.installed:
+            self.mod_row.set_subtitle("Not installed. It's a free download from its GitHub releases.")
+            self.mod_btn.set_label("Install")
+            self.mod_btn.set_visible(True)
+            if on:
+                self.mod_btn.add_css_class("suggested-action")
+            return
+        version = f"Version {status.version} is installed" if status.version else "Installed"
+        latest = self._mod_release
+        if multiplayer.is_outdated(status, latest):
+            self.mod_row.set_subtitle(f"{version}. {latest.tag} is available.")
+            self.mod_btn.set_label("Update")
+            self.mod_btn.set_visible(True)
+        else:
+            self.mod_row.set_subtitle(f"{version}.")
+            self.mod_btn.set_visible(False)
+
+    def _check_mod_async(self) -> None:
+        """Looks for a newer PsyCoopDX, only when it's installed."""
+        status = self._mod_status
+        if not status.installed or self._mod_checking:
+            return
+        self._mod_checking = True
+
+        def worker() -> None:
+            release = None
+            try:
+                release = multiplayer.latest_mod_release(multiplayer.package_suffix(status))
+            except Exception:  # noqa: BLE001 - offline: just no update to show
+                pass
+            GLib.idle_add(done, release)
+
+        def done(release: ReleaseUpdate | None) -> bool:
+            self._mod_checking = False
+            self._mod_release = release
+            self._refresh_mod_row()
+            return False
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _play_multiplayer(self, game_dir: str) -> None:
+        if self._mod_busy:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"{multiplayer.MOD_NAME} is still installing."))
+            return
+        self._mod_status = multiplayer.mod_status()
+        status = self._mod_status
+        self._refresh_mod_row()
+        if not status.installed or multiplayer.needs_newer_mod(status):
+            dlg = Adw.AlertDialog(
+                heading=f"Update {multiplayer.MOD_NAME}?" if status.installed else f"Install {multiplayer.MOD_NAME}?",
+                body=(
+                    f"This launcher needs {multiplayer.MOD_NAME} {multiplayer.MENU_LINK_VERSION} or newer."
+                    if status.installed
+                    else f"Multiplayer needs {multiplayer.MOD_NAME}, a free mod. It's downloaded from its GitHub releases."
+                ),
+            )
+            dlg.add_response("cancel", "Cancel")
+            dlg.add_response("install", "Update" if status.installed else "Install")
+            dlg.set_response_appearance("install", Adw.ResponseAppearance.SUGGESTED)
+            dlg.set_default_response("install")
+            dlg.connect("response", lambda _d, resp: self._install_mod() if resp == "install" else None)
+            dlg.present(self)
+            return
+        if is_flatpak():
+            Gtk.UriLauncher.new(multiplayer.MENU_LINK).launch(self, None, self._on_mod_link_opened, None)
+            return
+        try:
+            self._start_profile_watcher(multiplayer.launch_mod(status, game_dir))
+            self.toast_overlay.add_toast(Adw.Toast.new("Opening the multiplayer menu…"))
+        except OSError as exc:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Could not start {multiplayer.MOD_NAME}: {exc}"))
+
+    def _on_mod_link_opened(self, launcher, result, _data=None) -> None:
+        try:
+            launcher.launch_finish(result)
+            self.toast_overlay.add_toast(Adw.Toast.new("Opening the multiplayer menu…"))
+        except GLib.Error as exc:
+            self.toast_overlay.add_toast(Adw.Toast.new(f"Could not start {multiplayer.MOD_NAME}: {exc.message}"))
+
+    def _install_mod(self) -> None:
+        if self._mod_busy:
+            return
+        suffix = multiplayer.package_suffix(self._mod_status)
+        if not suffix:
+            Gtk.UriLauncher.new(multiplayer.RELEASES_PAGE).launch(self, None, None, None)
+            return
+        self._mod_busy = True
+        self.mod_btn.set_visible(True)
+        self.mod_btn.set_sensitive(False)
+        self.mod_btn.set_label("Installing…")
+
+        def progress(message: str) -> None:
+            GLib.idle_add(lambda: (self.mod_row.set_subtitle(message), False)[1])
+
+        def worker() -> None:
+            try:
+                release = multiplayer.latest_mod_release(suffix)
+                if release is None:
+                    raise RuntimeError(f"No {multiplayer.MOD_NAME} release was found.")
+                package = multiplayer.install_mod(release, on_progress=progress)
+            except Exception as exc:  # noqa: BLE001 - shown to the player
+                GLib.idle_add(done, None, None, str(exc))
+                return
+            GLib.idle_add(done, release, package, "")
+
+        def done(release: ReleaseUpdate | None, package: Path | None, error: str) -> bool:
+            self._mod_busy = False
+            self._mod_status = multiplayer.mod_status()
+            if release is not None:
+                self._mod_release = release
+            self._refresh_mod_row()
+            if error:
+                self.toast_overlay.add_toast(Adw.Toast.new(f"Could not install {multiplayer.MOD_NAME}: {error}"))
+            elif package is not None:
+                self._finish_mod_install(package)
+            else:
+                self.toast_overlay.add_toast(
+                    Adw.Toast.new(f"{multiplayer.MOD_NAME} {release.tag} is installed. Press Play to start.")
+                )
+            return False
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish_mod_install(self, package: Path) -> None:
+        """This launcher can't install packages itself here, so hand the checked download over."""
+        command = multiplayer.install_command(package)
+        dlg = Adw.AlertDialog(
+            heading=f"{multiplayer.MOD_NAME} Downloaded",
+            body=(
+                "Open it in your software center to finish installing. If that can't install it, "
+                f"run this in a terminal instead:\n\n{command}"
+            ),
+        )
+        dlg.add_response("close", "Close")
+        dlg.add_response("copy", "Copy Command")
+        dlg.add_response("open", "Open")
+        dlg.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("open")
+
+        def on_response(_dlg, response: str) -> None:
+            if response == "open":
+                Gtk.FileLauncher.new(Gio.File.new_for_path(str(package))).launch(self, None, None, None)
+            elif response == "copy":
+                display = Gdk.Display.get_default()
+                if display is not None:
+                    display.get_clipboard().set(command)
+                self.toast_overlay.add_toast(Adw.Toast.new("Command copied. Paste it in a terminal."))
+
+        dlg.connect("response", on_response)
+        dlg.present(self)
 
     def _refresh_profile_status_row(self) -> None:
         gdir = self.cfg.get("game_dir") or None
@@ -1401,6 +1597,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
     def _on_window_active_changed(self, *_args) -> None:
         if self.is_active() and not self._loading:
             self._sync_profiles_now(show_toast=False)
+            if not self._mod_busy:
+                self._mod_status = multiplayer.mod_status()
+                self._refresh_mod_row()
 
     def _start_profile_watcher(self, proc) -> None:
         self._watched_game_proc = proc

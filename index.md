@@ -76,7 +76,7 @@ Always start the game from the launcher, because some fixes only apply that way.
 
 ## Play Online
 
-[psycoopdx](https://coreydwillis.github.io/psycoopdx/) adds online multiplayer to the same game and uses your Psychonauts Launcher settings.
+Turn on **Play in Multiplayer** and click **Play Multiplayer** to start [PsyCoopDX](https://coreydwillis.github.io/psycoopdx/), a free multiplayer mod, with the same settings. If it isn't installed, click **Install** below the switch.
 
 ## FAQ
 

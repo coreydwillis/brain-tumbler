@@ -203,6 +203,50 @@
           "CheckUpdatesAsync"
         ]
       ]
+    },
+    "multiplayer": {
+      "linux": [
+        [
+          "psychonauts_launcher/ui/window.py",
+          "Play in Multiplayer"
+        ],
+        [
+          "psychonauts_launcher/core/multiplayer.py",
+          "def install_mod"
+        ],
+        [
+          "psychonauts_launcher/core/multiplayer.py",
+          "def launch_mod"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsychonautsLauncherApp.swift",
+          "Play in Multiplayer"
+        ],
+        [
+          "platforms/macos/Sources/Multiplayer.swift",
+          "static func install("
+        ],
+        [
+          "platforms/macos/Sources/Multiplayer.swift",
+          "static func launch("
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "Play in Multiplayer"
+        ],
+        [
+          "platforms/windows/launcher/Multiplayer.cs",
+          "public static void Install("
+        ],
+        [
+          "platforms/windows/launcher/Multiplayer.cs",
+          "public static void Launch("
+        ]
+      ]
     }
   }
 }

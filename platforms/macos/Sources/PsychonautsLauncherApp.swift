@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import CryptoKit
 import Foundation
 import SwiftUI
 
@@ -386,6 +387,7 @@ struct ReleaseUpdate: Equatable {
     let htmlURL: String
     let assetName: String
     let assetURL: String
+    let sha256: String
 
     var canSelfInstall: Bool {
         !assetURL.isEmpty && assetName.lowercased().hasSuffix(".dmg")
@@ -824,11 +826,13 @@ enum MacLauncherCore {
         enhancedGraphics: EnhancedGraphicsData,
         gameDir: String,
         extraArgs: String,
+        multiplayer: Bool,
         profilesFound: Int,
         profileNames: [String]
     ) {
         var gameDir = ""
         var extraArgs = ""
+        var multiplayer = false
         var fixes = ModernizationFixesData()
         var loadedControls: ControlSettingsData? = nil
         var enhancedGraphics = EnhancedGraphicsData()
@@ -837,6 +841,7 @@ enum MacLauncherCore {
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             gameDir = (json["game_dir"] as? String) ?? ""
             extraArgs = (json["extra_args"] as? String) ?? ""
+            multiplayer = (json["multiplayer"] as? Bool) ?? false
             if let f = json["fixes"] as? [String: Any] {
                 if let v = f["uninvert_camera"] as? Bool { fixes.uninvert_camera = v }
                 if let v = f["disable_smart_camera"] as? Bool { fixes.disable_smart_camera = v }
@@ -905,7 +910,7 @@ enum MacLauncherCore {
         }
 
         let names = listProfileNames(gameDir: gameDir)
-        return (settings, fixes, controls, enhancedGraphics, gameDir, extraArgs, inis.count, names)
+        return (settings, fixes, controls, enhancedGraphics, gameDir, extraArgs, multiplayer, inis.count, names)
     }
 
     static func saveAll(
@@ -914,7 +919,8 @@ enum MacLauncherCore {
         controls: ControlSettingsData,
         enhancedGraphics: EnhancedGraphicsData,
         gameDir: String,
-        extraArgs: String
+        extraArgs: String,
+        multiplayer: Bool
     ) throws -> (modified: Int, total: Int) {
         let fm = FileManager.default
         try fm.createDirectory(at: launcherConfigURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -926,6 +932,7 @@ enum MacLauncherCore {
         let configDict: [String: Any] = [
             "game_dir": gameDir,
             "extra_args": extraArgs,
+            "multiplayer": multiplayer,
             "fixes": [
                 "uninvert_camera": syncedFixes.uninvert_camera,
                 "disable_smart_camera": syncedFixes.disable_smart_camera,
@@ -1265,7 +1272,8 @@ enum MacLauncherCore {
             controls: controls,
             enhancedGraphics: enhancedGraphics,
             gameDir: gameDir,
-            extraArgs: extraArgs
+            extraArgs: extraArgs,
+            multiplayer: false
         )
         guard let appBundle = resolveAppBundle(from: gameDir) else {
             throw NSError(
@@ -1354,6 +1362,11 @@ enum MacLauncherCore {
     }
 
     static func checkForUpdate() async throws -> ReleaseUpdate? {
+        try await findRelease(repo: repo, name: "Psychonauts Launcher", newerThan: "v\(currentVersion)", prereleases: true)
+    }
+
+    /// The newest release of a repository after `newerThan`, with its disk image, or nil
+    static func findRelease(repo: String, name: String, newerThan: String, prereleases: Bool) async throws -> ReleaseUpdate? {
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=10") else { return nil }
         var req = URLRequest(url: url)
         req.timeoutInterval = 15
@@ -1362,10 +1375,11 @@ enum MacLauncherCore {
         let (data, _) = try await URLSession.shared.data(for: req)
         guard let releases = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
 
-        var bestTuple = parseSemver("v\(currentVersion)")
+        var bestTuple = parseSemver(newerThan)
         var bestUpdate: ReleaseUpdate? = nil
         for rel in releases {
             if (rel["draft"] as? Bool) == true { continue }
+            if !prereleases, (rel["prerelease"] as? Bool) == true { continue }
             guard let tag = (rel["tag_name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !tag.isEmpty else { continue }
             let ver = parseSemver(tag)
             if !(ver > bestTuple) { continue }
@@ -1374,13 +1388,16 @@ enum MacLauncherCore {
             let htmlURL = isTrustedGitHubURL(rawHTML) ? rawHTML : "https://github.com/\(repo)/releases"
             var assetName = ""
             var assetURL = ""
+            var sha256 = ""
             if let assets = rel["assets"] as? [[String: Any]] {
                 for asset in assets {
-                    let name = (asset["name"] as? String) ?? ""
+                    let file = (asset["name"] as? String) ?? ""
                     let dl = (asset["browser_download_url"] as? String) ?? ""
-                    if name.lowercased().hasSuffix(".dmg"), isTrustedGitHubURL(dl) {
-                        assetName = name
+                    if file.lowercased().hasSuffix(".dmg"), isTrustedGitHubURL(dl) {
+                        assetName = file
                         assetURL = dl
+                        let digest = ((asset["digest"] as? String) ?? "").lowercased()
+                        if digest.hasPrefix("sha256:") { sha256 = String(digest.dropFirst("sha256:".count)) }
                         break
                     }
                 }
@@ -1388,16 +1405,27 @@ enum MacLauncherCore {
             bestTuple = ver
             bestUpdate = ReleaseUpdate(
                 tag: tag,
-                title: (rel["name"] as? String) ?? "Psychonauts Launcher \(tag)",
+                title: (rel["name"] as? String) ?? "\(name) \(tag)",
                 htmlURL: htmlURL,
                 assetName: assetName,
-                assetURL: assetURL
+                assetURL: assetURL,
+                sha256: sha256
             )
         }
         return bestUpdate
     }
 
     static func installDMGUpdate(_ upd: ReleaseUpdate) async throws -> String {
+        let target = Bundle.main.bundlePath.hasSuffix(".app")
+            ? URL(fileURLWithPath: Bundle.main.bundlePath)
+            : URL(fileURLWithPath: "/Applications/Psychonauts Launcher.app")
+        try await installDMG(upd, appName: "Psychonauts Launcher.app", target: target)
+        return "Updated to Psychonauts Launcher \(upd.tag). Restarting…"
+    }
+
+    /// Downloads a release's disk image, checks it against the SHA-256 GitHub published for it and puts
+    /// its app at `target`, keeping the old copy until the new one is in place.
+    static func installDMG(_ upd: ReleaseUpdate, appName: String, target targetApp: URL) async throws {
         guard isTrustedGitHubURL(upd.assetURL), let url = URL(string: upd.assetURL) else {
             throw NSError(domain: "PsychonautsLauncher", code: 2, userInfo: [NSLocalizedDescriptionKey: "No trusted DMG asset found."])
         }
@@ -1409,7 +1437,16 @@ enum MacLauncherCore {
         var req = URLRequest(url: url)
         req.timeoutInterval = 60
         req.setValue("PsychonautsLauncher/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-        let (data, _) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw NSError(domain: "PsychonautsLauncher", code: 4, userInfo: [NSLocalizedDescriptionKey: "The download from GitHub failed. Try again later."])
+        }
+        if !upd.sha256.isEmpty {
+            let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            guard actual == upd.sha256 else {
+                throw NSError(domain: "PsychonautsLauncher", code: 5, userInfo: [NSLocalizedDescriptionKey: "The download doesn't match the file GitHub published, so it wasn't installed."])
+            }
+        }
         let dmgURL = tmpDir.appendingPathComponent("update.dmg")
         try data.write(to: dmgURL)
 
@@ -1435,18 +1472,16 @@ enum MacLauncherCore {
         try runTool("/usr/bin/hdiutil", ["attach", "-nobrowse", "-quiet", "-mountpoint", mntURL.path, dmgURL.path])
         defer { try? runTool("/usr/bin/hdiutil", ["detach", "-quiet", mntURL.path]) }
 
-        var srcApp = mntURL.appendingPathComponent("Psychonauts Launcher.app")
+        var srcApp = mntURL.appendingPathComponent(appName)
         if !fm.fileExists(atPath: srcApp.path),
            let firstApp = (try? fm.contentsOfDirectory(at: mntURL, includingPropertiesForKeys: nil))?.first(where: { $0.pathExtension.lowercased() == "app" }) {
             srcApp = firstApp
         }
         guard fm.fileExists(atPath: srcApp.path) else {
-            throw NSError(domain: "PsychonautsLauncher", code: 3, userInfo: [NSLocalizedDescriptionKey: "Update DMG did not contain Psychonauts Launcher.app."])
+            throw NSError(domain: "PsychonautsLauncher", code: 3, userInfo: [NSLocalizedDescriptionKey: "The disk image did not contain \(appName)."])
         }
 
-        let targetApp = Bundle.main.bundlePath.hasSuffix(".app")
-            ? URL(fileURLWithPath: Bundle.main.bundlePath)
-            : URL(fileURLWithPath: "/Applications/Psychonauts Launcher.app")
+        try fm.createDirectory(at: targetApp.deletingLastPathComponent(), withIntermediateDirectories: true)
         let stagedApp = targetApp.deletingLastPathComponent().appendingPathComponent(".\(targetApp.lastPathComponent).new")
         let backupApp = targetApp.deletingLastPathComponent().appendingPathComponent(".\(targetApp.lastPathComponent).old")
 
@@ -1467,7 +1502,6 @@ enum MacLauncherCore {
             throw error
         }
         try? fm.removeItem(at: backupApp)
-        return "Updated to Psychonauts Launcher \(upd.tag). Restarting…"
     }
 }
 
@@ -1496,6 +1530,7 @@ struct PlayButtonPressStyle: ButtonStyle {
 
 struct ProminentPlayButton: View {
     let isEnabled: Bool
+    var title = "Play Psychonauts"
     let action: () -> Void
     @State private var isHovered = false
 
@@ -1504,7 +1539,7 @@ struct ProminentPlayButton: View {
             HStack(spacing: 9) {
                 Image(systemName: "play.fill")
                     .font(.system(size: 14, weight: .bold))
-                Text("Play Psychonauts")
+                Text(title)
                     .font(.system(size: 15, weight: .semibold))
             }
             .foregroundStyle(isEnabled ? Color.white : Color.secondary)
@@ -1569,6 +1604,12 @@ struct ContentView: View {
     @State private var gameDir = ""
     @State private var validGame = false
     @State private var extraArgs = ""
+    @State private var multiplayer = false
+    @State private var modApp: URL?
+    @State private var modVersion = ""
+    @State private var modRelease: ReleaseUpdate?
+    @State private var modBusy = false
+    @State private var askInstallMod = false
     @State private var profilesFound = 0
     @State private var profileNames: [String] = []
     @State private var toastMessage: String? = nil
@@ -1746,7 +1787,7 @@ struct ContentView: View {
 
                     Spacer(minLength: 12)
 
-                    ProminentPlayButton(isEnabled: validGame) {
+                    ProminentPlayButton(isEnabled: validGame, title: multiplayer ? "Play Multiplayer" : "Play Psychonauts") {
                         saveImmediate()
                         play()
                     }
@@ -1769,6 +1810,7 @@ struct ContentView: View {
         .onAppear {
             load()
             checkUpdates(manual: false)
+            checkMod()
         }
         .onChange(of: selectedResID) { _, newID in
             guard !isLoading else { return }
@@ -1793,9 +1835,17 @@ struct ContentView: View {
         .onChange(of: enhancedGraphics) { _, _ in scheduleAutoSave() }
         .onChange(of: gameDir) { _, _ in scheduleAutoSave() }
         .onChange(of: extraArgs) { _, _ in scheduleAutoSave() }
+        .onChange(of: multiplayer) { _, _ in scheduleAutoSave() }
+        .alert("Install \(Multiplayer.modName)?", isPresented: $askInstallMod) {
+            Button("Install") { installMod(playAfter: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Multiplayer needs \(Multiplayer.modName), a free mod. It's downloaded from its GitHub releases.")
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             guard !isLoading else { return }
             syncProfilesNow(showFeedback: false)
+            refreshMod()
         }
         .onDisappear {
             if let pending = pendingSave {
@@ -1810,6 +1860,27 @@ struct ContentView: View {
 
     @ViewBuilder
     private var displayTabSections: some View {
+        Section("Multiplayer") {
+            Toggle(isOn: $multiplayer) {
+                Text("Play in Multiplayer")
+                Text("Play opens the multiplayer menu, where you host or join a room. Off starts the normal game.")
+            }
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Multiplayer.modName)
+                    Text(modStatus)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if modBusy {
+                    ProgressView().controlSize(.small)
+                } else if modApp == nil || modHasUpdate {
+                    Button(modApp == nil ? "Install" : "Update") { installMod(playAfter: false) }
+                }
+            }
+        }
+
         Section("Display") {
             Picker("Resolution", selection: $selectedResID) {
                 ForEach(displayInfo.options) { opt in
@@ -2163,6 +2234,8 @@ struct ContentView: View {
         gameDir = loaded.gameDir
         validGame = MacLauncherCore.isValidGameDir(gameDir)
         extraArgs = loaded.extraArgs
+        multiplayer = loaded.multiplayer
+        refreshMod()
         profilesFound = loaded.profilesFound
         profileNames = loaded.profileNames
         syncResolutionSelection()
@@ -2258,6 +2331,7 @@ struct ContentView: View {
             gamepad_bindings: ControlPresets.classicGamepad
         )
         extraArgs = ""
+        multiplayer = false
         syncResolutionSelection()
         DispatchQueue.main.async {
             isLoading = false
@@ -2290,7 +2364,8 @@ struct ContentView: View {
                 controls: controls,
                 enhancedGraphics: enhancedGraphics,
                 gameDir: gameDir,
-                extraArgs: extraArgs
+                extraArgs: extraArgs,
+                multiplayer: multiplayer
             )
             validGame = MacLauncherCore.isValidGameDir(gameDir)
             profilesFound = total
@@ -2311,7 +2386,84 @@ struct ContentView: View {
         }
     }
 
+    private var modHasUpdate: Bool {
+        Multiplayer.isNewer(modRelease?.tag ?? "", than: modVersion)
+    }
+
+    private var modStatus: String {
+        if modBusy { return "Downloading and installing…" }
+        if modApp == nil { return "Not installed. It's a free download from its GitHub releases." }
+        let installed = modVersion.isEmpty ? "Installed." : "Version \(modVersion) is installed."
+        return modHasUpdate ? "\(installed) \(modRelease?.tag ?? "") is available." : installed
+    }
+
+    private func refreshMod() {
+        guard !modBusy else { return }
+        modApp = Multiplayer.findApp()
+        modVersion = Multiplayer.installedVersion(modApp)
+    }
+
+    /// Looks for a newer PsyCoopDX, only when it's installed. Offline, there's just no update to show.
+    private func checkMod() {
+        guard modApp != nil else { return }
+        Task.detached {
+            guard let release = try? await Multiplayer.latestRelease() else { return }
+            await MainActor.run { modRelease = release }
+        }
+    }
+
+    private func installMod(playAfter: Bool) {
+        guard !modBusy else { return }
+        modBusy = true
+        Task.detached {
+            do {
+                guard let release = try await Multiplayer.latestRelease() else {
+                    throw Multiplayer.Failure("No \(Multiplayer.modName) release was found.")
+                }
+                try await Multiplayer.install(release)
+                await MainActor.run {
+                    modBusy = false
+                    modRelease = release
+                    refreshMod()
+                    showToast("\(Multiplayer.modName) \(release.tag) is installed.")
+                    if playAfter && multiplayer { play() }
+                }
+            } catch {
+                await MainActor.run {
+                    modBusy = false
+                    refreshMod()
+                    showToast("Couldn't install \(Multiplayer.modName): \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    /// PsyCoopDX applies the settings the launcher saved, so save them before starting it
+    private func playMultiplayer() {
+        guard !modBusy else {
+            showToast("\(Multiplayer.modName) is still installing.")
+            return
+        }
+        saveImmediate()
+        refreshMod()
+        guard let app = modApp else {
+            askInstallMod = true
+            return
+        }
+        Multiplayer.launch(app, gameApp: MacLauncherCore.resolveAppBundle(from: gameDir)) { error in
+            if let error {
+                showToast("Couldn't start \(Multiplayer.modName): \(error.localizedDescription)")
+            } else {
+                showToast("Opening the multiplayer menu…")
+            }
+        }
+    }
+
     private func play() {
+        if multiplayer {
+            playMultiplayer()
+            return
+        }
         do {
             let pid = try MacLauncherCore.launchGame(
                 gameDir: gameDir,
