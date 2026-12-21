@@ -384,7 +384,7 @@ void test_matches_and_results(Lobby& lobby) {
     REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/firstto off") && gm.rules().match_wins == 0);
 }
 
-// Only a hit observed by the host's own engine earns knockout credit.
+// A knockout goes to whoever landed the hit, and only when the host saw them attack.
 void test_knockout_credit(Lobby& lobby) {
     auto& host = lobby.net[0];
     GameModeManager gm;
@@ -410,10 +410,36 @@ void test_knockout_credit(Lobby& lobby) {
         gm.stop_round(host, nullptr);
     };
 
-    // A guest's knockout is counted without awarding credit to another player.
+    // Nobody said who did it
     start();
     knock_out(1);
     for (std::uint8_t i = 0; i < 4; ++i) REQUIRE(lobby.number(i, "tags") == 0);
+
+    const auto claim = [&](int victim, const char* hit) {
+        start();
+        lobby.game[victim].hit_by = hit;
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        knock_out(victim);
+    };
+    // The victim names player 3, but the host didn't see player 3 attack
+    claim(1, "3:0");
+    for (std::uint8_t i = 0; i < 4; ++i) REQUIRE(lobby.number(i, "tags") == 0);
+
+    // It did this time. Player 2 stands closer and gets nothing.
+    lobby.game[3].state.anim_name = "anims/dartnew/Chop_Right.jan#4";
+    claim(1, "3:1");
+    REQUIRE(lobby.number(3, "tags") == 1 && lobby.number(2, "tags") == 0);
+
+    // Nor does a hit from across the map
+    start();
+    lobby.place(3, lobby.coordinate("brZoneX") + 2400.0f, lobby.coordinate("brZoneZ"));
+    lobby.run();
+    lobby.game[1].hit_by = "3:9";
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    knock_out(1);
+    REQUIRE(lobby.number(3, "tags") == 0);
 
     start();
     lobby.game[0].hit_by = "3:1";
@@ -456,6 +482,8 @@ void test_knockout_credit(Lobby& lobby) {
     gm.stop_round(host, nullptr);
 
     lobby.game[0].hit_by.clear();
+    lobby.game[1].hit_by.clear();
+    lobby.game[3].state.anim_name.clear();
     lobby.spread_out();
 }
 
