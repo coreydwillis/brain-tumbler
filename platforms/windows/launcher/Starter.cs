@@ -195,6 +195,7 @@ namespace PsyCoopDX
                 KeepCutscenes = get("keep_cutscenes") == "1",
                 FreeRoamOverride = get("free_roam_override") == "1",
                 PublicListing = get("public_listing") != "0",
+                PlayOnline = get("host_transport") != "lan", // the old Host page's Online or LAN
                 ShowRadar = get("show_radar") != "0",
                 CompactHud = get("compact_hud") == "1",
                 // Keep My IP Private: on unless the launcher's toggle was turned off (relay-only.direct).

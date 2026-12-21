@@ -172,6 +172,7 @@ enum Starter {
         )
         cfg.relayOnly = (d.object(forKey: "psycoop.relayOnly") as? Bool) ?? true
         cfg.publicListing = (d.object(forKey: "psycoop.publicListing") as? Bool) ?? true
+        cfg.playOnline = d.string(forKey: "psycoop.hostConnMode") != "lan" // the old Host page's Online or LAN
         // Everything else the old launcher saved, so its settings carry over until the menu saves its own.
         // A setting it never saved keeps the game's default.
         func flag(_ key: String, _ apply: (Bool) -> Void) {

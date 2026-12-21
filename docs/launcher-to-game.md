@@ -28,7 +28,7 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Game Mode | Host > Mode |
 | Starting World (and its category) | Host > Start In |
 | Story Co-op (keep cutscenes) | Host > Story Cutscenes |
-| Online (PsyNet) or LAN / Direct IP | Host > Play Online |
+| Online (PsyNet) or LAN / Direct IP | Host > Play Online. The starter carries the old choice into the first start (`play_online`, `PSYCOOP_PLAY_ONLINE`) |
 | List Publicly in Online Browser | Host > Show in Public List |
 | Lobby Name | Host > Room Name |
 | Lobby Password | Host > Password |

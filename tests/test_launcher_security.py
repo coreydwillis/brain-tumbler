@@ -1289,6 +1289,9 @@ class StarterTests(unittest.TestCase):
         # Keep My IP Private is on for a fresh install, and off only when the player turned it off
         self.assertTrue(own.relay_only and cfg.relay_only)
         self.assertFalse(self.starter.menu_config({"relay_only": False}, "psynet.example.com:4000").relay_only)
+        # The old Host page's Online or LAN choice carries over, online unless LAN was picked
+        self.assertTrue(own.play_online)
+        self.assertFalse(self.starter.menu_config({"host_conn_mode": "lan"}, "psynet.example.com:4000").play_online)
 
     def test_update_status_for_the_game(self):
         from psycoopdx_launcher.updater import ReleaseUpdate

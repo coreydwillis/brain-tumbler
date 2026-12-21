@@ -475,6 +475,7 @@ class LauncherConfig:
     server_name: str = ""
     lobby_password: str = ""
     public_listing: bool = True
+    play_online: bool = False  # menu mode: Host starts online
     relay_only: bool = False
     unlock_all_powers: bool = False
     unlock_all_items: bool = False
@@ -729,6 +730,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"join = {sanitize_ini_value(cfg.join, 160)}\n"
         f"server_name = {server_name}\n"
         f"public_listing = {'true' if cfg.public_listing else 'false'}\n"
+        f"play_online = {'true' if cfg.play_online else 'false'}\n"
         f"unlock_all_powers = {'true' if cfg.unlock_all_powers else 'false'}\n"
         f"unlock_all_items = {'true' if cfg.unlock_all_items else 'false'}\n"
         f"hub_warp_portal = {'true' if cfg.hub_warp_portal else 'false'}\n"
@@ -964,6 +966,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         f"PSYCOOP_PASSWORD={safe_password}",
         f"PSYCOOP_RELAY_ONLY={'1' if cfg.relay_only or os.environ.get('PSYCOOP_RELAY_ONLY') == '1' else '0'}",
         f"PSYCOOP_PUBLIC={'1' if cfg.public_listing else '0'}",
+        f"PSYCOOP_PLAY_ONLINE={'1' if cfg.play_online else '0'}",
         f"PSYCOOP_UNLOCK_ALL_POWERS={'1' if cfg.unlock_all_powers else '0'}",
         f"PSYCOOP_UNLOCK_ALL_ITEMS={'1' if cfg.unlock_all_items else '0'}",
         f"PSYCOOP_HUB_PORTAL={'1' if cfg.hub_warp_portal else '0'}",

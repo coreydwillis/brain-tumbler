@@ -149,6 +149,7 @@ public struct CoopLaunchConfig: Sendable {
     public var lobbyPassword: String
     public var relayOnly = false
     public var publicListing: Bool
+    public var playOnline = false // menu mode: Host starts online
     public var unlockAllPowers: Bool
     public var unlockAllItems: Bool
     public var hubWarpPortal: Bool
@@ -1460,6 +1461,7 @@ public enum GameLauncher {
         env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
         if config.relayOnly { env["PSYCOOP_RELAY_ONLY"] = "1" }
         env["PSYCOOP_PUBLIC"] = config.publicListing ? "1" : "0"
+        env["PSYCOOP_PLAY_ONLINE"] = config.playOnline ? "1" : "0"
         env["PSYCOOP_UNLOCK_ALL_POWERS"] = config.unlockAllPowers ? "1" : "0"
         env["PSYCOOP_UNLOCK_ALL_ITEMS"] = config.unlockAllItems ? "1" : "0"
         env["PSYCOOP_HUB_PORTAL"] = config.hubWarpPortal ? "1" : "0"

@@ -363,6 +363,14 @@ void test_online_choices() {
     for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "host" && p.started[0].room_code.size() >= 7);
+
+    // The starter passes the old launcher's Online choice: Play Online starts on
+    CoopConfig online = base_config(27953);
+    online.relay_host = "relay.example.com";
+    online.play_online = true;
+    Player q(online);
+    q.open_door(kHostDoor);
+    PSY_CHECK(q.list.items[3] == "Play Online" && q.list.shortcuts[3] == "ON");
 }
 
 void test_host_settings() {
