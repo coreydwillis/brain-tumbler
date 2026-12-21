@@ -197,6 +197,12 @@ namespace PsyCoopDX
                 PublicListing = get("public_listing") != "0",
                 ShowRadar = get("show_radar") != "0",
                 CompactHud = get("compact_hud") == "1",
+                // Keep My IP Private: on unless the launcher's toggle was turned off (relay-only.direct).
+                // The game menu's own setting wins once it has saved one.
+                RelayOnly = !File.Exists(Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PsyCoopDX", "relay-only.direct")),
+                DedicatedHost = false,   // Always-On Host is a Rule in the game menu now
+                DedicatedServer = false, // a dedicated server starts from the command line, not the menu (#142)
                 ServerName = PsyCoopCore.ValidPublicName(get("server_name"), 48) ? get("server_name") : "",
                 RelayHost = hp.Item1,
                 RelayPort = hp.Item2,
