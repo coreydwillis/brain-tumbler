@@ -106,14 +106,17 @@ namespace PsychonautsLauncher
             }
         }
 
-        // PsyCoopDX takes the game folder after --game-dir. A trailing backslash would escape the quote.
+        // PsyCoopDX takes the game folder after --game-dir. Trailing backslashes are doubled, or the last
+        // one would escape the closing quote. They can't be dropped: C:\ and C: are different folders.
         internal static ProcessStartInfo StartInfo(string exe, string gameDir)
         {
+            var dir = gameDir ?? "";
+            var trailing = dir.Length - dir.TrimEnd('\\').Length;
             return new ProcessStartInfo
             {
                 FileName = exe,
                 WorkingDirectory = Path.GetDirectoryName(exe),
-                Arguments = "--game-dir \"" + (gameDir ?? "").TrimEnd('\\') + "\"",
+                Arguments = "--game-dir \"" + dir + new string('\\', trailing) + "\"",
                 UseShellExecute = false,
             };
         }

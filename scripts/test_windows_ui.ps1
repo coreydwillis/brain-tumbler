@@ -59,8 +59,10 @@ foreach ($fixtureText in "MZ third-party", "$legacy PSYCOOP_MULTIPLAYER", $legac
 # PsyCoopDX: how it's started, which versions count as newer, and that nothing runs without a checksum
 $flags = [Reflection.BindingFlags]"NonPublic,Public,Static"
 $mod = $assembly.GetType("PsychonautsLauncher.Multiplayer")
-$start = $mod.GetMethod("StartInfo", $flags).Invoke($null, [object[]]@("C:\Mods\PsyCoopDX.exe", "C:\My Games\Psychonauts\"))
-if ($start.Arguments -ne '--game-dir "C:\My Games\Psychonauts"') { throw "Unexpected PsyCoopDX arguments: $($start.Arguments)" }
+foreach ($case in @(@("C:\My Games\Psychonauts", '--game-dir "C:\My Games\Psychonauts"'), @("C:\", '--game-dir "C:\\"'))) {
+    $start = $mod.GetMethod("StartInfo", $flags).Invoke($null, [object[]]@("C:\Mods\PsyCoopDX.exe", $case[0]))
+    if ($start.Arguments -ne $case[1]) { throw "Unexpected PsyCoopDX arguments: $($start.Arguments)" }
+}
 $newer = $mod.GetMethod("IsNewer", $flags)
 foreach ($case in @(@("v1.9.0", "1.8.0", $true), @("v1.10.0", "1.9.0", $true), @("v1.8.0", "1.8.0", $false), @("v1.9.0", "", $false))) {
     if ($newer.Invoke($null, [object[]]@($case[0], $case[1])) -ne $case[2]) { throw "Wrong version order: $case" }

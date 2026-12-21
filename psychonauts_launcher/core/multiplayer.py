@@ -98,9 +98,16 @@ def latest_mod_release(suffix: str) -> ReleaseUpdate | None:
     )
 
 
+def check_release_starts(release: ReleaseUpdate, flatpak: bool | None = None) -> None:
+    """Refuses a release this launcher couldn't start, instead of installing it and asking again."""
+    if needs_newer_mod(ModStatus("flatpak", release.tag), flatpak):
+        raise RuntimeError(f"This launcher needs {MOD_NAME} {MENU_LINK_VERSION} or newer, which isn't out yet.")
+
+
 def install_mod(release: ReleaseUpdate, on_progress: Callable[[str], None] | None = None) -> Path | None:
     """Downloads PsyCoopDX, checks it and installs it. Returns None once it's installed, or the
     downloaded package when the software center has to install it."""
+    check_release_starts(release)
     if not release.asset_url or not release.sha256:
         raise RuntimeError(f"There's no {MOD_NAME} download for this system in {release.tag}.")
     stage = updater._update_stage_dir()
