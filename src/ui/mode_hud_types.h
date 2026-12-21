@@ -128,15 +128,18 @@ inline QuickMenuRow quick_menu_row(const std::string& label) {
     for (const Mark& m : kMarks) {
         const std::size_t at = label.find(m.text);
         if (at == std::string::npos) continue;
+        const std::string mark = m.text;
+        const std::string rest = label.substr(at + mark.size());
+        if (!rest.empty() && rest[0] >= 'A' && rest[0] <= 'Z') continue; // ": ONLINE" isn't ON
         row.tag = m.tag;
         row.tone = m.tone;
         const bool risky = label.find("Friendly Fire") != std::string::npos || label.find("One-Hit KO") != std::string::npos;
         if (risky && row.tone == QuickMenuRow::Tone::On) row.tone = QuickMenuRow::Tone::OnRisky;
-        // Only a state at the end can go: "Spells: ON (host)" still needs its words
-        const std::string mark = m.text;
-        if (mark[0] != 'F' && at + mark.size() == label.size()) {
+        // Only a state on its own can go, at the end or before a note: "Friendly Fire: OFF (Safe)"
+        if (mark[0] != 'F' && (rest.empty() || rest.rfind(" (", 0) == 0)) {
             row.text = label.substr(0, at);
             while (!row.text.empty() && row.text.back() == ' ') row.text.pop_back();
+            row.text += rest;
         }
         break;
     }

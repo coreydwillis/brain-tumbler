@@ -1,5 +1,6 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/game_menu_probe.h"
+#include "ui/mode_hud_types.h"
 #include "ui/overlay_mouse.h"
 #include "ui/pad_input.h"
 
@@ -271,6 +272,20 @@ void test_control_lock() {
 
 } // namespace
 
+// The state goes in the pill, so the row's own text doesn't repeat it
+static void test_menu_rows() {
+    const auto row = [](const char* label) {
+        const QuickMenuRow r = quick_menu_row(label);
+        return r.text + "|" + r.tag;
+    };
+    PSY_CHECK(row("Psychic Compass Radar: ON") == "Psychic Compass Radar|ON");
+    PSY_CHECK(row("Player Collision: OFF (Pass-Through)") == "Player Collision (Pass-Through)|OFF");
+    PSY_CHECK(row("Lili Zanotto  (ACTIVE)") == "Lili Zanotto|ACTIVE");
+    PSY_CHECK(row("Play: ONLINE") == "Play: ONLINE|");
+    PSY_CHECK(row("Server Gravity: 100%") == "Server Gravity: 100%|");
+    PSY_CHECK(quick_menu_row("Friendly Fire (PvP): ON").tone == QuickMenuRow::Tone::OnRisky);
+}
+
 int main() {
     test_control_lock();
     test_pointer();
@@ -281,5 +296,6 @@ int main() {
     test_scroll();
     test_pads();
     test_game_menu_probe();
+    test_menu_rows();
     std::cout << "test_overlay_mouse: ok\n";
 }

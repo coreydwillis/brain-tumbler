@@ -113,6 +113,8 @@ These work on top of the normal *Psychonauts* controls. In multiplayer, the nati
 | Change game mode (host) | `F11` | `⌥-` |
 | Leave the game (press twice) | `F12` | `⌥⌫` |
 
+In a menu, move with the arrow keys, the mouse wheel or a controller, pick with `Enter`, a left click or `A`, and go back with `Esc`, a right click or `B`.
+
 Want the full list of chat commands, modes, and characters? See [Game Modes & Characters](docs/multiplayer-modes.md).
 
 ## FAQ
@@ -137,7 +139,7 @@ Yes. psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guid
 
 ## Works Great With
 
-- **[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher)** fixes resolution, controller, and display problems in the original game. psycoopdx automatically uses your Psychonauts Launcher settings when both are installed.
+- **[Psychonauts Launcher](https://github.com/coreydwillis/psychonauts-launcher)** fixes resolution, controller, and display problems in the original game. psycoopdx automatically uses your Psychonauts Launcher settings when both are installed. Its next version can also install psycoopdx and start multiplayer with a switch.
 - **[Nebula](https://github.com/coreydwillis/nebula-gog)** is a GOG game library app for Linux, Mac, and Windows that can install and launch psycoopdx for you.
 
 ## Documentation

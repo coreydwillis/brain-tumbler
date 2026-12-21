@@ -981,7 +981,7 @@ private:
             // Group titles, when the whole list fits with them. A list that scrolls only gets lines.
             constexpr int kTitleHeight = 18;
             const int titles_h = qmenu.section_titles() * kTitleHeight;
-            const int rows_h = (static_cast<int>(qmax) + (qmenu.subtitle.empty() ? 2 : 3)) * kLineHeight + kPad * 2 + 8;
+            const int rows_h = (static_cast<int>(qmax) + (qmenu.subtitle.empty() ? 2 : 3)) * kLineHeight + kPad * 2 - 2;
             const bool show_titles = titles_h > 0 && qtotal == qmax && rows_h + titles_h <= h - 64;
             const int qh = rows_h + (show_titles ? titles_h : 0);
             const int qx = qmenu.dock_left ? std::max(kMargin * 2, w * 4 / 100) : (w - qw) / 2;
