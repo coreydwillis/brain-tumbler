@@ -42,7 +42,7 @@ Ever wanted to run around Whispering Rock with your friends? **psycoopdx** adds 
 
 ## What You Need
 
-- **Psychonauts (2005) for PC** from [GOG](https://www.gog.com/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/).
+- **Psychonauts (2005) for PC** from [GOG](https://www.gog.com/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/). On a Mac, use the GOG version. It runs through Rosetta 2 and isn't expected to run on macOS 28; a native Apple Silicon build is planned ([Roadmap](docs/roadmap.md)).
 - **A Windows 10/11 PC, a Linux PC or Steam Deck, or a Mac.**
 - **Friends to play with.** Everyone in the group needs psycoopdx and their own copy of the game.
 
