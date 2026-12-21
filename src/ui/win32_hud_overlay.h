@@ -975,9 +975,11 @@ private:
                 }
                 qchars = std::max(qchars, rlen);
             }
-            const int qw = std::min(w - kMargin * 4, std::max(460, static_cast<int>(qchars) * 9 + kPad * 2 + 24));
+            int qw = std::min(w - kMargin * 4, std::max(460, static_cast<int>(qchars) * 9 + kPad * 2 + 24));
+            // Docked menus keep to the left 42% of the screen, so the middle stays clear
+            if (qmenu.dock_left) qw = std::min(qw, std::max(360, w * 42 / 100));
             const int qh = (static_cast<int>(qmax) + (qmenu.subtitle.empty() ? 2 : 3)) * kLineHeight + kPad * 2 + 8;
-            const int qx = (w - qw) / 2;
+            const int qx = qmenu.dock_left ? std::max(kMargin * 2, w * 4 / 100) : (w - qw) / 2;
             const int qy0 = std::max(56, (h - qh) / 2);
             const int qright = qx + qw - kPad;
             draw_card(target_dc, qx, qy0, qw, qh, accent_rgb);
