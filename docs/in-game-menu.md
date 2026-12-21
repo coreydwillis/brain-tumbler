@@ -53,6 +53,8 @@ From left to right:
 
 Raz jumps through the door once hosting or connecting has worked. If it fails, he stays in the menu.
 
+Quitting to the main menu from the game's own pause menu leaves the multiplayer game. A joiner leaves and the host's game goes on; a host closes their game for everyone. You land back on the brain with Join, Choose a Character and Host ready, instead of being loaded back into the session.
+
 ## UI Size
 
 The menus and the HUD size themselves to the screen. They're laid out for 1280x720 and drawn bigger or smaller to match: 1.5 times at 1080p, 2 times at 1440p and 3 times at 4K, and smaller below 720p (down to three quarters). They never get so big that a menu stops fitting on the screen.

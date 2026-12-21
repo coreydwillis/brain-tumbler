@@ -97,6 +97,8 @@ public:
                                  const std::string& password,
                                  bool public_listing = true);
     void leave_multiplayer(EngineAdapter& adapter);
+    // The player quit to the game's own main menu: leave the session there, without loading the menu again
+    void leave_at_main_menu(EngineAdapter& adapter);
     void stop();
 
     void tick(EngineAdapter& adapter, float dt_seconds);
@@ -335,7 +337,8 @@ public:
 
 private:
     void handle_datagram(const ReceivedDatagram& dgram, EngineAdapter& adapter);
-    void cleanup_to_main_menu(EngineAdapter& adapter, const std::string& hud_message, const std::string& sound_cue);
+    void cleanup_to_main_menu(EngineAdapter& adapter, const std::string& hud_message, const std::string& sound_cue,
+                              bool load_menu = true);
     void handle_relay_control(const std::string& text, EngineAdapter& adapter);
     void send_relay_register();
     void send_relay_join();

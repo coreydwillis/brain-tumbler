@@ -919,6 +919,30 @@ void test_host_and_join() {
     }
     PSY_CHECK(!second.game.warped.empty());
 
+    // The joiner quits to the game's main menu: they leave the session there instead of loading back
+    // into it, and the host's game goes on
+    second.game.level = second.game.warped;
+    for (int i = 0; i < 5; ++i) second.frame();
+    PSY_CHECK(second.net.is_connected());
+    second.game.level = "STMU";
+    second.game.warped.clear();
+    second.game.run("new_level(1)");
+    for (int i = 0; i < 10; ++i) {
+        host.frame();
+        second.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    PSY_CHECK(second.net.role() == NetworkRole::Disconnected && second.game.warped.empty());
+    PSY_CHECK(std::find(second.game.hud.begin(), second.game.hud.end(),
+                        "[psycoopdx] Left the multiplayer game at the Main Menu") != second.game.hud.end());
+    PSY_CHECK(host.net.role() == NetworkRole::Host);
+    second.frames(200); // nothing loads the session again
+    PSY_CHECK(second.game.warped.empty() && second.net.role() == NetworkRole::Disconnected);
+    second.open_door(kJoinDoor);
+    PSY_CHECK(second.list.title == "JOIN A GAME / ONLINE" || second.list.title == "JOIN A GAME / LOCAL");
+    second.press(&OverlayKeySnapshot::escape);
+    second.frames(4);
+
     // Leaving goes back to the brain, and the same menu can host again
     host.net.leave_multiplayer(host.game);
     PSY_CHECK(host.game.warped == "STMU");
@@ -932,6 +956,23 @@ void test_host_and_join() {
     // If the jump never reports back, the game still loads
     host.frames(180);
     PSY_CHECK(host.game.warped == "CAMA");
+
+    // The host quits to the main menu: their game closes there, and they can host again
+    host.game.level = "CAMA";
+    host.frames(3);
+    host.game.level = "STMU";
+    host.game.warped.clear();
+    host.game.run("new_level(1)");
+    host.frames(4);
+    PSY_CHECK(host.net.role() == NetworkRole::Disconnected);
+    PSY_CHECK(std::find(host.game.hud.begin(), host.game.hud.end(),
+                        "[psycoopdx] Closed your multiplayer game at the Main Menu") != host.game.hud.end());
+    host.frames(200);
+    PSY_CHECK(host.game.warped.empty());
+    host.open_door(kHostDoor);
+    PSY_CHECK(host.list.title == "HOST A GAME");
+    host.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(host.net.role() == NetworkRole::Host && host.started.size() == 3);
 }
 
 void test_cancel_join() {
