@@ -456,6 +456,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(shown, indent=2, sort_keys=True))
         return 0
 
+    if console.is_live():
+        print("[server] Another psycoopdx-server is already running for this user. "
+              "Stop it first, or use --send / --status to talk to it.", file=sys.stderr)
+        return 1
     game_dir = resolve_game_dir(st.game_dir or None)
     headless = wants_headless(st.headless)
     console.prepare()
