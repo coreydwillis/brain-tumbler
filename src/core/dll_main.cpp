@@ -1181,6 +1181,7 @@ void tick_win32_game_frame() {
     g_win_hud.set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
     g_win_hud.set_chat_overlay(chat_state);
     g_win_hud.set_quick_menu(menu_state);
+    g_win_hud.set_ui_scale(s.brain_menu.ui_scale());
 }
 
 void worker_loop() {

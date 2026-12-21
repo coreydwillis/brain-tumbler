@@ -183,6 +183,8 @@ public:
     }
 
     bool enabled() const { return enabled_; }
+    // UI Scale in percent, for the HUD to draw with (src/ui/ui_scale.h)
+    int ui_scale() const { return valid_ui_scale(cfg_.ui_scale); }
 
     // How an online room is shown in Join: "Name - Mode, World", then "(password)"
     static std::string room_details(const OnlineLobby& room) {
@@ -318,9 +320,9 @@ private:
     enum class Field { Code, Name, RoomName, Password, Port, Server, Search };
     enum class Action {
         StartHost, CycleMode, CycleWorld, ToggleStory, ToggleOnline, TogglePublic, EditRoomName, EditPassword,
-        OpenRules, StepRule, OpenOptions, ToggleOption, EditPort, EditServer, ToggleAutoUpdate, InstallNextStart,
-        OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline, JoinLan, EditName,
-        PickCharacter, Back
+        OpenRules, StepRule, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer, ToggleAutoUpdate,
+        InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
+        JoinLan, EditName, PickCharacter, Back
     };
     static constexpr int kFirstLobbyRow = 2;  // local list: after Online Servers and Join by Code
     static constexpr int kFirstOnlineRow = 5; // online list: also after Search, Show and Sort
@@ -421,6 +423,7 @@ private:
             for (std::size_t i = 0; i < kOptionCount; ++i) {
                 out.push_back({kOptionLabels[i], option(i) ? "ON" : "OFF", Action::ToggleOption, i});
             }
+            out.push_back({"UI Scale", ui_scale_text(cfg_.ui_scale), Action::StepUiScale});
             out.push_back({"Game Port: " + std::to_string(cfg_.port), "", Action::EditPort});
             out.push_back({"PsyNet Server: " + server_text(), "", Action::EditServer});
             out.push_back({"Automatic Updates", auto_update_ ? "ON" : "OFF", Action::ToggleAutoUpdate});
@@ -525,6 +528,8 @@ private:
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (panel_ == Panel::Rules && (left || right) && row.action == Action::StepRule) {
             step(row.index, right ? 1 : -1, adapter);
+        } else if (panel_ == Panel::Options && (left || right) && row.action == Action::StepUiScale) {
+            step_ui_scale(right ? 1 : -1, adapter);
         } else if (confirm || pressed(keys.space, prev_.space)) {
             run(row, adapter);
         }
@@ -655,6 +660,18 @@ private:
         adapter.play_sound_cue("MenuCancel");
     }
 
+    // Moves UI Scale one choice. Enter goes up and wraps from the biggest back to the smallest.
+    void step_ui_scale(int by, EngineAdapter& adapter) {
+        const int n = static_cast<int>(kUiScaleChoiceCount);
+        int at = 0;
+        for (int i = 0; i < n; ++i) {
+            if (kUiScaleChoices[i] == valid_ui_scale(cfg_.ui_scale)) at = i;
+        }
+        cfg_.ui_scale = kUiScaleChoices[((at + by) % n + n) % n];
+        save_choices();
+        adapter.play_sound_cue("MenuLetterToggle");
+    }
+
     void step(std::size_t rule, int by, EngineAdapter& adapter) {
         step_rule(menu_rules()[rule], cfg_, by);
         save_choices();
@@ -709,6 +726,9 @@ private:
         case Action::ToggleOption:
             set_option(row.index, !option(row.index));
             save_choices();
+            break;
+        case Action::StepUiScale:
+            step_ui_scale(1, adapter);
             break;
         case Action::ToggleAutoUpdate:
             auto_update_ = !auto_update_;
@@ -1177,6 +1197,7 @@ private:
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
         } else if (panel_ == Panel::Options) {
             out_menu.title = "OPTIONS";
+            out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
             out_menu.subtitle = update_note().empty()
                                     ? (update_.current.empty() ? std::string("Saved for next time") : "PsyCoopDX " + update_.current)
                                     : update_note();
