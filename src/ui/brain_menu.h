@@ -289,9 +289,10 @@ private:
     }
 
     void open_door(int door, EngineAdapter& adapter) {
-        // Doors count from New Game: 1 Host, 2 Join, 3 Player. Door 4 stays the game's own Options.
+        // Doors count from New Game, left to right: 1 Join, 2 Player, 3 Host. Door 4 stays the game's
+        // own Options.
         if (door > 3) return;
-        panel_ = door == 1 ? Panel::Host : (door == 2 ? Panel::JoinOnline : Panel::Player);
+        panel_ = door == 1 ? Panel::JoinOnline : (door == 2 ? Panel::Player : Panel::Host);
         selected_ = 0;
         error_.clear();
         release_keys_ = true;

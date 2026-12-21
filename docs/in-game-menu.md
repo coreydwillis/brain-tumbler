@@ -6,11 +6,13 @@ Host or join from Psychonauts' own main menu, the brain with four doors. Choose 
 
 ## Doors
 
+From left to right:
+
 | Door | In single player | In multiplayer |
 | :--- | :--- | :--- |
-| 1 | New Game | Host a Game |
-| 2 | Continue | Join a Game |
-| 3 | Load | Choose a Character |
+| 1 | New Game | Join a Game |
+| 2 | Continue | Choose a Character |
+| 3 | Load | Host a Game |
 | 4 | Options | Options (the game's own) |
 
 - **Host** starts from the launcher's Host Game settings. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. Left and Right change the selected setting. The panel's top line says how the selected mode is won.
@@ -67,7 +69,7 @@ The launcher starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MOD
 
 | Name | What it does |
 | :--- | :--- |
-| `currentDoor` | The door Raz is standing at: 1 New Game, 2 Continue, 3 Load, 4 Options. `nil` when he isn't at one |
+| `currentDoor` | The door Raz is standing at: 1 New Game, 2 Continue, 3 Load, 4 Options. `nil` when he isn't at one. psycoopdx makes 1 Join, 2 Choose a Character and 3 Host |
 | `onItemSelected` | The game calls it when the player picks the door. It sets the state `JumpToDoor` |
 | `stateJumpToDoor` | Plays the jump and the camera move, then calls `MainMenuProcessSelection(currentDoor)` |
 | `MainMenuProcessSelection(n)` | Starts a new game, continues, loads or opens the options |
@@ -96,5 +98,5 @@ Without a saved game, the level never creates doors 2 and 3, so the menu adds th
 The menu level only has Raz's own model. Other characters come from the files psycoopdx caches from your installed game at startup (`src/mods/character_asset_cache.h`), the same way as in a session.
 
 - `BrainMenu` calls `set_local_character`, which hides Raz and puts the character's model where he stands. `__psycoop_poll_local` keeps it on him every frame.
-- While Choose a Character is open, `__psycoop_brain_menu_turn(deg)` turns the model a little each frame. Raz himself is turned directly, and put back the way he faced when the panel closes.
+- While Choose a Character is open, `__psycoop_brain_menu_turn(deg)` turns the model a little each frame. It turns upright around the vertical, without the tilt Raz has from the curve of the brain, so the model doesn't swing into the surface. Raz himself is turned directly, and put back the way he faced when the panel closes.
 - The network manager leaves the menu level's character alone (`is_intro_or_menu_level`), and puts Raz back when a session ends. The menu then shows the player's character again.
