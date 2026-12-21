@@ -155,6 +155,10 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(len(list((Path(td) / "console").glob("*.cmd"))), 1)
                 self.assertTrue(con.is_live())
                 con.mark_stopped()
+                if server.fcntl:   # a leftover file naming a running process isn't a running server
+                    (con.folder / "server.pid").write_text(f"{os.getpid()}\n", encoding="utf-8")
+                    self.assertFalse(con.is_live())
+                    (con.folder / "server.pid").unlink()
                 self.assertFalse(con.is_live())
                 self.assertEqual(server.main(["--status"]), 1)
 

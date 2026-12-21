@@ -321,9 +321,10 @@ private:
     void capture_round_roster(CoopNetworkManager& net);
     void enforce_round_roster(CoopNetworkManager& net);
     void drop_players_who_left_arena(CoopNetworkManager& net, float dt_seconds);
-    // The closest eligible player within the radius, or 0xFF. Ties don't favour the host.
-    static std::uint8_t nearest_player(const CoopNetworkManager& net, const Vec3& to, float radius,
-                                       const std::function<bool(std::uint8_t)>& eligible);
+    // The closest eligible player within the radius, or 0xFF. Exact ties go to a
+    // different slot each round, so they don't favour the host.
+    std::uint8_t nearest_player(const CoopNetworkManager& net, const Vec3& to, float radius,
+                                const std::function<bool(std::uint8_t)>& eligible) const;
     void toggle_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& name);
     void tick_ready_check(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -448,6 +449,8 @@ private:
     std::array<std::string, kMaxPlayers> br_hit_by_{};
     std::array<float, kMaxPlayers> br_hit_age_sec_{};
     std::array<bool, kMaxPlayers> br_downed_{};
+    std::array<std::uint32_t, kMaxPlayers> br_down_count_{};
+    std::array<std::uint8_t, kMaxPlayers> br_attacker_{};   // from br_hit_by_, 0xFF when nobody
     std::array<float, kMaxPlayers> away_sec_{};
     float br_load_wait_sec_ = 0.0f;
     std::int64_t br_storm_tick_ = 0;

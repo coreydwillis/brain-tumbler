@@ -28,6 +28,11 @@ import threading
 import time
 from pathlib import Path
 
+try:
+    import fcntl
+except ImportError:  # Windows, where the server doesn't run
+    fcntl = None
+
 from .core import LauncherConfig, launch_psychonauts, resolve_game_dir
 from .content_filter import valid_public_name
 from .network_helpers import ROOM_CODE_PREFIXES, parse_host_port
@@ -240,6 +245,7 @@ class Console:
         self.folder = folder
         self._seq = 0
         self._lock = threading.Lock()
+        self._held = None  # server.pid, kept open and locked while this server runs
 
     def prepare(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -261,14 +267,32 @@ class Console:
         return True
 
     def mark_running(self, pid: int) -> None:
-        (self.folder / "server.pid").write_text(f"{pid}\n", encoding="utf-8")
+        self._held = open(self.folder / "server.pid", "w", encoding="utf-8")
+        if fcntl:
+            fcntl.flock(self._held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        self._held.write(f"{pid}\n")
+        self._held.flush()
 
     def mark_stopped(self) -> None:
+        if self._held:
+            self._held.close()
+            self._held = None
         for name in ("server.pid", "status.json"):
             (self.folder / name).unlink(missing_ok=True)
 
     def is_live(self) -> bool:
         """True only while a psycoopdx-server process for this folder is running."""
+        if fcntl:
+            # The system drops the lock when the server ends, even after a crash, so this can't
+            # mistake another program that was given the same process id for the server.
+            try:
+                with open(self.folder / "server.pid", encoding="utf-8") as f:
+                    fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+            except OSError:
+                pass
+            return False
         try:
             pid = int((self.folder / "server.pid").read_text(encoding="utf-8").strip())
             os.kill(pid, 0)
@@ -432,6 +456,8 @@ def main(argv: list[str] | None = None) -> int:
         st = console.read_status()
         if a.status:
             print(describe_status(st) if st else "No status yet.")
+            if st and isinstance(st.get("invite"), str) and st["invite"]:
+                print(f"Invite that also checks it's this server, until it restarts: {st['invite']}")
         return 0
 
     if not sys.platform.startswith("linux") and not a.print_config:
@@ -469,6 +495,8 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGINT, sup.stop)
 
     if cfg.relay_host:
+        # The game makes a new key each time it starts, so an invite with its fingerprint would stop
+        # working after a restart. --status shows that one.
         print(f"[server] Invite: {cfg.room_code}@{cfg.relay_host}:{cfg.relay_port}  "
               f"(psycoop://{cfg.relay_host}:{cfg.relay_port}/{cfg.room_code})", flush=True)
     else:
