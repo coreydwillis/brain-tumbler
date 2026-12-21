@@ -164,6 +164,12 @@ def menu_config(prefs: dict, directory: str) -> LauncherConfig:
 GAME_NOT_FOUND = "Psychonauts wasn't found."
 
 
+def is_menu_link(link: str | None) -> bool:
+    """psycoop://menu just opens the multiplayer menu. Psychonauts Launcher uses it from its Flatpak,
+    which can open links but can't start other apps."""
+    return (link or "").strip().rstrip("/").lower() == "psycoop://menu"
+
+
 def is_game_dir(path: Path) -> bool:
     return (path / "Psychonauts").is_file() or (path / "Psychonauts.exe").is_file()
 

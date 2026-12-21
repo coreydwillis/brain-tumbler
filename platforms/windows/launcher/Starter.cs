@@ -125,6 +125,12 @@ namespace PsyCoopDX
             return false;
         }
 
+        // psycoop://menu just opens the multiplayer menu
+        public static bool IsMenuLink(string link)
+        {
+            return string.Equals((link ?? "").Trim().TrimEnd('/'), "psycoop://menu", StringComparison.OrdinalIgnoreCase);
+        }
+
         // The invite Discord hands over when a friend pressed Join and Discord started PsyCoopDX.
         // Null if none arrives in time.
         public static string WaitForDiscordInvite(TimeSpan timeout)

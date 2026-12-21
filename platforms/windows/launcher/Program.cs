@@ -30,6 +30,8 @@ namespace PsyCoopDX
                     joinInvite = args[i];
             }
 
+            if (Starter.IsMenuLink(joinInvite)) joinInvite = null;
+
             // Discord starts PsyCoopDX through this link when a friend presses Join
             DiscordJoin.RegisterLaunchHandler();
             Starter.RegisterInviteLinks();
