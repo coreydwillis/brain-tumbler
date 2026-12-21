@@ -295,6 +295,8 @@ public:
     void stop_spectate(EngineAdapter* adapter = nullptr, bool restore_position = true);
     bool is_spectate_allowed_by_mode(std::string* out_mode_label = nullptr) const;
     bool relay_enabled() const { return relay_enabled_; }
+    // The relay accepted this host's room (a TAKEN or rejected code never sets it)
+    bool relay_registered() const { return relay_registered_; }
     const std::string& room_code() const { return relay_room_code_; }
 
     NetworkRole role() const { return role_; }
