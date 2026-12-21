@@ -342,8 +342,8 @@ private:
     void send_packet_to_host(const std::vector<std::uint8_t>& bytes);
     // Straight onto the network, for the handshake and goodbyes
     // Both return true when the packet went through the relay.
-    bool send_now_to_host(const std::vector<std::uint8_t>& bytes);
-    bool send_now_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes);
+    PsyNet::Sent send_now_to_host(const std::vector<std::uint8_t>& bytes, bool allow_relay = true);
+    PsyNet::Sent send_now_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes, bool allow_relay = true);
     void send_packet_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes);
     void send_handshake_hello();
     void send_keepalive();
@@ -393,6 +393,7 @@ private:
     bool coop_revive_ = true;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;
+    std::string last_published_hit_by_;
     bool hub_warp_portal_ = true;
     bool show_story_intro_ = false;
     bool story_intro_played_ = false;

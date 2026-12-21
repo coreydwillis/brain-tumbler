@@ -120,6 +120,12 @@ int main(int argc, char**) {
     }
     for (auto& link:links) REQUIRE(link.using_ice()!=relay_only);
     if (!relay_only) relay.stop();
+    REQUIRE(links[1].send(links[1].host_address(),{41},false)==(relay_only ? PsyNet::Sent::Held : PsyNet::Sent::Direct));
+    if (!relay_only) {
+        ReceivedDatagram direct;
+        for (int i=0;i<100 && !links[0].poll(direct);++i) pump();
+        REQUIRE(direct.payload.size()==1 && direct.payload[0]==41);
+    }
     links[1].send(links[1].host_address(),{42});
     ReceivedDatagram result;
     for (int i=0;i<100 && !links[0].poll(result);++i) pump();
