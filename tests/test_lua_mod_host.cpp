@@ -465,6 +465,8 @@ int main() {
             pump(5);
             assert(gm.round_state(host) == RoundState::Active);   // a mod can't write roundState
             assert(guest_gm.mode_label(cli) == "Dash" && guest_gm.list_modes(cli).size() == 16);
+            std::string blocked;
+            assert(cli.is_teleport_blocked_by_mode(&blocked) && blocked == "Dash");
             const auto panel = build_mode_hud_panel(cli, guest_gm);
             assert(panel.visible && panel.title.find("DASH") == 0 && panel.role_banner == "YOU'RE IT!");
             pump(10);

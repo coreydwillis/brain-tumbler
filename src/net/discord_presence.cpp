@@ -376,24 +376,8 @@ std::vector<std::string> discord_ipc_candidate_paths() {
 }
 
 std::string discord_mode_label(std::uint8_t game_mode) {
-    switch (static_cast<GameMode>(game_mode)) {
-        case GameMode::HideAndSeek: return "Hide & Seek";
-        case GameMode::Tag: return "Psychic Tag";
-        case GameMode::FigmentHunt: return "Figment Hunt";
-        case GameMode::KingOfTheMind: return "King of the Mind";
-        case GameMode::MentalRace: return "Mental Race";
-        case GameMode::Infection: return "Censor Infection";
-        case GameMode::BossRush: return "Boss Rush";
-        case GameMode::PsychicCrown: return "Psychic Crown";
-        case GameMode::FloorIsLava: return "Floor Is Lava";
-        case GameMode::FreezeTag: return "Psychic Freeze Tag";
-        case GameMode::HotPotato: return "Psychic Hot Potato";
-        case GameMode::BountyHunt: return "Psychic Bounty Hunt";
-        case GameMode::BattleRoyale: return "Psychic Battle Royale";
-        case GameMode::FreeRoam: return "Free-Roam Hangout";
-        case GameMode::Coop:
-        default: return "Co-op Campaign";
-    }
+    const auto& modes = GameModeManager::builtin_modes();
+    return modes[game_mode < modes.size() ? game_mode : 0].name;
 }
 
 // ---- Background client ---------------------------------------------------------------------

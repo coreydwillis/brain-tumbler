@@ -14,7 +14,11 @@ In-game, press **`F3`** (or **`⌥3`** / **`/`**) and type:
 - `/mods` - List all loaded Lua 5.4 mods and custom slash commands
 - `/reloadmods` - Hot-reload all mods from disk live without restarting *Psychonauts*
 
-Ready-to-use examples are bundled under `mods/` (including `mods/psychic-greeter/main.lua`, `mods/party-announcer/main.lua`, `mods/hide-and-seek/main.lua`, and `mods/character-select/main.lua`).
+The [`mods/` folder](https://github.com/coreydwillis/psycoopdx/tree/main/mods) has examples to copy. The Windows version installs them for you.
+
+- `psychic-greeter`, `party-announcer` and `character-select`: hooks and chat commands
+- `hide-and-seek`: Sardines, a game mode where everyone who finds the hider hides with them
+- `red-light-green-light`: a game mode where you run on green and freeze on red
 
 ## Metadata Headers
 
@@ -30,8 +34,9 @@ Place optional comment headers at the top of your `main.lua`:
 
 - **`gGlobalSyncTable.<key>`** - Replicated Host-to-Clients key-value store supporting `boolean`, `integer`, `number`, `string`, and `nil`.
 - **`gPlayerSyncTable[idx].<key>`** - Per-player (`0..15`) replicated key-value store.
+- Mods can read but not write the round's own keys: `gamemode`, `roundState`, `roundNumber`, `timer`, `winner`, `arenaLevel`, `modeName`, `customModes`, `matchWins` and `matchChampion`. During a built-in mode's round they also can't write `isSeeker` or `isCaught`. To run your own rounds, [add a game mode](#game-modes).
 - **`gNetworkPlayers[idx]`** - Read-only table for player slot `0..15` with fields:
-  - `.connected`, `.name`, `.level`, `.character` (numeric ID), `.characterName` (short name), `.isServerHost`, `.isAreaHost`, `.pingMs`, `.x`, `.y`, `.z`, `.yaw`, `.hp`, `.globalIndex`.
+  - `.connected`, `.playing` (false for a dedicated server, which fills a slot but doesn't play), `.name`, `.level`, `.character` (numeric ID), `.characterName` (short name), `.isServerHost`, `.isAreaHost`, `.pingMs`, `.x`, `.y`, `.z`, `.yaw`, `.hp`, `.globalIndex`.
 
 ## Hooks
 
@@ -53,6 +58,43 @@ hook_chat_command("roll", "Roll a psychic die", function(arg)
     return true
 end)
 ```
+
+## Game Modes
+
+`register_mode` adds a game mode. It shows up in the `F2` mode list, `/mode <id>` and `/vote <id>`, and gets a timer, scoreboard, results and matches like the built-in ones. The mod runs on the host only, so other players don't need it.
+
+```lua
+-- name: Coin Rush
+register_mode({
+    id = "coin_rush",             -- a-z, 0-9 and _, up to 24 characters
+    name = "Coin Rush",           -- up to 32 characters
+    description = "First to 100 points wins.",
+    round_time = 120,             -- seconds, 10 to 1800, or 0 for no limit (default 180)
+    score_goal = 100,             -- ends the round when someone reaches it (default none)
+    min_players = 2,              -- default 2
+    on_start = function() psy_set_mode_text("GO!") end,
+    on_tick = function(dt) end,   -- every frame of a round, dt in seconds
+    on_touch = function(a, b) end, -- called both ways round when two players meet
+    on_end = function() end,
+})
+```
+
+Call it while the mod loads, not from a hook. If a callback has an error, the round stops and everyone is told.
+
+These work on the host during the mode's round:
+
+- `psy_add_score(player, points)`: points can be negative
+- `psy_set_role(player, role)`: `"it"`, `"out"` or `"none"`. It shows in the HUD and scoreboard.
+- `psy_set_mode_text(text)`: a short line beside the timer, for everyone
+- `psy_set_mode_text(text, player)`: a banner for one player. Use `""` to clear it.
+- `psy_end_round(winner)`: a player number, or a name such as `"HIDERS"`. With nothing, the top score wins.
+
+These work any time:
+
+- `psy_time_left()`: seconds left in the round
+- `psy_in_round(player)`: whether the player is in the arena, has loaded, and isn't out
+
+Players take a few seconds to load when a round starts in another level, so check `psy_in_round` before you judge anyone's position.
 
 ## Helper Functions
 
@@ -83,4 +125,5 @@ To keep multiplayer lobbies safe when sharing community mods:
 - `io`, `os`, `package`, `debug`, `dofile`, `loadfile`, `load`, and `collectgarbage` are completely disabled and never compiled into the embedded Lua 5.4 runtime.
 - Precompiled binary Lua bytecode is rejected (`text`-only loader).
 - Every mod load and hook callback runs under a **200,000 VM instruction budget** so infinite loops abort without freezing the game.
+- A mod can use up to 64 MB of memory, and 16 game modes can be loaded at once.
 - Symlinks and mod files larger than 256 KB are skipped.

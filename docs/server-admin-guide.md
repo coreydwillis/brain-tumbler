@@ -15,6 +15,8 @@ Type these in the in-game chat box (`F3` or `/`; on macOS, `⌥3` or `/`).
 - `/playlist chaos`: Auto-rotate party modes with random chaos mutators enabled.
 - `/playlist off`: Stop automatic mode rotation.
 - `/nextmode`: Immediately advance to the next mode in the playlist.
+- `/firstto <2-10|off>`: Play a match until someone has won that many rounds.
+- `/modeset <name> <value>`: Change a setting of the current mode. `/modeset` lists them, and the [mode settings table](multiplayer-modes.md#mode-settings) explains them.
 
 ### Player Voting (Any Player)
 

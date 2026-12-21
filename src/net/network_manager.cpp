@@ -2005,6 +2005,13 @@ bool CoopNetworkManager::is_teleport_blocked_by_mode(std::string* out_mode_label
     if (rstate != 1 && rstate != 2) {
         return false; // Waiting or Ended: free movement/teleport allowed
     }
+    if (mode.rfind("mod_", 0) == 0) {   // a game mode from a mod
+        if (out_mode_label) {
+            const auto name = gst.get("modeName");
+            *out_mode_label = name && std::holds_alternative<std::string>(*name) ? std::get<std::string>(*name) : "a mod's game mode";
+        }
+        return true;
+    }
     if (mode == "hide_and_seek" || mode == "hideseek") {
         if (out_mode_label) *out_mode_label = "Hide & Seek";
         return true;
