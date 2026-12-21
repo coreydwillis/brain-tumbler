@@ -105,6 +105,13 @@ class TestMultiplayer(IsolatedHome, unittest.TestCase):
         assert found is not None
         return found
 
+    def test_a_release_too_old_for_the_flatpak_is_refused(self) -> None:
+        old = updater.ReleaseUpdate("v1.8.0", "", "", "", "PsyCoopDX_1.8.0_Linux.flatpak", "https://github.com/x", sha256=DIGEST)
+        with patch.object(multiplayer, "is_flatpak", return_value=True):
+            with self.assertRaisesRegex(RuntimeError, "isn't out yet"):
+                multiplayer.install_mod(old)
+        multiplayer.check_release_starts(old, flatpak=False)
+
     def test_start_command(self) -> None:
         self.assertEqual(
             multiplayer.mod_command(ModStatus("native"), "/games/My Game"),
