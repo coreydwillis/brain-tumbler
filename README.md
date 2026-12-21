@@ -83,20 +83,13 @@ Need more help? See the step-by-step [Getting Started guide](docs/getting-starte
 
 ## Play with Friends
 
-**To join a game:**
+Open psycoopdx. It starts Psychonauts on its main menu, the brain with doors. Walk Raz to a door:
 
-1. Open psycoopdx. The launcher opens on **Join Game** and automatically loads public lobbies from the community PsyNet 2 directory.
-2. Set your name and character in **Your Profile** if you want to customize them.
-3. Click **Join** on any public lobby, or paste a short room code (like `CAMP-571`) or invite into the code field and click **Join & Launch**.
-4. For local Wi-Fi or Tailscale/Direct IP games, switch the connection mode to **LAN / Direct IP**.
+- **Join a Game** (left door) lists public online games from the community PsyNet 2 directory. Pick one, choose **Local Servers** for games on your network, or **Join by Code** for a room code like `CAMP-571`, an invite or an address.
+- **Character & Options** (middle door) sets your name, character and settings.
+- **Host a Game** (right door) picks a mode (start with **Co-op Campaign**), the world, online or local, and the **Rules**. **Start Hosting** opens the room. In the game, `/invite` or the quick menu shows the room code to share.
 
-**To host a game:**
-
-1. Open **Host Game** and choose a mode (start with **Co-op Campaign**).
-2. Leave **Online (PsyNet)** selected for internet play (direct P2P via libjuice/ICE with automatic encrypted relay fallback, no port forwarding or VPN required), or switch to **LAN / Direct IP** for local network / Tailscale play.
-3. Optional: enable **Always-On Host Mode (Dedicated Lobby)** for a 24/7 lobby with auto-rotating party modes and player voting (`/vote`).
-   Or turn on **Dedicated Server (Host Doesn't Play)** to run a room where the host has no character and everyone who joins plays. On a Linux server with no monitor, use `psycoopdx-server`; see [Dedicated Server](docs/dedicated-server.md).
-4. Click **Copy Code** to share your room code (like `CAMP-571`) with friends, then click **Host & Launch**.
+A friend's `psycoop://` link or a Join in Discord opens the game and joins that room. Online games go direct P2P via libjuice/ICE with automatic encrypted relay fallback, with no port forwarding or VPN. To run a room where the host doesn't play, use `psycoopdx-server` on Linux; see [Dedicated Server](docs/dedicated-server.md). More: [In-Game Menu](docs/in-game-menu.md).
 
 Want to run your own community PsyNet 2 server? See [psynet-server](https://github.com/coreydwillis/psynet-server) and [how to use your own server](docs/psynet-2.md).
 
@@ -128,7 +121,7 @@ Want the full list of chat commands, modes, and characters? See [Game Modes & Ch
 Yes, it's free. No, it doesn't include the game. It works with the copy you already own, and it contains no copyrighted game files.
 
 **Will it mess up my game?**
-psycoopdx doesn't replace or edit any of the game's own files. On Windows it puts one extra file (`dinput8.dll`) in your game folder so it can load itself. The Windows launcher sets `PSYCOOP_MULTIPLAYER=1` for its game process. Direct launches use single-player, even with a saved host or join configuration. Run the updated multiplayer launcher once to refresh an older proxy.
+psycoopdx doesn't replace or edit any of the game's own files. On Windows it puts one extra file (`dinput8.dll`) in your game folder so it can load itself. PsyCoopDX sets `PSYCOOP_MULTIPLAYER=1` for the game it starts. Starting the game any other way plays single-player, even with a saved host or join configuration. Open the updated PsyCoopDX once to refresh an older proxy.
 
 **Windows Defender or my antivirus flagged a file.**
 This is a common false alarm. Antivirus tools are often suspicious of the `dinput8.dll` loading trick that psycoopdx (and many other game mods) use. See [Troubleshooting](docs/troubleshooting.md) for how to allow it.

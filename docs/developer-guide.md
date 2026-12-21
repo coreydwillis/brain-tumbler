@@ -43,17 +43,17 @@ All three then do the same steps:
 | Character portraits | [Character Portraits](game-files.md#character-portraits) |
 | Settings | `src/core/config.h`, and every launcher |
 
-The launchers are separate programs that must offer the same features:
+The starters are separate programs that must do the same things (there are no launcher windows any more, see [Launcher to Game](launcher-to-game.md)):
 
-| System | Screens | Logic |
+| System | Starter | Logic |
 | :--- | :--- | :--- |
-| Linux | `launcher/psycoopdx_launcher/__main__.py` | `core.py`, `network_helpers.py` |
-| Windows | `platforms/windows/launcher/LauncherForm.cs` | `PsyCoopCore.cs` |
-| macOS | `platforms/macos/Sources/PsyCoopDX/App.swift` | `Sources/LauncherCore/PsyCoopCore.swift` |
+| Linux | `launcher/psycoopdx_launcher/__main__.py`, `starter.py`, `dialogs.py` | `core.py`, `network_helpers.py` |
+| Windows | `platforms/windows/launcher/Program.cs`, `Starter.cs` | `PsyCoopCore.cs` |
+| macOS | `platforms/macos/Sources/PsyCoopDX/App.swift`, `Starter.swift` | `Sources/LauncherCore/PsyCoopCore.swift` |
 
-`parity/features.json` lists where each feature is in each launcher, and `scripts/check_parity.py` fails if one is missing. Windows writes settings to `psycoopdx.ini`. Linux and macOS pass them as `PSYCOOP_*` environment variables. Windows launcher code must build as C# 7.3.
+`parity/features.json` lists where each starter feature is on each system, and `scripts/check_parity.py` fails if one is missing. Windows writes settings to `psycoopdx.ini`. Linux and macOS pass them as `PSYCOOP_*` environment variables. Windows starter code must build as C# 7.3.
 
-The **Online** list on the Join page refreshes every 5 seconds, or every 15 while another window is in front. The time is set by `ONLINE_REFRESH_SECONDS` on Linux, `OnlineRefreshSeconds` on Windows and `onlineRefreshSeconds` on macOS. Hosts send their room to the server every 5 seconds, so asking more often shows nothing new.
+The **Online** list in the game's Join menu refreshes every 5 seconds (`kOnlineRefreshSec` in `src/ui/brain_menu.h`). Hosts send their room to the server every 5 seconds, so asking more often shows nothing new.
 
 ## The Lua Bridge
 
@@ -177,13 +177,11 @@ Pull requests also build the game library and launcher on all three systems.
 | Script | What it does |
 | :--- | :--- |
 | `game_files.py` | Reads an installed game. See [File Formats](game-files.md) |
-| `check_parity.py` | Checks that every launcher has every feature in `parity/features.json` |
-| `check_snapshots.py` | Checks the Windows launcher's test screenshots |
-| `sync_names.py` | Copies `moderation/blocked-names.txt` into each launcher and the game library |
+| `check_parity.py` | Checks that every starter has every feature in `parity/features.json` |
+| `sync_names.py` | Copies `moderation/blocked-names.txt` into each starter's shared logic and the game library |
 | `sync_decomp.py` | Reports new findings in `psychonauts-decomp` |
 | `generate_icons.py` | Makes every icon from the SVG |
-| `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with psycoopdx, without the launcher |
-| `test_linux_ui.sh`, `test_windows_ui.ps1` | Open each launcher page and take screenshots |
+| `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with psycoopdx, without the starter |
 
 ## Releases
 

@@ -24,9 +24,11 @@ struct CoopConfig {
     std::uint16_t relay_port = 27779; // Default PsyCoopRelayServer UDP port
     std::string room_code;            // Online room code registered with/joined via PsyNet relay
     std::string host_fingerprint;     // Host key fingerprint from an invite (CODE@relay#FINGERPRINT)
+    std::string join_invite;          // menu mode only: an invite to join once the menu loads (a psycoop:// link, CODE@relay, ...)
     std::string server_name;          // Optional public lobby display name in Online Server Browser
     std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
     bool public_listing = true;       // Show room in PsyNet public server browser when using relay
+    bool play_online = false;         // menu mode: Host starts online (through PsyNet). The starters pass the old launcher's choice
     bool unlock_all_powers = false;   // Server-wide option: unlock all 8 PSI abilities for everyone
     bool unlock_all_items = false;    // Server-wide option: unlock all key Psychonauts inventory tools & CU doors
     bool hub_warp_portal = true;      // Spawn a direct-warp Psychic Portal in Whispering Rock Main Grounds
@@ -121,9 +123,11 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "relay_port") cfg.relay_port = parse_port_str(val, cfg.relay_port);
             else if (key == "room_code") cfg.room_code = val;
             else if (key == "host_fingerprint") cfg.host_fingerprint = val;
+            else if (key == "join") cfg.join_invite = val;
             else if (key == "server_name") cfg.server_name = val;
             else if (key == "password" || key == "lobby_password") cfg.lobby_password = val;
             else if (key == "public_listing" || key == "public") cfg.public_listing = parse_bool_str(val, cfg.public_listing);
+            else if (key == "play_online") cfg.play_online = parse_bool_str(val, cfg.play_online);
             else if (key == "unlock_all_powers" || key == "all_powers") cfg.unlock_all_powers = parse_bool_str(val, cfg.unlock_all_powers);
             else if (key == "unlock_all_items" || key == "all_items") cfg.unlock_all_items = parse_bool_str(val, cfg.unlock_all_items);
             else if (key == "hub_warp_portal" || key == "warp_portal") cfg.hub_warp_portal = parse_bool_str(val, cfg.hub_warp_portal);
@@ -180,6 +184,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_RELAY_PORT")) cfg.relay_port = parse_port_str(v, cfg.relay_port);
     if (const char* v = std::getenv("PSYCOOP_ROOM_CODE")) cfg.room_code = v;
     if (const char* v = std::getenv("PSYCOOP_HOST_FINGERPRINT")) cfg.host_fingerprint = v;
+    if (const char* v = std::getenv("PSYCOOP_JOIN")) cfg.join_invite = v;
     if (const char* v = std::getenv("PSYCOOP_SERVER_NAME")) cfg.server_name = v;
     if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
     if (const char* v = std::getenv("PSYCOOP_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
@@ -194,6 +199,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_DISCORD_INVITES")) cfg.discord_invites = parse_bool_str(v, cfg.discord_invites);
     if (const char* v = std::getenv("PSYCOOP_DISCORD_APP_ID")) cfg.discord_app_id = v;
     if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
+    if (const char* v = std::getenv("PSYCOOP_PLAY_ONLINE")) cfg.play_online = parse_bool_str(v, cfg.play_online);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_ITEMS")) cfg.unlock_all_items = parse_bool_str(v, cfg.unlock_all_items);
     if (const char* v = std::getenv("PSYCOOP_HUB_PORTAL")) cfg.hub_warp_portal = parse_bool_str(v, cfg.hub_warp_portal);

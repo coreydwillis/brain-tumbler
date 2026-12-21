@@ -13,7 +13,8 @@ namespace PsyCoopDX
 
         public static string Select(IWin32Window owner, string title, string initialFolder = null)
         {
-            try { return SelectInExplorer(owner.Handle, title, initialFolder); }
+            // No owner is fine: the starter has no window when it asks
+            try { return SelectInExplorer(owner == null ? IntPtr.Zero : owner.Handle, title, initialFolder); }
             catch (COMException)
             {
                 using (var fallback = new FolderBrowserDialog { Description = title, SelectedPath = initialFolder ?? "" })

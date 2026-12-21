@@ -97,6 +97,19 @@ inline std::optional<JoinTarget> parse_join_target(const std::string& typed, con
     }
     if (text.empty()) return std::nullopt;
 
+    // A shared invite: "Join my PsyCoopDX room. Paste this in Join Game: psycoop://host:port/CODE"
+    static constexpr const char* kSharePrefix = "Join my PsyCoopDX room. Paste this in Join Game: ";
+    if (text.rfind(kSharePrefix, 0) == 0) text = trim_copy(text.substr(std::char_traits<char>::length(kSharePrefix)));
+    if (upper(text).rfind("PSYCOOP://", 0) == 0) {
+        std::string rest = text.substr(10);
+        while (!rest.empty() && rest.back() == '/') rest.pop_back();
+        const std::size_t slash = rest.find('/');
+        if (slash == std::string::npos) return std::nullopt;
+        out.room_code = trim_copy(rest.substr(slash + 1));
+        if (!valid_room(out.room_code) || !split_port(rest.substr(0, slash), 27779)) return std::nullopt;
+        return out;
+    }
+
     if (const std::size_t at = text.find('@'); at != std::string::npos) {
         out.room_code = trim_copy(text.substr(0, at));
         if (!valid_room(out.room_code) || !split_port(text.substr(at + 1), 27779)) return std::nullopt;
@@ -165,7 +178,9 @@ public:
         enabled_ = is_menu_mode(cfg);
         cfg_ = cfg;
         start_ = std::move(start);
-        online_ = uses_relay(cfg);
+        // Play Online starts as the starter says (the old launcher's Online or LAN choice), once there's
+        // a PsyNet server to play through. The menu's own saved choice wins after that.
+        online_ = uses_relay(cfg) || (is_menu_mode(cfg) && cfg.play_online && !cfg.relay_host.empty());
         public_ = cfg.public_listing;
         if (enabled_) {
             // A dedicated server or always-on host starts from the launcher, never from the menu,
@@ -179,6 +194,14 @@ public:
             launcher_relay_port_ = cfg_.relay_port;
             load_choices();
             update_ = load_update_status(update_file_);
+            // A psycoop:// link or invite the game was started with: join it once the menu loads
+            pending_join_.reset();
+            bad_invite_ = false;
+            if (!cfg.join_invite.empty()) {
+                pending_join_ = parse_join_target(cfg.join_invite, cfg_.relay_host, cfg_.relay_port);
+                bad_invite_ = !pending_join_;
+            }
+            cfg_.join_invite.clear();
         }
     }
 
@@ -240,6 +263,7 @@ public:
         if (!told_update_ && adapter.is_lua_ready()) {
             told_update_ = true;
             if (const std::string note = update_note(); !note.empty()) adapter.show_hud_message("[psycoopdx] " + note);
+            if (bad_invite_) adapter.show_hud_message("[psycoopdx] Couldn't read the invite PsyCoopDX was opened with.");
         }
 
         // Leaving a session puts Raz back on the brain, so show the player's character again
@@ -253,6 +277,12 @@ public:
         } else if (state_ == State::Idle) {
             close_panel();
             state_ = State::Connecting; // trying again with a password
+        }
+
+        if (pending_join_ && offline && !password && state_ == State::Idle && !is_open() && adapter.is_lua_ready()) {
+            const JoinTarget target = *pending_join_;
+            pending_join_.reset();
+            join(target, target.room_code.empty() ? target.host : target.room_code, adapter);
         }
 
         if (state_ == State::Connecting && net.is_connected()) {
@@ -1291,6 +1321,8 @@ private:
     LanDiscovery lan_;
     bool lan_listening_ = false;
     std::vector<LanGame> lan_games_;
+    std::optional<JoinTarget> pending_join_; // from the invite the game was started with
+    bool bad_invite_ = false;
     std::future<OnlineLobbyList> online_query_;
     OnlineLobbyList online_games_;
     std::string online_search_; // not saved: a new session starts with every game

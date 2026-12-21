@@ -94,12 +94,12 @@ This was worked out from the bear, cougar, squirrel and salamander in `CAGP.ppf`
 
 ## Character Portraits
 
-Each launcher makes its portraits from the player's own game files, so none are in the repository. The code is the same in all three and must stay that way:
+The launcher windows made portraits for their character picker from the player's own game files, so none are in the repository. The windows are gone and nothing shows portraits now. The Linux and macOS code is kept for a picker in the game; the Windows code went with its window, and is in the history before it was removed:
 
 | System | File | Cache folder |
 | :--- | :--- | :--- |
 | Linux | `launcher/psycoopdx_launcher/portraits.py` | `~/.cache/psycoopdx/portraits` |
-| Windows | `platforms/windows/launcher/PortraitExtractor.cs` | `%LOCALAPPDATA%\PsyCoopDX\portraits` |
+| Windows | Removed (was `platforms/windows/launcher/PortraitExtractor.cs`) | `%LOCALAPPDATA%\PsyCoopDX\portraits` |
 | macOS | `platforms/macos/Sources/LauncherCore/Portraits.swift` | `~/Library/Caches/psycoopdx/portraits` |
 
 A character's source decides how its portrait is made:
@@ -114,7 +114,7 @@ Don't cut a portrait out of `textures\characters\`. Those are flat skins that wr
 
 A model view has a texture for each part (empty to skip it), a turn and a tilt in radians, the point to look at, and half the width of the view in game units. To aim at a head, use the middle of the head's points.
 
-After changing a portrait that players may already have, raise the number in the `.portraits_v4` marker in all three files. Without the marker, model portraits are drawn again. Other portraits are only made if they're missing, so changing one of those also needs code to delete the old file. `tests/test_launcher_security.py` checks that the angles and marker match.
+After changing a portrait that players may already have, raise the number in the `.portraits_v4` marker in both files. Without the marker, model portraits are drawn again. Other portraits are only made if they're missing, so changing one of those also needs code to delete the old file. `tests/test_launcher_security.py` checks that the angles and marker match.
 
 ## `.jan` Animation
 
