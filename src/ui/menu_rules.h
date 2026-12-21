@@ -36,7 +36,6 @@ inline const std::vector<MenuRule>& menu_rules() {
         {"Unlock All PSI Powers", "unlock_all_powers", &CoopConfig::unlock_all_powers, nullptr, nullptr, {}, kStory},
         {"Unlock All Key Items", "unlock_all_items", &CoopConfig::unlock_all_items, nullptr, nullptr, {}, kStory},
         {"Unlock All 48 Areas", "free_roam_override", &CoopConfig::free_roam_override, nullptr, nullptr, {}, kStory},
-        {"Hub Warp Portal", "hub_warp_portal", &CoopConfig::hub_warp_portal, nullptr, nullptr, {}, kStory},
         {"Opening Story Movie", "show_story_intro", &CoopConfig::show_story_intro, nullptr, nullptr, {}, kStory},
 
         {"Round Length", "round_time_sec", nullptr, &CoopConfig::round_time_sec, nullptr, kTimes, kTimed},

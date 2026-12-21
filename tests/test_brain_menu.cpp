@@ -319,12 +319,13 @@ void test_online_choices() {
     cfg.relay_host = "relay.example.com";
     Player p(cfg);
     p.open_door(1);
-    // Start, Mode, World, Story, Online, Room Name, Password, Rules, Back. No room code: a local game.
-    PSY_CHECK(p.list.items.size() == 9 && p.list.items[4] == "Play Online" && p.list.shortcuts[4] == "OFF");
-    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::down);
+    // Start, Mode, Story, Online, Room Name, Password, Rules, Back. The story starts at camp, so there's
+    // no world to pick. No room code: a local game.
+    PSY_CHECK(p.list.items.size() == 8 && p.list.items[3] == "Play Online" && p.list.shortcuts[3] == "OFF");
+    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.items.size() == 10 && p.list.shortcuts[4] == "ON" && p.list.items[5] == "Show in Public List");
-    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::up);
+    PSY_CHECK(p.list.items.size() == 9 && p.list.shortcuts[3] == "ON" && p.list.items[4] == "Show in Public List");
+    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "host" && p.started[0].room_code.size() >= 7);
 }
@@ -338,7 +339,7 @@ void test_host_settings() {
     {
         Player p(cfg, 1, file);
         p.open_door(1);
-        PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign" && p.list.items[2] == "Start In: Campgrounds");
+        PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign" && p.list.items[2] == "Story Cutscenes");
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::right);
         PSY_CHECK(p.list.items[1] == "Game Mode: Hide & Seek");
@@ -424,6 +425,20 @@ void test_host_settings() {
                   p.menu.choices().gravity_pct == 100 && !p.menu.choices().friendly_fire && p.menu.choices().mode == "menu");
     }
     std::remove(file.c_str());
+}
+
+void test_story_world() {
+    Player p(base_config(27959));
+    p.open_door(1);
+    PSY_CHECK(std::find(p.list.items.begin(), p.list.items.end(), "Start In: Campgrounds") == p.list.items.end());
+    const auto rules = std::find(p.list.items.begin(), p.list.items.end(), "Rules") - p.list.items.begin();
+    for (int i = 0; i < rules; ++i) p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    const auto areas = std::find(p.list.items.begin(), p.list.items.end(), "Unlock All 48 Areas") - p.list.items.begin();
+    for (int i = 0; i < areas; ++i) p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.items[2] == "Start In: Campgrounds"); // with every area open, any world can be the start
 }
 
 void test_join_browser() {
@@ -597,6 +612,7 @@ int main() {
     test_held_key_and_player();
     test_online_choices();
     test_host_settings();
+    test_story_world();
     test_join_browser();
     test_host_and_join();
     test_cancel_join();

@@ -13,12 +13,12 @@ Host or join from Psychonauts' own main menu, the brain with four doors. Choose 
 | 3 | Load | Choose a Character |
 | 4 | Options | Options (the game's own) |
 
-- **Host** starts from the launcher's Host Game settings. In the panel you can change the game mode, the world you start in, story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. Left and Right change the selected setting. The panel's top line says how the selected mode is won.
+- **Host** starts from the launcher's Host Game settings. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. Left and Right change the selected setting. The panel's top line says how the selected mode is won.
 - **Rules**, at the bottom of Host, has the rest of the launcher's Host page, with the same values. Each mode shows only the rules it uses:
 
   | Group | Rules |
   | :--- | :--- |
-  | Co-op Campaign only | Save slot, unlock all PSI powers, unlock all key items, unlock all 48 areas, hub warp portal, opening story movie |
+  | Co-op Campaign only | Save slot, unlock all PSI powers, unlock all key items, unlock all 48 areas, opening story movie |
   | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, caught hiders become seekers, tag-back shield and target score |
   | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
   | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, always-on host |
