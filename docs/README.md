@@ -17,11 +17,11 @@ Start here if you just want to play.
 
 For the technically curious, modders, and server hosts.
 
-- **[How psycoopdx Works](how-it-works.md): the best place to start.** A guided tour of how psycoopdx hooks into the game, syncs players, and connects over the internet.
+- **[How psycoopdx Works](how-it-works.md): the best place to start.** How psycoopdx hooks into the game, syncs players, and connects over the internet.
 - [Multiplayer Architecture](multiplayer.md): independent levels, Area Host authority, shared progression, and sync tables.
 - [Technical Architecture](architecture.md): code layers and the two-phase plan for native decomp support.
 - [Game Internals](game-internals.md): the game's Lua 4.0 engine, packfiles, and per-platform binary hooks.
-- [Psychonauts File Formats](game-files.md): how the game stores scripts, animations and sounds, with [searchable lists](game-reference/) of them.
+- [Psychonauts File Formats](game-files.md): how the game stores scripts, models, textures, animations and sounds, how portraits are made, and [searchable lists](game-reference/) of what's in the game.
 - [Host a PsyNet 2 Server](psynet-2.md): use your own server, and how online connections work. The server is in [psynet-server](https://github.com/coreydwillis/psynet-server).
 - [Host Admin Guide](server-admin-guide.md): in-game host commands, player voting, and Always-On Host Mode.
 - [Online Matchmaking Design](online-matchmaking-design.md): the original plan for online lobbies, before PsyNet 2.

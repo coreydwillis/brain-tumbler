@@ -262,6 +262,32 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertFalse(CoopSaveBrowser.listSlots(in: tmp)[1].hasSave)
     }
 
+    func testAnimalPortraitIsDrawnFromItsModel() throws {
+        func little<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        func entry(_ name: String) -> Data { little(UInt16(name.utf8.count + 1)) + Data(name.utf8) + Data([0]) }
+
+        var ppf = Data("TPAK".utf8) + entry("textures\\characters\\salamander\\salamander.dds")
+        for value: UInt32 in [0, 0, 0, 0, 16, 16, 1, 0, 0, 0, 0] { ppf += little(value) }
+        for _ in 0..<256 { ppf += Data([5, 20, 100, 255]) }
+
+        // One square on the point the camera looks at, with a front and a back
+        var plb = Data("CYSP".utf8) + little(UInt32(4))
+        for corner: (Float, Float) in [(17, 1), (43, 1), (17, 27), (43, 27)] {
+            for value in [corner.0, corner.1, -16] { plb += little(value.bitPattern) }
+            plb += little(UInt32(0))
+        }
+        plb += little(UInt32(0)) + little(UInt32(1)) + little(Float(1).bitPattern)
+        for _ in 0..<8 { plb += little(Int16(16000)) }
+        for value: UInt32 in [0, 10, 4] { plb += little(value) }
+        for index: UInt16 in [0, 1, 2, 3, 3, 1, 1, 0, 3, 2] { plb += little(index) }
+        plb += Data(repeating: 0, count: 64)
+        ppf += Data("MPAK".utf8) + entry("characters\\salamander.plb") + little(UInt16(3)) + little(UInt32(plb.count)) + plb
+
+        let path = "characters/salamander.plb"
+        let png = try XCTUnwrap(CharacterPortraitExtractor.extractHeadDDS(from: ppf, wantedBasenames: [path])[path])
+        XCTAssertTrue(png.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+    }
+
     func testCharacterPortraitExtractorCoversRosterAndDecodesDXT1() throws {
         XCTAssertEqual(CharacterPortraitExtractor.sources.count, PsyCoopCatalog.characters.count)
         for c in PsyCoopCatalog.characters {
