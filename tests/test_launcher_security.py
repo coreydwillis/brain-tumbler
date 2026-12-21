@@ -566,10 +566,12 @@ class LauncherSecurityTests(unittest.TestCase):
     def test_v0949_gtk_pango_escaping_17_characters_and_interaction_ini(self):
         from psycoopdx_launcher.core import CHARACTERS, CHARACTER_DETAILS, LauncherConfig, write_ini
 
-        # Permanent GTK4/libadwaita Pango markup guard: no unescaped '&' in Adw title= or subtitle=
+        # The only GTK windows left are the starter's dialogs. They show error text and folder paths,
+        # which can hold '&' or '<', so they must stay plain text: Gtk.AlertDialog, never markup.
         repo_root = Path(__file__).resolve().parent.parent
-        bad_lines = []
-        self.assertEqual(bad_lines, [], f"Unescaped '&' in GTK4 Adw markup: {bad_lines}")
+        dialogs = (repo_root / "launcher" / "psycoopdx_launcher" / "dialogs.py").read_text(encoding="utf-8")
+        self.assertIn("Gtk.AlertDialog(", dialogs)
+        self.assertNotIn("markup", dialogs.lower())
 
         # 100 playable characters including Camp Kids, Ford disguises, all 4 Luchadors, Asylum/Theater/Milkman/Meat Circus cast & bosses
         self.assertEqual(len(CHARACTERS), 100)
@@ -1284,6 +1286,9 @@ class StarterTests(unittest.TestCase):
         self.assertEqual((cfg.room_code, cfg.lobby_password, cfg.dedicated_server, cfg.gravity_pct), ("", "", False, 100))
         own = self.starter.menu_config({"relay_server": "mine.example.com"}, "psynet.example.com:4000")
         self.assertEqual((own.relay_host, own.relay_port), ("mine.example.com", 27779))
+        # Keep My IP Private is on for a fresh install, and off only when the player turned it off
+        self.assertTrue(own.relay_only and cfg.relay_only)
+        self.assertFalse(self.starter.menu_config({"relay_only": False}, "psynet.example.com:4000").relay_only)
 
     def test_update_status_for_the_game(self):
         from psycoopdx_launcher.updater import ReleaseUpdate

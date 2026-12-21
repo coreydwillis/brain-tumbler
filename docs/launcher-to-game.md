@@ -9,7 +9,7 @@ Items marked **Not in the game yet** keep their code in the shared launcher logi
 | Launcher | Now |
 | :--- | :--- |
 | Find the Psychonauts folder | The starter finds it as the launcher did, from the saved folder or the usual Steam and GOG places |
-| Choose the game folder by hand (Browse) | **Not in the game yet** ([#155](https://github.com/coreydwillis/psycoopdx/issues/155)). If the folder isn't found, the starter says so in a message |
+| Choose the game folder by hand (Browse) | When the folder isn't found, the starter asks for it with the system's folder picker and remembers it. Changing it later from the game is **not in the game yet** ([#155](https://github.com/coreydwillis/psycoopdx/issues/155)) |
 | Skip Opening Logos & Menu | Not needed: the game opens on its menu |
 | Install psycoopdx into the game folder | The starter does this before each start, as the launcher did |
 | Remove Mod (take psycoopdx out of the game folder) | **Not in the game yet** ([#155](https://github.com/coreydwillis/psycoopdx/issues/155)) |
