@@ -327,7 +327,7 @@ private:
     }
     bool story_mode() const { return mode_index(cfg_.gamemode) == static_cast<std::size_t>(GameMode::Coop); }
     std::string room_name() const {
-        return cfg_.server_name.empty() ? cfg_.player_name + "'s Game" : cfg_.server_name;
+        return cfg_.server_name.empty() ? cfg_.player_name + "'s Lobby" : cfg_.server_name;
     }
 
     std::vector<Row> rows() const {

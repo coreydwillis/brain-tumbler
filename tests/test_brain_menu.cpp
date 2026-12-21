@@ -355,7 +355,7 @@ void test_host_settings() {
         p.press(&OverlayKeySnapshot::enter); // not in the public list
         PSY_CHECK(p.list.shortcuts[3] == "ON" && p.list.shortcuts[4] == "OFF");
         p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.items[5] == "Room Name: Raz's Game");
+        PSY_CHECK(p.list.items[5] == "Room Name: Raz's Lobby");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.chat.prompt_title == "ROOM NAME");
         p.type("camp");
