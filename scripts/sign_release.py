@@ -17,10 +17,12 @@ import re
 import sys
 from pathlib import Path
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
 ROOT = Path(__file__).resolve().parent.parent
+# The launcher's own Ed25519 code signs too, so CI installs no package while the secret is set.
+sys.path.insert(0, str(ROOT / "launcher"))
+from psycoopdx_launcher.release_signature import (  # noqa: E402
+    ed25519_public_key, ed25519_sign, ed25519_verify, release_message,
+)
 SKIP = {"SHA256SUMS", "SHA256SUMS.sig"}
 LAUNCHER_KEYS = [
     ("launcher/psycoopdx_launcher/release_signature.py", r'^RELEASE_SIGNING_PUBLIC_KEY = "([^"]*)"'),
@@ -40,10 +42,6 @@ def launcher_public_keys() -> dict[str, str]:
     return keys
 
 
-def release_message(tag: str, sums: bytes) -> bytes:
-    return b"PsyCoopDX release " + tag.encode("utf-8") + b"\n" + sums
-
-
 def main() -> int:
     if len(sys.argv) != 3 or not sys.argv[2].strip():
         print(__doc__, file=sys.stderr)
@@ -54,9 +52,13 @@ def main() -> int:
     if not secret:
         print("PSYCOOP_SIGNING_KEY isn't set.", file=sys.stderr)
         return 1
-    key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(secret, validate=True))
-    public = base64.b64encode(key.public_key().public_bytes(serialization.Encoding.Raw,
-                                                            serialization.PublicFormat.Raw)).decode()
+    try:
+        seed = base64.b64decode(secret, validate=True)
+        public_raw = ed25519_public_key(seed)
+    except ValueError:
+        print("PSYCOOP_SIGNING_KEY isn't a base64 32-byte Ed25519 key.", file=sys.stderr)
+        return 1
+    public = base64.b64encode(public_raw).decode()
     try:
         keys = launcher_public_keys()
     except RuntimeError as exc:
@@ -85,8 +87,12 @@ def main() -> int:
         print("No release files to sign.", file=sys.stderr)
         return 1
     sums = "".join(lines).encode("utf-8")
+    signature = ed25519_sign(seed, release_message(tag, sums))
+    if not ed25519_verify(public_raw, release_message(tag, sums), signature):
+        print("The new signature didn't verify.", file=sys.stderr)
+        return 1
     (folder / "SHA256SUMS").write_bytes(sums)
-    (folder / "SHA256SUMS.sig").write_text(base64.b64encode(key.sign(release_message(tag, sums))).decode() + "\n", encoding="ascii")
+    (folder / "SHA256SUMS.sig").write_text(base64.b64encode(signature).decode() + "\n", encoding="ascii")
     print(f"Signed {len(lines)} files for {tag} with key {public}")
     return 0
 

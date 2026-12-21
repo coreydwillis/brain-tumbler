@@ -86,6 +86,44 @@ _G_Y = 4 * pow(5, _P - 2, _P) % _P
 _G = (_recover_x(_G_Y, 0), _G_Y, 1, _recover_x(_G_Y, 0) * _G_Y % _P)
 
 
+def _compress(point) -> bytes:
+    x, y, z, _ = point
+    zinv = pow(z, _P - 2, _P)
+    x, y = x * zinv % _P, y * zinv % _P
+    return (y | ((x & 1) << 255)).to_bytes(32, "little")
+
+
+def _secret_scalar(seed: bytes) -> tuple[int, bytes]:
+    h = hashlib.sha512(seed).digest()
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    return a, h[32:]
+
+
+def ed25519_public_key(seed: bytes) -> bytes:
+    """The public key for a 32-byte Ed25519 seed (RFC 8032)."""
+    if len(seed) != 32:
+        raise ValueError("An Ed25519 seed is 32 bytes.")
+    a, _ = _secret_scalar(seed)
+    return _compress(_scalar_mult(a, _G))
+
+
+def ed25519_sign(seed: bytes, message: bytes) -> bytes:
+    """Signs message with a 32-byte Ed25519 seed (RFC 8032). Used by the release scripts, so
+    signing needs no third-party package; it isn't constant-time, so run it only in CI or on
+    your own computer."""
+    if len(seed) != 32:
+        raise ValueError("An Ed25519 seed is 32 bytes.")
+    a, prefix = _secret_scalar(seed)
+    public_key = _compress(_scalar_mult(a, _G))
+    r = int.from_bytes(hashlib.sha512(prefix + message).digest(), "little") % _L
+    r_enc = _compress(_scalar_mult(r, _G))
+    h = int.from_bytes(hashlib.sha512(r_enc + public_key + message).digest(), "little") % _L
+    s_val = (r + h * a) % _L
+    return r_enc + s_val.to_bytes(32, "little")
+
+
 def ed25519_verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
     """Returns True only for a valid Ed25519 signature of message by public_key."""
     if len(public_key) != 32 or len(signature) != 64:
