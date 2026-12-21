@@ -45,7 +45,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 ### 8. Co-op Boss Rush Gauntlet (`boss_rush`)
 - Fight all 7 bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
-- Boss Rush advances automatically after a credited defeat, whichever player is running the boss's area. A boss that disappears with more than 20% health left only counts as beaten after about 17 seconds, because some bosses hide between phases. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires all seven defeats.
+- Boss Rush advances automatically after a credited defeat, whichever player is running the boss's area. The host takes that player's word for it, because the boss only runs in their game. A boss that disappears with more than 20% health left only counts as beaten after about 17 seconds, because some bosses hide between phases. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires all seven defeats.
 
 ### 9. Psychic Crown Keep-Away (`keep_away`)
 - A golden 3D **Psychic Crown** relic spawns at a varied map landmark (tracked by a golden `CROWN` radar blip and 3D beacon while unclaimed).
