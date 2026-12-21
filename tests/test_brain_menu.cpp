@@ -41,6 +41,11 @@ constexpr const char* kLevel = R"lua(
     turned = {8, 90, -5} -- Raz leans with the curve of the brain
     function GetOrientation(e) return turned[1], turned[2], turned[3] end
     function SetOrientation(e, x, y, z) turned = {x, y, z} end
+    cam_alt, cam_rad = 50, 400 -- the brain's chase camera looks down from high up
+    function GetChaseCameraAltitude() return cam_alt end
+    function SetChaseCameraAltitude(a) cam_alt = a end
+    function GetChaseCameraRadius() return cam_rad end
+    function SetChaseCameraRadius(r) cam_rad = r end
     function new_level(saved_game)
         triggers = {tv_door1 = 1, tv_door4 = 1}
         local ls = {Doors = {[1] = {}, [4] = {}}, DoorCrackedIdleAnim = {"a", "b", "c", "d"}, bStartPressed = 1}
@@ -288,16 +293,21 @@ void test_held_key_and_player() {
     PSY_CHECK(p.game.get("turned[2]") != "90");
     // Upright while it turns, or it would swing into the brain
     PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
+    // Seen from the front and closer, not from high above
+    PSY_CHECK(p.game.get("cam_alt") == "10.0" && p.game.get("cam_rad") == "240.0");
     // Going back shows the picked character again and turns Raz back
     p.press(&OverlayKeySnapshot::escape);
     p.frames(4);
     PSY_CHECK(p.game.shown.back() == CharacterId::Raz && p.game.get("turned[2]") == "90");
     PSY_CHECK(p.game.get("turned[1]") == "8" && p.game.get("turned[3]") == "-5");
+    PSY_CHECK(p.game.get("cam_alt") == "50" && p.game.get("cam_rad") == "400");
 
     p.open_door(kPlayerDoor);
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(!p.menu.is_open() && p.menu.character() == all[1].short_name);
+    p.frames(2);
+    PSY_CHECK(p.game.get("cam_alt") == "50" && p.game.get("cam_rad") == "400"); // the walking camera is back
     p.frames(2);
     PSY_CHECK(p.game.shown.back() == all[1].id); // and it stays on the brain
 
