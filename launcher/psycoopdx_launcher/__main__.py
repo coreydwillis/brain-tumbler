@@ -24,6 +24,8 @@ def main(argv: list[str] | None = None) -> int:
     discord_launch = bool(args.discord_join or (args.uri and discord_join.is_discord_launch_arg(args.uri)))
     uri = None if (args.uri and discord_join.is_discord_launch_arg(args.uri)) else args.uri
     join = args.join or uri
+    if starter.is_menu_link(join):
+        join = None
 
     # Discord starts PsyCoopDX through this link when a friend presses Join
     discord_join.register_launch_handler()
