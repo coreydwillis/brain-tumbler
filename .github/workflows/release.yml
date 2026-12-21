@@ -17,7 +17,7 @@ jobs:
   build-linux-x86:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install 32-bit multilib toolchain and Flatpak
         run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils librsvg2-common
@@ -90,7 +90,7 @@ jobs:
           ./packaging/arch.sh
           mv out/*.pkg.tar.zst .
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: psycoopdx-linux-x86
           path: |
@@ -102,7 +102,7 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build Windows Fluent launcher, dinput8.dll, and Setup installer
         shell: pwsh
@@ -122,7 +122,7 @@ jobs:
           if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
           if (Test-Path (Join-Path $testDir "PsyCoopDX.exe")) { throw "Executable left behind after uninstall" }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: psycoopdx-windows
           path: |
@@ -132,7 +132,7 @@ jobs:
   build-macos-x86_64:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build native macOS psycoopdx.app + .dmg + libpsycoopdx.dylib
         run: |
@@ -153,7 +153,7 @@ jobs:
           cp README.md LICENSE CREDITS.md THIRD_PARTY_NOTICES.md dist/psycoopdx-macos-x86_64/
           tar -czf psycoopdx-macos-x86_64.tar.gz -C dist psycoopdx-macos-x86_64
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: psycoopdx-macos-x86_64
           path: |
@@ -167,14 +167,14 @@ jobs:
     # v* tags allowed to deploy, so no other workflow or branch can read it (docs/release-signing.md).
     environment: release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 

@@ -13,7 +13,7 @@ jobs:
   build-core-linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure CMake
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build core library and tests
@@ -21,7 +21,7 @@ jobs:
       - name: Run tests
         run: ctest --test-dir build --output-on-failure
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: psynet-linux-server
           path: build/psycoop_relay
@@ -29,7 +29,7 @@ jobs:
   build-linux-preload-x86:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install 32-bit multilib toolchain and Flatpak
         run: sudo apt-get update && sudo apt-get install -y g++-multilib flatpak appstream desktop-file-utils librsvg2-common
       - name: Configure CMake (Linux 32-bit LD_PRELOAD .so)
@@ -71,7 +71,7 @@ jobs:
           ./packaging/flatpak.sh
           python3 -m unittest discover -s tests -v
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: psynet-linux-flatpak
           path: out/PsyCoopDX_*_Linux.flatpak
@@ -80,7 +80,7 @@ jobs:
   build-win32:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build Windows Fluent launcher, dinput8.dll, and Setup installer
         shell: pwsh
         run: ./platforms/windows/build.ps1
@@ -127,14 +127,14 @@ jobs:
           $p2 = Start-Process $setup -ArgumentList "/uninstall", "/silent", "/dir=$testDir" -Wait -PassThru
           if ($p2.ExitCode -ne 0) { throw "Silent uninstall failed (exit $($p2.ExitCode))" }
           if (Test-Path (Join-Path $testDir "PsyCoopDX.exe")) { throw "Executable left behind after uninstall" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: psynet-windows
           path: platforms/windows/out/PsyCoopDX_*_Windows_Setup.exe
           if-no-files-found: error
       - name: Upload native UI snapshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-launcher-ui
           path: ${{ runner.temp }}/launcher-snapshots/*.png
@@ -143,12 +143,12 @@ jobs:
   build-macos-x86_64:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build native macOS psycoopdx.app, libpsycoopdx.dylib, and run CTest + Swift tests
         run: |
           chmod +x platforms/macos/build.sh
           ./platforms/macos/build.sh --dmg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: psynet-macos
           path: platforms/macos/out/*.dmg
