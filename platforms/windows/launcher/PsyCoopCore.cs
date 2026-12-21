@@ -35,6 +35,7 @@ namespace PsyCoopDX
         public bool DedicatedHost;
         public bool DedicatedServer;
         public bool PublicListing = true;
+        public bool PlayOnline; // menu mode: Host starts online
         public string Password = "";
         public bool UnlockAllPowers = false;
         public bool UnlockAllItems = false;
@@ -1231,6 +1232,7 @@ namespace PsyCoopDX
                 "join = " + SanitizeIniValue(ExtractShareInvite(opts.JoinInvite ?? ""), 160),
                 "server_name = " + sName,
                 "public_listing = " + (opts.PublicListing ? "true" : "false"),
+                "play_online = " + (opts.PlayOnline ? "true" : "false"),
                 "dedicated_host = " + (opts.DedicatedHost ? "1" : "0"),
                 "dedicated_server = " + (opts.DedicatedServer ? "1" : "0"),
                 "server_console = ", // only psycoopdx-server (Linux) uses a console folder

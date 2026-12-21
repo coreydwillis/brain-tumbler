@@ -178,7 +178,9 @@ public:
         enabled_ = is_menu_mode(cfg);
         cfg_ = cfg;
         start_ = std::move(start);
-        online_ = uses_relay(cfg);
+        // Play Online starts as the starter says (the old launcher's Online or LAN choice), once there's
+        // a PsyNet server to play through. The menu's own saved choice wins after that.
+        online_ = uses_relay(cfg) || (is_menu_mode(cfg) && cfg.play_online && !cfg.relay_host.empty());
         public_ = cfg.public_listing;
         if (enabled_) {
             // A dedicated server or always-on host starts from the launcher, never from the menu,
