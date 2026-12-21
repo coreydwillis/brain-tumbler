@@ -1348,7 +1348,7 @@ namespace PsyCoopDX
             return string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase) && AllowedHosts.Contains(uri.Host);
         }
 
-        static Tuple<int, int, int, int, int> ParseSemver(string tag)
+        internal static Tuple<int, int, int, int, int> ParseSemver(string tag)
         {
             var clean = (tag ?? "").Trim().TrimStart('v', 'V');
             var parts = clean.Split(new[] { '-' }, 2);

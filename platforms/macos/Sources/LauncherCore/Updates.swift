@@ -173,7 +173,8 @@ public enum Updates {
     /// Downloads the .dmg, mounts it silently, replaces the running .app bundle, and relaunches.
     /// Returns true if installing and relaunching; false if falling back to opening the release page in browser.
     @discardableResult
-    public static func downloadAndInstallDMG(_ update: ReleaseUpdate) async throws -> Bool {
+    /// With `terminateWhenDone` false, the caller exits instead (the updated app is already starting).
+    public static func downloadAndInstallDMG(_ update: ReleaseUpdate, terminateWhenDone: Bool = true) async throws -> Bool {
         guard let assetURL = update.assetURL, isTrustedGitHubURL(assetURL) else {
             await MainActor.run { _ = NSWorkspace.shared.open(update.htmlURL) }
             return false
@@ -292,7 +293,9 @@ public enum Updates {
         relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
         relaunch.arguments = ["-c", "sleep 1; /usr/bin/open -- \"$1\"", "relaunch", appURL.path]
         try relaunch.run()
-        await MainActor.run { NSApplication.shared.terminate(nil) }
+        if terminateWhenDone {
+            await MainActor.run { NSApplication.shared.terminate(nil) }
+        }
         return true
     }
 

@@ -1,0 +1,164 @@
+"""What the launcher does when it's started without --launcher.
+
+It installs a verified update if the player wants it, then starts the game on its own multiplayer
+menu (docs/in-game-menu.md). Multiplayer settings live in the game. The launcher window only opens
+for --launcher, for a join from Discord or an invite, and when the game can't be started.
+"""
+from __future__ import annotations
+
+import dataclasses
+import os
+import urllib.request
+from pathlib import Path
+
+from . import TAG_VERSION
+from .core import LauncherConfig, is_flatpak, launch_psychonauts, load_launcher_prefs, resolve_game_dir
+from .network_helpers import parse_host_port
+from .updater import (
+    check_for_update,
+    download_and_install_flatpak_update,
+    has_flatpak_host_spawn,
+    parse_semver_tuple,
+    relaunch_after_update,
+)
+
+DEFAULT_PSYNET_DIRECTORY = "2.31.227.157:27779"
+
+
+def settings_dir() -> Path:
+    """The folder the game keeps in-game-menu.ini in (src/core/menu_settings.h)."""
+    xdg = os.environ.get("XDG_CONFIG_HOME", "")
+    return Path(xdg) / "psycoopdx" if xdg else Path.home() / ".config" / "psycoopdx"
+
+
+def read_ini(path: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    try:
+        for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            out[key.strip()] = val.strip()
+    except OSError:
+        pass
+    return out
+
+
+def _clean(text: str) -> str:
+    return "".join(ch for ch in (text or "") if ch >= " " and ch not in "=#")[:120].strip()
+
+
+def write_status(current: str, latest: str, state: str, message: str = "") -> None:
+    """The game shows what happened with updates from this file."""
+    try:
+        folder = settings_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "update-status.ini").write_text(
+            "# Written by PsyCoopDX when it starts the game\n"
+            f"current = {_clean(current)}\nlatest = {_clean(latest)}\n"
+            f"state = {_clean(state)}\nmessage = {_clean(message)}\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+
+def update_if_wanted() -> bool:
+    """Installs an update when the player has automatic updates on, or asked for this version in
+    the game. True when a new copy has been started, so this one should exit."""
+    current = TAG_VERSION
+    before = read_ini(settings_dir() / "update-status.ini")
+    previous = before.get("current", "")
+    just_updated = bool(previous) and parse_semver_tuple(previous) < parse_semver_tuple(current)
+    choices = read_ini(settings_dir() / "in-game-menu.ini")
+    automatic = choices.get("auto_update", "1") != "0"
+    asked = choices.get("install_update", "")
+
+    try:
+        upd = check_for_update(current_tag=current, include_prereleases=True)
+    except Exception:  # noqa: BLE001 - any failure only means no update this time
+        write_status(current, "", "installed" if just_updated else "failed",
+                     "" if just_updated else "Couldn't check for updates.")
+        return False
+    if upd is None:
+        write_status(current, "", "installed" if just_updated else "up_to_date")
+        return False
+    can_install = is_flatpak() and bool(upd.asset_url) and has_flatpak_host_spawn()
+    if not can_install:
+        write_status(current, upd.tag, "available", "Update with your package manager, or from the Releases page.")
+        return False
+    if not (automatic or asked == upd.tag):
+        write_status(current, upd.tag, "available")
+        return False
+    try:
+        write_status(current, upd.tag, "installing")
+        result = download_and_install_flatpak_update(upd)
+    except Exception as exc:  # noqa: BLE001
+        write_status(current, upd.tag, "failed", f"Couldn't install {upd.tag}: {exc}")
+        return False
+    if result.startswith("MANUAL_INSTALL|"):
+        write_status(current, upd.tag, "available", "Downloaded. Finish the update in your software center.")
+        return False
+    return relaunch_after_update()
+
+
+def discover_directory() -> str:
+    spec = os.environ.get("PSYCOOP_DIRECTORY", "").strip()
+    if not spec:
+        try:
+            url = "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt"
+            with urllib.request.urlopen(url, timeout=5) as response:
+                spec = response.read(265).decode("ascii").strip()
+        except (OSError, UnicodeError, ValueError):
+            spec = ""
+    for line in spec.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and len(line) <= 260 and parse_host_port(line, 27779):
+            return line
+    return DEFAULT_PSYNET_DIRECTORY
+
+
+def menu_config(prefs: dict, directory: str) -> LauncherConfig:
+    """The launcher's saved settings, starting the game on its menu. The game's own saved choices
+    win over these once the player has used the menu."""
+    cfg = LauncherConfig(mode="menu")
+    for field in dataclasses.fields(LauncherConfig):
+        if field.name == "mode" or field.name not in prefs:
+            continue
+        value = prefs[field.name]
+        default = getattr(cfg, field.name)
+        try:
+            if isinstance(default, bool):
+                value = bool(value)
+            elif isinstance(default, int):
+                value = int(value)
+            else:
+                value = str(value)
+        except (TypeError, ValueError):
+            continue
+        setattr(cfg, field.name, value)
+    cfg.name = str(prefs.get("player_name") or cfg.name)
+    cfg.room_code = ""
+    cfg.lobby_password = ""
+    cfg.dedicated_host = False
+    cfg.dedicated_server = False
+    relay = str(prefs.get("relay_server", "") or "").strip() or directory
+    parsed = parse_host_port(relay, 27779) or parse_host_port(DEFAULT_PSYNET_DIRECTORY, 27779)
+    cfg.relay_host, cfg.relay_port = parsed
+    return cfg
+
+
+def start_game(game_dir_arg: str | None) -> str | None:
+    """Starts the game on its menu and waits for it, because a Flatpak sandbox ends with this
+    process. Returns why it couldn't start, or None once the game has run."""
+    prefs = load_launcher_prefs()
+    game_dir = resolve_game_dir(game_dir_arg or prefs.get("game_dir") or None)
+    if not ((game_dir / "Psychonauts").is_file() or (game_dir / "Psychonauts.exe").is_file()):
+        return "Psychonauts wasn't found. Choose its folder in the launcher, then choose In-Game Menu."
+    try:
+        proc = launch_psychonauts(game_dir, menu_config(prefs, discover_directory()))
+    except Exception as exc:  # noqa: BLE001
+        return str(exc)
+    proc.wait()
+    return None

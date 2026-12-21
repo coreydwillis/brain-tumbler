@@ -137,6 +137,7 @@ def run_gui(
     initial_game_dir: str | None,
     theme_override: str | None = None,
     initial_join: str | None = None,
+    start_error: str | None = None,
 ) -> int:
     import gi
 
@@ -3332,6 +3333,8 @@ def run_gui(
                 self._pending_join = None
                 win.apply_join_invite(inv)
             win.present()
+            if start_error:
+                win.show_toast(f"Couldn't start Psychonauts: {start_error}", timeout=10)
 
         def do_command_line(self, command_line):
             cli_args = command_line.get_arguments()[1:]
@@ -3373,10 +3376,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--join", default=None, help="Pre-fill Join Lobby with an Online Invite, psycoop:// URI, or PSY code")
     parser.add_argument("uri", nargs="?", default=None, help="Optional psycoop:// invite URI or room invite")
     parser.add_argument("--discord-join", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--launcher", action="store_true", help="Open the launcher window instead of starting the game")
     args = parser.parse_args(argv)
+    discord_launch = bool(args.discord_join or (args.uri and discord_join.is_discord_launch_arg(args.uri)))
     uri = None if (args.uri and discord_join.is_discord_launch_arg(args.uri)) else args.uri
     join_arg = args.join or uri
-    return run_gui(args.game_dir, theme_override=args.theme, initial_join=join_arg)
+    # Without --launcher, start the game on its own multiplayer menu, after any update the player
+    # wants (starter.py). A join from Discord or an invite still opens the window.
+    start_error = None
+    if not (args.launcher or join_arg or discord_launch):
+        from . import starter
+
+        if starter.update_if_wanted():
+            return 0
+        start_error = starter.start_game(args.game_dir)
+        if start_error is None:
+            return 0
+    return run_gui(args.game_dir, theme_override=args.theme, initial_join=join_arg, start_error=start_error)
 
 
 if __name__ == "__main__":

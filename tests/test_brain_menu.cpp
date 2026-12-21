@@ -135,10 +135,13 @@ struct Player {
     QuickMenuOverlayState list;
     std::vector<CoopConfig> started;
 
-    explicit Player(CoopConfig cfg, int saved_game = 1, const std::string& settings = "") {
+    explicit Player(CoopConfig cfg, int saved_game = 1, const std::string& settings = "", const std::string& status = "",
+                    const std::string& directory = "") {
         cfg.mode = "menu";
         game.run("new_level(" + std::to_string(saved_game) + ")");
         menu.set_settings_file(settings);
+        menu.set_update_status_file(status);
+        menu.set_default_directory(directory);
         menu.configure(cfg, [this](const CoopConfig& c) {
             started.push_back(c);
             net.configure_world_entry(c.skip_intro, c.keep_cutscenes, c.start_level);
@@ -272,10 +275,11 @@ void test_held_key_and_player() {
 
     const auto& all = CharacterRegistry::builtins();
     p.open_door(kPlayerDoor);
-    PSY_CHECK(p.list.items[0] == "Your Name: Raz" && p.list.selected_index == 1 && p.list.shortcuts[1] == "PICKED");
+    PSY_CHECK(p.list.items[0] == "Your Name: Raz" && p.list.items[1] == "Options" && p.list.items[2] == "Help" &&
+              p.list.selected_index == 3 && p.list.shortcuts[3] == "PICKED");
     PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == CharacterId::Raz);
     p.press(&OverlayKeySnapshot::down);
-    PSY_CHECK(p.list.selected_index == 2);
+    PSY_CHECK(p.list.selected_index == 4);
     PSY_CHECK(p.list.subtitle == "On the brain: " + all[1].display_name + "  (2 of " + std::to_string(all.size()) + ")");
     // Scrolling past doesn't load each model. Stopping on one shows it, turning.
     PSY_CHECK(p.game.shown.back() == CharacterId::Raz);
@@ -299,9 +303,8 @@ void test_held_key_and_player() {
 
     // Changing the name
     p.open_door(kPlayerDoor);
-    PSY_CHECK(p.list.selected_index == 2); // opens on the picked character
-    p.press(&OverlayKeySnapshot::up);
-    p.press(&OverlayKeySnapshot::up);
+    PSY_CHECK(p.list.selected_index == 4); // opens on the picked character
+    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.chat.open && p.chat.prompt_title == "YOUR NAME" && p.chat.input_text == "Raz");
     for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::backspace);
@@ -435,6 +438,46 @@ void test_host_settings() {
     std::remove(file.c_str());
 }
 
+void test_boss_rush_start() {
+    CoopConfig cfg = base_config(27961);
+    cfg.gamemode = "boss_rush";
+    cfg.start_level = "CAMA";
+    Player p(cfg);
+    p.open_door(kHostDoor);
+    PSY_CHECK(std::none_of(p.list.items.begin(), p.list.items.end(),
+                           [](const std::string& s) { return s.rfind("Start In", 0) == 0; })); // it picks its own
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].start_level == "LLLL");
+}
+
+void test_no_dedicated_from_menu() {
+    CoopConfig cfg = base_config(27963);
+    cfg.dedicated_server = true; // the launcher's saved choice, passed by a starter
+    cfg.dedicated_host = true;
+    Player p(cfg);
+    p.open_door(kHostDoor);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.size() == 1 && !p.started[0].dedicated_server && !p.started[0].dedicated_host);
+}
+
+void test_private_ip_from_launcher() {
+    set_relay_only(true); // the launcher passed PSYCOOP_RELAY_ONLY=1
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_private.ini").string();
+    {
+        FILE* f = std::fopen(file.c_str(), "w");
+        std::fputs("name = Raz\n", f); // saved by a version without the option
+        std::fclose(f);
+    }
+    Player p(base_config(27962), 1, file);
+    p.open_door(kPlayerDoor);
+    for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.items[4] == "Keep My IP Private" && p.list.shortcuts[4] == "ON");
+    PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
+    set_relay_only(false);
+    std::remove(file.c_str());
+}
+
 void test_story_world() {
     Player p(base_config(27959));
     p.open_door(kHostDoor);
@@ -447,6 +490,119 @@ void test_story_world() {
     p.press(&OverlayKeySnapshot::enter);
     p.press(&OverlayKeySnapshot::escape);
     PSY_CHECK(p.list.items[2] == "Start In: Campgrounds"); // with every area open, any world can be the start
+}
+
+void test_options_and_help() {
+    const auto tmp = std::filesystem::temp_directory_path();
+    const std::string file = (tmp / "psycoop_test_options.ini").string();
+    const std::string status = (tmp / "psycoop_test_status.ini").string();
+    std::remove(file.c_str());
+    {
+        FILE* f = std::fopen(status.c_str(), "w");
+        std::fputs("current = v1.8.0\nlatest = v1.9.0\nstate = available\n", f);
+        std::fclose(f);
+    }
+    CoopConfig cfg = base_config(27960);
+    {
+        // No PsyNet server from the launcher: the built-in one is used
+        Player p(cfg, 1, file, status, "127.0.0.1:9");
+        PSY_CHECK(p.menu.choices().relay_host == "127.0.0.1" && p.menu.choices().relay_port == 9);
+        p.open_door(kPlayerDoor);
+        PSY_CHECK(p.list.shortcuts[1] == "UPDATE");
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "OPTIONS" && p.list.subtitle.find("v1.9.0 is ready") != std::string::npos);
+        PSY_CHECK(p.list.items[0] == "Psychic Compass Radar" && p.list.shortcuts[0] == "ON");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.shortcuts[0] == "OFF" && !p.menu.choices().show_radar);
+        for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[4] == "Keep My IP Private");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
+
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.chat.prompt_title == "GAME PORT" && p.chat.input_text == "27960");
+        for (int i = 0; i < 5; ++i) p.press(&OverlayKeySnapshot::backspace);
+        p.type("80");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.chat.open && p.chat.recent_lines[0].find("1024") != std::string::npos);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::backspace);
+        p.type("28000");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[5] == "Game Port: 28000" && p.menu.choices().port == 28000);
+
+        p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[6] == "PsyNet Server: 127.0.0.1:9 (default)");
+        p.press(&OverlayKeySnapshot::enter);
+        p.type("a:b");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.chat.open && p.chat.recent_lines[0].find("psynet.example.com") != std::string::npos);
+        for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::backspace);
+        p.type("psynet.example.com:4000");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.menu.choices().relay_host == "psynet.example.com" && p.menu.choices().relay_port == 4000);
+
+        p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[7] == "Automatic Updates" && p.list.items.size() == 9);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[8] == "Install v1.9.0 Next Start" && p.list.shortcuts[8] == "OFF");
+        PSY_CHECK(p.list.subtitle.find("Turn on Automatic Updates") != std::string::npos);
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.shortcuts[8] == "ON");
+
+        // Back to Choose a Character, on the Options row; then Help
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 1);
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "HELP" && p.list.items.size() == 4 && p.list.items[1] == "Hotkeys");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "HELP / Hotkeys" && p.list.items[1] == "Chat and commands");
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.list.title == "HELP" && p.list.selected_index == 1);
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.list.title == "CHOOSE A CHARACTER" && p.list.selected_index == 2);
+    }
+    {
+        // All of it is there next time
+        Player p(cfg, 1, file, status, "127.0.0.1:9");
+        const CoopConfig& c = p.menu.choices();
+        PSY_CHECK(!c.show_radar && c.port == 28000 && c.relay_host == "psynet.example.com" && c.relay_port == 4000);
+        MenuChoices saved;
+        PSY_CHECK(load_menu_choices(file, saved) && !saved.auto_update && saved.install_update == "v1.9.0" && saved.relay_only);
+        // Hosting and joining use the player's server and port
+        p.open_door(kHostDoor);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].port == 28000 && !p.started[0].show_radar);
+    }
+    {
+        // A Linux package updates through the package manager: say so, and offer no install
+        FILE* f = std::fopen(status.c_str(), "w");
+        std::fputs("current = v1.8.0\nlatest = v1.9.0\nstate = available\nmessage = Update with your package manager.\n", f);
+        std::fclose(f);
+        Player p(cfg, 1, file, status);
+        p.open_door(kPlayerDoor);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.subtitle == "v1.9.0 is out. Update with your package manager.");
+        PSY_CHECK(std::none_of(p.list.items.begin(), p.list.items.end(),
+                               [](const std::string& s) { return s.rfind("Install", 0) == 0; }));
+    }
+    {
+        // A finished update is mentioned once
+        FILE* f = std::fopen(status.c_str(), "w");
+        std::fputs("current = v1.9.0\nstate = installed\n", f);
+        std::fclose(f);
+        Player p(cfg, 1, file, status);
+        p.open_door(kPlayerDoor);
+        PSY_CHECK(p.list.shortcuts[1].empty());
+    }
+    set_relay_only(false);
+    std::remove(file.c_str());
+    std::remove(status.c_str());
 }
 
 void test_join_browser() {
@@ -625,6 +781,10 @@ int main() {
     test_online_choices();
     test_host_settings();
     test_story_world();
+    test_boss_rush_start();
+    test_private_ip_from_launcher();
+    test_no_dedicated_from_menu();
+    test_options_and_help();
     test_join_browser();
     test_host_and_join();
     test_cancel_join();
