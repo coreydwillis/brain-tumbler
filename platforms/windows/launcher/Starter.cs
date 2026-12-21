@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -143,6 +144,25 @@ namespace PsyCoopDX
         // player who used the old launcher keeps their name, character and server. `joinInvite`
         // is a psycoop:// link or invite the game joins once the menu loads. Returns why it couldn't
         // start, or null.
+        public static void RegisterInviteLinks()
+        {
+            // psycoop:// links open PsyCoopDX for this Windows user, as the desktop file does on Linux
+            // and the app's URL type on macOS. The link only ever becomes a --join invite.
+            try
+            {
+                var exe = Application.ExecutablePath;
+                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\psycoop"))
+                {
+                    k.SetValue("", "URL:PsyCoopDX invite");
+                    k.SetValue("URL Protocol", "");
+                    using (var icon = k.CreateSubKey("DefaultIcon")) icon.SetValue("", "\"" + exe + "\",0");
+                    using (var cmd = k.CreateSubKey(@"shell\open\command"))
+                        cmd.SetValue("", "\"" + exe + "\" --join \"%1\"");
+                }
+            }
+            catch (Exception) { }
+        }
+
         public static string StartGame(string gameDirArg, string joinInvite)
         {
             var prefs = PsyCoopCore.LoadLauncherPrefs();

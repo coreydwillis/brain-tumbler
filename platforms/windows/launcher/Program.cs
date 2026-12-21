@@ -32,6 +32,7 @@ namespace PsyCoopDX
 
             // Discord starts PsyCoopDX through this link when a friend presses Join
             DiscordJoin.RegisterLaunchHandler();
+            Starter.RegisterInviteLinks();
             if (discordLaunch && joinInvite == null)
                 joinInvite = Starter.WaitForDiscordInvite(TimeSpan.FromSeconds(15));
 
