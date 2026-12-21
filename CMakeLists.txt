@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(psycoopdx VERSION 1.6.0 LANGUAGES C CXX)
+project(psycoopdx VERSION 1.7.0 LANGUAGES C CXX)
 
 include(FetchContent)
 
@@ -191,6 +191,13 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_relay_server tests/test_relay_server.cpp)
     target_link_libraries(test_relay_server PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_relay_server COMMAND test_relay_server)
+
+    add_executable(test_peer_channel tests/test_peer_channel.cpp)
+    target_link_libraries(test_peer_channel PRIVATE psycoopdx_core)
+    add_test(NAME test_peer_channel COMMAND test_peer_channel)
+    add_executable(test_party_modes tests/test_party_modes.cpp)
+    target_link_libraries(test_party_modes PRIVATE psycoopdx_core)
+    add_test(NAME test_party_modes COMMAND test_party_modes)
 
     add_executable(test_security tests/test_security.cpp)
     target_link_libraries(test_security PRIVATE psycoopdx_core psynet::relay)

@@ -80,7 +80,7 @@ void test_console_parsing() {
 void test_console_spool(const std::filesystem::path& dir) {
     std::filesystem::create_directories(dir);
     ServerConsole console;
-    console.configure(dir.string(), "CAMP-482@psynet.example.com:27779");
+    console.configure(dir.string());
     assert(console.enabled());
     { std::ofstream(dir / "0002.cmd") << "/mode tag\n"; }
     { std::ofstream(dir / "0001.cmd") << "/playlist on\nhi everyone\n"; }
@@ -161,7 +161,7 @@ int main() {
     // Console: commands run as the host, plain text goes out as chat
     GameModeManager gm;
     ServerConsole console;
-    console.configure(tmp.string(), "CAMP-482@psynet.example.com:27779");
+    console.configure(tmp.string());
     { std::ofstream(tmp / "0001.cmd") << "Welcome to the camp!\n/notacommand\n"; }
     for (int i = 0; i < 4; ++i) {
         console.tick(0.6f, host, gm, host_ad);
@@ -177,7 +177,8 @@ int main() {
     assert(status.find("\"players\":1") != std::string::npos);
     assert(status.find("\"max_players\":15") != std::string::npos);
     assert(status.find("\"names\":[\"ClientLili\"]") != std::string::npos);
-    assert(status.find("\"invite\":\"CAMP-482@psynet.example.com:27779\"") != std::string::npos);
+    // No invite until PsyNet confirms the room (test_discord_presence checks the invite itself)
+    assert(status.find("\"invite\":\"\"") != std::string::npos);
 
     // Modes: the server is never picked, and rounds centre on the players' level
     MockEngineAdapter c2_ad;

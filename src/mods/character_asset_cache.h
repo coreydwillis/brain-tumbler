@@ -304,8 +304,72 @@ inline bool parse_xajp_node(const std::vector<std::uint8_t>& data, std::size_t& 
     return true;
 }
 
+// Joints of the older version 200: 32-bit frame numbers, and a track without keys holds one fixed value.
+inline bool parse_xajp_node_v200(const std::vector<std::uint8_t>& data, std::size_t& pos,
+                                 XajpJointNode& node, int depth, std::uint16_t& last_frame) {
+    if (depth > 64 || pos + 4 > data.size()) return false;
+    const std::uint32_t nlen = read_le32(data.data() + pos);
+    pos += 4;
+    if (nlen == 0 || nlen > 128 || pos + nlen + 2 > data.size()) return false;
+    node.raw_name.assign(reinterpret_cast<const char*>(data.data() + pos), nlen);
+    while (!node.raw_name.empty() && node.raw_name.back() == '\0') node.raw_name.pop_back();
+    node.norm_name = normalize_joint_name(node.raw_name);
+    pos += nlen;
+
+    const std::uint16_t ntracks = read_le16(data.data() + pos);
+    pos += 2;
+    if (ntracks > 8) return false;
+    for (std::uint16_t t = 0; t < ntracks; ++t) {
+        if (pos + 4 > data.size()) return false;
+        const std::uint16_t type = read_le16(data.data() + pos);
+        const std::uint16_t stored = read_le16(data.data() + pos + 2);
+        pos += 4;
+        if (type > 2) return false;
+        const std::size_t frame_size = stored == 0 ? 0u : 4u;
+        const std::size_t stride = frame_size + (type == 1 ? 16u : 12u);
+        const std::size_t nkeys = stored == 0 ? 1u : stored;
+        if (nkeys * stride > data.size() - pos) return false;
+        for (std::size_t k = 0; k < nkeys; ++k) {
+            const std::uint8_t* kp = data.data() + pos + k * stride;
+            const std::uint32_t frame = frame_size == 0 ? 0u : read_le32(kp);
+            if (frame > 4096) return false;
+            kp += frame_size;
+            const auto f = static_cast<std::uint16_t>(frame);
+            last_frame = std::max(last_frame, f);
+            const XajpVec3 v{read_le_f32(kp), read_le_f32(kp + 4), read_le_f32(kp + 8)};
+            if (type == 0) {
+                node.has_pos = true;
+                node.pos_keys.push_back(XajpPosKey{f, v});
+            } else if (type == 1) {
+                node.has_rot = true;
+                node.rot_keys.push_back(XajpRotKey{f, qnorm(XajpQuat{v.x, v.y, v.z, read_le_f32(kp + 12)})});
+            } else {
+                node.has_scale = true;
+                node.scale_keys.push_back(XajpPosKey{f, v});
+            }
+        }
+        pos += nkeys * stride;
+    }
+
+    if (pos + 2 > data.size()) return false;
+    const std::uint16_t nchild = read_le16(data.data() + pos);
+    pos += 2;
+    if (nchild > 64) return false;
+    node.children.resize(nchild);
+    for (auto& child : node.children) {
+        if (!parse_xajp_node_v200(data, pos, child, depth + 1, last_frame)) return false;
+    }
+    return true;
+}
+
 inline bool parse_xajp_anim(const std::vector<std::uint8_t>& data, XajpAnim& out) {
     if (data.size() < 26 || std::memcmp(data.data(), "XAJP", 4) != 0) return false;
+    if (read_le32(data.data() + 4) == 200u) {
+        if (data.size() < 0x50 || read_le32(data.data() + 0x24) > 255u) return false;
+        out.num_joints = static_cast<std::uint8_t>(read_le32(data.data() + 0x24));
+        std::size_t pos = 0x50;
+        return parse_xajp_node_v200(data, pos, out.root, 0, out.num_frames) && pos == data.size();
+    }
     if (read_le32(data.data() + 4) != 201u) return false;
     out.flags1 = read_le16(data.data() + 8);
     out.num_frames = read_le16(data.data() + 10);
@@ -520,6 +584,27 @@ inline void serialize_xajp_node(const XajpJointNode& node, std::vector<std::uint
     }
 }
 
+inline bool write_xajp_anim(const XajpJointNode& root, std::uint16_t flags1, std::uint16_t num_frames,
+                            std::vector<std::uint8_t>& out_bytes) {
+    int nj = 0, c0 = 0, c1 = 0, c2 = 0;
+    count_xajp_channels(root, nj, c0, c1, c2);
+    if (nj <= 0 || nj > 255 || c0 > 255 || c1 > 255 || c2 > 255) return false;
+
+    out_bytes.clear();
+    out_bytes.insert(out_bytes.end(), {'X', 'A', 'J', 'P'});
+    append_le32(out_bytes, 201u);
+    write_le16(out_bytes, flags1);
+    write_le16(out_bytes, num_frames);
+    out_bytes.push_back(0); // In-place locomotion (no DeltaTrans root-motion extraction drift)
+    out_bytes.push_back(static_cast<std::uint8_t>(nj));
+    out_bytes.push_back(static_cast<std::uint8_t>(c0));
+    out_bytes.push_back(static_cast<std::uint8_t>(c1));
+    out_bytes.push_back(static_cast<std::uint8_t>(c2));
+    out_bytes.push_back(0);
+    serialize_xajp_node(root, out_bytes);
+    return out_bytes.size() >= 26;
+}
+
 // Character-space skeletal animation retargeting for XAJP v201 (.jan) files:
 // Transfers real locomotion/jump motion from a source rig (e.g. CampKids / Janitor / KidCoach)
 // onto a target character's exact skeleton hierarchy and joint count (e.g. Lili 129 joints,
@@ -556,24 +641,51 @@ inline bool retarget_xajp_anim(const std::vector<std::uint8_t>& target_idle_byte
     build_retargeted_node(tgt_idle.root, ident, root_parent_wf, src_w0, src_wf,
                           src_idle_pos, src_mot_pos, src_motion.num_frames, 0, out_root);
 
-    int nj = 0, c0 = 0, c1 = 0, c2 = 0;
-    count_xajp_channels(out_root, nj, c0, c1, c2);
-    if (nj <= 0 || nj > 255 || c0 > 255 || c1 > 255 || c2 > 255) return false;
+    return write_xajp_anim(out_root, tgt_idle.flags1, src_motion.num_frames, out_bytes);
+}
 
-    out_bytes.clear();
-    out_bytes.reserve(target_idle_bytes.size() + 4096);
-    out_bytes.insert(out_bytes.end(), {'X', 'A', 'J', 'P'});
-    append_le32(out_bytes, 201u);
-    write_le16(out_bytes, tgt_idle.flags1);
-    write_le16(out_bytes, src_motion.num_frames);
-    out_bytes.push_back(0); // In-place locomotion (no DeltaTrans root-motion extraction drift)
-    out_bytes.push_back(static_cast<std::uint8_t>(nj));
-    out_bytes.push_back(static_cast<std::uint8_t>(c0));
-    out_bytes.push_back(static_cast<std::uint8_t>(c1));
-    out_bytes.push_back(static_cast<std::uint8_t>(c2));
-    out_bytes.push_back(0);
-    serialize_xajp_node(out_root, out_bytes);
-    return out_bytes.size() >= 26;
+inline XajpJointNode* find_xajp_joint(XajpJointNode& node, const std::string& norm_name) {
+    if (node.norm_name == norm_name) return &node;
+    for (auto& ch : node.children) {
+        if (auto* found = find_xajp_joint(ch, norm_name)) return found;
+    }
+    return nullptr;
+}
+
+inline bool same_xajp_shape(const XajpJointNode& a, const XajpJointNode& b) {
+    if (a.norm_name != b.norm_name || a.children.size() != b.children.size()) return false;
+    for (std::size_t i = 0; i < a.children.size(); ++i) {
+        if (!same_xajp_shape(a.children[i], b.children[i])) return false;
+    }
+    return true;
+}
+
+// Drops keys after the last frame, and holds the pose the joint had there.
+inline void trim_xajp_node(XajpJointNode& node, std::uint16_t last_frame) {
+    const auto trim = [last_frame](auto& keys, const auto& sample) {
+        if (keys.empty() || keys.back().frame <= last_frame) return;
+        const auto end_value = sample(keys, last_frame);
+        while (!keys.empty() && keys.back().frame >= last_frame) keys.pop_back();
+        keys.push_back({last_frame, end_value});
+    };
+    trim(node.pos_keys, sample_pos);
+    trim(node.rot_keys, sample_rot);
+    trim(node.scale_keys, sample_pos);
+    for (auto& ch : node.children) trim_xajp_node(ch, last_frame);
+}
+
+// Some animations cover only part of a body, such as a nod that starts at the neck. The game plays an
+// animation only on a skeleton with the same joints, so put the part onto a full idle animation.
+inline bool merge_partial_xajp_anim(const std::vector<std::uint8_t>& full_bytes,
+                                    const std::vector<std::uint8_t>& partial_bytes,
+                                    std::vector<std::uint8_t>& out_bytes) {
+    XajpAnim full{}, partial{};
+    if (!parse_xajp_anim(full_bytes, full) || !parse_xajp_anim(partial_bytes, partial)) return false;
+    XajpJointNode* part = find_xajp_joint(full.root, partial.root.norm_name);
+    if (!part || !same_xajp_shape(*part, partial.root)) return false;
+    trim_xajp_node(full.root, partial.num_frames);
+    *part = std::move(partial.root);
+    return write_xajp_anim(full.root, full.flags1, partial.num_frames, out_bytes);
 }
 
 // Computes raw mipmap payload size for Psychonauts TPAK bitmap formats.
@@ -833,6 +945,76 @@ inline std::unordered_map<std::string, ApfAnimEntry> index_apf_anims(const std::
     return out;
 }
 
+// Finds files by path in the game's .pkg, for animations that no .apf lists. The folder names are a
+// search tree of letters; docs/game-files.md describes the layout.
+inline std::unordered_map<std::string, ApfAnimEntry> find_pkg_files(std::istream& pkg,
+                                                                    const std::unordered_set<std::string>& wanted) {
+    std::unordered_map<std::string, ApfAnimEntry> out;
+    std::vector<std::uint8_t> head(512);
+    pkg.clear();
+    pkg.seekg(0, std::ios::beg);
+    if (!pkg.read(reinterpret_cast<char*>(head.data()), 512) || std::memcmp(head.data(), "ZPKG", 4) != 0) return out;
+    const std::size_t end = read_le32(head.data() + 8);
+    const std::size_t count = read_le32(head.data() + 12);
+    const std::size_t folders = read_le32(head.data() + 20);
+    const std::size_t names_at = read_le32(head.data() + 24);
+    const std::size_t ext_at = read_le32(head.data() + 28);
+    const std::size_t nodes_at = 512u + count * 16u;
+    if (end > 16u * 1024u * 1024u || count > 200000u || folders > 65535u ||
+        names_at > ext_at || ext_at > end || nodes_at + folders * 12u > end) return out;
+    std::vector<std::uint8_t> dir(end);
+    pkg.seekg(0, std::ios::beg);
+    if (!pkg.read(reinterpret_cast<char*>(dir.data()), static_cast<std::streamsize>(end))) return out;
+
+    const auto text = [&dir](std::size_t at, std::size_t stop) {
+        std::string t;
+        while (at < stop && dir[at] != 0) t.push_back(static_cast<char>(dir[at++]));
+        return t;
+    };
+    struct Folder {
+        char letter;
+        std::uint16_t less, greater, next, first, stop;
+    };
+    std::vector<Folder> tree(folders);
+    std::vector<bool> linked(folders, false), seen(folders, false);
+    for (std::size_t i = 0; i < folders; ++i) {
+        const std::uint8_t* n = dir.data() + nodes_at + i * 12u;
+        tree[i] = Folder{static_cast<char>(n[0]), read_le16(n + 2), read_le16(n + 4), read_le16(n + 6),
+                         read_le16(n + 8), read_le16(n + 10)};
+    }
+    const auto link = [&linked](std::uint16_t i) { if (i < linked.size()) linked[i] = true; };
+    for (const auto& n : tree) {
+        link(n.less);
+        link(n.greater);
+        if (n.first == n.stop) link(n.next);
+    }
+    std::vector<std::pair<std::uint16_t, std::string>> todo;
+    if (folders > 0) todo.emplace_back(std::uint16_t{0}, std::string{});
+    while (!todo.empty()) {
+        const auto [i, prefix] = todo.back();
+        todo.pop_back();
+        if (i >= folders || seen[i]) continue;
+        seen[i] = true;
+        const Folder& n = tree[i];
+        if (n.less) todo.emplace_back(n.less, prefix);
+        if (n.greater) todo.emplace_back(n.greater, prefix);
+        const std::string folder = prefix + n.letter;
+        if (n.next && (n.first == n.stop || (n.next < folders && !linked[n.next]))) todo.emplace_back(n.next, folder);
+        std::string base = to_lower_slash(folder);
+        if (!base.empty() && base.back() != '/') base += '/';
+        for (std::size_t f = n.first; f < n.stop && f < count; ++f) {
+            const std::uint8_t* r = dir.data() + 512u + f * 16u;
+            const std::string path = to_lower_slash(base + text(names_at + read_le32(r + 4), ext_at) + "." +
+                                                    text(ext_at + read_le16(r + 1), end));
+            const std::uint32_t size = read_le32(r + 12);
+            if (size > 0 && size < 8u * 1024u * 1024u && wanted.count(path) != 0) {
+                out[path] = ApfAnimEntry{read_le32(r + 8), size};
+            }
+        }
+    }
+    return out;
+}
+
 } // namespace detail
 
 // Finds WorkResource directory relative to the game directory (or CWD).
@@ -868,7 +1050,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v16";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v18";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -1599,6 +1781,40 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"BVES.apf", "anims/bull/wave.jan"},
             {"NIMP.apf", "anims/lungfish/lungfishb_roar.jan"},
             {"BVES.apf", "anims/matador/matador_talk.jan"},
+            // Fitting animations for characters that had none for an action. Files marked "" are in no level's list
+            {"ASUP.apf", "anims/as_rat/explode.jan"},
+            {"ASUP.apf", "anims/as_rat/tk.jan"},
+            {"THMS.apf", "anims/birdies/firestarting.jan"},
+            {"", "anims/birdies/flyingchirping.jan"},
+            {"", "anims/boyd/boydmilkcrate/asmi_boyd_bottlethrow.jan"},
+            {"MMDM.apf", "anims/boyd/boydmilkcrate/asmi_boyd_breathe_loop.jan"},
+            {"", "anims/boyd/boydmilkcrate/asmi_boyd_freeze.jan"},
+            {"", "anims/boyd/boydmilkcrate/asmi_boyd_walk.jan"},
+            {"", "anims/boyd/boydmilkcrate/asmi_confusion.jan"},
+            {"", "anims/boyd/boydmilkcrate/asmi_firestarting.jan"},
+            {"", "anims/boyd/boydmilkcrate/asmi_flinch.jan"},
+            {"", "anims/boyd/boydmilkcrate/asmi_tk.jan"},
+            {"", "anims/boyd/boydmilkcrate/throwcocktail.jan"},
+            {"CABH.apf", "anims/cougar/tk_loop.jan"},
+            {"MMI1.apf", "anims/gman/rollingpinhit.jan"},
+            {"MMI1.apf", "anims/gman/tk_loop.jan"},
+            {"THFB.apf", "anims/hounds/tk.jan"},
+            {"CABU.apf", "anims/janitor/a_viola_scout.jan"},
+            {"BVWC.apf", "anims/luchalibre/luchalibretakedamage.jan"},
+            {"LLLL.apf", "anims/lungfish/swim.jan"},
+            {"LOCB.apf", "anims/lungfish_citizens/lfcmini_talk.jan"},
+            {"THCW.apf", "anims/phantom/blocklight_end.jan"},
+            {"THCW.apf", "anims/phantom/blocklight_start.jan"},
+            {"", "anims/pokeylope/pokeylope_chewing.jan"},
+            {"", "anims/pokeylope/pokeylopebrainless.jan"},
+            {"ASCO.apf", "anims/pokeylope/tk_fail.jan"},
+            {"", "anims/puppies/jumpon.jan"},
+            {"MMI1.apf", "anims/rainbow_squirts/knock.jan"},
+            {"CAGP.apf", "anims/salamander/swim.jan"},
+            {"CAGP.apf", "anims/squirrel/pushed_loop.jan"},
+            {"BVRB.apf", "anims/streetpainters/gesture04.jan"},
+            {"LOCB.apf", "anims/ultracoach/kungfuposec_idle.jan"},
+            {"WWMA.apf", "anims/ww_walkingcannon/tk_loop.jan"},
         };
 
         std::unordered_map<std::string, std::vector<std::string>> anims_by_apf;
@@ -1610,8 +1826,8 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::unordered_set<std::string> missing_anims;
         for (const auto& kv : anims_by_apf) {
             std::vector<std::uint8_t> apf;
-            const bool loaded_apf = detail::read_file_bytes(pack_dir / kv.first, apf);
-            if (!loaded_apf && std::filesystem::exists(pack_dir / kv.first, ec)) anims_copied = false;
+            const bool loaded_apf = !kv.first.empty() && detail::read_file_bytes(pack_dir / kv.first, apf);
+            if (!loaded_apf && !kv.first.empty() && std::filesystem::exists(pack_dir / kv.first, ec)) anims_copied = false;
             const auto idx = loaded_apf ? detail::index_apf_anims(apf)
                                         : std::unordered_map<std::string, detail::ApfAnimEntry>{};
             for (const auto& anim_rel : kv.second) {
@@ -1665,6 +1881,20 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
                 }
             }
         }
+        // Animations that no level lists are still in the game's package
+        if (!missing_anims.empty()) {
+            for (const auto& kv : detail::find_pkg_files(pkg_in, missing_anims)) {
+                buf.resize(kv.second.pkg_size);
+                pkg_in.clear();
+                pkg_in.seekg(static_cast<std::streamoff>(kv.second.pkg_offset), std::ios::beg);
+                if (pkg_in.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size())) &&
+                    detail::write_file_bytes(work_resource_dir / kv.first, buf.data(), buf.size())) {
+                    ++stats.anims_written;
+                } else {
+                    anims_copied = false;
+                }
+            }
+        }
         // Synthesize skeleton-exact, character-space retargeted walk/jump .jan files for
         // characters whose native folders have no walk/run animation (Lili, Sasha, Milla, Coach).
         // ESkelAnim::Create() requires exact root name and joint count equality with the target .plb.
@@ -1685,21 +1915,52 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/phantom/phantom_breathe.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/phantom/psycoop_walk.jan"},
             {"anims/denmother/dm_combatidle.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/denmother/psycoop_walk.jan"},
             {"anims/razdad/evildad_breathe.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/razdad/psycoop_walk.jan"},
+            {"anims/orderly/ord_pose.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/fordtk.jan", "anims/orderly/psycoop_jump.jan"},
+            // The Lungfish lady has one more joint than her neighbors, so their animations don't fit her as they are
+            {"anims/lungfish_citizens/idle1_woman.jan", "anims/lungfish_citizens/zealot_breathe.jan", "anims/lungfish_citizens/zealot_jump.jan", "anims/lungfish_citizens/psycoop_woman_jump.jan"},
+            {"anims/lungfish_citizens/idle1_woman.jan", "anims/lungfish_citizens/zealot_breathe.jan", "anims/lungfish_citizens/zealot_pointr.jan", "anims/lungfish_citizens/psycoop_woman_point.jan"},
+            {"anims/lungfish_citizens/idle1_woman.jan", "anims/lungfish_citizens/zealot_breathe.jan", "anims/lungfish_citizens/zealot_talk.jan", "anims/lungfish_citizens/psycoop_woman_talk.jan"},
         };
         for (const auto& job : kRetargets) {
             const auto out_path = work_resource_dir / job.out_rel;
             if (std::filesystem::is_regular_file(out_path, ec) &&
-                std::filesystem::file_size(out_path, ec) > 64) {
+                std::filesystem::file_size(out_path, ec) > 64 && !ec) {
                 continue;
             }
             std::vector<std::uint8_t> tgt_b, src_i, src_m, retargeted;
             if (detail::read_file_bytes(work_resource_dir / job.target_idle_rel, tgt_b) &&
                 detail::read_file_bytes(work_resource_dir / job.src_idle_rel, src_i) &&
                 detail::read_file_bytes(work_resource_dir / job.src_motion_rel, src_m) &&
-                detail::retarget_xajp_anim(tgt_b, src_i, src_m, retargeted)) {
-                if (detail::write_file_bytes(out_path, retargeted.data(), retargeted.size())) {
-                    ++stats.anims_written;
-                }
+                detail::retarget_xajp_anim(tgt_b, src_i, src_m, retargeted) &&
+                detail::write_file_bytes(out_path, retargeted.data(), retargeted.size())) {
+                ++stats.anims_written;
+            } else {
+                anims_copied = false;
+            }
+        }
+        // Animations of only the upper body or head, completed with the character's idle animation
+        struct MergeJob {
+            const char* full_rel;
+            const char* partial_rel;
+            const char* out_rel;
+        };
+        static constexpr MergeJob kMerges[] = {
+            {"anims/dogen/idle1.jan", "anims/dogen/punch_priority.jan", "anims/dogen/psycoop_punch.jan"},
+            {"anims/bobby/b_breathe.jan", "anims/bobby/talk_point.jan", "anims/bobby/psycoop_point.jan"},
+            {"anims/campkids/breathe.jan", "anims/campkids/yes.jan", "anims/campkids/psycoop_yes.jan"},
+        };
+        for (const auto& job : kMerges) {
+            const auto out_path = work_resource_dir / job.out_rel;
+            if (std::filesystem::is_regular_file(out_path, ec) &&
+                std::filesystem::file_size(out_path, ec) > 64 && !ec) continue;
+            std::vector<std::uint8_t> full, partial, merged;
+            if (detail::read_file_bytes(work_resource_dir / job.full_rel, full) &&
+                detail::read_file_bytes(work_resource_dir / job.partial_rel, partial) &&
+                detail::merge_partial_xajp_anim(full, partial, merged) &&
+                detail::write_file_bytes(out_path, merged.data(), merged.size())) {
+                ++stats.anims_written;
+            } else {
+                anims_copied = false;
             }
         }
     }
@@ -1790,7 +2051,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "psycoopdx-character-cache-v15\n";
+        const std::string tag = "psycoopdx-character-cache-v18\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

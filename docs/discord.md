@@ -10,7 +10,7 @@ When you're in an online (PsyNet) room and the Discord desktop app is running:
 - Friends can press **Join** on your profile (public rooms only), or you can invite them from any Discord chat: press **+** next to the message box and choose **Invite to Join PsyCoopDX**.
 - When a friend presses **Join**, Discord opens their psycoopdx launcher, which loads your room and starts the game. If the room has a password, they type it as usual.
 
-Discord gets your room's normal invite (`psycoop://server:port/ROOM`), never your password or your own IP address. LAN and Direct IP games show in your status but have no Join button, because those addresses only work on your network or would hand out your home address.
+Discord gets your room's normal invite (`psycoop://server:port/ROOM#FINGERPRINT`, where the last part lets your friend's game check it reached you), never your password or your own IP address. LAN and Direct IP games show in your status but have no Join button, because those addresses only work on your network or would hand out your home address.
 
 To hide your game from Discord, turn off **Settings → Activity Privacy → Share your detected activities with others** in Discord, or set `discord_presence = false` in `psycoopdx.ini`. To keep the status but drop the Join button, set `discord_invites = false`.
 

@@ -31,10 +31,8 @@ public:
     static constexpr std::size_t kMaxLineBytes = 256;
     static constexpr std::size_t kMaxFilesPerTick = 32;
 
-    // invite: the room's online invite, shown in status.json (empty for LAN)
-    void configure(const std::string& dir, const std::string& invite = {}) {
+    void configure(const std::string& dir) {
         dir_ = dir.empty() ? std::filesystem::path{} : std::filesystem::path(dir);
-        invite_ = invite;
     }
     bool enabled() const { return !dir_.empty(); }
     const std::filesystem::path& dir() const { return dir_; }
@@ -175,13 +173,12 @@ public:
             if (auto v = net.session().global_sync_table().get("gamemode"); v && std::holds_alternative<std::string>(*v)) {
                 mode_name = std::get<std::string>(*v);
             }
-            write_status(status_json(net, mode_name, invite_, static_cast<std::int64_t>(now)));
+            write_status(status_json(net, mode_name, net.online_invite(), static_cast<std::int64_t>(now)));
         }
     }
 
 private:
     std::filesystem::path dir_;
-    std::string invite_;
     float poll_accum_ = 0.0f;
     float status_accum_ = 4.0f;
 };

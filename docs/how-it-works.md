@@ -127,7 +127,7 @@ An online game starts on the encrypted relay, so it works at once. The players' 
 - The server limits requests and repeated password attempts.
 - The [name filter](launcher.md#player-and-server-names) checks player and server names locally.
 
-More: [Host a PsyNet 2 Server](psynet-2.md) and [Online Matchmaking Design](online-matchmaking-design.md).
+More: [Game Networking](networking.md), [Host a PsyNet 2 Server](psynet-2.md) and [Online Matchmaking Design](online-matchmaking-design.md).
 
 ## Playable Characters
 

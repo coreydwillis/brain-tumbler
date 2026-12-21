@@ -11,6 +11,6 @@ Please **do not** open a public GitHub issue for security vulnerabilities (such 
 Instead, please report them privately using **GitHub Security Advisories** (`Security` → `Advisories` → `Report a vulnerability` on `coreydwillis/psycoopdx`).
 
 Include:
-- Affected version (such as `v1.6.0`) and OS (Linux / macOS / Windows)
+- Affected version (such as `v1.7.0`) and OS (Linux / macOS / Windows)
 - Steps to reproduce or a minimal packet/config sample
 - Any relevant logs (`psycoopdx.log`, `psycoopdx-launcher.log`, `game.log`)

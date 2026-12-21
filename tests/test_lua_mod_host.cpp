@@ -1,9 +1,11 @@
 #include "adapter/engine_adapter.h"
 #include "mods/gamemode_manager.h"
 #include "mods/lua_mod_host.h"
+#include "adapter/lua_bridge_script.h"
 #include "net/network_manager.h"
 #include "ui/ingame_overlay_controller.h"
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <filesystem>
@@ -73,6 +75,11 @@ int main() {
         // Infinite loop must be aborted safely by instruction-budget guard
         assert(!mods.load_mod_string("infinite_loop", "while true do end"));
         assert(mods.last_error().find("instruction budget") != std::string::npos);
+
+        // A mod can't use up the game's memory, and others still load afterwards
+        assert(!mods.load_mod_string("memory_hog", "local t = {} for i = 1, 200 do t[i] = string.rep('x', 1048576 + i) end"));
+        assert(mods.last_error().find("memory") != std::string::npos);
+        assert(mods.load_mod_string("after_hog", "local s = string.rep('x', 1048576) assert(#s == 1048576)"));
 
         // Precompiled binary Lua bytecode must be rejected ("t" text-only mode)
         std::string fake_bytecode = "\x1bLua\x54\x00";
@@ -393,7 +400,8 @@ int main() {
 
         // Verify bundled mods/ scripts parse and execute cleanly if repo mods/ is adjacent
         for (const char* rel : {"mods/psychic-greeter/main.lua", "mods/party-announcer/main.lua",
-                                "mods/hide-and-seek/main.lua", "mods/character-select/main.lua"}) {
+                                "mods/hide-and-seek/main.lua", "mods/red-light-green-light/main.lua",
+                                "mods/character-select/main.lua"}) {
             std::filesystem::path candidate = rel;
             if (!std::filesystem::is_regular_file(candidate, ec)) {
                 candidate = std::filesystem::path("..") / rel;
@@ -414,6 +422,112 @@ int main() {
                     assert(check_host.dispatch_chat_command(host, host_ad, "/hype"));
                 }
             }
+        }
+
+        // Mods can add game modes. Only the host needs the mod.
+        {
+            GameModeManager gm;
+            GameModeManager guest_gm;
+            LuaModHost mods;
+            mods.set_gamemode_manager(&gm);
+            mods.initialize();
+            const auto pump = [&](int n) {
+                for (int i = 0; i < n; ++i) {
+                    host.tick(host_ad, 0.04f);
+                    cli.tick(cli_ad, 0.04f);
+                    gm.tick(host, 0.04f, &host_ad);
+                    mods.tick(host, host_ad, 0.04f);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+            };
+            const auto text = [&](CoopNetworkManager& net, const char* key) {
+                const auto v = net.session().global_sync_table().get(key);
+                return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
+            };
+            const auto& guest_score = host.session().player_sync_table(1);
+            const auto score_before_round = guest_score.get("score");
+            {
+                LuaModHost outside_mods;
+                outside_mods.set_gamemode_manager(&gm);
+                outside_mods.initialize();
+                assert(outside_mods.load_mod_string("score_outside_round", R"lua(
+                    hook_event(HOOK_UPDATE, function() psy_add_score(1, 5) end)
+                )lua", &host, &host_ad));
+                outside_mods.tick(host, host_ad, 0.04f);
+                assert(guest_score.get("score") == score_before_round);
+            }
+            const char* kMode = R"lua(
+                register_mode({ id = "dash", name = "Dash", description = "Run.", round_time = 60,
+                    on_start = function() psy_set_mode_text("GO") psy_set_role(1, "it") end,
+                    on_tick = function(dt)
+                        psy_add_score(1, 5)
+                        gGlobalSyncTable.roundState = 3
+                        if gPlayerSyncTable[1].score >= 50 then psy_end_round(1) end
+                    end,
+                    on_end = function() gGlobalSyncTable.dashEnded = true end })
+            )lua";
+            assert(mods.load_mod_string("dash_mod", kMode, &host, &host_ad));
+            assert(!mods.load_mod_string("dash_copy", kMode, &host, &host_ad));   // same id
+            assert(!mods.load_mod_string("bad_id", "register_mode({ id = 'tag', name = 'Tag' })", &host, &host_ad));
+            assert(!mods.load_mod_string("half", "register_mode({ id = 'half', name = 'Half' }) error('x')", &host, &host_ad));
+            assert(gm.list_modes(host).size() == 16);   // only dash was kept
+            assert(gm.handle_chat_command(host, &host_ad, "/mode dash"));
+            assert(gm.current_mode(host) == GameMode::Custom && gm.mode_label(host) == "Dash");
+            assert(gm.start_active_mode_round(host, &host_ad));
+            assert(text(host, "modeText") == "GO");
+            pump(5);
+            assert(gm.round_state(host) == RoundState::Active);   // a mod can't write roundState
+            assert(guest_gm.mode_label(cli) == "Dash" && guest_gm.list_modes(cli).size() == 16);
+            std::string blocked;
+            assert(cli.is_teleport_blocked_by_mode(&blocked) && blocked == "Dash");
+            const auto panel = build_mode_hud_panel(cli, guest_gm);
+            assert(panel.visible && panel.title.find("DASH") == 0 && panel.role_banner == "YOU'RE IT!");
+            pump(10);
+            assert(gm.round_state(host) == RoundState::Ended);
+            assert(text(host, "winner") == host.session().network_players()[1].display_name);
+            assert(host.session().global_sync_table().get("dashEnded").has_value());
+            gm.stop_round(host, &host_ad);
+
+            // An error in a mod stops its round and nothing else.
+            assert(mods.load_mod_string("broken_mod", R"lua(
+                register_mode({ id = "broken", name = "Broken", on_tick = function() error("oops") end })
+            )lua", &host, &host_ad));
+            assert(gm.handle_chat_command(host, &host_ad, "/mode broken"));
+            assert(gm.start_active_mode_round(host, &host_ad));
+            pump(2);
+            assert(gm.round_state(host) == RoundState::Waiting);
+
+            // An error in on_end keeps the result, tells the lobby, and doesn't start another round.
+            assert(mods.load_mod_string("bad_end_mod", R"lua(
+                register_mode({ id = "badend", name = "Bad End", round_time = 60,
+                    on_tick = function() psy_end_round(1) end, on_end = function() error("oops") end })
+            )lua", &host, &host_ad));
+            assert(gm.handle_chat_command(host, &host_ad, "/mode badend"));
+            assert(gm.start_active_mode_round(host, &host_ad));
+            pump(2);
+            assert(gm.round_state(host) == RoundState::Ended);
+            assert(text(host, "winner") == host.session().network_players()[1].display_name);
+            const auto told = std::count_if(host.chat_log().begin(), host.chat_log().end(), [](const auto& line) {
+                return line.text.find("next round won't start") != std::string::npos;
+            });
+            assert(told == 1);
+            gm.tick(host, 11.0f, &host_ad);
+            assert(gm.round_state(host) == RoundState::Waiting);
+
+            // The samples run a full tick without errors, and removing mods goes back to Free-Roam.
+            for (const char* rel : {"mods/red-light-green-light/main.lua"}) {
+                std::filesystem::path candidate = std::filesystem::is_regular_file(rel, ec) ? std::filesystem::path(rel)
+                                                                                         : std::filesystem::path("..") / rel;
+                if (!std::filesystem::is_regular_file(candidate, ec)) continue;
+                assert(mods.load_mod_file(candidate, &host, &host_ad));
+                assert(gm.handle_chat_command(host, &host_ad, "/mode red_light"));
+                assert(gm.start_active_mode_round(host, &host_ad));
+                pump(20);
+                assert(gm.round_state(host) == RoundState::Active);
+            }
+            mods.shutdown();
+            gm.tick(host, 0.04f, &host_ad);
+            assert(gm.current_mode(host) == GameMode::FreeRoam && gm.list_modes(host).size() == 15);
         }
 
         cli.stop();

@@ -224,6 +224,8 @@ def expected_sha256(update: ReleaseUpdate, public_key_b64: str | None = None) ->
     SHA256SUMS, and an unsigned or wrongly signed release is refused."""
     key = RELEASE_SIGNING_PUBLIC_KEY if public_key_b64 is None else public_key_b64
     if not key:
+        if not update.sha256:
+            raise RuntimeError(f"{update.tag} has no checksum to verify the download, so it won't be installed.")
         return update.sha256
     if not update.sums_url or not update.sig_url:
         raise RuntimeError(f"{update.tag} has no signed file list, so it won't be installed.")
@@ -234,7 +236,7 @@ def expected_sha256(update: ReleaseUpdate, public_key_b64: str | None = None) ->
         raise RuntimeError(str(exc)) from exc
 
 
-def _download_verified_asset(url: str, dst_path: Path, expected_sha256: str = "") -> None:
+def _download_verified_asset(url: str, dst_path: Path, expected_sha256: str) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     hasher = hashlib.sha256()
     total = 0
@@ -249,10 +251,8 @@ def _download_verified_asset(url: str, dst_path: Path, expected_sha256: str = ""
                     raise RuntimeError("Update download exceeded maximum allowed size.")
                 hasher.update(chunk)
                 out.write(chunk)
-        if expected_sha256:
-            actual = hasher.hexdigest().lower()
-            if actual != expected_sha256.strip().lower():
-                raise RuntimeError("Downloaded update failed SHA-256 verification.")
+        if hasher.hexdigest().lower() != expected_sha256.strip().lower():
+            raise RuntimeError("Downloaded update failed SHA-256 verification.")
     except Exception:
         try:
             dst_path.unlink(missing_ok=True)

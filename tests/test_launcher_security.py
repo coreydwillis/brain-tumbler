@@ -795,7 +795,7 @@ class LauncherSecurityTests(unittest.TestCase):
         swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
         win_data = (repo / "platforms" / "windows" / "launcher" / "PsyCoopData.cs").read_text(encoding="utf-8")
 
-        self.assertIn(".psycoopdx_cache_v16", cache_text)
+        self.assertIn(".psycoopdx_cache_v18", cache_text)
         self.assertIn("characters/clem.plb", reg_text)
         self.assertNotIn("characters/flounder.plb", reg_text)
         self.assertIn("characters/clem.plb", cache_text)
@@ -852,6 +852,57 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(missing, set())
         # This one is not in the game's files, so Raz's Help emote used to play nothing
         self.assertNotIn("anims/dartnew/gogglesup_spineja.jan", emotes)
+
+    def test_every_character_animation_fits_its_skeleton(self):
+        import re
+
+        root = Path(__file__).resolve().parents[1]
+        registry, emotes, cache = ((root / "src" / "mods" / f).read_text(encoding="utf-8")
+                                   for f in ("character_registry.h", "emote_tables.h", "character_asset_cache.h"))
+        skeleton = {}
+        current = None
+        for line in (root / "docs/game-reference/skeletons.md").read_text(encoding="utf-8").splitlines():
+            if line.startswith("## "):
+                current = line
+            elif m := re.match(r"- Model `(.+)`", line):
+                skeleton[m.group(1)] = current
+            elif m := re.match(r"- `(anims/.+/)`: (.+)", line):
+                skeleton.update((m.group(1) + leaf + ".jan", current) for leaf in m.group(2).split(", "))
+        # Animations psycoopdx builds itself get the skeleton of the first animation in their row
+        built = {}
+        for row in re.findall(r'\{((?:"anims/[^"]+"(?:,\s*)?){3,4})\}', cache):
+            paths = re.findall(r'"([^"]+)"', row)
+            if "/psycoop_" in paths[-1]:
+                skeleton[paths[-1]] = skeleton[paths[0]]
+                built[paths[-1]] = paths[:-1]
+        extracted = set(re.findall(r'\{"(?:\w+\.apf)?", "(anims/[^"]+)"\}', cache))
+        for path, sources in built.items():
+            self.assertLessEqual(set(sources), extracted, f"{path} is built from files that are never extracted")
+
+        rows = [(prefix, re.findall(r'"([^"]*)"', slots))
+                for prefix, slots in re.findall(r'\{"(anims/[^"]+)", \{([^}]*)\}\}', emotes)]
+        # The game's own animations for Napoleon, with two eyelid joints the other way round from his model
+        eyelids_swapped = {"anims/napoleon/napoleonchair_walk.jan", "anims/napoleon/damage_standing.jan"}
+        checked = 0
+        for m in re.finditer(r'\{CharacterId::\w+,((?:\s*"[^"]*",){12})\s*(true|false)', registry):
+            name, _, model, _, idle, move, jump, action, _, hurt, emote, land = re.findall(r'"([^"]*)"', m.group(1))
+            checked += 1
+            if m.group(2) == "true":
+                continue  # Raz's own animations are always there
+            used = {"idle": idle, "move": move, "jump": jump, "action": action, "hurt": hurt, "emote": emote}
+            for slot, path in used.items():
+                self.assertTrue(path, f"{name} has no {slot} animation")
+            for slot in range(8):  # the same order as CharacterRegistry::select_emote_anim
+                used[f"emote {slot}"] = next((slots[slot] for start in (emote, move) for prefix, slots in rows
+                                              if start.startswith(prefix) and slots[slot]), "")
+            if land:
+                used["land"] = land
+            for slot, path in used.items():
+                if path:
+                    if path not in eyelids_swapped:
+                        self.assertEqual(skeleton.get(path.lower()), skeleton[model], f"{name}: {slot} animation {path} doesn't fit")
+                    self.assertTrue(path in extracted or path in built, f"{name}: {path} is never extracted")
+        self.assertEqual(checked, 100)
 
     def test_lan_scanner_limits_work_and_retained_lobbies(self):
         from unittest.mock import Mock
@@ -1297,6 +1348,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(upd.sums_url.endswith("/SHA256SUMS") and upd.sig_url.endswith("/SHA256SUMS.sig"))
         # Without a signing key, the hash GitHub reports is used as before.
         self.assertEqual(updater.expected_sha256(upd, ""), "ef" * 32)
+        with self.assertRaises(RuntimeError):
+            updater.expected_sha256(upd.__class__(tag="v9.9.9", title="", notes="", html_url=""), "")
         # With a key, the signed list decides, and the GitHub digest is ignored.
         files = {upd.sums_url: sums, upd.sig_url: sig.encode()}
         with mock.patch.object(updater, "_fetch_small", side_effect=lambda url, limit=0: files[url]):

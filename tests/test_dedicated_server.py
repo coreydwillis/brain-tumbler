@@ -139,7 +139,7 @@ class CliTests(unittest.TestCase):
                 con = server.Console(Path(td) / "console")
                 con.prepare()
                 self.assertEqual(server.main(["--send", "/mode tag"]), 1)   # folder left from a stopped run
-                con.mark_running(os.getpid())
+                self.assertTrue(con.mark_running(os.getpid()))
                 with redirect_stdout(io.StringIO()):
                     self.assertEqual(server.main(["--send", "/mode tag"]), 0)
                 cmds = list((Path(td) / "console").glob("*.cmd"))
@@ -149,12 +149,24 @@ class CliTests(unittest.TestCase):
                     self.assertEqual(server.main(["--status"]), 0)
                 self.assertIn("No status yet", out.getvalue())
                 # A second server refuses to start while the first is live, and leaves its files alone
+                status = con.folder / "status.json"
+                status.write_text('{"players": 1}', encoding="utf-8")
                 with mock.patch.object(server.sys, "platform", "linux"), \
                         mock.patch.object(server, "resolve_game_dir", side_effect=AssertionError("must not launch")):
                     self.assertEqual(server.main([]), 1)
+                self.assertEqual((con.folder / "server.pid").read_text(encoding="utf-8"), f"{os.getpid()}\n")
+                self.assertEqual(con.read_status(), {"players": 1})
                 self.assertEqual(len(list((Path(td) / "console").glob("*.cmd"))), 1)
                 self.assertTrue(con.is_live())
+                # Starting up clears an earlier run's lines, but not one sent since this server took the lock
+                (con.folder / f"{1:020d}-000001.cmd").write_text("/kick 1\n", encoding="utf-8")
+                con.prepare()
+                self.assertEqual([p.read_text(encoding="utf-8") for p in con.folder.glob("*.cmd")], ["/mode tag\n"])
                 con.mark_stopped()
+                if server.fcntl:   # a leftover file naming a running process isn't a running server
+                    (con.folder / "server.pid").write_text(f"{os.getpid()}\n", encoding="utf-8")
+                    self.assertFalse(con.is_live())
+                    (con.folder / "server.pid").unlink()
                 self.assertFalse(con.is_live())
                 self.assertEqual(server.main(["--status"]), 1)
 

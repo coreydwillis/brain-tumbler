@@ -265,6 +265,7 @@ int main() {
     CoopNetworkManager host;
     CoopNetworkManager client;
     GameModeManager gm;
+    gm.set_random_roles(false);
     host.set_lan_broadcast_enabled(false);
     PSY_CHECK(host.start_host(0, "RazHost"));
     PSY_CHECK(client.start_client("127.0.0.1", host.local_port(), "LiliClient"));
@@ -341,11 +342,11 @@ int main() {
     };
 
     // Ready check: both players mark ready -> [RDY] appears in roster & all-ready chat fires
-    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/ready"));
+    PSY_CHECK(gm.round_state(host) == RoundState::Waiting);
     PSY_CHECK(gm.handle_chat_command(client, &client_ad, "/ready"));
     pump(14);
-    PSY_CHECK(host.local_ready());
-    PSY_CHECK(client.local_ready());
+    PSY_CHECK(client.local_ready() && !host.local_ready());
+    PSY_CHECK(gm.round_state(host) == RoundState::Waiting);
     {
         const auto r = build_coop_roster_lines(host, gm);
         bool saw_rdy = false;
@@ -354,6 +355,13 @@ int main() {
         }
         PSY_CHECK(saw_rdy);
     }
+    // Once everyone is ready the round starts by itself, and the flags are cleared for the next one.
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/ready"));
+    pump(14);
+    PSY_CHECK(gm.round_state(host) == RoundState::Active);
+    PSY_CHECK(!host.local_ready() && !client.local_ready());
+    PSY_CHECK(gm.handle_chat_command(host, &host_ad, "/stopround"));
+    pump(6);
 
     // Private whisper (/w): client whispers to host; host sees [Whisper from LiliClient]
     const std::size_t host_hud_before = host_ad.hud.size();

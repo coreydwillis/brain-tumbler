@@ -1,0 +1,43 @@
+# Game Networking
+
+How the games in a room talk to each other. For the online server and how players find each other, see [Host a PsyNet 2 Server](psynet-2.md).
+
+The code is in `src/net/`: `network_manager.cpp` (what each message does), `peer_channel.h` (delivery), `packet.h` and `serializer.h` (message formats), and `psynet.cpp` and `udp_transport.cpp` (sending the bytes).
+
+## Delivery
+
+UDP loses packets, and the PsyNet relay drops anything over 400 packets a second from one address. Each pair of games has a channel that handles both:
+
+- **Messages that must arrive**, such as chat, world events, sync tables and level changes, are numbered and resent until the other game confirms them. They arrive once and in order.
+- **Player and NPC positions** are sent once. A newer player position replaces one still waiting.
+- **Everything is bundled.** Up to 1,200 bytes of messages share one packet, 30 times a second. Over the relay, the host uses a 330-packet-per-second budget and takes turns between players when there isn't room. Players on 1.6.0 or older get plain packets. When the budget runs low, the host queues their control messages in order and skips position updates.
+- **A full queue ends the connection.** If the other game stops confirming messages, the host disconnects that player, and a guest connects again.
+
+Joining, leaving and kicking don't use the channel, because it doesn't exist yet or is about to close.
+
+## Working with Older Versions
+
+A game says what it supports in one extra byte at the end of `Hello` and `Welcome`. Older versions ignore that byte and get plain packets, as before. Compatibility is kept from 1.5.0 on, so:
+
+- Add a feature bit in `peer_channel.h` for anything an older game couldn't read.
+- Add new fields at the end of a message, and read them only if they are there.
+- Never change what an existing field means.
+
+A new message type is delivered reliably unless you add it to `PeerChannel::is_reliable`.
+
+## What the Host Checks
+
+A guest's game can be modified, so the host treats everything it sends as untrusted:
+
+- The sender must be the address that joined as that player.
+- Guests can't set scores, roles or who is out. They can only change their own table, with limits on its size.
+- Each kind of message has its own rate limit (`within_flood_limit`).
+- Names, levels, positions and text are checked before they are used or passed on.
+- Two players can't have the same name. The second becomes `Raz (2)`.
+- Wrong passwords are limited for each player and for the room as a whole.
+
+The host still trusts each guest's own position, level and health, because each game runs its own player.
+
+## Tests
+
+`test_peer_channel` runs a real session through a proxy that drops packets, and one with a game that has no channel. `test_net_protocol` and `test_security` cover damaged and hostile messages. See [Working on psycoopdx Without the Game](developer-guide.md) to run them.

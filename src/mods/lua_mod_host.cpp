@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -133,6 +134,17 @@ void instruction_limit_hook(lua_State* L, lua_Debug* /*ar*/) {
     luaL_error(L, "mod execution aborted: instruction budget exceeded");
 }
 
+// Roles belong to the built-in mode while one of its rounds is on.
+bool built_in_round_running(const CoopNetworkManager& net) {
+    const auto& g = net.session().global_sync_table();
+    const auto state = g.get("roundState");
+    if (!state || !std::holds_alternative<std::int64_t>(*state)) return false;
+    const auto rs = std::get<std::int64_t>(*state);
+    const auto mode = g.get("gamemode");
+    const bool from_mod = mode && std::holds_alternative<std::string>(*mode) && std::get<std::string>(*mode).rfind("mod_", 0) == 0;
+    return !from_mod && (rs == 1 || rs == 2);
+}
+
 // --- Proxy metamethods: gGlobalSyncTable ---
 
 int l_global_sync_index(lua_State* L) {
@@ -158,6 +170,15 @@ int l_global_sync_newindex(lua_State* L) {
     }
     const std::string k = sanitize_text(key, 64);
     if (k.empty()) return 0;
+    // The game mode code owns these. A mod that ran its own round with them would cut a built-in
+    // round short, so mods use register_mode instead.
+    for (const char* owned : {"gamemode", "roundState", "roundNumber", "timer", "winner", "arenaLevel",
+                              "modeName", "customModes", "matchWins", "matchChampion"}) {
+        if (k == owned) {
+            host->last_error_ = "[" + k + "] is read-only for mods. Use register_mode to add a game mode.";
+            return 0;
+        }
+    }
     if (auto value = read_sync_value(L, 3)) {
         host->active_net_->session().global_sync_table().set(k, *value);
     }
@@ -198,7 +219,7 @@ int l_player_sync_entry_newindex(lua_State* L) {
         return 0;
     }
     const std::string k = sanitize_text(key, 64);
-    if (k.empty()) return 0;
+    if (k.empty() || k == "brStormHits") return 0;
     const auto idx = static_cast<std::uint8_t>(ud->index);
     if (host->active_net_->role() != NetworkRole::Host) {
         if (idx != host->active_net_->local_global_index()) {
@@ -210,6 +231,7 @@ int l_player_sync_entry_newindex(lua_State* L) {
             return 0;
         }
     }
+    if ((k == "isSeeker" || k == "isCaught") && built_in_round_running(*host->active_net_)) return 0;
     if (auto value = read_sync_value(L, 3)) {
         host->active_net_->session().player_sync_table(idx).set(k, *value);
     }
@@ -245,6 +267,9 @@ int l_net_player_entry_index(lua_State* L) {
 
     if (k == "connected") {
         lua_pushboolean(L, p.connected ? 1 : 0);
+    } else if (k == "playing") {
+        // A dedicated server fills a slot but doesn't play.
+        lua_pushboolean(L, host->active_net_->is_mode_player(idx) ? 1 : 0);
     } else if (k == "name") {
         lua_pushlstring(L, p.display_name.data(), p.display_name.size());
     } else if (k == "level") {
@@ -650,6 +675,141 @@ int l_psy_award_merit(lua_State* L) {
     return 1;
 }
 
+// --- Game modes ---
+
+int l_register_mode(lua_State* L) {
+    auto* host = get_host(L);
+    luaL_checktype(L, 1, LUA_TTABLE);
+    const auto text = [&](const char* key, std::size_t max) {
+        lua_getfield(L, 1, key);
+        std::string out = lua_type(L, -1) == LUA_TSTRING ? sanitize_text(lua_tostring(L, -1), max) : std::string();
+        lua_pop(L, 1);
+        return out;
+    };
+    const auto number = [&](const char* key, double fallback) {
+        lua_getfield(L, 1, key);
+        const double out = lua_isnumber(L, -1) ? static_cast<double>(lua_tonumber(L, -1)) : fallback;
+        lua_pop(L, 1);
+        return std::isfinite(out) ? std::clamp(out, 0.0, 1000000.0) : fallback;
+    };
+    if (!host || !host->gamemode_ || host->loading_mod_id_.empty()) {   // only while the mod loads
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    CustomMode mode;
+    mode.id = "mod_" + text("id", 32);
+    mode.name = text("name", 32);
+    mode.blurb = text("description", 120);
+    mode.round_sec = static_cast<float>(number("round_time", 180.0));
+    mode.score_goal = static_cast<std::int64_t>(number("score_goal", 0.0));
+    mode.min_players = static_cast<int>(number("min_players", 2.0));
+    mode.mod_id = host->loading_mod_id_;
+    const std::string id = mode.id;
+    mode.run = [host, id](CustomMode::Event ev, CoopNetworkManager& net, EngineAdapter* adapter, float dt) {
+        return host->run_mode_hook(id, static_cast<int>(ev), net, adapter, dt);
+    };
+    if (!host->gamemode_->add_custom_mode(std::move(mode))) {
+        return luaL_error(L, "register_mode: the id must be new and use only a-z, 0-9 and _, and the name can't use : or ;");
+    }
+    LuaModHost::ModeEntry entry;
+    entry.id = id;
+    entry.mod_id = host->loading_mod_id_;
+    const auto hook = [&](const char* key) {
+        lua_getfield(L, 1, key);
+        if (lua_isfunction(L, -1)) return luaL_ref(L, LUA_REGISTRYINDEX);
+        lua_pop(L, 1);
+        return LUA_NOREF;
+    };
+    entry.on_start = hook("on_start");
+    entry.on_tick = hook("on_tick");
+    entry.on_touch = hook("on_touch");
+    entry.on_end = hook("on_end");
+    host->modes_.push_back(std::move(entry));
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// The slot in argument 1 if this is the host and it's a player, else -1.
+int host_player_arg(lua_State* L, LuaModHost* host) {
+    const lua_Integer i = luaL_checkinteger(L, 1);
+    if (!host || !host->active_net_ || host->active_net_->role() != NetworkRole::Host || i < 0 ||
+        i >= static_cast<lua_Integer>(kMaxPlayers) || !host->active_net_->is_mode_player(static_cast<std::size_t>(i))) return -1;
+    return static_cast<int>(i);
+}
+
+int l_psy_add_score(lua_State* L) {
+    auto* host = get_host(L);
+    const int i = host_player_arg(L, host);
+    const auto points = std::clamp<lua_Integer>(luaL_checkinteger(L, 2), -100000, 100000);
+    if (i >= 0 && host->gamemode_ && host->gamemode_->custom_round_running(*host->active_net_)) {
+        host->gamemode_->add_score(*host->active_net_, static_cast<std::uint8_t>(i), points);
+    }
+    return 0;
+}
+
+int l_psy_set_role(lua_State* L) {
+    auto* host = get_host(L);
+    const int i = host_player_arg(L, host);
+    const std::string role = luaL_checkstring(L, 2);
+    if (role != "it" && role != "out" && role != "none") return luaL_argerror(L, 2, "use \"it\", \"out\" or \"none\"");
+    if (i < 0 || !host->gamemode_ || !host->gamemode_->custom_round_running(*host->active_net_)) return 0;
+    auto& pst = host->active_net_->session().player_sync_table(static_cast<std::uint8_t>(i));
+    pst.set("isSeeker", role == "it");
+    pst.set("isCaught", role == "out");
+    return 0;
+}
+
+int l_psy_set_mode_text(lua_State* L) {
+    auto* host = get_host(L);
+    const std::string text = sanitize_text(luaL_checkstring(L, 1), 80);
+    if (!host || !host->active_net_ || !host->gamemode_ || !host->gamemode_->custom_round_running(*host->active_net_)) return 0;
+    if (lua_isnoneornil(L, 2)) {
+        host->active_net_->session().global_sync_table().set("modeText", text);
+    } else if (const lua_Integer i = luaL_checkinteger(L, 2); i >= 0 && i < static_cast<lua_Integer>(kMaxPlayers)) {
+        host->active_net_->session().player_sync_table(static_cast<std::uint8_t>(i)).set("modeText", text);
+    }
+    return 0;
+}
+
+int l_psy_end_round(lua_State* L) {
+    auto* host = get_host(L);
+    if (!host || !host->active_net_ || !host->gamemode_ || !host->gamemode_->custom_round_running(*host->active_net_)) return 0;
+    if (lua_isinteger(L, 1)) {
+        host->gamemode_->request_custom_end(static_cast<int>(std::clamp<lua_Integer>(lua_tointeger(L, 1), -1, kMaxPlayers)), "");
+    } else {
+        host->gamemode_->request_custom_end(-1, lua_isnoneornil(L, 1) ? "" : sanitize_text(luaL_checkstring(L, 1), 40));
+    }
+    return 0;
+}
+
+int l_psy_time_left(lua_State* L) {
+    auto* host = get_host(L);
+    lua_Integer left = 0;
+    if (host && host->active_net_) {
+        const auto v = host->active_net_->session().global_sync_table().get("timer");
+        if (v && std::holds_alternative<std::int64_t>(*v)) left = std::get<std::int64_t>(*v);
+    }
+    lua_pushinteger(L, left);
+    return 1;
+}
+
+int l_psy_in_round(lua_State* L) {
+    auto* host = get_host(L);
+    const lua_Integer i = luaL_checkinteger(L, 1);
+    bool in = false;
+    if (host && host->active_net_ && i >= 0 && i < static_cast<lua_Integer>(kMaxPlayers)) {
+        const auto& net = *host->active_net_;
+        const auto arena = net.session().global_sync_table().get("arenaLevel");
+        const auto out = net.session().player_sync_table(static_cast<std::uint8_t>(i)).get("isCaught");
+        in = net.is_mode_player(static_cast<std::size_t>(i)) && net.has_player_state(static_cast<std::uint8_t>(i)) &&
+             arena && std::holds_alternative<std::string>(*arena) &&
+             std::get<std::string>(*arena) == net.session().network_players()[static_cast<std::size_t>(i)].level_code &&
+             !(out && std::holds_alternative<bool>(*out) && std::get<bool>(*out));
+    }
+    lua_pushboolean(L, in ? 1 : 0);
+    return 1;
+}
+
 int l_sandbox_print(lua_State* L) {
     auto* host = get_host(L);
     if (!host || !host->active_adapter_) return 0;
@@ -669,6 +829,25 @@ int l_sandbox_print(lua_State* L) {
     return 0;
 }
 
+// Mods share the game's 32-bit address space, so one that builds huge strings or tables gets a
+// Lua "not enough memory" error instead of taking the game down. Only mod code is limited: the
+// host's own calls into Lua aren't protected, so an error there would end the game.
+void* limited_alloc(void* memory, void* ptr, std::size_t old_size, std::size_t new_size) {
+    constexpr std::size_t kLimit = 64u * 1024u * 1024u;
+    auto& mem = *static_cast<LuaModHost::Memory*>(memory);
+    std::size_t& total = mem.bytes;
+    const std::size_t before = ptr ? old_size : 0;   // for a new block, old_size is its type
+    if (new_size == 0) {
+        std::free(ptr);
+        total -= before;
+        return nullptr;
+    }
+    if (mem.limited && new_size > before && total - before + new_size > kLimit) return nullptr;
+    void* block = std::realloc(ptr, new_size);
+    if (block) total = total - before + new_size;
+    return block;
+}
+
 float dist_3d(const Vec3& a, const Vec3& b) {
     const float dx = a.x - b.x;
     const float dy = a.y - b.y;
@@ -686,7 +865,8 @@ void LuaModHost::initialize() {
     if (lua_state_) {
         return;
     }
-    lua_State* L = luaL_newstate();
+    mod_memory_ = {};
+    lua_State* L = lua_newstate(limited_alloc, &mod_memory_);
     if (!L) {
         last_error_ = "Failed to allocate Lua 5.4 state";
         return;
@@ -801,10 +981,67 @@ void LuaModHost::initialize() {
     lua_register(L, "psy_merit_count", l_psy_merit_count);
     lua_register(L, "psy_get_merit_count", l_psy_get_merit_count);
     lua_register(L, "psy_award_merit", l_psy_award_merit);
+    lua_register(L, "register_mode", l_register_mode);
+    lua_register(L, "psy_add_score", l_psy_add_score);
+    lua_register(L, "psy_set_role", l_psy_set_role);
+    lua_register(L, "psy_set_mode_text", l_psy_set_mode_text);
+    lua_register(L, "psy_end_round", l_psy_end_round);
+    lua_register(L, "psy_time_left", l_psy_time_left);
+    lua_register(L, "psy_in_round", l_psy_in_round);
     lua_register(L, "print", l_sandbox_print);
 }
 
+bool LuaModHost::run_mode_hook(const std::string& id, int event, CoopNetworkManager& net, EngineAdapter* adapter, float dt) {
+    for (const auto& mode : modes_) {
+        if (mode.id != id) continue;
+        if (mode.failed) return false;
+        const auto ev = static_cast<CustomMode::Event>(event);
+        const int ref = ev == CustomMode::Event::Start ? mode.on_start : ev == CustomMode::Event::Tick ? mode.on_tick : mode.on_end;
+        if (ref == LUA_NOREF) return true;
+        const std::string mod_id = mode.mod_id;
+        ScopedRuntimeCtx ctx(*this, &net, adapter);
+        int args = 0;
+        if (ev == CustomMode::Event::Tick) {
+            lua_pushnumber(static_cast<lua_State*>(lua_state_), static_cast<lua_Number>(dt));
+            args = 1;
+        }
+        return invoke_lua_ref(ref, args, mod_id);
+    }
+    return false;
+}
+
+void LuaModHost::fire_mode_touch(CoopNetworkManager& net, int a, int b) {
+    if (!gamemode_ || !gamemode_->custom_round_running(net)) return;
+    const auto current = net.session().global_sync_table().get("gamemode");
+    if (!current || !std::holds_alternative<std::string>(*current)) return;
+    for (auto& mode : modes_) {
+        if (mode.id != std::get<std::string>(*current) || mode.on_touch == LUA_NOREF || mode.failed) continue;
+        auto* L = static_cast<lua_State*>(lua_state_);
+        lua_pushinteger(L, a);
+        lua_pushinteger(L, b);
+        if (!invoke_lua_ref(mode.on_touch, 2, mode.mod_id)) mode.failed = true;   // the next tick stops the round
+        return;
+    }
+}
+
+void LuaModHost::drop_modes(const std::string& mod_id) {
+    auto* L = static_cast<lua_State*>(lua_state_);
+    for (auto it = modes_.begin(); it != modes_.end();) {
+        if (it->mod_id != mod_id) {
+            ++it;
+            continue;
+        }
+        for (const int ref : {it->on_start, it->on_tick, it->on_touch, it->on_end}) {
+            if (L && ref != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, ref);
+        }
+        it = modes_.erase(it);
+    }
+    if (gamemode_) gamemode_->remove_custom_modes(mod_id);
+}
+
 void LuaModHost::shutdown() {
+    if (gamemode_ && !modes_.empty()) gamemode_->remove_custom_modes();
+    modes_.clear();
     if (lua_state_) {
         lua_close(static_cast<lua_State*>(lua_state_));
         lua_state_ = nullptr;
@@ -894,7 +1131,9 @@ bool LuaModHost::load_mod_string(const std::string& mod_id,
     pending_replaced_cmds_.clear();
 
     lua_sethook(L, &instruction_limit_hook, LUA_MASKCOUNT, kInstructionBudgetPerCall);
+    mod_memory_.limited = true;
     const int call_rc = lua_pcall(L, 0, 0, 0);
+    mod_memory_.limited = false;
     lua_sethook(L, nullptr, 0, 0);
     loading_mod_id_.clear();
 
@@ -903,7 +1142,8 @@ bool LuaModHost::load_mod_string(const std::string& mod_id,
         info.error = err ? err : "Lua runtime error";
         last_error_ = info.error;
         lua_pop(L, 1);
-        // Roll back any hooks or commands registered before the mod errored/aborted
+        // Roll back any hooks, commands or modes registered before the mod errored/aborted
+        drop_modes(mod_id);
         while (hooks_.size() > prev_hooks_size) {
             if (hooks_.back().lua_ref != LUA_NOREF) {
                 luaL_unref(L, LUA_REGISTRYINDEX, hooks_.back().lua_ref);
@@ -1032,7 +1272,9 @@ bool LuaModHost::invoke_lua_ref(int lua_ref, int nargs, std::string context, boo
     }
     lua_sethook(L, &instruction_limit_hook, LUA_MASKCOUNT, kInstructionBudgetPerCall);
     const int nresults = out_bool ? 1 : 0;
+    mod_memory_.limited = true;
     const int rc = lua_pcall(L, nargs, nresults, 0);
+    mod_memory_.limited = false;
     lua_sethook(L, nullptr, 0, 0);
 
     if (rc != LUA_OK) {
@@ -1130,7 +1372,7 @@ void LuaModHost::tick(CoopNetworkManager& net, EngineAdapter& adapter, float dt_
         }
         return;
     }
-    if (!lua_state_ || hooks_.empty()) {
+    if (!lua_state_ || (hooks_.empty() && modes_.empty())) {
         return;
     }
 
@@ -1222,6 +1464,8 @@ void LuaModHost::tick(CoopNetworkManager& net, EngineAdapter& adapter, float dt_
                     touch_cooldowns_[i][j] = 0.5f;
                     fire_event_two_ints(LuaHookEvent::OnPlayerTouch, static_cast<int>(i), static_cast<int>(j));
                     fire_event_two_ints(LuaHookEvent::OnPlayerTouch, static_cast<int>(j), static_cast<int>(i));
+                    fire_mode_touch(net, static_cast<int>(i), static_cast<int>(j));
+                    fire_mode_touch(net, static_cast<int>(j), static_cast<int>(i));
                 }
             }
         }

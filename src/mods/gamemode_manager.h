@@ -5,7 +5,12 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <optional>
+#include <random>
+#include <set>
 #include <string>
+#include <vector>
 
 namespace psycoop {
 
@@ -25,6 +30,37 @@ enum class GameMode : std::uint8_t {
     BountyHunt = 12,
     BattleRoyale = 13,
     FreeRoam = 14,
+    Custom = 15,   // registered by a mod; the synced mode name is "mod_<id>"
+};
+
+struct GameModeInfo {
+    std::string id;      // the synced name, such as "hot_potato"
+    std::string name;    // what players see
+    std::string blurb;   // one line on how to win
+};
+
+// A game mode registered by a mod. It runs on the host only. Players see its name, text and
+// scores through the synced tables, so they don't need the mod.
+struct CustomMode {
+    enum class Event { Start, Tick, End };
+    std::string id;      // "mod_<id>"
+    std::string name;
+    std::string blurb;
+    float round_sec = 180.0f;       // 0 = no time limit
+    std::int64_t score_goal = 0;    // 0 = none
+    int min_players = 2;
+    std::string mod_id;
+    // Returns false when the mod's code failed, which stops the round.
+    std::function<bool(Event, CoopNetworkManager&, EngineAdapter*, float dt)> run;
+};
+
+// A number the host can change for one mode with /modeset.
+struct ModeSetting {
+    const char* key;
+    GameMode mode;
+    const char* label;
+    const char* unit;
+    float min, max, step, standard;
 };
 
 // Binary-verified Psychonauts EPsiPower enum IDs (used with MapPowerToButton & EnablePower)
@@ -87,6 +123,7 @@ struct GameModeRules {
     std::string seeker_start_map = "CAMA"; // Seeker starting/holding map (defaults to Main Hub CAMA)
     float tag_shield_sec = 3.0f;           // Psychic Tag tag-back immunity shield (1..10s)
     std::int64_t score_goal = 200;         // Target score for Figment Hunt / King of the Mind
+    int match_wins = 0;                    // First to this many round wins takes the match (0 = off)
 };
 
 // Host-authoritative gamemode engine built directly on gGlobalSyncTable & gPlayerSyncTable
@@ -98,6 +135,31 @@ public:
     static constexpr int kKothZoneCount = 5;
     static constexpr int kBossRushStageCount = 7;
     static constexpr int kMeritCount = 10;
+    static constexpr std::size_t kMaxCustomModes = 16;
+
+    enum SettingId : int { PotatoFuse, PotatoShrink, KothMove, LavaRise, LavaRest, LavaTime,
+                           ZoneStart, ZoneEnd, BountyStep, kSettingCount };
+    static const std::array<ModeSetting, kSettingCount>& mode_settings();
+    float setting(SettingId id) const { return settings_[id]; }
+    // Clamped to the setting's range. Changes the next round, or the current one where it can.
+    void set_setting(CoopNetworkManager& net, SettingId id, float value);
+
+    static const std::array<GameModeInfo, 15>& builtin_modes();   // in GameMode order
+    // Built-in modes, then the host's mod modes. Works on guests too.
+    std::vector<GameModeInfo> list_modes(const CoopNetworkManager& net) const;
+    // The mode's display name, including a mod's.
+    std::string mode_label(const CoopNetworkManager& net) const;
+    // The synced name for any name a player can type, or an empty string.
+    std::string resolve_mode(const CoopNetworkManager& net, const std::string& typed) const;
+
+    // Mod game modes. False if the name is taken, not allowed, or there are too many.
+    bool add_custom_mode(CustomMode mode);
+    void remove_custom_modes(const std::string& mod_id = "");   // empty = every mod's
+    bool custom_round_running(const CoopNetworkManager& net) const;
+    // Ends the round after the mod's current call. A player slot wins, or a text such as
+    // "HIDERS", or with neither whoever has the top score.
+    void request_custom_end(int winner_slot, const std::string& winner_text);
+    void add_score(CoopNetworkManager& net, std::uint8_t player, std::int64_t points) { add_player_int(net, player, "score", points); }
 
     static const std::array<BossRushStage, kBossRushStageCount>& boss_rush_stages();
     static const std::array<PsychicMeritDef, kMeritCount>& merit_catalog();
@@ -142,7 +204,7 @@ public:
                          float round_seconds = 90.0f);
     void start_boss_rush(CoopNetworkManager& net,
                          EngineAdapter* adapter,
-                         int start_stage = 0);
+                         int start_stage = 0, bool single_stage = false);
     bool advance_boss_rush_stage(CoopNetworkManager& net,
                                  EngineAdapter* adapter,
                                  bool manual_skip = false);
@@ -207,9 +269,13 @@ public:
     void set_koth_radius(float radius) { koth_radius_ = radius; }
     void set_race_radius(float radius) { race_radius_ = radius; }
     void set_infection_radius(float radius) { infection_radius_ = radius; }
+    // Off: the first round always starts with the lowest player slot (for tests).
+    void set_random_roles(bool on) { random_roles_ = on; }
     RoundState round_state(const CoopNetworkManager& net) const;
     bool round_in_progress(const CoopNetworkManager& net) const; // Hiding or Active
     GameMode current_mode(const CoopNetworkManager& net) const;
+    // Every name and short form players and settings use, such as "koth".
+    static std::optional<GameMode> mode_from_name(const std::string& name);
 
     static std::int64_t collectible_points_for_name(const std::string& entity_name);
 
@@ -224,11 +290,22 @@ private:
     void publish_koth_zone(CoopNetworkManager& net, int zone_idx);
 
     void tick_coop(CoopNetworkManager& net);
+    const CustomMode* active_custom_mode() const;
+    bool start_custom_mode(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& arena_level);
+    void tick_custom_mode(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void finish_custom_round(CoopNetworkManager& net, EngineAdapter* adapter);
+    void custom_mode_failed(CoopNetworkManager& net, EngineAdapter* adapter);
+    void publish_custom_modes(CoopNetworkManager& net);
+    void track_players(CoopNetworkManager& net);
+    void track_round(CoopNetworkManager& net, float dt_seconds);
+    void handle_round_changes(CoopNetworkManager& net, RoundState before);
+    std::string build_highlights(const CoopNetworkManager& net) const;
     void tick_hide_and_seek(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_tag(CoopNetworkManager& net, float dt_seconds);
     void tick_figment_hunt(CoopNetworkManager& net, float dt_seconds);
     void tick_king_of_the_mind(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
-    void tick_mental_race(CoopNetworkManager& net, float dt_seconds);
+    void tick_mental_race(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void build_race_course(CoopNetworkManager& net, EngineAdapter* adapter);
     void tick_infection(CoopNetworkManager& net, float dt_seconds);
     void tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_crown(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -241,8 +318,14 @@ private:
     void clear_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter);
     void apply_vote_result(CoopNetworkManager& net, EngineAdapter* adapter,
                            const std::string& kind, const std::string& target);
-    void capture_round_roster(const CoopNetworkManager& net);
+    void capture_round_roster(CoopNetworkManager& net);
     void enforce_round_roster(CoopNetworkManager& net);
+    void drop_players_who_left_arena(CoopNetworkManager& net, float dt_seconds);
+    // The closest eligible player within the radius, or 0xFF. Exact ties go to a
+    // different slot each round, so they don't favour the host.
+    std::uint8_t nearest_player(const CoopNetworkManager& net, const Vec3& to, float radius,
+                                const std::function<bool(std::uint8_t)>& eligible) const;
+    void toggle_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& name);
     void tick_ready_check(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_duel(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -251,6 +334,31 @@ private:
 
     GameMode mode_ = GameMode::Coop;
     GameModeRules rules_{};
+    std::array<float, kSettingCount> settings_ = default_settings();
+    static std::array<float, kSettingCount> default_settings();
+    std::vector<CustomMode> custom_modes_;
+    bool custom_modes_changed_ = false;
+    std::string custom_id_;
+    bool custom_end_pending_ = false;
+    bool custom_end_failed_ = false;   // the mod's on_end hit an error, so no new round starts by itself
+    int custom_winner_slot_ = -1;
+    std::string custom_winner_text_;
+
+    // What each player did this round, for the highlights at the end.
+    struct RoundStats { float role_sec = 0.0f; float moved = 0.0f; Vec3 last{}; bool seen = false; };
+    std::array<RoundStats, kMaxPlayers> round_stats_{};
+    std::int64_t observed_round_ = 0;
+    bool match_over_ = false;
+
+    // A player who drops out and comes back keeps their wins, and their place in the round.
+    struct Remembered {
+        std::string name;
+        std::int64_t score = 0, wins = 0, tags = 0, round = 0;
+        GameMode mode = GameMode::Coop;
+        bool in_round = false, out = false;
+    };
+    std::array<Remembered, kMaxPlayers> present_{};   // as of the last tick
+    std::vector<Remembered> left_;
     std::string active_arena_level_;
     float timer_sec_ = 0.0f;
     float round_duration_sec_ = 180.0f;
@@ -288,6 +396,9 @@ private:
     float boss_rush_stage_elapsed_sec_ = 0.0f;
     float boss_rush_advance_delay_sec_ = 0.0f;
     bool boss_rush_boss_seen_ = false;
+    std::int64_t boss_rush_last_hp_ = 100;
+    float boss_rush_gone_sec_ = 0.0f;
+    bool boss_rush_single_stage_ = false;
     float crown_round_duration_sec_ = 120.0f;
     std::int64_t crown_score_goal_ = 150;
     float crown_radius_ = 155.0f;
@@ -331,10 +442,24 @@ private:
     float br_zone_radius_ = 2800.0f;
     Vec3 br_zone_center_{};
     float br_storm_tick_accum_ = 0.0f;
+    std::array<float, kMaxPlayers> br_storm_damage_accum_{};
     float br_survive_accum_ = 0.0f;
     bool br_shrink_half_announced_ = false;
     bool br_shrink_final_announced_ = false;
     std::array<float, kMaxPlayers> br_prev_hp_{};
+    std::array<float, kMaxPlayers> br_storm_exposure_sec_{};
+    std::array<std::string, kMaxPlayers> br_hit_by_{};
+    std::array<float, kMaxPlayers> br_hit_age_sec_{};
+    std::array<float, kMaxPlayers> br_attack_age_sec_{};    // since the host saw this player attack
+    std::array<std::uint8_t, kMaxPlayers> br_attacker_{};   // from br_hit_by_, 0xFF when nobody
+    std::array<bool, kMaxPlayers> br_downed_{};
+    std::array<std::uint32_t, kMaxPlayers> br_down_count_{};
+    std::array<float, kMaxPlayers> away_sec_{};
+    float br_load_wait_sec_ = 0.0f;
+    std::int64_t br_storm_tick_ = 0;
+    std::mt19937 round_rng_{std::random_device{}()};
+    bool random_roles_ = true;
+    std::vector<GameMode> party_deck_;
     bool readycheck_active_ = false;
     std::int64_t readycheck_id_ = 0;
     float readycheck_remaining_sec_ = 0.0f;
@@ -362,6 +487,7 @@ private:
     bool playlist_enabled_ = false;
     bool playlist_chaos_ = false;
     std::size_t playlist_cursor_ = 0;
+    std::set<GameMode> playlist_skipped_;
     bool vote_active_ = false;
     std::int64_t vote_id_ = 0;
     std::string vote_kind_;
@@ -373,6 +499,7 @@ private:
     std::int64_t local_vote_req_seq_ = 0;
     std::array<std::string, kMaxPlayers> last_seen_vote_req_{};
     std::array<float, kMaxPlayers> vote_propose_cd_sec_{};
+    float vote_refused_note_sec_ = 0.0f;
     int duel_state_ = 0; // 0 = none, 1 = pending, 2 = active
     std::int64_t duel_id_ = 0;
     std::uint8_t duel_p1_ = 0xFF;
