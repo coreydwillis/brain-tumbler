@@ -183,6 +183,35 @@ public:
     }
 
     bool enabled() const { return enabled_; }
+
+    // How an online room is shown in Join: "Name - Mode, World", then "(password)"
+    static std::string room_details(const OnlineLobby& room) {
+        // Friendly names where this version knows them, otherwise the room's own word for it, so a
+        // mode or world from a newer version still shows and can be searched
+        std::string mode = room.mode;
+        if (!room.mode.empty()) {
+            if (const auto m = GameModeManager::mode_from_name(room.mode)) {
+                const auto i = static_cast<std::size_t>(*m);
+                if (i < GameModeManager::builtin_modes().size()) mode = GameModeManager::builtin_modes()[i].name;
+            }
+        }
+        std::string world = room.level;
+        if (const auto* w = room.level.empty() ? nullptr : WorldRegistry::find_by_code(room.level)) world = w->display_name;
+        if (mode.empty()) return world;
+        return world.empty() ? mode : mode + ", " + world;
+    }
+
+    // The players in a room, FULL when there's no room left, or OTHER VERSION when it can't be joined
+    static std::string room_badge(bool compatible, unsigned players, unsigned capacity) {
+        if (!compatible) return "OTHER VERSION";
+        if (capacity > 0 && players >= capacity) return "FULL";
+        return std::to_string(players) + "/" + std::to_string(capacity) + " PLAYERS";
+    }
+
+    static std::string room_label(const OnlineLobby& room) {
+        const std::string details = room_details(room);
+        return room.name + (details.empty() ? "" : " - " + details) + (room.has_password ? "  (password)" : "");
+    }
     bool is_open() const { return panel_ != Panel::None; }
     const std::string& character() const { return cfg_.character; }
     const CoopConfig& choices() const { return cfg_; }
@@ -986,6 +1015,7 @@ private:
         save_menu_choices(settings_file_, c);
     }
     void reset_online_list() {
+        online_search_.clear(); // each visit to the online list starts with every game
         online_games_ = {};
         online_loaded_ = false;
         online_refresh_sec_ = 0.0f;
@@ -1056,32 +1086,6 @@ private:
     }
 
     // "Hide and Seek, Milkman Conspiracy" for a room's mode and world, as far as the room says them
-    static std::string room_details(const OnlineLobby& room) {
-        std::string mode;
-        if (!room.mode.empty()) {
-            if (const auto m = GameModeManager::mode_from_name(room.mode)) {
-                const auto i = static_cast<std::size_t>(*m);
-                if (i < GameModeManager::builtin_modes().size()) mode = GameModeManager::builtin_modes()[i].name;
-            }
-        }
-        std::string world;
-        if (const auto* w = room.level.empty() ? nullptr : WorldRegistry::find_by_code(room.level)) world = w->display_name;
-        if (mode.empty()) return world;
-        return world.empty() ? mode : mode + ", " + world;
-    }
-
-    // The players in a room, FULL when there's no room left, or OTHER VERSION when it can't be joined
-    static std::string room_badge(bool compatible, unsigned players, unsigned capacity) {
-        if (!compatible) return "OTHER VERSION";
-        if (capacity > 0 && players >= capacity) return "FULL";
-        return std::to_string(players) + "/" + std::to_string(capacity) + " PLAYERS";
-    }
-
-    static std::string room_label(const OnlineLobby& room) {
-        const std::string details = room_details(room);
-        return room.name + (details.empty() ? "" : " - " + details) + (room.has_password ? "  (password)" : "");
-    }
-
     void step_online_view(Action action, int by, EngineAdapter& adapter) {
         if (action == Action::CycleShow) online_show_ = (online_show_ + 3 + by) % 3;
         else online_sort_ = (online_sort_ + 2 + by) % 2;
