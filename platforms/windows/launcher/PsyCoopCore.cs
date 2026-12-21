@@ -106,12 +106,18 @@ namespace PsyCoopDX
         public string AssetUrl = "";
         public string AssetName = "";
         public string Sha256 = "";
+        public string SumsUrl = ""; // SHA256SUMS, signed by the release workflow
+        public string SigUrl = "";  // SHA256SUMS.sig
         public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase); } }
     }
 
     static class PsyCoopCore
     {
         public const int DiscoveryPort = 27778;
+        // Base64 of the Ed25519 public key that signs each release's SHA256SUMS. Empty until the
+        // signing key is set up; while it's empty, downloads are checked only against the hash
+        // GitHub reports, as before.
+        public const string ReleaseSigningPublicKey = "";
         public const string CommunityDirectoryFallback = "2.31.227.157:27779";
         static readonly Random Rng = new Random();
         static readonly HashSet<string> AllowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -1372,13 +1378,15 @@ namespace PsyCoopDX
                     if (a == null) continue;
                     var name = MiniJson.Str(a, "name", "") ?? "";
                     var dl = MiniJson.Str(a, "browser_download_url", "") ?? "";
-                    if (name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase) && IsTrustedUrl(dl))
+                    if (!IsTrustedUrl(dl)) continue;
+                    if (name == "SHA256SUMS") info.SumsUrl = dl;
+                    else if (name == "SHA256SUMS.sig") info.SigUrl = dl;
+                    else if (string.IsNullOrEmpty(info.AssetUrl) && name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase))
                     {
                         var digest = MiniJson.Str(a, "digest", "") ?? "";
                         info.AssetName = name;
                         info.AssetUrl = dl;
                         info.Sha256 = digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest.Substring(7).ToLowerInvariant() : "";
-                        break;
                     }
                 }
                 bestVer = ver;
@@ -1387,10 +1395,9 @@ namespace PsyCoopDX
             return bestInfo;
         }
 
-        static void DownloadTrustedFile(string url, string dstPath, string userAgent)
+        static void DownloadTrustedFile(string url, string dstPath, string userAgent, long maxBytes = 256L * 1024 * 1024)
         {
             const int maxRedirects = 5;
-            const long maxBytes = 256L * 1024 * 1024;
             string currentUrl = url;
             for (int hop = 0; hop <= maxRedirects; hop++)
             {
@@ -1444,6 +1451,32 @@ namespace PsyCoopDX
             throw new InvalidOperationException("Too many redirects while downloading update.");
         }
 
+        // The hash a download must match. With a signing key, it comes from the release's signed
+        // SHA256SUMS, and an unsigned or wrongly signed release is refused.
+        public static string ExpectedSha256(ReleaseUpdateInfo upd, string publicKeyBase64, Func<string, long, byte[]> fetch)
+        {
+            if (string.IsNullOrEmpty(publicKeyBase64)) return upd.Sha256 ?? "";
+            if (string.IsNullOrEmpty(upd.SumsUrl) || string.IsNullOrEmpty(upd.SigUrl))
+                throw new InvalidOperationException(upd.Tag + " has no signed file list, so it won't be installed.");
+            var sums = fetch(upd.SumsUrl, 64 * 1024);
+            var sig = Encoding.ASCII.GetString(fetch(upd.SigUrl, 1024));
+            return Ed25519.SignedSha256(sums, sig, upd.AssetName, upd.Tag, publicKeyBase64);
+        }
+
+        static byte[] FetchSmallTrustedFile(string url, long maxBytes)
+        {
+            var tmp = Path.Combine(Path.GetTempPath(), "PsyCoopDX-sums-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                DownloadTrustedFile(url, tmp, "PsyCoopDX-WinLauncher/" + ProductInfo.Version, maxBytes);
+                return File.ReadAllBytes(tmp);
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
+            }
+        }
+
         public static void DownloadAndRunUpdate(ReleaseUpdateInfo upd)
         {
             if (upd == null || !upd.CanSelfInstall || !IsTrustedUrl(upd.AssetUrl))
@@ -1465,10 +1498,20 @@ namespace PsyCoopDX
                 throw;
             }
 
-            if (!string.IsNullOrEmpty(upd.Sha256))
+            string expected;
+            try
+            {
+                expected = ExpectedSha256(upd, ReleaseSigningPublicKey, FetchSmallTrustedFile);
+            }
+            catch
+            {
+                try { File.Delete(setupPath); } catch (Exception) { }
+                throw;
+            }
+            if (!string.IsNullOrEmpty(expected))
             {
                 var actual = Sha256File(setupPath);
-                if (!string.Equals(actual, upd.Sha256, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
                 {
                     try { File.Delete(setupPath); } catch (Exception) { }
                     throw new InvalidOperationException("Downloaded installer failed SHA-256 verification.");
