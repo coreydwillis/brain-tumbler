@@ -1035,6 +1035,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     psycoop::g_hud().set_roster_lines(psycoop::build_coop_roster_lines(s.net, s.gamemode), show_roster);
     psycoop::g_hud().set_chat_overlay(chat_state);
     psycoop::g_hud().set_quick_menu(menu_state);
+    psycoop::g_hud().set_ui_scale(s.brain_menu.ui_scale());
     psycoop::g_hud().render_if_available();
     if (const std::string diag = psycoop::g_hud().take_first_render_diagnostic(); !diag.empty()) {
         psycoop::write_linux_log(diag);

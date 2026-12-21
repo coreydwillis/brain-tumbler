@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sync/sync_types.h"
+#include "ui/ui_scale.h"
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -56,6 +57,7 @@ struct CoopConfig {
     bool shared_healing = true;       // Shared Co-op Healing: health pickups share +1 HP with teammates in the same map
     bool show_radar = true;           // Show circular Psychic Compass Radar HUD overlay (#67)
     bool compact_hud = false;         // Compact HUD layout: hides bottom hotkey strip & trims status bar (#67)
+    int ui_scale = 100;               // UI Scale in percent, on top of the automatic size for the screen (src/ui/ui_scale.h)
     bool dedicated_host = false;      // Always-On Dedicated Host mode (auto-rotates party modes + /vote enabled)
     bool dedicated_server = false;    // Dedicated server: host is the authority but not a player (implies dedicated_host)
     std::string server_console;       // Folder psycoopdx-server uses for console commands and status.json
@@ -155,6 +157,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "shared_healing" || key == "shared_heal") cfg.shared_healing = parse_bool_str(val, cfg.shared_healing);
             else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
             else if (key == "compact_hud" || key == "compact") cfg.compact_hud = parse_bool_str(val, cfg.compact_hud);
+            else if (key == "ui_scale") cfg.ui_scale = valid_ui_scale(std::atoi(val.c_str()));
             else if (key == "dedicated_host" || key == "always_on_host") cfg.dedicated_host = parse_bool_str(val, cfg.dedicated_host);
             else if (key == "dedicated_server") cfg.dedicated_server = parse_bool_str(val, cfg.dedicated_server);
             else if (key == "server_console") cfg.server_console = val;
@@ -184,6 +187,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
     if (const char* v = std::getenv("PSYCOOP_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
     if (const char* v = std::getenv("PSYCOOP_COMPACT_HUD")) cfg.compact_hud = parse_bool_str(v, cfg.compact_hud);
+    if (const char* v = std::getenv("PSYCOOP_UI_SCALE")) cfg.ui_scale = valid_ui_scale(std::atoi(v));
     if (const char* v = std::getenv("PSYCOOP_DEDICATED_HOST")) cfg.dedicated_host = parse_bool_str(v, cfg.dedicated_host);
     if (const char* v = std::getenv("PSYCOOP_DEDICATED_SERVER")) cfg.dedicated_server = parse_bool_str(v, cfg.dedicated_server);
     if (const char* v = std::getenv("PSYCOOP_SERVER_CONSOLE")) cfg.server_console = v;
