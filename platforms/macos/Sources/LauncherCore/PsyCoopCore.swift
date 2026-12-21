@@ -440,20 +440,40 @@ public enum PsyCoopCatalog {
     public static let timedModes: Set<String> = [
         "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
         "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
+        "bounty_hunt", "battle_royale",
     ]
-    public static let sharedScoreModes: Set<String> = ["figment_hunt", "king_of_the_mind", "keep_away"]
+    public static let sharedScoreModes: Set<String> = ["figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"]
+
+    // The game clamps these modes' round length and score goal to its own limits.
+    static func roundLimits(_ mode: String) -> (Int, Int) {
+        switch mode {
+        case "bounty_hunt": return (45, 360)
+        case "battle_royale": return (60, 360)
+        default: return (30, 600)
+        }
+    }
+
+    static func scoreLimits(_ mode: String) -> (Int, Int) {
+        switch mode {
+        case "figment_hunt": return (50, 1000)
+        case "bounty_hunt": return (100, 1000)
+        default: return (50, 500)
+        }
+    }
 
     public static func modeRulesPreview(_ mode: String, round: Int, score: Int, hiding: Int, shield: Int) -> String {
         var details: [String] = []
         if mode == "hide_and_seek" { details.append("\(min(120, max(5, hiding)))s to hide") }
         if mode == "tag" { details.append("\(min(10, max(1, shield)))s tag-back shield") }
-        if timedModes.contains(mode) { details.append("\(min(600, max(30, round)))s round") }
-        if sharedScoreModes.contains(mode) {
-            let maximum = mode == "figment_hunt" ? 1000 : 500
-            details.append("\(min(maximum, max(50, score))) pts to win")
+        if timedModes.contains(mode) {
+            let (low, high) = roundLimits(mode)
+            let seconds = min(high, max(low, round))
+            details.append(mode == "battle_royale" ? "\(seconds)s after the sky-drop" : "\(seconds)s round")
         }
-        if mode == "bounty_hunt" { details += ["150s round", "250 pts to win"] }
-        if mode == "battle_royale" { details.append("180s after the sky-drop") }
+        if sharedScoreModes.contains(mode) {
+            let (low, high) = scoreLimits(mode)
+            details.append("\(min(high, max(low, score))) pts to win")
+        }
         if mode == "hot_potato" { details.append("Starts with a 15s fuse") }
         return details.joined(separator: " · ")
     }

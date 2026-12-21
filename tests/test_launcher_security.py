@@ -1250,10 +1250,13 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(mode_rules_preview("infection", 240, 300, 15, 5), "240s round")
         self.assertEqual(mode_rules_preview("king_of_the_mind", 180, 800, 15, 5), "180s round · 500 pts to win")
         self.assertEqual(mode_rules_preview("figment_hunt", 180, 800, 15, 5), "180s round · 800 pts to win")
-        self.assertEqual(mode_rules_preview("bounty_hunt", 180, 800, 15, 5), "150s round · 250 pts to win")
-        self.assertNotIn("bounty_hunt", SHARED_SCORE_MODES)
+        self.assertEqual(mode_rules_preview("bounty_hunt", 180, 800, 15, 5), "180s round · 800 pts to win")
+        self.assertEqual(mode_rules_preview("bounty_hunt", 600, 50, 15, 5), "360s round · 100 pts to win")
+        self.assertEqual(mode_rules_preview("battle_royale", 30, 800, 15, 5), "60s after the sky-drop")
+        self.assertIn("bounty_hunt", SHARED_SCORE_MODES)
         self.assertNotIn("hot_potato", TIMED_MODES)
-        self.assertNotIn("battle_royale", TIMED_MODES)
+        self.assertIn("battle_royale", TIMED_MODES)
+        self.assertNotIn("battle_royale", SHARED_SCORE_MODES)
 
 
 if __name__ == "__main__":
