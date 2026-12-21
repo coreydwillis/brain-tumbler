@@ -71,7 +71,7 @@ In the menu, these choices win over the launcher's. The password isn't saved. De
 - Controller and mouse input in the panels
 - The seeker start map, and each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
 - Opening a `psycoop://` link or a Discord Join while the game isn't running still goes through the launcher window ([#144](https://github.com/coreydwillis/psycoopdx/issues/144))
-- Dedicated servers still start from the launcher's Host page ([#142](https://github.com/coreydwillis/psycoopdx/issues/142))
+- Dedicated servers still start from the launcher's Host page ([#142](https://github.com/coreydwillis/psycoopdx/issues/142)). The in-game Host door always starts a lobby where you play, even if the launcher has Dedicated Server turned on
 
 ## How It Works
 

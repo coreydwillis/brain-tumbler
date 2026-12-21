@@ -450,6 +450,16 @@ void test_boss_rush_start() {
     PSY_CHECK(p.started.size() == 1 && p.started[0].start_level == "LLLL");
 }
 
+void test_no_dedicated_from_menu() {
+    CoopConfig cfg = base_config(27963);
+    cfg.dedicated_server = true; // the launcher's saved choice, passed by a starter
+    cfg.dedicated_host = true;
+    Player p(cfg);
+    p.open_door(kHostDoor);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.size() == 1 && !p.started[0].dedicated_server && !p.started[0].dedicated_host);
+}
+
 void test_private_ip_from_launcher() {
     set_relay_only(true); // the launcher passed PSYCOOP_RELAY_ONLY=1
     const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_private.ini").string();
@@ -773,6 +783,7 @@ int main() {
     test_story_world();
     test_boss_rush_start();
     test_private_ip_from_launcher();
+    test_no_dedicated_from_menu();
     test_options_and_help();
     test_join_browser();
     test_host_and_join();

@@ -168,6 +168,10 @@ public:
         online_ = uses_relay(cfg);
         public_ = cfg.public_listing;
         if (enabled_) {
+            // A dedicated server or always-on host starts from the launcher, never from the menu,
+            // where the host is always a player. The launchers may still pass their saved flag.
+            cfg_.dedicated_server = false;
+            cfg_.dedicated_host = false;
             if (cfg_.relay_host.empty() && !default_directory_.empty()) {
                 parse_menu_host_port(default_directory_, cfg_.relay_host, cfg_.relay_port, 27779);
             }
