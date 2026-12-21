@@ -18,7 +18,7 @@ before. That keeps old and new releases working until the key is set up.
 
 ## Setting up the key (once)
 
-1. On your own computer, with Python and `pip install cryptography`:
+1. On your own computer, with Python 3 (no extra packages):
 
    ```sh
    python3 scripts/make_signing_key.py

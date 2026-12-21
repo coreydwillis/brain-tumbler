@@ -184,7 +184,6 @@ jobs:
             echo "::warning::PSYCOOP_SIGNING_KEY isn't set, so this release has no signed SHA256SUMS. Launchers with a signing key will refuse it."
             exit 0
           fi
-          python -m pip install --quiet "cryptography==50.0.1"
           python scripts/sign_release.py artifacts "$TAG_NAME"
 
       - name: Create or update GitHub Release
