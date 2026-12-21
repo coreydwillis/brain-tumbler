@@ -77,6 +77,17 @@ bool is_player_seeker(const CoopNetworkManager& net, std::uint8_t idx) {
     return val.has_value() && std::holds_alternative<bool>(*val) && std::get<bool>(*val);
 }
 
+bool is_player_downed(const CoopNetworkManager& net, std::uint8_t idx) {
+    const auto v = net.session().player_sync_table(idx).get("isDowned");
+    return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+}
+
+// "<slot>:<hit count>", "-" for nobody, or empty from a game that doesn't report hits
+std::string last_hit_by(const CoopNetworkManager& net, std::uint8_t idx) {
+    const auto v = net.session().player_sync_table(idx).get("hitBy");
+    return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
+}
+
 bool is_player_caught(const CoopNetworkManager& net, std::uint8_t idx) {
     auto val = net.session().player_sync_table(idx).get("isCaught");
     return val.has_value() && std::holds_alternative<bool>(*val) && std::get<bool>(*val);
@@ -6990,6 +7001,11 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
     br_shrink_final_announced_ = false;
     br_prev_hp_.fill(100.0f);
     br_storm_exposure_sec_.fill(0.0f);
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        br_hit_by_[i] = last_hit_by(net, i);
+        br_hit_age_sec_[i] = 1e6f;
+        br_downed_[i] = is_player_downed(net, i);
+    }
     br_load_wait_sec_ = 0.0f;
     timer_sec_ = br_drop_duration_sec_;
     last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
@@ -7165,6 +7181,15 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
         const bool in_arena = host_lvl.empty() || players[i].level_code == host_lvl;
         bool eliminated = false;
         bool in_storm = false;
+        br_hit_age_sec_[i] += dt_seconds;
+        if (const std::string hit = last_hit_by(net, i); hit != br_hit_by_[i]) {
+            br_hit_by_[i] = hit;
+            br_hit_age_sec_[i] = 0.0f;
+        }
+        // The downed message always arrives, even if a quick respawn hides the moment at 0 health.
+        const bool downed = is_player_downed(net, i);
+        if (in_arena && downed && !br_downed_[i]) eliminated = true;
+        br_downed_[i] = downed;
         if (in_arena && net.has_player_state(i)) {
             const auto& ps = net.latest_player_state(i);
             const float cur_hp = static_cast<float>(ps.health);
@@ -7185,11 +7210,21 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
 
         if (eliminated) {
             net.session().player_sync_table(i).set("isCaught", true);
-            // Credit nearest alive attacker within 400 units with +40 elimination pts!
+            // +40 for whoever hit this player in the last 8 seconds. A player on 1.6.0 or older
+            // doesn't report hits, so the nearest one gets it.
             if (net.has_player_state(i)) {
                 std::uint8_t killer = 0xFF;
                 float best_d = 450.0f;
-                for (std::uint8_t j = 0; j < kMaxPlayers; ++j) {
+                const bool reports_hits = !br_hit_by_[i].empty();
+                if (reports_hits && br_hit_age_sec_[i] <= 8.0f) {
+                    const std::string& hit = br_hit_by_[i];
+                    const int slot = hit[0] >= '0' && hit[0] <= '9' ? std::atoi(hit.c_str()) : -1;
+                    if (slot >= 0 && slot < static_cast<int>(kMaxPlayers) && slot != i &&
+                        mode_player(net, static_cast<std::uint8_t>(slot))) {
+                        killer = static_cast<std::uint8_t>(slot);
+                    }
+                }
+                for (std::uint8_t j = 0; !reports_hits && j < kMaxPlayers; ++j) {
                     if (j == i || !mode_player(net, j) || is_player_caught(net, j) || !net.has_player_state(j)) continue;
                     if (!host_lvl.empty() && players[j].level_code != host_lvl) continue;
                     const float d = distance_3d(net.latest_player_state(i).position, net.latest_player_state(j).position);

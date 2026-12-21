@@ -381,6 +381,7 @@ private:
     bool coop_revive_ = true;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;
+    std::string last_published_hit_by_;
     bool hub_warp_portal_ = true;
     bool show_story_intro_ = false;
     bool story_intro_played_ = false;

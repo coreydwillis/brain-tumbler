@@ -24,6 +24,8 @@ struct Game final : EngineAdapter {
     std::string level = "CAMA";
     std::string spots;
     std::string boss;
+    std::string hit_by;
+    bool ready = true;
     PlayerState state{};
 
     bool initialize() override { return true; }
@@ -38,7 +40,9 @@ struct Game final : EngineAdapter {
     void warp_to_level(const std::string& l) override { level = l; }
     std::string read_koth_map_spots() const override { return spots; }
     bool execute_game_lua(const std::string&) override { return true; }
-    std::string read_active_boss_status() const override { return boss; }
+    std::string read_active_boss_status() const override { return ready ? boss : std::string(); }
+    std::string read_last_hit_by() const override { return hit_by; }
+    bool is_lua_ready() const override { return ready; }
 };
 
 // Player 0 hosts, 1 to 3 join.
@@ -235,6 +239,28 @@ void test_boss_without_host(Lobby& lobby) {
     lobby.run(12);
     REQUIRE(lobby.text("bossName") == "Linda" && lobby.text("bossLevel") == "LLLL");
     REQUIRE(lobby.global("bossHpPct") == 80 && lobby.text("bossTarget") == "Player1");
+    // A reload doesn't count as a win, even with the boss nearly beaten. The next player in the
+    // arena takes over the boss bar, and if everyone reloads at once the stage just waits.
+    gm.tick(host, 3.0f);
+    for (int i = 1; i < 4; ++i) lobby.game[i].boss = "Linda|4|Player1";
+    lobby.run(12);
+    gm.tick(host, 0.1f);
+    lobby.game[1].ready = false;
+    lobby.run(12);
+    REQUIRE(lobby.text("bossName") == "Linda");
+    for (int t = 0; t < 20; ++t) gm.tick(host, 1.0f);
+    REQUIRE(lobby.global("bossesCleared") == 0);
+    lobby.game[2].ready = lobby.game[3].ready = false;
+    lobby.run(12);
+    REQUIRE(lobby.text("bossName").empty());
+    for (int t = 0; t < 20; ++t) gm.tick(host, 1.0f);
+    REQUIRE(lobby.global("bossesCleared") == 0);
+    lobby.game[2].ready = lobby.game[3].ready = true;
+    lobby.game[2].boss.clear();
+    lobby.game[3].boss.clear();
+    lobby.game[1].ready = true;
+    lobby.game[1].boss = "Linda|80|Player1";
+    lobby.run(12);
     gm.tick(host, 3.0f);
     lobby.game[1].boss.clear();
     lobby.run(12);
@@ -343,6 +369,67 @@ void test_matches_and_results(Lobby& lobby) {
     REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/firstto off") && gm.rules().match_wins == 0);
 }
 
+// A knockout goes to whoever landed the hit, not to whoever stands closest.
+void test_knockout_credit(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    const auto start = [&] {
+        gm.start_battle_royale(host, &lobby.game[0], "", 200.0f);
+        const float x = lobby.coordinate("brZoneX"), z = lobby.coordinate("brZoneZ");
+        lobby.place(0, x + 300.0f, z);
+        lobby.place(1, x, z);
+        lobby.place(2, x + 40.0f, z);    // right next to the victim
+        lobby.place(3, x + 200.0f, z);
+        lobby.run();
+        gm.tick(host, 12.5f, &lobby.game[0]);
+        REQUIRE(gm.round_state(host) == RoundState::Active);
+        gm.tick(host, 0.1f, &lobby.game[0]);
+    };
+    const auto knock_out = [&] {
+        lobby.game[1].state.health = 0;
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        REQUIRE(lobby.flag(1, "isCaught"));
+        lobby.game[1].state.health = 10;
+        lobby.run();
+        gm.stop_round(host, nullptr);
+    };
+
+    // An older version doesn't say who hit it, so the nearest player gets the points.
+    start();
+    knock_out();
+    REQUIRE(lobby.number(2, "tags") == 1 && lobby.number(3, "tags") == 0);
+
+    lobby.game[1].hit_by = "-";
+    lobby.run();
+    start();
+    lobby.game[1].hit_by = "3:1";
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    knock_out();
+    REQUIRE(lobby.number(3, "tags") == 1 && lobby.number(2, "tags") == 0);
+
+    // An old hit, a wrong slot and hitting yourself don't count.
+    for (const char* hit : {"3:1", "99:2", "1:3", "x"}) {
+        start();
+        lobby.game[1].hit_by = hit;
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        knock_out();
+        for (std::uint8_t i = 0; i < 4; ++i) REQUIRE(lobby.number(i, "tags") == 0);
+    }
+
+    // Downed and back up between two updates still counts as out.
+    start();
+    host.session().player_sync_table(1).set("isDowned", true);
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    REQUIRE(lobby.flag(1, "isCaught") && !lobby.flag(2, "isCaught"));
+    host.session().player_sync_table(1).set("isDowned", false);
+    gm.stop_round(host, nullptr);
+    lobby.game[1].hit_by.clear();
+    lobby.spread_out();
+}
+
 void test_mode_settings(Lobby& lobby) {
     auto& host = lobby.net[0];
     GameModeManager gm;
@@ -387,6 +474,7 @@ int main() {
     test_roles_and_ties(lobby);
     test_race_course(lobby);
     test_battle_royale(lobby);
+    test_knockout_credit(lobby);
     test_leaving_the_arena(lobby);
     test_boss_without_host(lobby);
     test_party_deck(lobby);
