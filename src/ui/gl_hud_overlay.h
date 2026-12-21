@@ -865,7 +865,7 @@ public:
             float qw = std::min(vw - 28.0f,
                                 static_cast<float>(qchars) * qcw + qpad * 2.2f);
             // Docked menus keep to the left 42% of the screen, so the middle stays clear
-            if (quick_menu.dock_left) qw = std::min(qw, std::max(300.0f, vw * 0.42f));
+            if (quick_menu.dock_left) qw = std::min(qw, vw * 0.42f);
             const float spx = std::max(1.5f, qpx * 0.78f);
             const float header_h = qlh + (has_sub ? (8.5f * spx + 4.0f) : 0.0f) + qpad * 0.85f;
             const float footer_h = qlh + qpad * 0.5f;
