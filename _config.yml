@@ -1,0 +1,107 @@
+title: "psycoopdx"
+description: "Play the original Psychonauts (2005) online with friends on Windows, Linux, Steam Deck and Mac. Shared story co-op, 15 modes and 100 characters."
+url: "https://coreydwillis.github.io"
+baseurl: "/psycoopdx"
+repo_url: "https://github.com/coreydwillis/psycoopdx"
+releases_url: "https://github.com/coreydwillis/psycoopdx/releases/latest"
+icon: "/assets/icon.svg"
+social_image: "/docs/images/launcher-host-dark.png"
+footer: "psycoopdx is MIT licensed. Unofficial fan project, no game files included"
+
+# Sidebar links, in order.
+nav:
+  - heading: "Play"
+    links:
+      - name: "Home"
+        url: "/"
+      - name: "Getting Started"
+        url: "/docs/getting-started.html"
+      - name: "Using the Launcher"
+        url: "/docs/launcher.html"
+      - name: "Modes, Characters &amp; Commands"
+        url: "/docs/multiplayer-modes.html"
+      - name: "Mac Guide"
+        url: "/docs/macos-guide.html"
+      - name: "Troubleshooting"
+        url: "/docs/troubleshooting.html"
+  - heading: "Host &amp; Mod"
+    links:
+      - name: "Host Admin Guide"
+        url: "/docs/server-admin-guide.html"
+      - name: "Dedicated Server"
+        url: "/docs/dedicated-server.html"
+      - name: "Discord Invites"
+        url: "/docs/discord.html"
+      - name: "Use Your Own Server"
+        url: "/docs/psynet-2.html"
+      - name: "Lua Modding API"
+        url: "/docs/modding-api.html"
+  - heading: "How It Works"
+    links:
+      - name: "Overview"
+        url: "/docs/how-it-works.html"
+      - name: "All Docs"
+        url: "/docs/"
+      - name: "Developer Guide"
+        url: "/docs/developer-guide.html"
+      - name: "Game File Formats"
+        url: "/docs/game-files.html"
+      - name: "Roadmap"
+        url: "/docs/roadmap.html"
+      - name: "Credits"
+        url: "/CREDITS.html"
+      - name: "Terms of Service"
+        url: "/TERMS.html"
+      - name: "Privacy Policy"
+        url: "/PRIVACY.html"
+  - heading: "Related Projects"
+    links:
+      - name: "Psychonauts Launcher"
+        url: "https://coreydwillis.github.io/psychonauts-launcher/"
+      - name: "Nebula"
+        url: "https://coreydwillis.github.io/nebula-gog/"
+      - name: "PsyNet Server"
+        url: "https://coreydwillis.github.io/psynet-server/"
+
+markdown: kramdown
+kramdown:
+  input: GFM
+  syntax_highlighter: rouge
+
+plugins:
+  - jekyll-relative-links
+  - jekyll-titles-from-headings
+
+relative_links:
+  enabled: true
+  collections: true
+
+titles_from_headings:
+  enabled: true
+  strip_title: false
+  collections: true
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+
+# Links to these go to the file on GitHub instead.
+exclude:
+  - src/
+  - tests/
+  - include/
+  - launcher/
+  - platforms/
+  - packaging/
+  - parity/
+  - scripts/
+  - deploy/
+  - mods/
+  - moderation/
+  - upstream/
+  - .github/
+  - CMakeLists.txt
+  - CLAUDE.md
+  - psycoopdx.ini.example

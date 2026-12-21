@@ -48,7 +48,11 @@ int main(int argc, char**) {
         }
         REQUIRE(got_end && std::string(list_end.payload.begin(),list_end.payload.end())=="PSYRELAY1|LIST_END|1");
     }
-    for (int i=1;i<=2;++i) REQUIRE(links[i].start(sockets[i],ep,"TEST",false));
+    // Player 1 joins with the host's fingerprint from an invite; player 2 joins by code alone.
+    const std::string host_fp = links[0].fingerprint();
+    REQUIRE(host_fp.size()==16);
+    REQUIRE(links[1].start(sockets[1],ep,"TEST",false,host_fp));
+    REQUIRE(links[2].start(sockets[2],ep,"TEST",false));
 
     bool sent[3]{}, received[3]{};
     Endpoint remote[3];
@@ -97,6 +101,23 @@ int main(int argc, char**) {
     }
     REQUIRE(deliveries==2 && received[1] && received[2]);
     REQUIRE(!(remote[1]==remote[2]));
+    REQUIRE(links[1].host_verified() && !links[1].pin_mismatch());
+    REQUIRE(!links[2].host_verified() && links[2].fingerprint()==host_fp);
+    {
+        // A pin that doesn't match the host's key is refused, and no link forms.
+        UdpTransport other_socket;
+        PsyNet other;
+        REQUIRE(other_socket.bind(0));
+        REQUIRE(other.start(other_socket,ep,"TEST",false,"2222-2222-2222-2222"));
+        for (int i=0;i<100 && !other.pin_mismatch();++i) {
+            pump();
+            ReceivedDatagram d;
+            while (other_socket.poll_receive(d)) other.input(d.payload);
+            other.tick();
+            if (i % 10 == 9) other.request();
+        }
+        REQUIRE(other.pin_mismatch() && !other.host_address().port && !other.host_verified());
+    }
     for (auto& link:links) REQUIRE(link.using_ice()!=relay_only);
     if (!relay_only) relay.stop();
     links[1].send(links[1].host_address(),{42});

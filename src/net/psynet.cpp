@@ -25,11 +25,10 @@ bool relay_only() {
 
 struct Link {
     std::string id;
-    hydro_kx_keypair host_key{};
     hydro_kx_session_keypair keys{};
     Bytes response;
-    // Key exchange establishes per-direction session keys. Host identity
-    // depends on the trusted directory (see docs/psynet-2.md).
+    // Key exchange establishes per-direction session keys. The host uses one key for the
+    // whole session; a client that has the key's fingerprint from an invite checks it.
     bool ready = false, accepted = false, remote = false, acknowledged = false;
     uint64_t tx = 0, highest = 0, window = 0;
     Clock::time_point seen = Clock::now(), next_signal{}, next_ping{}, last_direct{}, next_probe{};
@@ -41,7 +40,6 @@ struct Link {
     ~Link() {
         if (ice) juice_destroy(ice);
         hydro_memzero(&keys, sizeof keys);
-        hydro_memzero(&host_key, sizeof host_key);
     }
 
     // Only exchange address candidates after the game has accepted the join.
@@ -124,9 +122,14 @@ struct PsyNet::State {
     bool host;
     std::map<std::string,Link> peers;
     std::deque<ReceivedDatagram> incoming;
+    hydro_kx_keypair host_key{};  // host only
+    std::string pin;              // client: expected host fingerprint, may be empty
+    std::string seen_fingerprint; // client: fingerprint of the key it accepted
+    bool mismatch = false;
 
     State(UdpTransport& u, Endpoint ep, std::string room, bool server)
         : udp(u),relay(ep),code(room),host(server) {}
+    ~State() { hydro_memzero(&host_key, sizeof host_key); }
 
     void route(Link& link, char type, const Bytes& data) {
         Bytes packet{'P','S','Y','2',uint8_t(type),uint8_t(code.size())};
@@ -163,11 +166,44 @@ PsyNet::PsyNet() = default;
 PsyNet::~PsyNet() = default;
 void PsyNet::reset() { state.reset(); }
 
-bool PsyNet::start(UdpTransport& u, Endpoint ep, const std::string& room, bool host) {
+std::string PsyNet::fingerprint_of(const std::uint8_t* pk) {
+    // 80 bits of a BLAKE2-based hash of the host key (unkeyed, with the context "PsyNetFP" for
+    // domain separation), in an alphabet without look-alike characters.
+    static constexpr char alphabet[] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    std::uint8_t digest[hydro_hash_BYTES]{};
+    hydro_hash_hash(digest, sizeof digest, pk, hydro_kx_PUBLICKEYBYTES, "PsyNetFP", nullptr);
+    std::string out;
+    std::uint32_t buffer = 0;
+    int bits = 0;
+    for (int i = 0; i < 10; ++i) {
+        buffer = (buffer << 8) | digest[i];
+        bits += 8;
+        while (bits >= 5) {
+            out.push_back(alphabet[(buffer >> (bits - 5)) & 31]);
+            bits -= 5;
+        }
+    }
+    return out;
+}
+
+static std::string normalize_pin(const std::string& raw) {
+    std::string out;
+    for (char c : raw) {
+        if (c == '-' || c == ' ') continue;
+        if (c >= 'a' && c <= 'z') c = char(c - 'a' + 'A');
+        out.push_back(c);
+    }
+    return out.size() == 16 ? out : std::string();
+}
+
+bool PsyNet::start(UdpTransport& u, Endpoint ep, const std::string& room, bool host, const std::string& pin) {
     static const bool initialized = hydro_init() == 0;
     if (!initialized || room.empty() || room.size() > 32) return false;
     state = std::make_unique<State>(u,ep,room,host);
-    if (!host) {
+    if (host) {
+        hydro_kx_keygen(&state->host_key);
+    } else {
+        state->pin = normalize_pin(pin);
         std::string id(idSize,0);
         hydro_random_buf(id.data(),id.size());
         state->peers[id].id = id;
@@ -175,6 +211,17 @@ bool PsyNet::start(UdpTransport& u, Endpoint ep, const std::string& room, bool h
     }
     return true;
 }
+
+std::string PsyNet::fingerprint() const {
+    if (!state) return {};
+    return state->host ? fingerprint_of(state->host_key.pk) : state->seen_fingerprint;
+}
+
+bool PsyNet::host_verified() const {
+    return state && !state->host && !state->pin.empty() && state->seen_fingerprint == state->pin;
+}
+
+bool PsyNet::pin_mismatch() const { return state && state->mismatch; }
 
 void PsyNet::request() {
     if (!state || state->host) return;
@@ -192,14 +239,11 @@ void PsyNet::input(const Bytes& p) {
     auto& peers = state->peers;
     if (state->host && p[4]=='Q' && data.empty()) {
         if (!peers.count(id) && peers.size() < 32) {
-            auto& peer = peers[id];
-            peer.id = id;
-            hydro_kx_keygen(&peer.host_key);
+            peers[id].id = id;
         }
         if (peers.count(id)) {
-            auto& link = peers.at(id);
-            auto pk = link.host_key.pk;
-            state->route(link,'K',Bytes(pk,pk+hydro_kx_PUBLICKEYBYTES));
+            auto pk = state->host_key.pk;
+            state->route(peers.at(id),'K',Bytes(pk,pk+hydro_kx_PUBLICKEYBYTES));
         }
         return;
     }
@@ -208,6 +252,12 @@ void PsyNet::input(const Bytes& p) {
     auto& link = it->second;
     if (!state->host && p[4]=='K' && data.size()==hydro_kx_PUBLICKEYBYTES) {
         if (link.response.empty()) {
+            const std::string offered = fingerprint_of(data.data());
+            if (!state->pin.empty() && offered != state->pin) {
+                state->mismatch = true; // not the host from the invite
+                return;
+            }
+            state->seen_fingerprint = offered;
             Bytes reply(hydro_kx_N_PACKET1BYTES);
             if (hydro_kx_n_1(&link.keys,reply.data(),nullptr,data.data())) return;
             link.response = reply;
@@ -216,7 +266,7 @@ void PsyNet::input(const Bytes& p) {
         request();
     } else if (state->host && p[4]=='R' && data.size()==hydro_kx_N_PACKET1BYTES) {
         if (!link.ready) {
-            if (hydro_kx_n_2(&link.keys,data.data(),nullptr,&link.host_key)) return;
+            if (hydro_kx_n_2(&link.keys,data.data(),nullptr,&state->host_key)) return;
             link.ready = true;
         }
         state->route(link,'D',link.seal('P',{}));

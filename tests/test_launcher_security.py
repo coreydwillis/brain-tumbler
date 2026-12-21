@@ -348,6 +348,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(parse_online_invite("CAMP-482@relay.example.com:27779"), ("CAMP-482", "relay.example.com", 27779))
         self.assertEqual(parse_online_invite("psycoop://relay.example.com:27779/CAMP-482"), ("CAMP-482", "relay.example.com", 27779))
         self.assertIsNone(parse_online_invite("CAMP-482@27779"))
+        self.assertEqual(parse_online_invite("CAMP-482@relay.example.com:27779#ABCD-EFGH-JKLM-NPQR"),
+                         ("CAMP-482", "relay.example.com", 27779))
 
         online_inv = classify_join_target("CAMP-482@relay.example.com:27779", "")
         self.assertEqual(online_inv.kind, "room_code")
@@ -1243,6 +1245,66 @@ class LauncherSecurityTests(unittest.TestCase):
                 self.assertFalse(bad_dst.exists())
 
 
+    def test_invite_host_fingerprint(self):
+        from psycoopdx_launcher.network_helpers import classify_join_target, split_host_fingerprint
+
+        info = classify_join_target("CAMP-482@relay.example.com:27779#abcd-efgh-jkmn-pqrs")
+        self.assertEqual((info.kind, info.room_code, info.host_fingerprint), ("room_code", "CAMP-482", "ABCDEFGHJKMNPQRS"))
+        self.assertEqual(classify_join_target("CAMP-482@relay.example.com:27779").host_fingerprint, "")
+        # Malformed fingerprints are dropped, never passed on.
+        for bad in ("#SHORT", "#ABCDEFGHJKMNPQR0", "#ABCDEFGHJKMNPQRS1", "#ABC$EFGHJKMNPQRS"):
+            self.assertEqual(split_host_fingerprint("CAMP-1@h.example.com" + bad)[1], "")
+        self.assertEqual(classify_join_target("psycoop://relay.example.com/CAMP-9#ABCDEFGHJKMNPQRS").host_fingerprint,
+                         "ABCDEFGHJKMNPQRS")
+
+    def test_signed_release_file_list(self):
+        import base64
+        from unittest import mock
+        from psycoopdx_launcher import updater
+        from psycoopdx_launcher.release_signature import ed25519_verify, release_message, signed_sha256
+
+        # RFC 8032 test vector 1.
+        self.assertTrue(ed25519_verify(
+            bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"), b"",
+            bytes.fromhex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")))
+        # A fixed test key (seed 0..31) and its signature of this list for v9.9.9, so the check runs
+        # with no extra package.
+        pub = "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg="
+        digest = "ab" * 32
+        sums = f"{digest}  PsyCoopDX_v9.9.9.flatpak\n{'cd' * 32}  PsyCoopDX_v9.9.9_Windows_Setup.exe\n".encode()
+        sig = "0IsorpCf5pYgYeyE3Ypin7WaK14qrzRQ8gnVnVrmIu5T/e3eOOe3m0uqyMccQBDUm97Gd5as+oMR95JVZtfzDQ=="
+        self.assertTrue(ed25519_verify(base64.b64decode(pub), release_message("v9.9.9", sums), base64.b64decode(sig)))
+        self.assertEqual(signed_sha256(sums, sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v9.9.9"), digest)
+        with self.assertRaises(ValueError):
+            signed_sha256(sums + b"x", sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v9.9.9")
+        with self.assertRaises(ValueError):
+            signed_sha256(sums, sig, "Other.flatpak", pub, "v9.9.9")
+        # A list signed for one release isn't accepted for another.
+        with self.assertRaises(ValueError):
+            signed_sha256(sums, sig, "PsyCoopDX_v9.9.9.flatpak", pub, "v10.0.0")
+
+        releases = [{
+            "tag_name": "v9.9.9", "prerelease": False, "draft": False,
+            "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v9.9.9",
+            "assets": [
+                {"name": "SHA256SUMS", "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/SHA256SUMS"},
+                {"name": "SHA256SUMS.sig", "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/SHA256SUMS.sig"},
+                {"name": "PsyCoopDX_v9.9.9.flatpak", "digest": "sha256:" + "ef" * 32,
+                 "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/PsyCoopDX_v9.9.9.flatpak"},
+            ],
+        }]
+        upd = updater.parse_latest_release(releases, "v1.0.0", asset_suffix=".flatpak")
+        self.assertTrue(upd.sums_url.endswith("/SHA256SUMS") and upd.sig_url.endswith("/SHA256SUMS.sig"))
+        # Without a signing key, the hash GitHub reports is used as before.
+        self.assertEqual(updater.expected_sha256(upd, ""), "ef" * 32)
+        # With a key, the signed list decides, and the GitHub digest is ignored.
+        files = {upd.sums_url: sums, upd.sig_url: sig.encode()}
+        with mock.patch.object(updater, "_fetch_small", side_effect=lambda url, limit=0: files[url]):
+            self.assertEqual(updater.expected_sha256(upd, pub), digest)
+        unsigned = updater.parse_latest_release([dict(releases[0], assets=releases[0]["assets"][2:])], "v1.0.0")
+        with self.assertRaises(RuntimeError):
+            updater.expected_sha256(unsigned or upd.__class__(tag="v9.9.9", title="", notes="", html_url=""), pub)
+
     def test_mode_previews_use_effective_host_rules(self):
         from psycoopdx_launcher.core import mode_rules_preview, SHARED_SCORE_MODES, TIMED_MODES
 
@@ -1250,10 +1312,13 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(mode_rules_preview("infection", 240, 300, 15, 5), "240s round")
         self.assertEqual(mode_rules_preview("king_of_the_mind", 180, 800, 15, 5), "180s round · 500 pts to win")
         self.assertEqual(mode_rules_preview("figment_hunt", 180, 800, 15, 5), "180s round · 800 pts to win")
-        self.assertEqual(mode_rules_preview("bounty_hunt", 180, 800, 15, 5), "150s round · 250 pts to win")
-        self.assertNotIn("bounty_hunt", SHARED_SCORE_MODES)
+        self.assertEqual(mode_rules_preview("bounty_hunt", 180, 800, 15, 5), "180s round · 800 pts to win")
+        self.assertEqual(mode_rules_preview("bounty_hunt", 600, 50, 15, 5), "360s round · 100 pts to win")
+        self.assertEqual(mode_rules_preview("battle_royale", 30, 800, 15, 5), "60s after the sky-drop")
+        self.assertIn("bounty_hunt", SHARED_SCORE_MODES)
         self.assertNotIn("hot_potato", TIMED_MODES)
-        self.assertNotIn("battle_royale", TIMED_MODES)
+        self.assertIn("battle_royale", TIMED_MODES)
+        self.assertNotIn("battle_royale", SHARED_SCORE_MODES)
 
 
 if __name__ == "__main__":

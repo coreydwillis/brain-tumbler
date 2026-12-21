@@ -26,6 +26,20 @@ _HOSTNAME_RE = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
 )
 _ROOM_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
+# The host key fingerprint the game shows in its invite (CODE@relay:port#FINGERPRINT).
+_FINGERPRINT_ALPHABET = set("23456789ABCDEFGHJKLMNPQRSTUVWXYZ")
+
+
+def split_host_fingerprint(raw: str) -> tuple[str, str]:
+    """Splits '#FINGERPRINT' off an invite. Returns (rest, fingerprint); fingerprint is '' if absent or malformed."""
+    s = (raw or "").strip()
+    if "#" not in s:
+        return s, ""
+    rest, _, tail = s.rpartition("#")
+    fp = tail.replace("-", "").replace(" ", "").upper()
+    if len(fp) != 16 or any(ch not in _FINGERPRINT_ALPHABET for ch in fp):
+        return rest.strip(), ""
+    return rest.strip(), fp
 
 
 # PsyNet servers list several games. This is ours, with kProtocolVersion from src/net/packet.h.
@@ -154,6 +168,7 @@ class JoinTargetInfo:
     host: str = ""
     port: int = 27777
     room_code: str = ""
+    host_fingerprint: str = ""
 
 
 def generate_room_code() -> str:
@@ -242,6 +257,8 @@ def parse_online_invite(raw_input: str) -> tuple[str, str, int] | None:
     s = (raw_input or "").strip()
     if not s or len(s) > 160 or any(ord(ch) < 32 or ord(ch) == 127 for ch in s):
         return None
+    # A "#FINGERPRINT" suffix pins the host's key; classify_join_target reads it.
+    s, _ = split_host_fingerprint(s)
     low = s.lower()
     if low.startswith("psycoop://"):
         rest = s[10:].strip()
@@ -270,16 +287,19 @@ def classify_join_target(raw_input: str, relay_spec: str = "") -> JoinTargetInfo
             ready=False,
         )
     s = s.removeprefix("Join my PsyCoopDX room. Paste this in Join Game: ").strip()
+    s, fingerprint = split_host_fingerprint(s)
     online_bundle = parse_online_invite(s)
     if online_bundle:
         rcode, rhost, rport = online_bundle
+        checked = " (host checked)" if fingerprint else ""
         return JoinTargetInfo(
             kind="room_code",
-            summary=f"Online Invite -> Room '{rcode}' on {rhost}:{rport}",
+            summary=f"Online Invite -> Room '{rcode}' on {rhost}:{rport}{checked}",
             ready=True,
             host=rhost,
             port=rport,
             room_code=rcode,
+            host_fingerprint=fingerprint,
         )
     upper = s.upper()
     if upper.startswith("PSY-"):

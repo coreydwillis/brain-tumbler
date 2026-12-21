@@ -1,6 +1,6 @@
 # Using the Launcher
 
-`psycoopdx` (`v1.5.0`) ships native GUI launchers for all three platforms:
+`psycoopdx` (`v1.6.0`) ships native GUI launchers for all three platforms:
 - **Windows:** Native Fluent desktop app installed via `PsyCoopDX_<version>_Windows_Setup.exe` that stages `dinput8.dll` automatically.
 - **Linux:** GTK4 / libadwaita app distributed as Flatpak (`io.github.coreydwillis.PsyCoopDX`), `.deb` (Ubuntu/Debian/Mint), and `.pkg.tar.zst` (Arch Linux).
 - **macOS:** Native SwiftUI app bundle (`psycoopdx.app` inside `.dmg`) with built-in updater and `⌥+2`..`⌥+⌫` Option hotkeys.
@@ -28,7 +28,7 @@ The launcher opens directly on **Join Game** so you can jump into a lobby right 
 
 ### 3. Your Profile
 - **Player Name & Playable Character:** Set your name and choose from **100 playable characters** with search. Portraits are made from your own game files the first time.
-- **Game Directory & HUD Preferences:** Configure your *Psychonauts* install path if auto-detection needs an override, toggle Psychic Compass Radar (`show_radar`) and Compact HUD (`compact_hud`), and toggle **PsyNet 2 Relay Only** if you prefer not to share ICE network candidates with peers.
+- **Game Directory & HUD Preferences:** Configure your *Psychonauts* install path if auto-detection needs an override, toggle Psychic Compass Radar (`show_radar`) and Compact HUD (`compact_hud`), and turn off **Keep my IP private from other players** if you want faster direct connections. It's on by default, so online games go through the PsyNet server.
 
 ### 4. Controls & Guide
 - Built-in reference for all multiplayer hotkeys (`F2` MP Menu, `F3`/`/` Chat, `F9` Roster with `Tab` kept on native Stats, `B` Emote Wheel, `E` Hub/World Portals, and live `Escape` menu) plus common chat commands.

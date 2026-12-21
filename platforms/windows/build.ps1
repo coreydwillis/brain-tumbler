@@ -68,7 +68,7 @@ if (-not (Test-Path $dllPath) -or -not (Test-Path $relayPath)) {
 $fw = "C:\Windows\Microsoft.NET\Framework\v4.0.30319"
 $refs = @(
     "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll",
-    "Microsoft.CSharp.dll", "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll"
+    "Microsoft.CSharp.dll", "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll", "System.Numerics.dll"
 ) | ForEach-Object { "/reference:$fw\$_" }
 
 $iconPath = Join-Path $repoRoot "packaging\psycoopdx.ico"

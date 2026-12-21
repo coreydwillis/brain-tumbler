@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import LauncherCore
 
@@ -60,6 +61,46 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertNotNil(upd)
         XCTAssertEqual(upd?.tag, "v0.7.0-alpha.1")
         XCTAssertEqual(upd?.assetName, "PsyCoopDX_0.7.0_macOS.dmg")
+    }
+
+    func testSignedReleaseFileList() async throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let pub = key.publicKey.rawRepresentation.base64EncodedString()
+        let digest = String(repeating: "ab", count: 32)
+        let sums = Data("\(digest)  PsyCoopDX_9.9.9_macOS.dmg\n\(String(repeating: "cd", count: 32))  Other.flatpak\n".utf8)
+        let sig = try key.signature(for: Updates.releaseMessage(tag: "v9.9.9", sums: sums)).base64EncodedString()
+        XCTAssertEqual(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", tag: "v9.9.9", publicKeyBase64: pub), digest)
+        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums + Data("x".utf8), signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", tag: "v9.9.9", publicKeyBase64: pub))
+        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "Missing.dmg", tag: "v9.9.9", publicKeyBase64: pub))
+        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", tag: "v10.0.0", publicKeyBase64: pub))
+        let other = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
+        XCTAssertThrowsError(try Updates.signedSHA256(sums: sums, signature: sig, assetName: "PsyCoopDX_9.9.9_macOS.dmg", tag: "v9.9.9", publicKeyBase64: other))
+
+        let json = """
+        [{"tag_name": "v9.9.9", "draft": false, "prerelease": false,
+          "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v9.9.9",
+          "assets": [
+            {"name": "PsyCoopDX_9.9.9_macOS.dmg", "digest": "sha256:\(String(repeating: "ef", count: 32))",
+             "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/PsyCoopDX_9.9.9_macOS.dmg"},
+            {"name": "SHA256SUMS", "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/SHA256SUMS"},
+            {"name": "SHA256SUMS.sig", "browser_download_url": "https://github.com/coreydwillis/psycoopdx/releases/download/v9.9.9/SHA256SUMS.sig"}
+          ]}]
+        """.data(using: .utf8)!
+        let upd = try XCTUnwrap(try Updates.parseLatestRelease(from: json, currentTag: "v1.0.0"))
+        XCTAssertEqual(upd.sumsURL?.lastPathComponent, "SHA256SUMS")
+        XCTAssertEqual(upd.sigURL?.lastPathComponent, "SHA256SUMS.sig")
+        XCTAssertEqual(upd.assetName, "PsyCoopDX_9.9.9_macOS.dmg")
+        // Without a key, the hash GitHub reports is used as before.
+        let unkeyed = try await Updates.expectedSHA256(for: upd, publicKeyBase64: "")
+        XCTAssertEqual(unkeyed, String(repeating: "ef", count: 32))
+        // With a key, a release without the signed list is refused.
+        let unsigned = ReleaseUpdate(tag: "v9.9.9", title: "", htmlURL: upd.htmlURL, assetName: upd.assetName,
+                                     assetURL: upd.assetURL, prerelease: false, sha256: upd.sha256)
+        do {
+            _ = try await Updates.expectedSHA256(for: unsigned, publicKeyBase64: pub)
+            XCTFail("an unsigned release should be refused")
+        } catch {}
+        XCTAssertEqual(Updates.parseSums("\(digest) *a.dmg\r\nbad line\n")["a.dmg"], digest)
     }
 
     func testUpdatesSecurityRejectsUntrustedHostsAndTraversal() throws {
@@ -139,6 +180,7 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(onlineAt?.host, "relay.example.com")
         XCTAssertEqual(onlineAt?.port, 27779)
 
+        XCTAssertEqual(NetworkUtils.parseOnlineInvite("CAMP-482@relay.example.com:27779#ABCD-EFGH-JKLM-NPQR")?.host, "relay.example.com")
         let onlineURI = NetworkUtils.parseOnlineInvite("psycoop://relay.example.com:27779/CAMP-482")
         XCTAssertEqual(onlineURI?.roomCode, "CAMP-482")
         XCTAssertEqual(onlineURI?.host, "relay.example.com")
@@ -149,6 +191,11 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertNil(NetworkUtils.parseOnlineInvite("CAMP-482\u{0000}@relay.example.com:27779"))
         XCTAssertNil(NetworkUtils.parseOnlineInvite("psycoop://\(String(repeating: "a", count: 165))/CAMP-482"))
 
+        let pinned = NetworkUtils.classifyJoinTarget("CAMP-482@relay.example.com:27779#abcd-efgh-jkmn-pqrs")
+        XCTAssertEqual(pinned.kind, .roomCode)
+        XCTAssertEqual(pinned.roomCode, "CAMP-482")
+        XCTAssertEqual(pinned.hostFingerprint, "ABCDEFGHJKMNPQRS")
+        XCTAssertEqual(NetworkUtils.splitHostFingerprint("CAMP-1@h.example.com#ABCDEFGHJKMNPQR0").fingerprint, "")
         let classifiedOnline = NetworkUtils.classifyJoinTarget("CAMP-482@relay.example.com:27779", relaySpec: "")
         XCTAssertEqual(classifiedOnline.kind, .roomCode)
         XCTAssertTrue(classifiedOnline.ready)

@@ -68,6 +68,24 @@ public:
     void configure_relay(const std::string& relay_host,
                          std::uint16_t relay_port,
                          const std::string& room_code);
+    // The host key fingerprint from an invite (CODE@relay#FINGERPRINT). With it, a client joins
+    // only the host the invite came from.
+    void set_relay_host_pin(const std::string& pin) { relay_host_pin_ = pin; }
+    // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online.
+    std::string online_invite() const;
+    bool relay_host_verified() const { return psynet_.host_verified(); }
+    // Dedicated server: the host is the authority but not a player. It never sends its own
+    // position and reports no level, so no client draws it and nobody treats it as an area host.
+    void set_dedicated_server(bool enabled) { dedicated_server_ = enabled; }
+    bool dedicated_server() const { return dedicated_server_ && role_ == NetworkRole::Host; }
+    // True on the server and on every client of one (the server marks the session).
+    bool server_is_dedicated() const;
+    // Slot i is a player who counts in modes (connected, and not the dedicated server).
+    bool is_mode_player(std::size_t i) const;
+    // The level modes centre on: the host's, or the first player's when the host is a server.
+    std::string anchor_level() const;
+    // The slot whose position anchors arenas: the host, or the first player with a position.
+    std::uint8_t anchor_slot() const;
     void configure_lobby_options(const std::string& server_name,
                                  const std::string& password,
                                  bool public_listing = true);
@@ -277,6 +295,8 @@ public:
     void stop_spectate(EngineAdapter* adapter = nullptr, bool restore_position = true);
     bool is_spectate_allowed_by_mode(std::string* out_mode_label = nullptr) const;
     bool relay_enabled() const { return relay_enabled_; }
+    // The relay accepted this host's room (a TAKEN or rejected code never sets it)
+    bool relay_registered() const { return relay_registered_; }
     const std::string& room_code() const { return relay_room_code_; }
 
     NetworkRole role() const { return role_; }
@@ -319,6 +339,7 @@ private:
     void send_world_events_to_peer(std::uint8_t target_index);
     static std::string world_event_dedup_key(const WorldEvent& ev);
     static bool sanitize_world_event(WorldEvent& ev);
+    bool host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev);
     void flush_dirty_sync_tables();
     void check_peer_timeouts(EngineAdapter& adapter);
     void disconnect_peer(std::uint8_t peer_index, EngineAdapter& adapter, bool notify_others);
@@ -329,6 +350,7 @@ private:
     CharacterId effective_character_for_player(std::uint8_t global_index) const;
     void push_chat_entry(std::uint8_t sender_global_index, std::string sender_name, std::string text);
     static void merge_saved(SavedProgression& dst, const SavedProgression& src);
+    static void clamp_saved_progression(SavedProgression& p);
 
     UdpTransport transport_;
     PsyNet psynet_;
@@ -380,9 +402,12 @@ private:
     bool relay_peer_resolved_ = false;
     Endpoint relay_endpoint_{};
     std::string relay_room_code_;
+    std::string relay_host_name_;
+    std::string relay_host_pin_;
     std::string server_name_;
     std::string password_hash_;
     bool public_listing_ = true;
+    bool dedicated_server_ = false;
     bool lobby_locked_ = false;
     std::unordered_set<std::string> banned_peers_;
     bool host_reconnecting_ = false;
@@ -447,6 +472,15 @@ private:
     std::vector<ActivePing> active_pings_;
     std::vector<std::string> pending_local_hud_;
     std::vector<CollectedRecord> pending_collected_records_;
+    // Per-sender limits on what a client may push into everyone's game and the co-op save.
+    struct SenderBudget {
+        float tokens = 0.0f;
+        double last_sec = -1.0;
+    };
+    std::array<SenderBudget, kMaxPlayers> world_event_budget_{};
+    std::array<SenderBudget, kMaxPlayers> combat_event_budget_{};
+    std::array<SenderBudget, kMaxPlayers> collect_budget_{};
+    static bool take_sender_budget(SenderBudget& b, float capacity, float per_sec);
     std::unordered_map<std::string, WorldEvent> world_events_;
     std::vector<std::string> world_event_order_;
     bool password_prompt_needed_ = false;

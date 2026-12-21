@@ -296,14 +296,30 @@ namespace PsyCoopDX
             {
                 case "hide_and_seek": case "tag": case "figment_hunt": case "king_of_the_mind":
                 case "mental_race": case "infection": case "keep_away": case "floor_is_lava":
-                case "freeze_tag": return true;
+                case "freeze_tag": case "bounty_hunt": case "battle_royale": return true;
                 default: return false;
             }
         }
 
         public static bool UsesSharedScoreGoal(string mode)
         {
-            return mode == "figment_hunt" || mode == "king_of_the_mind" || mode == "keep_away";
+            return mode == "figment_hunt" || mode == "king_of_the_mind" || mode == "keep_away" ||
+                   mode == "bounty_hunt";
+        }
+
+        // The game clamps these modes' round length and score goal to its own limits.
+        static int[] RoundLimits(string mode)
+        {
+            if (mode == "bounty_hunt") return new[] { 45, 360 };
+            if (mode == "battle_royale") return new[] { 60, 360 };
+            return new[] { 30, 600 };
+        }
+
+        static int[] ScoreLimits(string mode)
+        {
+            if (mode == "figment_hunt") return new[] { 50, 1000 };
+            if (mode == "bounty_hunt") return new[] { 100, 1000 };
+            return new[] { 50, 500 };
         }
 
         public static string ModeRulesPreview(string mode, int round, int score, int hiding, int shield)
@@ -311,11 +327,17 @@ namespace PsyCoopDX
             var details = new List<string>();
             if (mode == "hide_and_seek") details.Add(Math.Min(120, Math.Max(5, hiding)) + "s to hide");
             if (mode == "tag") details.Add(Math.Min(10, Math.Max(1, shield)) + "s tag-back shield");
-            if (UsesSharedRoundLength(mode)) details.Add(Math.Min(600, Math.Max(30, round)) + "s round");
+            if (UsesSharedRoundLength(mode))
+            {
+                var r = RoundLimits(mode);
+                int seconds = Math.Min(r[1], Math.Max(r[0], round));
+                details.Add(seconds + (mode == "battle_royale" ? "s after the sky-drop" : "s round"));
+            }
             if (UsesSharedScoreGoal(mode))
-                details.Add(Math.Min(mode == "figment_hunt" ? 1000 : 500, Math.Max(50, score)) + " pts to win");
-            if (mode == "bounty_hunt") details.Add("150s round · 250 pts to win");
-            if (mode == "battle_royale") details.Add("180s after the sky-drop");
+            {
+                var g = ScoreLimits(mode);
+                details.Add(Math.Min(g[1], Math.Max(g[0], score)) + " pts to win");
+            }
             if (mode == "hot_potato") details.Add("Starts with a 15s fuse");
             return string.Join(" · ", details);
         }

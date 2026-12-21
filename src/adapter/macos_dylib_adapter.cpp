@@ -4,11 +4,13 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
 #include "core/config.h"
+#include "core/server_console.h"
 #include "core/profile_settings_sync.h"
 #include "mods/character_asset_cache.h"
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "mods/lua_mod_host.h"
+#include "net/discord_presence.h"
 #include "net/network_manager.h"
 #include "ui/gl_hud_overlay.h"
 #include "ui/ingame_overlay_controller.h"
@@ -709,6 +711,8 @@ struct MacRuntimeState {
     MacOSDylibAdapter adapter;
     CoopNetworkManager net;
     GameModeManager gamemode;
+    ServerConsole console;
+    DiscordPresence discord;
     std::string configured_gamemode = "coop";
     bool gamemode_auto_started = false;
     GameModeFxState gamemode_fx;
@@ -825,6 +829,10 @@ static void tick_from_macos_loop() {
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt, &s.adapter);
+    s.console.tick(dt, s.net, s.gamemode, s.adapter);
+    if (s.discord.due(dt)) {
+        s.discord.update(s.net, s.gamemode, s.adapter.is_lua_ready() ? s.adapter.get_current_level_code() : std::string());
+    }
     s.mods.tick(s.net, s.adapter, dt);
     if (!s.orig_flush_buffer) {
         tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
@@ -1130,6 +1138,22 @@ static void psycoop_macos_on_load() {
         s.gamemode.configure_rules(gr);
     }
     s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
+    s.net.set_dedicated_server(cfg.dedicated_server);
+    if (cfg.dedicated_server) {
+        const std::string invite = (!cfg.relay_host.empty() && !cfg.room_code.empty())
+            ? cfg.room_code + "@" + cfg.relay_host + ":" + std::to_string(cfg.relay_port) : std::string();
+        s.console.configure(cfg.server_console, invite);
+    }
+    {
+        DiscordPresenceSettings ds;
+        ds.app_id = cfg.discord_app_id.empty() ? std::string(kDefaultDiscordAppId) : cfg.discord_app_id;
+        ds.presence = cfg.discord_presence;
+        ds.invites = cfg.discord_invites;
+        ds.relay_host = cfg.relay_host;
+        ds.relay_port = cfg.relay_port;
+        ds.public_listing = cfg.public_listing;
+        s.discord.configure(ds);
+    }
     s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
         s.net.set_local_character(cdef->id, nullptr);
@@ -1166,7 +1190,9 @@ static void psycoop_macos_on_load() {
                 if (initial_mode != GameMode::Coop && initial_mode != GameMode::FreeRoam) {
                     s.gamemode.set_party_playlist(s.net, &s.adapter, true, false);
                 }
-                const std::string ded_msg = "[psycoopdx] Always-On Dedicated Host active (auto-rotating modes + /vote enabled)";
+                const std::string ded_msg = cfg.dedicated_server
+                    ? "[psycoopdx] Dedicated server active: the host is not a player (auto-rotating modes + /vote enabled)"
+                    : "[psycoopdx] Always-On Dedicated Host active (auto-rotating modes + /vote enabled)";
                 write_log_line(ded_msg);
                 g_hud().push_message(ded_msg);
             }
@@ -1174,6 +1200,7 @@ static void psycoop_macos_on_load() {
             write_log_line("[psycoopdx] ERROR: Failed to bind UDP port " + std::to_string(cfg.port));
         }
     } else if (cfg.mode == "client") {
+        s.net.set_relay_host_pin(cfg.host_fingerprint);
         const bool started = (!cfg.relay_host.empty() && !cfg.room_code.empty())
             ? s.net.start_client_via_relay(cfg.relay_host, cfg.relay_port, cfg.room_code, cfg.player_name)
             : s.net.start_client(cfg.host_ip, cfg.port, cfg.player_name);

@@ -8,7 +8,13 @@ class PsyNet {
 public:
     PsyNet();
     ~PsyNet();
-    bool start(UdpTransport&, Endpoint, const std::string&, bool host);
+    // `pin` is the host key fingerprint from an invite. When set, a client accepts only a
+    // host whose key matches it, so the relay can't stand in for the host.
+    bool start(UdpTransport&, Endpoint, const std::string&, bool host, const std::string& pin = "");
+    std::string fingerprint() const;   // host: its own; client: the host key it accepted
+    bool host_verified() const;        // client: the host's key matched the pin
+    bool pin_mismatch() const;         // client: a key was offered that didn't match the pin
+    static std::string fingerprint_of(const std::uint8_t* public_key); // 16 characters
     void reset();
     void request();
     void input(const std::vector<uint8_t>&);

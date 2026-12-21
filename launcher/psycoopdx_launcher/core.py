@@ -335,8 +335,12 @@ GAMEMODE_SUMMARIES: dict[str, tuple[str, str]] = {
 TIMED_MODES = frozenset({
     "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
     "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
+    "bounty_hunt", "battle_royale",
 })
-SHARED_SCORE_MODES = frozenset({"figment_hunt", "king_of_the_mind", "keep_away"})
+SHARED_SCORE_MODES = frozenset({"figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"})
+# The game clamps these modes' round length and score goal to its own limits.
+ROUND_LIMITS = {"bounty_hunt": (45, 360), "battle_royale": (60, 360)}
+SCORE_LIMITS = {"figment_hunt": (50, 1000), "bounty_hunt": (100, 1000)}
 
 
 def mode_rules_preview(mode: str, round_sec: int, score_goal: int, hide_sec: int, shield_sec: int) -> str:
@@ -346,14 +350,12 @@ def mode_rules_preview(mode: str, round_sec: int, score_goal: int, hide_sec: int
     if mode == "tag":
         details.append(f"{max(1, min(10, shield_sec))}s tag-back shield")
     if mode in TIMED_MODES:
-        details.append(f"{max(30, min(600, round_sec))}s round")
+        low, high = ROUND_LIMITS.get(mode, (30, 600))
+        seconds = max(low, min(high, round_sec))
+        details.append(f"{seconds}s after the sky-drop" if mode == "battle_royale" else f"{seconds}s round")
     if mode in SHARED_SCORE_MODES:
-        maximum = 1000 if mode == "figment_hunt" else 500
-        details.append(f"{max(50, min(maximum, score_goal))} pts to win")
-    if mode == "bounty_hunt":
-        details.extend(("150s round", "250 pts to win"))
-    if mode == "battle_royale":
-        details.append("180s after the sky-drop")
+        low, high = SCORE_LIMITS.get(mode, (50, 500))
+        details.append(f"{max(low, min(high, score_goal))} pts to win")
     if mode == "hot_potato":
         details.append("Starts with a 15s fuse")
     return " · ".join(details)
@@ -468,6 +470,7 @@ class LauncherConfig:
     relay_host: str = ""
     relay_port: int = 27779
     room_code: str = ""
+    host_fingerprint: str = ""  # from an invite's #FINGERPRINT; the game then joins only that host
     server_name: str = ""
     lobby_password: str = ""
     public_listing: bool = True
@@ -502,6 +505,8 @@ class LauncherConfig:
     show_radar: bool = True
     compact_hud: bool = False
     dedicated_host: bool = False
+    dedicated_server: bool = False  # host is the authority but not a player (psycoopdx-server)
+    server_console: str = ""  # folder for psycoopdx-server's console commands and status.json
 
 
 COOP_SAVES_DIR = Path.home() / ".local" / "share" / "psycoopdx" / "saves"
@@ -654,6 +659,22 @@ def sanitize_ini_value(value: str, max_len: int = 64) -> str:
     return clean.strip()[:max_len]
 
 
+def kept_ini_settings(ini_path: Path) -> str:
+    """Discord settings a player set by hand, which the launcher has no switch for."""
+    kept: dict[str, str] = {}
+    try:
+        lines = ini_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        m = re.fullmatch(
+            r"\s*(?:(discord_presence|discord_invites)\s*=\s*(true|false|1|0|yes|no|on|off)|(discord_app_id)\s*=\s*([0-9]{17,20}))\s*",
+            line, re.IGNORECASE)
+        if m:
+            kept[(m[1] or m[3]).lower()] = (m[2] or m[4]).lower()
+    return "".join(f"{k} = {v}\n" for k, v in kept.items())
+
+
 def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
     ini_path = game_dir / "psycoopdx.ini"
     mode = cfg.mode if cfg.mode in ("host", "client", "standby") else "standby"
@@ -669,6 +690,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
     relay_host = sanitize_ini_value(cfg.relay_host, 64)
     relay_port = cfg.relay_port if 1 <= int(cfg.relay_port) <= 65535 else 27779
     room_code = "".join(ch for ch in (cfg.room_code or "") if ch.isalnum() or ch in "-_")[:32]
+    host_fingerprint = "".join(ch for ch in (cfg.host_fingerprint or "") if ch.isalnum())[:16]
     server_name = sanitize_ini_value(cfg.server_name, 48).replace("|", "-")
     lobby_password = sanitize_ini_value(cfg.lobby_password, 64)
     save_slot = "".join(ch for ch in (cfg.coop_save_slot or "").lower() if ch.isalnum() or ch in "_-")[:24]
@@ -699,6 +721,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"relay_host = {relay_host}\n"
         f"relay_port = {relay_port}\n"
         f"room_code = {room_code}\n"
+        f"host_fingerprint = {host_fingerprint}\n"
         f"server_name = {server_name}\n"
         f"public_listing = {'true' if cfg.public_listing else 'false'}\n"
         f"unlock_all_powers = {'true' if cfg.unlock_all_powers else 'false'}\n"
@@ -731,6 +754,9 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"show_radar = {'true' if cfg.show_radar else 'false'}\n"
         f"compact_hud = {'true' if cfg.compact_hud else 'false'}\n"
         f"dedicated_host = {'1' if cfg.dedicated_host else '0'}\n"
+        f"dedicated_server = {'1' if cfg.dedicated_server else '0'}\n"
+        f"server_console = {sanitize_ini_value(cfg.server_console, 512)}\n"
+        + kept_ini_settings(ini_path)
     )
     ini_path.write_text(content, encoding="utf-8")
     return ini_path
@@ -798,7 +824,9 @@ def _gamescope_available() -> bool:
     return shutil.which("gamescope") is not None
 
 
-def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
+def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = False) -> subprocess.Popen:
+    """Starts the game. headless=True (psycoopdx-server) skips Gamescope and turns sound off;
+    the caller points DISPLAY at a virtual screen."""
     binary = game_dir / "Psychonauts"
     if not binary.is_file():
         if (game_dir / "Psychonauts.exe").is_file():
@@ -842,6 +870,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     safe_relay_host = sanitize_ini_value(cfg.relay_host, 64)
     safe_relay_port = cfg.relay_port if 1 <= int(cfg.relay_port) <= 65535 else 27779
     safe_room_code = "".join(ch for ch in (cfg.room_code or "") if ch.isalnum() or ch in "-_")[:32]
+    safe_fingerprint = "".join(ch for ch in (cfg.host_fingerprint or "") if ch.isalnum())[:16]
     safe_server_name = sanitize_ini_value(cfg.server_name, 48).replace("|", "-")
     safe_password = sanitize_ini_value(cfg.lobby_password, 64)
 
@@ -855,8 +884,17 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         )
         apply_inherited_linux_openal_fix(game_dir, pl_settings.linux_use_system_openal)
 
-    want_gamescope = (pl_settings.use_gamescope if pl_settings.found else True) and _gamescope_available()
+    want_gamescope = (
+        not headless
+        and (pl_settings.use_gamescope if pl_settings.found else True)
+        and _gamescope_available()
+    )
     inherited_env = build_inherited_linux_env(pl_settings, using_gamescope=want_gamescope)
+    if headless:
+        # No speakers on a server: OpenAL Soft and SDL both have silent drivers
+        inherited_env["ALSOFT_DRIVERS"] = "null"
+        inherited_env["SDL_AUDIODRIVER"] = "dummy"
+        inherited_env["SDL_VIDEODRIVER"] = "x11"
 
     compat_sdl_dir = Path("/app/share/psycoopdx/lib32")
     has_flatpak_sdl_compat = is_flatpak() and (compat_sdl_dir / "libSDL-1.2.so.0").is_file()
@@ -915,6 +953,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_RELAY_HOST={safe_relay_host}",
         f"PSYCOOP_RELAY_PORT={safe_relay_port}",
         f"PSYCOOP_ROOM_CODE={safe_room_code}",
+        f"PSYCOOP_HOST_FINGERPRINT={safe_fingerprint}",
         f"PSYCOOP_SERVER_NAME={safe_server_name}",
         f"PSYCOOP_PASSWORD={safe_password}",
         f"PSYCOOP_RELAY_ONLY={'1' if cfg.relay_only or os.environ.get('PSYCOOP_RELAY_ONLY') == '1' else '0'}",
@@ -949,6 +988,8 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_SHOW_RADAR={'1' if cfg.show_radar else '0'}",
         f"PSYCOOP_COMPACT_HUD={'1' if cfg.compact_hud else '0'}",
         f"PSYCOOP_DEDICATED_HOST={'1' if cfg.dedicated_host else '0'}",
+        f"PSYCOOP_DEDICATED_SERVER={'1' if cfg.dedicated_server else '0'}",
+        f"PSYCOOP_SERVER_CONSOLE={sanitize_ini_value(cfg.server_console, 512)}",
     ]
     if is_steam_install:
         launch_settings.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])

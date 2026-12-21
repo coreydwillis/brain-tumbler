@@ -22,6 +22,7 @@ struct CoopConfig {
     std::string relay_host;           // Optional PsyNet open-source online relay hostname/IP
     std::uint16_t relay_port = 27779; // Default PsyCoopRelayServer UDP port
     std::string room_code;            // Online room code registered with/joined via PsyNet relay
+    std::string host_fingerprint;     // Host key fingerprint from an invite (CODE@relay#FINGERPRINT)
     std::string server_name;          // Optional public lobby display name in Online Server Browser
     std::string lobby_password;       // Optional password (hashed via SHA-256 before UDP handshake)
     bool public_listing = true;       // Show room in PsyNet public server browser when using relay
@@ -55,6 +56,11 @@ struct CoopConfig {
     bool show_radar = true;           // Show circular Psychic Compass Radar HUD overlay (#67)
     bool compact_hud = false;         // Compact HUD layout: hides bottom hotkey strip & trims status bar (#67)
     bool dedicated_host = false;      // Always-On Dedicated Host mode (auto-rotates party modes + /vote enabled)
+    bool dedicated_server = false;    // Dedicated server: host is the authority but not a player (implies dedicated_host)
+    std::string server_console;       // Folder psycoopdx-server uses for console commands and status.json
+    bool discord_presence = true;     // Show "Playing PsyCoopDX" in Discord (needs the Discord desktop app)
+    bool discord_invites = true;      // Add Discord's Join / Invite to Join buttons for online rooms
+    std::string discord_app_id;       // Overrides the built-in Discord application (digits only)
 };
 
 inline bool parse_bool_str(const std::string& val, bool fallback) {
@@ -112,6 +118,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "relay_host") cfg.relay_host = val;
             else if (key == "relay_port") cfg.relay_port = parse_port_str(val, cfg.relay_port);
             else if (key == "room_code") cfg.room_code = val;
+            else if (key == "host_fingerprint") cfg.host_fingerprint = val;
             else if (key == "server_name") cfg.server_name = val;
             else if (key == "password" || key == "lobby_password") cfg.lobby_password = val;
             else if (key == "public_listing" || key == "public") cfg.public_listing = parse_bool_str(val, cfg.public_listing);
@@ -147,6 +154,11 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
             else if (key == "show_radar" || key == "radar") cfg.show_radar = parse_bool_str(val, cfg.show_radar);
             else if (key == "compact_hud" || key == "compact") cfg.compact_hud = parse_bool_str(val, cfg.compact_hud);
             else if (key == "dedicated_host" || key == "always_on_host") cfg.dedicated_host = parse_bool_str(val, cfg.dedicated_host);
+            else if (key == "dedicated_server") cfg.dedicated_server = parse_bool_str(val, cfg.dedicated_server);
+            else if (key == "server_console") cfg.server_console = val;
+            else if (key == "discord_presence" || key == "discord") cfg.discord_presence = parse_bool_str(val, cfg.discord_presence);
+            else if (key == "discord_invites") cfg.discord_invites = parse_bool_str(val, cfg.discord_invites);
+            else if (key == "discord_app_id") cfg.discord_app_id = val;
         }
     }
 
@@ -164,11 +176,19 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "psycoopdx.ini"
     if (const char* v = std::getenv("PSYCOOP_RELAY_HOST")) cfg.relay_host = v;
     if (const char* v = std::getenv("PSYCOOP_RELAY_PORT")) cfg.relay_port = parse_port_str(v, cfg.relay_port);
     if (const char* v = std::getenv("PSYCOOP_ROOM_CODE")) cfg.room_code = v;
+    if (const char* v = std::getenv("PSYCOOP_HOST_FINGERPRINT")) cfg.host_fingerprint = v;
     if (const char* v = std::getenv("PSYCOOP_SERVER_NAME")) cfg.server_name = v;
     if (const char* v = std::getenv("PSYCOOP_PASSWORD")) cfg.lobby_password = v;
     if (const char* v = std::getenv("PSYCOOP_SHOW_RADAR")) cfg.show_radar = parse_bool_str(v, cfg.show_radar);
     if (const char* v = std::getenv("PSYCOOP_COMPACT_HUD")) cfg.compact_hud = parse_bool_str(v, cfg.compact_hud);
     if (const char* v = std::getenv("PSYCOOP_DEDICATED_HOST")) cfg.dedicated_host = parse_bool_str(v, cfg.dedicated_host);
+    if (const char* v = std::getenv("PSYCOOP_DEDICATED_SERVER")) cfg.dedicated_server = parse_bool_str(v, cfg.dedicated_server);
+    if (const char* v = std::getenv("PSYCOOP_SERVER_CONSOLE")) cfg.server_console = v;
+    if (cfg.mode != "host") cfg.dedicated_server = false;
+    if (cfg.dedicated_server) cfg.dedicated_host = true;
+    if (const char* v = std::getenv("PSYCOOP_DISCORD_PRESENCE")) cfg.discord_presence = parse_bool_str(v, cfg.discord_presence);
+    if (const char* v = std::getenv("PSYCOOP_DISCORD_INVITES")) cfg.discord_invites = parse_bool_str(v, cfg.discord_invites);
+    if (const char* v = std::getenv("PSYCOOP_DISCORD_APP_ID")) cfg.discord_app_id = v;
     if (const char* v = std::getenv("PSYCOOP_PUBLIC")) cfg.public_listing = parse_bool_str(v, cfg.public_listing);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_POWERS")) cfg.unlock_all_powers = parse_bool_str(v, cfg.unlock_all_powers);
     if (const char* v = std::getenv("PSYCOOP_UNLOCK_ALL_ITEMS")) cfg.unlock_all_items = parse_bool_str(v, cfg.unlock_all_items);
