@@ -37,7 +37,8 @@ inline float ui_scale_factor(int screen_w, int screen_h, int percent) {
     const float automatic = std::clamp(h / 720.0f, 0.75f, 4.0f);
     const float wanted = automatic * static_cast<float>(valid_ui_scale(percent)) / 100.0f;
     const float fits = std::min(h / 420.0f, w / 640.0f);
-    return std::clamp(std::min(wanted, fits), 0.5f, 6.0f);
+    // The fit always wins, even over the smallest size, so a tiny window still shows the whole menu
+    return std::min(std::clamp(wanted, 0.5f, 6.0f), fits);
 }
 
 } // namespace psycoop
