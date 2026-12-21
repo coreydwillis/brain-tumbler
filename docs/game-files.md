@@ -92,6 +92,27 @@ A model can hold simpler copies of itself for use far away. Drawing them all put
 
 This was worked out from the bear, cougar, squirrel and salamander in `CAGP.ppf`. Other models haven't been checked.
 
+#### Joints and Skin
+
+Each joint in the tree is a `u16` number, a `u32` name length, the name, six floats, 2 unknown bytes and a `u32` child count, then the children. The floats are the position and the rotation in degrees (x, then y, then z) from the parent joint. A `u32` joint count comes before the tree. A file can have more than one tree: Raz's hat and backpack have their own.
+
+After a part's indices come two more indices, then:
+
+1. `u16` 0, `u16` number of joints the part uses, `u16` most joints per point (1 or 2)
+2. A `u16` for each joint. Add `0x1000` for the second tree, `0x2000` for the third
+3. 56 bytes for each joint, unknown
+4. 12 bytes a point: 4 bytes, then two floats that add up to 1. The third byte picks the joint for the first float and the second byte the joint for the second float, both from the list in step 2
+
+This was checked by posing all 100 playable characters with their own animations. Characters made to stand come out with their feet at height 0.
+
+### Character Size and Height
+
+`visual_scale` in `src/mods/character_registry.h` is the size a character is drawn at. The sizes keep the model under about 300 units tall and 340 wide while it stands and walks. Raz is 123 tall and Sasha 261.
+
+`SetScale` sizes the whole object and `SetSkeletonScale` the bones inside it, and the game multiplies them. Use one, not both.
+
+A model is placed with its origin at Raz's feet. Some animations go below that, so `__psycoop_anim_lift` in `src/adapter/lua_bridge_script.h` lists how far to raise the model for each one. The value is the middle of the lowest points over the animation, in the model's own units. To raise another character, add its animation there. If the character has an animation of itself standing, use that instead: Fred sat at a table in his old ones.
+
 ## Character Portraits
 
 The launcher windows made portraits for their character picker from the player's own game files, so none are in the repository. The windows are gone and nothing shows portraits now. The Linux and macOS code is kept for a picker in the game; the Windows code went with its window, and is in the history before it was removed:
@@ -140,7 +161,7 @@ When a character has no fitting animation, `src/mods/character_asset_cache.h` ca
 - `kRetargets` converts another character's animation to this skeleton.
 - `kMerges` completes an animation that covers only part of the body, such as a nod, with the character's idle animation.
 
-Raise the number in the `.psycoopdx_cache_v18` marker after changing which files are extracted or built. Otherwise players who already have the older files won't get the new ones. Some animations aren't in any level's `.apf` list. Leave the `.apf` name empty for those, and they're found through the package's own folder list.
+Raise the number in the `.psycoopdx_cache_v19` marker after changing which files are extracted or built. Otherwise players who already have the older files won't get the new ones. Some animations aren't in any level's `.apf` list. Leave the `.apf` name empty for those, and they're found through the package's own folder list.
 
 ## Sounds and Voice Lines
 

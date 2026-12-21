@@ -1,0 +1,104 @@
+// Playable characters stand on the ground and fit on the screen: size and height of the model.
+
+#include "adapter/lua_bridge_script.h"
+
+extern "C" {
+#include "lauxlib.h"
+#include "lualib.h"
+}
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+#define PSY_CHECK(cond)                                                                          \
+    do {                                                                                         \
+        if (!(cond)) {                                                                           \
+            std::cerr << "CHECK FAILED (" << __FILE__ << ":" << __LINE__ << "): " #cond "\n";     \
+            std::abort();                                                                        \
+        }                                                                                        \
+    } while (false)
+
+using namespace psycoop;
+
+namespace {
+
+std::string all_helpers() {
+    std::string lua;
+    for (const char* chunk : kSharedLuaHelperChunks) lua += chunk;
+    return lua;
+}
+
+void run(const std::string& script) {
+    lua_State* L = luaL_newstate();
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    lua_pop(L, 1);
+    const bool ok = luaL_dostring(L, script.c_str()) == LUA_OK;
+    if (!ok) std::cerr << lua_tostring(L, -1) << "\n";
+    PSY_CHECK(ok);
+    lua_close(L);
+}
+
+void test_scale_and_lift() {
+    const std::string lua = all_helpers();
+    const auto begin = lua.find("function __psycoop_scale_entity");
+    const auto end = lua.find("function __psycoop_set_player_scale");
+    PSY_CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
+    run(R"(
+        local bones, object = 1, 1
+        function SetSkeletonScale(e, s) bones = s end
+        function SetScale(e, s) object = s end
+    )" + lua.substr(begin, end - begin) + R"(
+        -- The game multiplies the two sizes, so only one may be set
+        __psycoop_scale_entity({}, 0.5)
+        assert(bones * object == 0.5)
+        SetSkeletonScale = nil
+        bones = 1
+        __psycoop_scale_entity({}, 0.5)
+        assert(bones * object == 0.5)
+
+        local lift = __psycoop_ground_lift
+        local sit = "anims/jasper/breathidle.jan"
+        local fly = "anims/jasper/flyidle.jan"
+        assert(__psycoop_anim_lift[sit] == 166)
+        assert(lift("local", "anims/lili/lili_waitcycle.jan", 1) == 0) -- stands on the ground already
+        assert(lift("local", nil, nil) == 0)
+        assert(lift(1, sit, 0.5) == 83)              -- raised at once when it appears, at its drawn size
+        local a = lift(1, fly, 0.5)
+        assert(a > 83 and a < 239)                   -- then moves there over a few frames
+        for i = 1, 30 do a = lift(1, fly, 0.5) end
+        assert(a == 239)
+        for i = 1, 30 do a = lift(1, "", 0.5) end
+        assert(a == 0)
+        __psycoop_player_scale_pct = 50              -- the host's Character Scale
+        assert(lift(2, sit, 0.5) == 41.5)
+        __psycoop_player_scale_pct = 400
+        assert(lift(3, sit, 1) == 166 * 1.75)
+    )");
+}
+
+void test_both_kinds_are_raised() {
+    const std::string lua = all_helpers();
+    PSY_CHECK(lua.find("__psycoop_ground_lift(\"local\", __psycoop_local_avatar_anim, __psycoop_local_visual_scale)") != std::string::npos);
+    PSY_CHECK(lua.find("__psycoop_ground_lift(id, __psycoop_puppet_anims[id], __psycoop_puppet_visual_scale[id])") != std::string::npos);
+    PSY_CHECK(lua.find("SetPosition(puppet, x, y, z)") == std::string::npos);
+    PSY_CHECK(lua.find("SetPosition(__psycoop_local_avatar, x, y, z)") == std::string::npos);
+}
+
+void test_sizes() {
+    for (const auto& c : CharacterRegistry::builtins()) {
+        PSY_CHECK(c.visual_scale > 0.1f && c.visual_scale <= 6.0f);
+        // These only ever sit at a table in Waterloo World, which put them in the floor
+        for (const auto* anim : {&c.npc_idle_anim, &c.npc_move_anim, &c.npc_jump_anim, &c.npc_action_anim, &c.npc_hurt_anim, &c.npc_emote_anim})
+            PSY_CHECK(anim->find("fred_wwidle") == std::string::npos && anim->find("fred_bonaparte/talkdown") == std::string::npos);
+    }
+}
+
+} // namespace
+
+int main() {
+    test_scale_and_lift();
+    test_both_kinds_are_raised();
+    test_sizes();
+    std::cout << "test_character_fit: ok\n";
+}
