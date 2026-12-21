@@ -24,7 +24,7 @@ Discord invites need the Discord desktop app. The browser version of Discord can
 
 ## Setting up the Discord application (maintainers)
 
-Discord shows the game under a Discord application that the project owns. Until its Application ID is set, Discord support stays off.
+Discord shows the game under a Discord application that the project owns. Its Application ID is set (PsyCoopDX, 1584431679290875946). If it ever changes, update the places below.
 
 1. Go to the [Discord Developer Portal](https://discord.com/developers/applications), choose **New Application**, and name it **PsyCoopDX** (this is the name players see after "Playing").
 2. Under **Rich Presence → Art Assets**, upload the app icon (`packaging/psycoopdx-256.png` scaled to 512×512 works) with the key `logo`.

@@ -9,7 +9,7 @@ import Darwin
 public enum DiscordJoin {
     // The Discord application that shows as "Playing PsyCoopDX". Public, not a secret. Empty keeps
     // Discord joins off. Keep in step with src/net/discord_presence.h and the other launchers.
-    public static let appId = ""
+    public static let appId = "1584431679290875946"
 
     static let opHandshake: UInt32 = 0, opFrame: UInt32 = 1, opClose: UInt32 = 2, opPing: UInt32 = 3, opPong: UInt32 = 4
     static let maxFrameBytes = 64 * 1024
