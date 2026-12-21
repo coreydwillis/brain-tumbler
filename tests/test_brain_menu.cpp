@@ -10,7 +10,9 @@ extern "C" {
 }
 
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <thread>
 
@@ -35,6 +37,9 @@ constexpr const char* kLevel = R"lua(
     function RegisterTriggerVolume(ls, name) triggers[name] = 1 end
     function PauseMenuControlHandler(n) paused = n end
     function MainMenuProcessSelection(n) picked = n end
+    turned = {0, 90, 0}
+    function GetOrientation(e) return turned[1], turned[2], turned[3] end
+    function SetOrientation(e, x, y, z) turned = {x, y, z} end
     function new_level(saved_game)
         triggers = {tv_door1 = 1, tv_door4 = 1}
         local ls = {Doors = {[1] = {}, [4] = {}}, DoorCrackedIdleAnim = {"a", "b", "c", "d"}, bStartPressed = 1}
@@ -57,6 +62,8 @@ constexpr const char* kLevel = R"lua(
     Global = {StringTable = {Global = {GLZZ001TO = "New Game", GLZZ004TO = "Press /AButton/ for Options"}},
               player = {doNothing = function() raz = "Nothing" end, setNewAction = function(self, a) raz = a end}}
 )lua";
+
+bool new_games_have_raz = true;
 
 class MenuGame final : public EngineAdapter {
 public:
@@ -91,6 +98,11 @@ public:
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string& code) override { warped = code; }
+    bool set_local_character(CharacterId c) override {
+        if (!has_player) return false;
+        shown.push_back(c);
+        return true;
+    }
     bool execute_game_lua(const std::string& chunk) override {
         if (chunk.find("brain_menu") != std::string::npos || chunk.find("menu_door") != std::string::npos) run(chunk);
         return true;
@@ -104,6 +116,8 @@ public:
 
     std::string level = "STMU";
     std::string warped;
+    bool has_player = new_games_have_raz;
+    std::vector<CharacterId> shown;
     lua_State* L;
 };
 
@@ -115,9 +129,10 @@ struct Player {
     QuickMenuOverlayState list;
     std::vector<CoopConfig> started;
 
-    explicit Player(CoopConfig cfg, int saved_game = 1) {
+    explicit Player(CoopConfig cfg, int saved_game = 1, const std::string& settings = "") {
         cfg.mode = "menu";
         game.run("new_level(" + std::to_string(saved_game) + ")");
+        menu.set_settings_file(settings);
         menu.configure(cfg, [this](const CoopConfig& c) {
             started.push_back(c);
             net.configure_world_entry(c.skip_intro, c.keep_cutscenes, c.start_level);
@@ -249,11 +264,53 @@ void test_held_key_and_player() {
     p.press(&OverlayKeySnapshot::escape);
     p.frames(4);
 
+    const auto& all = CharacterRegistry::builtins();
+    p.open_door(3);
+    PSY_CHECK(p.list.items[0] == "Your Name: Raz" && p.list.selected_index == 1 && p.list.shortcuts[1] == "PICKED");
+    PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == CharacterId::Raz);
+    p.press(&OverlayKeySnapshot::down);
+    PSY_CHECK(p.list.selected_index == 2);
+    PSY_CHECK(p.list.subtitle == "On the brain: " + all[1].display_name + "  (2 of " + std::to_string(all.size()) + ")");
+    // Scrolling past doesn't load each model. Stopping on one shows it, turning.
+    PSY_CHECK(p.game.shown.back() == CharacterId::Raz);
+    p.frames(6);
+    PSY_CHECK(p.game.shown.back() == all[1].id);
+    PSY_CHECK(p.game.get("turned[2]") != "90");
+    // Going back shows the picked character again and turns Raz back
+    p.press(&OverlayKeySnapshot::escape);
+    p.frames(4);
+    PSY_CHECK(p.game.shown.back() == CharacterId::Raz && p.game.get("turned[2]") == "90");
+
     p.open_door(3);
     p.press(&OverlayKeySnapshot::down);
-    PSY_CHECK(p.list.selected_index == 1);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(!p.menu.is_open() && p.menu.character() == CharacterRegistry::builtins()[1].short_name);
+    PSY_CHECK(!p.menu.is_open() && p.menu.character() == all[1].short_name);
+    p.frames(2);
+    PSY_CHECK(p.game.shown.back() == all[1].id); // and it stays on the brain
+
+    // Changing the name
+    p.open_door(3);
+    PSY_CHECK(p.list.selected_index == 2); // opens on the picked character
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.chat.open && p.chat.prompt_title == "YOUR NAME" && p.chat.input_text == "Raz");
+    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::backspace);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.chat.open && p.chat.recent_lines[0].find("empty") != std::string::npos);
+    p.type("lili");
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.open && p.list.items[0] == "Your Name: lili" && p.menu.choices().player_name == "lili");
+
+    // No Raz yet, such as on the title screen: it tries again until there is one
+    new_games_have_raz = false;
+    Player q(base_config(27957));
+    new_games_have_raz = true;
+    q.frames(12);
+    PSY_CHECK(q.game.shown.empty());
+    q.game.has_player = true;
+    q.frames(12);
+    PSY_CHECK(q.game.shown.size() == 1 && q.game.shown[0] == CharacterId::Raz);
 }
 
 void test_online_choices() {
@@ -261,13 +318,76 @@ void test_online_choices() {
     cfg.relay_host = "relay.example.com";
     Player p(cfg);
     p.open_door(1);
-    PSY_CHECK(p.list.items.size() == 3 && p.list.shortcuts[1] == "OFF"); // no room code: a local game
-    p.press(&OverlayKeySnapshot::down);
+    // Start, Mode, World, Story, Online, Room Name, Password, Back. No room code: a local game.
+    PSY_CHECK(p.list.items.size() == 8 && p.list.items[4] == "Play Online" && p.list.shortcuts[4] == "OFF");
+    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.items.size() == 4 && p.list.shortcuts[1] == "ON");
-    p.press(&OverlayKeySnapshot::up);
+    PSY_CHECK(p.list.items.size() == 9 && p.list.shortcuts[4] == "ON" && p.list.items[5] == "Show in Public List");
+    for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "host" && p.started[0].room_code.size() >= 7);
+}
+
+void test_host_settings() {
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_menu.ini").string();
+    std::remove(file.c_str());
+    CoopConfig cfg = base_config(27958);
+    cfg.relay_host = "relay.example.com";
+    cfg.server_name.clear();
+    {
+        Player p(cfg, 1, file);
+        p.open_door(1);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign" && p.list.items[2] == "Start In: Campgrounds");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Hide & Seek");
+        PSY_CHECK(p.list.items[3] == "Play Online"); // Story Cutscenes is only for the story
+        p.press(&OverlayKeySnapshot::left);
+        p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.list.items[2] == "Start In: " + WorldRegistry::builtins().back().display_name);
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter); // Play Online
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter); // not in the public list
+        PSY_CHECK(p.list.shortcuts[3] == "ON" && p.list.shortcuts[4] == "OFF");
+        p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[5] == "Room Name: Raz's Game");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.chat.prompt_title == "ROOM NAME");
+        p.type("camp");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[5] == "Room Name: camp");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.chat.prompt_title == "ROOM PASSWORD" && p.chat.mask_input);
+        p.type("pw");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.shortcuts[6] == "SET");
+    }
+    {
+        // A new launch remembers everything but the password
+        Player p(cfg, 1, file);
+        p.open_door(1);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout" && p.list.shortcuts[3] == "ON" &&
+                  p.list.shortcuts[4] == "OFF" && p.list.items[5] == "Room Name: camp" && p.list.shortcuts[6] == "NONE");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].gamemode == "freeroam" &&
+                  p.started[0].start_level == WorldRegistry::builtins().back().code && p.started[0].server_name == "camp" &&
+                  !p.started[0].public_listing && !p.started[0].room_code.empty());
+    }
+    // Unknown names from another version are ignored
+    {
+        FILE* f = std::fopen(file.c_str(), "w");
+        std::fputs("name = Sasha\ncharacter = nobody\ngamemode = nothing\nstart_level = XXXX\n", f);
+        std::fclose(f);
+        Player p(cfg, 1, file);
+        PSY_CHECK(p.menu.choices().player_name == "Sasha" && p.menu.choices().character == "raz" &&
+                  p.menu.choices().gamemode == "coop" && p.menu.choices().start_level == "CAMA");
+    }
+    std::remove(file.c_str());
 }
 
 void test_join_browser() {
@@ -440,6 +560,7 @@ int main() {
     test_doors();
     test_held_key_and_player();
     test_online_choices();
+    test_host_settings();
     test_join_browser();
     test_host_and_join();
     test_cancel_join();
