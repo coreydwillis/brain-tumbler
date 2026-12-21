@@ -437,6 +437,16 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(len(versions["src/net/packet.h"]), 1)
         self.assertTrue(all(found == versions["src/net/packet.h"] for found in versions.values()), versions)
 
+    def test_every_launcher_refreshes_the_online_list_by_itself(self):
+        root = Path(__file__).resolve().parent.parent
+        sources = {
+            "launcher/psycoopdx_launcher/__main__.py": r"\nONLINE_REFRESH_SECONDS = (\d+)",
+            "platforms/windows/launcher/LauncherForm.cs": r"OnlineRefreshSeconds = (\d+);",
+            "platforms/macos/Sources/PsyCoopDX/App.swift": r"onlineRefreshSeconds: UInt64 = (\d+)\n",
+        }
+        for path, pattern in sources.items():
+            self.assertEqual(re.findall(pattern, (root / path).read_text(encoding="utf-8")), ["5"], path)
+
     def test_every_launcher_can_change_and_reset_the_psynet_server(self):
         root = Path(__file__).resolve().parent.parent
         for path in (
@@ -863,6 +873,7 @@ class LauncherSecurityTests(unittest.TestCase):
 
     def test_existing_portrait_cache_extracts_new_atlas_portraits(self):
         import struct
+        import zlib
         from psycoopdx_launcher import portraits
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -871,10 +882,12 @@ class LauncherSecurityTests(unittest.TestCase):
             pack_dir = root / "WorkResource" / "PCLevelPackFiles"
             cache.mkdir()
             pack_dir.mkdir(parents=True)
-            old_roster = sorted(portraits.CHARACTER_PORTRAIT_SOURCES.keys() - portraits._ATLAS_CHARACTERS)
+            old_roster = sorted(portraits.CHARACTER_PORTRAIT_SOURCES.keys() - portraits._REQUIRED_CHARACTERS)
             for cid in old_roster:
                 (cache / f"{cid}.png").write_bytes(b"existing image")
-            (cache / ".portraits_v1").write_text("extracted=60", encoding="utf-8")
+            for cid in portraits._MODEL_CHARACTERS:  # older versions cached a piece of the skin
+                (cache / f"{cid}.png").write_bytes(b"old crop")
+            (cache / ".portraits_v2").write_text("extracted=68", encoding="utf-8")
 
             atlases = {}
             for cid in portraits._ATLAS_CHARACTERS:
@@ -885,8 +898,29 @@ class LauncherSecurityTests(unittest.TestCase):
                 header = struct.pack("<11I", 0, 0, 0, 0, width, height, 1, 0, 0, 0, 0)
                 entry = struct.pack("<H", len(name)) + name + header + bytes([5, 20, 100, 255]) * (width * height)
                 atlases.setdefault(packs[0], bytearray(b"TPAK")).extend(entry)
+            models = bytearray(b"MPAK")
+            for cid in portraits._MODEL_CHARACTERS:
+                packs, path = portraits.CHARACTER_PORTRAIT_SOURCES[cid]
+                textures, _, _, (x, y, z), half = portraits._MODEL_VIEWS[path]
+                self.assertEqual(packs, ("CAGP.ppf",))
+                for texture in {t for t in textures if t}:
+                    name = f"textures\\characters\\{texture}.dds".replace("/", "\\").encode("ascii") + b"\0"
+                    header = struct.pack("<11I", 0, 0, 0, 0, 16, 16, 1, 0, 0, 0, 0)
+                    atlases.setdefault("CAGP.ppf", bytearray(b"TPAK")).extend(
+                        struct.pack("<H", len(name)) + name + header + bytes([5, 20, 100, 255]) * 256)
+                # One square on the point the camera looks at, with a front and a back
+                corners = [(x - half / 2, y - half / 2, z), (x + half / 2, y - half / 2, z),
+                           (x - half / 2, y + half / 2, z), (x + half / 2, y + half / 2, z)]
+                plb = b"CYSP"
+                for _ in textures:
+                    plb += struct.pack("<I", 4) + b"".join(struct.pack("<3fI", *corner, 0) for corner in corners)
+                    plb += struct.pack("<IIf", 0, 1, 1.0) + struct.pack("<8h", *[16000] * 8)
+                    plb += struct.pack("<III10H", 0, 10, 4, 0, 1, 2, 3, 3, 1, 1, 0, 3, 2)
+                plb += bytes(64)
+                name = path.replace("/", "\\").encode("ascii") + b"\0"
+                models += struct.pack("<H", len(name)) + name + struct.pack("<HI", 3, len(plb)) + plb
             for name, data in atlases.items():
-                (pack_dir / name).write_bytes(data + b"MPAK")
+                (pack_dir / name).write_bytes(data + (models if name == "CAGP.ppf" else b"MPAK"))
 
             extracted = portraits.extract_character_portraits(root, cache)
             self.assertEqual(set(extracted), set(portraits.CHARACTER_PORTRAIT_SOURCES))
@@ -895,7 +929,29 @@ class LauncherSecurityTests(unittest.TestCase):
                 _, path = portraits.CHARACTER_PORTRAIT_SOURCES[cid]
                 size = portraits._ATLAS_CROPS[path][2]
                 self.assertEqual(struct.unpack_from(">II", extracted[cid].read_bytes(), 16), (size, size))
+            for cid in portraits._MODEL_CHARACTERS:
+                png = extracted[cid].read_bytes()
+                self.assertEqual(struct.unpack_from(">II", png, 16), (portraits._MODEL_SIZE,) * 2, cid)
+                length = struct.unpack_from(">I", png, 33)[0]
+                rows = zlib.decompress(png[41 : 41 + length])
+                stride = portraits._MODEL_SIZE * 4 + 1
+                middle = portraits._MODEL_SIZE // 2
+                at = middle * stride + 1 + middle * 4
+                self.assertEqual(rows[at : at + 4], bytes([100, 20, 5, 255]), cid)  # the square, in its texture's color
+                self.assertEqual(rows[1:5], bytes(4), cid)  # nothing in the corner
             self.assertTrue((cache / portraits.PORTRAIT_MARKER).is_file())
+
+    def test_every_launcher_draws_the_animals_from_the_same_angles(self):
+        from psycoopdx_launcher import portraits
+
+        root = Path(__file__).resolve().parent.parent
+        windows = (root / "platforms/windows/launcher/PortraitExtractor.cs").read_text(encoding="utf-8")
+        macos = (root / "platforms/macos/Sources/LauncherCore/Portraits.swift").read_text(encoding="utf-8")
+        for path, (_, yaw, pitch, (x, y, z), half) in portraits._MODEL_VIEWS.items():
+            self.assertIn(f'{{ "{path}", new ModelView({yaw}, {pitch}, {x}, {y}, {z}, {half},', windows)
+            self.assertIn(f'"{path}": ModelView(yaw: {yaw}, pitch: {pitch}, lookAt: ({x}, {y}, {z}), half: {half},', macos)
+        for source in (windows, macos):
+            self.assertIn(portraits.PORTRAIT_MARKER, source)
 
     def test_v0971_modes_portraits_ui_and_emotes(self):
         """Verify v0.9.71: 15 modes (Battle Royale & Free-Roam), local portrait extractor, clean roles, UI polish, and Bobby/Raz taunt."""
