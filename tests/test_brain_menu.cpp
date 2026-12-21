@@ -1,6 +1,7 @@
 // Runs the brain menu's game script in Lua 5.4 against a stand-in for the game's own menu level, and
 // hosts and joins for real on this computer.
 #include "adapter/lua_bridge_script.h"
+#include "net/relay_server.h"
 #include "ui/brain_menu.h"
 
 extern "C" {
@@ -122,6 +123,7 @@ struct Player {
             net.configure_world_entry(c.skip_intro, c.keep_cutscenes, c.start_level);
             net.configure_lobby_options(c.server_name, c.lobby_password, c.public_listing);
             if (c.mode == "host") return net.start_host(c.port, c.player_name);
+            if (uses_relay(c)) return net.start_client_via_relay(c.relay_host, c.relay_port, c.room_code, c.player_name);
             return net.start_client(c.host_ip, c.port, c.player_name);
         });
         frames(3);
@@ -268,6 +270,72 @@ void test_online_choices() {
     PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "host" && p.started[0].room_code.size() >= 7);
 }
 
+void test_join_browser() {
+    PsyCoopRelayServer relay;
+    PSY_CHECK(relay.start(0));
+    CoopConfig cfg = base_config(27956);
+    cfg.relay_host = "127.0.0.1";
+    cfg.relay_port = relay.local_port();
+    Player p(cfg);
+    const auto wait_for_list = [&](const std::string& subtitle) {
+        for (int i = 0; i < 400 && p.list.subtitle != subtitle; ++i) {
+            relay.poll_once();
+            p.frame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        PSY_CHECK(p.list.subtitle == subtitle);
+    };
+
+    p.open_door(2);
+    PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
+    PSY_CHECK(p.list.items == (std::vector<std::string>{"Local Servers", "Join by Code", "Back"}));
+    wait_for_list("No public games right now.");
+
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "JOIN A GAME / LOCAL" && p.list.items.front() == "Online Servers");
+    LanDiscovery broadcaster;
+    PSY_CHECK(broadcaster.open_broadcaster());
+    DiscoveredLobby local;
+    local.server_name = "Local Camp";
+    PSY_CHECK(broadcaster.broadcast_lobby(local, kDefaultDiscoveryPort, "127.0.0.1"));
+    p.frames(4);
+    PSY_CHECK(p.list.items.size() == 4 && p.list.items[2] == "Local Camp");
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.chat.open && p.chat.prompt_title == "JOIN BY CODE");
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "JOIN A GAME / LOCAL" && p.list.selected_index == 1);
+
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    wait_for_list("No public games right now.");
+    p.press(&OverlayKeySnapshot::up); // Select Back while waiting for the next refresh.
+
+    UdpTransport host;
+    PSY_CHECK(host.bind(0));
+    const auto register_room = [&](const std::string& code, const std::string& public_flag, const std::string& name) {
+        const std::string msg = "PSYRELAY1|REGISTER3|" + code + "|2|8|coop|CAMA|Raz|" + public_flag +
+                                "|0|" + name + "|psychonauts|" + std::to_string(kProtocolVersion);
+        PSY_CHECK(host.send_to({"127.0.0.1", cfg.relay_port}, {msg.begin(), msg.end()}));
+        relay.poll_once();
+    };
+    register_room("CAMP-482", "1", "Online Camp");
+    register_room("CAMP-483", "0", "Private Camp");
+
+    wait_for_list("Public games on PsyNet");
+    PSY_CHECK(p.list.items.size() == 4 && p.list.items[2] == "Online Camp" && p.list.shortcuts[2] == "2/8");
+    PSY_CHECK(p.list.items[p.list.selected_index] == "Back");
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" &&
+              p.started[0].relay_host == cfg.relay_host && p.started[0].relay_port == cfg.relay_port);
+    PSY_CHECK(p.net.role() == NetworkRole::Client && p.list.title == "JOINING");
+    p.press(&OverlayKeySnapshot::escape);
+    p.frames(4);
+    p.open_door(2);
+    PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
+}
+
 void test_host_and_join() {
     Player host(base_config(27953));
     host.open_door(1);
@@ -292,6 +360,7 @@ void test_host_and_join() {
     second.frames(4);
 
     second.open_door(2);
+    second.press(&OverlayKeySnapshot::down);
     second.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(second.chat.open && !second.list.open);
     second.type("nope");
@@ -340,6 +409,7 @@ void test_host_and_join() {
 void test_cancel_join() {
     Player p(base_config(27954));
     p.open_door(2);
+    p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     p.type("127.0.0.1:27999"); // nobody there
     p.press(&OverlayKeySnapshot::enter);
@@ -370,6 +440,7 @@ int main() {
     test_doors();
     test_held_key_and_player();
     test_online_choices();
+    test_join_browser();
     test_host_and_join();
     test_cancel_join();
     test_other_modes();

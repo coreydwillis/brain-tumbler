@@ -1,0 +1,26 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace psycoop {
+
+struct OnlineLobby {
+    std::string room_code;
+    std::string name;
+    unsigned players;
+    unsigned capacity;
+    bool has_password;
+    bool compatible;
+};
+
+struct OnlineLobbyList {
+    bool reachable = false;
+    std::vector<OnlineLobby> rooms;
+};
+
+// Resolves the directory and reads its public Psychonauts rooms. Call off the game thread.
+OnlineLobbyList query_online_lobbies(const std::string& host, std::uint16_t port);
+
+} // namespace psycoop

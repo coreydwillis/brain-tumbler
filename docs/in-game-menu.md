@@ -14,7 +14,7 @@ Host or join from Psychonauts' own main menu, the brain with four doors. Choose 
 | 4 | Options | Options (the game's own) |
 
 - **Host** uses the settings from the launcher's Host Game page. You can switch between online and local, and choose whether the room is in the public list.
-- **Join** lists games on your network, and takes a room code, an invite or an address.
+- **Join** opens on public online rooms from the launcher's PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Local Servers** for games on your network, or choose **Join by Code** to enter a room code, invite or address. **Online Servers** takes you back to the public list.
 - **Choose a Character** lasts until you quit the game. The launcher's choice comes back next time.
 
 Raz jumps through the door once hosting or connecting has worked. If it fails, he stays in the menu.
@@ -25,7 +25,6 @@ Up and Down pick, Enter confirms, Esc goes back. Left and Right move ten charact
 
 ## Not Built Yet
 
-- The online room list. Join by code, or use the launcher.
 - Controller and mouse input in the panels
 - Changing the game mode, world and rules
 - Changing your name, and saving anything back to the launcher
