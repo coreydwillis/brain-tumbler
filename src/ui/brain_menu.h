@@ -241,6 +241,10 @@ public:
         return room.name + (details.empty() ? "" : " - " + details) + (room.has_password ? "  (password)" : "");
     }
     bool is_open() const { return panel_ != Panel::None; }
+    // Whether keys pressed now should be kept from the game. Our panels use Esc, Enter and the arrows,
+    // and the game would act on the same keys behind them (Esc opens its own menu). Only while the
+    // game window has focus, so the game's own menus keep working when they are in front.
+    bool hides_game_keys() const { return focused_ && (is_open() || state_ == State::Connecting); }
     const std::string& character() const { return cfg_.character; }
     const CoopConfig& choices() const { return cfg_; }
 
@@ -357,6 +361,7 @@ public:
         }
         update_preview(dt, adapter);
         prev_ = keys;
+        focused_ = keys.focused;
     }
 
 private:
@@ -1276,10 +1281,11 @@ private:
             else out_menu.subtitle = lan_games_.empty() ? "Looking for games on your network..." : "Games on your network";
         } else {
             out_menu.title = "CHOOSE A CHARACTER";
+            out_menu.dock_left = true; // the turning 3D character stays in view to the right
             const auto& all = CharacterRegistry::builtins();
             const int i = selected_ - kFirstCharacterRow;
             if (i >= 0 && static_cast<std::size_t>(i) < all.size()) {
-                out_menu.subtitle = "On the brain: " + all[static_cast<std::size_t>(i)].display_name + "  (" +
+                out_menu.subtitle = "Showing " + all[static_cast<std::size_t>(i)].display_name + "  (" +
                                     std::to_string(i + 1) + " of " + std::to_string(all.size()) + ")";
             } else {
                 out_menu.subtitle = "Playing " + who;
@@ -1356,6 +1362,7 @@ private:
     float turn_deg_ = 0.0f;
     int sent_turn_deg_ = -1;
     OverlayKeySnapshot prev_{};
+    bool focused_ = false; // whether the last tick had keys from the game window
 };
 
 } // namespace psycoop

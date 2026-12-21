@@ -1,6 +1,7 @@
 #pragma once
 
-// Mouse input for the emote wheel, shared by the Windows, Linux and macOS hooks.
+// Mouse input for the emote wheel, shared by the Windows, Linux and macOS hooks. The brain menu's
+// panels use the same hiding, so keys like Esc reach only the panel and not the game behind it.
 //
 // The game takes over the mouse (the cursor never moves), so the wheel can't use a cursor
 // position. Each platform hook passes the game's own mouse events through here instead. While
@@ -54,11 +55,16 @@ public:
 
     // Closes the wheel. Button and key releases may never arrive once another window is in front.
     void focus_lost() {
+        focused_.store(false, std::memory_order_relaxed);
         held_.store(false, std::memory_order_relaxed);
         hidden_keys_.fill(false);
         // Not capturing(): the wheel is still open if the game has only stopped drawing.
         if (capturing_.load(std::memory_order_acquire)) cancelled_.store(true, std::memory_order_relaxed);
     }
+
+    void focus_gained() { focused_.store(true, std::memory_order_relaxed); }
+    // Whether the game window has the keyboard, as far as its focus events have said. Linux only.
+    bool app_focused() const { return focused_.load(std::memory_order_relaxed); }
 
     // For key events on Linux and macOS, from the thread that reads them. Returns whether to hide a
     // key press. A key hidden once stays hidden while it repeats, even after the wheel closes.
@@ -90,6 +96,7 @@ private:
     }
 
     std::atomic<bool> capturing_{false};
+    std::atomic<bool> focused_{true};
     std::atomic<std::int64_t> last_frame_ms_{0};
     std::atomic<int> dx_{0};
     std::atomic<int> dy_{0};
@@ -184,7 +191,10 @@ inline bool filter_sdl12_event(OverlayMouse& mouse, const std::uint8_t* event) {
     const bool hide = mouse.capturing();
     switch (event[0]) {
     case 1: // SDL_ACTIVEEVENT: type, gain, state. 2 is SDL_APPINPUTFOCUS.
-        if (event[1] == 0 && (event[2] & 2) != 0) mouse.focus_lost();
+        if ((event[2] & 2) != 0) {
+            if (event[1] == 0) mouse.focus_lost();
+            else mouse.focus_gained();
+        }
         return false;
     case 2:   // SDL_KEYDOWN: type, which, state, pad, scancode, pad, key at 8
     case 3: { // SDL_KEYUP
