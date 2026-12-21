@@ -1,6 +1,6 @@
 ---
 title: Home
-description: "Play the original Psychonauts (2005) online with friends on Windows, Linux, Steam Deck and Mac. Shared story co-op, 15 modes and 68 characters."
+description: "Play the original Psychonauts (2005) online with friends on Windows, Linux, Steam Deck and Mac. Shared story co-op, 15 modes and 100 characters."
 ---
 
 <div class="hero">
@@ -27,7 +27,7 @@ description: "Play the original Psychonauts (2005) online with friends on Window
 
 - **Play the story together.** PSI powers, ranks and collectibles are shared with the whole group.
 - **Split up.** One player can be in the Milkman Conspiracy while another is in Black Velvetopia.
-- **Choose from 68 characters.** Raz, the campers, the teachers, the bosses and more.
+- **Choose from 100 characters.** Raz, the campers, the teachers, the bosses and more.
 - **Switch to a party mode.** Hide & Seek, Tag, Battle Royale, Floor Is Lava, Boss Rush, races and others.
 - **Mix systems.** Windows, Linux, Steam Deck and Mac players can join the same game.
 

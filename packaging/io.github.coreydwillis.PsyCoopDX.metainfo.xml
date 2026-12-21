@@ -55,6 +55,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.6.0" date="2026-12-20">
+      <description>
+        <p>Adds 32 playable characters for 100 in all, a dedicated server option, invites that check the host's key, a faster online list, calmer slam effects, and fixes to round rules, votes and mid-round joins.</p>
+      </description>
+    </release>
     <release version="1.5.0" date="2026-12-20">
       <description>
         <p>Matches emotes to their animations and voice lines, adds a setting for a different PsyNet server, and marks online rooms that use another version. Everyone playing online needs 1.5.0.</p>

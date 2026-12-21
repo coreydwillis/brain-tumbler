@@ -432,8 +432,9 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
     st.details = discord_mode_label(static_cast<std::uint8_t>(gm.current_mode(net)));
 
     int connected = 0;
-    for (const auto& p : net.session().network_players()) {
-        if (p.connected) ++connected;
+    // A dedicated server isn't a player, so it doesn't count.
+    for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+        if (net.is_mode_player(i)) ++connected;
     }
 
     if (settings_.invites && net.relay_enabled() && !net.room_code().empty()) {
@@ -444,7 +445,7 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
     if (!st.join_secret.empty()) {
         st.party_id = party_id_;
         st.party_size = connected < 1 ? 1 : connected;
-        st.party_max = static_cast<int>(kMaxPlayers);
+        st.party_max = static_cast<int>(net.server_is_dedicated() ? kMaxPlayers - 1 : kMaxPlayers);
         st.party_public = st.is_host && settings_.public_listing;
     }
     return st;

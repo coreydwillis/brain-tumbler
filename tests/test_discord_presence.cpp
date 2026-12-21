@@ -176,6 +176,17 @@ void test_compute_state() {
     assert(q.join_secret.empty() && q.party_id.empty());
     host.stop();
     lan_host.stop();
+
+    // A dedicated server isn't a player: it fills no spot in the party.
+    ds.invites = true;
+    CoopNetworkManager server;
+    server.configure_relay("127.0.0.1", 27779, "CAMP-483");
+    server.set_dedicated_server(true);
+    assert(server.start_host(0, "Server"));
+    DiscordPresence hosted;
+    hosted.configure(ds);
+    assert(hosted.compute_state(server, gm, "CASA").party_max == static_cast<int>(kMaxPlayers) - 1);
+    server.stop();
 }
 
 #ifndef _WIN32

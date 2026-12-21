@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import re
 import sys
 import tempfile
@@ -35,7 +36,7 @@ class SettingsTests(unittest.TestCase):
         # The server owns these, whatever [rules] says
         self.assertEqual(cfg.mode, "host")
         self.assertTrue(cfg.dedicated_server and cfg.dedicated_host)
-        self.assertEqual(cfg.server_console, "/tmp/console")
+        self.assertEqual(cfg.server_console, str(Path("/tmp/console")))
         self.assertEqual((cfg.relay_host, cfg.relay_port), ("psynet.example.com", 27790))
         self.assertTrue(cfg.friendly_fire)
         self.assertEqual(cfg.round_time_sec, 240)
@@ -85,7 +86,8 @@ class ConsoleTests(unittest.TestCase):
             (c.folder / "stale.cmd").write_text("/kick everyone\n", encoding="utf-8")
             c.prepare()
             self.assertEqual(list(c.folder.glob("*.cmd")), [])
-            self.assertEqual(c.folder.stat().st_mode & 0o777, 0o700)
+            if os.name == "posix":  # Windows has no such permission bits
+                self.assertEqual(c.folder.stat().st_mode & 0o777, 0o700)
             self.assertTrue(c.send("/mode lava\n"))
             self.assertTrue(c.send("hi\x1b[31m all"))
             self.assertFalse(c.send("   "))
