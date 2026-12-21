@@ -1,7 +1,9 @@
 // Discord Rich Presence and invites: JSON, framing, invite secret, and a live fake Discord on POSIX.
 #include "mods/gamemode_manager.h"
 #include "net/discord_presence.h"
+#include "adapter/engine_adapter.h"
 #include "net/network_manager.h"
+#include "net/relay_server.h"
 
 #include <cassert>
 #include <chrono>
@@ -125,6 +127,23 @@ void test_mode_labels() {
     assert(discord_mode_label(200) == "Co-op Campaign");
 }
 
+namespace {
+class QuietAdapter final : public EngineAdapter {
+public:
+    bool initialize() override { return true; }
+    void shutdown() override {}
+    std::string get_current_level_code() const override { return "CASA"; }
+    PlayerState read_local_player_state() const override { return {}; }
+    bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+    void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+    void despawn_remote_puppet(std::uint8_t) override {}
+    void apply_saved_progression(const SavedProgression&) override {}
+    void warp_to_level(const std::string&) override {}
+    void show_hud_message(const std::string&) override {}
+    bool execute_game_lua(const std::string&) override { return true; }
+};
+}  // namespace
+
 void test_compute_state() {
     DiscordPresenceSettings ds;
     ds.app_id = "";  // stays off: compute_state still works, and no thread starts
@@ -145,17 +164,51 @@ void test_compute_state() {
     CoopNetworkManager lan_host;
     assert(lan_host.start_host(0, "LanRaz"));
     const auto lan = dp.compute_state(lan_host, gm, "CASA");
-    assert(lan.in_session && lan.join_secret.empty() && lan.party_id.empty());
+    assert(lan.in_session && lan.join_secret.empty());
+    assert(lan.party_id.size() == 36 && lan.party_size == 1 && !lan.party_public);
 
+    PsyCoopRelayServer relay;
+    assert(relay.start(0));
+    ds.relay_port = relay.local_port();
+    const std::string want_secret = "psycoop://127.0.0.1:" + std::to_string(relay.local_port()) + "/CAMP-482";
+    QuietAdapter ad;
     CoopNetworkManager host;
-    host.configure_relay("127.0.0.1", 27779, "CAMP-482");
+    host.set_lan_broadcast_enabled(false);
+    host.configure_relay("127.0.0.1", relay.local_port(), "CAMP-482");
     assert(host.relay_enabled());
     assert(host.start_host(0, "HostRaz"));
     DiscordPresence online;
     online.configure(ds);
+    // Not registered yet: no invite, the room might belong to someone else
+    const auto early = online.compute_state(host, gm, "CASA");
+    assert(early.join_secret.empty() && !early.party_public);
+    for (int i = 0; i < 400 && !host.relay_registered(); ++i) {
+        relay.poll_once();
+        host.tick(ad, 0.02f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    assert(host.relay_registered());
+
+    // A second host asking for the same code gets TAKEN and never shares an invite to it
+    CoopNetworkManager squatter;
+    squatter.set_lan_broadcast_enabled(false);
+    squatter.configure_relay("127.0.0.1", relay.local_port(), "CAMP-482");
+    assert(squatter.start_host(0, "OtherRaz"));
+    for (int i = 0; i < 150; ++i) {
+        relay.poll_once();
+        host.tick(ad, 0.02f);
+        squatter.tick(ad, 0.02f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    assert(!squatter.relay_registered());
+    DiscordPresence other;
+    other.configure(ds);
+    assert(other.compute_state(squatter, gm, "CASA").join_secret.empty());
+    squatter.stop();
+
     const auto hs = online.compute_state(host, gm, "CASA");
     assert(hs.in_session && hs.is_host);
-    assert(hs.join_secret == "psycoop://127.0.0.1:27779/CAMP-482");
+    assert(hs.join_secret == want_secret);
     assert(hs.party_id.size() == 36 && hs.party_size == 1 && hs.party_max == static_cast<int>(kMaxPlayers));
     assert(hs.party_public);
     assert(hs.start_unix > 0);
@@ -168,12 +221,15 @@ void test_compute_state() {
     priv.configure(ds);
     assert(!priv.compute_state(host, gm, "CASA").party_public);
 
-    // Invites off: presence only
+    // Invites off: the player count stays, but nobody can join and the party is private
     ds.invites = false;
+    ds.public_listing = true;
     DiscordPresence quiet;
     quiet.configure(ds);
     const auto q = quiet.compute_state(host, gm, "CASA");
-    assert(q.join_secret.empty() && q.party_id.empty());
+    assert(q.join_secret.empty() && !q.party_id.empty() && q.party_size == 1 && !q.party_public);
+    const std::string qj = build_discord_set_activity_json(q, 1, "2");
+    assert(contains(qj, "\"privacy\":0") && !contains(qj, "\"secrets\""));
     host.stop();
     lan_host.stop();
 
