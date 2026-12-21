@@ -539,6 +539,19 @@ void test_options_and_help() {
         PSY_CHECK(p.started.size() == 1 && p.started[0].port == 28000 && !p.started[0].show_radar);
     }
     {
+        // A Linux package updates through the package manager: say so, and offer no install
+        FILE* f = std::fopen(status.c_str(), "w");
+        std::fputs("current = v1.8.0\nlatest = v1.9.0\nstate = available\nmessage = Update with your package manager.\n", f);
+        std::fclose(f);
+        Player p(cfg, 1, file, status);
+        p.open_door(kPlayerDoor);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.subtitle == "v1.9.0 is out. Update with your package manager.");
+        PSY_CHECK(std::none_of(p.list.items.begin(), p.list.items.end(),
+                               [](const std::string& s) { return s.rfind("Install", 0) == 0; }));
+    }
+    {
         // A finished update is mentioned once
         FILE* f = std::fopen(status.c_str(), "w");
         std::fputs("current = v1.9.0\nstate = installed\n", f);

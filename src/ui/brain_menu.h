@@ -387,7 +387,7 @@ private:
             out.push_back({"Game Port: " + std::to_string(cfg_.port), "", Action::EditPort});
             out.push_back({"PsyNet Server: " + server_text(), "", Action::EditServer});
             out.push_back({"Automatic Updates", auto_update_ ? "ON" : "OFF", Action::ToggleAutoUpdate});
-            if (update_available() && !auto_update_) {
+            if (update_available() && !updates_elsewhere() && !auto_update_) {
                 out.push_back({"Install " + update_.latest + " Next Start", install_update_ == update_.latest ? "ON" : "OFF",
                                Action::InstallNextStart});
             }
@@ -547,10 +547,15 @@ private:
         online_ = online_ && !cfg_.relay_host.empty();
     }
     bool update_available() const { return update_.state == "available" && !update_.latest.empty(); }
+    // The starter can't install it itself, such as a Linux package from a package manager. Its
+    // message says what to do instead.
+    bool updates_elsewhere() const { return update_available() && !update_.message.empty(); }
     // A line about updates for the player, or nothing
     std::string update_note() const {
         if (update_.state == "installed" && !update_.current.empty()) return "Updated to " + update_.current + ".";
+        if (update_.state == "failed" && !update_.message.empty()) return update_.message;
         if (!update_available()) return {};
+        if (updates_elsewhere()) return update_.latest + " is out. " + update_.message;
         if (auto_update_) return update_.latest + " is ready. It installs the next time you start PsyCoopDX.";
         return update_.latest + " is out. Turn on Automatic Updates in Options to install it.";
     }
