@@ -129,7 +129,7 @@ The `u16` at byte 10 is the length in frames. Playback is 30 frames per second. 
 | 0 | `u16` frame, three floats: position |
 | 1 | `u16` frame, four floats: rotation as x, y, z, w |
 | 2 | 14 bytes, probably scale |
-| 3 | 8 bytes, unknown |
+| 3 | 8 bytes, unknown. In version 200 the value alone is 8 bytes |
 
 About a quarter of the files are the older version 200 (the `u32` at byte 4). Their joint count is the `u32` at byte 36 and the joint tree starts at byte 80. Frame numbers are `u32`. A track with a key count of 0 is followed by one value without a frame, which holds for the whole animation.
 

@@ -113,6 +113,7 @@ public:
             out.insert(out.end(), msg.data.begin(), msg.data.end());
             msg.sent_at = now;
             ++msg.tries;
+            highest_sent_ = std::max(highest_sent_, msg.seq);
         }
         while (!unreliable_.empty() && fits(out, unreliable_.front().size() + 3)) {
             const Bytes& data = unreliable_.front();
@@ -211,6 +212,7 @@ private:
     }
 
     void acknowledge(std::uint32_t upto, std::uint64_t low, std::uint64_t high) {
+        if (upto > highest_sent_) return;   // nobody can have received what was never sent
         for (auto& msg : queue_) {
             if (msg.tries == 0) break;   // the peer can't have what was never sent
             if (msg.seq <= upto) {
@@ -226,6 +228,7 @@ private:
 
     std::uint32_t epoch_ = 0;
     std::uint32_t next_seq_ = 1;
+    std::uint32_t highest_sent_ = 0;
     std::uint32_t recv_next_ = 1;
     bool ack_due_ = false;
     bool overflowed_ = false;

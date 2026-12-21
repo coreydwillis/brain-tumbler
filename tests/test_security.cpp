@@ -683,7 +683,10 @@ int main() {
             le32(6);
             for (char c : std::string("ROOTJ")) old_jan.push_back(static_cast<std::uint8_t>(c));
             old_jan.push_back(0);
-            le16(2);
+            le16(4);
+            le16(3); le16(0); le32(1); le32(2);   // the unknown type is skipped
+            le16(3); le16(2);
+            for (int i = 0; i < 6; ++i) le32(9999);
             le16(0); le16(0); lef(1.0f); lef(2.0f); lef(3.0f);
             le16(1); le16(2);
             for (std::uint32_t frame : {0u, 7u}) { le32(frame); lef(0.0f); lef(0.0f); lef(0.0f); lef(1.0f); }
