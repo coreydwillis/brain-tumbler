@@ -30,7 +30,7 @@ All three then do the same steps:
 | To change | Edit |
 | :--- | :--- |
 | Chat, menus, emote wheel, keys | `src/ui/ingame_overlay_controller.h` |
-| Mouse for the emote wheel | `src/ui/overlay_mouse.h`, with `src/core/win32_input_hook.h` on Windows |
+| Mouse for the emote wheel, and keys kept from the game while a menu panel is open | `src/ui/overlay_mouse.h`, with `src/core/win32_input_hook.h` on Windows |
 | How it's drawn | `src/ui/gl_hud_overlay.h` (Linux, macOS) and `src/ui/win32_hud_overlay.h` (Windows) |
 | Anything that runs inside the game | `src/adapter/lua_bridge_script.h` |
 | A new action the rest of the code can ask the game for | `src/adapter/engine_adapter.h`, then each system's adapter |

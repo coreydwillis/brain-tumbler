@@ -111,13 +111,16 @@ void test_linux() {
     (void)filter_sdl12_event(mouse, key_down);
     (void)mouse.take();
     PSY_CHECK(!filter_sdl12_event(mouse, mouse_left) && !filter_sdl12_event(mouse, focus));
-    PSY_CHECK(!mouse.take().cancelled);
+    PSY_CHECK(!mouse.take().cancelled && mouse.app_focused());
     PSY_CHECK(!filter_sdl12_event(mouse, blur)); // the game still hears about it
+    PSY_CHECK(!mouse.app_focused()); // the brain menu stops hiding keys
     const MouseInput lost = mouse.take();
     PSY_CHECK(lost.cancelled && !lost.held);
     mouse.set_capturing(false);
     PSY_CHECK(!filter_sdl12_event(mouse, blur) && !mouse.take().cancelled); // the wheel isn't open
     PSY_CHECK(!filter_sdl12_event(mouse, key_down));
+    PSY_CHECK(!filter_sdl12_event(mouse, mouse_left) && !mouse.app_focused());
+    PSY_CHECK(!filter_sdl12_event(mouse, focus) && mouse.app_focused());
 }
 
 void test_macos() {

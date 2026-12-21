@@ -970,7 +970,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                     show_roster = false;
                 }
             }
-            overlay_mouse().set_capturing(s.overlay.is_emote_wheel_open());
+            overlay_mouse().set_capturing(s.overlay.is_emote_wheel_open() || s.brain_menu.hides_game_keys());
             tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
             ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
             if (s.hotkeys.leave_confirm_sec > 0.0f) {

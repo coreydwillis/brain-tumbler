@@ -983,6 +983,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             show_roster = false;
         } else if (keys && numkeys > 308) {
             psycoop::OverlayKeySnapshot snap{};
+            snap.focused   = psycoop::overlay_mouse().app_focused();
             snap.f2        = keys[283] != 0;
             snap.f3        = keys[284] != 0;
             snap.slash     = keys[47] != 0;
@@ -1023,7 +1024,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             }
         }
     }
-    psycoop::overlay_mouse().set_capturing(s.overlay.is_emote_wheel_open());
+    psycoop::overlay_mouse().set_capturing(s.overlay.is_emote_wheel_open() || s.brain_menu.hides_game_keys());
     psycoop::tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls() || native_menu_open);
     psycoop::ModeHudPanel panel = psycoop::build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {

@@ -283,18 +283,28 @@ void test_held_key_and_player() {
     enter.enter = true;
     for (int i = 0; i < 8; ++i) p.frame(enter);
     PSY_CHECK(p.menu.is_open() && p.started.empty());
+    // Keys are kept from the game while a panel is open, so Esc doesn't also open the game's own menu.
+    // Not while another window or the game's own menu has the keys. The Host list stays centered.
+    PSY_CHECK(p.menu.hides_game_keys() && !p.list.dock_left);
+    OverlayKeySnapshot away;
+    away.focused = false;
+    p.frame(away);
+    PSY_CHECK(p.menu.is_open() && !p.menu.hides_game_keys());
     p.frame();
     p.press(&OverlayKeySnapshot::escape);
     p.frames(4);
+    PSY_CHECK(!p.menu.is_open() && !p.menu.hides_game_keys());
 
     const auto& all = CharacterRegistry::builtins();
     p.open_door(kPlayerDoor);
+    // Choose a Character sits at the left, so the 3D character shows beside it
+    PSY_CHECK(p.list.dock_left && p.menu.hides_game_keys());
     PSY_CHECK(p.list.items[0] == "Your Name: Raz" && p.list.items[1] == "Options" && p.list.items[2] == "Help" &&
               p.list.selected_index == 3 && p.list.shortcuts[3] == "PICKED");
     PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == CharacterId::Raz);
     p.press(&OverlayKeySnapshot::down);
     PSY_CHECK(p.list.selected_index == 4);
-    PSY_CHECK(p.list.subtitle == "On the brain: " + all[1].display_name + "  (2 of " + std::to_string(all.size()) + ")");
+    PSY_CHECK(p.list.subtitle == "Showing " + all[1].display_name + "  (2 of " + std::to_string(all.size()) + ")");
     // Scrolling past doesn't load each model. Stopping on one shows it, turning.
     PSY_CHECK(p.game.shown.back() == CharacterId::Raz);
     p.frames(6);

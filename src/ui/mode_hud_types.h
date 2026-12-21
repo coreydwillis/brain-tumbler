@@ -113,6 +113,9 @@ struct QuickMenuOverlayState {
     std::vector<std::string> items;
     std::vector<std::string> shortcuts;
     std::vector<std::string> section_breaks;
+    // Draws the menu at the left edge without darkening the screen, so the 3D character the game
+    // shows in the middle stays in view beside it. Used by Choose a Character.
+    bool dock_left = false;
     EmoteWheelOverlayState emote_wheel;
 
     bool operator==(const QuickMenuOverlayState& o) const {
@@ -120,7 +123,8 @@ struct QuickMenuOverlayState {
                footer_hint == o.footer_hint &&
                selected_index == o.selected_index && show_row_numbers == o.show_row_numbers &&
                items == o.items && shortcuts == o.shortcuts &&
-               section_breaks == o.section_breaks && emote_wheel == o.emote_wheel;
+               section_breaks == o.section_breaks && dock_left == o.dock_left &&
+               emote_wheel == o.emote_wheel;
     }
     bool operator!=(const QuickMenuOverlayState& o) const { return !(*this == o); }
 };
