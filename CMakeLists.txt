@@ -197,7 +197,7 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_test(NAME test_security COMMAND test_security)
 
     add_executable(test_discord_presence tests/test_discord_presence.cpp)
-    target_link_libraries(test_discord_presence PRIVATE psycoopdx_core)
+    target_link_libraries(test_discord_presence PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_discord_presence COMMAND test_discord_presence)
 
     add_executable(test_lua_mod_host tests/test_lua_mod_host.cpp)
