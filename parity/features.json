@@ -295,6 +295,38 @@
           "PSYCOOP_RELAY_ONLY"
         ]
       ]
+    },
+    "in-game menu": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "\"In-Game Menu\""
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "self._launch_hosting(\"menu\")"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "\"In-Game Menu\""
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "hostAndLaunch(mode: \"menu\")"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "\"In-Game Menu\""
+        ],
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "LaunchHost(\"menu\")"
+        ]
+      ]
     }
   }
 }

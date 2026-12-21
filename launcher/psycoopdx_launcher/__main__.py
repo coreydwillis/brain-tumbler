@@ -474,6 +474,9 @@ def run_gui(
                 icon="media-playback-start-symbolic",
                 styles=("suggested-action",),
             )
+            in_game_menu = make_button("In-Game Menu", self._on_menu_launch, icon="input-gaming-symbolic")
+            in_game_menu.set_tooltip_text("Start Psychonauts at its main menu, then host or join from there")
+            footer.append(in_game_menu)
             footer.append(quick_host)
             side_toolbar.add_bottom_bar(footer)
 
@@ -3050,7 +3053,14 @@ def run_gui(
                 return False
             return True
 
+        def _on_menu_launch(self, *_args) -> None:
+            self._launch_hosting("menu")
+
         def _on_host_launch(self, *_args) -> None:
+            self._launch_hosting("host")
+
+        def _launch_hosting(self, mode: str) -> None:
+            """Starts the game with the Host Game settings. In "menu" mode the Host door uses them."""
             self._save_prefs_from_ui()
             player_name = self._get_player_name()
             server_name = self.host_server_name_row.get_text().strip()
@@ -3086,13 +3096,19 @@ def run_gui(
                     return
                 final_room = clean_rc
                 is_public = self.host_public_row.get_active()
+            elif mode == "menu":
+                # No room, so the Host door starts as a local game. The Join door still needs the server.
+                parsed_relay = parse_host_port(self.active_directory_server(), 27779)
+                if parsed_relay:
+                    rhost, rport = parsed_relay
+                is_public = self.host_public_row.get_active()
             mode_id = GAMEMODES[self.host_mode_row.get_selected()][0]
             is_coop = mode_id == "coop"
             free_roam = self.free_roam_override_row.get_active()
             slot_idx = self.save_slot_row.get_selected()
             save_slot = self._save_slot_options[slot_idx][0] if (is_coop and 0 <= slot_idx < len(self._save_slot_options)) else ""
             cfg = LauncherConfig(
-                mode="host",
+                mode=mode,
                 host="127.0.0.1",
                 port=self._current_host_port(),
                 name=player_name,
@@ -3233,7 +3249,9 @@ def run_gui(
                 log_role = cfg.mode if cfg.mode in ("host", "client") else "standby"
                 log_path = Path.home() / ".local" / "share" / "psycoopdx" / f"game-{log_role}.log"
                 GLib.timeout_add(750, self._check_launch_health, proc, log_path)
-                if cfg.mode == "host":
+                if cfg.mode == "menu":
+                    self.show_toast("Psychonauts launched! Walk to a door in the main menu to host or join.", timeout=5)
+                elif cfg.mode == "host":
                     if cfg.relay_host and cfg.room_code:
                         self.show_toast(
                             f"Hosting online room {cfg.room_code} via {cfg.relay_host}:{cfg.relay_port} - Psychonauts launched!",

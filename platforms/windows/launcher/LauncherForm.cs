@@ -359,8 +359,14 @@ namespace PsyCoopDX
             quickHost.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             quickHost.Click += (o, e) => LaunchHost();
             nav.Controls.Add(quickHost);
+            var inGameMenu = Theme.Button("In-Game Menu");
+            inGameMenu.Bounds = new Rectangle(4, quickHost.Top - 40, NavW - 8, 34);
+            inGameMenu.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            charTooltips.SetToolTip(inGameMenu, "Start Psychonauts at its main menu, then host or join from there");
+            inGameMenu.Click += (o, e) => LaunchHost("menu");
+            nav.Controls.Add(inGameMenu);
             sidebarGameStatus = Theme.Label("Checking game", Theme.Caption, Ink.Secondary);
-            sidebarGameStatus.Location = new Point(8, quickHost.Top - 24);
+            sidebarGameStatus.Location = new Point(8, inGameMenu.Top - 24);
             sidebarGameStatus.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             nav.Controls.Add(sidebarGameStatus);
 
@@ -1967,10 +1973,12 @@ namespace PsyCoopDX
             };
         }
 
-        void LaunchHost()
+        // "menu" opens the game's brain menu instead, where the Host door uses these settings
+        void LaunchHost(string mode = "host")
         {
             SaveCurrentPrefs();
             var opts = CollectBaseOptions("host");
+            opts.Mode = mode;
             opts.Password = tbHostPassword.Text;
             if (cbHostTransport.SelectedIndex == 0)
             {
@@ -1988,6 +1996,16 @@ namespace PsyCoopDX
                 {
                     MessageDialog.Show(this, ProductInfo.Name, "Use 2-32 letters, digits, underscores or hyphens. Room codes cannot be all digits.", Severity.Warning);
                     return;
+                }
+            }
+            else if (mode == "menu")
+            {
+                // No room, so the Host door starts as a local game. The Join door still needs the server.
+                var hp = PsyCoopCore.ParseRelayHostPort(ActiveDirectoryServer(), 27779);
+                if (hp != null)
+                {
+                    opts.RelayHost = hp.Item1;
+                    opts.RelayPort = hp.Item2;
                 }
             }
             TryLaunch(opts);
@@ -2129,7 +2147,9 @@ namespace PsyCoopDX
             try
             {
                 PsyCoopCore.Launch(opts);
-                statusLabel.Text = "Launched Psychonauts (" + opts.Mode + ").";
+                statusLabel.Text = opts.Mode == "menu"
+                    ? "Launched Psychonauts. Walk to a door in the main menu to host or join."
+                    : "Launched Psychonauts (" + opts.Mode + ").";
                 UpdateDirStatus();
             }
             catch (Exception ex)

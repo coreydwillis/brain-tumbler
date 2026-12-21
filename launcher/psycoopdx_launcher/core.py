@@ -509,6 +509,9 @@ class LauncherConfig:
     server_console: str = ""  # folder for psycoopdx-server's console commands and status.json
 
 
+# "menu" opens the game's brain menu, with doors to host or join (docs/in-game-menu.md)
+LAUNCH_MODES = ("host", "client", "menu", "standby")
+
 COOP_SAVES_DIR = Path.home() / ".local" / "share" / "psycoopdx" / "saves"
 
 
@@ -677,7 +680,7 @@ def kept_ini_settings(ini_path: Path) -> str:
 
 def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
     ini_path = game_dir / "psycoopdx.ini"
-    mode = cfg.mode if cfg.mode in ("host", "client", "standby") else "standby"
+    mode = cfg.mode if cfg.mode in LAUNCH_MODES else "standby"
     port = cfg.port if 1 <= int(cfg.port) <= 65535 else 27777
     host = sanitize_ini_value(cfg.host, 64) or "127.0.0.1"
     name = sanitize_ini_value(cfg.name, 32) or "Raz"
@@ -859,7 +862,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         or (game_dir / "steam_appid.txt").is_file()
     )
 
-    safe_mode = cfg.mode if cfg.mode in ("host", "client", "standby") else "standby"
+    safe_mode = cfg.mode if cfg.mode in LAUNCH_MODES else "standby"
     safe_port = cfg.port if 1 <= int(cfg.port) <= 65535 else 27777
     safe_host = sanitize_ini_value(cfg.host, 64) or "127.0.0.1"
     safe_name = cfg.name.strip() or "Raz"

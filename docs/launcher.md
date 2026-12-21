@@ -57,7 +57,7 @@ All three platform adapters read `psycoopdx.ini` from the game directory (overri
 
 ```ini
 [psycoopdx]
-mode = host              ; host | client | standby
+mode = host              ; host | client | menu (pick in the game's main menu) | standby
 host = 127.0.0.1         ; Host IP (used when mode = client in LAN / Direct IP mode)
 port = 27777             ; UDP lobby port
 name = Raz               ; Display name
