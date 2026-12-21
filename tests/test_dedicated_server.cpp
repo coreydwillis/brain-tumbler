@@ -227,6 +227,42 @@ int main() {
     }
     assert(host.anchor_level() == "CASA");
 
+    // The server isn't one of a round's original players: when only one of them is left,
+    // a player who joined late is taken in instead of waiting for a round that can't go on.
+    c1_ad.level_code = "CASA";
+    MockEngineAdapter c3_ad;
+    c3_ad.level_code = "CASA";
+    c3_ad.local_state.position = Vec3{-900.0f, 0.0f, 0.0f};
+    CoopNetworkManager c3;
+    auto run = [&](int n, bool with_c2, bool with_c3) {
+        for (int i = 0; i < n; ++i) {
+            host.tick(host_ad, 0.04f);
+            c1.tick(c1_ad, 0.04f);
+            if (with_c2) c2.tick(c2_ad, 0.04f);
+            if (with_c3) c3.tick(c3_ad, 0.04f);
+            gm.tick(host, 0.04f, &host_ad);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    };
+    gm.stop_round(host, &host_ad);
+    run(5, true, false);
+    assert(gm.handle_chat_command(host, &host_ad, "/lavastart"));
+    assert(gm.current_mode(host) == GameMode::FloorIsLava);
+    assert(c3.start_client("127.0.0.1", host.local_port(), "ClientMilla"));
+    run(15, true, true);
+    assert(c3.is_connected());
+    auto caught = [&](std::uint8_t idx) {
+        auto v = host.session().player_sync_table(idx).get("isCaught");
+        return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+    };
+    const auto late = c3.local_global_index();
+    assert(caught(late));
+    c2.stop();
+    run(15, false, true);
+    assert(gm.round_in_progress(host));
+    assert(!caught(late));
+    c3.stop();
+
     host.stop();
     c1.stop();
     c2.stop();
