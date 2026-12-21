@@ -74,6 +74,18 @@ public:
     // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online.
     std::string online_invite() const;
     bool relay_host_verified() const { return psynet_.host_verified(); }
+    // Dedicated server: the host is the authority but not a player. It never sends its own
+    // position and reports no level, so no client draws it and nobody treats it as an area host.
+    void set_dedicated_server(bool enabled) { dedicated_server_ = enabled; }
+    bool dedicated_server() const { return dedicated_server_ && role_ == NetworkRole::Host; }
+    // True on the server and on every client of one (the server marks the session).
+    bool server_is_dedicated() const;
+    // Slot i is a player who counts in modes (connected, and not the dedicated server).
+    bool is_mode_player(std::size_t i) const;
+    // The level modes centre on: the host's, or the first player's when the host is a server.
+    std::string anchor_level() const;
+    // The slot whose position anchors arenas: the host, or the first player with a position.
+    std::uint8_t anchor_slot() const;
     void configure_lobby_options(const std::string& server_name,
                                  const std::string& password,
                                  bool public_listing = true);
@@ -393,6 +405,7 @@ private:
     std::string server_name_;
     std::string password_hash_;
     bool public_listing_ = true;
+    bool dedicated_server_ = false;
     bool lobby_locked_ = false;
     std::unordered_set<std::string> banned_peers_;
     bool host_reconnecting_ = false;

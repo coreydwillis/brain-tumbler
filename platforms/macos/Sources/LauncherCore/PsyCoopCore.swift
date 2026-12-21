@@ -177,6 +177,7 @@ public struct CoopLaunchConfig: Sendable {
     public var showRadar: Bool
     public var compactHud: Bool
     public var dedicatedHost: Bool
+    public var dedicatedServer: Bool
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
@@ -193,7 +194,8 @@ public struct CoopLaunchConfig: Sendable {
                 playerScalePct: Int = 100, oneHitKo: Bool = false, enemiesAttack: Bool = true,
                 attackPassiveAnimals: Bool = true, peacefulAggressiveAnimals: Bool = false,
                 coopRevive: Bool = true, sharedHealing: Bool = true,
-                showRadar: Bool = true, compactHud: Bool = false, dedicatedHost: Bool = false) {
+                showRadar: Bool = true, compactHud: Bool = false, dedicatedHost: Bool = false,
+                dedicatedServer: Bool = false) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -238,7 +240,8 @@ public struct CoopLaunchConfig: Sendable {
         self.sharedHealing = sharedHealing
         self.showRadar = showRadar
         self.compactHud = compactHud
-        self.dedicatedHost = dedicatedHost
+        self.dedicatedHost = dedicatedHost || dedicatedServer
+        self.dedicatedServer = dedicatedServer
     }
 }
 
@@ -1492,6 +1495,8 @@ public enum GameLauncher {
         env["PSYCOOP_SHOW_RADAR"] = config.showRadar ? "1" : "0"
         env["PSYCOOP_COMPACT_HUD"] = config.compactHud ? "1" : "0"
         env["PSYCOOP_DEDICATED_HOST"] = config.dedicatedHost ? "1" : "0"
+        env["PSYCOOP_DEDICATED_SERVER"] = config.dedicatedServer ? "1" : "0"
+        env["PSYCOOP_SERVER_CONSOLE"] = "" // only psycoopdx-server (Linux) uses a console folder
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"

@@ -2488,16 +2488,16 @@ inline void tick_host_gamemode_automation(CoopNetworkManager& net,
     }
 
     const auto& players = net.session().network_players();
-    const std::string& host_lvl = players[0].level_code;
+    const std::string host_lvl = net.anchor_level();  // the first player's level on a dedicated server
     if (host_lvl.empty() || host_lvl == "STMU" || host_lvl == "MENU" ||
         host_lvl == "INIT" || host_lvl == "BOOT" || host_lvl == "MAINMENU") {
         return;
     }
 
     int same_level_count = 0;
-    for (const auto& p : players) {
-        if (!p.connected) continue;
-        if (p.level_code == host_lvl) ++same_level_count;
+    for (std::size_t i = 0; i < players.size(); ++i) {
+        if (!net.is_mode_player(i)) continue;
+        if (players[i].level_code == host_lvl) ++same_level_count;
     }
     if (same_level_count < 2) {
         return;

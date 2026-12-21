@@ -1,0 +1,149 @@
+"""psycoopdx-server: settings, game config, room codes, console spool and the CLI."""
+
+import io
+import json
+import re
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "launcher"))
+
+from psycoopdx_launcher import server  # noqa: E402
+from psycoopdx_launcher.core import LauncherConfig, write_ini  # noqa: E402
+from psycoopdx_launcher.network_helpers import parse_online_invite  # noqa: E402
+
+
+class SettingsTests(unittest.TestCase):
+    def test_ini_cli_and_rules(self):
+        with tempfile.TemporaryDirectory() as td:
+            ini = Path(td) / "server.ini"
+            ini.write_text(
+                "[server]\nname = Camp 24/7\npassword = hunter2\ngamemode = freeroam\n"
+                "public = no\nport = 27800\ndirectory = psynet.example.com:27790\n"
+                "[rules]\nfriendly_fire = true\nround_time_sec = 240\nmode = client\ndedicated_server = 0\nnot_a_rule = 1\n",
+                encoding="utf-8",
+            )
+            st = server.load_settings(ini, {"name": "Override Name", "port": None})
+        self.assertEqual(st.name, "Override Name")
+        self.assertEqual((st.password, st.gamemode, st.public, st.port), ("hunter2", "freeroam", False, 27800))
+        cfg = server.build_config(st, Path("/tmp/console"))
+        # The server owns these, whatever [rules] says
+        self.assertEqual(cfg.mode, "host")
+        self.assertTrue(cfg.dedicated_server and cfg.dedicated_host)
+        self.assertEqual(cfg.server_console, "/tmp/console")
+        self.assertEqual((cfg.relay_host, cfg.relay_port), ("psynet.example.com", 27790))
+        self.assertTrue(cfg.friendly_fire)
+        self.assertEqual(cfg.round_time_sec, 240)
+        self.assertFalse(cfg.public_listing)
+        self.assertEqual(cfg.name, "Server")
+        self.assertEqual(cfg.server_name, "Override Name")
+        unknown = server.apply_rules(LauncherConfig(), {"mode": "client", "not_a_rule": "1", "score_goal": "x"})
+        self.assertEqual(sorted(unknown), ["mode", "not_a_rule", "score_goal"])
+
+    def test_lan_only_and_bad_directory(self):
+        st = server.ServerSettings(directory="")
+        cfg = server.build_config(st, Path("/tmp/c"))
+        self.assertEqual((cfg.relay_host, cfg.room_code), ("", ""))
+        with self.assertRaises(SystemExit):
+            server.build_config(server.ServerSettings(directory="bad host:1"), Path("/tmp/c"))
+        with self.assertRaises(SystemExit):
+            server.build_config(server.ServerSettings(name="bad\u202ename"), Path("/tmp/c"))
+
+    def test_room_codes(self):
+        for _ in range(50):
+            code = server.make_room_code()
+            self.assertIsNotNone(parse_online_invite(f"{code}@psynet.example.com:27779"), code)
+            self.assertEqual(len(code.split("-")[1]), 8)
+        with tempfile.TemporaryDirectory() as td:
+            first = server.persistent_room_code(Path(td), "")
+            self.assertEqual(server.persistent_room_code(Path(td), ""), first)
+            self.assertEqual(server.persistent_room_code(Path(td), "MY-ROOM"), "MY-ROOM")
+
+    def test_headless_choice(self):
+        self.assertTrue(server.wants_headless("yes", {}))
+        self.assertFalse(server.wants_headless("no", {}))
+        if sys.platform.startswith("linux"):
+            self.assertTrue(server.wants_headless("auto", {}))
+            self.assertFalse(server.wants_headless("auto", {"DISPLAY": ":0"}))
+
+    def test_default_directory_matches_launcher(self):
+        text = (ROOT / "launcher/psycoopdx_launcher/__main__.py").read_text(encoding="utf-8")
+        m = re.search(r'DEFAULT_PSYNET_DIRECTORY = "([^"]+)"', text)
+        self.assertEqual(m.group(1), server.DEFAULT_DIRECTORY)
+
+
+class ConsoleTests(unittest.TestCase):
+    def test_spool_files_and_status(self):
+        with tempfile.TemporaryDirectory() as td:
+            c = server.Console(Path(td) / "console")
+            c.prepare()
+            (c.folder / "stale.cmd").write_text("/kick everyone\n", encoding="utf-8")
+            c.prepare()
+            self.assertEqual(list(c.folder.glob("*.cmd")), [])
+            self.assertEqual(c.folder.stat().st_mode & 0o777, 0o700)
+            self.assertTrue(c.send("/mode lava\n"))
+            self.assertTrue(c.send("hi\x1b[31m all"))
+            self.assertFalse(c.send("   "))
+            files = sorted(c.folder.glob("*.cmd"))
+            self.assertEqual([f.read_text(encoding="utf-8") for f in files], ["/mode lava\n", "hi[31m all\n"])
+            self.assertEqual(list(c.folder.glob("*.tmp")), [])
+            self.assertIsNone(c.read_status())
+            (c.folder / "status.json").write_text(
+                json.dumps({"players": 2, "max_players": 15, "names": ["Lili", "Raz"], "mode": "coop"}), encoding="utf-8"
+            )
+            self.assertEqual(server.describe_status(c.read_status()), "2/15 players (Lili, Raz), mode coop")
+            self.assertEqual(server.describe_status({}), "0/15 players (nobody yet), mode ?")
+
+    def test_ini_carries_server_settings(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = LauncherConfig(dedicated_server=True, server_console="/srv/console\nmode = client")
+            text = write_ini(Path(td), cfg).read_text(encoding="utf-8")
+        self.assertIn("dedicated_server = 1\n", text)
+        self.assertIn("server_console = /srv/consolemode = client\n", text)   # no newline injection
+        self.assertEqual(text.count("\nmode ="), 1)
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "psycoopdx-server is Linux-only")
+
+class SupervisorTests(unittest.TestCase):
+    def test_virtual_screen_stops_when_launch_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            console = server.Console(Path(tmp) / "spool")
+            sup = server.Supervisor(server.ServerSettings(), Path(tmp), LauncherConfig(), console, headless=True)
+            sup.screen = mock.Mock(display=":99")
+            with mock.patch.object(server, "launch_psychonauts", side_effect=FileNotFoundError("no game")):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(sup.run(), 1)
+            sup.screen.stop.assert_called_once()
+
+class CliTests(unittest.TestCase):
+    def test_print_config_send_and_status(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(server, "STATE_DIR", Path(td)):
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    self.assertEqual(server.main(["--print-config", "--password", "pw", "--name", "Test Camp"]), 0)
+                shown = json.loads(out.getvalue())
+                self.assertTrue(shown["dedicated_server"])
+                self.assertEqual(shown["lobby_password"], "(set)")
+                self.assertTrue(re.match(r"^[A-Z]+-[A-Z0-9]{8}$", shown["room_code"]))
+
+                self.assertEqual(server.main(["--send", "/mode tag"]), 1)   # no server running yet
+                server.Console(Path(td) / "console").prepare()
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(server.main(["--send", "/mode tag"]), 0)
+                cmds = list((Path(td) / "console").glob("*.cmd"))
+                self.assertEqual([p.read_text(encoding="utf-8") for p in cmds], ["/mode tag\n"])
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    self.assertEqual(server.main(["--status"]), 0)
+                self.assertIn("No status yet", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

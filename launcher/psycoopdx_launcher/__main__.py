@@ -667,6 +667,14 @@ def run_gui(
             )
             self.dedicated_host_row.connect("notify::active", self._save_prefs_from_ui)
             lobby_group.add(self.dedicated_host_row)
+            self.dedicated_server_row = Adw.SwitchRow(
+                title="Dedicated Server (Host Doesn't Play)",
+                subtitle="This PC runs the world but has no character, so everyone who joins plays. "
+                "Type host commands in the game's chat. For a headless Linux box, use psycoopdx-server.",
+                active=bool(self.prefs.get("dedicated_server", False)),
+            )
+            self.dedicated_server_row.connect("notify::active", self._save_prefs_from_ui)
+            lobby_group.add(self.dedicated_server_row)
             body.append(lobby_group)
 
             # Live Gamemode Preview Card
@@ -2407,6 +2415,8 @@ def run_gui(
                 self.prefs["public_listing"] = self.host_public_row.get_active()
             if hasattr(self, "dedicated_host_row"):
                 self.prefs["dedicated_host"] = self.dedicated_host_row.get_active()
+            if hasattr(self, "dedicated_server_row"):
+                self.prefs["dedicated_server"] = self.dedicated_server_row.get_active()
             save_launcher_prefs(self.prefs)
 
         def _on_lobby_setting_changed(self) -> None:
@@ -3104,7 +3114,8 @@ def run_gui(
                 shared_healing=self.shared_healing_row.get_active() if (is_coop or mode_id == "boss_rush") else False,
                 show_radar=self.show_radar_row.get_active(),
                 compact_hud=self.compact_hud_row.get_active(),
-                dedicated_host=self.dedicated_host_row.get_active(),
+                dedicated_host=self.dedicated_host_row.get_active() or self.dedicated_server_row.get_active(),
+                dedicated_server=self.dedicated_server_row.get_active(),
             )
             self._do_launch(cfg)
 

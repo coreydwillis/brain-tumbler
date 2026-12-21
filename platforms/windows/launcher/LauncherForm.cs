@@ -70,7 +70,7 @@ namespace PsyCoopDX
         InkLabel joinTargetLabel;
         InkLabel pageTitle;
         InkLabel seekerCategoryCaption, seekerMapCaption;
-        ToggleSwitch tgRelayOnly, tgPublicListing, tgDedicatedHost, tgShowHostAdvanced, tgShowJoinAdvanced, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
+        ToggleSwitch tgRelayOnly, tgPublicListing, tgDedicatedHost, tgDedicatedServer, tgShowHostAdvanced, tgShowJoinAdvanced, tgSkipIntro, tgKeepCutscenes, tgShowAdvancedCoop;
         ToggleSwitch tgUnlockPowers, tgUnlockItems, tgFreeRoam, tgShowStoryIntro, tgHubPortal;
         ToggleSwitch tgCoopRevive, tgSharedHealing, tgPlayerCollision, tgFriendlyFire, tgOneHitKo;
         ToggleSwitch tgEnemiesAttack, tgAttackPassive, tgPeacefulAggressive, tgCaughtJoinSeekers;
@@ -898,6 +898,7 @@ namespace PsyCoopDX
             y = AddToggleRow(page, y, "Co-op Psychic Revive", "Downed teammates can be revived nearby instead of respawning alone", true, out tgCoopRevive);
             y = AddToggleRow(page, y, "Shared Healing & F4 Psychic Rally", "Quick-chat rally heals nearby teammates (+2 Mental Health)", true, out tgSharedHealing);
             y = AddToggleRow(page, y, "Always-On Host Mode (Dedicated Lobby)", "Auto-rotate party modes and let players vote (/vote) while hosting 24/7", false, out tgDedicatedHost);
+            y = AddToggleRow(page, y, "Dedicated Server (Host Doesn't Play)", "This PC runs the world with no character; type host commands in the game's chat", false, out tgDedicatedServer);
             var saveCard = AddCard(page, y, 56);
             var saveLabel = Theme.Label("Co-op Save Slot", Theme.BodyStrong);
             saveLabel.Location = new Point(16, 18);
@@ -1392,6 +1393,7 @@ namespace PsyCoopDX
             if (get("free_roam_override") == "1") tgFreeRoam.Checked = true;
             if (get("public_listing") == "0") tgPublicListing.Checked = false;
             if (get("dedicated_host") == "1") tgDedicatedHost.Checked = true;
+            if (get("dedicated_server") == "1") tgDedicatedServer.Checked = true;
 
             var savedMode = get("gamemode");
             if (!string.IsNullOrWhiteSpace(savedMode))
@@ -1463,6 +1465,7 @@ namespace PsyCoopDX
                 { "free_roam_override", tgFreeRoam.Checked ? "1" : "0" },
                 { "public_listing", tgPublicListing.Checked ? "1" : "0" },
                 { "dedicated_host", tgDedicatedHost.Checked ? "1" : "0" },
+                { "dedicated_server", tgDedicatedServer.Checked ? "1" : "0" },
                 { "gamemode", gm.Id },
                 { "start_level", wr.Code },
                 { "seeker_start_map", sm.Code },
@@ -1925,7 +1928,8 @@ namespace PsyCoopDX
                 KeepCutscenes = tgKeepCutscenes.Checked,
                 ServerName = tbServerName.Text.Trim(),
                 RelayOnly = tgRelayOnly.Checked,
-                DedicatedHost = mode == "host" && tgDedicatedHost.Checked,
+                DedicatedHost = mode == "host" && (tgDedicatedHost.Checked || tgDedicatedServer.Checked),
+                DedicatedServer = mode == "host" && tgDedicatedServer.Checked,
                 PublicListing = tgPublicListing.Checked,
                 UnlockAllPowers = tgUnlockPowers.Checked,
                 UnlockAllItems = tgUnlockItems.Checked,

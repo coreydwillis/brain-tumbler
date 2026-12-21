@@ -25,9 +25,10 @@ mkdir -p "$lib" "$files/bin" "$files/etc" "$files/lib/i386-linux-gnu/GL" \
     "$files/share/licenses/$id"
 printf '/app/lib/i386-linux-gnu\n' > "$files/etc/ld.so.conf"
 
-cp -R launcher/psycoopdx_launcher launcher/psycoopdx-launcher "$lib/"
-chmod +x "$lib/psycoopdx-launcher"
+cp -R launcher/psycoopdx_launcher launcher/psycoopdx-launcher launcher/psycoopdx-server "$lib/"
+chmod +x "$lib/psycoopdx-launcher" "$lib/psycoopdx-server"
 ln -s ../share/psycoopdx/psycoopdx-launcher "$files/bin/psycoopdx-launcher"
+ln -s ../share/psycoopdx/psycoopdx-server "$files/bin/psycoopdx-server"
 
 if [ -f "build-linux32/libpsycoopdx.so" ]; then
     cp "build-linux32/libpsycoopdx.so" "$lib/"
