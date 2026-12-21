@@ -20,8 +20,10 @@ public:
     void input(const std::vector<uint8_t>&);
     Endpoint host_address() const;
     void accept(const Endpoint&);
-    // True when it went through the relay, whose packet limit it counts toward.
-    bool send(const Endpoint&, const std::vector<uint8_t>&);
+    // Relay packets count toward the relay's limit. With allow_relay off, a packet that can't go
+    // directly isn't sent, and the result is Held.
+    enum class Sent { Direct, Relay, Held };
+    Sent send(const Endpoint&, const std::vector<uint8_t>&, bool allow_relay = true);
     bool using_ice() const;
     bool is_direct(const Endpoint& ep) const;
     void tick();

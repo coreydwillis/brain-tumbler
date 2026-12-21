@@ -245,13 +245,17 @@ class Console:
         self.folder = folder
         self._seq = 0
         self._lock = threading.Lock()
+        self._locked_ns = 0  # when this server took the lock. File names start with the time they were sent.
         self._held = None  # server.pid, kept open and locked while this server runs
 
     def prepare(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
         os.chmod(self.folder, 0o700)
+        # Clear what an earlier run left. Lines sent since this server took the lock are for it.
         for old in self.folder.glob("*.cmd"):
-            old.unlink(missing_ok=True)
+            sent = old.name.partition("-")[0]
+            if self._held is None or not sent.isdecimal() or int(sent) < self._locked_ns:
+                old.unlink(missing_ok=True)
         (self.folder / "status.json").unlink(missing_ok=True)
 
     def send(self, line: str) -> bool:
@@ -271,6 +275,7 @@ class Console:
             return False
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         handle = open(self.folder / "server.pid", "a+", encoding="utf-8")
+        locked_ns = time.time_ns()  # before the lock, so no accepted line looks older
         try:
             if fcntl:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -284,6 +289,7 @@ class Console:
         except BaseException:
             handle.close()
             raise
+        self._locked_ns = locked_ns
         self._held = handle
         return True
 

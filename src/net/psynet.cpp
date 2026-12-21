@@ -292,14 +292,16 @@ void PsyNet::accept(const Endpoint& ep) {
     if (state && state->peers.count(ep.ip)) state->peers.at(ep.ip).start_ice(state->relay.ip);
 }
 
-bool PsyNet::send(const Endpoint& ep, const Bytes& data) {
-    if (!state || !state->peers.count(ep.ip)) return false;
+PsyNet::Sent PsyNet::send(const Endpoint& ep, const Bytes& data, bool allow_relay) {
+    if (!state || !state->peers.count(ep.ip)) return Sent::Direct;
     auto& link = state->peers.at(ep.ip);
-    if (!link.ready) return false;
+    if (!link.ready) return Sent::Direct;
+    if (!allow_relay && !link.direct()) return Sent::Held;
     auto packet = link.seal('G',data);
-    if (link.direct() && juice_send(link.ice,reinterpret_cast<const char*>(packet.data()),packet.size())==0) return false;
+    if (link.direct() && juice_send(link.ice,reinterpret_cast<const char*>(packet.data()),packet.size())==0) return Sent::Direct;
+    if (!allow_relay) return Sent::Held;
     state->route(link,'D',packet);
-    return true;
+    return Sent::Relay;
 }
 
 bool PsyNet::is_direct(const Endpoint& ep) const {

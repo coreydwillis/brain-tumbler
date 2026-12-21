@@ -1110,6 +1110,7 @@ void CoopNetworkManager::stop() {
     pending_local_hud_.clear();
     pending_collected_records_.clear();
     last_published_boss_hud_.clear();
+    last_published_hit_by_.clear();
     chat_log_.clear();
     active_pings_.clear();
     auth_failures_.clear();
@@ -1622,6 +1623,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     save_coop_progress(nullptr, true);
                 }
             }
+        }
+    }
+
+    // Tell the host who last hit this player, so a knockout goes to the right one.
+    if (lua_ready) {
+        const std::string hit_by = adapter.read_last_hit_by();
+        if (!hit_by.empty() && hit_by.size() <= 32 && hit_by != last_published_hit_by_) {
+            last_published_hit_by_ = hit_by;
+            session_.player_sync_table(local_global_index_).set("hitBy", hit_by);
         }
     }
 
@@ -3767,26 +3777,26 @@ void CoopNetworkManager::broadcast_same_level_from_host(const std::vector<std::u
     }
 }
 
-bool CoopNetworkManager::send_now_to_host(const std::vector<std::uint8_t>& bytes) {
+PsyNet::Sent CoopNetworkManager::send_now_to_host(const std::vector<std::uint8_t>& bytes, bool allow_relay) {
     if (!relay_enabled_) {
         transport_.send_to(host_endpoint_, bytes);
-        return false;
+        return PsyNet::Sent::Direct;
     }
-    const bool relayed = psynet_.send(host_endpoint_, bytes);
-    if (relayed) relay_send_tokens_ = std::max(-60.0f, relay_send_tokens_ - 1.0f);
-    return relayed;
+    const auto sent = psynet_.send(host_endpoint_, bytes, allow_relay);
+    if (sent == PsyNet::Sent::Relay) relay_send_tokens_ = std::max(-60.0f, relay_send_tokens_ - 1.0f);
+    return sent;
 }
 
-bool CoopNetworkManager::send_now_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes) {
-    if (peer_index >= kMaxPlayers) return false;
+PsyNet::Sent CoopNetworkManager::send_now_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes, bool allow_relay) {
+    if (peer_index >= kMaxPlayers) return PsyNet::Sent::Direct;
     const Endpoint& to = peer_endpoints_[peer_index];
     if (!relay_enabled_) {
         transport_.send_to(to, bytes);
-        return false;
+        return PsyNet::Sent::Direct;
     }
-    const bool relayed = psynet_.send(to, bytes);
-    if (relayed) relay_send_tokens_ = std::max(-60.0f, relay_send_tokens_ - 1.0f);
-    return relayed;
+    const auto sent = psynet_.send(to, bytes, allow_relay);
+    if (sent == PsyNet::Sent::Relay) relay_send_tokens_ = std::max(-60.0f, relay_send_tokens_ - 1.0f);
+    return sent;
 }
 
 void CoopNetworkManager::send_packet_to_host(const std::vector<std::uint8_t>& bytes) {
@@ -3848,8 +3858,12 @@ void CoopNetworkManager::flush_channels(EngineAdapter& adapter, float dt) {
             if (relayed && relay_send_tokens_ < 1.0f) return false;
             const auto bundle = channel.build(elapsed_sec_, local_global_index_, players[slot].ping_ms / 1000.0);
             if (bundle.empty()) break;
-            // A direct connection that just failed falls back to the relay
-            relayed = host ? send_now_to_peer(slot, bundle) : send_now_to_host(bundle);
+            // A direct connection that just failed falls back to the relay, if there's room. If not,
+            // the channel sends again what has to arrive.
+            const bool room = relay_send_tokens_ >= 1.0f;
+            const auto sent = host ? send_now_to_peer(slot, bundle, room) : send_now_to_host(bundle, room);
+            if (sent == PsyNet::Sent::Held) return false;
+            relayed = sent == PsyNet::Sent::Relay;
         }
         channel.flushed(elapsed_sec_);
         return true;
@@ -4838,7 +4852,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "score" ||
                     change.key == "wins" || change.key == "tags" || change.key == "items" ||
                     change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned" ||
-                    change.key == "joinedLate" || change.key == "hitBy" || change.key == "brStormHits") {
+                    change.key == "joinedLate" || change.key == "brStormHits") {
                     return;
                 }
                 if (!within_flood_limit(hdr.sender_global_index, kFloodSync)) return;
