@@ -917,7 +917,8 @@ namespace PsyCoopDX
             {
                 return new RelayQueryResult { Message = "Could not reach " + hp.Item1 + ":" + hp.Item2 + " (" + ex.Message + ")." };
             }
-            var list = found.Values.ToList();
+            // Same order every time, so rooms don't move when the list refreshes
+            var list = found.Values.OrderBy(l => l.Host, StringComparer.OrdinalIgnoreCase).ThenBy(l => l.RoomCode, StringComparer.Ordinal).ToList();
             if (reachable)
             {
                 var noun = list.Count == 1 ? "public server" : "public servers";

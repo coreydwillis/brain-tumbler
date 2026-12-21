@@ -11,7 +11,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum CharacterPortraitExtractor {
-    public static let markerFileName = ".portraits_v2"
+    public static let markerFileName = ".portraits_v3"
 
     public static var defaultCacheDirectory: URL {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -82,27 +82,48 @@ public enum CharacterPortraitExtractor {
         "milka":        (["common.ppf"], "milka.dds"),
         "chops":        (["common.ppf"], "chops.dds"),
         "elka": (["common.ppf"], "textures/icons/inventoryitems/co_brainpolaroidelka.dds"),
-        "bear": (["CAGP.ppf"], "textures/characters/bear/bear.dds"),
-        "cougar": (["CAGP.ppf"], "textures/characters/cougar/cougar.dds"),
+        "bear": (["CAGP.ppf"], "characters/bear.plb"),
+        "cougar": (["CAGP.ppf"], "characters/cougar.plb"),
         "elodio": (["BVMA.ppf"], "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds"),
         "linda": (["LLLL.ppf"], "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds"),
         "megacensor": (["SACU.ppf"], "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds"),
-        "squirrel": (["CAGP.ppf"], "textures/characters/squirrel/squirrel.dds"),
-        "salamander": (["CAGP.ppf"], "textures/characters/salamander/salamander.dds"),
+        "squirrel": (["CAGP.ppf"], "characters/squirrel.plb"),
+        "salamander": (["CAGP.ppf"], "characters/salamander.plb"),
     ]
 
     private static let atlasCrops: [String: (x: Int, y: Int, size: Int)] = [
         "textures/icons/inventoryitems/co_brainpolaroidelka.dds": (19, 6, 100),
-        "textures/characters/bear/bear.dds": (0, 181, 75),
-        "textures/characters/cougar/cougar.dds": (88, 196, 60),
         "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds": (61, 6, 114),
         "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds": (61, 6, 114),
         "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds": (61, 6, 114),
-        "textures/characters/squirrel/squirrel.dds": (67, 174, 78),
-        "textures/characters/salamander/salamander.dds": (74, 80, 48),
     ]
 
-    private static let atlasCharacters = Set(sources.compactMap { id, source in
+    struct ModelView {
+        let yaw, pitch: Double
+        let lookAt: (x: Double, y: Double, z: Double)
+        let half: Double
+        let textures: [String]
+    }
+
+    // The animals have no portrait in the game, and their textures are unwrapped skins, so their models are drawn instead.
+    // One texture for each part of the model; "" skips a far-away copy.
+    static let modelSize = 160
+    static let modelViews: [String: ModelView] = [
+        "characters/bear.plb": ModelView(yaw: 0.4, pitch: 0.1, lookAt: (8, 132, 200), half: 88,
+                                         textures: ["bear/bear", "bear/bear", "bear/bear"]),
+        "characters/cougar.plb": ModelView(yaw: 0.45, pitch: 0.05, lookAt: (4, 132, 135), half: 47,
+                                           textures: Array(repeating: "cougar/cougar", count: 5)),
+        "characters/squirrel.plb": ModelView(yaw: 0.5, pitch: 0.1, lookAt: (2, 21, 15), half: 25,
+                                             textures: ["squirrel/furplate", "squirrel/squirrel", "", "", ""]),
+        "characters/salamander.plb": ModelView(yaw: 1.3, pitch: 3.55, lookAt: (30, 14, -16), half: 27,
+                                               textures: ["salamander/salamander"]),
+    ]
+
+    private static let modelCharacters = Set(sources.compactMap { id, source in
+        modelViews[source.dds] == nil ? nil : id
+    })
+
+    private static let requiredCharacters = modelCharacters.union(sources.compactMap { id, source in
         atlasCrops[source.dds] == nil ? nil : id
     })
 
@@ -238,7 +259,7 @@ public enum CharacterPortraitExtractor {
         var out: [String: URL] = force ? [:] : cachedPortraits(cacheDir: dir)
 
         let marker = dir.appendingPathComponent(markerFileName)
-        if !force && fm.fileExists(atPath: marker.path) && atlasCharacters.isSubset(of: out.keys) {
+        if !force && fm.fileExists(atPath: marker.path) && requiredCharacters.isSubset(of: out.keys) {
             return out
         }
 
@@ -261,6 +282,14 @@ public enum CharacterPortraitExtractor {
         }
         if ppfMap.isEmpty {
             return out
+        }
+
+        // Versions before this marker cached pieces of the animals' skins; draw those again
+        if !fm.fileExists(atPath: marker.path) {
+            for cid in modelCharacters {
+                out[cid] = nil
+                try? fm.removeItem(at: dir.appendingPathComponent("\(cid).png"))
+            }
         }
 
         var ppfToBases: [String: Set<String>] = [:]
@@ -330,7 +359,7 @@ public enum CharacterPortraitExtractor {
             }
         }
 
-        if atlasCharacters.isSubset(of: out.keys) {
+        if requiredCharacters.isSubset(of: out.keys) {
             try? "ok\n".data(using: .utf8)?.write(to: marker, options: .atomic)
         }
         appendPortraitLog("packDir=\(packDir.path) ppfs=\(ppfMap.count) extracted=\(out.count)")
@@ -363,74 +392,229 @@ public enum CharacterPortraitExtractor {
             }
         }
 
-        let texturesBackslash: [UInt8] = Array("textures\\".utf8)
-        let texturesSlash: [UInt8] = Array("textures/".utf8)
-
         for base in wantedBasenames {
             let baseLow = base.lowercased()
-            let exactPath = baseLow.hasPrefix("textures/")
-            let path = exactPath ? baseLow : "heads/" + baseLow
-            let needles = [Array(path.replacingOccurrences(of: "/", with: "\\").utf8), Array(path.utf8)]
-            var decoded = false
-            for needle in needles {
-                var scanPos = 0
-                while scanPos < tpakEnd, let hit = findBytes(needle, in: lowBytes, start: scanPos, end: tpakEnd) {
-                    scanPos = hit + 1
-                    let searchStart = max(0, hit - 40)
-                    let s0 = exactPath ? hit : rfindBytes(texturesBackslash, in: lowBytes, start: searchStart, end: hit)
-                        ?? rfindBytes(texturesSlash, in: lowBytes, start: searchStart, end: hit)
-                    guard let nameStart = s0, nameStart >= 2 else { continue }
-
-                    let slen = Int(readU16LE(ppfData, at: nameStart - 2))
-                    if slen < 14 || slen > 256 || nameStart + slen + 44 > tpakEnd {
-                        continue
-                    }
-                    if hit + needle.count != nameStart + slen - 1 || ppfData[nameStart + slen - 1] != 0 {
-                        continue
-                    }
-
-                    let hdrOff = nameStart + slen
-                    let fmt = readU32LE(ppfData, at: hdrOff + 4)
-                    let f1  = readU32LE(ppfData, at: hdrOff + 8)
-                    let w   = Int(readU32LE(ppfData, at: hdrOff + 16))
-                    let h   = Int(readU32LE(ppfData, at: hdrOff + 20))
-                    if f1 == 1 || w < 16 || h < 16 || w > 512 || h > 512 {
-                        continue
-                    }
-
-                    let dataOff = hdrOff + 44
-                    let rgba: [UInt8]?
-                    if fmt == 9 || fmt == 10 || fmt == 11 {
-                        let bsz = (fmt == 9) ? 8 : 16
-                        let needed = max(1, (w + 3) / 4) * max(1, (h + 3) / 4) * bsz
-                        if dataOff + needed > tpakEnd { continue }
-                        rgba = decodeDXT(data: ppfData, offset: dataOff, width: w, height: h, fmt: fmt)
-                    } else {
-                        rgba = decodeRaw(data: ppfData, offset: dataOff, width: w, height: h, fmt: fmt)
-                    }
-
-                    guard var pixels = rgba else { continue }
-                    var width = w
-                    var height = h
-                    if let crop = atlasCrops[baseLow] {
-                        guard crop.x + crop.size <= w, crop.y + crop.size <= h else { continue }
-                        pixels = (crop.y..<(crop.y + crop.size)).flatMap { row -> ArraySlice<UInt8> in
-                            let start = (row * w + crop.x) * 4
-                            return pixels[start..<(start + crop.size * 4)]
-                        }
-                        width = crop.size
-                        height = crop.size
-                    }
-                    if let png = encodePNG(width: width, height: height, rgba: pixels) {
-                        results[baseLow] = png
-                        decoded = true
-                        break
-                    }
+            if let view = modelViews[baseLow] {
+                if let drawn = drawModel(ppfData, low: lowBytes, path: baseLow, view: view),
+                   let png = encodePNG(width: modelSize, height: modelSize, rgba: drawn) {
+                    results[baseLow] = png
                 }
-                if decoded { break }
+                continue
+            }
+            guard let texture = findTexture(ppfData, low: lowBytes, base: baseLow) else { continue }
+            var (width, height, pixels) = texture
+            if let crop = atlasCrops[baseLow] {
+                guard crop.x + crop.size <= width, crop.y + crop.size <= height else { continue }
+                let source = pixels
+                let rowWidth = width
+                pixels = (crop.y..<(crop.y + crop.size)).flatMap { row -> ArraySlice<UInt8> in
+                    let start = (row * rowWidth + crop.x) * 4
+                    return source[start..<(start + crop.size * 4)]
+                }
+                width = crop.size
+                height = crop.size
+            }
+            if let png = encodePNG(width: width, height: height, rgba: pixels) {
+                results[baseLow] = png
             }
         }
         return results
+    }
+
+    private static func findTexture(_ ppfData: Data, low: [UInt8], base: String) -> (Int, Int, [UInt8])? {
+        let tpakEnd = low.count
+        let texturesBackslash: [UInt8] = Array("textures\\".utf8)
+        let texturesSlash: [UInt8] = Array("textures/".utf8)
+        let exactPath = base.hasPrefix("textures/")
+        let path = exactPath ? base : "heads/" + base
+        for needle in [Array(path.replacingOccurrences(of: "/", with: "\\").utf8), Array(path.utf8)] {
+            var scanPos = 0
+            while scanPos < tpakEnd, let hit = findBytes(needle, in: low, start: scanPos, end: tpakEnd) {
+                scanPos = hit + 1
+                let searchStart = max(0, hit - 40)
+                let s0 = exactPath ? hit : rfindBytes(texturesBackslash, in: low, start: searchStart, end: hit)
+                    ?? rfindBytes(texturesSlash, in: low, start: searchStart, end: hit)
+                guard let nameStart = s0, nameStart >= 2 else { continue }
+
+                let slen = Int(readU16LE(ppfData, at: nameStart - 2))
+                if slen < 14 || slen > 256 || nameStart + slen + 44 > tpakEnd {
+                    continue
+                }
+                if hit + needle.count != nameStart + slen - 1 || ppfData[nameStart + slen - 1] != 0 {
+                    continue
+                }
+
+                let hdrOff = nameStart + slen
+                let fmt = readU32LE(ppfData, at: hdrOff + 4)
+                let f1  = readU32LE(ppfData, at: hdrOff + 8)
+                let w   = Int(readU32LE(ppfData, at: hdrOff + 16))
+                let h   = Int(readU32LE(ppfData, at: hdrOff + 20))
+                if f1 == 1 || w < 16 || h < 16 || w > 512 || h > 512 {
+                    continue
+                }
+
+                let dataOff = hdrOff + 44
+                let rgba: [UInt8]?
+                if fmt == 9 || fmt == 10 || fmt == 11 {
+                    let bsz = (fmt == 9) ? 8 : 16
+                    let needed = max(1, (w + 3) / 4) * max(1, (h + 3) / 4) * bsz
+                    if dataOff + needed > tpakEnd { continue }
+                    rgba = decodeDXT(data: ppfData, offset: dataOff, width: w, height: h, fmt: fmt)
+                } else {
+                    rgba = decodeRaw(data: ppfData, offset: dataOff, width: w, height: h, fmt: fmt)
+                }
+                if let pixels = rgba { return (w, h, pixels) }
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Models
+
+    private struct ModelPart {
+        var points: [(x: Double, y: Double, z: Double)]
+        var uvs: [(u: Double, v: Double)]
+        var strip: [Int]
+    }
+
+    private static func findModel(_ ppfData: Data, start: Int, path: String) -> Data? {
+        for name in [path.replacingOccurrences(of: "/", with: "\\") + "\0", path + "\0"] {
+            var from = start
+            while from < ppfData.count, let hit = ppfData.range(of: Data(name.utf8), in: from..<ppfData.count) {
+                from = hit.lowerBound + 1
+                let pos = hit.upperBound + 2
+                guard pos + 8 <= ppfData.count, ppfData[(pos + 4)..<(pos + 8)] == Data("CYSP".utf8) else { continue }
+                let size = Int(readU32LE(ppfData, at: pos))
+                if pos + 4 + size <= ppfData.count {
+                    return Data(ppfData[(pos + 4)..<(pos + 4 + size)])
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Finds each part's points, texture coordinates and triangle strip. Layout: docs/game-files.md
+    private static func modelParts(_ plb: Data) -> [ModelPart] {
+        func float(_ at: Int) -> Double { Double(Float(bitPattern: readU32LE(plb, at: at))) }
+        var parts: [ModelPart] = []
+        var pos = 0
+        let end = plb.count
+        while pos + 40 < end {
+            defer { pos += 1 }
+            let count = Int(readU32LE(plb, at: pos))
+            guard count >= 3, count <= 20000 else { continue }
+            let uvHead = pos + 4 + 16 * count
+            guard uvHead + 24 < end, readU32LE(plb, at: uvHead) == 0, readU32LE(plb, at: uvHead + 4) == 1 else { continue }
+            let scale = float(uvHead + 8)
+            guard scale > 0.01, scale < 1000 else { continue }
+            let uvEnd = uvHead + 12 + 4 * count
+            for strip in [uvEnd, uvEnd + 12 * count] {  // some parts store 12 more bytes per point here
+                guard strip + 12 <= end, readU32LE(plb, at: strip) == 0 else { continue }
+                let n = Int(readU32LE(plb, at: strip + 4))
+                guard n >= 3, n < 200000, strip + 12 + 2 * n <= end else { continue }
+                let indices = (0..<n).map { Int(readU16LE(plb, at: strip + 12 + 2 * $0)) }
+                guard indices[0] == 0, indices.allSatisfy({ $0 < count }) else { continue }
+                func coordinate(_ at: Int) -> Double {
+                    Double(Int16(bitPattern: readU16LE(plb, at: at))) * scale / 32767
+                }
+                parts.append(ModelPart(
+                    points: (0..<count).map { i in
+                        let at = pos + 4 + 16 * i
+                        return (float(at), float(at + 4), float(at + 8))
+                    },
+                    uvs: (0..<count).map { i in
+                        let at = uvHead + 12 + 4 * i
+                        return (coordinate(at), coordinate(at + 2))
+                    },
+                    strip: indices))
+                pos = strip + 12 + 2 * n - 1
+                break
+            }
+        }
+        return parts
+    }
+
+    /// Draws a model with a z-buffer at twice the size, then scales it down.
+    private static func drawModel(_ ppfData: Data, low: [UInt8], path: String, view: ModelView) -> [UInt8]? {
+        guard let plb = findModel(ppfData, start: low.count, path: path) else { return nil }
+
+        let res = modelSize * 2
+        let middle = Double(res) / 2
+        let cosY = cos(view.yaw), sinY = sin(view.yaw), cosP = cos(view.pitch), sinP = sin(view.pitch)
+        func turn(_ p: (x: Double, y: Double, z: Double)) -> (x: Double, y: Double, z: Double) {
+            let z = p.x * sinY + p.z * cosY
+            return (p.x * cosY - p.z * sinY, p.y * cosP - z * sinP, p.y * sinP + z * cosP)
+        }
+        let target = turn(view.lookAt)
+        let zoom = Double(res) / (2 * view.half)
+        var depth = [Double](repeating: -1e9, count: res * res)
+        var color = [UInt8](repeating: 0, count: res * res * 4)
+
+        for (part, name) in zip(modelParts(plb), view.textures) where !name.isEmpty {
+            guard let (tw, th, pixels) = findTexture(ppfData, low: low, base: "textures/characters/\(name).dds") else {
+                return nil
+            }
+            let screen = part.points.map { point -> (x: Double, y: Double, z: Double) in
+                let p = turn(point)
+                return ((p.x - target.x) * zoom + middle, middle - (p.y - target.y) * zoom, p.z)
+            }
+            for t in 0..<(part.strip.count - 2) {
+                let ia = part.strip[t], ib = part.strip[t + 1], ic = part.strip[t + 2]
+                let a = screen[ia], b = screen[ib], c = screen[ic]
+                let area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)
+                // Skip triangles that are empty or face away
+                guard abs(area) >= 1e-6, (area > 0) != (t % 2 == 1) else { continue }
+                let ua = part.uvs[ia], ub = part.uvs[ib], uc = part.uvs[ic]
+
+                let last = Double(res - 1)
+                let x0 = Int(min(last + 1, max(0, min(a.x, b.x, c.x)))), x1 = Int(max(-1, min(last, max(a.x, b.x, c.x) + 1)))
+                let y0 = Int(min(last + 1, max(0, min(a.y, b.y, c.y)))), y1 = Int(max(-1, min(last, max(a.y, b.y, c.y) + 1)))
+                guard x0 <= x1, y0 <= y1 else { continue }
+                for y in y0...y1 {
+                    let py = Double(y) + 0.5 - a.y
+                    for x in x0...x1 {
+                        let px = Double(x) + 0.5 - a.x
+                        let w1 = (px * (c.y - a.y) - (c.x - a.x) * py) / area
+                        let w2 = ((b.x - a.x) * py - px * (b.y - a.y)) / area
+                        let w0 = 1 - w1 - w2
+                        if w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6 { continue }
+                        let z = w0 * a.z + w1 * b.z + w2 * c.z
+                        let i = y * res + x
+                        if z <= depth[i] { continue }
+                        let u = w0 * ua.u + w1 * ub.u + w2 * uc.u
+                        let v = w0 * ua.v + w1 * ub.v + w2 * uc.v
+                        let tx = Int((u * Double(tw)).rounded(.down)) % tw
+                        let ty = Int((v * Double(th)).rounded(.down)) % th
+                        let s = ((ty < 0 ? ty + th : ty) * tw + (tx < 0 ? tx + tw : tx)) * 4
+                        if pixels[s + 3] < 100 { continue }
+                        depth[i] = z
+                        color[i * 4] = pixels[s]
+                        color[i * 4 + 1] = pixels[s + 1]
+                        color[i * 4 + 2] = pixels[s + 2]
+                        color[i * 4 + 3] = 255
+                    }
+                }
+            }
+        }
+
+        var out = [UInt8](repeating: 0, count: modelSize * modelSize * 4)
+        var drewSomething = false
+        for y in 0..<modelSize {
+            for x in 0..<modelSize {
+                let i = (y * 2 * res + x * 2) * 4
+                let cells = [i, i + 4, i + res * 4, i + res * 4 + 4].filter { color[$0 + 3] != 0 }
+                if cells.isEmpty { continue }
+                drewSomething = true
+                let o = (y * modelSize + x) * 4
+                for channel in 0..<3 {
+                    var sum = 0
+                    for cell in cells { sum += Int(color[cell + channel]) }
+                    out[o + channel] = UInt8(sum / cells.count)
+                }
+                out[o + 3] = UInt8(cells.count * 255 / 4)
+            }
+        }
+        return drewSomething ? out : nil
     }
 
     private static func rgb565ToRGB888(_ c: UInt16) -> (UInt8, UInt8, UInt8) {
