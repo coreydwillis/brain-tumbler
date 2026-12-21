@@ -38,7 +38,7 @@ Ever wanted to run around Whispering Rock with your friends? **psycoopdx** adds 
 - **Chat and goof around.** You get in-game chat, an emote wheel with character voice lines, a teammate radar, waypoint pings, and a photo mode.
 
 > [!NOTE]
-> psycoopdx is an unofficial fan project. It is **free**, and it **does not include any game files**. You need your own copy of *Psychonauts* — please purchase it from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/) to support [Double Fine Productions](https://www.doublefine.com/), the original developer.
+> psycoopdx is an unofficial fan project. It is **free**, and it **does not include any game files**. You need your own copy of *Psychonauts*. Please purchase it from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/) to support [Double Fine Productions](https://www.doublefine.com/), the original developer.
 
 ## What You Need
 
