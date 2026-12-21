@@ -10,7 +10,7 @@ Explore Whispering Rock and Mental Worlds together or independently while sharin
 - **Multiplayer Co-op Saves:** Choose **Save Slot 1, 2, or 3** in the launcher to persist your team's shared PSI rank, arrowheads, unlocked powers, collected items, synced world flags, and last visited map across sessions (auto-saved on map transitions, progression updates, and session exit, or manually anytime via `/save` or `F2`/`⌥2`).
 - **Opening Story Cutscene & In-Game Cutscenes:** Toggle whether to play the opening story intro movie (`INTRO.bik`) before starting, and choose whether to skip or keep in-game cutscenes.
 - **Map Join / Leave Notifications:** Players automatically get a chime and HUD alert whenever a teammate joins or leaves the map they are currently in.
-- **Co-op Discovery Feed:** Automatically celebrates with HUD banners and native sound cues whenever a teammate reaches a new PSI Rank (`RankUpPsi`) or unlocks a new PSI Power (`Find_PSI`).
+- **Co-op Discovery Feed:** Shows a banner and plays a sound whenever a teammate reaches a new PSI Rank (`RankUpPsi`) or unlocks a new PSI Power (`Find_PSI`).
 - **Psychic Rally (`F4` / `⌥4`):** Using a quick-emote near teammates (`<= 4m`) triggers a **Psychic Rally** that restores **+2 Mental Health** with a cyan sparkle aura (5-second cooldown).
 
 ### Party, Sandbox & Competitive Modes (All 8 PSI Powers, Auto 3-Slot Kits, Key Items & All 48 Maps Unlocked)
@@ -18,8 +18,8 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### 2. Hide & Seek (`hide_and_seek`)
 - Host starts a round (`F10` / `⌥0` or `/hidestart [LEVEL]`) with customizable **Hiding Countdown** (`5-120s`), **Round Length** (`30-600s`), **Starting Seekers** (`1-3`), **Caught Hiders Join Seekers** (expanding team vs classic hunt), and **Seeker Start Map** (defaults to `CAMA` Main Hub).
-- When the Seeker Start Map differs from the Arena Map, Seekers hold in the Seeker Start Map while Hiders scatter in the Arena, and Seekers automatically warp into the Arena the moment the hiding countdown ends!
-- The bottom-right **Psychic Radar** automatically hides opposing teams during active Hide & Seek so Seekers cannot cheat!
+- When the Seeker Start Map differs from the Arena Map, Seekers hold in the Seeker Start Map while Hiders scatter in the Arena, and Seekers automatically warp into the Arena the moment the hiding countdown ends.
+- The bottom-right **Psychic Radar** automatically hides opposing teams during active Hide & Seek so Seekers can't see Hiders.
 - Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**.
 
 ### 3. Psychic Tag (`tag`)
@@ -43,62 +43,62 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 - Survivors who outlast the host's round timer earn **+250 pts** + Win; infecting all Survivors awards Censors **+150 pts** + Win, and everyone transforms back to their chosen character when the match ends.
 
 ### 8. Co-op Boss Rush Gauntlet (`boss_rush`)
-- Fight all 7 iconic Psychonauts bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
+- Fight all 7 bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
 - Boss Rush advances automatically after a credited defeat. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires all seven defeats.
 
 ### 9. Psychic Crown Keep-Away (`keep_away`)
 - A golden 3D **Psychic Crown** relic spawns at a varied map landmark (tracked by a golden `CROWN` radar blip and 3D beacon while unclaimed).
 - Touch the relic to claim the crown, surround yourself with a golden/psychic aura, and earn **+10 pts/s** while evading rivals.
-- Rivals can tag the crown holder (`<= 1.55m`) after the **2.5-second steal shield** expires to steal the crown immediately for **+25 pts**! If the holder leaves or disconnects, the crown drops right where they stood. The host chooses the score goal, which defaults to **200 points**.
+- Rivals can tag the crown holder (`<= 1.55m`) after the **2.5-second steal shield** expires to steal the crown immediately for **+25 pts**. If the holder leaves or disconnects, the crown drops right where they stood. The host chooses the score goal, which defaults to **200 points**.
 
 ### 10. Floor Is Lava (`floor_is_lava` / `lava`)
-- Climb to high ground before each 5-second **Psychic Lava** wave erupts! Your live HUD displays your exact altitude above or below the rising lava line (`ALTITUDE: +1.8m (SAFE)` vs `DANGER - CLIMB!`).
-- Anyone caught below the lava plane during an active wave is eliminated (and can immediately `/spectate` remaining survivors); surviving each wave awards **+30 pts** as the lava rises higher each wave, and the last Psychonaut standing wins **+150 pts**!
+- Climb to high ground before each 5-second **Psychic Lava** wave erupts. Your live HUD displays your exact altitude above or below the rising lava line (`ALTITUDE: +1.8m (SAFE)` vs `DANGER - CLIMB!`).
+- Anyone caught below the lava plane during an active wave is eliminated (and can immediately `/spectate` remaining survivors); surviving each wave awards **+30 pts** as the lava rises higher each wave, and the last Psychonaut standing wins **+150 pts**.
 
 ### 11. Psychic Freeze Tag (`freeze_tag` / `freeze`)
 - 1 to 3 rotating **Taggers** (`initial_seekers`) freeze **Runners** in Psychic Stasis on contact (**+25 pts** per freeze, pausing the frozen player's controls and highlighting them in pulsing cyan on the Psychic Radar).
-- **Team Thaw Rescue:** Any unfrozen Runner who runs up to a frozen teammate (`<= 2.4m`) immediately **thaws** them back into the match (**+25 pts** rescue bonus + **2.5-second thaw shield**)!
-- Taggers win (**+150 pts** + Win) if every Runner is frozen at the same time; unfrozen Runners win (**+100 pts** + Win) if at least one Runner stays free when the round timer expires!
+- **Team Thaw Rescue:** Any unfrozen Runner who runs up to a frozen teammate (`<= 2.4m`) immediately **thaws** them back into the match (**+25 pts** rescue bonus + **2.5-second thaw shield**).
+- Taggers win (**+150 pts** + Win) if every Runner is frozen at the same time; unfrozen Runners win (**+100 pts** + Win) if at least one Runner stays free when the round timer expires.
 
 ### 12. Psychic Hot Potato (`hot_potato` / `potato` / `bomb`)
 - One player starts holding a ticking **Psychic Bomb** with a shrinking fuse (`15s -> 12.5s -> 10s -> 8s` across waves) and a pulsing red `BOMB` radar marker.
-- Run into any alive rival (`<= 1.45m`) after the **1.5-second pass shield** expires to hand off the bomb for **+20 pts**!
-- When the fuse hits zero, the Psychic Bomb detonates (`FirestartingDetonate` SFX), eliminating the holder! Every surviving player earns **+30 pts** per wave, and the last Psychonaut standing wins **+150 pts** + Win!
+- Run into any alive rival (`<= 1.45m`) after the **1.5-second pass shield** expires to hand off the bomb for **+20 pts**.
+- When the fuse hits zero, the Psychic Bomb detonates (`FirestartingDetonate` SFX), eliminating the holder. Every surviving player earns **+30 pts** per wave, and the last Psychonaut standing wins **+150 pts** + Win.
 
 ### 13. Psychic Bounty Hunt (`bounty_hunt` / `bounty`)
-- One rotating player is marked **MOST WANTED** with a glowing red 3D aura and a pulsing red `WANTED` radar warning triangle!
+- One rotating player is marked **MOST WANTED** with a glowing red 3D aura and a pulsing red `WANTED` radar warning triangle.
 - The Most Wanted bounty starts at **50 PTS** and escalates by **+15 PTS every 10 seconds** they stay alive (up to **150 PTS**), while the Most Wanted player earns **+5 PTS every 5 seconds** of survival (and unlocks the **Untouchable** Merit Badge at a 30s streak!).
-- Friendly Fire auto-enables during active rounds (and cleanly restores when the round ends or mode switches). Claiming the bounty via close-range takedown or PvP KO after the 3-second claim shield awards the full escalating bounty and transfers **MOST WANTED** to the hunter! First to the host's score goal (100 to 1000 PTS) wins, or the highest score when the host's round time (45 to 360 s) runs out!
+- Friendly Fire auto-enables during active rounds (and restores when the round ends or mode switches). Claiming the bounty via close-range takedown or PvP KO after the 3-second claim shield awards the full escalating bounty and transfers **MOST WANTED** to the hunter. First to the host's score goal (100 to 1000 PTS) wins, or the highest score when the host's round time (45 to 360 s) runs out.
 
 ### 14. Psychic Battle Royale (`battle_royale` / `br`)
 - **Slow-Fall Sky Drop:** Every round begins with all players gliding slowly down from high in the sky into the map (`WASD` to steer your landing spot, releasing automatically the moment your feet touch ground or when the 12-second Sky Drop timer ends).
-- **Shrinking Golden Safe Zone:** A golden 3D Safe Zone beacon pulses in the arena and smoothly shrinks its safe radius over time. Players caught outside the zone take ticking **Psychic Storm** damage while Friendly Fire PvP is live across the map!
-- **Auto Combat Loadout:** Automatically equips **PSI-Blast (`RMB`)**, **Shield (`E`)**, and **Levitation (`Q`)** into your 3 power slots. Eliminated players can immediately `/spectate`, and the **Last Mind Standing** wins **+150 PTS** + Win!
+- **Shrinking Golden Safe Zone:** A golden 3D Safe Zone beacon pulses in the arena and smoothly shrinks its safe radius over time. Players caught outside the zone take ticking **Psychic Storm** damage while Friendly Fire PvP is live across the map.
+- **Auto Combat Loadout:** Automatically equips **PSI-Blast (`RMB`)**, **Shield (`E`)**, and **Levitation (`Q`)** into your 3 power slots. Eliminated players can immediately `/spectate`, and the **Last Mind Standing** wins **+150 PTS** + Win.
 
 ### 15. Free-Roam Hangout (`freeroam` / `hangout`)
-- A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, the Hub Psychic Warp Portal unlocked, and **Peaceful Mode (Enemies Attack OFF)** enabled automatically so enemies never bother you while hanging out!
+- A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, the Hub Psychic Warp Portal unlocked, and **Peaceful Mode (Enemies Attack OFF)** enabled automatically so enemies never bother you while hanging out.
+- Drop Diablo-style portals (`/townportal`, `/cuportal`, `/dropportal`), trigger character emotes with the `B` Radial Emote Wheel, toggle enemies back on anytime with `/peaceful off` (or `/enemiesattack on`), challenge friends with `/duel`, or hide the HUD for group screenshots with `/photo`.
 
 ### During a Round
 - **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor.
 - **Votes:** a `/vote` for a mode or a rule can't start during a round, so a round can't be cut short or have PvP switched mid-fight. A vote that started before the round and passes during it applies when the round ends. World votes already worked this way.
 - **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. A mutator can't change during a Bounty Hunt or Battle Royale round, which manage PvP themselves.
 - **Round length and score goal:** Bounty Hunt follows the host's round time (45 to 360 s) and score goal (100 to 1000 PTS), and Battle Royale follows the round time (60 to 360 s after the sky drop).
-- Drop Diablo-style portals (`/townportal`, `/cuportal`, `/dropportal`), trigger character emotes with the `B` Radial Emote Wheel, toggle enemies back on anytime with `/peaceful off` (or `/enemiesattack on`), challenge friends with `/duel`, or hide the HUD for group screenshots with `/photo`.
 
 ## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life
 - **Per-Mode & Role 3-Slot PSI Power Loadouts (`/loadout`):** Every mode and role (such as Hide & Seek Hiders getting Invisibility/Levitation/Confusion while Seekers get Clairvoyance/Levitation/PSI-Blast, or Battle Royale fighters getting PSI-Blast/Shield/Levitation) automatically maps its 3 best powers into `RMB`, `E`, and `Q` once per round without overwriting manual remaps mid-round or touching Gated Story Co-op progression.
-- **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements organically across all 15 modes (**First Catch**, **Bounty Hunter**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `F9` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
-- **Smart Lobby Ready-Check (`/readycheck [sec|cancel]`):** Host starts a synced 20-second Ready-Check banner across the whole lobby with a dynamic `F2` Quick Menu **Confirm Ready-Check [READY UP]** button. Once 100% of players confirm Ready, the match automatically launches a 3-2-1-GO! countdown (and starts the active competitive round if waiting)!
-- **Party Chaos Mutators (`/chaos [roll|off|1..5]`):** Host can roll or apply 5 curated party rule combinations with one click from `/chaos` or `F2 -> Roll Party Chaos Mutator`: **1. Moon Giants** (50% Gravity + 160% Giant), **2. Tiny Turbo** (55% Tiny + 165% Turbo Speed), **3. Heavy Brawlers** (150% Gravity + 125% Big + Collision + PvP), **4. Glass Cannon** (150% Turbo + One-Hit KO), and **5. Psychic Anarchy** (75% Low-G + 135% Big + 135% Speed + Collision + PvP), plus `/chaos off` to restore normal rules cleanly.
+- **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements across all 15 modes (**First Catch**, **Bounty Hunter**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `F9` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
+- **Smart Lobby Ready-Check (`/readycheck [sec|cancel]`):** Host starts a synced 20-second Ready-Check banner across the whole lobby with a dynamic `F2` Quick Menu **Confirm Ready-Check [READY UP]** button. Once 100% of players confirm Ready, the match automatically launches a 3-2-1-GO! countdown (and starts the active competitive round if waiting).
+- **Party Chaos Mutators (`/chaos [roll|off|1..5]`):** Host can roll or apply 5 curated party rule combinations with one click from `/chaos` or `F2 -> Roll Party Chaos Mutator`: **1. Moon Giants** (50% Gravity + 160% Giant), **2. Tiny Turbo** (55% Tiny + 165% Turbo Speed), **3. Heavy Brawlers** (150% Gravity + 125% Big + Collision + PvP), **4. Glass Cannon** (150% Turbo + One-Hit KO), and **5. Psychic Anarchy** (75% Low-G + 135% Big + 135% Speed + Collision + PvP), plus `/chaos off` to restore normal rules.
 - **Random Party Mode (`/randommode` / `/shuffle`):** Host can spin a non-repeating random selection across all 13 competitive party modes via `/randommode` or `F2 -> Roll Random Party Mode`.
-- **Multiplayer Lobby Map & Mode Voting (`/vote <mode|world>`, `/yes`, `/no`):** Any connected player (Host or Client) can propose switching modes (e.g. `/vote potato`, `/vote lava`) or warping the lobby to a map (`/vote milkman`, respects Co-op Gated mode and active competitive round locks). A live 20-second countdown banner (`VOTE: <label> (X/Y YES, Zs) - /yes or /no`) and dynamic `F2` Quick Menu **Vote YES / Vote NO** buttons appear for everyone; strict majority (`> 50%`) executes automatically!
+- **Multiplayer Lobby Map & Mode Voting (`/vote <mode|world>`, `/yes`, `/no`):** Any connected player (Host or Client) can propose switching modes (e.g. `/vote potato`, `/vote lava`) or warping the lobby to a map (`/vote milkman`, respects Co-op Gated mode and active competitive round locks). A live 20-second countdown banner (`VOTE: <label> (X/Y YES, Zs) - /yes or /no`) and dynamic `F2` Quick Menu **Vote YES / Vote NO** buttons appear for everyone; strict majority (`> 50%`) executes automatically.
 - **Server-Wide Gravity, Player Speed, Character Scale & One-Hit KO:** Scale gravity (`25%`..`200%`, including **50% Moon Gravity**), player movement/animation/levitation/grind speed (`50%`..`250%`, including **150% Turbo Speed**), character size (`50%`..`175%`, including **Tiny** and **Giant** modes), or enable **One-Hit KO Hardcore Mode** (`/onehit on|off`) across the entire lobby from any launcher, `F2` Quick Menu, or `/gravity`, `/moon`, `/speed`, `/turbo`, `/scale`, `/tiny`, `/giant`, and `/onehit`.
 - **Session Leaderboard & MVP (`/mvp`):** View cumulative session wins and points across all rounds played with top-3 podium rankings (`/mvp`, `/leaderboard`, or `F2 -> Session Leaderboard & MVP`).
-- **Synced Psychic Countdown (`3... 2... 1... GO!`):** Host can trigger a synchronized countdown (`/countdown [3-10]`, `/cd`, or `F2 -> Start 3-2-1-GO! Psychic Countdown`) with a big pulsing banner and synchronized audio chimes for impromptu races, boss pulls, and group photos.
+- **Synced Psychic Countdown (`3... 2... 1... GO!`):** Host can trigger a synchronized countdown (`/countdown [3-10]`, `/cd`, or `F2 -> Start 3-2-1-GO! Psychic Countdown`) with a big pulsing banner and synchronized audio chimes for races, boss fights and group photos.
 - **Shared Team Psychic Checkpoints:** Drop a glowing emerald 3D Checkpoint Beacon + radar marker anywhere in a map (`/checkpoint`, `/cp`, or `F2 -> Drop Team Checkpoint Here`) so any teammate can warp right back with `/returncp` or `F2 -> Warp to Team Checkpoint`.
-- **Teammate Spectate Mode (Ghost Cam):** Toggle invisible third-person ghost camera behind any teammate in your current level via `/spectate [player|next|off]` (alias `/spec`) or `F2 -> Spectate Teammate`. Auto-switches if your target leaves and restores your saved position and visibility cleanly when exiting.
-- **Multiplayer Photo Mode:** Hide the status bar, toast feed, mode scoreboard, radar, roster, and hotkey strip for spotless multiplayer group screenshots via `/photo [on|off]` (alias `/hud`) or `F2 -> Photo Mode`, while keeping `F2`, `B` (Emote Wheel), and `F3` interactive whenever opened.
+- **Teammate Spectate Mode (Ghost Cam):** Toggle invisible third-person ghost camera behind any teammate in your current level via `/spectate [player|next|off]` (alias `/spec`) or `F2 -> Spectate Teammate`. Auto-switches if your target leaves and restores your saved position and visibility when exiting.
+- **Multiplayer Photo Mode:** Hide the status bar, toast feed, mode scoreboard, radar, roster, and hotkey strip for group screenshots via `/photo [on|off]` (alias `/hud`) or `F2 -> Photo Mode`, while keeping `F2`, `B` (Emote Wheel), and `F3` interactive whenever opened.
 
 ---
 
@@ -181,18 +181,18 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 
 ## Synced Animations, Radial Emote Wheel, Native Particle FX & Held Items
 - **Emote Wheel (`B`, or `F2` > Open Emote Wheel):** Point the mouse at Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG and click. You can also use the arrow keys or `WASD`, then `Enter` or `Space`. Right-click, `Esc`, or `B` closes it. Your character and camera stay still while it's open. Each character uses its own animations and voice lines, listed in `src/mods/emote_tables.h`.
-- **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus native `Global.Effects.PsiBlastHitFX` ground shockwaves and `Global.Effects.RazDamageFX` hit sparks.
+- **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus the game's own `PalmBombFX` shockwave when a slam lands and `Global.Effects.RazDamageFX` hit sparks.
 - **Thought Bubble & Levitation:** Double-jump burst (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball (`Global.Effects.PsiBallRingsFX`), Balloon float/glide, and PSI Shield sphere (`thoughtbubble.plb`).
 - **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionEmitterObject` swirling clouds for Confusion, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and psychic ring pulses + auras for Telekinesis & Clairvoyance.
-- **Cobweb Duster & Held Items:** Visible on ALL 68 characters locally AND replicated to remote players with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles!
+- **Cobweb Duster & Held Items:** Shown on all 68 characters, for you and for other players, with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles.
 - **Psychic Waypoint Pings (`F5` / `⌥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.
 
 ## Interactive In-Game Chat & Quick Menu
-- **Quick-Action Menu (`F2` / `⌥2`):** Navigate with `Up`/`Down` (or press `1`-`9`) and press `Enter` to switch characters, **Drop a Diablo-Style Town Portal -> Main Hub**, **Drop a Shared Psychic Portal to Any of 48 Levels**, close your active portal, return instantly to Main Hub, save Co-op progress, open chat, drop a waypoint ping, trigger Psychic Rally/Emote, warp to a teammate, inspect your invite/room code, toggle Free-Roam / Hub Portal / Unlock All PSI Powers / Cutscenes (Host), cycle gamemodes (Host), start/stop rounds (Host), summon all players (Host), or leave multiplayer cleanly.
-- **Diablo-Style Droppable World Portals (`[E]` to Enter):** Any player can conjure a glowing, spinning 3D Psychic Portal right in front of them in the world (`F2` Quick Menu, `/townportal`, `/cuportal`, or `/dropportal <world>`) that replicates live to every player in the same map and shows up on the Psychic Radar!
-  - **Town Portals (Cyan-Blue Glow):** Drop a shared portal back to Whispering Rock Main Grounds (`CAMA`) in ANY mode (even gated Co-op!) so your whole team can step through with `[E]`.
-  - **Collective Unconscious Doors (Golden Glow):** Drop a shared golden door straight into Psychonauts' native **Collective Unconscious** room (`CASA` at `PlayerCULocator`) with all 10 iconic Mental World doors (`CU_BBdoor`..`CU_MCdoor`) unlocked and walkable, or jump straight there with `/cu` or `F2`.
-  - **Destination Portals (Violet-Magenta Glow):** In Free-Roam Co-op or any Party Mode, drop a shared portal to ANY of the 48 playable Psychonauts levels (or press `TAB` in the Portal Picker to toggle between **Drop Shared Portal**, **Jump Solo**, and **Host Party Warp**).
+- **Quick-Action Menu (`F2` / `⌥2`):** Navigate with `Up`/`Down` (or press `1`-`9`) and press `Enter` to switch characters, **Drop a Diablo-Style Town Portal -> Main Hub**, **Drop a Shared Psychic Portal to Any of 48 Levels**, close your active portal, return instantly to Main Hub, save Co-op progress, open chat, drop a waypoint ping, trigger Psychic Rally/Emote, warp to a teammate, inspect your invite/room code, toggle Free-Roam / Hub Portal / Unlock All PSI Powers / Cutscenes (Host), cycle gamemodes (Host), start/stop rounds (Host), summon all players (Host), or leave multiplayer.
+- **Diablo-Style Droppable World Portals (`[E]` to Enter):** Any player can conjure a glowing, spinning 3D Psychic Portal right in front of them in the world (`F2` Quick Menu, `/townportal`, `/cuportal`, or `/dropportal <world>`) that replicates live to every player in the same map and shows up on the Psychic Radar.
+  - **Town Portals (Cyan-Blue Glow):** Drop a shared portal back to Whispering Rock Main Grounds (`CAMA`) in any mode, including gated Co-op, so your whole team can step through with `[E]`.
+  - **Collective Unconscious Doors (Golden Glow):** Drop a shared golden door straight into Psychonauts' native **Collective Unconscious** room (`CASA` at `PlayerCULocator`) with all 10 Mental World doors (`CU_BBdoor`..`CU_MCdoor`) unlocked and walkable, or jump straight there with `/cu` or `F2`.
+  - **Destination Portals (Violet-Magenta Glow):** In Free-Roam Co-op or any Party Mode, drop a shared portal to any of the 48 playable Psychonauts levels (or press `TAB` in the Portal Picker to toggle between **Drop Shared Portal**, **Jump Solo**, and **Host Party Warp**).
 - **Hub Psychic Warp Portal (`E` in Main Campgrounds):** When Free-Roam or a Party Mode is active, a glowing Thought Bubble portal also stands ready in Whispering Rock Main Grounds (`CAMA` and `CAMA_NIGHT`). Walk inside and press `E` to open the 5-category level picker.
 - **In-Game Chat & Slash-Command Console (`F3` / `⌥3` or `/`):** Opens a framed bottom-left chat box and locks character movement while typing. Press `TAB` to autocomplete slash commands, character names (`/char `), worlds (`/goto `, `/warp `, `/dropportal `, `/seekermap `), modes (`/mode `), `/portal on|off`, `/freeroam on|off`, `/caughtjoin on|off`, and `/allpowers on|off`, use `Up`/`Down` to recall recent messages, `Enter` to send, and `Esc` (or `F3`/`⌥3`) to close.
 
@@ -233,10 +233,10 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/lavastart [world] [seconds]` (alias `/floorislava`) - Start a Floor Is Lava survival round (Host)
 - `/crownstart [world] [seconds] [goal]` (alias `/keepawaystart`) - Start a Psychic Crown Keep-Away round (Host)
 - `/chaos [roll|off|1..5]` (aliases `/mutators`, `/mutator`) - Roll or select one of 5 Party Chaos Mutator presets, or `/chaos off` to reset normal rules (Host)
-- `/playlist [on|chaos|off]` (alias `/autorotate`) / `/nextmode` - Auto-rotate through all 11 competitive party modes after every round (optionally with fresh Chaos Mutators each round in `chaos` mode), or skip straight to the next mode (Host)
+- `/playlist [on|chaos|off]` (alias `/autorotate`) / `/nextmode` - Auto-rotate through all 13 competitive party modes after every round (optionally with fresh Chaos Mutators each round in `chaos` mode), or skip straight to the next mode (Host)
 - `/randommode` (alias `/shuffle`) - Pick a random non-repeating competitive party mode (Host)
 - `/vote <mode|world>` / `/yes` / `/no` - Start a 20-second lobby vote to switch modes or warp worlds, or cast a YES/NO vote (All players)
-- `/duel <player>` / `/accept` / `/decline` - Challenge a connected teammate in the same level to a 1v1 Psychic Duel (auto-enables PvP with a 3-2-1-GO! countdown, awards `+50 pts` and `1W` to the winner, and restores Friendly Fire cleanly when finished; also available via dynamic `F2` Quick Menu buttons)
+- `/duel <player>` / `/accept` / `/decline` - Challenge a connected teammate in the same level to a 1v1 Psychic Duel (auto-enables PvP with a 3-2-1-GO! countdown, awards `+50 pts` and `1W` to the winner, and restores Friendly Fire when finished; also available via dynamic `F2` Quick Menu buttons)
 - `/onehit [on|off]` (alias `/hardcore`) - Toggle Server-Wide One-Hit KO Hardcore Mode (Host)
 - `/peaceful [on|off]` / `/enemiesattack [on|off]` (aliases `/noenemies`, `/pacifist`) - Toggle whether enemies & bosses attack or damage players (auto-Peaceful in Free-Roam Hangout; Host)
 - `/mvp` (alias `/leaderboard`) - Display cumulative Session Leaderboard & MVP top-3 rankings
@@ -249,7 +249,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/gravity <25-200|moon|low|normal|heavy>` / `/moon` - Change server-wide gravity or toggle 50% Moon Gravity (Host)
 - `/speed <50-250|slow|normal|fast|turbo|hyper>` / `/turbo` - Change server-wide player movement speed or toggle 150% Turbo Speed (Host)
 - `/checkpoint` (alias `/cp`) / `/returncp` / `/clearcp` - Drop, warp back to, or clear a shared Team Psychic Checkpoint beacon in your current map
-- `/stopround` - Cancel an active competitive round cleanly back to Waiting without switching modes (Host; also in Quick Menu during active rounds)
+- `/stopround` - Cancel an active competitive round back to Waiting without switching modes (Host; also in Quick Menu during active rounds)
 - `/allpowers <on|off>` - Toggle server-wide Unlock All PSI Powers for every player in the lobby (Host)
 - `/bring <player>` - Summon one specific player directly to the Host's level and position (Host)
 - `/lock [on|off]` - Lock or unlock the lobby against new joiners (Host)
@@ -265,5 +265,5 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/seekers <1|2|3>` / `/caughtjoin [on|off]` / `/seekermap <world>` - Customize starting seekers, whether caught Hiders become Seekers, and the Seeker Start Map (Host)
 - `/invite` - Display your active Online Room Code or LAN UDP port and player count
 - `/mods` / `/reloadmods` - List or live hot-reload sandboxed Lua 5.4 community mods
-- `/leave` - Cleanly leave the multiplayer session and return to Main Menu
+- `/leave` - Leave the multiplayer session and return to Main Menu
 - `/help` - Display available slash commands in the HUD
