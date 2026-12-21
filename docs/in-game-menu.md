@@ -49,7 +49,7 @@ From left to right:
 - **Character & Options** has three rows above the characters: Your Name, **Options** and **Help**.
   - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Automatic Updates**. With automatic updates off, **Install vX Next Start** appears when there's a new version.
   - **Help**: how to play together, the hotkeys for this system, and the main chat commands. Type `/help` in chat for all of them.
-- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. While the panel is open the camera comes down and in, so you see the character from the front instead of from high above; it goes back when you leave the panel. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
+- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. While the panel is open the camera comes down and in, so you see the character from the front instead of from high above; it goes back when you leave the panel. The panel sits at the left of the screen without darkening the rest, so the character stays in view beside the list. The model itself is the game's, on the brain: the menu is drawn flat over the game and can't put a 3D model inside the panel. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
 
 Raz jumps through the door once hosting or connecting has worked. If it fails, he stays in the menu.
 
@@ -63,7 +63,7 @@ The menus and the HUD size themselves to the screen. They're laid out for 1280x7
 
 ## Controls
 
-Up and Down (or W and S) pick, Enter confirms, Esc goes back. Left and Right (or A and D) change a Host setting, a Rule or UI Scale, or move ten characters at a time. The panels need a keyboard. A controller still works for walking to a door and choosing it.
+Up and Down (or W and S) pick, Enter confirms, Esc goes back. While a panel is open, keys you press go only to the menu, so Esc doesn't also reach the game's own menu and Enter doesn't pick a door behind the panel. A key you were already holding when the panel opened still reaches the game until you let it go, and the hiding stops by itself if the game stops drawing frames. The mouse is kept from the game the same way. When the game's own menu or another window is in front, nothing is hidden. Left and Right (or A and D) change a Host setting, a Rule or UI Scale, or move ten characters at a time. The panels need a keyboard. A controller still works for walking to a door and choosing it.
 
 ## Saved Choices
 
