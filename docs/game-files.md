@@ -58,6 +58,63 @@ Differences from standard Lua 4.0:
 
 The source name is always `(none)` and there are no line numbers, so the game's script errors don't say where they happened.
 
+## `.ppf` Textures and Models
+
+Textures come first, after `TPAK`. Models and scripts come after `MPAK`. Names are lowercase with backslashes.
+
+**A texture** is a `u16` name length (counting the final zero), the name, 44 bytes of header, then the pixels, largest size first. The header is eleven `u32` values, counted from 0:
+
+| Position | Meaning |
+| :--- | :--- |
+| 1 | Pixel format: 0 BGRA, 1 BGR, 2 RGB565, 3 ARGB1555, 4 ARGB4444, 9 DXT1, 10 DXT3, 11 DXT5 |
+| 2 | 1 for a kind of texture psycoopdx doesn't read. Skip these |
+| 4, 5 | Width, height |
+| 6 | Number of sizes stored |
+| 0, 3, 7 to 10 | Unknown |
+
+**A model** is a `u16` name length, the name, a `u16` that has always been 3, a `u32` size, then the `.plb` file.
+
+### `.plb` Model
+
+It starts with `CYSP`, followed by the names of its textures and a tree of joints. After `HSEM` come the parts. Each part is drawn with one texture:
+
+1. Material header, which starts 70 bytes before the point count, or 86 bytes before if its first `u32` is `0x0102....`. The `u16` at byte 8 is probably the texture number.
+2. `u32` point count, then 16 bytes a point: three floats for x, y, z, and 4 bytes that are probably the packed normal.
+3. `u32` 0, `u32` number of texture coordinate sets (always 1 so far), and a float scale.
+4. Texture coordinates, two `i16` a point. Divide by 32767 and multiply by the scale. Values outside 0 to 1 wrap around.
+5. In some parts, 12 more bytes a point, unknown.
+6. `u32` 0, `u32` index count, `u32` unknown, then `u16` indices.
+
+The indices are one triangle strip. Repeated indices join separate pieces, and every second triangle is flipped. Triangles that face away aren't drawn, and pixels with low alpha are skipped. Y is up and most characters face +Z. `salamander.plb` is stored upside down, facing +X.
+
+A model can hold simpler copies of itself for use far away. Drawing them all puts them on top of each other. In `squirrel.plb`, parts 1 and 2 are the full model and parts 3 to 5 are the copy.
+
+This was worked out from the bear, cougar, squirrel and salamander in `CAGP.ppf`. Other models haven't been checked.
+
+## Character Portraits
+
+Each launcher makes its portraits from the player's own game files, so none are in the repository. The code is the same in all three and must stay that way:
+
+| System | File | Cache folder |
+| :--- | :--- | :--- |
+| Linux | `launcher/psycoopdx_launcher/portraits.py` | `~/.cache/psycoopdx/portraits` |
+| Windows | `platforms/windows/launcher/PortraitExtractor.cs` | `%LOCALAPPDATA%\PsyCoopDX\portraits` |
+| macOS | `platforms/macos/Sources/LauncherCore/Portraits.swift` | `~/Library/Caches/psycoopdx/portraits` |
+
+A character's source decides how its portrait is made:
+
+| Source | Portrait |
+| :--- | :--- |
+| A file name, such as `raz.dds` | The picture the game shows beside dialogue, from `textures\ui\sayline heads\` |
+| A path that starts with `textures/` | A square cut from a larger picture, such as a boss health bar. The position is in the crop table |
+| A path that ends in `.plb` | The 3D model, drawn from the angle in the model view table |
+
+Don't cut a portrait out of `textures\characters\`. Those are flat skins that wrap around a model, not pictures.
+
+A model view has a texture for each part (empty to skip it), a turn and a tilt in radians, the point to look at, and half the width of the view in game units. To aim at a head, use the middle of the head's points.
+
+After changing a portrait that players may already have, raise the number in the `.portraits_v3` marker in all three files. Without the marker, model portraits are drawn again. Other portraits are only made if they're missing, so changing one of those also needs code to delete the old file. `tests/test_launcher_security.py` checks that the angles and marker match.
+
 ## `.jan` Animation
 
 The `u16` at byte 10 is the length in frames. Playback is 30 frames per second. The joint tree starts at byte 18. Each joint is:
