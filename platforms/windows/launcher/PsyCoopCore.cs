@@ -194,6 +194,27 @@ namespace PsyCoopDX
             }
         }
 
+        // Discord settings a player set by hand, which the launcher has no switch for.
+        internal static string KeptIniSettings(string iniPath)
+        {
+            var kept = new SortedDictionary<string, string>();
+            try
+            {
+                foreach (var line in File.ReadAllLines(iniPath))
+                {
+                    var m = Regex.Match(line, @"^\s*(?:(discord_presence|discord_invites)\s*=\s*(true|false|1|0|yes|no|on|off)|(discord_app_id)\s*=\s*([0-9]{17,20}))\s*$", RegexOptions.IgnoreCase);
+                    if (!m.Success) continue;
+                    bool flag = m.Groups[1].Success;
+                    kept[m.Groups[flag ? 1 : 3].Value.ToLowerInvariant()] = m.Groups[flag ? 2 : 4].Value.ToLowerInvariant();
+                }
+            }
+            catch (IOException) { return ""; }
+            catch (UnauthorizedAccessException) { return ""; }
+            var text = "";
+            foreach (var kv in kept) text += kv.Key + " = " + kv.Value + "\r\n";
+            return text;
+        }
+
         public static string SanitizeIniValue(string val, int maxLen = 64)
         {
             if (string.IsNullOrEmpty(val)) return "";
@@ -1242,7 +1263,7 @@ namespace PsyCoopDX
                 "score_goal = " + Clamp(opts.ScoreGoal, 50, 1000),
             };
             var iniPath = Path.Combine(gameDir, "psycoopdx.ini");
-            File.WriteAllText(iniPath, string.Join("\r\n", iniLines) + "\r\n", new UTF8Encoding(false));
+            File.WriteAllText(iniPath, string.Join("\r\n", iniLines) + "\r\n" + KeptIniSettings(iniPath), new UTF8Encoding(false));
 
             var psi = new ProcessStartInfo
             {

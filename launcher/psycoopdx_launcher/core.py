@@ -659,6 +659,22 @@ def sanitize_ini_value(value: str, max_len: int = 64) -> str:
     return clean.strip()[:max_len]
 
 
+def kept_ini_settings(ini_path: Path) -> str:
+    """Discord settings a player set by hand, which the launcher has no switch for."""
+    kept: dict[str, str] = {}
+    try:
+        lines = ini_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        m = re.fullmatch(
+            r"\s*(?:(discord_presence|discord_invites)\s*=\s*(true|false|1|0|yes|no|on|off)|(discord_app_id)\s*=\s*([0-9]{17,20}))\s*",
+            line, re.IGNORECASE)
+        if m:
+            kept[(m[1] or m[3]).lower()] = (m[2] or m[4]).lower()
+    return "".join(f"{k} = {v}\n" for k, v in kept.items())
+
+
 def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
     ini_path = game_dir / "psycoopdx.ini"
     mode = cfg.mode if cfg.mode in ("host", "client", "standby") else "standby"
@@ -740,6 +756,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"dedicated_host = {'1' if cfg.dedicated_host else '0'}\n"
         f"dedicated_server = {'1' if cfg.dedicated_server else '0'}\n"
         f"server_console = {sanitize_ini_value(cfg.server_console, 512)}\n"
+        + kept_ini_settings(ini_path)
     )
     ini_path.write_text(content, encoding="utf-8")
     return ini_path

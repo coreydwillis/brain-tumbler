@@ -289,7 +289,7 @@ void GameModeManager::capture_round_roster(const CoopNetworkManager& net) {
     late_join_handled_mask_ = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         round_roster_names_[i].clear();
-        if (players[i].connected) {
+        if (mode_player(net, i)) {   // a dedicated server isn't in the round
             round_roster_mask_ |= (1u << i);
             round_roster_names_[i] = players[i].display_name;
         }
@@ -309,7 +309,7 @@ void GameModeManager::enforce_round_roster(CoopNetworkManager& net) {
     std::uint32_t connected_mask = 0;
     int roster_connected = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        if (!players[i].connected) {
+        if (!mode_player(net, i)) {
             late_join_handled_mask_ &= ~(1u << i); // the slot can be reused by someone new
             continue;
         }
@@ -3055,8 +3055,8 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/invite") {
         if (adapter) {
             int count = 0;
-            for (const auto& p : net.session().network_players()) {
-                if (p.connected) ++count;
+            for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+                if (net.is_mode_player(i)) ++count;   // a dedicated server isn't a player
             }
             if (net.relay_enabled() && !net.room_code().empty()) {
                 const std::string invite = net.online_invite();

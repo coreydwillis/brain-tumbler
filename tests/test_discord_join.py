@@ -188,6 +188,24 @@ class DiscordLiveListenerTests(unittest.TestCase):
             self.assertEqual((sub["cmd"], sub["evt"]), ("SUBSCRIBE", "ACTIVITY_JOIN"))
 
 
+class DiscordSettingsTests(unittest.TestCase):
+    def test_launching_keeps_discord_settings(self):
+        from psycoopdx_launcher.core import LauncherConfig, write_ini
+
+        with tempfile.TemporaryDirectory() as td:
+            ini = Path(td) / "psycoopdx.ini"
+            ini.write_text("[psycoopdx]\nname = Old\ndiscord_presence = false\ndiscord_invites = maybe\n"
+                           "discord_app_id = 123456789012345678\n", encoding="utf-8")
+            for _ in range(2):  # kept across launches, and only once
+                text = write_ini(Path(td), LauncherConfig(mode="host", name="Raz")).read_text(encoding="utf-8")
+            self.assertEqual(text.count("discord_presence = false\n"), 1)
+            self.assertEqual(text.count("discord_app_id = 123456789012345678\n"), 1)
+            self.assertNotIn("maybe", text)
+            self.assertNotIn("Old", text)
+        windows = (ROOT / "platforms/windows/launcher/PsyCoopCore.cs").read_text(encoding="utf-8")
+        self.assertIn("+ KeptIniSettings(iniPath)", windows)
+
+
 class DiscordAppIdConsistencyTests(unittest.TestCase):
     """The game and all three launchers must use the same Discord application."""
 
