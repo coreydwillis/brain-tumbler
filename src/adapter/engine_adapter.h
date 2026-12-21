@@ -254,6 +254,9 @@ public:
     // Returns the owner slot (0..15) of a nearby dropped 3D world portal, or -1 if not near one
     virtual int nearby_world_portal_slot() const { return -1; }
 
+    // A whole number from a game script global. 0 when it isn't set.
+    virtual int read_script_number(const char* /*name*/) const { return 0; }
+
     // Plays a native Psychonauts sound cue via Lua LoadSound/PlaySound
     virtual void play_sound_cue(const std::string& cue_name) {
         if (cue_name.empty() || cue_name.size() > 64) return;

@@ -4,6 +4,7 @@
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
 #include "core/config.h"
+#include "core/session_start.h"
 #include "core/server_console.h"
 #include "core/profile_settings_sync.h"
 #include "mods/character_asset_cache.h"
@@ -13,6 +14,7 @@
 #include "net/discord_presence.h"
 #include "net/network_manager.h"
 #include "ui/gl_hud_overlay.h"
+#include "ui/brain_menu.h"
 #include "ui/ingame_overlay_controller.h"
 
 #include <CoreFoundation/CoreFoundation.h>
@@ -581,6 +583,12 @@ public:
         return read_global_float(L, "__psycoop_in_hub_portal") == 1.0f;
     }
 
+    int read_script_number(const char* name) const override {
+        lua_State* L = active_lua_state();
+        if (!L || read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) return 0;
+        return static_cast<int>(read_global_float(L, name));
+    }
+
     int nearby_world_portal_slot() const override {
         lua_State* L = active_lua_state();
         if (!L || read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) return -1;
@@ -724,6 +732,7 @@ struct MacRuntimeState {
     GameModeFxState gamemode_fx;
     CoopHotkeyState hotkeys;
     InGameOverlayController overlay;
+    BrainMenu brain_menu;
     LuaModHost mods;
     bool profile_loaded = false;
     bool gameplay_profile_reapplied = false;
@@ -823,7 +832,7 @@ static void tick_from_macos_loop() {
         write_log_line("[psycoopdx] First main-thread tick running");
     }
     const bool mp_session_live = (s.net.role() != NetworkRole::Disconnected);
-    g_mp_active.store(mp_session_live, std::memory_order_relaxed);
+    g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
     s.adapter.set_no_pause_menu(mp_session_live);
     if (s.menu_sound_resume_ticks > 0) {
         --s.menu_sound_resume_ticks;
@@ -921,6 +930,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 snap.mouse = overlay_mouse().take();
                 const bool was_overlay_locked = s.overlay.locks_controls();
                 s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
+                s.brain_menu.tick(snap, ui_dt, s.net, s.adapter, chat_state, menu_state);
 
                 if (!s.overlay.locks_controls()) {
                     const bool esc_or_j = snap.escape || snap.letters['j' - 'a'];
@@ -952,6 +962,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 OverlayKeySnapshot empty_snap{};
                 empty_snap.focused = false;
                 s.overlay.tick(empty_snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
+                s.brain_menu.tick(empty_snap, ui_dt, s.net, s.adapter, chat_state, menu_state);
                 s.hotkeys.process(false, false, false, false, false,
                                   s.net, s.adapter, false, &s.gamemode,
                                   false, ui_dt, false, false, false);
@@ -1088,7 +1099,7 @@ static void psycoop_macos_on_load() {
         ini_path = (base_dir / "psycoopdx.ini").string();
     }
     const CoopConfig cfg = load_coop_config(ini_path);
-    const bool mp_active = (cfg.mode == "host" || cfg.mode == "client");
+    const bool mp_active = is_session_mode(cfg) || is_menu_mode(cfg);
     g_mp_active.store(mp_active, std::memory_order_relaxed);
     g_skip_intro.store(cfg.skip_intro, std::memory_order_relaxed);
     g_keep_cutscenes.store(cfg.keep_cutscenes, std::memory_order_relaxed);
@@ -1117,109 +1128,34 @@ static void psycoop_macos_on_load() {
     s.adapter.initialize();
     s.last_frame = std::chrono::steady_clock::now();
 
-    s.configured_gamemode = cfg.gamemode;
-    s.adapter.set_cutscenes_enabled(cfg.keep_cutscenes);
-    s.adapter.set_hub_portal_enabled(cfg.hub_warp_portal);
-    s.net.configure_world_entry(cfg.skip_intro, cfg.keep_cutscenes, cfg.start_level, cfg.unlock_all_powers, cfg.unlock_all_items);
-    s.net.configure_interaction_rules(cfg.player_collision, cfg.friendly_fire);
-    s.net.configure_difficulty(cfg.enemy_damage_pct, cfg.enemy_health_pct, cfg.enemy_speed_pct);
-    s.net.configure_physics_modifiers(cfg.gravity_pct, cfg.player_speed_pct);
-    s.net.configure_player_scale(cfg.player_scale_pct);
-    s.net.configure_one_hit_ko(cfg.one_hit_ko);
-    s.net.configure_enemies_attack(cfg.enemies_attack);
-    s.net.configure_wildlife_rules(cfg.attack_passive_animals, cfg.peaceful_aggressive_animals);
-    s.net.configure_hud_prefs(cfg.show_radar, cfg.compact_hud);
-    s.net.configure_coop_support(cfg.coop_revive, cfg.shared_healing);
-    s.net.configure_hub_portal(cfg.hub_warp_portal);
-    s.net.configure_coop_options(cfg.show_story_intro, cfg.free_roam_override, cfg.coop_save_slot);
-    {
-        GameModeRules gr{};
-        gr.hide_time_sec = static_cast<float>(cfg.hide_time_sec);
-        gr.round_time_sec = static_cast<float>(cfg.round_time_sec);
-        gr.caught_join_seekers = cfg.caught_join_seekers;
-        gr.initial_seekers = cfg.initial_seekers;
-        gr.seeker_start_map = cfg.seeker_start_map;
-        gr.tag_shield_sec = static_cast<float>(cfg.tag_shield_sec);
-        gr.score_goal = cfg.score_goal;
-        s.gamemode.configure_rules(gr);
-    }
-    s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
-    s.net.set_dedicated_server(cfg.dedicated_server);
-    if (cfg.dedicated_server) {
-        s.console.configure(cfg.server_console);
-    }
-    {
-        DiscordPresenceSettings ds;
-        ds.app_id = cfg.discord_app_id.empty() ? std::string(kDefaultDiscordAppId) : cfg.discord_app_id;
-        ds.presence = cfg.discord_presence;
-        ds.invites = cfg.discord_invites;
-        ds.relay_host = cfg.relay_host;
-        ds.relay_port = cfg.relay_port;
-        ds.public_listing = cfg.public_listing;
-        s.discord.configure(ds);
-    }
-    s.net.set_gamemode(cfg.gamemode);
-    if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
-        s.net.set_local_character(cdef->id, nullptr);
-    }
-
-    if (cfg.mode == "host" || cfg.mode == "client") {
+    const auto tell = [](const std::string& line) {
+        write_log_line(line);
+        g_hud().push_message(line);
+    };
+    apply_session_config(s, cfg);
+    if (is_session_mode(cfg) || is_menu_mode(cfg)) {
         std::filesystem::path mods_dir;
         if (const char* env_mods = std::getenv("PSYCOOP_MODS_DIR"); env_mods && env_mods[0] != '\0') {
             mods_dir = env_mods;
         } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
             mods_dir = std::filesystem::path(home) / "Library/Application Support/PsyCoopDX/mods";
         }
-        s.mods.set_gamemode_manager(&s.gamemode);
-        s.mods.initialize();
-        const std::size_t loaded_mods = s.mods.load_mods_from_directory(mods_dir, &s.net, &s.adapter);
-        if (loaded_mods > 0) {
-            write_log_line("[psycoopdx] Loaded " + std::to_string(loaded_mods) +
-                           " Lua 5.4 mod(s) from '" + mods_dir.string() + "'");
-        }
+        load_session_mods(s, mods_dir, write_log_line);
     }
-
-    if (cfg.mode == "host") {
-        if (!cfg.relay_host.empty() && !cfg.room_code.empty()) {
-            s.net.configure_relay(cfg.relay_host, cfg.relay_port, cfg.room_code);
-        }
-        if (s.net.start_host(cfg.port, cfg.player_name)) {
-            const GameMode initial_mode = parse_gamemode_name(cfg.gamemode);
-            s.gamemode.set_mode(s.net, initial_mode);
-            const std::string msg = "[psycoopdx] Hosting lobby on UDP " + std::to_string(cfg.port) + " as " + cfg.player_name;
-            write_log_line(msg + " (skip_intro=" + (cfg.skip_intro ? "1" : "0") +
-                           ", keep_cutscenes=" + (cfg.keep_cutscenes ? "1" : "0") +
-                           ", start_level=" + cfg.start_level + ")");
-            g_hud().push_message(msg);
-            if (cfg.dedicated_host) {
-                if (initial_mode != GameMode::Coop && initial_mode != GameMode::FreeRoam) {
-                    s.gamemode.set_party_playlist(s.net, &s.adapter, true, false);
-                }
-                const std::string ded_msg = cfg.dedicated_server
-                    ? "[psycoopdx] Dedicated server active: the host is not a player (auto-rotating modes + /vote enabled)"
-                    : "[psycoopdx] Always-On Dedicated Host active (auto-rotating modes + /vote enabled)";
-                write_log_line(ded_msg);
-                g_hud().push_message(ded_msg);
-            }
-        } else {
-            write_log_line("[psycoopdx] ERROR: Failed to bind UDP port " + std::to_string(cfg.port));
-        }
-    } else if (cfg.mode == "client") {
-        s.net.set_relay_host_pin(cfg.host_fingerprint);
-        const bool started = (!cfg.relay_host.empty() && !cfg.room_code.empty())
-            ? s.net.start_client_via_relay(cfg.relay_host, cfg.relay_port, cfg.room_code, cfg.player_name)
-            : s.net.start_client(cfg.host_ip, cfg.port, cfg.player_name);
-        if (started) {
-            const std::string msg = (!cfg.relay_host.empty() && !cfg.room_code.empty())
-                ? ("[psycoopdx] Joining PsyNet room " + cfg.room_code + " via " + cfg.relay_host + ":" + std::to_string(cfg.relay_port))
-                : ("[psycoopdx] Connecting to " + cfg.host_ip + ":" + std::to_string(cfg.port) + " as " + cfg.player_name);
-            write_log_line(msg);
-            g_hud().push_message(msg);
-        } else {
-            write_log_line("[psycoopdx] ERROR: Failed to open UDP client socket");
-        }
+    s.brain_menu.configure(cfg, [&s, tell](const CoopConfig& picked) {
+        g_skip_intro.store(picked.skip_intro, std::memory_order_relaxed);
+        g_keep_cutscenes.store(picked.keep_cutscenes, std::memory_order_relaxed);
+        g_show_story_intro.store(picked.show_story_intro && (picked.gamemode.empty() || picked.gamemode == "coop"),
+                                 std::memory_order_relaxed);
+        apply_session_config(s, picked);
+        return start_session(s, picked, write_log_line, tell);
+    });
+    if (is_session_mode(cfg)) {
+        start_session(s, cfg, write_log_line, tell);
+    } else if (is_menu_mode(cfg)) {
+        tell("[psycoopdx] Walk to a door to host or join");
     } else {
-        write_log_line("[psycoopdx] Loaded in standby mode (configure psycoopdx.ini or PSYCOOP_MODE)");
+        tell("[psycoopdx] Standby mode (set mode = host, client or menu in psycoopdx.ini)");
     }
 
     // 1. Swizzle -[NSOpenGLContext flushBuffer], which statically linked SDL2 Cocoa_GL_SwapWindow calls every frame.

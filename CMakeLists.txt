@@ -218,6 +218,10 @@ if (PSYCOOPDX_BUILD_TESTS)
     target_link_libraries(test_overlay_mouse PRIVATE psycoopdx_core psycoopdx_lua54)
     add_test(NAME test_overlay_mouse COMMAND test_overlay_mouse)
 
+    add_executable(test_brain_menu tests/test_brain_menu.cpp)
+    target_link_libraries(test_brain_menu PRIVATE psycoopdx_core psycoopdx_lua54)
+    add_test(NAME test_brain_menu COMMAND test_brain_menu)
+
     add_executable(test_decomp_adapter tests/test_decomp_adapter.cpp)
     target_link_libraries(test_decomp_adapter PRIVATE psycoopdx_core)
     add_test(NAME test_decomp_adapter COMMAND test_decomp_adapter)
