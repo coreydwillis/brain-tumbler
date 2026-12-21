@@ -20,6 +20,7 @@ For the technically curious, modders, and server hosts.
 
 - **[How psycoopdx Works](how-it-works.md): the best place to start.** How psycoopdx hooks into the game, syncs players, and connects over the internet.
 - [Multiplayer Architecture](multiplayer.md): independent levels, Area Host authority, shared progression, and sync tables.
+- [Game Networking](networking.md): how messages are delivered, working with older versions, and what the host checks.
 - [Technical Architecture](architecture.md): code layers and the two-phase plan for native decomp support.
 - [Game Internals](game-internals.md): the game's Lua 4.0 engine, packfiles, and per-platform binary hooks.
 - [Psychonauts File Formats](game-files.md): how the game stores scripts, models, textures, animations and sounds, how portraits are made, and [searchable lists](game-reference/) of what's in the game.

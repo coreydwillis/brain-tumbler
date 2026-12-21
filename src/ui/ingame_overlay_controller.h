@@ -1509,7 +1509,7 @@ private:
 
         if (low.rfind("/playlist ", 0) == 0) {
             const std::string prefix = low.substr(10);
-            for (const char* opt : {"on", "chaos", "off"}) {
+            for (const char* opt : {"on", "chaos", "off", "skip "}) {
                 const std::string os(opt);
                 if (os.rfind(prefix, 0) == 0) {
                     matches.push_back("/playlist " + os);
