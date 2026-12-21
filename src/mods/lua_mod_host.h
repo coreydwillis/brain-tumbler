@@ -47,6 +47,8 @@ struct LuaChatCommandInfo {
 
 class LuaModHost {
 public:
+    struct Memory { std::size_t bytes = 0; bool limited = false; };
+
     static constexpr std::size_t kMaxModFileBytes = 256u * 1024u;
     static constexpr int kInstructionBudgetPerCall = 200000;
 
@@ -129,6 +131,7 @@ private:
     static void parse_mod_metadata(const std::string& source, LuaModInfo& info);
 
     void* lua_state_ = nullptr;
+    Memory mod_memory_;
     std::filesystem::path mods_dir_;
     std::vector<LuaModInfo> mods_;
 

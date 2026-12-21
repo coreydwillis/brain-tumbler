@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -669,6 +670,25 @@ int l_sandbox_print(lua_State* L) {
     return 0;
 }
 
+// Mods share the game's 32-bit address space, so one that builds huge strings or tables gets a
+// Lua "not enough memory" error instead of taking the game down. Only mod code is limited: the
+// host's own calls into Lua aren't protected, so an error there would end the game.
+void* limited_alloc(void* memory, void* ptr, std::size_t old_size, std::size_t new_size) {
+    constexpr std::size_t kLimit = 64u * 1024u * 1024u;
+    auto& mem = *static_cast<LuaModHost::Memory*>(memory);
+    std::size_t& total = mem.bytes;
+    const std::size_t before = ptr ? old_size : 0;   // for a new block, old_size is its type
+    if (new_size == 0) {
+        std::free(ptr);
+        total -= before;
+        return nullptr;
+    }
+    if (mem.limited && new_size > before && total - before + new_size > kLimit) return nullptr;
+    void* block = std::realloc(ptr, new_size);
+    if (block) total = total - before + new_size;
+    return block;
+}
+
 float dist_3d(const Vec3& a, const Vec3& b) {
     const float dx = a.x - b.x;
     const float dy = a.y - b.y;
@@ -686,7 +706,8 @@ void LuaModHost::initialize() {
     if (lua_state_) {
         return;
     }
-    lua_State* L = luaL_newstate();
+    mod_memory_ = {};
+    lua_State* L = lua_newstate(limited_alloc, &mod_memory_);
     if (!L) {
         last_error_ = "Failed to allocate Lua 5.4 state";
         return;
@@ -894,7 +915,9 @@ bool LuaModHost::load_mod_string(const std::string& mod_id,
     pending_replaced_cmds_.clear();
 
     lua_sethook(L, &instruction_limit_hook, LUA_MASKCOUNT, kInstructionBudgetPerCall);
+    mod_memory_.limited = true;
     const int call_rc = lua_pcall(L, 0, 0, 0);
+    mod_memory_.limited = false;
     lua_sethook(L, nullptr, 0, 0);
     loading_mod_id_.clear();
 
@@ -1032,7 +1055,9 @@ bool LuaModHost::invoke_lua_ref(int lua_ref, int nargs, std::string context, boo
     }
     lua_sethook(L, &instruction_limit_hook, LUA_MASKCOUNT, kInstructionBudgetPerCall);
     const int nresults = out_bool ? 1 : 0;
+    mod_memory_.limited = true;
     const int rc = lua_pcall(L, nargs, nresults, 0);
+    mod_memory_.limited = false;
     lua_sethook(L, nullptr, 0, 0);
 
     if (rc != LUA_OK) {

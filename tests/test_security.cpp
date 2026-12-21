@@ -679,6 +679,7 @@ int main() {
             PortalAdapter pad;
             CoopNetworkManager hnet;
             GameModeManager hgm;
+            hgm.set_random_roles(false);
             InGameOverlayController overlay;
             hnet.set_lan_broadcast_enabled(false);
             hnet.configure_coop_options(false, true, "");
@@ -771,6 +772,7 @@ int main() {
             CoopNetworkManager hnet;
             CoopNetworkManager cnet;
             GameModeManager gm;
+            gm.set_random_roles(false);
             hnet.set_lan_broadcast_enabled(false);
             hnet.configure_world_entry(true, false, "MMI1"); // Must be forced to CAMA in gated Co-op!
             hnet.configure_coop_options(false, false, "");
@@ -932,6 +934,7 @@ int main() {
         CoopNetworkManager hnet;
         CoopNetworkManager cnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         GameModeFxState hfx{};
         GameModeFxState cfx{};
         InGameOverlayController overlay;
@@ -1055,6 +1058,7 @@ int main() {
         CoopNetworkManager hnet;
         CoopNetworkManager cnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         GameModeFxState hfx{};
         GameModeFxState cfx{};
         InGameOverlayController overlay;
@@ -1163,6 +1167,7 @@ int main() {
         CoopNetworkManager hnet;
         CoopNetworkManager cnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         GameModeFxState hfx{};
         GameModeFxState cfx{};
         hnet.set_lan_broadcast_enabled(false);
@@ -1261,6 +1266,7 @@ int main() {
         CoopNetworkManager hnet;
         CoopNetworkManager cnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         GameModeFxState hfx{};
         GameModeFxState cfx{};
         hnet.set_lan_broadcast_enabled(false);
@@ -1384,6 +1390,7 @@ int main() {
         CoopNetworkManager hnet;
         CoopNetworkManager cnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         GameModeFxState hfx{};
         GameModeFxState cfx{};
         hnet.set_lan_broadcast_enabled(false);
@@ -1483,6 +1490,7 @@ int main() {
         GuardAdapter had;
         CoopNetworkManager hnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         hnet.set_lan_broadcast_enabled(false);
         PSY_CHECK(hnet.start_host(0, "GuardHost"));
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/enemydmg 200"));
@@ -1562,6 +1570,7 @@ int main() {
         CoopNetworkManager hnet;
         CoopNetworkManager cnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         GameModeFxState hfx{};
         GameModeFxState cfx{};
 
@@ -1635,13 +1644,13 @@ int main() {
         // A level change cancels an automatic transition based on the old observation.
         gm.start_boss_rush(hnet, &had, 0);
         auto& boss_host = hnet.session().network_players()[0];
-        boss_host.level_code = "LLLL";
+        for (auto& p : hnet.session().network_players()) p.level_code = "LLLL";
         boss_globals.set("bossName", std::string("Linda"));
         boss_globals.set("bossLevel", std::string("LLLL"));
         gm.tick(hnet, 3.0f, &had);
         boss_globals.set("bossName", std::string{});
         gm.tick(hnet, 0.1f, &had);
-        boss_host.level_code = "CAMA";
+        for (auto& p : hnet.session().network_players()) p.level_code = "CAMA"; // everyone left
         gm.tick(hnet, 1.0f, &had);
         boss_host.level_code = "LLLL";
         gm.tick(hnet, 5.0f, &had);
@@ -1893,6 +1902,7 @@ int main() {
         Feature55Adapter had, cad;
         CoopNetworkManager hnet, cnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         InGameOverlayController overlay;
         ChatOverlayState chat_st{};
         QuickMenuOverlayState menu_st{};
@@ -2073,6 +2083,7 @@ int main() {
         cad.state.position = Vec3{500.0f, 10.0f, 500.0f};
         CoopNetworkManager hnet, cnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         hnet.set_lan_broadcast_enabled(false);
         PSY_CHECK(hnet.start_host(0, "CrownHost"));
         PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "CrownGuest"));
@@ -2222,6 +2233,7 @@ int main() {
         cad.state.position = Vec3{200.0f, 0.0f, 0.0f};
         CoopNetworkManager hnet, cnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         GameModeFxState hfx{}, cfx{};
         hnet.set_lan_broadcast_enabled(false);
         hnet.configure_world_entry(true, false, "CAMA", true, true);
@@ -2358,6 +2370,7 @@ int main() {
         Audit61Adapter had, cad;
         CoopNetworkManager hnet, cnet;
         GameModeManager gm;
+        gm.set_random_roles(false);
         GameModeFxState hfx{}, cfx{};
         hnet.set_lan_broadcast_enabled(false);
         cnet.set_lan_broadcast_enabled(false);
@@ -3213,7 +3226,9 @@ int main() {
         CoopNetworkManager hnet;
         CoopNetworkManager cnet;
         GameModeManager hgm;
+        hgm.set_random_roles(false);
         GameModeManager cgm;
+        cgm.set_random_roles(false);
         GameModeFxState hfx{};
         GameModeFxState cfx{};
         hnet.set_lan_broadcast_enabled(false);

@@ -205,19 +205,16 @@ public enum Updates {
             try? FileManager.default.removeItem(at: tmpFile)
             throw NSError(domain: "psycoopdx", code: 6, userInfo: [NSLocalizedDescriptionKey: "Update download exceeded maximum allowed size."])
         }
-        let expectedHash: String?
+        let expectedHash: String
         do {
             expectedHash = try await expectedSHA256(for: update)
         } catch {
             try? FileManager.default.removeItem(at: tmpFile)
             throw error
         }
-        if let expected = expectedHash, !expected.isEmpty {
-            let actual = try sha256Hex(ofFileAt: tmpFile)
-            if actual != expected.lowercased() {
-                try? FileManager.default.removeItem(at: tmpFile)
-                throw NSError(domain: "psycoopdx", code: 7, userInfo: [NSLocalizedDescriptionKey: "Downloaded update failed SHA-256 verification."])
-            }
+        if try sha256Hex(ofFileAt: tmpFile) != expectedHash.lowercased() {
+            try? FileManager.default.removeItem(at: tmpFile)
+            throw NSError(domain: "psycoopdx", code: 7, userInfo: [NSLocalizedDescriptionKey: "Downloaded update failed SHA-256 verification."])
         }
 
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("psycoopdx-upd-\(UUID().uuidString)")
@@ -343,9 +340,14 @@ public enum Updates {
 
     /// The hash a download must match. With a signing key, it comes from the release's signed
     /// SHA256SUMS, and an unsigned or wrongly signed release is refused.
-    public static func expectedSHA256(for update: ReleaseUpdate, publicKeyBase64: String? = nil) async throws -> String? {
+    public static func expectedSHA256(for update: ReleaseUpdate, publicKeyBase64: String? = nil) async throws -> String {
         let key = publicKeyBase64 ?? signingPublicKey
-        if key.isEmpty { return update.sha256 }
+        if key.isEmpty {
+            guard let sha256 = update.sha256, !sha256.isEmpty else {
+                throw NSError(domain: "psycoopdx", code: 12, userInfo: [NSLocalizedDescriptionKey: "\(update.tag) has no checksum to verify the download, so it won't be installed."])
+            }
+            return sha256
+        }
         guard let sumsURL = update.sumsURL, let sigURL = update.sigURL, let assetName = update.assetName else {
             throw NSError(domain: "psycoopdx", code: 11, userInfo: [NSLocalizedDescriptionKey: "\(update.tag) has no signed file list, so it won't be installed."])
         }
