@@ -69,6 +69,78 @@ class Package:
             return f.read(size)
 
 
+def joint_key(name):
+    """A joint's name the way skeletons are compared: 'Hip|ROOTJ_1' becomes 'rootj'."""
+    return re.sub(r"_\d*$", "", name.rsplit("|", 1)[-1].lower())
+
+
+def animation_skeleton(jan):
+    """(joint count, first joint, last joint) of a .jan file, or None. Layout: docs/game-files.md."""
+    version = struct.unpack_from("<I", jan, 4)[0] if jan[:4] == b"XAJP" else 0
+    if version not in (200, 201):
+        return None
+    old = version == 200
+    names = []
+
+    def joint(at):
+        size = struct.unpack_from("<I", jan, at)[0]
+        names.append(jan[at + 4 : at + 4 + size].rstrip(b"\0").decode("ascii"))
+        at += 4 + size
+        tracks = struct.unpack_from("<H", jan, at)[0]
+        at += 2
+        for _ in range(tracks):
+            kind, keys = struct.unpack_from("<HH", jan, at)
+            value = {0: 12, 1: 16, 2: 12, 3: 8 if old else 6}[kind]
+            at += 4 + (value if old and not keys else keys * (value + (4 if old else 2)))
+        children = struct.unpack_from("<H", jan, at)[0]
+        at += 2
+        for _ in range(children):
+            at = joint(at)
+        return at
+
+    try:
+        joint(0x50 if old else 18)
+    except (KeyError, UnicodeDecodeError, struct.error):
+        return None
+    return len(names), joint_key(names[0]), joint_key(names[-1])
+
+
+def model_skeleton(plb):
+    """(joint count, first joint, last joint) of the first skeleton in a .plb model, or None."""
+
+    def joint(at, names, count):
+        """Reads one joint and its children into names, and returns where they end."""
+        size = struct.unpack_from("<I", plb, at + 2)[0]
+        name = plb[at + 6 : at + 6 + size]
+        if not 1 < size <= 64 or not re.fullmatch(rb"[\x20-\x7e]+\0", name):
+            raise ValueError
+        at += 6 + size + 26
+        children = struct.unpack_from("<I", plb, at)[0]
+        names.append(name[:-1].decode("latin1"))
+        if len(names) + children > count:
+            raise ValueError
+        at += 4
+        for _ in range(children):
+            at = joint(at, names, count)
+        return at
+
+    for m in re.finditer(rb"(?=([\x01-\x40])\0\0\0([A-Za-z][\x20-\x7e]{2,60})\0)", plb):
+        size = m.group(1)[0]
+        if size != len(m.group(2)) + 1:
+            continue
+        at = m.start() + 4 + size
+        try:
+            count = struct.unpack_from("<I", plb, at)[0]
+            names = []
+            if 1 <= count <= 400:
+                joint(at + 4, names, count)
+        except (ValueError, struct.error):
+            continue
+        if names and len(names) == count:
+            return count, joint_key(names[0]), joint_key(names[-1])
+    return None
+
+
 class LuaChunk:
     """A compiled Lua 4.0 script: its names, and the functions it defines."""
 
@@ -155,6 +227,17 @@ class Game:
                     name = re.sub(r"[\\/]+", "/", path.group().decode("latin1").lower())
                     found[name.removeprefix("workresource/") + file_ending].add(pack.stem.upper())
         return found
+
+    def character_models(self):
+        """Yields (path, contents) of every model in the characters folder."""
+        seen = set()
+        for pack in self.packs(".ppf"):
+            data = pack.read_bytes()
+            for m in re.finditer(rb"(?i)(characters[\\/][\w.\-\\/ ]+\.plb)\0..(....)CYSP", data, re.S):
+                path = re.sub(r"[\\/]+", "/", m.group(1).decode("latin1").lower())
+                if path not in seen:
+                    seen.add(path)
+                    yield path, data[m.end() - 4 : m.end() - 4 + struct.unpack("<I", m.group(2))[0]]
 
     def cues(self):
         """Maps each sound cue file to the cue names in it."""
@@ -298,6 +381,25 @@ def write_reference(game, out):
         save(file, title, f"What each level's `{ending}` pack contains. A file that isn't in the current level's pack, "
              "or marked `always`, can't be loaded there unless psycoopdx has put it on disk first."
              + (" A path can also be listed because a script in the pack mentions it, so check for `LoadMesh` returning nil." if ending == ".ppf" else ""), lines)
+
+    package = game.package()
+    skeletons = collections.defaultdict(lambda: ([], collections.defaultdict(list)))
+    for path, plb in game.character_models():
+        if fit := model_skeleton(plb):
+            skeletons[fit][0].append(path)
+    for path in package.files:
+        if path.startswith("anims/") and path.endswith(".jan") and (fit := animation_skeleton(package.read(path))):
+            folder, _, leaf = path.rpartition("/")
+            skeletons[fit][1][folder].append(leaf[:-4])
+    lines = []
+    for (count, first, last), (models, folders) in sorted(skeletons.items()):
+        lines.append(f"\n## {count} from `{first}` to `{last}`\n")
+        lines += [f"- Model `{m}`" for m in sorted(models)]
+        lines += [f"- `{folder}/`: {', '.join(sorted(leaves))}" for folder, leaves in sorted(folders.items())]
+    save("skeletons.md", "Which Animations Fit Which Models",
+         "A character can only play an animation made for its own skeleton: the same joints in the same order. "
+         "Each heading is one skeleton, as its joint count, first joint and last joint, with the character models and animations that have it. "
+         "Animations listed without a model are usually for part of a body, or for a prop.", lines)
 
     cues = game.cues()
     voice = re.compile(r"[A-Z]{4}\d{3}[A-Z0-9]{2}\w?(-\w+)?$", re.I)

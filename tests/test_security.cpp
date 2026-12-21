@@ -16,13 +16,16 @@
 #include "net/udp_transport.h"
 #include "ui/ingame_overlay_controller.h"
 
+#include <array>
 #include <chrono>
 #include "net/packet.h"
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <istream>
 #include <limits>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -655,6 +658,72 @@ int main() {
             PSY_CHECK(parsed_out.num_frames == 4);
             PSY_CHECK(!parsed_out.root.children.empty());
             PSY_CHECK(std::fabs(parsed_out.root.children[0].rot_keys[0].q.x) > 0.15f);
+
+            // A nod that only covers the head is completed with the idle animation's other joints
+            const auto full_idle = make_synth_jan("ROOTJ_1", {"SPINEJ_1", "NECKJ_1"}, 9, 10.0f);
+            const auto nod = make_synth_jan("NECKJ_1", {}, 3, 0.0f);
+            std::vector<std::uint8_t> merged;
+            detail::XajpAnim whole{};
+            PSY_CHECK(detail::merge_partial_xajp_anim(full_idle, nod, merged));
+            PSY_CHECK(detail::parse_xajp_anim(merged, whole));
+            PSY_CHECK(whole.num_joints == 3 && whole.num_frames == 3 && whole.root.raw_name == "ROOTJ_1");
+            PSY_CHECK(whole.root.children[0].rot_keys.back().frame == 3);
+            PSY_CHECK(whole.root.children[1].has_pos); // taken from the nod
+            PSY_CHECK(!detail::merge_partial_xajp_anim(full_idle, make_synth_jan("TAILJ", {}, 3, 0.0f), merged));
+            PSY_CHECK(!detail::merge_partial_xajp_anim(full_idle, make_synth_jan("NECKJ", {"EARJ"}, 3, 0.0f), merged));
+
+            // The older version 200: wide frame numbers, and tracks without keys hold one value
+            std::vector<std::uint8_t> old_jan(0x50, 0);
+            std::memcpy(old_jan.data(), "XAJP", 4);
+            old_jan[4] = 200;
+            old_jan[0x24] = 1;
+            const auto le32 = [&old_jan](std::uint32_t v) { detail::append_le32(old_jan, v); };
+            const auto le16 = [&old_jan](std::uint16_t v) { detail::write_le16(old_jan, v); };
+            const auto lef = [&old_jan](float v) { detail::append_le_f32(old_jan, v); };
+            le32(6);
+            for (char c : std::string("ROOTJ")) old_jan.push_back(static_cast<std::uint8_t>(c));
+            old_jan.push_back(0);
+            le16(2);
+            le16(0); le16(0); lef(1.0f); lef(2.0f); lef(3.0f);
+            le16(1); le16(2);
+            for (std::uint32_t frame : {0u, 7u}) { le32(frame); lef(0.0f); lef(0.0f); lef(0.0f); lef(1.0f); }
+            le16(0);
+            detail::XajpAnim old_anim{};
+            PSY_CHECK(detail::parse_xajp_anim(old_jan, old_anim));
+            PSY_CHECK(old_anim.num_joints == 1 && old_anim.num_frames == 7);
+            PSY_CHECK(old_anim.root.pos_keys.size() == 1 && old_anim.root.pos_keys[0].v.y == 2.0f);
+            PSY_CHECK(old_anim.root.rot_keys.size() == 2);
+            for (std::size_t cut = 0; cut < old_jan.size(); ++cut) { // damaged files are refused, never read past the end
+                detail::XajpAnim damaged{};
+                PSY_CHECK(!detail::parse_xajp_anim({old_jan.begin(), old_jan.begin() + static_cast<std::ptrdiff_t>(cut)}, damaged));
+            }
+
+            // Files that no level lists are found through the package's own folder tree: a -> b -> "x.jan"
+            std::vector<std::uint8_t> pkg(512, 0);
+            const auto put32 = [&pkg](std::size_t at, std::uint32_t v) {
+                for (int i = 0; i < 4; ++i) pkg[at + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(v >> (8 * i));
+            };
+            pkg.insert(pkg.end(), {0, 0, 0, 0});                          // file 0: extension at 0
+            detail::append_le32(pkg, 0);                                  // name at 0
+            detail::append_le32(pkg, 4096);
+            detail::append_le32(pkg, 12);
+            for (const auto& n : {std::array<std::uint16_t, 6>{'a', 0, 0, 1, 0, 0}, std::array<std::uint16_t, 6>{'b', 0, 0, 0, 0, 1}}) {
+                for (std::uint16_t v : n) detail::write_le16(pkg, v);
+            }
+            const std::size_t names_at = pkg.size();
+            pkg.insert(pkg.end(), {'x', 0, 'j', 'a', 'n', 0});
+            std::memcpy(pkg.data(), "ZPKG", 4);
+            put32(8, static_cast<std::uint32_t>(pkg.size()));
+            put32(12, 1);
+            put32(20, 2);
+            put32(24, static_cast<std::uint32_t>(names_at));
+            put32(28, static_cast<std::uint32_t>(names_at + 2));
+            std::istringstream pkg_file(std::string(pkg.begin(), pkg.end()));
+            const auto found = detail::find_pkg_files(pkg_file, {"ab/x.jan"});
+            PSY_CHECK(found.size() == 1 && found.at("ab/x.jan").pkg_offset == 4096 && found.at("ab/x.jan").pkg_size == 12);
+            put32(12, 0xFFFFFFFFu);
+            std::istringstream bad_pkg(std::string(pkg.begin(), pkg.end()));
+            PSY_CHECK(detail::find_pkg_files(bad_pkg, {"ab/x.jan"}).empty());
         }
 
         // Hub Warp Portal ('E' trigger -> 5-category 48-level picker) and always-available Return to Main Hub
