@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   tag:
+    # Only main mints release tags, even when someone runs this by hand.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -27,6 +29,8 @@ jobs:
 
       - name: Read the version and check every file agrees
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(sed -nE 's/^project\(psycoopdx VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)
           if [ -z "$VERSION" ]; then
@@ -35,6 +39,15 @@ jobs:
           fi
           TAG="v$VERSION"
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            # A tag on this very commit with no release yet means an earlier run
+            # tagged it but couldn't start the build, so start it again.
+            if [ "$(git rev-list -n 1 "$TAG")" = "$GITHUB_SHA" ] && ! gh release view "$TAG" >/dev/null 2>&1; then
+              echo "$TAG is tagged here but has no release yet, so starting the release build again."
+              echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+              echo "release=true" >> "$GITHUB_OUTPUT"
+              echo "tagged=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "$TAG is already tagged, so there's nothing to release."
             echo "release=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -61,7 +74,7 @@ jobs:
           echo "release=true" >> "$GITHUB_OUTPUT"
 
       - name: Tag this commit
-        if: steps.version.outputs.release == 'true'
+        if: steps.version.outputs.release == 'true' && steps.version.outputs.tagged != 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
