@@ -7693,10 +7693,12 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         __psycoop_menu_door = 0
         __psycoop_menu_jump = 0
         __psycoop_menu_paused = 0
+        -- Put the camera and Raz back first, or the next turn would save the turned Raz and the
+        -- lowered camera as the originals
+        if __psycoop_brain_menu_turn then __psycoop_brain_menu_turn(-1) end
         __psycoop_menu_turn = 0
         __psycoop_menu_turning = 0
         __psycoop_menu_turn_from = nil
-        __psycoop_menu_cam = nil
         __psycoop_brain_menu_add_door(ls, 2, 'mainDoor2', 'Door2.plb', 'tv_door3')
         __psycoop_brain_menu_add_door(ls, 3, 'mainDoor1', 'Door1.plb', 'tv_door2')
         ls.bProfileExist = 1
