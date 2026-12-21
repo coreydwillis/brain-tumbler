@@ -149,6 +149,11 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertNil(NetworkUtils.parseOnlineInvite("CAMP-482\u{0000}@relay.example.com:27779"))
         XCTAssertNil(NetworkUtils.parseOnlineInvite("psycoop://\(String(repeating: "a", count: 165))/CAMP-482"))
 
+        let pinned = NetworkUtils.classifyJoinTarget("CAMP-482@relay.example.com:27779#abcd-efgh-jkmn-pqrs")
+        XCTAssertEqual(pinned.kind, .roomCode)
+        XCTAssertEqual(pinned.roomCode, "CAMP-482")
+        XCTAssertEqual(pinned.hostFingerprint, "ABCDEFGHJKMNPQRS")
+        XCTAssertEqual(NetworkUtils.splitHostFingerprint("CAMP-1@h.example.com#ABCDEFGHJKMNPQR0").fingerprint, "")
         let classifiedOnline = NetworkUtils.classifyJoinTarget("CAMP-482@relay.example.com:27779", relaySpec: "")
         XCTAssertEqual(classifiedOnline.kind, .roomCode)
         XCTAssertTrue(classifiedOnline.ready)

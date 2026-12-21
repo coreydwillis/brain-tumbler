@@ -3140,12 +3140,14 @@ def run_gui(
                                 self._prompt_password_for_server(
                                     rm.server_name or rm.room_code,
                                     lambda p: self._launch_client(
-                                        info.host, info.port, "", info.host, info.port, info.room_code, password=p
+                                        info.host, info.port, "", info.host, info.port, info.room_code, password=p,
+                                        host_fingerprint=info.host_fingerprint,
                                     ),
                                 )
                                 return
                     self._launch_client(
-                        info.host, info.port, "", info.host, info.port, info.room_code, password=pw
+                        info.host, info.port, "", info.host, info.port, info.room_code, password=pw,
+                        host_fingerprint=info.host_fingerprint,
                     )
                     return
                 if hasattr(self, "join_adv_expander"):
@@ -3164,6 +3166,7 @@ def run_gui(
             relay_port: int = 27779,
             room_code: str = "",
             password: str = "",
+            host_fingerprint: str = "",
         ) -> None:
             self._save_prefs_from_ui()
             join_name = self._get_player_name()
@@ -3182,6 +3185,7 @@ def run_gui(
                 relay_host=relay_host,
                 relay_port=relay_port,
                 room_code=room_code,
+                host_fingerprint=host_fingerprint,
                 lobby_password=password,
                 show_radar=self.show_radar_row.get_active(),
                 compact_hud=self.compact_hud_row.get_active(),
