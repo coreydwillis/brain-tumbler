@@ -329,6 +329,12 @@ int main() {
     assert(std::get<std::int64_t>(*host.session().player_sync_table(0).get("score")) == 25);
     assert(std::get<bool>(*host.session().player_sync_table(c1.local_global_index()).get("isSeeker")));
     assert(std::get<std::int64_t>(*host.session().global_sync_table().get("tagCooldown")) > 0);
+    // The new role reaches Client 1 over the network, so wait for it on slow machines.
+    for (int i = 0; i < 400 && build_mode_hud_panel(c1, gm).accent != ModeHudAccent::Red; ++i) {
+        host.tick(host_ad, 0.005f);
+        c1.tick(c1_ad, 0.005f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
     {
         const ModeHudPanel tag_panel = build_mode_hud_panel(c1, gm);
         assert(tag_panel.title.find("PSYCHIC TAG") != std::string::npos);
