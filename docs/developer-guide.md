@@ -177,13 +177,11 @@ Pull requests also build the game library and launcher on all three systems.
 | Script | What it does |
 | :--- | :--- |
 | `game_files.py` | Reads an installed game. See [File Formats](game-files.md) |
-| `check_parity.py` | Checks that every launcher has every feature in `parity/features.json` |
-| `check_snapshots.py` | Checks the Windows launcher's test screenshots |
-| `sync_names.py` | Copies `moderation/blocked-names.txt` into each launcher and the game library |
+| `check_parity.py` | Checks that every starter has every feature in `parity/features.json` |
+| `sync_names.py` | Copies `moderation/blocked-names.txt` into each starter's shared logic and the game library |
 | `sync_decomp.py` | Reports new findings in `psychonauts-decomp` |
 | `generate_icons.py` | Makes every icon from the SVG |
-| `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with psycoopdx, without the launcher |
-| `test_linux_ui.sh`, `test_windows_ui.ps1` | Open each launcher page and take screenshots |
+| `launch_linux_gog.sh`, `launch_macos_gog.sh` | Start the game with psycoopdx, without the starter |
 
 ## Releases
 

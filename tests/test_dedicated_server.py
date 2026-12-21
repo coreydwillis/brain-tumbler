@@ -73,7 +73,7 @@ class SettingsTests(unittest.TestCase):
             self.assertFalse(server.wants_headless("auto", {"DISPLAY": ":0"}))
 
     def test_default_directory_matches_launcher(self):
-        text = (ROOT / "launcher/psycoopdx_launcher/__main__.py").read_text(encoding="utf-8")
+        text = (ROOT / "launcher/psycoopdx_launcher/starter.py").read_text(encoding="utf-8")
         m = re.search(r'DEFAULT_PSYNET_DIRECTORY = "([^"]+)"', text)
         self.assertEqual(m.group(1), server.DEFAULT_DIRECTORY)
 

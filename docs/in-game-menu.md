@@ -4,19 +4,19 @@ Host or join from Psychonauts' own main menu, the brain with four doors. Opening
 
 ## Starting PsyCoopDX
 
-The PsyCoopDX app (`PsyCoopDX.exe`, the macOS app, or the Linux app and Flatpak) is now a starter. When you open it:
+The PsyCoopDX app (`PsyCoopDX.exe`, the macOS app, or the Linux app and Flatpak) is a starter with no window of its own. When you open it:
 
 1. It checks GitHub for a newer release.
 2. If there is one and **Automatic Updates** is on in Options, or you picked **Install vX Next Start**, it installs it. The download must match the release's checksums, and its signed list once releases are signed ([Release Signing](release-signing.md)). The new version then starts by itself.
-3. It starts Psychonauts on the brain menu, with the settings from before (the launcher's, then the menu's own).
+3. It starts Psychonauts on the brain menu, with the settings from before (the old launcher's, then the menu's own).
 
 It writes what it found to `update-status.ini` beside `in-game-menu.ini`, and the menu shows it in Options and mentions it once on the brain.
 
-The launcher window still opens:
+- A `psycoop://` link, `--join <invite>` or a friend's Join in Discord starts the game the same way, and the menu joins that room as soon as it loads.
+- If Psychonauts isn't found, it asks you to choose its folder (Windows, Linux) or app (macOS) and remembers it.
+- If the game still can't start, a message says why.
 
-- with `--launcher` (`PsyCoopDX.exe --launcher`, `open -a PsyCoopDX --args --launcher`, `psycoopdx --launcher`)
-- for a join from Discord, a `psycoop://` link or `--join`
-- when Psychonauts can't be started, such as when its folder isn't found, to say why
+[Launcher Options and Where They Live in the Game](launcher-to-game.md) lists every setting the old launcher windows had.
 
 Linux packages from a package manager (`.deb`, Arch) are updated by the package manager, and the menu says so. On macOS, PsyCoopDX updates itself only from a folder it can write, such as Applications.
 
@@ -33,8 +33,8 @@ From left to right:
 | 3 | Load | Host a Game |
 | 4 | Options | Options (the game's own) |
 
-- **Host** starts from the launcher's Host Game settings. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. Left and Right change the selected setting. The panel's top line says how the selected mode is won.
-- **Rules**, at the bottom of Host, has the rest of the launcher's Host page, with the same values. Each mode shows only the rules it uses:
+- **Host** starts from the settings you used last. In the panel you can change the game mode, the world you start in (not in Boss Rush, and in Co-op Campaign only with all 48 areas unlocked, as in the launchers), story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. Left and Right change the selected setting. The panel's top line says how the selected mode is won.
+- **Rules**, at the bottom of Host, has the rest of the match settings, with the same values the launchers had. Each mode shows only the rules it uses:
 
   | Group | Rules |
   | :--- | :--- |
@@ -42,7 +42,7 @@ From left to right:
   | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, caught hiders become seekers, tag-back shield and target score |
   | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
   | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, always-on host |
-- **Join** opens on public online rooms from the launcher's PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Local Servers** for games on your network, or choose **Join by Code** to enter a room code, invite or address. **Online Servers** takes you back to the public list.
+- **Join** opens on public online rooms from the PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Local Servers** for games on your network, or choose **Join by Code** to enter a room code, invite or address. **Online Servers** takes you back to the public list.
 - **Character & Options** has three rows above the characters: Your Name, **Options** and **Help**.
   - **Options**: Psychic Compass radar, compact HUD, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Automatic Updates**. With automatic updates off, **Install vX Next Start** appears when there's a new version.
   - **Help**: how to play together, the hotkeys for this system, and the main chat commands. Type `/help` in chat for all of them.
@@ -64,18 +64,18 @@ The menu remembers your name, character, game mode, starting world, story cutsce
 | Linux | `$XDG_CONFIG_HOME/psycoopdx`, or `~/.config/psycoopdx` |
 | macOS | `~/Library/Application Support/PsyCoopDX` |
 
-In the menu, these choices win over the launcher's. The password isn't saved. Delete the file to go back to the launcher's settings.
+These choices win over any the old launcher saved. The password isn't saved. Delete the file to start from the old launcher's settings again.
 
 ## Not Built Yet
 
 - Controller and mouse input in the panels
 - The seeker start map, and each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
-- Opening a `psycoop://` link or a Discord Join while the game isn't running still goes through the launcher window ([#144](https://github.com/coreydwillis/psycoopdx/issues/144))
-- Dedicated servers still start from the launcher's Host page ([#142](https://github.com/coreydwillis/psycoopdx/issues/142)). The in-game Host door always starts a lobby where you play, even if the launcher has Dedicated Server turned on
+- A Discord Join while the game is already running, and the other launcher options listed in [#155](https://github.com/coreydwillis/psycoopdx/issues/155)
+- Dedicated servers ([#142](https://github.com/coreydwillis/psycoopdx/issues/142)). The in-game Host door always starts a lobby where you play. `psycoopdx-server` on Linux still runs one
 
 ## How It Works
 
-The launcher starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MODE=menu`). Nothing in the game's program is patched for this. It all goes through the menu level's script, `st.STMU` in level `STMU`.
+The starter starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MODE=menu`). Nothing in the game's program is patched for this. It all goes through the menu level's script, `st.STMU` in level `STMU`.
 
 | Part | File |
 | :--- | :--- |
@@ -84,7 +84,7 @@ The launcher starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MOD
 | Turning the character on show | `__psycoop_brain_menu_turn` in `kSharedLuaHelperChunkMenu` |
 | The Rules list | `src/ui/menu_rules.h` |
 | Saved choices | `src/core/menu_settings.h` |
-| Starting a session, shared by the launcher and the menu | `src/core/session_start.h` |
+| Starting a session | `src/core/session_start.h` |
 | Test, with a stand-in for the menu level | `tests/test_brain_menu.cpp` |
 
 ### The Menu Level's Script

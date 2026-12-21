@@ -4,19 +4,19 @@ PsyNet 2 gives players room codes, a public lobby list and an encrypted fallback
 
 The server has its own repository, **[psynet-server](https://github.com/coreydwillis/psynet-server)**, because one server can list rooms for several games. Follow its [README](https://github.com/coreydwillis/psynet-server#set-up-a-server) to set one up. If yours runs from this repository's old `deploy/compose.yaml`, see [Move From psycoopdx's `deploy` Folder](https://github.com/coreydwillis/psynet-server/blob/main/docs/admin-guide.md#move-from-psycoopdxs-deploy-folder).
 
-The server keeps each game's rooms apart, so this launcher lists only Psychonauts lobbies. Your server must run psynet-server 2.0 or later, with `psychonauts` in `PSYNET_GAMES`.
+The server keeps each game's rooms apart, so PsyCoopDX lists only Psychonauts lobbies. Your server must run psynet-server 2.0 or later, with `psychonauts` in `PSYNET_GAMES`.
 
 ## Use a Different Server
 
-You can point the launcher at any PsyNet server, such as your own or a friend's if the default one is down.
+You can point PsyCoopDX at any PsyNet server, such as your own or a friend's if the default one is down.
 
-1. Under **Join Game** or **Host Game**, open **Advanced: Custom Server & Local Relay** and enter the server's address, such as `YOUR_PUBLIC_IPV4:27779` or a hostname. Both pages share this setting, and the launcher remembers it. The lobby list, hosting and room codes all use that server. Select **Use Default** to go back.
+1. In the game, at the middle door, open **Options** and set **PsyNet Server** to the server's address, such as `YOUR_PUBLIC_IPV4:27779` or a hostname. The game remembers it. The online list, hosting and room codes all use that server. Clear it to go back to the usual one.
 2. Share the invite string (for example `CAMP-571@YOUR_PUBLIC_IPV4:27779`) with a friend. They paste it on **Join Game** without changing their own server setting.
-3. Try moving, changing levels, disconnecting, and rejoining. The HUD shows whether you're on ICE or the encrypted relay. To test the relay, enable **PsyNet 2 relay only** in **Your Profile** before launching.
+3. Try moving, changing levels, disconnecting, and rejoining. The HUD shows whether you're on ICE or the encrypted relay. To test the relay, turn on **Keep My IP Private** in Options before joining.
 
 For a hostname, create an A record for the server's IPv4 address. In Cloudflare, choose [DNS only](https://developers.cloudflare.com/dns/proxy-status/), because the free proxy can't forward game UDP.
 
-To change the default server without editing files, set `PSYCOOP_DIRECTORY=play.example.org:27779` before starting the launcher. A server saved in the launcher takes precedence over both this and [deploy/psynet.txt](../deploy/psynet.txt).
+To change the default server without editing files, set `PSYCOOP_DIRECTORY=play.example.org:27779` before starting PsyCoopDX. A server set in the game's Options takes precedence over both this and [deploy/psynet.txt](../deploy/psynet.txt).
 
 You can also set the server in `psycoopdx.ini` with `relay_host`, `relay_port` and `room_code`, or with `PSYCOOP_RELAY_HOST`, `PSYCOOP_RELAY_PORT` and `PSYCOOP_ROOM_CODE`.
 
@@ -27,4 +27,4 @@ You can also set the server in `psycoopdx.ini` with `relay_host`, `relay_port` a
 - The relay-only setting suppresses local ICE candidate sharing. Ordinary ICE may expose network addresses to accepted peers. **LAN / Direct IP** uses a separate transport. Version 1.0 clients cannot join PsyNet 2 rooms.
 - Optional standard TURN credentials can be passed to the game via `PSYCOOP_TURN_HOST`, `PSYCOOP_TURN_USER`, and `PSYCOOP_TURN_PASSWORD` (UDP 3478). Never commit secrets.
 
-`psycoop_relay`, included with each release, is the same server without STUN, for **Local Relay** in the launcher. Run it with `--help` for its options.
+`psycoop_relay`, included with each release, is the same server without STUN, for running a local relay by hand. Run it with `--help` for its options.

@@ -2,13 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 
 namespace PsyCoopDX
 {
-    // What PsyCoopDX.exe does when it's started without --launcher: install a verified update if the
-    // player wants it, then start the game on its own multiplayer menu. Multiplayer settings live in
-    // the game (docs/in-game-menu.md). The launcher window is only for --launcher and for problems.
+    // What PsyCoopDX.exe does: install a verified update if the player wants it, then start the game
+    // on its own multiplayer menu. Multiplayer settings live in the game (docs/in-game-menu.md). There
+    // is no launcher window; docs/launcher-to-game.md lists where each of its options went.
     static class Starter
     {
         public static string SettingsDir
@@ -120,6 +122,95 @@ namespace PsyCoopDX
             }
             WriteStatus(current, upd.Tag, "available", "");
             return false;
+        }
+
+        // The invite Discord hands over when a friend pressed Join and Discord started PsyCoopDX.
+        // Null if none arrives in time.
+        public static string WaitForDiscordInvite(TimeSpan timeout)
+        {
+            string invite = null;
+            using (var got = new ManualResetEvent(false))
+            {
+                var listener = DiscordJoin.Start(i => { invite = i; try { got.Set(); } catch (ObjectDisposedException) { } });
+                if (listener == null) return null;
+                got.WaitOne(timeout);
+                listener.Stop();
+            }
+            return invite;
+        }
+
+        // Starts the game on its own multiplayer menu with the settings the launcher saved, so a
+        // player who used the old launcher keeps their name, character and server. `joinInvite`
+        // is a psycoop:// link or invite the game joins once the menu loads. Returns why it couldn't
+        // start, or null.
+        public static string StartGame(string gameDirArg, string joinInvite)
+        {
+            var prefs = PsyCoopCore.LoadLauncherPrefs();
+            Func<string, string> get = key => { string v; return prefs.TryGetValue(key, out v) ? (v ?? "").Trim() : ""; };
+
+            var gameDir = (gameDirArg ?? "").Trim();
+            if (gameDir.Length == 0) gameDir = PsyCoopCore.IsValidGameDir(get("game_dir")) ? get("game_dir") : PsyCoopCore.FindPsychonautsDir();
+            if (!PsyCoopCore.IsValidGameDir(gameDir))
+            {
+                // The launcher's Browse, without the launcher
+                if (!MessageDialog.Ask(null, ProductInfo.Name,
+                        "PsyCoopDX couldn't find Psychonauts. Choose the folder that has Psychonauts.exe in it.",
+                        Severity.Warning, "Choose Folder"))
+                    return "";
+                gameDir = FolderPicker.Select(null, "Choose your Psychonauts folder") ?? "";
+                if (gameDir.Length == 0) return "";
+                if (!PsyCoopCore.IsValidGameDir(gameDir)) return "That folder doesn't have Psychonauts.exe in it.";
+            }
+            if (!string.Equals(get("game_dir"), gameDir, StringComparison.OrdinalIgnoreCase))
+            {
+                prefs["game_dir"] = gameDir;
+                PsyCoopCore.SaveLauncherPrefs(prefs);
+            }
+
+            var server = get("relay_host");
+            if (server.Length == 0)
+            {
+                try
+                {
+                    var discover = Task.Run(() => PsyCoopCore.DefaultDirectory());
+                    if (discover.Wait(TimeSpan.FromSeconds(6))) server = (discover.Result ?? "").Trim();
+                }
+                catch (Exception) { }
+            }
+            var hp = PsyCoopCore.ParseRelayHostPort(server.Length > 0 ? server : PsyCoopCore.CommunityDirectoryFallback, 27779)
+                ?? PsyCoopCore.ParseRelayHostPort(PsyCoopCore.CommunityDirectoryFallback, 27779);
+
+            var name = get("player_name");
+            if (name.Length == 0 || !PsyCoopCore.ValidPublicName(name, 32)) name = "Raz";
+            var opts = new LaunchOptions
+            {
+                GameDir = gameDir,
+                Mode = "menu",
+                Port = PsyCoopCore.GetValidPort(get("port"), 27777),
+                PlayerName = name,
+                Character = get("character").Length > 0 ? get("character") : "raz",
+                Gamemode = get("gamemode").Length > 0 ? get("gamemode") : "coop",
+                StartLevel = get("start_level").Length > 0 ? get("start_level") : "CAMA",
+                SeekerStartMap = get("seeker_start_map").Length > 0 ? get("seeker_start_map") : "CAMA",
+                KeepCutscenes = get("keep_cutscenes") == "1",
+                FreeRoamOverride = get("free_roam_override") == "1",
+                PublicListing = get("public_listing") != "0",
+                ShowRadar = get("show_radar") != "0",
+                CompactHud = get("compact_hud") == "1",
+                ServerName = PsyCoopCore.ValidPublicName(get("server_name"), 48) ? get("server_name") : "",
+                RelayHost = hp.Item1,
+                RelayPort = hp.Item2,
+                JoinInvite = joinInvite ?? "",
+            };
+            try
+            {
+                PsyCoopCore.Launch(opts);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
         }
     }
 }
