@@ -476,8 +476,12 @@ void test_join_browser() {
     PSY_CHECK(broadcaster.open_broadcaster());
     DiscoveredLobby local;
     local.server_name = "Local Camp";
-    PSY_CHECK(broadcaster.broadcast_lobby(local, kDefaultDiscoveryPort, "127.0.0.1"));
-    p.frames(4);
+    // A datagram can take a moment to arrive, so send it the way a host does, until it's seen
+    for (int i = 0; i < 40 && !(p.list.items.size() == 4 && p.list.items[2] == "Local Camp"); ++i) {
+        PSY_CHECK(broadcaster.broadcast_lobby(local, kDefaultDiscoveryPort, "127.0.0.1"));
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        p.frames(2);
+    }
     PSY_CHECK(p.list.items.size() == 4 && p.list.items[2] == "Local Camp");
     p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
