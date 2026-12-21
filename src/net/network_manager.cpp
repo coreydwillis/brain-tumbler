@@ -763,6 +763,14 @@ void CoopNetworkManager::configure_lobby_options(const std::string& server_name,
     public_listing_ = public_listing;
 }
 
+std::string CoopNetworkManager::online_invite() const {
+    if (!relay_enabled_ || role_ != NetworkRole::Host || relay_room_code_.empty()) return {};
+    std::string invite = relay_room_code_ + "@" + relay_host_name_ + ":" + std::to_string(relay_endpoint_.port);
+    const std::string fp = psynet_.fingerprint();
+    if (!fp.empty()) invite += "#" + fp;
+    return invite;
+}
+
 void CoopNetworkManager::configure_relay(const std::string& relay_host,
                                          std::uint16_t relay_port,
                                          const std::string& room_code) {
@@ -780,6 +788,7 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     relay_enabled_ = true;
     relay_endpoint_ = Endpoint{resolved_ip, relay_port};
     relay_room_code_ = room_code;
+    relay_host_name_ = relay_host;
     relay_registered_ = false;
     relay_peer_resolved_ = false;
     relay_heartbeat_accum_ = kRelayHeartbeatPeriodSec;
@@ -823,7 +832,7 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     handshake_retry_accum_ = 0.0f;
     initial_connect_elapsed_sec_ = 0.0f;
     relay_notfound_warned_ = false;
-    if (!psynet_.start(transport_,relay_endpoint_,relay_room_code_,false)) {
+    if (!psynet_.start(transport_,relay_endpoint_,relay_room_code_,false,relay_host_pin_)) {
         stop();
         return false;
     }
@@ -1144,11 +1153,21 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
     if (relay_enabled_) {
         psynet_.tick();
+        if (role_ == NetworkRole::Client && !relay_peer_resolved_ && psynet_.pin_mismatch()) {
+            last_disconnect_reason_ = "The room's host key doesn't match the invite";
+            cleanup_to_main_menu(adapter,
+                                 "[psycoopdx] This room's host doesn't match your invite, so it may not be the game "
+                                 "you were invited to. Not joining.",
+                                 "AlertDefault");
+            return;
+        }
         if (role_ == NetworkRole::Client && !relay_peer_resolved_ && psynet_.host_address().port) {
             host_endpoint_ = psynet_.host_address();
             relay_peer_resolved_ = true;
             send_handshake_hello();
-            adapter.show_hud_message("[psycoopdx] PsyNet 2 encrypted relay connected");
+            adapter.show_hud_message(psynet_.host_verified()
+                ? "[psycoopdx] PsyNet 2 encrypted relay connected (host verified)"
+                : "[psycoopdx] PsyNet 2 encrypted relay connected (host not verified: a full invite with # checks it)");
         }
         if (ice_active_ != psynet_.using_ice()) {
             ice_active_ = !ice_active_;
@@ -1361,7 +1380,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                                      std::to_string(static_cast<int>(host_reconnect_timeout_sec_)) + "s)...");
             if (relay_enabled_) {
                 relay_peer_resolved_ = false;
-                psynet_.start(transport_,relay_endpoint_,relay_room_code_,false);
+                psynet_.start(transport_,relay_endpoint_,relay_room_code_,false,relay_host_pin_);
             } else {
                 send_handshake_hello();
             }

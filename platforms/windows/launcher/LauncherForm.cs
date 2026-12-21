@@ -2002,6 +2002,7 @@ namespace PsyCoopDX
                 opts.RelayHost = online.Host;
                 opts.RelayPort = online.Port;
                 opts.RoomCode = online.RoomCode;
+                opts.HostFingerprint = online.HostFingerprint;
                 var lobby = onlineLobbies.Find(l =>
                     string.Equals(l.RoomCode, online.RoomCode, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals(l.RelayHost, online.Host, StringComparison.OrdinalIgnoreCase) &&

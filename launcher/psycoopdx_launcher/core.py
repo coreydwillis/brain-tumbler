@@ -470,6 +470,7 @@ class LauncherConfig:
     relay_host: str = ""
     relay_port: int = 27779
     room_code: str = ""
+    host_fingerprint: str = ""  # from an invite's #FINGERPRINT; the game then joins only that host
     server_name: str = ""
     lobby_password: str = ""
     public_listing: bool = True
@@ -671,6 +672,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
     relay_host = sanitize_ini_value(cfg.relay_host, 64)
     relay_port = cfg.relay_port if 1 <= int(cfg.relay_port) <= 65535 else 27779
     room_code = "".join(ch for ch in (cfg.room_code or "") if ch.isalnum() or ch in "-_")[:32]
+    host_fingerprint = "".join(ch for ch in (cfg.host_fingerprint or "") if ch.isalnum())[:16]
     server_name = sanitize_ini_value(cfg.server_name, 48).replace("|", "-")
     lobby_password = sanitize_ini_value(cfg.lobby_password, 64)
     save_slot = "".join(ch for ch in (cfg.coop_save_slot or "").lower() if ch.isalnum() or ch in "_-")[:24]
@@ -701,6 +703,7 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"relay_host = {relay_host}\n"
         f"relay_port = {relay_port}\n"
         f"room_code = {room_code}\n"
+        f"host_fingerprint = {host_fingerprint}\n"
         f"server_name = {server_name}\n"
         f"public_listing = {'true' if cfg.public_listing else 'false'}\n"
         f"unlock_all_powers = {'true' if cfg.unlock_all_powers else 'false'}\n"
@@ -844,6 +847,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     safe_relay_host = sanitize_ini_value(cfg.relay_host, 64)
     safe_relay_port = cfg.relay_port if 1 <= int(cfg.relay_port) <= 65535 else 27779
     safe_room_code = "".join(ch for ch in (cfg.room_code or "") if ch.isalnum() or ch in "-_")[:32]
+    safe_fingerprint = "".join(ch for ch in (cfg.host_fingerprint or "") if ch.isalnum())[:16]
     safe_server_name = sanitize_ini_value(cfg.server_name, 48).replace("|", "-")
     safe_password = sanitize_ini_value(cfg.lobby_password, 64)
 
@@ -917,6 +921,7 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_RELAY_HOST={safe_relay_host}",
         f"PSYCOOP_RELAY_PORT={safe_relay_port}",
         f"PSYCOOP_ROOM_CODE={safe_room_code}",
+        f"PSYCOOP_HOST_FINGERPRINT={safe_fingerprint}",
         f"PSYCOOP_SERVER_NAME={safe_server_name}",
         f"PSYCOOP_PASSWORD={safe_password}",
         f"PSYCOOP_RELAY_ONLY={'1' if cfg.relay_only or os.environ.get('PSYCOOP_RELAY_ONLY') == '1' else '0'}",
