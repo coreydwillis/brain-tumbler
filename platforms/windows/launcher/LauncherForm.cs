@@ -38,6 +38,12 @@ namespace PsyCoopDX
         readonly ToolTip charTooltips = new ToolTip();
         DoubleBufferedPanel charGridPanel;
         Timer portraitLayoutTimer;
+
+        const int OnlineRefreshSeconds = 5;
+        Timer onlineTimer;
+        int onlineTicks, onlineQuerySeq, onlineAnsweredSeq, onlineMisses;
+        bool onlinePolling, onlineReachable;
+        string onlineSpec = "";
         InkLabel lblCharMatchCount, lblCharEmpty, lblPortraitSize;
         FluentSlider slPortraitSize;
         FluentButton btnClearCharSearch;
@@ -86,6 +92,7 @@ namespace PsyCoopDX
         ListBox onlineList;
         List<LobbyEntry> onlineLobbies = new List<LobbyEntry>();
         List<LobbyEntry> filteredOnlineLobbies = new List<LobbyEntry>();
+        List<string> shownRoomCodes = new List<string>();
         FluentButton btnHostLocalRelay, btnBrowserLocalRelay;
         Process localRelayProcess;
         string discoveredDirectory = PsyCoopCore.CommunityDirectoryFallback;
@@ -130,6 +137,9 @@ namespace PsyCoopDX
             if (AutomaticChecks)
                 Shown += async (o, e) => {
                     StartLanWatcher();
+                    onlineTimer = new Timer { Interval = OnlineRefreshSeconds * 1000 };
+                    onlineTimer.Tick += (s, t) => PollOnlineLobbies();
+                    onlineTimer.Start();
                     System.Threading.ThreadPool.QueueUserWorkItem(_ => PsyCoopCore.RefreshNames());
                     BeginInvoke(new Action(() => CheckUpdatesAsync(false)));
                     var spec = await Task.Run(() => PsyCoopCore.DefaultDirectory());
@@ -2213,6 +2223,8 @@ namespace PsyCoopDX
         {
             var spec = ActiveDirectoryServer();
             bool isCustom = IsCustomDirectoryActive();
+            int seq = ++onlineQuerySeq;
+            onlineSpec = spec;
             relayStatusBar.Severity = Severity.Info;
             relayStatusBar.Text = isCustom
                 ? "Loading lobbies from custom PsyNet server (" + spec + ")..."
@@ -2222,21 +2234,67 @@ namespace PsyCoopDX
                 if (IsDisposed) return;
                 BeginInvoke(new Action(() =>
                 {
+                    if (seq != onlineQuerySeq) return;
+                    onlineAnsweredSeq = seq;
                     if (ActiveDirectoryServer() != spec) return;
-                    var res = t.IsFaulted ? new RelayQueryResult { Message = "Query failed." } : t.Result;
-                    relayStatusBar.Severity = res.Reachable ? Severity.Success : Severity.Warning;
-                    if (res.Reachable)
-                        relayStatusBar.Text = res.Message;
-                    else if (!isCustom)
-                        relayStatusBar.Text = "Could not reach PsyNet Community Directory (" + spec + "). Click Refresh to retry.";
-                    else if (PsyCoopCore.ParseRelayHostPort(spec, 27779) == null)
-                        relayStatusBar.Text = res.Message;
-                    else
-                        relayStatusBar.Text = "Could not reach custom PsyNet server (" + spec + "). Check the address or click Refresh to retry.";
-                    onlineLobbies = res.Lobbies;
-                    RenderOnlineLobbies();
+                    ApplyOnlineLobbies(t.IsFaulted ? new RelayQueryResult { Message = "Query failed." } : t.Result, spec, isCustom);
                 }));
             });
+        }
+
+        void ApplyOnlineLobbies(RelayQueryResult res, string spec, bool isCustom)
+        {
+            onlineReachable = res.Reachable;
+            onlineMisses = 0;
+            relayStatusBar.Severity = res.Reachable ? Severity.Success : Severity.Warning;
+            if (res.Reachable)
+                relayStatusBar.Text = res.Message;
+            else if (!isCustom)
+                relayStatusBar.Text = "Could not reach PsyNet Community Directory (" + spec + "). Click Refresh to retry.";
+            else if (PsyCoopCore.ParseRelayHostPort(spec, 27779) == null)
+                relayStatusBar.Text = res.Message;
+            else
+                relayStatusBar.Text = "Could not reach custom PsyNet server (" + spec + "). Check the address or click Refresh to retry.";
+            onlineLobbies = res.Lobbies;
+            RenderOnlineLobbies();
+        }
+
+        // Keeps the open Online list current, without touching anything that hasn't changed.
+        void PollOnlineLobbies()
+        {
+            onlineTicks++;
+            if (onlinePolling || onlineAnsweredSeq != onlineQuerySeq || joinLocal || currentPage != 0 || !Visible || WindowState == FormWindowState.Minimized) return;
+            // Slower while another window is in front
+            if (ActiveForm != this && onlineTicks % 3 != 0) return;
+            var spec = ActiveDirectoryServer();
+            // A different address may still be half typed. It's used once the player refreshes.
+            if (spec != onlineSpec || PsyCoopCore.ParseRelayHostPort(spec, 27779) == null) return;
+            bool isCustom = IsCustomDirectoryActive();
+            int seq = onlineQuerySeq;
+            onlinePolling = true;
+            Task.Factory.StartNew(() => PsyCoopCore.QueryRelayLobbies(spec)).ContinueWith(t =>
+            {
+                if (IsDisposed) return;
+                BeginInvoke(new Action(() =>
+                {
+                    onlinePolling = false;
+                    if (t.IsFaulted || seq != onlineQuerySeq || ActiveDirectoryServer() != spec) return;
+                    var res = t.Result;
+                    if (res.Reachable)
+                    {
+                        onlineMisses = 0;
+                        if (onlineReachable && res.Lobbies.Select(LobbyKey).SequenceEqual(onlineLobbies.Select(LobbyKey))) return;
+                    }
+                    else if (!onlineReachable || ++onlineMisses < 3)
+                        return; // one lost reply doesn't mean the server is down
+                    ApplyOnlineLobbies(res, spec, isCustom);
+                }));
+            });
+        }
+
+        static string LobbyKey(LobbyEntry l)
+        {
+            return string.Join("|", l.RoomCode, l.ServerName, l.Host, l.Mode, l.Level, l.Players, l.HasPassword, l.Joinable, l.Ip, l.Port);
         }
 
         void RenderOnlineLobbies()
@@ -2247,12 +2305,19 @@ namespace PsyCoopDX
                             l.Host.ToLowerInvariant().Contains(q) || l.Mode.ToLowerInvariant().Contains(q) ||
                             l.RoomCode.ToLowerInvariant().Contains(q) || l.Level.ToLowerInvariant().Contains(q))
                 .ToList();
+            var selected = onlineList.SelectedIndex >= 0 && onlineList.SelectedIndex < shownRoomCodes.Count ? shownRoomCodes[onlineList.SelectedIndex] : null;
+            int top = onlineList.TopIndex;
+            shownRoomCodes = filteredOnlineLobbies.Select(l => l.RoomCode).ToList();
+            onlineList.BeginUpdate();
             onlineList.Items.Clear();
             foreach (var l in filteredOnlineLobbies)
             {
                 var lockTag = l.HasPassword ? " [Locked]" : "";
                 onlineList.Items.Add(l.ServerName + lockTag + "  |  " + l.RoomCode + "  |  " + l.Mode + " (" + l.Level + ")  |  " + l.Players + "  |  Host: " + l.Host + (l.Joinable ? "" : "  |  Other Version"));
             }
+            onlineList.SelectedIndex = selected == null ? -1 : shownRoomCodes.IndexOf(selected);
+            if (top > 0 && onlineList.Items.Count > 0) onlineList.TopIndex = Math.Min(top, onlineList.Items.Count - 1);
+            onlineList.EndUpdate();
             if (q.Length > 0 && onlineLobbies.Count > 0)
                 relayStatusBar.Text = filteredOnlineLobbies.Count == 0 ? "No lobbies match the filter." : "Choose a lobby to join.";
             UpdateJoinResultsVisibility();
@@ -2503,6 +2568,7 @@ namespace PsyCoopDX
         {
             if (discordJoin != null) { discordJoin.Stop(); discordJoin = null; }
             if (AutomaticChecks) SaveCurrentPrefs();
+            if (onlineTimer != null) { onlineTimer.Stop(); onlineTimer.Dispose(); onlineTimer = null; }
             if (portraitLayoutTimer != null)
             {
                 portraitLayoutTimer.Stop();

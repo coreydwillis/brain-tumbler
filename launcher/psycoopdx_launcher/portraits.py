@@ -10,16 +10,17 @@ Uses only the Python standard library (struct, zlib) with zero external dependen
 
 from __future__ import annotations
 
+import math
 import os
 import struct
 import zlib
 from pathlib import Path
 
 PORTRAIT_CACHE_DIR = Path.home() / ".cache" / "psycoopdx" / "portraits"
-PORTRAIT_MARKER = ".portraits_v2"
+PORTRAIT_MARKER = ".portraits_v3"
 
 # Mapping from psycoopdx character id -> (preferred_ppf_filenames, sayline_dds_basename)
-# A full texture path selects an atlas crop; other names select dialogue heads.
+# A full texture path selects an atlas crop, a .plb path draws the 3D model, and other names select dialogue heads.
 CHARACTER_PORTRAIT_SOURCES: dict[str, tuple[tuple[str, ...], str]] = {
     "raz":           (("ASCO.ppf", "CAMA.ppf"), "raz.dds"),
     "lili":          (("ASLB.ppf", "CAMA.ppf"), "lili.dds"),
@@ -82,27 +83,34 @@ CHARACTER_PORTRAIT_SOURCES: dict[str, tuple[tuple[str, ...], str]] = {
     "milka":         (("common.ppf",), "milka.dds"),
     "chops":         (("common.ppf",), "chops.dds"),
     "elka": (("common.ppf",), "textures/icons/inventoryitems/co_brainpolaroidelka.dds"),
-    "bear": (("CAGP.ppf",), "textures/characters/bear/bear.dds"),
-    "cougar": (("CAGP.ppf",), "textures/characters/cougar/cougar.dds"),
+    "bear": (("CAGP.ppf",), "characters/bear.plb"),
+    "cougar": (("CAGP.ppf",), "characters/cougar.plb"),
     "elodio": (("BVMA.ppf",), "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds"),
     "linda": (("LLLL.ppf",), "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds"),
     "megacensor": (("SACU.ppf",), "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds"),
-    "squirrel": (("CAGP.ppf",), "textures/characters/squirrel/squirrel.dds"),
-    "salamander": (("CAGP.ppf",), "textures/characters/salamander/salamander.dds"),
+    "squirrel": (("CAGP.ppf",), "characters/squirrel.plb"),
+    "salamander": (("CAGP.ppf",), "characters/salamander.plb"),
 }
 
 _ATLAS_CROPS = {
     "textures/icons/inventoryitems/co_brainpolaroidelka.dds": (19, 6, 100),
-    "textures/characters/bear/bear.dds": (0, 181, 75),
-    "textures/characters/cougar/cougar.dds": (88, 196, 60),
     "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds": (61, 6, 114),
     "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds": (61, 6, 114),
     "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds": (61, 6, 114),
-    "textures/characters/squirrel/squirrel.dds": (67, 174, 78),
-    "textures/characters/salamander/salamander.dds": (74, 80, 48),
 }
-_ATLAS_CHARACTERS = {cid for cid, (_, dds) in CHARACTER_PORTRAIT_SOURCES.items() if dds in _ATLAS_CROPS}
 
+# The animals have no portrait in the game, and their textures are unwrapped skins, so their models are drawn instead.
+# Each entry: texture for each part of the model ("" skips a far-away copy), yaw, pitch, point to look at, half width.
+_MODEL_SIZE = 160
+_MODEL_VIEWS: dict[str, tuple[tuple[str, ...], float, float, tuple[float, float, float], float]] = {
+    "characters/bear.plb": (("bear/bear", "bear/bear", "bear/bear"), 0.4, 0.1, (8, 132, 200), 88),
+    "characters/cougar.plb": (("cougar/cougar",) * 5, 0.45, 0.05, (4, 132, 135), 47),
+    "characters/squirrel.plb": (("squirrel/furplate", "squirrel/squirrel", "", "", ""), 0.5, 0.1, (2, 21, 15), 25),
+    "characters/salamander.plb": (("salamander/salamander",), 1.3, 3.55, (30, 14, -16), 27),
+}
+_MODEL_CHARACTERS = {cid for cid, (_, path) in CHARACTER_PORTRAIT_SOURCES.items() if path in _MODEL_VIEWS}
+_ATLAS_CHARACTERS = {cid for cid, (_, dds) in CHARACTER_PORTRAIT_SOURCES.items() if dds in _ATLAS_CROPS}
+_REQUIRED_CHARACTERS = _ATLAS_CHARACTERS | _MODEL_CHARACTERS
 
 
 def _rgb565_to_rgb888(c: int) -> tuple[int, int, int]:
@@ -244,7 +252,7 @@ def _decode_raw_rgba(data: bytes, offset: int, w: int, h: int, fmt: int) -> byte
     return None
 
 
-def _encode_png_rgba(w: int, h: int, rgba: bytearray) -> bytes:
+def _encode_png_rgba(w: int, h: int, rgba: bytes | bytearray) -> bytes:
     """Minimal stdlib PNG encoder (8-bit RGBA) with zero external dependencies."""
     def chunk(ctype: bytes, payload: bytes) -> bytes:
         crc = zlib.crc32(ctype + payload) & 0xFFFFFFFF
@@ -261,8 +269,149 @@ def _encode_png_rgba(w: int, h: int, rgba: bytearray) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
 
 
+def _find_texture(ppf_bytes: bytes, low_buf: bytes, base: str) -> tuple[int, int, bytes] | None:
+    """Finds and decodes one texture in the TPAK section: (width, height, RGBA8)."""
+    tpak_end = len(low_buf)
+    path = base if base.startswith("textures/") else f"heads/{base}"
+    for sep in (path.replace("/", "\\").encode("ascii"), path.encode("ascii")):
+        scan_pos = 0
+        while scan_pos < tpak_end:
+            hit = low_buf.find(sep, scan_pos)
+            if hit < 0:
+                break
+            scan_pos = hit + 1
+            s0 = hit if base.startswith("textures/") else max(
+                low_buf.rfind(b"textures\\", max(0, hit - 40), hit),
+                low_buf.rfind(b"textures/", max(0, hit - 40), hit),
+            )
+            if s0 < 2:
+                continue
+            slen = struct.unpack_from("<H", ppf_bytes, s0 - 2)[0]
+            if slen < 14 or slen > 256 or s0 + slen + 44 > tpak_end:
+                continue
+            if hit + len(sep) != s0 + slen - 1 or ppf_bytes[s0 + slen - 1] != 0:
+                continue
+            hdr_off = s0 + slen
+            fmt, f1, _f2, w, h, _mips = struct.unpack_from("<6I", ppf_bytes, hdr_off + 4)
+            if f1 == 1 or w < 16 or h < 16 or w > 512 or h > 512:
+                continue
+            data_off = hdr_off + 44
+            if fmt in (9, 10, 11):
+                bsz = 8 if fmt == 9 else 16
+                needed = max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * bsz
+                if data_off + needed > tpak_end:
+                    continue
+                return w, h, bytes(_decode_dxt_rgba(ppf_bytes, data_off, w, h, fmt))
+            rgba = _decode_raw_rgba(ppf_bytes, data_off, w, h, fmt)
+            if rgba is not None:
+                return w, h, bytes(rgba)
+    return None
+
+
+def _find_model(ppf_bytes: bytes, start: int, path: str) -> bytes | None:
+    """Finds one .plb model in the MPAK section."""
+    for name in (path.replace("/", "\\").encode("ascii") + b"\0", path.encode("ascii") + b"\0"):
+        hit = ppf_bytes.find(name, start)
+        while hit >= 0:
+            pos = hit + len(name) + 2
+            if pos + 8 <= len(ppf_bytes) and ppf_bytes[pos + 4 : pos + 8] == b"CYSP":
+                size = struct.unpack_from("<I", ppf_bytes, pos)[0]
+                if pos + 4 + size <= len(ppf_bytes):
+                    return ppf_bytes[pos + 4 : pos + 4 + size]
+            hit = ppf_bytes.find(name, hit + 1)
+    return None
+
+
+def _model_parts(plb: bytes) -> list[tuple[list, list, tuple]]:
+    """Returns (points, texture coordinates, triangle strip) for each part. Layout: docs/game-files.md."""
+    parts = []
+    pos, end = 0, len(plb)
+    while pos + 40 < end:
+        count = struct.unpack_from("<I", plb, pos)[0]
+        uv_head = pos + 4 + 16 * count
+        if 3 <= count <= 20000 and uv_head + 24 < end and plb[uv_head : uv_head + 8] == b"\0\0\0\0\1\0\0\0":
+            scale = struct.unpack_from("<f", plb, uv_head + 8)[0]
+            uv_end = uv_head + 12 + 4 * count
+            for strip in (uv_end, uv_end + 12 * count):  # some parts store 12 more bytes per point here
+                if not 0.01 < scale < 1000 or strip + 12 > end or plb[strip : strip + 4] != b"\0\0\0\0":
+                    continue
+                n = struct.unpack_from("<I", plb, strip + 4)[0]
+                if not 3 <= n < 200000 or strip + 12 + 2 * n > end:
+                    continue
+                indices = struct.unpack_from(f"<{n}H", plb, strip + 12)
+                if indices[0] != 0 or max(indices) >= count:
+                    continue
+                points = [struct.unpack_from("<3f", plb, pos + 4 + 16 * i) for i in range(count)]
+                uvs = [struct.unpack_from("<2h", plb, uv_head + 12 + 4 * i) for i in range(count)]
+                parts.append((points, [(u * scale / 32767, v * scale / 32767) for u, v in uvs], indices))
+                pos = strip + 12 + 2 * n - 1
+                break
+        pos += 1
+    return parts
+
+
+def _draw_model(plb: bytes, textures: list, yaw: float, pitch: float, look_at: tuple, half: float) -> bytearray | None:
+    """Draws a model with a z-buffer at twice the size, then scales it down. Returns RGBA8, or None if nothing was drawn."""
+    size = _MODEL_SIZE
+    res = size * 2
+    cy, sy, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch)
+
+    def turn(x: float, y: float, z: float) -> tuple[float, float, float]:
+        x, z = x * cy - z * sy, x * sy + z * cy
+        return x, y * cp - z * sp, y * sp + z * cp
+
+    mid_x, mid_y, _ = turn(*look_at)
+    zoom = res / (2 * half)
+    depth = [-1e9] * (res * res)
+    color = bytearray(res * res * 4)
+    for (points, uvs, strip), texture in zip(_model_parts(plb), textures):
+        if texture is None:
+            continue
+        tw, th, pixels = texture
+        screen = [((x - mid_x) * zoom + res / 2, res / 2 - (y - mid_y) * zoom, z) for x, y, z in (turn(*p) for p in points)]
+        for t in range(len(strip) - 2):
+            a, b, c = strip[t : t + 3]
+            (ax, ay, az), (bx, by, bz), (cx, cy2, cz) = screen[a], screen[b], screen[c]
+            area = (bx - ax) * (cy2 - ay) - (cx - ax) * (by - ay)
+            if abs(area) < 1e-6 or (area > 0) == (t % 2 == 1):  # empty, or facing away
+                continue
+            (au, av), (bu, bv), (cu, cv) = uvs[a], uvs[b], uvs[c]
+            for y in range(max(0, int(min(ay, by, cy2))), min(res - 1, int(max(ay, by, cy2)) + 1) + 1):
+                py = y + 0.5 - ay
+                for x in range(max(0, int(min(ax, bx, cx))), min(res - 1, int(max(ax, bx, cx)) + 1) + 1):
+                    px = x + 0.5 - ax
+                    w1 = (px * (cy2 - ay) - (cx - ax) * py) / area
+                    w2 = ((bx - ax) * py - px * (by - ay)) / area
+                    w0 = 1 - w1 - w2
+                    if w0 < -1e-6 or w1 < -1e-6 or w2 < -1e-6:
+                        continue
+                    z = w0 * az + w1 * bz + w2 * cz
+                    i = y * res + x
+                    if z <= depth[i]:
+                        continue
+                    u = math.floor((w0 * au + w1 * bu + w2 * cu) * tw) % tw
+                    v = math.floor((w0 * av + w1 * bv + w2 * cv) * th) % th
+                    s = (v * tw + u) * 4
+                    if pixels[s + 3] < 100:
+                        continue
+                    depth[i] = z
+                    color[i * 4 : i * 4 + 4] = pixels[s : s + 3] + b"\xff"
+
+    out = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = (y * 2 * res + x * 2) * 4
+            cells = [k for k in (i, i + 4, i + res * 4, i + res * 4 + 4) if color[k + 3]]
+            if cells:
+                o = (y * size + x) * 4
+                for ch in range(3):
+                    out[o + ch] = sum(color[k + ch] for k in cells) // len(cells)
+                out[o + 3] = len(cells) * 255 // 4
+    return out if any(out) else None
+
+
 def _extract_head_dds_from_ppf(ppf_bytes: bytes, wanted_basenames: set[str]) -> dict[str, bytes]:
-    """Scans a .ppf TPAK section for wanted sayline head .dds textures and returns {basename: png_bytes}."""
+    """Reads wanted portraits from a .ppf: dialogue heads, atlas crops and drawn models, as {name: png_bytes}."""
     results: dict[str, bytes] = {}
     if not wanted_basenames:
         return results
@@ -270,53 +419,28 @@ def _extract_head_dds_from_ppf(ppf_bytes: bytes, wanted_basenames: set[str]) -> 
     tpak_end = mpak_idx if mpak_idx > 0 else len(ppf_bytes)
     low_buf = ppf_bytes[:tpak_end].lower()
 
-    for base in list(wanted_basenames):
-        found = False
-        path = base if base.startswith("textures/") else f"heads/{base}"
-        for sep in (path.replace("/", "\\").encode("ascii"), path.encode("ascii")):
-            scan_pos = 0
-            while scan_pos < tpak_end:
-                hit = low_buf.find(sep, scan_pos)
-                if hit < 0:
-                    break
-                scan_pos = hit + 1
-                s0 = hit if base.startswith("textures/") else max(
-                    low_buf.rfind(b"textures\\", max(0, hit - 40), hit),
-                    low_buf.rfind(b"textures/", max(0, hit - 40), hit),
-                )
-                if s0 < 2:
-                    continue
-                slen = struct.unpack_from("<H", ppf_bytes, s0 - 2)[0]
-                if slen < 14 or slen > 256 or s0 + slen + 44 > tpak_end:
-                    continue
-                if hit + len(sep) != s0 + slen - 1 or ppf_bytes[s0 + slen - 1] != 0:
-                    continue
-                hdr_off = s0 + slen
-                fmt, f1, _f2, w, h, _mips = struct.unpack_from("<6I", ppf_bytes, hdr_off + 4)
-                if f1 == 1 or w < 16 or h < 16 or w > 512 or h > 512:
-                    continue
-                data_off = hdr_off + 44
-                if fmt in (9, 10, 11):
-                    bsz = 8 if fmt == 9 else 16
-                    needed = max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * bsz
-                    if data_off + needed > tpak_end:
-                        continue
-                    rgba = _decode_dxt_rgba(ppf_bytes, data_off, w, h, fmt)
-                else:
-                    rgba = _decode_raw_rgba(ppf_bytes, data_off, w, h, fmt)
-                    if rgba is None:
-                        continue
-                if base in _ATLAS_CROPS:
-                    x, y, size = _ATLAS_CROPS[base]
-                    if x + size > w or y + size > h:
-                        continue
-                    rgba = b"".join(rgba[(row * w + x) * 4:(row * w + x + size) * 4] for row in range(y, y + size))
-                    w = h = size
-                results[base] = _encode_png_rgba(w, h, rgba)
-                found = True
-                break
-            if found:
-                break
+    for base in wanted_basenames:
+        if base in _MODEL_VIEWS:
+            names, yaw, pitch, look_at, half = _MODEL_VIEWS[base]
+            plb = _find_model(ppf_bytes, tpak_end, base)
+            found = {n: _find_texture(ppf_bytes, low_buf, f"textures/characters/{n}.dds") for n in set(names) if n}
+            if plb is None or None in found.values():
+                continue
+            drawn = _draw_model(plb, [found.get(n) for n in names], yaw, pitch, look_at, half)
+            if drawn is not None:
+                results[base] = _encode_png_rgba(_MODEL_SIZE, _MODEL_SIZE, drawn)
+            continue
+        texture = _find_texture(ppf_bytes, low_buf, base)
+        if texture is None:
+            continue
+        w, h, rgba = texture
+        if base in _ATLAS_CROPS:
+            x, y, size = _ATLAS_CROPS[base]
+            if x + size > w or y + size > h:
+                continue
+            rgba = b"".join(rgba[(row * w + x) * 4:(row * w + x + size) * 4] for row in range(y, y + size))
+            w = h = size
+        results[base] = _encode_png_rgba(w, h, rgba)
     return results
 
 
@@ -353,7 +477,7 @@ def extract_character_portraits(
             p = cache_dir / f"{cid}.png"
             if p.is_file():
                 out[cid] = p
-        if marker.is_file() and _ATLAS_CHARACTERS <= out.keys():
+        if marker.is_file() and _REQUIRED_CHARACTERS <= out.keys():
             return out
 
     pack_dir = find_packfiles_dir(game_dir)
@@ -364,6 +488,15 @@ def extract_character_portraits(
         cache_dir.mkdir(parents=True, exist_ok=True)
     except OSError:
         return out
+
+    # Versions before this marker cached pieces of the animals' skins; draw those again
+    if not marker.is_file():
+        for cid in _MODEL_CHARACTERS:
+            out.pop(cid, None)
+            try:
+                (cache_dir / f"{cid}.png").unlink(missing_ok=True)
+            except OSError:
+                pass
 
     # Build a case-insensitive map of available .ppf files
     ppf_map: dict[str, Path] = {}
@@ -419,7 +552,7 @@ def extract_character_portraits(
                 except OSError:
                     pass
 
-    if _ATLAS_CHARACTERS <= out.keys():
+    if _REQUIRED_CHARACTERS <= out.keys():
         try:
             marker.write_text(f"extracted={len(out)}\n", encoding="utf-8")
         except OSError:

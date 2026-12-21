@@ -1,6 +1,6 @@
 # Contributing to psycoopdx
 
-Contributions, bug reports, gamemode scripts, and pull requests are welcome!
+Bug reports, mods and pull requests are welcome.
 
 ## Clean-Room & No-Game-Assets Policy (Required)
 
@@ -11,7 +11,7 @@ Before submitting a pull request, make sure your changes follow both rules:
 
 ## Finding Your Way Around
 
-Read [Working on psycoopdx Without the Game](docs/developer-guide.md) first. It shows where each feature is, how psycoopdx controls the game, and how to look up game functions, scripts, animations and sounds. Changes should cover Windows, Linux and macOS together.
+Read [Working on psycoopdx Without the Game](docs/developer-guide.md) first. It shows where each feature is, how psycoopdx controls the game, and how to look up game functions, scripts, animations and sounds. [Psychonauts File Formats](docs/game-files.md) describes the game's files. Changes should cover Windows, Linux and macOS together.
 
 ## Running Tests Before Opening a PR
 
