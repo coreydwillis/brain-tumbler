@@ -2,10 +2,9 @@ import AppKit
 import Foundation
 import LauncherCore
 
-/// What the app does when it's opened without --launcher: install a verified update if the player
-/// wants it, then start the game on its own multiplayer menu (docs/in-game-menu.md). Multiplayer
-/// settings live in the game. The launcher window only opens for --launcher, for a join from
-/// Discord or an invite, and when the game can't be started.
+/// What the app does when it's opened: install a verified update if the player wants it, then start
+/// the game on its own multiplayer menu (docs/in-game-menu.md). There is no launcher window;
+/// docs/launcher-to-game.md lists where its options went.
 enum Starter {
     /// The folder the game keeps in-game-menu.ini in (src/core/menu_settings.h)
     static var settingsDir: URL {
@@ -17,13 +16,36 @@ enum Starter {
         "v" + ((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0")
     }
 
-    static func wanted(_ arguments: [String]) -> Bool {
-        for a in arguments.dropFirst() {
-            if a == "--launcher" || a == "--join" || a.lowercased().hasPrefix("psycoop://") || DiscordJoin.isDiscordLaunchArg(a) {
-                return false
-            }
+    static let defaultPsyNetDirectory = "2.31.227.157:27779"
+
+    /// True when Discord started the app for a Join
+    static func isDiscordLaunch(_ arguments: [String]) -> Bool {
+        arguments.dropFirst().contains { DiscordJoin.isDiscordLaunchArg($0) }
+    }
+
+    /// `--join X`, `--join=X` or a bare psycoop:// link in the arguments
+    static func joinArgument(_ arguments: [String]) -> String? {
+        let args = Array(arguments.dropFirst())
+        for (i, a) in args.enumerated() {
+            if a == "--join", i + 1 < args.count { return args[i + 1] }
+            if a.hasPrefix("--join=") { return String(a.dropFirst(7)) }
+            if a.lowercased().hasPrefix("psycoop://") { return a }
         }
-        return true
+        return nil
+    }
+
+    /// The invite Discord hands over when a friend pressed Join. Nil if none arrives in time.
+    static func waitForDiscordInvite(_ seconds: Double = 15) -> String? {
+        guard DiscordJoin.isValidAppId(DiscordJoin.appId) else { return nil }
+        let box = Box<String>()
+        let listener = DiscordJoin.Listener { invite in DispatchQueue.main.async { box.value = invite } }
+        listener.start()
+        let deadline = Date().addingTimeInterval(seconds)
+        while box.value == nil && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        listener.stop()
+        return box.value
     }
 
     static func readIni(_ url: URL) -> [String: String] {
@@ -114,23 +136,51 @@ enum Starter {
         return false
     }
 
-    /// Starts the game on its menu with the launcher's saved settings. Nil once the game is
-    /// starting, otherwise why it couldn't.
-    static func startGame() -> String? {
-        let model = LauncherModel()
-        let box = Box<String>()
-        var finished = false
-        model.launchFinished = { error in
-            box.value = error ?? ""
-            finished = true
+    /// Starts the game on its menu with the settings the old launcher saved, so its players keep
+    /// their name, character and server. `join` is an invite or psycoop:// link the game joins once
+    /// the menu loads. Nil once the game is starting, otherwise why it couldn't.
+    static func startGame(appURL: URL, join: String?) -> String? {
+        let d = UserDefaults.standard
+        let name = (d.string(forKey: "psycoop.hostName") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let port = UInt16(d.string(forKey: "psycoop.hostPort") ?? "") ?? 27777
+        var server = (d.string(forKey: "psycoop.relayServer") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if server.isEmpty {
+            if case .success(let found)? = wait(6, { try await discoverDirectory() }) { server = found }
         }
-        model.hostAndLaunch(mode: "menu")
-        let deadline = Date().addingTimeInterval(60)
-        while !finished && Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        let relay = NetworkUtils.parseHostPort(server, defaultPort: 27779)
+            ?? NetworkUtils.parseHostPort(defaultPsyNetDirectory, defaultPort: 27779)
+        var cfg = CoopLaunchConfig(
+            mode: "menu",
+            port: port > 0 ? port : 27777,
+            playerName: name.isEmpty ? "Raz" : name,
+            character: d.string(forKey: "psycoop.hostChar") ?? "raz",
+            gamemode: d.string(forKey: "psycoop.gamemode") ?? "coop",
+            relayHost: relay?.host ?? "",
+            relayPort: relay?.port ?? 27779,
+            serverName: d.string(forKey: "psycoop.serverName") ?? "",
+            showRadar: (d.object(forKey: "psycoop.showRadar") as? Bool) ?? true,
+            compactHud: d.bool(forKey: "psycoop.compactHud")
+        )
+        cfg.relayOnly = (d.object(forKey: "psycoop.relayOnly") as? Bool) ?? true
+        cfg.joinInvite = join ?? ""
+        do {
+            try GameLauncher.launch(appURL: appURL, config: cfg)
+            return nil
+        } catch {
+            return error.localizedDescription
         }
-        guard finished else { return "Psychonauts didn't start." }
-        let error = box.value ?? ""
-        return error.isEmpty ? nil : error
+    }
+
+    /// The community's PsyNet directory, as the old launcher found it
+    static func discoverDirectory() async throws -> String {
+        let env = (ProcessInfo.processInfo.environment["PSYCOOP_DIRECTORY"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !env.isEmpty { return env }
+        var request = URLRequest(url: URL(string: "https://raw.githubusercontent.com/coreydwillis/psycoopdx/main/deploy/psynet.txt")!)
+        request.timeoutInterval = 5
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 264,
+              let text = String(data: data, encoding: .ascii) else { return "" }
+        let spec = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return NetworkUtils.parseHostPort(spec, defaultPort: 27779) == nil ? "" : spec
     }
 }

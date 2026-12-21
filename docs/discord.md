@@ -8,7 +8,7 @@ When you're in an online (PsyNet) room and the Discord desktop app is running:
 
 - Your Discord status shows **Playing PsyCoopDX** with the mode, the world you're in, and how many players are in the room.
 - Friends can press **Join** on your profile (public rooms only), or you can invite them from any Discord chat: press **+** next to the message box and choose **Invite to Join PsyCoopDX**.
-- When a friend presses **Join**, Discord opens their psycoopdx launcher, which loads your room and starts the game. If the room has a password, they type it as usual.
+- When a friend presses **Join**, Discord opens their PsyCoopDX, which starts the game and joins your room from its menu. If the room has a password, they type it as usual.
 
 Discord gets your room's normal invite (`psycoop://server:port/ROOM#FINGERPRINT`, where the last part lets your friend's game check it reached you), never your password or your own IP address. LAN and Direct IP games show in your status but have no Join button, because those addresses only work on your network or would hand out your home address.
 
@@ -20,7 +20,7 @@ Discord invites need the Discord desktop app. The browser version of Discord can
 
 - No Discord SDK is shipped. The game talks to the Discord desktop app over its local socket (`discord-ipc-0` to `discord-ipc-9`), on a background thread so a missing or slow Discord never affects the frame rate. Code: `src/net/discord_presence.cpp`.
 - The game sets a Discord activity with a party (a random id for the session, so it doesn't reveal the room code) and a join secret, which is the room's invite.
-- Each launcher registers a `discord-<application id>` link so Discord can start it, subscribes to Discord's `ACTIVITY_JOIN` event, and passes the invite to its normal invite parser before joining. A Discord join can't do anything a pasted invite link couldn't. Code: `launcher/psycoopdx_launcher/discord_join.py`, `platforms/windows/launcher/DiscordJoin.cs`, `platforms/macos/Sources/LauncherCore/DiscordJoin.swift`.
+- PsyCoopDX on each system registers a `discord-<application id>` link so Discord can start it, subscribes to Discord's `ACTIVITY_JOIN` event, and passes the invite to its normal invite parser before joining. A Discord join can't do anything a pasted invite link couldn't. Code: `launcher/psycoopdx_launcher/discord_join.py`, `platforms/windows/launcher/DiscordJoin.cs`, `platforms/macos/Sources/LauncherCore/DiscordJoin.swift`.
 
 ## Setting up the Discord application (maintainers)
 
