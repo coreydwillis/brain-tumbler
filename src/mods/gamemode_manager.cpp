@@ -82,23 +82,6 @@ bool is_player_downed(const CoopNetworkManager& net, std::uint8_t idx) {
     return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
 }
 
-// "<slot>:<hit count>", "-" for nobody, or empty from a game that doesn't report hits
-// The same attack animations as __psycoop_is_combat_or_psi_anim in lua_bridge_script.h.
-bool is_attack_anim(std::string name) {
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    for (const char* word : {"chop", "jab", "crane", "uppercut", "palmbomb", "bubblebomb", "melee", "punch", "psiblast",
-                             "firestart", "pyro", "confusion", "shield", "clair", "throw", "tk", "dustershoot", "slam",
-                             "swipe", "eagleattack"}) {
-        if (name.find(word) != std::string::npos) return true;
-    }
-    return false;
-}
-
-std::string last_hit_by(const CoopNetworkManager& net, std::uint8_t idx) {
-    const auto v = net.session().player_sync_table(idx).get("hitBy");
-    return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
-}
-
 bool is_player_caught(const CoopNetworkManager& net, std::uint8_t idx) {
     auto val = net.session().player_sync_table(idx).get("isCaught");
     return val.has_value() && std::holds_alternative<bool>(*val) && std::get<bool>(*val);
@@ -7021,13 +7004,13 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
     br_shrink_final_announced_ = false;
     br_prev_hp_.fill(100.0f);
     br_storm_exposure_sec_.fill(0.0f);
+    br_storm_damage_accum_.fill(0.0f);
+    br_local_hit_ = adapter ? adapter->read_last_hit_by() : std::string{};
+    br_local_hit_age_sec_ = 1e6f;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        br_hit_by_[i] = last_hit_by(net, i);
-        br_hit_age_sec_[i] = 1e6f;
         br_downed_[i] = is_player_downed(net, i);
         br_down_count_[i] = net.down_count(i);
-        br_attacker_[i] = 0xFF;
-        br_attack_age_sec_[i] = 1000.0f;
+        if (mode_player(net, i)) net.session().player_sync_table(i).set("brStormHits", std::int64_t{0});
     }
     br_load_wait_sec_ = 0.0f;
     timer_sec_ = br_drop_duration_sec_;
@@ -7147,6 +7130,7 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
             g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
             g.set("timer", last_published_timer_);
             net.set_friendly_fire(true, adapter);
+            br_local_hit_ = adapter ? adapter->read_last_hit_by() : std::string{};
             for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
                 if (mode_player(net, i) && net.has_player_state(i)) {
                     br_prev_hp_[i] = static_cast<float>(net.latest_player_state(i).health);
@@ -7184,20 +7168,23 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
     if (give_survive) br_survive_accum_ -= 5.0f;
 
     br_storm_tick_accum_ += dt_seconds;
-    const bool storm_tick = (br_storm_tick_accum_ >= 2.0f);
-    if (storm_tick) {
-        br_storm_tick_accum_ -= 2.0f;
-        // Each player outside the zone hurts themselves when this changes, so the storm hits
-        // everyone at the same rate whatever their frame rate.
-        g.set("brStormTick", ++br_storm_tick_);
+    const auto storm_ticks = static_cast<std::int64_t>(br_storm_tick_accum_ / 2.0f);
+    if (storm_ticks > 0) {
+        br_storm_tick_accum_ -= static_cast<float>(storm_ticks) * 2.0f;
+        br_storm_tick_ += storm_ticks;
+        g.set("brStormTick", br_storm_tick_);  // older clients use the global tick
     }
 
     const std::string host_lvl = play_level(net);
     int connected_cnt = 0;
     int alive_cnt = 0;
-    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-        br_attack_age_sec_[i] += dt_seconds;
-        if (net.has_player_state(i) && is_attack_anim(net.latest_player_state(i).anim_name)) br_attack_age_sec_[i] = 0.0f;
+    br_local_hit_age_sec_ += dt_seconds;
+    if (adapter) {
+        const std::string hit = adapter->read_last_hit_by();
+        if (hit != br_local_hit_) {
+            br_local_hit_ = hit;
+            br_local_hit_age_sec_ = 0.0f;
+        }
     }
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i)) continue;
@@ -7208,20 +7195,6 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
         const bool in_arena = host_lvl.empty() || players[i].level_code == host_lvl;
         bool eliminated = false;
         bool in_storm = false;
-        br_hit_age_sec_[i] += dt_seconds;
-        if (const std::string hit = last_hit_by(net, i); hit != br_hit_by_[i]) {
-            br_hit_by_[i] = hit;
-            br_hit_age_sec_[i] = 0.0f;
-            // Players report their own hits, so only believe one the host's own view backs up: someone
-            // still in, on the same map, in range, and seen attacking just before. Blasts reach 950, and both may have moved since.
-            const int slot = !hit.empty() && hit[0] >= '0' && hit[0] <= '9' ? std::atoi(hit.c_str()) : -1;
-            const auto from = static_cast<std::uint8_t>(slot);
-            const bool possible = slot >= 0 && slot < static_cast<int>(kMaxPlayers) && from != i && mode_player(net, from) &&
-                !is_player_caught(net, from) && net.has_player_state(from) && net.has_player_state(i) &&
-                players[from].level_code == players[i].level_code && br_attack_age_sec_[from] <= 2.0f &&
-                distance_3d(net.latest_player_state(from).position, net.latest_player_state(i).position) <= 1600.0f;
-            br_attacker_[i] = possible ? from : std::uint8_t{0xFF};
-        }
         // The downed message always arrives, even if a quick respawn hides the moment at 0 health.
         const bool downed = is_player_downed(net, i);
         if (in_arena && ((downed && !br_downed_[i]) || net.down_count(i) != br_down_count_[i])) eliminated = true;
@@ -7244,24 +7217,31 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
                                                  : std::max(0.0f, br_storm_exposure_sec_[i] - dt_seconds);
             if (br_storm_exposure_sec_[i] >= 30.0f) eliminated = true;
         }
+        auto& damage_time = br_storm_damage_accum_[i];
+        if (in_storm && !eliminated) {
+            damage_time += dt_seconds;
+            const auto hits = static_cast<std::int64_t>(damage_time / 2.0f);
+            if (hits > 0) {
+                damage_time -= static_cast<float>(hits) * 2.0f;
+                add_player_int(net, i, "brStormHits", hits);
+            }
+        } else {
+            damage_time = 0.0f;
+        }
 
         if (eliminated) {
             net.session().player_sync_table(i).set("isCaught", true);
-            // +40 for whoever hit this player in the last 8 seconds. A player on 1.6.0 or older
-            // doesn't report hits, so the nearest one gets it.
+            // PvP collision runs on the victim's game. Only the host's local engine
+            // can confirm who landed a hit without trusting a guest's claim.
             if (net.has_player_state(i)) {
                 std::uint8_t killer = 0xFF;
-                float best_d = 450.0f;
-                const bool reports_hits = !br_hit_by_[i].empty();
-                if (reports_hits && br_hit_age_sec_[i] <= 8.0f && br_attacker_[i] != 0xFF &&
-                    mode_player(net, br_attacker_[i])) {
-                    killer = br_attacker_[i];
-                }
-                for (std::uint8_t j = 0; !reports_hits && j < kMaxPlayers; ++j) {
-                    if (j == i || !mode_player(net, j) || is_player_caught(net, j) || !net.has_player_state(j)) continue;
-                    if (!host_lvl.empty() && players[j].level_code != host_lvl) continue;
-                    const float d = distance_3d(net.latest_player_state(i).position, net.latest_player_state(j).position);
-                    if (d < best_d) { best_d = d; killer = j; }
+                if (i == net.local_global_index() && !in_storm && br_local_hit_age_sec_ <= 8.0f &&
+                    !br_local_hit_.empty() && br_local_hit_[0] >= '0' && br_local_hit_[0] <= '9') {
+                    const int slot = std::atoi(br_local_hit_.c_str());
+                    if (slot < static_cast<int>(kMaxPlayers) && slot != i && mode_player(net, slot) &&
+                        players[slot].level_code == players[i].level_code) {
+                        killer = static_cast<std::uint8_t>(slot);
+                    }
                 }
                 if (killer != 0xFF) {
                     add_player_int(net, killer, "score", 40);

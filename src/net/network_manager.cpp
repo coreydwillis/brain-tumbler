@@ -1016,6 +1016,8 @@ void CoopNetworkManager::stop() {
 
     const bool tearing_down_session = (role_ != NetworkRole::Disconnected);
     for (auto& channel : channels_) channel.reset();
+    for (auto& queue : legacy_pending_) queue.clear();
+    legacy_overflow_.fill(false);
     relay_send_tokens_ = 0.0f;
     psynet_.reset();
     ice_active_ = false;
@@ -1108,7 +1110,6 @@ void CoopNetworkManager::stop() {
     pending_local_hud_.clear();
     pending_collected_records_.clear();
     last_published_boss_hud_.clear();
-    last_published_hit_by_.clear();
     chat_log_.clear();
     active_pings_.clear();
     auth_failures_.clear();
@@ -1621,15 +1622,6 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     save_coop_progress(nullptr, true);
                 }
             }
-        }
-    }
-
-    // Tell the host who last hit this player, so a knockout goes to the right one.
-    if (lua_ready) {
-        const std::string hit_by = adapter.read_last_hit_by();
-        if (!hit_by.empty() && hit_by.size() <= 32 && hit_by != last_published_hit_by_) {
-            last_published_hit_by_ = hit_by;
-            session_.player_sync_table(local_global_index_).set("hitBy", hit_by);
         }
     }
 
@@ -3712,6 +3704,8 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     collect_budget_[peer_index] = {};
     flood_budget_[peer_index] = {};
     channels_[peer_index].reset();
+    legacy_pending_[peer_index].clear();
+    legacy_overflow_[peer_index] = false;
 
     const std::string departing_name = np.display_name.empty() ? ("Player " + std::to_string(peer_index)) : np.display_name;
     const bool was_in_my_map = !last_local_level_.empty() && np.level_code == last_local_level_;
@@ -3807,14 +3801,25 @@ void CoopNetworkManager::send_packet_to_peer(std::uint8_t peer_index, const std:
         channels_[peer_index].queue(bytes);
         return;
     }
-    // A player on 1.6.0 or older has no channel to wait in. When the relay budget runs low, skip
-    // positions for them: a newer one follows right away. The rest of the budget is for messages
-    // that have to arrive, and for the channels.
+    if (!relay_enabled_) {
+        send_now_to_peer(peer_index, bytes);
+        return;
+    }
+    if (bytes.size() < 7 || legacy_overflow_[peer_index]) return;
+    const auto type = static_cast<PacketType>(bytes[3]);
+    auto& pending = legacy_pending_[peer_index];
+    // Older peers still receive individual datagrams. Keep control messages in order
+    // when the relay is busy and skip replaceable updates until there's room again.
     constexpr float kRelayReserve = 10.0f;
-    const bool position = bytes.size() > 3 && (bytes[3] == static_cast<std::uint8_t>(PacketType::PlayerSnapshot) ||
-                                               bytes[3] == static_cast<std::uint8_t>(PacketType::NpcStateBatch));
-    if (position && relay_enabled_ && relay_send_tokens_ < kRelayReserve && !psynet_.is_direct(peer_endpoints_[peer_index])) return;
-    send_now_to_peer(peer_index, bytes);
+    if (!PeerChannel::is_reliable(type)) {
+        if (pending.empty() && relay_send_tokens_ >= kRelayReserve) send_now_to_peer(peer_index, bytes);
+    } else if (pending.empty() && relay_send_tokens_ >= 1.0f) {
+        send_now_to_peer(peer_index, bytes);
+    } else if (pending.size() < PeerChannel::kMaxQueued) {
+        pending.push_back(bytes);
+    } else {
+        legacy_overflow_[peer_index] = true;
+    }
 }
 
 // Sends what each channel has waiting, 30 times a second. The relay drops packets over 400 a
@@ -3827,6 +3832,15 @@ void CoopNetworkManager::flush_channels(EngineAdapter& adapter, float dt) {
     // False when the relay budget ran out first.
     auto flush = [&](std::uint8_t slot) {
         auto& channel = channels_[slot];
+        auto& pending = legacy_pending_[slot];
+        if (!channel.active()) {
+            for (int n = 0; n < kMaxDatagramsPerFlush && !pending.empty(); ++n) {
+                if (relay_send_tokens_ < 1.0f) return false;
+                send_now_to_peer(slot, pending.front());
+                pending.pop_front();
+            }
+            return true;
+        }
         if (!channel.flush_due(elapsed_sec_)) return true;
         const bool host = (role_ == NetworkRole::Host);
         bool relayed = relay_enabled_ && !psynet_.is_direct(host ? peer_endpoints_[slot] : host_endpoint_);
@@ -3848,8 +3862,8 @@ void CoopNetworkManager::flush_channels(EngineAdapter& adapter, float dt) {
     for (std::size_t k = 0; k + 1 < kMaxPlayers; ++k) {
         const auto slot = static_cast<std::uint8_t>(1 + (start - 1 + k) % (kMaxPlayers - 1));
         if (!players[slot].connected) continue;
-        if (channels_[slot].overflowed()) {
-            disconnect_peer(slot, adapter, true);   // it stopped acknowledging anything
+        if (channels_[slot].overflowed() || legacy_overflow_[slot]) {
+            disconnect_peer(slot, adapter, true);   // this connection is no longer keeping up
             continue;
         }
         if (!flush(slot)) {
@@ -4310,6 +4324,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (!same_connection) {
                 players[assigned].display_name = unique_player_name(safe_name, assigned);
                 channels_[assigned].reset((features & kNetFeatureChannel) ? client_nonce : 0);
+                legacy_pending_[assigned].clear();
+                legacy_overflow_[assigned] = false;
             }
             if (is_new_join || !level.empty()) {
                 players[assigned].level_code = level;
@@ -4822,7 +4838,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "score" ||
                     change.key == "wins" || change.key == "tags" || change.key == "items" ||
                     change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned" ||
-                    change.key == "joinedLate") {
+                    change.key == "joinedLate" || change.key == "hitBy" || change.key == "brStormHits") {
                     return;
                 }
                 if (!within_flood_limit(hdr.sender_global_index, kFloodSync)) return;

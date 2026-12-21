@@ -1949,6 +1949,8 @@ struct GameModeFxState {
     std::string last_loadout_sig;
     bool sky_drop_active = false;
     std::int64_t br_last_storm_tick = -1;
+    std::int64_t br_last_storm_total = 0;
+    std::int64_t br_storm_round = -1;
     std::chrono::steady_clock::time_point br_last_storm_hit{};
     std::array<std::string, kMaxPlayers> last_world_portal_sig{};
 };
@@ -2020,6 +2022,8 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
             adapter.set_sky_drop_mode(false);
         }
         fx.br_last_storm_tick = -1;
+        fx.br_last_storm_total = 0;
+        fx.br_storm_round = -1;
         fx.initialized = false;
         return;
     }
@@ -2299,8 +2303,22 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         fx.sky_drop_active = false;
         adapter.set_sky_drop_mode(false);
     }
-    if (in_arena_lvl && mode == GameMode::BattleRoyale && rs == RoundState::Active && !me_caught &&
-        net.has_player_state(me_idx)) {
+    const bool storm_active = in_arena_lvl && mode == GameMode::BattleRoyale && rs == RoundState::Active &&
+                              !me_caught && net.has_player_state(me_idx);
+    const auto storm_total = read_sync_int(me_pst, "brStormHits", -1);
+    if (storm_total >= 0) {
+        if (round_num != fx.br_storm_round) {
+            fx.br_storm_round = round_num;
+            fx.br_last_storm_total = 0;
+        }
+        const auto hits = storm_total - fx.br_last_storm_total;
+        fx.br_last_storm_total = storm_total;
+        if (storm_active && hits > 0) {
+            adapter.execute_game_lua("if __psycoop_hurt_local_player then __psycoop_hurt_local_player(" +
+                                     std::to_string(hits) + ", 1) end");
+            adapter.play_sound_cue("AlertDefault");
+        }
+    } else if (storm_active) {
         // The host counts storm hits. One on an older version doesn't, so time them here.
         const std::int64_t storm_tick = read_sync_int(gst, "brStormTick", -1);
         const auto now = std::chrono::steady_clock::now();

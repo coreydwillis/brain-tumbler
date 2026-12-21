@@ -7,10 +7,11 @@ local red = false
 local left = 0           -- seconds until the light changes
 local since = 0          -- seconds since it last changed
 local spot = {}          -- where each player last scored, or stood on red
+local participants = {}  -- slot and name at the start of the round
 
 local function each_player(fn)
     for i = 0, 15 do
-        if psy_in_round(i) then fn(i, gNetworkPlayers[i]) end
+        if participants[i] and psy_in_round(i) then fn(i, gNetworkPlayers[i]) end
     end
 end
 
@@ -34,10 +35,19 @@ local function set_light(to_red)
 end
 
 local function on_start()
+    participants = {}
+    for i = 0, 15 do
+        local player = gNetworkPlayers[i]
+        if player.playing then participants[i] = player.name end
+    end
     set_light(false)
 end
 
 local function on_tick(dt)
+    for i, name in pairs(participants) do
+        local player = gNetworkPlayers[i]
+        if not player.playing or player.name ~= name then participants[i] = nil end
+    end
     left = left - dt
     since = since + dt
     if left <= 0 then
@@ -58,17 +68,14 @@ local function on_tick(dt)
             remember(i, p)
         end
     end)
-    local total, standing, last = 0, 0, nil
-    for i = 0, 15 do
-        if gNetworkPlayers[i].playing then
-            total = total + 1
-            if not gPlayerSyncTable[i].isCaught then
-                standing = standing + 1
-                last = i
-            end
+    local standing, last = 0, nil
+    for i in pairs(participants) do
+        if not gPlayerSyncTable[i].isCaught then
+            standing = standing + 1
+            last = i
         end
     end
-    if total >= 2 and standing == 1 then
+    if standing == 1 then
         psy_add_score(last, 100)
         psy_end_round(last)
     elseif standing == 0 then
