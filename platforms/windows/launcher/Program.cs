@@ -41,7 +41,24 @@ namespace PsyCoopDX
 
             LauncherForm.AutomaticChecks = !args.Any(a => a.StartsWith("/snapshot=", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(a, "--navigation-test", StringComparison.OrdinalIgnoreCase));
+
+            // Without --launcher, PsyCoopDX starts the game on its own multiplayer menu, after any
+            // update the player wants. A join from Discord or an invite still opens the window.
+            bool window = !LauncherForm.AutomaticChecks || joinInvite != null
+                || args.Any(a => string.Equals(a, "--launcher", StringComparison.OrdinalIgnoreCase) || DiscordJoin.IsDiscordLaunchArg(a));
+            string startError = null;
+            if (!window)
+            {
+                if (Starter.UpdateIfWanted()) return 0;
+                using (var hidden = new LauncherForm(null, gameDir))
+                    startError = hidden.StartInGameMenu();
+                if (startError == null) return 0;
+            }
+
             var form = new LauncherForm(joinInvite, gameDir);
+            if (startError != null)
+                form.Shown += (o, e) => MessageDialog.Show(form, ProductInfo.Name,
+                    "Couldn't start Psychonauts: " + startError + "\n\nCheck the game folder here, then choose In-Game Menu.", Severity.Warning);
             int exitCode = 0;
             if (args.Any(a => string.Equals(a, "--navigation-test", StringComparison.OrdinalIgnoreCase)))
             {

@@ -1973,6 +1973,37 @@ namespace PsyCoopDX
             };
         }
 
+        // The starter's way in: start the game on its own multiplayer menu with the saved settings,
+        // without showing this window. Returns why it couldn't, or null once the game is starting.
+        public string StartInGameMenu()
+        {
+            try
+            {
+                var discover = Task.Run(() => PsyCoopCore.DefaultDirectory());
+                if (discover.Wait(TimeSpan.FromSeconds(6)) && !string.IsNullOrWhiteSpace(discover.Result))
+                    discoveredDirectory = discover.Result;
+            }
+            catch (Exception) { }
+            var opts = CollectBaseOptions("host");
+            opts.Mode = "menu";
+            opts.Password = tbHostPassword.Text;
+            var hp = PsyCoopCore.ParseRelayHostPort(ActiveDirectoryServer(), 27779);
+            if (hp != null)
+            {
+                opts.RelayHost = hp.Item1;
+                opts.RelayPort = hp.Item2;
+            }
+            try
+            {
+                PsyCoopCore.Launch(opts);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
+        }
+
         // "menu" opens the game's brain menu instead, where the Host door uses these settings
         void LaunchHost(string mode = "host")
         {

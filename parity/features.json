@@ -327,6 +327,38 @@
           "LaunchHost(\"menu\")"
         ]
       ]
+    },
+    "start straight into the game": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/starter.py",
+          "def update_if_wanted"
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "starter.start_game"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "static func updateIfWanted"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "Starter.startGame()"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/Starter.cs",
+          "public static bool UpdateIfWanted"
+        ],
+        [
+          "platforms/windows/launcher/Program.cs",
+          "hidden.StartInGameMenu()"
+        ]
+      ]
     }
   }
 }
