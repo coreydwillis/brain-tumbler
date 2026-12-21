@@ -491,6 +491,26 @@ void test_join_from_invite() {
                         "[psycoopdx] Couldn't read the invite PsyCoopDX was opened with.") != q.game.hud.end());
 }
 
+void test_seeker_start_map() {
+    CoopConfig cfg = base_config(27965);
+    cfg.gamemode = "hide_and_seek";
+    Player p(cfg);
+    p.open_door(kHostDoor);
+    const auto rules = std::find(p.list.items.begin(), p.list.items.end(), "Rules") - p.list.items.begin();
+    for (int i = 0; i < rules; ++i) p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    const auto row = std::find(p.list.items.begin(), p.list.items.end(), "Seeker Start Map") - p.list.items.begin();
+    PSY_CHECK(row < static_cast<std::ptrdiff_t>(p.list.items.size()) && p.list.shortcuts[row] == "Campgrounds");
+    for (int i = 0; i < row; ++i) p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::right);
+    PSY_CHECK(p.list.shortcuts[row] == "GPC & Wilderness");
+    p.press(&OverlayKeySnapshot::escape);
+    p.press(&OverlayKeySnapshot::up);
+    while (p.list.selected_index != 0) p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter); // Start Hosting
+    PSY_CHECK(p.started.size() == 1 && p.started[0].seeker_start_map == "CAGP");
+}
+
 void test_private_ip_from_launcher() {
     set_relay_only(true); // the launcher passed PSYCOOP_RELAY_ONLY=1
     const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_private.ini").string();
@@ -815,6 +835,7 @@ int main() {
     test_boss_rush_start();
     test_private_ip_from_launcher();
     test_join_from_invite();
+    test_seeker_start_map();
     test_no_dedicated_from_menu();
     test_options_and_help();
     test_join_browser();
