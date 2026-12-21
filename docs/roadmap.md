@@ -17,15 +17,15 @@ Multiplayer should work with every copy of *Psychonauts* players have: the Steam
 
 | Build | Windows | Linux | macOS |
 | :--- | :--- | :--- | :--- |
-| GOG | Works | Works | Works through Rosetta 2, until macOS 28 |
+| GOG | Works | Works | Works until macOS 28 (Intel natively, Apple Silicon through Rosetta 2) |
 | Steam | Works | Works | Not supported |
 | Recomp | Planned | Planned | Planned, native Apple Silicon first |
 
-The GOG Mac build is Intel-only and hasn't been updated in years. It runs on Apple Silicon only through Rosetta 2, and it isn't expected to run on macOS 28. A native Apple Silicon recomp build is how Mac players keep playing after that.
+The GOG Mac build is Intel-only and hasn't been updated in years. It runs natively on Intel Macs and through Rosetta 2 on Apple Silicon, and it isn't expected to run on macOS 28. A native Apple Silicon recomp build is how Mac players keep playing after that.
 
 ## Next
 
-- **[Issue 144](https://github.com/coreydwillis/psycoopdx/issues/144): start straight into the game.** Opening PsyCoopDX starts the game on its own multiplayer menu, and every launcher feature moves into that menu, updates included.
+- **[Issue 144](https://github.com/coreydwillis/psycoopdx/issues/144): start straight into the game.** Opening PsyCoopDX starts the game on its own multiplayer menu, where players host, join, pick a character and set their options. The update choices and status show in that menu too, but a small starter still finds the game and downloads and checks updates before the game opens, because the game can't replace its own files while it runs.
 - **[Issue 147](https://github.com/coreydwillis/psycoopdx/issues/147): play on every build.** Steam, GOG and recomp builds on all three systems, with a native Apple Silicon build for macOS.
 - **[Issue 148](https://github.com/coreydwillis/psycoopdx/issues/148): starters and updates for each build.** Find the builds a player has, start the right one, and install the update files for it.
 - **[Issue 6](https://github.com/coreydwillis/psycoopdx/issues/6): run on the recompiled game.** Connect `src/adapter/decomp_engine_adapter.h` to the recomp's engine interface. That allows native 64-bit versions and a server that doesn't need the game open. The adapter and its tests exist, but nothing uses them yet.
