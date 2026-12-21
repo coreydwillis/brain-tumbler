@@ -924,6 +924,8 @@ void test_host_and_join() {
     second.game.level = second.game.warped;
     for (int i = 0; i < 5; ++i) second.frame();
     PSY_CHECK(second.net.is_connected());
+    int game_modes_reset = 0;
+    second.menu.set_on_leave_session([&] { ++game_modes_reset; });
     second.game.level = "STMU";
     second.game.warped.clear();
     second.game.run("new_level(1)");
@@ -933,6 +935,7 @@ void test_host_and_join() {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     PSY_CHECK(second.net.role() == NetworkRole::Disconnected && second.game.warped.empty());
+    PSY_CHECK(game_modes_reset == 1); // the game modes drop that session's rounds and votes
     PSY_CHECK(std::find(second.game.hud.begin(), second.game.hud.end(),
                         "[psycoopdx] Left the multiplayer game at the Main Menu") != second.game.hud.end());
     PSY_CHECK(host.net.role() == NetworkRole::Host);
