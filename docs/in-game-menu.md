@@ -43,6 +43,9 @@ From left to right:
   | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
   | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, always-on host |
 - **Join** opens on public online rooms from the PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Local Servers** for games on your network, or choose **Join by Code** to enter a room code, invite or address. **Online Servers** takes you back to the public list.
+  - Each room shows its name, mode and world, how many players it has and whether it has a password.
+  - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players or the name first. Rooms with another version of PsyCoopDX always come last. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
+  - On a room, Left and Right move ten rooms at a time.
 - **Character & Options** has three rows above the characters: Your Name, **Options** and **Help**.
   - **Options**: Psychic Compass radar, compact HUD, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Automatic Updates**. With automatic updates off, **Install vX Next Start** appears when there's a new version.
   - **Help**: how to play together, the hotkeys for this system, and the main chat commands. Type `/help` in chat for all of them.
@@ -56,7 +59,7 @@ Up and Down (or W and S) pick, Enter confirms, Esc goes back. Left and Right (or
 
 ## Saved Choices
 
-The menu remembers your name, character, game mode, starting world, story cutscenes, online or local, the public list, the room name, the Rules and the Options. They're kept in `in-game-menu.ini`:
+The menu remembers your name, character, game mode, starting world, story cutscenes, online or local, the public list, the room name, the online list's Show and Sort, the Rules and the Options. They're kept in `in-game-menu.ini`:
 
 | System | Folder |
 | :--- | :--- |
@@ -69,6 +72,7 @@ These choices win over any the old launcher saved. The password isn't saved. Del
 ## Not Built Yet
 
 - Controller and mouse input in the panels
+- Ping, recent and favorite rooms in the online list ([#140](https://github.com/coreydwillis/psycoopdx/issues/140))
 - Each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
 - A Discord Join while the game is already running, and the other launcher options listed in [#155](https://github.com/coreydwillis/psycoopdx/issues/155)
 - Dedicated servers ([#142](https://github.com/coreydwillis/psycoopdx/issues/142)). The in-game Host door always starts a lobby where you play. `psycoopdx-server` on Linux still runs one
