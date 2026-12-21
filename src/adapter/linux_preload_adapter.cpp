@@ -983,6 +983,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             show_roster = false;
         } else if (keys && numkeys > 308) {
             psycoop::OverlayKeySnapshot snap{};
+            snap.focused   = psycoop::overlay_mouse().app_focused();
             snap.f2        = keys[283] != 0;
             snap.f3        = keys[284] != 0;
             snap.slash     = keys[47] != 0;
