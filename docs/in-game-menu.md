@@ -49,7 +49,7 @@ From left to right:
 - **Character & Options** has three rows above the characters: Your Name, **Options** and **Help**.
   - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Automatic Updates**. With automatic updates off, **Install vX Next Start** appears when there's a new version.
   - **Help**: how to play together, the hotkeys for this system, and the main chat commands. Type `/help` in chat for all of them.
-- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
+- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. While the panel is open the camera comes down and in, so you see the character from the front instead of from high above; it goes back when you leave the panel. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
 
 Raz jumps through the door once hosting or connecting has worked. If it fails, he stays in the menu.
 

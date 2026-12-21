@@ -7693,6 +7693,9 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         __psycoop_menu_door = 0
         __psycoop_menu_jump = 0
         __psycoop_menu_paused = 0
+        -- Put the camera and Raz back first, or the next turn would save the turned Raz and the
+        -- lowered camera as the originals
+        if __psycoop_brain_menu_turn then __psycoop_brain_menu_turn(-1) end
         __psycoop_menu_turn = 0
         __psycoop_menu_turning = 0
         __psycoop_menu_turn_from = nil
@@ -7749,7 +7752,31 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
     -- it follows him; Raz himself is turned here, and put back afterwards.
     __psycoop_menu_turn = 0
     __psycoop_menu_turning = 0
+
+    -- Choose a Character shows the character from the front and close up, not from high above.
+    -- Walking on the brain uses the game's chase camera, so it's lowered and brought in while the
+    -- panel is open, and put back as it was after. on: 1 or 0.
+    __psycoop_menu_cam = nil
+    function __psycoop_brain_menu_camera(on)
+        if on == 1 then
+            if __psycoop_menu_cam or not (GetChaseCameraAltitude and SetChaseCameraAltitude) then return end
+            local alt = GetChaseCameraAltitude()
+            if not alt then return end
+            local rad = nil
+            if GetChaseCameraRadius and SetChaseCameraRadius then rad = GetChaseCameraRadius() end
+            __psycoop_menu_cam = {alt, rad}
+            SetChaseCameraAltitude(alt * 0.2)
+            if rad then SetChaseCameraRadius(rad * 0.6) end
+        elseif __psycoop_menu_cam then
+            local saved = __psycoop_menu_cam
+            __psycoop_menu_cam = nil
+            SetChaseCameraAltitude(saved[1])
+            if saved[2] then SetChaseCameraRadius(saved[2]) end
+        end
+    end
+
     function __psycoop_brain_menu_turn(deg)
+        __psycoop_brain_menu_camera(deg >= 0 and 1 or 0)
         local p = Global and Global.player
         if not p or not GetOrientation or not SetOrientation then return end
         local from = __psycoop_menu_turn_from
@@ -7776,6 +7803,7 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
     end
 
     function __psycoop_brain_menu_jump()
+        __psycoop_brain_menu_camera(0)
         __psycoop_menu_jump = 2
         local ls = Global and Global.levelScript
         if ls and ls.__psycoop_brain == 1 and ls.currentDoor and ls.currentDoor ~= 4 then
