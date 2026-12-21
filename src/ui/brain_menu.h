@@ -1035,7 +1035,8 @@ private:
             if (online_show_ >= 1 && room.players >= room.capacity) continue;
             if (online_show_ >= 2 && room.has_password) continue;
             if (!want.empty()) {
-                const std::string text = lower_copy(room.name + " " + room.room_code + " " + room_details(room));
+                const std::string text =
+                    lower_copy(room.name + " " + room.host + " " + room.room_code + " " + room_details(room));
                 if (text.find(want) == std::string::npos) continue;
             }
             out.push_back(i);

@@ -733,8 +733,13 @@ void test_online_filter() {
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.items[2] == "Search: milkman" && p.list.items.size() == 7 && p.list.selected_index == 2);
         PSY_CHECK(p.list.items[5].rfind("Full Milkman", 0) == 0);
+        p.press(&OverlayKeySnapshot::enter); // every room's host is Raz, so a host search finds all three
+        for (int i = 0; i < 7; ++i) p.press(&OverlayKeySnapshot::backspace);
+        p.type("raz");
         p.press(&OverlayKeySnapshot::enter);
-        p.type("zzz"); // "milkmanzzz" matches nothing
+        PSY_CHECK(p.list.items[2] == "Search: raz" && p.list.items.size() == 9);
+        p.press(&OverlayKeySnapshot::enter);
+        p.type("zzz"); // "razzzz" matches nothing
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.items.size() == 6 && p.list.subtitle == "No games match. Change Search or Show to see all 3.");
     }
