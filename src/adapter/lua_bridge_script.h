@@ -4315,6 +4315,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
         __psycoop_fx_beam_seq[key] = nil
         __psycoop_fx_invis[key] = nil
         __psycoop_fx_aura_ticks[key] = nil
+        if __psycoop_fx_slam then __psycoop_fx_slam[key] = nil end
     end
 
     function __psycoop_sync_actor_fx(key, actor, x, y, z, rx, ry, rz, animName, isSeeker, fxFlags)
@@ -6243,6 +6244,7 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
     -- Pure Lua 4.0 bit test + Real Psychonauts Particle FX + Non-Raz Held Item Visibility (Cobweb Duster, etc.)
     if __psycoop_fx_flags == nil then __psycoop_fx_flags = 0 end
     if __psycoop_fx_p_cd == nil then __psycoop_fx_p_cd = {} end
+    if __psycoop_fx_slam == nil then __psycoop_fx_slam = {} end
     if __psycoop_fx_duster == nil then __psycoop_fx_duster = {} end
     if __psycoop_fx_duster_ticks == nil then __psycoop_fx_duster_ticks = {} end
     if __psycoop_fx_live == nil then __psycoop_fx_live = {} end
@@ -6437,10 +6439,23 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 10 do
         if (hb(f, 4) == 1 or hb(f, 16) == 1) and __psycoop_fx_ready(key, "tk", 18) == 1 then
             __psycoop_burst_fx('Global.Effects.PsiBallRingsFX', x, y + 80, z, ry)
         end
-        -- Palm Bomb / Crane Slam ground shockwave burst
-        if (hb(f, 2048) == 1 or (strfind and (strfind(a, "palmbomb", 1, 1) or strfind(a, "crane", 1, 1)))) and __psycoop_fx_ready(key, "slam", 16) == 1 then
-            __psycoop_burst_fx('Global.Effects.PsiBlastHitFX', x + fxv * 40, y + 35, z + fzv * 40, ry)
+        -- Palm Bomb landing and crane chop: the game's own effect, once per move.
+        -- Repeating it, or playing it on the way down, buries other players in particles.
+        local slam_move = 0
+        if strfind and strfind(a, "palmbomb_end", 1, 1) then
+            slam_move = 1
+        elseif strfind and strfind(a, "crane", 1, 1) then
+            slam_move = 2
         end
+        if slam_move ~= 0 and __psycoop_fx_slam[key] ~= slam_move then
+            local bv = strsub and strsub(__psycoop_level or "", 1, 2) == "BV"
+            if slam_move == 1 then
+                __psycoop_burst_fx((bv and 'Global.Effects.BVRaz.BVPalmBombFX') or 'Global.Effects.PalmBombFX', x, y + 5, z, ry)
+            else
+                __psycoop_burst_fx((bv and 'Global.Effects.BVRaz.BVMeleeCraneFX') or 'Global.Effects.MeleeCraneFX', x + fxv * 40, y + 35, z + fzv * 40, ry)
+            end
+        end
+        __psycoop_fx_slam[key] = slam_move
         -- Damage hit sparks
         if (hb(f, 8192) == 1 or (strfind and (strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1)))) and __psycoop_fx_ready(key, "dmg", 16) == 1 then
             __psycoop_burst_fx('Global.Effects.RazDamageFX', x, y + 75, z, ry)

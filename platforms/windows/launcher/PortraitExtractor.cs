@@ -90,31 +90,50 @@ namespace PsyCoopDX
             { "milka",        new PortraitSource("milka.dds", "common.ppf") },
             { "chops",        new PortraitSource("chops.dds", "common.ppf") },
             { "elka", new PortraitSource("textures/icons/inventoryitems/co_brainpolaroidelka.dds", "common.ppf") },
-            { "bear", new PortraitSource("textures/characters/bear/bear.dds", "CAGP.ppf") },
-            { "cougar", new PortraitSource("textures/characters/cougar/cougar.dds", "CAGP.ppf") },
+            { "bear", new PortraitSource("characters/bear.plb", "CAGP.ppf") },
+            { "cougar", new PortraitSource("characters/cougar.plb", "CAGP.ppf") },
             { "elodio", new PortraitSource("textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds", "BVMA.ppf") },
             { "linda", new PortraitSource("textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds", "LLLL.ppf") },
             { "megacensor", new PortraitSource("textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds", "SACU.ppf") },
-            { "squirrel", new PortraitSource("textures/characters/squirrel/squirrel.dds", "CAGP.ppf") },
-            { "salamander", new PortraitSource("textures/characters/salamander/salamander.dds", "CAGP.ppf") },
+            { "squirrel", new PortraitSource("characters/squirrel.plb", "CAGP.ppf") },
+            { "salamander", new PortraitSource("characters/salamander.plb", "CAGP.ppf") },
         };
 
         static readonly Dictionary<string, Rectangle> AtlasCrops = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase)
         {
             { "textures/icons/inventoryitems/co_brainpolaroidelka.dds", new Rectangle(19, 6, 100, 100) },
-            { "textures/characters/bear/bear.dds", new Rectangle(0, 181, 75, 75) },
-            { "textures/characters/cougar/cougar.dds", new Rectangle(88, 196, 60, 60) },
             { "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds", new Rectangle(61, 6, 114, 114) },
             { "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds", new Rectangle(61, 6, 114, 114) },
             { "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds", new Rectangle(61, 6, 114, 114) },
-            { "textures/characters/squirrel/squirrel.dds", new Rectangle(67, 174, 78, 78) },
-            { "textures/characters/salamander/salamander.dds", new Rectangle(74, 80, 48, 48) },
         };
 
-        static bool HasAtlasPortraits(Dictionary<string, string> portraits)
+        sealed class ModelView
+        {
+            public readonly string[] Textures;
+            public readonly double Yaw, Pitch, X, Y, Z, Half;
+            public ModelView(double yaw, double pitch, double x, double y, double z, double half, params string[] textures)
+            {
+                Yaw = yaw; Pitch = pitch; X = x; Y = y; Z = z; Half = half;
+                Textures = textures;
+            }
+        }
+
+        // The animals have no portrait in the game, and their textures are unwrapped skins, so their models are drawn instead.
+        // Yaw, pitch, point to look at, half width, then the texture for each part ("" skips a far-away copy).
+        const int ModelSize = 160;
+        static readonly Dictionary<string, ModelView> ModelViews = new Dictionary<string, ModelView>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "characters/bear.plb", new ModelView(0.4, 0.1, 8, 132, 200, 88, "bear/bear", "bear/bear", "bear/bear") },
+            { "characters/cougar.plb", new ModelView(0.45, 0.05, 4, 132, 135, 47,
+                "cougar/cougar", "cougar/cougar", "cougar/cougar", "cougar/cougar", "cougar/cougar") },
+            { "characters/squirrel.plb", new ModelView(0.5, 0.1, 2, 21, 15, 25, "squirrel/furplate", "squirrel/squirrel", "", "", "") },
+            { "characters/salamander.plb", new ModelView(1.3, 3.55, 30, 14, -16, 27, "salamander/salamander") },
+        };
+
+        static bool HasRequiredPortraits(Dictionary<string, string> portraits)
         {
             foreach (var source in Sources)
-                if (AtlasCrops.ContainsKey(source.Value.DdsPath) && !portraits.ContainsKey(source.Key)) return false;
+                if ((AtlasCrops.ContainsKey(source.Value.DdsPath) || ModelViews.ContainsKey(source.Value.DdsPath)) && !portraits.ContainsKey(source.Key)) return false;
             return true;
         }
 
@@ -139,20 +158,32 @@ namespace PsyCoopDX
         {
             var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var cacheDir = cacheDirectory ?? CacheDir;
-            var marker = Path.Combine(cacheDir, ".portraits_v2");
+            var marker = Path.Combine(cacheDir, ".portraits_v3");
 
             foreach (var cid in Sources.Keys)
             {
                 var cached = Path.Combine(cacheDir, cid + ".png");
                 if (File.Exists(cached)) result[cid] = cached;
             }
-            if (File.Exists(marker) && HasAtlasPortraits(result)) return result;
+            if (File.Exists(marker) && HasRequiredPortraits(result)) return result;
 
             var packDir = FindPackfilesDir(gameDir);
             if (string.IsNullOrEmpty(packDir)) return result;
 
             try { Directory.CreateDirectory(cacheDir); }
             catch (Exception) { return result; }
+
+            // Versions before this marker cached pieces of the animals' skins; draw those again
+            if (!File.Exists(marker))
+            {
+                foreach (var source in Sources)
+                {
+                    if (!ModelViews.ContainsKey(source.Value.DdsPath)) continue;
+                    result.Remove(source.Key);
+                    try { File.Delete(Path.Combine(cacheDir, source.Key + ".png")); }
+                    catch (Exception) { }
+                }
+            }
 
             var ppfMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
@@ -241,7 +272,7 @@ namespace PsyCoopDX
                 }
             }
 
-            if (HasAtlasPortraits(result))
+            if (HasRequiredPortraits(result))
             {
                 try { File.WriteAllText(marker, "extracted=" + result.Count + "\n", Encoding.UTF8); }
                 catch (Exception) { }
@@ -305,75 +336,251 @@ namespace PsyCoopDX
                 low[i] = (b >= (byte)'A' && b <= (byte)'Z') ? (byte)(b + 32) : b;
             }
 
-            var texBs = Encoding.ASCII.GetBytes("textures\\");
-            var texFs = Encoding.ASCII.GetBytes("textures/");
-
             foreach (var baseName in wanted)
             {
-                bool found = false;
-                bool exactPath = baseName.StartsWith("textures/", StringComparison.Ordinal);
-                string path = exactPath ? baseName : "heads/" + baseName;
-                byte[][] seps = { Encoding.ASCII.GetBytes(path.Replace('/', '\\')), Encoding.ASCII.GetBytes(path) };
-                foreach (var sep in seps)
+                ModelView view;
+                if (ModelViews.TryGetValue(baseName, out view))
                 {
-                    int scanPos = 0;
-                    while (scanPos < tpakEnd)
-                    {
-                        int hit = FindAscii(low, scanPos, tpakEnd, sep);
-                        if (hit < 0) break;
-                        scanPos = hit + 1;
-
-                        int minS = Math.Max(0, hit - 40);
-                        int s0 = exactPath ? hit : Math.Max(RFindAscii(low, minS, hit, texBs),
-                            RFindAscii(low, minS, hit, texFs));
-                        if (s0 < 2) continue;
-
-                        int slen = BitConverter.ToUInt16(ppf, s0 - 2);
-                        if (slen < 14 || slen > 256 || s0 + slen + 44 > tpakEnd) continue;
-                        if (hit + sep.Length != s0 + slen - 1 || ppf[s0 + slen - 1] != 0) continue;
-
-                        int hdrOff = s0 + slen;
-                        uint fmt = BitConverter.ToUInt32(ppf, hdrOff + 4);
-                        uint f1 = BitConverter.ToUInt32(ppf, hdrOff + 8);
-                        uint w = BitConverter.ToUInt32(ppf, hdrOff + 16);
-                        uint h = BitConverter.ToUInt32(ppf, hdrOff + 20);
-                        if (f1 == 1 || w < 16 || h < 16 || w > 512 || h > 512) continue;
-
-                        int dataOff = hdrOff + 44;
-                        byte[] bgra;
-                        if (fmt == 9 || fmt == 10 || fmt == 11)
-                        {
-                            int bsz = fmt == 9 ? 8 : 16;
-                            int needed = Math.Max(1, ((int)w + 3) / 4) * Math.Max(1, ((int)h + 3) / 4) * bsz;
-                            if (dataOff + needed > tpakEnd) continue;
-                            bgra = DecodeDxtBgra(ppf, dataOff, (int)w, (int)h, (int)fmt);
-                        }
-                        else
-                        {
-                            bgra = DecodeRawBgra(ppf, dataOff, (int)w, (int)h, (int)fmt);
-                            if (bgra == null) continue;
-                        }
-
-                        Rectangle crop;
-                        if (AtlasCrops.TryGetValue(baseName, out crop))
-                        {
-                            if (crop.Right > w || crop.Bottom > h) continue;
-                            var pixels = new byte[crop.Width * crop.Height * 4];
-                            for (int row = 0; row < crop.Height; row++)
-                                Buffer.BlockCopy(bgra, ((row + crop.Y) * (int)w + crop.X) * 4,
-                                    pixels, row * crop.Width * 4, crop.Width * 4);
-                            bgra = pixels;
-                            w = (uint)crop.Width;
-                            h = (uint)crop.Height;
-                        }
-                        results[baseName] = EncodePngBgra((int)w, (int)h, bgra);
-                        found = true;
-                        break;
-                    }
-                    if (found) break;
+                    var drawn = DrawModel(ppf, low, baseName, view);
+                    if (drawn != null) results[baseName] = EncodePngBgra(ModelSize, ModelSize, drawn);
+                    continue;
                 }
+
+                int w, h;
+                var bgra = FindTexture(ppf, low, baseName, out w, out h);
+                if (bgra == null) continue;
+                Rectangle crop;
+                if (AtlasCrops.TryGetValue(baseName, out crop))
+                {
+                    if (crop.Right > w || crop.Bottom > h) continue;
+                    var pixels = new byte[crop.Width * crop.Height * 4];
+                    for (int row = 0; row < crop.Height; row++)
+                        Buffer.BlockCopy(bgra, ((row + crop.Y) * w + crop.X) * 4,
+                            pixels, row * crop.Width * 4, crop.Width * 4);
+                    bgra = pixels;
+                    w = crop.Width;
+                    h = crop.Height;
+                }
+                results[baseName] = EncodePngBgra(w, h, bgra);
             }
             return results;
+        }
+
+        static byte[] FindTexture(byte[] ppf, byte[] low, string baseName, out int w, out int h)
+        {
+            w = h = 0;
+            int tpakEnd = low.Length;
+            var texBs = Encoding.ASCII.GetBytes("textures\\");
+            var texFs = Encoding.ASCII.GetBytes("textures/");
+            bool exactPath = baseName.StartsWith("textures/", StringComparison.Ordinal);
+            string path = exactPath ? baseName : "heads/" + baseName;
+            byte[][] seps = { Encoding.ASCII.GetBytes(path.Replace('/', '\\')), Encoding.ASCII.GetBytes(path) };
+            foreach (var sep in seps)
+            {
+                int scanPos = 0;
+                while (scanPos < tpakEnd)
+                {
+                    int hit = FindAscii(low, scanPos, tpakEnd, sep);
+                    if (hit < 0) break;
+                    scanPos = hit + 1;
+
+                    int minS = Math.Max(0, hit - 40);
+                    int s0 = exactPath ? hit : Math.Max(RFindAscii(low, minS, hit, texBs),
+                        RFindAscii(low, minS, hit, texFs));
+                    if (s0 < 2) continue;
+
+                    int slen = BitConverter.ToUInt16(ppf, s0 - 2);
+                    if (slen < 14 || slen > 256 || s0 + slen + 44 > tpakEnd) continue;
+                    if (hit + sep.Length != s0 + slen - 1 || ppf[s0 + slen - 1] != 0) continue;
+
+                    int hdrOff = s0 + slen;
+                    uint fmt = BitConverter.ToUInt32(ppf, hdrOff + 4);
+                    uint f1 = BitConverter.ToUInt32(ppf, hdrOff + 8);
+                    w = (int)BitConverter.ToUInt32(ppf, hdrOff + 16);
+                    h = (int)BitConverter.ToUInt32(ppf, hdrOff + 20);
+                    if (f1 == 1 || w < 16 || h < 16 || w > 512 || h > 512) continue;
+
+                    int dataOff = hdrOff + 44;
+                    byte[] bgra;
+                    if (fmt == 9 || fmt == 10 || fmt == 11)
+                    {
+                        int bsz = fmt == 9 ? 8 : 16;
+                        int needed = Math.Max(1, (w + 3) / 4) * Math.Max(1, (h + 3) / 4) * bsz;
+                        if (dataOff + needed > tpakEnd) continue;
+                        bgra = DecodeDxtBgra(ppf, dataOff, w, h, (int)fmt);
+                    }
+                    else
+                    {
+                        bgra = DecodeRawBgra(ppf, dataOff, w, h, (int)fmt);
+                        if (bgra == null) continue;
+                    }
+                    return bgra;
+                }
+            }
+            return null;
+        }
+
+        static byte[] FindModel(byte[] ppf, int start, string path)
+        {
+            foreach (var name in new[] { path.Replace('/', '\\') + "\0", path + "\0" })
+            {
+                var needle = Encoding.ASCII.GetBytes(name);
+                for (int hit = FindAscii(ppf, start, ppf.Length, needle); hit >= 0; hit = FindAscii(ppf, hit + 1, ppf.Length, needle))
+                {
+                    int pos = hit + needle.Length + 2;
+                    if (pos + 8 > ppf.Length || Encoding.ASCII.GetString(ppf, pos + 4, 4) != "CYSP") continue;
+                    long size = BitConverter.ToUInt32(ppf, pos);
+                    if (pos + 4 + size > ppf.Length) continue;
+                    var plb = new byte[size];
+                    Buffer.BlockCopy(ppf, pos + 4, plb, 0, (int)size);
+                    return plb;
+                }
+            }
+            return null;
+        }
+
+        sealed class ModelPart
+        {
+            public int Points, PointsAt, UvAt, Strip, StripAt;
+            public double UvScale;
+        }
+
+        // Finds each part's points, texture coordinates and triangle strip. Layout: docs/game-files.md
+        static List<ModelPart> ModelParts(byte[] plb)
+        {
+            var parts = new List<ModelPart>();
+            long end = plb.Length;
+            for (int pos = 0; pos + 40 < end; pos++)
+            {
+                uint count = BitConverter.ToUInt32(plb, pos);
+                if (count < 3 || count > 20000) continue;
+                int uvHead = pos + 4 + 16 * (int)count;
+                if (uvHead + 24 >= end || BitConverter.ToUInt32(plb, uvHead) != 0 || BitConverter.ToUInt32(plb, uvHead + 4) != 1) continue;
+                float scale = BitConverter.ToSingle(plb, uvHead + 8);
+                if (!(scale > 0.01f && scale < 1000f)) continue;
+                int uvEnd = uvHead + 12 + 4 * (int)count;
+                foreach (int strip in new[] { uvEnd, uvEnd + 12 * (int)count }) // some parts store 12 more bytes per point here
+                {
+                    if (strip + 12 > end || BitConverter.ToUInt32(plb, strip) != 0) continue;
+                    uint n = BitConverter.ToUInt32(plb, strip + 4);
+                    if (n < 3 || n >= 200000 || strip + 12 + 2 * n > end || BitConverter.ToUInt16(plb, strip + 12) != 0) continue;
+                    bool valid = true;
+                    for (int i = 0; i < n && valid; i++) valid = BitConverter.ToUInt16(plb, strip + 12 + 2 * i) < count;
+                    if (!valid) continue;
+                    parts.Add(new ModelPart
+                    {
+                        Points = (int)count, PointsAt = pos + 4, UvAt = uvHead + 12, UvScale = scale / 32767.0,
+                        Strip = (int)n, StripAt = strip + 12
+                    });
+                    pos = strip + 12 + 2 * (int)n - 1;
+                    break;
+                }
+            }
+            return parts;
+        }
+
+        // Draws a model with a z-buffer at twice the size, then scales it down
+        static byte[] DrawModel(byte[] ppf, byte[] low, string path, ModelView view)
+        {
+            var plb = FindModel(ppf, low.Length, path);
+            if (plb == null) return null;
+
+            const int res = ModelSize * 2;
+            double cosY = Math.Cos(view.Yaw), sinY = Math.Sin(view.Yaw), cosP = Math.Cos(view.Pitch), sinP = Math.Sin(view.Pitch);
+            double midX = view.X * cosY - view.Z * sinY;
+            double midY = view.Y * cosP - (view.X * sinY + view.Z * cosY) * sinP;
+            double zoom = res / (2 * view.Half);
+            var depth = new double[res * res];
+            for (int i = 0; i < depth.Length; i++) depth[i] = -1e9;
+            var color = new byte[res * res * 4];
+
+            var parts = ModelParts(plb);
+            for (int p = 0; p < parts.Count && p < view.Textures.Length; p++)
+            {
+                if (view.Textures[p] == "") continue;
+                int tw, th;
+                var pixels = FindTexture(ppf, low, "textures/characters/" + view.Textures[p] + ".dds", out tw, out th);
+                if (pixels == null) return null;
+
+                var part = parts[p];
+                var sx = new double[part.Points];
+                var sy = new double[part.Points];
+                var sz = new double[part.Points];
+                var u = new double[part.Points];
+                var v = new double[part.Points];
+                for (int i = 0; i < part.Points; i++)
+                {
+                    double x = BitConverter.ToSingle(plb, part.PointsAt + 16 * i);
+                    double y = BitConverter.ToSingle(plb, part.PointsAt + 16 * i + 4);
+                    double z = BitConverter.ToSingle(plb, part.PointsAt + 16 * i + 8);
+                    double turned = x * sinY + z * cosY;
+                    sx[i] = (x * cosY - z * sinY - midX) * zoom + res / 2;
+                    sy[i] = res / 2 - (y * cosP - turned * sinP - midY) * zoom;
+                    sz[i] = y * sinP + turned * cosP;
+                    u[i] = BitConverter.ToInt16(plb, part.UvAt + 4 * i) * part.UvScale;
+                    v[i] = BitConverter.ToInt16(plb, part.UvAt + 4 * i + 2) * part.UvScale;
+                }
+
+                for (int t = 0; t + 2 < part.Strip; t++)
+                {
+                    int a = BitConverter.ToUInt16(plb, part.StripAt + 2 * t);
+                    int b = BitConverter.ToUInt16(plb, part.StripAt + 2 * t + 2);
+                    int c = BitConverter.ToUInt16(plb, part.StripAt + 2 * t + 4);
+                    double area = (sx[b] - sx[a]) * (sy[c] - sy[a]) - (sx[c] - sx[a]) * (sy[b] - sy[a]);
+                    if (!(Math.Abs(area) >= 1e-6) || (area > 0) == (t % 2 == 1)) continue; // empty, or facing away
+
+                    int x0 = (int)Math.Max(0, Math.Min(sx[a], Math.Min(sx[b], sx[c])));
+                    int x1 = (int)Math.Min(res - 1, Math.Max(sx[a], Math.Max(sx[b], sx[c])) + 1);
+                    int y0 = (int)Math.Max(0, Math.Min(sy[a], Math.Min(sy[b], sy[c])));
+                    int y1 = (int)Math.Min(res - 1, Math.Max(sy[a], Math.Max(sy[b], sy[c])) + 1);
+                    for (int y = y0; y <= y1; y++)
+                    {
+                        double py = y + 0.5 - sy[a];
+                        for (int x = x0; x <= x1; x++)
+                        {
+                            double px = x + 0.5 - sx[a];
+                            double w1 = (px * (sy[c] - sy[a]) - (sx[c] - sx[a]) * py) / area;
+                            double w2 = ((sx[b] - sx[a]) * py - px * (sy[b] - sy[a])) / area;
+                            double w0 = 1 - w1 - w2;
+                            if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+                            double z = w0 * sz[a] + w1 * sz[b] + w2 * sz[c];
+                            int i = y * res + x;
+                            if (z <= depth[i]) continue;
+                            int tx = (int)Math.Floor((w0 * u[a] + w1 * u[b] + w2 * u[c]) * tw) % tw;
+                            int ty = (int)Math.Floor((w0 * v[a] + w1 * v[b] + w2 * v[c]) * th) % th;
+                            int s = ((ty < 0 ? ty + th : ty) * tw + (tx < 0 ? tx + tw : tx)) * 4;
+                            if (pixels[s + 3] < 100) continue;
+                            depth[i] = z;
+                            Buffer.BlockCopy(pixels, s, color, i * 4, 3);
+                            color[i * 4 + 3] = 255;
+                        }
+                    }
+                }
+            }
+
+            bool any = false;
+            var output = new byte[ModelSize * ModelSize * 4];
+            for (int y = 0; y < ModelSize; y++)
+            {
+                for (int x = 0; x < ModelSize; x++)
+                {
+                    int i = (y * 2 * res + x * 2) * 4, n = 0, c0 = 0, c1 = 0, c2 = 0;
+                    foreach (int k in new[] { i, i + 4, i + res * 4, i + res * 4 + 4 })
+                    {
+                        if (color[k + 3] == 0) continue;
+                        c0 += color[k]; c1 += color[k + 1]; c2 += color[k + 2];
+                        n++;
+                    }
+                    if (n == 0) continue;
+                    any = true;
+                    int o = (y * ModelSize + x) * 4;
+                    output[o] = (byte)(c0 / n);
+                    output[o + 1] = (byte)(c1 / n);
+                    output[o + 2] = (byte)(c2 / n);
+                    output[o + 3] = (byte)(n * 255 / 4);
+                }
+            }
+            return any ? output : null;
         }
 
         static void Rgb565ToRgb888(ushort c, out byte r, out byte g, out byte b)
