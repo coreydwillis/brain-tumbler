@@ -1,6 +1,7 @@
 #pragma once
 
-// Mouse input for the emote wheel, shared by the Windows, Linux and macOS hooks.
+// Mouse input for the emote wheel, shared by the Windows, Linux and macOS hooks. The brain menu's
+// panels use the same hiding, so keys like Esc reach only the panel and not the game behind it.
 //
 // The game takes over the mouse (the cursor never moves), so the wheel can't use a cursor
 // position. Each platform hook passes the game's own mouse events through here instead. While
