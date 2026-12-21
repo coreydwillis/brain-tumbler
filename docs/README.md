@@ -11,6 +11,7 @@ Start here if you just want to play.
 - [Game Modes & Characters](multiplayer-modes.md): all 15 modes, all 100 characters, and every chat command.
 - [macOS Guide](macos-guide.md): playing on a Mac, including crossplay with Windows and Linux friends.
 - [Nebula Integration](nebula-integration.md): adding psycoopdx to the Nebula GOG app.
+- [Discord Invites](discord.md): Join and Invite to Join from Discord. Built in, but not switched on yet.
 - [Troubleshooting](troubleshooting.md): fixes for common problems and how to report a bug.
 
 ## Under the Hood
@@ -23,6 +24,7 @@ For the technically curious, modders, and server hosts.
 - [Game Internals](game-internals.md): the game's Lua 4.0 engine, packfiles, and per-platform binary hooks.
 - [Psychonauts File Formats](game-files.md): how the game stores scripts, models, textures, animations and sounds, how portraits are made, and [searchable lists](game-reference/) of what's in the game.
 - [Host a PsyNet 2 Server](psynet-2.md): use your own server, and how online connections work. The server is in [psynet-server](https://github.com/coreydwillis/psynet-server).
+- [Dedicated Server](dedicated-server.md): run a room where the host doesn't play, including on a Linux server with no monitor.
 - [Host Admin Guide](server-admin-guide.md): in-game host commands, player voting, and Always-On Host Mode.
 - [Online Matchmaking Design](online-matchmaking-design.md): the original plan for online lobbies, before PsyNet 2.
 - [Lua 5.4 Modding API](modding-api.md): write and hot-reload your own `mods/*.lua` scripts.

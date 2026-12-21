@@ -2,6 +2,8 @@
 
 psycoopdx shows your game in Discord and lets friends join with one click, the same way Mario 64 Co-op (sm64coopdx) does.
 
+> **Not switched on yet.** Discord support is built in, but it stays off until the project's Discord application is set up. See [Setting up the Discord application](#setting-up-the-discord-application-maintainers).
+
 ## For players
 
 When you're in an online (PsyNet) room and the Discord desktop app is running:

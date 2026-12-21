@@ -1,5 +1,5 @@
 title: "psycoopdx"
-description: "Play the original Psychonauts (2005) online with friends on Windows, Linux, Steam Deck and Mac. Shared story co-op, 15 modes and 68 characters."
+description: "Play the original Psychonauts (2005) online with friends on Windows, Linux, Steam Deck and Mac. Shared story co-op, 15 modes and 100 characters."
 url: "https://coreydwillis.github.io"
 baseurl: "/psycoopdx"
 repo_url: "https://github.com/coreydwillis/psycoopdx"
@@ -28,6 +28,10 @@ nav:
     links:
       - name: "Host Admin Guide"
         url: "/docs/server-admin-guide.html"
+      - name: "Dedicated Server"
+        url: "/docs/dedicated-server.html"
+      - name: "Discord Invites"
+        url: "/docs/discord.html"
       - name: "Use Your Own Server"
         url: "/docs/psynet-2.html"
       - name: "Lua Modding API"

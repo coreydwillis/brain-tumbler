@@ -97,7 +97,6 @@ Need more help? See the step-by-step [Getting Started guide](docs/getting-starte
 3. Optional: enable **Always-On Host Mode (Dedicated Lobby)** for a 24/7 lobby with auto-rotating party modes and player voting (`/vote`).
    Or turn on **Dedicated Server (Host Doesn't Play)** to run a room where the host has no character and everyone who joins plays. On a Linux server with no monitor, use `psycoopdx-server`; see [Dedicated Server](docs/dedicated-server.md).
 4. Click **Copy Code** to share your room code (like `CAMP-571`) with friends, then click **Host & Launch**.
-5. With the Discord desktop app open, friends can also press **Join** on your Discord profile, or you can invite them from any Discord chat with **+ → Invite to Join**. See [Discord Invites](docs/discord.md).
 
 Want to run your own community PsyNet 2 server? See [psynet-server](https://github.com/coreydwillis/psynet-server) and [how to use your own server](docs/psynet-2.md).
 
@@ -152,7 +151,7 @@ Yes. psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guid
 
 - **[Documentation Home](docs/README.md)** has every guide in one place.
 - **[Dedicated Server](docs/dedicated-server.md)** covers running a room where the host doesn't play, including headless Linux servers.
-- **[Discord Invites](docs/discord.md)** covers one-click Join and Invite to Join from Discord.
+- **[Discord Invites](docs/discord.md)** covers one-click Join and Invite to Join from Discord, which are built in but not switched on yet.
 - **[Host Admin Guide](docs/server-admin-guide.md)** covers in-game host commands, player voting, and Always-On Host Mode.
 - **[How psycoopdx Works](docs/how-it-works.md)** explains the technical details: how it hooks into the game, how syncing works, networking, and more.
 - **[Troubleshooting](docs/troubleshooting.md)** covers common problems and how to report a bug.
