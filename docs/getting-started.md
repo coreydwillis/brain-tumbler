@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide walks you through installing `psycoopdx` (`v1.5.0`) and starting your first multiplayer session.
+This guide walks you through installing psycoopdx and starting your first multiplayer session.
 
 ## 1. Install `psycoopdx`
 
