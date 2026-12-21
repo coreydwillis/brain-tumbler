@@ -1,5 +1,6 @@
 #include "net/network_manager.h"
 #include "net/content_filter.h"
+#include "net/public_name.h"
 #include "mods/character_registry.h"
 #include "mods/world_registry.h"
 #include "net/security_utils.h"
@@ -826,12 +827,7 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     retry_display_name_ = display_name;
     local_global_index_ = 0;
     local_name_ = display_name;
-    {
-        std::random_device rd;
-        const auto t = static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-        local_client_nonce_ = (static_cast<std::uint32_t>(rd()) ^ t ^ static_cast<std::uint32_t>(transport_.local_port() * 2654435761u));
-        if (local_client_nonce_ == 0) local_client_nonce_ = 1u;
-    }
+    new_client_nonce();
     host_endpoint_ = relay_endpoint_;
     handshake_retry_accum_ = 0.0f;
     initial_connect_elapsed_sec_ = 0.0f;
@@ -841,6 +837,15 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
         return false;
     }
     return true;
+}
+
+// Identifies this connection to the host, so a reconnect starts a fresh channel.
+void CoopNetworkManager::new_client_nonce() {
+    std::random_device rd;
+    const auto t = static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    local_client_nonce_ = static_cast<std::uint32_t>(rd()) ^ t ^ static_cast<std::uint32_t>(transport_.local_port() * 2654435761u);
+    if (local_client_nonce_ == 0) local_client_nonce_ = 1u;
+    channels_[0].reset();
 }
 
 void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
@@ -950,12 +955,7 @@ bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t 
     retry_display_name_ = display_name;
     local_global_index_ = 0;
     local_name_ = display_name;
-    {
-        std::random_device rd;
-        const auto t = static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-        local_client_nonce_ = (static_cast<std::uint32_t>(rd()) ^ t ^ static_cast<std::uint32_t>(transport_.local_port() * 2654435761u));
-        if (local_client_nonce_ == 0) local_client_nonce_ = 1u;
-    }
+    new_client_nonce();
     host_endpoint_ = Endpoint{resolved_ip, host_port};
     handshake_retry_accum_ = 0.0f;
     initial_connect_elapsed_sec_ = 0.0f;
@@ -985,6 +985,7 @@ void CoopNetworkManager::stop() {
     world_event_budget_.fill({});
     combat_event_budget_.fill({});
     collect_budget_.fill({});
+    flood_budget_.fill({});
     active_night_level_.clear();
     active_night_base_.clear();
     if (connected_ && role_ == NetworkRole::Host && !coop_save_slot_.empty()) {
@@ -997,14 +998,16 @@ void CoopNetworkManager::stop() {
         w.finalize_header();
         // Send 3 copies for UDP delivery reliability so joiners react instantly
         for (int rep = 0; rep < 3; ++rep) {
-            broadcast_from_host(w.bytes());
+            for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
+                if (session_.network_players()[i].connected) send_now_to_peer(i, w.bytes());
+            }
         }
     } else if (connected_ && role_ == NetworkRole::Client) {
         PacketWriter w;
         w.write_header(PacketHeader{0x5043, 1, PacketType::PeerDisconnect, local_global_index_, 0});
         w.write_u8(local_global_index_);
         w.finalize_header();
-        send_packet_to_host(w.bytes());
+        for (int rep = 0; rep < 3; ++rep) send_now_to_host(w.bytes());
     }
     if (relay_enabled_ && role_ == NetworkRole::Host && !relay_room_code_.empty()) {
         const std::string unreg = "PSYRELAY1|UNREGISTER|" + relay_room_code_;
@@ -1012,6 +1015,8 @@ void CoopNetworkManager::stop() {
     }
 
     const bool tearing_down_session = (role_ != NetworkRole::Disconnected);
+    for (auto& channel : channels_) channel.reset();
+    relay_send_tokens_ = 0.0f;
     psynet_.reset();
     ice_active_ = false;
     transport_.close();
@@ -1027,9 +1032,9 @@ void CoopNetworkManager::stop() {
     pending_mid_round_notice_ = false;
     initial_connect_elapsed_sec_ = 0.0f;
     relay_notfound_warned_ = false;
-    peer_chat_window_start_sec_.fill(0.0f);
+    peer_chat_window_start_sec_.fill(0.0);
     peer_chat_window_count_.fill(0);
-    peer_ping_window_start_sec_.fill(0.0f);
+    peer_ping_window_start_sec_.fill(0.0);
     peer_ping_window_count_.fill(0);
     chat_rate_limited_drops_ = 0;
     ping_rate_limited_drops_ = 0;
@@ -1078,7 +1083,7 @@ void CoopNetworkManager::stop() {
     relay_peer_resolved_ = false;
     relay_heartbeat_accum_ = 0.0f;
     last_local_level_.clear();
-    elapsed_sec_ = 0.0f;
+    elapsed_sec_ = 0.0;
     char_switch_cooldown_sec_ = 0.0f;
     coop_rally_cooldown_sec_ = 0.0f;
     emote_voice_cooldown_sec_ = 0.0f;
@@ -1106,10 +1111,11 @@ void CoopNetworkManager::stop() {
     chat_log_.clear();
     active_pings_.clear();
     auth_failures_.clear();
+    wrong_passwords_ = {};
     peer_endpoints_.fill(Endpoint{});
     spawned_puppets_.fill(false);
     spawned_puppet_chars_.fill(CharacterId::Raz);
-    peer_last_heard_sec_.fill(0.0f);
+    peer_last_heard_sec_.fill(0.0);
     low_hp_alert_cooldown_.fill(0.0f);
     latest_states_.fill(PlayerState{});
     for (auto& interp : interpolators_) {
@@ -1146,7 +1152,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         pending_local_hud_.clear();
     }
     ReceivedDatagram dgram;
-    while (transport_.poll_receive(dgram)) {
+    // Bounded, so a flood of packets can slow the game but never freeze it.
+    for (int received = 0; received < 2048 && transport_.poll_receive(dgram); ++received) {
         if (!relay_enabled_) handle_datagram(dgram,adapter);
         else if (dgram.from == relay_endpoint_) {
             if (dgram.payload.size() >= 10 && std::memcmp(dgram.payload.data(),"PSYRELAY1|",10)==0)
@@ -1402,6 +1409,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             host_reconnecting_ = true;
             host_reconnect_elapsed_sec_ = 0.0f;
             handshake_retry_accum_ = 0.0f;
+            new_client_nonce();
             adapter.play_sound_cue("AlertDefault");
             adapter.show_hud_message("[psycoopdx] Lost connection to host - reconnecting (returning to menu in " +
                                      std::to_string(static_cast<int>(host_reconnect_timeout_sec_)) + "s)...");
@@ -1665,18 +1673,29 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 const auto npcs = adapter.read_local_npc_states();
                 if (!npcs.empty()) {
                     const std::size_t count = std::min<std::size_t>(npcs.size(), 24);
-                    PacketWriter w;
-                    w.write_header(PacketHeader{0x5043, 1, PacketType::NpcStateBatch, local_global_index_, 0});
-                    w.write_string(last_local_level_);
-                    w.write_u8(static_cast<std::uint8_t>(count));
-                    for (std::size_t k = 0; k < count; ++k) {
-                        w.write_npc_sync_entry(npcs[k]);
-                    }
-                    w.finalize_header();
-                    if (role_ == NetworkRole::Host) {
-                        broadcast_same_level_from_host(w.bytes(), last_local_level_, local_global_index_);
-                    } else if (role_ == NetworkRole::Client) {
-                        send_packet_to_host(w.bytes());
+                    // Long names can make one batch too big for a packet, so send as many as it takes.
+                    constexpr std::size_t kBatchBytes = 800;
+                    for (std::size_t first = 0; first < count;) {
+                        PacketWriter entries;
+                        std::size_t n = 0;
+                        while (first + n < count && entries.bytes().size() < kBatchBytes) {
+                            entries.write_npc_sync_entry(npcs[first + n]);
+                            ++n;
+                        }
+                        PacketWriter w;
+                        w.write_header(PacketHeader{0x5043, 1, PacketType::NpcStateBatch, local_global_index_, 0});
+                        w.write_string(last_local_level_);
+                        w.write_u8(static_cast<std::uint8_t>(n));
+                        for (std::size_t k = 0; k < n; ++k) {
+                            w.write_npc_sync_entry(npcs[first + k]);
+                        }
+                        w.finalize_header();
+                        first += n;
+                        if (role_ == NetworkRole::Host) {
+                            broadcast_same_level_from_host(w.bytes(), last_local_level_, local_global_index_);
+                        } else if (role_ == NetworkRole::Client) {
+                            send_packet_to_host(w.bytes());
+                        }
                     }
                 }
             }
@@ -1708,6 +1727,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     // 6. Replicate dirty SyncTable keys
     flush_dirty_sync_tables();
+    flush_channels(adapter, dt);
 
     // 7. Update or despawn remote puppets based on shared level_code
     const auto& players = session_.network_players();
@@ -2715,7 +2735,7 @@ bool CoopNetworkManager::kick_player(const std::string& query,
     w.write_string(final_reason);
     w.finalize_header();
     for (int rep = 0; rep < 3; ++rep) {
-        send_packet_to_peer(target, w.bytes());
+        send_now_to_peer(target, w.bytes());
     }
 
     disconnect_peer(target, adapter, true);
@@ -3202,12 +3222,13 @@ void CoopNetworkManager::send_handshake_hello() {
     w.write_u16(static_cast<std::uint16_t>(local_character_));
     w.write_string(password_hash_);
     w.write_u32(local_client_nonce_);
+    w.write_u8(kNetFeatureChannel);   // older hosts ignore this
     w.finalize_header();
     send_packet_to_host(w.bytes());
 }
 
 void CoopNetworkManager::send_keepalive() {
-    const std::uint32_t now_ms = static_cast<std::uint32_t>(elapsed_sec_ * 1000.0f);
+    const std::uint32_t now_ms = static_cast<std::uint32_t>(static_cast<std::uint64_t>(elapsed_sec_ * 1000.0));
     PacketWriter w;
     w.write_header(PacketHeader{0x5043, 1, PacketType::KeepAlive, local_global_index_, 0});
     w.write_u8(0); // ping request
@@ -3664,6 +3685,8 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     world_event_budget_[peer_index] = {};
     combat_event_budget_[peer_index] = {};
     collect_budget_[peer_index] = {};
+    flood_budget_[peer_index] = {};
+    channels_[peer_index].reset();
 
     const std::string departing_name = np.display_name.empty() ? ("Player " + std::to_string(peer_index)) : np.display_name;
     const bool was_in_my_map = !last_local_level_.empty() && np.level_code == last_local_level_;
@@ -3675,11 +3698,11 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     latest_states_[peer_index] = PlayerState{};
     peer_endpoints_[peer_index] = Endpoint{};
     peer_client_nonces_[peer_index] = 0;
-    peer_chat_window_start_sec_[peer_index] = 0.0f;
+    peer_chat_window_start_sec_[peer_index] = 0.0;
     peer_chat_window_count_[peer_index] = 0;
-    peer_ping_window_start_sec_[peer_index] = 0.0f;
+    peer_ping_window_start_sec_[peer_index] = 0.0;
     peer_ping_window_count_[peer_index] = 0;
-    session_.player_sync_table(peer_index).clear();
+    session_.player_sync_table(peer_index).clear_entries();
     if (role_ == NetworkRole::Host) {
         session_.global_sync_table().set("portal_" + std::to_string(peer_index), std::string(""));
     }
@@ -3722,15 +3745,117 @@ void CoopNetworkManager::broadcast_same_level_from_host(const std::vector<std::u
     }
 }
 
+void CoopNetworkManager::send_now_to_host(const std::vector<std::uint8_t>& bytes) {
+    if (relay_enabled_) {
+        if (!psynet_.is_direct(host_endpoint_)) relay_send_tokens_ = std::max(-60.0f, relay_send_tokens_ - 1.0f);
+        psynet_.send(host_endpoint_, bytes);
+    } else {
+        transport_.send_to(host_endpoint_, bytes);
+    }
+}
+
+void CoopNetworkManager::send_now_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes) {
+    if (peer_index >= kMaxPlayers) return;
+    const Endpoint& to = peer_endpoints_[peer_index];
+    if (relay_enabled_) {
+        if (!psynet_.is_direct(to)) relay_send_tokens_ = std::max(-60.0f, relay_send_tokens_ - 1.0f);
+        psynet_.send(to, bytes);
+    } else {
+        transport_.send_to(to, bytes);
+    }
+}
+
 void CoopNetworkManager::send_packet_to_host(const std::vector<std::uint8_t>& bytes) {
-    if (relay_enabled_) psynet_.send(host_endpoint_,bytes);
-    else transport_.send_to(host_endpoint_,bytes);
+    const bool hello = bytes.size() > 3 && bytes[3] == static_cast<std::uint8_t>(PacketType::HandshakeHello);
+    if (channels_[0].active() && !hello) channels_[0].queue(bytes);
+    else send_now_to_host(bytes);
 }
 
 void CoopNetworkManager::send_packet_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes) {
     if (peer_index >= kMaxPlayers) return;
-    if (relay_enabled_) psynet_.send(peer_endpoints_[peer_index],bytes);
-    else transport_.send_to(peer_endpoints_[peer_index],bytes);
+    if (channels_[peer_index].active()) channels_[peer_index].queue(bytes);
+    else send_now_to_peer(peer_index, bytes);
+}
+
+// Sends what each channel has waiting, 30 times a second. The relay drops packets over 400 a
+// second from one address, so a big lobby takes turns instead of losing them.
+void CoopNetworkManager::flush_channels(EngineAdapter& adapter, float dt) {
+    constexpr float kRelayPacketsPerSec = 330.0f;
+    constexpr int kMaxDatagramsPerFlush = 4;
+    relay_send_tokens_ = std::min(40.0f, relay_send_tokens_ + dt * kRelayPacketsPerSec);
+    const auto& players = session_.network_players();
+    // False when the relay budget ran out first.
+    auto flush = [&](std::uint8_t slot) {
+        auto& channel = channels_[slot];
+        if (!channel.flush_due(elapsed_sec_)) return true;
+        const bool host = (role_ == NetworkRole::Host);
+        const bool relayed = relay_enabled_ && !psynet_.is_direct(host ? peer_endpoints_[slot] : host_endpoint_);
+        for (int n = 0; n < kMaxDatagramsPerFlush; ++n) {
+            if (relayed && relay_send_tokens_ < 1.0f) return false;
+            const auto bundle = channel.build(elapsed_sec_, local_global_index_, players[slot].ping_ms / 1000.0);
+            if (bundle.empty()) break;
+            if (host) send_now_to_peer(slot, bundle);
+            else send_now_to_host(bundle);
+        }
+        channel.flushed(elapsed_sec_);
+        return true;
+    };
+    if (role_ == NetworkRole::Client) {
+        flush(0);
+        return;
+    }
+    const std::size_t start = flush_start_;
+    for (std::size_t k = 0; k + 1 < kMaxPlayers; ++k) {
+        const auto slot = static_cast<std::uint8_t>(1 + (start - 1 + k) % (kMaxPlayers - 1));
+        if (!players[slot].connected) continue;
+        if (channels_[slot].overflowed()) {
+            disconnect_peer(slot, adapter, true);   // it stopped acknowledging anything
+            continue;
+        }
+        if (!flush(slot)) {
+            flush_start_ = slot;   // next time, whoever missed out goes first
+            return;
+        }
+    }
+}
+
+bool CoopNetworkManager::within_flood_limit(std::uint8_t sender, FloodKind kind) {
+    struct Limit { float burst, per_sec; };
+    static constexpr Limit kLimits[kFloodKinds] = {
+        {10.0f, 2.0f},    // Hello from someone already in the lobby
+        {12.0f, 2.0f},    // level changes
+        {8.0f, 1.0f},     // character changes
+        {20.0f, 4.0f},    // progression
+        {8.0f, 1.0f},     // portals and checkpoints
+        {120.0f, 40.0f},  // sync table changes
+        {120.0f, 75.0f},  // positions (normally 30 a second)
+        {180.0f, 120.0f}, // NPC batches
+        {120.0f, 60.0f},  // entity states
+    };
+    if (role_ != NetworkRole::Host || sender == local_global_index_ || sender >= kMaxPlayers) return true;
+    return take_sender_budget(flood_budget_[sender][kind], kLimits[kind].burst, kLimits[kind].per_sec);
+}
+
+// Two players can't share a name, so nobody can pass for the host or a friend in chat.
+std::string CoopNetworkManager::unique_player_name(const std::string& name, std::uint8_t slot) const {
+    const auto& players = session_.network_players();
+    auto same = [](const std::string& a, const std::string& b) {
+        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](unsigned char x, unsigned char y) {
+            return std::tolower(x) == std::tolower(y);
+        });
+    };
+    std::string candidate = name;
+    for (int n = 2;; ++n) {
+        bool taken = false;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (i != slot && players[i].connected && same(players[i].display_name, candidate)) taken = true;
+        }
+        if (!taken) return candidate;
+        const std::string suffix = " (" + std::to_string(n) + ")";
+        std::string base = name.substr(0, 32 - suffix.size());
+        while (!base.empty() && !valid_public_name(base, 32)) base.pop_back();   // don't cut a character in half
+        candidate = base + suffix;
+    }
 }
 
 void CoopNetworkManager::send_relay_register() {
@@ -3786,7 +3911,7 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
             relay_registered_ = true;
             adapter.show_hud_message("[psycoopdx] PsyNet online room ready: " + parts[2]);
         }
-    } else if (cmd == "NOTFOUND" && role_ == NetworkRole::Client) {
+    } else if (cmd == "NOTFOUND" && role_ == NetworkRole::Client && !connected_) {
         if (!host_reconnecting_) {
             const std::string room = relay_room_code_;
             last_disconnect_reason_ = "PsyNet room not found: " + room;
@@ -3890,6 +4015,18 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
     }
 
     switch (hdr.type) {
+        case PacketType::Bundle: {
+            const std::uint8_t slot = (role_ == NetworkRole::Host) ? hdr.sender_global_index : 0;
+            if (role_ == NetworkRole::Client && !connected_) return;
+            const std::uint32_t epoch = channels_[slot].epoch();
+            for (auto& message : channels_[slot].receive(dgram.payload.data() + 7, hdr.payload_size)) {
+                handle_datagram(ReceivedDatagram{dgram.from, std::move(message)}, adapter);
+                // Handling a message can end the session or this connection.
+                if (role_ == NetworkRole::Disconnected || channels_[slot].epoch() != epoch) return;
+            }
+            break;
+        }
+
         case PacketType::KeepAlive: {
             if (r.remaining() >= 5 && hdr.sender_global_index < kMaxPlayers) {
                 const std::uint8_t is_pong = r.read_u8();
@@ -3914,7 +4051,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                         const std::uint8_t target_idx = r.read_u8();
                         if (!r.ok() || target_idx != local_global_index_) return;
                     }
-                    const std::uint32_t now_ms = static_cast<std::uint32_t>(elapsed_sec_ * 1000.0f);
+                    const std::uint32_t now_ms = static_cast<std::uint32_t>(static_cast<std::uint64_t>(elapsed_sec_ * 1000.0));
                     if (now_ms >= ts_ms) {
                         const std::uint32_t rtt = std::min<std::uint32_t>(9999u, std::max<std::uint32_t>(1u, now_ms - ts_ms));
                         auto& prev = players[hdr.sender_global_index].ping_ms;
@@ -4002,6 +4139,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (r.remaining() >= 4) {
                 client_nonce = r.read_u32();
             }
+            const std::uint8_t features = r.remaining() >= 1 ? r.read_u8() : std::uint8_t{0};
+            for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
+                if (players[i].connected && peer_endpoints_[i] == dgram.from && !within_flood_limit(i, kFloodHello)) return;
+            }
             auto send_reject = [&](const std::string& reason) {
                 PacketWriter rw;
                 rw.write_header(PacketHeader{0x5043, 1, PacketType::HandshakeReject, 0, 0});
@@ -4032,8 +4173,15 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     send_reject("Too many failed password attempts - wait 30s");
                     return;
                 }
+                // Reconnecting gives a guesser a new id, so wrong passwords also count together.
+                if (elapsed_sec_ - wrong_passwords_.window_start_sec > 60.0) wrong_passwords_ = {0, elapsed_sec_};
+                if (wrong_passwords_.count >= 60) {
+                    send_reject("Too many failed password attempts - wait a minute");
+                    return;
+                }
                 if (!constant_time_equals(password_hash_, supplied_pw_hash)) {
                     ++win.count;
+                    if (!supplied_pw_hash.empty()) ++wrong_passwords_.count;
                     if (supplied_pw_hash.empty()) {
                         send_reject("Password required to join this server");
                     } else {
@@ -4104,20 +4252,25 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
             }
             if (assigned == 0xFF) {
-                send_reject("Lobby is full (16/16 players)");
+                send_reject("Lobby is full");
                 return;
             }
 
             const bool is_new_join = !players[assigned].connected;
             if (is_new_join) {
-                session_.player_sync_table(assigned).clear();
+                session_.player_sync_table(assigned).clear_entries();
                 latest_states_[assigned] = PlayerState{};
                 interpolators_[assigned].reset();
                 players[assigned].ping_ms = 0;
             }
             players[assigned].connected = true;
             players[assigned].global_index = assigned;
-            players[assigned].display_name = safe_name;
+            // Asking again is how a joiner copes with a lost Welcome; it isn't a way to be renamed.
+            const bool same_connection = !is_new_join && client_nonce != 0 && client_nonce == peer_client_nonces_[assigned];
+            if (!same_connection) {
+                players[assigned].display_name = unique_player_name(safe_name, assigned);
+                channels_[assigned].reset((features & kNetFeatureChannel) ? client_nonce : 0);
+            }
             if (is_new_join || !level.empty()) {
                 players[assigned].level_code = level;
             }
@@ -4130,11 +4283,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             session_.recompute_area_hosts();
             if (is_new_join) {
                 adapter.play_sound_cue("PopUpWindow");
-                adapter.show_hud_message("[psycoopdx] " + safe_name + " joined the game!");
+                adapter.show_hud_message("[psycoopdx] " + players[assigned].display_name + " joined the game!");
             }
 
             for (std::uint8_t target = 1; target < kMaxPlayers; ++target) {
-                if (!players[target].connected) continue;
+                if (!players[target].connected || (same_connection && target != assigned)) continue;
                 PacketWriter w;
                 w.write_header(PacketHeader{0x5043, 1, PacketType::HandshakeWelcome, 0, 0});
                 w.write_u8(target);
@@ -4153,9 +4306,13 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     w.write_string(p.level_code);
                 }
                 w.write_u32(peer_client_nonces_[target]);
+                if (channels_[target].active()) w.write_u8(kNetFeatureChannel);
                 w.finalize_header();
-                send_packet_to_peer(target, w.bytes());
+                // The Welcome that answers a Hello opens the channel, so it can't go through it.
+                if (target == assigned) send_now_to_peer(target, w.bytes());
+                else send_packet_to_peer(target, w.bytes());
             }
+            if (same_connection && channels_[assigned].active()) break;   // the rest is already on its way
 
             // Catch up late-joining client with full SyncTable state, world events, and collected level entities
             send_sync_snapshot_to_peer(assigned);
@@ -4190,6 +4347,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 entry.name = r.read_string();
                 entry.level = r.read_string();
                 if (!r.ok() || entry.idx >= kMaxPlayers) return;
+                // The host checks these too, but not every host is running this code.
+                if (!valid_public_name(entry.name, 32)) entry.name = "Player " + std::to_string(entry.idx);
+                if (!is_safe_level_name(entry.level)) entry.level.clear();
                 parsed.push_back(std::move(entry));
             }
 
@@ -4198,6 +4358,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 target_nonce = r.read_u32();
                 if (!r.ok()) return;
             }
+            const std::uint8_t features = r.remaining() >= 1 ? r.read_u8() : std::uint8_t{0};
 
             const bool was_connected = connected_;
             // Over relay, never adopt another peer's slot assignment during initial handshake!
@@ -4207,6 +4368,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 }
             }
             if (!was_connected) {
+                const bool bundled = (features & kNetFeatureChannel) && target_nonce != 0 && target_nonce == local_client_nonce_;
+                channels_[0].reset(bundled ? local_client_nonce_ : 0);
                 // Reset SyncTable/EntityStore revisions so reconnecting to a restarted Host works cleanly
                 session_.global_sync_table().clear();
                 for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -4248,7 +4411,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 players[entry.idx].connected = true;
                 players[entry.idx].global_index = entry.idx;
                 players[entry.idx].is_server_host = entry.is_host;
-                players[entry.idx].character = entry.character;
+                // The host may not have heard about a switch made a moment ago.
+                players[entry.idx].character =
+                    (entry.idx == local_global_index_) ? local_character_ : entry.character;
                 players[entry.idx].display_name = entry.name;
                 players[entry.idx].level_code = entry.level;
             }
@@ -4292,6 +4457,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const std::string raw_level = r.read_string();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (!raw_level.empty() && !is_safe_level_name(raw_level)) return;
+            if (!within_flood_limit(hdr.sender_global_index, kFloodLevel)) return;
             const std::string& level = raw_level;
             const std::string prev_level = players[hdr.sender_global_index].level_code;
             const bool changed = (prev_level != level);
@@ -4349,9 +4515,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         case PacketType::PlayerCharacter: {
             const CharacterId character = static_cast<CharacterId>(r.read_u16());
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
+            if (!within_flood_limit(hdr.sender_global_index, kFloodCharacter)) return;
             const bool changed = (players[hdr.sender_global_index].character != character);
             players[hdr.sender_global_index].character = character;
-            if (spawned_puppets_[hdr.sender_global_index]) {
+            if (spawned_puppets_[hdr.sender_global_index] && spawned_puppet_chars_[hdr.sender_global_index] != character) {
                 adapter.despawn_remote_puppet(hdr.sender_global_index);
                 puppet_low_hp_[hdr.sender_global_index] = false;
                 spawned_puppets_[hdr.sender_global_index] =
@@ -4378,9 +4545,11 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const PlayerState state = r.read_player_state();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (!is_sane_world_vec3(state.position) || !is_sane_world_vec3(state.velocity) ||
-                !is_finite_vec3(state.rotation_deg) || !std::isfinite(state.anim_frame)) {
+                !is_finite_vec3(state.rotation_deg) || !std::isfinite(state.anim_frame) ||
+                state.anim_name.size() > 160) {
                 return;
             }
+            if (!within_flood_limit(hdr.sender_global_index, kFloodSnapshot)) return;
             if (hdr.sender_global_index != local_global_index_) {
                 players[hdr.sender_global_index].character = state.character;
                 interpolators_[hdr.sender_global_index].push_snapshot(state);
@@ -4406,6 +4575,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         case PacketType::SavedDelta: {
             SavedProgression incoming = r.read_saved();
             if (!r.ok()) return;
+            if (!within_flood_limit(hdr.sender_global_index, kFloodSaved)) return;
             clamp_saved_progression(incoming);
             const SavedProgression before = saved_;
             merge_saved(saved_, incoming);
@@ -4432,6 +4602,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         case PacketType::EntitySnapshot: {
             const EntityState entity = r.read_entity_state();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
+            if (!is_safe_level_name(entity.level_code) || !is_sane_world_vec3(entity.position) ||
+                !is_finite_vec3(entity.rotation_deg) || entity.entity_name.size() > 96) return;
+            if ((entity.flags & kEntityCollected) == 0 && !within_flood_limit(hdr.sender_global_index, kFloodEntity)) return;
             // Accept updates if sender is in that level, OR if Host is replaying cached level collectibles
             const bool from_host_replay = (role_ == NetworkRole::Client && hdr.sender_global_index == 0);
             if (!from_host_replay && players[hdr.sender_global_index].level_code != entity.level_code) return;
@@ -4586,6 +4759,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (entry.anim_name.size() > 128) entry.anim_name.resize(128);
                 batch.push_back(std::move(entry));
             }
+            if (!within_flood_limit(hdr.sender_global_index, kFloodNpc)) return;
             if (!batch.empty() && hdr.sender_global_index != local_global_index_ &&
                 level_code == last_local_level_ && !players[local_global_index_].is_area_host) {
                 adapter.apply_remote_npc_states(batch);
@@ -4607,6 +4781,15 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "score" ||
                     change.key == "wins" || change.key == "tags" || change.key == "items" ||
                     change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned") {
+                    return;
+                }
+                if (!within_flood_limit(hdr.sender_global_index, kFloodSync)) return;
+                // Mods can add keys, so any name is fine, but not endlessly many. A revision far
+                // ahead of the table's would stop the host's own changes from ever counting.
+                const auto& own = session_.player_sync_table(table_id);
+                constexpr std::size_t kMaxPlayerKeys = 96;
+                if (change.key.empty() || change.key.size() > 64 || change.revision > own.revision() + 1000000 ||
+                    (own.size() >= kMaxPlayerKeys && !own.get(change.key).has_value())) {
                     return;
                 }
             }
@@ -4849,6 +5032,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             const Vec3 pos = r.read_vec3();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (!players[hdr.sender_global_index].connected) return;
+            if (!within_flood_limit(hdr.sender_global_index, kFloodPortal)) return;
             const std::string key = "portal_" + std::to_string(hdr.sender_global_index);
             if (open_flag == 0) {
                 session_.global_sync_table().set(key, std::string(""));

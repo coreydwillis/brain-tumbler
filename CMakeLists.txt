@@ -192,6 +192,10 @@ if (PSYCOOPDX_BUILD_TESTS)
     target_link_libraries(test_relay_server PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_relay_server COMMAND test_relay_server)
 
+    add_executable(test_peer_channel tests/test_peer_channel.cpp)
+    target_link_libraries(test_peer_channel PRIVATE psycoopdx_core)
+    add_test(NAME test_peer_channel COMMAND test_peer_channel)
+
     add_executable(test_security tests/test_security.cpp)
     target_link_libraries(test_security PRIVATE psycoopdx_core psynet::relay)
     add_test(NAME test_security COMMAND test_security)

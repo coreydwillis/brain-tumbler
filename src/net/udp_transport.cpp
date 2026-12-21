@@ -91,6 +91,10 @@ bool UdpTransport::bind(std::uint16_t port) {
     ::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 #endif
 
+    // Packets that arrive while a level loads wait here, so leave them room.
+    int receive_buffer = 1024 * 1024;
+    ::setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&receive_buffer), sizeof(receive_buffer));
+
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -170,7 +174,7 @@ bool UdpTransport::poll_receive(ReceivedDatagram& out) {
         return false;
     }
 
-    std::vector<std::uint8_t> buf(65535);
+    static thread_local std::vector<std::uint8_t> buf(65535);   // reused: this runs for every packet
     for (int attempts = 0; attempts < 8; ++attempts) {
         sockaddr_in src{};
 #ifdef _WIN32
