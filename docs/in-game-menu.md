@@ -14,6 +14,14 @@ Host or join from Psychonauts' own main menu, the brain with four doors. Choose 
 | 4 | Options | Options (the game's own) |
 
 - **Host** starts from the launcher's Host Game settings. In the panel you can change the game mode, the world you start in, story cutscenes (Co-op Campaign only), online or local, the public list, the room name and the password. Left and Right change the selected setting. The panel's top line says how the selected mode is won.
+- **Rules**, at the bottom of Host, has the rest of the launcher's Host page, with the same values. Each mode shows only the rules it uses:
+
+  | Group | Rules |
+  | :--- | :--- |
+  | Co-op Campaign only | Save slot, unlock all PSI powers, unlock all key items, unlock all 48 areas, hub warp portal, opening story movie |
+  | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, caught hiders become seekers, tag-back shield and target score |
+  | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
+  | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, always-on host |
 - **Join** opens on public online rooms from the launcher's PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Local Servers** for games on your network, or choose **Join by Code** to enter a room code, invite or address. **Online Servers** takes you back to the public list.
 - **Choose a Character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
 
@@ -25,7 +33,7 @@ Up and Down (or W and S) pick, Enter confirms, Esc goes back. Left and Right (or
 
 ## Saved Choices
 
-The menu remembers your name, character, game mode, starting world, story cutscenes, online or local, the public list and the room name. They're kept in `in-game-menu.ini`:
+The menu remembers your name, character, game mode, starting world, story cutscenes, online or local, the public list, the room name and the Rules. They're kept in `in-game-menu.ini`:
 
 | System | Folder |
 | :--- | :--- |
@@ -38,7 +46,7 @@ In the menu, these choices win over the launcher's. The password isn't saved. De
 ## Not Built Yet
 
 - Controller and mouse input in the panels
-- Each mode's own rules (round length, score goal and the rest), and the server-wide modifiers
+- The seeker start map, and each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
 - Settings that aren't about hosting, such as the HUD, Discord and the PsyNet directory
 
 ## How It Works
@@ -50,6 +58,7 @@ The launcher starts the game with `mode = menu` in `psycoopdx.ini` (`PSYCOOP_MOD
 | Labels, door takeover, holding Raz still, the jump | `kSharedLuaHelperChunkMenu` in `src/adapter/lua_bridge_script.h` |
 | Panels, input, joining and hosting, the character on the brain | `src/ui/brain_menu.h` |
 | Turning the character on show | `__psycoop_brain_menu_turn` in `kSharedLuaHelperChunkMenu` |
+| The Rules list | `src/ui/menu_rules.h` |
 | Saved choices | `src/core/menu_settings.h` |
 | Starting a session, shared by the launcher and the menu | `src/core/session_start.h` |
 | Test, with a stand-in for the menu level | `tests/test_brain_menu.cpp` |

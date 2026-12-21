@@ -15,6 +15,7 @@
 #include "net/network_manager.h"
 #include "net/online_lobbies.h"
 #include "ui/ingame_overlay_controller.h"
+#include "ui/menu_rules.h"
 
 #include <algorithm>
 #include <cctype>
@@ -262,12 +263,12 @@ public:
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, Host, JoinOnline, JoinLocal, Typing, Player };
+    enum class Panel { None, Host, Rules, JoinOnline, JoinLocal, Typing, Player };
     // What the Typing panel is for
     enum class Field { Code, Name, RoomName, Password };
     enum class Action {
         StartHost, CycleMode, CycleWorld, ToggleStory, ToggleOnline, TogglePublic, EditRoomName, EditPassword,
-        SwitchServerList, TypeCode, JoinOnline, JoinLan, EditName, PickCharacter, Back
+        OpenRules, StepRule, SwitchServerList, TypeCode, JoinOnline, JoinLan, EditName, PickCharacter, Back
     };
     static constexpr int kFirstLobbyRow = 2;
     static constexpr int kFirstCharacterRow = 1; // after Your Name
@@ -344,6 +345,14 @@ private:
             }
             out.push_back({"Room Name: " + room_name(), "", Action::EditRoomName});
             out.push_back({"Password", cfg_.lobby_password.empty() ? "NONE" : "SET", Action::EditPassword});
+            out.push_back({"Rules", "", Action::OpenRules});
+            out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::Rules) {
+            const std::string& mode = GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].id;
+            const auto& all = menu_rules();
+            for (std::size_t i = 0; i < all.size(); ++i) {
+                if (rule_applies(all[i], mode)) out.push_back({all[i].label, rule_shown(all[i], cfg_), Action::StepRule, i});
+            }
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
             const bool online = panel_ == Panel::JoinOnline;
@@ -405,7 +414,9 @@ private:
         const bool left = pressed(keys.left || keys.letters[kA], prev_.left || prev_.letters[kA]);
         const bool right = pressed(keys.right || keys.letters[kD], prev_.right || prev_.letters[kD]);
         const Row& row = list[static_cast<std::size_t>(selected_)];
-        if (back) {
+        if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::Rules) {
+            back_to_host(adapter);
+        } else if (back) {
             leave_panel(adapter);
         } else if (up || down) {
             selected_ = (selected_ + (down ? 1 : total - 1)) % total;
@@ -416,6 +427,8 @@ private:
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (panel_ == Panel::Host && (left || right) && changes_with_arrows(row.action)) {
             change(row.action, right ? 1 : -1, adapter);
+        } else if (panel_ == Panel::Rules && (left || right) && row.action == Action::StepRule) {
+            step(row.index, right ? 1 : -1, adapter);
         } else if (confirm || pressed(keys.space, prev_.space)) {
             run(row, adapter);
         }
@@ -448,6 +461,22 @@ private:
         adapter.play_sound_cue("MenuLetterToggle");
     }
 
+    void step(std::size_t rule, int by, EngineAdapter& adapter) {
+        step_rule(menu_rules()[rule], cfg_, by);
+        save_choices();
+        adapter.play_sound_cue("MenuLetterToggle");
+    }
+
+    void back_to_host(EngineAdapter& adapter) {
+        panel_ = Panel::Host;
+        const std::vector<Row> list = rows();
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (list[i].action == Action::OpenRules) selected_ = static_cast<int>(i);
+        }
+        error_.clear();
+        adapter.play_sound_cue("MenuCancel");
+    }
+
     void run(const Row& row, EngineAdapter& adapter) {
         switch (row.action) {
         case Action::StartHost:
@@ -459,6 +488,14 @@ private:
         case Action::ToggleOnline:
         case Action::TogglePublic:
             change(row.action, 1, adapter);
+            return;
+        case Action::OpenRules:
+            panel_ = Panel::Rules;
+            selected_ = 0;
+            error_.clear();
+            break;
+        case Action::StepRule:
+            step(row.index, 1, adapter);
             return;
         case Action::EditRoomName:
             start_typing(Field::RoomName, cfg_.server_name);
@@ -671,6 +708,11 @@ private:
         cfg_.keep_cutscenes = c.keep_cutscenes;
         online_ = c.play_online && !cfg_.relay_host.empty();
         public_ = c.public_listing;
+        for (const auto& [key, value] : c.rules) {
+            for (const auto& rule : menu_rules()) {
+                if (key == rule.key) set_rule(rule, cfg_, value);
+            }
+        }
     }
 
     void save_choices() const {
@@ -684,6 +726,7 @@ private:
         c.keep_cutscenes = cfg_.keep_cutscenes;
         c.play_online = online_;
         c.public_listing = public_;
+        for (const auto& rule : menu_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
         save_menu_choices(settings_file_, c);
     }
     void reset_online_list() {
@@ -800,6 +843,10 @@ private:
             out_menu.title = "HOST A GAME";
             out_menu.subtitle = who + "  |  " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].blurb;
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
+        } else if (panel_ == Panel::Rules) {
+            out_menu.title = "HOST A GAME / RULES";
+            out_menu.subtitle = "Rules for " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].name;
+            out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ESC BACK";
         } else if (panel_ == Panel::JoinOnline) {
             out_menu.title = "JOIN A GAME / ONLINE";
             if (cfg_.relay_host.empty()) out_menu.subtitle = "No PsyNet directory is configured.";

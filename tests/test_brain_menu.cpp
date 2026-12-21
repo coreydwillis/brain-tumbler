@@ -9,6 +9,7 @@ extern "C" {
 #include "lualib.h"
 }
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -318,11 +319,11 @@ void test_online_choices() {
     cfg.relay_host = "relay.example.com";
     Player p(cfg);
     p.open_door(1);
-    // Start, Mode, World, Story, Online, Room Name, Password, Back. No room code: a local game.
-    PSY_CHECK(p.list.items.size() == 8 && p.list.items[4] == "Play Online" && p.list.shortcuts[4] == "OFF");
+    // Start, Mode, World, Story, Online, Room Name, Password, Rules, Back. No room code: a local game.
+    PSY_CHECK(p.list.items.size() == 9 && p.list.items[4] == "Play Online" && p.list.shortcuts[4] == "OFF");
     for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.items.size() == 9 && p.list.shortcuts[4] == "ON" && p.list.items[5] == "Show in Public List");
+    PSY_CHECK(p.list.items.size() == 10 && p.list.shortcuts[4] == "ON" && p.list.items[5] == "Show in Public List");
     for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "host" && p.started[0].room_code.size() >= 7);
@@ -366,6 +367,38 @@ void test_host_settings() {
         p.type("pw");
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.list.shortcuts[6] == "SET");
+
+        // Rules follow the mode: Free-Roam has no round length
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "HOST A GAME / RULES" && p.list.items[0] == "Friendly Fire" && p.list.shortcuts[0] == "OFF");
+        PSY_CHECK(std::find(p.list.items.begin(), p.list.items.end(), "Round Length") == p.list.items.end());
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.shortcuts[0] == "ON");
+        const auto gravity = std::find(p.list.items.begin(), p.list.items.end(), "Gravity") - p.list.items.begin();
+        for (int i = 0; i < gravity; ++i) p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.shortcuts[static_cast<std::size_t>(gravity)] == "Normal");
+        p.press(&OverlayKeySnapshot::left);
+        p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.list.shortcuts[static_cast<std::size_t>(gravity)] == "Moon");
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[static_cast<std::size_t>(p.list.selected_index)] == "Rules");
+
+        // Hide & Seek shows its own rules
+        for (int i = 0; i < 6; ++i) p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::right);
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Hide & Seek");
+        for (int i = 0; i < 6; ++i) p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[0] == "Round Length" && p.list.shortcuts[0] == "3:00" && p.list.items[1] == "Hiding Countdown");
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.shortcuts[0] == "4:00");
+        p.press(&OverlayKeySnapshot::escape);
+        for (int i = 0; i < 6; ++i) p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::left);
+        p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout");
     }
     {
         // A new launch remembers everything but the password
@@ -377,15 +410,18 @@ void test_host_settings() {
         PSY_CHECK(p.started.size() == 1 && p.started[0].gamemode == "freeroam" &&
                   p.started[0].start_level == WorldRegistry::builtins().back().code && p.started[0].server_name == "camp" &&
                   !p.started[0].public_listing && !p.started[0].room_code.empty());
+        PSY_CHECK(p.started[0].friendly_fire && p.started[0].gravity_pct == 50 && p.started[0].round_time_sec == 240);
     }
     // Unknown names from another version are ignored
     {
         FILE* f = std::fopen(file.c_str(), "w");
-        std::fputs("name = Sasha\ncharacter = nobody\ngamemode = nothing\nstart_level = XXXX\n", f);
+        std::fputs("name = Sasha\ncharacter = nobody\ngamemode = nothing\nstart_level = XXXX\ngravity_pct = 3\n"
+                   "friendly_fire = yes\nmode = host\n", f);
         std::fclose(f);
         Player p(cfg, 1, file);
         PSY_CHECK(p.menu.choices().player_name == "Sasha" && p.menu.choices().character == "raz" &&
-                  p.menu.choices().gamemode == "coop" && p.menu.choices().start_level == "CAMA");
+                  p.menu.choices().gamemode == "coop" && p.menu.choices().start_level == "CAMA" &&
+                  p.menu.choices().gravity_pct == 100 && !p.menu.choices().friendly_fire && p.menu.choices().mode == "menu");
     }
     std::remove(file.c_str());
 }
