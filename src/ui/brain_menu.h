@@ -245,9 +245,10 @@ public:
     void tick(const OverlayKeySnapshot& keys, float dt, CoopNetworkManager& net, EngineAdapter& adapter,
               ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) {
         if (!enabled_) return;
-        const bool offline = net.role() == NetworkRole::Disconnected;
+        bool offline = net.role() == NetworkRole::Disconnected;
         const std::string level = adapter.is_lua_ready() ? adapter.get_current_level_code() : std::string();
         if (level != "STMU") {
+            if (!offline && !level.empty()) was_in_world_ = true;
             close_panel();
             state_ = State::Idle;
             release_keys_ = false;
@@ -258,6 +259,17 @@ public:
             else if (!level.empty()) net.hold_world_entry(false);
             prev_ = keys;
             return;
+        }
+
+        // Back on the brain after playing: the player quit to the main menu, so leave the session here
+        // instead of loading back into it. Join, Character and Host work again straight away.
+        if (was_in_world_) {
+            was_in_world_ = false;
+            if (!offline) {
+                net.leave_at_main_menu(adapter);
+                offline = net.role() == NetworkRole::Disconnected;
+                pending_join_.reset();
+            }
         }
 
         if (!told_update_ && adapter.is_lua_ready()) {
@@ -1307,6 +1319,7 @@ private:
     Field field_ = Field::Code;
     int selected_ = 0;
     bool online_ = false;
+    bool was_in_world_ = false; // in a session's level since the brain was last shown
     bool public_ = true;
     bool release_keys_ = false;
     float poll_sec_ = kPollSec;
