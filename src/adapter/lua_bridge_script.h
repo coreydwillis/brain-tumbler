@@ -2917,6 +2917,37 @@ if __psycoop_helpers_loaded == 1 then return end
         return 0
     end
 
+    -- Checks an event from another player before it touches this game. These are the same
+    -- rules the bridge uses for what it sends, so a normal peer never trips them.
+    function __psycoop_is_reserved_name(name)
+        if type(name) ~= "string" or name == "" or not strlower or not strfind then return 1 end
+        local n = strlower(name)
+        if n == "dart" or n == "global" or strfind(n, "psycoop", 1, 1) then return 1 end
+        return 0
+    end
+
+    -- Items that may be shared: "<area>.props.<Name>" or "<area>.collectibles.<Name>".
+    function __psycoop_is_shareable_item_class(cls)
+        if type(cls) ~= "string" or cls == "" or not strlower or not strfind then return 0 end
+        local c = strlower(cls)
+        if strfind(c, "^[%w_]+%.props%.[%w_]+$") or strfind(c, "^[%w_]+%.collectibles%.[%w_]+$") then return 1 end
+        return 0
+    end
+
+    function __psycoop_accept_remote_event(kind, key, val)
+        if kind == "S" then
+            if __psycoop_is_local_only_save_key(key) == 1 then return 0 end
+        elseif kind == "SM" then
+            if __psycoop_is_synced_world_msg(val) ~= 1 or __psycoop_is_reserved_name(key) == 1 then return 0 end
+        elseif kind == "KILL" then
+            if __psycoop_is_reserved_name(key) == 1 then return 0 end
+        elseif kind == "INV" then
+            if __psycoop_is_reserved_name(key) == 1 then return 0 end
+            if type(val) == "string" and val ~= "" and __psycoop_is_shareable_item_class(val) ~= 1 then return 0 end
+        end
+        return 1
+    end
+
 )lua"
 R"lua(    function __psycoop_call_exact(fn, args)
         local n = args.n or 0
@@ -3166,6 +3197,7 @@ constexpr const char* kSharedLuaHelperChunk0b = R"lua(
 
     function __psycoop_apply_world_event(kind, scope, key, val, isNum)
         if not key or key == "" then return end
+        if __psycoop_accept_remote_event and __psycoop_accept_remote_event(kind, key, val) ~= 1 then return end
         __psycoop_remote_event = 1
         if kind == "S" then
             local v = val
@@ -3199,7 +3231,7 @@ R"lua(                Global.goalManager:deactivate(key)
         elseif kind == "SM" then
             if FindScriptObject and SendMessage and val ~= "" then
                 local tgt = FindScriptObject(key)
-                if tgt then
+                if tgt and tgt ~= (Global and Global.player) and tgt ~= __psycoop_local_avatar then
                     local sender = (Global and Global.player) or tgt
                     SendMessage(sender, tgt, val, "")
                     if GamePrint then GamePrint('[psycoopdx] World sync msg: ' .. key .. ' -> ' .. val) end
@@ -3217,7 +3249,9 @@ R"lua(                Global.goalManager:deactivate(key)
             end
             if FindScriptObject then
                 local tgt = FindScriptObject(key)
-                if tgt and tgt ~= (Global and Global.player) and tgt ~= __psycoop_local_avatar then
+                local can_break = (__psycoop_is_combat_enemy and __psycoop_is_combat_enemy(tgt) == 1)
+                    or (tgt and __psycoop_is_syncable_destructible(key, tgt.Type) == 1)
+                if tgt and tgt ~= (Global and Global.player) and tgt ~= __psycoop_local_avatar and can_break then
                     if tgt.killSelf then
                         tgt:killSelf()
                     elseif KillScript then
@@ -3235,8 +3269,12 @@ R"lua(                Global.goalManager:deactivate(key)
                 end
                 if already == 0 then
                     local obj = nil
-                    if FindScriptObject then obj = FindScriptObject(key) end
-                    if not obj and SpawnScript and val and val ~= "" then
+                    local found = nil
+                    if FindScriptObject then found = FindScriptObject(key) end
+                    -- Use an existing object only if it is a shareable item, and never spawn a
+                    -- new one over a name that's already taken by something else.
+                    if found and __psycoop_is_shareable_item_class(found.Type) == 1 then obj = found end
+                    if not found and SpawnScript and val and val ~= "" then
                         obj = SpawnScript(val, key)
                     end
                     if obj then
@@ -3263,8 +3301,10 @@ R"lua(                Global.goalManager:deactivate(key)
 
     function __psycoop_mark_collected(name)
         if not name or name == "" or not FindScriptObject then return end
+        if __psycoop_is_reserved_name(name) == 1 then return end
         local obj = FindScriptObject(name)
         if not obj then return end
+        if obj == (Global and Global.player) or obj == __psycoop_local_avatar then return end
         __psycoop_remote_collecting = 1
         if CollectiblePickedUp then
             CollectiblePickedUp(obj)
@@ -6958,11 +6998,15 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
         end
         if not ent or (IsDead and IsDead(ent) == 1) then return end
         if __psycoop_is_protected_animal and __psycoop_is_protected_animal(ent) == 1 then return end
+        -- Only enemies take remote hits, never the player, a puppet or a prop.
+        if not __psycoop_tracked_enemies[entName] and __psycoop_is_combat_enemy and __psycoop_is_combat_enemy(ent) ~= 1 then return end
         __psycoop_hook_enemy_combat(ent)
         __psycoop_enemy_last_remote_hit[entName] = __psycoop_level_age or 0
         if isNum == 1 then
             local amt = tonumber and tonumber(val) or 1
             if not amt or amt <= 0 then amt = 1 end
+            -- The host refuses hits above this; a game hit is never this big.
+            if amt > 1000 then return end
             if ent.takeDamage then
                 ent:takeDamage(amt)
             elseif ent.onDamage then
@@ -6973,6 +7017,7 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
         elseif val and strfind and strfind(val, "hl:", 1, 1) == 1 then
             local num_s = strsub and strsub(val, 4) or "1"
             local delta = tonumber and tonumber(num_s) or 1
+            if not delta or delta <= 0 or delta > 100 then return end
             if ent.subtractHealthLevel then
                 ent:subtractHealthLevel(delta)
             elseif ent.takeDamage then
