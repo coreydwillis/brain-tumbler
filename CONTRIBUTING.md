@@ -21,5 +21,5 @@ Thank you for helping improve Psychonauts Launcher.
 ## Project Rules
 
 - **No game content** - Never include copyrighted game files, textures, audio, or scripts.
-- **No network access in the Flatpak** - Keep Psychonauts Launcher offline-only.
+- **Only talk to GitHub releases** - The launcher uses the network to check for, download, and verify updates and PsyCoopDX. Nothing else.
 - **Clear documentation** - Write short, plain sentences. Use bold for buttons and settings. Avoid em or en dashes.

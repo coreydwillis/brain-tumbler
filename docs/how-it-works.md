@@ -13,7 +13,7 @@ This page is for the curious. It explains exactly what Psychonauts Launcher chan
 - [The Graphics Enhancer](#the-graphics-enhancer)
 - [Automatic Updates](#automatic-updates)
 - [Flatpak Sandbox](#flatpak-sandbox)
-- [Working with psycoopdx and Nebula](#working-with-psycoopdx-and-nebula)
+- [Multiplayer and Nebula](#multiplayer-and-nebula)
 
 ---
 
@@ -46,7 +46,7 @@ The launcher's own choices are saved in `config.json`:
 | macOS | `~/Library/Application Support/Psychonauts Launcher/config.json` |
 | Windows | `%APPDATA%\Psychonauts Launcher\config.json` |
 
-It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, and the `fixes`, `controls`, and `enhanced_graphics` sections. [psycoopdx](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
+It stores the game folder, video driver choice, gamescope toggle, extra launch arguments, whether **Play in Multiplayer** is on (`multiplayer`), and the `fixes`, `controls`, and `enhanced_graphics` sections. [PsyCoopDX](https://github.com/coreydwillis/psycoopdx) reads this file to inherit your fixes.
 
 ### DisplaySettings.ini
 
@@ -237,10 +237,33 @@ The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Comp
   - `~/Games`, `~/GOG Games`, and `/run/media` (external drives).
   - `~/.local/share/Psychonauts` (the game's settings) and `~/.local/share/psychonauts-launcher`.
   - The Psychonauts folder and `libraryfolders.vdf` in both regular and Flatpak Steam.
+  - `~/.local/share/flatpak/app` and `/var/lib/flatpak/app`, read-only, to tell whether PsyCoopDX is installed.
 
-## Working with psycoopdx and Nebula
+## Multiplayer and Nebula
 
-- **[psycoopdx](https://github.com/coreydwillis/psycoopdx)** reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes when you play multiplayer.
+[PsyCoopDX](https://github.com/coreydwillis/psycoopdx) is a separate app. The launcher never puts its files in the game folder. It only installs PsyCoopDX and starts it.
+
+**When Play in Multiplayer is on**, **Play** saves your settings and starts PsyCoopDX, which reads the launcher's `config.json` and applies the same display, camera, controller, and compatibility fixes.
+
+| Platform | How PsyCoopDX is found | How it's started |
+| :--- | :--- | :--- |
+| Windows | Its uninstall entry, then `%LOCALAPPDATA%\Programs\PsyCoopDX` | `PsyCoopDX.exe --game-dir "<folder>"` |
+| macOS | `/Applications`, `~/Applications`, then its app ID | `PsyCoopDX.app` with `--game-dir <Psychonauts.app>` |
+| Linux `.deb` and Arch | `psycoopdx-launcher`, then its Flatpak | `psycoopdx-launcher --game-dir <folder>` or `flatpak run` |
+| Linux Flatpak | Its Flatpak | Opens `psycoop://menu` |
+
+The Flatpak is sandboxed and can't start other programs, so it opens a link instead. PsyCoopDX understands `psycoop://menu` from 1.9.0, and the launcher asks you to update an older one. On macOS, versions before 1.9.0 ignore the folder and use the game they find themselves.
+
+**When it's off**, the game starts on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older PsyCoopDX's file in the game folder.
+
+**Install** and **Update** get the newest stable release from PsyCoopDX's GitHub releases. The file must match the SHA-256 checksum GitHub lists for it, or it isn't installed.
+
+- **Windows** runs the setup silently. Close the game first.
+- **macOS** copies the app to **Applications**, or over the copy you have.
+- **Linux** uses `flatpak install --user` when it can. From the Flatpak, and for `.deb` packages, the launcher opens the download in your software center and offers the terminal command as a backup. On other systems it opens the Releases page.
+
+The code is in `psychonauts_launcher/core/multiplayer.py`, `platforms/windows/launcher/Multiplayer.cs`, and `platforms/macos/Sources/Multiplayer.swift`.
+
 - **[Nebula](https://github.com/coreydwillis/nebula-gog)** recommends Psychonauts Launcher when you install *Psychonauts*, keeps it updated, and can open it when you press **Play**.
 
 ---

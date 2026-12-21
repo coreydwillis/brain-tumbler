@@ -1,6 +1,7 @@
 """GitHub Releases update checker and cross-platform self-updater for Psychonauts Launcher."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -77,6 +78,7 @@ class ReleaseUpdate:
     asset_name: str = ""
     asset_url: str = ""
     prerelease: bool = False
+    sha256: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -117,10 +119,12 @@ def parse_latest_release(
     *,
     include_prereleases: bool = True,
     asset_suffix: str | None = None,
+    repo: str = LAUNCHER_REPO,
+    app_name: str = APP_NAME,
 ) -> ReleaseUpdate | None:
     """Returns a ReleaseUpdate if a newer release exists in the GitHub API list."""
     want_suffix = (asset_suffix or desired_asset_suffix()).lower()
-    fallback_html = f"https://github.com/{LAUNCHER_REPO}/releases"
+    fallback_html = f"https://github.com/{repo}/releases"
 
     best_update: ReleaseUpdate | None = None
     best_ver = parse_semver_tuple(current_tag)
@@ -143,6 +147,7 @@ def parse_latest_release(
 
         asset_name = ""
         asset_url = ""
+        sha256 = ""
         for asset in rel.get("assets") or []:
             if not isinstance(asset, dict):
                 continue
@@ -151,17 +156,20 @@ def parse_latest_release(
             if name and name.lower().endswith(want_suffix) and is_trusted_github_url(dl):
                 asset_name = name
                 asset_url = dl
+                digest = re.fullmatch(r"sha256:([0-9a-fA-F]{64})", str(asset.get("digest") or ""))
+                sha256 = digest.group(1).lower() if digest else ""
                 break
 
         best_ver = ver
         best_update = ReleaseUpdate(
             tag=tag,
-            title=str(rel.get("name") or f"{APP_NAME} {tag}"),
+            title=str(rel.get("name") or f"{app_name} {tag}"),
             notes=str(rel.get("body") or "").strip(),
             html_url=html_url,
             asset_name=asset_name,
             asset_url=asset_url,
             prerelease=is_pre,
+            sha256=sha256,
         )
     return best_update
 
@@ -238,13 +246,19 @@ def _update_stage_dir() -> Path:
     return d
 
 
-def _download_asset(update: ReleaseUpdate, dest: Path, on_progress: Callable[[str], None] | None = None) -> None:
+def _download_asset(
+    update: ReleaseUpdate,
+    dest: Path,
+    on_progress: Callable[[str], None] | None = None,
+    app_name: str = APP_NAME,
+) -> None:
     if not update.asset_url or not is_trusted_github_url(update.asset_url):
         raise RuntimeError(f"No trusted downloadable update asset found for {update.tag}.")
     if on_progress:
-        on_progress(f"Downloading {APP_NAME} {update.tag}…")
+        on_progress(f"Downloading {app_name} {update.tag}…")
     req = urllib.request.Request(update.asset_url, headers={"User-Agent": USER_AGENT})
     total = 0
+    digest = hashlib.sha256()
     with _trusted_opener().open(req, timeout=60) as resp, open(dest, "wb") as out:
         while True:
             chunk = resp.read(128 * 1024)
@@ -253,7 +267,11 @@ def _download_asset(update: ReleaseUpdate, dest: Path, on_progress: Callable[[st
             total += len(chunk)
             if total > MAX_UPDATE_BYTES:
                 raise RuntimeError("Update download exceeded maximum allowed size.")
+            digest.update(chunk)
             out.write(chunk)
+    if update.sha256 and digest.hexdigest() != update.sha256.lower():
+        dest.unlink(missing_ok=True)
+        raise RuntimeError("The download doesn't match the file GitHub published, so it wasn't installed.")
 
 
 def install_update(
