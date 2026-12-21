@@ -51,9 +51,9 @@ The starters are separate programs that must do the same things (there are no la
 | Windows | `platforms/windows/launcher/Program.cs`, `Starter.cs` | `PsyCoopCore.cs` |
 | macOS | `platforms/macos/Sources/PsyCoopDX/App.swift`, `Starter.swift` | `Sources/LauncherCore/PsyCoopCore.swift` |
 
-`parity/features.json` lists where each feature is in each launcher, and `scripts/check_parity.py` fails if one is missing. Windows writes settings to `psycoopdx.ini`. Linux and macOS pass them as `PSYCOOP_*` environment variables. Windows launcher code must build as C# 7.3.
+`parity/features.json` lists where each starter feature is on each system, and `scripts/check_parity.py` fails if one is missing. Windows writes settings to `psycoopdx.ini`. Linux and macOS pass them as `PSYCOOP_*` environment variables. Windows starter code must build as C# 7.3.
 
-The **Online** list on the Join page refreshes every 5 seconds, or every 15 while another window is in front. The time is set by `ONLINE_REFRESH_SECONDS` on Linux, `OnlineRefreshSeconds` on Windows and `onlineRefreshSeconds` on macOS. Hosts send their room to the server every 5 seconds, so asking more often shows nothing new.
+The **Online** list in the game's Join menu refreshes every 5 seconds (`kOnlineRefreshSec` in `src/ui/brain_menu.h`). Hosts send their room to the server every 5 seconds, so asking more often shows nothing new.
 
 ## The Lua Bridge
 

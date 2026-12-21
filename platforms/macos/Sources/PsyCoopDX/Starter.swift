@@ -147,17 +147,26 @@ enum Starter {
         if server.isEmpty {
             if case .success(let found)? = wait(6, { try await discoverDirectory() }) { server = found }
         }
+        // Names other players see go through the same checks as the old launcher's: they must fit, show,
+        // and not hold blocked words. A saved one that fails is left out (Raz, or no room name).
+        let filter = CommunityWordFilter()
+        func publicText(_ raw: String, limit: Int) -> String? {
+            guard CommunityWordFilter.validPublicName(raw, limit: limit) else { return nil }
+            return raw.isEmpty || !filter.containsBlocked(raw) ? raw : nil
+        }
+        let shownName = publicText(name, limit: 32) ?? ""
+        let roomName = publicText(d.string(forKey: "psycoop.serverName") ?? "", limit: 48) ?? ""
         let relay = NetworkUtils.parseHostPort(server, defaultPort: 27779)
             ?? NetworkUtils.parseHostPort(defaultPsyNetDirectory, defaultPort: 27779)
         var cfg = CoopLaunchConfig(
             mode: "menu",
             port: port > 0 ? port : 27777,
-            playerName: name.isEmpty ? "Raz" : name,
+            playerName: shownName.isEmpty ? "Raz" : shownName,
             character: d.string(forKey: "psycoop.hostChar") ?? "raz",
             gamemode: d.string(forKey: "psycoop.gamemode") ?? "coop",
             relayHost: relay?.host ?? "",
             relayPort: relay?.port ?? 27779,
-            serverName: d.string(forKey: "psycoop.serverName") ?? "",
+            serverName: roomName,
             showRadar: (d.object(forKey: "psycoop.showRadar") as? Bool) ?? true,
             compactHud: d.bool(forKey: "psycoop.compactHud")
         )
