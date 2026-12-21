@@ -50,6 +50,10 @@ nav:
         url: "/docs/roadmap.html"
       - name: "Credits"
         url: "/CREDITS.html"
+      - name: "Terms of Service"
+        url: "/TERMS.html"
+      - name: "Privacy Policy"
+        url: "/PRIVACY.html"
   - heading: "Related Projects"
     links:
       - name: "Psychonauts Launcher"

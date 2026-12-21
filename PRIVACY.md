@@ -1,0 +1,47 @@
+# Privacy Policy
+
+Last updated: December 20, 2026
+
+This covers PsyCoopDX (the mod and its launchers), its Discord integration, and the default PsyNet server run by this project's maintainer.
+
+**In short:** there are no accounts, no ads, no analytics and no tracking. PsyCoopDX sends only what online play needs.
+
+## What Stays on Your Computer
+
+Your player name, settings, co-op saves, character pictures and log files are stored on your computer. They aren't uploaded. If you attach a log to a public issue, everyone can read it, so look through it first.
+
+## Online Play
+
+- **The PsyNet server** handles your IP address and the room details you share while you play online: room code, room name, host name, mode, level, player count, and whether there's a password. It keeps them in memory and removes a room about 30 seconds after its host stops. Its log records how many rooms are open, not names or IP addresses.
+- **Public rooms** and their details can be seen by anyone who opens the online list. Host IP addresses aren't in the list. Turn off public listing to keep a room out of it.
+- **Other players** in your game can see your player name, character, position, progress and chat.
+- **Your IP address is kept from other players by default** in online rooms: your game goes through the PsyNet server. If you turn off **Keep my IP private from other players** in **Your Profile**, games connect directly when they can, and the players you're connected to can see your IP address. LAN and Direct IP games always connect directly.
+- **A separate address finder** on the same server helps players who turned off that setting connect directly. Its log can include IP addresses. That log is limited in size, and new entries replace old ones.
+- Online game traffic is encrypted between players, so the PsyNet server can't read it. LAN and Direct IP games aren't encrypted.
+- To stop abuse, the server limits how often an address can send messages, and its operator can block an address.
+
+You can choose a different PsyNet server. This policy doesn't cover servers that other people run.
+
+## Discord
+
+If the Discord desktop app is running while you play, PsyCoopDX gives it your game status: the mode, the world, how long you've been playing and, in an online room, the player count and the room's invite. The invite lets friends join. It never includes a room password or your IP address.
+
+This goes to the Discord app on your computer, and Discord shows it under its own [Privacy Policy](https://discord.com/privacy). PsyCoopDX doesn't read your messages, friends or servers. It doesn't receive or store your Discord account details, and there's no PsyCoopDX bot.
+
+To turn it off, set `discord_presence = false` in `psycoopdx.ini`, or turn off activity sharing in Discord's **Activity Privacy** settings.
+
+## GitHub
+
+The launchers contact GitHub to look for updates, find the default PsyNet server and get the blocked-name list. GitHub sees your IP address when they do, under its own [Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+
+## Children
+
+PsyCoopDX has no accounts and doesn't ask for anyone's age or real name. Online rooms include chat with other people. Please don't use your real name as a player name.
+
+## Your Choices
+
+Uninstall PsyCoopDX and delete its files to remove everything it stored. The PsyNet server has no accounts or player profiles, so there's no record of you there to look up.
+
+## Changes and Questions
+
+Changes appear on this page with a new date, and its [history](https://github.com/coreydwillis/psycoopdx/commits/main/PRIVACY.md) is public. For questions, [open an issue](https://github.com/coreydwillis/psycoopdx/issues). Don't include private details. To report a security problem, follow the [security policy](SECURITY.md).
