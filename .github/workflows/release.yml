@@ -184,7 +184,11 @@ jobs:
           TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           if [ -z "$PSYCOOP_SIGNING_KEY" ]; then
-            if [ -n "$(python scripts/sign_release.py --launcher-key)" ]; then
+            if ! LAUNCHER_KEY=$(python scripts/sign_release.py --launcher-key); then
+              echo "::error::Couldn't read the launchers' signing public keys."
+              exit 1
+            fi
+            if [ -n "$LAUNCHER_KEY" ]; then
               echo "::error::The launchers carry a signing key but PSYCOOP_SIGNING_KEY isn't set, so they would refuse this release."
               exit 1
             fi
