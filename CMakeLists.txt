@@ -219,9 +219,15 @@ if (PSYCOOPDX_BUILD_TESTS)
     target_link_libraries(test_overlay_mouse PRIVATE psycoopdx_core psycoopdx_lua54)
     add_test(NAME test_overlay_mouse COMMAND test_overlay_mouse)
 
+    add_executable(test_character_fit tests/test_character_fit.cpp)
+    target_link_libraries(test_character_fit PRIVATE psycoopdx_core psycoopdx_lua54)
+    add_test(NAME test_character_fit COMMAND test_character_fit)
+
     add_executable(test_brain_menu tests/test_brain_menu.cpp)
     target_link_libraries(test_brain_menu PRIVATE psycoopdx_core psycoopdx_lua54 psynet::relay)
     add_test(NAME test_brain_menu COMMAND test_brain_menu)
+    # Listens on the real LAN discovery port, which tests that host a game also open
+    set_tests_properties(test_brain_menu PROPERTIES RUN_SERIAL TRUE)
 
     add_executable(test_decomp_adapter tests/test_decomp_adapter.cpp)
     target_link_libraries(test_decomp_adapter PRIVATE psycoopdx_core)
@@ -244,6 +250,7 @@ if (PSYCOOPDX_BUILD_TESTS)
         test_lua_mod_host
         test_decomp_adapter
         test_overlay_mouse
+        test_character_fit
     )
     foreach(test_target IN LISTS PSYCOOPDX_TEST_TARGETS)
         if (MSVC)

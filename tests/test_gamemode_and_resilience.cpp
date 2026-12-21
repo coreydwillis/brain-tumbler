@@ -594,8 +594,8 @@ int main() {
             assert(pcmd.find("; __psycoop_set_puppet_extra(1,") != std::string::npos);
             if (cdef.id == CharacterId::Linda) {
                 assert(cdef.visual_scale < 1.0f);
-                assert(lcmd.find(", 0.250); __psycoop_set_local_char_extra(") != std::string::npos);
-                assert(pcmd.find(", 0.250); __psycoop_set_puppet_extra(") != std::string::npos);
+                assert(lcmd.find(", 0.330); __psycoop_set_local_char_extra(") != std::string::npos);
+                assert(pcmd.find(", 0.330); __psycoop_set_puppet_extra(") != std::string::npos);
             }
         }
         {

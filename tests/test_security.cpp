@@ -1206,7 +1206,7 @@ int main() {
         PSY_CHECK(loboto.has_value() && loboto->mesh_path == "characters/drloboto.plb" && loboto->npc_move_anim == "anims/lobato/lobatowalk.jan");
         PSY_CHECK(gman.has_value() && gman->mesh_path == "characters/gman.plb" && gman->npc_move_anim == "anims/gman/walk.jan");
         PSY_CHECK(gloria.has_value() && gloria->mesh_path == "characters/gloria.plb" && gloria->npc_move_anim == "anims/gloria/gloriawalkcycle.jan");
-        PSY_CHECK(fred.has_value() && fred->mesh_path == "characters/fredbonaparte.plb" && fred->npc_move_anim == "anims/fred_bonaparte/psycoop_walk.jan");
+        PSY_CHECK(fred.has_value() && fred->mesh_path == "characters/fredbonaparte.plb" && fred->npc_move_anim == "anims/fred_bonaparte/fred_run.jan");
         PSY_CHECK(chloe.has_value() && chloe->mesh_path == "characters/chloe.plb" && chloe->npc_move_anim == "anims/campkids/run01.jan");
 
         std::string lua_src;
