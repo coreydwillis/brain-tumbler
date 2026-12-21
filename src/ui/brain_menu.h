@@ -173,6 +173,9 @@ public:
     void set_update_status_file(std::string path) { update_file_ = std::move(path); }
     // The PsyNet server to use when psycoopdx.ini and the launcher name none, as host:port
     void set_default_directory(std::string spec) { default_directory_ = std::move(spec); }
+    // Called when quitting to the main menu leaves a session, before the network stops, so the game
+    // modes can drop that session's rounds, votes and scores
+    void set_on_leave_session(std::function<void()> fn) { on_leave_session_ = std::move(fn); }
 
     void configure(const CoopConfig& cfg, StartFn start) {
         enabled_ = is_menu_mode(cfg);
@@ -245,9 +248,10 @@ public:
     void tick(const OverlayKeySnapshot& keys, float dt, CoopNetworkManager& net, EngineAdapter& adapter,
               ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) {
         if (!enabled_) return;
-        const bool offline = net.role() == NetworkRole::Disconnected;
+        bool offline = net.role() == NetworkRole::Disconnected;
         const std::string level = adapter.is_lua_ready() ? adapter.get_current_level_code() : std::string();
         if (level != "STMU") {
+            if (!offline && !level.empty()) was_in_world_ = true;
             close_panel();
             state_ = State::Idle;
             release_keys_ = false;
@@ -258,6 +262,18 @@ public:
             else if (!level.empty()) net.hold_world_entry(false);
             prev_ = keys;
             return;
+        }
+
+        // Back on the brain after playing: the player quit to the main menu, so leave the session here
+        // instead of loading back into it. Join, Character and Host work again straight away.
+        if (was_in_world_) {
+            was_in_world_ = false;
+            if (!offline) {
+                if (on_leave_session_) on_leave_session_();
+                net.leave_at_main_menu(adapter);
+                offline = net.role() == NetworkRole::Disconnected;
+                pending_join_.reset();
+            }
         }
 
         if (!told_update_ && adapter.is_lua_ready()) {
@@ -1307,6 +1323,8 @@ private:
     Field field_ = Field::Code;
     int selected_ = 0;
     bool online_ = false;
+    bool was_in_world_ = false; // in a session's level since the brain was last shown
+    std::function<void()> on_leave_session_;
     bool public_ = true;
     bool release_keys_ = false;
     float poll_sec_ = kPollSec;

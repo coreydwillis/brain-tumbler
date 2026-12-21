@@ -850,7 +850,8 @@ void CoopNetworkManager::new_client_nonce() {
 
 void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
                                               const std::string& hud_message,
-                                              const std::string& sound_cue) {
+                                              const std::string& sound_cue,
+                                              bool load_menu) {
     stop_spectate(&adapter, false);
     for (std::size_t i = 0; i < kMaxPlayers; ++i) {
         if (spawned_puppets_[i]) {
@@ -889,7 +890,7 @@ void CoopNetworkManager::cleanup_to_main_menu(EngineAdapter& adapter,
     if (!hud_message.empty()) {
         adapter.show_hud_message(hud_message);
     }
-    if (adapter.is_lua_ready()) {
+    if (load_menu && adapter.is_lua_ready()) {
         warp_and_track_level(adapter, "STMU");
     }
 }
@@ -929,6 +930,16 @@ void CoopNetworkManager::leave_multiplayer(EngineAdapter& adapter) {
     cleanup_to_main_menu(adapter,
                          "[psycoopdx] Left multiplayer session - returning to Main Menu",
                          "JournalDown");
+}
+
+void CoopNetworkManager::leave_at_main_menu(EngineAdapter& adapter) {
+    if (role_ == NetworkRole::Disconnected) {
+        return;
+    }
+    cleanup_to_main_menu(adapter,
+                         role_ == NetworkRole::Host ? "[psycoopdx] Closed your multiplayer game at the Main Menu"
+                                                    : "[psycoopdx] Left the multiplayer game at the Main Menu",
+                         "JournalDown", false);
 }
 
 bool CoopNetworkManager::start_client(const std::string& host_ip, std::uint16_t host_port, const std::string& display_name) {
