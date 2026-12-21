@@ -724,7 +724,7 @@ class LauncherSecurityTests(unittest.TestCase):
         sync_py = (repo / "launcher" / "psycoopdx_launcher" / "launcher_sync.py").read_text(encoding="utf-8")
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "PsyCoopCore.swift").read_text(encoding="utf-8")
 
-        self.assertIn(".psycoopdx_cache_v18", cache_text)
+        self.assertIn(".psycoopdx_cache_v19", cache_text)
         self.assertIn("characters/clem.plb", reg_text)
         self.assertNotIn("characters/flounder.plb", reg_text)
         self.assertIn("characters/clem.plb", cache_text)

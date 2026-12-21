@@ -36,7 +36,7 @@ inline constexpr EmoteAnimRow kEmoteAnimRows[] = {
     {"anims/shegore/", {"anims/shegore/poseb_talk1.jan", "", "", "", "", "", "anims/shegore/poseb_talk2.jan", ""}},
     {"anims/gman/", {"anims/gman/signwave.jan", "", "anims/gman/flowersguitar.jan", "", "", "", "anims/gman/signwave.jan", "anims/gman/phonetalk.jan"}},
     {"anims/gloria/", {"anims/gloria/gloriaidlewave.jan", "anims/gloria/gloriaidlebow.jan", "anims/gloria/gloriaidlebow.jan", "anims/gloria/talkangry2.jan", "anims/gloria/gloriatalka.jan", "", "anims/gloria/gloriatalkb.jan", "anims/gloria/gloriaidlebow.jan"}},
-    {"anims/fred_bonaparte/", {"anims/fred_bonaparte/talk_loop.jan", "anims/fred_bonaparte/fred_talkconfident.jan", "anims/fred_bonaparte/bona_beingfrench.jan", "anims/fred_bonaparte/fred_shout_orders.jan", "", "anims/fred_bonaparte/flinch.jan", "anims/fred_bonaparte/fred_shout_orders.jan", "anims/fred_bonaparte/fred_talkconfident.jan"}},
+    {"anims/fred_bonaparte/", {"anims/fred_bonaparte/fred_generictalk.jan", "anims/fred_bonaparte/fred_talkconfident.jan", "anims/fred_bonaparte/bona_beingfrench.jan", "anims/fred_bonaparte/fred_shout_orders.jan", "", "anims/fred_bonaparte/fred_talkmeek.jan", "anims/fred_bonaparte/fred_shout_orders.jan", "anims/fred_bonaparte/fred_talkconfident.jan"}},
     {"anims/benny/", {"", "", "", "", "", "anims/benny/scared.jan", "anims/benny/talk.jan", ""}},
     {"anims/napoleon/", {"anims/napoleon/talk1_loop.jan", "", "anims/napoleon/talk3_loop.jan", "", "anims/napoleon/talk2_loop.jan", "", "", "anims/napoleon/talk3_loop.jan"}},
     {"anims/kid_coach/", {"anims/kid_coach/kidcoach_talka.jan", "", "", "", "", "anims/kid_coach/kidcoach_idle_scared.jan", "anims/kid_coach/kidcoach_talkb.jan", ""}},
