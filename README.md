@@ -40,7 +40,7 @@
 - **Stays up to date.** It tells you when a new version is out.
 
 > [!NOTE]
-> Psychonauts Launcher is a free, unofficial fan project. It **does not include any game files**. You need your own copy of *Psychonauts* from GOG or Steam.
+> Psychonauts Launcher is a free, unofficial fan project. It **does not include any game files**. You need your own copy of *Psychonauts* — please purchase it from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/) to support [Double Fine Productions](https://www.doublefine.com/), the original developer.
 
 ## Install
 
@@ -122,4 +122,4 @@ Psychonauts Launcher was written with the help of AI coding assistants under the
 
 Licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE).
 
-Psychonauts is a trademark of its owners. This is an independent fan project and contains no game files.
+*Psychonauts* is the property of [Double Fine Productions](https://www.doublefine.com/) / Xbox Game Studios. This is an independent fan project and contains no game files.
