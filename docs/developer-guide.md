@@ -162,6 +162,7 @@ Pull requests also build the game library and launcher on all three systems.
 | `test_party_modes` | Mode rules in a four-player lobby |
 | `test_peer_channel` | Message delivery on a bad connection |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
+| `test_brain_menu` | Hosting and joining from the [in-game menu](in-game-menu.md) |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |
 | `test_discovery_and_entities`, `test_loopback_session`, `test_net_protocol`, `test_sync_table` | Local lobbies, shared world state, packets |
 | `test_win32_scanner` | Finding the game's functions on Windows |

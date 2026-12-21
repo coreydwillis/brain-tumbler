@@ -908,7 +908,8 @@ final class LauncherModel: ObservableObject {
         }
     }
 
-    func hostAndLaunch() {
+    /// "menu" opens the game's brain menu instead, where the Host door uses these settings.
+    func hostAndLaunch(mode: String = "host") {
         let playerName = hostName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Raz" : hostName.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanServer = serverName.trimmingCharacters(in: .whitespacesAndNewlines)
         var trimmedRoom = roomCode.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -951,11 +952,18 @@ final class LauncherModel: ObservableObject {
             }
             finalRoom = trimmedRoom
             isPublic = publicListing
+        } else if mode == "menu" {
+            // No room, so the Host door starts as a local game. The Join door still needs the server.
+            if let parsedRelay = NetworkUtils.parseHostPort(activeDirectoryServer, defaultPort: 27779) {
+                rhost = parsedRelay.host
+                rport = parsedRelay.port
+            }
+            isPublic = publicListing
         }
         let isCoop = (hostGamemode == "coop")
         let isBossRush = (hostGamemode == "boss_rush")
         let cfg = CoopLaunchConfig(
-            mode: "host",
+            mode: mode,
             hostIP: "127.0.0.1",
             port: port,
             playerName: playerName,
@@ -1196,7 +1204,9 @@ final class LauncherModel: ObservableObject {
                 await MainActor.run {
                     self?.isLaunching = false
                     let msg: String
-                    if cfg.mode == "host" {
+                    if cfg.mode == "menu" {
+                        msg = "Psychonauts launched! Walk to a door in the main menu to host or join."
+                    } else if cfg.mode == "host" {
                         if !cfg.relayHost.isEmpty && !cfg.roomCode.isEmpty {
                             msg = "Hosting online room \(cfg.roomCode) via \(cfg.relayHost):\(cfg.relayPort) - Psychonauts launched!"
                         } else {
@@ -1291,6 +1301,15 @@ struct ContentView: View {
                             .font(.system(.caption2, design: .monospaced))
                             .foregroundColor(.secondary)
                     }
+                    Button {
+                        model.hostAndLaunch(mode: "menu")
+                    } label: {
+                        Label("In-Game Menu", systemImage: "gamecontroller")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.regular)
+                    .disabled(model.isLaunching)
+                    .help("Start Psychonauts at its main menu, then host or join from there")
                     Button {
                         model.hostAndLaunch()
                     } label: {

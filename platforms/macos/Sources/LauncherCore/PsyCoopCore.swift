@@ -1436,7 +1436,8 @@ public enum GameLauncher {
                 env["SteamNoOverlayUIDrawing"] = "1"
             }
         }
-        env["PSYCOOP_MODE"] = (config.mode == "host" || config.mode == "client") ? config.mode : "standby"
+        // "menu" opens the game's brain menu, with doors to host or join (docs/in-game-menu.md)
+        env["PSYCOOP_MODE"] = ["host", "client", "menu"].contains(config.mode) ? config.mode : "standby"
         env["PSYCOOP_HOST"] = cleanEnv(config.hostIP, maxLen: 64)
         env["PSYCOOP_PORT"] = String(config.port)
         let cleanPlayerName = cleanEnv(config.playerName, maxLen: 32)
