@@ -332,10 +332,11 @@ public:
             const auto actions = build_page_actions(net, gm);
             // Entries come and go, such as a vote starting. Stay on the one that was picked, so
             // Enter never runs something that just moved under the cursor.
-            if (menu_selected_action_) {
-                for (std::size_t i = 0; i < actions.size(); ++i) {
-                    if (actions[i].same(*menu_selected_action_)) menu_selected_ = static_cast<int>(i);
-                }
+            bool picked_gone = menu_selected_action_.has_value();
+            for (std::size_t i = 0; menu_selected_action_ && i < actions.size(); ++i) {
+                if (!actions[i].same(*menu_selected_action_)) continue;
+                menu_selected_ = static_cast<int>(i);
+                picked_gone = false;
             }
             menu_selected_ = std::clamp(menu_selected_, 0, std::max(0, static_cast<int>(actions.size()) - 1));
             // Up/Down picks, Left/Right changes page, Enter runs (1..9 shortcuts omitted to avoid overlapping in-game controls)
@@ -366,6 +367,10 @@ public:
                 menu_selected_ = 0;
                 menu_selected_action_.reset();
                 leave_confirm_armed_ = false;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (enter_pressed && picked_gone) {
+                // The picked entry went away, such as a vote ending. This Enter only picks the one shown now.
+                menu_selected_action_.reset();
                 adapter.play_sound_cue("MenuLetterToggle");
             } else if (enter_pressed && !actions.empty()) {
                 execute_menu_action(actions[static_cast<std::size_t>(menu_selected_)], net, gm, adapter);

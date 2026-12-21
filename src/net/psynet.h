@@ -20,7 +20,8 @@ public:
     void input(const std::vector<uint8_t>&);
     Endpoint host_address() const;
     void accept(const Endpoint&);
-    void send(const Endpoint&, const std::vector<uint8_t>&);
+    // True when it went through the relay, whose packet limit it counts toward.
+    bool send(const Endpoint&, const std::vector<uint8_t>&);
     bool using_ice() const;
     bool is_direct(const Endpoint& ep) const;
     void tick();

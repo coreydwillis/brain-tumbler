@@ -133,7 +133,7 @@ The `u16` at byte 10 is the length in frames. Playback is 30 frames per second. 
 
 About a quarter of the files are the older version 200 (the `u32` at byte 4). Their joint count is the `u32` at byte 36 and the joint tree starts at byte 80. Frame numbers are `u32`. A track with a key count of 0 is followed by one value without a frame, which holds for the whole animation.
 
-An animation fits a model only if both have the same joints in the same order. With the wrong one, the character doesn't move. [skeletons.md](game-reference/skeletons.md) lists what fits what, and `test_every_character_animation_fits_its_skeleton` checks all 100 characters against it. Similar characters can still differ: the Milkman looks like Boyd, but his crate adds 10 joints.
+An animation fits a model only if both have the same joints in the same order. With the wrong one, the character doesn't move. [skeletons.md](game-reference/skeletons.md) lists what fits what, and `test_every_character_animation_fits_its_skeleton` checks all 100 characters against it. The only exception is two of Napoleon's own animations, which have two eyelid joints the other way round. Similar characters can still differ: the Milkman looks like Boyd, but his crate adds 10 joints.
 
 When a character has no fitting animation, `src/mods/character_asset_cache.h` can build one from the player's own game files:
 

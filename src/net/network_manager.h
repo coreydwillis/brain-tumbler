@@ -336,8 +336,9 @@ private:
     void send_relay_join();
     void send_packet_to_host(const std::vector<std::uint8_t>& bytes);
     // Straight onto the network, for the handshake and goodbyes
-    void send_now_to_host(const std::vector<std::uint8_t>& bytes);
-    void send_now_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes);
+    // Both return true when the packet went through the relay.
+    bool send_now_to_host(const std::vector<std::uint8_t>& bytes);
+    bool send_now_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes);
     void send_packet_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes);
     void send_handshake_hello();
     void send_keepalive();
@@ -505,6 +506,7 @@ private:
     std::array<PeerChannel, kMaxPlayers> channels_{};
     float relay_send_tokens_ = 0.0f;
     std::uint8_t flush_start_ = 1;
+    std::uint8_t broadcast_start_ = 0;
     void flush_channels(EngineAdapter& adapter, float dt);
     void new_client_nonce();
     std::string unique_player_name(const std::string& name, std::uint8_t slot) const;

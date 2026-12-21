@@ -202,6 +202,18 @@ void test_session_over_bad_connection() {
     client_ad.level = "CAGP";
     run(100);
     REQUIRE(host.session().network_players()[1].level_code == "CAGP");
+
+    // A client whose messages are never acknowledged reconnects instead of losing them quietly
+    wire.loss_pct = 0;
+    for (std::size_t i = 0; i <= PeerChannel::kMaxQueued; ++i) {
+        client.send_chat("full");
+    }
+    client.tick(client_ad, 0.035f);
+    REQUIRE(!client.is_connected());
+    for (int i = 0; i < 300 && !client.is_connected(); ++i) run(1);
+    REQUIRE(client.is_connected());
+    run(40);
+    REQUIRE(client.is_connected() && host.session().network_players()[1].connected);
     client.stop();
     host.stop();
 }

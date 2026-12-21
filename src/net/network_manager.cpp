@@ -1394,7 +1394,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (cd > 0.0f) cd = std::max(0.0f, cd - dt_seconds);
     }
     if (role_ == NetworkRole::Client && connected_) {
-        if ((elapsed_sec_ - peer_last_heard_sec_[0]) >= peer_timeout_sec_) {
+        // A full channel means the host stopped acknowledging messages. Later ones would be lost, so connect again.
+        if ((elapsed_sec_ - peer_last_heard_sec_[0]) >= peer_timeout_sec_ || channels_[0].overflowed()) {
             for (std::size_t i = 0; i < kMaxPlayers; ++i) {
                 if (spawned_puppets_[i]) {
                     adapter.despawn_remote_puppet(static_cast<std::uint8_t>(i));
@@ -3763,30 +3764,35 @@ void CoopNetworkManager::broadcast_same_level_from_host(const std::vector<std::u
                                                         const std::string& level_code,
                                                         std::uint8_t exclude_index) {
     const auto& players = session_.network_players();
-    for (std::size_t i = 1; i < kMaxPlayers; ++i) {
+    // Someone else goes first each time, so the same player isn't always the one the relay limit cuts off.
+    broadcast_start_ = static_cast<std::uint8_t>((broadcast_start_ + 1) % (kMaxPlayers - 1));
+    for (std::size_t k = 0; k + 1 < kMaxPlayers; ++k) {
+        const std::size_t i = 1 + (broadcast_start_ + k) % (kMaxPlayers - 1);
         if (!players[i].connected || i == exclude_index || players[i].level_code != level_code) continue;
         send_packet_to_peer(static_cast<std::uint8_t>(i), bytes);
     }
 }
 
-void CoopNetworkManager::send_now_to_host(const std::vector<std::uint8_t>& bytes) {
-    if (relay_enabled_) {
-        if (!psynet_.is_direct(host_endpoint_)) relay_send_tokens_ = std::max(-60.0f, relay_send_tokens_ - 1.0f);
-        psynet_.send(host_endpoint_, bytes);
-    } else {
+bool CoopNetworkManager::send_now_to_host(const std::vector<std::uint8_t>& bytes) {
+    if (!relay_enabled_) {
         transport_.send_to(host_endpoint_, bytes);
+        return false;
     }
+    const bool relayed = psynet_.send(host_endpoint_, bytes);
+    if (relayed) relay_send_tokens_ = std::max(-60.0f, relay_send_tokens_ - 1.0f);
+    return relayed;
 }
 
-void CoopNetworkManager::send_now_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes) {
-    if (peer_index >= kMaxPlayers) return;
+bool CoopNetworkManager::send_now_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes) {
+    if (peer_index >= kMaxPlayers) return false;
     const Endpoint& to = peer_endpoints_[peer_index];
-    if (relay_enabled_) {
-        if (!psynet_.is_direct(to)) relay_send_tokens_ = std::max(-60.0f, relay_send_tokens_ - 1.0f);
-        psynet_.send(to, bytes);
-    } else {
+    if (!relay_enabled_) {
         transport_.send_to(to, bytes);
+        return false;
     }
+    const bool relayed = psynet_.send(to, bytes);
+    if (relayed) relay_send_tokens_ = std::max(-60.0f, relay_send_tokens_ - 1.0f);
+    return relayed;
 }
 
 void CoopNetworkManager::send_packet_to_host(const std::vector<std::uint8_t>& bytes) {
@@ -3797,8 +3803,18 @@ void CoopNetworkManager::send_packet_to_host(const std::vector<std::uint8_t>& by
 
 void CoopNetworkManager::send_packet_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes) {
     if (peer_index >= kMaxPlayers) return;
-    if (channels_[peer_index].active()) channels_[peer_index].queue(bytes);
-    else send_now_to_peer(peer_index, bytes);
+    if (channels_[peer_index].active()) {
+        channels_[peer_index].queue(bytes);
+        return;
+    }
+    // A player on 1.6.0 or older has no channel to wait in. When the relay budget runs low, skip
+    // positions for them: a newer one follows right away. The rest of the budget is for messages
+    // that have to arrive, and for the channels.
+    constexpr float kRelayReserve = 10.0f;
+    const bool position = bytes.size() > 3 && (bytes[3] == static_cast<std::uint8_t>(PacketType::PlayerSnapshot) ||
+                                               bytes[3] == static_cast<std::uint8_t>(PacketType::NpcStateBatch));
+    if (position && relay_enabled_ && relay_send_tokens_ < kRelayReserve && !psynet_.is_direct(peer_endpoints_[peer_index])) return;
+    send_now_to_peer(peer_index, bytes);
 }
 
 // Sends what each channel has waiting, 30 times a second. The relay drops packets over 400 a
@@ -3813,13 +3829,13 @@ void CoopNetworkManager::flush_channels(EngineAdapter& adapter, float dt) {
         auto& channel = channels_[slot];
         if (!channel.flush_due(elapsed_sec_)) return true;
         const bool host = (role_ == NetworkRole::Host);
-        const bool relayed = relay_enabled_ && !psynet_.is_direct(host ? peer_endpoints_[slot] : host_endpoint_);
+        bool relayed = relay_enabled_ && !psynet_.is_direct(host ? peer_endpoints_[slot] : host_endpoint_);
         for (int n = 0; n < kMaxDatagramsPerFlush; ++n) {
             if (relayed && relay_send_tokens_ < 1.0f) return false;
             const auto bundle = channel.build(elapsed_sec_, local_global_index_, players[slot].ping_ms / 1000.0);
             if (bundle.empty()) break;
-            if (host) send_now_to_peer(slot, bundle);
-            else send_now_to_host(bundle);
+            // A direct connection that just failed falls back to the relay
+            relayed = host ? send_now_to_peer(slot, bundle) : send_now_to_host(bundle);
         }
         channel.flushed(elapsed_sec_);
         return true;
