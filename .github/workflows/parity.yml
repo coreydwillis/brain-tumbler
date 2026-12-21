@@ -27,7 +27,7 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
-      - name: Build native SwiftUI frontend
+      - name: Build the macOS starter
         run: swift build --package-path platforms/macos
       - name: Test the launcher core
         run: swift test --package-path platforms/macos
@@ -36,33 +36,27 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Compile Python frontend sources
+      - name: Compile the Linux starter and run its tests
         run: |
           python3 -m compileall -q launcher/psycoopdx_launcher
           python3 -m unittest discover -s tests -v
 
-  linux-ui:
+  linux-packaging:
     runs-on: ubuntu-24.04
     container: debian:trixie
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - name: Install GTK and package validation tools
+      - name: Install package validation tools
         run: |
           apt-get update
-          apt-get install -y python3-gi python3-gi-cairo gir1.2-adw-1 xvfb xauth dbus-x11 xdotool imagemagick fonts-cantarell appstream desktop-file-utils
+          apt-get install -y python3 appstream desktop-file-utils
       - name: Validate desktop integration
         run: |
           appstreamcli validate --no-net packaging/*.metainfo.xml
           desktop-file-validate packaging/*.desktop
-      - name: Launch the GTK application and inspect the rendered window
-        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1440x1000x24" bash scripts/test_linux_ui.sh
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: gtk-ui
-          path: captures/
-          if-no-files-found: warn
+      - name: The starter's command line works
+        run: cd launcher && python3 -m psycoopdx_launcher --help
 
   flatpak-builder:
     runs-on: ubuntu-24.04
@@ -76,16 +70,3 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --install-deps-from=flathub --install --force-clean --state-dir="$RUNNER_TEMP/builder" "$RUNNER_TEMP/app" packaging/io.github.coreydwillis.PsyCoopDX.json
           flatpak run --user io.github.coreydwillis.PsyCoopDX --help
-
-  windows-native:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Compile and exercise native launcher UI
-        shell: pwsh
-        run: ./scripts/test_windows_ui.ps1 -OutputDirectory "$env:RUNNER_TEMP/launcher-parity"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: winforms-ui
-          path: ${{ runner.temp }}/launcher-parity/captures/*.png
-          if-no-files-found: error

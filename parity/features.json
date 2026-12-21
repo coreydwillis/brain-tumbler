@@ -1,338 +1,10 @@
 {
   "features": {
-    "host page": {
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "_build_host_page"
-        ],
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "add_named(self._build_host_page"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "hostView"
-        ],
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "case .host"
-        ]
-      ],
-      "windows": [
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "BuildHostPage"
-        ],
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "Host Game"
-        ]
-      ]
-    },
-    "join page": {
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "_build_join_page"
-        ],
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "Online Browser"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "joinView"
-        ],
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "Online Browser"
-        ]
-      ],
-      "windows": [
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "BuildJoinPage"
-        ],
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "RefreshOnlineLobbiesAsync"
-        ]
-      ]
-    },
-    "online and local join tabs": {
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "self.join_stack.add_titled(online, \"online\", \"Online\")"
-        ],
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "self.join_stack.add_titled(local, \"local\", \"Local\")"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "Picker(\"Join method\", selection: $joinLocal)"
-        ],
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "Text(\"Local\").tag(true)"
-        ]
-      ],
-      "windows": [
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "SelectJoinTab(true)"
-        ],
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "onlineJoinControls.AddRange"
-        ]
-      ]
-    },
-    "profile page": {
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "_build_profile_page"
-        ],
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "Display Name"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "profileView"
-        ],
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "Your Profile"
-        ]
-      ],
-      "windows": [
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "BuildProfilePage"
-        ],
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "Profile & Game"
-        ]
-      ]
-    },
-    "guide page": {
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "_build_guide_page"
-        ],
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "Controls & Guide"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "guideView"
-        ],
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "Controls & Guide"
-        ]
-      ],
-      "windows": [
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "BuildGuidePage"
-        ],
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "Controls & Guide"
-        ]
-      ]
-    },
-    "appearance": {
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "_set_theme"
-        ],
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "set-theme"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "preferredColorScheme"
-        ],
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "Appearance"
-        ]
-      ],
-      "windows": [
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "ShowLauncherMenu"
-        ],
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "Theme.Forced"
-        ]
-      ]
-    },
-    "logs": {
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "_on_open_logs_clicked"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "openLogsFolder"
-        ],
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "openNetworkLog"
-        ]
-      ],
-      "windows": [
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "Open Logs Folder"
-        ],
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "Open Network Log"
-        ]
-      ]
-    },
-    "updates": {
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "check-updates"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "checkForUpdates"
-        ]
-      ],
-      "windows": [
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "CheckUpdatesAsync"
-        ]
-      ]
-    },
-    "PsyNet 2 online play": {
-      "windows": [
-        [
-          "platforms/windows/launcher/PsyCoopCore.cs",
-          "PSYCOOP_DIRECTORY"
-        ],
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "Keep my IP private from other players"
-        ],
-        [
-          "platforms/windows/launcher/PsyCoopCore.cs",
-          "PSYRELAY1|LIST3"
-        ],
-        [
-          "platforms/windows/launcher/PsyCoopCore.cs",
-          "PSYCOOP_RELAY_ONLY"
-        ]
-      ],
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "PSYCOOP_DIRECTORY"
-        ],
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "Keep my IP private from other players"
-        ],
-        [
-          "launcher/psycoopdx_launcher/network_helpers.py",
-          "PSYRELAY1|LIST3"
-        ],
-        [
-          "launcher/psycoopdx_launcher/core.py",
-          "PSYCOOP_RELAY_ONLY"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "PSYCOOP_DIRECTORY"
-        ],
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "Keep my IP private from other players"
-        ],
-        [
-          "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift",
-          "PSYRELAY1|LIST3"
-        ],
-        [
-          "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift",
-          "PSYCOOP_RELAY_ONLY"
-        ]
-      ]
-    },
-    "in-game menu": {
-      "linux": [
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "\"In-Game Menu\""
-        ],
-        [
-          "launcher/psycoopdx_launcher/__main__.py",
-          "self._launch_hosting(\"menu\")"
-        ]
-      ],
-      "macos": [
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "\"In-Game Menu\""
-        ],
-        [
-          "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "hostAndLaunch(mode: \"menu\")"
-        ]
-      ],
-      "windows": [
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "\"In-Game Menu\""
-        ],
-        [
-          "platforms/windows/launcher/LauncherForm.cs",
-          "LaunchHost(\"menu\")"
-        ]
-      ]
-    },
     "start straight into the game": {
       "linux": [
         [
           "launcher/psycoopdx_launcher/starter.py",
-          "def update_if_wanted"
+          "def start_game"
         ],
         [
           "launcher/psycoopdx_launcher/__main__.py",
@@ -342,21 +14,185 @@
       "macos": [
         [
           "platforms/macos/Sources/PsyCoopDX/Starter.swift",
-          "static func updateIfWanted"
+          "static func startGame"
         ],
         [
           "platforms/macos/Sources/PsyCoopDX/App.swift",
-          "Starter.startGame()"
+          "Starter.startGame("
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/Starter.cs",
+          "public static string StartGame"
+        ],
+        [
+          "platforms/windows/launcher/Program.cs",
+          "Starter.StartGame("
+        ]
+      ]
+    },
+    "in-game menu": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/starter.py",
+          "LauncherConfig(mode=\"menu\")"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "mode: \"menu\""
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/Starter.cs",
+          "Mode = \"menu\""
+        ]
+      ]
+    },
+    "updates": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/starter.py",
+          "def update_if_wanted"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "static func updateIfWanted"
         ]
       ],
       "windows": [
         [
           "platforms/windows/launcher/Starter.cs",
           "public static bool UpdateIfWanted"
+        ]
+      ]
+    },
+    "join links reach the game": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/starter.py",
+          "cfg.join ="
+        ],
+        [
+          "launcher/psycoopdx_launcher/core.py",
+          "PSYCOOP_JOIN="
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "cfg.joinInvite ="
+        ],
+        [
+          "platforms/macos/Sources/LauncherCore/PsyCoopCore.swift",
+          "env[\"PSYCOOP_JOIN\"]"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/Starter.cs",
+          "JoinInvite = joinInvite"
+        ],
+        [
+          "platforms/windows/launcher/PsyCoopCore.cs",
+          "\"join = \""
+        ]
+      ]
+    },
+    "Discord join": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/starter.py",
+          "def wait_for_discord_invite"
+        ],
+        [
+          "launcher/psycoopdx_launcher/__main__.py",
+          "register_launch_handler()"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "static func waitForDiscordInvite"
+        ],
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "registerLaunchHandler()"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/Starter.cs",
+          "public static string WaitForDiscordInvite"
         ],
         [
           "platforms/windows/launcher/Program.cs",
-          "hidden.StartInGameMenu()"
+          "RegisterLaunchHandler()"
+        ]
+      ]
+    },
+    "choose the game folder": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/dialogs.py",
+          "def choose_game_folder"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "NSOpenPanel()"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/Starter.cs",
+          "FolderPicker.Select"
+        ]
+      ]
+    },
+    "PsyNet 2 online play": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/starter.py",
+          "def discover_directory"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/Starter.swift",
+          "static func discoverDirectory"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/Starter.cs",
+          "PsyCoopCore.DefaultDirectory()"
+        ]
+      ]
+    },
+    "start errors": {
+      "linux": [
+        [
+          "launcher/psycoopdx_launcher/dialogs.py",
+          "def show_error"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/PsyCoopDX/App.swift",
+          "Couldn't start Psychonauts"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/Program.cs",
+          "Couldn't start Psychonauts"
         ]
       ]
     }

@@ -1,18 +1,26 @@
-"""What the launcher does when it's started without --launcher.
+"""What PsyCoopDX does when it's opened. There's no launcher window.
 
 It installs a verified update if the player wants it, then starts the game on its own multiplayer
-menu (docs/in-game-menu.md). Multiplayer settings live in the game. The launcher window only opens
-for --launcher, for a join from Discord or an invite, and when the game can't be started.
+menu (docs/in-game-menu.md). Multiplayer settings live in the game; docs/launcher-to-game.md lists
+where the old launcher's options went.
 """
 from __future__ import annotations
 
 import dataclasses
 import os
+import threading
 import urllib.request
 from pathlib import Path
 
 from . import TAG_VERSION
-from .core import LauncherConfig, is_flatpak, launch_psychonauts, load_launcher_prefs, resolve_game_dir
+from .core import (
+    LauncherConfig,
+    is_flatpak,
+    launch_psychonauts,
+    load_launcher_prefs,
+    resolve_game_dir,
+    save_launcher_prefs,
+)
 from .network_helpers import parse_host_port
 from .updater import (
     check_for_update,
@@ -138,6 +146,10 @@ def menu_config(prefs: dict, directory: str) -> LauncherConfig:
         except (TypeError, ValueError):
             continue
         setattr(cfg, field.name, value)
+    # Keep My IP Private is on unless the player turned it off, as in the old launcher
+    cfg.relay_only = bool(prefs.get("relay_only", True))
+    # The old Host page's Online or LAN choice, online unless the player picked LAN
+    cfg.play_online = str(prefs.get("host_conn_mode", "relay")) not in ("lan", "direct")
     cfg.name = str(prefs.get("player_name") or cfg.name)
     cfg.room_code = ""
     cfg.lobby_password = ""
@@ -149,15 +161,51 @@ def menu_config(prefs: dict, directory: str) -> LauncherConfig:
     return cfg
 
 
-def start_game(game_dir_arg: str | None) -> str | None:
+GAME_NOT_FOUND = "Psychonauts wasn't found."
+
+
+def is_game_dir(path: Path) -> bool:
+    return (path / "Psychonauts").is_file() or (path / "Psychonauts.exe").is_file()
+
+
+def remember_game_dir(path: Path) -> None:
+    """Saves the folder the player chose, as the launcher's Browse did."""
+    prefs = load_launcher_prefs()
+    prefs["game_dir"] = str(path)
+    save_launcher_prefs(prefs)
+
+
+def wait_for_discord_invite(timeout: float = 15.0) -> str | None:
+    """The invite Discord hands over when a friend pressed Join and Discord started PsyCoopDX."""
+    from . import discord_join
+
+    got: list[str] = []
+    done = threading.Event()
+
+    def on_invite(invite: str) -> None:
+        got.append(invite)
+        done.set()
+
+    listener = discord_join.start_listener(on_invite)
+    if listener is None:
+        return None
+    done.wait(timeout)
+    listener.stop()
+    return got[0] if got else None
+
+
+def start_game(game_dir_arg: str | None, join: str | None = None) -> str | None:
     """Starts the game on its menu and waits for it, because a Flatpak sandbox ends with this
-    process. Returns why it couldn't start, or None once the game has run."""
+    process. `join` is a psycoop:// link or invite the game joins once its menu loads.
+    Returns why it couldn't start, or None once the game has run."""
     prefs = load_launcher_prefs()
     game_dir = resolve_game_dir(game_dir_arg or prefs.get("game_dir") or None)
-    if not ((game_dir / "Psychonauts").is_file() or (game_dir / "Psychonauts.exe").is_file()):
-        return "Psychonauts wasn't found. Choose its folder in the launcher, then choose In-Game Menu."
+    if not is_game_dir(game_dir):
+        return GAME_NOT_FOUND
     try:
-        proc = launch_psychonauts(game_dir, menu_config(prefs, discover_directory()))
+        cfg = menu_config(prefs, discover_directory())
+        cfg.join = (join or "").strip()
+        proc = launch_psychonauts(game_dir, cfg)
     except Exception as exc:  # noqa: BLE001
         return str(exc)
     proc.wait()

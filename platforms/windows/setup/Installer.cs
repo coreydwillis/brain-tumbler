@@ -217,6 +217,7 @@ namespace PsyCoopDX
 
             if (RegisteredFor(ProductInfo.UninstallKey, dir))
                 Registry.CurrentUser.DeleteSubKeyTree(ProductInfo.UninstallKey, false);
+            RemoveInviteLinks(dir);
             log("Removed Windows Apps & Features entry.");
             log("Uninstall complete. Your settings in AppData were preserved.");
         }
@@ -274,6 +275,44 @@ namespace PsyCoopDX
                 k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 k.SetValue("EstimatedSize", kb, RegistryValueKind.DWord);
             }
+            RegisterInviteLinks(Path.Combine(dir, ProductInfo.ExeName));
+        }
+
+        const string InviteLinkKey = @"Software\Classes\psycoop";
+
+        // psycoop:// links open PsyCoopDX, from the first click. PsyCoopDX writes the same on each start,
+        // in case it was moved.
+        static void RegisterInviteLinks(string exe)
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(InviteLinkKey))
+                {
+                    k.SetValue("", "URL:PsyCoopDX invite");
+                    k.SetValue("URL Protocol", "");
+                    using (var icon = k.CreateSubKey("DefaultIcon")) icon.SetValue("", "\"" + exe + "\",0");
+                    using (var cmd = k.CreateSubKey(@"shell\open\command"))
+                        cmd.SetValue("", "\"" + exe + "\" --join \"%1\"");
+                }
+            }
+            catch (Exception) { }
+        }
+
+        // Takes the psycoop:// link away, but only if it still opens this copy of PsyCoopDX
+        static void RemoveInviteLinks(string dir)
+        {
+            try
+            {
+                string command;
+                using (var k = Registry.CurrentUser.OpenSubKey(InviteLinkKey + @"\shell\open\command"))
+                    command = k == null ? null : k.GetValue("") as string;
+                if (command == null) return;
+                var exe = command.TrimStart('"');
+                var end = exe.IndexOf('"');
+                if (end > 0) exe = exe.Substring(0, end);
+                if (IsInside(exe, dir)) Registry.CurrentUser.DeleteSubKeyTree(InviteLinkKey, false);
+            }
+            catch (Exception) { }
         }
 
         void DeleteShortcut(string lnk, string dir)

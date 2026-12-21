@@ -36,25 +36,25 @@ Open **psycoopdx** from your application menu or via **Nebula GOG**.
 
 ## 2. How to Join a Game
 
-The launcher opens on **Join Game** and automatically loads public rooms from the community PsyNet 2 directory.
+PsyCoopDX starts Psychonauts on its main menu, the brain. Walk Raz to the left door, **Join a Game**. It lists public rooms from the community PsyNet 2 directory.
 
-- **Online (PsyNet) - Default:** Pick a room under **Public Online Lobbies** and click **Join**, or paste a short room code (such as `CAMP-571`) or invite string and click **Join & Launch**. Direct P2P via libjuice/ICE is used automatically, with encrypted relay fallback if a router blocks direct UDP. No port forwarding or VPN is needed.
-- **LAN / Direct IP:** Switch the connection mode to **LAN / Direct IP** to see automatic Wi-Fi lobbies (`UDP 27778`), or paste a `PSY-...` invite code or `IP:Port` for local network or Tailscale play.
-- **Custom Server:** If you are connecting to a private PsyNet 2 server instead of the community directory, expand **Advanced: Custom Server & Local Relay** to enter its address.
+- **Online (default):** Pick a room. **Search**, **Show** and **Sort** narrow a long list. Or choose **Join by Code** and type a short room code (such as `CAMP-571`) or invite. Direct P2P via libjuice/ICE is used automatically, with encrypted relay fallback if a router blocks direct UDP. No port forwarding or VPN is needed.
+- **Local Servers:** Shows games on your Wi-Fi (`UDP 27778`). **Join by Code** also takes a `PSY-...` invite code or `IP:Port` for local network or Tailscale play.
+- **Custom Server:** To use a private PsyNet 2 server instead of the community directory, set **PsyNet Server** in Options (middle door).
 
-Set your display name and character (100 playable characters) anytime in **Your Profile**.
+Set your name and character (100 playable characters) at the middle door, **Character & Options**.
 
 ---
 
 ## 3. How to Host a Game
 
-1. Open **Host Game**.
-2. Choose your **Gamemode** (`Co-op Campaign`, `Free-Roam Hangout`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`).
-3. Pick your connection mode:
-   - **Online (PsyNet)** (default): registers your room on the community PsyNet 2 directory with a short room code like `CAMP-571`. Choose whether to list it publicly or keep it unlisted, and optionally set a lobby password.
-   - **LAN / Direct IP**: broadcasts on your local Wi-Fi (`UDP 27778`) and provides a `PSY-...` invite code for LAN or Tailscale play.
-4. Optional: toggle **Always-On Host Mode (Dedicated Lobby)** if you want to leave a 24/7 lobby running with auto-rotating party modes (`/playlist`) and player voting (`/vote`).
-5. Click **Copy Code** to share your room code or invite with friends, then click **Host & Launch**.
+1. Walk to the right door, **Host a Game**.
+2. Choose the **Mode** (`Co-op Campaign`, `Free-Roam Hangout`, `Psychic Battle Royale`, `Hide & Seek`, `Psychic Tag`, `Figment Hunt`, `King of the Mind`, `Mental Race`, `Censor Infection`, `Boss Rush`, `Psychic Crown`, `Floor Is Lava`, `Psychic Freeze Tag`, `Psychic Hot Potato`, or `Psychic Bounty Hunt`).
+3. Choose **Play Online**:
+   - **On** (default): registers your room on the community PsyNet 2 directory with a short room code like `CAMP-571`. Choose whether to **Show in Public List**, and optionally set a **Password**.
+   - **Off**: a local game on your Wi-Fi (`UDP 27778`), which friends can also reach by `PSY-...` invite code for LAN or Tailscale play.
+4. Optional: in **Rules**, turn on **Always-On Host** to leave a 24/7 lobby running with auto-rotating party modes (`/playlist`) and player voting (`/vote`).
+5. Choose **Start Hosting**. In the game, `/invite` or the quick menu shows the room code to share.
 
 ---
 
@@ -67,4 +67,4 @@ Set your display name and character (100 playable characters) anytime in **Your 
 - `B`: Emote Wheel. Point with the mouse and click.
 - `E`: Enter Hub and World Portals.
 
-Check the **Controls & Guide** tab in the launcher for the full key list.
+**Help** at the middle door lists the keys, and `/help` in chat lists every command.

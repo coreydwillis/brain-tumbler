@@ -29,11 +29,13 @@ namespace PsyCoopDX
         public int RelayPort = 27779;
         public string RoomCode = "";
         public string HostFingerprint = ""; // the game then joins only the host the invite came from
+        public string JoinInvite = ""; // menu mode: an invite or psycoop:// link the game joins once its menu loads
         public string ServerName = "";
         public bool RelayOnly;
         public bool DedicatedHost;
         public bool DedicatedServer;
         public bool PublicListing = true;
+        public bool PlayOnline; // menu mode: Host starts online
         public string Password = "";
         public bool UnlockAllPowers = false;
         public bool UnlockAllItems = false;
@@ -1227,8 +1229,10 @@ namespace PsyCoopDX
                 "relay_port = " + Clamp(opts.RelayPort, 1, 65535),
                 "room_code = " + rCode,
                 "host_fingerprint = " + Regex.Replace(opts.HostFingerprint ?? "", @"[^A-Za-z0-9]", ""),
+                "join = " + SanitizeIniValue(ExtractShareInvite(opts.JoinInvite ?? ""), 160),
                 "server_name = " + sName,
                 "public_listing = " + (opts.PublicListing ? "true" : "false"),
+                "play_online = " + (opts.PlayOnline ? "true" : "false"),
                 "dedicated_host = " + (opts.DedicatedHost ? "1" : "0"),
                 "dedicated_server = " + (opts.DedicatedServer ? "1" : "0"),
                 "server_console = ", // only psycoopdx-server (Linux) uses a console folder

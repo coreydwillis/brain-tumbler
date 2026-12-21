@@ -1,15 +1,9 @@
 # Platform parity
 
-The feature contract in `parity/features.json` records user-facing capabilities and source evidence for Linux, macOS, and Windows. Run `python scripts/check_parity.py` from the repository root. The checker fails when a platform or its declared evidence is missing and publishes source locations in the GitHub Actions summary.
+PsyCoopDX has no launcher window. On each system a small starter installs updates, then starts Psychonauts on its own multiplayer menu (docs/in-game-menu.md). `parity/features.json` records what each starter does on Linux, macOS and Windows, with source evidence. Run `python scripts/check_parity.py` from the repository root. The checker fails when a platform or its evidence is missing, and publishes source locations in the GitHub Actions summary.
 
-Native build and unit-test jobs remain in the repository's existing CI workflow. Windows also runs the launcher with `--navigation-test` where supported. These checks cover page visibility and navigation state. They do not establish visual equivalence, accessibility compliance, or successful interaction with a running game. Review native builds on each OS for layout, keyboard access, scaling, and real operations.
+When you add something to a starter, add it to the contract for all three systems. Use more than one evidence entry when a feature has both a caller and a handler. Avoid evidence that is only a comment or documentation.
 
-When adding a feature, update the contract with the UI entry points and relevant action handlers for each platform. Use multiple evidence entries to check both the visible control and its handler. Record intentional OS-specific behavior in the feature description or platform notes. Avoid evidence consisting only of comments or documentation.
+The parity workflow also builds the macOS starter and runs its tests, compiles the Linux sources and runs their tests, and validates the Linux desktop and AppStream files. The Windows starter is built and installed in the CI Build workflow. None of these start the game: try the builds on each system for real use.
 
-Windows CI also renders each launcher page in light and dark themes, validates the PNG set, and uploads it for visual review. Captures use WinForms rendering and do not verify GPU output or compare pixels across operating systems.
-
-The parity workflow also builds the SwiftUI frontend on macOS, compiles Linux frontend sources, and exercises the Windows UI. Existing CI runs the platform builds and shared behavioral tests. Windows capture artifacts support manual visual review.
-
-## Linux baseline
-
-The Linux UI job runs GTK under Xvfb with an empty home directory. It checks startup, uncaught Python exceptions, window dimensions and rendered colors, and uploads a screenshot and log. Compare the GTK artifact with the Windows captures and review the SwiftUI build when a page changes. AppStream and desktop validation run in the same job.
+docs/launcher-to-game.md lists every option the old launcher windows had and where it lives now.

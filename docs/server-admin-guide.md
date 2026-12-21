@@ -43,7 +43,7 @@ Any connected player can start a 20-second majority vote:
 
 ## Always-On Dedicated Host Mode
 
-You can run a 24/7 community lobby from a spare Windows, Linux, or macOS PC (such as a laptop or mini-PC) by enabling the **Always-On Host Mode (Dedicated Lobby)** toggle in the launcher (or setting `dedicated_host = true` in `psycoopdx.ini` / `PSYCOOP_DEDICATED_HOST=1`).
+You can run a 24/7 community lobby from a spare Windows, Linux, or macOS PC (such as a laptop or mini-PC) by turning on **Always-On Host** in the in-game Host panel's **Rules** (or setting `dedicated_host = true` in `psycoopdx.ini` / `PSYCOOP_DEDICATED_HOST=1`).
 
 When enabled on a Host:
 

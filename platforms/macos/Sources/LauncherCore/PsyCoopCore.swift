@@ -143,10 +143,13 @@ public struct CoopLaunchConfig: Sendable {
     public var roomCode: String
     /// From an invite's #FINGERPRINT. With it, the game joins only the host the invite came from.
     public var hostFingerprint = ""
+    /// Menu mode only: an invite or psycoop:// link the game joins once its menu loads
+    public var joinInvite = ""
     public var serverName: String
     public var lobbyPassword: String
     public var relayOnly = false
     public var publicListing: Bool
+    public var playOnline = false // menu mode: Host starts online
     public var unlockAllPowers: Bool
     public var unlockAllItems: Bool
     public var hubWarpPortal: Bool
@@ -1453,10 +1456,12 @@ public enum GameLauncher {
         let safeRoomCode = String(config.roomCode.unicodeScalars.filter { allowedRoomChars.contains($0) }).prefix(32)
         env["PSYCOOP_ROOM_CODE"] = String(safeRoomCode)
         env["PSYCOOP_HOST_FINGERPRINT"] = String(config.hostFingerprint.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(16))
+        env["PSYCOOP_JOIN"] = String(config.joinInvite.filter { $0.isASCII && !$0.isNewline && $0 != "\0" }.prefix(160))
         env["PSYCOOP_SERVER_NAME"] = cleanEnv(config.serverName, maxLen: 48).replacingOccurrences(of: "|", with: "-")
         env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
         if config.relayOnly { env["PSYCOOP_RELAY_ONLY"] = "1" }
         env["PSYCOOP_PUBLIC"] = config.publicListing ? "1" : "0"
+        env["PSYCOOP_PLAY_ONLINE"] = config.playOnline ? "1" : "0"
         env["PSYCOOP_UNLOCK_ALL_POWERS"] = config.unlockAllPowers ? "1" : "0"
         env["PSYCOOP_UNLOCK_ALL_ITEMS"] = config.unlockAllItems ? "1" : "0"
         env["PSYCOOP_HUB_PORTAL"] = config.hubWarpPortal ? "1" : "0"

@@ -471,9 +471,11 @@ class LauncherConfig:
     relay_port: int = 27779
     room_code: str = ""
     host_fingerprint: str = ""  # from an invite's #FINGERPRINT; the game then joins only that host
+    join: str = ""  # menu mode: an invite or psycoop:// link the game joins once its menu loads
     server_name: str = ""
     lobby_password: str = ""
     public_listing: bool = True
+    play_online: bool = False  # menu mode: Host starts online
     relay_only: bool = False
     unlock_all_powers: bool = False
     unlock_all_items: bool = False
@@ -725,8 +727,10 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"relay_port = {relay_port}\n"
         f"room_code = {room_code}\n"
         f"host_fingerprint = {host_fingerprint}\n"
+        f"join = {sanitize_ini_value(cfg.join, 160)}\n"
         f"server_name = {server_name}\n"
         f"public_listing = {'true' if cfg.public_listing else 'false'}\n"
+        f"play_online = {'true' if cfg.play_online else 'false'}\n"
         f"unlock_all_powers = {'true' if cfg.unlock_all_powers else 'false'}\n"
         f"unlock_all_items = {'true' if cfg.unlock_all_items else 'false'}\n"
         f"hub_warp_portal = {'true' if cfg.hub_warp_portal else 'false'}\n"
@@ -957,10 +961,12 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         f"PSYCOOP_RELAY_PORT={safe_relay_port}",
         f"PSYCOOP_ROOM_CODE={safe_room_code}",
         f"PSYCOOP_HOST_FINGERPRINT={safe_fingerprint}",
+        f"PSYCOOP_JOIN={sanitize_ini_value(cfg.join, 160)}",
         f"PSYCOOP_SERVER_NAME={safe_server_name}",
         f"PSYCOOP_PASSWORD={safe_password}",
         f"PSYCOOP_RELAY_ONLY={'1' if cfg.relay_only or os.environ.get('PSYCOOP_RELAY_ONLY') == '1' else '0'}",
         f"PSYCOOP_PUBLIC={'1' if cfg.public_listing else '0'}",
+        f"PSYCOOP_PLAY_ONLINE={'1' if cfg.play_online else '0'}",
         f"PSYCOOP_UNLOCK_ALL_POWERS={'1' if cfg.unlock_all_powers else '0'}",
         f"PSYCOOP_UNLOCK_ALL_ITEMS={'1' if cfg.unlock_all_items else '0'}",
         f"PSYCOOP_HUB_PORTAL={'1' if cfg.hub_warp_portal else '0'}",
