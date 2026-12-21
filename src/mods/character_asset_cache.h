@@ -868,7 +868,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v15";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v16";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -922,7 +922,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         {"BVMA.ppf", "characters/matador.plb"},
         {"WWMA.ppf", "characters/napoleon.plb"},
         {"BVES.ppf", "characters/bv_raz.plb"},
-        {"CABH.ppf", "characters/janitorninja.plb"},
+        {"CAJA.ppf", "characters/janitorninja.plb"},
         {"CALI.ppf", "characters/janitorcook.plb"},
         {"MCTC.ppf", "characters/kidcoach.plb"},
         {"BVRB.ppf", "characters/luchalibre_cobra.plb"},
@@ -935,7 +935,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         {"CAKC.ppf", "characters/kitty.plb"},
         {"CAKC.ppf", "characters/franke.plb"},
         {"CABH.ppf", "characters/clem.plb"},
-        {"CABH.ppf", "characters/janitorscoutmaster.plb"},
+        {"CAMA.ppf", "characters/janitorscoutmaster.plb"},
         {"CABH.ppf", "characters/janitorskipper.plb"},
         {"BVRB.ppf", "characters/luchalibre_tiger.plb"},
         {"BVRB.ppf", "characters/luchalibre_dragon.plb"},
@@ -964,6 +964,38 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         {"SACU.ppf", "characters/megacensor.plb"},
         {"CAGP.ppf", "characters/squirrel.plb"},
         {"CAGP.ppf", "characters/salamander.plb"},
+        {"BVRB.ppf", "characters/bvpaintercollie.plb"},
+        {"BVRB.ppf", "characters/bvpainterdalmation.plb"},
+        {"BVRB.ppf", "characters/bvpainterstbernard.plb"},
+        {"BVMA.ppf", "characters/flamencodancer.plb"},
+        {"SACU.ppf", "characters/censorlevel2.plb"},
+        {"SACU.ppf", "characters/censorsuicide.plb"},
+        {"ASLB.ppf", "characters/pokeylope.plb"},
+        {"MMI2.ppf", "characters/milkman_andmilkcrate.plb"},
+        {"MIFL.ppf", "characters/dancera.plb"},
+        {"MIFL.ppf", "characters/dancerb.plb"},
+        {"MIMM.ppf", "characters/dancerd.plb"},
+        {"MIFL.ppf", "characters/dancere.plb"},
+        {"LOMA.ppf", "characters/lfcminizealot.plb"},
+        {"LOMA.ppf", "characters/lowrezlfcpoliceman.plb"},
+        {"LOMA.ppf", "characters/lowrezlfcwoman.plb"},
+        {"LOMA.ppf", "characters/lowrezlfctophat.plb"},
+        {"THMS.ppf", "characters/hound.plb"},
+        {"THMS.ppf", "characters/thistle.plb"},
+        {"THMS.ppf", "characters/flower.plb"},
+        {"THMS.ppf", "characters/puppies.plb"},
+        {"THMS.ppf", "characters/harpie.plb"},
+        {"THMS.ppf", "characters/birdie.plb"},
+        {"WWMA.ppf", "characters/ww_bucketofsnails.plb"},
+        {"WWMA.ppf", "characters/ww_carpenter.plb"},
+        {"WWMA.ppf", "characters/ww_militia.plb"},
+        {"WWMA.ppf", "characters/ww_soldier.plb"},
+        {"WWMA.ppf", "characters/walkingcannon.plb"},
+        {"MIFL.ppf", "characters/demon.plb"},
+        {"ASUP.ppf", "characters/as_rat.plb"},
+        {"MCTC.ppf", "characters/meatcircus_bunny.plb"},
+        {"CABH.ppf", "characters/seagull.plb"},
+        {"ASLB.ppf", "characters/crow.plb"},
     };
 
     // Group by source .ppf so each packfile is only read once
@@ -1036,6 +1068,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         pkg_path = work_resource_dir.parent_path() / "Psychonautsdata2.pkg";
     }
     std::ifstream pkg_in(pkg_path, std::ios::binary);
+    // Stays false if any animation the game has could not be copied, so the next launch tries again.
+    // An animation that no .apf lists is not a failure: that copy of the game doesn't have it.
+    bool anims_copied = pkg_in.is_open();
     if (pkg_in.is_open()) {
         struct AnimSource {
             const char* apf_name;
@@ -1372,6 +1407,122 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"CAGP.apf", "anims/squirrel/sq_sit_to_stand.jan"},
             {"CAGP.apf", "anims/salamander/idle.jan"},
             {"CAGP.apf", "anims/salamander/run.jan"},
+            {"BVMA.apf", "anims/flamencodancer/fldancer_breathe.jan"},
+            {"BVMA.apf", "anims/flamencodancer/fldancer_dance.jan"},
+            {"BVMA.apf", "anims/flamencodancer/cheerleader_cheer.jan"},
+            {"BVMA.apf", "anims/flamencodancer/fldancer_throwrose.jan"},
+            {"BVES.apf", "anims/flamencodancer/lampita_cry.jan"},
+            {"SACU.apf", "anims/censor2l/idle.jan"},
+            {"SACU.apf", "anims/censor2l/run.jan"},
+            {"SACU.apf", "anims/censor2l/jump_loop.jan"},
+            {"SACU.apf", "anims/censor2l/shoot_attack.jan"},
+            {"SACU.apf", "anims/censor2l/staggerfront.jan"},
+            {"SACU.apf", "anims/censor2l/clipboardsweep.jan"},
+            {"SACU.apf", "anims/censor2l/jump_end.jan"},
+            {"SACU.apf", "anims/censor1l/melee4.jan"},
+            {"ASLB.apf", "anims/pokeylope/pokeylope_idle.jan"},
+            {"ASLB.apf", "anims/pokeylope/pokeylope_walk.jan"},
+            {"ASLB.apf", "anims/pokeylope/pokeylope_flail.jan"},
+            {"ASLB.apf", "anims/pokeylope/pokeylopelookatcake.jan"},
+            {"ASGR.apf", "anims/boyd/boydchalk_psireact.jan"},
+            {"MMI2.apf", "anims/boyd/boydchalk_rant02.jan"},
+            {"MMI2.apf", "anims/boyd/idle2.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_idle.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_strut.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_psi_float.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_cheering.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_chillin.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_psi_react.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_dee_lite_dance_loop.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_psi_float_landing.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_cheering_extended.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_bubble_taunt.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_swinging_arms_loop.jan"},
+            {"MIFL.apf", "anims/milladancers/dancer_groovin.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/lfcmini_idle.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/lfcmini_run.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/lfcmini_freedom.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/lfcmini_talk2.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/idle1.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/lfc_run_policeman.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/zealot_jump.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/zealot_pointr.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/zealot_breathe.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/lfc_tumble.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/zealot_talk.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/idle1_woman.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/lfc_run_woman.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/lfc_tumble_woman.jan"},
+            {"LOMA.apf", "anims/lungfish_citizens/lfc_run.jan"},
+            {"THMS.apf", "anims/hounds/houndidle.jan"},
+            {"THMS.apf", "anims/hounds/houndrun.jan"},
+            {"THMS.apf", "anims/hounds/houndattack.jan"},
+            {"THMS.apf", "anims/hounds/hounddamagefront.jan"},
+            {"THMS.apf", "anims/hounds/fireblast_loop.jan"},
+            {"THMS.apf", "anims/thistles/thistleidle.jan"},
+            {"THMS.apf", "anims/thistles/thistlewalk.jan"},
+            {"THMS.apf", "anims/thistles/act1_loop.jan"},
+            {"THMS.apf", "anims/thistles/thistlebasicmelee.jan"},
+            {"THMS.apf", "anims/thistles/thistledizzy.jan"},
+            {"THMS.apf", "anims/thistles/thistletalk.jan"},
+            {"THMS.apf", "anims/thistles/act2_loop.jan"},
+            {"THMS.apf", "anims/thistles/act3_loop.jan"},
+            {"THMS.apf", "anims/flowers/breathe.jan"},
+            {"THMS.apf", "anims/flowers/flowwalk2.jan"},
+            {"THMS.apf", "anims/flowers/act1_loop.jan"},
+            {"THMS.apf", "anims/flowers/flowtalk2.jan"},
+            {"THMS.apf", "anims/flowers/flowerflinch.jan"},
+            {"THMS.apf", "anims/flowers/flowdance2.jan"},
+            {"THMS.apf", "anims/flowers/flowtalk.jan"},
+            {"THMS.apf", "anims/flowers/act2_loop.jan"},
+            {"THMS.apf", "anims/flowers/act3_loop.jan"},
+            {"THMS.apf", "anims/puppies/idle.jan"},
+            {"THMS.apf", "anims/puppies/puppiesprance.jan"},
+            {"THMS.apf", "anims/puppies/puppieslick.jan"},
+            {"THMS.apf", "anims/puppies/flinch.jan"},
+            {"THMS.apf", "anims/harpies/harpiesflying.jan"},
+            {"THMS.apf", "anims/harpies/harpiesyankuploop.jan"},
+            {"THMS.apf", "anims/harpies/harpiesshoot.jan"},
+            {"THMS.apf", "anims/harpies/harpiesdropdownprep.jan"},
+            {"THMS.apf", "anims/harpies/harpiesscreamloop.jan"},
+            {"THMS.apf", "anims/birdies/flying.jan"},
+            {"THMS.apf", "anims/birdies/flinch.jan"},
+            {"WWMA.apf", "anims/ww_walkingcannon/idlea.jan"},
+            {"WWMA.apf", "anims/ww_walkingcannon/walk.jan"},
+            {"WWMA.apf", "anims/ww_walkingcannon/shoot.jan"},
+            {"WWMA.apf", "anims/ww_walkingcannon/flincha_start.jan"},
+            {"WWMA.apf", "anims/ww_walkingcannon/retreat.jan"},
+            {"MIFL.apf", "anims/demon/demon_breathe_arms.jan"},
+            {"MIFL.apf", "anims/demon/demon_walk_fwd.jan"},
+            {"MIFL.apf", "anims/demon/demon_rise.jan"},
+            {"MIFL.apf", "anims/demon/demon_attack_arms.jan"},
+            {"MIFL.apf", "anims/demon/demon_shock.jan"},
+            {"MIFL.apf", "anims/demon/demon_arms_out.jan"},
+            {"ASUP.apf", "anims/as_rat/idle.jan"},
+            {"ASUP.apf", "anims/as_rat/run.jan"},
+            {"ASUP.apf", "anims/as_rat/confusion.jan"},
+            {"ASUP.apf", "anims/as_rat/invisiblereaction.jan"},
+            {"MCTC.apf", "anims/meatcircus_bunny/alert_idle.jan"},
+            {"MCTC.apf", "anims/meatcircus_bunny/jump.jan"},
+            {"MCTC.apf", "anims/meatcircus_bunny/bunnyfly_loop.jan"},
+            {"MCTC.apf", "anims/meatcircus_bunny/pickupidle_eartwitch.jan"},
+            {"MCTC.apf", "anims/meatcircus_bunny/confusion.jan"},
+            {"MCTC.apf", "anims/meatcircus_bunny/eartwitch_idle.jan"},
+            {"MCTC.apf", "anims/meatcircus_bunny/fly_land.jan"},
+            {"CABH.apf", "anims/seagull/lookaround01.jan"},
+            {"CABH.apf", "anims/seagull/walk.jan"},
+            {"CABH.apf", "anims/seagull/fly.jan"},
+            {"CABH.apf", "anims/seagull/peckfish.jan"},
+            {"CABH.apf", "anims/seagull/confusion_loop.jan"},
+            {"CABH.apf", "anims/seagull/lookaround02.jan"},
+            {"CABH.apf", "anims/seagull/land.jan"},
+            {"ASLB.apf", "anims/crows/stand.jan"},
+            {"ASLB.apf", "anims/crows/hop.jan"},
+            {"ASLB.apf", "anims/crows/fly_loop.jan"},
+            {"ASLB.apf", "anims/crows/peckingground.jan"},
+            {"ASLB.apf", "anims/crows/alarmed.jan"},
+            {"ASLB.apf", "anims/crows/lookaround.jan"},
+            {"ASLB.apf", "anims/crows/fly_end.jan"},
             // Emote Wheel gestures (see emote_tables.h)
             {"BBA1.apf", "anims/campkids/talk_hand_rt.jan"},
             {"CABU.apf", "anims/campkids/laugh01.jan"},
@@ -1460,6 +1611,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         for (const auto& kv : anims_by_apf) {
             std::vector<std::uint8_t> apf;
             const bool loaded_apf = detail::read_file_bytes(pack_dir / kv.first, apf);
+            if (!loaded_apf && std::filesystem::exists(pack_dir / kv.first, ec)) anims_copied = false;
             const auto idx = loaded_apf ? detail::index_apf_anims(apf)
                                         : std::unordered_map<std::string, detail::ApfAnimEntry>{};
             for (const auto& anim_rel : kv.second) {
@@ -1474,10 +1626,11 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
                 pkg_in.clear();
                 pkg_in.seekg(static_cast<std::streamoff>(ait->second.pkg_offset), std::ios::beg);
                 if (pkg_in.read(reinterpret_cast<char*>(buf.data()),
-                                static_cast<std::streamsize>(ait->second.pkg_size))) {
-                    if (detail::write_file_bytes(out_anim, buf.data(), buf.size())) {
-                        ++stats.anims_written;
-                    }
+                                static_cast<std::streamsize>(ait->second.pkg_size)) &&
+                    detail::write_file_bytes(out_anim, buf.data(), buf.size())) {
+                    ++stats.anims_written;
+                } else {
+                    anims_copied = false;
                 }
             }
         }
@@ -1487,7 +1640,10 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
                 if (missing_anims.empty()) break;
                 if (!entry.is_regular_file() || entry.path().extension() != ".apf") continue;
                 std::vector<std::uint8_t> apf;
-                if (!detail::read_file_bytes(entry.path(), apf)) continue;
+                if (!detail::read_file_bytes(entry.path(), apf)) {
+                    anims_copied = false;
+                    continue;
+                }
                 const auto idx = detail::index_apf_anims(apf);
                 for (auto it = missing_anims.begin(); it != missing_anims.end();) {
                     auto ait = idx.find(*it);
@@ -1496,10 +1652,11 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
                         pkg_in.clear();
                         pkg_in.seekg(static_cast<std::streamoff>(ait->second.pkg_offset), std::ios::beg);
                         if (pkg_in.read(reinterpret_cast<char*>(buf.data()),
-                                        static_cast<std::streamsize>(ait->second.pkg_size))) {
-                            if (detail::write_file_bytes(work_resource_dir / *it, buf.data(), buf.size())) {
-                                ++stats.anims_written;
-                            }
+                                        static_cast<std::streamsize>(ait->second.pkg_size)) &&
+                            detail::write_file_bytes(work_resource_dir / *it, buf.data(), buf.size())) {
+                            ++stats.anims_written;
+                        } else {
+                            anims_copied = false;
                         }
                         it = missing_anims.erase(it);
                     } else {
@@ -1588,7 +1745,39 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "lungfish.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "megacensor.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "squirrel.plb", ec) &&
-        std::filesystem::is_regular_file(work_resource_dir / "characters" / "salamander.plb", ec);
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "salamander.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "bvpaintercollie.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "bvpainterdalmation.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "bvpainterstbernard.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "flamencodancer.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "censorlevel2.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "censorsuicide.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "pokeylope.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "milkman_andmilkcrate.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "dancera.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "dancerb.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "dancerd.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "dancere.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "lfcminizealot.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "lowrezlfcpoliceman.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "lowrezlfcwoman.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "lowrezlfctophat.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "hound.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "thistle.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "flower.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "puppies.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "harpie.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "birdie.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "ww_bucketofsnails.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "ww_carpenter.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "ww_militia.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "ww_soldier.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "walkingcannon.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "demon.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "as_rat.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "meatcircus_bunny.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "seagull.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "crow.plb", ec);
     const bool has_anims =
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "lili" / "psycoop_jump.jan", ec) &&
@@ -1600,8 +1789,8 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "phantom" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
-    if (has_meshes && has_anims) {
-        const std::string tag = "psycoopdx-character-cache-v14\n";
+    if (has_meshes && has_anims && anims_copied) {
+        const std::string tag = "psycoopdx-character-cache-v15\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;
