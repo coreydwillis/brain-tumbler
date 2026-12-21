@@ -22,6 +22,7 @@ public:
     void accept(const Endpoint&);
     void send(const Endpoint&, const std::vector<uint8_t>&);
     bool using_ice() const;
+    bool is_direct(const Endpoint& ep) const;
     void tick();
     bool poll(ReceivedDatagram&);
 private:

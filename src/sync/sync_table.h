@@ -41,6 +41,11 @@ public:
 
     void on_change(ChangeCallback cb);
     std::uint64_t revision() const { return revision_; }
+    std::size_t size() const { return entries_.size(); }
+
+    // Drops the entries but keeps counting revisions, so a player who still has an old value
+    // accepts what comes next.
+    void clear_entries() { entries_.clear(); }
 
 private:
     struct Entry {

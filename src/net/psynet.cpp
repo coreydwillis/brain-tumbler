@@ -238,8 +238,17 @@ void PsyNet::input(const Bytes& p) {
     Bytes data(first+idSize,p.end());
     auto& peers = state->peers;
     if (state->host && p[4]=='Q' && data.empty()) {
-        if (!peers.count(id) && peers.size() < 32) {
-            peers[id].id = id;
+        if (!peers.count(id)) {
+            // Unfinished connections can't keep real players out: the oldest one makes room.
+            if (peers.size() >= 32) {
+                auto oldest = peers.end();
+                for (auto peer = peers.begin(); peer != peers.end(); ++peer) {
+                    if (peer->second.accepted) continue;
+                    if (oldest == peers.end() || peer->second.seen < oldest->second.seen) oldest = peer;
+                }
+                if (oldest != peers.end()) peers.erase(oldest);
+            }
+            if (peers.size() < 32) peers[id].id = id;
         }
         if (peers.count(id)) {
             auto pk = state->host_key.pk;
@@ -290,6 +299,12 @@ void PsyNet::send(const Endpoint& ep, const Bytes& data) {
     auto packet = link.seal('G',data);
     if (link.direct() && juice_send(link.ice,reinterpret_cast<const char*>(packet.data()),packet.size())==0) return;
     state->route(link,'D',packet);
+}
+
+bool PsyNet::is_direct(const Endpoint& ep) const {
+    if (!state) return false;
+    auto it = state->peers.find(ep.ip);
+    return it != state->peers.end() && it->second.direct();
 }
 
 bool PsyNet::using_ice() const {
