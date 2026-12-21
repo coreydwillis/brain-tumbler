@@ -39,7 +39,9 @@ STATE_DIR = Path.home() / ".local" / "share" / "psycoopdx" / "server"
 _BOOL_TRUE = {"1", "true", "yes", "on"}
 _BOOL_FALSE = {"0", "false", "no", "off"}
 # Settings the server owns; server.ini can't change these through the generic rules section
-_RESERVED = {"mode", "host", "dedicated_host", "dedicated_server", "server_console", "relay_only"}
+# Set by [server] (or the server itself), so [rules] can't override them
+_RESERVED = {"mode", "host", "dedicated_host", "dedicated_server", "server_console", "relay_only",
+             "relay_host", "relay_port", "room_code"}
 
 
 @dataclasses.dataclass
@@ -150,13 +152,24 @@ def build_config(st: ServerSettings, console_dir: Path) -> LauncherConfig:
         if not parsed:
             raise SystemExit(f"server.ini: directory '{st.directory}' isn't a host:port")
         cfg.relay_host, cfg.relay_port = parsed
-        cfg.room_code = st.room_code
+        cfg.room_code = clean_room_code(st.room_code)
+    else:
+        # LAN / direct IP: no relay, whatever else is in the file
+        cfg.relay_host, cfg.relay_port, cfg.room_code = "", 27779, ""
     return cfg
+
+
+def clean_room_code(code: str) -> str:
+    """The same cleanup write_ini() does, so the printed invite matches what the game uses."""
+    return "".join(ch for ch in (code or "") if ch.isalnum() or ch in "-_")[:32]
 
 
 def persistent_room_code(state_dir: Path, wanted: str) -> str:
     if wanted:
-        return wanted
+        code = clean_room_code(wanted)
+        if code != wanted:
+            raise SystemExit(f"Room code '{wanted}' can only use letters, digits, - and _ (32 at most).")
+        return code
     path = state_dir / "room_code"
     try:
         code = path.read_text(encoding="utf-8").strip()
@@ -233,6 +246,7 @@ class Console:
         os.chmod(self.folder, 0o700)
         for old in self.folder.glob("*.cmd"):
             old.unlink(missing_ok=True)
+        (self.folder / "status.json").unlink(missing_ok=True)
 
     def send(self, line: str) -> bool:
         text = "".join(ch for ch in line if ch == " " or (ord(ch) >= 0x20 and ord(ch) != 0x7F)).strip()[:256]
@@ -245,6 +259,22 @@ class Console:
         tmp.write_text(text + "\n", encoding="utf-8")
         tmp.replace(self.folder / f"{name}.cmd")
         return True
+
+    def mark_running(self, pid: int) -> None:
+        (self.folder / "server.pid").write_text(f"{pid}\n", encoding="utf-8")
+
+    def mark_stopped(self) -> None:
+        for name in ("server.pid", "status.json"):
+            (self.folder / name).unlink(missing_ok=True)
+
+    def is_live(self) -> bool:
+        """True only while a psycoopdx-server process for this folder is running."""
+        try:
+            pid = int((self.folder / "server.pid").read_text(encoding="utf-8").strip())
+            os.kill(pid, 0)
+        except (OSError, ValueError):
+            return False
+        return pid > 0
 
     def read_status(self) -> dict | None:
         try:
@@ -318,6 +348,7 @@ class Supervisor:
                 except subprocess.TimeoutExpired:
                     self.proc.kill()
             self.screen.stop()
+            self.console.mark_stopped()
 
     def _run(self) -> int:
         backoff = 5
@@ -393,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.send is not None or a.status:
         console = Console(STATE_DIR / "console")
-        if not console.folder.is_dir():
+        if not console.is_live():
             print("No server is running for this user.", file=sys.stderr)
             return 1
         if a.send is not None and not console.send(a.send):
@@ -425,9 +456,14 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(shown, indent=2, sort_keys=True))
         return 0
 
+    if console.is_live():
+        print("[server] Another psycoopdx-server is already running for this user. "
+              "Stop it first, or use --send / --status to talk to it.", file=sys.stderr)
+        return 1
     game_dir = resolve_game_dir(st.game_dir or None)
     headless = wants_headless(st.headless)
     console.prepare()
+    console.mark_running(os.getpid())
     sup = Supervisor(st, game_dir, cfg, console, headless)
     signal.signal(signal.SIGTERM, sup.stop)
     signal.signal(signal.SIGINT, sup.stop)
