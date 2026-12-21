@@ -185,6 +185,35 @@ public:
     bool enabled() const { return enabled_; }
     // UI Scale in percent, for the HUD to draw with (src/ui/ui_scale.h)
     int ui_scale() const { return valid_ui_scale(cfg_.ui_scale); }
+
+    // How an online room is shown in Join: "Name - Mode, World", then "(password)"
+    static std::string room_details(const OnlineLobby& room) {
+        // Friendly names where this version knows them, otherwise the room's own word for it, so a
+        // mode or world from a newer version still shows and can be searched
+        std::string mode = room.mode;
+        if (!room.mode.empty()) {
+            if (const auto m = GameModeManager::mode_from_name(room.mode)) {
+                const auto i = static_cast<std::size_t>(*m);
+                if (i < GameModeManager::builtin_modes().size()) mode = GameModeManager::builtin_modes()[i].name;
+            }
+        }
+        std::string world = room.level;
+        if (const auto* w = room.level.empty() ? nullptr : WorldRegistry::find_by_code(room.level)) world = w->display_name;
+        if (mode.empty()) return world;
+        return world.empty() ? mode : mode + ", " + world;
+    }
+
+    // The players in a room, FULL when there's no room left, or OTHER VERSION when it can't be joined
+    static std::string room_badge(bool compatible, unsigned players, unsigned capacity) {
+        if (!compatible) return "OTHER VERSION";
+        if (capacity > 0 && players >= capacity) return "FULL";
+        return std::to_string(players) + "/" + std::to_string(capacity) + " PLAYERS";
+    }
+
+    static std::string room_label(const OnlineLobby& room) {
+        const std::string details = room_details(room);
+        return room.name + (details.empty() ? "" : " - " + details) + (room.has_password ? "  (password)" : "");
+    }
     bool is_open() const { return panel_ != Panel::None; }
     const std::string& character() const { return cfg_.character; }
     const CoopConfig& choices() const { return cfg_; }
@@ -288,13 +317,17 @@ private:
     enum class State { Idle, Connecting, Jumping, Entering };
     enum class Panel { None, Host, Rules, JoinOnline, JoinLocal, Typing, Player, Options, Help, HelpPage };
     // What the Typing panel is for
-    enum class Field { Code, Name, RoomName, Password, Port, Server };
+    enum class Field { Code, Name, RoomName, Password, Port, Server, Search };
     enum class Action {
         StartHost, CycleMode, CycleWorld, ToggleStory, ToggleOnline, TogglePublic, EditRoomName, EditPassword,
-        OpenRules, StepRule, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer, ToggleAutoUpdate, InstallNextStart,
-        OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, JoinOnline, JoinLan, EditName, PickCharacter, Back
+        OpenRules, StepRule, OpenOptions, ToggleOption, StepUiScale, EditPort, EditServer, ToggleAutoUpdate,
+        InstallNextStart, OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
+        JoinLan, EditName, PickCharacter, Back
     };
-    static constexpr int kFirstLobbyRow = 2;
+    static constexpr int kFirstLobbyRow = 2;  // local list: after Online Servers and Join by Code
+    static constexpr int kFirstOnlineRow = 5; // online list: also after Search, Show and Sort
+    static constexpr const char* kShowLabels[] = {"All Games", "Has Room", "Has Room, No Password"};
+    static constexpr const char* kSortLabels[] = {"Most Players", "Name"};
     static constexpr int kFirstCharacterRow = 3; // after Your Name, Options and Help
     struct Row {
         std::string label;
@@ -411,18 +444,21 @@ private:
             out.push_back({online ? "Local Servers" : "Online Servers", "", Action::SwitchServerList});
             out.push_back({"Join by Code", "", Action::TypeCode});
             if (online) {
-                for (std::size_t i = 0; i < online_games_.rooms.size(); ++i) {
+                out.push_back({"Search: " + (online_search_.empty() ? std::string("Everything") : online_search_), "",
+                               Action::Search});
+                out.push_back({std::string("Show: ") + kShowLabels[online_show_], "< >", Action::CycleShow});
+                out.push_back({std::string("Sort: ") + kSortLabels[online_sort_], "< >", Action::CycleSort});
+                for (const std::size_t i : visible_online()) {
                     const auto& room = online_games_.rooms[i];
-                    out.push_back({room.name + (room.has_password ? "  (password)" : ""),
-                                   room.compatible ? std::to_string(room.players) + "/" + std::to_string(room.capacity)
-                                                   : "VERSION MISMATCH", Action::JoinOnline, i});
+                    out.push_back({room_label(room), room_badge(room.compatible, room.players, room.capacity),
+                                   Action::JoinOnline, i});
                 }
             } else {
                 for (std::size_t i = 0; i < lan_games_.size(); ++i) {
                     const auto& lobby = lan_games_[i].lobby;
                     const std::string name = lobby.server_name.empty() ? lobby.host_name + "'s Lobby" : lobby.server_name;
                     out.push_back({name + (lobby.has_password ? "  (password)" : ""),
-                                   std::to_string(lobby.player_count) + "/" + std::to_string(lobby.max_players), Action::JoinLan, i});
+                                   room_badge(true, lobby.player_count, lobby.max_players), Action::JoinLan, i});
                 }
             }
             out.push_back({"Back", "", Action::Back});
@@ -484,6 +520,12 @@ private:
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (panel_ == Panel::Host && (left || right) && changes_with_arrows(row.action)) {
             change(row.action, right ? 1 : -1, adapter);
+        } else if (panel_ == Panel::JoinOnline && (left || right) &&
+                   (row.action == Action::CycleShow || row.action == Action::CycleSort)) {
+            step_online_view(row.action, right ? 1 : -1, adapter);
+        } else if (panel_ == Panel::JoinOnline && (left || right) && row.action == Action::JoinOnline) {
+            selected_ = std::clamp(selected_ + (right ? 10 : -10), kFirstOnlineRow, total - 2); // pages, stops before Back
+            adapter.play_sound_cue("MenuLetterToggle");
         } else if (panel_ == Panel::Rules && (left || right) && row.action == Action::StepRule) {
             step(row.index, right ? 1 : -1, adapter);
         } else if (panel_ == Panel::Options && (left || right) && row.action == Action::StepUiScale) {
@@ -751,6 +793,13 @@ private:
         case Action::TypeCode:
             start_typing(Field::Code, code_text_);
             break;
+        case Action::Search:
+            start_typing(Field::Search, online_search_);
+            break;
+        case Action::CycleShow:
+        case Action::CycleSort:
+            step_online_view(row.action, 1, adapter);
+            return;
         }
         adapter.play_sound_cue("MenuLetterToggle");
     }
@@ -803,6 +852,9 @@ private:
             apply_psynet_server();
         } else if (field_ == Field::RoomName) {
             cfg_.server_name = clean_menu_text(typed_, 48);
+        } else if (field_ == Field::Search) {
+            online_search_ = clean_menu_text(typed_, 32);
+            selected_ = 2; // stay on Search
         } else {
             cfg_.lobby_password = typed_.substr(0, 64); // not saved to disk
         }
@@ -955,6 +1007,8 @@ private:
             if (key == "port") {
                 if (const auto port = parse_menu_port(value); port && *port >= 1024) cfg_.port = *port;
             }
+            if (key == "online_show" && (value == "0" || value == "1" || value == "2")) online_show_ = value[0] - '0';
+            if (key == "online_sort" && (value == "0" || value == "1")) online_sort_ = value[0] - '0';
         }
     }
 
@@ -976,9 +1030,12 @@ private:
         for (const auto& rule : menu_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
         for (const auto& rule : menu_option_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
         c.rules.emplace_back("port", std::to_string(cfg_.port));
+        c.rules.emplace_back("online_show", std::to_string(online_show_));
+        c.rules.emplace_back("online_sort", std::to_string(online_sort_));
         save_menu_choices(settings_file_, c);
     }
     void reset_online_list() {
+        online_search_.clear(); // each visit to the online list starts with every game
         online_games_ = {};
         online_loaded_ = false;
         online_refresh_sec_ = 0.0f;
@@ -998,20 +1055,62 @@ private:
         if (!online_query_.valid() || online_query_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
 
         OnlineLobbyList updated = online_query_.get();
-        const int index = selected_ - kFirstLobbyRow;
-        if (index >= 0) {
-            if (static_cast<std::size_t>(index) >= online_games_.rooms.size()) {
-                selected_ = kFirstLobbyRow + static_cast<int>(updated.rooms.size()); // Back
-            } else {
-                const auto& code = online_games_.rooms[index].room_code;
-                const auto it = std::find_if(updated.rooms.begin(), updated.rooms.end(), [&](const OnlineLobby& room) {
-                    return room.room_code == code;
-                });
-                selected_ = it == updated.rooms.end() ? 0 : kFirstLobbyRow + static_cast<int>(it - updated.rooms.begin());
-            }
-        }
+        // Keep the cursor on the same room, or on Back, as the list changes.
+        const std::vector<std::size_t> before = visible_online();
+        const int index = selected_ - kFirstOnlineRow;
+        std::string code;
+        const bool on_room = index >= 0 && static_cast<std::size_t>(index) < before.size();
+        if (on_room) code = online_games_.rooms[before[static_cast<std::size_t>(index)]].room_code;
         online_games_ = std::move(updated);
         online_loaded_ = true;
+        if (index < 0) return;
+        const std::vector<std::size_t> after = visible_online();
+        if (!on_room) {
+            selected_ = kFirstOnlineRow + static_cast<int>(after.size()); // Back
+            return;
+        }
+        const auto it = std::find_if(after.begin(), after.end(), [&](std::size_t i) {
+            return online_games_.rooms[i].room_code == code;
+        });
+        selected_ = it == after.end() ? 0 : kFirstOnlineRow + static_cast<int>(it - after.begin());
+    }
+
+    // The rooms the online list shows, as indexes into online_games_.rooms, filtered and sorted.
+    std::vector<std::size_t> visible_online() const {
+        std::vector<std::size_t> out;
+        const std::string want = lower_copy(online_search_);
+        for (std::size_t i = 0; i < online_games_.rooms.size(); ++i) {
+            const auto& room = online_games_.rooms[i];
+            if (online_show_ >= 1 && room.players >= room.capacity) continue;
+            if (online_show_ >= 2 && room.has_password) continue;
+            if (!want.empty()) {
+                const std::string text =
+                    lower_copy(room.name + " " + room.host + " " + room.room_code + " " + room_details(room));
+                if (text.find(want) == std::string::npos) continue;
+            }
+            out.push_back(i);
+        }
+        std::stable_sort(out.begin(), out.end(), [&](std::size_t a, std::size_t b) {
+            const auto& x = online_games_.rooms[a];
+            const auto& y = online_games_.rooms[b];
+            if (x.compatible != y.compatible) return x.compatible; // rooms you can join first
+            if (online_sort_ == 0 && x.players != y.players) return x.players > y.players;
+            return lower_copy(x.name) < lower_copy(y.name);
+        });
+        return out;
+    }
+
+    static std::string lower_copy(std::string s) {
+        for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return s;
+    }
+
+    // "Hide and Seek, Milkman Conspiracy" for a room's mode and world, as far as the room says them
+    void step_online_view(Action action, int by, EngineAdapter& adapter) {
+        if (action == Action::CycleShow) online_show_ = (online_show_ + 3 + by) % 3;
+        else online_sort_ = (online_sort_ + 2 + by) % 2;
+        save_choices();
+        adapter.play_sound_cue("MenuLetterToggle");
     }
 
     void update_lan(float dt) {
@@ -1068,14 +1167,15 @@ private:
         out_menu = QuickMenuOverlayState{};
         if (panel_ == Panel::Typing) {
             static constexpr const char* kTitles[] = {"JOIN BY CODE", "YOUR NAME", "ROOM NAME", "ROOM PASSWORD", "GAME PORT",
-                                                      "PSYNET SERVER"};
+                                                      "PSYNET SERVER", "SEARCH GAMES"};
             static constexpr const char* kHelp[] = {
                 "Room code, invite or address, such as CAMP-482",
                 "The name other players see, up to 32 letters",
                 "The name in the server list. Leave it empty to use your own name.",
                 "Players need this to join. Leave it empty for an open room.",
                 "The UDP port for local and direct games. The usual one is 27777.",
-                "A PsyNet server as name:port. Leave it empty for the usual one."};
+                "A PsyNet server as name:port. Leave it empty for the usual one.",
+                "Part of a room, host, mode or world name. Leave it empty to see every game."};
             const auto f = static_cast<std::size_t>(field_);
             out_chat = ChatOverlayState{};
             out_chat.open = true;
@@ -1111,11 +1211,19 @@ private:
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ESC BACK";
         } else if (panel_ == Panel::JoinOnline) {
             out_menu.title = "JOIN A GAME / ONLINE";
+            out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE OR PAGE | ENTER PICK | ESC BACK";
             if (cfg_.relay_host.empty()) out_menu.subtitle = "No PsyNet directory is configured.";
             else if (!online_loaded_) out_menu.subtitle = "Looking for public games...";
             else if (!online_games_.reachable) out_menu.subtitle = "Couldn't reach PsyNet. Retrying...";
             else if (online_games_.rooms.empty()) out_menu.subtitle = "No public games right now.";
-            else out_menu.subtitle = "Public games on PsyNet";
+            else if (const auto shown = visible_online().size(); shown == online_games_.rooms.size())
+                out_menu.subtitle = "Public games on PsyNet";
+            else if (shown == 0)
+                out_menu.subtitle = "No games match. Change Search or Show to see all " +
+                                    std::to_string(online_games_.rooms.size()) + ".";
+            else
+                out_menu.subtitle = "Showing " + std::to_string(shown) + " of " +
+                                    std::to_string(online_games_.rooms.size()) + " public games";
         } else if (panel_ == Panel::JoinLocal) {
             out_menu.title = "JOIN A GAME / LOCAL";
             if (!lan_listening_) out_menu.subtitle = "Couldn't start local discovery.";
@@ -1133,9 +1241,17 @@ private:
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | ENTER PICK | ESC BACK";
         }
         if (!error_.empty()) out_menu.subtitle = error_;
-        for (const Row& r : rows()) {
+        const std::vector<Row> list = rows();
+        for (const Row& r : list) {
             out_menu.items.push_back(r.label);
             out_menu.shortcuts.push_back(r.badge);
+        }
+        // Lines between the Join list's controls, its games, and Back, so the games read as a list
+        if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
+            const std::size_t first = panel_ == Panel::JoinOnline ? kFirstOnlineRow : kFirstLobbyRow;
+            out_menu.section_breaks.assign(list.size(), "");
+            if (first < list.size()) out_menu.section_breaks[first] = list.size() - 1 > first ? "Games" : "";
+            if (list.size() > 1) out_menu.section_breaks[list.size() - 1] = "Back";
         }
         out_menu.selected_index = std::clamp(selected_, 0, static_cast<int>(out_menu.items.size()) - 1);
     }
@@ -1177,6 +1293,9 @@ private:
     std::vector<LanGame> lan_games_;
     std::future<OnlineLobbyList> online_query_;
     OnlineLobbyList online_games_;
+    std::string online_search_; // not saved: a new session starts with every game
+    int online_show_ = 0;       // index into kShowLabels
+    int online_sort_ = 0;       // index into kSortLabels
     bool online_loaded_ = false;
     float online_refresh_sec_ = 0.0f;
     std::optional<CharacterId> shown_;     // what set_local_character last put on the brain

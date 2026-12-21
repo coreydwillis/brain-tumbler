@@ -4,6 +4,7 @@
 // Values and steps match the launchers. See docs/in-game-menu.md.
 
 #include "core/config.h"
+#include "mods/world_registry.h"
 
 #include <cstddef>
 #include <string>
@@ -28,6 +29,12 @@ inline const std::vector<MenuRule>& menu_rules() {
     static const std::vector<std::string> kTimed = {"hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
                                                     "mental_race", "infection", "keep_away", "floor_is_lava",
                                                     "freeze_tag", "bounty_hunt", "battle_royale"};
+    // Every world, as the launchers' Seeker Starting Map list offers
+    static const std::vector<std::pair<std::string, std::string>> kWorlds = [] {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const auto& w : WorldRegistry::builtins()) out.emplace_back(w.code, w.display_name);
+        return out;
+    }();
     static const std::vector<std::pair<std::string, std::string>> kTimes = {
         {"60", "1:00"}, {"90", "1:30"}, {"120", "2:00"}, {"180", "3:00"}, {"240", "4:00"}, {"300", "5:00"}};
     static const std::vector<MenuRule> kRules = {
@@ -43,6 +50,8 @@ inline const std::vector<MenuRule>& menu_rules() {
          {{"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "60 s"}}, {"hide_and_seek"}},
         {"Starting Seekers", "initial_seekers", nullptr, &CoopConfig::initial_seekers, nullptr,
          {{"1", "1"}, {"2", "2"}, {"3", "3"}}, {"hide_and_seek", "infection", "freeze_tag"}},
+        {"Seeker Start Map", "seeker_start_map", nullptr, nullptr, &CoopConfig::seeker_start_map, kWorlds,
+         {"hide_and_seek"}},
         {"Caught Hiders Become Seekers", "caught_join_seekers", &CoopConfig::caught_join_seekers, nullptr, nullptr, {},
          {"hide_and_seek"}},
         {"Tag-Back Shield", "tag_shield_sec", nullptr, &CoopConfig::tag_shield_sec, nullptr,
