@@ -184,8 +184,19 @@ jobs:
           TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           if [ -z "$PSYCOOP_SIGNING_KEY" ]; then
-            echo "::warning::PSYCOOP_SIGNING_KEY isn't set, so this release has no signed SHA256SUMS. Launchers with a signing key will refuse it."
+            if [ -n "$(python scripts/sign_release.py --launcher-key)" ]; then
+              echo "::error::The launchers carry a signing key but PSYCOOP_SIGNING_KEY isn't set, so they would refuse this release."
+              exit 1
+            fi
+            echo "::warning::PSYCOOP_SIGNING_KEY isn't set, so this release has no signed SHA256SUMS."
             exit 0
+          fi
+          # Sign only files built from the commit the tag points to.
+          TAG_SHA=$(git ls-remote origin "refs/tags/$TAG_NAME^{}" | cut -f1)
+          [ -n "$TAG_SHA" ] || TAG_SHA=$(git ls-remote origin "refs/tags/$TAG_NAME" | cut -f1)
+          if [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG_NAME points to ${TAG_SHA:-nothing}, but this run built $GITHUB_SHA. Run the release from the tag itself."
+            exit 1
           fi
           python scripts/sign_release.py artifacts "$TAG_NAME"
 

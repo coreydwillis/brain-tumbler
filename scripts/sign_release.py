@@ -2,6 +2,7 @@
 """Writes SHA256SUMS for every file in a release folder and signs it.
 
 Usage: PSYCOOP_SIGNING_KEY=<base64 private key> python3 scripts/sign_release.py <folder> <tag>
+       python3 scripts/sign_release.py --launcher-key   (prints the launchers' public key)
 
 Writes <folder>/SHA256SUMS ("<hex>  <file name>" lines) and <folder>/SHA256SUMS.sig (base64
 Ed25519 signature of "PsyCoopDX release <tag>\n" followed by SHA256SUMS). Signing the tag ties
@@ -43,6 +44,14 @@ def launcher_public_keys() -> dict[str, str]:
 
 
 def main() -> int:
+    if sys.argv[1:] == ["--launcher-key"]:
+        # Prints the launchers' public key (empty before setup); fails if they disagree.
+        keys = set(launcher_public_keys().values())
+        if len(keys) != 1:
+            print("The launchers carry different signing public keys.", file=sys.stderr)
+            return 1
+        print(keys.pop())
+        return 0
     if len(sys.argv) != 3 or not sys.argv[2].strip():
         print(__doc__, file=sys.stderr)
         return 2

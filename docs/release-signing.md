@@ -8,7 +8,10 @@ from this project, each release can carry two extra files:
   followed by `SHA256SUMS`. Signing the tag ties the list to its release, so an older
   release's files can't be passed off as a newer release.
 
-The release workflow writes both, signing with the repository secret `PSYCOOP_SIGNING_KEY`.
+The release workflow writes both, signing with `PSYCOOP_SIGNING_KEY`, a secret of the protected
+`release` environment (not a repository secret; see the setup below). It signs only when the
+run was built from the commit the tag points to, and fails if the launchers carry a key but the
+secret is missing.
 Each launcher carries the matching public key. Once a launcher has a key, it installs an update
 only if the download's hash is in a `SHA256SUMS` that the key signed. A release without the
 signed list, or with a list signed by another key, is refused.
