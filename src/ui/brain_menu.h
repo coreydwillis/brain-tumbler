@@ -6,8 +6,10 @@
 // connecting has worked, so going back never has to undo anything. See docs/in-game-menu.md.
 
 #include "core/config.h"
+#include "core/menu_settings.h"
 #include "core/session_start.h"
 #include "mods/character_registry.h"
+#include "mods/gamemode_manager.h"
 #include "mods/world_registry.h"
 #include "net/lan_discovery.h"
 #include "net/network_manager.h"
@@ -17,6 +19,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <future>
@@ -145,6 +148,13 @@ public:
     static constexpr float kLanGameSec = 6.0f;       // forget a LAN game this long after its last beacon
     static constexpr float kOnlineRefreshSec = 5.0f;
     static constexpr std::size_t kMaxTyped = 96;
+    static constexpr float kPreviewSettleSec = 0.25f; // scrolling past a character doesn't load it
+    static constexpr float kPreviewRetrySec = 0.5f;
+    static constexpr float kTurnDegPerSec = 40.0f;
+
+    // Where the menu keeps the player's choices between launches. Empty keeps nothing. Call before
+    // configure().
+    void set_settings_file(std::string path) { settings_file_ = std::move(path); }
 
     void configure(const CoopConfig& cfg, StartFn start) {
         enabled_ = is_menu_mode(cfg);
@@ -152,11 +162,13 @@ public:
         start_ = std::move(start);
         online_ = uses_relay(cfg);
         public_ = cfg.public_listing;
+        if (enabled_) load_choices();
     }
 
     bool enabled() const { return enabled_; }
     bool is_open() const { return panel_ != Panel::None; }
     const std::string& character() const { return cfg_.character; }
+    const CoopConfig& choices() const { return cfg_; }
 
     // Call after the overlay's own tick. While a panel is open it replaces what the overlay shows.
     void tick(const OverlayKeySnapshot& keys, float dt, CoopNetworkManager& net, EngineAdapter& adapter,
@@ -168,12 +180,18 @@ public:
             close_panel();
             state_ = State::Idle;
             release_keys_ = false;
+            shown_.reset(); // the level's own Raz comes back on the next visit
+            turning_ = false;
             // Keep the hold through a load that hasn't named its level yet
             if (offline) net.hold_world_entry(true);
             else if (!level.empty()) net.hold_world_entry(false);
             prev_ = keys;
             return;
         }
+
+        // Leaving a session puts Raz back on the brain, so show the player's character again
+        if (offline && !was_offline_) shown_.reset();
+        was_offline_ = offline;
 
         const bool password = offline && net.needs_password_prompt();
         if (offline) {
@@ -238,14 +256,21 @@ public:
             if (panel_ == Panel::JoinLocal) update_lan(dt);
             if (is_open()) draw(out_chat, out_menu);
         }
+        update_preview(dt, adapter);
         prev_ = keys;
     }
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, Host, JoinOnline, JoinLocal, JoinCode, Player };
-    enum class Action { StartHost, ToggleOnline, TogglePublic, SwitchServerList, TypeCode, JoinOnline, JoinLan, PickCharacter, Back };
+    enum class Panel { None, Host, JoinOnline, JoinLocal, Typing, Player };
+    // What the Typing panel is for
+    enum class Field { Code, Name, RoomName, Password };
+    enum class Action {
+        StartHost, CycleMode, CycleWorld, ToggleStory, ToggleOnline, TogglePublic, EditRoomName, EditPassword,
+        SwitchServerList, TypeCode, JoinOnline, JoinLan, EditName, PickCharacter, Back
+    };
     static constexpr int kFirstLobbyRow = 2;
+    static constexpr int kFirstCharacterRow = 1; // after Your Name
     struct Row {
         std::string label;
         std::string badge;
@@ -272,9 +297,12 @@ private:
         if (panel_ == Panel::JoinOnline) reset_online_list();
         if (panel_ == Panel::Player) {
             const auto& all = CharacterRegistry::builtins();
+            selected_ = kFirstCharacterRow;
             for (std::size_t i = 0; i < all.size(); ++i) {
-                if (all[i].short_name == cfg_.character) selected_ = static_cast<int>(i);
+                if (all[i].short_name == cfg_.character) selected_ = kFirstCharacterRow + static_cast<int>(i);
             }
+            turn_deg_ = 0.0f;
+            preview_wait_sec_ = 0.0f;
         }
         adapter.play_sound_cue("MenuPopup");
     }
@@ -284,14 +312,38 @@ private:
         panel_ = Panel::None;
     }
 
+    static std::size_t mode_index(const std::string& name) {
+        const auto mode = GameModeManager::mode_from_name(name);
+        const auto i = mode ? static_cast<std::size_t>(*mode) : 0;
+        return i < GameModeManager::builtin_modes().size() ? i : 0;
+    }
+    static std::size_t world_index(const std::string& code) {
+        const auto& worlds = WorldRegistry::builtins();
+        for (std::size_t i = 0; i < worlds.size(); ++i) {
+            if (worlds[i].code == code) return i;
+        }
+        return 0;
+    }
+    bool story_mode() const { return mode_index(cfg_.gamemode) == static_cast<std::size_t>(GameMode::Coop); }
+    std::string room_name() const {
+        return cfg_.server_name.empty() ? cfg_.player_name + "'s Game" : cfg_.server_name;
+    }
+
     std::vector<Row> rows() const {
         std::vector<Row> out;
         if (panel_ == Panel::Host) {
+            const auto& mode = GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)];
             out.push_back({"Start Hosting", "", Action::StartHost});
+            out.push_back({"Game Mode: " + mode.name, "< >", Action::CycleMode});
+            out.push_back({"Start In: " + WorldRegistry::builtins()[world_index(cfg_.start_level)].display_name, "< >",
+                           Action::CycleWorld});
+            if (story_mode()) out.push_back({"Story Cutscenes", cfg_.keep_cutscenes ? "ON" : "OFF", Action::ToggleStory});
             if (!cfg_.relay_host.empty()) {
                 out.push_back({"Play Online", online_ ? "ON" : "OFF", Action::ToggleOnline});
                 if (online_) out.push_back({"Show in Public List", public_ ? "ON" : "OFF", Action::TogglePublic});
             }
+            out.push_back({"Room Name: " + room_name(), "", Action::EditRoomName});
+            out.push_back({"Password", cfg_.lobby_password.empty() ? "NONE" : "SET", Action::EditPassword});
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
             const bool online = panel_ == Panel::JoinOnline;
@@ -314,6 +366,7 @@ private:
             }
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Player) {
+            out.push_back({"Your Name: " + cfg_.player_name, "", Action::EditName});
             const auto& all = CharacterRegistry::builtins();
             for (std::size_t i = 0; i < all.size(); ++i) {
                 out.push_back({all[i].display_name, all[i].short_name == cfg_.character ? "PICKED" : "",
@@ -326,18 +379,14 @@ private:
     void handle_keys(const OverlayKeySnapshot& keys, float dt, EngineAdapter& adapter) {
         const bool confirm = pressed(keys.enter, prev_.enter);
         const bool back = pressed(keys.escape, prev_.escape);
-        if (panel_ == Panel::JoinCode) {
+        if (panel_ == Panel::Typing) {
             if (back) {
-                panel_ = code_back_;
+                if (field_ == Field::Code) code_text_ = typed_;
+                panel_ = typing_back_;
                 error_.clear();
                 adapter.play_sound_cue("MenuCancel");
             } else if (confirm) {
-                if (const auto target = parse_join_target(typed_, cfg_.relay_host, cfg_.relay_port)) {
-                    join(*target, target->room_code.empty() ? target->host : target->room_code, adapter);
-                } else {
-                    error_ = "That isn't a room code, invite or address.";
-                    adapter.play_sound_cue("AlertDefault");
-                }
+                finish_typing(adapter);
             } else {
                 type(keys, dt);
             }
@@ -349,10 +398,13 @@ private:
         selected_ = std::clamp(selected_, 0, total - 1);
         constexpr std::size_t kW = 'w' - 'a';
         constexpr std::size_t kS = 's' - 'a';
+        constexpr std::size_t kA = 'a' - 'a';
+        constexpr std::size_t kD = 'd' - 'a';
         const bool up = repeat(keys.up || keys.letters[kW], prev_.up || prev_.letters[kW], dt, up_sec_);
         const bool down = repeat(keys.down || keys.letters[kS], prev_.down || prev_.letters[kS], dt, down_sec_);
-        const bool left = pressed(keys.left, prev_.left);
-        const bool right = pressed(keys.right, prev_.right);
+        const bool left = pressed(keys.left || keys.letters[kA], prev_.left || prev_.letters[kA]);
+        const bool right = pressed(keys.right || keys.letters[kD], prev_.right || prev_.letters[kD]);
+        const Row& row = list[static_cast<std::size_t>(selected_)];
         if (back) {
             leave_panel(adapter);
         } else if (up || down) {
@@ -360,11 +412,40 @@ private:
             error_.clear();
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (panel_ == Panel::Player && (left || right)) {
-            selected_ = std::clamp(selected_ + (right ? 10 : -10), 0, total - 1);
+            selected_ = std::clamp(selected_ + (right ? 10 : -10), kFirstCharacterRow, total - 1);
             adapter.play_sound_cue("MenuLetterToggle");
+        } else if (panel_ == Panel::Host && (left || right) && changes_with_arrows(row.action)) {
+            change(row.action, right ? 1 : -1, adapter);
         } else if (confirm || pressed(keys.space, prev_.space)) {
-            run(list[static_cast<std::size_t>(selected_)], adapter);
+            run(row, adapter);
         }
+    }
+
+    static bool changes_with_arrows(Action a) {
+        return a == Action::CycleMode || a == Action::CycleWorld || a == Action::ToggleStory ||
+               a == Action::ToggleOnline || a == Action::TogglePublic;
+    }
+
+    // Steps a Host setting forward or back
+    void change(Action action, int step, EngineAdapter& adapter) {
+        if (action == Action::CycleMode) {
+            const auto& modes = GameModeManager::builtin_modes();
+            const std::size_t n = modes.size();
+            cfg_.gamemode = modes[(mode_index(cfg_.gamemode) + n + static_cast<std::size_t>(step + static_cast<int>(n))) % n].id;
+        } else if (action == Action::CycleWorld) {
+            const auto& worlds = WorldRegistry::builtins();
+            const std::size_t n = worlds.size();
+            cfg_.start_level = worlds[(world_index(cfg_.start_level) + n + static_cast<std::size_t>(step + static_cast<int>(n))) % n].code;
+        } else if (action == Action::ToggleStory) {
+            cfg_.keep_cutscenes = !cfg_.keep_cutscenes;
+        } else if (action == Action::ToggleOnline) {
+            online_ = !online_;
+        } else if (action == Action::TogglePublic) {
+            public_ = !public_;
+        }
+        error_.clear();
+        save_choices();
+        adapter.play_sound_cue("MenuLetterToggle");
     }
 
     void run(const Row& row, EngineAdapter& adapter) {
@@ -372,6 +453,22 @@ private:
         case Action::StartHost:
             host(adapter);
             return;
+        case Action::CycleMode:
+        case Action::CycleWorld:
+        case Action::ToggleStory:
+        case Action::ToggleOnline:
+        case Action::TogglePublic:
+            change(row.action, 1, adapter);
+            return;
+        case Action::EditRoomName:
+            start_typing(Field::RoomName, cfg_.server_name);
+            break;
+        case Action::EditPassword:
+            start_typing(Field::Password, cfg_.lobby_password);
+            break;
+        case Action::EditName:
+            start_typing(Field::Name, cfg_.player_name);
+            break;
         case Action::JoinOnline: {
             const auto& room = online_games_.rooms[row.index];
             if (!room.compatible) {
@@ -391,17 +488,12 @@ private:
         }
         case Action::PickCharacter:
             cfg_.character = CharacterRegistry::builtins()[row.index].short_name;
+            save_choices();
             leave_panel(adapter);
             return;
         case Action::Back:
             leave_panel(adapter);
             return;
-        case Action::ToggleOnline:
-            online_ = !online_;
-            break;
-        case Action::TogglePublic:
-            public_ = !public_;
-            break;
         case Action::SwitchServerList:
             if (panel_ == Panel::JoinOnline) {
                 panel_ = Panel::JoinLocal;
@@ -415,11 +507,47 @@ private:
             error_.clear();
             break;
         case Action::TypeCode:
-            code_back_ = panel_;
-            panel_ = Panel::JoinCode;
-            error_.clear();
+            start_typing(Field::Code, code_text_);
             break;
         }
+        adapter.play_sound_cue("MenuLetterToggle");
+    }
+
+    void start_typing(Field field, const std::string& text) {
+        typing_back_ = panel_;
+        field_ = field;
+        typed_ = text;
+        panel_ = Panel::Typing;
+        error_.clear();
+    }
+
+    void finish_typing(EngineAdapter& adapter) {
+        if (field_ == Field::Code) {
+            code_text_ = typed_;
+            if (const auto target = parse_join_target(typed_, cfg_.relay_host, cfg_.relay_port)) {
+                join(*target, target->room_code.empty() ? target->host : target->room_code, adapter);
+            } else {
+                error_ = "That isn't a room code, invite or address.";
+                adapter.play_sound_cue("AlertDefault");
+            }
+            return;
+        }
+        if (field_ == Field::Name) {
+            const std::string name = clean_menu_text(typed_, 32);
+            if (name.empty()) {
+                error_ = "Your name can't be empty.";
+                adapter.play_sound_cue("AlertDefault");
+                return;
+            }
+            cfg_.player_name = name;
+        } else if (field_ == Field::RoomName) {
+            cfg_.server_name = clean_menu_text(typed_, 48);
+        } else {
+            cfg_.lobby_password = typed_.substr(0, 64); // not saved to disk
+        }
+        save_choices();
+        panel_ = typing_back_;
+        error_.clear();
         adapter.play_sound_cue("MenuLetterToggle");
     }
 
@@ -439,7 +567,7 @@ private:
         } else if (cfg.room_code.empty()) {
             cfg.room_code = random_room_code();
         }
-        begin(cfg, cfg.server_name,
+        begin(cfg, room_name(),
               "Couldn't host. Is another game already using UDP port " + std::to_string(cfg.port) + "?", adapter);
     }
 
@@ -479,6 +607,85 @@ private:
         }
     }
 
+    // The character standing on the brain: the one being looked at in Choose a Character, otherwise
+    // the player's own. Raz is put back for the jump through a door, which is the level's own scene.
+    CharacterId wanted_character() const {
+        if (state_ == State::Jumping || state_ == State::Entering) return CharacterId::Raz;
+        const auto& all = CharacterRegistry::builtins();
+        if (panel_ == Panel::Player && selected_ >= kFirstCharacterRow) {
+            const auto i = static_cast<std::size_t>(selected_ - kFirstCharacterRow);
+            if (i < all.size()) return all[i].id;
+        }
+        const auto def = CharacterRegistry::find_by_short_name(cfg_.character);
+        return def ? def->id : CharacterId::Raz;
+    }
+
+    void update_preview(float dt, EngineAdapter& adapter) {
+        const CharacterId want = wanted_character();
+        if (want != preview_target_) {
+            preview_target_ = want;
+            // Wait for scrolling to stop in the list. Anywhere else, show it at once.
+            preview_wait_sec_ = panel_ == Panel::Player ? kPreviewSettleSec : 0.0f;
+        }
+        preview_wait_sec_ -= dt;
+        if ((!shown_ || *shown_ != want) && preview_wait_sec_ <= 0.0f) {
+            if (adapter.set_local_character(want)) {
+                shown_ = want;
+            } else {
+                preview_wait_sec_ = kPreviewRetrySec; // no Raz yet, such as on the title screen
+            }
+        }
+
+        const bool turn = panel_ == Panel::Player;
+        if (turn) {
+            turn_deg_ = std::fmod(turn_deg_ + kTurnDegPerSec * dt, 360.0f);
+            const int deg = static_cast<int>(turn_deg_);
+            if (!turning_ || deg != sent_turn_deg_) {
+                adapter.execute_game_lua("if __psycoop_brain_menu_turn then __psycoop_brain_menu_turn(" +
+                                         std::to_string(deg) + ") end");
+                sent_turn_deg_ = deg;
+            }
+        } else if (turning_) {
+            adapter.execute_game_lua("if __psycoop_brain_menu_turn then __psycoop_brain_menu_turn(-1) end");
+        }
+        turning_ = turn;
+    }
+
+    void load_choices() {
+        MenuChoices c;
+        c.player_name = cfg_.player_name;
+        c.character = cfg_.character;
+        c.gamemode = cfg_.gamemode;
+        c.start_level = cfg_.start_level;
+        c.server_name = cfg_.server_name;
+        c.keep_cutscenes = cfg_.keep_cutscenes;
+        c.play_online = online_;
+        c.public_listing = public_;
+        if (!load_menu_choices(settings_file_, c)) return;
+        // A file from another version can name things this one doesn't have. Keep what's known.
+        if (!c.player_name.empty()) cfg_.player_name = c.player_name;
+        if (CharacterRegistry::find_by_short_name(c.character)) cfg_.character = c.character;
+        if (GameModeManager::mode_from_name(c.gamemode)) cfg_.gamemode = c.gamemode;
+        if (WorldRegistry::builtins()[world_index(c.start_level)].code == c.start_level) cfg_.start_level = c.start_level;
+        cfg_.server_name = c.server_name;
+        cfg_.keep_cutscenes = c.keep_cutscenes;
+        online_ = c.play_online && !cfg_.relay_host.empty();
+        public_ = c.public_listing;
+    }
+
+    void save_choices() const {
+        if (settings_file_.empty()) return;
+        MenuChoices c;
+        c.player_name = cfg_.player_name;
+        c.character = cfg_.character;
+        c.gamemode = cfg_.gamemode;
+        c.start_level = cfg_.start_level;
+        c.server_name = cfg_.server_name;
+        c.keep_cutscenes = cfg_.keep_cutscenes;
+        c.play_online = online_;
+        c.public_listing = public_;
+        save_menu_choices(settings_file_, c);
+    }
     void reset_online_list() {
         online_games_ = {};
         online_loaded_ = false;
@@ -567,13 +774,21 @@ private:
 
     void draw(ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) const {
         out_menu = QuickMenuOverlayState{};
-        if (panel_ == Panel::JoinCode) {
+        if (panel_ == Panel::Typing) {
+            static constexpr const char* kTitles[] = {"JOIN BY CODE", "YOUR NAME", "ROOM NAME", "ROOM PASSWORD"};
+            static constexpr const char* kHelp[] = {
+                "Room code, invite or address, such as CAMP-482",
+                "The name other players see, up to 32 letters",
+                "The name in the server list. Leave it empty to use your own name.",
+                "Players need this to join. Leave it empty for an open room."};
+            const auto f = static_cast<std::size_t>(field_);
             out_chat = ChatOverlayState{};
             out_chat.open = true;
-            out_chat.prompt_title = "JOIN BY CODE";
+            out_chat.prompt_title = kTitles[f];
+            out_chat.mask_input = field_ == Field::Password;
             out_chat.input_text = typed_;
-            out_chat.recent_lines.push_back(error_.empty() ? "Room code, invite or address, such as CAMP-482" : error_);
-            out_chat.hint_line = "TYPE | ENTER JOIN | ESC BACK";
+            out_chat.recent_lines.push_back(error_.empty() ? kHelp[f] : error_);
+            out_chat.hint_line = field_ == Field::Code ? "TYPE | ENTER JOIN | ESC BACK" : "TYPE | ENTER SAVE | ESC CANCEL";
             return;
         }
         out_menu.open = true;
@@ -583,8 +798,8 @@ private:
         const std::string who = cfg_.player_name + " as " + (def ? def->display_name : std::string("Raz"));
         if (panel_ == Panel::Host) {
             out_menu.title = "HOST A GAME";
-            out_menu.subtitle = who + "  |  " + (cfg_.gamemode.empty() ? std::string("coop") : cfg_.gamemode) + "  |  " +
-                                WorldRegistry::friendly_name(cfg_.start_level.empty() ? "CAMA" : cfg_.start_level);
+            out_menu.subtitle = who + "  |  " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].blurb;
+            out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
         } else if (panel_ == Panel::JoinOnline) {
             out_menu.title = "JOIN A GAME / ONLINE";
             if (cfg_.relay_host.empty()) out_menu.subtitle = "No PsyNet directory is configured.";
@@ -598,7 +813,14 @@ private:
             else out_menu.subtitle = lan_games_.empty() ? "Looking for games on your network..." : "Games on your network";
         } else {
             out_menu.title = "CHOOSE A CHARACTER";
-            out_menu.subtitle = "Playing " + who;
+            const auto& all = CharacterRegistry::builtins();
+            const int i = selected_ - kFirstCharacterRow;
+            if (i >= 0 && static_cast<std::size_t>(i) < all.size()) {
+                out_menu.subtitle = "On the brain: " + all[static_cast<std::size_t>(i)].display_name + "  (" +
+                                    std::to_string(i + 1) + " of " + std::to_string(all.size()) + ")";
+            } else {
+                out_menu.subtitle = "Playing " + who;
+            }
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | ENTER PICK | ESC BACK";
         }
         if (!error_.empty()) out_menu.subtitle = error_;
@@ -610,11 +832,13 @@ private:
     }
 
     bool enabled_ = false;
+    std::string settings_file_;
     CoopConfig cfg_;
     StartFn start_;
     State state_ = State::Idle;
     Panel panel_ = Panel::None;
-    Panel code_back_ = Panel::JoinOnline;
+    Panel typing_back_ = Panel::JoinOnline;
+    Field field_ = Field::Code;
     int selected_ = 0;
     bool online_ = false;
     bool public_ = true;
@@ -625,6 +849,7 @@ private:
     float down_sec_ = 0.0f;
     float backspace_sec_ = 0.0f;
     std::string typed_;
+    std::string code_text_; // kept between visits to Join by Code
     std::string error_;
     std::string joining_;
     LanDiscovery lan_;
@@ -634,6 +859,13 @@ private:
     OnlineLobbyList online_games_;
     bool online_loaded_ = false;
     float online_refresh_sec_ = 0.0f;
+    std::optional<CharacterId> shown_;     // what set_local_character last put on the brain
+    CharacterId preview_target_ = CharacterId::Raz;
+    float preview_wait_sec_ = 0.0f;
+    bool turning_ = false;
+    bool was_offline_ = true;
+    float turn_deg_ = 0.0f;
+    int sent_turn_deg_ = -1;
     OverlayKeySnapshot prev_{};
 };
 

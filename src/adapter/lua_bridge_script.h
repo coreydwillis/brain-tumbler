@@ -5395,7 +5395,12 @@ R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
                 local rx, ry, rz = GetOrientation(p)
                 if rx then
                     __psycoop_rx, __psycoop_ry, __psycoop_rz = rx, ry, rz
-                    if __psycoop_local_avatar and SetOrientation then SetOrientation(__psycoop_local_avatar, rx, ry, rz) end
+                    if __psycoop_local_avatar and SetOrientation then
+                        -- The in-game menu turns the character you're looking at (__psycoop_brain_menu_turn)
+                        local ty = ry + (__psycoop_menu_turn or 0)
+                        if ty >= 360 then ty = ty - 360 end
+                        SetOrientation(__psycoop_local_avatar, rx, ty, rz)
+                    end
                 end
             end
             __psycoop_tick_spawn_offset(p)
@@ -7683,6 +7688,8 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         __psycoop_menu_door = 0
         __psycoop_menu_jump = 0
         __psycoop_menu_paused = 0
+        __psycoop_menu_turn = 0
+        __psycoop_menu_turn_from = nil
         __psycoop_brain_menu_add_door(ls, 2, 'mainDoor2', 'Door2.plb', 'tv_door3')
         __psycoop_brain_menu_add_door(ls, 3, 'mainDoor1', 'Door1.plb', 'tv_door2')
         ls.bProfileExist = 1
@@ -7728,6 +7735,32 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         else
             Global.player:setNewAction('Stand')
         end
+    end
+
+    -- Turns the character on show in Choose a Character so it can be seen from every side. deg is
+    -- 0 to 359, or -1 to face the way it was. A model in place of Raz is turned as it follows him;
+    -- Raz himself is turned here, and put back afterwards.
+    __psycoop_menu_turn = 0
+    function __psycoop_brain_menu_turn(deg)
+        local p = Global and Global.player
+        if not p or not GetOrientation or not SetOrientation then return end
+        local from = __psycoop_menu_turn_from
+        if deg < 0 or __psycoop_local_avatar then
+            if from then SetOrientation(p, from[1], from[2], from[3]) end
+            __psycoop_menu_turn_from = nil
+            __psycoop_menu_turn = 0
+            if deg >= 0 then __psycoop_menu_turn = deg end
+            return
+        end
+        if not from then
+            local rx, ry, rz = GetOrientation(p)
+            if not ry then return end
+            from = {rx, ry, rz}
+            __psycoop_menu_turn_from = from
+        end
+        local ty = from[2] + deg
+        if ty >= 360 then ty = ty - 360 end
+        SetOrientation(p, from[1], ty, from[3])
     end
 
     function __psycoop_brain_menu_jump()
