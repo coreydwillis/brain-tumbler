@@ -5897,6 +5897,10 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         end
     end
 
+    -- Who last hit this player, for the host's knockout credit: "<player slot>:<hit count>"
+    if __psycoop_hit_by == nil then __psycoop_hit_by = "-" end
+    if __psycoop_hit_count == nil then __psycoop_hit_count = 0 end
+
     function __psycoop_check_friendly_fire(id, px, py, pz, ry, animName)
         if __psycoop_friendly_fire ~= 1 or __psycoop_in_cutscene == 1 then return end
         if (__psycoop_ff_iframes or 0) > 0 then return end
@@ -5934,6 +5938,8 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
         if hit == 1 then
             if aseq ~= "" then __psycoop_ff_last_seq[id] = aseq end
             __psycoop_ff_iframes = 22
+            __psycoop_hit_count = __psycoop_hit_count + 1
+            __psycoop_hit_by = id .. ":" .. __psycoop_hit_count
             local p = Global.player
             __psycoop_hurt_local_player(dmg, 1)
             if SetVelocity then

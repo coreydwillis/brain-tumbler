@@ -1108,6 +1108,7 @@ void CoopNetworkManager::stop() {
     pending_local_hud_.clear();
     pending_collected_records_.clear();
     last_published_boss_hud_.clear();
+    last_published_hit_by_.clear();
     chat_log_.clear();
     active_pings_.clear();
     auth_failures_.clear();
@@ -1619,6 +1620,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     save_coop_progress(nullptr, true);
                 }
             }
+        }
+    }
+
+    // Tell the host who last hit this player, so a knockout goes to the right one.
+    if (lua_ready) {
+        const std::string hit_by = adapter.read_last_hit_by();
+        if (!hit_by.empty() && hit_by.size() <= 32 && hit_by != last_published_hit_by_) {
+            last_published_hit_by_ = hit_by;
+            session_.player_sync_table(local_global_index_).set("hitBy", hit_by);
         }
     }
 

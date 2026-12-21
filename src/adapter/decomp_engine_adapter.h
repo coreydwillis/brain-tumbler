@@ -340,6 +340,12 @@ public:
         return static_cast<int>(read_global_float(L, "__psycoop_near_portal_slot"));
     }
 
+    std::string read_last_hit_by() const override {
+        void* L = active_lua_state();
+        if (!L) return {};
+        return read_global_string(L, "__psycoop_hit_by");
+    }
+
     std::string read_active_boss_status() const override {
         void* L = active_lua_state();
         if (!L) return {};

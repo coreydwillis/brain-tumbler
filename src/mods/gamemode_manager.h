@@ -445,6 +445,9 @@ private:
     bool br_shrink_final_announced_ = false;
     std::array<float, kMaxPlayers> br_prev_hp_{};
     std::array<float, kMaxPlayers> br_storm_exposure_sec_{};
+    std::array<std::string, kMaxPlayers> br_hit_by_{};
+    std::array<float, kMaxPlayers> br_hit_age_sec_{};
+    std::array<bool, kMaxPlayers> br_downed_{};
     std::array<float, kMaxPlayers> away_sec_{};
     float br_load_wait_sec_ = 0.0f;
     std::int64_t br_storm_tick_ = 0;
