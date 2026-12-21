@@ -444,6 +444,18 @@ int main() {
                 const auto v = net.session().global_sync_table().get(key);
                 return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
             };
+            const auto& guest_score = host.session().player_sync_table(1);
+            const auto score_before_round = guest_score.get("score");
+            {
+                LuaModHost outside_mods;
+                outside_mods.set_gamemode_manager(&gm);
+                outside_mods.initialize();
+                assert(outside_mods.load_mod_string("score_outside_round", R"lua(
+                    hook_event(HOOK_UPDATE, function() psy_add_score(1, 5) end)
+                )lua", &host, &host_ad));
+                outside_mods.tick(host, host_ad, 0.04f);
+                assert(guest_score.get("score") == score_before_round);
+            }
             const char* kMode = R"lua(
                 register_mode({ id = "dash", name = "Dash", description = "Run.", round_time = 60,
                     on_start = function() psy_set_mode_text("GO") psy_set_role(1, "it") end,
