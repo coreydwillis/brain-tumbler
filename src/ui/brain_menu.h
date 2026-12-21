@@ -1303,8 +1303,8 @@ private:
         if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
             const std::size_t first = panel_ == Panel::JoinOnline ? kFirstOnlineRow : kFirstLobbyRow;
             out_menu.section_breaks.assign(list.size(), "");
-            if (first < list.size()) out_menu.section_breaks[first] = list.size() - 1 > first ? "Games" : "";
-            if (list.size() > 1) out_menu.section_breaks[list.size() - 1] = "Back";
+            if (first < list.size()) out_menu.section_breaks[first] = list.size() - 1 > first ? "GAMES" : "";
+            if (list.size() > 1) out_menu.section_breaks[list.size() - 1] = "-";
         }
         out_menu.selected_index = std::clamp(selected_, 0, static_cast<int>(out_menu.items.size()) - 1);
     }
