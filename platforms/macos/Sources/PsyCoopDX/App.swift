@@ -754,6 +754,24 @@ final class LauncherModel: ObservableObject {
         showToast("Loaded invite: \(joinTargetInfo.summary)")
     }
 
+    private var discordJoin: DiscordJoin.Listener?
+
+    /// Lets a friend's Discord Join or Invite to Join button open their room here.
+    func startDiscordJoin() {
+        guard discordJoin == nil else { return }
+        DiscordJoin.registerLaunchHandler()
+        discordJoin = DiscordJoin.start { [weak self] invite in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                // Only a valid PsyNet invite gets here (checked with the normal invite parser)
+                self.handleIncomingInvite(invite)
+                NSApp.activate(ignoringOtherApps: true)
+                self.showToast("Joining your friend's room from Discord…")
+                self.joinByCode()
+            }
+        }
+    }
+
     func handleCommandLineArgs() {
         let args = CommandLine.arguments
         for idx in 1..<args.count {
@@ -1379,6 +1397,7 @@ struct ContentView: View {
         .preferredColorScheme(model.preferredColorScheme)
         .onAppear {
             model.handleCommandLineArgs()
+            model.startDiscordJoin()
             if model.localRelayRunning {
                 model.showHostAdvancedRelay = true
                 model.showJoinAdvancedRelay = true
@@ -1391,6 +1410,8 @@ struct ContentView: View {
             }
         }
         .onOpenURL { url in
+            // Discord's own launch link carries no invite; that arrives on Discord's socket
+            if DiscordJoin.isDiscordLaunchArg(url.absoluteString) { return }
             model.handleIncomingInvite(url.absoluteString)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

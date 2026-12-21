@@ -21,6 +21,7 @@
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "mods/lua_mod_host.h"
+#include "net/discord_presence.h"
 #include "net/network_manager.h"
 #include "ui/ingame_overlay_controller.h"
 #include "ui/win32_hud_overlay.h"
@@ -922,6 +923,7 @@ struct WinRuntimeState {
     CoopNetworkManager net;
     GameModeManager gamemode;
     ServerConsole console;
+    DiscordPresence discord;
     CoopHotkeyState hotkeys;
     InGameOverlayController overlay;
     LuaModHost mods;
@@ -1016,6 +1018,16 @@ void ensure_win_runtime_initialized() {
             const std::string invite = (!cfg.relay_host.empty() && !cfg.room_code.empty())
                 ? cfg.room_code + "@" + cfg.relay_host + ":" + std::to_string(cfg.relay_port) : std::string();
             s.console.configure(cfg.server_console, invite);
+        }
+        {
+            DiscordPresenceSettings ds;
+            ds.app_id = cfg.discord_app_id.empty() ? std::string(kDefaultDiscordAppId) : cfg.discord_app_id;
+            ds.presence = cfg.discord_presence;
+            ds.invites = cfg.discord_invites;
+            ds.relay_host = cfg.relay_host;
+            ds.relay_port = cfg.relay_port;
+            ds.public_listing = cfg.public_listing;
+            s.discord.configure(ds);
         }
         s.net.set_gamemode(cfg.gamemode);
         if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
@@ -1140,6 +1152,9 @@ void tick_win32_game_frame() {
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt, &s.adapter);
     s.console.tick(dt, s.net, s.gamemode, s.adapter);
+    if (s.discord.due(dt)) {
+        s.discord.update(s.net, s.gamemode, s.adapter.is_lua_ready() ? s.adapter.get_current_level_code() : std::string());
+    }
     s.mods.tick(s.net, s.adapter, dt);
 
     DWORD fg_pid = 0;

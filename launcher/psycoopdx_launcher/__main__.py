@@ -55,6 +55,7 @@ from .network_helpers import (
     record_recent_relay,
 )
 from .content_filter import CommunityWordFilter
+from . import discord_join
 from .updater import (
     ReleaseUpdate,
     check_for_update,
@@ -2031,6 +2032,23 @@ def run_gui(
             self._sync_relay_text(spec, "recent")
             self.show_toast(f"Selected relay {spec}")
 
+        def start_discord_join(self) -> None:
+            """Lets a friend's Discord Join or Invite to Join button open their room here."""
+            if getattr(self, "_discord_listener", None) is not None:
+                return
+            discord_join.register_launch_handler()
+            self._discord_listener = discord_join.start_listener(
+                lambda invite: GLib.idle_add(self._on_discord_join, invite)
+            )
+
+        def _on_discord_join(self, invite: str) -> bool:
+            # Only a valid PsyNet invite gets here (discord_join checks it with the normal parser)
+            self.apply_join_invite(invite)
+            self.present()
+            self.show_toast("Joining your friend's room from Discord…", timeout=4)
+            self._on_join_launch()
+            return False
+
         def apply_join_invite(self, raw_invite: str) -> None:
             s = "".join(ch for ch in (raw_invite or "") if ord(ch) >= 32 and ord(ch) != 127).strip()[:160]
             if not s:
@@ -2673,6 +2691,9 @@ def run_gui(
                 pass
             self._stop_local_relay(update_ui=False)
             self.scanner.stop()
+            if getattr(self, "_discord_listener", None) is not None:
+                self._discord_listener.stop()
+                self._discord_listener = None
             return False
 
         def _current_host_port(self) -> int:
@@ -3282,6 +3303,7 @@ def run_gui(
                 prefs = load_launcher_prefs()
                 self._apply_theme_and_css(prefs)
                 win = PsyCoopWindow(self, self.game_dir, prefs)
+                win.start_discord_join()
             return win
 
         def do_activate(self):
@@ -3302,7 +3324,10 @@ def run_gui(
                     forwarded_join = cli_args[i + 1]
                     i += 2
                     continue
-                if tok.startswith("--join="):
+                if discord_join.is_discord_launch_arg(tok):
+                    # Discord started us for a Join; the invite arrives over Discord's socket
+                    pass
+                elif tok.startswith("--join="):
                     forwarded_join = tok.split("=", 1)[1]
                 elif not tok.startswith("-"):
                     forwarded_join = tok
@@ -3328,8 +3353,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--theme", choices=("system", "light", "dark"), default=None, help="Override color scheme")
     parser.add_argument("--join", default=None, help="Pre-fill Join Lobby with an Online Invite, psycoop:// URI, or PSY code")
     parser.add_argument("uri", nargs="?", default=None, help="Optional psycoop:// invite URI or room invite")
+    parser.add_argument("--discord-join", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    join_arg = args.join or args.uri
+    uri = None if (args.uri and discord_join.is_discord_launch_arg(args.uri)) else args.uri
+    join_arg = args.join or uri
     return run_gui(args.game_dir, theme_override=args.theme, initial_join=join_arg)
 
 

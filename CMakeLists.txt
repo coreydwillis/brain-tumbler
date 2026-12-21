@@ -100,6 +100,7 @@ add_library(psycoopdx_core STATIC
     src/core/session.cpp
     src/mods/gamemode_manager.cpp
     src/mods/lua_mod_host.cpp
+    src/net/discord_presence.cpp
     src/net/lan_discovery.cpp
     src/net/network_manager.cpp
     src/net/psynet.cpp
@@ -198,6 +199,9 @@ if (PSYCOOPDX_BUILD_TESTS)
     add_executable(test_dedicated_server tests/test_dedicated_server.cpp)
     target_link_libraries(test_dedicated_server PRIVATE psycoopdx_core)
     add_test(NAME test_dedicated_server COMMAND test_dedicated_server)
+    add_executable(test_discord_presence tests/test_discord_presence.cpp)
+    target_link_libraries(test_discord_presence PRIVATE psycoopdx_core)
+    add_test(NAME test_discord_presence COMMAND test_discord_presence)
 
     add_executable(test_lua_mod_host tests/test_lua_mod_host.cpp)
     target_link_libraries(test_lua_mod_host PRIVATE psycoopdx_core)
@@ -224,6 +228,7 @@ if (PSYCOOPDX_BUILD_TESTS)
         test_relay_server
         test_security
         test_dedicated_server
+        test_discord_presence
         test_lua_mod_host
         test_decomp_adapter
         test_overlay_mouse
