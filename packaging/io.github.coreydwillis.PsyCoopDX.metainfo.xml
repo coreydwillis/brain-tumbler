@@ -55,6 +55,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.7.0" date="2026-12-21">
+      <description>
+        <p>Gives every character animations that fit its skeleton, adds automatic rounds with a results podium, first-to matches, mode settings and game modes from mods, a paged F2 menu, more reliable messages, and stricter checks on what other players send.</p>
+      </description>
+    </release>
     <release version="1.6.0" date="2026-12-20">
       <description>
         <p>Adds 32 playable characters for 100 in all, a dedicated server option, invites that check the host's key, a faster online list, calmer slam effects, and fixes to round rules, votes and mid-round joins.</p>

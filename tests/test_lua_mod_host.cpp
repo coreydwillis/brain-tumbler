@@ -5,6 +5,7 @@
 #include "net/network_manager.h"
 #include "ui/ingame_overlay_controller.h"
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <filesystem>
@@ -482,6 +483,23 @@ int main() {
             assert(gm.handle_chat_command(host, &host_ad, "/mode broken"));
             assert(gm.start_active_mode_round(host, &host_ad));
             pump(2);
+            assert(gm.round_state(host) == RoundState::Waiting);
+
+            // An error in on_end keeps the result, tells the lobby, and doesn't start another round.
+            assert(mods.load_mod_string("bad_end_mod", R"lua(
+                register_mode({ id = "badend", name = "Bad End", round_time = 60,
+                    on_tick = function() psy_end_round(1) end, on_end = function() error("oops") end })
+            )lua", &host, &host_ad));
+            assert(gm.handle_chat_command(host, &host_ad, "/mode badend"));
+            assert(gm.start_active_mode_round(host, &host_ad));
+            pump(2);
+            assert(gm.round_state(host) == RoundState::Ended);
+            assert(text(host, "winner") == host.session().network_players()[1].display_name);
+            const auto told = std::count_if(host.chat_log().begin(), host.chat_log().end(), [](const auto& line) {
+                return line.text.find("next round won't start") != std::string::npos;
+            });
+            assert(told == 1);
+            gm.tick(host, 11.0f, &host_ad);
             assert(gm.round_state(host) == RoundState::Waiting);
 
             // The samples run a full tick without errors, and removing mods goes back to Free-Roam.

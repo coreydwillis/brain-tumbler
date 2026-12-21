@@ -83,6 +83,17 @@ bool is_player_downed(const CoopNetworkManager& net, std::uint8_t idx) {
 }
 
 // "<slot>:<hit count>", "-" for nobody, or empty from a game that doesn't report hits
+// The same attack animations as __psycoop_is_combat_or_psi_anim in lua_bridge_script.h.
+bool is_attack_anim(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (const char* word : {"chop", "jab", "crane", "uppercut", "palmbomb", "bubblebomb", "melee", "punch", "psiblast",
+                             "firestart", "pyro", "confusion", "shield", "clair", "throw", "tk", "dustershoot", "slam",
+                             "swipe", "eagleattack"}) {
+        if (name.find(word) != std::string::npos) return true;
+    }
+    return false;
+}
+
 std::string last_hit_by(const CoopNetworkManager& net, std::uint8_t idx) {
     const auto v = net.session().player_sync_table(idx).get("hitBy");
     return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
@@ -1313,11 +1324,12 @@ void GameModeManager::start_king_of_the_mind(CoopNetworkManager& net,
 // from the start. Maps without enough known spots get a loop around the players.
 void GameModeManager::build_race_course(CoopNetworkManager& net, EngineAdapter* adapter) {
     static constexpr std::array<Vec3, kRaceCheckpointCount> kLoop = {{
-        Vec3{350.0f, 0.0f, 100.0f},
-        Vec3{250.0f, 0.0f, 450.0f},
-        Vec3{-250.0f, 0.0f, 420.0f},
-        Vec3{-380.0f, 0.0f, -120.0f},
-        Vec3{0.0f, 0.0f, -320.0f},
+        // 530 from the start and 623 apart, so no two of the 260-unit checkpoints overlap
+        Vec3{530.0f, 0.0f, 0.0f},
+        Vec3{164.0f, 0.0f, 504.0f},
+        Vec3{-429.0f, 0.0f, 312.0f},
+        Vec3{-429.0f, 0.0f, -312.0f},
+        Vec3{164.0f, 0.0f, -504.0f},
     }};
     constexpr float kMinGap = 600.0f;   // more than two checkpoint radii, so none overlap
     const Vec3 start = net.latest_player_state(net.anchor_slot()).position;
@@ -3986,6 +3998,7 @@ bool GameModeManager::start_custom_mode(CoopNetworkManager& net, EngineAdapter* 
     mode_ = GameMode::Custom;
     pending_arena_reanchor_level_.clear();
     custom_end_pending_ = false;
+    custom_end_failed_ = false;
     timer_sec_ = mode->round_sec;
     last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
     ++round_number_;
@@ -4041,7 +4054,7 @@ void GameModeManager::tick_custom_mode(CoopNetworkManager& net, float dt_seconds
         }
     }
     if (state == RoundState::Ended) {
-        if (timer_sec_ <= 0.0f && (count < mode->min_players || !start_custom_mode(net, adapter, ""))) {
+        if (timer_sec_ <= 0.0f && (custom_end_failed_ || count < mode->min_players || !start_custom_mode(net, adapter, ""))) {
             g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
         }
         return;
@@ -4080,7 +4093,10 @@ void GameModeManager::finish_custom_round(CoopNetworkManager& net, EngineAdapter
     g.set("winner", winner);
     g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
     net.send_chat(mode_label(net) + " over! Winner: " + winner + ".");
-    if (const CustomMode* mode = active_custom_mode()) mode->run(CustomMode::Event::End, net, adapter, 0.0f);
+    if (const CustomMode* mode = active_custom_mode(); mode && !mode->run(CustomMode::Event::End, net, adapter, 0.0f)) {
+        custom_end_failed_ = true;   // the result stands
+        net.send_chat("The mod running this game mode hit an error, so the next round won't start by itself.");
+    }
 }
 
 void GameModeManager::tick_coop(CoopNetworkManager& net) {
@@ -7011,6 +7027,7 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
         br_downed_[i] = is_player_downed(net, i);
         br_down_count_[i] = net.down_count(i);
         br_attacker_[i] = 0xFF;
+        br_attack_age_sec_[i] = 1000.0f;
     }
     br_load_wait_sec_ = 0.0f;
     timer_sec_ = br_drop_duration_sec_;
@@ -7179,6 +7196,10 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
     int connected_cnt = 0;
     int alive_cnt = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        br_attack_age_sec_[i] += dt_seconds;
+        if (net.has_player_state(i) && is_attack_anim(net.latest_player_state(i).anim_name)) br_attack_age_sec_[i] = 0.0f;
+    }
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i)) continue;
         ++connected_cnt;
         const bool caught = is_player_caught(net, i);
@@ -7191,13 +7212,13 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
         if (const std::string hit = last_hit_by(net, i); hit != br_hit_by_[i]) {
             br_hit_by_[i] = hit;
             br_hit_age_sec_[i] = 0.0f;
-            // Players report their own hits, so only believe one that could have happened: someone
-            // still in, on the same map, and in range. Blasts reach 950, and both may have moved since.
+            // Players report their own hits, so only believe one the host's own view backs up: someone
+            // still in, on the same map, in range, and seen attacking just before. Blasts reach 950, and both may have moved since.
             const int slot = !hit.empty() && hit[0] >= '0' && hit[0] <= '9' ? std::atoi(hit.c_str()) : -1;
             const auto from = static_cast<std::uint8_t>(slot);
             const bool possible = slot >= 0 && slot < static_cast<int>(kMaxPlayers) && from != i && mode_player(net, from) &&
                 !is_player_caught(net, from) && net.has_player_state(from) && net.has_player_state(i) &&
-                players[from].level_code == players[i].level_code &&
+                players[from].level_code == players[i].level_code && br_attack_age_sec_[from] <= 2.0f &&
                 distance_3d(net.latest_player_state(from).position, net.latest_player_state(i).position) <= 1600.0f;
             br_attacker_[i] = possible ? from : std::uint8_t{0xFF};
         }

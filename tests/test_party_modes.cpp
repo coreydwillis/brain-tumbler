@@ -140,6 +140,18 @@ void test_roles_and_ties(Lobby& lobby) {
 
 void test_race_course(Lobby& lobby) {
     auto& host = lobby.net[0];
+    {   // A map without known spots gets a loop, and its checkpoints (260 units around) don't overlap either
+        GameModeManager loop;
+        loop.start_mental_race(host, &lobby.game[0], "", 60.0f);
+        std::vector<Vec3> stops{host.latest_player_state(host.anchor_slot()).position};
+        for (int i = 0; i < GameModeManager::kRaceCheckpointCount; ++i) {
+            const std::string p = "raceCp" + std::to_string(i);
+            const Vec3 cp{lobby.coordinate(p + "X"), lobby.coordinate(p + "Y"), lobby.coordinate(p + "Z")};
+            for (const auto& s : stops) REQUIRE(std::hypot(cp.x - s.x, cp.z - s.z) >= 520.0f);
+            stops.push_back(cp);
+        }
+        loop.stop_round(host, nullptr);
+    }
     std::vector<Vec3> spots;
     for (int i = 0; i < 10; ++i) {
         spots.push_back(Vec3{1000.0f * static_cast<float>(i + 1), 50.0f * static_cast<float>(i), 700.0f});
@@ -402,6 +414,15 @@ void test_knockout_credit(Lobby& lobby) {
 
     lobby.game[1].hit_by = "-";
     lobby.run();
+    // The host didn't see player 3 attack, so the claim doesn't count.
+    start();
+    lobby.game[1].hit_by = "3:0";
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    knock_out();
+    for (std::uint8_t i = 0; i < 4; ++i) REQUIRE(lobby.number(i, "tags") == 0);
+
+    lobby.game[3].state.anim_name = "anims/dartnew/Chop_Right.jan#4";
     start();
     lobby.game[1].hit_by = "3:1";
     lobby.run();
@@ -453,6 +474,7 @@ void test_knockout_credit(Lobby& lobby) {
     knock_out();
     REQUIRE(lobby.number(3, "tags") == 0);
     lobby.game[1].hit_by.clear();
+    lobby.game[3].state.anim_name.clear();
     lobby.spread_out();
 }
 

@@ -11,6 +11,7 @@ Set the game folder with --game, or PSYCHONAUTS_DIR. File formats: docs/game-fil
 """
 import argparse
 import collections
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -75,7 +76,7 @@ def joint_key(name):
 
 
 def animation_skeleton(jan):
-    """(joint count, first joint, last joint) of a .jan file, or None. Layout: docs/game-files.md."""
+    """Every joint name of a .jan file in order, or None. Layout: docs/game-files.md."""
     version = struct.unpack_from("<I", jan, 4)[0] if jan[:4] == b"XAJP" else 0
     if version not in (200, 201):
         return None
@@ -102,11 +103,11 @@ def animation_skeleton(jan):
         joint(0x50 if old else 18)
     except (KeyError, UnicodeDecodeError, struct.error):
         return None
-    return len(names), joint_key(names[0]), joint_key(names[-1])
+    return tuple(map(joint_key, names))
 
 
 def model_skeleton(plb):
-    """(joint count, first joint, last joint) of the first skeleton in a .plb model, or None."""
+    """Every joint name of the first skeleton in a .plb model in order, or None."""
 
     def joint(at, names, count):
         """Reads one joint and its children into names, and returns where they end."""
@@ -137,7 +138,7 @@ def model_skeleton(plb):
         except (ValueError, struct.error):
             continue
         if names and len(names) == count:
-            return count, joint_key(names[0]), joint_key(names[-1])
+            return tuple(map(joint_key, names))
     return None
 
 
@@ -392,13 +393,14 @@ def write_reference(game, out):
             folder, _, leaf = path.rpartition("/")
             skeletons[fit][1][folder].append(leaf[:-4])
     lines = []
-    for (count, first, last), (models, folders) in sorted(skeletons.items()):
-        lines.append(f"\n## {count} from `{first}` to `{last}`\n")
+    for joints, (models, folders) in sorted(skeletons.items(), key=lambda s: (len(s[0]), s[0][0], s[0][-1], s[0])):
+        order = hashlib.sha256("\n".join(joints).encode()).hexdigest()[:8]
+        lines.append(f"\n## {len(joints)} from `{joints[0]}` to `{joints[-1]}`, order `{order}`\n")
         lines += [f"- Model `{m}`" for m in sorted(models)]
         lines += [f"- `{folder}/`: {', '.join(sorted(leaves))}" for folder, leaves in sorted(folders.items())]
     save("skeletons.md", "Which Animations Fit Which Models",
          "A character can only play an animation made for its own skeleton: the same joints in the same order. "
-         "Each heading is one skeleton, as its joint count, first joint and last joint, with the character models and animations that have it. "
+         "Each heading is one skeleton, as its joint count, first joint and last joint, and a code for the names and order of all of them, with the character models and animations that have it. "
          "Animations listed without a model are usually for part of a body, or for a prop.", lines)
 
     cues = game.cues()

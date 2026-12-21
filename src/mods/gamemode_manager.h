@@ -340,6 +340,7 @@ private:
     bool custom_modes_changed_ = false;
     std::string custom_id_;
     bool custom_end_pending_ = false;
+    bool custom_end_failed_ = false;   // the mod's on_end hit an error, so no new round starts by itself
     int custom_winner_slot_ = -1;
     std::string custom_winner_text_;
 
@@ -450,6 +451,7 @@ private:
     std::array<float, kMaxPlayers> br_hit_age_sec_{};
     std::array<bool, kMaxPlayers> br_downed_{};
     std::array<std::uint32_t, kMaxPlayers> br_down_count_{};
+    std::array<float, kMaxPlayers> br_attack_age_sec_{};    // since the host saw this player attack
     std::array<std::uint8_t, kMaxPlayers> br_attacker_{};   // from br_hit_by_, 0xFF when nobody
     std::array<float, kMaxPlayers> away_sec_{};
     float br_load_wait_sec_ = 0.0f;

@@ -1,6 +1,6 @@
 # Using the Launcher
 
-`psycoopdx` (`v1.6.0`) ships native GUI launchers for all three platforms:
+`psycoopdx` (`v1.7.0`) ships native GUI launchers for all three platforms:
 - **Windows:** Native Fluent desktop app installed via `PsyCoopDX_<version>_Windows_Setup.exe` that stages `dinput8.dll` automatically.
 - **Linux:** GTK4 / libadwaita app distributed as Flatpak (`io.github.coreydwillis.PsyCoopDX`), `.deb` (Ubuntu/Debian/Mint), and `.pkg.tar.zst` (Arch Linux).
 - **macOS:** Native SwiftUI app bundle (`psycoopdx.app` inside `.dmg`) with built-in updater and `⌥+2`..`⌥+⌫` Option hotkeys.

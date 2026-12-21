@@ -992,6 +992,23 @@ int main() {
                 press_and_release([](OverlayKeySnapshot&) {});
                 assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Next Gamemode") != std::string::npos);
 
+                // If the picked entry goes away, Enter doesn't run the one that took its place.
+                {
+                    for (int n = 0; n < 40 && menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("First Fuse") == std::string::npos; ++n) {
+                        press_and_release([](OverlayKeySnapshot& k) { k.up = true; });
+                    }
+                    assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("First Fuse") != std::string::npos);
+                    mgm.set_mode(mhost, GameMode::Tag);
+                    press_and_release([](OverlayKeySnapshot&) {});
+                    const auto items = menu_st.items;
+                    const int at = ov.selected_menu_index();
+                    press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
+                    assert(ov.is_menu_open() && menu_st.items == items && ov.selected_menu_index() == at);
+                    assert(mgm.current_mode(mhost) == GameMode::Tag);
+                    mgm.set_mode(mhost, GameMode::HotPotato);
+                    press_and_release([](OverlayKeySnapshot&) {});
+                }
+
                 // Holding Down scrolls.
                 {
                     OverlayKeySnapshot held{};
