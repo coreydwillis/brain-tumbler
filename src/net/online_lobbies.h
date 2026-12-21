@@ -13,6 +13,8 @@ struct OnlineLobby {
     unsigned capacity;
     bool has_password;
     bool compatible;
+    std::string mode;  // the host's game mode name, such as "coop". Empty when the room didn't send a usable one.
+    std::string level; // the level the host is in, such as "CAMA"
 };
 
 struct OnlineLobbyList {
