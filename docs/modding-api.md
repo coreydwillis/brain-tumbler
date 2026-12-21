@@ -82,5 +82,5 @@ end)
 To keep multiplayer lobbies safe when sharing community mods:
 - `io`, `os`, `package`, `debug`, `dofile`, `loadfile`, `load`, and `collectgarbage` are completely disabled and never compiled into the embedded Lua 5.4 runtime.
 - Precompiled binary Lua bytecode is rejected (`text`-only loader).
-- Every mod load and hook callback runs under a **200,000 VM instruction budget** so infinite loops abort cleanly without freezing the game.
+- Every mod load and hook callback runs under a **200,000 VM instruction budget** so infinite loops abort without freezing the game.
 - Symlinks and mod files larger than 256 KB are skipped.
