@@ -1,4 +1,5 @@
 #pragma once
+#include "net/peer_channel.h"
 #include "net/psynet.h"
 
 #include "adapter/engine_adapter.h"
@@ -12,6 +13,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <string>
 #include <unordered_map>
@@ -71,8 +73,13 @@ public:
     // The host key fingerprint from an invite (CODE@relay#FINGERPRINT). With it, a client joins
     // only the host the invite came from.
     void set_relay_host_pin(const std::string& pin) { relay_host_pin_ = pin; }
-    // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online.
+    // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online,
+    // and until the relay confirms the room is this host's.
     std::string online_invite() const;
+    // The host's key fingerprint: a host's own, or the one a client accepted. Empty until known.
+    std::string host_fingerprint() const { return psynet_.fingerprint(); }
+    // Host: how often this player has been knocked down, so a quick revive can't hide one.
+    std::uint32_t down_count(std::uint8_t slot) const { return slot < kMaxPlayers ? down_count_[slot] : 0; }
     bool relay_host_verified() const { return psynet_.host_verified(); }
     // Dedicated server: the host is the authority but not a player. It never sends its own
     // position and reports no level, so no client draws it and nobody treats it as an area host.
@@ -329,6 +336,10 @@ private:
     void send_relay_register();
     void send_relay_join();
     void send_packet_to_host(const std::vector<std::uint8_t>& bytes);
+    // Straight onto the network, for the handshake and goodbyes
+    // Both return true when the packet went through the relay.
+    PsyNet::Sent send_now_to_host(const std::vector<std::uint8_t>& bytes, bool allow_relay = true);
+    PsyNet::Sent send_now_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes, bool allow_relay = true);
     void send_packet_to_peer(std::uint8_t peer_index, const std::vector<std::uint8_t>& bytes);
     void send_handshake_hello();
     void send_keepalive();
@@ -377,6 +388,7 @@ private:
     bool coop_revive_ = true;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;
+    std::string last_published_hit_by_;
     bool hub_warp_portal_ = true;
     bool show_story_intro_ = false;
     bool story_intro_played_ = false;
@@ -399,6 +411,7 @@ private:
     std::string gamemode_ = "coop";
     bool relay_enabled_ = false;
     bool relay_registered_ = false;
+    std::array<std::uint32_t, kMaxPlayers> down_count_{};
     bool relay_peer_resolved_ = false;
     Endpoint relay_endpoint_{};
     std::string relay_room_code_;
@@ -432,11 +445,11 @@ private:
     std::array<bool, kMaxPlayers> spawned_puppets_{};
     std::array<bool, kMaxPlayers> puppet_low_hp_{};
     std::array<CharacterId, kMaxPlayers> spawned_puppet_chars_{};
-    std::array<float, kMaxPlayers> peer_last_heard_sec_{};
+    std::array<double, kMaxPlayers> peer_last_heard_sec_{};
     std::array<float, kMaxPlayers> low_hp_alert_cooldown_{};
-    std::array<float, kMaxPlayers> peer_chat_window_start_sec_{};
+    std::array<double, kMaxPlayers> peer_chat_window_start_sec_{};
     std::array<int, kMaxPlayers> peer_chat_window_count_{};
-    std::array<float, kMaxPlayers> peer_ping_window_start_sec_{};
+    std::array<double, kMaxPlayers> peer_ping_window_start_sec_{};
     std::array<int, kMaxPlayers> peer_ping_window_count_{};
     std::uint64_t chat_rate_limited_drops_ = 0;
     std::uint64_t ping_rate_limited_drops_ = 0;
@@ -446,7 +459,8 @@ private:
     float pending_arrival_timeout_sec_ = 0.0f;
     std::uint8_t quick_emote_cursor_ = 0;
 
-    float elapsed_sec_ = 0.0f;
+    // A float stops counting frames after a few days, which a dedicated server can reach.
+    double elapsed_sec_ = 0.0;
     float char_switch_cooldown_sec_ = 0.0f;
     float char_switch_cooldown_duration_sec_ = 2.5f;
     float coop_rally_cooldown_sec_ = 0.0f;
@@ -465,9 +479,10 @@ private:
     bool relay_notfound_warned_ = false;
     struct AuthFailureWindow {
         int count = 0;
-        float window_start_sec = 0.0f;
+        double window_start_sec = 0.0;
     };
     std::unordered_map<std::string, AuthFailureWindow> auth_failures_;
+    AuthFailureWindow wrong_passwords_;   // from everyone together: a new connection has a new id
     std::vector<ChatEntry> chat_log_;
     std::vector<ActivePing> active_pings_;
     std::vector<std::string> pending_local_hud_;
@@ -480,6 +495,24 @@ private:
     std::array<SenderBudget, kMaxPlayers> world_event_budget_{};
     std::array<SenderBudget, kMaxPlayers> combat_event_budget_{};
     std::array<SenderBudget, kMaxPlayers> collect_budget_{};
+    // The host repeats these to every player, so each sender may only cause so many.
+    enum FloodKind : std::size_t {
+        kFloodHello, kFloodLevel, kFloodCharacter, kFloodSaved, kFloodPortal, kFloodSync,
+        kFloodSnapshot, kFloodNpc, kFloodEntity, kFloodKinds
+    };
+    std::array<std::array<SenderBudget, kFloodKinds>, kMaxPlayers> flood_budget_{};
+    bool within_flood_limit(std::uint8_t sender, FloodKind kind);
+
+    // Bundled, acknowledged delivery per peer (a client uses slot 0, its host).
+    std::array<PeerChannel, kMaxPlayers> channels_{};
+    std::array<std::deque<PeerChannel::Bytes>, kMaxPlayers> legacy_pending_{};
+    std::array<bool, kMaxPlayers> legacy_overflow_{};
+    float relay_send_tokens_ = 0.0f;
+    std::uint8_t flush_start_ = 1;
+    std::uint8_t broadcast_start_ = 0;
+    void flush_channels(EngineAdapter& adapter, float dt);
+    void new_client_nonce();
+    std::string unique_player_name(const std::string& name, std::uint8_t slot) const;
     static bool take_sender_budget(SenderBudget& b, float capacity, float per_sec);
     std::unordered_map<std::string, WorldEvent> world_events_;
     std::vector<std::string> world_event_order_;

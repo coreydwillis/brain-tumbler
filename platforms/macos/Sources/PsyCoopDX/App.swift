@@ -2468,8 +2468,8 @@ struct ContentView: View {
                 LabeledContent("/mode <mode>") {
                     Text("coop | freeroam | hide_and_seek | tag | figment_hunt | koth | race | infection | boss_rush | keep_away | lava | freeze | hot_potato | bounty_hunt | battle_royale").font(.caption.monospaced())
                 }
-                LabeledContent("/chaos | /playlist | /nextmode | /vote") {
-                    Text("Roll Chaos Mutators, auto-rotate party modes (Host), or vote on next mode/world (/yes, /no)").font(.caption)
+                LabeledContent("/chaos | /playlist | /nextmode | /vote | /firstto | /modeset | /lastround") {
+                    Text("Roll Chaos Mutators, auto-rotate party modes, play to a number of wins or change mode settings (Host), vote on the next mode or world (/yes, /no), or see the last results").font(.caption)
                 }
                 LabeledContent("/duel <player> | /accept | /decline") {
                     Text("Challenge a same-level teammate to a 1v1 Psychic Duel (auto-PvP, +50 pts & 1W to winner)").font(.caption)

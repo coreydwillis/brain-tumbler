@@ -1777,6 +1777,7 @@ def run_gui(
                 ("/bountystart [world]  |  /potatostart [world]  |  /freezestart [world]  |  /lavastart [world]  |  /brstart [world]  |  /bossstart [1..7]", "Start Psychic Bounty Hunt, Hot Potato, Freeze Tag, Floor Is Lava, Battle Royale Sky-Drop, or 7-boss Co-op Gauntlet (Host)"),
                 ("/freeroam  |  /hangout  |  /peaceful <on|off>  |  /passiveanimals  |  /peacefulanimals  |  /loadout", "Switch to Free-Roam Hangout, toggle Peaceful Mode, protect passive or aggressive animals, or reapply your PSI Power Loadout"),
                 ("/chaos [roll|off|1..5]  |  /playlist [on|chaos|off]  |  /nextmode  |  /randommode", "Roll Party Chaos Mutators, auto-rotate party modes each round, or shuffle modes (Host)"),
+                ("/firstto <2-10|off>  |  /modeset [name value|reset]  |  /lastround", "Play a match to a number of round wins (Host), change the current mode's settings (Host), or see the last round's results"),
                 ("/vote <mode|world>  |  /yes  |  /no  |  /duel <player>  |  /accept  |  /decline", "Vote on next mode/world, or challenge a same-level teammate to a 1v1 Psychic Duel (+50 pts, 1W)"),
                 ("/radar [on|off]  |  /compacthud [on|off]  |  /photo [on|off]", "Toggle Psychic Compass Radar, Compact HUD layout, or Photo Mode for screenshots (All)"),
                 ("/scale <tiny|normal|giant>  |  /onehit <on|off>  |  /countdown [3-10]  |  /mvp", "Scale characters (50%-175%), toggle One-Hit KO, run a synced 3-2-1-GO! countdown, or view Session MVP"),

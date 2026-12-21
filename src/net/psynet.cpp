@@ -238,8 +238,17 @@ void PsyNet::input(const Bytes& p) {
     Bytes data(first+idSize,p.end());
     auto& peers = state->peers;
     if (state->host && p[4]=='Q' && data.empty()) {
-        if (!peers.count(id) && peers.size() < 32) {
-            peers[id].id = id;
+        if (!peers.count(id)) {
+            // Unfinished connections can't keep real players out: the oldest one makes room.
+            if (peers.size() >= 32) {
+                auto oldest = peers.end();
+                for (auto peer = peers.begin(); peer != peers.end(); ++peer) {
+                    if (peer->second.accepted) continue;
+                    if (oldest == peers.end() || peer->second.seen < oldest->second.seen) oldest = peer;
+                }
+                if (oldest != peers.end()) peers.erase(oldest);
+            }
+            if (peers.size() < 32) peers[id].id = id;
         }
         if (peers.count(id)) {
             auto pk = state->host_key.pk;
@@ -283,13 +292,22 @@ void PsyNet::accept(const Endpoint& ep) {
     if (state && state->peers.count(ep.ip)) state->peers.at(ep.ip).start_ice(state->relay.ip);
 }
 
-void PsyNet::send(const Endpoint& ep, const Bytes& data) {
-    if (!state || !state->peers.count(ep.ip)) return;
+PsyNet::Sent PsyNet::send(const Endpoint& ep, const Bytes& data, bool allow_relay) {
+    if (!state || !state->peers.count(ep.ip)) return Sent::Direct;
     auto& link = state->peers.at(ep.ip);
-    if (!link.ready) return;
+    if (!link.ready) return Sent::Direct;
+    if (!allow_relay && !link.direct()) return Sent::Held;
     auto packet = link.seal('G',data);
-    if (link.direct() && juice_send(link.ice,reinterpret_cast<const char*>(packet.data()),packet.size())==0) return;
+    if (link.direct() && juice_send(link.ice,reinterpret_cast<const char*>(packet.data()),packet.size())==0) return Sent::Direct;
+    if (!allow_relay) return Sent::Held;
     state->route(link,'D',packet);
+    return Sent::Relay;
+}
+
+bool PsyNet::is_direct(const Endpoint& ep) const {
+    if (!state) return false;
+    auto it = state->peers.find(ep.ip);
+    return it != state->peers.end() && it->second.direct();
 }
 
 bool PsyNet::using_ice() const {

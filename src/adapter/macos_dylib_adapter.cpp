@@ -587,6 +587,12 @@ public:
         return static_cast<int>(read_global_float(L, "__psycoop_near_portal_slot"));
     }
 
+    std::string read_last_hit_by() const override {
+        lua_State* L = active_lua_state();
+        if (!L) return {};
+        return read_global_string(L, "__psycoop_hit_by");
+    }
+
     std::string read_active_boss_status() const override {
         lua_State* L = active_lua_state();
         if (!L) return {};
@@ -1140,9 +1146,7 @@ static void psycoop_macos_on_load() {
     s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
     s.net.set_dedicated_server(cfg.dedicated_server);
     if (cfg.dedicated_server) {
-        const std::string invite = (!cfg.relay_host.empty() && !cfg.room_code.empty())
-            ? cfg.room_code + "@" + cfg.relay_host + ":" + std::to_string(cfg.relay_port) : std::string();
-        s.console.configure(cfg.server_console, invite);
+        s.console.configure(cfg.server_console);
     }
     {
         DiscordPresenceSettings ds;
@@ -1166,6 +1170,7 @@ static void psycoop_macos_on_load() {
         } else if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
             mods_dir = std::filesystem::path(home) / "Library/Application Support/PsyCoopDX/mods";
         }
+        s.mods.set_gamemode_manager(&s.gamemode);
         s.mods.initialize();
         const std::size_t loaded_mods = s.mods.load_mods_from_directory(mods_dir, &s.net, &s.adapter);
         if (loaded_mods > 0) {

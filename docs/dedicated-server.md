@@ -34,7 +34,7 @@ At the prompt, or from another terminal:
 
 - `psycoopdx-server --send "/mode hide_and_seek"` runs a host command.
 - `psycoopdx-server --send "Server restarts in 5 minutes"` sends a chat message from the server.
-- `psycoopdx-server --status` shows who's playing.
+- `psycoopdx-server --status` shows who's playing, and an invite that also checks your friends reached this server. That invite stops working when the server restarts. The one printed at startup keeps working.
 
 Every host command from the [Host Admin Guide](server-admin-guide.md) works this way. Only the Linux user that runs the server can send commands; they go through a folder in that user's data directory.
 

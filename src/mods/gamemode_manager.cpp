@@ -6,7 +6,9 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <optional>
 #include <random>
+#include <cstdio>
 #include <sstream>
 #include <vector>
 
@@ -23,6 +25,43 @@ bool mode_player(const CoopNetworkManager& net, Index idx) {
 
 std::string anchor_level(const CoopNetworkManager& net) { return net.anchor_level(); }
 
+// The level the round is being played in. It stays the arena as long as anyone is still there, so
+// a host who walks out doesn't move the round away from everyone else.
+std::string play_level(const CoopNetworkManager& net) {
+    auto v = net.session().global_sync_table().get("arenaLevel");
+    if (v && std::holds_alternative<std::string>(*v) && !std::get<std::string>(*v).empty()) {
+        const std::string& arena = std::get<std::string>(*v);
+        const auto& players = net.session().network_players();
+        for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+            if (net.is_mode_player(i) && players[i].level_code == arena) return arena;
+        }
+    }
+    return net.anchor_level();
+}
+
+// Beacons and checkpoints mark a spot on the ground. Players stand above or below it on slopes
+// and steps, so height counts for less than distance.
+bool inside_marker(const Vec3& pos, const Vec3& marker, float radius) {
+    const float dx = pos.x - marker.x;
+    const float dz = pos.z - marker.z;
+    return dx * dx + dz * dz <= radius * radius && std::fabs(pos.y - marker.y) <= std::max(radius, 400.0f);
+}
+
+std::vector<Vec3> read_map_spots(EngineAdapter* adapter) {
+    std::vector<Vec3> spots;
+    if (!adapter) return spots;
+    std::istringstream list(adapter->read_koth_map_spots());
+    std::string token;
+    while (spots.size() < 10 && std::getline(list, token, ';')) {
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        if (std::sscanf(token.c_str(), "%f,%f,%f", &x, &y, &z) == 3 &&
+            std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) {
+            spots.push_back(Vec3{x, y, z});
+        }
+    }
+    return spots;
+}
+
 // Modes that hand one player a role can't start on a dedicated server that nobody has joined:
 // slot 0 would get the role.
 bool nobody_to_play(const CoopNetworkManager& net, EngineAdapter* adapter) {
@@ -36,6 +75,28 @@ bool nobody_to_play(const CoopNetworkManager& net, EngineAdapter* adapter) {
 bool is_player_seeker(const CoopNetworkManager& net, std::uint8_t idx) {
     auto val = net.session().player_sync_table(idx).get("isSeeker");
     return val.has_value() && std::holds_alternative<bool>(*val) && std::get<bool>(*val);
+}
+
+bool is_player_downed(const CoopNetworkManager& net, std::uint8_t idx) {
+    const auto v = net.session().player_sync_table(idx).get("isDowned");
+    return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+}
+
+// The same attack animations as __psycoop_is_combat_or_psi_anim in lua_bridge_script.h.
+bool is_attack_anim(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (const char* word : {"chop", "jab", "crane", "uppercut", "palmbomb", "bubblebomb", "melee", "punch", "psiblast",
+                             "firestart", "pyro", "confusion", "shield", "clair", "throw", "tk", "dustershoot", "slam",
+                             "swipe", "eagleattack"}) {
+        if (name.find(word) != std::string::npos) return true;
+    }
+    return false;
+}
+
+// "<slot>:<hit count>", "-" for nobody, or empty from a game that doesn't report hits
+std::string last_hit_by(const CoopNetworkManager& net, std::uint8_t idx) {
+    const auto v = net.session().player_sync_table(idx).get("hitBy");
+    return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
 }
 
 bool is_player_caught(const CoopNetworkManager& net, std::uint8_t idx) {
@@ -53,6 +114,93 @@ std::string to_lower_ascii(const std::string& s) {
 }
 
 } // namespace
+
+const std::array<GameModeInfo, 15>& GameModeManager::builtin_modes() {
+    static const std::array<GameModeInfo, 15> kModes = {{
+        {"coop", "Co-op Campaign", "Play the story together."},
+        {"hide_and_seek", "Hide & Seek", "Hide, then stay hidden until time runs out."},
+        {"tag", "Psychic Tag", "Don't be IT. Everyone else scores."},
+        {"figment_hunt", "Figment Hunt", "Collect more than anyone else."},
+        {"king_of_the_mind", "King of the Mind", "Stand in the golden beacon to score."},
+        {"mental_race", "Mental Race", "First through every checkpoint wins."},
+        {"infection", "Censor Infection", "Outlast the Censors, or join them."},
+        {"boss_rush", "Boss Rush", "Beat all seven bosses as a team."},
+        {"keep_away", "Psychic Crown", "Hold the crown and keep running."},
+        {"floor_is_lava", "Floor Is Lava", "Get high before each wave of lava."},
+        {"freeze_tag", "Psychic Freeze Tag", "Thaw your team before you're all frozen."},
+        {"hot_potato", "Psychic Hot Potato", "Pass the bomb before it goes off."},
+        {"bounty_hunt", "Psychic Bounty Hunt", "Take down the Most Wanted for points."},
+        {"battle_royale", "Psychic Battle Royale", "Drop in and be the last one standing."},
+        {"freeroam", "Free-Roam Hangout", "Explore every map with all powers."},
+    }};
+    return kModes;
+}
+
+std::vector<GameModeInfo> GameModeManager::list_modes(const CoopNetworkManager& net) const {
+    std::vector<GameModeInfo> out(builtin_modes().begin(), builtin_modes().end());
+    if (net.role() == NetworkRole::Host) {
+        for (const auto& m : custom_modes_) out.push_back({m.id, m.name, m.blurb});
+        return out;
+    }
+    // Guests get "id:Name;id:Name" from the host.
+    const auto v = net.session().global_sync_table().get("customModes");
+    if (!v || !std::holds_alternative<std::string>(*v)) return out;
+    std::istringstream list(std::get<std::string>(*v));
+    std::string item;
+    while (out.size() < builtin_modes().size() + kMaxCustomModes && std::getline(list, item, ';')) {
+        const auto colon = item.find(':');
+        if (colon == std::string::npos || item.rfind("mod_", 0) != 0) continue;
+        out.push_back({item.substr(0, colon), item.substr(colon + 1), "Added by a mod."});
+    }
+    return out;
+}
+
+std::string GameModeManager::mode_label(const CoopNetworkManager& net) const {
+    const GameMode mode = current_mode(net);
+    if (mode != GameMode::Custom) return builtin_modes()[static_cast<std::size_t>(mode)].name;
+    const auto v = net.session().global_sync_table().get("modeName");
+    if (v && std::holds_alternative<std::string>(*v) && !std::get<std::string>(*v).empty()) return std::get<std::string>(*v);
+    return "Mod Game Mode";
+}
+
+std::string GameModeManager::resolve_mode(const CoopNetworkManager& net, const std::string& typed) const {
+    const std::string low = to_lower_ascii(typed);
+    if (const auto mode = mode_from_name(low)) return builtin_modes()[static_cast<std::size_t>(*mode)].id;
+    for (const auto& m : list_modes(net)) {
+        if (m.id == low || m.id == "mod_" + low) return m.id;
+    }
+    return {};
+}
+
+const std::array<ModeSetting, GameModeManager::kSettingCount>& GameModeManager::mode_settings() {
+    // In SettingId order. Distances are game units, 100 to a metre.
+    static const std::array<ModeSetting, kSettingCount> kSettings = {{
+        {"potato_fuse", GameMode::HotPotato, "First Fuse", "s", 8, 30, 1, 15},
+        {"potato_shrink", GameMode::HotPotato, "Fuse Shrinks Each Wave By", "s", 0, 5, 0.5f, 2.5f},
+        {"koth_move", GameMode::KingOfTheMind, "Beacon Moves Every", "s", 10, 90, 5, 30},
+        {"lava_rise", GameMode::FloorIsLava, "Lava Rises Each Wave By", " units", 20, 150, 5, 65},
+        {"lava_rest", GameMode::FloorIsLava, "Rest Between Waves", "s", 3, 15, 1, 6},
+        {"lava_time", GameMode::FloorIsLava, "Lava Stays For", "s", 3, 15, 1, 5},
+        {"zone_start", GameMode::BattleRoyale, "Safe Zone Starts At", " units", 1000, 6000, 200, 2800},
+        {"zone_end", GameMode::BattleRoyale, "Safe Zone Ends At", " units", 150, 900, 50, 260},
+        {"bounty_step", GameMode::BountyHunt, "Bounty Grows Every 10s By", " pts", 0, 50, 5, 15},
+    }};
+    return kSettings;
+}
+
+std::array<float, GameModeManager::kSettingCount> GameModeManager::default_settings() {
+    std::array<float, kSettingCount> out{};
+    for (std::size_t i = 0; i < out.size(); ++i) out[i] = mode_settings()[i].standard;
+    return out;
+}
+
+void GameModeManager::set_setting(CoopNetworkManager& net, SettingId id, float value) {
+    if (net.role() != NetworkRole::Host || id < 0 || id >= kSettingCount || !std::isfinite(value)) return;
+    const auto& def = mode_settings()[id];
+    settings_[id] = std::clamp(value, def.min, def.max);
+    if (id == PotatoFuse) potato_base_fuse_sec_ = settings_[id];
+    if (id == KothMove) koth_rotate_sec_ = std::min(koth_rotate_sec_, settings_[id]);
+}
 
 const std::array<BossRushStage, GameModeManager::kBossRushStageCount>& GameModeManager::boss_rush_stages() {
     static const std::array<BossRushStage, kBossRushStageCount> kStages = {{
@@ -293,12 +441,13 @@ std::string GameModeManager::build_podium_summary(const CoopNetworkManager& net)
     return out;
 }
 
-void GameModeManager::capture_round_roster(const CoopNetworkManager& net) {
+void GameModeManager::capture_round_roster(CoopNetworkManager& net) {
     const auto& players = net.session().network_players();
     round_roster_mask_ = 0;
     late_join_handled_mask_ = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         round_roster_names_[i].clear();
+        if (net.session().network_players()[i].connected) net.session().player_sync_table(i).set("joinedLate", false);
         if (mode_player(net, i)) {   // a dedicated server isn't in the round
             round_roster_mask_ |= (1u << i);
             round_roster_names_[i] = players[i].display_name;
@@ -345,6 +494,7 @@ void GameModeManager::enforce_round_roster(CoopNetworkManager& net) {
                 }
             } else if (late_join_handled_mask_ & bit) {
                 net.session().player_sync_table(i).set("isCaught", false);
+                net.session().player_sync_table(i).set("joinedLate", false);
             }
             round_roster_names_[i] = players[i].display_name;
         }
@@ -364,9 +514,53 @@ void GameModeManager::enforce_round_roster(CoopNetworkManager& net) {
         } else {
             pst.set("isSeeker", false);
             pst.set("isCaught", true);
+            pst.set("joinedLate", true);
             net.send_chat(players[i].display_name + " joined mid-round and will play next round.");
         }
     }
+}
+
+// Leaving the arena is not a way to outlast everyone in an elimination round, and one missing
+// player must not hold up the rest.
+void GameModeManager::drop_players_who_left_arena(CoopNetworkManager& net, float dt_seconds) {
+    constexpr float kAwayLimitSec = 45.0f;   // long enough to load in
+    const bool watched = round_state(net) == RoundState::Active && pending_arena_reanchor_level_.empty() &&
+        (mode_ == GameMode::FloorIsLava || mode_ == GameMode::HotPotato || mode_ == GameMode::BattleRoyale);
+    if (!watched) {
+        away_sec_.fill(0.0f);
+        return;
+    }
+    const auto& players = net.session().network_players();
+    const std::string arena = play_level(net);
+    if (arena.empty()) return;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!mode_player(net, i) || is_player_caught(net, i) || players[i].level_code == arena) {
+            away_sec_[i] = 0.0f;
+            continue;
+        }
+        away_sec_[i] += dt_seconds;
+        if (away_sec_[i] < kAwayLimitSec) continue;
+        away_sec_[i] = 0.0f;
+        net.session().player_sync_table(i).set("isSeeker", false);
+        net.session().player_sync_table(i).set("isCaught", true);
+        net.send_chat(players[i].display_name + " left the arena and is out of this round.");
+    }
+}
+
+std::uint8_t GameModeManager::nearest_player(const CoopNetworkManager& net, const Vec3& to, float radius,
+                                             const std::function<bool(std::uint8_t)>& eligible) const {
+    std::uint8_t best = 0xFF;
+    float best_dist = radius;
+    for (std::size_t k = 0; k < kMaxPlayers; ++k) {
+        const auto i = static_cast<std::uint8_t>((k + static_cast<std::size_t>(round_number_)) % kMaxPlayers);
+        if (!mode_player(net, i) || !net.has_player_state(i) || !eligible(i)) continue;
+        const float d = distance_3d(net.latest_player_state(i).position, to);
+        if (d < best_dist || (best == 0xFF && d <= radius)) {
+            best = i;
+            best_dist = d;
+        }
+    }
+    return best;
 }
 
 void GameModeManager::configure_rules(const GameModeRules& rules) {
@@ -400,11 +594,23 @@ void GameModeManager::configure_rules(const GameModeRules& rules) {
 
 void GameModeManager::reset_session() {
     mode_ = GameMode::Coop;
+    settings_ = default_settings();
+    rules_.match_wins = 0;
+    match_over_ = false;
+    custom_id_.clear();
+    custom_end_pending_ = false;
+    custom_modes_changed_ = true;   // a new session needs the list again
+    round_stats_.fill({});
+    observed_round_ = 0;
+    present_.fill({});
+    left_.clear();
+    party_deck_.clear();
+    playlist_skipped_.clear();
     active_arena_level_.clear();
     timer_sec_ = 0.0f;
     tag_cooldown_sec_ = 0.0f;
     survival_tick_accum_ = 0.0f;
-    koth_rotate_sec_ = 30.0f;
+    koth_rotate_sec_ = settings_[KothMove];
     koth_score_accum_ = 0.0f;
     last_published_timer_ = -1;
     last_published_cooldown_ = -1;
@@ -508,7 +714,9 @@ std::vector<std::uint8_t> GameModeManager::pick_initial_seekers(const CoopNetwor
     const int count = std::clamp(desired_count, 1, max_seekers);
 
     std::size_t start_pos = 0;
-    if (!first_round) {
+    if (first_round && random_roles_) {
+        start_pos = round_rng_() % connected.size();   // otherwise the host always goes first
+    } else if (!first_round) {
         const std::uint8_t rot = pick_next_rotated_player(net);
         for (std::size_t k = 0; k < connected.size(); ++k) {
             if (connected[k] == rot) {
@@ -549,6 +757,9 @@ void GameModeManager::cancel_active_duel(CoopNetworkManager& net, EngineAdapter*
 }
 
 void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAdapter* adapter) {
+    if (mode == GameMode::Custom && !active_custom_mode()) mode = GameMode::FreeRoam;   // its mod is gone
+    if (mode != GameMode::Custom) custom_id_.clear();
+    custom_end_pending_ = false;
     const GameMode prev_mode = mode_;
     mode_ = mode;
     round_number_ = 0;
@@ -628,9 +839,15 @@ void GameModeManager::set_mode(CoopNetworkManager& net, GameMode mode, EngineAda
     } else if (mode == GameMode::FreeRoam) {
         mode_name = "freeroam";
         mode_brief = "Free-Roam Hangout: All 8 PSI powers, key items & 48 maps unlocked! Drop portals (/townportal), emote (B), photo mode (/photo), or explore anywhere together!";
+    } else if (mode == GameMode::Custom) {
+        const CustomMode& custom = *active_custom_mode();
+        mode_name = custom.id.c_str();
+        mode_brief = custom.name + ": " + custom.blurb;
     }
 
     net.set_gamemode(mode_name);
+    net.session().global_sync_table().set("modeName", mode == GameMode::Custom ? active_custom_mode()->name : std::string());
+    net.session().global_sync_table().set("modeText", std::string());
     auto& g = net.session().global_sync_table();
     g.set("gamemode", std::string(mode_name));
     g.set("modeBrief", mode_brief);
@@ -751,60 +968,13 @@ GameMode GameModeManager::cycle_mode(CoopNetworkManager& net, EngineAdapter* ada
         }
         return current_mode(net);
     }
-    const GameMode cur = current_mode(net);
-    GameMode next = GameMode::Coop;
-    const char* label = "Co-op Campaign";
-    if (cur == GameMode::Coop) {
-        next = GameMode::HideAndSeek;
-        label = "Hide & Seek (F10 to start round)";
-    } else if (cur == GameMode::HideAndSeek) {
-        next = GameMode::Tag;
-        label = "Psychic Tag (F10 to start round)";
-    } else if (cur == GameMode::Tag) {
-        next = GameMode::FigmentHunt;
-        label = "Figment Hunt (F10 to start round)";
-    } else if (cur == GameMode::FigmentHunt) {
-        next = GameMode::KingOfTheMind;
-        label = "King of the Mind (F10 to start round)";
-    } else if (cur == GameMode::KingOfTheMind) {
-        next = GameMode::MentalRace;
-        label = "Mental Race (F10 to start round)";
-    } else if (cur == GameMode::MentalRace) {
-        next = GameMode::Infection;
-        label = "Censor Infection (F10 to start round)";
-    } else if (cur == GameMode::Infection) {
-        next = GameMode::BossRush;
-        label = "Boss Rush Gauntlet (F10 to start 7-boss run)";
-    } else if (cur == GameMode::BossRush) {
-        next = GameMode::PsychicCrown;
-        label = "Psychic Crown Keep-Away (F10 to start round)";
-    } else if (cur == GameMode::PsychicCrown) {
-        next = GameMode::FloorIsLava;
-        label = "Floor Is Lava (F10 to start round)";
-    } else if (cur == GameMode::FloorIsLava) {
-        next = GameMode::FreezeTag;
-        label = "Psychic Freeze Tag (F10 to start round)";
-    } else if (cur == GameMode::FreezeTag) {
-        next = GameMode::HotPotato;
-        label = "Psychic Hot Potato (F10 to start round)";
-    } else if (cur == GameMode::HotPotato) {
-        next = GameMode::BountyHunt;
-        label = "Psychic Bounty Hunt (F10 to start round)";
-    } else if (cur == GameMode::BountyHunt) {
-        next = GameMode::BattleRoyale;
-        label = "Psychic Battle Royale (F10 to sky-drop!)";
-    } else if (cur == GameMode::BattleRoyale) {
-        next = GameMode::FreeRoam;
-        label = "Free-Roam Hangout (All Powers & Maps Unlocked)";
-    } else {
-        next = GameMode::Coop;
-        label = "Co-op Campaign";
-    }
+    const auto next = static_cast<GameMode>((static_cast<int>(current_mode(net)) + 1) %
+                                            static_cast<int>(builtin_modes().size()));
     set_mode(net, next, adapter);
     if (adapter) {
         adapter->play_sound_cue("MenuPopup");
     }
-    net.send_chat(std::string("Gamemode switched to ") + label);
+    net.send_chat("Gamemode switched to " + mode_label(net) + ". " + builtin_modes()[static_cast<std::size_t>(next)].blurb);
     return next;
 }
 
@@ -822,6 +992,7 @@ void GameModeManager::reset_scores(CoopNetworkManager& net) {
         pst.set("streak", static_cast<std::int64_t>(0));
     }
     round_number_ = 0;
+    left_.clear();
     net.session().global_sync_table().set("roundNumber", static_cast<std::int64_t>(0));
     net.send_chat("All session scores have been reset!");
 }
@@ -831,7 +1002,7 @@ void GameModeManager::start_hide_and_seek(CoopNetworkManager& net,
                                           const std::string& arena_level,
                                           float hide_seconds,
                                           float round_seconds) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
 
     if (mode_ != GameMode::HideAndSeek) {
         round_number_ = 0;
@@ -914,7 +1085,7 @@ void GameModeManager::start_tag(CoopNetworkManager& net,
                                 EngineAdapter* adapter,
                                 const std::string& arena_level,
                                 float round_seconds) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
 
     if (mode_ != GameMode::Tag) {
         round_number_ = 0;
@@ -930,8 +1101,7 @@ void GameModeManager::start_tag(CoopNetworkManager& net,
     ++round_number_;
 
     const auto& players = net.session().network_players();
-    const std::uint8_t it_idx = (round_number_ == 1 && !net.server_is_dedicated()) ? 0 : pick_next_rotated_player(net);
-    last_seeker_index_ = it_idx;
+    const std::uint8_t it_idx = pick_initial_seekers(net, 1, round_number_ == 1).front();
 
     auto& g = net.session().global_sync_table();
     g.set("gamemode", std::string("tag"));
@@ -946,6 +1116,7 @@ void GameModeManager::start_tag(CoopNetworkManager& net,
         if (!mode_player(net, i)) continue;
         auto& pst = net.session().player_sync_table(i);
         pst.set("isSeeker", i == it_idx);
+        pst.set("isCaught", false);
         pst.set("score", static_cast<std::int64_t>(0));
         pst.set("tags", static_cast<std::int64_t>(0));
     }
@@ -971,7 +1142,7 @@ void GameModeManager::start_figment_hunt(CoopNetworkManager& net,
                                          const std::string& arena_level,
                                          float round_seconds,
                                          std::int64_t score_goal) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
 
     if (mode_ != GameMode::FigmentHunt) {
         round_number_ = 0;
@@ -1005,6 +1176,7 @@ void GameModeManager::start_figment_hunt(CoopNetworkManager& net,
         pst.set("isSeeker", false);
         pst.set("score", static_cast<std::int64_t>(0));
         pst.set("items", static_cast<std::int64_t>(0));
+        pst.set("isCaught", false);
     }
 
     if (!arena_level.empty()) {
@@ -1030,29 +1202,7 @@ void GameModeManager::rebuild_koth_zones(CoopNetworkManager& net,
     const Vec3 anchor = net.latest_player_state(net.anchor_slot()).position;
 
     // 1. Prefer live grounded map-wide candidate spots scanned from the current Psychonauts level
-    if (adapter) {
-        const std::string csv = adapter->read_koth_map_spots();
-        std::size_t pos = 0;
-        while (pos < csv.size() && koth_zones_.size() < 10) {
-            const std::size_t semi = csv.find(';', pos);
-            const std::string token = (semi == std::string::npos) ? csv.substr(pos) : csv.substr(pos, semi - pos);
-            const std::size_t c1 = token.find(',');
-            const std::size_t c2 = (c1 != std::string::npos) ? token.find(',', c1 + 1) : std::string::npos;
-            if (c1 != std::string::npos && c2 != std::string::npos) {
-                try {
-                    const float x = std::stof(token.substr(0, c1));
-                    const float y = std::stof(token.substr(c1 + 1, c2 - c1 - 1));
-                    const float z = std::stof(token.substr(c2 + 1));
-                    if (std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) {
-                        koth_zones_.push_back(Vec3{x, y, z});
-                    }
-                } catch (...) {
-                }
-            }
-            if (semi == std::string::npos) break;
-            pos = semi + 1;
-        }
-    }
+    koth_zones_ = read_map_spots(adapter);
 
     std::uint32_t seed = static_cast<std::uint32_t>(round_number_ * 2654435761u + 17u);
     for (unsigned char ch : level_code) {
@@ -1105,7 +1255,7 @@ void GameModeManager::start_king_of_the_mind(CoopNetworkManager& net,
                                              const std::string& arena_level,
                                              float round_seconds,
                                              std::int64_t score_goal) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
 
     if (mode_ != GameMode::KingOfTheMind) {
         round_number_ = 0;
@@ -1115,7 +1265,7 @@ void GameModeManager::start_king_of_the_mind(CoopNetworkManager& net,
     koth_round_duration_sec_ = std::max(15.0f, round_seconds);
     koth_score_goal_ = std::max<std::int64_t>(20, score_goal);
     timer_sec_ = koth_round_duration_sec_;
-    koth_rotate_sec_ = 30.0f;
+    koth_rotate_sec_ = settings_[KothMove];
     koth_score_accum_ = 0.0f;
     koth_leader_index_ = 0xFF;
     last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
@@ -1144,6 +1294,7 @@ void GameModeManager::start_king_of_the_mind(CoopNetworkManager& net,
         if (!mode_player(net, i)) continue;
         auto& pst = net.session().player_sync_table(i);
         pst.set("isSeeker", false);
+        pst.set("isCaught", false);
         pst.set("score", static_cast<std::int64_t>(0));
         pst.set("streak", static_cast<std::int64_t>(0));
     }
@@ -1169,11 +1320,57 @@ void GameModeManager::start_king_of_the_mind(CoopNetworkManager& net,
                   std::to_string(koth_score_goal_) + " pts wins!");
 }
 
+// Puts the checkpoints on real spots across the map, in the order that makes the shortest run
+// from the start. Maps without enough known spots get a loop around the players.
+void GameModeManager::build_race_course(CoopNetworkManager& net, EngineAdapter* adapter) {
+    static constexpr std::array<Vec3, kRaceCheckpointCount> kLoop = {{
+        // 530 from the start and 623 apart, so no two of the 260-unit checkpoints overlap
+        Vec3{530.0f, 0.0f, 0.0f},
+        Vec3{164.0f, 0.0f, 504.0f},
+        Vec3{-429.0f, 0.0f, 312.0f},
+        Vec3{-429.0f, 0.0f, -312.0f},
+        Vec3{164.0f, 0.0f, -504.0f},
+    }};
+    constexpr float kMinGap = 600.0f;   // more than two checkpoint radii, so none overlap
+    const Vec3 start = net.latest_player_state(net.anchor_slot()).position;
+
+    std::vector<Vec3> spots = read_map_spots(adapter);
+    std::shuffle(spots.begin(), spots.end(), round_rng_);
+    std::vector<Vec3> course;
+    for (const Vec3& spot : spots) {
+        if (course.size() == kRaceCheckpointCount) break;
+        const bool clear = distance_3d(spot, start) >= kMinGap &&
+            std::all_of(course.begin(), course.end(), [&](const Vec3& c) { return distance_3d(spot, c) >= kMinGap; });
+        if (clear) course.push_back(spot);
+    }
+    if (course.size() < kRaceCheckpointCount) {
+        course.clear();
+        for (const Vec3& o : kLoop) course.push_back(Vec3{start.x + o.x, start.y + o.y, start.z + o.z});
+    } else {
+        Vec3 from = start;
+        for (auto it = course.begin(); it != course.end(); ++it) {
+            std::iter_swap(it, std::min_element(it, course.end(), [&](const Vec3& a, const Vec3& b) {
+                return distance_3d(from, a) < distance_3d(from, b);
+            }));
+            from = *it;
+        }
+    }
+
+    auto& g = net.session().global_sync_table();
+    for (std::size_t i = 0; i < kRaceCheckpointCount; ++i) {
+        race_checkpoints_[i] = course[i];
+        const std::string prefix = "raceCp" + std::to_string(i);
+        g.set(prefix + "X", static_cast<double>(course[i].x));
+        g.set(prefix + "Y", static_cast<double>(course[i].y));
+        g.set(prefix + "Z", static_cast<double>(course[i].z));
+    }
+}
+
 void GameModeManager::start_mental_race(CoopNetworkManager& net,
                                         EngineAdapter* adapter,
                                         const std::string& arena_level,
                                         float round_seconds) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
 
     if (mode_ != GameMode::MentalRace) {
         round_number_ = 0;
@@ -1185,15 +1382,6 @@ void GameModeManager::start_mental_race(CoopNetworkManager& net,
     last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
     ++round_number_;
 
-    // Generate a 5-checkpoint circuit around Host's starting coordinates
-    const Vec3 anchor = net.latest_player_state(net.anchor_slot()).position;
-    static constexpr std::array<Vec3, kRaceCheckpointCount> kOffsets = {{
-        Vec3{350.0f, 0.0f, 100.0f},
-        Vec3{250.0f, 0.0f, 450.0f},
-        Vec3{-250.0f, 0.0f, 420.0f},
-        Vec3{-380.0f, 0.0f, -120.0f},
-        Vec3{0.0f, 0.0f, -320.0f},
-    }};
     auto& g = net.session().global_sync_table();
     const auto& players = net.session().network_players();
     g.set("gamemode", std::string("mental_race"));
@@ -1203,23 +1391,13 @@ void GameModeManager::start_mental_race(CoopNetworkManager& net,
     g.set("timer", last_published_timer_);
     g.set("winner", std::string(""));
     g.set("raceCount", static_cast<std::int64_t>(kRaceCheckpointCount));
-    for (int i = 0; i < kRaceCheckpointCount; ++i) {
-        const Vec3 cp{
-            anchor.x + kOffsets[static_cast<std::size_t>(i)].x,
-            anchor.y + kOffsets[static_cast<std::size_t>(i)].y,
-            anchor.z + kOffsets[static_cast<std::size_t>(i)].z,
-        };
-        race_checkpoints_[static_cast<std::size_t>(i)] = cp;
-        const std::string prefix = "raceCp" + std::to_string(i);
-        g.set(prefix + "X", static_cast<double>(cp.x));
-        g.set(prefix + "Y", static_cast<double>(cp.y));
-        g.set(prefix + "Z", static_cast<double>(cp.z));
-    }
+    build_race_course(net, adapter);
 
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i)) continue;
         auto& pst = net.session().player_sync_table(i);
         pst.set("isSeeker", false);
+        pst.set("isCaught", false);
         pst.set("score", static_cast<std::int64_t>(0));
         pst.set("checkpoint", static_cast<std::int64_t>(0));
         pst.set("streak", static_cast<std::int64_t>(0));
@@ -1249,7 +1427,7 @@ void GameModeManager::start_infection(CoopNetworkManager& net,
                                       EngineAdapter* adapter,
                                       const std::string& arena_level,
                                       float round_seconds) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
 
     if (mode_ != GameMode::Infection) {
         round_number_ = 0;
@@ -1314,8 +1492,9 @@ void GameModeManager::start_infection(CoopNetworkManager& net,
 
 void GameModeManager::start_boss_rush(CoopNetworkManager& net,
                                       EngineAdapter* adapter,
-                                      int start_stage) {
-    if (net.role() != NetworkRole::Host) return;
+                                      int start_stage,
+                                      bool single_stage) {
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
     const auto& stages = boss_rush_stages();
     const int stage = std::clamp(start_stage, 0, kBossRushStageCount - 1);
 
@@ -1325,6 +1504,7 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
     mode_ = GameMode::BossRush;
     pending_arena_reanchor_level_.clear();
     boss_rush_stage_ = stage;
+    boss_rush_single_stage_ = single_stage;
     boss_rush_defeated_ = 0;
     boss_rush_elapsed_sec_ = 0.0f;
     boss_rush_stage_elapsed_sec_ = 0.0f;
@@ -1367,7 +1547,8 @@ void GameModeManager::start_boss_rush(CoopNetworkManager& net,
     net.send_chat("BOSS RUSH Run #" + std::to_string(round_number_) + " - Stage " +
                   std::to_string(stage + 1) + "/" + std::to_string(kBossRushStageCount) + ": " +
                   std::string(st.boss_title) + " (" + std::string(st.level_code) +
-                  (stage == 0 ? ")! Defeat all 7 bosses together. Use /nextboss to skip a stalled stage." :
+                  (single_stage ? ")! One boss, then the playlist moves on. Use /nextboss to skip it." :
+                   stage == 0 ? ")! Defeat all 7 bosses together. Use /nextboss to skip a stalled stage." :
                                 ")! Practice run with earlier stages skipped. Defeat bosses for stage points."));
 }
 
@@ -1397,12 +1578,12 @@ bool GameModeManager::advance_boss_rush_stage(CoopNetworkManager& net,
     const int next_stage = cleared_stage + 1;
     g.set("bossesCleared", static_cast<std::int64_t>(boss_rush_defeated_));
 
-    if (next_stage >= kBossRushStageCount) {
-        const bool full_clear = boss_rush_defeated_ == kBossRushStageCount;
+    if (next_stage >= kBossRushStageCount || boss_rush_single_stage_) {
+        const bool full_clear = boss_rush_defeated_ == (boss_rush_single_stage_ ? 1 : kBossRushStageCount);
         if (full_clear) {
             for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
                 if (!mode_player(net, i)) continue;
-                add_player_int(net, i, "score", 300);
+                add_player_int(net, i, "score", boss_rush_single_stage_ ? 50 : 300);
                 add_player_int(net, i, "wins", 1);
             }
         }
@@ -1418,7 +1599,13 @@ bool GameModeManager::advance_boss_rush_stage(CoopNetworkManager& net,
         last_published_timer_ = 12;
         g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
         g.set("timer", static_cast<std::int64_t>(12));
-        if (full_clear) {
+        if (full_clear && boss_rush_single_stage_) {
+            g.set("winner", std::string("TEAM (") + tbuf + ")");
+            net.send_chat("BOSS DEFEATED! " + cleared_name + " is down in " + std::string(tbuf) + "!");
+        } else if (boss_rush_single_stage_) {
+            g.set("winner", std::string("NO ONE"));
+            net.send_chat("Boss skipped: " + cleared_name + ".");
+        } else if (full_clear) {
             g.set("winner", std::string("TEAM (") + tbuf + ")");
             net.send_chat("BOSS RUSH GAUNTLET CLEARED! All 7 Psychonauts bosses defeated in " +
                           std::string(tbuf) + "!");
@@ -1504,6 +1691,7 @@ bool GameModeManager::start_active_mode_round(CoopNetworkManager& net, EngineAda
         start_battle_royale(net, adapter, lvl, br_round_duration_sec_);
         return true;
     }
+    if (active == GameMode::Custom) return start_custom_mode(net, adapter, lvl);
     return false;
 }
 
@@ -2052,8 +2240,12 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             set_party_playlist(net, adapter, true, true);
         } else if (arg == "on" || arg == "1" || arg == "true" || arg == "shuffle") {
             set_party_playlist(net, adapter, true, false);
+        } else if (arg == "skip") {
+            std::string name;
+            iss >> name;
+            toggle_playlist_mode(net, adapter, to_lower_ascii(name));
         } else {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist [on|chaos|off]");
+            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist [on|chaos|off], or /playlist skip <mode>");
         }
         return true;
     }
@@ -2101,17 +2293,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 return true;
             }
             kind = "rule";
-        } else if (low == "coop" || low == "hide_and_seek" || low == "hideseek" || low == "tag" ||
-            low == "figment_hunt" || low == "hunt" || low == "king_of_the_mind" || low == "koth" ||
-            low == "mental_race" || low == "race" || low == "infection" || low == "infect" ||
-            low == "boss_rush" || low == "bossrush" || low == "keep_away" || low == "crown" ||
-            low == "floor_is_lava" || low == "lava" || low == "freeze_tag" || low == "freeze" ||
-            low == "hot_potato" || low == "potato" || low == "bomb" ||
-            low == "bounty_hunt" || low == "bountyhunt" || low == "bounty" ||
-            low == "battle_royale" || low == "battleroyale" || low == "br" || low == "royale" ||
-            low == "freeroam" || low == "free_roam" || low == "hangout" || low == "chill") {
+        } else if (const std::string mode_id = resolve_mode(net, low); !mode_id.empty()) {
             kind = "mode";
-            norm = low;
+            norm = mode_id;
         } else if (auto resolved = WorldRegistry::resolve_level_code(target)) {
             kind = "world";
             norm = *resolved;
@@ -2964,58 +3148,111 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
         }
         std::string m;
         if (iss >> m) {
-            for (char& c : m) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            if (m == "coop") {
-                set_mode(net, GameMode::Coop, adapter);
-                net.send_chat("Mode switched to Co-op Campaign!");
-            } else if (m == "hide_and_seek" || m == "hideseek") {
-                set_mode(net, GameMode::HideAndSeek, adapter);
-                net.send_chat("Mode switched to Hide & Seek! (Press F10 or /hidestart to start)");
-            } else if (m == "tag") {
-                set_mode(net, GameMode::Tag, adapter);
-                net.send_chat("Mode switched to Psychic Tag! (Press F10 or /tagstart to start)");
-            } else if (m == "figment_hunt" || m == "hunt") {
-                set_mode(net, GameMode::FigmentHunt, adapter);
-                net.send_chat("Mode switched to Figment Hunt! (Press F10 or /huntstart to start)");
-            } else if (m == "king_of_the_mind" || m == "koth") {
-                set_mode(net, GameMode::KingOfTheMind, adapter);
-                net.send_chat("Mode switched to King of the Mind! (Press F10 or /kothstart to start)");
-            } else if (m == "mental_race" || m == "race") {
-                set_mode(net, GameMode::MentalRace, adapter);
-                net.send_chat("Mode switched to Mental Race! (Press F10 or /racestart to start)");
-            } else if (m == "infection" || m == "censor_infection" || m == "infect") {
-                set_mode(net, GameMode::Infection, adapter);
-                net.send_chat("Mode switched to Censor Infection! (Press F10 or /infectstart to start)");
-            } else if (m == "boss_rush" || m == "bossrush" || m == "boss") {
-                set_mode(net, GameMode::BossRush, adapter);
-                net.send_chat("Mode switched to Co-op Boss Rush! (Press F10 or /bossstart to begin 7-boss gauntlet)");
-            } else if (m == "keep_away" || m == "keepaway" || m == "crown" || m == "psychic_crown") {
-                set_mode(net, GameMode::PsychicCrown, adapter);
-                net.send_chat("Mode switched to Psychic Crown Keep-Away! (Press F10 or /crownstart to start)");
-            } else if (m == "floor_is_lava" || m == "floorislava" || m == "lava") {
-                set_mode(net, GameMode::FloorIsLava, adapter);
-                net.send_chat("Mode switched to Floor Is Lava! (Press F10 or /lavastart to start)");
-            } else if (m == "freeze_tag" || m == "freezetag" || m == "freeze") {
-                set_mode(net, GameMode::FreezeTag, adapter);
-                net.send_chat("Mode switched to Psychic Freeze Tag! (Press F10 or /freezestart to start)");
-            } else if (m == "hot_potato" || m == "hotpotato" || m == "potato" || m == "bomb") {
-                set_mode(net, GameMode::HotPotato, adapter);
-                net.send_chat("Mode switched to Psychic Hot Potato! (Press F10 or /potatostart to start)");
-            } else if (m == "bounty_hunt" || m == "bountyhunt" || m == "bounty") {
-                set_mode(net, GameMode::BountyHunt, adapter);
-                net.send_chat("Mode switched to Psychic Bounty Hunt! (Press F10 or /bountystart to start)");
-            } else if (m == "battle_royale" || m == "battleroyale" || m == "br" || m == "royale") {
-                set_mode(net, GameMode::BattleRoyale, adapter);
-                net.send_chat("Mode switched to Psychic Battle Royale! (Press F10 or /brstart to sky-drop!)");
-            } else if (m == "freeroam" || m == "free_roam" || m == "hangout" || m == "chill") {
-                set_mode(net, GameMode::FreeRoam, adapter);
-                net.send_chat("Mode switched to Free-Roam Hangout! All 8 PSI powers & 48 maps unlocked!");
-            } else if (adapter) {
-                adapter->show_hud_message("[psycoopdx] Modes: coop, freeroam, hideseek, tag, hunt, koth, race, infect, bossrush, crown, lava, freeze, potato, bounty, br");
+            const std::string id = resolve_mode(net, m);
+            if (id.empty()) {
+                if (adapter) adapter->show_hud_message("[psycoopdx] Modes: coop, freeroam, hideseek, tag, hunt, koth, race, infect, bossrush, crown, lava, freeze, potato, bounty, br. F2 lists them all.");
+                return true;
             }
+            if (id.rfind("mod_", 0) == 0) {
+                custom_id_ = id;
+                set_mode(net, GameMode::Custom, adapter);
+            } else {
+                set_mode(net, *mode_from_name(id), adapter);
+            }
+            const bool rounds = mode_ != GameMode::Coop && mode_ != GameMode::FreeRoam;
+            net.send_chat("Mode switched to " + mode_label(net) + "!" + (rounds ? " It starts when everyone is ready, or when the Host presses F10." : ""));
         } else if (adapter) {
             adapter->show_hud_message("[psycoopdx] Usage: /mode <coop|freeroam|hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze|potato|bounty|br>");
         }
+        return true;
+    }
+
+    if (cmd == "/modeset") {
+        const GameMode mode = current_mode(net);
+        std::string key, value;
+        iss >> key >> value;
+        key = to_lower_ascii(key);
+        const auto& defs = mode_settings();
+        const auto describe = [&](int i) {
+            char num[32];
+            std::snprintf(num, sizeof(num), "%g", static_cast<double>(settings_[i]));
+            return std::string(defs[i].key) + "=" + num + defs[i].unit;
+        };
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can change mode settings.");
+            return true;
+        }
+        if (key == "reset") {
+            for (int i = 0; i < kSettingCount; ++i) set_setting(net, static_cast<SettingId>(i), defs[i].standard);
+            net.send_chat("Mode settings are back to normal.");
+            return true;
+        }
+        if (!key.empty()) {
+            for (int i = 0; i < kSettingCount; ++i) {
+                if (key != defs[i].key) continue;
+                char* end = nullptr;
+                const float number = std::strtof(value.c_str(), &end);
+                if (value.empty() || end == value.c_str() || *end != '\0' || !std::isfinite(number)) {
+                    char range[96];
+                    std::snprintf(range, sizeof(range), " (%g to %g, normally %g)", static_cast<double>(defs[i].min),
+                                  static_cast<double>(defs[i].max), static_cast<double>(defs[i].standard));
+                    if (adapter) adapter->show_hud_message("[psycoopdx] " + describe(i) + range);
+                    return true;
+                }
+                set_setting(net, static_cast<SettingId>(i), number);
+                net.send_chat(builtin_modes()[static_cast<std::size_t>(defs[i].mode)].name + ": " + describe(i));
+                return true;
+            }
+            if (adapter) adapter->show_hud_message("[psycoopdx] Unknown setting '" + key + "'. /modeset lists the ones for this mode.");
+            return true;
+        }
+        std::string list;
+        for (int i = 0; i < kSettingCount; ++i) {
+            if (defs[i].mode == mode) list += (list.empty() ? "" : ", ") + describe(i);
+        }
+        if (adapter) {
+            adapter->show_hud_message(list.empty() ? "[psycoopdx] This mode has no extra settings."
+                                                   : "[psycoopdx] /modeset <name> <value>: " + list);
+        }
+        return true;
+    }
+
+    if (cmd == "/firstto" || cmd == "/match") {
+        if (net.role() != NetworkRole::Host) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Only the Host can start a match.");
+            return true;
+        }
+        std::string arg;
+        iss >> arg;
+        arg = to_lower_ascii(arg);
+        const int wins = std::atoi(arg.c_str());
+        if (arg != "off" && arg != "0" && (wins < 2 || wins > 10)) {
+            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /firstto <2-10|off> (current: " +
+                                                   (rules_.match_wins ? std::to_string(rules_.match_wins) : std::string("off")) + ")");
+            return true;
+        }
+        rules_.match_wins = (arg == "off") ? 0 : wins;
+        match_over_ = false;
+        auto& g = net.session().global_sync_table();
+        g.set("matchWins", static_cast<std::int64_t>(rules_.match_wins));
+        g.set("matchChampion", std::string(""));
+        if (rules_.match_wins == 0) {
+            net.send_chat("Match play is off.");
+        } else {
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (mode_player(net, i)) net.session().player_sync_table(i).set("wins", static_cast<std::int64_t>(0));
+            }
+            for (auto& p : left_) p.wins = 0;
+            net.send_chat("New match! First to " + std::to_string(rules_.match_wins) + " round wins.");
+        }
+        return true;
+    }
+
+    if (cmd == "/lastround") {
+        const auto v = net.session().global_sync_table().get("lastRound");
+        const bool have = v && std::holds_alternative<std::string>(*v) && !std::get<std::string>(*v).empty();
+        if (adapter) adapter->show_hud_message(have ? "[psycoopdx] " + std::get<std::string>(*v)
+                                                    : std::string("[psycoopdx] No round has finished yet."));
         return true;
     }
 
@@ -3075,6 +3312,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                     // The part after # lets friends check they reached this game and not a stand-in.
                     adapter->show_hud_message("[psycoopdx] Invite: " + invite + " (" + std::to_string(count) +
                                               cap + " players)");
+                } else if (net.role() == NetworkRole::Host) {
+                    // The code could still turn out to be someone else's room
+                    adapter->show_hud_message("[psycoopdx] Your room isn't online yet. Try /invite again in a moment.");
                 } else {
                     adapter->show_hud_message("[psycoopdx] Online Room Code: " + net.room_code() +
                                               " (UDP:" + std::to_string(net.local_port()) + ", " +
@@ -3116,20 +3356,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/rules") {
         if (adapter) {
-            const GameMode m = current_mode(net);
-            const char* mname = "Co-op Campaign";
-            if (m == GameMode::HideAndSeek) mname = "Hide & Seek";
-            else if (m == GameMode::Tag) mname = "Psychic Tag";
-            else if (m == GameMode::FigmentHunt) mname = "Figment Hunt";
-            else if (m == GameMode::KingOfTheMind) mname = "King of the Mind";
-            else if (m == GameMode::MentalRace) mname = "Mental Race";
-            else if (m == GameMode::Infection) mname = "Censor Infection";
-            else if (m == GameMode::BossRush) mname = "Boss Rush";
-            else if (m == GameMode::PsychicCrown) mname = "Psychic Crown";
-            else if (m == GameMode::FloorIsLava) mname = "Floor Is Lava";
-            else if (m == GameMode::FreezeTag) mname = "Freeze Tag";
-            else if (m == GameMode::HotPotato) mname = "Hot Potato";
-            else if (m == GameMode::BountyHunt) mname = "Bounty Hunt";
+            const std::string mname = mode_label(net);
 
             auto kc = net.session().global_sync_table().get("keep_cutscenes");
             const bool keep_cs = (kc.has_value() && std::holds_alternative<bool>(*kc)) ? std::get<bool>(*kc) : false;
@@ -3140,7 +3367,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 if (p.connected) ++count;
             }
             adapter->show_hud_message(
-                std::string("[psycoopdx] Rules: ") + mname +
+                "[psycoopdx] Rules: " + mname +
                 " | Pwr=" + (net.unlock_all_powers() ? "All" : "Prog") +
                 " | Item=" + (net.unlock_all_items() ? "All" : "Prog") +
                 " | Coll=" + (net.player_collision() ? "ON" : "OFF") +
@@ -3377,9 +3604,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
 
     if (cmd == "/help" || cmd == "/?" || cmd == "/commands") {
         if (adapter) {
-            adapter->show_hud_message("[psycoopdx] Player: /players | /w <p> <msg> | /char | /emote | /tp | /goto | /worlds | /unstuck | /cp | /ready | /vote | /duel | /scores | /rules | /invite | /leave");
+            adapter->show_hud_message("[psycoopdx] Player: /players | /w <p> <msg> | /char | /emote | /tp | /goto | /worlds | /unstuck | /cp | /ready | /vote | /duel | /scores | /lastround | /rules | /invite | /leave");
             if (net.role() == NetworkRole::Host) {
-                adapter->show_hud_message("[psycoopdx] Host: /mode | /warp | /bring | /br | /stopround | /peaceful | /difficulty | /gravity | /speed | /scale | /onehit | /chaos | /playlist | /readycheck | /kick | /ban | /lock");
+                adapter->show_hud_message("[psycoopdx] Host: /mode | /modeset | /firstto | /warp | /bring | /br | /stopround | /peaceful | /difficulty | /gravity | /speed | /scale | /onehit | /chaos | /playlist | /readycheck | /kick | /ban | /lock");
             }
         }
         return true;
@@ -3401,25 +3628,31 @@ RoundState GameModeManager::round_state(const CoopNetworkManager& net) const {
     return RoundState::Waiting;
 }
 
+std::optional<GameMode> GameModeManager::mode_from_name(const std::string& m) {
+    if (m == "coop") return GameMode::Coop;
+    if (m == "hide_and_seek" || m == "hideseek") return GameMode::HideAndSeek;
+    if (m == "tag") return GameMode::Tag;
+    if (m == "figment_hunt" || m == "hunt") return GameMode::FigmentHunt;
+    if (m == "king_of_the_mind" || m == "koth") return GameMode::KingOfTheMind;
+    if (m == "mental_race" || m == "race") return GameMode::MentalRace;
+    if (m == "infection" || m == "censor_infection" || m == "infect") return GameMode::Infection;
+    if (m == "boss_rush" || m == "bossrush" || m == "boss") return GameMode::BossRush;
+    if (m == "keep_away" || m == "keepaway" || m == "crown" || m == "psychic_crown") return GameMode::PsychicCrown;
+    if (m == "floor_is_lava" || m == "floorislava" || m == "lava") return GameMode::FloorIsLava;
+    if (m == "freeze_tag" || m == "freezetag" || m == "freeze") return GameMode::FreezeTag;
+    if (m == "hot_potato" || m == "hotpotato" || m == "potato" || m == "bomb") return GameMode::HotPotato;
+    if (m == "bounty_hunt" || m == "bountyhunt" || m == "bounty") return GameMode::BountyHunt;
+    if (m == "battle_royale" || m == "battleroyale" || m == "br" || m == "royale") return GameMode::BattleRoyale;
+    if (m == "freeroam" || m == "free_roam" || m == "hangout" || m == "chill") return GameMode::FreeRoam;
+    return std::nullopt;
+}
+
 GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
     auto val = net.session().global_sync_table().get("gamemode");
     if (val.has_value() && std::holds_alternative<std::string>(*val)) {
-        const std::string& m = std::get<std::string>(*val);
-        if (m == "hide_and_seek" || m == "hideseek") return GameMode::HideAndSeek;
-        if (m == "tag") return GameMode::Tag;
-        if (m == "figment_hunt" || m == "hunt") return GameMode::FigmentHunt;
-        if (m == "king_of_the_mind" || m == "koth") return GameMode::KingOfTheMind;
-        if (m == "mental_race" || m == "race") return GameMode::MentalRace;
-        if (m == "infection" || m == "censor_infection" || m == "infect") return GameMode::Infection;
-        if (m == "boss_rush" || m == "bossrush" || m == "boss") return GameMode::BossRush;
-        if (m == "keep_away" || m == "keepaway" || m == "crown" || m == "psychic_crown") return GameMode::PsychicCrown;
-        if (m == "floor_is_lava" || m == "floorislava" || m == "lava") return GameMode::FloorIsLava;
-        if (m == "freeze_tag" || m == "freezetag" || m == "freeze") return GameMode::FreezeTag;
-        if (m == "hot_potato" || m == "hotpotato" || m == "potato" || m == "bomb") return GameMode::HotPotato;
-        if (m == "bounty_hunt" || m == "bountyhunt" || m == "bounty") return GameMode::BountyHunt;
-        if (m == "battle_royale" || m == "battleroyale" || m == "br" || m == "royale") return GameMode::BattleRoyale;
-        if (m == "freeroam" || m == "free_roam" || m == "hangout" || m == "chill") return GameMode::FreeRoam;
-        return GameMode::Coop;
+        const std::string& name = std::get<std::string>(*val);
+        if (name.rfind("mod_", 0) == 0) return GameMode::Custom;
+        return mode_from_name(name).value_or(GameMode::Coop);
     }
     return mode_;
 }
@@ -3448,25 +3681,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
             lava_y_ = lava_base_y_ + 55.0f;
             g.set("lavaY", static_cast<double>(lava_y_));
         } else if (pending_arena_reanchor_mode_ == GameMode::MentalRace && mode_ == GameMode::MentalRace) {
-            static constexpr std::array<Vec3, kRaceCheckpointCount> kRaceOffsets = {{
-                Vec3{350.0f, 0.0f, 100.0f},
-                Vec3{250.0f, 0.0f, 450.0f},
-                Vec3{-250.0f, 0.0f, 420.0f},
-                Vec3{-380.0f, 0.0f, -120.0f},
-                Vec3{0.0f, 0.0f, -320.0f},
-            }};
-            for (int i = 0; i < kRaceCheckpointCount; ++i) {
-                const Vec3 cp{
-                    anchor.x + kRaceOffsets[static_cast<std::size_t>(i)].x,
-                    anchor.y + kRaceOffsets[static_cast<std::size_t>(i)].y,
-                    anchor.z + kRaceOffsets[static_cast<std::size_t>(i)].z,
-                };
-                race_checkpoints_[static_cast<std::size_t>(i)] = cp;
-                const std::string prefix = "raceCp" + std::to_string(i);
-                g.set(prefix + "X", static_cast<double>(cp.x));
-                g.set(prefix + "Y", static_cast<double>(cp.y));
-                g.set(prefix + "Z", static_cast<double>(cp.z));
-            }
+            build_race_course(net, adapter);
         } else if (pending_arena_reanchor_mode_ == GameMode::BattleRoyale && mode_ == GameMode::BattleRoyale) {
             rebuild_koth_zones(net, adapter, pending_arena_reanchor_level_);
             br_zone_center_ = !koth_zones_.empty()
@@ -3479,6 +3694,8 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         pending_arena_reanchor_level_.clear();
     }
 
+    if (custom_modes_changed_) publish_custom_modes(net);
+    track_players(net);
     const RoundState prev_rs = last_observed_round_state_;
 
     // Party Playlist Auto-Rotation (#65): when a competitive round finishes its podium countdown,
@@ -3502,11 +3719,12 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_ready_check(net, dt_seconds, adapter);
         tick_lobby_vote(net, dt_seconds, adapter);
         tick_psychic_duel(net, dt_seconds, adapter);
-        last_observed_round_state_ = round_state(net);
+        handle_round_changes(net, prev_rs);
         return;
     }
 
     enforce_round_roster(net);
+    drop_players_who_left_arena(net, dt_seconds);
 
     if (mode_ == GameMode::Coop || mode_ == GameMode::FreeRoam) {
         tick_coop(net);
@@ -3519,7 +3737,7 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
     } else if (mode_ == GameMode::KingOfTheMind) {
         tick_king_of_the_mind(net, dt_seconds, adapter);
     } else if (mode_ == GameMode::MentalRace) {
-        tick_mental_race(net, dt_seconds);
+        tick_mental_race(net, dt_seconds, adapter);
     } else if (mode_ == GameMode::Infection) {
         tick_infection(net, dt_seconds);
     } else if (mode_ == GameMode::BossRush) {
@@ -3536,38 +3754,16 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         tick_bounty_hunt(net, dt_seconds, adapter);
     } else if (mode_ == GameMode::BattleRoyale) {
         tick_battle_royale(net, dt_seconds, adapter);
+    } else if (mode_ == GameMode::Custom) {
+        tick_custom_mode(net, dt_seconds, adapter);
     }
     tick_ready_check(net, dt_seconds, adapter);
     tick_lobby_vote(net, dt_seconds, adapter);
     tick_psychic_duel(net, dt_seconds, adapter);
 
+    handle_round_changes(net, prev_rs);
+    track_round(net, dt_seconds);
     const RoundState cur_rs = round_state(net);
-    last_observed_round_state_ = cur_rs;
-    auto& g = net.session().global_sync_table();
-
-    // Clear ready flags & stale podium whenever a competitive round begins
-    if ((cur_rs == RoundState::Hiding || cur_rs == RoundState::Active) &&
-        (prev_rs == RoundState::Waiting || prev_rs == RoundState::Ended)) {
-        g.set("podiumSummary", std::string(""));
-        all_ready_announced_ = false;
-        const auto& players = net.session().network_players();
-        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (!mode_player(net, i)) continue;
-            auto rv = net.session().player_sync_table(i).get("ready");
-            if (rv && std::holds_alternative<bool>(*rv) && std::get<bool>(*rv)) {
-                net.session().player_sync_table(i).set("ready", false);
-            }
-        }
-    }
-
-    // Publish Top-3 Podium Summary automatically whenever any competitive round concludes
-    if (mode_ != GameMode::Coop && cur_rs == RoundState::Ended && prev_rs != RoundState::Ended) {
-        const std::string podium = build_podium_summary(net);
-        if (!podium.empty()) {
-            g.set("podiumSummary", podium);
-            net.send_chat(podium);
-        }
-    }
 
     // Ready-check coordination while waiting for next round
     if (cur_rs == RoundState::Waiting) {
@@ -3585,13 +3781,321 @@ void GameModeManager::tick(CoopNetworkManager& net, float dt_seconds, EngineAdap
         if (connected_count >= 2 && ready_count == connected_count) {
             if (!all_ready_announced_) {
                 all_ready_announced_ = true;
-                net.send_chat(mode_ == GameMode::Coop
-                                  ? "All players are READY!"
-                                  : "All players are READY! Host can press F10 to start the round.");
+                const bool rounds = mode_ != GameMode::Coop && mode_ != GameMode::FreeRoam;
+                net.send_chat(rounds ? "All players are READY! Starting the round." : "All players are READY!");
+                if (rounds && start_active_mode_round(net, adapter)) net.start_countdown(3, adapter);
             }
         } else {
             all_ready_announced_ = false;
         }
+    }
+}
+
+// Rounds start and end in many places, so everything that follows from it happens here.
+void GameModeManager::handle_round_changes(CoopNetworkManager& net, RoundState before) {
+    const RoundState now = round_state(net);
+    last_observed_round_state_ = now;
+    const auto running = [](RoundState rs) { return rs == RoundState::Hiding || rs == RoundState::Active; };
+    auto& g = net.session().global_sync_table();
+
+    if (running(now) && (!running(before) || round_number_ != observed_round_)) {
+        observed_round_ = round_number_;
+        round_stats_.fill({});
+        all_ready_announced_ = false;
+        g.set("podiumSummary", std::string(""));
+        g.set("roundHighlights", std::string(""));
+        g.set("matchChampion", std::string(""));
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!mode_player(net, i)) continue;
+            auto& pst = net.session().player_sync_table(i);
+            const auto ready = pst.get("ready");
+            if (ready && std::holds_alternative<bool>(*ready) && std::get<bool>(*ready)) pst.set("ready", false);
+            if (match_over_) pst.set("wins", static_cast<std::int64_t>(0));
+        }
+        if (match_over_) for (auto& p : left_) p.wins = 0;
+        match_over_ = false;
+        return;
+    }
+
+    if (now != RoundState::Ended || before == RoundState::Ended || mode_ == GameMode::Coop) return;
+    const std::string podium = build_podium_summary(net);
+    if (podium.empty()) return;
+    g.set("podiumSummary", podium);
+    net.send_chat(podium);
+    const std::string highlights = build_highlights(net);
+    g.set("roundHighlights", highlights);
+    if (!highlights.empty()) net.send_chat(highlights);
+    std::string winner;
+    if (const auto v = g.get("winner"); v && std::holds_alternative<std::string>(*v)) winner = std::get<std::string>(*v);
+    g.set("lastRound", mode_label(net) + ": " + (winner.empty() ? std::string("no winner") : winner + " won") + ". " + podium +
+                       (highlights.empty() ? "" : " | " + highlights));
+
+    if (rules_.match_wins <= 0) return;
+    std::string champions;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!mode_player(net, i) || read_player_int(net, i, "wins") < rules_.match_wins) continue;
+        champions += (champions.empty() ? "" : " & ") + net.session().network_players()[i].display_name;
+    }
+    if (champions.empty()) return;
+    match_over_ = true;
+    g.set("matchChampion", champions);
+    net.send_chat("MATCH OVER! " + champions + " reached " + std::to_string(rules_.match_wins) +
+                  " wins. The next round starts a new match.");
+}
+
+void GameModeManager::track_round(CoopNetworkManager& net, float dt_seconds) {
+    if (!round_in_progress(net)) return;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        auto& st = round_stats_[i];
+        if (!mode_player(net, i) || !net.has_player_state(i)) {
+            st.seen = false;
+            continue;
+        }
+        const bool has_role = (mode_ == GameMode::PsychicCrown) ? crown_holder_idx_ == i : is_player_seeker(net, i);
+        if (has_role) st.role_sec += dt_seconds;
+        const Vec3& pos = net.latest_player_state(i).position;
+        const float step = std::hypot(pos.x - st.last.x, pos.z - st.last.z);
+        if (st.seen && step < 400.0f) st.moved += step;   // longer is a warp, not running
+        st.last = pos;
+        st.seen = true;
+    }
+}
+
+std::string GameModeManager::build_highlights(const CoopNetworkManager& net) const {
+    const auto& players = net.session().network_players();
+    std::vector<std::string> lines;
+    std::uint8_t mvp = 0xFF, longest = 0xFF, runner = 0xFF;
+    bool tied = false;
+    std::pair<std::int64_t, std::int64_t> best{0, 0};
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!mode_player(net, i)) continue;
+        const std::pair<std::int64_t, std::int64_t> mine{read_player_int(net, i, "score"), read_player_int(net, i, "tags")};
+        if (mine.first > 0 && mine > best) { best = mine; mvp = i; tied = false; }
+        else if (mvp != 0xFF && mine == best) tied = true;
+        if (round_stats_[i].role_sec >= 1.0f && (longest == 0xFF || round_stats_[i].role_sec > round_stats_[longest].role_sec)) longest = i;
+        if (round_stats_[i].moved >= 1000.0f && (runner == 0xFF || round_stats_[i].moved > round_stats_[runner].moved)) runner = i;
+    }
+    if (mvp != 0xFF && !tied) {
+        lines.push_back("MVP: " + players[mvp].display_name + " (" + std::to_string(best.first) + " pts" +
+                        (best.second > 0 ? ", " + std::to_string(best.second) + (best.second == 1 ? " tag)" : " tags)") : ")"));
+    }
+    const char* role = mode_ == GameMode::PsychicCrown ? "Longest with the crown"
+                     : mode_ == GameMode::HotPotato ? "Longest with the bomb"
+                     : mode_ == GameMode::BountyHunt ? "Longest Most Wanted"
+                     : mode_ == GameMode::Tag ? "Longest as IT" : nullptr;
+    if (role && longest != 0xFF) {
+        lines.push_back(std::string(role) + ": " + players[longest].display_name + " (" +
+                        std::to_string(static_cast<int>(round_stats_[longest].role_sec)) + "s)");
+    }
+    if (runner != 0xFF) {
+        lines.push_back("Ran the most: " + players[runner].display_name + " (" +
+                        std::to_string(static_cast<int>(round_stats_[runner].moved / 100.0f)) + "m)");
+    }
+    std::string out;
+    for (const auto& line : lines) out += (out.empty() ? "" : " | ") + line;
+    return out;
+}
+
+// Runs before the round's own rules each tick, so someone who reconnects isn't taken for a late
+// joiner. Leaving clears a player's synced table, so their last values are kept here.
+void GameModeManager::track_players(CoopNetworkManager& net) {
+    const auto& players = net.session().network_players();
+    const auto connected_name = [&](std::uint8_t i) { return mode_player(net, i) ? players[i].display_name : std::string(); };
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (present_[i].name.empty() || present_[i].name == connected_name(i)) continue;
+        left_.push_back(present_[i]);
+        if (left_.size() > 32) left_.erase(left_.begin());
+        present_[i] = {};
+    }
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        const std::string name = connected_name(i);
+        if (name.empty()) continue;
+        auto& pst = net.session().player_sync_table(i);
+        if (present_[i].name.empty()) {
+            const auto it = std::find_if(left_.rbegin(), left_.rend(), [&](const Remembered& r) { return r.name == name; });
+            if (it != left_.rend()) {
+                const Remembered back = *it;
+                left_.erase(std::remove_if(left_.begin(), left_.end(), [&](const Remembered& r) { return r.name == name; }), left_.end());
+                if (back.wins > 0) pst.set("wins", back.wins);
+                if (back.in_round && back.mode == mode_ && back.round == round_number_ && round_in_progress(net)) {
+                    pst.set("score", back.score);
+                    pst.set("tags", back.tags);
+                    pst.set("isCaught", back.out);
+                    if (round_roster_mask_) round_roster_mask_ |= 1u << i;
+                    round_roster_names_[i] = name;
+                    net.send_chat(name + " is back in the round.");
+                }
+            }
+        }
+        present_[i] = Remembered{name, read_player_int(net, i, "score"), read_player_int(net, i, "wins"),
+                                 read_player_int(net, i, "tags"), round_number_, mode_, round_in_progress(net),
+                                 is_player_caught(net, i)};
+    }
+}
+
+bool GameModeManager::add_custom_mode(CustomMode mode) {
+    const auto plain = [](const std::string& s) { return s.find_first_of(":;") == std::string::npos; };
+    const std::string bare = mode.id.rfind("mod_", 0) == 0 ? mode.id.substr(4) : std::string();
+    if (bare.empty() || bare.size() > 24 || mode.name.empty() || mode.name.size() > 32 || !plain(mode.name) || !mode.run ||
+        custom_modes_.size() >= kMaxCustomModes || mode_from_name(bare) ||
+        bare.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) return false;
+    for (const auto& m : custom_modes_) if (m.id == mode.id) return false;
+    mode.round_sec = (std::isfinite(mode.round_sec) && mode.round_sec > 0.0f) ? std::clamp(mode.round_sec, 10.0f, 1800.0f) : 0.0f;
+    mode.min_players = std::clamp(mode.min_players, 1, 16);
+    mode.score_goal = std::clamp<std::int64_t>(mode.score_goal, 0, 1000000);
+    custom_modes_.push_back(std::move(mode));
+    custom_modes_changed_ = true;
+    return true;
+}
+
+void GameModeManager::remove_custom_modes(const std::string& mod_id) {
+    custom_modes_.erase(std::remove_if(custom_modes_.begin(), custom_modes_.end(),
+                                       [&](const CustomMode& m) { return mod_id.empty() || m.mod_id == mod_id; }),
+                        custom_modes_.end());
+    // Even if the mod is loaded again at once, its round can't carry on.
+    if (!custom_id_.empty() && !active_custom_mode()) custom_id_ = "removed";
+    custom_modes_changed_ = true;
+}
+
+void GameModeManager::publish_custom_modes(CoopNetworkManager& net) {
+    custom_modes_changed_ = false;
+    std::string list;
+    for (const auto& m : custom_modes_) list += (list.empty() ? "" : ";") + m.id + ":" + m.name;
+    net.session().global_sync_table().set("customModes", list);
+}
+
+const CustomMode* GameModeManager::active_custom_mode() const {
+    for (const auto& m : custom_modes_) if (m.id == custom_id_) return &m;
+    return nullptr;
+}
+
+bool GameModeManager::custom_round_running(const CoopNetworkManager& net) const {
+    return net.role() == NetworkRole::Host && current_mode(net) == GameMode::Custom && round_state(net) == RoundState::Active;
+}
+
+void GameModeManager::request_custom_end(int winner_slot, const std::string& winner_text) {
+    if (custom_end_pending_) return;   // the first call in a tick decides
+    custom_end_pending_ = true;
+    custom_winner_slot_ = winner_slot;
+    custom_winner_text_ = winner_text;
+}
+
+void GameModeManager::custom_mode_failed(CoopNetworkManager& net, EngineAdapter* adapter) {
+    net.send_chat("The mod running this game mode hit an error, so the round was stopped.");
+    stop_round(net, adapter);
+}
+
+bool GameModeManager::start_custom_mode(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& arena_level) {
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return false;
+    const CustomMode* mode = active_custom_mode();
+    if (!mode) return false;
+    int count = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) if (mode_player(net, i)) ++count;
+    if (count < mode->min_players) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] " + mode->name + " needs " + std::to_string(mode->min_players) + " players.");
+        return false;
+    }
+    mode_ = GameMode::Custom;
+    pending_arena_reanchor_level_.clear();
+    custom_end_pending_ = false;
+    custom_end_failed_ = false;
+    timer_sec_ = mode->round_sec;
+    last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
+    ++round_number_;
+    const std::string arena = arena_level.empty() ? play_level(net) : arena_level;
+    auto& g = net.session().global_sync_table();
+    g.set("arenaLevel", arena);
+    g.set("roundNumber", round_number_);
+    g.set("timer", last_published_timer_);
+    g.set("winner", std::string(""));
+    g.set("modeText", std::string(""));
+    bool elsewhere = false;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (!mode_player(net, i)) continue;
+        auto& pst = net.session().player_sync_table(i);
+        pst.set("isSeeker", false);
+        pst.set("isCaught", false);
+        pst.set("score", static_cast<std::int64_t>(0));
+        pst.set("tags", static_cast<std::int64_t>(0));
+        pst.set("modeText", std::string(""));
+        elsewhere = elsewhere || net.session().network_players()[i].level_code != arena;
+    }
+    g.set("roundState", static_cast<std::int64_t>(RoundState::Active));
+    if (elsewhere && !arena.empty()) net.broadcast_warp(arena, anchor_level(net) != arena ? adapter : nullptr);
+    net.send_chat(mode->name + " Round #" + std::to_string(round_number_) + "! " + mode->blurb);
+    if (!mode->run(CustomMode::Event::Start, net, adapter, 0.0f)) {
+        custom_mode_failed(net, adapter);
+        return false;
+    }
+    return true;
+}
+
+void GameModeManager::tick_custom_mode(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
+    (void)net.drain_collected_records();
+    const CustomMode* mode = active_custom_mode();
+    if (!mode) {
+        net.send_chat("The mod with this game mode was removed. Switching to Free-Roam.");
+        set_mode(net, GameMode::FreeRoam, adapter);
+        return;
+    }
+    const RoundState state = round_state(net);
+    if (state != RoundState::Active && state != RoundState::Ended) return;
+    auto& g = net.session().global_sync_table();
+    int count = 0;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) if (mode_player(net, i)) ++count;
+
+    const bool timed = state == RoundState::Ended || mode->round_sec > 0.0f;
+    if (timed) {
+        timer_sec_ = std::max(0.0f, timer_sec_ - dt_seconds);
+        const auto left = static_cast<std::int64_t>(std::ceil(timer_sec_));
+        if (left != last_published_timer_) {
+            last_published_timer_ = left;
+            g.set("timer", left);
+        }
+    }
+    if (state == RoundState::Ended) {
+        if (timer_sec_ <= 0.0f && (custom_end_failed_ || count < mode->min_players || !start_custom_mode(net, adapter, ""))) {
+            g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+        }
+        return;
+    }
+    if (count < mode->min_players) {
+        net.send_chat("Not enough players left to carry on.");
+        stop_round(net, adapter);
+        return;
+    }
+    if (!custom_end_pending_ && !mode->run(CustomMode::Event::Tick, net, adapter, dt_seconds)) {
+        custom_mode_failed(net, adapter);
+        return;
+    }
+    bool goal = false;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (mode->score_goal > 0 && mode_player(net, i) && read_player_int(net, i, "score") >= mode->score_goal) goal = true;
+    }
+    if (goal || (timed && timer_sec_ <= 0.0f)) request_custom_end(-1, "");
+    if (custom_end_pending_) finish_custom_round(net, adapter);
+}
+
+void GameModeManager::finish_custom_round(CoopNetworkManager& net, EngineAdapter* adapter) {
+    custom_end_pending_ = false;
+    std::string winner = custom_winner_text_;
+    if (custom_winner_slot_ >= 0 && mode_player(net, custom_winner_slot_)) {
+        add_player_int(net, static_cast<std::uint8_t>(custom_winner_slot_), "wins", 1);
+        winner = net.session().network_players()[static_cast<std::size_t>(custom_winner_slot_)].display_name;
+    } else if (winner.empty()) {
+        std::int64_t score = 0;
+        winner = find_top_scorer_and_award_win(net, score);
+    }
+    auto& g = net.session().global_sync_table();
+    timer_sec_ = 10.0f;
+    last_published_timer_ = 10;
+    g.set("timer", static_cast<std::int64_t>(10));
+    g.set("winner", winner);
+    g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
+    net.send_chat(mode_label(net) + " over! Winner: " + winner + ".");
+    if (const CustomMode* mode = active_custom_mode(); mode && !mode->run(CustomMode::Event::End, net, adapter, 0.0f)) {
+        custom_end_failed_ = true;   // the result stands
+        net.send_chat("The mod running this game mode hit an error, so the next round won't start by itself.");
     }
 }
 
@@ -3894,12 +4398,11 @@ void GameModeManager::tick_tag(CoopNetworkManager& net, float dt_seconds) {
         if (!mode_player(net, it_idx) || !is_player_seeker(net, it_idx)) continue;
         if (players[it_idx].level_code.empty() || !net.has_player_state(it_idx)) continue;
         const PlayerState& it_state = net.latest_player_state(it_idx);
-
-        for (std::uint8_t target = 0; target < kMaxPlayers; ++target) {
-            if (target == it_idx || !mode_player(net, target)) continue;
-            if (players[target].level_code != players[it_idx].level_code || !net.has_player_state(target)) continue;
-
-            if (distance_3d(it_state.position, net.latest_player_state(target).position) <= tag_radius_) {
+        const std::uint8_t target = nearest_player(net, it_state.position, tag_radius_, [&](std::uint8_t i) {
+            return i != it_idx && players[i].level_code == players[it_idx].level_code;
+        });
+        {
+            if (target < kMaxPlayers) {
                 net.session().player_sync_table(it_idx).set("isSeeker", false);
                 net.session().player_sync_table(target).set("isSeeker", true);
                 add_player_int(net, it_idx, "tags", 1);
@@ -4033,7 +4536,7 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
     // Rotate Psychic Beacon every 30 seconds across the map's varied hill spots
     koth_rotate_sec_ -= dt_seconds;
     if (koth_rotate_sec_ <= 0.0f) {
-        koth_rotate_sec_ = 30.0f;
+        koth_rotate_sec_ = settings_[KothMove];
         publish_koth_zone(net, koth_zone_index_ + 1);
         const int total_zones = std::max(1, static_cast<int>(koth_zones_.size()));
         net.send_chat("King Beacon shifted to Spot " + std::to_string(koth_zone_index_ + 1) + "/" +
@@ -4060,12 +4563,12 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
                            static_cast<int>(koth_zones_.size())) %
                           static_cast<int>(koth_zones_.size());
     const Vec3& beacon = koth_zones_[static_cast<std::size_t>(safe_zidx)];
-    const std::string& host_lvl = anchor_level(net);
+    const std::string host_lvl = play_level(net);
     std::vector<std::uint8_t> inside;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i) || !net.has_player_state(i)) continue;
         if (!host_lvl.empty() && players[i].level_code != host_lvl) continue;
-        if (distance_3d(net.latest_player_state(i).position, beacon) <= koth_radius_) {
+        if (inside_marker(net.latest_player_state(i).position, beacon, koth_radius_)) {
             inside.push_back(i);
         }
     }
@@ -4155,7 +4658,7 @@ void GameModeManager::tick_king_of_the_mind(CoopNetworkManager& net, float dt_se
     }
 }
 
-void GameModeManager::tick_mental_race(CoopNetworkManager& net, float dt_seconds) {
+void GameModeManager::tick_mental_race(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter) {
     (void)net.drain_collected_records();
     const RoundState state = round_state(net);
     auto& g = net.session().global_sync_table();
@@ -4174,7 +4677,7 @@ void GameModeManager::tick_mental_race(CoopNetworkManager& net, float dt_seconds
                 if (mode_player(net, i)) ++connected_count;
             }
             if (connected_count >= 2) {
-                start_mental_race(net, nullptr, "", race_round_duration_sec_);
+                start_mental_race(net, adapter, "", race_round_duration_sec_);
             } else {
                 g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
             }
@@ -4193,7 +4696,7 @@ void GameModeManager::tick_mental_race(CoopNetworkManager& net, float dt_seconds
         g.set("timer", sec_left);
     }
 
-    const std::string& host_lvl = anchor_level(net);
+    const std::string host_lvl = play_level(net);
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i) || !net.has_player_state(i)) continue;
         if (!host_lvl.empty() && players[i].level_code != host_lvl) continue;
@@ -4201,7 +4704,7 @@ void GameModeManager::tick_mental_race(CoopNetworkManager& net, float dt_seconds
         if (cp < 0 || cp >= kRaceCheckpointCount) continue;
 
         const Vec3& target = race_checkpoints_[static_cast<std::size_t>(cp)];
-        if (distance_3d(net.latest_player_state(i).position, target) <= race_radius_) {
+        if (inside_marker(net.latest_player_state(i).position, target, race_radius_)) {
             const std::int64_t next_cp = cp + 1;
             net.session().player_sync_table(i).set("checkpoint", next_cp);
             add_player_int(net, i, "score", 25);
@@ -4437,7 +4940,6 @@ void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, 
 
     const auto& stages = boss_rush_stages();
     const std::string want_lvl = stages[static_cast<std::size_t>(boss_rush_stage_)].level_code;
-    const std::string& host_lvl = anchor_level(net);
 
     // Observe active boss status from GlobalSyncTable on the target stage map
     std::string bname;
@@ -4445,13 +4947,26 @@ void GameModeManager::tick_boss_rush(CoopNetworkManager& net, float dt_seconds, 
     if (auto v = g.get("bossName"); v && std::holds_alternative<std::string>(*v)) bname = std::get<std::string>(*v);
     if (auto v = g.get("bossLevel"); v && std::holds_alternative<std::string>(*v)) blvl = std::get<std::string>(*v);
 
-    if (host_lvl != want_lvl) {
+    // Any player in the arena counts: the host may be on a dedicated server or still loading.
+    bool team_there = false;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        if (mode_player(net, i) && net.session().network_players()[i].level_code == want_lvl) team_there = true;
+    }
+    if (!team_there) {
         boss_rush_boss_seen_ = false;
         boss_rush_advance_delay_sec_ = 0.0f;
+        boss_rush_gone_sec_ = 0.0f;
     } else if (!bname.empty() && blvl == want_lvl) {
         boss_rush_boss_seen_ = true;
         boss_rush_advance_delay_sec_ = 0.0f;
-    } else if (boss_rush_boss_seen_ && host_lvl == want_lvl && bname.empty() && boss_rush_stage_elapsed_sec_ >= 3.0f) {
+        boss_rush_gone_sec_ = 0.0f;
+        const auto hp = g.get("bossHpPct");
+        boss_rush_last_hp_ = hp && std::holds_alternative<std::int64_t>(*hp) ? std::get<std::int64_t>(*hp) : 0;
+    } else if (boss_rush_boss_seen_ && bname.empty() && boss_rush_stage_elapsed_sec_ >= 3.0f) {
+        // Some bosses hide between phases. One that vanished with plenty of health left only
+        // counts as beaten if it stays away.
+        boss_rush_gone_sec_ += dt_seconds;
+        if (boss_rush_last_hp_ > 20 && boss_rush_gone_sec_ < 12.0f) return;
         // Boss was alive in this stage and is now defeated! Wait 4.5s for victory celebration then auto-advance.
         if (boss_rush_advance_delay_sec_ <= 0.0f) {
             boss_rush_advance_delay_sec_ = 4.5f;
@@ -4471,7 +4986,7 @@ void GameModeManager::start_psychic_crown(CoopNetworkManager& net,
                                           const std::string& arena_level,
                                           float round_seconds,
                                           std::int64_t score_goal) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
     if (mode_ != GameMode::PsychicCrown) {
         round_number_ = 0;
     }
@@ -4587,7 +5102,7 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
         g.set("crownCooldown", cd_i);
     }
 
-    const std::string& host_lvl = anchor_level(net);
+    const std::string host_lvl = play_level(net);
     if (crown_holder_idx_ < kMaxPlayers) {
         if (!mode_player(net, crown_holder_idx_) ||
             (!host_lvl.empty() && players[crown_holder_idx_].level_code != host_lvl)) {
@@ -4604,10 +5119,11 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
     }
 
     if (crown_holder_idx_ == 0xFF) {
-        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (!mode_player(net, i) || !net.has_player_state(i)) continue;
-            if (!host_lvl.empty() && players[i].level_code != host_lvl) continue;
-            if (distance_3d(net.latest_player_state(i).position, crown_pos_) <= crown_radius_) {
+        const std::uint8_t i = nearest_player(net, crown_pos_, crown_radius_, [&](std::uint8_t p) {
+            return host_lvl.empty() || players[p].level_code == host_lvl;
+        });
+        {
+            if (i < kMaxPlayers) {
                 crown_holder_idx_ = i;
                 crown_cooldown_sec_ = 2.5f;
                 crown_score_accum_ = 0.0f;
@@ -4619,7 +5135,6 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
                 g.set("crownY", static_cast<double>(crown_pos_.y));
                 g.set("crownZ", static_cast<double>(crown_pos_.z));
                 net.send_chat(players[i].display_name + " CLAIMED THE PSYCHIC CROWN! (+10 pts/s)");
-                break;
             }
         }
     } else {
@@ -4635,10 +5150,11 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
         }
 
         if (crown_cooldown_sec_ <= 0.0f) {
-            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-                if (i == crown_holder_idx_ || !mode_player(net, i) || !net.has_player_state(i)) continue;
-                if (!host_lvl.empty() && players[i].level_code != host_lvl) continue;
-                if (distance_3d(net.latest_player_state(i).position, crown_pos_) <= crown_radius_) {
+            const std::uint8_t i = nearest_player(net, crown_pos_, crown_radius_, [&](std::uint8_t p) {
+                return p != crown_holder_idx_ && (host_lvl.empty() || players[p].level_code == host_lvl);
+            });
+            {
+                if (i < kMaxPlayers) {
                     const std::string prev_name = players[crown_holder_idx_].display_name;
                     crown_holder_idx_ = i;
                     crown_cooldown_sec_ = 2.5f;
@@ -4665,7 +5181,6 @@ void GameModeManager::tick_psychic_crown(CoopNetworkManager& net, float dt_secon
                                       " reached " + std::to_string(steal_sc) + " pts!");
                         return;
                     }
-                    break;
                 }
             }
         }
@@ -4707,7 +5222,7 @@ void GameModeManager::start_floor_is_lava(CoopNetworkManager& net,
                                           EngineAdapter* adapter,
                                           const std::string& arena_level,
                                           float round_seconds) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
     if (mode_ != GameMode::FloorIsLava) {
         round_number_ = 0;
     }
@@ -4821,17 +5336,17 @@ void GameModeManager::tick_floor_is_lava(CoopNetworkManager& net, float dt_secon
         g.set("timer", sec_left);
     }
 
-    const std::string& host_lvl = anchor_level(net);
+    const std::string host_lvl = play_level(net);
     lava_phase_sec_ -= dt_seconds;
     if (lava_phase_sec_ <= 0.0f) {
         if (!lava_active_) {
             lava_active_ = true;
-            lava_phase_sec_ = 5.0f;
+            lava_phase_sec_ = settings_[LavaTime];
             g.set("lavaActive", true);
             net.send_chat("WAVE " + std::to_string(lava_wave_) + ": PSYCHIC LAVA ERUPTED! STAY OFF THE FLOOR!");
         } else {
             lava_active_ = false;
-            lava_phase_sec_ = 6.0f;
+            lava_phase_sec_ = settings_[LavaRest];
             g.set("lavaActive", false);
             for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
                 if (!mode_player(net, i)) continue;
@@ -4843,10 +5358,11 @@ void GameModeManager::tick_floor_is_lava(CoopNetworkManager& net, float dt_secon
                 }
             }
             ++lava_wave_;
-            lava_y_ = std::min(lava_base_y_ + 460.0f, lava_y_ + 65.0f);
+            lava_y_ = std::min(lava_base_y_ + 460.0f, lava_y_ + settings_[LavaRise]);
             g.set("lavaWave", static_cast<std::int64_t>(lava_wave_));
             g.set("lavaY", static_cast<double>(lava_y_));
-            net.send_chat("Wave cleared (+30 pts)! Lava rises higher for Wave " + std::to_string(lava_wave_) + " in 6s!");
+            net.send_chat("Wave cleared (+30 pts)! Lava rises higher for Wave " + std::to_string(lava_wave_) + " in " +
+                          std::to_string(static_cast<int>(settings_[LavaRest])) + "s!");
         }
     }
     const std::int64_t phase_i = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(lava_phase_sec_)));
@@ -4916,7 +5432,7 @@ void GameModeManager::start_freeze_tag(CoopNetworkManager& net,
                                        EngineAdapter* adapter,
                                        const std::string& arena_level,
                                        float round_seconds) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
     if (mode_ != GameMode::FreezeTag) {
         round_number_ = 0;
     }
@@ -5045,7 +5561,7 @@ void GameModeManager::tick_freeze_tag(CoopNetworkManager& net, float dt_seconds)
         }
     }
 
-    const std::string& host_lvl = anchor_level(net);
+    const std::string host_lvl = play_level(net);
     // 1. Taggers freeze unfrozen Runners (respecting post-thaw grace shield)
     for (std::uint8_t t = 0; t < kMaxPlayers; ++t) {
         if (!mode_player(net, t) || !is_player_seeker(net, t) || !net.has_player_state(t)) continue;
@@ -5235,7 +5751,7 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
     }
     if (state != RoundState::Active) return;
 
-    const std::string& host_lvl = anchor_level(net);
+    const std::string host_lvl = play_level(net);
     auto is_alive_connected = [&](std::uint8_t i) -> bool {
         if (!mode_player(net, i)) return false;
         auto cv = net.session().player_sync_table(i).get("isCaught");
@@ -5303,7 +5819,8 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
         timer_sec_ = 10.0f;
         last_published_timer_ = 10;
         g.set("timer", static_cast<std::int64_t>(10));
-        net.send_chat("Psychic Hot Potato Over! Winner: " + winner_str + " (+150 pts)!");
+        net.send_chat("Psychic Hot Potato Over! Winner: " + winner_str +
+                          (winner_str == "PSYCHIC BOMB" ? "!" : " (+150 pts)!"));
         return;
     }
     if (alive_in_arena.size() < 2) {
@@ -5313,11 +5830,7 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
 
     // If bomb holder disconnected or left arena, assign bomb to next alive player
     if (potato_holder_idx_ >= kMaxPlayers || !is_alive_in_arena(potato_holder_idx_)) {
-        std::uint8_t next_h = 0xFF;
-        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (is_alive_in_arena(i)) { next_h = i; break; }
-        }
-        potato_holder_idx_ = next_h;
+        potato_holder_idx_ = alive_in_arena[round_rng_() % alive_in_arena.size()];
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
             if (!mode_player(net, i)) continue;
             net.session().player_sync_table(i).set("isSeeker", i == potato_holder_idx_);
@@ -5342,9 +5855,11 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
     // Pass bomb on contact after shield expires
     if (potato_holder_idx_ < kMaxPlayers && potato_shield_sec_ <= 0.0f && net.has_player_state(potato_holder_idx_)) {
         const Vec3& hpos = net.latest_player_state(potato_holder_idx_).position;
-        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (i == potato_holder_idx_ || !is_alive_in_arena(i) || !net.has_player_state(i)) continue;
-            if (distance_3d(hpos, net.latest_player_state(i).position) <= potato_pass_radius_) {
+        const std::uint8_t i = nearest_player(net, hpos, potato_pass_radius_, [&](std::uint8_t p) {
+            return p != potato_holder_idx_ && is_alive_in_arena(p);
+        });
+        {
+            if (i < kMaxPlayers) {
                 const std::uint8_t old_h = potato_holder_idx_;
                 potato_holder_idx_ = i;
                 potato_shield_sec_ = 1.5f;
@@ -5355,7 +5870,6 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
                 g.set("potatoHolder", players[i].display_name);
                 net.send_chat(players[old_h].display_name + " passed the Psychic Bomb to " +
                               players[i].display_name + " (+20 pts)!");
-                break;
             }
         }
     }
@@ -5377,12 +5891,12 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
             hpst.set("isCaught", true);
             net.send_chat("BOOM!! " + players[potato_holder_idx_].display_name + " detonated!");
         }
+        // Someone still loading into the arena is still in the round.
         std::vector<std::uint8_t> survivors;
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
-            if (is_alive_in_arena(i)) {
-                add_player_int(net, i, "score", 30);
-                survivors.push_back(i);
-            }
+            if (!is_alive_connected(i)) continue;
+            if (is_alive_in_arena(i)) add_player_int(net, i, "score", 30);
+            survivors.push_back(i);
         }
         if (survivors.size() <= 1) {
             std::string winner_str = "PSYCHIC BOMB";
@@ -5411,15 +5925,15 @@ void GameModeManager::tick_hot_potato(CoopNetworkManager& net, float dt_seconds)
             timer_sec_ = 10.0f;
             last_published_timer_ = 10;
             g.set("timer", static_cast<std::int64_t>(10));
-            net.send_chat("Psychic Hot Potato Over! Winner: " + winner_str + " (+150 pts)!");
+            net.send_chat("Psychic Hot Potato Over! Winner: " + winner_str +
+                          (winner_str == "PSYCHIC BOMB" ? "!" : " (+150 pts)!"));
             return;
         }
         // Start next bomb wave with shorter fuse!
         ++potato_wave_;
-        potato_fuse_sec_ = std::max(8.0f, potato_base_fuse_sec_ - static_cast<float>(potato_wave_ - 1) * 2.5f);
+        potato_fuse_sec_ = std::max(8.0f, potato_base_fuse_sec_ - static_cast<float>(potato_wave_ - 1) * settings_[PotatoShrink]);
         potato_shield_sec_ = 1.5f;
-        const std::size_t pick = static_cast<std::size_t>((potato_wave_ + round_number_) % static_cast<int>(survivors.size()));
-        potato_holder_idx_ = survivors[pick];
+        potato_holder_idx_ = survivors[round_rng_() % survivors.size()];
         net.session().player_sync_table(potato_holder_idx_).set("isSeeker", true);
         last_published_potato_fuse_ = static_cast<std::int64_t>(std::ceil(potato_fuse_sec_));
         last_published_timer_ = last_published_potato_fuse_;
@@ -5545,13 +6059,15 @@ GameMode GameModeManager::pick_random_party_mode(CoopNetworkManager& net, Engine
         GameMode::BattleRoyale,
     };
     const GameMode cur = current_mode(net);
-    static std::uint32_t s_rng = 0x5A3C91E7u;
-    s_rng = s_rng * 1664525u + 1013904223u;
-    std::size_t idx = s_rng % (sizeof(kPartyModes) / sizeof(kPartyModes[0]));
-    if (kPartyModes[idx] == cur) {
-        idx = (idx + 1) % (sizeof(kPartyModes) / sizeof(kPartyModes[0]));
+    // Deal from a shuffled deck, so every mode comes up once before any repeats.
+    if (party_deck_.empty()) {
+        party_deck_.assign(std::begin(kPartyModes), std::end(kPartyModes));
+        std::shuffle(party_deck_.begin(), party_deck_.end(), round_rng_);
     }
-    const GameMode next = kPartyModes[idx];
+    if (party_deck_.back() == cur && party_deck_.size() > 1) std::swap(party_deck_.back(), party_deck_.front());
+    GameMode next = party_deck_.back();
+    party_deck_.pop_back();
+    if (next == cur) next = (cur == GameMode::Tag) ? GameMode::HideAndSeek : GameMode::Tag;
     set_mode(net, next, adapter);
     if (adapter) adapter->play_sound_cue("GoalAppear");
     net.send_chat("Random Party Mode rolled! Press F10 to start!");
@@ -5580,6 +6096,25 @@ void GameModeManager::set_party_playlist(CoopNetworkManager& net,
                       : "PARTY PLAYLIST: ON! Auto-rotating through every party mode after each round! (/nextmode to skip)");
 }
 
+void GameModeManager::toggle_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& name) {
+    const auto mode = mode_from_name(name);
+    if (!mode || *mode == GameMode::Coop || *mode == GameMode::FreeRoam) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist skip <hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze|potato|bounty|br>");
+        return;
+    }
+    if (playlist_skipped_.erase(*mode) > 0) {
+        net.send_chat("Party Playlist: " + name + " is back in.");
+        return;
+    }
+    constexpr std::size_t kPlaylistSize = 13;
+    if (playlist_skipped_.size() + 2 > kPlaylistSize - 1) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] The playlist needs at least two modes.");
+        return;
+    }
+    playlist_skipped_.insert(*mode);
+    net.send_chat("Party Playlist: skipping " + name + ". /playlist skip " + name + " puts it back.");
+}
+
 GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
                                                 EngineAdapter* adapter,
                                                 bool auto_start) {
@@ -5601,17 +6136,20 @@ GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
     };
     constexpr std::size_t kCount = sizeof(kPlaylistModes) / sizeof(kPlaylistModes[0]);
     const GameMode cur = current_mode(net);
-    GameMode next = kPlaylistModes[playlist_cursor_ % kCount];
-    playlist_cursor_ = (playlist_cursor_ + 1) % kCount;
-    if (next == cur) {
-        next = kPlaylistModes[playlist_cursor_ % kCount];
+    GameMode next = cur;   // stays on this mode only when every other one is skipped
+    for (std::size_t tried = 0; tried < kCount && next == cur; ++tried) {
+        const GameMode candidate = kPlaylistModes[playlist_cursor_ % kCount];
         playlist_cursor_ = (playlist_cursor_ + 1) % kCount;
+        if (playlist_skipped_.count(candidate) == 0) next = candidate;
     }
     set_mode(net, next, adapter);
     if (playlist_chaos_ && next != GameMode::BossRush) {
         apply_chaos_mutator(net, adapter, -1);
     }
-    if (auto_start) {
+    if (auto_start && next == GameMode::BossRush) {
+        // All seven bosses would stop the playlist for an hour.
+        start_boss_rush(net, adapter, static_cast<int>(round_rng_() % kBossRushStageCount), true);
+    } else if (auto_start) {
         start_active_mode_round(net, adapter);
     } else if (adapter) {
         adapter->play_sound_cue("GoalAppear");
@@ -5673,6 +6211,8 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
         }
     }
 
+    vote_refused_note_sec_ = std::max(0.0f, vote_refused_note_sec_ - dt_seconds);
+
     // 1. Check for new vote proposals when no vote is currently active
     if (!vote_active_) {
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -5691,7 +6231,10 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
             const std::string tgt = req.substr(c1 + 1, c2 - c1 - 1);
             // Changing the mode or the rules mid-round would abort or unbalance it.
             if ((kind == "mode" || kind == "rule") && round_in_progress(net)) {
-                net.send_chat("Votes to change the mode or rules can start once this round ends.");
+                if (vote_refused_note_sec_ <= 0.0f) {   // asking again and again must not flood the chat
+                    vote_refused_note_sec_ = 10.0f;
+                    net.send_chat("Votes to change the mode or rules can start once this round ends.");
+                }
                 continue;
             }
             if (kind == "world") {
@@ -5702,21 +6245,12 @@ void GameModeManager::tick_lobby_vote(CoopNetworkManager& net, float dt_seconds,
                 vote_target_ = *resolved;
                 vote_label_ = "Warp to " + WorldRegistry::short_label(*resolved);
             } else if (kind == "mode") {
-                const std::string low = to_lower_ascii(tgt);
-                if (low != "coop" && low != "hide_and_seek" && low != "hideseek" && low != "tag" &&
-                    low != "figment_hunt" && low != "hunt" && low != "king_of_the_mind" && low != "koth" &&
-                    low != "mental_race" && low != "race" && low != "infection" && low != "infect" &&
-                    low != "boss_rush" && low != "bossrush" && low != "keep_away" && low != "crown" &&
-                    low != "floor_is_lava" && low != "lava" && low != "freeze_tag" && low != "freeze" &&
-                    low != "hot_potato" && low != "potato" && low != "bomb" &&
-                    low != "bounty_hunt" && low != "bountyhunt" && low != "bounty" &&
-                    low != "battle_royale" && low != "battleroyale" && low != "br" && low != "royale" &&
-                    low != "freeroam" && low != "free_roam" && low != "hangout" && low != "chill") {
-                    continue;
-                }
+                const std::string id = resolve_mode(net, tgt);
+                if (id.empty()) continue;
                 vote_kind_ = "mode";
-                vote_target_ = low;
-                vote_label_ = "Switch mode to " + low;
+                vote_target_ = id;
+                vote_label_ = "Play " + id;
+                for (const auto& m : list_modes(net)) if (m.id == id) vote_label_ = "Play " + m.name;
             } else if (kind == "rule") {
                 const std::string low = to_lower_ascii(tgt);
                 if (low == "pvp") {
@@ -6119,7 +6653,7 @@ void GameModeManager::tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds
     }
     if (state != RoundState::Active) return;
 
-    const std::string& host_lvl = anchor_level(net);
+    const std::string host_lvl = play_level(net);
     int connected_count = 0;
     std::vector<std::uint8_t> in_arena;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -6172,7 +6706,7 @@ void GameModeManager::tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds
                                  mode_player(net, bounty_target_idx_) &&
                                  (host_lvl.empty() || players[bounty_target_idx_].level_code == host_lvl);
     if (!target_in_arena) {
-        assign_new_target(in_arena.front());
+        assign_new_target(in_arena[round_rng_() % in_arena.size()]);
         net.send_chat("New MOST WANTED target: " + players[bounty_target_idx_].display_name + " (50 PTS)!");
     }
 
@@ -6201,8 +6735,8 @@ void GameModeManager::tick_bounty_hunt(CoopNetworkManager& net, float dt_seconds
         bounty_escalate_accum_ += dt_seconds;
         while (bounty_escalate_accum_ >= 10.0f) {
             bounty_escalate_accum_ -= 10.0f;
-            if (bounty_value_ < 150) {
-                bounty_value_ = std::min<std::int64_t>(150, bounty_value_ + 15);
+            if (bounty_value_ < 150 && settings_[BountyStep] >= 1.0f) {
+                bounty_value_ = std::min<std::int64_t>(150, bounty_value_ + static_cast<std::int64_t>(settings_[BountyStep]));
                 g.set("bountyValue", bounty_value_);
                 net.send_chat("BOUNTY ESCALATION! " + players[bounty_target_idx_].display_name +
                               " is now worth " + std::to_string(bounty_value_) + " PTS!");
@@ -6468,7 +7002,7 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
                                           EngineAdapter* adapter,
                                           const std::string& arena_level,
                                           float round_seconds) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
     if (mode_ != GameMode::BattleRoyale) {
         round_number_ = 0;
     }
@@ -6476,14 +7010,28 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
     pending_arena_reanchor_level_.clear();
     br_round_duration_sec_ = std::clamp(round_seconds, 60.0f, 360.0f);
     br_drop_duration_sec_ = 12.0f;
-    br_zone_initial_radius_ = 2800.0f;
-    br_zone_min_radius_ = 260.0f;
+    br_zone_initial_radius_ = settings_[ZoneStart];
+    br_zone_min_radius_ = settings_[ZoneEnd];
+    net.session().global_sync_table().set("brZoneStart", static_cast<double>(br_zone_initial_radius_));
+    net.session().global_sync_table().set("brZoneEnd", static_cast<double>(br_zone_min_radius_));
     br_zone_radius_ = br_zone_initial_radius_;
     br_storm_tick_accum_ = 0.0f;
     br_survive_accum_ = 0.0f;
     br_shrink_half_announced_ = false;
     br_shrink_final_announced_ = false;
     br_prev_hp_.fill(100.0f);
+    br_storm_exposure_sec_.fill(0.0f);
+    br_storm_damage_accum_.fill(0.0f);
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        br_hit_by_[i] = last_hit_by(net, i);
+        br_hit_age_sec_[i] = 1e6f;
+        br_attacker_[i] = 0xFF;
+        br_attack_age_sec_[i] = 1e6f;
+        br_downed_[i] = is_player_downed(net, i);
+        br_down_count_[i] = net.down_count(i);
+        if (mode_player(net, i)) net.session().player_sync_table(i).set("brStormHits", std::int64_t{0});
+    }
+    br_load_wait_sec_ = 0.0f;
     timer_sec_ = br_drop_duration_sec_;
     last_published_timer_ = static_cast<std::int64_t>(std::ceil(timer_sec_));
     ++round_number_;
@@ -6531,6 +7079,7 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
     g.set("brZoneZ", static_cast<double>(br_zone_center_.z));
     g.set("brZoneRadius", static_cast<double>(br_zone_radius_));
     g.set("brAliveCount", static_cast<std::int64_t>(alive_cnt));
+    g.set("brStormTick", br_storm_tick_);
 
     if (!arena_level.empty()) {
         bool any_other = false;
@@ -6567,15 +7116,27 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
             g.set("timer", sec_left);
         }
         if (timer_sec_ <= 0.0f) {
-            g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
-            g.set("timer", static_cast<std::int64_t>(0));
             restore_bounty_friendly_fire(net, adapter);
+            int connected_count = 0;
+            for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+                if (mode_player(net, i)) ++connected_count;
+            }
+            if (connected_count >= 2) {
+                start_battle_royale(net, adapter, "", br_round_duration_sec_);
+            } else {
+                g.set("roundState", static_cast<std::int64_t>(RoundState::Waiting));
+                g.set("timer", static_cast<std::int64_t>(0));
+            }
         }
         return;
     }
 
     if (state == RoundState::Hiding) {
         // SKY DROP descent phase (safe from PvP while gliding down)
+        if (!pending_arena_reanchor_level_.empty() && br_load_wait_sec_ < 30.0f) {
+            br_load_wait_sec_ += dt_seconds;   // the drop starts once the arena has loaded
+            return;
+        }
         timer_sec_ -= dt_seconds;
         const std::int64_t sec_left = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::ceil(timer_sec_)));
         if (sec_left != last_published_timer_) {
@@ -6625,13 +7186,20 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
     if (give_survive) br_survive_accum_ -= 5.0f;
 
     br_storm_tick_accum_ += dt_seconds;
-    const bool storm_tick = (br_storm_tick_accum_ >= 2.0f);
-    if (storm_tick) br_storm_tick_accum_ -= 2.0f;
+    const auto storm_ticks = static_cast<std::int64_t>(br_storm_tick_accum_ / 2.0f);
+    if (storm_ticks > 0) {
+        br_storm_tick_accum_ -= static_cast<float>(storm_ticks) * 2.0f;
+        br_storm_tick_ += storm_ticks;
+        g.set("brStormTick", br_storm_tick_);  // older clients use the global tick
+    }
 
-    const std::string& host_lvl = anchor_level(net);
+    const std::string host_lvl = play_level(net);
     int connected_cnt = 0;
     int alive_cnt = 0;
-    std::uint8_t last_alive = 0xFF;
+    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        br_attack_age_sec_[i] += dt_seconds;
+        if (net.has_player_state(i) && is_attack_anim(net.latest_player_state(i).anim_name)) br_attack_age_sec_[i] = 0.0f;
+    }
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         if (!mode_player(net, i)) continue;
         ++connected_cnt;
@@ -6640,6 +7208,27 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
 
         const bool in_arena = host_lvl.empty() || players[i].level_code == host_lvl;
         bool eliminated = false;
+        bool in_storm = false;
+        br_hit_age_sec_[i] += dt_seconds;
+        if (const std::string hit = last_hit_by(net, i); hit != br_hit_by_[i]) {
+            br_hit_by_[i] = hit;
+            br_hit_age_sec_[i] = 0.0f;
+            // Hits land on the victim's game, so the victim reports them. That alone proves nothing: the
+            // attacker's own game must also have shown the host an attack just before, on the same map and
+            // in range. Blasts reach 950, and both may have moved since.
+            const int slot = !hit.empty() && hit[0] >= '0' && hit[0] <= '9' ? std::atoi(hit.c_str()) : -1;
+            const auto from = static_cast<std::uint8_t>(slot);
+            const bool seen = slot >= 0 && slot < static_cast<int>(kMaxPlayers) && from != i && mode_player(net, from) &&
+                !is_player_caught(net, from) && net.has_player_state(from) && net.has_player_state(i) &&
+                players[from].level_code == players[i].level_code && br_attack_age_sec_[from] <= 2.0f &&
+                distance_3d(net.latest_player_state(from).position, net.latest_player_state(i).position) <= 1600.0f;
+            br_attacker_[i] = seen ? from : std::uint8_t{0xFF};
+        }
+        // The downed message always arrives, even if a quick respawn hides the moment at 0 health.
+        const bool downed = is_player_downed(net, i);
+        if (in_arena && ((downed && !br_downed_[i]) || net.down_count(i) != br_down_count_[i])) eliminated = true;
+        br_downed_[i] = downed;
+        br_down_count_[i] = net.down_count(i);
         if (in_arena && net.has_player_state(i)) {
             const auto& ps = net.latest_player_state(i);
             const float cur_hp = static_cast<float>(ps.health);
@@ -6649,42 +7238,39 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
             }
             br_prev_hp_[i] = cur_hp;
 
-            // Storm out-of-bounds damage check (2D XZ distance from Safe Zone center)
-            if (!eliminated && storm_tick) {
-                const float dx = ps.position.x - br_zone_center_.x;
-                const float dz = ps.position.z - br_zone_center_.z;
-                const float dist_xz = std::sqrt(dx * dx + dz * dz);
-                if (dist_xz > br_zone_radius_) {
-                    if (i == net.local_global_index() && adapter) {
-                        adapter->execute_game_lua("if __psycoop_hurt_local_player then __psycoop_hurt_local_player(1, 1) end");
-                        adapter->play_sound_cue("AlertDefault");
-                    }
-                    // Also eliminate if far outside the storm (> radius + 650) for sustained exposure
-                    if (dist_xz > br_zone_radius_ + 750.0f && cur_hp <= 1.0f) {
-                        eliminated = true;
-                    }
-                }
+            // Staying out in the storm is out, even for someone who keeps healing.
+            const float dx = ps.position.x - br_zone_center_.x;
+            const float dz = ps.position.z - br_zone_center_.z;
+            in_storm = std::sqrt(dx * dx + dz * dz) > br_zone_radius_;
+            br_storm_exposure_sec_[i] = in_storm ? br_storm_exposure_sec_[i] + dt_seconds
+                                                 : std::max(0.0f, br_storm_exposure_sec_[i] - dt_seconds);
+            if (br_storm_exposure_sec_[i] >= 30.0f) eliminated = true;
+        }
+        auto& damage_time = br_storm_damage_accum_[i];
+        if (in_storm && !eliminated) {
+            damage_time += dt_seconds;
+            const auto hits = static_cast<std::int64_t>(damage_time / 2.0f);
+            if (hits > 0) {
+                damage_time -= static_cast<float>(hits) * 2.0f;
+                add_player_int(net, i, "brStormHits", hits);
             }
+        } else {
+            damage_time = 0.0f;
         }
 
         if (eliminated) {
             net.session().player_sync_table(i).set("isCaught", true);
-            // Credit nearest alive attacker within 400 units with +40 elimination pts!
+            // +40 for whoever hit this player in the last 8 seconds
             if (net.has_player_state(i)) {
-                std::uint8_t killer = 0xFF;
-                float best_d = 450.0f;
-                for (std::uint8_t j = 0; j < kMaxPlayers; ++j) {
-                    if (j == i || !mode_player(net, j) || is_player_caught(net, j) || !net.has_player_state(j)) continue;
-                    if (!host_lvl.empty() && players[j].level_code != host_lvl) continue;
-                    const float d = distance_3d(net.latest_player_state(i).position, net.latest_player_state(j).position);
-                    if (d < best_d) { best_d = d; killer = j; }
-                }
+                const std::uint8_t killer = (!in_storm && br_hit_age_sec_[i] <= 8.0f && br_attacker_[i] != 0xFF &&
+                                             mode_player(net, br_attacker_[i])) ? br_attacker_[i] : std::uint8_t{0xFF};
                 if (killer != 0xFF) {
                     add_player_int(net, killer, "score", 40);
                     add_player_int(net, killer, "tags", 1);
                     net.send_chat(players[killer].display_name + " ELIMINATED " + players[i].display_name + "! (+40 pts)");
                 } else {
-                    net.send_chat(players[i].display_name + " was consumed by the Psychic Storm!");
+                    net.send_chat(players[i].display_name +
+                                  (in_storm ? " was consumed by the Psychic Storm!" : " was knocked out!"));
                 }
             }
             continue;
@@ -6694,7 +7280,6 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
             add_player_int(net, i, "score", 5);
         }
         ++alive_cnt;
-        last_alive = i;
     }
 
     g.set("brAliveCount", static_cast<std::int64_t>(alive_cnt));
@@ -6702,17 +7287,26 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
     const bool multi_winner = (connected_cnt >= 2 && alive_cnt <= 1);
     const bool solo_eliminated = (connected_cnt == 1 && alive_cnt == 0);
     if (multi_winner || solo_eliminated || timer_sec_ <= 0.0f) {
-        std::string winner_name;
-        if (alive_cnt == 1 && last_alive < kMaxPlayers) {
-            add_player_int(net, last_alive, "score", 150);
-            add_player_int(net, last_alive, "wins", 1);
-            award_merit(net, last_alive, MeritId::PsychicChampion,
-                        last_alive == net.local_global_index() ? adapter : nullptr);
-            winner_name = players[last_alive].display_name;
-        } else {
-            std::int64_t top = 0;
-            winner_name = find_top_scorer_and_award_win(net, top);
+        // The last one standing wins. If time runs out, the best score among those still in does.
+        std::vector<std::uint8_t> winners;
+        std::int64_t best = -1;
+        for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+            if (!mode_player(net, i) || is_player_caught(net, i)) continue;
+            const std::int64_t sc = read_player_int(net, i, "score");
+            if (sc > best) winners.clear();
+            if (sc >= best) winners.push_back(i);
+            best = std::max(best, sc);
         }
+        std::string winner_name;
+        for (std::uint8_t w : winners) {
+            add_player_int(net, w, "score", 150);
+            add_player_int(net, w, "wins", 1);
+            if (alive_cnt == 1) {
+                award_merit(net, w, MeritId::PsychicChampion, w == net.local_global_index() ? adapter : nullptr);
+            }
+            winner_name += (winner_name.empty() ? "" : " & ") + players[w].display_name;
+        }
+        if (winners.empty()) winner_name = "PSYCHIC STORM";
         const std::string podium = build_podium_summary(net);
         g.set("roundState", static_cast<std::int64_t>(RoundState::Ended));
         g.set("winner", winner_name);
@@ -6721,8 +7315,9 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
         last_published_timer_ = 8;
         g.set("timer", static_cast<std::int64_t>(8));
         restore_bounty_friendly_fire(net, adapter);
-        net.send_chat("VICTORY ROYALE! " + winner_name + " is the Last Mind Standing! (+150 pts)");
-        if (!podium.empty()) net.send_chat(podium);
+        net.send_chat(winners.empty() ? std::string("Battle Royale over! Nobody outlasted the Psychic Storm.")
+                      : alive_cnt == 1 ? "VICTORY ROYALE! " + winner_name + " is the Last Mind Standing! (+150 pts)"
+                                       : "Battle Royale time's up! Winner: " + winner_name + " (+150 pts)!");
     }
 }
 

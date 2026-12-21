@@ -93,6 +93,13 @@ final class LauncherCoreTests: XCTestCase {
         // Without a key, the hash GitHub reports is used as before.
         let unkeyed = try await Updates.expectedSHA256(for: upd, publicKeyBase64: "")
         XCTAssertEqual(unkeyed, String(repeating: "ef", count: 32))
+        // Without either, there is nothing to verify the download with.
+        let unchecked = ReleaseUpdate(tag: "v9.9.9", title: "", htmlURL: upd.htmlURL, assetName: upd.assetName,
+                                      assetURL: upd.assetURL, prerelease: false)
+        do {
+            _ = try await Updates.expectedSHA256(for: unchecked, publicKeyBase64: "")
+            XCTFail("a release without a checksum should be refused")
+        } catch {}
         // With a key, a release without the signed list is refused.
         let unsigned = ReleaseUpdate(tag: "v9.9.9", title: "", htmlURL: upd.htmlURL, assetName: upd.assetName,
                                      assetURL: upd.assetURL, prerelease: false, sha256: upd.sha256)

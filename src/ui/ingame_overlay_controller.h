@@ -16,6 +16,9 @@
 
 #include <algorithm>
 #include <array>
+#include <sstream>
+#include <optional>
+#include <cstdio>
 #include <cctype>
 #include <cstddef>
 #include <string>
@@ -56,12 +59,14 @@ public:
     static constexpr std::size_t kMaxRecentChat = 5;
 
     bool is_chat_open() const { return chat_open_ || password_prompt_open_; }
-    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_; }
+    bool is_menu_open() const { return menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_; }
     bool is_portal_picker_open() const { return portal_picker_open_; }
     bool is_char_picker_open() const { return char_picker_open_; }
+    bool is_mode_picker_open() const { return mode_picker_open_; }
+    int menu_page() const { return menu_page_; }
     bool is_emote_wheel_open() const { return emote_wheel_open_; }
     bool is_password_prompt_open() const { return password_prompt_open_; }
-    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
+    bool locks_controls() const { return chat_open_ || menu_open_ || portal_picker_open_ || emote_wheel_open_ || char_picker_open_ || mode_picker_open_ || password_prompt_open_ || emote_release_sec_ > 0.0f; }
     const std::string& current_input() const { return input_; }
     int selected_menu_index() const {
         if (emote_wheel_open_) return emote_wheel_selected_;
@@ -94,6 +99,8 @@ public:
             portal_picker_open_ = false;
             emote_wheel_open_ = false;
             char_picker_open_ = false;
+            mode_picker_open_ = false;
+            menu_page_ = 0;
             leave_confirm_armed_ = false;
             if (net.needs_password_prompt()) {
                 if (!password_prompt_open_) {
@@ -142,8 +149,13 @@ public:
         const bool f3_pressed = keys.f3 && !prev_.f3;
         const bool slash_pressed = !keys.alt && keys.slash && !prev_.slash;
         const bool tab_pressed = keys.tab && !prev_.tab;
-        const bool up_pressed = keys.up && !prev_.up;
-        const bool down_pressed = keys.down && !prev_.down;
+        // Holding a key scrolls the menus and pickers. In chat it's one step through the history.
+        const bool up_edge = keys.up && !prev_.up;
+        const bool down_edge = keys.down && !prev_.down;
+        const bool up_again = repeat_key(keys.up, up_edge, dt_seconds, up_held_sec_);
+        const bool down_again = repeat_key(keys.down, down_edge, dt_seconds, down_held_sec_);
+        const bool up_pressed = chat_open_ ? up_edge : up_again;
+        const bool down_pressed = chat_open_ ? down_edge : down_again;
         const bool left_pressed = keys.left && !prev_.left;
         const bool right_pressed = keys.right && !prev_.right;
         const bool space_pressed = keys.space && !prev_.space;
@@ -166,11 +178,8 @@ public:
                 input_.clear();
                 reset_tab_cycle();
                 history_cursor_ = -1;
-                menu_open_ = true;
                 portal_picker_open_ = false;
-                menu_selected_ = 0;
-                leave_confirm_armed_ = false;
-                adapter.play_sound_cue("MenuPopup");
+                open_menu(net, adapter);
             } else if (enter_pressed) {
                 submit_chat_input(net, gm, adapter, mods);
                 chat_open_ = false;
@@ -294,14 +303,43 @@ public:
                 emote_wheel_selected_ = aimed;
                 adapter.play_sound_cue("MenuLetterToggle");
             }
-        } else if (menu_open_) {
-            const auto actions = build_menu_actions(net, gm);
-            if (!actions.empty()) {
-                if (menu_selected_ < 0 || menu_selected_ >= static_cast<int>(actions.size())) {
-                    menu_selected_ = 0;
+        } else if (mode_picker_open_) {
+            const auto modes = gm.list_modes(net);
+            const int total = static_cast<int>(modes.size());
+            mode_picker_selected_ = std::clamp(mode_picker_selected_, 0, total - 1);
+            if (f2_pressed) {
+                mode_picker_open_ = false;
+                adapter.play_sound_cue("MenuCancel");
+            } else if (esc_pressed || left_pressed) {
+                mode_picker_open_ = false;
+                open_menu(net, adapter);
+            } else if (up_pressed || down_pressed) {
+                mode_picker_selected_ = (mode_picker_selected_ + (down_pressed ? 1 : total - 1)) % total;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (enter_pressed) {
+                const bool host = net.role() == NetworkRole::Host;
+                mode_picker_open_ = false;
+                gm.handle_chat_command(net, &adapter, (host ? "/mode " : "/vote ") +
+                                                          modes[static_cast<std::size_t>(mode_picker_selected_)].id);
+                if (host) {   // Start Round is next, at the top of the first page
+                    menu_page_ = kPlayPage;
+                    open_menu(net, adapter);
+                } else {
+                    adapter.play_sound_cue("MenuPopup");
                 }
             }
-            // Navigate Quick Menu with Up/Down and confirm with Enter/Right (1..9 shortcuts omitted to avoid overlapping in-game controls)
+        } else if (menu_open_) {
+            const auto actions = build_page_actions(net, gm);
+            // Entries come and go, such as a vote starting. Stay on the one that was picked, so
+            // Enter never runs something that just moved under the cursor.
+            bool picked_gone = menu_selected_action_.has_value();
+            for (std::size_t i = 0; menu_selected_action_ && i < actions.size(); ++i) {
+                if (!actions[i].same(*menu_selected_action_)) continue;
+                menu_selected_ = static_cast<int>(i);
+                picked_gone = false;
+            }
+            menu_selected_ = std::clamp(menu_selected_, 0, std::max(0, static_cast<int>(actions.size()) - 1));
+            // Up/Down picks, Left/Right changes page, Enter runs (1..9 shortcuts omitted to avoid overlapping in-game controls)
             if (esc_pressed || f2_pressed) {
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
@@ -323,15 +361,29 @@ public:
                 menu_selected_ = (menu_selected_ + 1) % static_cast<int>(actions.size());
                 leave_confirm_armed_ = false;
                 adapter.play_sound_cue("MenuLetterToggle");
-            } else if ((enter_pressed || right_pressed) && !actions.empty()) {
-                execute_menu_action(actions[static_cast<std::size_t>(menu_selected_)].id, net, gm, adapter);
+            } else if (left_pressed || right_pressed) {
+                const int pages = menu_page_count(net);
+                menu_page_ = (menu_page_ + (right_pressed ? 1 : pages - 1)) % pages;
+                menu_selected_ = 0;
+                menu_selected_action_.reset();
+                leave_confirm_armed_ = false;
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (enter_pressed && picked_gone) {
+                // The picked entry went away, such as a vote ending. This Enter only picks the one shown now.
+                menu_selected_action_.reset();
+                adapter.play_sound_cue("MenuLetterToggle");
+            } else if (enter_pressed && !actions.empty()) {
+                execute_menu_action(actions[static_cast<std::size_t>(menu_selected_)], net, gm, adapter);
+            }
+            // Remember what's under the cursor. Its page may have changed above.
+            const auto shown = build_page_actions(net, gm);
+            if (menu_selected_ < static_cast<int>(shown.size()) &&
+                (!menu_selected_action_ || up_pressed || down_pressed || left_pressed || right_pressed)) {
+                menu_selected_action_ = shown[static_cast<std::size_t>(menu_selected_)];
             }
         } else {
             if (f2_pressed) {
-                menu_open_ = true;
-                menu_selected_ = 0;
-                leave_confirm_armed_ = false;
-                adapter.play_sound_cue("MenuPopup");
+                open_menu(net, adapter);
             } else if (f3_pressed) {
                 chat_open_ = true;
                 input_.clear();
@@ -417,7 +469,11 @@ private:
         Unstuck,
         ToggleReady,
         ShowInvite,
+        ChooseMode,
         CycleMode,
+        CycleMatchWins,
+        ModeSetting,
+        ShowLastRound,
         RollRandomMode,
         TogglePartyPlaylist,
         CycleChaosMutator,
@@ -457,7 +513,112 @@ private:
         MenuActionId id;
         std::string label;
         std::string shortcut;
+        int arg = 0;   // which mode setting
+
+        bool same(const MenuAction& o) const { return id == o.id && arg == o.arg; }
     };
+
+    // Where each action lives: page * 10 + section.
+    enum MenuPage : int { kPlayPage, kTravelPage, kViewPage, kHostPage, kRulesPage, kMenuPages };
+    static int menu_place(MenuActionId id) {
+        using A = MenuActionId;
+        switch (id) {
+            case A::VoteYes: case A::VoteNo: case A::AcceptDuel: case A::DeclineDuel:
+                return kPlayPage * 10;
+            case A::StartRound: case A::NextBossStage: case A::StopRound: case A::ChooseMode: case A::ToggleReady:
+                return kPlayPage * 10 + 1;
+            case A::WarpToTeammate: case A::DropPing: case A::QuickEmote: case A::OpenChat: case A::ToggleSpectate:
+            case A::NextSpectateTarget: case A::Unstuck: case A::SaveCoopProgress:
+                return kPlayPage * 10 + 2;
+            case A::ShowInvite: case A::LeaveMultiplayer:
+                return kPlayPage * 10 + 3;
+            case A::SwitchCharacter: case A::BrowseCharacters:
+                return kTravelPage * 10;
+            case A::DropTownPortal: case A::DropCuPortal: case A::OpenWarpPortal: case A::CloseMyPortal:
+            case A::DropTeamCheckpoint: case A::WarpToTeamCheckpoint: case A::VisitCollectiveUnconscious: case A::ReturnToHub:
+                return kTravelPage * 10 + 1;
+            case A::ShowLastRound: case A::ShowLeaderboard: case A::ShowMerits: case A::CycleMeritTitle:
+                return kViewPage * 10;
+            case A::ToggleRadar: case A::ToggleCompactHud: case A::TogglePhotoMode:
+                return kViewPage * 10 + 1;
+            case A::CycleMode: case A::RollRandomMode: case A::TogglePartyPlaylist: case A::CycleMatchWins: case A::CycleChaosMutator:
+                return kHostPage * 10;
+            case A::ModeSetting: case A::CycleHideTime: case A::ToggleCaughtSeekers:
+                return kHostPage * 10 + 1;
+            case A::SummonAll: case A::StartReadyCheck: case A::StartCountdown: case A::ToggleLobbyLock: case A::ResetScores:
+                return kHostPage * 10 + 2;
+            case A::CycleGravity: case A::CyclePlayerSpeed: case A::CyclePlayerScale: case A::ToggleOneHitKo:
+                return kRulesPage * 10 + 1;
+            case A::ToggleEnemiesAttack: case A::ToggleAttackPassiveAnimals: case A::TogglePeacefulAggressiveAnimals:
+            case A::CycleDifficultyPreset: case A::CycleEnemyDamage: case A::CycleEnemyHealth: case A::CycleEnemySpeed:
+                return kRulesPage * 10 + 2;
+            default:
+                return kRulesPage * 10;
+        }
+    }
+    static const char* menu_section_title(int place) {
+        switch (place) {
+            case kPlayPage * 10 + 1: return "ROUND";
+            case kPlayPage * 10 + 2: return "TOGETHER";
+            case kPlayPage * 10 + 3: return "SESSION";
+            case kTravelPage * 10 + 1: return "TRAVEL";
+            case kViewPage * 10 + 1: return "HUD";
+            case kHostPage * 10 + 1: return "THIS MODE";
+            case kHostPage * 10 + 2: return "LOBBY";
+            case kRulesPage * 10 + 1: return "PHYSICS";
+            case kRulesPage * 10 + 2: return "ENEMIES";
+            default: return "";
+        }
+    }
+    static const char* menu_page_name(int page) {
+        static constexpr const char* kNames[kMenuPages] = {"PLAY", "CHARACTER & TRAVEL", "SCORES & HUD", "HOST", "RULES"};
+        return kNames[page];
+    }
+    static int menu_page_count(const CoopNetworkManager& net) {
+        return net.role() == NetworkRole::Host ? static_cast<int>(kMenuPages) : static_cast<int>(kHostPage);
+    }
+
+    std::vector<MenuAction> build_page_actions(const CoopNetworkManager& net, const GameModeManager& gm) const {
+        std::vector<MenuAction> page;
+        for (auto& action : build_menu_actions(net, gm)) {
+            if (menu_place(action.id) / 10 == menu_page_) page.push_back(std::move(action));
+        }
+        std::stable_sort(page.begin(), page.end(), [](const MenuAction& a, const MenuAction& b) {
+            return menu_place(a.id) < menu_place(b.id);
+        });
+        return page;
+    }
+
+    void open_menu(const CoopNetworkManager& net, EngineAdapter& adapter) {
+        menu_open_ = true;
+        leave_confirm_armed_ = false;
+        // Something waiting for an answer is on the first page.
+        const auto& g = net.session().global_sync_table();
+        const auto on = [&](const char* key) {
+            const auto v = g.get(key);
+            return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+        };
+        const auto duel = g.get("duelState");
+        const bool asked = on("voteActive") || on("readyCheckActive") ||
+                           (duel && std::holds_alternative<std::int64_t>(*duel) && std::get<std::int64_t>(*duel) == 1);
+        if (asked || menu_page_ >= menu_page_count(net)) menu_page_ = kPlayPage;
+        menu_selected_ = 0;
+        menu_selected_action_.reset();
+        adapter.play_sound_cue("MenuPopup");
+    }
+
+    // True on the press, then again while it's held.
+    static bool repeat_key(bool held, bool pressed, float dt, float& held_sec) {
+        constexpr float kDelay = 0.35f, kEvery = 0.07f;
+        if (!held || pressed) {
+            held_sec = 0.0f;
+            return pressed;
+        }
+        held_sec += std::clamp(dt, 0.0f, 0.1f);
+        if (held_sec < kDelay) return false;
+        held_sec -= kEvery;
+        return true;
+    }
 
     void reset_tab_cycle() {
         tab_active_ = false;
@@ -479,27 +640,6 @@ private:
             out.push_back(static_cast<char>(std::tolower(c)));
         }
         return out;
-    }
-
-    static std::string mode_display_name(GameMode mode) {
-        switch (mode) {
-            case GameMode::HideAndSeek: return "Hide & Seek";
-            case GameMode::Tag: return "Psychic Tag";
-            case GameMode::FigmentHunt: return "Figment Hunt";
-            case GameMode::KingOfTheMind: return "King of the Mind";
-            case GameMode::MentalRace: return "Mental Race";
-            case GameMode::Infection: return "Censor Infection";
-            case GameMode::BossRush: return "Boss Rush";
-            case GameMode::PsychicCrown: return "Psychic Crown";
-            case GameMode::FloorIsLava: return "Floor Is Lava";
-            case GameMode::FreezeTag: return "Psychic Freeze Tag";
-            case GameMode::HotPotato: return "Psychic Hot Potato";
-            case GameMode::BountyHunt: return "Psychic Bounty Hunt";
-            case GameMode::BattleRoyale: return "Psychic Battle Royale";
-            case GameMode::FreeRoam: return "Free-Roam Hangout";
-            case GameMode::Coop:
-            default: return "Co-op Campaign";
-        }
     }
 
     static bool read_keep_cutscenes(const CoopNetworkManager& net) {
@@ -684,9 +824,27 @@ private:
                              "/invite"});
         }
 
+        items.push_back({MenuActionId::ChooseMode,
+                         is_host ? "Choose Gamemode (" + gm.mode_label(net) + ")..." : std::string("Vote for a Gamemode..."),
+                         is_host ? "/mode" : "/vote"});
+        if (const auto last = net.session().global_sync_table().get("lastRound");
+            last && std::holds_alternative<std::string>(*last) && !std::get<std::string>(*last).empty()) {
+            items.push_back({MenuActionId::ShowLastRound, "Last Round's Results", "/lastround"});
+        }
         if (is_host) {
+            items.push_back({MenuActionId::CycleMatchWins,
+                             gm.rules().match_wins ? "Match: First to " + std::to_string(gm.rules().match_wins) + " Wins (Cycle)"
+                                                   : std::string("Match: OFF (Rounds Keep Going)"),
+                             "/firstto"});
+            for (int i = 0; i < GameModeManager::kSettingCount; ++i) {
+                const auto& def = GameModeManager::mode_settings()[static_cast<std::size_t>(i)];
+                if (def.mode != mode) continue;
+                char value[32];
+                std::snprintf(value, sizeof(value), "%g", static_cast<double>(gm.setting(static_cast<GameModeManager::SettingId>(i))));
+                items.push_back({MenuActionId::ModeSetting, std::string(def.label) + ": " + value + def.unit + " (Cycle)", "/modeset", i});
+            }
             items.push_back({MenuActionId::CycleMode,
-                             "Cycle Gamemode (" + mode_display_name(mode) + ")", kModeKey});
+                             "Next Gamemode (" + gm.mode_label(net) + ")", kModeKey});
             items.push_back({MenuActionId::RollRandomMode,
                              "Roll Random Party Mode (Shuffle)", "/randommode"});
             {
@@ -873,11 +1031,46 @@ private:
         return items;
     }
 
-    void execute_menu_action(MenuActionId id,
+    void execute_menu_action(const MenuAction& action,
                              CoopNetworkManager& net,
                              GameModeManager& gm,
                              EngineAdapter& adapter) {
-        switch (id) {
+        switch (action.id) {
+            case MenuActionId::ChooseMode: {
+                menu_open_ = false;
+                leave_confirm_armed_ = false;
+                mode_picker_open_ = true;
+                mode_picker_selected_ = 0;
+                const auto modes = gm.list_modes(net);
+                const std::string now = gm.mode_label(net);
+                for (std::size_t i = 0; i < modes.size(); ++i) {
+                    if (modes[i].name == now) mode_picker_selected_ = static_cast<int>(i);
+                }
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::CycleMatchWins: {
+                const int now = gm.rules().match_wins;
+                const int next = now == 0 ? 3 : (now < 5 ? 5 : (now < 10 ? 10 : 0));
+                gm.handle_chat_command(net, &adapter, "/firstto " + (next ? std::to_string(next) : std::string("off")));
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::ModeSetting: {
+                const auto id = static_cast<GameModeManager::SettingId>(action.arg);
+                const auto& def = GameModeManager::mode_settings()[static_cast<std::size_t>(action.arg)];
+                const float next = gm.setting(id) + def.step;
+                char cmd[80];
+                std::snprintf(cmd, sizeof(cmd), "/modeset %s %g", def.key,
+                              static_cast<double>(next > def.max + 0.001f ? def.min : next));
+                gm.handle_chat_command(net, &adapter, cmd);
+                adapter.play_sound_cue("MenuPopup");
+                break;
+            }
+            case MenuActionId::ShowLastRound:
+                gm.handle_chat_command(net, &adapter, "/lastround");
+                menu_open_ = false;
+                break;
             case MenuActionId::SwitchCharacter:
                 net.cycle_local_character(adapter);
                 break;
@@ -1332,17 +1525,17 @@ private:
         if (low.rfind("/mode ", 0) == 0 || low.rfind("/vote ", 0) == 0) {
             const bool is_vote = (low.rfind("/vote ", 0) == 0);
             const std::string base = is_vote ? "/vote " : "/mode ";
-            static const std::array<const char*, 15> kModes = {
-                "coop", "hide_and_seek", "tag", "figment_hunt",
-                "king_of_the_mind", "mental_race", "infection", "boss_rush",
-                "keep_away", "floor_is_lava", "freeze_tag", "hot_potato",
-                "bounty_hunt", "battle_royale", "freeroam"
-            };
             const std::string prefix = low.substr(base.size());
-            for (const char* m : kModes) {
-                const std::string ms(m);
-                if (ms.rfind(prefix, 0) == 0) {
-                    matches.push_back(base + ms);
+            const auto offer = [&](const std::string& id) {
+                const std::string typed = id.rfind("mod_", 0) == 0 ? id.substr(4) : id;
+                if (typed.rfind(prefix, 0) == 0) matches.push_back(base + typed);
+            };
+            for (const auto& m : GameModeManager::builtin_modes()) offer(m.id);
+            if (net) {
+                const auto list = net->session().global_sync_table().get("customModes");
+                if (list && std::holds_alternative<std::string>(*list)) {
+                    std::istringstream mods_list(std::get<std::string>(*list));
+                    for (std::string item; std::getline(mods_list, item, ';');) offer(item.substr(0, item.find(':')));
                 }
             }
             if (is_vote) {
@@ -1507,9 +1700,24 @@ private:
             return matches;
         }
 
+        if (low.rfind("/modeset ", 0) == 0 || low.rfind("/firstto ", 0) == 0) {
+            const bool setting = low.rfind("/modeset ", 0) == 0;
+            const std::string base = setting ? "/modeset " : "/firstto ";
+            const auto offer = [&](const std::string& opt) {
+                if (opt.rfind(low.substr(base.size()), 0) == 0) matches.push_back(base + opt);
+            };
+            if (setting) {
+                for (const auto& def : GameModeManager::mode_settings()) offer(std::string(def.key) + " ");
+                offer("reset");
+            } else {
+                for (const char* opt : {"3", "5", "10", "off"}) offer(opt);
+            }
+            return matches;
+        }
+
         if (low.rfind("/playlist ", 0) == 0) {
             const std::string prefix = low.substr(10);
-            for (const char* opt : {"on", "chaos", "off"}) {
+            for (const char* opt : {"on", "chaos", "off", "skip "}) {
                 const std::string os(opt);
                 if (os.rfind(prefix, 0) == 0) {
                     matches.push_back("/playlist " + os);
@@ -1544,7 +1752,7 @@ private:
             "/char ", "/goto ", "/hub", "/cu", "/cuportal", "/save", "/freeroam ", "/portal ", "/worlds", "/warp ", "/tp ", "/bring ", "/spectate", "/photo", "/radar ", "/compacthud ", "/unstuck",
             "/vote ", "/yes", "/no", "/duel ", "/accept", "/decline", "/checkpoint", "/cp", "/returncp", "/clearcp",
             "/w ", "/ready", "/readycheck", "/merits", "/title ", "/players", "/emote ", "/helpme", "/followme", "/gg",
-            "/mode ", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/stopround", "/hidestart", "/tagstart",
+            "/mode ", "/modeset ", "/firstto ", "/lastround", "/randommode", "/playlist ", "/nextmode", "/chaos ", "/stopround", "/hidestart", "/tagstart",
             "/huntstart", "/kothstart", "/racestart", "/infectstart", "/bossstart", "/nextboss", "/crownstart", "/lavastart", "/freezestart", "/potatostart", "/bountystart", "/bounty", "/brstart", "/battleroyale", "/br", "/hangout", "/loadout",
             "/hidetime ", "/roundtime ", "/seekers ", "/caughtjoin ", "/seekermap ",
             "/townportal", "/dropportal ", "/closeportal", "/stats", "/mvp",
@@ -1858,11 +2066,28 @@ private:
             }
             return st;
         }
+        if (mode_picker_open_) {
+            const auto modes = gm.list_modes(net);
+            const int pick = std::clamp(mode_picker_selected_, 0, static_cast<int>(modes.size()) - 1);
+            const std::string now = gm.mode_label(net);
+            st.open = true;
+            st.show_row_numbers = false;
+            st.title = net.role() == NetworkRole::Host ? "CHOOSE A GAMEMODE" : "VOTE FOR A GAMEMODE";
+            st.subtitle = modes[static_cast<std::size_t>(pick)].blurb;
+            st.footer_hint = "UP/DOWN PICK | ENTER CHOOSE | ESC BACK";
+            st.selected_index = pick;
+            for (const auto& m : modes) {
+                st.items.push_back(m.name + (m.name == now ? "  (ACTIVE)" : ""));
+                st.shortcuts.push_back(m.id.rfind("mod_", 0) == 0 ? "MOD" : "");
+            }
+            return st;
+        }
         st.open = menu_open_;
         if (!menu_open_) {
             return st;
         }
-        st.title = "PSYCOOPDX QUICK MENU";
+        st.title = "QUICK MENU  < " + std::string(menu_page_name(menu_page_)) + "  " + std::to_string(menu_page_ + 1) + "/" +
+                   std::to_string(menu_page_count(net)) + " >";
 
         int player_count = 0;
         for (const auto& p : net.session().network_players()) {
@@ -1873,90 +2098,28 @@ private:
         const std::string role_tag = (net.role() == NetworkRole::Host) ? "HOST" : "CLIENT";
         const std::string lvl_tag = me.level_code.empty() ? "MENU" : me.level_code;
         st.subtitle = role_tag + " | " + cdef.display_name + " | " + lvl_tag + " | " +
-                      std::to_string(player_count) + "/16 | " + mode_display_name(gm.current_mode(net));
+                      std::to_string(player_count) + "/16 | " + gm.mode_label(net);
 
         st.show_row_numbers = false;
 #ifdef __APPLE__
-        st.footer_hint = "UP/DOWN SELECT | ENTER RUN | ESC OR OPT+2 CLOSE";
+        st.footer_hint = "LEFT/RIGHT PAGE | UP/DOWN PICK | ENTER RUN | ESC CLOSE";
 #else
-        st.footer_hint = "UP/DOWN SELECT | ENTER RUN | ESC OR F2 CLOSE";
+        st.footer_hint = "LEFT/RIGHT PAGE | UP/DOWN PICK | ENTER RUN | ESC CLOSE";
 #endif
-        const auto actions = build_menu_actions(net, gm);
+        const auto actions = build_page_actions(net, gm);
         st.selected_index = actions.empty()
                                 ? 0
                                 : std::clamp(menu_selected_, 0, static_cast<int>(actions.size()) - 1);
         st.items.reserve(actions.size());
         st.shortcuts.reserve(actions.size());
         st.section_breaks.reserve(actions.size());
-        auto group_for_action = [](MenuActionId id) -> int {
-            switch (id) {
-                case MenuActionId::SwitchCharacter:
-                case MenuActionId::BrowseCharacters:
-                case MenuActionId::DropTownPortal:
-                case MenuActionId::DropCuPortal:
-                case MenuActionId::VisitCollectiveUnconscious:
-                case MenuActionId::OpenWarpPortal:
-                case MenuActionId::CloseMyPortal:
-                case MenuActionId::DropTeamCheckpoint:
-                case MenuActionId::WarpToTeamCheckpoint:
-                case MenuActionId::ReturnToHub:
-                case MenuActionId::SaveCoopProgress:
-                    return 0; // PLAYER & TRAVEL
-                case MenuActionId::OpenChat:
-                case MenuActionId::DropPing:
-                case MenuActionId::QuickEmote:
-                case MenuActionId::WarpToTeammate:
-                case MenuActionId::ToggleSpectate:
-                case MenuActionId::NextSpectateTarget:
-                case MenuActionId::TogglePhotoMode:
-                case MenuActionId::ToggleRadar:
-                case MenuActionId::ToggleCompactHud:
-                case MenuActionId::ShowLeaderboard:
-                case MenuActionId::ShowMerits:
-                case MenuActionId::CycleMeritTitle:
-                case MenuActionId::Unstuck:
-                case MenuActionId::ToggleReady:
-                case MenuActionId::ShowInvite:
-                case MenuActionId::VoteYes:
-                case MenuActionId::VoteNo:
-                case MenuActionId::AcceptDuel:
-                case MenuActionId::DeclineDuel:
-                    return 1; // SOCIAL & HUD
-                case MenuActionId::CycleMode:
-                case MenuActionId::RollRandomMode:
-                case MenuActionId::TogglePartyPlaylist:
-                case MenuActionId::CycleChaosMutator:
-                case MenuActionId::StartRound:
-                case MenuActionId::NextBossStage:
-                case MenuActionId::StopRound:
-                case MenuActionId::SummonAll:
-                case MenuActionId::StartReadyCheck:
-                case MenuActionId::StartCountdown:
-                    return 2; // HOST CONTROLS
-                case MenuActionId::LeaveMultiplayer:
-                    return 4; // SESSION
-                default:
-                    return 3; // RULES & PHYSICS
-            }
-        };
-        static constexpr const char* kGroupTitles[5] = {
-            "PLAYER & TRAVEL",
-            "SOCIAL & HUD",
-            "HOST CONTROLS",
-            "RULES & PHYSICS",
-            "SESSION",
-        };
-        int last_group = -1;
+        int last_place = -1;
         for (const auto& a : actions) {
             st.items.push_back(a.label);
             st.shortcuts.push_back(a.shortcut);
-            const int grp = group_for_action(a.id);
-            if (grp != last_group && last_group != -1) {
-                st.section_breaks.push_back(kGroupTitles[grp]);
-            } else {
-                st.section_breaks.push_back({});
-            }
-            last_group = grp;
+            const int place = menu_place(a.id);
+            st.section_breaks.push_back(place != last_place && last_place != -1 ? menu_section_title(place) : "");
+            last_place = place;
         }
         return st;
     }
@@ -1977,6 +2140,12 @@ private:
     int portal_selected_ = 0;
     int portal_action_mode_ = 0; // 0 = Drop Shared Portal, 1 = Solo Jump, 2 = Host Party Warp
     int menu_selected_ = 0;
+    int menu_page_ = 0;
+    std::optional<MenuAction> menu_selected_action_;
+    bool mode_picker_open_ = false;
+    int mode_picker_selected_ = 0;
+    float up_held_sec_ = 0.0f;
+    float down_held_sec_ = 0.0f;
     bool leave_confirm_armed_ = false;
     std::string input_;
     bool tab_active_ = false;

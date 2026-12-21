@@ -29,6 +29,10 @@ public:
             elapsed_ = 0.0f;
             return;
         }
+        // Updates come less often in a big relayed lobby, so spread the movement over the real gap.
+        if (elapsed_ > 0.0f) {
+            interval_ = std::clamp(interval_ + (elapsed_ - interval_) * 0.2f, kSnapshotInterval, kMaxInterval);
+        }
         prev_ = current_;
         target_ = state;
         elapsed_ = 0.0f;
@@ -37,6 +41,7 @@ public:
     void reset() {
         has_state_ = false;
         elapsed_ = 0.0f;
+        interval_ = kSnapshotInterval;
     }
 
     bool has_state() const { return has_state_; }
@@ -46,13 +51,12 @@ public:
             return PlayerState{};
         }
 
-        constexpr float kSnapshotInterval = 1.0f / 30.0f;
         constexpr float kMaxExtrapSec = 0.065f; // Gentle damped dead-reckoning for brief Wi-Fi/relay jitter
         elapsed_ += std::max(0.0f, dt_seconds);
 
         current_ = target_;
-        if (elapsed_ <= kSnapshotInterval) {
-            const float alpha = std::clamp(elapsed_ / kSnapshotInterval, 0.0f, 1.0f);
+        if (elapsed_ <= interval_) {
+            const float alpha = std::clamp(elapsed_ / interval_, 0.0f, 1.0f);
             current_.position = lerp_vec3(prev_.position, target_.position, alpha);
             current_.velocity = lerp_vec3(prev_.velocity, target_.velocity, alpha);
             current_.rotation_deg = Vec3{
@@ -61,7 +65,7 @@ public:
                 lerp_angle_deg(prev_.rotation_deg.z, target_.rotation_deg.z, alpha),
             };
         } else {
-            const float over = std::min(elapsed_ - kSnapshotInterval, kMaxExtrapSec);
+            const float over = std::min(elapsed_ - interval_, kMaxExtrapSec);
             // Damped velocity extrapolation (0.5x) so puppets glide smoothly without overshooting walls
             const float damp = over * 0.5f;
             current_.position = Vec3{
@@ -89,8 +93,12 @@ private:
         };
     }
 
+    static constexpr float kSnapshotInterval = 1.0f / 30.0f;
+    static constexpr float kMaxInterval = 0.15f;
+
     bool has_state_ = false;
     float elapsed_ = 0.0f;
+    float interval_ = kSnapshotInterval;
     PlayerState prev_{};
     PlayerState target_{};
     PlayerState current_{};

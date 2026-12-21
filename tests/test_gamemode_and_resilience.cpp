@@ -87,6 +87,7 @@ int main() {
     CoopNetworkManager c1;
     CoopNetworkManager c2;
     GameModeManager gm;
+    gm.set_random_roles(false);
 
     host.set_peer_timeout_sec(0.5f);
     host.configure_world_entry(true, false, "CASA");
@@ -328,6 +329,12 @@ int main() {
     assert(std::get<std::int64_t>(*host.session().player_sync_table(0).get("score")) == 25);
     assert(std::get<bool>(*host.session().player_sync_table(c1.local_global_index()).get("isSeeker")));
     assert(std::get<std::int64_t>(*host.session().global_sync_table().get("tagCooldown")) > 0);
+    // The new role reaches Client 1 over the network, so wait for it on slow machines.
+    for (int i = 0; i < 400 && build_mode_hud_panel(c1, gm).accent != ModeHudAccent::Red; ++i) {
+        host.tick(host_ad, 0.005f);
+        c1.tick(c1_ad, 0.005f);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
     {
         const ModeHudPanel tag_panel = build_mode_hud_panel(c1, gm);
         assert(tag_panel.title.find("PSYCHIC TAG") != std::string::npos);
@@ -493,6 +500,7 @@ int main() {
         rhost_ad.local_state.health = 2; // Low HP (<= 3 out of 12) -> triggers teammate alert on rcli!
         rcli_ad.local_state.position = Vec3{400.0f, 0.0f, 200.0f};
         GameModeManager rgm;
+        rgm.set_random_roles(false);
         CoopHotkeyState hk_host{};
         CoopHotkeyState hk{};
 
@@ -733,6 +741,7 @@ int main() {
 
             // 2. King of the Mind: beacon radar blip, contested (+5/s), solo (+10/s), score-goal victory
             GameModeManager mgm;
+            mgm.set_random_roles(false);
             mgm.start_king_of_the_mind(mhost, &mhost_ad, "CAMA", 60.0f, 30);
             pump_both(6);
             assert(mgm.current_mode(mcli) == GameMode::KingOfTheMind);
@@ -950,19 +959,25 @@ int main() {
                 }
                 assert(saw_section_break);
                 assert(menu_st.subtitle.find("HOST |") != std::string::npos);
-                // Enter triggers selected item #1 (Switch Character); digit keys 1-9 stay free for in-game Inventory/PSI Powers
+                // Right goes to CHARACTER & TRAVEL, where Enter runs Switch Character. Digit keys stay free for the game.
+                assert(menu_st.title.find("PLAY") != std::string::npos);
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                assert(menu_st.title.find("CHARACTER") != std::string::npos);
                 const CharacterId before_char = mhost.local_character();
                 press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
                 assert(mhost.local_character() != before_char);
-                // Find the Cycle Gamemode item and execute it via Enter
+                // The Host page has Next Gamemode
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                assert(menu_st.title.find("HOST") != std::string::npos);
                 int cycle_idx = -1;
                 for (std::size_t idx = 0; idx < menu_st.items.size(); ++idx) {
-                    if (menu_st.items[idx].find("Cycle Gamemode") != std::string::npos) {
+                    if (menu_st.items[idx].find("Next Gamemode") != std::string::npos) {
                         cycle_idx = static_cast<int>(idx);
                         break;
                     }
                 }
-                assert(cycle_idx > 0);
+                assert(cycle_idx >= 0);
                 for (int step = 0; step < cycle_idx; ++step) {
                     press_and_release([](OverlayKeySnapshot& k) { k.down = true; });
                 }
@@ -970,6 +985,54 @@ int main() {
                 const GameMode before_mode = mgm.current_mode(mhost);
                 press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
                 assert(mgm.current_mode(mhost) != before_mode);
+
+                // A mode's own settings show up above it, and the cursor stays on what was picked.
+                assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Next Gamemode") != std::string::npos);
+                mgm.set_mode(mhost, GameMode::HotPotato);
+                press_and_release([](OverlayKeySnapshot&) {});
+                assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Next Gamemode") != std::string::npos);
+
+                // If the picked entry goes away, Enter doesn't run the one that took its place.
+                {
+                    for (int n = 0; n < 40 && menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("First Fuse") == std::string::npos; ++n) {
+                        press_and_release([](OverlayKeySnapshot& k) { k.up = true; });
+                    }
+                    assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("First Fuse") != std::string::npos);
+                    mgm.set_mode(mhost, GameMode::Tag);
+                    press_and_release([](OverlayKeySnapshot&) {});
+                    const auto items = menu_st.items;
+                    const int at = ov.selected_menu_index();
+                    press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
+                    assert(ov.is_menu_open() && menu_st.items == items && ov.selected_menu_index() == at);
+                    assert(mgm.current_mode(mhost) == GameMode::Tag);
+                    mgm.set_mode(mhost, GameMode::HotPotato);
+                    press_and_release([](OverlayKeySnapshot&) {});
+                }
+
+                // Holding Down scrolls.
+                {
+                    OverlayKeySnapshot held{};
+                    held.down = true;
+                    const int from = ov.selected_menu_index();
+                    for (int n = 0; n < 15; ++n) ov.tick(held, 0.04f, mhost, mgm, mhost_ad, chat_st, menu_st);
+                    ov.tick(OverlayKeySnapshot{}, 0.04f, mhost, mgm, mhost_ad, chat_st, menu_st);
+                    assert(ov.selected_menu_index() != from);
+                }
+
+                // Choose Gamemode opens a list. Picking one goes back to Play for Start Round.
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                assert(menu_st.title.find("PLAY") != std::string::npos);
+                for (int n = 0; n < 12 && menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Choose Gamemode") == std::string::npos; ++n) {
+                    press_and_release([](OverlayKeySnapshot& k) { k.down = true; });
+                }
+                press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
+                assert(ov.is_mode_picker_open() && menu_st.items.size() == 15);
+                assert(ov.locks_controls());
+                press_and_release([](OverlayKeySnapshot& k) { k.up = true; });
+                press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
+                assert(!ov.is_mode_picker_open() && ov.is_menu_open() && ov.menu_page() == 0);
+                assert(mgm.current_mode(mhost) == GameMode::FreezeTag);
                 press_and_release([](OverlayKeySnapshot& k) { k.f2 = true; });
                 assert(!ov.is_menu_open());
                 assert(!ov.locks_controls());
@@ -1141,6 +1204,7 @@ int main() {
             CoopNetworkManager hnet;
             MockAdapter had;
             GameModeManager hgm;
+            hgm.set_random_roles(false);
             assert(hnet.start_host(0, "Host"));
             assert(hgm.handle_chat_command(hnet, &had, "/help"));
             assert(hgm.handle_chat_command(hnet, &had, "/?"));

@@ -1337,6 +1337,7 @@ namespace PsyCoopDX
             y = AddGuideRow(page, y, "LAN / Direct IP", "Use the Local tab on the same network or paste a direct invite.");
             y = AddGuideRow(page, y, "Always-On Host Mode", "Keep a dedicated lobby running with rotating party modes.");
             y = AddHeading(page, "Slash Commands", y + 12);
+            y = AddGuideRow(page, y, "/firstto · /modeset · /lastround", "Play a match, change mode settings, or see the last results.");
             y = AddGuideRow(page, y, "/readycheck · /merits · /chaos · /vote", "Check readiness, view merits, toggle mutators, or vote.");
             y = AddGuideRow(page, y, "/duel · /townportal · /photo · /spectate", "Duel, create a portal, take a photo, or spectate a teammate.");
             y = AddGuideRow(page, y, "/mods · /reloadmods", "List or reload Lua mods.");

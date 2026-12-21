@@ -1,0 +1,545 @@
+// Game mode rules with a real four-player lobby on loopback: fair roles and ties, race courses,
+// the Battle Royale storm, leaving the arena, Boss Rush without the host, and the party deck.
+#include "adapter/engine_adapter.h"
+#include "adapter/lua_bridge_script.h"
+#include "mods/gamemode_manager.h"
+#include "net/network_manager.h"
+
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace psycoop;
+#define REQUIRE(x) do { if (!(x)) { std::fprintf(stderr, "Failed at line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+
+namespace {
+
+struct Game final : EngineAdapter {
+    std::string level = "CAMA";
+    std::string spots;
+    std::string boss;
+    std::string hit_by;
+    bool ready = true;
+    PlayerState state{};
+
+    bool initialize() override { return true; }
+    void shutdown() override {}
+    std::string get_current_level_code() const override { return level; }
+    PlayerState read_local_player_state() const override { return state; }
+    SavedProgression read_local_saved_progression() const override { return {}; }
+    bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+    void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+    void despawn_remote_puppet(std::uint8_t) override {}
+    void apply_saved_progression(const SavedProgression&) override {}
+    void warp_to_level(const std::string& l) override { level = l; }
+    std::string read_koth_map_spots() const override { return spots; }
+    bool execute_game_lua(const std::string&) override { return true; }
+    std::string read_active_boss_status() const override { return ready ? boss : std::string(); }
+    std::string read_last_hit_by() const override { return hit_by; }
+    bool is_lua_ready() const override { return ready; }
+};
+
+// Player 0 hosts, 1 to 3 join.
+struct Lobby {
+    std::array<CoopNetworkManager, 4> net;
+    std::array<Game, 4> game;
+
+    Lobby() {
+        net[0].set_lan_broadcast_enabled(false);
+        for (auto& g : game) g.state.health = 10;
+        REQUIRE(net[0].start_host(0, "Player0"));
+        for (std::size_t i = 1; i < net.size(); ++i) {
+            REQUIRE(net[i].start_client("127.0.0.1", net[0].local_port(), "Player" + std::to_string(i)));
+            run(12);
+            REQUIRE(net[i].is_connected() && net[i].local_global_index() == i);
+        }
+        spread_out();
+    }
+    ~Lobby() { for (std::size_t i = net.size(); i-- > 0;) net[i].stop(); }
+
+    void run(int ticks = 8) {
+        for (int t = 0; t < ticks; ++t) {
+            for (std::size_t i = 0; i < net.size(); ++i) {
+                if (net[i].role() != NetworkRole::Disconnected) net[i].tick(game[i], 0.04f);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
+    void spread_out() {
+        for (std::size_t i = 0; i < game.size(); ++i) {
+            game[i].level = "CAMA";
+            game[i].state.health = 10;
+            place(i, 5000.0f * static_cast<float>(i));
+        }
+        run();
+    }
+    void place(std::size_t i, float x, float z = 0.0f) { game[i].state.position = Vec3{x, 0.0f, z}; }
+
+    bool flag(std::uint8_t i, const char* key) const {
+        const auto v = net[0].session().player_sync_table(i).get(key);
+        return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+    }
+    std::int64_t number(std::uint8_t i, const char* key) const {
+        const auto v = net[0].session().player_sync_table(i).get(key);
+        return v && std::holds_alternative<std::int64_t>(*v) ? std::get<std::int64_t>(*v) : 0;
+    }
+    std::string text(const char* key) const {
+        const auto v = net[0].session().global_sync_table().get(key);
+        return v && std::holds_alternative<std::string>(*v) ? std::get<std::string>(*v) : std::string();
+    }
+    std::int64_t global(const char* key) const {
+        const auto v = net[0].session().global_sync_table().get(key);
+        return v && std::holds_alternative<std::int64_t>(*v) ? std::get<std::int64_t>(*v) : 0;
+    }
+    float coordinate(const std::string& key) const {
+        return static_cast<float>(std::get<double>(*net[0].session().global_sync_table().get(key)));
+    }
+};
+
+void test_roles_and_ties(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    std::set<int> first_it;
+    for (int n = 0; n < 60; ++n) {
+        GameModeManager gm;
+        gm.start_tag(host, nullptr, "", 60.0f);
+        for (std::uint8_t i = 0; i < 4; ++i) if (lobby.flag(i, "isSeeker")) first_it.insert(i);
+    }
+    REQUIRE(first_it.size() > 1);   // the host isn't always first
+
+    // Both are in reach, and the closer one is tagged, not the lower slot.
+    GameModeManager gm;
+    gm.set_random_roles(false);
+    lobby.place(0, 0.0f);
+    lobby.place(1, 100.0f);
+    lobby.place(2, 0.0f, 40.0f);
+    lobby.run();
+    gm.start_tag(host, nullptr, "", 60.0f);
+    gm.tick(host, 2.1f);
+    gm.tick(host, 0.1f);
+    REQUIRE(lobby.flag(2, "isSeeker") && !lobby.flag(1, "isSeeker") && !lobby.flag(0, "isSeeker"));
+
+    gm.start_psychic_crown(host, nullptr, "", 60.0f, 500);
+    const float x = lobby.coordinate("crownX"), z = lobby.coordinate("crownZ");
+    lobby.place(0, x + 120.0f, z);
+    lobby.place(1, x + 90.0f, z);
+    lobby.place(3, x + 20.0f, z);
+    lobby.place(2, x + 9000.0f, z);
+    for (auto& g : lobby.game) g.state.position.y = lobby.coordinate("crownY");
+    lobby.run();
+    gm.tick(host, 0.1f);
+    REQUIRE(lobby.text("crownHolder") == "Player3");
+    gm.stop_round(host, nullptr);
+    lobby.spread_out();
+}
+
+void test_race_course(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    {   // A map without known spots gets a loop, and its checkpoints (260 units around) don't overlap either
+        GameModeManager loop;
+        loop.start_mental_race(host, &lobby.game[0], "", 60.0f);
+        std::vector<Vec3> stops{host.latest_player_state(host.anchor_slot()).position};
+        for (int i = 0; i < GameModeManager::kRaceCheckpointCount; ++i) {
+            const std::string p = "raceCp" + std::to_string(i);
+            const Vec3 cp{lobby.coordinate(p + "X"), lobby.coordinate(p + "Y"), lobby.coordinate(p + "Z")};
+            for (const auto& s : stops) REQUIRE(std::hypot(cp.x - s.x, cp.z - s.z) >= 520.0f);
+            stops.push_back(cp);
+        }
+        loop.stop_round(host, nullptr);
+    }
+    std::vector<Vec3> spots;
+    for (int i = 0; i < 10; ++i) {
+        spots.push_back(Vec3{1000.0f * static_cast<float>(i + 1), 50.0f * static_cast<float>(i), 700.0f});
+        lobby.game[0].spots += std::to_string(spots.back().x) + "," + std::to_string(spots.back().y) + "," +
+                               std::to_string(spots.back().z) + ";";
+    }
+    GameModeManager gm;
+    auto check = [&] {
+        Vec3 last{};
+        for (int i = 0; i < GameModeManager::kRaceCheckpointCount; ++i) {
+            const std::string p = "raceCp" + std::to_string(i);
+            const Vec3 cp{lobby.coordinate(p + "X"), lobby.coordinate(p + "Y"), lobby.coordinate(p + "Z")};
+            bool on_spot = false;
+            for (const auto& s : spots) on_spot = on_spot || (std::fabs(s.x - cp.x) < 1.0f && std::fabs(s.z - cp.z) < 1.0f);
+            REQUIRE(on_spot);
+            REQUIRE(cp.x > last.x);   // the spots are in a line, so the shortest run goes along it
+            last = cp;
+        }
+    };
+    gm.start_mental_race(host, &lobby.game[0], "", 60.0f);
+    check();
+    // The next round, which starts by itself, uses the map too.
+    gm.tick(host, 61.0f, &lobby.game[0]);
+    REQUIRE(gm.round_state(host) == RoundState::Ended);
+    gm.tick(host, 11.0f, &lobby.game[0]);
+    REQUIRE(gm.round_state(host) == RoundState::Active && lobby.global("roundNumber") == 2);
+    check();
+
+    // Standing on a slope above the checkpoint still counts.
+    lobby.game[1].state.position = Vec3{lobby.coordinate("raceCp0X"), lobby.coordinate("raceCp0Y") + 350.0f,
+                                        lobby.coordinate("raceCp0Z")};
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    REQUIRE(lobby.number(1, "checkpoint") == 1);
+    gm.stop_round(host, nullptr);
+    lobby.game[0].spots.clear();
+    lobby.spread_out();
+}
+
+void test_battle_royale(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    for (std::size_t i = 0; i < 4; ++i) lobby.place(i, 0.0f);
+    lobby.run();
+    gm.start_battle_royale(host, &lobby.game[0], "", 60.0f);
+    const float x = lobby.coordinate("brZoneX"), z = lobby.coordinate("brZoneZ");
+    for (std::size_t i = 0; i < 4; ++i) lobby.place(i, x, z);
+    lobby.place(1, x + 6000.0f, z);   // far outside, but never at 0 health
+    lobby.run();
+    gm.tick(host, 12.5f, &lobby.game[0]);
+    REQUIRE(gm.round_state(host) == RoundState::Active);
+    const auto hits = lobby.global("brStormTick");
+    gm.tick(host, 6.0f, &lobby.game[0]); // delayed update includes all three ticks
+    REQUIRE(lobby.number(1, "brStormHits") == 3 && lobby.number(0, "brStormHits") == 0);
+    for (int t = 0; t < 14; ++t) gm.tick(host, 1.0f, &lobby.game[0]);
+    REQUIRE(lobby.global("brStormTick") - hits == 10);   // once every 2 seconds
+    REQUIRE(lobby.number(1, "brStormHits") == 10 && lobby.number(0, "brStormHits") == 0);
+    REQUIRE(!lobby.flag(1, "isCaught"));
+    for (int t = 0; t < 12; ++t) gm.tick(host, 1.0f, &lobby.game[0]);
+    REQUIRE(lobby.flag(1, "isCaught") && !lobby.flag(0, "isCaught") && !lobby.flag(2, "isCaught"));
+
+    // Time runs out: a player who is already out can't win on points.
+    host.session().player_sync_table(1).set("score", std::int64_t{900});
+    host.session().player_sync_table(2).set("score", std::int64_t{500});
+    gm.tick(host, 40.0f, &lobby.game[0]);
+    REQUIRE(gm.round_state(host) == RoundState::Ended);
+    REQUIRE(lobby.text("winner") == "Player2");
+    gm.tick(host, 9.0f, &lobby.game[0]);
+    REQUIRE(gm.round_state(host) == RoundState::Hiding);   // and the next round starts
+    gm.stop_round(host, nullptr);
+    lobby.spread_out();
+}
+
+void test_leaving_the_arena(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    gm.start_floor_is_lava(host, nullptr, "", 300.0f);
+    for (auto& g : lobby.game) g.state.position.y = 2000.0f;
+    lobby.game[0].level = "MMI1";   // the host walks out
+    lobby.run();
+    for (int t = 0; t < 40; ++t) gm.tick(host, 1.0f);
+    REQUIRE(gm.round_state(host) == RoundState::Active);
+    REQUIRE(lobby.number(1, "score") > 0 && lobby.number(0, "score") == 0);
+    for (int t = 0; t < 10; ++t) gm.tick(host, 1.0f);
+    REQUIRE(lobby.flag(0, "isCaught") && !lobby.flag(1, "isCaught"));
+    REQUIRE(gm.round_state(host) == RoundState::Active);
+    gm.stop_round(host, nullptr);
+    for (auto& g : lobby.game) g.state.position.y = 0.0f;
+    lobby.spread_out();
+}
+
+void test_boss_without_host(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    gm.start_boss_rush(host, nullptr, 0);
+    lobby.run();
+    lobby.game[0].level = "CAMA";
+    lobby.game[1].level = "LLLL";
+    lobby.game[1].boss = "Linda|80|Player1";
+    lobby.run(12);
+    REQUIRE(lobby.text("bossName") == "Linda" && lobby.text("bossLevel") == "LLLL");
+    REQUIRE(lobby.global("bossHpPct") == 80 && lobby.text("bossTarget") == "Player1");
+    // A reload doesn't count as a win, even with the boss nearly beaten. The next player in the
+    // arena takes over the boss bar, and if everyone reloads at once the stage just waits.
+    gm.tick(host, 3.0f);
+    for (int i = 1; i < 4; ++i) lobby.game[i].boss = "Linda|4|Player1";
+    lobby.run(12);
+    gm.tick(host, 0.1f);
+    lobby.game[1].ready = false;
+    lobby.run(12);
+    REQUIRE(lobby.text("bossName") == "Linda");
+    for (int t = 0; t < 20; ++t) gm.tick(host, 1.0f);
+    REQUIRE(lobby.global("bossesCleared") == 0);
+    lobby.game[2].ready = lobby.game[3].ready = false;
+    lobby.run(12);
+    REQUIRE(lobby.text("bossName").empty());
+    for (int t = 0; t < 20; ++t) gm.tick(host, 1.0f);
+    REQUIRE(lobby.global("bossesCleared") == 0);
+    lobby.game[2].ready = lobby.game[3].ready = true;
+    lobby.game[2].boss.clear();
+    lobby.game[3].boss.clear();
+    lobby.game[1].ready = true;
+    lobby.game[1].boss = "Linda|80|Player1";
+    lobby.run(12);
+    gm.tick(host, 3.0f);
+    lobby.game[1].boss.clear();
+    lobby.run(12);
+    REQUIRE(lobby.text("bossName").empty());
+    gm.tick(host, 0.1f);
+    // It vanished at 80%, which is more likely a phase change than a defeat.
+    gm.tick(host, 4.6f);
+    REQUIRE(lobby.global("bossStage") == 1);
+    gm.tick(host, 8.0f);
+    gm.tick(host, 4.6f);
+    REQUIRE(lobby.global("bossStage") == 2 && lobby.global("bossesCleared") == 1);
+
+    // In a playlist it is one boss, not all seven.
+    gm.start_boss_rush(host, nullptr, 3, true);
+    REQUIRE(gm.advance_boss_rush_stage(host, nullptr, false));
+    REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.text("winner").rfind("TEAM", 0) == 0);
+    gm.stop_round(host, nullptr);
+    lobby.spread_out();
+}
+
+void test_party_deck(Lobby& lobby) {
+    GameModeManager gm;
+    std::set<GameMode> seen;
+    GameMode last = GameMode::Coop;
+    for (int i = 0; i < 13; ++i) {
+        const GameMode m = gm.pick_random_party_mode(lobby.net[0], nullptr);
+        REQUIRE(m != last);
+        seen.insert(last = m);
+    }
+    REQUIRE(seen.size() == 13);   // every mode once before any repeats
+
+    // The host can leave modes out of the playlist.
+    auto& host = lobby.net[0];
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip koth"));
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip boss"));
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip race"));
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip race"));   // and put them back
+    seen.clear();
+    for (int i = 0; i < 26; ++i) seen.insert(gm.advance_playlist_mode(host, nullptr, false));
+    REQUIRE(seen.size() == 11 && !seen.count(GameMode::KingOfTheMind) && !seen.count(GameMode::BossRush));
+    for (const char* m : {"hideseek", "tag", "hunt", "race", "infect", "crown", "lava", "freeze", "potato", "bounty", "br"}) {
+        gm.handle_chat_command(host, nullptr, std::string("/playlist skip ") + m);
+    }
+    seen.clear();
+    for (int i = 0; i < 8; ++i) seen.insert(gm.advance_playlist_mode(host, nullptr, false));
+    REQUIRE(seen.size() == 2);   // never fewer than two
+    gm.set_mode(lobby.net[0], GameMode::Coop, nullptr);
+}
+
+void test_joining_mid_round(Lobby& lobby) {
+    GameModeManager gm;
+    lobby.net[3].stop();
+    lobby.run(20);
+    gm.start_floor_is_lava(lobby.net[0], nullptr, "", 300.0f);
+    REQUIRE(lobby.net[3].start_client("127.0.0.1", lobby.net[0].local_port(), "Player3"));
+    lobby.run(12);
+    gm.tick(lobby.net[0], 0.1f);
+    lobby.run();
+    REQUIRE(lobby.flag(3, "isCaught") && lobby.flag(3, "joinedLate") && !lobby.flag(1, "joinedLate"));
+    REQUIRE(build_mode_hud_panel(lobby.net[3], gm).role_banner.find("NEXT ROUND") != std::string::npos);
+    gm.start_floor_is_lava(lobby.net[0], nullptr, "", 300.0f);
+    REQUIRE(!lobby.flag(3, "isCaught") && !lobby.flag(3, "joinedLate"));
+    gm.stop_round(lobby.net[0], nullptr);
+    lobby.run();
+}
+
+// A roster update from someone joining used to undo a character switch made just before it.
+void test_switch_while_joining(Lobby& lobby) {
+    lobby.net[3].stop();
+    lobby.run(20);
+    lobby.net[1].set_local_character(CharacterId::SashaNein, &lobby.game[1]);
+    REQUIRE(lobby.net[3].start_client("127.0.0.1", lobby.net[0].local_port(), "Player3"));
+    lobby.run(20);
+    REQUIRE(lobby.net[3].is_connected());
+    REQUIRE(lobby.net[1].session().network_players()[1].character == CharacterId::SashaNein);
+    REQUIRE(lobby.net[0].session().network_players()[1].character == CharacterId::SashaNein);
+}
+
+} // namespace
+
+void test_matches_and_results(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    gm.set_random_roles(false);
+    lobby.spread_out();
+    gm.set_mode(host, GameMode::Tag);
+    gm.tick(host, 0.04f);
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/firstto 2"));
+    REQUIRE(gm.rules().match_wins == 2 && lobby.global("matchWins") == 2);
+    for (int round = 1; round <= 2; ++round) {
+        gm.start_tag(host, nullptr, "", 60.0f);
+        gm.tick(host, 0.04f);
+        REQUIRE(lobby.text("matchChampion").empty() && lobby.text("roundHighlights").empty());
+        host.session().player_sync_table(1).set("score", std::int64_t{500});
+        gm.tick(host, 61.0f);
+        REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.number(1, "wins") == round);
+        REQUIRE(lobby.text("roundHighlights").find("MVP: Player1 (500") != std::string::npos);
+        REQUIRE(lobby.text("lastRound").find("Psychic Tag") == 0);
+    }
+    REQUIRE(lobby.text("matchChampion") == "Player1");
+    REQUIRE(build_mode_hud_panel(host, gm).center_alert.find("WINS THE MATCH") != std::string::npos);
+    gm.start_tag(host, nullptr, "", 60.0f);
+    gm.tick(host, 0.04f);
+    REQUIRE(lobby.number(1, "wins") == 0 && lobby.text("matchChampion").empty());
+    gm.stop_round(host, nullptr);
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/firstto off") && gm.rules().match_wins == 0);
+}
+
+// A knockout goes to whoever landed the hit, and only when the host saw them attack.
+void test_knockout_credit(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    const auto start = [&] {
+        gm.start_battle_royale(host, &lobby.game[0], "", 200.0f);
+        const float x = lobby.coordinate("brZoneX"), z = lobby.coordinate("brZoneZ");
+        lobby.place(0, x, z);
+        lobby.place(1, x, z);
+        lobby.place(2, x + 40.0f, z);    // right next to the victim
+        lobby.place(3, x + 200.0f, z);
+        lobby.run();
+        gm.tick(host, 12.5f, &lobby.game[0]);
+        REQUIRE(gm.round_state(host) == RoundState::Active);
+        gm.tick(host, 0.1f, &lobby.game[0]);
+    };
+    const auto knock_out = [&](int victim) {
+        lobby.game[victim].state.health = 0;
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        REQUIRE(lobby.flag(victim, "isCaught"));
+        lobby.game[victim].state.health = 10;
+        lobby.run();
+        gm.stop_round(host, nullptr);
+    };
+
+    // Nobody said who did it
+    start();
+    knock_out(1);
+    for (std::uint8_t i = 0; i < 4; ++i) REQUIRE(lobby.number(i, "tags") == 0);
+
+    const auto claim = [&](int victim, const char* hit) {
+        start();
+        lobby.game[victim].hit_by = hit;
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        knock_out(victim);
+    };
+    // The victim names player 3, but the host didn't see player 3 attack
+    claim(1, "3:0");
+    for (std::uint8_t i = 0; i < 4; ++i) REQUIRE(lobby.number(i, "tags") == 0);
+
+    // It did this time. Player 2 stands closer and gets nothing.
+    lobby.game[3].state.anim_name = "anims/dartnew/Chop_Right.jan#4";
+    claim(1, "3:1");
+    REQUIRE(lobby.number(3, "tags") == 1 && lobby.number(2, "tags") == 0);
+
+    // Nor does a hit from across the map
+    start();
+    lobby.place(3, lobby.coordinate("brZoneX") + 2400.0f, lobby.coordinate("brZoneZ"));
+    lobby.run();
+    lobby.game[1].hit_by = "3:9";
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    knock_out(1);
+    REQUIRE(lobby.number(3, "tags") == 0);
+
+    start();
+    lobby.game[0].hit_by = "3:1";
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    knock_out(0);
+    REQUIRE(lobby.number(3, "tags") == 1 && lobby.number(2, "tags") == 0);
+
+    // A hit from the last round, an invalid slot, and a self-hit earn no credit.
+    for (const char* hit : {"3:1", "99:2", "0:3", "x"}) {
+        start();
+        lobby.game[0].hit_by = hit;
+        lobby.run();
+        gm.tick(host, 0.1f, &lobby.game[0]);
+        knock_out(0);
+        for (std::uint8_t i = 0; i < 4; ++i) REQUIRE(lobby.number(i, "tags") == 0);
+    }
+
+    // Downed and back up between two updates still counts as out.
+    start();
+    host.session().player_sync_table(1).set("isDowned", true);
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    REQUIRE(lobby.flag(1, "isCaught") && !lobby.flag(2, "isCaught"));
+    host.session().player_sync_table(1).set("isDowned", false);
+    gm.stop_round(host, nullptr);
+
+    // The same when both messages arrive before the host's next update.
+    start();
+    for (const char* what : {"DOWN", "UP"}) {
+        WorldEvent ev;
+        ev.kind = WorldEventKind::ReviveAction;
+        ev.scope = lobby.game[2].level;
+        ev.key = what;
+        REQUIRE(lobby.net[2].publish_world_event(ev));
+    }
+    lobby.run();
+    REQUIRE(!lobby.flag(2, "isDowned"));
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    REQUIRE(lobby.flag(2, "isCaught") && !lobby.flag(1, "isCaught"));
+    gm.stop_round(host, nullptr);
+
+    lobby.game[0].hit_by.clear();
+    lobby.game[1].hit_by.clear();
+    lobby.game[3].state.anim_name.clear();
+    lobby.spread_out();
+}
+
+void test_mode_settings(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset koth_move 9999"));
+    REQUIRE(gm.setting(GameModeManager::KothMove) == 90.0f);
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset koth_move nan"));
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset koth_move 20x"));
+    REQUIRE(gm.setting(GameModeManager::KothMove) == 90.0f);
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset zone_start 4000"));
+    gm.start_battle_royale(host, nullptr, "", 120.0f);
+    REQUIRE(lobby.coordinate("brZoneStart") == 4000.0f);
+    gm.stop_round(host, nullptr);
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset reset"));
+    REQUIRE(gm.setting(GameModeManager::KothMove) == 30.0f && gm.setting(GameModeManager::ZoneStart) == 2800.0f);
+    GameModeManager guest;
+    REQUIRE(guest.handle_chat_command(lobby.net[1], &lobby.game[1], "/modeset koth_move 20"));
+    REQUIRE(guest.setting(GameModeManager::KothMove) == 30.0f);
+}
+
+void test_coming_back(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    lobby.spread_out();
+    gm.start_floor_is_lava(host, nullptr, "", 300.0f);
+    gm.tick(host, 0.04f);
+    host.session().player_sync_table(3).set("wins", std::int64_t{4});
+    host.session().player_sync_table(3).set("score", std::int64_t{70});
+    gm.tick(host, 0.04f);
+    lobby.net[3].stop();
+    lobby.run(20);
+    gm.tick(host, 0.04f);
+    REQUIRE(lobby.net[3].start_client("127.0.0.1", host.local_port(), "Player3"));
+    lobby.run(20);
+    gm.tick(host, 0.04f);
+    REQUIRE(lobby.number(3, "wins") == 4 && lobby.number(3, "score") == 70);
+    REQUIRE(!lobby.flag(3, "isCaught") && !lobby.flag(3, "joinedLate"));   // still in the round
+    gm.stop_round(host, nullptr);
+}
+
+int main() {
+    Lobby lobby;
+    test_roles_and_ties(lobby);
+    test_race_course(lobby);
+    test_battle_royale(lobby);
+    test_knockout_credit(lobby);
+    test_leaving_the_arena(lobby);
+    test_boss_without_host(lobby);
+    test_party_deck(lobby);
+    test_matches_and_results(lobby);
+    test_mode_settings(lobby);
+    test_coming_back(lobby);
+    test_joining_mid_round(lobby);
+    test_switch_while_joining(lobby);
+    std::puts("party modes ok");
+    return 0;
+}

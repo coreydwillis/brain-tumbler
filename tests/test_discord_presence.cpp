@@ -182,6 +182,7 @@ void test_compute_state() {
     // Not registered yet: no invite, the room might belong to someone else
     const auto early = online.compute_state(host, gm, "CASA");
     assert(early.join_secret.empty() && !early.party_public);
+    assert(host.online_invite().empty());
     for (int i = 0; i < 400 && !host.relay_registered(); ++i) {
         relay.poll_once();
         host.tick(ad, 0.02f);
@@ -200,7 +201,7 @@ void test_compute_state() {
         squatter.tick(ad, 0.02f);
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    assert(!squatter.relay_registered());
+    assert(!squatter.relay_registered() && squatter.online_invite().empty());
     DiscordPresence other;
     other.configure(ds);
     assert(other.compute_state(squatter, gm, "CASA").join_secret.empty());
@@ -208,7 +209,10 @@ void test_compute_state() {
 
     const auto hs = online.compute_state(host, gm, "CASA");
     assert(hs.in_session && hs.is_host);
-    assert(hs.join_secret == want_secret);
+    // It carries the host's fingerprint, as /invite does, so the friend's game can check the host
+    assert(host.host_fingerprint().size() == 16);
+    assert(hs.join_secret == want_secret + "#" + host.host_fingerprint());
+    assert(host.online_invite() == "CAMP-482@127.0.0.1:" + std::to_string(relay.local_port()) + "#" + host.host_fingerprint());
     assert(hs.party_id.size() == 36 && hs.party_size == 1 && hs.party_max == static_cast<int>(kMaxPlayers));
     assert(hs.party_public);
     assert(hs.start_unix > 0);

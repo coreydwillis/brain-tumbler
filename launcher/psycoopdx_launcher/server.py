@@ -28,6 +28,11 @@ import threading
 import time
 from pathlib import Path
 
+try:
+    import fcntl
+except ImportError:  # Windows, where the server doesn't run
+    fcntl = None
+
 from .core import LauncherConfig, launch_psychonauts, resolve_game_dir
 from .content_filter import valid_public_name
 from .network_helpers import ROOM_CODE_PREFIXES, parse_host_port
@@ -240,12 +245,17 @@ class Console:
         self.folder = folder
         self._seq = 0
         self._lock = threading.Lock()
+        self._locked_ns = 0  # when this server took the lock. File names start with the time they were sent.
+        self._held = None  # server.pid, kept open and locked while this server runs
 
     def prepare(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
         os.chmod(self.folder, 0o700)
+        # Clear what an earlier run left. Lines sent since this server took the lock are for it.
         for old in self.folder.glob("*.cmd"):
-            old.unlink(missing_ok=True)
+            sent = old.name.partition("-")[0]
+            if self._held is None or not sent.isdecimal() or int(sent) < self._locked_ns:
+                old.unlink(missing_ok=True)
         (self.folder / "status.json").unlink(missing_ok=True)
 
     def send(self, line: str) -> bool:
@@ -260,21 +270,64 @@ class Console:
         tmp.replace(self.folder / f"{name}.cmd")
         return True
 
-    def mark_running(self, pid: int) -> None:
-        (self.folder / "server.pid").write_text(f"{pid}\n", encoding="utf-8")
+    def mark_running(self, pid: int) -> bool:
+        if not fcntl and self.is_live():
+            return False
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        handle = open(self.folder / "server.pid", "a+", encoding="utf-8")
+        locked_ns = time.time_ns()  # before the lock, so no accepted line looks older
+        try:
+            if fcntl:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            handle.seek(0)
+            handle.truncate()
+            handle.write(f"{pid}\n")
+            handle.flush()
+        except BlockingIOError:
+            handle.close()
+            return False
+        except BaseException:
+            handle.close()
+            raise
+        self._locked_ns = locked_ns
+        self._held = handle
+        return True
 
     def mark_stopped(self) -> None:
-        for name in ("server.pid", "status.json"):
-            (self.folder / name).unlink(missing_ok=True)
+        if self._held:
+            try:
+                (self.folder / "status.json").unlink(missing_ok=True)
+                if not fcntl:
+                    self._held.seek(0)
+                    self._held.truncate()
+            finally:
+                # Keep the inode so competing launches always lock the same file.
+                self._held.close()
+                self._held = None
 
     def is_live(self) -> bool:
         """True only while a psycoopdx-server process for this folder is running."""
+        if fcntl:
+            # The system drops the lock when the server ends, even after a crash, so this can't
+            # mistake another program that was given the same process id for the server.
+            try:
+                with open(self.folder / "server.pid", encoding="utf-8") as f:
+                    fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+            except OSError:
+                pass
+            return False
         try:
             pid = int((self.folder / "server.pid").read_text(encoding="utf-8").strip())
+            if pid <= 0:
+                return False
+            if os.name == "nt":
+                return pid == os.getpid()
             os.kill(pid, 0)
         except (OSError, ValueError):
             return False
-        return pid > 0
+        return True
 
     def read_status(self) -> dict | None:
         try:
@@ -348,7 +401,6 @@ class Supervisor:
                 except subprocess.TimeoutExpired:
                     self.proc.kill()
             self.screen.stop()
-            self.console.mark_stopped()
 
     def _run(self) -> int:
         backoff = 5
@@ -432,6 +484,8 @@ def main(argv: list[str] | None = None) -> int:
         st = console.read_status()
         if a.status:
             print(describe_status(st) if st else "No status yet.")
+            if st and isinstance(st.get("invite"), str) and st["invite"]:
+                print(f"Invite that also checks it's this server, until it restarts: {st['invite']}")
         return 0
 
     if not sys.platform.startswith("linux") and not a.print_config:
@@ -443,32 +497,43 @@ def main(argv: list[str] | None = None) -> int:
                                   ("game_dir", "name", "password", "gamemode", "directory",
                                    "room_code", "port", "headless", "restart")})
     console = Console(STATE_DIR / "console")
-    if st.directory:
-        st.room_code = persistent_room_code(STATE_DIR, st.room_code)
-    cfg = build_config(st, console.folder)
     unknown = [k for k in st.rules if k not in {f.name for f in dataclasses.fields(LauncherConfig)} or k in _RESERVED]
     for key in unknown:
         print(f"[server] Ignoring unknown rule '{key}' in [rules].", file=sys.stderr)
 
     if a.print_config:
+        if st.directory:
+            st.room_code = persistent_room_code(STATE_DIR, st.room_code)
+        cfg = build_config(st, console.folder)
         shown = dataclasses.asdict(cfg)
         shown["lobby_password"] = "(set)" if cfg.lobby_password else ""
         print(json.dumps(shown, indent=2, sort_keys=True))
         return 0
 
-    if console.is_live():
+    if not console.mark_running(os.getpid()):
         print("[server] Another psycoopdx-server is already running for this user. "
               "Stop it first, or use --send / --status to talk to it.", file=sys.stderr)
         return 1
-    game_dir = resolve_game_dir(st.game_dir or None)
+    try:
+        if st.directory:
+            st.room_code = persistent_room_code(STATE_DIR, st.room_code)
+        cfg = build_config(st, console.folder)
+        game_dir = resolve_game_dir(st.game_dir or None)
+        console.prepare()
+        return run_server(st, game_dir, cfg, console)
+    finally:
+        console.mark_stopped()
+
+
+def run_server(st: ServerSettings, game_dir: Path, cfg: LauncherConfig, console: Console) -> int:
     headless = wants_headless(st.headless)
-    console.prepare()
-    console.mark_running(os.getpid())
     sup = Supervisor(st, game_dir, cfg, console, headless)
     signal.signal(signal.SIGTERM, sup.stop)
     signal.signal(signal.SIGINT, sup.stop)
 
     if cfg.relay_host:
+        # The game makes a new key each time it starts, so an invite with its fingerprint would stop
+        # working after a restart. --status shows that one.
         print(f"[server] Invite: {cfg.room_code}@{cfg.relay_host}:{cfg.relay_port}  "
               f"(psycoop://{cfg.relay_host}:{cfg.relay_port}/{cfg.room_code})", flush=True)
     else:

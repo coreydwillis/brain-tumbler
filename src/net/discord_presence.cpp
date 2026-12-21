@@ -264,9 +264,11 @@ bool is_valid_discord_app_id(const std::string& id) {
 }
 
 std::string build_discord_join_secret(const std::string& relay_host, std::uint16_t relay_port,
-                                      const std::string& room_code) {
+                                      const std::string& room_code, const std::string& fingerprint) {
     if (relay_port == 0 || !valid_hostname(relay_host) || !valid_room_code(room_code)) return {};
     std::string secret = "psycoop://" + relay_host + ":" + std::to_string(relay_port) + "/" + room_code;
+    // The part after # lets the friend's game check it reached this host and not a stand-in
+    if (!fingerprint.empty()) secret += "#" + fingerprint;
     // Discord keeps 128 bytes of a secret; a cut invite would point at the wrong room
     if (secret.size() > kMaxDiscordSecretBytes) return {};
     return secret;
@@ -376,24 +378,8 @@ std::vector<std::string> discord_ipc_candidate_paths() {
 }
 
 std::string discord_mode_label(std::uint8_t game_mode) {
-    switch (static_cast<GameMode>(game_mode)) {
-        case GameMode::HideAndSeek: return "Hide & Seek";
-        case GameMode::Tag: return "Psychic Tag";
-        case GameMode::FigmentHunt: return "Figment Hunt";
-        case GameMode::KingOfTheMind: return "King of the Mind";
-        case GameMode::MentalRace: return "Mental Race";
-        case GameMode::Infection: return "Censor Infection";
-        case GameMode::BossRush: return "Boss Rush";
-        case GameMode::PsychicCrown: return "Psychic Crown";
-        case GameMode::FloorIsLava: return "Floor Is Lava";
-        case GameMode::FreezeTag: return "Psychic Freeze Tag";
-        case GameMode::HotPotato: return "Psychic Hot Potato";
-        case GameMode::BountyHunt: return "Psychic Bounty Hunt";
-        case GameMode::BattleRoyale: return "Psychic Battle Royale";
-        case GameMode::FreeRoam: return "Free-Roam Hangout";
-        case GameMode::Coop:
-        default: return "Co-op Campaign";
-    }
+    const auto& modes = GameModeManager::builtin_modes();
+    return modes[game_mode < modes.size() ? game_mode : 0].name;
 }
 
 // ---- Background client ---------------------------------------------------------------------
@@ -429,7 +415,7 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
             std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
     }
     st.start_unix = session_start_unix_;
-    st.details = discord_mode_label(static_cast<std::uint8_t>(gm.current_mode(net)));
+    st.details = gm.mode_label(net);
 
     int connected = 0;
     // A dedicated server isn't a player, so it doesn't count.
@@ -443,7 +429,8 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
     if (settings_.invites && net.relay_enabled() && room_live && !net.room_code().empty()) {
         // Only a live PsyNet session: LAN addresses mean nothing to a friend elsewhere, a direct
         // IP would hand out the host's home address, and a relay that failed to resolve isn't in use.
-        st.join_secret = build_discord_join_secret(settings_.relay_host, settings_.relay_port, net.room_code());
+        st.join_secret = build_discord_join_secret(settings_.relay_host, settings_.relay_port, net.room_code(),
+                                                    net.host_fingerprint());
     }
     // Every session shows its player count; only a joinable one can be public
     st.party_id = party_id_;
