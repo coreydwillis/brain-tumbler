@@ -1,0 +1,142 @@
+#pragma once
+
+// The Rules list in the in-game Host panel: the match settings from the launchers' Host page.
+// Values and steps match the launchers. See docs/in-game-menu.md.
+
+#include "core/config.h"
+
+#include <cstddef>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace psycoop {
+
+struct MenuRule {
+    const char* label;
+    const char* key;               // the psycoopdx.ini key, also used in in-game-menu.ini
+    bool CoopConfig::*flag = nullptr;
+    int CoopConfig::*number = nullptr;
+    std::string CoopConfig::*text = nullptr;
+    std::vector<std::pair<std::string, std::string>> choices; // value, what's shown. Empty for an on/off.
+    std::vector<std::string> modes; // shown for these game modes only. Empty for all.
+};
+
+inline const std::vector<MenuRule>& menu_rules() {
+    static const std::vector<std::string> kStory = {"coop"};
+    static const std::vector<std::string> kTeam = {"coop", "boss_rush"};
+    static const std::vector<std::string> kTimed = {"hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
+                                                    "mental_race", "infection", "keep_away", "floor_is_lava",
+                                                    "freeze_tag", "bounty_hunt", "battle_royale"};
+    static const std::vector<std::pair<std::string, std::string>> kTimes = {
+        {"60", "1:00"}, {"90", "1:30"}, {"120", "2:00"}, {"180", "3:00"}, {"240", "4:00"}, {"300", "5:00"}};
+    static const std::vector<MenuRule> kRules = {
+        {"Save Slot", "coop_save_slot", nullptr, nullptr, &CoopConfig::coop_save_slot,
+         {{"", "None"}, {"slot1", "Slot 1"}, {"slot2", "Slot 2"}, {"slot3", "Slot 3"}}, kStory},
+        {"Unlock All PSI Powers", "unlock_all_powers", &CoopConfig::unlock_all_powers, nullptr, nullptr, {}, kStory},
+        {"Unlock All Key Items", "unlock_all_items", &CoopConfig::unlock_all_items, nullptr, nullptr, {}, kStory},
+        {"Unlock All 48 Areas", "free_roam_override", &CoopConfig::free_roam_override, nullptr, nullptr, {}, kStory},
+        {"Opening Story Movie", "show_story_intro", &CoopConfig::show_story_intro, nullptr, nullptr, {}, kStory},
+
+        {"Round Length", "round_time_sec", nullptr, &CoopConfig::round_time_sec, nullptr, kTimes, kTimed},
+        {"Hiding Countdown", "hide_time_sec", nullptr, &CoopConfig::hide_time_sec, nullptr,
+         {{"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "60 s"}}, {"hide_and_seek"}},
+        {"Starting Seekers", "initial_seekers", nullptr, &CoopConfig::initial_seekers, nullptr,
+         {{"1", "1"}, {"2", "2"}, {"3", "3"}}, {"hide_and_seek", "infection", "freeze_tag"}},
+        {"Caught Hiders Become Seekers", "caught_join_seekers", &CoopConfig::caught_join_seekers, nullptr, nullptr, {},
+         {"hide_and_seek"}},
+        {"Tag-Back Shield", "tag_shield_sec", nullptr, &CoopConfig::tag_shield_sec, nullptr,
+         {{"1", "1 s"}, {"3", "3 s"}, {"5", "5 s"}, {"8", "8 s"}}, {"tag"}},
+        {"Target Score", "score_goal", nullptr, &CoopConfig::score_goal, nullptr,
+         {{"100", "100"}, {"150", "150"}, {"200", "200"}, {"300", "300"}},
+         {"figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"}},
+
+        {"Psychic Revive", "coop_revive", &CoopConfig::coop_revive, nullptr, nullptr, {}, kTeam},
+        {"Shared Healing", "shared_healing", &CoopConfig::shared_healing, nullptr, nullptr, {}, kTeam},
+
+        {"Friendly Fire", "friendly_fire", &CoopConfig::friendly_fire, nullptr, nullptr, {}, {}},
+        {"Player Collision", "player_collision", &CoopConfig::player_collision, nullptr, nullptr, {}, {}},
+        {"One-Hit KO", "one_hit_ko", &CoopConfig::one_hit_ko, nullptr, nullptr, {}, {}},
+        {"Enemies Attack", "enemies_attack", &CoopConfig::enemies_attack, nullptr, nullptr, {}, {}},
+        {"Attack Passive Animals", "attack_passive_animals", &CoopConfig::attack_passive_animals, nullptr, nullptr, {}, {}},
+        {"Peaceful Aggressive Animals", "peaceful_aggressive_animals", &CoopConfig::peaceful_aggressive_animals, nullptr,
+         nullptr, {}, {}},
+        {"Enemy Damage", "enemy_damage_pct", nullptr, &CoopConfig::enemy_damage_pct, nullptr,
+         {{"50", "0.5x"}, {"100", "1x"}, {"150", "1.5x"}, {"200", "2x"}, {"300", "3x"}, {"400", "4x"}}, {}},
+        {"Enemy Health", "enemy_health_pct", nullptr, &CoopConfig::enemy_health_pct, nullptr,
+         {{"50", "0.5x"}, {"100", "1x"}, {"150", "1.5x"}, {"200", "2x"}, {"300", "3x"}, {"500", "5x"}}, {}},
+        {"Enemy Speed", "enemy_speed_pct", nullptr, &CoopConfig::enemy_speed_pct, nullptr,
+         {{"75", "0.75x"}, {"100", "1x"}, {"125", "1.25x"}, {"150", "1.5x"}, {"200", "2x"}}, {}},
+        {"Gravity", "gravity_pct", nullptr, &CoopConfig::gravity_pct, nullptr,
+         {{"50", "Moon"}, {"75", "Low"}, {"100", "Normal"}, {"150", "Heavy"}}, {}},
+        {"Player Speed", "player_speed_pct", nullptr, &CoopConfig::player_speed_pct, nullptr,
+         {{"75", "Slow"}, {"100", "Normal"}, {"125", "Fast"}, {"150", "Turbo"}, {"200", "Hyper"}}, {}},
+        {"Player Size", "player_scale_pct", nullptr, &CoopConfig::player_scale_pct, nullptr,
+         {{"55", "Tiny"}, {"75", "Small"}, {"100", "Normal"}, {"135", "Big"}, {"165", "Giant"}}, {}},
+
+        {"Always-On Host", "dedicated_host", &CoopConfig::dedicated_host, nullptr, nullptr, {}, {}},
+    };
+    return kRules;
+}
+
+inline bool rule_applies(const MenuRule& r, const std::string& mode_id) {
+    if (r.modes.empty()) return true;
+    for (const auto& m : r.modes) {
+        if (m == mode_id) return true;
+    }
+    return false;
+}
+
+inline std::string rule_value(const MenuRule& r, const CoopConfig& cfg) {
+    if (r.flag) return cfg.*r.flag ? "1" : "0";
+    if (r.number) return std::to_string(cfg.*r.number);
+    return cfg.*r.text;
+}
+
+// The choice the value is on, or the nearest one below it, so a value set elsewhere still has a place
+inline std::size_t rule_choice(const MenuRule& r, const CoopConfig& cfg) {
+    const std::string v = rule_value(r, cfg);
+    std::size_t best = 0;
+    for (std::size_t i = 0; i < r.choices.size(); ++i) {
+        if (r.choices[i].first == v) return i;
+        if (r.number && std::stoi(r.choices[i].first) <= cfg.*r.number) best = i;
+    }
+    return best;
+}
+
+inline std::string rule_shown(const MenuRule& r, const CoopConfig& cfg) {
+    if (r.flag) return cfg.*r.flag ? "ON" : "OFF";
+    const auto& c = r.choices[rule_choice(r, cfg)];
+    // A value set elsewhere that isn't a choice is shown as it is
+    return c.first == rule_value(r, cfg) ? c.second : rule_value(r, cfg);
+}
+
+// Moves a rule one step. On/off rules flip whatever the step.
+inline void step_rule(const MenuRule& r, CoopConfig& cfg, int step) {
+    if (r.flag) {
+        cfg.*r.flag = !(cfg.*r.flag);
+        return;
+    }
+    const std::size_t n = r.choices.size();
+    const std::size_t i = (rule_choice(r, cfg) + n + static_cast<std::size_t>(step + static_cast<int>(n))) % n;
+    if (r.number) cfg.*r.number = std::stoi(r.choices[i].first);
+    else cfg.*r.text = r.choices[i].first;
+}
+
+// Sets a rule from saved text. False, and nothing changed, when the text isn't one of its values.
+inline bool set_rule(const MenuRule& r, CoopConfig& cfg, const std::string& value) {
+    if (r.flag) {
+        if (value != "0" && value != "1") return false;
+        cfg.*r.flag = value == "1";
+        return true;
+    }
+    for (const auto& c : r.choices) {
+        if (c.first != value) continue;
+        if (r.number) cfg.*r.number = std::stoi(value);
+        else cfg.*r.text = value;
+        return true;
+    }
+    return false;
+}
+
+} // namespace psycoop

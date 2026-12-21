@@ -1142,6 +1142,7 @@ static void psycoop_macos_on_load() {
         }
         load_session_mods(s, mods_dir, write_log_line);
     }
+    s.brain_menu.set_settings_file(menu_settings_path());
     s.brain_menu.configure(cfg, [&s, tell](const CoopConfig& picked) {
         g_skip_intro.store(picked.skip_intro, std::memory_order_relaxed);
         g_keep_cutscenes.store(picked.keep_cutscenes, std::memory_order_relaxed);
