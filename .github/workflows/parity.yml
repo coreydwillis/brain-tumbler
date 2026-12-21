@@ -29,6 +29,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build native SwiftUI frontend
         run: swift build --package-path platforms/macos
+      - name: Test the launcher core
+        run: swift test --package-path platforms/macos
 
   linux-sources:
     runs-on: ubuntu-24.04

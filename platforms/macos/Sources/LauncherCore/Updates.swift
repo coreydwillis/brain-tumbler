@@ -10,8 +10,12 @@ public struct ReleaseUpdate: Sendable, Equatable {
     public let assetURL: URL?
     public let prerelease: Bool
     public let sha256: String?
+    /// SHA256SUMS and SHA256SUMS.sig, which the release workflow signs.
+    public let sumsURL: URL?
+    public let sigURL: URL?
 
-    public init(tag: String, title: String, htmlURL: URL, assetName: String?, assetURL: URL?, prerelease: Bool, sha256: String? = nil) {
+    public init(tag: String, title: String, htmlURL: URL, assetName: String?, assetURL: URL?, prerelease: Bool, sha256: String? = nil,
+                sumsURL: URL? = nil, sigURL: URL? = nil) {
         self.tag = tag
         self.title = title
         self.htmlURL = htmlURL
@@ -19,12 +23,19 @@ public struct ReleaseUpdate: Sendable, Equatable {
         self.assetURL = assetURL
         self.prerelease = prerelease
         self.sha256 = sha256
+        self.sumsURL = sumsURL
+        self.sigURL = sigURL
     }
 }
 
 public enum Updates {
     public static let repo = "coreydwillis/psycoopdx"
     public static let releasesURL = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=10")!
+
+    /// Base64 of the Ed25519 public key that signs each release's SHA256SUMS. Empty until the
+    /// signing key is set up; while it's empty, downloads are checked only against the hash
+    /// GitHub reports, as before.
+    public static let signingPublicKey = ""
 
     private static let trustedHosts: Set<String> = [
         "github.com",
@@ -108,8 +119,18 @@ public enum Updates {
             var assetName: String?
             var assetURL: URL?
             var assetSha256: String?
+            var sumsURL: URL?
+            var sigURL: URL?
             if let assets = rel["assets"] as? [[String: Any]] {
                 for a in assets {
+                    if let rawName = a["name"] as? String,
+                       let dl = a["browser_download_url"] as? String,
+                       let u = URL(string: dl), isTrustedGitHubURL(u) {
+                        if rawName == "SHA256SUMS" { sumsURL = u }
+                        if rawName == "SHA256SUMS.sig" { sigURL = u }
+                    }
+                }
+                for a in assets where assetURL == nil {
                     if let rawName = a["name"] as? String,
                        let dl = a["browser_download_url"] as? String,
                        let u = URL(string: dl),
@@ -125,14 +146,14 @@ public enum Updates {
                                     assetSha256 = hex
                                 }
                             }
-                            break
                         }
                     }
                 }
             }
             bestVer = ver
             bestRel = ReleaseUpdate(tag: tag, title: title, htmlURL: htmlURL,
-                                    assetName: assetName, assetURL: assetURL, prerelease: isPre, sha256: assetSha256)
+                                    assetName: assetName, assetURL: assetURL, prerelease: isPre, sha256: assetSha256,
+                                    sumsURL: sumsURL, sigURL: sigURL)
         }
         return bestRel
     }
@@ -184,7 +205,14 @@ public enum Updates {
             try? FileManager.default.removeItem(at: tmpFile)
             throw NSError(domain: "psycoopdx", code: 6, userInfo: [NSLocalizedDescriptionKey: "Update download exceeded maximum allowed size."])
         }
-        if let expected = update.sha256, !expected.isEmpty {
+        let expectedHash: String?
+        do {
+            expectedHash = try await expectedSHA256(for: update)
+        } catch {
+            try? FileManager.default.removeItem(at: tmpFile)
+            throw error
+        }
+        if let expected = expectedHash, !expected.isEmpty {
             let actual = try sha256Hex(ofFileAt: tmpFile)
             if actual != expected.lowercased() {
                 try? FileManager.default.removeItem(at: tmpFile)
@@ -269,6 +297,86 @@ public enum Updates {
         try relaunch.run()
         await MainActor.run { NSApplication.shared.terminate(nil) }
         return true
+    }
+
+    /// Reads SHA256SUMS ("<hex>  <file name>" lines) into a name -> hash map.
+    public static func parseSums(_ text: String) -> [String: String] {
+        var sums: [String: String] = [:]
+        for raw in text.split(whereSeparator: { $0.isNewline }) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard line.count > 66 else { continue }
+            let hex = String(line.prefix(64)).lowercased()
+            guard hex.allSatisfy({ $0.isHexDigit }) else { continue }
+            var name = line.dropFirst(64)
+            guard let first = name.first, first == " " || first == "\t" else { continue }
+            name = name.drop(while: { $0 == " " || $0 == "\t" })
+            if name.first == "*" { name = name.dropFirst() }
+            let trimmed = name.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty { sums[trimmed] = hex }
+        }
+        return sums
+    }
+
+    /// What the release workflow signs: the tag on one line, then SHA256SUMS. Signing the tag
+    /// ties the list to its release, so an older release can't be passed off as a newer one.
+    public static func releaseMessage(tag: String, sums: Data) -> Data {
+        var message = Data("PsyCoopDX release \(tag)\n".utf8)
+        message.append(sums)
+        return message
+    }
+
+    /// Returns the asset's hash from a SHA256SUMS that the given key signed for this tag, or throws.
+    public static func signedSHA256(sums: Data, signature: String, assetName: String, tag: String, publicKeyBase64: String) throws -> String {
+        guard let keyData = Data(base64Encoded: publicKeyBase64.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let sigData = Data(base64Encoded: signature.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData) else {
+            throw NSError(domain: "psycoopdx", code: 8, userInfo: [NSLocalizedDescriptionKey: "The release signature isn't readable."])
+        }
+        guard key.isValidSignature(sigData, for: releaseMessage(tag: tag, sums: sums)) else {
+            throw NSError(domain: "psycoopdx", code: 9, userInfo: [NSLocalizedDescriptionKey: "The file list isn't signed by PsyCoopDX for \(tag)."])
+        }
+        guard let hex = parseSums(String(decoding: sums, as: UTF8.self))[assetName] else {
+            throw NSError(domain: "psycoopdx", code: 10, userInfo: [NSLocalizedDescriptionKey: "\(assetName) isn't in the release's signed file list."])
+        }
+        return hex
+    }
+
+    /// The hash a download must match. With a signing key, it comes from the release's signed
+    /// SHA256SUMS, and an unsigned or wrongly signed release is refused.
+    public static func expectedSHA256(for update: ReleaseUpdate, publicKeyBase64: String? = nil) async throws -> String? {
+        let key = publicKeyBase64 ?? signingPublicKey
+        if key.isEmpty { return update.sha256 }
+        guard let sumsURL = update.sumsURL, let sigURL = update.sigURL, let assetName = update.assetName else {
+            throw NSError(domain: "psycoopdx", code: 11, userInfo: [NSLocalizedDescriptionKey: "\(update.tag) has no signed file list, so it won't be installed."])
+        }
+        let sums = try await fetchSmall(sumsURL, limit: 64 * 1024)
+        let sig = try await fetchSmall(sigURL, limit: 1024)
+        return try signedSHA256(sums: sums, signature: String(decoding: sig, as: UTF8.self), assetName: assetName, tag: update.tag, publicKeyBase64: key)
+    }
+
+    private static func fetchSmall(_ url: URL, limit: Int) async throws -> Data {
+        guard isTrustedGitHubURL(url) else {
+            throw NSError(domain: "psycoopdx", code: 5, userInfo: [NSLocalizedDescriptionKey: "Blocked untrusted update URL."])
+        }
+        var req = URLRequest(url: url, timeoutInterval: 30)
+        req.setValue("psycoopdx", forHTTPHeaderField: "User-Agent")
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            throw NSError(domain: "psycoopdx", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: "Release file list returned HTTP \(http.statusCode)."])
+        }
+        if let finalURL = response.url, !isTrustedGitHubURL(finalURL) {
+            throw NSError(domain: "psycoopdx", code: 5, userInfo: [NSLocalizedDescriptionKey: "Blocked untrusted update redirect."])
+        }
+        // Stop reading as soon as the file passes the limit, so a huge file is never held in memory.
+        var data = Data()
+        for try await byte in bytes {
+            if data.count >= limit {
+                throw NSError(domain: "psycoopdx", code: 6, userInfo: [NSLocalizedDescriptionKey: "Release file list is too large."])
+            }
+            data.append(byte)
+        }
+        return data
     }
 
     public static func sha256Hex(ofFileAt url: URL) throws -> String {
