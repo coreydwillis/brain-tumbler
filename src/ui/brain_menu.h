@@ -326,6 +326,11 @@ private:
         return 0;
     }
     bool story_mode() const { return mode_index(cfg_.gamemode) == static_cast<std::size_t>(GameMode::Coop); }
+    // Like the launchers: the story starts at camp unless all areas are unlocked, and Boss Rush picks its own
+    bool picks_world() const {
+        if (story_mode()) return cfg_.free_roam_override;
+        return mode_index(cfg_.gamemode) != static_cast<std::size_t>(GameMode::BossRush);
+    }
     std::string room_name() const {
         return cfg_.server_name.empty() ? cfg_.player_name + "'s Lobby" : cfg_.server_name;
     }
@@ -336,8 +341,10 @@ private:
             const auto& mode = GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)];
             out.push_back({"Start Hosting", "", Action::StartHost});
             out.push_back({"Game Mode: " + mode.name, "< >", Action::CycleMode});
-            out.push_back({"Start In: " + WorldRegistry::builtins()[world_index(cfg_.start_level)].display_name, "< >",
-                           Action::CycleWorld});
+            if (picks_world()) {
+                out.push_back({"Start In: " + WorldRegistry::builtins()[world_index(cfg_.start_level)].display_name, "< >",
+                               Action::CycleWorld});
+            }
             if (story_mode()) out.push_back({"Story Cutscenes", cfg_.keep_cutscenes ? "ON" : "OFF", Action::ToggleStory});
             if (!cfg_.relay_host.empty()) {
                 out.push_back({"Play Online", online_ ? "ON" : "OFF", Action::ToggleOnline});
