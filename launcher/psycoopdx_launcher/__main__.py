@@ -1756,7 +1756,7 @@ def run_gui(
 
             cmd_group = Adw.PreferencesGroup(title="In-Game Chat Commands")
             for cmd, desc in [
-                ("/char <name>  |  /char random", "Switch across all 68 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, etc.) or open F2 -> Browse All Characters"),
+                ("/char <name>  |  /char random", "Switch across all 100 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, etc.) or open F2 -> Browse All Characters"),
                 ("/goto <world>  |  /hub  |  /worlds", "Jump directly to any of the 48 playable levels (Party Modes / Free-Roam), or exit any map back to Main Campgrounds"),
                 ("/save  |  /freeroam <on|off>", "Save Co-op Campaign progress to your active slot, or toggle Gated vs Free-Roam Override (Host)"),
                 ("/hidetime <sec>  |  /roundtime <sec>  |  /seekers <1-3>  |  /caughtjoin <on|off>  |  /seekermap <world>", "Customize Hide & Seek / Tag / Infection timers, seeker counts, caught-become-seekers, and Seeker Start Map (Host)"),

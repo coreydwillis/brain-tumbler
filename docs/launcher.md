@@ -27,7 +27,7 @@ The launcher opens directly on **Join Game** so you can jump into a lobby right 
 - **Lobby Password (Optional):** Protected with salted SHA-256 hashing before transmission; plaintext passwords are never saved to `psycoopdx.ini` or broadcast in server lists.
 
 ### 3. Your Profile
-- **Player Name & Playable Character:** Set your name and choose from **68 playable characters** with search. Portraits are made from your own game files the first time.
+- **Player Name & Playable Character:** Set your name and choose from **100 playable characters** with search. Portraits are made from your own game files the first time.
 - **Game Directory & HUD Preferences:** Configure your *Psychonauts* install path if auto-detection needs an override, toggle Psychic Compass Radar (`show_radar`) and Compact HUD (`compact_hud`), and toggle **PsyNet 2 Relay Only** if you prefer not to share ICE network candidates with peers.
 
 ### 4. Controls & Guide
@@ -61,7 +61,7 @@ mode = host              ; host | client | standby
 host = 127.0.0.1         ; Host IP (used when mode = client in LAN / Direct IP mode)
 port = 27777             ; UDP lobby port
 name = Raz               ; Display name
-character = raz          ; Any of the 68 playable character IDs (raz, lili, dogen, sasha, milla, ford, crispin, kochamara, ...)
+character = raz          ; Any of the 100 playable character IDs (raz, lili, dogen, sasha, milla, ford, crispin, kochamara, ...)
 gamemode = coop          ; coop | freeroam | battle_royale | hide_and_seek | tag | figment_hunt | king_of_the_mind | mental_race | infection | boss_rush | keep_away | floor_is_lava | freeze_tag | hot_potato | bounty_hunt
 dedicated_host = false   ; true = Always-On Host Mode (Dedicated Lobby) with auto-rotating playlist & /vote
 enemies_attack = true    ; true = normal enemy/boss AI | false = Peaceful Mode (default in freeroam)

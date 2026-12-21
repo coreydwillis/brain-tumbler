@@ -17,7 +17,7 @@ import zlib
 from pathlib import Path
 
 PORTRAIT_CACHE_DIR = Path.home() / ".cache" / "psycoopdx" / "portraits"
-PORTRAIT_MARKER = ".portraits_v3"
+PORTRAIT_MARKER = ".portraits_v4"
 
 # Mapping from psycoopdx character id -> (preferred_ppf_filenames, sayline_dds_basename)
 # A full texture path selects an atlas crop, a .plb path draws the 3D model, and other names select dialogue heads.
@@ -90,6 +90,38 @@ CHARACTER_PORTRAIT_SOURCES: dict[str, tuple[tuple[str, ...], str]] = {
     "megacensor": (("SACU.ppf",), "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds"),
     "squirrel": (("CAGP.ppf",), "characters/squirrel.plb"),
     "salamander": (("CAGP.ppf",), "characters/salamander.plb"),
+    "collie": (("BVES.ppf", "BVRB.ppf"), "streetpainter_collie.dds"),
+    "dalmatian": (("BVES.ppf", "BVRB.ppf"), "streetpainter_dalmation.dds"),
+    "stbernard": (("BVES.ppf", "BVRB.ppf"), "streetpainter_stbernard.dds"),
+    "lampita": (("BVMA.ppf",), "characters/flamencodancer.plb"),
+    "bigcensor": (("SACU.ppf",), "characters/censorlevel2.plb"),
+    "bombcensor": (("SACU.ppf",), "characters/censorsuicide.plb"),
+    "pokeylope": (("ASLB.ppf",), "pokelope_sayline.dds"),
+    "milkman": (("MMI2.ppf",), "milkman.dds"),
+    "pigtaildancer": (("MIFL.ppf", "MILL.ppf"), "dancera.dds"),
+    "afrodancer": (("MIFL.ppf", "MILL.ppf"), "dancerb.dds"),
+    "conedancer": (("MIFL.ppf", "MILL.ppf"), "dancerd.dds"),
+    "tophatdancer": (("MIFL.ppf", "MILL.ppf"), "dancere.dds"),
+    "zealot": (("LOCB.ppf", "LOMA.ppf"), "lfczealot.dds"),
+    "lungfishofficer": (("LOMA.ppf",), "lfcpoliceman.dds"),
+    "lungfishlady": (("LOMA.ppf",), "lfcwoman.dds"),
+    "lungfishgent": (("LOMA.ppf",), "lfctophat.dds"),
+    "hellhound": (("THFB.ppf", "THMS.ppf"), "hellhound.dds"),
+    "thistle": (("THFB.ppf", "THMS.ppf"), "thistle.dds"),
+    "flower": (("THMS.ppf",), "flower.dds"),
+    "puppy": (("THMS.ppf",), "puppie.dds"),
+    "harpy": (("THFB.ppf", "THMS.ppf"), "harpie.dds"),
+    "birdie": (("THMS.ppf",), "birdie.dds"),
+    "snails": (("WWMA.ppf",), "wwsnail_sayline.dds"),
+    "carpenter": (("WWMA.ppf",), "carpenter_sayline.dds"),
+    "militia": (("WWMA.ppf",), "peasant_sayline.dds"),
+    "soldier": (("WWMA.ppf",), "soldier.dds"),
+    "cannon": (("WWMA.ppf",), "characters/walkingcannon.plb"),
+    "nightmare": (("MMI1.ppf", "MMI2.ppf"), "textures/leveltextures/mm_milkmanconspiracy/mm_healthbar_deamon.dds"),
+    "rat": (("ASUP.ppf",), "characters/as_rat.plb"),
+    "rabbit": (("MCTC.ppf",), "characters/meatcircus_bunny.plb"),
+    "seagull": (("CABH.ppf",), "characters/seagull.plb"),
+    "crow": (("ASLB.ppf",), "characters/crow.plb"),
 }
 
 _ATLAS_CROPS = {
@@ -97,9 +129,10 @@ _ATLAS_CROPS = {
     "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds": (61, 6, 114),
     "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds": (61, 6, 114),
     "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds": (61, 6, 114),
+    "textures/leveltextures/mm_milkmanconspiracy/mm_healthbar_deamon.dds": (61, 6, 114),
 }
 
-# The animals have no portrait in the game, and their textures are unwrapped skins, so their models are drawn instead.
+# These characters have no portrait in the game, and their textures are unwrapped skins, so their models are drawn instead.
 # Each entry: texture for each part of the model ("" skips a far-away copy), yaw, pitch, point to look at, half width.
 _MODEL_SIZE = 160
 _MODEL_VIEWS: dict[str, tuple[tuple[str, ...], float, float, tuple[float, float, float], float]] = {
@@ -107,6 +140,14 @@ _MODEL_VIEWS: dict[str, tuple[tuple[str, ...], float, float, tuple[float, float,
     "characters/cougar.plb": (("cougar/cougar",) * 5, 0.45, 0.05, (4, 132, 135), 47),
     "characters/squirrel.plb": (("squirrel/furplate", "squirrel/squirrel", "", "", ""), 0.5, 0.1, (2, 21, 15), 25),
     "characters/salamander.plb": (("salamander/salamander",), 1.3, 3.55, (30, 14, -16), 27),
+    "characters/flamencodancer.plb": (("flamenco dancer/flamencodancer_body",) * 4 + ("flamenco dancer/flamencodancer_head",) * 24 + ("",) * 17, 0.4, 0.05, (3, 384, 0), 52),
+    "characters/censorlevel2.plb": (("censor/level2censor_head",) * 4 + ("censor/level2censor_body",) * 3 + ("",) * 3 + ("censor/level2censor_head",) * 2, 0.35, 0.05, (0, 232, 10), 82),
+    "characters/censorsuicide.plb": (("censorsuicide/censorsuicide_reg",) * 2, 0.35, 0.05, (0, 60, 0), 48),
+    "characters/walkingcannon.plb": (("walkingcannon/walkingcannon",) * 2 + ("walkingcannon/mean_eyes",) * 1 + ("walkingcannon/walkingcannon",) * 1, 0.35, 0.0, (0, 262, -110), 150),
+    "characters/as_rat.plb": (("as_rat/rat",) * 3, 0.6, 0.1, (2, 24, 8), 34),
+    "characters/meatcircus_bunny.plb": (("meat bunny/meatbunnycircusmodel_uv",) * 3, 0.4, 0.1, (0, 46, 0), 56),
+    "characters/seagull.plb": (("seagull/seagull",) * 2, 0.5, 0.05, (2, 70, 12), 32),
+    "characters/crow.plb": (("crow/crow",) * 2 + ("",) * 4 + ("crow/crow",) * 1, 0.75, 0.0, (0, 42, 20), 40),
 }
 _MODEL_CHARACTERS = {cid for cid, (_, path) in CHARACTER_PORTRAIT_SOURCES.items() if path in _MODEL_VIEWS}
 _ATLAS_CHARACTERS = {cid for cid, (_, dds) in CHARACTER_PORTRAIT_SOURCES.items() if dds in _ATLAS_CROPS}

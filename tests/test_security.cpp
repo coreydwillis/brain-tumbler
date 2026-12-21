@@ -1119,7 +1119,7 @@ int main() {
 
     // 15. v0.9.49 Expanded 17-character roster (Sheegor..Chloe), Music Watchdog, Player Collision & Friendly Fire
     {
-        PSY_CHECK(CharacterRegistry::builtins().size() == 68);
+        PSY_CHECK(CharacterRegistry::builtins().size() == 100);
         const auto sheegor = CharacterRegistry::find_by_short_name("sheegor");
         const auto loboto = CharacterRegistry::find_by_short_name("loboto");
         const auto gman = CharacterRegistry::find_by_short_name("gman");
@@ -1798,14 +1798,18 @@ int main() {
         PSY_CHECK(all_lua.find("bDisableTutorialBoxes") != std::string::npos);
         PSY_CHECK(all_lua.find("AddTutorialBox") != std::string::npos);
 
-        // Verify all 35 expanded character additions resolve cleanly (total 60)
-        PSY_CHECK(CharacterRegistry::builtins().size() == 68);
+        // Verify the added characters resolve cleanly
+        PSY_CHECK(CharacterRegistry::builtins().size() == 100);
         for (const char* cname : {"bvraz", "ninjaford", "chefford", "kidcoach", "cobra", "butcher", "fredtshirt", "crystal",
                                   "elton", "nils", "jt", "kitty", "franke", "clem", "scoutford", "skipperford",
                                   "tiger", "dragon", "eagle", "edgar",
                                   "crispin", "becky", "jasper", "phantom", "denmother", "squirt", "kochamara",
                                   "knifethrower", "augustus", "demonbunny", "burlycensor", "bulldog", "knight",
-                                  "milka", "chops"}) {
+                                  "milka", "chops",
+                                  "collie", "dalmatian", "stbernard", "lampita", "bigcensor", "bombcensor", "pokeylope", "milkman",
+                                  "pigtaildancer", "afrodancer", "conedancer", "tophatdancer", "zealot", "lungfishofficer", "lungfishlady", "lungfishgent",
+                                  "hellhound", "thistle", "flower", "puppy", "harpy", "birdie", "snails", "carpenter",
+                                  "militia", "soldier", "cannon", "nightmare", "rat", "rabbit", "seagull", "crow"}) {
             const auto def = CharacterRegistry::find_by_short_name(cname);
             PSY_CHECK(def.has_value());
             PSY_CHECK(!def->mesh_path.empty() && !def->sfx_spawn_lines.empty());
@@ -2025,7 +2029,7 @@ int main() {
         kenter_m.enter = true; // Item 2 = Browse All Characters
         overlay.tick(kenter_m, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(overlay.is_char_picker_open());
-        PSY_CHECK(menu_st.open && menu_st.items.size() == 68);
+        PSY_CHECK(menu_st.open && menu_st.items.size() == 100);
         PSY_CHECK(menu_st.subtitle.find("/" + std::to_string(CharacterRegistry::builtins().size()) + ")") != std::string::npos);
         OverlayKeySnapshot kright{};
         kright.right = true;

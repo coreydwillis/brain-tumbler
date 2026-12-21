@@ -97,6 +97,38 @@ namespace PsyCoopDX
             { "megacensor", new PortraitSource("textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds", "SACU.ppf") },
             { "squirrel", new PortraitSource("characters/squirrel.plb", "CAGP.ppf") },
             { "salamander", new PortraitSource("characters/salamander.plb", "CAGP.ppf") },
+            { "collie", new PortraitSource("streetpainter_collie.dds", "BVES.ppf", "BVRB.ppf") },
+            { "dalmatian", new PortraitSource("streetpainter_dalmation.dds", "BVES.ppf", "BVRB.ppf") },
+            { "stbernard", new PortraitSource("streetpainter_stbernard.dds", "BVES.ppf", "BVRB.ppf") },
+            { "lampita", new PortraitSource("characters/flamencodancer.plb", "BVMA.ppf") },
+            { "bigcensor", new PortraitSource("characters/censorlevel2.plb", "SACU.ppf") },
+            { "bombcensor", new PortraitSource("characters/censorsuicide.plb", "SACU.ppf") },
+            { "pokeylope", new PortraitSource("pokelope_sayline.dds", "ASLB.ppf") },
+            { "milkman", new PortraitSource("milkman.dds", "MMI2.ppf") },
+            { "pigtaildancer", new PortraitSource("dancera.dds", "MIFL.ppf", "MILL.ppf") },
+            { "afrodancer", new PortraitSource("dancerb.dds", "MIFL.ppf", "MILL.ppf") },
+            { "conedancer", new PortraitSource("dancerd.dds", "MIFL.ppf", "MILL.ppf") },
+            { "tophatdancer", new PortraitSource("dancere.dds", "MIFL.ppf", "MILL.ppf") },
+            { "zealot", new PortraitSource("lfczealot.dds", "LOCB.ppf", "LOMA.ppf") },
+            { "lungfishofficer", new PortraitSource("lfcpoliceman.dds", "LOMA.ppf") },
+            { "lungfishlady", new PortraitSource("lfcwoman.dds", "LOMA.ppf") },
+            { "lungfishgent", new PortraitSource("lfctophat.dds", "LOMA.ppf") },
+            { "hellhound", new PortraitSource("hellhound.dds", "THFB.ppf", "THMS.ppf") },
+            { "thistle", new PortraitSource("thistle.dds", "THFB.ppf", "THMS.ppf") },
+            { "flower", new PortraitSource("flower.dds", "THMS.ppf") },
+            { "puppy", new PortraitSource("puppie.dds", "THMS.ppf") },
+            { "harpy", new PortraitSource("harpie.dds", "THFB.ppf", "THMS.ppf") },
+            { "birdie", new PortraitSource("birdie.dds", "THMS.ppf") },
+            { "snails", new PortraitSource("wwsnail_sayline.dds", "WWMA.ppf") },
+            { "carpenter", new PortraitSource("carpenter_sayline.dds", "WWMA.ppf") },
+            { "militia", new PortraitSource("peasant_sayline.dds", "WWMA.ppf") },
+            { "soldier", new PortraitSource("soldier.dds", "WWMA.ppf") },
+            { "cannon", new PortraitSource("characters/walkingcannon.plb", "WWMA.ppf") },
+            { "nightmare", new PortraitSource("textures/leveltextures/mm_milkmanconspiracy/mm_healthbar_deamon.dds", "MMI1.ppf", "MMI2.ppf") },
+            { "rat", new PortraitSource("characters/as_rat.plb", "ASUP.ppf") },
+            { "rabbit", new PortraitSource("characters/meatcircus_bunny.plb", "MCTC.ppf") },
+            { "seagull", new PortraitSource("characters/seagull.plb", "CABH.ppf") },
+            { "crow", new PortraitSource("characters/crow.plb", "ASLB.ppf") },
         };
 
         static readonly Dictionary<string, Rectangle> AtlasCrops = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase)
@@ -105,6 +137,7 @@ namespace PsyCoopDX
             { "textures/leveltextures/bv_blackvelvetopia/bv_healthbar_bull.dds", new Rectangle(61, 6, 114, 114) },
             { "textures/leveltextures/ll_lungfishlair/ll_healthbar_lungfish.dds", new Rectangle(61, 6, 114, 114) },
             { "textures/leveltextures/sa_sashabrain/sa_healthbar_megacensor.dds", new Rectangle(61, 6, 114, 114) },
+            { "textures/leveltextures/mm_milkmanconspiracy/mm_healthbar_deamon.dds", new Rectangle(61, 6, 114, 114) },
         };
 
         sealed class ModelView
@@ -118,7 +151,7 @@ namespace PsyCoopDX
             }
         }
 
-        // The animals have no portrait in the game, and their textures are unwrapped skins, so their models are drawn instead.
+        // These characters have no portrait in the game, and their textures are unwrapped skins, so their models are drawn instead.
         // Yaw, pitch, point to look at, half width, then the texture for each part ("" skips a far-away copy).
         const int ModelSize = 160;
         static readonly Dictionary<string, ModelView> ModelViews = new Dictionary<string, ModelView>(StringComparer.OrdinalIgnoreCase)
@@ -128,6 +161,31 @@ namespace PsyCoopDX
                 "cougar/cougar", "cougar/cougar", "cougar/cougar", "cougar/cougar", "cougar/cougar") },
             { "characters/squirrel.plb", new ModelView(0.5, 0.1, 2, 21, 15, 25, "squirrel/furplate", "squirrel/squirrel", "", "", "") },
             { "characters/salamander.plb", new ModelView(1.3, 3.55, 30, 14, -16, 27, "salamander/salamander") },
+            { "characters/flamencodancer.plb", new ModelView(0.4, 0.05, 3, 384, 0, 52,
+                "flamenco dancer/flamencodancer_body", "flamenco dancer/flamencodancer_body", "flamenco dancer/flamencodancer_body", "flamenco dancer/flamencodancer_body", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head",
+                "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head",
+                "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head",
+                "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head",
+                "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "flamenco dancer/flamencodancer_head", "", "",
+                "", "", "", "", "", "",
+                "", "", "", "", "", "",
+                "", "", "") },
+            { "characters/censorlevel2.plb", new ModelView(0.35, 0.05, 0, 232, 10, 82,
+                "censor/level2censor_head", "censor/level2censor_head", "censor/level2censor_head", "censor/level2censor_head", "censor/level2censor_body", "censor/level2censor_body",
+                "censor/level2censor_body", "", "", "", "censor/level2censor_head", "censor/level2censor_head") },
+            { "characters/censorsuicide.plb", new ModelView(0.35, 0.05, 0, 60, 0, 48,
+                "censorsuicide/censorsuicide_reg", "censorsuicide/censorsuicide_reg") },
+            { "characters/walkingcannon.plb", new ModelView(0.35, 0.0, 0, 262, -110, 150,
+                "walkingcannon/walkingcannon", "walkingcannon/walkingcannon", "walkingcannon/mean_eyes", "walkingcannon/walkingcannon") },
+            { "characters/as_rat.plb", new ModelView(0.6, 0.1, 2, 24, 8, 34,
+                "as_rat/rat", "as_rat/rat", "as_rat/rat") },
+            { "characters/meatcircus_bunny.plb", new ModelView(0.4, 0.1, 0, 46, 0, 56,
+                "meat bunny/meatbunnycircusmodel_uv", "meat bunny/meatbunnycircusmodel_uv", "meat bunny/meatbunnycircusmodel_uv") },
+            { "characters/seagull.plb", new ModelView(0.5, 0.05, 2, 70, 12, 32,
+                "seagull/seagull", "seagull/seagull") },
+            { "characters/crow.plb", new ModelView(0.75, 0.0, 0, 42, 20, 40,
+                "crow/crow", "crow/crow", "", "", "", "",
+                "crow/crow") },
         };
 
         static bool HasRequiredPortraits(Dictionary<string, string> portraits)
@@ -158,7 +216,7 @@ namespace PsyCoopDX
         {
             var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var cacheDir = cacheDirectory ?? CacheDir;
-            var marker = Path.Combine(cacheDir, ".portraits_v3");
+            var marker = Path.Combine(cacheDir, ".portraits_v4");
 
             foreach (var cid in Sources.Keys)
             {

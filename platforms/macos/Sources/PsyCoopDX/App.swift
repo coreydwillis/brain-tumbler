@@ -116,6 +116,38 @@ struct CharacterVisualInfo {
         case "megacensor": return .init(role: "Mind Enemy", usesRazRig: false, color: Color(red: 0.74, green: 0.47, blue: 0.35))
         case "squirrel": return .init(role: "Whispering Rock Wildlife", usesRazRig: false, color: Color(red: 0.89, green: 0.60, blue: 0.38))
         case "salamander": return .init(role: "Whispering Rock Wildlife", usesRazRig: false, color: Color(red: 0.50, green: 0.70, blue: 0.52))
+        case "collie": return .init(role: "Velvetopia Painter", usesRazRig: false, color: Color(red: 0.79, green: 0.34, blue: 0.25))
+        case "dalmatian": return .init(role: "Velvetopia Painter", usesRazRig: false, color: Color(red: 0.85, green: 0.84, blue: 0.29))
+        case "stbernard": return .init(role: "Velvetopia Painter", usesRazRig: false, color: Color(red: 0.85, green: 0.61, blue: 0.24))
+        case "lampita": return .init(role: "Flamenco Dancer", usesRazRig: false, color: Color(red: 0.85, green: 0.20, blue: 0.23))
+        case "bigcensor": return .init(role: "Mind Enemy", usesRazRig: false, color: Color(red: 0.55, green: 0.29, blue: 0.32))
+        case "bombcensor": return .init(role: "Mind Enemy", usesRazRig: false, color: Color(red: 0.94, green: 0.54, blue: 0.24))
+        case "pokeylope": return .init(role: "Asylum Turtle", usesRazRig: false, color: Color(red: 0.56, green: 0.68, blue: 0.38))
+        case "milkman": return .init(role: "Conspiracy Legend", usesRazRig: false, color: Color(red: 0.91, green: 0.93, blue: 0.96))
+        case "pigtaildancer": return .init(role: "Party Dancer", usesRazRig: false, color: Color(red: 0.56, green: 0.53, blue: 0.84))
+        case "afrodancer": return .init(role: "Party Dancer", usesRazRig: false, color: Color(red: 0.82, green: 0.18, blue: 0.55))
+        case "conedancer": return .init(role: "Party Dancer", usesRazRig: false, color: Color(red: 0.89, green: 0.38, blue: 0.23))
+        case "tophatdancer": return .init(role: "Party Dancer", usesRazRig: false, color: Color(red: 0.42, green: 0.31, blue: 0.82))
+        case "zealot": return .init(role: "Resistance Fighter", usesRazRig: false, color: Color(red: 0.31, green: 0.53, blue: 0.79))
+        case "lungfishofficer": return .init(role: "Lungfishopolis Police", usesRazRig: false, color: Color(red: 0.18, green: 0.50, blue: 0.53))
+        case "lungfishlady": return .init(role: "Lungfishopolis Citizen", usesRazRig: false, color: Color(red: 0.79, green: 0.47, blue: 0.25))
+        case "lungfishgent": return .init(role: "Lungfishopolis Citizen", usesRazRig: false, color: Color(red: 0.49, green: 0.29, blue: 0.59))
+        case "hellhound": return .init(role: "Theater Enemy", usesRazRig: false, color: Color(red: 0.27, green: 0.34, blue: 0.72))
+        case "thistle": return .init(role: "Theater Actor", usesRazRig: false, color: Color(red: 0.66, green: 0.79, blue: 0.24))
+        case "flower": return .init(role: "Theater Actor", usesRazRig: false, color: Color(red: 0.27, green: 0.78, blue: 0.87))
+        case "puppy": return .init(role: "Theater Actor", usesRazRig: false, color: Color(red: 0.81, green: 0.61, blue: 0.29))
+        case "harpy": return .init(role: "Theater Enemy", usesRazRig: false, color: Color(red: 0.54, green: 0.25, blue: 0.76))
+        case "birdie": return .init(role: "Theater Actor", usesRazRig: false, color: Color(red: 0.38, green: 0.71, blue: 0.88))
+        case "snails": return .init(role: "Waterloo Piece", usesRazRig: false, color: Color(red: 0.72, green: 0.63, blue: 0.45))
+        case "carpenter": return .init(role: "Waterloo Piece", usesRazRig: false, color: Color(red: 0.81, green: 0.68, blue: 0.42))
+        case "militia": return .init(role: "Waterloo Piece", usesRazRig: false, color: Color(red: 0.66, green: 0.39, blue: 0.18))
+        case "soldier": return .init(role: "Waterloo Piece", usesRazRig: false, color: Color(red: 0.30, green: 0.47, blue: 0.77))
+        case "cannon": return .init(role: "Waterloo Enemy", usesRazRig: false, color: Color(red: 0.42, green: 0.35, blue: 0.53))
+        case "nightmare": return .init(role: "Mind Enemy", usesRazRig: false, color: Color(red: 0.42, green: 0.23, blue: 0.66))
+        case "rat": return .init(role: "Asylum Pest", usesRazRig: false, color: Color(red: 0.60, green: 0.44, blue: 0.38))
+        case "rabbit": return .init(role: "Meat Circus Pet", usesRazRig: false, color: Color(red: 0.95, green: 0.72, blue: 0.74))
+        case "seagull": return .init(role: "Lake Oblongata Wildlife", usesRazRig: false, color: Color(red: 0.79, green: 0.83, blue: 0.86))
+        case "crow": return .init(role: "Asylum Wildlife", usesRazRig: false, color: Color(red: 0.35, green: 0.37, blue: 0.55))
         default: return .init(role: "Playable Character", usesRazRig: false, color: .accentColor)
         }
     }
@@ -2386,7 +2418,7 @@ struct ContentView: View {
 
             Section("In-Game Chat Commands") {
                 LabeledContent("/char <name> | /char random") {
-                    Text("All 68 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, luchadores, camp kids, etc.) or Option+2 -> Browse All Characters")
+                    Text("All 100 playable characters (raz, lili, dogen, sasha, milla, ford, crispin, becky, jasper, phantom, denmother, kochamara, augustus, bulldog, knight, luchadores, camp kids, etc.) or Option+2 -> Browse All Characters")
                         .font(.caption.monospaced())
                 }
                 LabeledContent("/goto <world> | /worlds") {
