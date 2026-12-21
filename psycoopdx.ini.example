@@ -14,7 +14,7 @@ port = 27777
 ; Display name shown to other players
 name = Raz
 
-; Starting playable character (all 60 supported: raz, lili, dogen, sasha, milla, ford, oleander, boyd, bobby, censor, loboto, etc.)
+; Starting playable character (all 100 supported: raz, lili, dogen, sasha, milla, ford, oleander, boyd, bobby, censor, loboto, etc.)
 character = raz
 
 ; Default gamemode (host only, all 15 supported): coop | freeroam | hide_and_seek | tag | figment_hunt |

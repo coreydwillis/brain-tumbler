@@ -294,6 +294,11 @@ inline std::string build_coop_status_line(const CoopNetworkManager& net, const G
         }
     } else if (mode == "freeroam" || mode == "free_roam" || mode == "hangout" || mode == "chill") {
         mode_suffix = " | FREE-ROAM";
+    } else if (mode.rfind("mod_", 0) == 0) {
+        const RoundState rs = gm.round_state(net);
+        const std::int64_t left = read_sync_int(gst, "timer");
+        mode_suffix = " | " + gm.mode_label(net) + (rs == RoundState::Active ? (left > 0 ? " " + format_mmss(left) : "")
+                                                    : rs == RoundState::Ended ? ":OVER" : ":WAIT");
     } else {
         mode_suffix = " | CO-OP";
     }
