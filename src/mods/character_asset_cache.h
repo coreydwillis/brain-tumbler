@@ -1051,7 +1051,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         return stats;
     }
 
-    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v18";
+    const auto marker = work_resource_dir / "characters" / ".psycoopdx_cache_v19";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -1365,13 +1365,15 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"ASGR.apf", "anims/gloria/asgtsurprise.jan"},
             {"ASGR.apf", "anims/gloria/freakout_grabtrophy.jan"},
             {"ASGR.apf", "anims/gloria/talkangry1.jan"},
-            // Fred Bonaparte (native fred_bonaparte skeleton)
-            {"WWMA.apf", "anims/fred_bonaparte/fred_wwidle.jan"},
-            {"WWMA.apf", "anims/fred_bonaparte/talk_loop.jan"},
-            {"WWMA.apf", "anims/fred_bonaparte/talk2_loop.jan"},
-            {"WWMA.apf", "anims/fred_bonaparte/talkdown_start.jan"},
-            {"WWMA.apf", "anims/fred_bonaparte/talkdown_loop.jan"},
-            {"WWMA.apf", "anims/fred_bonaparte/talkdown_end.jan"},
+            // Fred Bonaparte (native fred_bonaparte skeleton). The ones in WWMA are all of him sitting at the board.
+            {"ASCO.apf", "anims/fred_bonaparte/bona_idle.jan"},
+            {"ASCO.apf", "anims/fred_bonaparte/fred_idle.jan"},
+            {"WWMA.apf", "anims/fred_bonaparte/fred_lookingaround.jan"},
+            {"", "anims/fred_bonaparte/fred_run.jan"},
+            {"", "anims/fred_bonaparte/fred_drop_piecea.jan"},
+            {"", "anims/fred_bonaparte/fred_stand_b.jan"},
+            {"", "anims/fred_bonaparte/fred_talkmeek.jan"},
+            {"", "anims/fred_bonaparte/fred_generictalk.jan"},
             // Chloe Barge + Campkids (Maloof, Mikhail, Phoebe, Quentin, Vernon)
             {"CAGP.apf", "anims/campkids/idle01.jan"},
             {"CAGP.apf", "anims/campkids/idle02.jan"},
@@ -1415,9 +1417,6 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             // El Cobra (native luchalibre skeleton)
             {"BVWC.apf", "anims/luchalibre/cobraidle1.jan"},
             {"BVWC.apf", "anims/luchalibre/cobrawalk.jan"},
-            {"BVWC.apf", "anims/luchalibre/cobraattack1_start.jan"},
-            {"BVWC.apf", "anims/luchalibre/cobraattack1_strike.jan"},
-            {"BVWC.apf", "anims/luchalibre/cobraattack1_end.jan"},
             {"BVWC.apf", "anims/luchalibre/cobramelee1.jan"},
             {"BVWC.apf", "anims/luchalibre/armsraised.jan"},
             {"BVWC.apf", "anims/luchalibre/berserker.jan"},
@@ -1473,7 +1472,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"THFB.apf", "anims/jasper/flyidle.jan"},
             {"THFB.apf", "anims/jasper/falling.jan"},
             {"THFB.apf", "anims/jasper/shoot.jan"},
-            {"THFB.apf", "anims/jasper/damage.jan"},
+            {"", "anims/jasper/confusion.jan"},
             {"THCW.apf", "anims/jasper/talk_angry.jan"},
             {"THFB.apf", "anims/jasper/impact.jan"},
             // The Phantom (native phantom skeleton + retargeted walk)
@@ -1677,9 +1676,8 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"WWMA.apf", "anims/ww_walkingcannon/retreat.jan"},
             {"MIFL.apf", "anims/demon/demon_breathe_arms.jan"},
             {"MIFL.apf", "anims/demon/demon_walk_fwd.jan"},
-            {"MIFL.apf", "anims/demon/demon_rise.jan"},
             {"MIFL.apf", "anims/demon/demon_attack_arms.jan"},
-            {"MIFL.apf", "anims/demon/demon_shock.jan"},
+            {"MMI1.apf", "anims/demon/censor_take_damage_arms.jan"},
             {"MIFL.apf", "anims/demon/demon_arms_out.jan"},
             {"ASUP.apf", "anims/as_rat/idle.jan"},
             {"ASUP.apf", "anims/as_rat/run.jan"},
@@ -1743,7 +1741,6 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"ASCO.apf", "anims/fred_bonaparte/fred_talkconfident.jan"},
             {"ASCO.apf", "anims/fred_bonaparte/bona_beingfrench.jan"},
             {"ASCO.apf", "anims/fred_bonaparte/fred_shout_orders.jan"},
-            {"WWMA.apf", "anims/fred_bonaparte/flinch.jan"},
             {"CABH.apf", "anims/benny/scared.jan"},
             {"WWMA.apf", "anims/napoleon/talk1_loop.jan"},
             {"WWMA.apf", "anims/napoleon/talk3_loop.jan"},
@@ -1911,7 +1908,6 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/sasha/sasha_idle1.jan",   "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan",   "anims/sasha/psycoop_walk.jan"},
             {"anims/milla/idle01.jan",        "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan",   "anims/milla/psycoop_walk.jan"},
             {"anims/coach/coach_breathe.jan", "anims/kid_coach/kidcoach_idle.jan","anims/kid_coach/kidcoach_run.jan","anims/coach/psycoop_walk.jan"},
-            {"anims/fred_bonaparte/fred_wwidle.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/fred_bonaparte/psycoop_walk.jan"},
             {"anims/edgar_teglee/edgar_generictalk_standinga.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/edgar_teglee/psycoop_walk.jan"},
             {"anims/phantom/phantom_breathe.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/phantom/psycoop_walk.jan"},
             {"anims/denmother/dm_combatidle.jan", "anims/janitor/idle1_janitor.jan", "anims/janitor/walk_scout.jan", "anims/denmother/psycoop_walk.jan"},
@@ -2046,13 +2042,13 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "sasha" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "milla" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "coach" / "psycoop_walk.jan", ec) &&
-        std::filesystem::is_regular_file(work_resource_dir / "anims" / "fred_bonaparte" / "psycoop_walk.jan", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "anims" / "fred_bonaparte" / "fred_run.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "edgar_teglee" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "phantom" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "psycoopdx-character-cache-v18\n";
+        const std::string tag = "psycoopdx-character-cache-v19\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

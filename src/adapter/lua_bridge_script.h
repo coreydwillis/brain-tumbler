@@ -4928,6 +4928,7 @@ constexpr const char* kSharedLuaHelperChunk2 = R"lua(
     function __psycoop_set_local_char(meshPath, fallbackMeshPath, usesRazRig, r, g, b, idleAnim, moveAnim, jumpAnim, fallbackIdleAnim, actionAnim, jumpSfx, attackSfx, visualScale)
         __psycoop_local_char_applied = 0
         if not Global or not Global.player then return end
+        if __psycoop_lift_now then __psycoop_lift_now["local"] = nil end
         __psycoop_local_sfx_jump = jumpSfx or ""
         __psycoop_local_sfx_attack = attackSfx or ""
         __psycoop_local_sfx_cd = 0
@@ -5388,7 +5389,9 @@ constexpr const char* kSharedLuaHelperChunk2b = R"lua(
                 if x then
 )lua"
 R"lua(                    __psycoop_px, __psycoop_py, __psycoop_pz = x, y, z
-                    if __psycoop_local_avatar and SetPosition then SetPosition(__psycoop_local_avatar, x, y, z) end
+                    if __psycoop_local_avatar and SetPosition then
+                        SetPosition(__psycoop_local_avatar, x, y + __psycoop_ground_lift("local", __psycoop_local_avatar_anim, __psycoop_local_visual_scale), z)
+                    end
                 end
             end
             if GetOrientation then
@@ -5543,6 +5546,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
                 end
 
                 __psycoop_puppets[id] = puppet
+                if __psycoop_lift_now then __psycoop_lift_now[id] = nil end
                 __psycoop_puppet_visual_scale[id] = (loaded_path == meshPath and visualScale) or 1.0
                 __psycoop_puppet_ready = 1
                 if __psycoop_apply_player_scale then __psycoop_apply_player_scale() end
@@ -5571,7 +5575,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
             return
         end
         __psycoop_puppet_missing = 0
-        if SetPosition then SetPosition(puppet, x, y, z) end
+        if SetPosition then SetPosition(puppet, x, y + __psycoop_ground_lift(id, __psycoop_puppet_anims[id], __psycoop_puppet_visual_scale[id]), z) end
         if SetOrientation then SetOrientation(puppet, rx, ry, rz) end
         if SetVelocity then SetVelocity(puppet, 0, 0, 0) end
         if LoadAnim then
@@ -7300,14 +7304,101 @@ constexpr const char* kSharedLuaHelperChunk4a = R"lua(
         return nil
     end
 
-    -- Server-Wide Character Scale Modifier (50..175%; binary-verified SetSkeletonScale + SetScale)
+    -- Server-Wide Character Scale Modifier (50..175%)
     if __psycoop_player_scale_pct == nil then __psycoop_player_scale_pct = 100 end
     if __psycoop_ohko_prev_hp == nil then __psycoop_ohko_prev_hp = nil end
 
     function __psycoop_scale_entity(ent, sc)
         if not ent then return end
-        if SetSkeletonScale then SetSkeletonScale(ent, sc, sc, sc) end
-        if SetScale then SetScale(ent, sc, sc, sc) end
+        -- Only one of these. SetScale sizes the object and SetSkeletonScale sizes the bones inside
+        -- it, so with both, half size is drawn as a quarter.
+        if SetSkeletonScale then
+            SetSkeletonScale(ent, sc, sc, sc)
+        elseif SetScale then
+            SetScale(ent, sc, sc, sc)
+        end
+    end
+
+)lua"
+R"lua(    -- Some animations put the character below the ground: Jasper is made to sit in an opera box.
+    -- This is how far to raise the model, in its own units before scaling, for each of them.
+    __psycoop_lift_now = {}
+    __psycoop_anim_lift = {
+        ["anims/birdies/firestarting.jan"] = 15,
+        ["anims/birdies/flinch.jan"] = 8,
+        ["anims/birdies/flying.jan"] = 7,
+        ["anims/birdies/flyingchirping.jan"] = 7,
+        ["anims/boyd/boydmilkcrate/asmi_tk.jan"] = 32,
+        ["anims/bull/damagedwhilerunning.jan"] = 9,
+        ["anims/bunnydemon/damagefront.jan"] = 4,
+        ["anims/bunnydemon/idle.jan"] = 6,
+        ["anims/butcher/cleaverpulloutofground.jan"] = 13,
+        ["anims/campkids/crying_maloof.jan"] = 34,
+        ["anims/censor1l/burly_overheadattack.jan"] = 5,
+        ["anims/censor1l/jump_loop.jan"] = 5,
+        ["anims/censor2l/jump_end.jan"] = 6,
+        ["anims/censor2l/jump_loop.jan"] = 9,
+        ["anims/censor2l/shoot_attack.jan"] = 6,
+        ["anims/coach/psycoop_walk.jan"] = 6,
+        ["anims/cougar/walk.jan"] = 6,
+        ["anims/crows/fly_loop.jan"] = 4,
+        ["anims/demon/censor_take_damage_arms.jan"] = 33,
+        ["anims/demon/demon_arms_out.jan"] = 33,
+        ["anims/demon/demon_attack_arms.jan"] = 33,
+        ["anims/demon/demon_breathe_arms.jan"] = 33,
+        ["anims/demon/demon_walk_fwd.jan"] = 33,
+        ["anims/edgar_teglee/psycoop_walk.jan"] = 39,
+        ["anims/flamencodancer/fldancer_dance.jan"] = 14,
+        ["anims/flowers/flowerflinch.jan"] = 6,
+        ["anims/gloria/freakout_grabtrophy.jan"] = 5,
+        ["anims/harpies/harpiesflying.jan"] = 5,
+        ["anims/harpies/harpiesscreamloop.jan"] = 29,
+        ["anims/jasper/breathidle.jan"] = 166,
+        ["anims/jasper/breathidle_2.jan"] = 166,
+        ["anims/jasper/confusion.jan"] = 166,
+        ["anims/jasper/falling.jan"] = 798,
+        ["anims/jasper/flyidle.jan"] = 478,
+        ["anims/jasper/shoot.jan"] = 537,
+        ["anims/jasper/talk_angry.jan"] = 166,
+        ["anims/jasper/talk_calm.jan"] = 166,
+        ["anims/luchalibre/tigercrouch_swipe.jan"] = 5,
+        ["anims/lungfish/swim.jan"] = 95,
+        ["anims/lungfish_citizens/psycoop_woman_jump.jan"] = 5,
+        ["anims/lungfish_citizens/psycoop_woman_point.jan"] = 2,
+        ["anims/lungfish_citizens/psycoop_woman_talk.jan"] = 2,
+        ["anims/lungfish_citizens/zealot_jump.jan"] = 3,
+        ["anims/meatcircus_bunny/alert_idle.jan"] = 7,
+        ["anims/meatcircus_bunny/confusion.jan"] = 4,
+        ["anims/meatcircus_bunny/eartwitch_idle.jan"] = 8,
+        ["anims/meatcircus_bunny/pickupidle_eartwitch.jan"] = 7,
+        ["anims/phantom/blocklight_loop.jan"] = 5,
+        ["anims/phantom/psycoop_walk.jan"] = 29,
+        ["anims/pokeylope/pokeylopebrainless.jan"] = 4,
+        ["anims/rainbow_squirts/psireaction_combined.jan"] = 6,
+        ["anims/razdad/evildad_unfold.jan"] = 12,
+        ["anims/seagull/confusion_loop.jan"] = 24,
+        ["anims/squirrel/punch_reaction.jan"] = 4,
+        ["anims/squirrel/pushed_loop.jan"] = 11,
+        ["anims/thistles/act1_loop.jan"] = 5,
+        ["anims/ultracoach/ultracoachflycycle.jan"] = 7
+    }
+
+)lua"
+R"lua(    -- who: "local" or a puppet id. Moves a third of the way each time, so a change of animation
+    -- doesn't make the character jump.
+    function __psycoop_ground_lift(who, anim, visualScale)
+        local pct = __psycoop_player_scale_pct or 100
+        if pct < 50 then pct = 50 elseif pct > 175 then pct = 175 end
+        local want = (__psycoop_anim_lift[anim or ""] or 0) * (visualScale or 1.0) * pct / 100.0
+        local now = __psycoop_lift_now[who]
+        if now then
+            now = now + (want - now) * 0.34
+            if now - want < 0.5 and want - now < 0.5 then now = want end
+        else
+            now = want
+        end
+        __psycoop_lift_now[who] = now
+        return now
     end
 
     function __psycoop_apply_player_scale()
