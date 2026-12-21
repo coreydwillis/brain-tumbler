@@ -1068,6 +1068,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         pkg_path = work_resource_dir.parent_path() / "Psychonautsdata2.pkg";
     }
     std::ifstream pkg_in(pkg_path, std::ios::binary);
+    // Stays false if any animation the game has could not be copied, so the next launch tries again.
+    // An animation that no .apf lists is not a failure: that copy of the game doesn't have it.
+    bool anims_copied = pkg_in.is_open();
     if (pkg_in.is_open()) {
         struct AnimSource {
             const char* apf_name;
@@ -1608,6 +1611,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         for (const auto& kv : anims_by_apf) {
             std::vector<std::uint8_t> apf;
             const bool loaded_apf = detail::read_file_bytes(pack_dir / kv.first, apf);
+            if (!loaded_apf && std::filesystem::exists(pack_dir / kv.first, ec)) anims_copied = false;
             const auto idx = loaded_apf ? detail::index_apf_anims(apf)
                                         : std::unordered_map<std::string, detail::ApfAnimEntry>{};
             for (const auto& anim_rel : kv.second) {
@@ -1622,10 +1626,11 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
                 pkg_in.clear();
                 pkg_in.seekg(static_cast<std::streamoff>(ait->second.pkg_offset), std::ios::beg);
                 if (pkg_in.read(reinterpret_cast<char*>(buf.data()),
-                                static_cast<std::streamsize>(ait->second.pkg_size))) {
-                    if (detail::write_file_bytes(out_anim, buf.data(), buf.size())) {
-                        ++stats.anims_written;
-                    }
+                                static_cast<std::streamsize>(ait->second.pkg_size)) &&
+                    detail::write_file_bytes(out_anim, buf.data(), buf.size())) {
+                    ++stats.anims_written;
+                } else {
+                    anims_copied = false;
                 }
             }
         }
@@ -1635,7 +1640,10 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
                 if (missing_anims.empty()) break;
                 if (!entry.is_regular_file() || entry.path().extension() != ".apf") continue;
                 std::vector<std::uint8_t> apf;
-                if (!detail::read_file_bytes(entry.path(), apf)) continue;
+                if (!detail::read_file_bytes(entry.path(), apf)) {
+                    anims_copied = false;
+                    continue;
+                }
                 const auto idx = detail::index_apf_anims(apf);
                 for (auto it = missing_anims.begin(); it != missing_anims.end();) {
                     auto ait = idx.find(*it);
@@ -1644,10 +1652,11 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
                         pkg_in.clear();
                         pkg_in.seekg(static_cast<std::streamoff>(ait->second.pkg_offset), std::ios::beg);
                         if (pkg_in.read(reinterpret_cast<char*>(buf.data()),
-                                        static_cast<std::streamsize>(ait->second.pkg_size))) {
-                            if (detail::write_file_bytes(work_resource_dir / *it, buf.data(), buf.size())) {
-                                ++stats.anims_written;
-                            }
+                                        static_cast<std::streamsize>(ait->second.pkg_size)) &&
+                            detail::write_file_bytes(work_resource_dir / *it, buf.data(), buf.size())) {
+                            ++stats.anims_written;
+                        } else {
+                            anims_copied = false;
                         }
                         it = missing_anims.erase(it);
                     } else {
@@ -1780,7 +1789,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "phantom" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
-    if (has_meshes && has_anims) {
+    if (has_meshes && has_anims && anims_copied) {
         const std::string tag = "psycoopdx-character-cache-v15\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
