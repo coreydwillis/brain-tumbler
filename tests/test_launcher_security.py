@@ -348,6 +348,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(parse_online_invite("CAMP-482@relay.example.com:27779"), ("CAMP-482", "relay.example.com", 27779))
         self.assertEqual(parse_online_invite("psycoop://relay.example.com:27779/CAMP-482"), ("CAMP-482", "relay.example.com", 27779))
         self.assertIsNone(parse_online_invite("CAMP-482@27779"))
+        self.assertEqual(parse_online_invite("CAMP-482@relay.example.com:27779#ABCD-EFGH-JKLM-NPQR"),
+                         ("CAMP-482", "relay.example.com", 27779))
 
         online_inv = classify_join_target("CAMP-482@relay.example.com:27779", "")
         self.assertEqual(online_inv.kind, "room_code")

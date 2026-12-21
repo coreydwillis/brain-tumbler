@@ -167,7 +167,8 @@ PsyNet::~PsyNet() = default;
 void PsyNet::reset() { state.reset(); }
 
 std::string PsyNet::fingerprint_of(const std::uint8_t* pk) {
-    // 80 bits of a keyed hash of the host key, in an alphabet without look-alike characters.
+    // 80 bits of a BLAKE2-based hash of the host key (unkeyed, with the context "PsyNetFP" for
+    // domain separation), in an alphabet without look-alike characters.
     static constexpr char alphabet[] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     std::uint8_t digest[hydro_hash_BYTES]{};
     hydro_hash_hash(digest, sizeof digest, pk, hydro_kx_PUBLICKEYBYTES, "PsyNetFP", nullptr);
