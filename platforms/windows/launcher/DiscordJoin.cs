@@ -17,7 +17,7 @@ namespace PsyCoopDX
     {
         // The Discord application that shows as "Playing PsyCoopDX". Public, not a secret. Empty keeps
         // Discord joins off. Keep in step with src/net/discord_presence.h and the other launchers.
-        public const string AppId = "";
+        public const string AppId = "1584431679290875946";
 
         const int OpHandshake = 0, OpFrame = 1, OpClose = 2, OpPing = 3, OpPong = 4;
         const int MaxFrameBytes = 64 * 1024;

@@ -2,8 +2,6 @@
 
 psycoopdx shows your game in Discord and lets friends join with one click, the same way Mario 64 Co-op (sm64coopdx) does.
 
-> **Not switched on yet.** Discord support is built in, but it stays off until the project's Discord application is set up. See [Setting up the Discord application](#setting-up-the-discord-application-maintainers).
-
 ## For players
 
 When you're in an online (PsyNet) room and the Discord desktop app is running:
@@ -26,7 +24,7 @@ Discord invites need the Discord desktop app. The browser version of Discord can
 
 ## Setting up the Discord application (maintainers)
 
-Discord shows the game under a Discord application that the project owns. Until its Application ID is set, Discord support stays off.
+Discord shows the game under a Discord application that the project owns. The PsyCoopDX application is already set up (Application ID `1584431679290875946`). These steps are for a fork that needs its own.
 
 1. Go to the [Discord Developer Portal](https://discord.com/developers/applications), choose **New Application**, and name it **PsyCoopDX** (this is the name players see after "Playing").
 2. Under **Rich Presence → Art Assets**, upload the app icon (`packaging/psycoopdx-256.png` scaled to 512×512 works) with the key `logo`.

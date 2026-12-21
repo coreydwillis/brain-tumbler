@@ -27,7 +27,7 @@ from .network_helpers import parse_online_invite
 # The Discord application that shows as "Playing PsyCoopDX". Its ID is public, not a secret.
 # Empty keeps Discord joins off. Keep in step with src/net/discord_presence.h and the Windows and
 # macOS launchers (tests/test_launcher_security.py checks that they match).
-DISCORD_APP_ID = ""
+DISCORD_APP_ID = "1584431679290875946"
 
 OP_HANDSHAKE = 0
 OP_FRAME = 1

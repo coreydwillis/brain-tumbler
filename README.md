@@ -151,7 +151,7 @@ Yes. psycoopdx supports Lua scripts, much like sm64coopdx. See the [Modding guid
 
 - **[Documentation Home](docs/README.md)** has every guide in one place.
 - **[Dedicated Server](docs/dedicated-server.md)** covers running a room where the host doesn't play, including headless Linux servers.
-- **[Discord Invites](docs/discord.md)** covers one-click Join and Invite to Join from Discord, which are built in but not switched on yet.
+- **[Discord Invites](docs/discord.md)** covers one-click Join and Invite to Join from Discord.
 - **[Host Admin Guide](docs/server-admin-guide.md)** covers in-game host commands, player voting, and Always-On Host Mode.
 - **[How psycoopdx Works](docs/how-it-works.md)** explains the technical details: how it hooks into the game, how syncing works, networking, and more.
 - **[Troubleshooting](docs/troubleshooting.md)** covers common problems and how to report a bug.
