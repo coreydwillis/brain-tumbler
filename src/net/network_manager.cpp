@@ -1470,9 +1470,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             // first player to join an empty room loads the level it's running.
             session_.network_players()[local_global_index_].level_code.clear();
             session_.recompute_area_hosts();
-            if (!current_level.empty() && !is_intro_or_menu_level(current_level)) {
-                session_.global_sync_table().set("serverLevel", current_level);
-            }
+            // In a menu there's no level to send them to, so don't leave the old one behind.
+            const bool in_level = !current_level.empty() && !is_intro_or_menu_level(current_level);
+            session_.global_sync_table().set("serverLevel", in_level ? current_level : std::string());
         } else {
             session_.network_players()[local_global_index_].level_code = current_level;
             session_.recompute_area_hosts();

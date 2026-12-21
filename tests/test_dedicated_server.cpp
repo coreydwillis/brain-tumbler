@@ -263,6 +263,28 @@ int main() {
     assert(!caught(late));
     c3.stop();
 
+    // In a menu the server has no level for joiners to load
+    host_ad.level_code = "STMU";
+    run(5, false, false);
+    {
+        auto sl = host.session().global_sync_table().get("serverLevel");
+        assert(sl && std::holds_alternative<std::string>(*sl) && std::get<std::string>(*sl).empty());
+    }
+
+    // With nobody connected, the server is never handed the bomb or the bounty
+    {
+        CoopNetworkManager empty;
+        GameModeManager egm;
+        MockEngineAdapter ead;
+        empty.set_dedicated_server(true);
+        assert(empty.start_host(0, "Empty"));
+        egm.start_hot_potato(empty, &ead, "CASA", 15.0f);
+        egm.start_bounty_hunt(empty, &ead, "CASA", 60.0f, 250);
+        assert(egm.current_mode(empty) != GameMode::HotPotato && egm.current_mode(empty) != GameMode::BountyHunt);
+        assert(!egm.round_in_progress(empty));
+        empty.stop();
+    }
+
     host.stop();
     c1.stop();
     c2.stop();

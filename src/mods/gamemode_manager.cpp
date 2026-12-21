@@ -23,6 +23,16 @@ bool mode_player(const CoopNetworkManager& net, Index idx) {
 
 std::string anchor_level(const CoopNetworkManager& net) { return net.anchor_level(); }
 
+// Modes that hand one player a role can't start on a dedicated server that nobody has joined:
+// slot 0 would get the role.
+bool nobody_to_play(const CoopNetworkManager& net, EngineAdapter* adapter) {
+    for (std::size_t i = 0; i < kMaxPlayers; ++i) {
+        if (net.is_mode_player(i)) return false;
+    }
+    if (adapter) adapter->show_hud_message("[psycoopdx] Wait for a player to join before starting this mode.");
+    return true;
+}
+
 bool is_player_seeker(const CoopNetworkManager& net, std::uint8_t idx) {
     auto val = net.session().player_sync_table(idx).get("isSeeker");
     return val.has_value() && std::holds_alternative<bool>(*val) && std::get<bool>(*val);
@@ -3055,6 +3065,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
     if (cmd == "/invite") {
         if (adapter) {
             int count = 0;
+            const std::string cap = "/" + std::to_string(net.server_is_dedicated() ? kMaxPlayers - 1 : kMaxPlayers);
             for (std::size_t i = 0; i < kMaxPlayers; ++i) {
                 if (net.is_mode_player(i)) ++count;   // a dedicated server isn't a player
             }
@@ -3063,18 +3074,18 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                 if (!invite.empty()) {
                     // The part after # lets friends check they reached this game and not a stand-in.
                     adapter->show_hud_message("[psycoopdx] Invite: " + invite + " (" + std::to_string(count) +
-                                              "/16 players)");
+                                              cap + " players)");
                 } else {
                     adapter->show_hud_message("[psycoopdx] Online Room Code: " + net.room_code() +
                                               " (UDP:" + std::to_string(net.local_port()) + ", " +
-                                              std::to_string(count) + "/16 players)" +
+                                              std::to_string(count) + cap + " players)" +
                                               (net.relay_host_verified() ? ", host verified" : ""));
                 }
             } else if (net.role() == NetworkRole::Host) {
                 adapter->show_hud_message("[psycoopdx] Hosting LAN on UDP:" + std::to_string(net.local_port()) +
-                                          " (" + std::to_string(count) + "/16 players; visible on Join tab)");
+                                          " (" + std::to_string(count) + cap + " players; visible on Join tab)");
             } else {
-                adapter->show_hud_message("[psycoopdx] Connected to session (" + std::to_string(count) + "/16 players)");
+                adapter->show_hud_message("[psycoopdx] Connected to session (" + std::to_string(count) + cap + " players)");
             }
         }
         return true;
@@ -5136,7 +5147,7 @@ void GameModeManager::start_hot_potato(CoopNetworkManager& net,
                                        EngineAdapter* adapter,
                                        const std::string& arena_level,
                                        float fuse_seconds) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
     if (mode_ != GameMode::HotPotato) {
         round_number_ = 0;
     }
@@ -6010,7 +6021,7 @@ void GameModeManager::start_bounty_hunt(CoopNetworkManager& net,
                                         const std::string& arena_level,
                                         float round_seconds,
                                         std::int64_t score_goal) {
-    if (net.role() != NetworkRole::Host) return;
+    if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
     if (mode_ != GameMode::BountyHunt) {
         round_number_ = 0;
     }
