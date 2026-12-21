@@ -252,7 +252,7 @@ The Flatpak runs on `org.gnome.Platform` with the `org.freedesktop.Platform.Comp
 | Linux `.deb` and Arch | `psycoopdx-launcher`, then its Flatpak | `psycoopdx-launcher --game-dir <folder>` or `flatpak run` |
 | Linux Flatpak | Its Flatpak | Opens `psycoop://menu` |
 
-The Flatpak is sandboxed and can't start other programs, so it opens a link instead. PsyCoopDX understands `psycoop://menu` from 1.9.0, and the launcher asks you to update an older one. On macOS, versions before 1.9.0 ignore the folder and use the game they find themselves.
+The Flatpak is sandboxed and can't start other programs, so it opens a link instead. PsyCoopDX understands `psycoop://menu` from 1.9.0, and the launcher asks you to update an older one. On other systems, a version before 1.9.0 may open its own launcher window first, and on macOS it ignores the folder and finds the game itself.
 
 **When it's off**, the game starts on its own. On Windows, the launcher also makes sure multiplayer isn't switched on by an older PsyCoopDX's file in the game folder.
 
