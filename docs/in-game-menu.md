@@ -47,15 +47,21 @@ From left to right:
   - **Search** shows only rooms whose name, host, mode, world or code contains what you type. **Show** hides full rooms, or full and password rooms. **Sort** puts the most players or the name first. Rooms with another version of PsyCoopDX always come last. Each room shows its players (like **2/8 PLAYERS**), **FULL**, or **OTHER VERSION**, and a line separates the games from the controls above them and from Back.
   - On a room, Left and Right move ten rooms at a time.
 - **Character & Options** has three rows above the characters: Your Name, **Options** and **Help**.
-  - **Options**: Psychic Compass radar, compact HUD, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Automatic Updates**. With automatic updates off, **Install vX Next Start** appears when there's a new version.
+  - **Options**: Psychic Compass radar, compact HUD, **UI Scale**, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Automatic Updates**. With automatic updates off, **Install vX Next Start** appears when there's a new version.
   - **Help**: how to play together, the hotkeys for this system, and the main chat commands. Type `/help` in chat for all of them.
 - **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
 
 Raz jumps through the door once hosting or connecting has worked. If it fails, he stays in the menu.
 
+## UI Size
+
+The menus and the HUD size themselves to the screen. They're laid out for 1280x720 and drawn bigger or smaller to match: 1.5 times at 1080p, 2 times at 1440p and 3 times at 4K, and smaller below 720p (down to three quarters). They never get so big that a menu stops fitting on the screen.
+
+**UI Scale** in Options changes that size: 50%, 75%, 90%, 100%, 110%, 125%, 150%, 175% or 200% of the automatic size. 100% (Auto) is the automatic size. Left and Right change it, and Enter steps it up. It applies straight away, on the brain and during play, and it's saved with the other Options. `ui_scale` in `psycoopdx.ini`, or `PSYCOOP_UI_SCALE`, sets it too.
+
 ## Controls
 
-Up and Down (or W and S) pick, Enter confirms, Esc goes back. Left and Right (or A and D) change a Host setting, or move ten characters at a time. The panels need a keyboard. A controller still works for walking to a door and choosing it.
+Up and Down (or W and S) pick, Enter confirms, Esc goes back. Left and Right (or A and D) change a Host setting, a Rule or UI Scale, or move ten characters at a time. The panels need a keyboard. A controller still works for walking to a door and choosing it.
 
 ## Saved Choices
 
