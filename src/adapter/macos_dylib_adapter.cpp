@@ -983,6 +983,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
             g_hud().set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
             g_hud().set_chat_overlay(chat_state);
             g_hud().set_quick_menu(menu_state);
+            g_hud().set_ui_scale(s.brain_menu.ui_scale());
         }
     }
     g_hud().render_if_available();

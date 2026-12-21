@@ -16,6 +16,7 @@
 #include <windows.h>
 
 #include "ui/mode_hud_types.h"
+#include "ui/ui_scale.h"
 
 #include <algorithm>
 #include <cctype>
@@ -76,6 +77,16 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         if (quick_menu_ != menu) {
             quick_menu_ = menu;
+            dirty_ = true;
+        }
+    }
+
+    // UI Scale in percent (src/ui/ui_scale.h). 100 follows the screen size.
+    void set_ui_scale(int percent) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const int valid = valid_ui_scale(percent);
+        if (ui_scale_percent_ != valid) {
+            ui_scale_percent_ = valid;
             dirty_ = true;
         }
     }
@@ -545,12 +556,14 @@ private:
         ModeHudPanel mp;
         ChatOverlayState chat;
         QuickMenuOverlayState qmenu;
+        int ui_scale_percent = kUiScaleDefault;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             status = status_line_;
             mp = mode_panel_;
             chat = chat_overlay_;
             qmenu = quick_menu_;
+            ui_scale_percent = ui_scale_percent_;
             for (const auto& m : messages_) {
                 lines.push_back(m.text);
             }
@@ -580,12 +593,12 @@ private:
 
         RECT bg{};
         GetClientRect(hwnd, &bg);
-        const int w = std::max(1, static_cast<int>(bg.right - bg.left));
-        const int h = std::max(1, static_cast<int>(bg.bottom - bg.top));
+        const int pw = std::max(1, static_cast<int>(bg.right - bg.left));
+        const int ph = std::max(1, static_cast<int>(bg.bottom - bg.top));
 
         // Double-buffer offscreen to eliminate any GDI flicker during live score/radar updates
         HDC hdc = CreateCompatibleDC(screen_dc);
-        HBITMAP back_bmp = hdc ? CreateCompatibleBitmap(screen_dc, w, h) : nullptr;
+        HBITMAP back_bmp = hdc ? CreateCompatibleBitmap(screen_dc, pw, ph) : nullptr;
         HGDIOBJ old_bmp = (hdc && back_bmp) ? SelectObject(hdc, back_bmp) : nullptr;
         HDC target_dc = (hdc && back_bmp) ? hdc : screen_dc;
 
@@ -608,6 +621,16 @@ private:
         HBRUSH clear_brush = CreateSolidBrush(kTransparentKey);
         FillRect(target_dc, &bg, clear_brush);
         DeleteObject(clear_brush);
+
+        // Everything below is laid out for a 1280x720 screen and drawn scaled to the real one, so it
+        // grows with higher resolutions, shrinks with lower ones, and follows the UI Scale setting.
+        // GDI scales the text with the world transform, so Consolas stays sharp at any size.
+        const float ui_scale = ui_scale_factor(pw, ph, ui_scale_percent);
+        const int prev_graphics_mode = SetGraphicsMode(target_dc, GM_ADVANCED);
+        XFORM scale_xf{ui_scale, 0.0f, 0.0f, ui_scale, 0.0f, 0.0f};
+        const bool scaled = prev_graphics_mode != 0 && SetWorldTransform(target_dc, &scale_xf) != 0;
+        const int w = scaled ? std::max(1, static_cast<int>(static_cast<float>(pw) / ui_scale)) : pw;
+        const int h = scaled ? std::max(1, static_cast<int>(static_cast<float>(ph) / ui_scale)) : ph;
 
         auto draw_card = [](HDC dc, int cx, int cy, int cw, int ch, COLORREF acc) {
             RECT r{cx, cy, cx + cw, cy + ch};
@@ -1345,9 +1368,12 @@ private:
         }
 
         if (old_font) SelectObject(target_dc, old_font);
+        // Back to plain pixels before copying, or BitBlt would scale the picture a second time
+        if (scaled) ModifyWorldTransform(target_dc, nullptr, MWT_IDENTITY);
+        if (prev_graphics_mode != 0) SetGraphicsMode(target_dc, prev_graphics_mode);
 
         if (hdc && back_bmp) {
-            BitBlt(screen_dc, 0, 0, w, h, hdc, 0, 0, SRCCOPY);
+            BitBlt(screen_dc, 0, 0, pw, ph, hdc, 0, 0, SRCCOPY);
             SelectObject(hdc, old_bmp);
             DeleteObject(back_bmp);
             DeleteDC(hdc);
@@ -1365,6 +1391,7 @@ private:
     ModeHudPanel mode_panel_;
     ChatOverlayState chat_overlay_;
     QuickMenuOverlayState quick_menu_;
+    int ui_scale_percent_ = kUiScaleDefault;
     bool dirty_ = true;
     HWND overlay_hwnd_ = nullptr;
     HWND game_hwnd_ = nullptr;
