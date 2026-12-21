@@ -39,7 +39,7 @@ From left to right:
   | Group | Rules |
   | :--- | :--- |
   | Co-op Campaign only | Save slot, unlock all PSI powers, unlock all key items, unlock all 48 areas, opening story movie |
-  | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, caught hiders become seekers, tag-back shield and target score |
+  | Timed modes | Round length, and for some modes the hiding countdown, starting seekers, the seeker start map (Hide & Seek), caught hiders become seekers, tag-back shield and target score |
   | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
   | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, always-on host |
 - **Join** opens on public online rooms from the PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Local Servers** for games on your network, or choose **Join by Code** to enter a room code, invite or address. **Online Servers** takes you back to the public list.
@@ -69,7 +69,7 @@ These choices win over any the old launcher saved. The password isn't saved. Del
 ## Not Built Yet
 
 - Controller and mouse input in the panels
-- The seeker start map, and each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
+- Each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
 - A Discord Join while the game is already running, and the other launcher options listed in [#155](https://github.com/coreydwillis/psycoopdx/issues/155)
 - Dedicated servers ([#142](https://github.com/coreydwillis/psycoopdx/issues/142)). The in-game Host door always starts a lobby where you play. `psycoopdx-server` on Linux still runs one
 
