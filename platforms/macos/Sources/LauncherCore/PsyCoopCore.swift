@@ -783,11 +783,13 @@ public enum NetworkUtils {
     }
 
     public static func parseOnlineInvite(_ rawInput: String) -> (roomCode: String, host: String, port: UInt16)? {
-        let s = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !s.isEmpty, s.count <= 160,
-              !s.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
+        let raw = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty, raw.count <= 160,
+              !raw.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
             return nil
         }
+        // A "#FINGERPRINT" suffix pins the host's key; classifyJoinTarget reads it.
+        let s = splitHostFingerprint(raw).rest
         let codeAllowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
         func isValidCode(_ c: String) -> Bool {
             c.count >= 2 && c.count <= 32 && !c.allSatisfy(\.isNumber) && c.unicodeScalars.allSatisfy { codeAllowed.contains($0) }

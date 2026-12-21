@@ -180,6 +180,7 @@ final class LauncherCoreTests: XCTestCase {
         XCTAssertEqual(onlineAt?.host, "relay.example.com")
         XCTAssertEqual(onlineAt?.port, 27779)
 
+        XCTAssertEqual(NetworkUtils.parseOnlineInvite("CAMP-482@relay.example.com:27779#ABCD-EFGH-JKLM-NPQR")?.host, "relay.example.com")
         let onlineURI = NetworkUtils.parseOnlineInvite("psycoop://relay.example.com:27779/CAMP-482")
         XCTAssertEqual(onlineURI?.roomCode, "CAMP-482")
         XCTAssertEqual(onlineURI?.host, "relay.example.com")
