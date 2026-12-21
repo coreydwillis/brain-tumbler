@@ -674,7 +674,8 @@ void test_join_browser() {
 
     p.open_door(kJoinDoor);
     PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
-    PSY_CHECK(p.list.items == (std::vector<std::string>{"Local Servers", "Join by Code", "Back"}));
+    PSY_CHECK(p.list.items == (std::vector<std::string>{"Local Servers", "Join by Code", "Search: Everything",
+                                                        "Show: All Games", "Sort: Most Players", "Back"}));
     wait_for_list("No public games right now.");
 
     p.press(&OverlayKeySnapshot::enter);
@@ -713,7 +714,11 @@ void test_join_browser() {
     register_room("CAMP-483", "0", "Private Camp");
 
     wait_for_list("Public games on PsyNet");
-    PSY_CHECK(p.list.items.size() == 4 && p.list.items[2] == "Online Camp" && p.list.shortcuts[2] == "2/8");
+    PSY_CHECK(p.list.items.size() == 7 && p.list.items[5] == "Online Camp - Co-op Campaign, Campgrounds" &&
+              p.list.shortcuts[5] == "2/8 PLAYERS");
+    // Lines before the games and before Back
+    PSY_CHECK(p.list.section_breaks.size() == 7 && !p.list.section_breaks[5].empty() && !p.list.section_breaks[6].empty() &&
+              p.list.section_breaks[4].empty());
     PSY_CHECK(p.list.items[p.list.selected_index] == "Back");
     p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
@@ -724,6 +729,98 @@ void test_join_browser() {
     p.frames(4);
     p.open_door(kJoinDoor);
     PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
+}
+
+// A mode or world this version doesn't know still shows, by the room's own word for it
+void test_room_label() {
+    OnlineLobby room;
+    room.name = "Future Fun";
+    room.mode = "zero_gravity";
+    room.level = "ZZZZ";
+    PSY_CHECK(BrainMenu::room_label(room) == "Future Fun - zero_gravity, ZZZZ");
+    room.mode = "tag";
+    room.level = "CAMA";
+    room.has_password = true;
+    PSY_CHECK(BrainMenu::room_label(room) == "Future Fun - Psychic Tag, Campgrounds  (password)");
+    room.mode.clear();
+    room.level.clear();
+    room.has_password = false;
+    PSY_CHECK(BrainMenu::room_label(room) == "Future Fun");
+}
+
+void test_online_filter() {
+    PsyCoopRelayServer relay;
+    PSY_CHECK(relay.start(0));
+    CoopConfig cfg = base_config(27964);
+    cfg.relay_host = "127.0.0.1";
+    cfg.relay_port = relay.local_port();
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_online_filter.ini").string();
+    std::remove(file.c_str());
+    UdpTransport host;
+    PSY_CHECK(host.bind(0));
+    const auto room = [&](const std::string& code, int players, const std::string& mode, const std::string& level,
+                          const std::string& password, const std::string& name) {
+        const std::string msg = "PSYRELAY1|REGISTER3|" + code + "|" + std::to_string(players) + "|8|" + mode + "|" + level +
+                                "|Raz|1|" + password + "|" + name + "|psychonauts|" + std::to_string(kProtocolVersion);
+        PSY_CHECK(host.send_to({"127.0.0.1", cfg.relay_port}, {msg.begin(), msg.end()}));
+        relay.poll_once();
+    };
+    room("CAMP-101", 2, "coop", "CAMA", "0", "Camp Friends");
+    room("MILK-202", 8, "hide_and_seek", "MMI1", "0", "Full Milkman");
+    room("LOCK-303", 5, "tag", "CAMA", "1", "Locked Tag");
+    {
+        Player p(cfg, 1, file);
+        p.open_door(kJoinDoor);
+        for (int i = 0; i < 400 && p.list.items.size() < 9; ++i) {
+            relay.poll_once();
+            p.frame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        PSY_CHECK(p.list.items.size() == 9);
+        // Most players first
+        PSY_CHECK(p.list.items[5].rfind("Full Milkman - Hide & Seek, Milkman Conspiracy", 0) == 0);
+        PSY_CHECK(p.list.shortcuts[5] == "FULL");
+        PSY_CHECK(p.list.items[6] == "Locked Tag - Psychic Tag, Campgrounds  (password)");
+        PSY_CHECK(p.list.items[7].rfind("Camp Friends", 0) == 0);
+
+        for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down); // Show
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.items[3] == "Show: Has Room" && p.list.items.size() == 8);
+        PSY_CHECK(p.list.subtitle == "Showing 2 of 3 public games");
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.items[3] == "Show: Has Room, No Password" && p.list.items.size() == 7);
+        PSY_CHECK(p.list.items[5].rfind("Camp Friends", 0) == 0);
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.items[3] == "Show: All Games" && p.list.items.size() == 9);
+
+        p.press(&OverlayKeySnapshot::down); // Sort
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[4] == "Sort: Name" && p.list.items[5].rfind("Camp Friends", 0) == 0);
+
+        p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::up); // Search
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.chat.open && p.chat.prompt_title == "SEARCH GAMES");
+        p.type("milkman");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[2] == "Search: milkman" && p.list.items.size() == 7 && p.list.selected_index == 2);
+        PSY_CHECK(p.list.items[5].rfind("Full Milkman", 0) == 0);
+        p.press(&OverlayKeySnapshot::enter); // every room's host is Raz, so a host search finds all three
+        for (int i = 0; i < 7; ++i) p.press(&OverlayKeySnapshot::backspace);
+        p.type("raz");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[2] == "Search: raz" && p.list.items.size() == 9);
+        p.press(&OverlayKeySnapshot::enter);
+        p.type("zzz"); // "razzzz" matches nothing
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items.size() == 6 && p.list.subtitle == "No games match. Change Search or Show to see all 3.");
+    }
+    {
+        Player p(cfg, 1, file); // Show and Sort are saved, Search isn't
+        p.open_door(kJoinDoor);
+        PSY_CHECK(p.list.items[2] == "Search: Everything" && p.list.items[4] == "Sort: Name");
+    }
+    std::remove(file.c_str());
 }
 
 void test_host_and_join() {
@@ -839,6 +936,8 @@ int main() {
     test_no_dedicated_from_menu();
     test_options_and_help();
     test_join_browser();
+    test_room_label();
+    test_online_filter();
     test_host_and_join();
     test_cancel_join();
     test_other_modes();
