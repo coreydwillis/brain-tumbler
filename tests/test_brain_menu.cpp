@@ -1,6 +1,7 @@
 // Runs the brain menu's game script in Lua 5.4 against a stand-in for the game's own menu level, and
 // hosts and joins for real on this computer.
 #include "adapter/lua_bridge_script.h"
+#include "net/relay_server.h"
 #include "ui/brain_menu.h"
 
 extern "C" {
@@ -8,8 +9,11 @@ extern "C" {
 #include "lualib.h"
 }
 
+#include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <thread>
 
@@ -34,6 +38,9 @@ constexpr const char* kLevel = R"lua(
     function RegisterTriggerVolume(ls, name) triggers[name] = 1 end
     function PauseMenuControlHandler(n) paused = n end
     function MainMenuProcessSelection(n) picked = n end
+    turned = {8, 90, -5} -- Raz leans with the curve of the brain
+    function GetOrientation(e) return turned[1], turned[2], turned[3] end
+    function SetOrientation(e, x, y, z) turned = {x, y, z} end
     function new_level(saved_game)
         triggers = {tv_door1 = 1, tv_door4 = 1}
         local ls = {Doors = {[1] = {}, [4] = {}}, DoorCrackedIdleAnim = {"a", "b", "c", "d"}, bStartPressed = 1}
@@ -56,6 +63,13 @@ constexpr const char* kLevel = R"lua(
     Global = {StringTable = {Global = {GLZZ001TO = "New Game", GLZZ004TO = "Press /AButton/ for Options"}},
               player = {doNothing = function() raz = "Nothing" end, setNewAction = function(self, a) raz = a end}}
 )lua";
+
+bool new_games_have_raz = true;
+
+// Left to right: Join, Choose a Character, Host, then the game's own Options
+constexpr int kJoinDoor = 1;
+constexpr int kPlayerDoor = 2;
+constexpr int kHostDoor = 3;
 
 class MenuGame final : public EngineAdapter {
 public:
@@ -90,6 +104,11 @@ public:
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string& code) override { warped = code; }
+    bool set_local_character(CharacterId c) override {
+        if (!has_player) return false;
+        shown.push_back(c);
+        return true;
+    }
     bool execute_game_lua(const std::string& chunk) override {
         if (chunk.find("brain_menu") != std::string::npos || chunk.find("menu_door") != std::string::npos) run(chunk);
         return true;
@@ -103,6 +122,8 @@ public:
 
     std::string level = "STMU";
     std::string warped;
+    bool has_player = new_games_have_raz;
+    std::vector<CharacterId> shown;
     lua_State* L;
 };
 
@@ -114,14 +135,16 @@ struct Player {
     QuickMenuOverlayState list;
     std::vector<CoopConfig> started;
 
-    explicit Player(CoopConfig cfg, int saved_game = 1) {
+    explicit Player(CoopConfig cfg, int saved_game = 1, const std::string& settings = "") {
         cfg.mode = "menu";
         game.run("new_level(" + std::to_string(saved_game) + ")");
+        menu.set_settings_file(settings);
         menu.configure(cfg, [this](const CoopConfig& c) {
             started.push_back(c);
             net.configure_world_entry(c.skip_intro, c.keep_cutscenes, c.start_level);
             net.configure_lobby_options(c.server_name, c.lobby_password, c.public_listing);
             if (c.mode == "host") return net.start_host(c.port, c.player_name);
+            if (uses_relay(c)) return net.start_client_via_relay(c.relay_host, c.relay_port, c.room_code, c.player_name);
             return net.start_client(c.host_ip, c.port, c.player_name);
         });
         frames(3);
@@ -196,7 +219,7 @@ void test_doors() {
     for (int saved_game : {0, 1}) {
         Player p(base_config(27950), saved_game);
         MenuGame& g = p.game;
-        PSY_CHECK(g.get("Global.StringTable.Global.GLZZ001TO") == "Press /AButton/ to Host a Game");
+        PSY_CHECK(g.get("Global.StringTable.Global.GLZZ001TO") == "Press /AButton/ to Join a Game");
         PSY_CHECK(g.get("Global.StringTable.Global.GLZZ004TO") == "Press /AButton/ for Options");
         // Doors 2 and 3 are there with and without a saved game
         PSY_CHECK(g.get("Global.levelScript.Doors[2] and Global.levelScript.Doors[3] and triggers.tv_door2 and triggers.tv_door3") == "1");
@@ -230,7 +253,7 @@ void test_doors() {
         // Going back to the menu level makes a new script object
         g.run("new_level(0)");
         p.frames(4);
-        p.open_door(1);
+        p.open_door(kHostDoor);
         PSY_CHECK(p.menu.is_open());
     }
 }
@@ -238,7 +261,7 @@ void test_doors() {
 void test_held_key_and_player() {
     Player p(base_config(27951));
     // The key that picked the door is still down when the panel opens. It mustn't start hosting.
-    p.game.run("Global.levelScript.currentDoor = 1; Global.levelScript:onItemSelected(1)");
+    p.game.run("Global.levelScript.currentDoor = " + std::to_string(kHostDoor) + "; Global.levelScript:onItemSelected(1)");
     OverlayKeySnapshot enter;
     enter.enter = true;
     for (int i = 0; i < 8; ++i) p.frame(enter);
@@ -247,30 +270,254 @@ void test_held_key_and_player() {
     p.press(&OverlayKeySnapshot::escape);
     p.frames(4);
 
-    p.open_door(3);
+    const auto& all = CharacterRegistry::builtins();
+    p.open_door(kPlayerDoor);
+    PSY_CHECK(p.list.items[0] == "Your Name: Raz" && p.list.selected_index == 1 && p.list.shortcuts[1] == "PICKED");
+    PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == CharacterId::Raz);
     p.press(&OverlayKeySnapshot::down);
-    PSY_CHECK(p.list.selected_index == 1);
+    PSY_CHECK(p.list.selected_index == 2);
+    PSY_CHECK(p.list.subtitle == "On the brain: " + all[1].display_name + "  (2 of " + std::to_string(all.size()) + ")");
+    // Scrolling past doesn't load each model. Stopping on one shows it, turning.
+    PSY_CHECK(p.game.shown.back() == CharacterId::Raz);
+    p.frames(6);
+    PSY_CHECK(p.game.shown.back() == all[1].id);
+    PSY_CHECK(p.game.get("turned[2]") != "90");
+    // Upright while it turns, or it would swing into the brain
+    PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
+    // Going back shows the picked character again and turns Raz back
+    p.press(&OverlayKeySnapshot::escape);
+    p.frames(4);
+    PSY_CHECK(p.game.shown.back() == CharacterId::Raz && p.game.get("turned[2]") == "90");
+    PSY_CHECK(p.game.get("turned[1]") == "8" && p.game.get("turned[3]") == "-5");
+
+    p.open_door(kPlayerDoor);
+    p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(!p.menu.is_open() && p.menu.character() == CharacterRegistry::builtins()[1].short_name);
+    PSY_CHECK(!p.menu.is_open() && p.menu.character() == all[1].short_name);
+    p.frames(2);
+    PSY_CHECK(p.game.shown.back() == all[1].id); // and it stays on the brain
+
+    // Changing the name
+    p.open_door(kPlayerDoor);
+    PSY_CHECK(p.list.selected_index == 2); // opens on the picked character
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.chat.open && p.chat.prompt_title == "YOUR NAME" && p.chat.input_text == "Raz");
+    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::backspace);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.chat.open && p.chat.recent_lines[0].find("empty") != std::string::npos);
+    p.type("lili");
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.open && p.list.items[0] == "Your Name: lili" && p.menu.choices().player_name == "lili");
+
+    // No Raz yet, such as on the title screen: it tries again until there is one
+    new_games_have_raz = false;
+    Player q(base_config(27957));
+    new_games_have_raz = true;
+    q.frames(12);
+    PSY_CHECK(q.game.shown.empty());
+    q.game.has_player = true;
+    q.frames(12);
+    PSY_CHECK(q.game.shown.size() == 1 && q.game.shown[0] == CharacterId::Raz);
 }
 
 void test_online_choices() {
     CoopConfig cfg = base_config(27952);
     cfg.relay_host = "relay.example.com";
     Player p(cfg);
-    p.open_door(1);
-    PSY_CHECK(p.list.items.size() == 3 && p.list.shortcuts[1] == "OFF"); // no room code: a local game
-    p.press(&OverlayKeySnapshot::down);
+    p.open_door(kHostDoor);
+    // Start, Mode, Story, Online, Room Name, Password, Rules, Back. The story starts at camp, so there's
+    // no world to pick. No room code: a local game.
+    PSY_CHECK(p.list.items.size() == 8 && p.list.items[3] == "Play Online" && p.list.shortcuts[3] == "OFF");
+    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
-    PSY_CHECK(p.list.items.size() == 4 && p.list.shortcuts[1] == "ON");
-    p.press(&OverlayKeySnapshot::up);
+    PSY_CHECK(p.list.items.size() == 9 && p.list.shortcuts[3] == "ON" && p.list.items[4] == "Show in Public List");
+    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::up);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "host" && p.started[0].room_code.size() >= 7);
 }
 
+void test_host_settings() {
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_menu.ini").string();
+    std::remove(file.c_str());
+    CoopConfig cfg = base_config(27958);
+    cfg.relay_host = "relay.example.com";
+    cfg.server_name.clear();
+    {
+        Player p(cfg, 1, file);
+        p.open_door(kHostDoor);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Co-op Campaign" && p.list.items[2] == "Story Cutscenes");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Hide & Seek");
+        PSY_CHECK(p.list.items[3] == "Play Online"); // Story Cutscenes is only for the story
+        p.press(&OverlayKeySnapshot::left);
+        p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.list.items[2] == "Start In: " + WorldRegistry::builtins().back().display_name);
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter); // Play Online
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter); // not in the public list
+        PSY_CHECK(p.list.shortcuts[3] == "ON" && p.list.shortcuts[4] == "OFF");
+        p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[5] == "Room Name: Raz's Lobby");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.chat.prompt_title == "ROOM NAME");
+        p.type("camp");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[5] == "Room Name: camp");
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.chat.prompt_title == "ROOM PASSWORD" && p.chat.mask_input);
+        p.type("pw");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.shortcuts[6] == "SET");
+
+        // Rules follow the mode: Free-Roam has no round length
+        p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.title == "HOST A GAME / RULES" && p.list.items[0] == "Friendly Fire" && p.list.shortcuts[0] == "OFF");
+        PSY_CHECK(std::find(p.list.items.begin(), p.list.items.end(), "Round Length") == p.list.items.end());
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.shortcuts[0] == "ON");
+        const auto gravity = std::find(p.list.items.begin(), p.list.items.end(), "Gravity") - p.list.items.begin();
+        for (int i = 0; i < gravity; ++i) p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.shortcuts[static_cast<std::size_t>(gravity)] == "Normal");
+        p.press(&OverlayKeySnapshot::left);
+        p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.list.shortcuts[static_cast<std::size_t>(gravity)] == "Moon");
+        p.press(&OverlayKeySnapshot::escape);
+        PSY_CHECK(p.list.title == "HOST A GAME" && p.list.items[static_cast<std::size_t>(p.list.selected_index)] == "Rules");
+
+        // Hide & Seek shows its own rules
+        for (int i = 0; i < 6; ++i) p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::right);
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Hide & Seek");
+        for (int i = 0; i < 6; ++i) p.press(&OverlayKeySnapshot::down);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.list.items[0] == "Round Length" && p.list.shortcuts[0] == "3:00" && p.list.items[1] == "Hiding Countdown");
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.shortcuts[0] == "4:00");
+        p.press(&OverlayKeySnapshot::escape);
+        for (int i = 0; i < 6; ++i) p.press(&OverlayKeySnapshot::up);
+        p.press(&OverlayKeySnapshot::left);
+        p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout");
+    }
+    {
+        // A new launch remembers everything but the password
+        Player p(cfg, 1, file);
+        p.open_door(kHostDoor);
+        PSY_CHECK(p.list.items[1] == "Game Mode: Free-Roam Hangout" && p.list.shortcuts[3] == "ON" &&
+                  p.list.shortcuts[4] == "OFF" && p.list.items[5] == "Room Name: camp" && p.list.shortcuts[6] == "NONE");
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.started.size() == 1 && p.started[0].gamemode == "freeroam" &&
+                  p.started[0].start_level == WorldRegistry::builtins().back().code && p.started[0].server_name == "camp" &&
+                  !p.started[0].public_listing && !p.started[0].room_code.empty());
+        PSY_CHECK(p.started[0].friendly_fire && p.started[0].gravity_pct == 50 && p.started[0].round_time_sec == 240);
+    }
+    // Unknown names from another version are ignored
+    {
+        FILE* f = std::fopen(file.c_str(), "w");
+        std::fputs("name = Sasha\ncharacter = nobody\ngamemode = nothing\nstart_level = XXXX\ngravity_pct = 3\n"
+                   "friendly_fire = yes\nmode = host\n", f);
+        std::fclose(f);
+        Player p(cfg, 1, file);
+        PSY_CHECK(p.menu.choices().player_name == "Sasha" && p.menu.choices().character == "raz" &&
+                  p.menu.choices().gamemode == "coop" && p.menu.choices().start_level == "CAMA" &&
+                  p.menu.choices().gravity_pct == 100 && !p.menu.choices().friendly_fire && p.menu.choices().mode == "menu");
+    }
+    std::remove(file.c_str());
+}
+
+void test_story_world() {
+    Player p(base_config(27959));
+    p.open_door(kHostDoor);
+    PSY_CHECK(std::find(p.list.items.begin(), p.list.items.end(), "Start In: Campgrounds") == p.list.items.end());
+    const auto rules = std::find(p.list.items.begin(), p.list.items.end(), "Rules") - p.list.items.begin();
+    for (int i = 0; i < rules; ++i) p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    const auto areas = std::find(p.list.items.begin(), p.list.items.end(), "Unlock All 48 Areas") - p.list.items.begin();
+    for (int i = 0; i < areas; ++i) p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.items[2] == "Start In: Campgrounds"); // with every area open, any world can be the start
+}
+
+void test_join_browser() {
+    PsyCoopRelayServer relay;
+    PSY_CHECK(relay.start(0));
+    CoopConfig cfg = base_config(27956);
+    cfg.relay_host = "127.0.0.1";
+    cfg.relay_port = relay.local_port();
+    Player p(cfg);
+    const auto wait_for_list = [&](const std::string& subtitle) {
+        for (int i = 0; i < 400 && p.list.subtitle != subtitle; ++i) {
+            relay.poll_once();
+            p.frame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        PSY_CHECK(p.list.subtitle == subtitle);
+    };
+
+    p.open_door(kJoinDoor);
+    PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
+    PSY_CHECK(p.list.items == (std::vector<std::string>{"Local Servers", "Join by Code", "Back"}));
+    wait_for_list("No public games right now.");
+
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "JOIN A GAME / LOCAL" && p.list.items.front() == "Online Servers");
+    LanDiscovery broadcaster;
+    PSY_CHECK(broadcaster.open_broadcaster());
+    DiscoveredLobby local;
+    local.server_name = "Local Camp";
+    PSY_CHECK(broadcaster.broadcast_lobby(local, kDefaultDiscoveryPort, "127.0.0.1"));
+    p.frames(4);
+    PSY_CHECK(p.list.items.size() == 4 && p.list.items[2] == "Local Camp");
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.chat.open && p.chat.prompt_title == "JOIN BY CODE");
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.title == "JOIN A GAME / LOCAL" && p.list.selected_index == 1);
+
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    wait_for_list("No public games right now.");
+    p.press(&OverlayKeySnapshot::up); // Select Back while waiting for the next refresh.
+
+    UdpTransport host;
+    PSY_CHECK(host.bind(0));
+    const auto register_room = [&](const std::string& code, const std::string& public_flag, const std::string& name) {
+        const std::string msg = "PSYRELAY1|REGISTER3|" + code + "|2|8|coop|CAMA|Raz|" + public_flag +
+                                "|0|" + name + "|psychonauts|" + std::to_string(kProtocolVersion);
+        PSY_CHECK(host.send_to({"127.0.0.1", cfg.relay_port}, {msg.begin(), msg.end()}));
+        relay.poll_once();
+    };
+    register_room("CAMP-482", "1", "Online Camp");
+    register_room("CAMP-483", "0", "Private Camp");
+
+    wait_for_list("Public games on PsyNet");
+    PSY_CHECK(p.list.items.size() == 4 && p.list.items[2] == "Online Camp" && p.list.shortcuts[2] == "2/8");
+    PSY_CHECK(p.list.items[p.list.selected_index] == "Back");
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].room_code == "CAMP-482" &&
+              p.started[0].relay_host == cfg.relay_host && p.started[0].relay_port == cfg.relay_port);
+    PSY_CHECK(p.net.role() == NetworkRole::Client && p.list.title == "JOINING");
+    p.press(&OverlayKeySnapshot::escape);
+    p.frames(4);
+    p.open_door(kJoinDoor);
+    PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
+}
+
 void test_host_and_join() {
     Player host(base_config(27953));
-    host.open_door(1);
+    host.open_door(kHostDoor);
     host.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(host.net.role() == NetworkRole::Host && !host.menu.is_open());
     PSY_CHECK(host.game.get("Global.levelScript.state_name") == "JumpToDoor");
@@ -284,14 +531,15 @@ void test_host_and_join() {
 
     // A second copy can't use the same port. The panel says so and stays open.
     Player second(base_config(27953));
-    second.open_door(1);
+    second.open_door(kHostDoor);
     second.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(second.menu.is_open() && second.net.role() == NetworkRole::Disconnected);
     PSY_CHECK(second.list.subtitle.find("27953") != std::string::npos);
     second.press(&OverlayKeySnapshot::escape);
     second.frames(4);
 
-    second.open_door(2);
+    second.open_door(kJoinDoor);
+    second.press(&OverlayKeySnapshot::down);
     second.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(second.chat.open && !second.list.open);
     second.type("nope");
@@ -329,7 +577,7 @@ void test_host_and_join() {
     host.game.warped.clear();
     host.game.run("new_level(1)");
     host.frames(4);
-    host.open_door(1);
+    host.open_door(kHostDoor);
     host.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(host.net.role() == NetworkRole::Host && host.started.size() == 2);
     // If the jump never reports back, the game still loads
@@ -339,7 +587,8 @@ void test_host_and_join() {
 
 void test_cancel_join() {
     Player p(base_config(27954));
-    p.open_door(2);
+    p.open_door(kJoinDoor);
+    p.press(&OverlayKeySnapshot::down);
     p.press(&OverlayKeySnapshot::enter);
     p.type("127.0.0.1:27999"); // nobody there
     p.press(&OverlayKeySnapshot::enter);
@@ -370,6 +619,9 @@ int main() {
     test_doors();
     test_held_key_and_player();
     test_online_choices();
+    test_host_settings();
+    test_story_world();
+    test_join_browser();
     test_host_and_join();
     test_cancel_join();
     test_other_modes();

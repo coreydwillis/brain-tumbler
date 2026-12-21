@@ -38,11 +38,11 @@ Ever wanted to run around Whispering Rock with your friends? **psycoopdx** adds 
 - **Chat and goof around.** You get in-game chat, an emote wheel with character voice lines, a teammate radar, waypoint pings, and a photo mode.
 
 > [!NOTE]
-> psycoopdx is an unofficial fan project. It is **free**, and it **does not include any game files**. You need your own copy of *Psychonauts*.
+> psycoopdx is an unofficial fan project. It is **free**, and it **does not include any game files**. You need your own copy of *Psychonauts*. Please purchase it from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/) to support [Double Fine Productions](https://www.doublefine.com/), the original developer.
 
 ## What You Need
 
-- **Psychonauts (2005) for PC** from [GOG](https://www.gog.com/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/). On a Mac, use the GOG version. It runs through Rosetta 2 and isn't expected to run on macOS 28; a native Apple Silicon build is planned ([Roadmap](docs/roadmap.md)).
+- **Psychonauts (2005) for PC** from [GOG](https://www.gog.com/en/game/psychonauts) or [Steam](https://store.steampowered.com/app/3830/Psychonauts/). On a Mac, use the GOG version. It runs through Rosetta 2 and isn't expected to run on macOS 28; a native Apple Silicon build is planned ([Roadmap](docs/roadmap.md)).
 - **A Windows 10/11 PC, a Linux PC or Steam Deck, or a Mac.**
 - **Friends to play with.** Everyone in the group needs psycoopdx and their own copy of the game.
 
@@ -168,7 +168,7 @@ psycoopdx was built with the help of AI coding assistants under the maintainer's
 
 Made by [Corey Willis](https://github.com/coreydwillis), with thanks to:
 
-- **Double Fine Productions** for making *Psychonauts*.
+- **[Double Fine Productions](https://www.doublefine.com/)** for making *Psychonauts*.
 - [sm64coopdx](https://github.com/coop-deluxe/sm64coopdx) for the inspiration and multiplayer design ideas.
 - [psychonauts-decomp](https://github.com/DrDecki/psychonauts-decomp) for research into how the game works.
 - [Astralathe](https://gitlab.com/scrunguscrungus/astralathe) and the PN Hub community for pioneering *Psychonauts* modding.
