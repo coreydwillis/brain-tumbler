@@ -28,7 +28,7 @@ class GameModeManager;
 // discord.com/developers; its Application ID is public, not a secret. Empty keeps Discord off
 // unless psycoopdx.ini sets discord_app_id. Keep in step with the three launchers
 // (tests/test_launcher_security.py checks that they match).
-inline constexpr const char* kDefaultDiscordAppId = "";
+inline constexpr const char* kDefaultDiscordAppId = "1584431679290875946";
 
 // Discord's IPC opcodes
 enum class DiscordOpcode : std::uint32_t {

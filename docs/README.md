@@ -11,7 +11,7 @@ Start here if you just want to play.
 - [Game Modes & Characters](multiplayer-modes.md): all 15 modes, all 100 characters, and every chat command.
 - [macOS Guide](macos-guide.md): playing on a Mac, including crossplay with Windows and Linux friends.
 - [Nebula Integration](nebula-integration.md): adding psycoopdx to the Nebula GOG app.
-- [Discord Invites](discord.md): Join and Invite to Join from Discord. Built in, but not switched on yet.
+- [Discord Invites](discord.md): Join and Invite to Join from Discord. See what friends see and how to turn it off.
 - [Troubleshooting](troubleshooting.md): fixes for common problems and how to report a bug.
 
 ## Under the Hood
