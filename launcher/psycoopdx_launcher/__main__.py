@@ -29,7 +29,9 @@ def main(argv: list[str] | None = None) -> int:
     if discord_launch and not join:
         join = starter.wait_for_discord_invite()
 
-    if starter.update_if_wanted():
+    # An update restarts PsyCoopDX without these arguments, so a start that joins a room or names a
+    # folder skips it this time. The next plain start installs it.
+    if not join and not args.game_dir and starter.update_if_wanted():
         return 0
     error = starter.start_game(args.game_dir, join)
     if error == starter.GAME_NOT_FOUND:

@@ -35,7 +35,9 @@ namespace PsyCoopDX
             if (discordLaunch && joinInvite == null)
                 joinInvite = Starter.WaitForDiscordInvite(TimeSpan.FromSeconds(15));
 
-            if (Starter.UpdateIfWanted()) return 0;
+            // An update restarts PsyCoopDX without these arguments, so a start that joins a room or names
+            // a folder skips it this time. The next plain start installs it.
+            if (joinInvite == null && string.IsNullOrEmpty(gameDir) && Starter.UpdateIfWanted()) return 0;
             var error = Starter.StartGame(gameDir, joinInvite);
             if (error == null) return 0;
             if (error.Length > 0)
