@@ -163,6 +163,47 @@ enum Starter {
         )
         cfg.relayOnly = (d.object(forKey: "psycoop.relayOnly") as? Bool) ?? true
         cfg.publicListing = (d.object(forKey: "psycoop.publicListing") as? Bool) ?? true
+        // Everything else the old launcher saved, so its settings carry over until the menu saves its own.
+        // A setting it never saved keeps the game's default.
+        func flag(_ key: String, _ apply: (Bool) -> Void) {
+            if let v = d.object(forKey: "psycoop." + key) as? Bool { apply(v) }
+        }
+        func number(_ key: String, _ apply: (Int) -> Void) {
+            if d.object(forKey: "psycoop." + key) != nil, d.integer(forKey: "psycoop." + key) > 0 {
+                apply(d.integer(forKey: "psycoop." + key))
+            }
+        }
+        func text(_ key: String, _ apply: (String) -> Void) {
+            if let v = d.string(forKey: "psycoop." + key), !v.isEmpty { apply(v) }
+        }
+        flag("keepCutscenes") { cfg.keepCutscenes = $0 }
+        flag("unlockAllPowers") { cfg.unlockAllPowers = $0 }
+        flag("unlockAllItems") { cfg.unlockAllItems = $0 }
+        flag("showStoryIntro") { cfg.showStoryIntro = $0 }
+        flag("freeRoamOverride") { cfg.freeRoamOverride = $0 }
+        flag("caughtJoinSeekers") { cfg.caughtJoinSeekers = $0 }
+        flag("playerCollision") { cfg.playerCollision = $0 }
+        flag("friendlyFire") { cfg.friendlyFire = $0 }
+        flag("oneHitKo") { cfg.oneHitKo = $0 }
+        flag("enemiesAttack") { cfg.enemiesAttack = $0 }
+        flag("attackPassiveAnimals") { cfg.attackPassiveAnimals = $0 }
+        flag("peacefulAggressiveAnimals") { cfg.peacefulAggressiveAnimals = $0 }
+        flag("coopRevive") { cfg.coopRevive = $0 }
+        flag("sharedHealing") { cfg.sharedHealing = $0 }
+        number("hideTimeSec") { cfg.hideTimeSec = $0 }
+        number("roundTimeSec") { cfg.roundTimeSec = $0 }
+        number("initialSeekers") { cfg.initialSeekers = $0 }
+        number("tagShieldSec") { cfg.tagShieldSec = $0 }
+        number("scoreGoal") { cfg.scoreGoal = $0 }
+        number("enemyDamagePct") { cfg.enemyDamagePct = $0 }
+        number("enemyHealthPct") { cfg.enemyHealthPct = $0 }
+        number("enemySpeedPct") { cfg.enemySpeedPct = $0 }
+        number("gravityPct") { cfg.gravityPct = $0 }
+        number("playerSpeedPct") { cfg.playerSpeedPct = $0 }
+        number("playerScalePct") { cfg.playerScalePct = $0 }
+        text("startLevel") { cfg.startLevel = $0 }
+        text("seekerStartMap") { cfg.seekerStartMap = $0 }
+        text("coopSaveSlot") { cfg.coopSaveSlot = $0 }
         cfg.joinInvite = join ?? ""
         do {
             try GameLauncher.launch(appURL: appURL, config: cfg)

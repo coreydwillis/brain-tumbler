@@ -18,6 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--join", default=None, help="An online invite, psycoop:// link or PSY code to join")
     parser.add_argument("uri", nargs="?", default=None, help="A psycoop:// link or invite to join")
     parser.add_argument("--discord-join", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--launcher", action="store_true", help=argparse.SUPPRESS)  # old shortcuts; there's no window now
     args = parser.parse_args(argv)
 
     discord_launch = bool(args.discord_join or (args.uri and discord_join.is_discord_launch_arg(args.uri)))
@@ -31,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # An update restarts PsyCoopDX without these arguments, so a start that joins a room or names a
     # folder skips it this time. The next plain start installs it.
-    if not join and not args.game_dir and starter.update_if_wanted():
+    if not join and not discord_launch and not args.game_dir and starter.update_if_wanted():
         return 0
     error = starter.start_game(args.game_dir, join)
     if error == starter.GAME_NOT_FOUND:
