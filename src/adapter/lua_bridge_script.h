@@ -11,6 +11,7 @@
 #include "ui/mode_hud_types.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1894,7 +1895,8 @@ struct GameModeFxState {
     int resync_tick_counter = 0;
     std::string last_loadout_sig;
     bool sky_drop_active = false;
-    int br_client_storm_ticks = 0;
+    std::int64_t br_last_storm_tick = -1;
+    std::chrono::steady_clock::time_point br_last_storm_hit{};
     std::array<std::string, kMaxPlayers> last_world_portal_sig{};
 };
 
@@ -1964,7 +1966,7 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
             fx.sky_drop_active = false;
             adapter.set_sky_drop_mode(false);
         }
-        fx.br_client_storm_ticks = 0;
+        fx.br_last_storm_tick = -1;
         fx.initialized = false;
         return;
     }
@@ -2245,22 +2247,26 @@ inline void tick_gamemode_effects(const CoopNetworkManager& net,
         adapter.set_sky_drop_mode(false);
     }
     if (in_arena_lvl && mode == GameMode::BattleRoyale && rs == RoundState::Active && !me_caught &&
-        net.role() != NetworkRole::Host && net.has_player_state(me_idx)) {
-        const auto& ps = net.latest_player_state(me_idx);
-        const double dx = ps.position.x - read_sync_double(gst, "brZoneX", 0.0);
-        const double dz = ps.position.z - read_sync_double(gst, "brZoneZ", 0.0);
-        const double zrad = read_sync_double(gst, "brZoneRadius", 2800.0);
-        if (std::sqrt(dx * dx + dz * dz) > zrad) {
-            if (++fx.br_client_storm_ticks >= 60) {
-                fx.br_client_storm_ticks = 0;
+        net.has_player_state(me_idx)) {
+        // The host counts storm hits. One on an older version doesn't, so time them here.
+        const std::int64_t storm_tick = read_sync_int(gst, "brStormTick", -1);
+        const auto now = std::chrono::steady_clock::now();
+        const bool hit = (storm_tick >= 0) ? (storm_tick != fx.br_last_storm_tick)
+                                           : (now - fx.br_last_storm_hit >= std::chrono::seconds(2));
+        if (hit) {
+            fx.br_last_storm_tick = storm_tick;
+            fx.br_last_storm_hit = now;
+            const auto& ps = net.latest_player_state(me_idx);
+            const double dx = ps.position.x - read_sync_double(gst, "brZoneX", 0.0);
+            const double dz = ps.position.z - read_sync_double(gst, "brZoneZ", 0.0);
+            if (std::sqrt(dx * dx + dz * dz) > read_sync_double(gst, "brZoneRadius", 2800.0)) {
                 adapter.execute_game_lua("if __psycoop_hurt_local_player then __psycoop_hurt_local_player(1, 1) end");
                 adapter.play_sound_cue("AlertDefault");
             }
-        } else {
-            fx.br_client_storm_ticks = 0;
         }
     } else {
-        fx.br_client_storm_ticks = 0;
+        fx.br_last_storm_tick = read_sync_int(gst, "brStormTick", -1);
+        fx.br_last_storm_hit = std::chrono::steady_clock::now();
     }
 
     // 1c. 3D Thought Bubble in-world objective beacons for King of the Mind, Crown, Race & Battle Royale Safe Zone

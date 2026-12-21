@@ -5,6 +5,8 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <random>
 #include <string>
 
 namespace psycoop {
@@ -142,7 +144,7 @@ public:
                          float round_seconds = 90.0f);
     void start_boss_rush(CoopNetworkManager& net,
                          EngineAdapter* adapter,
-                         int start_stage = 0);
+                         int start_stage = 0, bool single_stage = false);
     bool advance_boss_rush_stage(CoopNetworkManager& net,
                                  EngineAdapter* adapter,
                                  bool manual_skip = false);
@@ -207,6 +209,8 @@ public:
     void set_koth_radius(float radius) { koth_radius_ = radius; }
     void set_race_radius(float radius) { race_radius_ = radius; }
     void set_infection_radius(float radius) { infection_radius_ = radius; }
+    // Off: the first round always starts with the lowest player slot (for tests).
+    void set_random_roles(bool on) { random_roles_ = on; }
     RoundState round_state(const CoopNetworkManager& net) const;
     bool round_in_progress(const CoopNetworkManager& net) const; // Hiding or Active
     GameMode current_mode(const CoopNetworkManager& net) const;
@@ -228,7 +232,8 @@ private:
     void tick_tag(CoopNetworkManager& net, float dt_seconds);
     void tick_figment_hunt(CoopNetworkManager& net, float dt_seconds);
     void tick_king_of_the_mind(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
-    void tick_mental_race(CoopNetworkManager& net, float dt_seconds);
+    void tick_mental_race(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void build_race_course(CoopNetworkManager& net, EngineAdapter* adapter);
     void tick_infection(CoopNetworkManager& net, float dt_seconds);
     void tick_boss_rush(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_crown(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -243,6 +248,10 @@ private:
                            const std::string& kind, const std::string& target);
     void capture_round_roster(const CoopNetworkManager& net);
     void enforce_round_roster(CoopNetworkManager& net);
+    void drop_players_who_left_arena(CoopNetworkManager& net, float dt_seconds);
+    // The closest eligible player within the radius, or 0xFF. Ties don't favour the host.
+    static std::uint8_t nearest_player(const CoopNetworkManager& net, const Vec3& to, float radius,
+                                       const std::function<bool(std::uint8_t)>& eligible);
     void tick_ready_check(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_duel(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -288,6 +297,7 @@ private:
     float boss_rush_stage_elapsed_sec_ = 0.0f;
     float boss_rush_advance_delay_sec_ = 0.0f;
     bool boss_rush_boss_seen_ = false;
+    bool boss_rush_single_stage_ = false;
     float crown_round_duration_sec_ = 120.0f;
     std::int64_t crown_score_goal_ = 150;
     float crown_radius_ = 155.0f;
@@ -335,6 +345,13 @@ private:
     bool br_shrink_half_announced_ = false;
     bool br_shrink_final_announced_ = false;
     std::array<float, kMaxPlayers> br_prev_hp_{};
+    std::array<float, kMaxPlayers> br_storm_exposure_sec_{};
+    std::array<float, kMaxPlayers> away_sec_{};
+    float br_load_wait_sec_ = 0.0f;
+    std::int64_t br_storm_tick_ = 0;
+    std::mt19937 round_rng_{std::random_device{}()};
+    bool random_roles_ = true;
+    std::vector<GameMode> party_deck_;
     bool readycheck_active_ = false;
     std::int64_t readycheck_id_ = 0;
     float readycheck_remaining_sec_ = 0.0f;
@@ -373,6 +390,7 @@ private:
     std::int64_t local_vote_req_seq_ = 0;
     std::array<std::string, kMaxPlayers> last_seen_vote_req_{};
     std::array<float, kMaxPlayers> vote_propose_cd_sec_{};
+    float vote_refused_note_sec_ = 0.0f;
     int duel_state_ = 0; // 0 = none, 1 = pending, 2 = active
     std::int64_t duel_id_ = 0;
     std::uint8_t duel_p1_ = 0xFF;

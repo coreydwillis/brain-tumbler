@@ -1476,7 +1476,12 @@ namespace PsyCoopDX
         // SHA256SUMS, and an unsigned or wrongly signed release is refused.
         public static string ExpectedSha256(ReleaseUpdateInfo upd, string publicKeyBase64, Func<string, long, byte[]> fetch)
         {
-            if (string.IsNullOrEmpty(publicKeyBase64)) return upd.Sha256 ?? "";
+            if (string.IsNullOrEmpty(publicKeyBase64))
+            {
+                if (string.IsNullOrEmpty(upd.Sha256))
+                    throw new InvalidOperationException(upd.Tag + " has no checksum to verify the download, so it won't be installed.");
+                return upd.Sha256;
+            }
             if (string.IsNullOrEmpty(upd.SumsUrl) || string.IsNullOrEmpty(upd.SigUrl))
                 throw new InvalidOperationException(upd.Tag + " has no signed file list, so it won't be installed.");
             var sums = fetch(upd.SumsUrl, 64 * 1024);
@@ -1529,14 +1534,10 @@ namespace PsyCoopDX
                 try { File.Delete(setupPath); } catch (Exception) { }
                 throw;
             }
-            if (!string.IsNullOrEmpty(expected))
+            if (!string.Equals(Sha256File(setupPath), expected, StringComparison.OrdinalIgnoreCase))
             {
-                var actual = Sha256File(setupPath);
-                if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
-                {
-                    try { File.Delete(setupPath); } catch (Exception) { }
-                    throw new InvalidOperationException("Downloaded installer failed SHA-256 verification.");
-                }
+                try { File.Delete(setupPath); } catch (Exception) { }
+                throw new InvalidOperationException("Downloaded installer failed SHA-256 verification.");
             }
 
             var appDir = AppDir.TrimEnd('\\');

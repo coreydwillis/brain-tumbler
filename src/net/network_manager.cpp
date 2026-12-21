@@ -1623,39 +1623,45 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
 
     // 5c. Area-Host authoritative 15 Hz NPC & enemy movement/animation sync + Live Boss Status HUD
-    if (role_ == NetworkRole::Host && !last_published_boss_hud_.empty() &&
-        (!lua_ready || last_local_level_.empty() || is_intro_or_menu_level(last_local_level_))) {
-        last_published_boss_hud_.clear();
-        session_.global_sync_table().set("bossName", std::string(""));
-        session_.global_sync_table().set("bossLevel", std::string(""));
-        session_.global_sync_table().set("bossTarget", std::string(""));
+    // The player who runs the boss's area reports it. Guests put theirs in their own table and
+    // the host shares it, so the boss bar and Boss Rush don't depend on where the host is.
+    {
+        const bool in_level = lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_);
+        std::string boss;
+        if (in_level && session_.network_players()[local_global_index_].is_area_host) {
+            const std::string info = adapter.read_active_boss_status();
+            if (!info.empty()) boss = last_local_level_ + "|" + info;
+        }
+        if (role_ == NetworkRole::Client && boss != last_published_boss_hud_) {
+            last_published_boss_hud_ = boss;
+            session_.player_sync_table(local_global_index_).set("bossInfo", boss);
+        } else if (role_ == NetworkRole::Host) {
+            for (std::uint8_t i = 1; boss.empty() && i < kMaxPlayers; ++i) {
+                const auto& p = session_.network_players()[i];
+                if (!p.connected || !p.is_area_host || p.level_code.empty()) continue;
+                const auto v = session_.player_sync_table(i).get("bossInfo");
+                if (v && std::holds_alternative<std::string>(*v) &&
+                    std::get<std::string>(*v).rfind(p.level_code + "|", 0) == 0) {
+                    boss = sanitize_printable_text(std::get<std::string>(*v), 160);
+                }
+            }
+            if (boss != last_published_boss_hud_) {
+                last_published_boss_hud_ = boss;
+                std::array<std::string, 4> part{};   // level, name, health percent, target
+                std::istringstream fields(boss);
+                for (auto& field : part) std::getline(fields, field, '|');
+                auto& gst = session_.global_sync_table();
+                gst.set("bossName", part[1]);
+                gst.set("bossLevel", part[1].empty() ? std::string() : part[0]);
+                if (!part[1].empty()) {
+                    gst.set("bossHpPct", static_cast<std::int64_t>(std::clamp(std::atoi(part[2].c_str()), 0, 100)));
+                }
+                gst.set("bossTarget", part[1].empty() ? std::string() : part[3]);
+            }
+        }
     }
     if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
         const auto& me = session_.network_players()[local_global_index_];
-        if (role_ == NetworkRole::Host && me.is_area_host) {
-            const std::string binfo = adapter.read_active_boss_status();
-            const std::string bkey = binfo.empty() ? std::string("") : (last_local_level_ + "|" + binfo);
-            if (bkey != last_published_boss_hud_) {
-                last_published_boss_hud_ = bkey;
-                if (binfo.empty()) {
-                    session_.global_sync_table().set("bossName", std::string(""));
-                    session_.global_sync_table().set("bossLevel", std::string(""));
-                    session_.global_sync_table().set("bossTarget", std::string(""));
-                } else {
-                    const std::size_t p1 = binfo.find('|');
-                    const std::size_t p2 = (p1 != std::string::npos) ? binfo.find('|', p1 + 1) : std::string::npos;
-                    if (p1 != std::string::npos && p2 != std::string::npos) {
-                        const std::string bname = binfo.substr(0, p1);
-                        const int bhp = std::clamp(std::atoi(binfo.substr(p1 + 1, p2 - p1 - 1).c_str()), 0, 100);
-                        const std::string btgt = binfo.substr(p2 + 1);
-                        session_.global_sync_table().set("bossName", bname);
-                        session_.global_sync_table().set("bossLevel", last_local_level_);
-                        session_.global_sync_table().set("bossHpPct", static_cast<std::int64_t>(bhp));
-                        session_.global_sync_table().set("bossTarget", btgt);
-                    }
-                }
-            }
-        }
         bool has_same_level_peer = false;
         if (me.is_area_host) {
             for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {

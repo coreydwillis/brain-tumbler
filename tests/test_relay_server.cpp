@@ -265,6 +265,7 @@ int main() {
     CoopNetworkManager host;
     CoopNetworkManager client;
     GameModeManager gm;
+    gm.set_random_roles(false);
     host.set_lan_broadcast_enabled(false);
     PSY_CHECK(host.start_host(0, "RazHost"));
     PSY_CHECK(client.start_client("127.0.0.1", host.local_port(), "LiliClient"));

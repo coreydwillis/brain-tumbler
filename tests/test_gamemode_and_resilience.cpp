@@ -87,6 +87,7 @@ int main() {
     CoopNetworkManager c1;
     CoopNetworkManager c2;
     GameModeManager gm;
+    gm.set_random_roles(false);
 
     host.set_peer_timeout_sec(0.5f);
     host.configure_world_entry(true, false, "CASA");
@@ -493,6 +494,7 @@ int main() {
         rhost_ad.local_state.health = 2; // Low HP (<= 3 out of 12) -> triggers teammate alert on rcli!
         rcli_ad.local_state.position = Vec3{400.0f, 0.0f, 200.0f};
         GameModeManager rgm;
+        rgm.set_random_roles(false);
         CoopHotkeyState hk_host{};
         CoopHotkeyState hk{};
 
@@ -733,6 +735,7 @@ int main() {
 
             // 2. King of the Mind: beacon radar blip, contested (+5/s), solo (+10/s), score-goal victory
             GameModeManager mgm;
+            mgm.set_random_roles(false);
             mgm.start_king_of_the_mind(mhost, &mhost_ad, "CAMA", 60.0f, 30);
             pump_both(6);
             assert(mgm.current_mode(mcli) == GameMode::KingOfTheMind);
@@ -1141,6 +1144,7 @@ int main() {
             CoopNetworkManager hnet;
             MockAdapter had;
             GameModeManager hgm;
+            hgm.set_random_roles(false);
             assert(hnet.start_host(0, "Host"));
             assert(hgm.handle_chat_command(hnet, &had, "/help"));
             assert(hgm.handle_chat_command(hnet, &had, "/?"));

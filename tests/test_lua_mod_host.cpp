@@ -74,6 +74,11 @@ int main() {
         assert(!mods.load_mod_string("infinite_loop", "while true do end"));
         assert(mods.last_error().find("instruction budget") != std::string::npos);
 
+        // A mod can't use up the game's memory, and others still load afterwards
+        assert(!mods.load_mod_string("memory_hog", "local t = {} for i = 1, 200 do t[i] = string.rep('x', 1048576 + i) end"));
+        assert(mods.last_error().find("memory") != std::string::npos);
+        assert(mods.load_mod_string("after_hog", "local s = string.rep('x', 1048576) assert(#s == 1048576)"));
+
         // Precompiled binary Lua bytecode must be rejected ("t" text-only mode)
         std::string fake_bytecode = "\x1bLua\x54\x00";
         assert(!mods.load_mod_string("binary_chunk", fake_bytecode));

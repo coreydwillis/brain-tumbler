@@ -1297,6 +1297,8 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertTrue(upd.sums_url.endswith("/SHA256SUMS") and upd.sig_url.endswith("/SHA256SUMS.sig"))
         # Without a signing key, the hash GitHub reports is used as before.
         self.assertEqual(updater.expected_sha256(upd, ""), "ef" * 32)
+        with self.assertRaises(RuntimeError):
+            updater.expected_sha256(upd.__class__(tag="v9.9.9", title="", notes="", html_url=""), "")
         # With a key, the signed list decides, and the GitHub digest is ignored.
         files = {upd.sums_url: sums, upd.sig_url: sig.encode()}
         with mock.patch.object(updater, "_fetch_small", side_effect=lambda url, limit=0: files[url]):
