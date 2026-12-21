@@ -163,6 +163,7 @@ struct PasswordPromptTarget: Identifiable {
     let relayHost: String
     let relayPort: UInt16
     let roomCode: String
+    var hostFingerprint: String = ""
 }
 
 final class LauncherModel: ObservableObject {
@@ -427,6 +428,9 @@ final class LauncherModel: ObservableObject {
     }
     @Published var dedicatedHost: Bool = UserDefaults.standard.bool(forKey: "psycoop.dedicatedHost") {
         didSet { UserDefaults.standard.set(dedicatedHost, forKey: "psycoop.dedicatedHost") }
+    }
+    @Published var dedicatedServer: Bool = UserDefaults.standard.bool(forKey: "psycoop.dedicatedServer") {
+        didSet { UserDefaults.standard.set(dedicatedServer, forKey: "psycoop.dedicatedServer") }
     }
     @Published var joinPassword: String = ""
     @Published var onlineSearch: String = ""
@@ -750,6 +754,24 @@ final class LauncherModel: ObservableObject {
         showToast("Loaded invite: \(joinTargetInfo.summary)")
     }
 
+    private var discordJoin: DiscordJoin.Listener?
+
+    /// Lets a friend's Discord Join or Invite to Join button open their room here.
+    func startDiscordJoin() {
+        guard discordJoin == nil else { return }
+        DiscordJoin.registerLaunchHandler()
+        discordJoin = DiscordJoin.start { [weak self] invite in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                // Only a valid PsyNet invite gets here (checked with the normal invite parser)
+                self.handleIncomingInvite(invite)
+                NSApp.activate(ignoringOtherApps: true)
+                self.showToast("Joining your friend's room from Discord…")
+                self.joinByCode()
+            }
+        }
+    }
+
     func handleCommandLineArgs() {
         let args = CommandLine.arguments
         for idx in 1..<args.count {
@@ -977,7 +999,8 @@ final class LauncherModel: ObservableObject {
             sharedHealing: (isCoop || isBossRush) ? sharedHealing : false,
             showRadar: showRadar,
             compactHud: compactHud,
-            dedicatedHost: dedicatedHost
+            dedicatedHost: dedicatedHost,
+            dedicatedServer: dedicatedServer
         )
         launch(cfg)
     }
@@ -1110,11 +1133,13 @@ final class LauncherModel: ObservableObject {
                         level: match.hostLevel,
                         relayHost: info.host,
                         relayPort: info.port,
-                        roomCode: info.roomCode
+                        roomCode: info.roomCode,
+                        hostFingerprint: info.hostFingerprint
                     )
                     return
                 }
-                join(ip: info.host, port: info.port, level: nil, relayHost: info.host, relayPort: info.port, roomCode: info.roomCode, password: pw)
+                join(ip: info.host, port: info.port, level: nil, relayHost: info.host, relayPort: info.port, roomCode: info.roomCode, password: pw,
+                     hostFingerprint: info.hostFingerprint)
                 return
             }
             showToast("Room '\(info.roomCode)' needs a Custom PsyNet Server: \(NetworkUtils.explainRelayError(activeDirectoryServer))")
@@ -1125,7 +1150,8 @@ final class LauncherModel: ObservableObject {
         showToast(info.summary)
     }
 
-    func join(ip: String, port: UInt16, level: String? = nil, relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "", password: String = "") {
+    func join(ip: String, port: UInt16, level: String? = nil, relayHost: String = "", relayPort: UInt16 = 27779, roomCode: String = "", password: String = "",
+              hostFingerprint: String = "") {
         let cleanJoinName = activePlayerName
         guard validatePublicText("Player Name", cleanJoinName) else { return }
         let targetLevel: String
@@ -1135,7 +1161,7 @@ final class LauncherModel: ObservableObject {
             // Leave empty so the joining Client waits for and loads directly into the Host's active level
             targetLevel = ""
         }
-        let cfg = CoopLaunchConfig(
+        var cfg = CoopLaunchConfig(
             mode: "client",
             hostIP: ip,
             port: port,
@@ -1152,6 +1178,7 @@ final class LauncherModel: ObservableObject {
             showRadar: showRadar,
             compactHud: compactHud
         )
+        cfg.hostFingerprint = hostFingerprint
         launch(cfg)
     }
 
@@ -1370,6 +1397,7 @@ struct ContentView: View {
         .preferredColorScheme(model.preferredColorScheme)
         .onAppear {
             model.handleCommandLineArgs()
+            model.startDiscordJoin()
             if model.localRelayRunning {
                 model.showHostAdvancedRelay = true
                 model.showJoinAdvancedRelay = true
@@ -1382,6 +1410,8 @@ struct ContentView: View {
             }
         }
         .onOpenURL { url in
+            // Discord's own launch link carries no invite; that arrives on Discord's socket
+            if DiscordJoin.isDiscordLaunchArg(url.absoluteString) { return }
             model.handleIncomingInvite(url.absoluteString)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -1609,6 +1639,8 @@ struct ContentView: View {
                             TextField("Local UDP Game Port", text: $model.hostPort)
                         }
                         Toggle("Always-On Host Mode (Dedicated Lobby)", isOn: $model.dedicatedHost)
+                        Toggle("Dedicated Server (Host Doesn't Play)", isOn: $model.dedicatedServer)
+                            .help("This Mac runs the world with no character, so everyone who joins plays. Type host commands in the game's chat.")
                     }
 
                     if model.hostConnectionMode == .relay {
@@ -2060,7 +2092,7 @@ struct ContentView: View {
                 model.passwordPromptText = ""
                 model.join(ip: req.hostIP, port: req.gamePort, level: req.level,
                            relayHost: req.relayHost, relayPort: req.relayPort,
-                           roomCode: req.roomCode, password: pw)
+                           roomCode: req.roomCode, password: pw, hostFingerprint: req.hostFingerprint)
             }
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {

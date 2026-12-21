@@ -26,11 +26,12 @@ mkdir -p \
     "$root/usr/share/icons/hicolor/256x256/apps" \
     "$root/usr/share/doc/$pkg"
 
-cp -R launcher/psycoopdx_launcher launcher/psycoopdx-launcher "$root/usr/share/psycoopdx/"
+cp -R launcher/psycoopdx_launcher launcher/psycoopdx-launcher launcher/psycoopdx-server "$root/usr/share/psycoopdx/"
 find "$root/usr/share/psycoopdx" -type d -name "__pycache__" -exec rm -rf {} +
 find "$root/usr/share/psycoopdx" -type f -name "*.py[co]" -delete
-chmod 0755 "$root/usr/share/psycoopdx/psycoopdx-launcher"
+chmod 0755 "$root/usr/share/psycoopdx/psycoopdx-launcher" "$root/usr/share/psycoopdx/psycoopdx-server"
 ln -s ../share/psycoopdx/psycoopdx-launcher "$root/usr/bin/psycoopdx-launcher"
+ln -s ../share/psycoopdx/psycoopdx-server "$root/usr/bin/psycoopdx-server"
 
 if [ -f "build-linux32/libpsycoopdx.so" ]; then
     cp "build-linux32/libpsycoopdx.so" "$root/usr/share/psycoopdx/"

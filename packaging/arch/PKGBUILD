@@ -1,6 +1,6 @@
 # Maintainer: Corey Willis <coreydwillis@users.noreply.github.com>
 pkgname=psycoopdx
-pkgver=1.5.0
+pkgver=1.6.0
 pkgrel=1
 pkgdesc="Online cooperative and multiplayer mod for Psychonauts (2005)"
 arch=('x86_64')
@@ -30,11 +30,12 @@ package() {
     install -dm755 "${pkgdir}/usr/share/licenses/${pkgname}"
 
     cp -R "${src_root}/launcher/psycoopdx_launcher" "${src_root}/launcher/psycoopdx-launcher" \
-        "${pkgdir}/usr/share/psycoopdx/"
+        "${src_root}/launcher/psycoopdx-server" "${pkgdir}/usr/share/psycoopdx/"
     find "${pkgdir}/usr/share/psycoopdx" -type d -name "__pycache__" -exec rm -rf {} +
     find "${pkgdir}/usr/share/psycoopdx" -type f -name "*.py[co]" -delete
-    chmod 0755 "${pkgdir}/usr/share/psycoopdx/psycoopdx-launcher"
+    chmod 0755 "${pkgdir}/usr/share/psycoopdx/psycoopdx-launcher" "${pkgdir}/usr/share/psycoopdx/psycoopdx-server"
     ln -s ../share/psycoopdx/psycoopdx-launcher "${pkgdir}/usr/bin/psycoopdx-launcher"
+    ln -s ../share/psycoopdx/psycoopdx-server "${pkgdir}/usr/bin/psycoopdx-server"
 
     if [ -f "${src_root}/build-linux32/libpsycoopdx.so" ]; then
         install -Dm755 "${src_root}/build-linux32/libpsycoopdx.so" \

@@ -141,6 +141,8 @@ public struct CoopLaunchConfig: Sendable {
     public var relayHost: String
     public var relayPort: UInt16
     public var roomCode: String
+    /// From an invite's #FINGERPRINT. With it, the game joins only the host the invite came from.
+    public var hostFingerprint = ""
     public var serverName: String
     public var lobbyPassword: String
     public var relayOnly = false
@@ -175,6 +177,7 @@ public struct CoopLaunchConfig: Sendable {
     public var showRadar: Bool
     public var compactHud: Bool
     public var dedicatedHost: Bool
+    public var dedicatedServer: Bool
 
     public init(mode: String = "host", hostIP: String = "127.0.0.1", port: UInt16 = 27777,
                 playerName: String = "Raz", character: String = "raz", gamemode: String = "coop",
@@ -191,7 +194,8 @@ public struct CoopLaunchConfig: Sendable {
                 playerScalePct: Int = 100, oneHitKo: Bool = false, enemiesAttack: Bool = true,
                 attackPassiveAnimals: Bool = true, peacefulAggressiveAnimals: Bool = false,
                 coopRevive: Bool = true, sharedHealing: Bool = true,
-                showRadar: Bool = true, compactHud: Bool = false, dedicatedHost: Bool = false) {
+                showRadar: Bool = true, compactHud: Bool = false, dedicatedHost: Bool = false,
+                dedicatedServer: Bool = false) {
         self.mode = mode
         self.hostIP = hostIP
         self.port = port
@@ -236,7 +240,8 @@ public struct CoopLaunchConfig: Sendable {
         self.sharedHealing = sharedHealing
         self.showRadar = showRadar
         self.compactHud = compactHud
-        self.dedicatedHost = dedicatedHost
+        self.dedicatedHost = dedicatedHost || dedicatedServer
+        self.dedicatedServer = dedicatedServer
     }
 }
 
@@ -440,20 +445,40 @@ public enum PsyCoopCatalog {
     public static let timedModes: Set<String> = [
         "hide_and_seek", "tag", "figment_hunt", "king_of_the_mind",
         "mental_race", "infection", "keep_away", "floor_is_lava", "freeze_tag",
+        "bounty_hunt", "battle_royale",
     ]
-    public static let sharedScoreModes: Set<String> = ["figment_hunt", "king_of_the_mind", "keep_away"]
+    public static let sharedScoreModes: Set<String> = ["figment_hunt", "king_of_the_mind", "keep_away", "bounty_hunt"]
+
+    // The game clamps these modes' round length and score goal to its own limits.
+    static func roundLimits(_ mode: String) -> (Int, Int) {
+        switch mode {
+        case "bounty_hunt": return (45, 360)
+        case "battle_royale": return (60, 360)
+        default: return (30, 600)
+        }
+    }
+
+    static func scoreLimits(_ mode: String) -> (Int, Int) {
+        switch mode {
+        case "figment_hunt": return (50, 1000)
+        case "bounty_hunt": return (100, 1000)
+        default: return (50, 500)
+        }
+    }
 
     public static func modeRulesPreview(_ mode: String, round: Int, score: Int, hiding: Int, shield: Int) -> String {
         var details: [String] = []
         if mode == "hide_and_seek" { details.append("\(min(120, max(5, hiding)))s to hide") }
         if mode == "tag" { details.append("\(min(10, max(1, shield)))s tag-back shield") }
-        if timedModes.contains(mode) { details.append("\(min(600, max(30, round)))s round") }
-        if sharedScoreModes.contains(mode) {
-            let maximum = mode == "figment_hunt" ? 1000 : 500
-            details.append("\(min(maximum, max(50, score))) pts to win")
+        if timedModes.contains(mode) {
+            let (low, high) = roundLimits(mode)
+            let seconds = min(high, max(low, round))
+            details.append(mode == "battle_royale" ? "\(seconds)s after the sky-drop" : "\(seconds)s round")
         }
-        if mode == "bounty_hunt" { details += ["150s round", "250 pts to win"] }
-        if mode == "battle_royale" { details.append("180s after the sky-drop") }
+        if sharedScoreModes.contains(mode) {
+            let (low, high) = scoreLimits(mode)
+            details.append("\(min(high, max(low, score))) pts to win")
+        }
         if mode == "hot_potato" { details.append("Starts with a 15s fuse") }
         return details.joined(separator: " · ")
     }
@@ -665,6 +690,7 @@ public enum NetworkUtils {
         public let host: String
         public let port: UInt16
         public let roomCode: String
+        public var hostFingerprint: String = ""
     }
 
     private static let roomCodePrefixes = ["CAMP", "MIND", "VELV", "MILK", "PSI", "BRAIN", "ROCK", "LUNG", "CUBE", "VAULT"]
@@ -744,12 +770,26 @@ public enum NetworkUtils {
         return out
     }
 
+    /// Splits "#FINGERPRINT" off an invite. The fingerprint is "" if absent or malformed.
+    public static func splitHostFingerprint(_ raw: String) -> (rest: String, fingerprint: String) {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let hash = s.lastIndex(of: "#") else { return (s, "") }
+        let rest = String(s[..<hash]).trimmingCharacters(in: .whitespaces)
+        let fp = String(s[s.index(after: hash)...]).replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: " ", with: "").uppercased()
+        let alphabet = Set("23456789ABCDEFGHJKLMNPQRSTUVWXYZ")
+        guard fp.count == 16, fp.allSatisfy({ alphabet.contains($0) }) else { return (rest, "") }
+        return (rest, fp)
+    }
+
     public static func parseOnlineInvite(_ rawInput: String) -> (roomCode: String, host: String, port: UInt16)? {
-        let s = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !s.isEmpty, s.count <= 160,
-              !s.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
+        let raw = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty, raw.count <= 160,
+              !raw.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
             return nil
         }
+        // A "#FINGERPRINT" suffix pins the host's key; classifyJoinTarget reads it.
+        let s = splitHostFingerprint(raw).rest
         let codeAllowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
         func isValidCode(_ c: String) -> Bool {
             c.count >= 2 && c.count <= 32 && !c.allSatisfy(\.isNumber) && c.unicodeScalars.allSatisfy { codeAllowed.contains($0) }
@@ -785,12 +825,15 @@ public enum NetworkUtils {
             )
         }
         let sharePrefix = "Join my PsyCoopDX room. Paste this in Join Game: "
-        let invite = s.hasPrefix(sharePrefix) ? String(s.dropFirst(sharePrefix.count)) : s
+        let shared = s.hasPrefix(sharePrefix) ? String(s.dropFirst(sharePrefix.count)) : s
+        let (invite, fingerprint) = splitHostFingerprint(shared)
         if let bundled = parseOnlineInvite(invite) {
             return JoinTargetInfo(
                 kind: .roomCode,
-                summary: "Online Invite -> Room '\(bundled.roomCode)' on \(bundled.host):\(bundled.port)",
-                ready: true, host: bundled.host, port: bundled.port, roomCode: bundled.roomCode
+                summary: "Online Invite -> Room '\(bundled.roomCode)' on \(bundled.host):\(bundled.port)" +
+                    (fingerprint.isEmpty ? "" : " (host checked)"),
+                ready: true, host: bundled.host, port: bundled.port, roomCode: bundled.roomCode,
+                hostFingerprint: fingerprint
             )
         }
         if s.uppercased().hasPrefix("PSY-") {
@@ -1408,6 +1451,7 @@ public enum GameLauncher {
         let allowedRoomChars = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
         let safeRoomCode = String(config.roomCode.unicodeScalars.filter { allowedRoomChars.contains($0) }).prefix(32)
         env["PSYCOOP_ROOM_CODE"] = String(safeRoomCode)
+        env["PSYCOOP_HOST_FINGERPRINT"] = String(config.hostFingerprint.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(16))
         env["PSYCOOP_SERVER_NAME"] = cleanEnv(config.serverName, maxLen: 48).replacingOccurrences(of: "|", with: "-")
         env["PSYCOOP_PASSWORD"] = cleanEnv(config.lobbyPassword, maxLen: 64)
         if config.relayOnly { env["PSYCOOP_RELAY_ONLY"] = "1" }
@@ -1453,6 +1497,8 @@ public enum GameLauncher {
         env["PSYCOOP_SHOW_RADAR"] = config.showRadar ? "1" : "0"
         env["PSYCOOP_COMPACT_HUD"] = config.compactHud ? "1" : "0"
         env["PSYCOOP_DEDICATED_HOST"] = config.dedicatedHost ? "1" : "0"
+        env["PSYCOOP_DEDICATED_SERVER"] = config.dedicatedServer ? "1" : "0"
+        env["PSYCOOP_SERVER_CONSOLE"] = "" // only psycoopdx-server (Linux) uses a console folder
         if appURL.path.lowercased().contains("steamapps") {
             env["SteamAppId"] = "3830"
             env["SteamGameId"] = "3830"

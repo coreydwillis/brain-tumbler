@@ -1,0 +1,35 @@
+; psycoopdx-server settings. Copy to ~/.config/psycoopdx/server.ini and run:
+;   psycoopdx-server --config ~/.config/psycoopdx/server.ini
+
+[server]
+; Psychonauts folder with the native Linux build (GOG or Steam)
+game_dir = ~/GOG Games/Psychonauts/game
+; Lobby name in the online list, and the name players see for the server in the roster
+name = Whispering Rock 24/7
+host_name = Server
+; Optional lobby password
+password =
+; Starting mode: coop, freeroam, hide_and_seek, tag, figment_hunt, king_of_the_mind, mental_race,
+; infection, boss_rush, floor_is_lava, freeze_tag, hot_potato, bounty_hunt, battle_royale
+; Party modes rotate between rounds by themselves; send /playlist off (or on, or chaos) to change that.
+gamemode = freeroam
+; Show in the public online list
+public = yes
+; PsyNet server (host:port). Leave empty for LAN / direct IP only.
+directory = 2.31.227.157:27779
+; Fixed room code. Leave empty to make a hard-to-guess one and keep it across restarts.
+room_code =
+; Game UDP port for LAN / direct IP
+port = 27777
+start_level = CAMA
+; auto = use a virtual screen (Xvfb) when there's no display; yes; no
+headless = auto
+; Restart the game if it crashes
+restart = yes
+
+[rules]
+; Any host setting from the launcher, by its psycoopdx.ini name, for example:
+; friendly_fire = true
+; round_time_sec = 240
+; enemies_attack = false
+; unlock_all_powers = true

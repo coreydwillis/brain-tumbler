@@ -28,9 +28,11 @@ namespace PsyCoopDX
         public string RelayHost = "";
         public int RelayPort = 27779;
         public string RoomCode = "";
+        public string HostFingerprint = ""; // the game then joins only the host the invite came from
         public string ServerName = "";
         public bool RelayOnly;
         public bool DedicatedHost;
+        public bool DedicatedServer;
         public bool PublicListing = true;
         public string Password = "";
         public bool UnlockAllPowers = false;
@@ -94,6 +96,7 @@ namespace PsyCoopDX
         public string RoomCode = "";
         public string Host = "";
         public int Port = 27779;
+        public string HostFingerprint = ""; // from an invite's #FINGERPRINT
     }
 
     sealed class ReleaseUpdateInfo
@@ -103,12 +106,18 @@ namespace PsyCoopDX
         public string AssetUrl = "";
         public string AssetName = "";
         public string Sha256 = "";
+        public string SumsUrl = ""; // SHA256SUMS, signed by the release workflow
+        public string SigUrl = "";  // SHA256SUMS.sig
         public bool CanSelfInstall { get { return !string.IsNullOrEmpty(AssetUrl) && AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase); } }
     }
 
     static class PsyCoopCore
     {
         public const int DiscoveryPort = 27778;
+        // Base64 of the Ed25519 public key that signs each release's SHA256SUMS. Empty until the
+        // signing key is set up; while it's empty, downloads are checked only against the hash
+        // GitHub reports, as before.
+        public const string ReleaseSigningPublicKey = "";
         public const string CommunityDirectoryFallback = "2.31.227.157:27779";
         static readonly Random Rng = new Random();
         static readonly HashSet<string> AllowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -183,6 +192,27 @@ namespace PsyCoopDX
                 Directory.CreateDirectory(dir);
                 return Path.Combine(dir, "launcher.json");
             }
+        }
+
+        // Discord settings a player set by hand, which the launcher has no switch for.
+        internal static string KeptIniSettings(string iniPath)
+        {
+            var kept = new SortedDictionary<string, string>();
+            try
+            {
+                foreach (var line in File.ReadAllLines(iniPath))
+                {
+                    var m = Regex.Match(line, @"^\s*(?:(discord_presence|discord_invites)\s*=\s*(true|false|1|0|yes|no|on|off)|(discord_app_id)\s*=\s*([0-9]{17,20}))\s*$", RegexOptions.IgnoreCase);
+                    if (!m.Success) continue;
+                    bool flag = m.Groups[1].Success;
+                    kept[m.Groups[flag ? 1 : 3].Value.ToLowerInvariant()] = m.Groups[flag ? 2 : 4].Value.ToLowerInvariant();
+                }
+            }
+            catch (IOException) { return ""; }
+            catch (UnauthorizedAccessException) { return ""; }
+            var text = "";
+            foreach (var kv in kept) text += kv.Key + " = " + kv.Value + "\r\n";
+            return text;
         }
 
         public static string SanitizeIniValue(string val, int maxLen = 64)
@@ -418,11 +448,30 @@ namespace PsyCoopDX
             return input.StartsWith(prefix, StringComparison.Ordinal) ? input.Substring(prefix.Length).Trim() : input;
         }
 
+        // Splits "#FINGERPRINT" off an invite. The fingerprint is "" if absent or malformed.
+        public static string SplitHostFingerprint(string raw, out string fingerprint)
+        {
+            fingerprint = "";
+            var s = (raw ?? "").Trim();
+            int hash = s.LastIndexOf('#');
+            if (hash < 0) return s;
+            var fp = s.Substring(hash + 1).Replace("-", "").Replace(" ", "").ToUpperInvariant();
+            if (Regex.IsMatch(fp, "^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$")) fingerprint = fp;
+            return s.Substring(0, hash).Trim();
+        }
+
         public static OnlineInvite ParseOnlineInvite(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw) || raw.Length > 160 || Regex.IsMatch(raw, @"[\x00-\x1F\x7F]"))
                 return null;
-            var s = raw.Trim();
+            string fingerprint;
+            var invite = ParseOnlineInviteCore(SplitHostFingerprint(raw, out fingerprint));
+            if (invite != null) invite.HostFingerprint = fingerprint;
+            return invite;
+        }
+
+        static OnlineInvite ParseOnlineInviteCore(string s)
+        {
             if (s.StartsWith("psycoop://", StringComparison.OrdinalIgnoreCase))
             {
                 var rest = s.Substring(10).Trim();
@@ -1177,9 +1226,12 @@ namespace PsyCoopDX
                 "relay_host = " + SanitizeIniValue(opts.RelayHost, 64),
                 "relay_port = " + Clamp(opts.RelayPort, 1, 65535),
                 "room_code = " + rCode,
+                "host_fingerprint = " + Regex.Replace(opts.HostFingerprint ?? "", @"[^A-Za-z0-9]", ""),
                 "server_name = " + sName,
                 "public_listing = " + (opts.PublicListing ? "true" : "false"),
                 "dedicated_host = " + (opts.DedicatedHost ? "1" : "0"),
+                "dedicated_server = " + (opts.DedicatedServer ? "1" : "0"),
+                "server_console = ", // only psycoopdx-server (Linux) uses a console folder
                 "unlock_all_powers = " + (opts.UnlockAllPowers ? "true" : "false"),
                 "unlock_all_items = " + (opts.UnlockAllItems ? "true" : "false"),
                 "player_collision = " + (opts.PlayerCollision ? "true" : "false"),
@@ -1211,7 +1263,7 @@ namespace PsyCoopDX
                 "score_goal = " + Clamp(opts.ScoreGoal, 50, 1000),
             };
             var iniPath = Path.Combine(gameDir, "psycoopdx.ini");
-            File.WriteAllText(iniPath, string.Join("\r\n", iniLines) + "\r\n", new UTF8Encoding(false));
+            File.WriteAllText(iniPath, string.Join("\r\n", iniLines) + "\r\n" + KeptIniSettings(iniPath), new UTF8Encoding(false));
 
             var psi = new ProcessStartInfo
             {
@@ -1251,6 +1303,7 @@ namespace PsyCoopDX
             psi.EnvironmentVariables["PSYCOOP_MULTIPLAYER"] = "1";
             if (opts.RelayOnly) psi.EnvironmentVariables["PSYCOOP_RELAY_ONLY"] = "1";
             if (opts.DedicatedHost) psi.EnvironmentVariables["PSYCOOP_DEDICATED_HOST"] = "1";
+            if (opts.DedicatedServer) psi.EnvironmentVariables["PSYCOOP_DEDICATED_SERVER"] = "1";
             psi.EnvironmentVariables["PSYCOOP_PASSWORD"] = SanitizeIniValue(opts.Password, 64);
 
             bool isSteam = gameDir.ToLowerInvariant().Contains("steamapps") ||
@@ -1346,13 +1399,15 @@ namespace PsyCoopDX
                     if (a == null) continue;
                     var name = MiniJson.Str(a, "name", "") ?? "";
                     var dl = MiniJson.Str(a, "browser_download_url", "") ?? "";
-                    if (name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase) && IsTrustedUrl(dl))
+                    if (!IsTrustedUrl(dl)) continue;
+                    if (name == "SHA256SUMS") info.SumsUrl = dl;
+                    else if (name == "SHA256SUMS.sig") info.SigUrl = dl;
+                    else if (string.IsNullOrEmpty(info.AssetUrl) && name.EndsWith("_Windows_Setup.exe", StringComparison.OrdinalIgnoreCase))
                     {
                         var digest = MiniJson.Str(a, "digest", "") ?? "";
                         info.AssetName = name;
                         info.AssetUrl = dl;
                         info.Sha256 = digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest.Substring(7).ToLowerInvariant() : "";
-                        break;
                     }
                 }
                 bestVer = ver;
@@ -1361,10 +1416,9 @@ namespace PsyCoopDX
             return bestInfo;
         }
 
-        static void DownloadTrustedFile(string url, string dstPath, string userAgent)
+        static void DownloadTrustedFile(string url, string dstPath, string userAgent, long maxBytes = 256L * 1024 * 1024)
         {
             const int maxRedirects = 5;
-            const long maxBytes = 256L * 1024 * 1024;
             string currentUrl = url;
             for (int hop = 0; hop <= maxRedirects; hop++)
             {
@@ -1418,6 +1472,32 @@ namespace PsyCoopDX
             throw new InvalidOperationException("Too many redirects while downloading update.");
         }
 
+        // The hash a download must match. With a signing key, it comes from the release's signed
+        // SHA256SUMS, and an unsigned or wrongly signed release is refused.
+        public static string ExpectedSha256(ReleaseUpdateInfo upd, string publicKeyBase64, Func<string, long, byte[]> fetch)
+        {
+            if (string.IsNullOrEmpty(publicKeyBase64)) return upd.Sha256 ?? "";
+            if (string.IsNullOrEmpty(upd.SumsUrl) || string.IsNullOrEmpty(upd.SigUrl))
+                throw new InvalidOperationException(upd.Tag + " has no signed file list, so it won't be installed.");
+            var sums = fetch(upd.SumsUrl, 64 * 1024);
+            var sig = Encoding.ASCII.GetString(fetch(upd.SigUrl, 1024));
+            return Ed25519.SignedSha256(sums, sig, upd.AssetName, upd.Tag, publicKeyBase64);
+        }
+
+        static byte[] FetchSmallTrustedFile(string url, long maxBytes)
+        {
+            var tmp = Path.Combine(Path.GetTempPath(), "PsyCoopDX-sums-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                DownloadTrustedFile(url, tmp, "PsyCoopDX-WinLauncher/" + ProductInfo.Version, maxBytes);
+                return File.ReadAllBytes(tmp);
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
+            }
+        }
+
         public static void DownloadAndRunUpdate(ReleaseUpdateInfo upd)
         {
             if (upd == null || !upd.CanSelfInstall || !IsTrustedUrl(upd.AssetUrl))
@@ -1439,10 +1519,20 @@ namespace PsyCoopDX
                 throw;
             }
 
-            if (!string.IsNullOrEmpty(upd.Sha256))
+            string expected;
+            try
+            {
+                expected = ExpectedSha256(upd, ReleaseSigningPublicKey, FetchSmallTrustedFile);
+            }
+            catch
+            {
+                try { File.Delete(setupPath); } catch (Exception) { }
+                throw;
+            }
+            if (!string.IsNullOrEmpty(expected))
             {
                 var actual = Sha256File(setupPath);
-                if (!string.Equals(actual, upd.Sha256, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
                 {
                     try { File.Delete(setupPath); } catch (Exception) { }
                     throw new InvalidOperationException("Downloaded installer failed SHA-256 verification.");

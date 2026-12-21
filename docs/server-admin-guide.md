@@ -49,4 +49,6 @@ When enabled on a Host:
 - **Automatic Mode Rotation:** For party and competitive modes, the party playlist is enabled automatically at startup so rounds rotate between gamemodes without manual host input.
 - **Player Voting (`/vote`):** Connected players can change gamemodes, warp worlds, or toggle server rules on their own using `/vote` and `/yes` / `/no`.
 
+To run a room where the host doesn't play at all (no character, not counted in modes), use a **[Dedicated Server](dedicated-server.md)** instead. On a Linux machine with no monitor, `psycoopdx-server` runs it on a virtual screen and takes host commands from a console.
+
 > **Why does this still run Psychonauts?** Psychonauts (2005) is a closed-source binary, so level geometry, physics, and Lua 4.0 scripts currently require a live game instance to host a world. A true headless server with no game window will be possible once the open-source decomp adapter (Issue #6) is ready.

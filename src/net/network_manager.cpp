@@ -7,8 +7,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <sstream>
@@ -151,6 +153,10 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     np.character = local_character_;
     np.is_server_host = true;
     session_.recompute_area_hosts();
+    if (dedicated_server_) {
+        // Lets clients tell the server's slot apart (they leave it out of lists and joins)
+        session_.global_sync_table().set("dedicatedServer", true);
+    }
 
     const bool is_coop = (gamemode_.empty() || gamemode_ == "coop");
     loaded_from_save_ = false;
@@ -761,6 +767,14 @@ void CoopNetworkManager::configure_lobby_options(const std::string& server_name,
     public_listing_ = public_listing;
 }
 
+std::string CoopNetworkManager::online_invite() const {
+    if (!relay_enabled_ || role_ != NetworkRole::Host || relay_room_code_.empty()) return {};
+    std::string invite = relay_room_code_ + "@" + relay_host_name_ + ":" + std::to_string(relay_endpoint_.port);
+    const std::string fp = psynet_.fingerprint();
+    if (!fp.empty()) invite += "#" + fp;
+    return invite;
+}
+
 void CoopNetworkManager::configure_relay(const std::string& relay_host,
                                          std::uint16_t relay_port,
                                          const std::string& room_code) {
@@ -778,6 +792,7 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     relay_enabled_ = true;
     relay_endpoint_ = Endpoint{resolved_ip, relay_port};
     relay_room_code_ = room_code;
+    relay_host_name_ = relay_host;
     relay_registered_ = false;
     relay_peer_resolved_ = false;
     relay_heartbeat_accum_ = kRelayHeartbeatPeriodSec;
@@ -821,7 +836,7 @@ bool CoopNetworkManager::start_client_via_relay(const std::string& relay_host,
     handshake_retry_accum_ = 0.0f;
     initial_connect_elapsed_sec_ = 0.0f;
     relay_notfound_warned_ = false;
-    if (!psynet_.start(transport_,relay_endpoint_,relay_room_code_,false)) {
+    if (!psynet_.start(transport_,relay_endpoint_,relay_room_code_,false,relay_host_pin_)) {
         stop();
         return false;
     }
@@ -967,6 +982,9 @@ bool CoopNetworkManager::submit_retry_password(const std::string& password, Engi
 }
 
 void CoopNetworkManager::stop() {
+    world_event_budget_.fill({});
+    combat_event_budget_.fill({});
+    collect_budget_.fill({});
     active_night_level_.clear();
     active_night_base_.clear();
     if (connected_ && role_ == NetworkRole::Host && !coop_save_slot_.empty()) {
@@ -1139,11 +1157,21 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
     if (relay_enabled_) {
         psynet_.tick();
+        if (role_ == NetworkRole::Client && !relay_peer_resolved_ && psynet_.pin_mismatch()) {
+            last_disconnect_reason_ = "The room's host key doesn't match the invite";
+            cleanup_to_main_menu(adapter,
+                                 "[psycoopdx] This room's host doesn't match your invite, so it may not be the game "
+                                 "you were invited to. Not joining.",
+                                 "AlertDefault");
+            return;
+        }
         if (role_ == NetworkRole::Client && !relay_peer_resolved_ && psynet_.host_address().port) {
             host_endpoint_ = psynet_.host_address();
             relay_peer_resolved_ = true;
             send_handshake_hello();
-            adapter.show_hud_message("[psycoopdx] PsyNet 2 encrypted relay connected");
+            adapter.show_hud_message(psynet_.host_verified()
+                ? "[psycoopdx] PsyNet 2 encrypted relay connected (host verified)"
+                : "[psycoopdx] PsyNet 2 encrypted relay connected (host not verified: a full invite with # checks it)");
         }
         if (ice_active_ != psynet_.using_ice()) {
             ice_active_ = !ice_active_;
@@ -1217,9 +1245,32 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     // level (never a stale local Host-tab start_level_). Wait up to 12s for Host's actual
     // gameplay level; if Client somehow loaded a different level before Host arrived, warp
     // immediately once Host's real gameplay level is received.
-    const std::string host_lvl = (role_ == NetworkRole::Client && connected_)
-                                     ? session_.network_players()[0].level_code
-                                     : std::string{};
+    // With a dedicated server (which is in no level), join the first player's level instead.
+    std::string host_lvl;
+    std::string host_name;
+    bool server_room_empty = false;
+    if (role_ == NetworkRole::Client && connected_) {
+        const auto& ps = session_.network_players();
+        host_lvl = ps[0].level_code;
+        host_name = ps[0].display_name;
+        if (server_is_dedicated()) {
+            host_lvl.clear();
+            server_room_empty = true;
+            if (auto sl = session_.global_sync_table().get("serverLevel"); sl && std::holds_alternative<std::string>(*sl)) {
+                const std::string& lvl = std::get<std::string>(*sl);
+                if (is_safe_level_name(lvl)) host_lvl = lvl;   // the level the server is running
+            }
+            for (std::size_t i = 1; i < kMaxPlayers; ++i) {
+                if (i == local_global_index_ || !ps[i].connected) continue;
+                server_room_empty = false;
+                if (!ps[i].level_code.empty() && !is_intro_or_menu_level(ps[i].level_code)) {
+                    host_lvl = ps[i].level_code;
+                    host_name = ps[i].display_name;
+                    break;
+                }
+            }
+        }
+    }
     const bool host_has_gameplay_level = !host_lvl.empty() && !is_intro_or_menu_level(host_lvl);
     if (role_ == NetworkRole::Client && host_has_gameplay_level) {
         start_level_ = host_lvl;
@@ -1229,15 +1280,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             client_joined_host_level_ = true;
             intro_warp_sent_ = true;
             intro_retry_accum_ = 0.0f;
-            adapter.show_hud_message("[psycoopdx] Joining " + session_.network_players()[0].display_name +
-                                     " in " + host_lvl + "...");
+            adapter.show_hud_message("[psycoopdx] Joining " + host_name + " in " + host_lvl + "...");
             warp_and_track_level(adapter, host_lvl);
         }
     }
 
     if (skip_intro_ && lua_ready && is_intro_or_menu_level(current_level)) {
         const bool waiting_for_host_level =
-            (role_ == NetworkRole::Client && !host_has_gameplay_level && client_join_wait_sec_ < 12.0f);
+            (role_ == NetworkRole::Client && !host_has_gameplay_level && !server_room_empty &&
+             client_join_wait_sec_ < 12.0f);
         if (waiting_for_host_level) {
             client_join_wait_sec_ += std::max(0.0f, dt_seconds);
         } else {
@@ -1356,7 +1407,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                                      std::to_string(static_cast<int>(host_reconnect_timeout_sec_)) + "s)...");
             if (relay_enabled_) {
                 relay_peer_resolved_ = false;
-                psynet_.start(transport_,relay_endpoint_,relay_room_code_,false);
+                psynet_.start(transport_,relay_endpoint_,relay_room_code_,false,relay_host_pin_);
             } else {
                 send_handshake_hello();
             }
@@ -1373,14 +1424,16 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 beacon.game_port = transport_.local_port();
                 beacon.host_name = local_name_;
                 beacon.host_level = last_local_level_.empty() ? "MENU" : last_local_level_;
-                beacon.max_players = static_cast<std::uint8_t>(kMaxPlayers);
+                // A dedicated server holds a slot but isn't a player, same as the relay listing
+                const bool dedicated = dedicated_server();
+                beacon.max_players = static_cast<std::uint8_t>(kMaxPlayers - (dedicated ? 1 : 0));
                 beacon.has_password = !password_hash_.empty();
                 beacon.server_name = server_name_.empty() ? (local_name_ + "'s Lobby") : server_name_;
                 std::uint8_t count = 0;
                 for (const auto& p : session_.network_players()) {
                     if (p.connected) ++count;
                 }
-                beacon.player_count = count;
+                beacon.player_count = (dedicated && count > 0) ? static_cast<std::uint8_t>(count - 1) : count;
                 if (auto gm = session_.global_sync_table().get("gamemode");
                     gm && std::holds_alternative<std::string>(*gm)) {
                     beacon.gamemode = std::get<std::string>(*gm);
@@ -1412,9 +1465,19 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             adapter.set_cutscenes_enabled(keep_cutscenes_);
             adapter.set_hub_portal_enabled(hub_warp_portal_);
         }
-        session_.network_players()[local_global_index_].level_code = current_level;
-        session_.recompute_area_hosts();
-        send_level_change(current_level);
+        if (dedicated_server()) {
+            // A dedicated server has no avatar in any level (see set_dedicated_server), but the
+            // first player to join an empty room loads the level it's running.
+            session_.network_players()[local_global_index_].level_code.clear();
+            session_.recompute_area_hosts();
+            // In a menu there's no level to send them to, so don't leave the old one behind.
+            const bool in_level = !current_level.empty() && !is_intro_or_menu_level(current_level);
+            session_.global_sync_table().set("serverLevel", in_level ? current_level : std::string());
+        } else {
+            session_.network_players()[local_global_index_].level_code = current_level;
+            session_.recompute_area_hosts();
+            send_level_change(current_level);
+        }
 
         // Apply shared progression, collectibles, and world events recorded for this session/level
         if (lua_ready && !current_level.empty() && !is_intro_or_menu_level(current_level)) {
@@ -1463,15 +1526,19 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     // 4b. Drain any collectibles & world events (Global:save, goals, doors/switches/enemies)
     if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+        // A dedicated server's own idle character must never collect, open or trigger anything
+        // for the players, so its local events are drained and dropped.
+        const bool own_events_count = !dedicated_server();
         for (const auto& name : adapter.drain_local_collected_entities()) {
-            publish_collected_entity(last_local_level_, name);
+            if (own_events_count) publish_collected_entity(last_local_level_, name);
         }
         for (const auto& ev : adapter.drain_local_world_events()) {
-            publish_world_event(ev);
+            if (own_events_count) publish_world_event(ev);
         }
     }
 
-    if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_) && !local_character_applied_) {
+    if (lua_ready && !dedicated_server() && !last_local_level_.empty() &&
+        !is_intro_or_menu_level(last_local_level_) && !local_character_applied_) {
         bool applied = true;
         if (local_character_ != CharacterId::Raz) {
             applied = adapter.set_local_character(local_character_);
@@ -1518,7 +1585,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
 
     // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank/arrowheads
-    if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+    // (not a dedicated server's own: it isn't a player, so it unlocks nothing for anyone)
+    if (lua_ready && !dedicated_server() && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
         progression_poll_accum_ += dt_seconds;
         if (progression_poll_accum_ >= 0.5f) {
             progression_poll_accum_ = 0.0f;
@@ -3166,8 +3234,39 @@ void CoopNetworkManager::send_level_change(const std::string& level_code) {
     }
 }
 
+bool CoopNetworkManager::server_is_dedicated() const {
+    if (dedicated_server()) return true;
+    if (role_ != NetworkRole::Client) return false;
+    const auto v = session_.global_sync_table().get("dedicatedServer");
+    return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+}
+
+bool CoopNetworkManager::is_mode_player(std::size_t i) const {
+    if (i >= kMaxPlayers || !session_.network_players()[i].connected) return false;
+    return !(i == 0 && server_is_dedicated());
+}
+
+std::string CoopNetworkManager::anchor_level() const {
+    const auto& players = session_.network_players();
+    if (!server_is_dedicated()) return players[0].level_code;
+    for (std::size_t i = 1; i < kMaxPlayers; ++i) {
+        if (is_mode_player(i) && !players[i].level_code.empty() && !is_intro_or_menu_level(players[i].level_code)) {
+            return players[i].level_code;
+        }
+    }
+    return {};
+}
+
+std::uint8_t CoopNetworkManager::anchor_slot() const {
+    if (!server_is_dedicated()) return 0;
+    for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
+        if (is_mode_player(i) && has_player_state(i)) return i;
+    }
+    return 0;
+}
+
 void CoopNetworkManager::send_local_snapshot(const PlayerState& state) {
-    if (last_local_level_.empty()) {
+    if (last_local_level_.empty() || dedicated_server()) {
         return;
     }
 
@@ -3225,6 +3324,169 @@ std::string CoopNetworkManager::world_event_dedup_key(const WorldEvent& ev) {
             return "REV:" + ev.scope + ":" + ev.key;
     }
     return "U:" + ev.scope + ":" + ev.key;
+}
+
+namespace {
+
+// Save keys the game keeps per player. Mirrors __psycoop_is_local_only_save_key in the Lua
+// bridge, which never sends them, so a peer that sends one isn't a normal client.
+bool is_local_only_save_key(const std::string& k) {
+    static const std::unordered_set<std::string> kKeys = {
+        "lastSubLevel", "playerRespawnPointName", "bLoadedFromMainMenu", "bLoadedFromSavedGame",
+        "bFord2ScavengerProxPlayed", "bPlayedCrazyFordIntro", "bSaveGame", "NextEncouragement",
+        "NeedRankIncrement", "PsiBallColor", "bUsedSalts", "GoalBlingQueue", "rank", "maxHealth",
+        "psiHealth", "maxLives", "dartLives", "arrowheads", "numUnredeemedPsitanium",
+        "psiBlastMaxAmmo", "psiBlastAmmo", "confusionMaxAmmo", "confusionAmmo", "figmentPoints",
+        "cardsInInv", "coresInInv", "websInInv", "cardsRedeemed", "cobwebsRedeemed",
+        "totalBrainsHeld", "totalBrainsRedeemed", "numUnredeemedScavengerHuntItems",
+        "numRedeemedScavengerHuntItems", "totalVaults", "baggageMatched", "PSImarkers",
+        "PSIChallengeCards", "PSIChallengeCores", "cobwebs", "figmentsFromLevel", "totalFigments",
+        "brainsFromLevel", "vaultCountFromLevel", "scavItemsFromLevel", "EmotionalBaggageSolved",
+        "figmentPointsFromEntireLevel", "vaultsFromEntireLevel", "cobwebsFromEntireLevel",
+    };
+    if (k.empty() || kKeys.count(k)) return true;
+    return k.find("InstaHintFord") != std::string::npos || k.find("Respawn") != std::string::npos ||
+           k.find("SplineFigmentTVSize") != std::string::npos;
+}
+
+// Messages the Lua bridge relays. Mirrors __psycoop_is_synced_world_msg.
+bool is_synced_world_message(const std::string& m) {
+    static const std::unordered_set<std::string> kMessages = {
+        "Open", "OpenDoor", "Close", "Unlock", "Activate", "Deactivate", "Switch", "Toggle",
+        "LowerBridge", "RaiseBridge", "Die", "Death", "Kill", "Shatter", "Explode", "Break",
+        "Destroyed", "Collected", "VaultOpened",
+    };
+    return kMessages.count(m) > 0;
+}
+
+// A shared inventory item may only spawn a prop or collectible class, such as
+// global.collectibles.CobwebDuster: "<area>.props.<Name>" or "<area>.collectibles.<Name>".
+// With no class, the receiver checks the named object's own class before adding it.
+bool is_inventory_item_class(const std::string& cls) {
+    if (cls.empty()) return true;
+    std::string low;
+    low.reserve(cls.size());
+    for (unsigned char c : cls) {
+        if (!std::isalnum(c) && c != '_' && c != '.') return false;
+        low.push_back(static_cast<char>(std::tolower(c)));
+    }
+    const std::size_t first = low.find('.');
+    if (first == std::string::npos || first == 0) return false;
+    const std::size_t second = low.find('.', first + 1);
+    if (second == std::string::npos || second + 1 >= low.size() || low.find('.', second + 1) != std::string::npos) {
+        return false;
+    }
+    const std::string kind = low.substr(first + 1, second - first - 1);
+    return kind == "props" || kind == "collectibles";
+}
+
+// Objects the bridge never relays as targets: the player, the game's globals and the mod's
+// own puppets. Mirrors the checks in the bridge's SendMessage and KillScript hooks.
+bool is_reserved_object_name(const std::string& name) {
+    std::string low;
+    low.reserve(name.size());
+    for (unsigned char c : name) low.push_back(static_cast<char>(std::tolower(c)));
+    return low.empty() || low == "dart" || low == "global" || low.find("psycoop") != std::string::npos;
+}
+
+// An enemy hit as the bridge sends it: a positive amount, "hl:<amount>", "psiblast" or
+// "melee". Amounts above these limits never come from the game.
+constexpr double kMaxEnemyHit = 1000.0;
+constexpr double kMaxEnemyHealthLevels = 100.0;
+
+bool parse_positive_amount(const std::string& text, double limit) {
+    if (text.empty() || text.size() > 24) return false;
+    char* end = nullptr;
+    const double v = std::strtod(text.c_str(), &end);
+    return end && *end == '\0' && std::isfinite(v) && v > 0.0 && v <= limit;
+}
+
+bool is_valid_enemy_hit(const std::string& value, bool is_number) {
+    if (is_number) return parse_positive_amount(value, kMaxEnemyHit);
+    if (value == "psiblast" || value == "melee") return true;
+    return value.rfind("hl:", 0) == 0 && parse_positive_amount(value.substr(3), kMaxEnemyHealthLevels);
+}
+
+// Goal names are short script identifiers, such as "FindTheBrain" or "goal.CAMA.Bridge".
+bool is_goal_name(const std::string& name) {
+    if (name.empty() || name.size() > 64) return false;
+    for (unsigned char c : name) {
+        if (!std::isalnum(c) && c != '_' && c != '.' && c != '-') return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool CoopNetworkManager::take_sender_budget(SenderBudget& b, float capacity, float per_sec) {
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (b.last_sec < 0.0) {
+        b.tokens = capacity;
+    } else {
+        b.tokens = std::min(capacity, b.tokens + static_cast<float>(now - b.last_sec) * per_sec);
+    }
+    b.last_sec = now;
+    if (b.tokens < 1.0f) return false;
+    b.tokens -= 1.0f;
+    return true;
+}
+
+// The host checks each client's world event before applying, saving or relaying it, because
+// every other player's game applies what the host relays.
+bool CoopNetworkManager::host_accepts_world_event(std::uint8_t sender, const WorldEvent& ev) {
+    const auto& players = session_.network_players();
+    const bool transient = (ev.kind == WorldEventKind::EnemyDamage || ev.kind == WorldEventKind::TeamHeal ||
+                            ev.kind == WorldEventKind::ReviveAction);
+    if (!take_sender_budget(transient ? combat_event_budget_[sender] : world_event_budget_[sender],
+                            transient ? 64.0f : 48.0f, transient ? 32.0f : 12.0f)) {
+        return false;
+    }
+    switch (ev.kind) {
+        case WorldEventKind::SavedVar:
+            return !is_local_only_save_key(ev.key);
+        case WorldEventKind::EntityMessage:
+            return ev.scope == players[sender].level_code && is_synced_world_message(ev.value) &&
+                   !is_reserved_object_name(ev.key);
+        case WorldEventKind::EntityDestroy:
+            return ev.scope == players[sender].level_code && !is_reserved_object_name(ev.key);
+        case WorldEventKind::EnemyDamage:
+            return ev.scope == players[sender].level_code && !is_reserved_object_name(ev.key) &&
+                   is_valid_enemy_hit(ev.value, ev.is_number);
+        case WorldEventKind::TeamHeal:
+            return ev.scope == players[sender].level_code;
+        case WorldEventKind::ReviveAction: {
+            if (ev.scope != players[sender].level_code) return false;
+            if (ev.key == "DOWN" || ev.key == "BLEED") return true;
+            if (ev.key != "UP") return false;
+            // A revive names the player it brought back, who must be connected and in the
+            // reviver's level.
+            char* end = nullptr;
+            const long tgt = std::strtol(ev.value.c_str(), &end, 10);
+            if (ev.value.empty() || !end || *end != '\0' || tgt < 0 || tgt >= static_cast<long>(kMaxPlayers)) {
+                return false;
+            }
+            const auto& target = players[static_cast<std::size_t>(tgt)];
+            return target.connected && target.level_code == players[sender].level_code;
+        }
+        case WorldEventKind::GoalActivate:
+        case WorldEventKind::GoalDeactivate: {
+            if (!is_goal_name(ev.key)) return false;
+            // Goals share the world-event log with everything else, so cap how many distinct goals
+            // it holds; a known goal can still change state.
+            constexpr std::size_t kMaxGoalKeys = 256;
+            if (world_events_.count(world_event_dedup_key(ev))) return true;
+            std::size_t goals = 0;
+            for (const auto& [dkey, stored] : world_events_) {
+                (void)dkey;
+                if (stored.kind == WorldEventKind::GoalActivate || stored.kind == WorldEventKind::GoalDeactivate) ++goals;
+            }
+            return goals < kMaxGoalKeys;
+        }
+        case WorldEventKind::InventoryItem:
+            return is_inventory_item_class(ev.value) && !is_reserved_object_name(ev.key);
+        default:
+            return true;
+    }
 }
 
 bool CoopNetworkManager::sanitize_world_event(WorldEvent& ev) {
@@ -3398,6 +3660,10 @@ void CoopNetworkManager::disconnect_peer(std::uint8_t peer_index, EngineAdapter&
     if (peer_index >= kMaxPlayers) return;
     auto& np = session_.network_players()[peer_index];
     if (!np.connected) return;
+    // The next player in this slot starts with a full budget.
+    world_event_budget_[peer_index] = {};
+    combat_event_budget_[peer_index] = {};
+    collect_budget_[peer_index] = {};
 
     const std::string departing_name = np.display_name.empty() ? ("Player " + std::to_string(peer_index)) : np.display_name;
     const bool was_in_my_map = !last_local_level_.empty() && np.level_code == last_local_level_;
@@ -3485,8 +3751,11 @@ void CoopNetworkManager::send_relay_register() {
     const std::string lvl = last_local_level_.empty() ? (start_level_.empty() ? "CAMA" : start_level_) : last_local_level_;
     const std::string sname = server_name_.empty() ? (safe_host_name + "'s Lobby") : server_name_;
     std::ostringstream oss;
-    oss << "PSYRELAY1|REGISTER3|" << relay_room_code_ << "|" << std::max(1, count) << "|"
-        << static_cast<int>(kMaxPlayers) << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
+    // A dedicated server holds a slot but isn't a player, so the list shows players only
+    const int listed_players = dedicated_server() ? std::max(0, count - 1) : std::max(1, count);
+    const int listed_max = static_cast<int>(kMaxPlayers) - (dedicated_server() ? 1 : 0);
+    oss << "PSYRELAY1|REGISTER3|" << relay_room_code_ << "|" << listed_players << "|"
+        << listed_max << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
         << (public_listing_ ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname
         << "|psychonauts|" << static_cast<unsigned>(kProtocolVersion);
     const std::string msg = oss.str();
@@ -3531,18 +3800,36 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
             adapter.show_hud_message("[psycoopdx] Waiting for PsyNet room " + relay_room_code_ + " to return...");
         }
     } else if (cmd == "TAKEN" && role_ == NetworkRole::Host) {
+        relay_registered_ = false;   // the code is someone else's now, so nothing may invite to it
         adapter.show_hud_message("[psycoopdx] PsyNet room code already in use: " + relay_room_code_);
     } else if (cmd == "INVALID_ROOM") {
+        if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[psycoopdx] The relay rejected the room settings. Check that PsyCoopDX is current.");
     } else if (cmd == "UNSUPPORTED_GAME") {
+        if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[psycoopdx] This PsyNet server doesn't host Psychonauts rooms.");
     } else if (cmd == "INVALID_NAME") {
+        if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[psycoopdx] Invalid lobby or player name. Check length and unsupported characters.");
     } else if (cmd == "BLOCKED_NAME") {
+        if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[psycoopdx] PsyNet rejected room or player name (blocked word).");
     } else if (cmd == "FULL" || cmd == "RATE_LIMIT") {
         adapter.show_hud_message("[psycoopdx] PsyNet relay busy (" + cmd + ") - try again shortly.");
     }
+}
+
+// Keeps a peer's progression inside what the game can hold. Everyone merges it with max/OR into
+// their own save, so an impossible value would stick for the whole lobby.
+void CoopNetworkManager::clamp_saved_progression(SavedProgression& p) {
+    p.unlocked_powers &= kPsiAll;
+    p.psi_rank = std::clamp<std::uint16_t>(p.psi_rank, 1, 101);
+    p.arrowheads = std::min<std::uint16_t>(p.arrowheads, 9999);
+    p.psi_cards = std::min<std::uint16_t>(p.psi_cards, 999);
+    p.psi_cores = std::min<std::uint16_t>(p.psi_cores, 999);
+    p.cobwebs = std::min<std::uint16_t>(p.cobwebs, 999);
+    p.collected_brains_mask &= (1u << 19) - 1u;  // 19 camper brains
+    p.scavenger_items_mask &= (1u << 16) - 1u;   // 16 scavenger hunt items
 }
 
 void CoopNetworkManager::merge_saved(SavedProgression& dst, const SavedProgression& src) {
@@ -4117,8 +4404,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         }
 
         case PacketType::SavedDelta: {
-            const SavedProgression incoming = r.read_saved();
+            SavedProgression incoming = r.read_saved();
             if (!r.ok()) return;
+            clamp_saved_progression(incoming);
             const SavedProgression before = saved_;
             merge_saved(saved_, incoming);
             adapter.apply_saved_progression(saved_);
@@ -4131,7 +4419,12 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 announce_progression_milestones(before, saved_, who, adapter);
             }
             if (role_ == NetworkRole::Host) {
-                broadcast_from_host(dgram.payload, hdr.sender_global_index);
+                // Relay the clamped values, so peers never see out-of-range progression.
+                PacketWriter relay;
+                relay.write_header(PacketHeader{0x5043, 1, PacketType::SavedDelta, hdr.sender_global_index, 0});
+                relay.write_saved(incoming);
+                relay.finalize_header();
+                broadcast_from_host(relay.bytes(), hdr.sender_global_index);
             }
             break;
         }
@@ -4147,8 +4440,19 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 !players[hdr.sender_global_index].is_area_host) {
                 return;
             }
+            const EntityState* prev = entity_store_.find(entity.level_code, entity.entity_id);
+            const bool was_collected = prev && (prev->flags & kEntityCollected);
+            if (role_ == NetworkRole::Host && hdr.sender_global_index != local_global_index_ &&
+                (entity.flags & kEntityCollected)) {
+                // A collected item is named, and its id is that name's hash, as publish_collected_entity
+                // sends it. Re-sending an item already collected scores nothing and isn't relayed.
+                if (entity.entity_name.empty() || entity.entity_id != hash_entity_name(entity.entity_name) ||
+                    is_reserved_object_name(entity.entity_name) || was_collected || !take_sender_budget(collect_budget_[hdr.sender_global_index], 32.0f, 8.0f)) {
+                    return;
+                }
+            }
             const bool applied = entity_store_.apply(entity);
-            if (applied && (entity.flags & kEntityCollected) && !entity.entity_name.empty()) {
+            if (applied && !was_collected && (entity.flags & kEntityCollected) && !entity.entity_name.empty()) {
                 if (role_ == NetworkRole::Host) {
                     pending_collected_records_.push_back(
                         CollectedRecord{hdr.sender_global_index, entity.level_code, entity.entity_name});
@@ -4176,6 +4480,10 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             ev.is_number = r.read_bool();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (!sanitize_world_event(ev)) return;
+            if (role_ == NetworkRole::Host && hdr.sender_global_index != local_global_index_ &&
+                !host_accepts_world_event(hdr.sender_global_index, ev)) {
+                return;
+            }
 
             const bool transient_combat = (ev.kind == WorldEventKind::EnemyDamage ||
                                            ev.kind == WorldEventKind::TeamHeal ||
