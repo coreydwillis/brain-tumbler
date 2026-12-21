@@ -797,6 +797,9 @@ private:
     void host(EngineAdapter& adapter) {
         CoopConfig cfg = cfg_;
         cfg.mode = "host";
+        // As in the launchers: Boss Rush starts at its first boss, and the story at camp unless every area is open
+        if (mode_index(cfg.gamemode) == static_cast<std::size_t>(GameMode::BossRush)) cfg.start_level = "LLLL";
+        else if (story_mode() && !cfg.free_roam_override) cfg.start_level = "CAMA";
         cfg.skip_intro = true; // the doors replace New Game, so hosting has to load the level itself
         cfg.public_listing = online_ && public_;
         if (!online_) {
@@ -889,7 +892,11 @@ private:
     }
 
     void load_choices() {
+        // The launcher's choice, until the menu has saved one
+        const char* private_ip = std::getenv("PSYCOOP_RELAY_ONLY");
+        relay_only_ = private_ip && std::string(private_ip) == "1";
         MenuChoices c;
+        c.relay_only = relay_only_;
         c.player_name = cfg_.player_name;
         c.character = cfg_.character;
         c.gamemode = cfg_.gamemode;

@@ -438,6 +438,36 @@ void test_host_settings() {
     std::remove(file.c_str());
 }
 
+void test_boss_rush_start() {
+    CoopConfig cfg = base_config(27961);
+    cfg.gamemode = "boss_rush";
+    cfg.start_level = "CAMA";
+    Player p(cfg);
+    p.open_door(kHostDoor);
+    PSY_CHECK(std::none_of(p.list.items.begin(), p.list.items.end(),
+                           [](const std::string& s) { return s.rfind("Start In", 0) == 0; })); // it picks its own
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].start_level == "LLLL");
+}
+
+void test_private_ip_from_launcher() {
+    set_relay_only(true); // the launcher passed PSYCOOP_RELAY_ONLY=1
+    const std::string file = (std::filesystem::temp_directory_path() / "psycoop_test_private.ini").string();
+    {
+        FILE* f = std::fopen(file.c_str(), "w");
+        std::fputs("name = Raz\n", f); // saved by a version without the option
+        std::fclose(f);
+    }
+    Player p(base_config(27962), 1, file);
+    p.open_door(kPlayerDoor);
+    for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.items[4] == "Keep My IP Private" && p.list.shortcuts[4] == "ON");
+    PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
+    set_relay_only(false);
+    std::remove(file.c_str());
+}
+
 void test_story_world() {
     Player p(base_config(27959));
     p.open_door(kHostDoor);
@@ -741,6 +771,8 @@ int main() {
     test_online_choices();
     test_host_settings();
     test_story_world();
+    test_boss_rush_start();
+    test_private_ip_from_launcher();
     test_options_and_help();
     test_join_browser();
     test_host_and_join();
