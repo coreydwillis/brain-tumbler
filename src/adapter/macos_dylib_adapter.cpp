@@ -1,6 +1,7 @@
 #ifdef __APPLE__
 
 #include "adapter/engine_adapter.h"
+#include "adapter/game_menu_probe.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
 #include "core/config.h"
@@ -31,6 +32,7 @@
 #include <fcntl.h>
 #include <fstream>
 #include <mach-o/dyld.h>
+#include <mach-o/getsect.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
 #include <mach/mach.h>
@@ -41,7 +43,9 @@
 #include <pthread.h>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <unistd.h>
+#include <utility>
 
 namespace psycoop {
 
@@ -220,6 +224,8 @@ struct MacSymbols {
     LuaTypeFn lua_type = nullptr;
 
     std::uintptr_t is_debug_menu_active = 0;
+    bool (*is_game_menu_active)(void*) = nullptr; // EUIMenu::IsInGameMenuActive
+    std::uint32_t game_menu_offset = 0;           // where GameApp keeps the EUIMenu, 0 if not found
 
     void resolve() {
         // Mach-O symtab stores C++ symbols with two leading underscores (__ZN9...),
@@ -242,6 +248,16 @@ struct MacSymbols {
         } else if (void* p2 = dlsym(RTLD_MAIN_ONLY, "_ZN11EInGamePage17IsDebugMenuActiveEv")) {
             is_debug_menu_active = reinterpret_cast<std::uintptr_t>(p2);
         }
+        if (void* p = find_main_macho_symbol("__ZN7EUIMenu18IsInGameMenuActiveEv")) {
+            is_game_menu_active = reinterpret_cast<bool (*)(void*)>(p);
+            unsigned long size = 0;
+            const auto* mh = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(0));
+            const auto* text = getsectiondata(mh, "__TEXT", "__text", &size);
+            if (text) game_menu_offset = find_macos_game_menu_offset(text, reinterpret_cast<std::uintptr_t>(text), size,
+                                                                     reinterpret_cast<std::uintptr_t>(p));
+        }
+        write_log_line(game_menu_offset ? "[psycoopdx] Found the game's pause menu state"
+                                        : "[psycoopdx] WARN: the game's pause menu wasn't found; panels won't make way for it");
     }
 };
 
@@ -642,6 +658,13 @@ public:
         return do_string(L, lua_chunk.c_str()) == 0;
     }
 
+    // Whether the game's own pause menu or journal is open. False if this build's menu wasn't found.
+    bool is_game_menu_open() const {
+        if (!syms_.is_game_menu_active || !syms_.game_menu_offset || !syms_.game_app_slot || !*syms_.game_app_slot) return false;
+        void* menu = *reinterpret_cast<void**>(reinterpret_cast<std::uint8_t*>(*syms_.game_app_slot) + syms_.game_menu_offset);
+        return menu && syms_.is_game_menu_active(menu);
+    }
+
     void set_no_pause_menu(bool enable) const {
         set_macos_mp_no_pause_menu(enable, syms_.is_debug_menu_active);
     }
@@ -864,6 +887,61 @@ static bool is_macos_app_active() {
     return reinterpret_cast<IsActiveFn>(objc_msgSend)(app, sel_registerName("isActive")) != 0;
 }
 
+// Controllers, through the SDL 2 built into the game. Its own functions are found by name, and only
+// controllers SDL already sees are read. The game's reads can't be hidden here: SDL is inside the
+// game, so its calls don't go through anything we can replace.
+static std::uint32_t read_macos_pads() {
+    struct Sdl {
+        std::uint32_t (*was_init)(std::uint32_t) = nullptr;
+        int (*is_controller)(int) = nullptr;
+        void* (*open)(int) = nullptr;
+        void (*close)(void*) = nullptr;
+        int (*attached)(void*) = nullptr;
+        std::uint8_t (*button)(void*, int) = nullptr;
+        std::int16_t (*axis)(void*, int) = nullptr;
+        bool ready() const { return was_init && is_controller && open && close && attached && button && axis; }
+    };
+    static const Sdl sdl = [] {
+        Sdl f;
+        const auto find = [](auto& fn, const char* name) {
+            fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(find_main_macho_symbol(name));
+        };
+        find(f.was_init, "_SDL_WasInit");
+        find(f.is_controller, "_SDL_IsGameController");
+        find(f.open, "_SDL_GameControllerOpen");
+        find(f.close, "_SDL_GameControllerClose");
+        find(f.attached, "_SDL_GameControllerGetAttached");
+        find(f.button, "_SDL_GameControllerGetButton");
+        find(f.axis, "_SDL_GameControllerGetAxis");
+        write_log_line(f.ready() ? "[psycoopdx] Panels take controllers" : "[psycoopdx] WARN: no controller input in panels");
+        return f;
+    }();
+    constexpr std::uint32_t kSdlGameController = 0x2000;
+    if (!sdl.ready() || (sdl.was_init(kSdlGameController) & kSdlGameController) == 0) return 0;
+
+    static void* pad = nullptr;
+    static auto next_look = std::chrono::steady_clock::time_point{};
+    if (pad && !sdl.attached(pad)) {
+        sdl.close(pad);
+        pad = nullptr;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (!pad && now >= next_look) {
+        next_look = now + std::chrono::seconds(2);
+        for (int i = 0; i < 4 && !pad; ++i) {
+            if (sdl.is_controller(i)) pad = sdl.open(i);
+        }
+    }
+    if (!pad) return 0;
+    std::uint32_t out = pad_stick(sdl.axis(pad, 0), sdl.axis(pad, 1));
+    static constexpr std::pair<int, std::uint32_t> kButtons[] = {
+        {0, kPadA}, {1, kPadB}, {2, kPadX}, {3, kPadY}, {11, kPadUp}, {12, kPadDown}, {13, kPadLeft}, {14, kPadRight}};
+    for (const auto& [index, bit] : kButtons) {
+        if (sdl.button(pad, index)) out |= bit;
+    }
+    return out;
+}
+
 static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
     auto& s = rt();
     static int s_flush_count = 0;
@@ -890,8 +968,11 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
             bool show_roster = s.hotkeys.roster_pinned;
             ChatOverlayState chat_state{};
             QuickMenuOverlayState menu_state{};
+            // The brain is a menu of its own, so only a menu opened during play counts.
+            const bool game_menu = s.net.role() != NetworkRole::Disconnected && s.adapter.is_lua_ready() &&
+                                   s.adapter.is_game_menu_open() && s.adapter.get_current_level_code() != "STMU";
             // Only process global macOS hotkeys while Psychonauts is the active foreground app!
-            if (cg_key_state && is_macos_app_active()) {
+            if (cg_key_state && is_macos_app_active() && !game_menu) {
                 // HID keycodes: 2=0x13, 3=0x14, 4=0x15, 5=0x17, 6=0x16, 7=0x1A, 8=0x1C, 9=0x19, 0=0x1D, Minus=0x1B, Delete=0x33, Tab=0x30
                 //               F2=0x78, F3=0x63, F4=0x76, F5=0x60, F6=0x61, F7=0x62, F8=0x64, F9=0x65, F10=0x6D, F11=0x67, F12=0x6F
                 const std::uint64_t flags = cg_flags_state ? cg_flags_state(1) : 0;
@@ -928,6 +1009,7 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = cg_key_state(1, kMacLetters[i]);
                 for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = cg_key_state(1, kMacDigits[i]);
                 snap.mouse = overlay_mouse().take();
+                snap.pad = read_macos_pads();
                 const bool was_overlay_locked = s.overlay.locks_controls();
                 s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
                 s.brain_menu.tick(snap, ui_dt, s.net, s.adapter, chat_state, menu_state);
@@ -961,16 +1043,17 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
             } else {
                 OverlayKeySnapshot empty_snap{};
                 empty_snap.focused = false;
+                empty_snap.game_menu = game_menu;
                 s.overlay.tick(empty_snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
                 s.brain_menu.tick(empty_snap, ui_dt, s.net, s.adapter, chat_state, menu_state);
                 s.hotkeys.process(false, false, false, false, false,
                                   s.net, s.adapter, false, &s.gamemode,
                                   false, ui_dt, false, false, false);
-                if (s.overlay.locks_controls()) {
+                if (s.overlay.locks_controls() || game_menu) {
                     show_roster = false;
                 }
             }
-            overlay_mouse().set_capturing(s.overlay.is_emote_wheel_open() || s.brain_menu.hides_game_keys());
+            overlay_mouse().set_capturing(s.overlay.hides_game_keys() || s.brain_menu.hides_game_keys());
             tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
             ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
             if (s.hotkeys.leave_confirm_sec > 0.0f) {
@@ -978,7 +1061,9 @@ static void psycoop_nsopengl_flush_buffer(id self, SEL _cmd) {
                 panel.accent = ModeHudAccent::Red;
                 panel.center_alert = "PRESS OPT+DELETE (OR F12) AGAIN TO LEAVE -> MAIN MENU";
             }
-            g_hud().set_status_line(build_coop_status_line(s.net, s.gamemode));
+            // The game's journal and pause menu fill the screen, so the HUD makes way for them.
+            if (game_menu && s.hotkeys.leave_confirm_sec <= 0.0f) panel = ModeHudPanel{};
+            g_hud().set_status_line(game_menu ? std::string() : build_coop_status_line(s.net, s.gamemode));
             g_hud().set_mode_panel(panel);
             g_hud().set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
             g_hud().set_chat_overlay(chat_state);
@@ -1031,7 +1116,7 @@ static id psycoop_next_event(id self, SEL _cmd, unsigned long long mask, id unti
         const auto type = reinterpret_cast<unsigned long (*)(id, SEL)>(objc_msgSend)(event, sel_registerName("type"));
         double dx = 0.0;
         double dy = 0.0;
-        if (type == 5 || type == 6 || type == 7 || type == 27) { // only mouse events have a delta
+        if (type == 5 || type == 6 || type == 7 || type == 27 || type == 22) { // only mouse and wheel events have a delta
             using DeltaFn = double (*)(id, SEL);
             dx = reinterpret_cast<DeltaFn>(objc_msgSend)(event, sel_registerName("deltaX"));
             dy = reinterpret_cast<DeltaFn>(objc_msgSend)(event, sel_registerName("deltaY"));

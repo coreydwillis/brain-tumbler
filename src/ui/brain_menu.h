@@ -252,6 +252,7 @@ public:
     void tick(const OverlayKeySnapshot& keys, float dt, CoopNetworkManager& net, EngineAdapter& adapter,
               ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) {
         if (!enabled_) return;
+        hints_.update(keys);
         bool offline = net.role() == NetworkRole::Disconnected;
         const std::string level = adapter.is_lua_ready() ? adapter.get_current_level_code() : std::string();
         if (level != "STMU") {
@@ -338,7 +339,7 @@ public:
         }
 
         if (state_ == State::Connecting) {
-            if (ready && pressed(keys.escape, prev_.escape)) {
+            if (ready && (pressed(keys.back(), prev_.back()) || keys.mouse.cancelled)) {
                 net.stop();
                 state_ = State::Idle;
                 release_keys_ = true;
@@ -359,6 +360,8 @@ public:
             if (panel_ == Panel::JoinLocal) update_lan(dt);
             if (is_open()) draw(out_chat, out_menu);
         }
+        out_chat.hint_line = hints_.text(std::move(out_chat.hint_line));
+        out_menu.footer_hint = hints_.text(std::move(out_menu.footer_hint));
         update_preview(dt, adapter);
         prev_ = keys;
         focused_ = keys.focused;
@@ -393,7 +396,7 @@ private:
 
     static bool pressed(bool now, bool before) { return now && !before; }
     static bool any_action_key(const OverlayKeySnapshot& k) {
-        return k.enter || k.space || k.escape || k.letters['e' - 'a'];
+        return k.pick() || k.back() || k.letters['e' - 'a'] || k.mouse.held || k.nav();
     }
 
     void open_door(int door, EngineAdapter& adapter) {
@@ -527,8 +530,10 @@ private:
     }
 
     void handle_keys(const OverlayKeySnapshot& keys, float dt, EngineAdapter& adapter) {
-        const bool confirm = pressed(keys.enter, prev_.enter);
-        const bool back = pressed(keys.escape, prev_.escape);
+        // Enter and A confirm typed text. In lists, Space and a left click pick too.
+        const bool list_pick = panel_ != Panel::Typing && (pressed(keys.space, prev_.space) || keys.mouse.clicked);
+        const bool confirm = pressed(keys.enter, prev_.enter) || (keys.pad & ~prev_.pad & kPadA) != 0 || list_pick;
+        const bool back = pressed(keys.back(), prev_.back()) || keys.mouse.cancelled;
         if (panel_ == Panel::Typing) {
             if (back) {
                 if (field_ == Field::Code) code_text_ = typed_;
@@ -546,14 +551,10 @@ private:
         const std::vector<Row> list = rows();
         const int total = static_cast<int>(list.size());
         selected_ = std::clamp(selected_, 0, total - 1);
-        constexpr std::size_t kW = 'w' - 'a';
-        constexpr std::size_t kS = 's' - 'a';
-        constexpr std::size_t kA = 'a' - 'a';
-        constexpr std::size_t kD = 'd' - 'a';
-        const bool up = repeat(keys.up || keys.letters[kW], prev_.up || prev_.letters[kW], dt, up_sec_);
-        const bool down = repeat(keys.down || keys.letters[kS], prev_.down || prev_.letters[kS], dt, down_sec_);
-        const bool left = pressed(keys.left || keys.letters[kA], prev_.left || prev_.letters[kA]);
-        const bool right = pressed(keys.right || keys.letters[kD], prev_.right || prev_.letters[kD]);
+        const bool up = repeat(keys.nav_up(), prev_.nav_up(), dt, up_sec_) || keys.mouse.scroll < 0;
+        const bool down = repeat(keys.nav_down(), prev_.nav_down(), dt, down_sec_) || keys.mouse.scroll > 0;
+        const bool left = pressed(keys.nav_left(), prev_.nav_left());
+        const bool right = pressed(keys.nav_right(), prev_.nav_right());
         const Row& row = list[static_cast<std::size_t>(selected_)];
         if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::Rules) {
             back_to_host(adapter);
@@ -581,7 +582,7 @@ private:
             step(row.index, right ? 1 : -1, adapter);
         } else if (panel_ == Panel::Options && (left || right) && row.action == Action::StepUiScale) {
             step_ui_scale(right ? 1 : -1, adapter);
-        } else if (confirm || pressed(keys.space, prev_.space)) {
+        } else if (confirm) {
             run(row, adapter);
         }
     }
@@ -1254,7 +1255,7 @@ private:
                                     : update_note();
         } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
             out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].first;
-            out_menu.subtitle = "Esc goes back";
+            out_menu.subtitle = "How to play, hotkeys and chat commands";
             out_menu.footer_hint = "UP/DOWN SCROLL | ESC BACK";
         } else if (panel_ == Panel::Rules) {
             out_menu.title = "HOST A GAME / RULES";
@@ -1361,6 +1362,7 @@ private:
     bool was_offline_ = true;
     float turn_deg_ = 0.0f;
     int sent_turn_deg_ = -1;
+    HintDevice hints_;
     OverlayKeySnapshot prev_{};
     bool focused_ = false; // whether the last tick had keys from the game window
 };
