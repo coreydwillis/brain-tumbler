@@ -680,6 +680,23 @@ void test_join_browser() {
     PSY_CHECK(p.list.title == "JOIN A GAME / ONLINE");
 }
 
+// A mode or world this version doesn't know still shows, by the room's own word for it
+void test_room_label() {
+    OnlineLobby room;
+    room.name = "Future Fun";
+    room.mode = "zero_gravity";
+    room.level = "ZZZZ";
+    PSY_CHECK(BrainMenu::room_label(room) == "Future Fun - zero_gravity, ZZZZ");
+    room.mode = "tag";
+    room.level = "CAMA";
+    room.has_password = true;
+    PSY_CHECK(BrainMenu::room_label(room) == "Future Fun - Psychic Tag, Campgrounds  (password)");
+    room.mode.clear();
+    room.level.clear();
+    room.has_password = false;
+    PSY_CHECK(BrainMenu::room_label(room) == "Future Fun");
+}
+
 void test_online_filter() {
     PsyCoopRelayServer relay;
     PSY_CHECK(relay.start(0));
@@ -866,6 +883,7 @@ int main() {
     test_no_dedicated_from_menu();
     test_options_and_help();
     test_join_browser();
+    test_room_label();
     test_online_filter();
     test_host_and_join();
     test_cancel_join();
