@@ -295,6 +295,36 @@ void test_held_key_and_player() {
     p.frames(4);
     PSY_CHECK(!p.menu.is_open() && !p.menu.hides_game_keys());
 
+    // The game's own menu buttons work too: D-pad or stick, A to pick and B to go back. So do the
+    // mouse wheel, and a right click to go back. A direction held from walking there doesn't count.
+    const auto pad = [&](std::uint32_t buttons) {
+        OverlayKeySnapshot k;
+        k.pad = buttons;
+        p.frame(k);
+        p.frame();
+    };
+    p.game.run("Global.levelScript.currentDoor = " + std::to_string(kHostDoor) + "; Global.levelScript:onItemSelected(1)");
+    OverlayKeySnapshot walking;
+    walking.pad = kPadA | kPadDown;
+    for (int i = 0; i < 20; ++i) p.frame(walking);
+    PSY_CHECK(p.menu.is_open() && p.list.selected_index == 0 && p.started.empty());
+    p.frames(2);
+    pad(kPadDown);
+    PSY_CHECK(p.list.selected_index == 1 && p.list.footer_hint.find("A PICK | B BACK") != std::string::npos);
+    OverlayKeySnapshot wheel;
+    wheel.mouse.scroll = 1;
+    p.frame(wheel);
+    PSY_CHECK(p.list.selected_index == 2);
+    pad(kPadB);
+    p.frames(4);
+    PSY_CHECK(!p.menu.is_open());
+    p.open_door(kHostDoor);
+    OverlayKeySnapshot right_click;
+    right_click.mouse.cancelled = true;
+    p.frame(right_click);
+    p.frames(4);
+    PSY_CHECK(!p.menu.is_open());
+
     const auto& all = CharacterRegistry::builtins();
     p.open_door(kPlayerDoor);
     // Choose a Character sits at the left, so the 3D character shows beside it

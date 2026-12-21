@@ -10,6 +10,7 @@
 #include <objbase.h>
 
 #include "adapter/engine_adapter.h"
+#include "adapter/game_menu_probe.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
@@ -399,7 +400,9 @@ DWORD WINAPI hooked_get_file_attributes_a(LPCSTR lpFileName) {
     return g_real_get_file_attributes_a ? g_real_get_file_attributes_a(lpFileName) : INVALID_FILE_ATTRIBUTES;
 }
 
-bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, void* hook_fn, void** orig_out) {
+// Finds the import by name, or by number when `ordinal` isn't 0.
+bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, void* hook_fn, void** orig_out,
+                        WORD ordinal = 0) {
     HMODULE exe = GetModuleHandleA(nullptr);
     if (!exe) return false;
     auto* base = reinterpret_cast<std::uint8_t*>(exe);
@@ -419,13 +422,16 @@ bool patch_main_exe_iat(const char* target_dll, const char* target_func_substr, 
             base + (desc->OriginalFirstThunk ? desc->OriginalFirstThunk : desc->FirstThunk));
         auto* iat_thunk = reinterpret_cast<IMAGE_THUNK_DATA*>(base + desc->FirstThunk);
         for (; orig_thunk->u1.AddressOfData != 0; ++orig_thunk, ++iat_thunk) {
-            if (IMAGE_SNAP_BY_ORDINAL(orig_thunk->u1.Ordinal)) continue;
-            const auto* imp = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + orig_thunk->u1.AddressOfData);
-            const char* imp_name = reinterpret_cast<const char*>(imp->Name);
-            const bool exact_match = (_stricmp(imp_name, target_func_substr) == 0);
-            const bool bink_match = (_stricmp(target_func_substr, "BinkOpen") == 0 &&
-                                     (_stricmp(imp_name, "_BinkOpen@8") == 0 || _stricmp(imp_name, "BinkOpen") == 0));
-            if (!exact_match && !bink_match) continue;
+            if (IMAGE_SNAP_BY_ORDINAL(orig_thunk->u1.Ordinal)) {
+                if (ordinal == 0 || IMAGE_ORDINAL(orig_thunk->u1.Ordinal) != ordinal) continue;
+            } else {
+                const auto* imp = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + orig_thunk->u1.AddressOfData);
+                const char* imp_name = reinterpret_cast<const char*>(imp->Name);
+                const bool exact_match = (_stricmp(imp_name, target_func_substr) == 0);
+                const bool bink_match = (_stricmp(target_func_substr, "BinkOpen") == 0 &&
+                                         (_stricmp(imp_name, "_BinkOpen@8") == 0 || _stricmp(imp_name, "BinkOpen") == 0));
+                if (!exact_match && !bink_match) continue;
+            }
 
             DWORD old_prot = 0;
             if (VirtualProtect(&iat_thunk->u1.Function, sizeof(ULONG_PTR), PAGE_READWRITE, &old_prot)) {
@@ -453,6 +459,9 @@ void install_main_exe_iat_hooks() {
     patch_main_exe_iat("binkw32.dll", "BinkOpen",
                        reinterpret_cast<void*>(&hooked_bink_open),
                        reinterpret_cast<void**>(&g_real_bink_open));
+    patch_main_exe_iat("XINPUT1_3.dll", "XInputGetState",
+                       reinterpret_cast<void*>(&win32_input::hooked_xinput_get_state),
+                       &win32_input::real_xinput_get_state, win32_input::kXInputGetStateOrdinal);
     if (patch_main_exe_iat("d3d9.dll", "Direct3DCreate9",
                            reinterpret_cast<void*>(&hooked_direct3d_create9),
                            reinterpret_cast<void**>(&g_real_d3d9_create))) {
@@ -1051,6 +1060,23 @@ void ensure_win_runtime_initialized() {
 
 void set_win_mp_no_pause_menu(bool enable);
 
+// Whether the game's own pause menu or journal is open. False if this build's menu wasn't found.
+bool is_win_game_menu_open() {
+    static const std::optional<GameMenuLocation> at = [] {
+        const auto* exe = reinterpret_cast<const std::uint8_t*>(GetModuleHandleA(nullptr));
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(exe + reinterpret_cast<const IMAGE_DOS_HEADER*>(exe)->e_lfanew);
+        const auto found = find_win32_game_menu(exe, reinterpret_cast<std::uintptr_t>(exe), nt->OptionalHeader.SizeOfImage);
+        write_win_log(found ? "[psycoopdx] Found the game's pause menu state"
+                            : "[psycoopdx] WARN: the game's pause menu wasn't found; panels won't make way for it");
+        return found;
+    }();
+    if (!at) return false;
+    const auto* app = *reinterpret_cast<const std::uint8_t* const*>(at->game_app_slot);
+    if (!app) return false;
+    const auto* menu = *reinterpret_cast<const int* const*>(app + at->menu_offset);
+    return menu && *menu == 1;
+}
+
 void tick_win32_game_frame() {
     ensure_win_runtime_initialized();
     auto& s = win_rt();
@@ -1101,6 +1127,10 @@ void tick_win32_game_frame() {
     }
     s.mods.tick(s.net, s.adapter, dt);
 
+    // The brain is a menu of its own, so only a menu opened during play counts.
+    const bool game_menu = mp_session_live && s.adapter.is_lua_ready() && is_win_game_menu_open() &&
+                           s.adapter.get_current_level_code() != "STMU";
+
     DWORD fg_pid = 0;
     if (HWND fg = GetForegroundWindow()) {
         GetWindowThreadProcessId(fg, &fg_pid);
@@ -1109,7 +1139,7 @@ void tick_win32_game_frame() {
     bool show_roster = s.hotkeys.roster_pinned;
     ChatOverlayState chat_state{};
     QuickMenuOverlayState menu_state{};
-    if (fg_pid == GetCurrentProcessId()) {
+    if (fg_pid == GetCurrentProcessId() && !game_menu) {
         auto kd = [](int vk) -> bool { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
         OverlayKeySnapshot snap{};
         snap.f2        = kd(VK_F2);
@@ -1134,6 +1164,7 @@ void tick_win32_game_frame() {
         for (int i = 0; i < 26; ++i) snap.letters[static_cast<std::size_t>(i)] = kd('A' + i);
         for (int i = 0; i < 10; ++i) snap.digits[static_cast<std::size_t>(i)] = kd('0' + i);
         snap.mouse = overlay_mouse().take();
+        snap.pad = pad_input().held();
         const bool was_overlay_locked = s.overlay.locks_controls();
         s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
         s.brain_menu.tick(snap, ui_dt, s.net, s.adapter, chat_state, menu_state);
@@ -1160,16 +1191,17 @@ void tick_win32_game_frame() {
     } else {
         OverlayKeySnapshot empty_snap{};
         empty_snap.focused = false;
+        empty_snap.game_menu = game_menu;
         s.overlay.tick(empty_snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
         s.brain_menu.tick(empty_snap, ui_dt, s.net, s.adapter, chat_state, menu_state);
         s.hotkeys.process(false, false, false, false, false,
                           s.net, s.adapter, false, &s.gamemode,
                           false, ui_dt, false, false, false);
-        if (s.overlay.locks_controls()) {
+        if (s.overlay.locks_controls() || game_menu) {
             show_roster = false;
         }
     }
-    overlay_mouse().set_capturing(s.overlay.is_emote_wheel_open() || s.brain_menu.hides_game_keys());
+    overlay_mouse().set_capturing(s.overlay.hides_game_keys() || s.brain_menu.hides_game_keys());
     tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
     ModeHudPanel panel = build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {
@@ -1177,7 +1209,9 @@ void tick_win32_game_frame() {
         panel.accent = ModeHudAccent::Red;
         panel.center_alert = "PRESS F12 AGAIN TO LEAVE MULTIPLAYER -> MAIN MENU";
     }
-    g_win_hud.set_status_line(build_coop_status_line(s.net, s.gamemode));
+    // The game's journal and pause menu fill the screen, so the HUD makes way for them.
+    if (game_menu && s.hotkeys.leave_confirm_sec <= 0.0f) panel = ModeHudPanel{};
+    g_win_hud.set_status_line(game_menu ? std::string() : build_coop_status_line(s.net, s.gamemode));
     g_win_hud.set_mode_panel(panel);
     g_win_hud.set_roster_lines(build_coop_roster_lines(s.net, s.gamemode), show_roster);
     g_win_hud.set_chat_overlay(chat_state);

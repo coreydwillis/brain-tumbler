@@ -2126,6 +2126,66 @@ int main() {
         overlay.tick(kesc, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(!overlay.is_char_picker_open());
 
+        // Every panel keeps its keys from the game, so Esc doesn't also open the pause menu
+        const auto press = [&](const OverlayKeySnapshot& k) { overlay.tick(k, 0.04f, hnet, gm, had, chat_st, menu_st); };
+        PSY_CHECK(overlay.locks_controls() && !overlay.hides_game_keys()); // Esc is still down
+        press(k0);
+        PSY_CHECK(!overlay.locks_controls());
+        OverlayKeySnapshot kchat{};
+        kchat.f3 = true;
+        press(kchat);
+        PSY_CHECK(overlay.is_chat_open() && overlay.hides_game_keys());
+        OverlayKeySnapshot away{};
+        away.focused = false;
+        press(away);
+        PSY_CHECK(overlay.is_chat_open() && !overlay.hides_game_keys());
+        press(kesc);
+        press(k0);
+
+        // Walking while the menu opens doesn't move its cursor. S, the D-pad and the wheel do after that.
+        OverlayKeySnapshot walk = kf2;
+        walk.letters['s' - 'a'] = true;
+        press(walk);
+        walk.f2 = false;
+        for (int i = 0; i < 20; ++i) press(walk);
+        PSY_CHECK(menu_st.open && overlay.selected_menu_index() == 0);
+        press(k0);
+        press(walk);
+        PSY_CHECK(overlay.selected_menu_index() == 1);
+        press(k0);
+        OverlayKeySnapshot pad_down{};
+        pad_down.pad = kPadDown;
+        press(pad_down);
+        PSY_CHECK(overlay.selected_menu_index() == 2 && menu_st.footer_hint.find("B CLOSE") != std::string::npos);
+        OverlayKeySnapshot wheel_up{};
+        wheel_up.mouse.scroll = -1;
+        press(wheel_up);
+        PSY_CHECK(overlay.selected_menu_index() == 1);
+
+        // B closes it, and the player stays put until B is up. A right click closes it too.
+        OverlayKeySnapshot pad_b{};
+        pad_b.pad = kPadB;
+        press(pad_b);
+        PSY_CHECK(!overlay.is_menu_open() && overlay.locks_controls());
+        press(k0);
+        PSY_CHECK(!overlay.locks_controls());
+        press(kf2);
+        PSY_CHECK(menu_st.open);
+        OverlayKeySnapshot right_click{};
+        right_click.mouse.cancelled = true;
+        press(right_click);
+        PSY_CHECK(!overlay.is_menu_open());
+
+        // Our menu makes way for the game's own
+        press(k0);
+        press(kf2);
+        OverlayKeySnapshot paused{};
+        paused.focused = false;
+        paused.game_menu = true;
+        press(paused);
+        PSY_CHECK(!overlay.is_menu_open() && !overlay.hides_game_keys());
+        press(k0);
+
         PSY_CHECK(gm.handle_chat_command(hnet, &had, "/char random"));
 
         cnet.stop();

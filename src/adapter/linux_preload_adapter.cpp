@@ -252,6 +252,55 @@ static void set_linux_mp_no_pause_menu(bool enable) {
     s_patched = enable;
 }
 
+// Controllers the game has opened, through SDL 1.2. The hooks at the end of this file fill it.
+struct LinuxPad {
+    void* joystick = nullptr;
+    PadButtonFilter buttons;
+    PadAxisFilter axes;
+};
+static std::array<LinuxPad, PadInput::kPads>& linux_pads() {
+    static std::array<LinuxPad, PadInput::kPads> pads;
+    return pads;
+}
+static LinuxPad* find_linux_pad(void* joystick) {
+    for (auto& pad : linux_pads()) {
+        if (joystick && pad.joystick == joystick) return &pad;
+    }
+    return nullptr;
+}
+
+// The real SDL functions, past our own hooks
+using JoyButtonFn = std::uint8_t (*)(void*, int);
+using JoyAxisFn = std::int16_t (*)(void*, int);
+using JoyCountFn = int (*)(void*);
+static std::uint8_t real_joy_button(void* joystick, int button) {
+    static const auto fn = reinterpret_cast<JoyButtonFn>(dlsym(RTLD_NEXT, "SDL_JoystickGetButton"));
+    return fn ? fn(joystick, button) : 0;
+}
+static std::int16_t real_joy_axis(void* joystick, int axis) {
+    static const auto fn = reinterpret_cast<JoyAxisFn>(dlsym(RTLD_NEXT, "SDL_JoystickGetAxis"));
+    return fn ? fn(joystick, axis) : std::int16_t{0};
+}
+static std::uint8_t real_joy_hat(void* joystick, int hat) {
+    static const auto fn = reinterpret_cast<JoyButtonFn>(dlsym(RTLD_NEXT, "SDL_JoystickGetHat"));
+    static const auto hats = reinterpret_cast<JoyCountFn>(dlsym(RTLD_NEXT, "SDL_JoystickNumHats"));
+    return fn && hats && hat < hats(joystick) ? fn(joystick, hat) : 0;
+}
+
+// What the game's controllers hold now. Buttons 0 to 3 are A, B, X and Y, as in the game's own list.
+static std::uint32_t read_linux_pads() {
+    std::uint32_t out = 0;
+    for (const auto& pad : linux_pads()) {
+        if (!pad.joystick) continue;
+        out |= pad_stick(real_joy_axis(pad.joystick, 0), real_joy_axis(pad.joystick, 1)) | pad_hat(real_joy_hat(pad.joystick, 0));
+        static constexpr std::uint32_t kFace[] = {kPadA, kPadB, kPadX, kPadY};
+        for (int i = 0; i < 4; ++i) {
+            if (real_joy_button(pad.joystick, i)) out |= kFace[i];
+        }
+    }
+    return out;
+}
+
 static bool is_linux_ingame_menu_open() {
     const auto& syms = linux_syms();
     if (syms.is_ingame_menu_active == 0 || syms.script_vm_singleton == 0) return false;
@@ -939,7 +988,8 @@ extern "C" void SDL_GL_SwapBuffers(void) {
     const bool mp_session_live = (s.net.role() != psycoop::NetworkRole::Disconnected);
     psycoop::g_mp_active.store(mp_session_live || s.brain_menu.enabled(), std::memory_order_relaxed);
     psycoop::set_linux_mp_no_pause_menu(mp_session_live);
-    const bool native_menu_open = mp_session_live && s.adapter.is_lua_ready() && psycoop::is_linux_ingame_menu_open();
+    const bool native_menu_open = mp_session_live && s.adapter.is_lua_ready() && psycoop::is_linux_ingame_menu_open() &&
+                                  s.adapter.get_current_level_code() != "STMU"; // the brain is a menu of its own
     if (native_menu_open && !s.was_native_menu_open) {
         s.menu_sound_resume_ticks = 3;
     }
@@ -975,6 +1025,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
         if (native_menu_open) {
             psycoop::OverlayKeySnapshot empty_snap{};
             empty_snap.focused = false;
+            empty_snap.game_menu = true;
             s.overlay.tick(empty_snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
             s.brain_menu.tick(empty_snap, ui_dt, s.net, s.adapter, chat_state, menu_state);
             s.hotkeys.process(false, false, false, false, false,
@@ -1006,6 +1057,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             for (std::size_t i = 0; i < 26; ++i) snap.letters[i] = keys[97 + i] != 0;
             for (std::size_t i = 0; i < 10; ++i) snap.digits[i] = keys[48 + i] != 0;
             snap.mouse = psycoop::overlay_mouse().take();
+            snap.pad = psycoop::read_linux_pads();
             s.overlay.tick(snap, ui_dt, s.net, s.gamemode, s.adapter, chat_state, menu_state, &s.mods);
             s.brain_menu.tick(snap, ui_dt, s.net, s.adapter, chat_state, menu_state);
 
@@ -1024,7 +1076,7 @@ extern "C" void SDL_GL_SwapBuffers(void) {
             }
         }
     }
-    psycoop::overlay_mouse().set_capturing(s.overlay.is_emote_wheel_open() || s.brain_menu.hides_game_keys());
+    psycoop::overlay_mouse().set_capturing(s.overlay.hides_game_keys() || s.brain_menu.hides_game_keys());
     psycoop::tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls() || native_menu_open);
     psycoop::ModeHudPanel panel = psycoop::build_mode_hud_panel(s.net, s.gamemode);
     if (s.hotkeys.leave_confirm_sec > 0.0f) {
@@ -1032,7 +1084,9 @@ extern "C" void SDL_GL_SwapBuffers(void) {
         panel.accent = psycoop::ModeHudAccent::Red;
         panel.center_alert = "PRESS F12 AGAIN TO LEAVE MULTIPLAYER -> MAIN MENU";
     }
-    psycoop::g_hud().set_status_line(psycoop::build_coop_status_line(s.net, s.gamemode));
+    // The game's journal and pause menu fill the screen, so the HUD makes way for them.
+    if (native_menu_open && s.hotkeys.leave_confirm_sec <= 0.0f) panel = psycoop::ModeHudPanel{};
+    psycoop::g_hud().set_status_line(native_menu_open ? std::string() : psycoop::build_coop_status_line(s.net, s.gamemode));
     psycoop::g_hud().set_mode_panel(panel);
     psycoop::g_hud().set_roster_lines(psycoop::build_coop_roster_lines(s.net, s.gamemode), show_roster);
     psycoop::g_hud().set_chat_overlay(chat_state);
@@ -1080,7 +1134,8 @@ extern "C" int SDL_PollEvent(void* event) {
     int found = real_poll(event);
     if (!psycoop_in_game()) return found;
     while (found && event &&
-           psycoop::filter_sdl12_event(psycoop::overlay_mouse(), static_cast<const std::uint8_t*>(event))) {
+           (psycoop::filter_sdl12_event(psycoop::overlay_mouse(), static_cast<const std::uint8_t*>(event)) ||
+            psycoop::filter_sdl12_pad_event(psycoop::overlay_mouse().capturing(), static_cast<const std::uint8_t*>(event)))) {
         found = real_poll(event);
     }
     return found;
@@ -1097,6 +1152,48 @@ extern "C" std::uint8_t SDL_GetRelativeMouseState(int* x, int* y) {
     if (x) *x = hide ? 0 : dx;
     if (y) *y = hide ? 0 : dy;
     return hide ? 0 : buttons;
+}
+
+// Controllers: remember the ones the game opens, and hide new presses from it while a panel is open.
+extern "C" void* SDL_JoystickOpen(int index) {
+    using OpenFn = void* (*)(int);
+    static OpenFn real_open_pad = reinterpret_cast<OpenFn>(dlsym(RTLD_NEXT, "SDL_JoystickOpen"));
+    void* joystick = real_open_pad ? real_open_pad(index) : nullptr;
+    if (joystick && psycoop_in_game() && !psycoop::find_linux_pad(joystick)) {
+        for (auto& pad : psycoop::linux_pads()) {
+            if (pad.joystick) continue;
+            pad = psycoop::LinuxPad{};
+            pad.joystick = joystick;
+            break;
+        }
+    }
+    return joystick;
+}
+
+extern "C" void SDL_JoystickClose(void* joystick) {
+    using CloseFn = void (*)(void*);
+    static CloseFn real_close_pad = reinterpret_cast<CloseFn>(dlsym(RTLD_NEXT, "SDL_JoystickClose"));
+    if (auto* pad = psycoop::find_linux_pad(joystick)) pad->joystick = nullptr;
+    if (real_close_pad) real_close_pad(joystick);
+}
+
+extern "C" std::uint8_t SDL_JoystickGetButton(void* joystick, int button) {
+    const std::uint8_t down = psycoop::real_joy_button(joystick, button);
+    auto* pad = psycoop::find_linux_pad(joystick);
+    if (!pad || button < 0 || button >= 32) return down;
+    return pad->buttons.apply_one(psycoop::overlay_mouse().capturing(), static_cast<unsigned>(button), down != 0) ? 1 : 0;
+}
+
+extern "C" std::int16_t SDL_JoystickGetAxis(void* joystick, int axis) {
+    const std::int16_t value = psycoop::real_joy_axis(joystick, axis);
+    auto* pad = psycoop::find_linux_pad(joystick);
+    if (!pad || axis < 0) return value;
+    return pad->axes.apply(psycoop::overlay_mouse().capturing(), static_cast<std::size_t>(axis), value);
+}
+
+extern "C" std::uint8_t SDL_JoystickGetHat(void* joystick, int hat) {
+    const std::uint8_t value = psycoop::real_joy_hat(joystick, hat);
+    return psycoop::find_linux_pad(joystick) && psycoop::overlay_mouse().capturing() ? std::uint8_t{0} : value;
 }
 
 extern "C" int access(const char* pathname, int mode) noexcept {

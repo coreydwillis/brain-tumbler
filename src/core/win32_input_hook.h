@@ -1,10 +1,12 @@
 #pragma once
 
-// Lets the emote wheel see the game's DirectInput mouse and keyboard before the game does.
-// Psychonauts reads the mouse with GetDeviceData and the keyboard with GetDeviceState.
+// Lets the emote wheel and the panels see the game's DirectInput mouse and keyboard, and its XInput
+// controllers, before the game does. Psychonauts reads the mouse with GetDeviceData, the keyboard
+// with GetDeviceState and controllers with XInputGetState.
 // All devices can share one vtable, so each call is matched to its device by pointer.
 
 #include "ui/overlay_mouse.h"
+#include "ui/pad_input.h"
 
 #include <windows.h>
 
@@ -72,6 +74,33 @@ inline HRESULT WINAPI hooked_create_device(void* input, REFGUID guid, void** dev
         keyboard_device = *device;
         patch(real_get_device_state, *device, kGetDeviceState, reinterpret_cast<void*>(&hooked_get_device_state));
     }
+    return result;
+}
+
+// The game imports XInputGetState by number, so it isn't found by name in the import table.
+constexpr WORD kXInputGetStateOrdinal = 2;
+using XInputGetStateFn = DWORD(WINAPI*)(DWORD, void*);
+inline void* real_xinput_get_state = nullptr;
+
+inline DWORD WINAPI hooked_xinput_get_state(DWORD user, void* state) {
+    static XInputFilter filters[PadInput::kPads];
+    const auto real = reinterpret_cast<XInputGetStateFn>(real_xinput_get_state);
+    const DWORD result = real ? real(user, state) : ERROR_DEVICE_NOT_CONNECTED;
+    if (user >= PadInput::kPads) return result;
+    if (result != ERROR_SUCCESS || !state) {
+        pad_input().set(user, 0);
+        return result;
+    }
+    auto* bytes = static_cast<std::uint8_t*>(state);
+    std::uint32_t packet = 0;
+    XInputFilter::Gamepad pad{};
+    static_assert(sizeof(pad) == 12);
+    std::memcpy(&packet, bytes, sizeof(packet));
+    std::memcpy(&pad, bytes + sizeof(packet), sizeof(pad));
+    pad_input().set(user, XInputFilter::read(pad));
+    filters[user].apply(overlay_mouse().capturing(), packet, pad);
+    std::memcpy(bytes, &packet, sizeof(packet));
+    std::memcpy(bytes + sizeof(packet), &pad, sizeof(pad));
     return result;
 }
 
