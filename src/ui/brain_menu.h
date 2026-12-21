@@ -173,6 +173,9 @@ public:
     void set_update_status_file(std::string path) { update_file_ = std::move(path); }
     // The PsyNet server to use when psycoopdx.ini and the launcher name none, as host:port
     void set_default_directory(std::string spec) { default_directory_ = std::move(spec); }
+    // Called when quitting to the main menu leaves a session, before the network stops, so the game
+    // modes can drop that session's rounds, votes and scores
+    void set_on_leave_session(std::function<void()> fn) { on_leave_session_ = std::move(fn); }
 
     void configure(const CoopConfig& cfg, StartFn start) {
         enabled_ = is_menu_mode(cfg);
@@ -266,6 +269,7 @@ public:
         if (was_in_world_) {
             was_in_world_ = false;
             if (!offline) {
+                if (on_leave_session_) on_leave_session_();
                 net.leave_at_main_menu(adapter);
                 offline = net.role() == NetworkRole::Disconnected;
                 pending_join_.reset();
@@ -1320,6 +1324,7 @@ private:
     int selected_ = 0;
     bool online_ = false;
     bool was_in_world_ = false; // in a session's level since the brain was last shown
+    std::function<void()> on_leave_session_;
     bool public_ = true;
     bool release_keys_ = false;
     float poll_sec_ = kPollSec;
