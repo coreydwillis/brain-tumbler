@@ -11,16 +11,20 @@
 #include "mods/world_registry.h"
 #include "net/lan_discovery.h"
 #include "net/network_manager.h"
+#include "net/online_lobbies.h"
 #include "ui/ingame_overlay_controller.h"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstddef>
 #include <functional>
+#include <future>
 #include <iterator>
 #include <optional>
 #include <random>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -139,6 +143,7 @@ public:
     static constexpr float kPollSec = 0.1f;
     static constexpr float kJumpTimeoutSec = 10.0f;  // the jump takes about 5 seconds
     static constexpr float kLanGameSec = 6.0f;       // forget a LAN game this long after its last beacon
+    static constexpr float kOnlineRefreshSec = 5.0f;
     static constexpr std::size_t kMaxTyped = 96;
 
     void configure(const CoopConfig& cfg, StartFn start) {
@@ -229,6 +234,8 @@ public:
             }
         } else if (is_open()) {
             if (ready) handle_keys(keys, dt, adapter);
+            if (panel_ == Panel::JoinOnline) update_online(dt);
+            if (panel_ == Panel::JoinLocal) update_lan(dt);
             if (is_open()) draw(out_chat, out_menu);
         }
         prev_ = keys;
@@ -236,8 +243,9 @@ public:
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, Host, Join, JoinCode, Player };
-    enum class Action { StartHost, ToggleOnline, TogglePublic, TypeCode, JoinLan, PickCharacter, Back };
+    enum class Panel { None, Host, JoinOnline, JoinLocal, JoinCode, Player };
+    enum class Action { StartHost, ToggleOnline, TogglePublic, SwitchServerList, TypeCode, JoinOnline, JoinLan, PickCharacter, Back };
+    static constexpr int kFirstLobbyRow = 2;
     struct Row {
         std::string label;
         std::string badge;
@@ -257,14 +265,11 @@ private:
     void open_door(int door, EngineAdapter& adapter) {
         // Doors count from New Game: 1 Host, 2 Join, 3 Player. Door 4 stays the game's own Options.
         if (door > 3) return;
-        panel_ = door == 1 ? Panel::Host : (door == 2 ? Panel::Join : Panel::Player);
+        panel_ = door == 1 ? Panel::Host : (door == 2 ? Panel::JoinOnline : Panel::Player);
         selected_ = 0;
         error_.clear();
         release_keys_ = true;
-        if (panel_ == Panel::Join) {
-            lan_games_.clear();
-            lan_.open_listener();
-        }
+        if (panel_ == Panel::JoinOnline) reset_online_list();
         if (panel_ == Panel::Player) {
             const auto& all = CharacterRegistry::builtins();
             for (std::size_t i = 0; i < all.size(); ++i) {
@@ -275,7 +280,7 @@ private:
     }
 
     void close_panel() {
-        if (panel_ == Panel::Join || panel_ == Panel::JoinCode) lan_.close();
+        lan_.close();
         panel_ = Panel::None;
     }
 
@@ -288,13 +293,24 @@ private:
                 if (online_) out.push_back({"Show in Public List", public_ ? "ON" : "OFF", Action::TogglePublic});
             }
             out.push_back({"Back", "", Action::Back});
-        } else if (panel_ == Panel::Join) {
-            out.push_back({"Enter a Room Code or Address", "", Action::TypeCode});
-            for (std::size_t i = 0; i < lan_games_.size(); ++i) {
-                const DiscoveredLobby& l = lan_games_[i].lobby;
-                const std::string name = l.server_name.empty() ? l.host_name + "'s Lobby" : l.server_name;
-                out.push_back({name + (l.has_password ? "  (password)" : ""),
-                               std::to_string(l.player_count) + "/" + std::to_string(l.max_players), Action::JoinLan, i});
+        } else if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
+            const bool online = panel_ == Panel::JoinOnline;
+            out.push_back({online ? "Local Servers" : "Online Servers", "", Action::SwitchServerList});
+            out.push_back({"Join by Code", "", Action::TypeCode});
+            if (online) {
+                for (std::size_t i = 0; i < online_games_.rooms.size(); ++i) {
+                    const auto& room = online_games_.rooms[i];
+                    out.push_back({room.name + (room.has_password ? "  (password)" : ""),
+                                   room.compatible ? std::to_string(room.players) + "/" + std::to_string(room.capacity)
+                                                   : "VERSION MISMATCH", Action::JoinOnline, i});
+                }
+            } else {
+                for (std::size_t i = 0; i < lan_games_.size(); ++i) {
+                    const auto& lobby = lan_games_[i].lobby;
+                    const std::string name = lobby.server_name.empty() ? lobby.host_name + "'s Lobby" : lobby.server_name;
+                    out.push_back({name + (lobby.has_password ? "  (password)" : ""),
+                                   std::to_string(lobby.player_count) + "/" + std::to_string(lobby.max_players), Action::JoinLan, i});
+                }
             }
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Player) {
@@ -310,11 +326,9 @@ private:
     void handle_keys(const OverlayKeySnapshot& keys, float dt, EngineAdapter& adapter) {
         const bool confirm = pressed(keys.enter, prev_.enter);
         const bool back = pressed(keys.escape, prev_.escape);
-        if (panel_ == Panel::Join || panel_ == Panel::JoinCode) update_lan(dt);
-
         if (panel_ == Panel::JoinCode) {
             if (back) {
-                panel_ = Panel::Join;
+                panel_ = code_back_;
                 error_.clear();
                 adapter.play_sound_cue("MenuCancel");
             } else if (confirm) {
@@ -343,6 +357,7 @@ private:
             leave_panel(adapter);
         } else if (up || down) {
             selected_ = (selected_ + (down ? 1 : total - 1)) % total;
+            error_.clear();
             adapter.play_sound_cue("MenuLetterToggle");
         } else if (panel_ == Panel::Player && (left || right)) {
             selected_ = std::clamp(selected_ + (right ? 10 : -10), 0, total - 1);
@@ -357,6 +372,16 @@ private:
         case Action::StartHost:
             host(adapter);
             return;
+        case Action::JoinOnline: {
+            const auto& room = online_games_.rooms[row.index];
+            if (!room.compatible) {
+                error_ = "This room uses a different version of PsyCoopDX.";
+                adapter.play_sound_cue("AlertDefault");
+                return;
+            }
+            join({cfg_.relay_host, cfg_.relay_port, room.room_code, ""}, row.label, adapter);
+            return;
+        }
         case Action::JoinLan: {
             JoinTarget target;
             target.host = lan_games_[row.index].lobby.host_ip;
@@ -377,7 +402,20 @@ private:
         case Action::TogglePublic:
             public_ = !public_;
             break;
+        case Action::SwitchServerList:
+            if (panel_ == Panel::JoinOnline) {
+                panel_ = Panel::JoinLocal;
+                lan_games_.clear();
+                lan_listening_ = lan_.open_listener();
+            } else {
+                panel_ = Panel::JoinOnline;
+                lan_.close();
+                reset_online_list();
+            }
+            error_.clear();
+            break;
         case Action::TypeCode:
+            code_back_ = panel_;
             panel_ = Panel::JoinCode;
             error_.clear();
             break;
@@ -441,6 +479,42 @@ private:
         }
     }
 
+    void reset_online_list() {
+        online_games_ = {};
+        online_loaded_ = false;
+        online_refresh_sec_ = 0.0f;
+    }
+
+    void update_online(float dt) {
+        if (cfg_.relay_host.empty()) return;
+        online_refresh_sec_ -= dt;
+        if (!online_query_.valid() && online_refresh_sec_ <= 0.0f) {
+            online_refresh_sec_ = kOnlineRefreshSec;
+            try {
+                online_query_ = std::async(std::launch::async, query_online_lobbies, cfg_.relay_host, cfg_.relay_port);
+            } catch (const std::system_error&) {
+                online_loaded_ = true;
+            }
+        }
+        if (!online_query_.valid() || online_query_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+
+        OnlineLobbyList updated = online_query_.get();
+        const int index = selected_ - kFirstLobbyRow;
+        if (index >= 0) {
+            if (static_cast<std::size_t>(index) >= online_games_.rooms.size()) {
+                selected_ = kFirstLobbyRow + static_cast<int>(updated.rooms.size()); // Back
+            } else {
+                const auto& code = online_games_.rooms[index].room_code;
+                const auto it = std::find_if(updated.rooms.begin(), updated.rooms.end(), [&](const OnlineLobby& room) {
+                    return room.room_code == code;
+                });
+                selected_ = it == updated.rooms.end() ? 0 : kFirstLobbyRow + static_cast<int>(it - updated.rooms.begin());
+            }
+        }
+        online_games_ = std::move(updated);
+        online_loaded_ = true;
+    }
+
     void update_lan(float dt) {
         for (auto& g : lan_games_) g.age_sec += dt;
         DiscoveredLobby found;
@@ -456,14 +530,16 @@ private:
                 ++i;
                 continue;
             }
-            // Keep the cursor on the row it was on. Row 0 is "Enter a Room Code".
-            if (panel_ == Panel::Join && selected_ > static_cast<int>(i) + 1) --selected_;
+            // Keep the cursor on the same lobby or on Back as entries expire.
+            const int row = kFirstLobbyRow + static_cast<int>(i);
+            if (selected_ == row) selected_ = 0;
+            else if (selected_ > row) --selected_;
             lan_games_.erase(lan_games_.begin() + static_cast<std::ptrdiff_t>(i));
         }
     }
 
     void add_lan_game(const DiscoveredLobby& lobby) {
-        const bool on_back = panel_ == Panel::Join && selected_ == static_cast<int>(lan_games_.size()) + 1;
+        const bool on_back = selected_ == kFirstLobbyRow + static_cast<int>(lan_games_.size());
         lan_games_.push_back(LanGame{lobby, 0.0f});
         if (on_back) ++selected_;
     }
@@ -494,7 +570,7 @@ private:
         if (panel_ == Panel::JoinCode) {
             out_chat = ChatOverlayState{};
             out_chat.open = true;
-            out_chat.prompt_title = "JOIN A GAME";
+            out_chat.prompt_title = "JOIN BY CODE";
             out_chat.input_text = typed_;
             out_chat.recent_lines.push_back(error_.empty() ? "Room code, invite or address, such as CAMP-482" : error_);
             out_chat.hint_line = "TYPE | ENTER JOIN | ESC BACK";
@@ -509,9 +585,17 @@ private:
             out_menu.title = "HOST A GAME";
             out_menu.subtitle = who + "  |  " + (cfg_.gamemode.empty() ? std::string("coop") : cfg_.gamemode) + "  |  " +
                                 WorldRegistry::friendly_name(cfg_.start_level.empty() ? "CAMA" : cfg_.start_level);
-        } else if (panel_ == Panel::Join) {
-            out_menu.title = "JOIN A GAME";
-            out_menu.subtitle = lan_games_.empty() ? "Looking for games on your network..." : "Games on your network";
+        } else if (panel_ == Panel::JoinOnline) {
+            out_menu.title = "JOIN A GAME / ONLINE";
+            if (cfg_.relay_host.empty()) out_menu.subtitle = "No PsyNet directory is configured.";
+            else if (!online_loaded_) out_menu.subtitle = "Looking for public games...";
+            else if (!online_games_.reachable) out_menu.subtitle = "Couldn't reach PsyNet. Retrying...";
+            else if (online_games_.rooms.empty()) out_menu.subtitle = "No public games right now.";
+            else out_menu.subtitle = "Public games on PsyNet";
+        } else if (panel_ == Panel::JoinLocal) {
+            out_menu.title = "JOIN A GAME / LOCAL";
+            if (!lan_listening_) out_menu.subtitle = "Couldn't start local discovery.";
+            else out_menu.subtitle = lan_games_.empty() ? "Looking for games on your network..." : "Games on your network";
         } else {
             out_menu.title = "CHOOSE A CHARACTER";
             out_menu.subtitle = "Playing " + who;
@@ -530,6 +614,7 @@ private:
     StartFn start_;
     State state_ = State::Idle;
     Panel panel_ = Panel::None;
+    Panel code_back_ = Panel::JoinOnline;
     int selected_ = 0;
     bool online_ = false;
     bool public_ = true;
@@ -543,7 +628,12 @@ private:
     std::string error_;
     std::string joining_;
     LanDiscovery lan_;
+    bool lan_listening_ = false;
     std::vector<LanGame> lan_games_;
+    std::future<OnlineLobbyList> online_query_;
+    OnlineLobbyList online_games_;
+    bool online_loaded_ = false;
+    float online_refresh_sec_ = 0.0f;
     OverlayKeySnapshot prev_{};
 };
 
