@@ -7662,6 +7662,85 @@ R"lua(                    SetPosition(p, dx, dy, dz)
     end
 )lua";
 
+constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
+    -- The multiplayer main menu: the brain level's own doors, with our labels (src/ui/brain_menu.h).
+    -- Doors count from New Game: 1 Host, 2 Join, 3 Player, 4 the game's own Options.
+    __psycoop_menu_door = 0
+    __psycoop_menu_jump = 0
+    __psycoop_menu_paused = 0
+
+    -- The game leaves out the Continue and Load doors until there's a saved game
+    function __psycoop_brain_menu_add_door(ls, n, name, mesh, trigger)
+        if ls.Doors[n] then return end
+        ls.Doors[n] = SpawnScript('Global.Props.Geometry', name, "self.meshName = 'Levels/Menu/Props/" .. mesh .. "' self.firestartResistance = 1")
+        if ls.Doors[n] and SetPhysicsFlag and PHYSICS_COLLIDEE then SetPhysicsFlag(ls.Doors[n], PHYSICS_COLLIDEE, 0) end
+        RegisterTriggerVolume(ls, trigger)
+    end
+
+    function __psycoop_brain_menu_install(ls)
+        if not (ls.onItemSelected and ls.setState and ls.Doors and ls.Doors[1] and ls.DoorCrackedIdleAnim and ls.DoorCrackedIdleAnim[4]) then return end
+        ls.__psycoop_brain = 1
+        __psycoop_menu_door = 0
+        __psycoop_menu_jump = 0
+        __psycoop_menu_paused = 0
+        __psycoop_brain_menu_add_door(ls, 2, 'mainDoor2', 'Door2.plb', 'tv_door3')
+        __psycoop_brain_menu_add_door(ls, 3, 'mainDoor1', 'Door1.plb', 'tv_door2')
+        ls.bProfileExist = 1
+        ls.__psycoop_orig_item = ls.onItemSelected
+        ls.onItemSelected = function(self, x)
+            local door = self.currentDoor
+            if door == 4 then
+                self.__psycoop_orig_item(self, x)
+            elseif door and __psycoop_menu_paused ~= 1 and __psycoop_menu_jump == 0 then
+                __psycoop_menu_door = door
+            end
+        end
+        if not __psycoop_orig_menu_pick then
+            -- The jump ends here. Only Options goes on to the game: the other doors are ours.
+            __psycoop_orig_menu_pick = MainMenuProcessSelection
+            MainMenuProcessSelection = function(n)
+                if n == 4 then
+                    __psycoop_orig_menu_pick(n)
+                else
+                    __psycoop_menu_jump = 2
+                end
+            end
+        end
+    end
+
+    -- pause: 1 keeps Raz and the doors still under a panel, 0 lets go, -1 leaves both as they are
+    function __psycoop_brain_menu_tick(pause)
+        local text = Global and Global.StringTable and Global.StringTable.Global
+        if text and text.GLZZ001TO ~= "Press /AButton/ to Host a Game" then
+            text.GLZZ001TO = "Press /AButton/ to Host a Game"
+            text.GLZZ002TO = "Press /AButton/ to Join a Game"
+            text.GLZZ003TO = "Press /AButton/ to Choose a Character"
+        end
+        local ls = Global and Global.levelScript
+        if not ls then return end
+        if ls.__psycoop_brain ~= 1 then __psycoop_brain_menu_install(ls) end
+        if ls.__psycoop_brain ~= 1 or pause == -1 or pause == __psycoop_menu_paused then return end
+        if ls.bStartPressed ~= 1 or not Global.player then return end
+        __psycoop_menu_paused = pause
+        PauseMenuControlHandler(pause)
+        if pause == 1 then
+            Global.player:doNothing()
+        else
+            Global.player:setNewAction('Stand')
+        end
+    end
+
+    function __psycoop_brain_menu_jump()
+        __psycoop_menu_jump = 2
+        local ls = Global and Global.levelScript
+        if ls and ls.__psycoop_brain == 1 and ls.currentDoor and ls.currentDoor ~= 4 then
+            __psycoop_menu_jump = 1
+            __psycoop_menu_paused = 0
+            ls:setState('JumpToDoor')
+        end
+    end
+)lua";
+
 constexpr const char* kSharedLuaHelperChunk4b = R"lua(
     function __psycoop_client_check_local_hit()
         if __psycoop_is_area_host == 1 or __psycoop_in_cutscene == 1 then return end
@@ -8354,6 +8433,7 @@ constexpr const char* kSharedLuaHelperChunks[] = {
     kSharedLuaHelperChunk3b,
     kSharedLuaHelperChunk4,
     kSharedLuaHelperChunk4a,
+    kSharedLuaHelperChunkMenu,
     kSharedLuaHelperChunk4b,
 };
 

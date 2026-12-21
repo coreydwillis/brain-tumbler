@@ -201,6 +201,10 @@ public:
         unlock_all_powers_ = unlock_all_powers;
         unlock_all_items_ = unlock_all_items;
     }
+    // The brain menu starts sessions from the main menu. While held, the session runs but doesn't load
+    // a level yet, so Raz can finish jumping through the door.
+    void hold_world_entry(bool held) { world_entry_held_ = held; }
+    bool world_entry_held() const { return world_entry_held_; }
     void configure_hub_portal(bool enabled) {
         hub_warp_portal_ = enabled;
     }
@@ -375,6 +379,7 @@ private:
     bool connected_ = false;
     bool lan_broadcast_enabled_ = true;
     bool skip_intro_ = false;
+    bool world_entry_held_ = false;
     bool keep_cutscenes_ = true;
     bool unlock_all_powers_ = false;
     bool unlock_all_items_ = false;

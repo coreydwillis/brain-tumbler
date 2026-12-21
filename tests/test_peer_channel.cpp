@@ -69,6 +69,24 @@ void test_order_under_loss() {
     REQUIRE(next == kCount && a.unacknowledged() == 0);
 }
 
+// A peer can't confirm messages that were never sent to it
+void test_false_ack() {
+    PeerChannel c;
+    c.reset(5);
+    c.queue(message(PacketType::WorldEvent, 0, 1));
+    c.queue(message(PacketType::WorldEvent, 0, 2));
+    REQUIRE(!c.build(0.0, 0, 0.05).empty());
+    const auto ack = [&](std::uint32_t upto) {
+        Bytes d{5, 0, 0, 0, 2};
+        for (int i = 0; i < 4; ++i) d.push_back(static_cast<std::uint8_t>(upto >> (8 * i)));
+        d.resize(d.size() + 16);
+        c.receive(d.data(), d.size());
+        return c.unacknowledged();
+    };
+    REQUIRE(ack(3) == 2 && ack(0xFFFFFFFFu) == 2);
+    REQUIRE(ack(1) == 1 && ack(2) == 0);
+}
+
 void test_bundles() {
     // Everyone else's position in a full lobby goes to one player in two datagrams, not fifteen.
     PeerChannel c;
@@ -270,6 +288,7 @@ void test_older_client() {
 
 int main() {
     test_order_under_loss();
+    test_false_ack();
     test_bundles();
     test_session_over_bad_connection();
     test_older_client();

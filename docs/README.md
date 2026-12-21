@@ -8,6 +8,7 @@ Start here if you just want to play.
 
 - [Getting Started](getting-started.md): install psycoopdx, host a game, and join your friends.
 - [Using the Launcher](launcher.md): every tab and setting in the psycoopdx app.
+- [In-Game Menu](in-game-menu.md): host and join from the main menu with the brain. An early version.
 - [Game Modes & Characters](multiplayer-modes.md): all 15 modes, all 100 characters, and every chat command.
 - [macOS Guide](macos-guide.md): playing on a Mac, including crossplay with Windows and Linux friends.
 - [Nebula Integration](nebula-integration.md): adding psycoopdx to the Nebula GOG app.

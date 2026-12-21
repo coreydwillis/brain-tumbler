@@ -324,12 +324,13 @@ inline bool parse_xajp_node_v200(const std::vector<std::uint8_t>& data, std::siz
         const std::uint16_t type = read_le16(data.data() + pos);
         const std::uint16_t stored = read_le16(data.data() + pos + 2);
         pos += 4;
-        if (type > 2) return false;
+        if (type > 3) return false;
         const std::size_t frame_size = stored == 0 ? 0u : 4u;
-        const std::size_t stride = frame_size + (type == 1 ? 16u : 12u);
+        const std::size_t stride = frame_size + (type == 1 ? 16u : (type == 3 ? 8u : 12u));
         const std::size_t nkeys = stored == 0 ? 1u : stored;
         if (nkeys * stride > data.size() - pos) return false;
-        for (std::size_t k = 0; k < nkeys; ++k) {
+        // What type 3 does isn't known, so it's skipped, as in version 201
+        for (std::size_t k = 0; type != 3 && k < nkeys; ++k) {
             const std::uint8_t* kp = data.data() + pos + k * stride;
             const std::uint32_t frame = frame_size == 0 ? 0u : read_le32(kp);
             if (frame > 4096) return false;
