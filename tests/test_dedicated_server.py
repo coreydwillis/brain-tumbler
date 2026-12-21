@@ -147,6 +147,12 @@ class CliTests(unittest.TestCase):
                 with redirect_stdout(out):
                     self.assertEqual(server.main(["--status"]), 0)
                 self.assertIn("No status yet", out.getvalue())
+                # A second server refuses to start while the first is live, and leaves its files alone
+                with mock.patch.object(server.sys, "platform", "linux"), \
+                        mock.patch.object(server, "resolve_game_dir", side_effect=AssertionError("must not launch")):
+                    self.assertEqual(server.main([]), 1)
+                self.assertEqual(len(list((Path(td) / "console").glob("*.cmd"))), 1)
+                self.assertTrue(con.is_live())
                 con.mark_stopped()
                 self.assertFalse(con.is_live())
                 self.assertEqual(server.main(["--status"]), 1)
