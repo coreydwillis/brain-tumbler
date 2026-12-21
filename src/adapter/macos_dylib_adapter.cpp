@@ -10,6 +10,7 @@
 #include "mods/character_registry.h"
 #include "mods/gamemode_manager.h"
 #include "mods/lua_mod_host.h"
+#include "net/discord_presence.h"
 #include "net/network_manager.h"
 #include "ui/gl_hud_overlay.h"
 #include "ui/ingame_overlay_controller.h"
@@ -711,6 +712,7 @@ struct MacRuntimeState {
     CoopNetworkManager net;
     GameModeManager gamemode;
     ServerConsole console;
+    DiscordPresence discord;
     std::string configured_gamemode = "coop";
     bool gamemode_auto_started = false;
     GameModeFxState gamemode_fx;
@@ -828,6 +830,9 @@ static void tick_from_macos_loop() {
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt, &s.adapter);
     s.console.tick(dt, s.net, s.gamemode, s.adapter);
+    if (s.discord.due(dt)) {
+        s.discord.update(s.net, s.gamemode, s.adapter.is_lua_ready() ? s.adapter.get_current_level_code() : std::string());
+    }
     s.mods.tick(s.net, s.adapter, dt);
     if (!s.orig_flush_buffer) {
         tick_gamemode_effects(s.net, s.gamemode, s.adapter, s.gamemode_fx, s.overlay.locks_controls());
@@ -1138,6 +1143,16 @@ static void psycoop_macos_on_load() {
         const std::string invite = (!cfg.relay_host.empty() && !cfg.room_code.empty())
             ? cfg.room_code + "@" + cfg.relay_host + ":" + std::to_string(cfg.relay_port) : std::string();
         s.console.configure(cfg.server_console, invite);
+    }
+    {
+        DiscordPresenceSettings ds;
+        ds.app_id = cfg.discord_app_id.empty() ? std::string(kDefaultDiscordAppId) : cfg.discord_app_id;
+        ds.presence = cfg.discord_presence;
+        ds.invites = cfg.discord_invites;
+        ds.relay_host = cfg.relay_host;
+        ds.relay_port = cfg.relay_port;
+        ds.public_listing = cfg.public_listing;
+        s.discord.configure(ds);
     }
     s.net.set_gamemode(cfg.gamemode);
     if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {

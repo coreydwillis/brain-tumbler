@@ -33,6 +33,8 @@ namespace PsyCoopDX
                     gameDir = args[++i];
                 else if (string.Equals(args[i], "--join", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     joinInvite = args[++i];
+                else if (DiscordJoin.IsDiscordLaunchArg(args[i]))
+                    continue; // Discord started us for a Join; the invite arrives on Discord's pipe
                 else if (joinInvite == null && !args[i].StartsWith("/") && !args[i].StartsWith("-"))
                     joinInvite = args[i];
             }

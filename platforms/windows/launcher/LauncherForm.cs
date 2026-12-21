@@ -103,6 +103,7 @@ namespace PsyCoopDX
         int currentPage;
         readonly string initialJoin;
         readonly string overrideGameDir;
+        DiscordJoin.Listener discordJoin;
 
         public LauncherForm(string joinInvite = null, string overrideGameDir = null)
         {
@@ -131,6 +132,8 @@ namespace PsyCoopDX
             ReflowJoinPage();
             Theme.Changed += OnThemeChanged;
             Shown += (o, e) => StartPortraitExtractionAsync(tbGameDir.Text.Trim());
+            if (AutomaticChecks)
+                Shown += (o, e) => StartDiscordJoin();
             if (AutomaticChecks)
                 Shown += async (o, e) => {
                     StartLanWatcher();
@@ -2544,8 +2547,31 @@ namespace PsyCoopDX
             }
         }
 
+        // A friend's Discord Join or Invite to Join button opens their room here
+        void StartDiscordJoin()
+        {
+            DiscordJoin.RegisterLaunchHandler();
+            discordJoin = DiscordJoin.Start(invite =>
+            {
+                if (IsDisposed) return;
+                try { BeginInvoke((Action)(() => OnDiscordJoin(invite))); }
+                catch (InvalidOperationException) { }
+            });
+        }
+
+        void OnDiscordJoin(string invite)
+        {
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+            ShowPage(0);
+            tbJoinTarget.Text = PsyCoopCore.SanitizeIniValue(invite, 160);
+            statusLabel.Text = "Joining your friend's room from Discord…";
+            JoinFromInput();
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            if (discordJoin != null) { discordJoin.Stop(); discordJoin = null; }
             if (AutomaticChecks) SaveCurrentPrefs();
             if (onlineTimer != null) { onlineTimer.Stop(); onlineTimer.Dispose(); onlineTimer = null; }
             if (portraitLayoutTimer != null)
