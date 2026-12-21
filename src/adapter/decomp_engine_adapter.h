@@ -334,6 +334,12 @@ public:
         return read_global_float(L, "__psycoop_in_hub_portal") == 1.0f;
     }
 
+    int read_script_number(const char* name) const override {
+        void* L = active_lua_state();
+        if (!L || read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) return 0;
+        return static_cast<int>(read_global_float(L, name));
+    }
+
     int nearby_world_portal_slot() const override {
         void* L = active_lua_state();
         if (!L || read_global_float(L, "__psycoop_helpers_loaded") != 1.0f) return -1;

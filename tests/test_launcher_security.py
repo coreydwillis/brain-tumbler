@@ -416,6 +416,8 @@ class LauncherSecurityTests(unittest.TestCase):
             cfg = LauncherConfig(mode="host", unlock_all_powers=True)
             ini_path = write_ini(Path(tmp), cfg)
             self.assertIn("unlock_all_powers = true", ini_path.read_text(encoding="utf-8"))
+            for mode, saved in (("menu", "menu"), ("client", "client"), ("bogus", "standby")):
+                self.assertIn(f"mode = {saved}\n", write_ini(Path(tmp), LauncherConfig(mode=mode)).read_text(encoding="utf-8"))
 
         releases = [
             {"tag_name": "v0.8.0", "html_url": "https://github.com/coreydwillis/psycoopdx/releases/tag/v0.8.0", "assets": []},

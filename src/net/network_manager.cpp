@@ -1286,7 +1286,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         start_level_ = host_lvl;
         if (current_level == host_lvl) {
             client_joined_host_level_ = true;
-        } else if (!client_joined_host_level_ && skip_intro_ && lua_ready && !current_level.empty()) {
+        } else if (!client_joined_host_level_ && skip_intro_ && !world_entry_held_ && lua_ready && !current_level.empty()) {
             client_joined_host_level_ = true;
             intro_warp_sent_ = true;
             intro_retry_accum_ = 0.0f;
@@ -1295,7 +1295,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
 
-    if (skip_intro_ && lua_ready && is_intro_or_menu_level(current_level)) {
+    if (skip_intro_ && !world_entry_held_ && lua_ready && is_intro_or_menu_level(current_level)) {
         const bool waiting_for_host_level =
             (role_ == NetworkRole::Client && !host_has_gameplay_level && !server_room_empty &&
              client_join_wait_sec_ < 12.0f);
