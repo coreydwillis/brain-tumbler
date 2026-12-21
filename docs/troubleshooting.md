@@ -5,7 +5,7 @@
 - Confirm outbound UDP traffic on port `27779` (PsyNet 2) and port `3478` (STUN) is not blocked by your firewall or network.
 - Make sure the Host has clicked **Host & Launch** and is in-game before friends try to join the room code (e.g. `CAMP-571`).
 - If you are connecting to a self-hosted PsyNet 2 server instead of the community directory, expand **Advanced: Custom Server & Local Relay** in the launcher and verify the server address (`hostname:27779`). You can also test reachability with [`check_psynet.py`](https://github.com/coreydwillis/psynet-server/blob/main/scripts/check_psynet.py).
-- If direct P2P fails behind a strict router or you want to avoid sharing local ICE candidates, enable **PsyNet 2 Relay Only** in **Your Profile**.
+- If direct connections fail behind a strict router, turn on **Keep my IP private from other players** in **Your Profile**. It's on by default, and sends online games through the PsyNet server.
 
 ## LAN Lobbies Don't Appear in "Join Game"
 - Switch the connection mode on **Join Game** to **LAN / Direct IP**.
