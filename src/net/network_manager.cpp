@@ -153,6 +153,10 @@ bool CoopNetworkManager::start_host(std::uint16_t port, const std::string& displ
     np.character = local_character_;
     np.is_server_host = true;
     session_.recompute_area_hosts();
+    if (dedicated_server_) {
+        // Lets clients tell the server's slot apart (they leave it out of lists and joins)
+        session_.global_sync_table().set("dedicatedServer", true);
+    }
 
     const bool is_coop = (gamemode_.empty() || gamemode_ == "coop");
     loaded_from_save_ = false;
@@ -1241,9 +1245,32 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     // level (never a stale local Host-tab start_level_). Wait up to 12s for Host's actual
     // gameplay level; if Client somehow loaded a different level before Host arrived, warp
     // immediately once Host's real gameplay level is received.
-    const std::string host_lvl = (role_ == NetworkRole::Client && connected_)
-                                     ? session_.network_players()[0].level_code
-                                     : std::string{};
+    // With a dedicated server (which is in no level), join the first player's level instead.
+    std::string host_lvl;
+    std::string host_name;
+    bool server_room_empty = false;
+    if (role_ == NetworkRole::Client && connected_) {
+        const auto& ps = session_.network_players();
+        host_lvl = ps[0].level_code;
+        host_name = ps[0].display_name;
+        if (server_is_dedicated()) {
+            host_lvl.clear();
+            server_room_empty = true;
+            if (auto sl = session_.global_sync_table().get("serverLevel"); sl && std::holds_alternative<std::string>(*sl)) {
+                const std::string& lvl = std::get<std::string>(*sl);
+                if (is_safe_level_name(lvl)) host_lvl = lvl;   // the level the server is running
+            }
+            for (std::size_t i = 1; i < kMaxPlayers; ++i) {
+                if (i == local_global_index_ || !ps[i].connected) continue;
+                server_room_empty = false;
+                if (!ps[i].level_code.empty() && !is_intro_or_menu_level(ps[i].level_code)) {
+                    host_lvl = ps[i].level_code;
+                    host_name = ps[i].display_name;
+                    break;
+                }
+            }
+        }
+    }
     const bool host_has_gameplay_level = !host_lvl.empty() && !is_intro_or_menu_level(host_lvl);
     if (role_ == NetworkRole::Client && host_has_gameplay_level) {
         start_level_ = host_lvl;
@@ -1253,15 +1280,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             client_joined_host_level_ = true;
             intro_warp_sent_ = true;
             intro_retry_accum_ = 0.0f;
-            adapter.show_hud_message("[psycoopdx] Joining " + session_.network_players()[0].display_name +
-                                     " in " + host_lvl + "...");
+            adapter.show_hud_message("[psycoopdx] Joining " + host_name + " in " + host_lvl + "...");
             warp_and_track_level(adapter, host_lvl);
         }
     }
 
     if (skip_intro_ && lua_ready && is_intro_or_menu_level(current_level)) {
         const bool waiting_for_host_level =
-            (role_ == NetworkRole::Client && !host_has_gameplay_level && client_join_wait_sec_ < 12.0f);
+            (role_ == NetworkRole::Client && !host_has_gameplay_level && !server_room_empty &&
+             client_join_wait_sec_ < 12.0f);
         if (waiting_for_host_level) {
             client_join_wait_sec_ += std::max(0.0f, dt_seconds);
         } else {
@@ -1397,14 +1424,16 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 beacon.game_port = transport_.local_port();
                 beacon.host_name = local_name_;
                 beacon.host_level = last_local_level_.empty() ? "MENU" : last_local_level_;
-                beacon.max_players = static_cast<std::uint8_t>(kMaxPlayers);
+                // A dedicated server holds a slot but isn't a player, same as the relay listing
+                const bool dedicated = dedicated_server();
+                beacon.max_players = static_cast<std::uint8_t>(kMaxPlayers - (dedicated ? 1 : 0));
                 beacon.has_password = !password_hash_.empty();
                 beacon.server_name = server_name_.empty() ? (local_name_ + "'s Lobby") : server_name_;
                 std::uint8_t count = 0;
                 for (const auto& p : session_.network_players()) {
                     if (p.connected) ++count;
                 }
-                beacon.player_count = count;
+                beacon.player_count = (dedicated && count > 0) ? static_cast<std::uint8_t>(count - 1) : count;
                 if (auto gm = session_.global_sync_table().get("gamemode");
                     gm && std::holds_alternative<std::string>(*gm)) {
                     beacon.gamemode = std::get<std::string>(*gm);
@@ -1436,9 +1465,19 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             adapter.set_cutscenes_enabled(keep_cutscenes_);
             adapter.set_hub_portal_enabled(hub_warp_portal_);
         }
-        session_.network_players()[local_global_index_].level_code = current_level;
-        session_.recompute_area_hosts();
-        send_level_change(current_level);
+        if (dedicated_server()) {
+            // A dedicated server has no avatar in any level (see set_dedicated_server), but the
+            // first player to join an empty room loads the level it's running.
+            session_.network_players()[local_global_index_].level_code.clear();
+            session_.recompute_area_hosts();
+            if (!current_level.empty() && !is_intro_or_menu_level(current_level)) {
+                session_.global_sync_table().set("serverLevel", current_level);
+            }
+        } else {
+            session_.network_players()[local_global_index_].level_code = current_level;
+            session_.recompute_area_hosts();
+            send_level_change(current_level);
+        }
 
         // Apply shared progression, collectibles, and world events recorded for this session/level
         if (lua_ready && !current_level.empty() && !is_intro_or_menu_level(current_level)) {
@@ -1487,15 +1526,19 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
 
     // 4b. Drain any collectibles & world events (Global:save, goals, doors/switches/enemies)
     if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+        // A dedicated server's own idle character must never collect, open or trigger anything
+        // for the players, so its local events are drained and dropped.
+        const bool own_events_count = !dedicated_server();
         for (const auto& name : adapter.drain_local_collected_entities()) {
-            publish_collected_entity(last_local_level_, name);
+            if (own_events_count) publish_collected_entity(last_local_level_, name);
         }
         for (const auto& ev : adapter.drain_local_world_events()) {
-            publish_world_event(ev);
+            if (own_events_count) publish_world_event(ev);
         }
     }
 
-    if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_) && !local_character_applied_) {
+    if (lua_ready && !dedicated_server() && !last_local_level_.empty() &&
+        !is_intro_or_menu_level(last_local_level_) && !local_character_applied_) {
         bool applied = true;
         if (local_character_ != CharacterId::Raz) {
             applied = adapter.set_local_character(local_character_);
@@ -1542,7 +1585,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
 
     // 5b. Poll local SavedProgression at 2 Hz and publish any newly unlocked powers/rank/arrowheads
-    if (lua_ready && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
+    // (not a dedicated server's own: it isn't a player, so it unlocks nothing for anyone)
+    if (lua_ready && !dedicated_server() && !last_local_level_.empty() && !is_intro_or_menu_level(last_local_level_)) {
         progression_poll_accum_ += dt_seconds;
         if (progression_poll_accum_ >= 0.5f) {
             progression_poll_accum_ = 0.0f;
@@ -3190,8 +3234,39 @@ void CoopNetworkManager::send_level_change(const std::string& level_code) {
     }
 }
 
+bool CoopNetworkManager::server_is_dedicated() const {
+    if (dedicated_server()) return true;
+    if (role_ != NetworkRole::Client) return false;
+    const auto v = session_.global_sync_table().get("dedicatedServer");
+    return v && std::holds_alternative<bool>(*v) && std::get<bool>(*v);
+}
+
+bool CoopNetworkManager::is_mode_player(std::size_t i) const {
+    if (i >= kMaxPlayers || !session_.network_players()[i].connected) return false;
+    return !(i == 0 && server_is_dedicated());
+}
+
+std::string CoopNetworkManager::anchor_level() const {
+    const auto& players = session_.network_players();
+    if (!server_is_dedicated()) return players[0].level_code;
+    for (std::size_t i = 1; i < kMaxPlayers; ++i) {
+        if (is_mode_player(i) && !players[i].level_code.empty() && !is_intro_or_menu_level(players[i].level_code)) {
+            return players[i].level_code;
+        }
+    }
+    return {};
+}
+
+std::uint8_t CoopNetworkManager::anchor_slot() const {
+    if (!server_is_dedicated()) return 0;
+    for (std::uint8_t i = 1; i < kMaxPlayers; ++i) {
+        if (is_mode_player(i) && has_player_state(i)) return i;
+    }
+    return 0;
+}
+
 void CoopNetworkManager::send_local_snapshot(const PlayerState& state) {
-    if (last_local_level_.empty()) {
+    if (last_local_level_.empty() || dedicated_server()) {
         return;
     }
 
@@ -3676,8 +3751,11 @@ void CoopNetworkManager::send_relay_register() {
     const std::string lvl = last_local_level_.empty() ? (start_level_.empty() ? "CAMA" : start_level_) : last_local_level_;
     const std::string sname = server_name_.empty() ? (safe_host_name + "'s Lobby") : server_name_;
     std::ostringstream oss;
-    oss << "PSYRELAY1|REGISTER3|" << relay_room_code_ << "|" << std::max(1, count) << "|"
-        << static_cast<int>(kMaxPlayers) << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
+    // A dedicated server holds a slot but isn't a player, so the list shows players only
+    const int listed_players = dedicated_server() ? std::max(0, count - 1) : std::max(1, count);
+    const int listed_max = static_cast<int>(kMaxPlayers) - (dedicated_server() ? 1 : 0);
+    oss << "PSYRELAY1|REGISTER3|" << relay_room_code_ << "|" << listed_players << "|"
+        << listed_max << "|" << mode << "|" << lvl << "|" << safe_host_name << "|"
         << (public_listing_ ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname
         << "|psychonauts|" << static_cast<unsigned>(kProtocolVersion);
     const std::string msg = oss.str();

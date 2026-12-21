@@ -14,6 +14,7 @@
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
 #include "core/config.h"
+#include "core/server_console.h"
 #include "core/profile_settings_sync.h"
 #include "core/win32_input_hook.h"
 #include "mods/character_asset_cache.h"
@@ -920,6 +921,7 @@ struct WinRuntimeState {
     Win32Adapter adapter;
     CoopNetworkManager net;
     GameModeManager gamemode;
+    ServerConsole console;
     CoopHotkeyState hotkeys;
     InGameOverlayController overlay;
     LuaModHost mods;
@@ -1009,6 +1011,12 @@ void ensure_win_runtime_initialized() {
             s.gamemode.configure_rules(gr);
         }
         s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
+        s.net.set_dedicated_server(cfg.dedicated_server);
+        if (cfg.dedicated_server) {
+            const std::string invite = (!cfg.relay_host.empty() && !cfg.room_code.empty())
+                ? cfg.room_code + "@" + cfg.relay_host + ":" + std::to_string(cfg.relay_port) : std::string();
+            s.console.configure(cfg.server_console, invite);
+        }
         s.net.set_gamemode(cfg.gamemode);
         if (auto cdef = CharacterRegistry::find_by_short_name(cfg.character)) {
             s.net.set_local_character(cdef->id, nullptr);
@@ -1048,7 +1056,9 @@ void ensure_win_runtime_initialized() {
                     if (initial_mode != GameMode::Coop && initial_mode != GameMode::FreeRoam) {
                         s.gamemode.set_party_playlist(s.net, &s.adapter, true, false);
                     }
-                    const std::string ded_msg = "[psycoopdx] Always-On Dedicated Host active (auto-rotating modes + /vote enabled)";
+                    const std::string ded_msg = cfg.dedicated_server
+                    ? "[psycoopdx] Dedicated server active: the host is not a player (auto-rotating modes + /vote enabled)"
+                    : "[psycoopdx] Always-On Dedicated Host active (auto-rotating modes + /vote enabled)";
                     write_win_log(ded_msg);
                     g_win_hud.push_message(ded_msg);
                 }
@@ -1129,6 +1139,7 @@ void tick_win32_game_frame() {
     s.net.tick(s.adapter, dt);
     tick_host_gamemode_automation(s.net, s.gamemode, s.adapter, s.configured_gamemode, s.gamemode_auto_started);
     s.gamemode.tick(s.net, dt, &s.adapter);
+    s.console.tick(dt, s.net, s.gamemode, s.adapter);
     s.mods.tick(s.net, s.adapter, dt);
 
     DWORD fg_pid = 0;

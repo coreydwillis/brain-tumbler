@@ -505,6 +505,8 @@ class LauncherConfig:
     show_radar: bool = True
     compact_hud: bool = False
     dedicated_host: bool = False
+    dedicated_server: bool = False  # host is the authority but not a player (psycoopdx-server)
+    server_console: str = ""  # folder for psycoopdx-server's console commands and status.json
 
 
 COOP_SAVES_DIR = Path.home() / ".local" / "share" / "psycoopdx" / "saves"
@@ -736,6 +738,8 @@ def write_ini(game_dir: Path, cfg: LauncherConfig) -> Path:
         f"show_radar = {'true' if cfg.show_radar else 'false'}\n"
         f"compact_hud = {'true' if cfg.compact_hud else 'false'}\n"
         f"dedicated_host = {'1' if cfg.dedicated_host else '0'}\n"
+        f"dedicated_server = {'1' if cfg.dedicated_server else '0'}\n"
+        f"server_console = {sanitize_ini_value(cfg.server_console, 512)}\n"
     )
     ini_path.write_text(content, encoding="utf-8")
     return ini_path
@@ -803,7 +807,9 @@ def _gamescope_available() -> bool:
     return shutil.which("gamescope") is not None
 
 
-def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
+def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = False) -> subprocess.Popen:
+    """Starts the game. headless=True (psycoopdx-server) skips Gamescope and turns sound off;
+    the caller points DISPLAY at a virtual screen."""
     binary = game_dir / "Psychonauts"
     if not binary.is_file():
         if (game_dir / "Psychonauts.exe").is_file():
@@ -861,8 +867,17 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         )
         apply_inherited_linux_openal_fix(game_dir, pl_settings.linux_use_system_openal)
 
-    want_gamescope = (pl_settings.use_gamescope if pl_settings.found else True) and _gamescope_available()
+    want_gamescope = (
+        not headless
+        and (pl_settings.use_gamescope if pl_settings.found else True)
+        and _gamescope_available()
+    )
     inherited_env = build_inherited_linux_env(pl_settings, using_gamescope=want_gamescope)
+    if headless:
+        # No speakers on a server: OpenAL Soft and SDL both have silent drivers
+        inherited_env["ALSOFT_DRIVERS"] = "null"
+        inherited_env["SDL_AUDIODRIVER"] = "dummy"
+        inherited_env["SDL_VIDEODRIVER"] = "x11"
 
     compat_sdl_dir = Path("/app/share/psycoopdx/lib32")
     has_flatpak_sdl_compat = is_flatpak() and (compat_sdl_dir / "libSDL-1.2.so.0").is_file()
@@ -956,6 +971,8 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         f"PSYCOOP_SHOW_RADAR={'1' if cfg.show_radar else '0'}",
         f"PSYCOOP_COMPACT_HUD={'1' if cfg.compact_hud else '0'}",
         f"PSYCOOP_DEDICATED_HOST={'1' if cfg.dedicated_host else '0'}",
+        f"PSYCOOP_DEDICATED_SERVER={'1' if cfg.dedicated_server else '0'}",
+        f"PSYCOOP_SERVER_CONSOLE={sanitize_ini_value(cfg.server_console, 512)}",
     ]
     if is_steam_install:
         launch_settings.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])
