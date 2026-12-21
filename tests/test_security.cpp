@@ -2453,6 +2453,137 @@ int main() {
         hnet.stop();
     }
 
+    // 24z. Mode rules reach Bounty Hunt, mode/rule votes wait for the round to end,
+    //      /chaos off restores the host's own settings, and mid-round joiners sit out.
+    {
+        class RulesAdapter final : public EngineAdapter {
+        public:
+            std::string level = "CAMA";
+            PlayerState state{};
+            bool initialize() override { return true; }
+            void shutdown() override {}
+            std::string get_current_level_code() const override { return level; }
+            PlayerState read_local_player_state() const override { return state; }
+            bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+            void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+            void despawn_remote_puppet(std::uint8_t) override {}
+            void apply_saved_progression(const SavedProgression&) override {}
+            bool execute_game_lua(const std::string&) override { return true; }
+            void warp_to_level(const std::string& code) override { level = code; }
+        };
+        RulesAdapter had, cad, lad;
+        CoopNetworkManager hnet, cnet, lnet;
+        GameModeManager hgm, cgm;
+        hnet.set_lan_broadcast_enabled(false);
+        cnet.set_lan_broadcast_enabled(false);
+        lnet.set_lan_broadcast_enabled(false);
+        hnet.configure_world_entry(false, false, "CAMA", true, true);
+        PSY_CHECK(hnet.start_host(0, "RulesHost"));
+        PSY_CHECK(cnet.start_client("127.0.0.1", hnet.local_port(), "RulesGuest"));
+        cad.state.position = Vec3{900.0f, 0.0f, 0.0f};
+        auto pump = [&](int n, bool with_late) {
+            for (int i = 0; i < n; ++i) {
+                hnet.tick(had, 0.04f);
+                cnet.tick(cad, 0.04f);
+                if (with_late) lnet.tick(lad, 0.04f);
+                hgm.tick(hnet, 0.04f, &had);
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+        };
+        pump(20, false);
+        PSY_CHECK(cnet.is_connected());
+        auto& g = hnet.session().global_sync_table();
+
+        // The host's round length and score goal now apply to Bounty Hunt.
+        GameModeRules rules;
+        rules.round_time_sec = 240.0f;
+        rules.score_goal = 400;
+        hgm.configure_rules(rules);
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/bountystart"));
+        PSY_CHECK(hgm.current_mode(hnet) == GameMode::BountyHunt);
+        PSY_CHECK(std::get<std::int64_t>(*g.get("scoreGoal")) == 400);
+        PSY_CHECK(std::get<std::int64_t>(*g.get("timer")) == 240);
+
+        // A mode vote can't start while the round runs.
+        cnet.session().player_sync_table(cnet.local_global_index()).set("voteReq", std::string("mode:tag:7"));
+        pump(10, false);
+        {
+            auto va = g.get("voteActive");
+            PSY_CHECK(!va || !std::holds_alternative<bool>(*va) || !std::get<bool>(*va));
+        }
+        PSY_CHECK(hgm.current_mode(hnet) == GameMode::BountyHunt);
+        PSY_CHECK(hgm.round_in_progress(hnet));
+        // Nor can a mutator flip PvP mid-round.
+        PSY_CHECK(hnet.friendly_fire());
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/chaos 1"));
+        PSY_CHECK(hgm.last_chaos_mutator() == 0);
+        PSY_CHECK(hnet.friendly_fire());
+        PSY_CHECK(hgm.stop_round(hnet, &had));
+        PSY_CHECK(!hgm.round_in_progress(hnet));
+
+        // A rule vote that started before a round and passes during it applies once the round ends.
+        const bool collision_before = hnet.player_collision();
+        PSY_CHECK(cgm.handle_chat_command(cnet, &cad, "/vote rule collision"));
+        pump(12, false);
+        PSY_CHECK(std::get<bool>(*g.get("voteActive")) == true);
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/bountystart"));
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/yes"));
+        pump(12, false);
+        PSY_CHECK(std::get<bool>(*g.get("voteActive")) == false);
+        PSY_CHECK(hnet.player_collision() == collision_before);
+        PSY_CHECK(hgm.stop_round(hnet, &had));
+        pump(2, false);
+        PSY_CHECK(hnet.player_collision() == !collision_before);
+        hnet.set_player_collision(false, &had);
+
+        // /chaos off with no mutator on changes nothing.
+        hnet.set_physics_modifiers(90, 110, &had);
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/chaos off"));
+        PSY_CHECK(hnet.gravity_pct() == 90 && hnet.player_speed_pct() == 110);
+
+        // /chaos off puts back what the host had set, not hard-coded defaults.
+        hnet.set_player_collision(true, &had);
+        hnet.set_friendly_fire(true, &had);
+        hnet.set_physics_modifiers(80, 120, &had);
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/chaos 1"));
+        PSY_CHECK(hnet.gravity_pct() == 50 && !hnet.friendly_fire());
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/chaos 4"));
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/chaos off"));
+        PSY_CHECK(hnet.player_collision() && hnet.friendly_fire());
+        PSY_CHECK(hnet.gravity_pct() == 80 && hnet.player_speed_pct() == 120);
+        PSY_CHECK(!hnet.one_hit_ko());
+        // Switching to Co-op or Boss Rush ends a mutator too.
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/chaos 4"));
+        PSY_CHECK(hnet.one_hit_ko());
+        hgm.set_mode(hnet, GameMode::BossRush, &had);
+        PSY_CHECK(!hnet.one_hit_ko());
+        PSY_CHECK(hgm.last_chaos_mutator() == 0);
+        PSY_CHECK(hnet.gravity_pct() == 80);
+        hgm.set_mode(hnet, GameMode::Coop, &had);
+
+        // A player who joins Floor Is Lava mid-round sits it out instead of arriving alive.
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/lavastart"));
+        PSY_CHECK(hgm.current_mode(hnet) == GameMode::FloorIsLava);
+        PSY_CHECK(hgm.round_in_progress(hnet));
+        PSY_CHECK(lnet.start_client("127.0.0.1", hnet.local_port(), "LateGuest"));
+        lad.state.position = Vec3{-900.0f, 0.0f, 0.0f};
+        pump(20, true);
+        PSY_CHECK(lnet.is_connected());
+        const std::uint8_t late_idx = lnet.local_global_index();
+        PSY_CHECK(std::get<bool>(*hnet.session().player_sync_table(late_idx).get("isCaught")) == true);
+        PSY_CHECK(std::get<bool>(*hnet.session().player_sync_table(cnet.local_global_index()).get("isCaught")) == false);
+        // The next round includes them.
+        PSY_CHECK(hgm.stop_round(hnet, &had));
+        PSY_CHECK(hgm.handle_chat_command(hnet, &had, "/lavastart"));
+        pump(4, true);
+        PSY_CHECK(std::get<bool>(*hnet.session().player_sync_table(late_idx).get("isCaught")) == false);
+        PSY_CHECK(hgm.stop_round(hnet, &had));
+
+        lnet.stop();
+        cnet.stop();
+        hnet.stop();
+    }
+
     // 25. v0.9.62 Expanded Features: Psychic Hot Potato (12th Mode), Party Chaos Mutators,
     //     Random Party Mode & Multiplayer Lobby Map/Mode Voting
     {
