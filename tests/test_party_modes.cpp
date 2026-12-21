@@ -240,6 +240,10 @@ void test_boss_without_host(Lobby& lobby) {
     lobby.run(12);
     REQUIRE(lobby.text("bossName").empty());
     gm.tick(host, 0.1f);
+    // It vanished at 80%, which is more likely a phase change than a defeat.
+    gm.tick(host, 4.6f);
+    REQUIRE(lobby.global("bossStage") == 1);
+    gm.tick(host, 8.0f);
     gm.tick(host, 4.6f);
     REQUIRE(lobby.global("bossStage") == 2 && lobby.global("bossesCleared") == 1);
 
@@ -311,6 +315,73 @@ void test_switch_while_joining(Lobby& lobby) {
 
 } // namespace
 
+void test_matches_and_results(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    gm.set_random_roles(false);
+    lobby.spread_out();
+    gm.set_mode(host, GameMode::Tag);
+    gm.tick(host, 0.04f);
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/firstto 2"));
+    REQUIRE(gm.rules().match_wins == 2 && lobby.global("matchWins") == 2);
+    for (int round = 1; round <= 2; ++round) {
+        gm.start_tag(host, nullptr, "", 60.0f);
+        gm.tick(host, 0.04f);
+        REQUIRE(lobby.text("matchChampion").empty() && lobby.text("roundHighlights").empty());
+        host.session().player_sync_table(1).set("score", std::int64_t{500});
+        gm.tick(host, 61.0f);
+        REQUIRE(gm.round_state(host) == RoundState::Ended && lobby.number(1, "wins") == round);
+        REQUIRE(lobby.text("roundHighlights").find("MVP: Player1 (500") != std::string::npos);
+        REQUIRE(lobby.text("lastRound").find("Psychic Tag") == 0);
+    }
+    REQUIRE(lobby.text("matchChampion") == "Player1");
+    REQUIRE(build_mode_hud_panel(host, gm).center_alert.find("WINS THE MATCH") != std::string::npos);
+    gm.start_tag(host, nullptr, "", 60.0f);
+    gm.tick(host, 0.04f);
+    REQUIRE(lobby.number(1, "wins") == 0 && lobby.text("matchChampion").empty());
+    gm.stop_round(host, nullptr);
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/firstto off") && gm.rules().match_wins == 0);
+}
+
+void test_mode_settings(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset koth_move 9999"));
+    REQUIRE(gm.setting(GameModeManager::KothMove) == 90.0f);
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset koth_move nan"));
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset koth_move 20x"));
+    REQUIRE(gm.setting(GameModeManager::KothMove) == 90.0f);
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset zone_start 4000"));
+    gm.start_battle_royale(host, nullptr, "", 120.0f);
+    REQUIRE(lobby.coordinate("brZoneStart") == 4000.0f);
+    gm.stop_round(host, nullptr);
+    REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/modeset reset"));
+    REQUIRE(gm.setting(GameModeManager::KothMove) == 30.0f && gm.setting(GameModeManager::ZoneStart) == 2800.0f);
+    GameModeManager guest;
+    REQUIRE(guest.handle_chat_command(lobby.net[1], &lobby.game[1], "/modeset koth_move 20"));
+    REQUIRE(guest.setting(GameModeManager::KothMove) == 30.0f);
+}
+
+void test_coming_back(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    lobby.spread_out();
+    gm.start_floor_is_lava(host, nullptr, "", 300.0f);
+    gm.tick(host, 0.04f);
+    host.session().player_sync_table(3).set("wins", std::int64_t{4});
+    host.session().player_sync_table(3).set("score", std::int64_t{70});
+    gm.tick(host, 0.04f);
+    lobby.net[3].stop();
+    lobby.run(20);
+    gm.tick(host, 0.04f);
+    REQUIRE(lobby.net[3].start_client("127.0.0.1", host.local_port(), "Player3"));
+    lobby.run(20);
+    gm.tick(host, 0.04f);
+    REQUIRE(lobby.number(3, "wins") == 4 && lobby.number(3, "score") == 70);
+    REQUIRE(!lobby.flag(3, "isCaught") && !lobby.flag(3, "joinedLate"));   // still in the round
+    gm.stop_round(host, nullptr);
+}
+
 int main() {
     Lobby lobby;
     test_roles_and_ties(lobby);
@@ -319,6 +390,9 @@ int main() {
     test_leaving_the_arena(lobby);
     test_boss_without_host(lobby);
     test_party_deck(lobby);
+    test_matches_and_results(lobby);
+    test_mode_settings(lobby);
+    test_coming_back(lobby);
     test_joining_mid_round(lobby);
     test_switch_while_joining(lobby);
     std::puts("party modes ok");

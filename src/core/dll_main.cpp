@@ -1046,6 +1046,7 @@ void ensure_win_runtime_initialized() {
                     mods_dir = std::filesystem::path(mod_path).parent_path() / "psycoopdx_mods";
                 }
             }
+            s.mods.set_gamemode_manager(&s.gamemode);
             s.mods.initialize();
             const std::size_t loaded_mods = s.mods.load_mods_from_directory(mods_dir, &s.net, &s.adapter);
             if (loaded_mods > 0) {

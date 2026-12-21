@@ -1,62 +1,72 @@
--- name: Hide and Seek
--- description: Psychonauts Hide and Seek gamemode (inspired by sm64coopdx/mods/hide-and-seek.lua)
--- incompatible: gamemode
+-- name: Sardines
+-- description: Hide and seek in reverse. One player hides, and everyone who finds them hides too.
 
-local ROUND_STATE_WAIT = 0
-local ROUND_STATE_HIDING = 1
-local ROUND_STATE_ACTIVE = 2
-local ROUND_STATE_END = 3
+-- Everything here runs on the host. Players who join don't need this mod.
+local HIDE_SECONDS = 20
+local hidden = {}
+local found = 0
+local clock = 0
 
-local HIDE_TIME_SECONDS = 30
-local ROUND_TIME_SECONDS = 240
+local function players()
+    local list = {}
+    for i = 0, 15 do
+        if gNetworkPlayers[i].playing then list[#list + 1] = i end
+    end
+    return list
+end
 
-gGlobalSyncTable.roundState = ROUND_STATE_WAIT
-gGlobalSyncTable.timer = 0
-gGlobalSyncTable.arenaLevel = "CASA" -- Whispering Rock Campground
+local function on_start()
+    hidden, found, clock = {}, 0, 0
+    local list = players()
+    if #list == 0 then return end
+    local first = list[math.random(#list)]
+    hidden[first] = true
+    psy_set_role(first, "it")
+    psy_set_mode_text("HIDE! They start looking in " .. HIDE_SECONDS .. "s", first)
+    psy_chat_broadcast(gNetworkPlayers[first].name .. " is hiding. Give them " .. HIDE_SECONDS .. " seconds!")
+end
 
-local function on_update()
-    -- Host drives the round state machine
-    if not network_is_server() then
+local function on_tick(dt)
+    local before = clock
+    clock = clock + dt
+    if clock < HIDE_SECONDS then
+        psy_set_mode_text("LOOK AWAY! " .. math.ceil(HIDE_SECONDS - clock) .. "s")
         return
     end
-
-    if gGlobalSyncTable.roundState == ROUND_STATE_HIDING then
-        if gGlobalSyncTable.timer > 0 then
-            gGlobalSyncTable.timer = gGlobalSyncTable.timer - 1
-        else
-            gGlobalSyncTable.roundState = ROUND_STATE_ACTIVE
-            gGlobalSyncTable.timer = ROUND_TIME_SECONDS * 30
-            psy_chat_broadcast("Seekers released! Ready or not, here they come!")
-        end
+    if before < HIDE_SECONDS then
+        psy_play_sound("GoalAppear")
+        psy_chat_broadcast("Go and find them! Touch them to squeeze in.")
+        for i in pairs(hidden) do psy_set_mode_text("STAY HIDDEN!", i) end
     end
-end
-
-local function on_player_touch(attackerIndex, victimIndex)
-    if gGlobalSyncTable.roundState ~= ROUND_STATE_ACTIVE then
+    local looking, hiding = 0, 0
+    for _, i in ipairs(players()) do
+        if hidden[i] then hiding = hiding + 1 else looking = looking + 1 end
+    end
+    if hiding == 0 then      -- the only one hiding left the game
+        psy_end_round("NO ONE")
         return
     end
-
-    local attacker = gPlayerSyncTable[attackerIndex]
-    local victim = gPlayerSyncTable[victimIndex]
-
-    if attacker.isSeeker and not victim.isSeeker then
-        victim.isSeeker = true
-        psy_chat_broadcast(gNetworkPlayers[victimIndex].name .. " was found and is now a Seeker!")
-    end
+    psy_set_mode_text("STILL LOOKING: " .. looking)
+    if looking == 0 then psy_end_round() end
 end
 
-local function on_start_command(msg)
-    if not network_is_server() then
-        psy_chat_local("Only the lobby host can start a Hide & Seek round.")
-        return true
-    end
-
-    gGlobalSyncTable.roundState = ROUND_STATE_HIDING
-    gGlobalSyncTable.timer = HIDE_TIME_SECONDS * 30
-    psy_chat_broadcast("Hide & Seek started! Hiders have " .. HIDE_TIME_SECONDS .. "s to hide!")
-    return true
+local function on_touch(finder, target)
+    if clock < HIDE_SECONDS or hidden[finder] or not hidden[target] then return end
+    hidden[finder] = true
+    found = found + 1
+    psy_add_score(finder, math.max(20, 120 - found * 20))
+    psy_set_role(finder, "it")
+    psy_set_mode_text("FOUND THEM! STAY HIDDEN!", finder)
+    psy_chat_broadcast(gNetworkPlayers[finder].name .. " squeezed in!")
 end
 
-hook_event(HOOK_UPDATE, on_update)
-hook_event(HOOK_ON_PLAYER_TOUCH, on_player_touch)
-hook_chat_command("hidestart", "Start a Hide & Seek round", on_start_command)
+register_mode({
+    id = "sardines",
+    name = "Sardines",
+    description = "One hides. Find them, then hide with them. First to find them scores most.",
+    round_time = 240,
+    min_players = 3,
+    on_start = on_start,
+    on_tick = on_tick,
+    on_touch = on_touch,
+})

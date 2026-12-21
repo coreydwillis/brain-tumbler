@@ -2032,6 +2032,10 @@ int main() {
         kf2.f2 = true;
         overlay.tick(kf2, 0.04f, hnet, gm, had, chat_st, menu_st);
         PSY_CHECK(menu_st.open);
+        OverlayKeySnapshot kpage_m{};
+        kpage_m.right = true; // Characters are on the second page
+        overlay.tick(kpage_m, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(overlay.menu_page() == 1 && !overlay.is_char_picker_open());
         OverlayKeySnapshot kdown_m{};
         kdown_m.down = true;
         overlay.tick(kdown_m, 0.04f, hnet, gm, had, chat_st, menu_st);

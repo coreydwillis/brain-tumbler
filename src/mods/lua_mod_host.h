@@ -19,6 +19,8 @@
 
 namespace psycoop {
 
+class GameModeManager;
+
 enum class LuaHookEvent : int {
     Update = 1,
     OnPlayerConnected = 2,
@@ -58,6 +60,9 @@ public:
     LuaModHost(const LuaModHost&) = delete;
     LuaModHost& operator=(const LuaModHost&) = delete;
 
+    // Lets mods register game modes. Set it before loading mods; it must outlive this object.
+    void set_gamemode_manager(GameModeManager* gamemode) { gamemode_ = gamemode; }
+
     void initialize();
     void shutdown();
     bool is_initialized() const { return lua_state_ != nullptr; }
@@ -93,6 +98,9 @@ public:
     const std::string& last_error() const { return last_error_; }
     const std::filesystem::path& mods_directory() const { return mods_dir_; }
 
+    // Runs a registered mode's on_start, on_tick or on_end. False if the mod's code failed.
+    bool run_mode_hook(const std::string& id, int event, CoopNetworkManager& net, EngineAdapter* adapter, float dt);
+
     // Internal C-API bridge callbacks (implemented in lua_mod_host.cpp)
     struct HookEntry {
         LuaHookEvent event = LuaHookEvent::Update;
@@ -111,6 +119,15 @@ public:
         LuaChatCommandInfo info;
     };
 
+    struct ModeEntry {
+        std::string id;       // "mod_<id>"
+        std::string mod_id;
+        int on_start = -2, on_tick = -2, on_touch = -2, on_end = -2;   // -2 = LUA_NOREF
+        bool failed = false;
+    };
+    std::vector<ModeEntry> modes_;
+    GameModeManager* gamemode_ = nullptr;
+
     CoopNetworkManager* active_net_ = nullptr;
     EngineAdapter* active_adapter_ = nullptr;
     std::string loading_mod_id_;
@@ -122,6 +139,8 @@ public:
 
 private:
     void fire_event_no_args(LuaHookEvent ev);
+    void fire_mode_touch(CoopNetworkManager& net, int a, int b);
+    void drop_modes(const std::string& mod_id);
     void fire_event_int(LuaHookEvent ev, int arg1);
     void fire_event_two_ints(LuaHookEvent ev, int arg1, int arg2);
     void fire_event_string(LuaHookEvent ev, std::string arg1);

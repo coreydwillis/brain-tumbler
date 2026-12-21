@@ -953,19 +953,25 @@ int main() {
                 }
                 assert(saw_section_break);
                 assert(menu_st.subtitle.find("HOST |") != std::string::npos);
-                // Enter triggers selected item #1 (Switch Character); digit keys 1-9 stay free for in-game Inventory/PSI Powers
+                // Right goes to CHARACTER & TRAVEL, where Enter runs Switch Character. Digit keys stay free for the game.
+                assert(menu_st.title.find("PLAY") != std::string::npos);
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                assert(menu_st.title.find("CHARACTER") != std::string::npos);
                 const CharacterId before_char = mhost.local_character();
                 press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
                 assert(mhost.local_character() != before_char);
-                // Find the Cycle Gamemode item and execute it via Enter
+                // The Host page has Next Gamemode
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                assert(menu_st.title.find("HOST") != std::string::npos);
                 int cycle_idx = -1;
                 for (std::size_t idx = 0; idx < menu_st.items.size(); ++idx) {
-                    if (menu_st.items[idx].find("Cycle Gamemode") != std::string::npos) {
+                    if (menu_st.items[idx].find("Next Gamemode") != std::string::npos) {
                         cycle_idx = static_cast<int>(idx);
                         break;
                     }
                 }
-                assert(cycle_idx > 0);
+                assert(cycle_idx >= 0);
                 for (int step = 0; step < cycle_idx; ++step) {
                     press_and_release([](OverlayKeySnapshot& k) { k.down = true; });
                 }
@@ -973,6 +979,37 @@ int main() {
                 const GameMode before_mode = mgm.current_mode(mhost);
                 press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
                 assert(mgm.current_mode(mhost) != before_mode);
+
+                // A mode's own settings show up above it, and the cursor stays on what was picked.
+                assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Next Gamemode") != std::string::npos);
+                mgm.set_mode(mhost, GameMode::HotPotato);
+                press_and_release([](OverlayKeySnapshot&) {});
+                assert(menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Next Gamemode") != std::string::npos);
+
+                // Holding Down scrolls.
+                {
+                    OverlayKeySnapshot held{};
+                    held.down = true;
+                    const int from = ov.selected_menu_index();
+                    for (int n = 0; n < 15; ++n) ov.tick(held, 0.04f, mhost, mgm, mhost_ad, chat_st, menu_st);
+                    ov.tick(OverlayKeySnapshot{}, 0.04f, mhost, mgm, mhost_ad, chat_st, menu_st);
+                    assert(ov.selected_menu_index() != from);
+                }
+
+                // Choose Gamemode opens a list. Picking one goes back to Play for Start Round.
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                press_and_release([](OverlayKeySnapshot& k) { k.right = true; });
+                assert(menu_st.title.find("PLAY") != std::string::npos);
+                for (int n = 0; n < 12 && menu_st.items[static_cast<std::size_t>(ov.selected_menu_index())].find("Choose Gamemode") == std::string::npos; ++n) {
+                    press_and_release([](OverlayKeySnapshot& k) { k.down = true; });
+                }
+                press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
+                assert(ov.is_mode_picker_open() && menu_st.items.size() == 15);
+                assert(ov.locks_controls());
+                press_and_release([](OverlayKeySnapshot& k) { k.up = true; });
+                press_and_release([](OverlayKeySnapshot& k) { k.enter = true; });
+                assert(!ov.is_mode_picker_open() && ov.is_menu_open() && ov.menu_page() == 0);
+                assert(mgm.current_mode(mhost) == GameMode::FreezeTag);
                 press_and_release([](OverlayKeySnapshot& k) { k.f2 = true; });
                 assert(!ov.is_menu_open());
                 assert(!ov.locks_controls());
