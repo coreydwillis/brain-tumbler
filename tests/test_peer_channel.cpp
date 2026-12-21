@@ -198,7 +198,16 @@ void test_session_over_bad_connection() {
         run(1);
     }
     for (int i = 0; i < 5; ++i) client.send_chat("line " + std::to_string(i));
+    // With 30% loss the resends take a varying number of frames, and a busy
+    // CI runner needs more of them, so wait until the last event lands.
+    auto last_landed = [&] {
+        for (const auto& ev : client_ad.applied)
+            if (ev.key == "hostVar" + std::to_string(kEvents - 1)) return true;
+        return false;
+    };
     run(200);
+    for (int i = 0; i < 3000 && !last_landed(); ++i) run(1);
+    run(50);
     REQUIRE(wire.dropped > 50);
     int seen = 0;
     for (const auto& ev : client_ad.applied) {

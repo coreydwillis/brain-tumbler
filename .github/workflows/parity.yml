@@ -13,8 +13,8 @@ jobs:
   feature-contract:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Check feature coverage
@@ -26,7 +26,7 @@ jobs:
   macos-native:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build native SwiftUI frontend
         run: swift build --package-path platforms/macos
       - name: Test the launcher core
@@ -35,7 +35,7 @@ jobs:
   linux-sources:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compile Python frontend sources
         run: |
           python3 -m compileall -q launcher/psycoopdx_launcher
@@ -46,7 +46,7 @@ jobs:
     container: debian:trixie
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install GTK and package validation tools
         run: |
           apt-get update
@@ -57,7 +57,7 @@ jobs:
           desktop-file-validate packaging/*.desktop
       - name: Launch the GTK application and inspect the rendered window
         run: dbus-run-session -- xvfb-run -a -s "-screen 0 1440x1000x24" bash scripts/test_linux_ui.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: gtk-ui
@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build from the Flatpak manifest
         run: |
           sudo apt-get update
@@ -80,11 +80,11 @@ jobs:
   windows-native:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compile and exercise native launcher UI
         shell: pwsh
         run: ./scripts/test_windows_ui.ps1 -OutputDirectory "$env:RUNNER_TEMP/launcher-parity"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: winforms-ui
           path: ${{ runner.temp }}/launcher-parity/captures/*.png
