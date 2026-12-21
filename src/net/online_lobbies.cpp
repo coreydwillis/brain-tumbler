@@ -61,8 +61,14 @@ std::optional<OnlineLobby> parse_lobby(const std::array<std::string_view, 13>& f
         label = name(fields[9]);
         label = (label.empty() ? "Host" : label) + "'s Lobby";
     }
+    // Mode and level are short names. Anything else is left out rather than shown.
+    const auto token = [](std::string_view s) {
+        const bool ok = !s.empty() && s.size() <= 24 &&
+                        s.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") == s.npos;
+        return ok ? std::string(s) : std::string();
+    };
     return OnlineLobby{std::string(code), std::move(label), *players, *capacity, fields[10] == "1",
-                       *version == kProtocolVersion};
+                       *version == kProtocolVersion, token(fields[7]), token(fields[8])};
 }
 
 } // namespace
