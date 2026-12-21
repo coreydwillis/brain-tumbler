@@ -1,0 +1,80 @@
+name: Tag release
+
+# When a version bump lands on main, tag that commit and start the Release
+# workflow, so merging a release pull request is all a release takes.
+# Pushes to main that keep the version already released do nothing.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create the tag
+  actions: write    # start release.yml
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Read the version and check every file agrees
+        id: version
+        run: |
+          VERSION=$(sed -nE 's/^project\(psycoopdx VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)
+          if [ -z "$VERSION" ]; then
+            echo "::error::Couldn't read the version from CMakeLists.txt."
+            exit 1
+          fi
+          TAG="v$VERSION"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "$TAG is already tagged, so there's nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bad=0
+          check() {
+            if [ "$2" != "$VERSION" ]; then
+              echo "::error file=$1::$1 says ${2:-nothing}, but CMakeLists.txt says $VERSION."
+              bad=1
+            fi
+          }
+          check launcher/psycoopdx_launcher/__init__.py "$(sed -nE 's/^VERSION = "([^"]+)"/\1/p' launcher/psycoopdx_launcher/__init__.py)"
+          check launcher/psycoopdx_launcher/__init__.py "$(sed -nE 's/^TAG_VERSION = "v([^"]+)"/\1/p' launcher/psycoopdx_launcher/__init__.py)"
+          check packaging/arch/PKGBUILD "$(sed -nE 's/^pkgver=(.+)/\1/p' packaging/arch/PKGBUILD)"
+          check packaging/io.github.coreydwillis.PsyCoopDX.metainfo.xml \
+            "$(grep -m1 -oE '<release version="[^"]+"' packaging/io.github.coreydwillis.PsyCoopDX.metainfo.xml | sed -E 's/.*"(.*)"/\1/')"
+          [ "$bad" = 0 ] || exit 1
+          LATEST=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -1)
+          if [ -n "$LATEST" ] && [ "$(printf '%s\n%s\n' "$LATEST" "$TAG" | sort -V | tail -1)" != "$TAG" ]; then
+            echo "::error::$TAG is older than the newest release, $LATEST."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+      - name: Tag this commit
+        if: steps.version.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "psycoopdx $TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+      # A tag pushed with GITHUB_TOKEN doesn't start other workflows, so start
+      # the Release workflow from the tag directly.
+      - name: Start the release build
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh workflow run release.yml --ref "$TAG" -f tag="$TAG"
