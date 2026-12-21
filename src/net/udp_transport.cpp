@@ -86,10 +86,8 @@ bool UdpTransport::bind(std::uint16_t port) {
 #ifdef _WIN32
     BOOL exclusive = TRUE;
     ::setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&exclusive), sizeof(exclusive));
-#else
-    int reuse = 1;
-    ::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 #endif
+    // No SO_REUSEADDR: on Linux it lets a second game host on the same port and take its packets.
 
     // Packets that arrive while a level loads wait here, so leave them room.
     int receive_buffer = 1024 * 1024;
