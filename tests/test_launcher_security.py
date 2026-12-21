@@ -795,7 +795,7 @@ class LauncherSecurityTests(unittest.TestCase):
         swift_app = (repo / "platforms" / "macos" / "Sources" / "PsyCoopDX" / "App.swift").read_text(encoding="utf-8")
         win_data = (repo / "platforms" / "windows" / "launcher" / "PsyCoopData.cs").read_text(encoding="utf-8")
 
-        self.assertIn(".psycoopdx_cache_v17", cache_text)
+        self.assertIn(".psycoopdx_cache_v18", cache_text)
         self.assertIn("characters/clem.plb", reg_text)
         self.assertNotIn("characters/flounder.plb", reg_text)
         self.assertIn("characters/clem.plb", cache_text)

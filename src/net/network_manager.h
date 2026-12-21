@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <string>
 #include <unordered_map>
@@ -387,7 +388,6 @@ private:
     bool coop_revive_ = true;
     bool shared_healing_ = true;
     std::string last_published_boss_hud_;
-    std::string last_published_hit_by_;
     bool hub_warp_portal_ = true;
     bool show_story_intro_ = false;
     bool story_intro_played_ = false;
@@ -504,6 +504,8 @@ private:
 
     // Bundled, acknowledged delivery per peer (a client uses slot 0, its host).
     std::array<PeerChannel, kMaxPlayers> channels_{};
+    std::array<std::deque<PeerChannel::Bytes>, kMaxPlayers> legacy_pending_{};
+    std::array<bool, kMaxPlayers> legacy_overflow_{};
     float relay_send_tokens_ = 0.0f;
     std::uint8_t flush_start_ = 1;
     std::uint8_t broadcast_start_ = 0;

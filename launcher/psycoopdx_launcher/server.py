@@ -266,19 +266,38 @@ class Console:
         tmp.replace(self.folder / f"{name}.cmd")
         return True
 
-    def mark_running(self, pid: int) -> None:
-        self._held = open(self.folder / "server.pid", "w", encoding="utf-8")
-        if fcntl:
-            fcntl.flock(self._held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        self._held.write(f"{pid}\n")
-        self._held.flush()
+    def mark_running(self, pid: int) -> bool:
+        if not fcntl and self.is_live():
+            return False
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        handle = open(self.folder / "server.pid", "a+", encoding="utf-8")
+        try:
+            if fcntl:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            handle.seek(0)
+            handle.truncate()
+            handle.write(f"{pid}\n")
+            handle.flush()
+        except BlockingIOError:
+            handle.close()
+            return False
+        except BaseException:
+            handle.close()
+            raise
+        self._held = handle
+        return True
 
     def mark_stopped(self) -> None:
         if self._held:
-            self._held.close()
-            self._held = None
-        for name in ("server.pid", "status.json"):
-            (self.folder / name).unlink(missing_ok=True)
+            try:
+                (self.folder / "status.json").unlink(missing_ok=True)
+                if not fcntl:
+                    self._held.seek(0)
+                    self._held.truncate()
+            finally:
+                # Keep the inode so competing launches always lock the same file.
+                self._held.close()
+                self._held = None
 
     def is_live(self) -> bool:
         """True only while a psycoopdx-server process for this folder is running."""
@@ -295,10 +314,14 @@ class Console:
             return False
         try:
             pid = int((self.folder / "server.pid").read_text(encoding="utf-8").strip())
+            if pid <= 0:
+                return False
+            if os.name == "nt":
+                return pid == os.getpid()
             os.kill(pid, 0)
         except (OSError, ValueError):
             return False
-        return pid > 0
+        return True
 
     def read_status(self) -> dict | None:
         try:
@@ -372,7 +395,6 @@ class Supervisor:
                 except subprocess.TimeoutExpired:
                     self.proc.kill()
             self.screen.stop()
-            self.console.mark_stopped()
 
     def _run(self) -> int:
         backoff = 5
@@ -469,27 +491,36 @@ def main(argv: list[str] | None = None) -> int:
                                   ("game_dir", "name", "password", "gamemode", "directory",
                                    "room_code", "port", "headless", "restart")})
     console = Console(STATE_DIR / "console")
-    if st.directory:
-        st.room_code = persistent_room_code(STATE_DIR, st.room_code)
-    cfg = build_config(st, console.folder)
     unknown = [k for k in st.rules if k not in {f.name for f in dataclasses.fields(LauncherConfig)} or k in _RESERVED]
     for key in unknown:
         print(f"[server] Ignoring unknown rule '{key}' in [rules].", file=sys.stderr)
 
     if a.print_config:
+        if st.directory:
+            st.room_code = persistent_room_code(STATE_DIR, st.room_code)
+        cfg = build_config(st, console.folder)
         shown = dataclasses.asdict(cfg)
         shown["lobby_password"] = "(set)" if cfg.lobby_password else ""
         print(json.dumps(shown, indent=2, sort_keys=True))
         return 0
 
-    if console.is_live():
+    if not console.mark_running(os.getpid()):
         print("[server] Another psycoopdx-server is already running for this user. "
               "Stop it first, or use --send / --status to talk to it.", file=sys.stderr)
         return 1
-    game_dir = resolve_game_dir(st.game_dir or None)
+    try:
+        if st.directory:
+            st.room_code = persistent_room_code(STATE_DIR, st.room_code)
+        cfg = build_config(st, console.folder)
+        game_dir = resolve_game_dir(st.game_dir or None)
+        console.prepare()
+        return run_server(st, game_dir, cfg, console)
+    finally:
+        console.mark_stopped()
+
+
+def run_server(st: ServerSettings, game_dir: Path, cfg: LauncherConfig, console: Console) -> int:
     headless = wants_headless(st.headless)
-    console.prepare()
-    console.mark_running(os.getpid())
     sup = Supervisor(st, game_dir, cfg, console, headless)
     signal.signal(signal.SIGTERM, sup.stop)
     signal.signal(signal.SIGINT, sup.stop)

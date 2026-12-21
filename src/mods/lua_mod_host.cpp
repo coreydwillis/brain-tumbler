@@ -219,7 +219,7 @@ int l_player_sync_entry_newindex(lua_State* L) {
         return 0;
     }
     const std::string k = sanitize_text(key, 64);
-    if (k.empty()) return 0;
+    if (k.empty() || k == "brStormHits") return 0;
     const auto idx = static_cast<std::uint8_t>(ud->index);
     if (host->active_net_->role() != NetworkRole::Host) {
         if (idx != host->active_net_->local_global_index()) {
@@ -741,7 +741,9 @@ int l_psy_add_score(lua_State* L) {
     auto* host = get_host(L);
     const int i = host_player_arg(L, host);
     const auto points = std::clamp<lua_Integer>(luaL_checkinteger(L, 2), -100000, 100000);
-    if (i >= 0 && host->gamemode_) host->gamemode_->add_score(*host->active_net_, static_cast<std::uint8_t>(i), points);
+    if (i >= 0 && host->gamemode_ && host->gamemode_->custom_round_running(*host->active_net_)) {
+        host->gamemode_->add_score(*host->active_net_, static_cast<std::uint8_t>(i), points);
+    }
     return 0;
 }
 

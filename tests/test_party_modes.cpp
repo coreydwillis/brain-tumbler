@@ -204,8 +204,11 @@ void test_battle_royale(Lobby& lobby) {
     gm.tick(host, 12.5f, &lobby.game[0]);
     REQUIRE(gm.round_state(host) == RoundState::Active);
     const auto hits = lobby.global("brStormTick");
-    for (int t = 0; t < 20; ++t) gm.tick(host, 1.0f, &lobby.game[0]);
+    gm.tick(host, 6.0f, &lobby.game[0]); // delayed update includes all three ticks
+    REQUIRE(lobby.number(1, "brStormHits") == 3 && lobby.number(0, "brStormHits") == 0);
+    for (int t = 0; t < 14; ++t) gm.tick(host, 1.0f, &lobby.game[0]);
     REQUIRE(lobby.global("brStormTick") - hits == 10);   // once every 2 seconds
+    REQUIRE(lobby.number(1, "brStormHits") == 10 && lobby.number(0, "brStormHits") == 0);
     REQUIRE(!lobby.flag(1, "isCaught"));
     for (int t = 0; t < 12; ++t) gm.tick(host, 1.0f, &lobby.game[0]);
     REQUIRE(lobby.flag(1, "isCaught") && !lobby.flag(0, "isCaught") && !lobby.flag(2, "isCaught"));
@@ -381,14 +384,14 @@ void test_matches_and_results(Lobby& lobby) {
     REQUIRE(gm.handle_chat_command(host, &lobby.game[0], "/firstto off") && gm.rules().match_wins == 0);
 }
 
-// A knockout goes to whoever landed the hit, not to whoever stands closest.
+// Only a hit observed by the host's own engine earns knockout credit.
 void test_knockout_credit(Lobby& lobby) {
     auto& host = lobby.net[0];
     GameModeManager gm;
     const auto start = [&] {
         gm.start_battle_royale(host, &lobby.game[0], "", 200.0f);
         const float x = lobby.coordinate("brZoneX"), z = lobby.coordinate("brZoneZ");
-        lobby.place(0, x + 300.0f, z);
+        lobby.place(0, x, z);
         lobby.place(1, x, z);
         lobby.place(2, x + 40.0f, z);    // right next to the victim
         lobby.place(3, x + 200.0f, z);
@@ -397,46 +400,35 @@ void test_knockout_credit(Lobby& lobby) {
         REQUIRE(gm.round_state(host) == RoundState::Active);
         gm.tick(host, 0.1f, &lobby.game[0]);
     };
-    const auto knock_out = [&] {
-        lobby.game[1].state.health = 0;
+    const auto knock_out = [&](int victim) {
+        lobby.game[victim].state.health = 0;
         lobby.run();
         gm.tick(host, 0.1f, &lobby.game[0]);
-        REQUIRE(lobby.flag(1, "isCaught"));
-        lobby.game[1].state.health = 10;
+        REQUIRE(lobby.flag(victim, "isCaught"));
+        lobby.game[victim].state.health = 10;
         lobby.run();
         gm.stop_round(host, nullptr);
     };
 
-    // An older version doesn't say who hit it, so the nearest player gets the points.
+    // A guest's knockout is counted without awarding credit to another player.
     start();
-    knock_out();
-    REQUIRE(lobby.number(2, "tags") == 1 && lobby.number(3, "tags") == 0);
-
-    lobby.game[1].hit_by = "-";
-    lobby.run();
-    // The host didn't see player 3 attack, so the claim doesn't count.
-    start();
-    lobby.game[1].hit_by = "3:0";
-    lobby.run();
-    gm.tick(host, 0.1f, &lobby.game[0]);
-    knock_out();
+    knock_out(1);
     for (std::uint8_t i = 0; i < 4; ++i) REQUIRE(lobby.number(i, "tags") == 0);
 
-    lobby.game[3].state.anim_name = "anims/dartnew/Chop_Right.jan#4";
     start();
-    lobby.game[1].hit_by = "3:1";
+    lobby.game[0].hit_by = "3:1";
     lobby.run();
     gm.tick(host, 0.1f, &lobby.game[0]);
-    knock_out();
+    knock_out(0);
     REQUIRE(lobby.number(3, "tags") == 1 && lobby.number(2, "tags") == 0);
 
-    // An old hit, a wrong slot and hitting yourself don't count.
-    for (const char* hit : {"3:1", "99:2", "1:3", "x"}) {
+    // A hit from the last round, an invalid slot, and a self-hit earn no credit.
+    for (const char* hit : {"3:1", "99:2", "0:3", "x"}) {
         start();
-        lobby.game[1].hit_by = hit;
+        lobby.game[0].hit_by = hit;
         lobby.run();
         gm.tick(host, 0.1f, &lobby.game[0]);
-        knock_out();
+        knock_out(0);
         for (std::uint8_t i = 0; i < 4; ++i) REQUIRE(lobby.number(i, "tags") == 0);
     }
 
@@ -463,18 +455,7 @@ void test_knockout_credit(Lobby& lobby) {
     REQUIRE(lobby.flag(2, "isCaught") && !lobby.flag(1, "isCaught"));
     gm.stop_round(host, nullptr);
 
-    // Nobody gets credit for a hit from across the map.
-    start();
-    const float far_x = lobby.coordinate("brZoneX") + 2400.0f;
-    lobby.place(3, far_x, lobby.coordinate("brZoneZ"));
-    lobby.run();
-    lobby.game[1].hit_by = "3:9";
-    lobby.run();
-    gm.tick(host, 0.1f, &lobby.game[0]);
-    knock_out();
-    REQUIRE(lobby.number(3, "tags") == 0);
-    lobby.game[1].hit_by.clear();
-    lobby.game[3].state.anim_name.clear();
+    lobby.game[0].hit_by.clear();
     lobby.spread_out();
 }
 
