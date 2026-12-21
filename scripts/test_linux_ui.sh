@@ -3,7 +3,7 @@ set -euo pipefail
 export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none
 export HOME="$(mktemp -d)"
 mkdir -p captures
-python3 launcher/psycoopdx-launcher >captures/application.log 2>&1 &
+python3 launcher/psycoopdx-launcher --launcher >captures/application.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 for attempt in {1..30}; do

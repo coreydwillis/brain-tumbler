@@ -1190,6 +1190,9 @@ final class LauncherModel: ObservableObject {
         launch(cfg)
     }
 
+    /// Told when a launch has started the game (nil) or failed (why). Used by Starter.
+    var launchFinished: ((String?) -> Void)?
+
     private func launch(_ input: CoopLaunchConfig) {
         var settings = input
         settings.relayOnly = relayOnly
@@ -1203,6 +1206,7 @@ final class LauncherModel: ObservableObject {
                 try GameLauncher.launch(appURL: targetURL, config: cfg)
                 await MainActor.run {
                     self?.isLaunching = false
+                    self?.launchFinished?(nil)
                     let msg: String
                     if cfg.mode == "menu" {
                         msg = "Psychonauts launched! Walk to a door in the main menu to host or join."
@@ -1224,6 +1228,7 @@ final class LauncherModel: ObservableObject {
             } catch {
                 await MainActor.run {
                     self?.isLaunching = false
+                    self?.launchFinished?(error.localizedDescription)
                     self?.showToast(error.localizedDescription)
                 }
             }
@@ -1417,6 +1422,10 @@ struct ContentView: View {
         .onAppear {
             model.handleCommandLineArgs()
             model.startDiscordJoin()
+            if let error = UserDefaults.standard.string(forKey: "psycoop.startError") {
+                UserDefaults.standard.removeObject(forKey: "psycoop.startError")
+                model.showToast("Couldn't start Psychonauts: \(error)")
+            }
             if model.localRelayRunning {
                 model.showHostAdvancedRelay = true
                 model.showJoinAdvancedRelay = true
@@ -2574,6 +2583,22 @@ struct CharacterAvatarView: View {
 }
 
 @main
+enum PsyCoopDXMain {
+    static func main() {
+        // Without --launcher, start the game on its own multiplayer menu after any update the
+        // player wants (Starter.swift). If the game can't start, the window opens to say why.
+        if Starter.wanted(CommandLine.arguments) {
+            if Starter.updateIfWanted() { exit(0) }
+            if let error = Starter.startGame() {
+                UserDefaults.standard.set(error, forKey: "psycoop.startError")
+            } else {
+                exit(0)
+            }
+        }
+        PsyCoopDXApp.main()
+    }
+}
+
 struct PsyCoopDXApp: App {
     var body: some Scene {
         WindowGroup {

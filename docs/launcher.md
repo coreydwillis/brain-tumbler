@@ -5,6 +5,8 @@
 - **Linux:** GTK4 / libadwaita app distributed as Flatpak (`io.github.coreydwillis.PsyCoopDX`), `.deb` (Ubuntu/Debian/Mint), and `.pkg.tar.zst` (Arch Linux).
 - **macOS:** Native SwiftUI app bundle (`psycoopdx.app` inside `.dmg`) with built-in updater and `⌥+2`..`⌥+⌫` Option hotkeys.
 
+**Opening PsyCoopDX now starts the game on its own multiplayer menu.** See [Starting PsyCoopDX](in-game-menu.md#starting-psycoopdx). This window opens with `--launcher`, for a join from Discord or an invite, and when the game can't be started.
+
 ## Tabs & Views
 
 The launcher opens directly on **Join Game** so you can jump into a lobby right away, followed by **Host Game**, **Your Profile**, and **Controls & Guide**.
