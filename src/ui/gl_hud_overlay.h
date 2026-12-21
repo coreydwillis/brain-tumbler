@@ -862,8 +862,10 @@ public:
             const float qcw = 6.0f * qpx;
             const float qlh = 10.5f * qpx;
             const float qpad = pad * 1.15f;
-            const float qw = std::min(vw - 28.0f,
-                                      static_cast<float>(qchars) * qcw + qpad * 2.2f);
+            float qw = std::min(vw - 28.0f,
+                                static_cast<float>(qchars) * qcw + qpad * 2.2f);
+            // Docked menus keep to the left 42% of the screen, so the middle stays clear
+            if (quick_menu.dock_left) qw = std::min(qw, vw * 0.42f);
             const float spx = std::max(1.5f, qpx * 0.78f);
             const float header_h = qlh + (has_sub ? (8.5f * spx + 4.0f) : 0.0f) + qpad * 0.85f;
             const float footer_h = qlh + qpad * 0.5f;
@@ -883,10 +885,10 @@ public:
             }
             const std::size_t win_end = win_start + max_vis;
             const float qh = header_h + static_cast<float>(max_vis) * qlh + footer_h + qpad * 1.1f;
-            const float qx = std::max(14.0f, (vw - qw) * 0.5f);
+            const float qx = quick_menu.dock_left ? std::max(14.0f, vw * 0.04f) : std::max(14.0f, (vw - qw) * 0.5f);
             const float qy = std::max(24.0f, (vh - qh) * 0.5f) + (1.0f - menu_ease) * 6.0f;
 
-            draw_rect(0.0f, 0.0f, vw, vh, 0.02f, 0.03f, 0.06f, 0.38f * menu_ease);
+            if (!quick_menu.dock_left) draw_rect(0.0f, 0.0f, vw, vh, 0.02f, 0.03f, 0.06f, 0.38f * menu_ease);
             draw_panel(qx, qy, qw, qh, ar, ag, ab, 0.98f * menu_ease);
             draw_rect(qx + 3.0f, qy + 1.0f, qw - 4.0f, header_h, ar, ag, ab, 0.18f * menu_ease);
             draw_rect(qx + 3.0f, qy + header_h, qw - 4.0f, 1.0f, ar, ag, ab, 0.45f * menu_ease);
