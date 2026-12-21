@@ -145,7 +145,8 @@ void test_compute_state() {
     CoopNetworkManager lan_host;
     assert(lan_host.start_host(0, "LanRaz"));
     const auto lan = dp.compute_state(lan_host, gm, "CASA");
-    assert(lan.in_session && lan.join_secret.empty() && lan.party_id.empty());
+    assert(lan.in_session && lan.join_secret.empty());
+    assert(lan.party_id.size() == 36 && lan.party_size == 1 && !lan.party_public);
 
     CoopNetworkManager host;
     host.configure_relay("127.0.0.1", 27779, "CAMP-482");
@@ -168,12 +169,15 @@ void test_compute_state() {
     priv.configure(ds);
     assert(!priv.compute_state(host, gm, "CASA").party_public);
 
-    // Invites off: presence only
+    // Invites off: the player count stays, but nobody can join and the party is private
     ds.invites = false;
+    ds.public_listing = true;
     DiscordPresence quiet;
     quiet.configure(ds);
     const auto q = quiet.compute_state(host, gm, "CASA");
-    assert(q.join_secret.empty() && q.party_id.empty());
+    assert(q.join_secret.empty() && !q.party_id.empty() && q.party_size == 1 && !q.party_public);
+    const std::string qj = build_discord_set_activity_json(q, 1, "2");
+    assert(contains(qj, "\"privacy\":0") && !contains(qj, "\"secrets\""));
     host.stop();
     lan_host.stop();
 }
