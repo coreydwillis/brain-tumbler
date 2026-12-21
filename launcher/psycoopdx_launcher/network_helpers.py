@@ -257,6 +257,8 @@ def parse_online_invite(raw_input: str) -> tuple[str, str, int] | None:
     s = (raw_input or "").strip()
     if not s or len(s) > 160 or any(ord(ch) < 32 or ord(ch) == 127 for ch in s):
         return None
+    # A "#FINGERPRINT" suffix pins the host's key; classify_join_target reads it.
+    s, _ = split_host_fingerprint(s)
     low = s.lower()
     if low.startswith("psycoop://"):
         rest = s[10:].strip()
