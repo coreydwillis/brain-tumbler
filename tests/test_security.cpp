@@ -2638,6 +2638,8 @@ int main() {
         RulesAdapter had, cad, lad;
         CoopNetworkManager hnet, cnet, lnet;
         GameModeManager hgm, cgm;
+        hgm.set_random_roles(false);
+        cgm.set_random_roles(false);
         hnet.set_lan_broadcast_enabled(false);
         cnet.set_lan_broadcast_enabled(false);
         lnet.set_lan_broadcast_enabled(false);
@@ -2777,6 +2779,8 @@ int main() {
         Expanded62Adapter had, cad;
         CoopNetworkManager hnet, cnet;
         GameModeManager hgm, cgm;
+        hgm.set_random_roles(false);
+        cgm.set_random_roles(false);
         hnet.set_lan_broadcast_enabled(false);
         cnet.set_lan_broadcast_enabled(false);
         hnet.configure_world_entry(false, false, "CAMA", true, true);

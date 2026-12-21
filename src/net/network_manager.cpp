@@ -4786,7 +4786,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 if (table_id != hdr.sender_global_index) return;
                 if (change.key == "isSeeker" || change.key == "isCaught" || change.key == "score" ||
                     change.key == "wins" || change.key == "tags" || change.key == "items" ||
-                    change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned") {
+                    change.key == "checkpoint" || change.key == "streak" || change.key == "isDowned" ||
+                    change.key == "joinedLate") {
                     return;
                 }
                 if (!within_flood_limit(hdr.sender_global_index, kFloodSync)) return;

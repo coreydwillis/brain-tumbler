@@ -159,6 +159,8 @@ Pull requests also build the game library and launcher on all three systems.
 | :--- | :--- |
 | `test_security` | Overlay, characters, emotes, untrusted input |
 | `test_gamemode_and_resilience` | Modes, rules, reconnecting |
+| `test_party_modes` | Mode rules in a four-player lobby |
+| `test_peer_channel` | Message delivery on a bad connection |
 | `test_overlay_mouse` | Emote wheel mouse, hidden input, control pause |
 | `test_psynet`, `test_relay_server` | Online connections and the room server |
 | `test_discovery_and_entities`, `test_loopback_session`, `test_net_protocol`, `test_sync_table` | Local lobbies, shared world state, packets |

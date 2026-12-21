@@ -793,6 +793,11 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
 
     const bool me_seeker = read_sync_bool(net.session().player_sync_table(me_idx), "isSeeker");
     const bool me_caught = read_sync_bool(net.session().player_sync_table(me_idx), "isCaught");
+    // Someone who joined mid-round wasn't eliminated.
+    const bool me_late = read_sync_bool(net.session().player_sync_table(me_idx), "joinedLate");
+    const auto out_banner = [me_late](const char* eliminated) {
+        return std::string(me_late ? "ROUND IN PROGRESS: YOU PLAY NEXT ROUND. /spectate TO WATCH" : eliminated);
+    };
 
     if (mode == GameMode::HideAndSeek) {
         panel.title = "HIDE & SEEK" + (round_num > 0 ? ("  R" + std::to_string(round_num)) : "");
@@ -1183,7 +1188,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
                              "  |  ALIVE: " + std::to_string(alive_cnt);
             char abuf[96];
             if (me_caught) {
-                panel.role_banner = "ELIMINATED! SPECTATE SURVIVORS (/spectate)";
+                panel.role_banner = out_banner("ELIMINATED! SPECTATE SURVIVORS (/spectate)");
             } else if (!have_y) {
                 panel.role_banner = "LOADING ARENA - GET READY TO CLIMB!";
             } else {
@@ -1299,7 +1304,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             panel.progress_fraction = std::max(0.0f, std::min(1.0f, static_cast<float>(fuse) / 15.0f));
             panel.progress_label = "FUSE " + std::to_string(fuse) + "s";
             if (me_caught) {
-                panel.role_banner = "DETONATED! SPECTATE SURVIVORS (/spectate)";
+                panel.role_banner = out_banner("DETONATED! SPECTATE SURVIVORS (/spectate)");
             } else if (me_seeker) {
                 panel.role_banner = (shield > 0)
                                         ? ("YOU GOT THE BOMB! PASS READY IN " + std::to_string(shield) + "s!")
@@ -1435,7 +1440,7 @@ inline ModeHudPanel build_mode_hud_panel(const CoopNetworkManager& net, const Ga
             panel.progress_fraction = std::clamp(static_cast<float>((zrad - 260.0) / (2800.0 - 260.0)), 0.0f, 1.0f);
             panel.progress_label = "SAFE ZONE " + std::to_string(rad_m) + "m";
             if (me_caught) {
-                panel.role_banner = "ELIMINATED! SPECTATE (/spectate) UNTIL NEXT DROP";
+                panel.role_banner = out_banner("ELIMINATED! SPECTATE (/spectate) UNTIL NEXT DROP");
             } else if (outside_storm) {
                 panel.role_banner = "OUTSIDE STORM (" + std::to_string(dist_m) + "m)! RUN TO GOLDEN BEACON!";
                 panel.center_alert = "WARNING: PSYCHIC STORM! GET INSIDE THE SAFE ZONE!";

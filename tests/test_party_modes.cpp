@@ -1,6 +1,7 @@
 // Game mode rules with a real four-player lobby on loopback: fair roles and ties, race courses,
 // the Battle Royale storm, leaving the arena, Boss Rush without the host, and the party deck.
 #include "adapter/engine_adapter.h"
+#include "adapter/lua_bridge_script.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 
@@ -260,7 +261,40 @@ void test_party_deck(Lobby& lobby) {
         seen.insert(last = m);
     }
     REQUIRE(seen.size() == 13);   // every mode once before any repeats
+
+    // The host can leave modes out of the playlist.
+    auto& host = lobby.net[0];
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip koth"));
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip boss"));
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip race"));
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/playlist skip race"));   // and put them back
+    seen.clear();
+    for (int i = 0; i < 26; ++i) seen.insert(gm.advance_playlist_mode(host, nullptr, false));
+    REQUIRE(seen.size() == 11 && !seen.count(GameMode::KingOfTheMind) && !seen.count(GameMode::BossRush));
+    for (const char* m : {"hideseek", "tag", "hunt", "race", "infect", "crown", "lava", "freeze", "potato", "bounty", "br"}) {
+        gm.handle_chat_command(host, nullptr, std::string("/playlist skip ") + m);
+    }
+    seen.clear();
+    for (int i = 0; i < 8; ++i) seen.insert(gm.advance_playlist_mode(host, nullptr, false));
+    REQUIRE(seen.size() == 2);   // never fewer than two
     gm.set_mode(lobby.net[0], GameMode::Coop, nullptr);
+}
+
+void test_joining_mid_round(Lobby& lobby) {
+    GameModeManager gm;
+    lobby.net[3].stop();
+    lobby.run(20);
+    gm.start_floor_is_lava(lobby.net[0], nullptr, "", 300.0f);
+    REQUIRE(lobby.net[3].start_client("127.0.0.1", lobby.net[0].local_port(), "Player3"));
+    lobby.run(12);
+    gm.tick(lobby.net[0], 0.1f);
+    lobby.run();
+    REQUIRE(lobby.flag(3, "isCaught") && lobby.flag(3, "joinedLate") && !lobby.flag(1, "joinedLate"));
+    REQUIRE(build_mode_hud_panel(lobby.net[3], gm).role_banner.find("NEXT ROUND") != std::string::npos);
+    gm.start_floor_is_lava(lobby.net[0], nullptr, "", 300.0f);
+    REQUIRE(!lobby.flag(3, "isCaught") && !lobby.flag(3, "joinedLate"));
+    gm.stop_round(lobby.net[0], nullptr);
+    lobby.run();
 }
 
 // A roster update from someone joining used to undo a character switch made just before it.
@@ -285,6 +319,7 @@ int main() {
     test_leaving_the_arena(lobby);
     test_boss_without_host(lobby);
     test_party_deck(lobby);
+    test_joining_mid_round(lobby);
     test_switch_while_joining(lobby);
     std::puts("party modes ok");
     return 0;

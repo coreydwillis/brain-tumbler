@@ -34,7 +34,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 - Hold the beacon solo (`<= 2.8m`) to score **+10 pts/s** (or **+5 pts/s** each while **CONTESTED!** with 2+ players inside). Lead changes trigger **NEW KING!** announcements. Reach the host's score goal or finish with the highest score when time runs out. The default is **200 points in 180 seconds**.
 
 ### 6. Mental Race (`mental_race` / `race`)
-- A 5-checkpoint circuit generated around the arena, with each player's active checkpoint shown as a 3D Thought Bubble beacon in-world and a cyan blip on the Psychic Radar (`CP 1/5` .. `CP 5/5`).
+- A 5-checkpoint course placed on real spots across the map, in the order that makes the shortest run. Maps without enough known spots get a loop around the players. Each player's next checkpoint is shown as a 3D Thought Bubble beacon in-world and a cyan blip on the Psychic Radar (`CP 1/5` .. `CP 5/5`).
 - Clearing each checkpoint awards **+25 pts** (`PsiCard` sound); first player to finish all 5 checkpoints wins with a **+100 pt** finish bonus.
 
 ### 7. Censor Infection (`infection`)
@@ -45,7 +45,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 ### 8. Co-op Boss Rush Gauntlet (`boss_rush`)
 - Fight all 7 bosses back-to-back with your Co-op team: **Linda the Lungfish (`LLLL`)**, **Oleander's Brain Tank (`NIBA`)**, **Kochamara (`LOCB`)**, **Den Mother (`MMDM`)**, **Jasper Rolls (`THFB`)**, **El Odio (`BVMA`)**, and **The Butcher (`MCBB`)**.
 - Automatically unlocks all 8 PSI powers, all key items, Co-op Psychic Revive, and Shared Co-op Healing while tracking a live count-up speedrun clock (`STAGE 1/7` .. `STAGE 7/7`) and Boss HP / Target HUD bar.
-- Boss Rush advances automatically after a credited defeat. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires all seven defeats.
+- Boss Rush advances automatically after a credited defeat, whichever player is running the boss's area. Use `/nextboss` or **Boss Rush: Next Boss Stage** in the F2 menu to skip a stalled stage. Skipped stages and stages before a practice start give no points or merits. A full clear requires all seven defeats.
 
 ### 9. Psychic Crown Keep-Away (`keep_away`)
 - A golden 3D **Psychic Crown** relic spawns at a varied map landmark (tracked by a golden `CROWN` radar blip and 3D beacon while unclaimed).
@@ -73,8 +73,8 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### 14. Psychic Battle Royale (`battle_royale` / `br`)
 - **Slow-Fall Sky Drop:** Every round begins with all players gliding slowly down from high in the sky into the map (`WASD` to steer your landing spot, releasing automatically the moment your feet touch ground or when the 12-second Sky Drop timer ends).
-- **Shrinking Golden Safe Zone:** A golden 3D Safe Zone beacon pulses in the arena and smoothly shrinks its safe radius over time. Players caught outside the zone take ticking **Psychic Storm** damage while Friendly Fire PvP is live across the map.
-- **Auto Combat Loadout:** Automatically equips **PSI-Blast (`RMB`)**, **Shield (`E`)**, and **Levitation (`Q`)** into your 3 power slots. Eliminated players can immediately `/spectate`, and the **Last Mind Standing** wins **+150 PTS** + Win.
+- **Shrinking Golden Safe Zone:** A golden 3D Safe Zone beacon pulses in the arena and smoothly shrinks its safe radius over time. Players caught outside the zone take **Psychic Storm** damage every 2 seconds, and anyone who stays outside for 30 seconds is out, while Friendly Fire PvP is live across the map.
+- **Auto Combat Loadout:** Automatically equips **PSI-Blast (`RMB`)**, **Shield (`E`)**, and **Levitation (`Q`)** into your 3 power slots. Eliminated players can immediately `/spectate`, and the **Last Mind Standing** wins **+150 PTS** + Win. If time runs out, the best score among the players still in wins. The next round starts by itself.
 
 ### 15. Free-Roam Hangout (`freeroam` / `hangout`)
 - A relaxed open-world sandbox across all 48 playable Psychonauts maps with all 8 PSI powers, all key items, all 10 Collective Unconscious doors, the Hub Psychic Warp Portal unlocked, and **Peaceful Mode (Enemies Attack OFF)** enabled automatically so enemies never bother you while hanging out.
@@ -82,8 +82,10 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 
 ### During a Round
 - **Joining mid-round:** in Floor Is Lava, Hot Potato and Battle Royale, a player who joins after the round started sits it out and plays from the next round. In Censor Infection they join as a Censor.
+- **Leaving the arena:** in the same three elimination modes, a player who is away from the arena for 45 seconds is out. The round stays in the arena if the host is the one who leaves.
+- **Who goes first:** the first seeker, tagger, bomb holder or Most Wanted is picked at random, and the role then rotates each round. If two players are in reach at the same moment, the closer one counts.
 - **Votes:** a `/vote` for a mode or a rule can't start during a round, so a round can't be cut short or have PvP switched mid-fight. A vote that started before the round and passes during it applies when the round ends. World votes already worked this way.
-- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. A mutator can't change during a Bounty Hunt or Battle Royale round, which manage PvP themselves.
+- **Chaos Mutators:** `/chaos off` puts back the host's own gravity, speed, scale, collision, PvP and one-hit KO settings. Switching to Co-op, Free-Roam or Boss Rush ends a mutator, and the Party Playlist doesn't roll one for Boss Rush. In a playlist, Boss Rush is one random boss instead of all seven. A mutator can't change during a Bounty Hunt or Battle Royale round, which manage PvP themselves.
 - **Round length and score goal:** Bounty Hunt follows the host's round time (45 to 360 s) and score goal (100 to 1000 PTS), and Battle Royale follows the round time (60 to 360 s after the sky drop).
 
 ## Psychic Merit Badges, Smart Lobby Ready-Checks, Party Chaos & Quality of Life
@@ -91,7 +93,7 @@ All fourteen sandbox and competitive modes below automatically unlock all 8 PSI 
 - **Psychic Merit Badges (`/merits`, `/title <name|next|clear>`):** Earn 10 session achievements across all 15 modes (**First Catch**, **Bounty Hunter**, **Untouchable**, **Mind Duelist**, **Mind Collector**, **Psychic Champion**, **Psychic Medic**, **Astral Sprinter**, **Boss Slayer**, and **Camp Legend**) with golden unlock announcements and equippable `<Title>` badges shown next to your name on the `F9` Roster (also accessible via `F2` Quick Menu and Lua 5.4 Mod API).
 - **Smart Lobby Ready-Check (`/readycheck [sec|cancel]`):** Host starts a synced 20-second Ready-Check banner across the whole lobby with a dynamic `F2` Quick Menu **Confirm Ready-Check [READY UP]** button. Once 100% of players confirm Ready, the match automatically launches a 3-2-1-GO! countdown (and starts the active competitive round if waiting).
 - **Party Chaos Mutators (`/chaos [roll|off|1..5]`):** Host can roll or apply 5 curated party rule combinations with one click from `/chaos` or `F2 -> Roll Party Chaos Mutator`: **1. Moon Giants** (50% Gravity + 160% Giant), **2. Tiny Turbo** (55% Tiny + 165% Turbo Speed), **3. Heavy Brawlers** (150% Gravity + 125% Big + Collision + PvP), **4. Glass Cannon** (150% Turbo + One-Hit KO), and **5. Psychic Anarchy** (75% Low-G + 135% Big + 135% Speed + Collision + PvP), plus `/chaos off` to restore normal rules.
-- **Random Party Mode (`/randommode` / `/shuffle`):** Host can spin a non-repeating random selection across all 13 competitive party modes via `/randommode` or `F2 -> Roll Random Party Mode`.
+- **Random Party Mode (`/randommode` / `/shuffle`):** The host can roll a random party mode. All 13 come up once before any repeats. Use `/randommode` or `F2 -> Roll Random Party Mode`.
 - **Multiplayer Lobby Map & Mode Voting (`/vote <mode|world>`, `/yes`, `/no`):** Any connected player (Host or Client) can propose switching modes (e.g. `/vote potato`, `/vote lava`) or warping the lobby to a map (`/vote milkman`, respects Co-op Gated mode and active competitive round locks). A live 20-second countdown banner (`VOTE: <label> (X/Y YES, Zs) - /yes or /no`) and dynamic `F2` Quick Menu **Vote YES / Vote NO** buttons appear for everyone; strict majority (`> 50%`) executes automatically.
 - **Server-Wide Gravity, Player Speed, Character Scale & One-Hit KO:** Scale gravity (`25%`..`200%`, including **50% Moon Gravity**), player movement/animation/levitation/grind speed (`50%`..`250%`, including **150% Turbo Speed**), character size (`50%`..`175%`, including **Tiny** and **Giant** modes), or enable **One-Hit KO Hardcore Mode** (`/onehit on|off`) across the entire lobby from any launcher, `F2` Quick Menu, or `/gravity`, `/moon`, `/speed`, `/turbo`, `/scale`, `/tiny`, `/giant`, and `/onehit`.
 - **Session Leaderboard & MVP (`/mvp`):** View cumulative session wins and points across all rounds played with top-3 podium rankings (`/mvp`, `/leaderboard`, or `F2 -> Session Leaderboard & MVP`).
@@ -265,6 +267,7 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 - `/lavastart [world] [seconds]` (alias `/floorislava`) - Start a Floor Is Lava survival round (Host)
 - `/crownstart [world] [seconds] [goal]` (alias `/keepawaystart`) - Start a Psychic Crown Keep-Away round (Host)
 - `/chaos [roll|off|1..5]` (aliases `/mutators`, `/mutator`) - Roll or select one of 5 Party Chaos Mutator presets, or `/chaos off` to reset normal rules (Host)
+- `/playlist skip <mode>` - Leave a mode out of the Party Playlist, or put it back (Host)
 - `/playlist [on|chaos|off]` (alias `/autorotate`) / `/nextmode` - Auto-rotate through all 13 competitive party modes after every round (optionally with fresh Chaos Mutators each round in `chaos` mode), or skip straight to the next mode (Host)
 - `/randommode` (alias `/shuffle`) - Pick a random non-repeating competitive party mode (Host)
 - `/vote <mode|world>` / `/yes` / `/no` - Start a 20-second lobby vote to switch modes or warp worlds, or cast a YES/NO vote (All players)

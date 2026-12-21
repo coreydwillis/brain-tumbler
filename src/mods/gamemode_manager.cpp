@@ -6,6 +6,7 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <optional>
 #include <random>
 #include <cstdio>
 #include <sstream>
@@ -331,12 +332,13 @@ std::string GameModeManager::build_podium_summary(const CoopNetworkManager& net)
     return out;
 }
 
-void GameModeManager::capture_round_roster(const CoopNetworkManager& net) {
+void GameModeManager::capture_round_roster(CoopNetworkManager& net) {
     const auto& players = net.session().network_players();
     round_roster_mask_ = 0;
     late_join_handled_mask_ = 0;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
         round_roster_names_[i].clear();
+        if (net.session().network_players()[i].connected) net.session().player_sync_table(i).set("joinedLate", false);
         if (mode_player(net, i)) {   // a dedicated server isn't in the round
             round_roster_mask_ |= (1u << i);
             round_roster_names_[i] = players[i].display_name;
@@ -383,6 +385,7 @@ void GameModeManager::enforce_round_roster(CoopNetworkManager& net) {
                 }
             } else if (late_join_handled_mask_ & bit) {
                 net.session().player_sync_table(i).set("isCaught", false);
+                net.session().player_sync_table(i).set("joinedLate", false);
             }
             round_roster_names_[i] = players[i].display_name;
         }
@@ -402,6 +405,7 @@ void GameModeManager::enforce_round_roster(CoopNetworkManager& net) {
         } else {
             pst.set("isSeeker", false);
             pst.set("isCaught", true);
+            pst.set("joinedLate", true);
             net.send_chat(players[i].display_name + " joined mid-round and will play next round.");
         }
     }
@@ -2149,8 +2153,12 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             set_party_playlist(net, adapter, true, true);
         } else if (arg == "on" || arg == "1" || arg == "true" || arg == "shuffle") {
             set_party_playlist(net, adapter, true, false);
+        } else if (arg == "skip") {
+            std::string name;
+            iss >> name;
+            toggle_playlist_mode(net, adapter, to_lower_ascii(name));
         } else {
-            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist [on|chaos|off]");
+            if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist [on|chaos|off], or /playlist skip <mode>");
         }
         return true;
     }
@@ -3498,25 +3506,29 @@ RoundState GameModeManager::round_state(const CoopNetworkManager& net) const {
     return RoundState::Waiting;
 }
 
+std::optional<GameMode> GameModeManager::mode_from_name(const std::string& m) {
+    if (m == "coop") return GameMode::Coop;
+    if (m == "hide_and_seek" || m == "hideseek") return GameMode::HideAndSeek;
+    if (m == "tag") return GameMode::Tag;
+    if (m == "figment_hunt" || m == "hunt") return GameMode::FigmentHunt;
+    if (m == "king_of_the_mind" || m == "koth") return GameMode::KingOfTheMind;
+    if (m == "mental_race" || m == "race") return GameMode::MentalRace;
+    if (m == "infection" || m == "censor_infection" || m == "infect") return GameMode::Infection;
+    if (m == "boss_rush" || m == "bossrush" || m == "boss") return GameMode::BossRush;
+    if (m == "keep_away" || m == "keepaway" || m == "crown" || m == "psychic_crown") return GameMode::PsychicCrown;
+    if (m == "floor_is_lava" || m == "floorislava" || m == "lava") return GameMode::FloorIsLava;
+    if (m == "freeze_tag" || m == "freezetag" || m == "freeze") return GameMode::FreezeTag;
+    if (m == "hot_potato" || m == "hotpotato" || m == "potato" || m == "bomb") return GameMode::HotPotato;
+    if (m == "bounty_hunt" || m == "bountyhunt" || m == "bounty") return GameMode::BountyHunt;
+    if (m == "battle_royale" || m == "battleroyale" || m == "br" || m == "royale") return GameMode::BattleRoyale;
+    if (m == "freeroam" || m == "free_roam" || m == "hangout" || m == "chill") return GameMode::FreeRoam;
+    return std::nullopt;
+}
+
 GameMode GameModeManager::current_mode(const CoopNetworkManager& net) const {
     auto val = net.session().global_sync_table().get("gamemode");
     if (val.has_value() && std::holds_alternative<std::string>(*val)) {
-        const std::string& m = std::get<std::string>(*val);
-        if (m == "hide_and_seek" || m == "hideseek") return GameMode::HideAndSeek;
-        if (m == "tag") return GameMode::Tag;
-        if (m == "figment_hunt" || m == "hunt") return GameMode::FigmentHunt;
-        if (m == "king_of_the_mind" || m == "koth") return GameMode::KingOfTheMind;
-        if (m == "mental_race" || m == "race") return GameMode::MentalRace;
-        if (m == "infection" || m == "censor_infection" || m == "infect") return GameMode::Infection;
-        if (m == "boss_rush" || m == "bossrush" || m == "boss") return GameMode::BossRush;
-        if (m == "keep_away" || m == "keepaway" || m == "crown" || m == "psychic_crown") return GameMode::PsychicCrown;
-        if (m == "floor_is_lava" || m == "floorislava" || m == "lava") return GameMode::FloorIsLava;
-        if (m == "freeze_tag" || m == "freezetag" || m == "freeze") return GameMode::FreezeTag;
-        if (m == "hot_potato" || m == "hotpotato" || m == "potato" || m == "bomb") return GameMode::HotPotato;
-        if (m == "bounty_hunt" || m == "bountyhunt" || m == "bounty") return GameMode::BountyHunt;
-        if (m == "battle_royale" || m == "battleroyale" || m == "br" || m == "royale") return GameMode::BattleRoyale;
-        if (m == "freeroam" || m == "free_roam" || m == "hangout" || m == "chill") return GameMode::FreeRoam;
-        return GameMode::Coop;
+        return mode_from_name(std::get<std::string>(*val)).value_or(GameMode::Coop);
     }
     return mode_;
 }
@@ -5663,6 +5675,25 @@ void GameModeManager::set_party_playlist(CoopNetworkManager& net,
                       : "PARTY PLAYLIST: ON! Auto-rotating through every party mode after each round! (/nextmode to skip)");
 }
 
+void GameModeManager::toggle_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& name) {
+    const auto mode = mode_from_name(name);
+    if (!mode || *mode == GameMode::Coop || *mode == GameMode::FreeRoam) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] Usage: /playlist skip <hideseek|tag|hunt|koth|race|infect|bossrush|crown|lava|freeze|potato|bounty|br>");
+        return;
+    }
+    if (playlist_skipped_.erase(*mode) > 0) {
+        net.send_chat("Party Playlist: " + name + " is back in.");
+        return;
+    }
+    constexpr std::size_t kPlaylistSize = 13;
+    if (playlist_skipped_.size() + 2 > kPlaylistSize - 1) {
+        if (adapter) adapter->show_hud_message("[psycoopdx] The playlist needs at least two modes.");
+        return;
+    }
+    playlist_skipped_.insert(*mode);
+    net.send_chat("Party Playlist: skipping " + name + ". /playlist skip " + name + " puts it back.");
+}
+
 GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
                                                 EngineAdapter* adapter,
                                                 bool auto_start) {
@@ -5684,11 +5715,11 @@ GameMode GameModeManager::advance_playlist_mode(CoopNetworkManager& net,
     };
     constexpr std::size_t kCount = sizeof(kPlaylistModes) / sizeof(kPlaylistModes[0]);
     const GameMode cur = current_mode(net);
-    GameMode next = kPlaylistModes[playlist_cursor_ % kCount];
-    playlist_cursor_ = (playlist_cursor_ + 1) % kCount;
-    if (next == cur) {
-        next = kPlaylistModes[playlist_cursor_ % kCount];
+    GameMode next = cur;   // stays on this mode only when every other one is skipped
+    for (std::size_t tried = 0; tried < kCount && next == cur; ++tried) {
+        const GameMode candidate = kPlaylistModes[playlist_cursor_ % kCount];
         playlist_cursor_ = (playlist_cursor_ + 1) % kCount;
+        if (playlist_skipped_.count(candidate) == 0) next = candidate;
     }
     set_mode(net, next, adapter);
     if (playlist_chaos_ && next != GameMode::BossRush) {

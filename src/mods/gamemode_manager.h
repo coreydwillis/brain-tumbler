@@ -6,7 +6,9 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <random>
+#include <set>
 #include <string>
 
 namespace psycoop {
@@ -214,6 +216,8 @@ public:
     RoundState round_state(const CoopNetworkManager& net) const;
     bool round_in_progress(const CoopNetworkManager& net) const; // Hiding or Active
     GameMode current_mode(const CoopNetworkManager& net) const;
+    // Every name and short form players and settings use, such as "koth".
+    static std::optional<GameMode> mode_from_name(const std::string& name);
 
     static std::int64_t collectible_points_for_name(const std::string& entity_name);
 
@@ -246,12 +250,13 @@ private:
     void clear_chaos_mutator(CoopNetworkManager& net, EngineAdapter* adapter);
     void apply_vote_result(CoopNetworkManager& net, EngineAdapter* adapter,
                            const std::string& kind, const std::string& target);
-    void capture_round_roster(const CoopNetworkManager& net);
+    void capture_round_roster(CoopNetworkManager& net);
     void enforce_round_roster(CoopNetworkManager& net);
     void drop_players_who_left_arena(CoopNetworkManager& net, float dt_seconds);
     // The closest eligible player within the radius, or 0xFF. Ties don't favour the host.
     static std::uint8_t nearest_player(const CoopNetworkManager& net, const Vec3& to, float radius,
                                        const std::function<bool(std::uint8_t)>& eligible);
+    void toggle_playlist_mode(CoopNetworkManager& net, EngineAdapter* adapter, const std::string& name);
     void tick_ready_check(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_lobby_vote(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
     void tick_psychic_duel(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
@@ -379,6 +384,7 @@ private:
     bool playlist_enabled_ = false;
     bool playlist_chaos_ = false;
     std::size_t playlist_cursor_ = 0;
+    std::set<GameMode> playlist_skipped_;
     bool vote_active_ = false;
     std::int64_t vote_id_ = 0;
     std::string vote_kind_;
