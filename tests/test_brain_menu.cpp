@@ -808,6 +808,7 @@ void test_ui_scale() {
     PSY_CHECK(near(ui_scale_factor(1920, 1080, 200), 1080.0f / 420.0f));
     PSY_CHECK(ui_scale_factor(3440, 1440, 200) <= 1440.0f / 420.0f + 0.001f); // x87 floats round differently
     PSY_CHECK(near(ui_scale_factor(1280, 1440, 100), 2.0f)); // a tall, narrow window is held by its width
+    PSY_CHECK(ui_scale_factor(320, 200, 100) <= 200.0f / 420.0f + 0.001f); // a tiny window still fits the menu
     // Anything that isn't a choice is the automatic size
     PSY_CHECK(valid_ui_scale(0) == 100 && valid_ui_scale(1000) == 100 && valid_ui_scale(75) == 75);
     PSY_CHECK(near(ui_scale_factor(1920, 1080, 37), 1.5f) && near(ui_scale_factor(0, 0, 100), 1.0f));

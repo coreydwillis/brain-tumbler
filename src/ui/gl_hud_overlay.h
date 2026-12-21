@@ -233,8 +233,8 @@ public:
         // Everything below is laid out for a 1280x720 screen and drawn scaled to the real one, so it
         // grows with higher resolutions, shrinks with lower ones, and follows the UI Scale setting.
         const float ui_scale = ui_scale_factor(vp[2], vp[3], ui_scale_percent);
-        const float vw = vw / ui_scale;
-        const float vh = vh / ui_scale;
+        const float vw = static_cast<float>(vp[2]) / ui_scale;
+        const float vh = static_cast<float>(vp[3]) / ui_scale;
         glOrtho_(0.0, static_cast<double>(vw), static_cast<double>(vh), 0.0, -1.0, 1.0);
 
         glMatrixMode_(kGlModelview);
