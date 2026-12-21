@@ -436,7 +436,10 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
         if (p.connected) ++connected;
     }
 
-    if (settings_.invites && net.relay_enabled() && !net.room_code().empty()) {
+    // A host's room is real once the relay registers it (a TAKEN code belongs to someone else);
+    // a client's once it has joined through the relay.
+    const bool room_live = st.is_host ? net.relay_registered() : net.is_connected();
+    if (settings_.invites && net.relay_enabled() && room_live && !net.room_code().empty()) {
         // Only a live PsyNet session: LAN addresses mean nothing to a friend elsewhere, a direct
         // IP would hand out the host's home address, and a relay that failed to resolve isn't in use.
         st.join_secret = build_discord_join_secret(settings_.relay_host, settings_.relay_port, net.room_code());
