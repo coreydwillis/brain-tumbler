@@ -11,6 +11,7 @@ extern "C" {
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -520,6 +521,22 @@ void test_options_and_help() {
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(std::string(std::getenv("PSYCOOP_RELAY_ONLY")) == "1");
 
+        // UI Scale: 100% is the automatic size, Left and Right step it, Enter goes up
+        p.press(&OverlayKeySnapshot::down);
+        PSY_CHECK(p.list.items[5] == "UI Scale" && p.list.shortcuts[5] == "100% (Auto)" && p.menu.ui_scale() == 100);
+        PSY_CHECK(p.list.footer_hint.find("LEFT/RIGHT CHANGE") != std::string::npos);
+        p.press(&OverlayKeySnapshot::right);
+        PSY_CHECK(p.list.shortcuts[5] == "110%" && p.menu.ui_scale() == 110);
+        p.press(&OverlayKeySnapshot::enter);
+        PSY_CHECK(p.menu.ui_scale() == 125);
+        for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.menu.ui_scale() == 100);
+        for (int i = 0; i < 4; ++i) p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.list.shortcuts[5] == "200%"); // wraps from the smallest to the biggest
+        p.press(&OverlayKeySnapshot::left);
+        p.press(&OverlayKeySnapshot::left);
+        PSY_CHECK(p.menu.ui_scale() == 150 && p.list.selected_index == 5);
+
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
         PSY_CHECK(p.chat.prompt_title == "GAME PORT" && p.chat.input_text == "27960");
@@ -530,10 +547,10 @@ void test_options_and_help() {
         for (int i = 0; i < 2; ++i) p.press(&OverlayKeySnapshot::backspace);
         p.type("28000");
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[5] == "Game Port: 28000" && p.menu.choices().port == 28000);
+        PSY_CHECK(p.list.items[6] == "Game Port: 28000" && p.menu.choices().port == 28000);
 
         p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.items[6] == "PsyNet Server: 127.0.0.1:9 (default)");
+        PSY_CHECK(p.list.items[7] == "PsyNet Server: 127.0.0.1:9 (default)");
         p.press(&OverlayKeySnapshot::enter);
         p.type("a:b");
         p.press(&OverlayKeySnapshot::enter);
@@ -544,13 +561,13 @@ void test_options_and_help() {
         PSY_CHECK(p.menu.choices().relay_host == "psynet.example.com" && p.menu.choices().relay_port == 4000);
 
         p.press(&OverlayKeySnapshot::down);
-        PSY_CHECK(p.list.items[7] == "Automatic Updates" && p.list.items.size() == 9);
+        PSY_CHECK(p.list.items[8] == "Automatic Updates" && p.list.items.size() == 10);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.items[8] == "Install v1.9.0 Next Start" && p.list.shortcuts[8] == "OFF");
+        PSY_CHECK(p.list.items[9] == "Install v1.9.0 Next Start" && p.list.shortcuts[9] == "OFF");
         PSY_CHECK(p.list.subtitle.find("Turn on Automatic Updates") != std::string::npos);
         p.press(&OverlayKeySnapshot::down);
         p.press(&OverlayKeySnapshot::enter);
-        PSY_CHECK(p.list.shortcuts[8] == "ON");
+        PSY_CHECK(p.list.shortcuts[9] == "ON");
 
         // Back to Choose a Character, on the Options row; then Help
         p.press(&OverlayKeySnapshot::escape);
@@ -571,6 +588,7 @@ void test_options_and_help() {
         Player p(cfg, 1, file, status, "127.0.0.1:9");
         const CoopConfig& c = p.menu.choices();
         PSY_CHECK(!c.show_radar && c.port == 28000 && c.relay_host == "psynet.example.com" && c.relay_port == 4000);
+        PSY_CHECK(c.ui_scale == 150 && p.menu.ui_scale() == 150);
         MenuChoices saved;
         PSY_CHECK(load_menu_choices(file, saved) && !saved.auto_update && saved.install_update == "v1.9.0" && saved.relay_only);
         // Hosting and joining use the player's server and port
@@ -774,6 +792,42 @@ void test_other_modes() {
 
 } // namespace
 
+// The HUD's size: automatic for the screen, times UI Scale, and never too big to fit
+void test_ui_scale() {
+    auto near = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
+    PSY_CHECK(near(ui_scale_factor(1280, 720, 100), 1.0f));
+    PSY_CHECK(near(ui_scale_factor(1920, 1080, 100), 1.5f));
+    PSY_CHECK(near(ui_scale_factor(2560, 1440, 100), 2.0f));
+    PSY_CHECK(near(ui_scale_factor(3840, 2160, 100), 3.0f));
+    PSY_CHECK(near(ui_scale_factor(3840, 2160, 50), 1.5f));
+    // Lower resolutions shrink, but not past readable
+    PSY_CHECK(near(ui_scale_factor(1024, 576, 100), 0.8f));
+    PSY_CHECK(near(ui_scale_factor(640, 480, 100), 0.75f));
+    // Big settings stop where the menu would no longer fit
+    PSY_CHECK(near(ui_scale_factor(1280, 720, 200), 720.0f / 420.0f));
+    PSY_CHECK(near(ui_scale_factor(1920, 1080, 200), 1080.0f / 420.0f));
+    PSY_CHECK(ui_scale_factor(3440, 1440, 200) <= 1440.0f / 420.0f);
+    PSY_CHECK(near(ui_scale_factor(1280, 1440, 100), 2.0f)); // a tall, narrow window is held by its width
+    // Anything that isn't a choice is the automatic size
+    PSY_CHECK(valid_ui_scale(0) == 100 && valid_ui_scale(1000) == 100 && valid_ui_scale(75) == 75);
+    PSY_CHECK(near(ui_scale_factor(1920, 1080, 37), 1.5f) && near(ui_scale_factor(0, 0, 100), 1.0f));
+    PSY_CHECK(ui_scale_text(100) == "100% (Auto)" && ui_scale_text(125) == "125%");
+
+    // The ini file and the environment can set it too; a value that isn't a choice is ignored
+    const std::string ini = (std::filesystem::temp_directory_path() / "psycoop_test_ui_scale.ini").string();
+    {
+        FILE* f = std::fopen(ini.c_str(), "w");
+        std::fputs("ui_scale = 175\n", f);
+        std::fclose(f);
+        PSY_CHECK(load_coop_config(ini).ui_scale == 175);
+        f = std::fopen(ini.c_str(), "w");
+        std::fputs("ui_scale = 33\n", f);
+        std::fclose(f);
+        PSY_CHECK(load_coop_config(ini).ui_scale == 100);
+    }
+    std::remove(ini.c_str());
+}
+
 int main() {
     test_join_text();
     test_doors();
@@ -785,6 +839,7 @@ int main() {
     test_private_ip_from_launcher();
     test_no_dedicated_from_menu();
     test_options_and_help();
+    test_ui_scale();
     test_join_browser();
     test_host_and_join();
     test_cancel_join();

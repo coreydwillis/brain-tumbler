@@ -80,12 +80,19 @@ inline const std::vector<MenuRule>& menu_rules() {
 }
 
 // The on/off Options that are CoopConfig fields, saved like the rules
+inline std::vector<std::pair<std::string, std::string>> ui_scale_choices() {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (int c : kUiScaleChoices) out.emplace_back(std::to_string(c), ui_scale_text(c));
+    return out;
+}
+
 inline const std::vector<MenuRule>& menu_option_rules() {
     static const std::vector<MenuRule> kOptions = {
         {"Psychic Compass Radar", "show_radar", &CoopConfig::show_radar, nullptr, nullptr, {}, {}},
         {"Compact HUD", "compact_hud", &CoopConfig::compact_hud, nullptr, nullptr, {}, {}},
         {"Discord Status", "discord_presence", &CoopConfig::discord_presence, nullptr, nullptr, {}, {}},
         {"Discord Join Buttons", "discord_invites", &CoopConfig::discord_invites, nullptr, nullptr, {}, {}},
+        {"UI Scale", "ui_scale", nullptr, &CoopConfig::ui_scale, nullptr, ui_scale_choices(), {}},
     };
     return kOptions;
 }

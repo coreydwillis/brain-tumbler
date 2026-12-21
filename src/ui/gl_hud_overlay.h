@@ -8,6 +8,7 @@
 #if defined(__linux__) || defined(__APPLE__)
 
 #include "ui/mode_hud_types.h"
+#include "ui/ui_scale.h"
 
 #include <algorithm>
 #include <cctype>
@@ -51,6 +52,12 @@ public:
         quick_menu_ = menu;
     }
 
+    // UI Scale in percent (src/ui/ui_scale.h). 100 follows the screen size.
+    void set_ui_scale(int percent) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        ui_scale_percent_ = valid_ui_scale(percent);
+    }
+
     void push_message(const std::string& msg, float duration_sec = 10.0f) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto now = std::chrono::steady_clock::now();
@@ -77,12 +84,14 @@ public:
         ModeHudPanel mode_panel;
         ChatOverlayState chat_overlay;
         QuickMenuOverlayState quick_menu;
+        int ui_scale_percent = kUiScaleDefault;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             status = status_line_;
             mode_panel = mode_panel_;
             chat_overlay = chat_overlay_;
             quick_menu = quick_menu_;
+            ui_scale_percent = ui_scale_percent_;
             if (show_roster_) {
                 roster = roster_lines_;
             }
@@ -221,14 +230,19 @@ public:
             glPushMatrix_();
         }
         glLoadIdentity_();
-        glOrtho_(0.0, static_cast<double>(vp[2]), static_cast<double>(vp[3]), 0.0, -1.0, 1.0);
+        // Everything below is laid out for a 1280x720 screen and drawn scaled to the real one, so it
+        // grows with higher resolutions, shrinks with lower ones, and follows the UI Scale setting.
+        const float ui_scale = ui_scale_factor(vp[2], vp[3], ui_scale_percent);
+        const float vw = vw / ui_scale;
+        const float vh = vh / ui_scale;
+        glOrtho_(0.0, static_cast<double>(vw), static_cast<double>(vh), 0.0, -1.0, 1.0);
 
         glMatrixMode_(kGlModelview);
         glPushMatrix_();
         glLoadIdentity_();
 
-        // Scale crisp 5x7 font proportionally for 720p..4K displays
-        const float px = std::max(2.0f, std::min(4.0f, static_cast<float>(vp[3]) / 360.0f));
+        // The 5x7 font at 2 layout pixels a dot, so 3 real pixels at 1080p and 6 at 4K
+        const float px = 2.0f;
         const float char_w = 6.0f * px;
         const float line_h = 10.0f * px;
         const float pad = 8.0f * px / 2.0f;
@@ -265,8 +279,8 @@ public:
             right_card_w = std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.2f + 6.0f);
         }
         const float left_max_w = (right_card_w > 0.0f)
-                                     ? std::max(220.0f, static_cast<float>(vp[2]) - right_card_w - 42.0f)
-                                     : std::max(260.0f, static_cast<float>(vp[2]) - 28.0f);
+                                     ? std::max(220.0f, vw - right_card_w - 42.0f)
+                                     : std::max(260.0f, vw - 28.0f);
 
         auto fit_text = [](const std::string& s, float max_px_w, float cw) -> std::string {
             if (cw <= 0.0f) return s;
@@ -322,7 +336,7 @@ public:
             feed_y = y0 + sbox_h + 6.0f;
         }
 
-        const float toast_max_y = chat_overlay.open ? (static_cast<float>(vp[3]) * 0.52f) : (static_cast<float>(vp[3]) - 54.0f);
+        const float toast_max_y = chat_overlay.open ? (vh * 0.52f) : (vh - 54.0f);
         for (const auto& toast : active_msgs) {
             float mr = 0.95f, mg = 0.97f, mb = 1.0f;
             classify_feed_color(toast.text, mr, mg, mb);
@@ -347,7 +361,7 @@ public:
 
         // 2. Top-Right Gamemode Card, Progress Bar, Top-Center Urgent Banner, Radar & Bottom-Left Hotkey Strip
         if (mode_panel.visible && (!mode_panel.title.empty() || !mode_panel.center_alert.empty())) {
-            float mx = static_cast<float>(vp[2]);
+            float mx = vw;
             float my = 14.0f;
             float mh = 0.0f;
             if (!mode_panel.title.empty()) {
@@ -368,11 +382,11 @@ public:
                 const std::size_t body_lines = (mode_panel.subtitle.empty() ? 0 : 1) +
                                                (mode_panel.role_banner.empty() ? 0 : 1) +
                                                mode_panel.scoreboard_lines.size();
-                const float mw = std::min(static_cast<float>(vp[2]) - 28.0f,
+                const float mw = std::min(vw - 28.0f,
                                           std::max(190.0f, static_cast<float>(mchars) * char_w + pad * 2.2f + 6.0f));
                 const float mode_text_w = std::max(60.0f, mw - pad * 2.0f - 8.0f);
                 mh = header_h + static_cast<float>(body_lines) * line_h + bar_h + div_h + pad * 1.4f;
-                mx = std::max(x0, static_cast<float>(vp[2]) - mw - 14.0f);
+                mx = std::max(x0, vw - mw - 14.0f);
 
                 draw_panel(mx, my, mw, mh, ar, ag, ab, 0.96f);
                 // Accent-tinted header strip
@@ -446,13 +460,13 @@ public:
                 const float acw = 6.0f * apx;
                 const float alh = 10.0f * apx;
                 const float apad = 6.0f * apx / 2.0f;
-                const float aw = std::min(static_cast<float>(vp[2]) - 28.0f,
+                const float aw = std::min(vw - 28.0f,
                                           static_cast<float>(mode_panel.center_alert.size()) * acw + apad * 2.4f);
                 const float ah = alh + apad * 1.9f;
-                const float ax = std::max(14.0f, (static_cast<float>(vp[2]) - aw) * 0.5f);
+                const float ax = std::max(14.0f, (vw - aw) * 0.5f);
                 const bool overlaps_card = (mh > 0.0f && (ax + aw) > (mx - 12.0f));
                 const bool overlaps_left = (!status.empty() && ax < (status_right_edge + 12.0f));
-                float ay = std::max(18.0f, static_cast<float>(vp[3]) * 0.09f);
+                float ay = std::max(18.0f, vh * 0.09f);
                 if (overlaps_card) {
                     ay = std::max(ay, my + mh + 12.0f);
                 }
@@ -471,13 +485,13 @@ public:
 
             // Bottom-Right Psychic Compass Radar (rotates with local yaw; up = forward)
             const bool radar_drawn = mode_panel.show_radar && !mode_panel.radar_blips.empty();
-            float radar_left_edge = static_cast<float>(vp[2]) - 14.0f;
+            float radar_left_edge = vw - 14.0f;
             if (radar_drawn) {
-                const float r_size = std::max(124.0f, std::min(212.0f, static_cast<float>(vp[3]) * 0.165f));
+                const float r_size = std::max(124.0f, std::min(212.0f, vh * 0.165f));
                 const float r_pad = pad;
                 const float footer_h = line_h + 6.0f;
-                const float rx0 = static_cast<float>(vp[2]) - r_size - 16.0f;
-                const float ry0 = static_cast<float>(vp[3]) - r_size - footer_h - 16.0f;
+                const float rx0 = vw - r_size - 16.0f;
+                const float ry0 = vh - r_size - footer_h - 16.0f;
                 radar_left_edge = rx0;
                 const float rcx = rx0 + r_size * 0.5f;
                 const float rcy = ry0 + r_size * 0.5f;
@@ -606,7 +620,7 @@ public:
                 const float hlh = 8.0f * hpx;
                 const float hpad = pad * 0.70f;
                 const float hx = 14.0f;
-                const float max_strip_w = (radar_drawn ? (radar_left_edge - 12.0f) : (static_cast<float>(vp[2]) - 14.0f)) - hx;
+                const float max_strip_w = (radar_drawn ? (radar_left_edge - 12.0f) : (vw - 14.0f)) - hx;
                 std::string strip = mode_panel.hotkey_strip;
                 while (strip.size() > 8 && (static_cast<float>(strip.size()) * hcw + hpad * 2.0f) > max_strip_w) {
                     const std::size_t cut = strip.rfind("  [");
@@ -618,7 +632,7 @@ public:
                 }
                 const float hw = std::min(max_strip_w, static_cast<float>(strip.size()) * hcw + hpad * 2.0f);
                 const float hh = hlh + hpad * 1.4f;
-                const float hy = static_cast<float>(vp[3]) - hh - 14.0f;
+                const float hy = vh - hh - 14.0f;
                 if (hw >= 60.0f && !strip.empty()) {
                     draw_rect(hx, hy, hw, hh, 0.04f, 0.05f, 0.10f, 0.74f);
                     draw_border_rect(hx, hy, hw, hh, ar, ag, ab, 0.30f);
@@ -661,21 +675,21 @@ public:
                 rchars = std::max(rchars, rl.size());
             }
             float rpx = std::max(2.0f, std::min(3.5f, px * 0.98f));
-            const float max_rh = static_cast<float>(vp[3]) - 48.0f;
+            const float max_rh = vh - 48.0f;
             while (rpx > 1.5f && (static_cast<float>(roster.size()) * (10.5f * rpx) + pad * 3.0f) > max_rh) {
                 rpx -= 0.2f;
             }
             const float rcw = 6.0f * rpx;
             const float rlh = 10.5f * rpx;
             const float rpad = pad * 1.25f;
-            const float rw = std::min(static_cast<float>(vp[2]) - 28.0f,
+            const float rw = std::min(vw - 28.0f,
                                       static_cast<float>(rchars) * rcw + rpad * 2.2f);
             const float rh = static_cast<float>(roster.size()) * rlh + rpad * 2.4f;
-            const float rx = std::max(14.0f, (static_cast<float>(vp[2]) - rw) * 0.5f);
-            const float ry = std::max(24.0f, (static_cast<float>(vp[3]) - rh) * 0.5f) + (1.0f - roster_ease) * 6.0f;
+            const float rx = std::max(14.0f, (vw - rw) * 0.5f);
+            const float ry = std::max(24.0f, (vh - rh) * 0.5f) + (1.0f - roster_ease) * 6.0f;
 
             // Subtle full-screen dim + framed modal card
-            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.32f * roster_ease);
+            draw_rect(0.0f, 0.0f, vw, vh, 0.02f, 0.03f, 0.06f, 0.32f * roster_ease);
             draw_panel(rx, ry, rw, rh, ar, ag, ab, 0.98f * roster_ease);
             draw_rect(rx + 3.0f, ry + 1.0f, rw - 4.0f, rlh + rpad * 0.7f, ar, ag, ab, 0.18f * roster_ease);
             draw_rect(rx + 3.0f, ry + rlh + rpad * 0.7f, rw - 4.0f, 1.0f, ar, ag, ab, 0.45f * roster_ease);
@@ -717,7 +731,7 @@ public:
             const float cpad = pad * 0.95f;
             const float radar_reserve =
                 (mode_panel.visible && mode_panel.show_radar && !mode_panel.radar_blips.empty()) ? 248.0f : 28.0f;
-            const float max_cw = std::max(320.0f, std::min(920.0f, static_cast<float>(vp[2]) - radar_reserve));
+            const float max_cw = std::max(320.0f, std::min(920.0f, vw - radar_reserve));
             const float cw = max_cw;
             const std::size_t log_rows = std::max<std::size_t>(1, chat_overlay.recent_lines.size());
             const bool has_chips = !chat_overlay.mask_input && !chat_overlay.autocomplete_matches.empty();
@@ -727,7 +741,7 @@ public:
             const float hint_h = clh * 0.95f + 4.0f;
             const float ch = header_h + static_cast<float>(log_rows) * clh + input_h + chips_h + hint_h + cpad * 1.4f;
             const float cx = 14.0f;
-            const float cy0 = std::max(14.0f, static_cast<float>(vp[3]) - ch - 14.0f) + (1.0f - chat_ease) * 6.0f;
+            const float cy0 = std::max(14.0f, vh - ch - 14.0f) + (1.0f - chat_ease) * 6.0f;
 
             const bool is_pw = chat_overlay.mask_input;
             const bool is_cmd = !is_pw && !chat_overlay.input_text.empty() && chat_overlay.input_text[0] == '/';
@@ -848,13 +862,13 @@ public:
             const float qcw = 6.0f * qpx;
             const float qlh = 10.5f * qpx;
             const float qpad = pad * 1.15f;
-            const float qw = std::min(static_cast<float>(vp[2]) - 28.0f,
+            const float qw = std::min(vw - 28.0f,
                                       static_cast<float>(qchars) * qcw + qpad * 2.2f);
             const float spx = std::max(1.5f, qpx * 0.78f);
             const float header_h = qlh + (has_sub ? (8.5f * spx + 4.0f) : 0.0f) + qpad * 0.85f;
             const float footer_h = qlh + qpad * 0.5f;
             const std::size_t total_items = quick_menu.items.size();
-            const int avail_rows = std::max(6, static_cast<int>((static_cast<float>(vp[3]) - header_h - footer_h - qpad * 2.5f - 48.0f) / qlh));
+            const int avail_rows = std::max(6, static_cast<int>((vh - header_h - footer_h - qpad * 2.5f - 48.0f) / qlh));
             const std::size_t max_vis = std::min<std::size_t>(total_items, static_cast<std::size_t>(std::min(avail_rows, 16)));
             std::size_t win_start = 0;
             if (total_items > max_vis) {
@@ -869,10 +883,10 @@ public:
             }
             const std::size_t win_end = win_start + max_vis;
             const float qh = header_h + static_cast<float>(max_vis) * qlh + footer_h + qpad * 1.1f;
-            const float qx = std::max(14.0f, (static_cast<float>(vp[2]) - qw) * 0.5f);
-            const float qy = std::max(24.0f, (static_cast<float>(vp[3]) - qh) * 0.5f) + (1.0f - menu_ease) * 6.0f;
+            const float qx = std::max(14.0f, (vw - qw) * 0.5f);
+            const float qy = std::max(24.0f, (vh - qh) * 0.5f) + (1.0f - menu_ease) * 6.0f;
 
-            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.38f * menu_ease);
+            draw_rect(0.0f, 0.0f, vw, vh, 0.02f, 0.03f, 0.06f, 0.38f * menu_ease);
             draw_panel(qx, qy, qw, qh, ar, ag, ab, 0.98f * menu_ease);
             draw_rect(qx + 3.0f, qy + 1.0f, qw - 4.0f, header_h, ar, ag, ab, 0.18f * menu_ease);
             draw_rect(qx + 3.0f, qy + header_h, qw - 4.0f, 1.0f, ar, ag, ab, 0.45f * menu_ease);
@@ -1010,17 +1024,17 @@ public:
         if (quick_menu.emote_wheel.open && !quick_menu.emote_wheel.labels.empty()) {
             const auto& ew = quick_menu.emote_wheel;
             const int n = static_cast<int>(ew.labels.size());
-            const float wcx = static_cast<float>(vp[2]) * 0.5f;
-            const float wcy = static_cast<float>(vp[3]) * 0.5f;
+            const float wcx = vw * 0.5f;
+            const float wcy = vh * 0.5f;
             const float w_scale = 0.93f + 0.07f * wheel_ease;
-            const float outer_r = std::max(128.0f, std::min(215.0f, std::min(static_cast<float>(vp[2]), static_cast<float>(vp[3])) * 0.24f)) * w_scale;
+            const float outer_r = std::max(128.0f, std::min(215.0f, std::min(vw, vh) * 0.24f)) * w_scale;
             const float inner_r = outer_r * 0.39f;
             const float mid_r = (outer_r + inner_r) * 0.50f;
             constexpr float kPi = 3.14159265358979323846f;
             const float slice_rad = (2.0f * kPi) / static_cast<float>(n);
 
             // Subtle vignette + dark radial disc backdrop
-            draw_rect(0.0f, 0.0f, static_cast<float>(vp[2]), static_cast<float>(vp[3]), 0.02f, 0.03f, 0.06f, 0.34f * wheel_ease);
+            draw_rect(0.0f, 0.0f, vw, vh, 0.02f, 0.03f, 0.06f, 0.34f * wheel_ease);
             draw_filled_circle(wcx, wcy, outer_r + 8.0f, 0.04f, 0.05f, 0.11f, 0.90f * wheel_ease, 48);
 
             // Draw each annular wedge (slot 0 centered at 12 o'clock / -PI/2)
@@ -1126,11 +1140,11 @@ public:
                                             : "";
             const std::string quote = raw_sub.empty() ? "" : ("\"" + raw_sub + "\"");
             const std::string foot = ew.footer_hint;
-            const float box_w = std::min(static_cast<float>(vp[2]) - 28.0f,
+            const float box_w = std::min(vw - 28.0f,
                                          std::max(static_cast<float>(quote.size()), static_cast<float>(foot.size())) * fcw + 26.0f);
             const float box_h = (quote.empty() ? 1.0f : 2.1f) * (9.0f * fpx) + 14.0f;
             const float bx = wcx - box_w * 0.5f;
-            const float by = std::min(static_cast<float>(vp[3]) - box_h - 10.0f, wcy + outer_r + 18.0f);
+            const float by = std::min(vh - box_h - 10.0f, wcy + outer_r + 18.0f);
             draw_panel(bx, by, box_w, box_h, ar, ag, ab, 0.94f * wheel_ease);
             float fy = by + 6.0f;
             const float pill_max_w = std::max(80.0f, box_w - 20.0f);
@@ -1592,6 +1606,7 @@ private:
     ModeHudPanel mode_panel_;
     ChatOverlayState chat_overlay_;
     QuickMenuOverlayState quick_menu_;
+    int ui_scale_percent_ = kUiScaleDefault;
     bool prev_roster_open_ = false;
     bool prev_chat_open_ = false;
     bool prev_menu_open_ = false;
