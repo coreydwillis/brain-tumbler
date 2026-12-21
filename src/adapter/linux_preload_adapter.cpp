@@ -900,9 +900,7 @@ static void init_from_config() {
     s.net.configure_lobby_options(cfg.server_name, cfg.lobby_password, cfg.public_listing);
     s.net.set_dedicated_server(cfg.dedicated_server);
     if (cfg.dedicated_server) {
-        const std::string invite = (!cfg.relay_host.empty() && !cfg.room_code.empty())
-            ? cfg.room_code + "@" + cfg.relay_host + ":" + std::to_string(cfg.relay_port) : std::string();
-        s.console.configure(cfg.server_console, invite);
+        s.console.configure(cfg.server_console);
     }
     {
         DiscordPresenceSettings ds;

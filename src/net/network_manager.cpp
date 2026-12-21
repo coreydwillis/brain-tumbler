@@ -769,7 +769,7 @@ void CoopNetworkManager::configure_lobby_options(const std::string& server_name,
 }
 
 std::string CoopNetworkManager::online_invite() const {
-    if (!relay_enabled_ || role_ != NetworkRole::Host || relay_room_code_.empty()) return {};
+    if (!relay_enabled_ || role_ != NetworkRole::Host || !relay_registered_ || relay_room_code_.empty()) return {};
     std::string invite = relay_room_code_ + "@" + relay_host_name_ + ":" + std::to_string(relay_endpoint_.port);
     const std::string fp = psynet_.fingerprint();
     if (!fp.empty()) invite += "#" + fp;
@@ -3567,6 +3567,7 @@ bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
     if (role_ == NetworkRole::Host && ev.kind == WorldEventKind::ReviveAction) {
         if (ev.key == "DOWN") {
             session_.player_sync_table(local_global_index_).set("isDowned", true);
+            ++down_count_[local_global_index_];
         } else if (ev.key == "UP") {
             const int tgt_slot = std::atoi(ev.value.c_str());
             if (tgt_slot >= 0 && tgt_slot < static_cast<int>(kMaxPlayers)) {
@@ -4705,6 +4706,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (role_ == NetworkRole::Host && ev.kind == WorldEventKind::ReviveAction) {
                 if (ev.key == "DOWN") {
                     session_.player_sync_table(hdr.sender_global_index).set("isDowned", true);
+                    ++down_count_[hdr.sender_global_index];
                 } else if (ev.key == "UP") {
                     const int tgt_slot = std::atoi(ev.value.c_str());
                     if (tgt_slot >= 0 && tgt_slot < static_cast<int>(kMaxPlayers)) {

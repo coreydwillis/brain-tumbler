@@ -537,10 +537,11 @@ void GameModeManager::drop_players_who_left_arena(CoopNetworkManager& net, float
 }
 
 std::uint8_t GameModeManager::nearest_player(const CoopNetworkManager& net, const Vec3& to, float radius,
-                                             const std::function<bool(std::uint8_t)>& eligible) {
+                                             const std::function<bool(std::uint8_t)>& eligible) const {
     std::uint8_t best = 0xFF;
     float best_dist = radius;
-    for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+    for (std::size_t k = 0; k < kMaxPlayers; ++k) {
+        const auto i = static_cast<std::uint8_t>((k + static_cast<std::size_t>(round_number_)) % kMaxPlayers);
         if (!mode_player(net, i) || !net.has_player_state(i) || !eligible(i)) continue;
         const float d = distance_3d(net.latest_player_state(i).position, to);
         if (d < best_dist || (best == 0xFF && d <= radius)) {
@@ -3299,6 +3300,9 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
                     // The part after # lets friends check they reached this game and not a stand-in.
                     adapter->show_hud_message("[psycoopdx] Invite: " + invite + " (" + std::to_string(count) +
                                               cap + " players)");
+                } else if (net.role() == NetworkRole::Host) {
+                    // The code could still turn out to be someone else's room
+                    adapter->show_hud_message("[psycoopdx] Your room isn't online yet. Try /invite again in a moment.");
                 } else {
                     adapter->show_hud_message("[psycoopdx] Online Room Code: " + net.room_code() +
                                               " (UDP:" + std::to_string(net.local_port()) + ", " +
@@ -7005,6 +7009,8 @@ void GameModeManager::start_battle_royale(CoopNetworkManager& net,
         br_hit_by_[i] = last_hit_by(net, i);
         br_hit_age_sec_[i] = 1e6f;
         br_downed_[i] = is_player_downed(net, i);
+        br_down_count_[i] = net.down_count(i);
+        br_attacker_[i] = 0xFF;
     }
     br_load_wait_sec_ = 0.0f;
     timer_sec_ = br_drop_duration_sec_;
@@ -7185,11 +7191,21 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
         if (const std::string hit = last_hit_by(net, i); hit != br_hit_by_[i]) {
             br_hit_by_[i] = hit;
             br_hit_age_sec_[i] = 0.0f;
+            // Players report their own hits, so only believe one that could have happened: someone
+            // still in, on the same map, and in range. Blasts reach 950, and both may have moved since.
+            const int slot = !hit.empty() && hit[0] >= '0' && hit[0] <= '9' ? std::atoi(hit.c_str()) : -1;
+            const auto from = static_cast<std::uint8_t>(slot);
+            const bool possible = slot >= 0 && slot < static_cast<int>(kMaxPlayers) && from != i && mode_player(net, from) &&
+                !is_player_caught(net, from) && net.has_player_state(from) && net.has_player_state(i) &&
+                players[from].level_code == players[i].level_code &&
+                distance_3d(net.latest_player_state(from).position, net.latest_player_state(i).position) <= 1600.0f;
+            br_attacker_[i] = possible ? from : std::uint8_t{0xFF};
         }
         // The downed message always arrives, even if a quick respawn hides the moment at 0 health.
         const bool downed = is_player_downed(net, i);
-        if (in_arena && downed && !br_downed_[i]) eliminated = true;
+        if (in_arena && ((downed && !br_downed_[i]) || net.down_count(i) != br_down_count_[i])) eliminated = true;
         br_downed_[i] = downed;
+        br_down_count_[i] = net.down_count(i);
         if (in_arena && net.has_player_state(i)) {
             const auto& ps = net.latest_player_state(i);
             const float cur_hp = static_cast<float>(ps.health);
@@ -7216,13 +7232,9 @@ void GameModeManager::tick_battle_royale(CoopNetworkManager& net, float dt_secon
                 std::uint8_t killer = 0xFF;
                 float best_d = 450.0f;
                 const bool reports_hits = !br_hit_by_[i].empty();
-                if (reports_hits && br_hit_age_sec_[i] <= 8.0f) {
-                    const std::string& hit = br_hit_by_[i];
-                    const int slot = hit[0] >= '0' && hit[0] <= '9' ? std::atoi(hit.c_str()) : -1;
-                    if (slot >= 0 && slot < static_cast<int>(kMaxPlayers) && slot != i &&
-                        mode_player(net, static_cast<std::uint8_t>(slot))) {
-                        killer = static_cast<std::uint8_t>(slot);
-                    }
+                if (reports_hits && br_hit_age_sec_[i] <= 8.0f && br_attacker_[i] != 0xFF &&
+                    mode_player(net, br_attacker_[i])) {
+                    killer = br_attacker_[i];
                 }
                 for (std::uint8_t j = 0; !reports_hits && j < kMaxPlayers; ++j) {
                     if (j == i || !mode_player(net, j) || is_player_caught(net, j) || !net.has_player_state(j)) continue;

@@ -72,7 +72,7 @@ bool is_valid_discord_app_id(const std::string& id);
 // The invite Discord hands to a friend who presses Join. Matches the launchers' parser.
 // Returns empty when the host or room code wouldn't survive that parser.
 std::string build_discord_join_secret(const std::string& relay_host, std::uint16_t relay_port,
-                                      const std::string& room_code);
+                                      const std::string& room_code, const std::string& fingerprint = {});
 
 // A fresh random party id for one session (never derived from the room code).
 std::string build_discord_party_id();

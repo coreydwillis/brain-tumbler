@@ -72,8 +72,13 @@ public:
     // The host key fingerprint from an invite (CODE@relay#FINGERPRINT). With it, a client joins
     // only the host the invite came from.
     void set_relay_host_pin(const std::string& pin) { relay_host_pin_ = pin; }
-    // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online.
+    // Host: the invite to share, with this session's key fingerprint. Empty when not hosting online,
+    // and until the relay confirms the room is this host's.
     std::string online_invite() const;
+    // The host's key fingerprint: a host's own, or the one a client accepted. Empty until known.
+    std::string host_fingerprint() const { return psynet_.fingerprint(); }
+    // Host: how often this player has been knocked down, so a quick revive can't hide one.
+    std::uint32_t down_count(std::uint8_t slot) const { return slot < kMaxPlayers ? down_count_[slot] : 0; }
     bool relay_host_verified() const { return psynet_.host_verified(); }
     // Dedicated server: the host is the authority but not a player. It never sends its own
     // position and reports no level, so no client draws it and nobody treats it as an area host.
@@ -404,6 +409,7 @@ private:
     std::string gamemode_ = "coop";
     bool relay_enabled_ = false;
     bool relay_registered_ = false;
+    std::array<std::uint32_t, kMaxPlayers> down_count_{};
     bool relay_peer_resolved_ = false;
     Endpoint relay_endpoint_{};
     std::string relay_room_code_;

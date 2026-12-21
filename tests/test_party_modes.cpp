@@ -426,6 +426,32 @@ void test_knockout_credit(Lobby& lobby) {
     REQUIRE(lobby.flag(1, "isCaught") && !lobby.flag(2, "isCaught"));
     host.session().player_sync_table(1).set("isDowned", false);
     gm.stop_round(host, nullptr);
+
+    // The same when both messages arrive before the host's next update.
+    start();
+    for (const char* what : {"DOWN", "UP"}) {
+        WorldEvent ev;
+        ev.kind = WorldEventKind::ReviveAction;
+        ev.scope = lobby.game[2].level;
+        ev.key = what;
+        REQUIRE(lobby.net[2].publish_world_event(ev));
+    }
+    lobby.run();
+    REQUIRE(!lobby.flag(2, "isDowned"));
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    REQUIRE(lobby.flag(2, "isCaught") && !lobby.flag(1, "isCaught"));
+    gm.stop_round(host, nullptr);
+
+    // Nobody gets credit for a hit from across the map.
+    start();
+    const float far_x = lobby.coordinate("brZoneX") + 2400.0f;
+    lobby.place(3, far_x, lobby.coordinate("brZoneZ"));
+    lobby.run();
+    lobby.game[1].hit_by = "3:9";
+    lobby.run();
+    gm.tick(host, 0.1f, &lobby.game[0]);
+    knock_out();
+    REQUIRE(lobby.number(3, "tags") == 0);
     lobby.game[1].hit_by.clear();
     lobby.spread_out();
 }
