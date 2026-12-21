@@ -43,13 +43,13 @@ All three then do the same steps:
 | Character portraits | [Character Portraits](game-files.md#character-portraits) |
 | Settings | `src/core/config.h`, and every launcher |
 
-The launchers are separate programs that must offer the same features:
+The starters are separate programs that must do the same things (there are no launcher windows any more, see [Launcher to Game](launcher-to-game.md)):
 
-| System | Screens | Logic |
+| System | Starter | Logic |
 | :--- | :--- | :--- |
-| Linux | `launcher/psycoopdx_launcher/__main__.py` | `core.py`, `network_helpers.py` |
-| Windows | `platforms/windows/launcher/LauncherForm.cs` | `PsyCoopCore.cs` |
-| macOS | `platforms/macos/Sources/PsyCoopDX/App.swift` | `Sources/LauncherCore/PsyCoopCore.swift` |
+| Linux | `launcher/psycoopdx_launcher/__main__.py`, `starter.py`, `dialogs.py` | `core.py`, `network_helpers.py` |
+| Windows | `platforms/windows/launcher/Program.cs`, `Starter.cs` | `PsyCoopCore.cs` |
+| macOS | `platforms/macos/Sources/PsyCoopDX/App.swift`, `Starter.swift` | `Sources/LauncherCore/PsyCoopCore.swift` |
 
 `parity/features.json` lists where each feature is in each launcher, and `scripts/check_parity.py` fails if one is missing. Windows writes settings to `psycoopdx.ini`. Linux and macOS pass them as `PSYCOOP_*` environment variables. Windows launcher code must build as C# 7.3.
 

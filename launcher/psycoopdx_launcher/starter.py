@@ -146,6 +146,8 @@ def menu_config(prefs: dict, directory: str) -> LauncherConfig:
         except (TypeError, ValueError):
             continue
         setattr(cfg, field.name, value)
+    # Keep My IP Private is on unless the player turned it off, as in the old launcher
+    cfg.relay_only = bool(prefs.get("relay_only", True))
     cfg.name = str(prefs.get("player_name") or cfg.name)
     cfg.room_code = ""
     cfg.lobby_password = ""
