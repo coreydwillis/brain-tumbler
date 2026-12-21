@@ -3531,14 +3531,19 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
             adapter.show_hud_message("[psycoopdx] Waiting for PsyNet room " + relay_room_code_ + " to return...");
         }
     } else if (cmd == "TAKEN" && role_ == NetworkRole::Host) {
+        relay_registered_ = false;   // the code is someone else's now, so nothing may invite to it
         adapter.show_hud_message("[psycoopdx] PsyNet room code already in use: " + relay_room_code_);
     } else if (cmd == "INVALID_ROOM") {
+        if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[psycoopdx] The relay rejected the room settings. Check that PsyCoopDX is current.");
     } else if (cmd == "UNSUPPORTED_GAME") {
+        if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[psycoopdx] This PsyNet server doesn't host Psychonauts rooms.");
     } else if (cmd == "INVALID_NAME") {
+        if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[psycoopdx] Invalid lobby or player name. Check length and unsupported characters.");
     } else if (cmd == "BLOCKED_NAME") {
+        if (role_ == NetworkRole::Host) relay_registered_ = false;
         adapter.show_hud_message("[psycoopdx] PsyNet rejected room or player name (blocked word).");
     } else if (cmd == "FULL" || cmd == "RATE_LIMIT") {
         adapter.show_hud_message("[psycoopdx] PsyNet relay busy (" + cmd + ") - try again shortly.");
