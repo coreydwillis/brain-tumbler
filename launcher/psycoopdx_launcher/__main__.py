@@ -64,6 +64,7 @@ from .updater import (
 
 APP_NAME = "PsyCoopDX"
 DEFAULT_PSYNET_DIRECTORY = "2.31.227.157:27779"
+ONLINE_REFRESH_SECONDS = 5  # hosts report changes to the server this often too
 OTHER_VERSION_MESSAGE = "This room uses a different version of PsyCoopDX. You and the host both need the latest one."
 
 NAV_ITEMS: tuple[tuple[str, str, str], ...] = (
@@ -214,6 +215,10 @@ def run_gui(
             self._host_ping_seq = 0
             self._join_ping_seq = 0
             self._online_query_seq = 0
+            self._online_answered_seq = 0
+            self._online_poll_ticks = 0
+            self._online_poll_running = False
+            self._online_poll_misses = 0
             self._discovered_psynet: str = DEFAULT_PSYNET_DIRECTORY
             saved_conn = prefs.get("host_conn_mode", "")
             if saved_conn in ("lan", "relay"):
@@ -269,6 +274,7 @@ def run_gui(
             self._refresh_mode_preview()
 
             GLib.timeout_add(1000, self._poll_lan_lobbies)
+            GLib.timeout_add_seconds(ONLINE_REFRESH_SECONDS, self._poll_online_lobbies)
             self._check_updates_async(silent=True)
             GLib.idle_add(self._refresh_online_lobbies_startup)
             threading.Thread(target=self._discover_psynet, args=(not saved_conn,), daemon=True).start()
@@ -2816,11 +2822,54 @@ def run_gui(
 
             threading.Thread(target=worker, daemon=True).start()
 
+        def _poll_online_lobbies(self) -> bool:
+            """Keeps the open Online list current, without touching anything that hasn't changed."""
+            self._online_poll_ticks += 1
+            suspended = getattr(self, "is_suspended", lambda: False)()  # GTK 4.12 and later
+            if (
+                self._online_poll_running
+                or self._online_answered_seq != self._online_query_seq  # a refresh is still running
+                or suspended
+                or not self.join_stack.get_mapped()
+                or self.join_stack.get_visible_child_name() != "online"
+                # Slower while another window is in front
+                or (not self.is_active() and self._online_poll_ticks % 3)
+            ):
+                return True
+            target = parse_host_port(self.active_directory_server(), 27779)
+            # A different address may still be half typed. It's used once the player refreshes.
+            if not target or target != self._online_relay_target:
+                return True
+            self._online_poll_running = True
+            seq = self._online_query_seq
+
+            def worker():
+                res = query_relay_lobbies_ex(*target)
+                GLib.idle_add(self._apply_online_poll, seq, target, res)
+
+            threading.Thread(target=worker, daemon=True).start()
+            return True
+
+        def _apply_online_poll(self, seq: int, target: tuple[str, int], res: RelayQueryResult) -> bool:
+            self._online_poll_running = False
+            if seq != self._online_query_seq or parse_host_port(self.active_directory_server(), 27779) != target:
+                return False
+            if res.reachable:
+                self._online_poll_misses = 0
+                if self._online_last_reachable and res.lobbies == self._online_rooms_cache:
+                    return False
+            else:
+                self._online_poll_misses += 1
+                if not self._online_last_reachable or self._online_poll_misses < 3:
+                    return False  # one lost reply doesn't mean the server is down
+            return self._apply_online_lobbies(seq, *target, res, silent=True)
+
         def _apply_online_lobbies(
             self, req_seq: int, rhost: str, rport: int, res: RelayQueryResult, silent: bool = False
         ) -> bool:
             if req_seq != self._online_query_seq:
                 return False
+            self._online_answered_seq = req_seq
             if hasattr(self, "refresh_online_btn"):
                 self.refresh_online_btn.set_sensitive(True)
             self._online_rooms_cache = list(res.lobbies)
