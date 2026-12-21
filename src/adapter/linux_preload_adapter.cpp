@@ -895,6 +895,8 @@ static void init_from_config() {
         load_session_mods(s, mods_dir, write_linux_log);
     }
     s.brain_menu.set_settings_file(menu_settings_path());
+    s.brain_menu.set_update_status_file(menu_settings_dir().empty() ? std::string() : menu_settings_dir() + "/update-status.ini");
+    s.brain_menu.set_default_directory(kDefaultPsyNetDirectory);
     s.brain_menu.configure(cfg, [&s, tell](const CoopConfig& picked) {
         g_skip_intro.store(picked.skip_intro, std::memory_order_relaxed);
         g_keep_cutscenes.store(picked.keep_cutscenes, std::memory_order_relaxed);

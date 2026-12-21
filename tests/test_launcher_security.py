@@ -1376,5 +1376,85 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertNotIn("battle_royale", SHARED_SCORE_MODES)
 
 
+class StarterTests(unittest.TestCase):
+    """The launcher started without --launcher: update, then straight into the game's menu."""
+
+    def setUp(self):
+        from unittest import mock
+
+        from psycoopdx_launcher import starter
+
+        self.starter = starter
+        self.mock = mock
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        patcher = mock.patch.dict("os.environ", {"XDG_CONFIG_HOME": self.tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.dir = Path(self.tmp.name) / "psycoopdx"
+
+    def status(self):
+        return self.starter.read_ini(self.dir / "update-status.ini")
+
+    def test_menu_config_keeps_player_settings_only(self):
+        cfg = self.starter.menu_config(
+            {"player_name": "Lili", "character": "lili", "port": 28000, "show_radar": False, "room_code": "CAMP-1",
+             "lobby_password": "pw", "dedicated_server": True, "relay_server": "", "gravity_pct": "oops"},
+            "psynet.example.com:4000",
+        )
+        self.assertEqual((cfg.mode, cfg.name, cfg.character, cfg.port, cfg.show_radar), ("menu", "Lili", "lili", 28000, False))
+        self.assertEqual((cfg.relay_host, cfg.relay_port), ("psynet.example.com", 4000))
+        self.assertEqual((cfg.room_code, cfg.lobby_password, cfg.dedicated_server, cfg.gravity_pct), ("", "", False, 100))
+        own = self.starter.menu_config({"relay_server": "mine.example.com"}, "psynet.example.com:4000")
+        self.assertEqual((own.relay_host, own.relay_port), ("mine.example.com", 27779))
+
+    def test_update_status_for_the_game(self):
+        from psycoopdx_launcher.updater import ReleaseUpdate
+
+        upd = ReleaseUpdate(tag="v99.0.0", title="", notes="", html_url="https://github.com/coreydwillis/psycoopdx/releases/tag/v99.0.0",
+                            asset_url="https://github.com/x.flatpak", asset_name="x.flatpak")
+        with self.mock.patch.object(self.starter, "check_for_update", return_value=None):
+            self.assertFalse(self.starter.update_if_wanted())
+        self.assertEqual(self.status()["state"], "up_to_date")
+
+        # Outside Flatpak the package manager updates it
+        with self.mock.patch.object(self.starter, "check_for_update", return_value=upd), \
+                self.mock.patch.object(self.starter, "is_flatpak", return_value=False):
+            self.assertFalse(self.starter.update_if_wanted())
+        self.assertEqual((self.status()["state"], self.status()["latest"]), ("available", "v99.0.0"))
+
+        # In Flatpak with automatic updates off, it waits for the player
+        self.dir.mkdir(parents=True, exist_ok=True)
+        (self.dir / "in-game-menu.ini").write_text("auto_update = 0\n", encoding="utf-8")
+        install = self.mock.MagicMock(return_value="v99.0.0")
+        with self.mock.patch.object(self.starter, "check_for_update", return_value=upd), \
+                self.mock.patch.object(self.starter, "is_flatpak", return_value=True), \
+                self.mock.patch.object(self.starter, "has_flatpak_host_spawn", return_value=True), \
+                self.mock.patch.object(self.starter, "download_and_install_flatpak_update", install), \
+                self.mock.patch.object(self.starter, "relaunch_after_update", return_value=True):
+            self.assertFalse(self.starter.update_if_wanted())
+            install.assert_not_called()
+            # Asking for this version in the game installs it, and the new copy takes over
+            (self.dir / "in-game-menu.ini").write_text("auto_update = 0\ninstall_update = v99.0.0\n", encoding="utf-8")
+            self.assertTrue(self.starter.update_if_wanted())
+            install.assert_called_once()
+            install.side_effect = RuntimeError("bad signature")
+            self.assertFalse(self.starter.update_if_wanted())
+        self.assertEqual(self.status()["state"], "failed")
+        self.assertIn("bad signature", self.status()["message"])
+
+        # The next start after an update says so
+        (self.dir / "update-status.ini").write_text("current = v0.1.0\n", encoding="utf-8")
+        with self.mock.patch.object(self.starter, "check_for_update", return_value=None):
+            self.starter.update_if_wanted()
+        self.assertEqual(self.status()["state"], "installed")
+
+    def test_status_lines_stay_one_line(self):
+        self.starter.write_status("v1\nstate = installed", "", "failed", "a\nb = c # d")
+        st = self.status()
+        self.assertEqual(st["state"], "failed")
+        self.assertNotIn("\n", st["current"])
+
+
 if __name__ == "__main__":
     unittest.main()

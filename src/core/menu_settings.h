@@ -1,7 +1,7 @@
 #pragma once
 
-// What the in-game menu remembers between launches: the player's name and character, and the last
-// Host choices. Kept in a small file of its own in the player's settings folder, so it works when
+// What the in-game menu remembers between launches: the player's name and character, the last
+// Host choices and the Options. Kept in a small file of its own in the player's settings folder, so it works when
 // the game folder can't be written and doesn't touch the launcher's psycoopdx.ini.
 // See "Saved Choices" in docs/in-game-menu.md.
 
@@ -27,11 +27,19 @@ struct MenuChoices {
     bool keep_cutscenes = false;
     bool play_online = false;
     bool public_listing = true;
+    // Options
+    std::string psynet_server;  // host:port of the PsyNet directory. Empty uses the launcher's or the default.
+    bool relay_only = false;    // keep the player's IP private: connect through PsyNet only
+    bool auto_update = true;    // the starter installs a verified update before starting the game
+    std::string install_update; // a release tag the player asked to install on the next start
     // Host rules, as psycoopdx.ini keys and values. BrainMenu checks each one when reading.
     std::vector<std::pair<std::string, std::string>> rules;
 };
 
-inline std::string menu_settings_path() {
+// The PsyNet directory the launchers use when nothing else is set
+inline constexpr const char* kDefaultPsyNetDirectory = "2.31.227.157:27779";
+
+inline std::string menu_settings_dir() {
     namespace fs = std::filesystem;
     fs::path dir;
 #if defined(_WIN32)
@@ -42,8 +50,12 @@ inline std::string menu_settings_path() {
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg) dir = fs::path(xdg) / "psycoopdx";
     else if (const char* home = std::getenv("HOME")) dir = fs::path(home) / ".config" / "psycoopdx";
 #endif
-    if (dir.empty()) return {};
-    return (dir / "in-game-menu.ini").string();
+    return dir.empty() ? std::string() : dir.string();
+}
+
+inline std::string menu_settings_path() {
+    const std::string dir = menu_settings_dir();
+    return dir.empty() ? std::string() : (std::filesystem::path(dir) / "in-game-menu.ini").string();
 }
 
 // Keeps only printable text, without the characters the settings file uses, and at most `max` bytes
@@ -77,6 +89,10 @@ inline bool load_menu_choices(const std::string& path, MenuChoices& out) {
         else if (key == "keep_cutscenes") out.keep_cutscenes = parse_bool_str(val, out.keep_cutscenes);
         else if (key == "play_online") out.play_online = parse_bool_str(val, out.play_online);
         else if (key == "public_listing") out.public_listing = parse_bool_str(val, out.public_listing);
+        else if (key == "psynet_server") out.psynet_server = clean_menu_text(val, 80);
+        else if (key == "relay_only") out.relay_only = parse_bool_str(val, out.relay_only);
+        else if (key == "auto_update") out.auto_update = parse_bool_str(val, out.auto_update);
+        else if (key == "install_update") out.install_update = clean_menu_text(val, 32);
         else if (out.rules.size() < 64) out.rules.emplace_back(clean_menu_text(key, 48), clean_menu_text(val, 48));
     }
     return true;
@@ -99,7 +115,11 @@ inline bool save_menu_choices(const std::string& path, const MenuChoices& c) {
             << "keep_cutscenes = " << (c.keep_cutscenes ? "1" : "0") << "\n"
             << "server_name = " << clean_menu_text(c.server_name, 48) << "\n"
             << "play_online = " << (c.play_online ? "1" : "0") << "\n"
-            << "public_listing = " << (c.public_listing ? "1" : "0") << "\n";
+            << "public_listing = " << (c.public_listing ? "1" : "0") << "\n"
+            << "psynet_server = " << clean_menu_text(c.psynet_server, 80) << "\n"
+            << "relay_only = " << (c.relay_only ? "1" : "0") << "\n"
+            << "auto_update = " << (c.auto_update ? "1" : "0") << "\n"
+            << "install_update = " << clean_menu_text(c.install_update, 32) << "\n";
         for (const auto& [key, val] : c.rules) out << clean_menu_text(key, 48) << " = " << clean_menu_text(val, 48) << "\n";
         if (!out.good()) return false;
     }
@@ -116,6 +136,67 @@ inline bool save_menu_choices(const std::string& path, const MenuChoices& c) {
         return false;
     }
     return true;
+}
+
+// What the starter (the launcher program, run without its window) found when it last checked for
+// updates. It writes update-status.ini next to in-game-menu.ini before starting the game.
+struct UpdateStatus {
+    std::string current; // the version that's running, such as v1.8.0
+    std::string latest;  // the newest release, when it's newer than current
+    std::string state;   // up_to_date, available, installed, failed, or empty when it never checked
+    std::string message; // one line for the player
+};
+
+inline UpdateStatus load_update_status(const std::string& path) {
+    UpdateStatus out;
+    if (path.empty()) return out;
+    std::ifstream in(path);
+    std::string line;
+    while (std::getline(in, line)) {
+        const std::size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = trim_copy(line.substr(0, eq));
+        const std::string val = clean_menu_text(line.substr(eq + 1), 120);
+        if (key == "current") out.current = val.substr(0, 32);
+        else if (key == "latest") out.latest = val.substr(0, 32);
+        else if (key == "state") out.state = val.substr(0, 16);
+        else if (key == "message") out.message = val;
+    }
+    return out;
+}
+
+// Splits "host:port", using `fallback_port` when there's no port. False for anything else.
+inline bool parse_menu_host_port(const std::string& text, std::string& host, std::uint16_t& port,
+                                 std::uint16_t fallback_port) {
+    const std::string t = trim_copy(text);
+    const std::size_t colon = t.rfind(':');
+    std::string h = colon == std::string::npos ? t : t.substr(0, colon);
+    int p = fallback_port;
+    if (colon != std::string::npos) {
+        const std::string digits = t.substr(colon + 1);
+        if (digits.empty() || digits.size() > 5) return false;
+        for (char c : digits) {
+            if (c < '0' || c > '9') return false;
+        }
+        p = std::stoi(digits);
+    }
+    if (h.empty() || h.size() > 253 || p < 1 || p > 65535) return false;
+    for (char c : h) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-';
+        if (!ok) return false;
+    }
+    host = h;
+    port = static_cast<std::uint16_t>(p);
+    return true;
+}
+
+// PsyNet reads this when it connects, so setting it here covers sessions started from the menu
+inline void set_relay_only(bool on) {
+#if defined(_WIN32)
+    _putenv_s("PSYCOOP_RELAY_ONLY", on ? "1" : "0");
+#else
+    setenv("PSYCOOP_RELAY_ONLY", on ? "1" : "0", 1);
+#endif
 }
 
 } // namespace psycoop

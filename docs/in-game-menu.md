@@ -1,6 +1,24 @@
 # In-Game Menu
 
-Host or join from Psychonauts' own main menu, the brain with four doors. Choose **In-Game Menu** in the launcher to start it.
+Host or join from Psychonauts' own main menu, the brain with four doors. Opening PsyCoopDX starts the game on this menu, with no launcher window.
+
+## Starting PsyCoopDX
+
+The PsyCoopDX app (`PsyCoopDX.exe`, the macOS app, or the Linux app and Flatpak) is now a starter. When you open it:
+
+1. It checks GitHub for a newer release.
+2. If there is one and **Automatic Updates** is on in Options, or you picked **Install vX Next Start**, it installs it. The download must match the release's checksums, and its signed list once releases are signed ([Release Signing](release-signing.md)). The new version then starts by itself.
+3. It starts Psychonauts on the brain menu, with the settings from before (the launcher's, then the menu's own).
+
+It writes what it found to `update-status.ini` beside `in-game-menu.ini`, and the menu shows it in Options and mentions it once on the brain.
+
+The launcher window still opens:
+
+- with `--launcher` (`PsyCoopDX.exe --launcher`, `open -a PsyCoopDX --args --launcher`, `psycoopdx --launcher`)
+- for a join from Discord, a `psycoop://` link or `--join`
+- when Psychonauts can't be started, such as when its folder isn't found, to say why
+
+Linux packages from a package manager (`.deb`, Arch) are updated by the package manager, and the menu says so. On macOS, PsyCoopDX updates itself only from a folder it can write, such as Applications.
 
 **This is an early version. The doors, the panels and joining have been tested outside the game only.**
 
@@ -11,7 +29,7 @@ From left to right:
 | Door | In single player | In multiplayer |
 | :--- | :--- | :--- |
 | 1 | New Game | Join a Game |
-| 2 | Continue | Choose a Character |
+| 2 | Continue | Character & Options |
 | 3 | Load | Host a Game |
 | 4 | Options | Options (the game's own) |
 
@@ -25,7 +43,10 @@ From left to right:
   | Co-op Campaign and Boss Rush | Psychic revive, shared healing |
   | Every mode | Friendly fire, player collision, one-hit KO, enemies attack, the two animal rules, enemy damage, health and speed, gravity, player speed, player size, always-on host |
 - **Join** opens on public online rooms from the launcher's PsyNet directory and refreshes the list automatically. Select a room to join it, choose **Local Servers** for games on your network, or choose **Join by Code** to enter a room code, invite or address. **Online Servers** takes you back to the public list.
-- **Choose a Character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
+- **Character & Options** has three rows above the characters: Your Name, **Options** and **Help**.
+  - **Options**: Psychic Compass radar, compact HUD, Discord status, Discord Join buttons, keep my IP private (connect through PsyNet only), game port, PsyNet server (empty uses the usual one), and **Automatic Updates**. With automatic updates off, **Install vX Next Start** appears when there's a new version.
+  - **Help**: how to play together, the hotkeys for this system, and the main chat commands. Type `/help` in chat for all of them.
+- **Choosing a character** shows the character you're looking at on the brain, in Raz's place, turning slowly so you can see every side. Stop on a character for a quarter of a second to load it. The first row changes your name. Your character stays on the brain after you pick it. Raz comes back for the jump through a door, because that scene is the level's own.
 
 Raz jumps through the door once hosting or connecting has worked. If it fails, he stays in the menu.
 
@@ -35,7 +56,7 @@ Up and Down (or W and S) pick, Enter confirms, Esc goes back. Left and Right (or
 
 ## Saved Choices
 
-The menu remembers your name, character, game mode, starting world, story cutscenes, online or local, the public list, the room name and the Rules. They're kept in `in-game-menu.ini`:
+The menu remembers your name, character, game mode, starting world, story cutscenes, online or local, the public list, the room name, the Rules and the Options. They're kept in `in-game-menu.ini`:
 
 | System | Folder |
 | :--- | :--- |
@@ -49,7 +70,8 @@ In the menu, these choices win over the launcher's. The password isn't saved. De
 
 - Controller and mouse input in the panels
 - The seeker start map, and each mode's own settings ([#109](https://github.com/coreydwillis/psycoopdx/issues/109))
-- Settings that aren't about hosting, such as the HUD, Discord and the PsyNet directory
+- Opening a `psycoop://` link or a Discord Join while the game isn't running still goes through the launcher window ([#144](https://github.com/coreydwillis/psycoopdx/issues/144))
+- Dedicated servers still start from the launcher's Host page ([#142](https://github.com/coreydwillis/psycoopdx/issues/142)). The in-game Host door always starts a lobby where you play, even if the launcher has Dedicated Server turned on
 
 ## How It Works
 

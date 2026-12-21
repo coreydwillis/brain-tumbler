@@ -79,6 +79,17 @@ inline const std::vector<MenuRule>& menu_rules() {
     return kRules;
 }
 
+// The on/off Options that are CoopConfig fields, saved like the rules
+inline const std::vector<MenuRule>& menu_option_rules() {
+    static const std::vector<MenuRule> kOptions = {
+        {"Psychic Compass Radar", "show_radar", &CoopConfig::show_radar, nullptr, nullptr, {}, {}},
+        {"Compact HUD", "compact_hud", &CoopConfig::compact_hud, nullptr, nullptr, {}, {}},
+        {"Discord Status", "discord_presence", &CoopConfig::discord_presence, nullptr, nullptr, {}, {}},
+        {"Discord Join Buttons", "discord_invites", &CoopConfig::discord_invites, nullptr, nullptr, {}, {}},
+    };
+    return kOptions;
+}
+
 inline bool rule_applies(const MenuRule& r, const std::string& mode_id) {
     if (r.modes.empty()) return true;
     for (const auto& m : r.modes) {
