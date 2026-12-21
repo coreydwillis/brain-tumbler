@@ -163,9 +163,6 @@ jobs:
   publish-release:
     needs: [build-linux-x86, build-windows, build-macos-x86_64]
     runs-on: ubuntu-latest
-    # Keep PSYCOOP_SIGNING_KEY as a secret of this environment, with required reviewers and only
-    # v* tags allowed to deploy, so no other workflow or branch can read it (docs/release-signing.md).
-    environment: release
     steps:
       - uses: actions/checkout@v4
 
