@@ -10,7 +10,7 @@
 namespace psycoop {
 
 struct CoopConfig {
-    std::string mode = "standby"; // "host", "client", or "standby"
+    std::string mode = "standby"; // "host", "client", "menu" (pick in the brain menu), or "standby"
     std::string host_ip = "127.0.0.1";
     std::uint16_t port = 27777;
     std::string player_name = "Raz";

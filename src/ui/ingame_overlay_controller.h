@@ -52,6 +52,30 @@ struct OverlayKeySnapshot {
     bool focused = true; // false while another window or the game's own menu is in front
 };
 
+// The characters typed since the last snapshot, on a US keyboard layout
+inline std::string typed_characters(const OverlayKeySnapshot& keys, const OverlayKeySnapshot& prev) {
+    std::string out;
+    for (std::size_t i = 0; i < 26; ++i) {
+        if (keys.letters[i] && !prev.letters[i]) {
+            out.push_back(static_cast<char>((keys.shift ? 'A' : 'a') + static_cast<int>(i)));
+        }
+    }
+    static constexpr const char* kShiftDigits = ")!@#$%^&*(";
+    for (std::size_t i = 0; i < 10; ++i) {
+        if (keys.digits[i] && !prev.digits[i]) {
+            out.push_back(keys.shift ? kShiftDigits[i] : static_cast<char>('0' + static_cast<int>(i)));
+        }
+    }
+    if (keys.space && !prev.space) out.push_back(' ');
+    if (keys.slash && !prev.slash) out.push_back(keys.shift ? '?' : '/');
+    if (keys.minus && !prev.minus) out.push_back(keys.shift ? '_' : '-');
+    if (keys.period && !prev.period) out.push_back(keys.shift ? '>' : '.');
+    if (keys.comma && !prev.comma) out.push_back(keys.shift ? '<' : ',');
+    if (keys.quote && !prev.quote) out.push_back(keys.shift ? '"' : '\'');
+    if (keys.semicolon && !prev.semicolon) out.push_back(keys.shift ? ':' : ';');
+    return out;
+}
+
 class InGameOverlayController {
 public:
     static constexpr std::size_t kMaxInputLen = 96;
@@ -1887,25 +1911,7 @@ private:
             }
         };
 
-        for (std::size_t i = 0; i < 26; ++i) {
-            if (keys.letters[i] && !prev_.letters[i]) {
-                append_char(static_cast<char>((keys.shift ? 'A' : 'a') + static_cast<int>(i)));
-            }
-        }
-        static constexpr const char* kShiftDigits = ")!@#$%^&*(";
-        for (std::size_t i = 0; i < 10; ++i) {
-            if (keys.digits[i] && !prev_.digits[i]) {
-                append_char(keys.shift ? kShiftDigits[i]
-                                       : static_cast<char>('0' + static_cast<int>(i)));
-            }
-        }
-        if (keys.space && !prev_.space) append_char(' ');
-        if (keys.slash && !prev_.slash) append_char(keys.shift ? '?' : '/');
-        if (keys.minus && !prev_.minus) append_char(keys.shift ? '_' : '-');
-        if (keys.period && !prev_.period) append_char(keys.shift ? '>' : '.');
-        if (keys.comma && !prev_.comma) append_char(keys.shift ? '<' : ',');
-        if (keys.quote && !prev_.quote) append_char(keys.shift ? '"' : '\'');
-        if (keys.semicolon && !prev_.semicolon) append_char(keys.shift ? ':' : ';');
+        for (char c : typed_characters(keys, prev_)) append_char(c);
     }
 
     ChatOverlayState build_chat_state(const CoopNetworkManager& net, const LuaModHost* mods) const {

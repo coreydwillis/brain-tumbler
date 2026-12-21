@@ -1,0 +1,378 @@
+// Runs the brain menu's game script in Lua 5.4 against a stand-in for the game's own menu level, and
+// hosts and joins for real on this computer.
+#include "adapter/lua_bridge_script.h"
+#include "ui/brain_menu.h"
+
+extern "C" {
+#include "lauxlib.h"
+#include "lualib.h"
+}
+
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <thread>
+
+#define PSY_CHECK(cond)                                                                          \
+    do {                                                                                         \
+        if (!(cond)) {                                                                           \
+            std::cerr << "CHECK FAILED (" << __FILE__ << ":" << __LINE__ << "): " #cond "\n";     \
+            std::abort();                                                                        \
+        }                                                                                        \
+    } while (false)
+
+using namespace psycoop;
+
+namespace {
+
+// The parts of the brain level's script that the menu touches, from docs/in-game-menu.md
+constexpr const char* kLevel = R"lua(
+    PHYSICS_COLLIDEE = 1
+    paused, picked, triggers, raz = 0, 0, {}, "Stand"
+    function SpawnScript(class, name, code) return {name = name, code = code} end
+    function SetPhysicsFlag() end
+    function RegisterTriggerVolume(ls, name) triggers[name] = 1 end
+    function PauseMenuControlHandler(n) paused = n end
+    function MainMenuProcessSelection(n) picked = n end
+    function new_level(saved_game)
+        triggers = {tv_door1 = 1, tv_door4 = 1}
+        local ls = {Doors = {[1] = {}, [4] = {}}, DoorCrackedIdleAnim = {"a", "b", "c", "d"}, bStartPressed = 1}
+        if saved_game == 1 then
+            ls.Doors[2], ls.Doors[3], ls.bProfileExist = {}, {}, 1
+            triggers.tv_door2, triggers.tv_door3 = 1, 1
+        end
+        ls.setState = function(self, state) self.state_name = state end
+        ls.onItemSelected = function(self) self:setState('JumpToDoor') end
+        Global.levelScript = ls
+        return ls
+    end
+    function finish_jump()
+        local ls = Global.levelScript
+        if ls.state_name ~= 'JumpToDoor' then return end
+        MainMenuProcessSelection(ls.currentDoor)
+        PauseMenuControlHandler(0)
+        ls.state_name = nil
+    end
+    Global = {StringTable = {Global = {GLZZ001TO = "New Game", GLZZ004TO = "Press /AButton/ for Options"}},
+              player = {doNothing = function() raz = "Nothing" end, setNewAction = function(self, a) raz = a end}}
+)lua";
+
+class MenuGame final : public EngineAdapter {
+public:
+    MenuGame() : L(luaL_newstate()) {
+        luaL_requiref(L, "_G", luaopen_base, 1);
+        run(kLevel);
+        run(kSharedLuaHelperChunkMenu);
+    }
+    ~MenuGame() override { lua_close(L); }
+
+    void run(const std::string& code) {
+        if (luaL_dostring(L, code.c_str()) != LUA_OK) {
+            std::cerr << lua_tostring(L, -1) << "\n";
+            std::abort();
+        }
+    }
+    // The value of a Lua expression, as text
+    std::string get(const std::string& expr) {
+        run("__out = tostring(" + expr + ")");
+        lua_getglobal(L, "__out");
+        const std::string out = lua_tostring(L, -1);
+        lua_pop(L, 1);
+        return out;
+    }
+
+    bool initialize() override { return true; }
+    void shutdown() override {}
+    std::string get_current_level_code() const override { return level; }
+    PlayerState read_local_player_state() const override { return {}; }
+    bool ensure_remote_puppet(std::uint8_t, CharacterId) override { return true; }
+    void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
+    void despawn_remote_puppet(std::uint8_t) override {}
+    void apply_saved_progression(const SavedProgression&) override {}
+    void warp_to_level(const std::string& code) override { warped = code; }
+    bool execute_game_lua(const std::string& chunk) override {
+        if (chunk.find("brain_menu") != std::string::npos || chunk.find("menu_door") != std::string::npos) run(chunk);
+        return true;
+    }
+    int read_script_number(const char* name) const override {
+        lua_getglobal(L, name);
+        const int n = static_cast<int>(lua_tonumber(L, -1));
+        lua_pop(L, 1);
+        return n;
+    }
+
+    std::string level = "STMU";
+    std::string warped;
+    lua_State* L;
+};
+
+struct Player {
+    MenuGame game;
+    CoopNetworkManager net;
+    BrainMenu menu;
+    ChatOverlayState chat;
+    QuickMenuOverlayState list;
+    std::vector<CoopConfig> started;
+
+    explicit Player(CoopConfig cfg, int saved_game = 1) {
+        cfg.mode = "menu";
+        game.run("new_level(" + std::to_string(saved_game) + ")");
+        menu.configure(cfg, [this](const CoopConfig& c) {
+            started.push_back(c);
+            net.configure_world_entry(c.skip_intro, c.keep_cutscenes, c.start_level);
+            net.configure_lobby_options(c.server_name, c.lobby_password, c.public_listing);
+            if (c.mode == "host") return net.start_host(c.port, c.player_name);
+            return net.start_client(c.host_ip, c.port, c.player_name);
+        });
+        frames(3);
+    }
+    void frame(const OverlayKeySnapshot& keys = {}) {
+        chat = {};
+        list = {};
+        net.tick(game, 0.06f);
+        menu.tick(keys, 0.06f, net, game, chat, list);
+    }
+    void frames(int n) {
+        for (int i = 0; i < n; ++i) frame();
+    }
+    void press(bool OverlayKeySnapshot::*key) {
+        OverlayKeySnapshot k;
+        k.*key = true;
+        frame(k);
+        frame();
+    }
+    void type(const std::string& text) {
+        for (char c : text) {
+            OverlayKeySnapshot k;
+            if (c >= 'a' && c <= 'z') k.letters[static_cast<std::size_t>(c - 'a')] = true;
+            if (c >= '0' && c <= '9') k.digits[static_cast<std::size_t>(c - '0')] = true;
+            k.period = c == '.';
+            k.minus = c == '-';
+            k.semicolon = k.shift = c == ':';
+            frame(k);
+            frame();
+        }
+    }
+    void open_door(int door) {
+        game.run("Global.levelScript.currentDoor = " + std::to_string(door) + "; Global.levelScript:onItemSelected(1)");
+        frames(4);
+    }
+};
+
+CoopConfig base_config(std::uint16_t port) {
+    CoopConfig cfg;
+    cfg.port = port;
+    cfg.player_name = "Raz";
+    cfg.server_name = "Test Camp";
+    cfg.skip_intro = false; // hosting from the menu has to load the level anyway
+    return cfg;
+}
+
+void test_join_text() {
+    const auto at = [](const std::string& s) { return parse_join_target(s, "relay.example.com", 27779); };
+    auto t = at(" camp-482 ");
+    PSY_CHECK(t && t->room_code == "CAMP-482" && t->host == "relay.example.com" && t->port == 27779);
+    t = at("my-room");
+    PSY_CHECK(t && t->room_code == "my-room"); // someone's own code is kept as typed
+    t = at("CAMP-482@other.example.com:4000#ABCD-EFGH-JKMN-PQRS");
+    PSY_CHECK(t && t->room_code == "CAMP-482" && t->host == "other.example.com" && t->port == 4000 &&
+              t->fingerprint == "ABCDEFGHJKMNPQRS");
+    t = at("192.168.1.20");
+    PSY_CHECK(t && t->room_code.empty() && t->host == "192.168.1.20" && t->port == 27777);
+    t = at("play.example.com:28000");
+    PSY_CHECK(t && t->room_code.empty() && t->port == 28000);
+    t = at("psy-c0a8-0114-6c81");
+    PSY_CHECK(t && t->host == "192.168.1.20" && t->port == 27777);
+    for (const char* bad : {"", "   ", "1234", "a", "bad room", "1.2.3.4:0", "1.2.3.4:99999", "1.2.3.4:x", "PSY-12",
+                            "PSY-c0a8-0114-0000", "@host", "CAMP-482@", "CAMP-482@host#short", "host/path.com", "a|b.com"}) {
+        PSY_CHECK(!at(bad));
+    }
+    PSY_CHECK(!parse_join_target("CAMP-482", "", 27779)); // a bare code needs a server
+    const std::string code = random_room_code();
+    PSY_CHECK(at(code)->room_code == code);
+}
+
+void test_doors() {
+    for (int saved_game : {0, 1}) {
+        Player p(base_config(27950), saved_game);
+        MenuGame& g = p.game;
+        PSY_CHECK(g.get("Global.StringTable.Global.GLZZ001TO") == "Press /AButton/ to Host a Game");
+        PSY_CHECK(g.get("Global.StringTable.Global.GLZZ004TO") == "Press /AButton/ for Options");
+        // Doors 2 and 3 are there with and without a saved game
+        PSY_CHECK(g.get("Global.levelScript.Doors[2] and Global.levelScript.Doors[3] and triggers.tv_door2 and triggers.tv_door3") == "1");
+        PSY_CHECK(g.get("Global.levelScript.bProfileExist") == "1");
+
+        // Options is still the game's own
+        g.run("Global.levelScript.currentDoor = 4; Global.levelScript:onItemSelected(1)");
+        PSY_CHECK(g.get("Global.levelScript.state_name") == "JumpToDoor");
+        g.run("finish_jump()");
+        PSY_CHECK(g.get("picked") == "4");
+        p.frames(4);
+        PSY_CHECK(!p.menu.is_open());
+
+        // The others open a panel, and never reach New Game, Continue or Load
+        for (int door = 1; door <= 3; ++door) {
+            g.run("picked = 0");
+            p.open_door(door);
+            PSY_CHECK(p.menu.is_open() && p.list.open && !p.list.items.empty());
+            PSY_CHECK(g.get("paused") == "1" && g.get("raz") == "Nothing" && g.get("picked") == "0");
+            PSY_CHECK(g.get("Global.levelScript.state_name") == "nil");
+            // Raz isn't let go until the key is up, or the game would pick the door again
+            OverlayKeySnapshot esc;
+            esc.escape = true;
+            for (int i = 0; i < 6; ++i) p.frame(esc);
+            PSY_CHECK(!p.menu.is_open() && g.get("paused") == "1");
+            p.frames(4);
+            PSY_CHECK(g.get("paused") == "0" && g.get("raz") == "Stand");
+        }
+        PSY_CHECK(p.started.empty());
+
+        // Going back to the menu level makes a new script object
+        g.run("new_level(0)");
+        p.frames(4);
+        p.open_door(1);
+        PSY_CHECK(p.menu.is_open());
+    }
+}
+
+void test_held_key_and_player() {
+    Player p(base_config(27951));
+    // The key that picked the door is still down when the panel opens. It mustn't start hosting.
+    p.game.run("Global.levelScript.currentDoor = 1; Global.levelScript:onItemSelected(1)");
+    OverlayKeySnapshot enter;
+    enter.enter = true;
+    for (int i = 0; i < 8; ++i) p.frame(enter);
+    PSY_CHECK(p.menu.is_open() && p.started.empty());
+    p.frame();
+    p.press(&OverlayKeySnapshot::escape);
+    p.frames(4);
+
+    p.open_door(3);
+    p.press(&OverlayKeySnapshot::down);
+    PSY_CHECK(p.list.selected_index == 1);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(!p.menu.is_open() && p.menu.character() == CharacterRegistry::builtins()[1].short_name);
+}
+
+void test_online_choices() {
+    CoopConfig cfg = base_config(27952);
+    cfg.relay_host = "relay.example.com";
+    Player p(cfg);
+    p.open_door(1);
+    PSY_CHECK(p.list.items.size() == 3 && p.list.shortcuts[1] == "OFF"); // no room code: a local game
+    p.press(&OverlayKeySnapshot::down);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.items.size() == 4 && p.list.shortcuts[1] == "ON");
+    p.press(&OverlayKeySnapshot::up);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "host" && p.started[0].room_code.size() >= 7);
+}
+
+void test_host_and_join() {
+    Player host(base_config(27953));
+    host.open_door(1);
+    host.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(host.net.role() == NetworkRole::Host && !host.menu.is_open());
+    PSY_CHECK(host.game.get("Global.levelScript.state_name") == "JumpToDoor");
+    host.frames(20);
+    PSY_CHECK(host.game.warped.empty()); // not until he's through the door
+    host.game.run("finish_jump()");
+    host.frames(3);
+    PSY_CHECK(host.game.warped == "CAMA" && host.game.get("picked") == "0");
+    host.game.level = "CAMA";
+    host.frames(3);
+
+    // A second copy can't use the same port. The panel says so and stays open.
+    Player second(base_config(27953));
+    second.open_door(1);
+    second.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(second.menu.is_open() && second.net.role() == NetworkRole::Disconnected);
+    PSY_CHECK(second.list.subtitle.find("27953") != std::string::npos);
+    second.press(&OverlayKeySnapshot::escape);
+    second.frames(4);
+
+    second.open_door(2);
+    second.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(second.chat.open && !second.list.open);
+    second.type("nope");
+    second.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(second.menu.is_open() && second.chat.recent_lines[0].find("isn't") != std::string::npos);
+    for (int i = 0; i < 4; ++i) second.press(&OverlayKeySnapshot::backspace);
+    second.type("127.0.0.1:27953");
+    PSY_CHECK(second.chat.input_text == "127.0.0.1:27953");
+    second.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(second.started.back().mode == "client" && second.started.back().player_name == "Raz");
+    for (int i = 0; i < 100 && !second.net.is_connected(); ++i) {
+        host.frame();
+        second.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    PSY_CHECK(second.net.is_connected());
+    for (int i = 0; i < 10; ++i) {
+        host.frame();
+        second.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    PSY_CHECK(second.game.get("Global.levelScript.state_name") == "JumpToDoor" && second.game.warped.empty());
+    second.game.run("finish_jump()");
+    for (int i = 0; i < 60 && second.game.warped.empty(); ++i) {
+        host.frame();
+        second.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    PSY_CHECK(!second.game.warped.empty());
+
+    // Leaving goes back to the brain, and the same menu can host again
+    host.net.leave_multiplayer(host.game);
+    PSY_CHECK(host.game.warped == "STMU");
+    host.game.level = "STMU";
+    host.game.warped.clear();
+    host.game.run("new_level(1)");
+    host.frames(4);
+    host.open_door(1);
+    host.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(host.net.role() == NetworkRole::Host && host.started.size() == 2);
+    // If the jump never reports back, the game still loads
+    host.frames(180);
+    PSY_CHECK(host.game.warped == "CAMA");
+}
+
+void test_cancel_join() {
+    Player p(base_config(27954));
+    p.open_door(2);
+    p.press(&OverlayKeySnapshot::enter);
+    p.type("127.0.0.1:27999"); // nobody there
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.net.role() == NetworkRole::Client && p.list.title == "JOINING");
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.net.role() == NetworkRole::Disconnected);
+    p.frames(4);
+    PSY_CHECK(!p.menu.is_open() && !p.list.open && p.game.get("paused") == "0" && p.game.warped.empty());
+}
+
+void test_other_modes() {
+    CoopNetworkManager net;
+    MenuGame game;
+    game.run("new_level(1)");
+    BrainMenu menu;
+    menu.configure(base_config(27955), nullptr); // standby, host and client leave the menu alone
+    ChatOverlayState chat;
+    QuickMenuOverlayState list;
+    for (int i = 0; i < 5; ++i) menu.tick({}, 0.06f, net, game, chat, list);
+    PSY_CHECK(!menu.enabled() && !net.world_entry_held());
+    PSY_CHECK(game.get("Global.StringTable.Global.GLZZ001TO") == "New Game");
+}
+
+} // namespace
+
+int main() {
+    test_join_text();
+    test_doors();
+    test_held_key_and_player();
+    test_online_choices();
+    test_host_and_join();
+    test_cancel_join();
+    test_other_modes();
+    std::cout << "test_brain_menu: all passed\n";
+    return 0;
+}
