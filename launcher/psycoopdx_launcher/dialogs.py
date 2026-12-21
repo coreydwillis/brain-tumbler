@@ -2,6 +2,8 @@
 picker when Psychonauts isn't found. Everything else is in the game's own menu.
 
 Without GTK (a server, or a missing package) the message goes to stderr and no folder is picked.
+GTK 4.10 and newer get Gtk.AlertDialog and Gtk.FileDialog. Older GTK 4 (Ubuntu 22.04 has 4.6) gets
+Gtk.MessageDialog and Gtk.FileChooserNative, which do the same with an older look.
 """
 from __future__ import annotations
 
@@ -45,11 +47,22 @@ def _run(build) -> object:
     return result[0]
 
 
+def _new_dialogs(Gtk) -> bool:
+    return hasattr(Gtk, "AlertDialog") and hasattr(Gtk, "FileDialog")
+
+
 def show_error(text: str) -> None:
     print(f"PsyCoopDX: {text}", file=sys.stderr)
 
     def build(app, finish) -> None:
         _Gio, _GLib, Gtk = _gtk()
+        if not _new_dialogs(Gtk):
+            old = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
+                                    text="Couldn't start Psychonauts", secondary_text=text)
+            old.set_application(app)
+            old.connect("response", lambda d, r: (d.destroy(), finish(None)))
+            old.present()
+            return
         dialog = Gtk.AlertDialog(message="Couldn't start Psychonauts", detail=text, buttons=["Close"])
         dialog.choose(None, None, lambda d, r: finish(None))
 
@@ -62,6 +75,18 @@ def choose_game_folder() -> Path | None:
 
     def build(app, finish) -> None:
         _Gio, GLib, Gtk = _gtk()
+        if not _new_dialogs(Gtk):
+            chooser = Gtk.FileChooserNative(title="PsyCoopDX couldn't find Psychonauts. Choose its folder",
+                                            action=Gtk.FileChooserAction.SELECT_FOLDER, accept_label="Choose Folder")
+
+            def chosen(dialog, response) -> None:
+                folder = dialog.get_file() if response == Gtk.ResponseType.ACCEPT else None
+                finish(Path(folder.get_path()) if folder and folder.get_path() else None)
+
+            chooser.connect("response", chosen)
+            app.chooser = chooser  # keep it alive until it answers
+            chooser.show()
+            return
         ask = Gtk.AlertDialog(
             message="Where is Psychonauts?",
             detail="PsyCoopDX couldn't find Psychonauts. Choose the folder that has the game in it.",

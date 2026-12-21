@@ -45,7 +45,9 @@ enum PsyCoopDXMain {
         _ = DiscordJoin.registerLaunchHandler()
         if discordLaunch && join == nil { join = Starter.waitForDiscordInvite() }
 
-        if Starter.updateIfWanted() { exit(0) }
+        // An update reopens PsyCoopDX without the link, so a start that joins a room skips it this
+        // time. The next plain start installs it.
+        if join == nil && Starter.updateIfWanted() { exit(0) }
         guard let appURL = gameApp() else { exit(1) }
         if let error = Starter.startGame(appURL: appURL, join: join) {
             alert("Couldn't start Psychonauts", error)

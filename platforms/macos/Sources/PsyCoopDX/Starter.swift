@@ -162,6 +162,7 @@ enum Starter {
             compactHud: d.bool(forKey: "psycoop.compactHud")
         )
         cfg.relayOnly = (d.object(forKey: "psycoop.relayOnly") as? Bool) ?? true
+        cfg.publicListing = (d.object(forKey: "psycoop.publicListing") as? Bool) ?? true
         cfg.joinInvite = join ?? ""
         do {
             try GameLauncher.launch(appURL: appURL, config: cfg)
