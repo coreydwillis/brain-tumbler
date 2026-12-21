@@ -442,17 +442,16 @@ private:
     float br_zone_radius_ = 2800.0f;
     Vec3 br_zone_center_{};
     float br_storm_tick_accum_ = 0.0f;
+    std::array<float, kMaxPlayers> br_storm_damage_accum_{};
     float br_survive_accum_ = 0.0f;
     bool br_shrink_half_announced_ = false;
     bool br_shrink_final_announced_ = false;
     std::array<float, kMaxPlayers> br_prev_hp_{};
     std::array<float, kMaxPlayers> br_storm_exposure_sec_{};
-    std::array<std::string, kMaxPlayers> br_hit_by_{};
-    std::array<float, kMaxPlayers> br_hit_age_sec_{};
+    std::string br_local_hit_;
+    float br_local_hit_age_sec_ = 0.0f;
     std::array<bool, kMaxPlayers> br_downed_{};
     std::array<std::uint32_t, kMaxPlayers> br_down_count_{};
-    std::array<float, kMaxPlayers> br_attack_age_sec_{};    // since the host saw this player attack
-    std::array<std::uint8_t, kMaxPlayers> br_attacker_{};   // from br_hit_by_, 0xFF when nobody
     std::array<float, kMaxPlayers> away_sec_{};
     float br_load_wait_sec_ = 0.0f;
     std::int64_t br_storm_tick_ = 0;

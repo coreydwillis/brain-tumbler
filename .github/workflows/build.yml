@@ -77,7 +77,7 @@ jobs:
           path: out/PsyCoopDX_*_Linux.flatpak
           if-no-files-found: error
 
-  build-windows:
+  build-win32:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

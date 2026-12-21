@@ -10,7 +10,7 @@ UDP loses packets, and the PsyNet relay drops anything over 400 packets a second
 
 - **Messages that must arrive**, such as chat, world events, sync tables and level changes, are numbered and resent until the other game confirms them. They arrive once and in order.
 - **Player and NPC positions** are sent once. A newer player position replaces one still waiting.
-- **Everything is bundled.** Up to 1,200 bytes of messages share one packet, 30 times a second. Over the relay, a host sends at most 330 packets a second and takes turns between players when there isn't room. Players on 1.6.0 or older get plain packets, so the host skips some of their position updates instead when the limit is close.
+- **Everything is bundled.** Up to 1,200 bytes of messages share one packet, 30 times a second. Over the relay, the host uses a 330-packet-per-second budget and takes turns between players when there isn't room. Players on 1.6.0 or older get plain packets. When the budget runs low, the host queues their control messages in order and skips position updates.
 - **A full queue ends the connection.** If the other game stops confirming messages, the host disconnects that player, and a guest connects again.
 
 Joining, leaving and kicking don't use the channel, because it doesn't exist yet or is about to close.
