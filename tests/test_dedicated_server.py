@@ -136,7 +136,10 @@ class CliTests(unittest.TestCase):
                 self.assertTrue(re.match(r"^[A-Z]+-[A-Z0-9]{8}$", shown["room_code"]))
 
                 self.assertEqual(server.main(["--send", "/mode tag"]), 1)   # no server running yet
-                server.Console(Path(td) / "console").prepare()
+                con = server.Console(Path(td) / "console")
+                con.prepare()
+                self.assertEqual(server.main(["--send", "/mode tag"]), 1)   # folder left from a stopped run
+                con.mark_running(os.getpid())
                 with redirect_stdout(io.StringIO()):
                     self.assertEqual(server.main(["--send", "/mode tag"]), 0)
                 cmds = list((Path(td) / "console").glob("*.cmd"))
@@ -145,6 +148,28 @@ class CliTests(unittest.TestCase):
                 with redirect_stdout(out):
                     self.assertEqual(server.main(["--status"]), 0)
                 self.assertIn("No status yet", out.getvalue())
+                # A second server refuses to start while the first is live, and leaves its files alone
+                with mock.patch.object(server.sys, "platform", "linux"), \
+                        mock.patch.object(server, "resolve_game_dir", side_effect=AssertionError("must not launch")):
+                    self.assertEqual(server.main([]), 1)
+                self.assertEqual(len(list((Path(td) / "console").glob("*.cmd"))), 1)
+                self.assertTrue(con.is_live())
+                con.mark_stopped()
+                self.assertFalse(con.is_live())
+                self.assertEqual(server.main(["--status"]), 1)
+
+    def test_room_code_matches_what_the_game_uses(self):
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(SystemExit):
+                server.persistent_room_code(Path(td), "MY ROOM")
+            self.assertEqual(server.persistent_room_code(Path(td), "MY-ROOM_1"), "MY-ROOM_1")
+
+    def test_lan_mode_ignores_relay_rules(self):
+        st = server.ServerSettings()
+        st.directory = ""
+        st.rules = {"relay_host": "evil.example", "relay_port": "1", "room_code": "X", "friendly_fire": "true"}
+        cfg = server.build_config(st, Path("/tmp/c"))
+        self.assertEqual((cfg.relay_host, cfg.room_code), ("", ""))
 
 
 if __name__ == "__main__":
