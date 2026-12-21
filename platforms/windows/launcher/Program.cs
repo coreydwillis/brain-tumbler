@@ -43,15 +43,17 @@ namespace PsyCoopDX
                 || string.Equals(a, "--navigation-test", StringComparison.OrdinalIgnoreCase));
 
             // Without --launcher, PsyCoopDX starts the game on its own multiplayer menu, after any
-            // update the player wants. A join from Discord or an invite still opens the window.
-            bool window = !LauncherForm.AutomaticChecks || joinInvite != null
+            // update the player wants. A psycoop:// link or --join goes to the game too, which joins it
+            // from the menu. A join from Discord still opens the window, because its invite arrives later
+            // on Discord's pipe.
+            bool window = !LauncherForm.AutomaticChecks
                 || args.Any(a => string.Equals(a, "--launcher", StringComparison.OrdinalIgnoreCase) || DiscordJoin.IsDiscordLaunchArg(a));
             string startError = null;
             if (!window)
             {
                 if (Starter.UpdateIfWanted()) return 0;
                 using (var hidden = new LauncherForm(null, gameDir))
-                    startError = hidden.StartInGameMenu();
+                    startError = hidden.StartInGameMenu(joinInvite);
                 if (startError == null) return 0;
             }
 

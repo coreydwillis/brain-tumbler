@@ -1975,7 +1975,8 @@ namespace PsyCoopDX
 
         // The starter's way in: start the game on its own multiplayer menu with the saved settings,
         // without showing this window. Returns why it couldn't, or null once the game is starting.
-        public string StartInGameMenu()
+        // `joinInvite` is a psycoop:// link or invite from --join. The game joins it once its menu loads.
+        public string StartInGameMenu(string joinInvite = null)
         {
             try
             {
@@ -1987,6 +1988,7 @@ namespace PsyCoopDX
             var opts = CollectBaseOptions("host");
             opts.Mode = "menu";
             opts.Password = tbHostPassword.Text;
+            opts.JoinInvite = joinInvite ?? "";
             var hp = PsyCoopCore.ParseRelayHostPort(ActiveDirectoryServer(), 27779);
             if (hp != null)
             {

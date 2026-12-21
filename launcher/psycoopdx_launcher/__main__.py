@@ -3382,14 +3382,15 @@ def main(argv: list[str] | None = None) -> int:
     uri = None if (args.uri and discord_join.is_discord_launch_arg(args.uri)) else args.uri
     join_arg = args.join or uri
     # Without --launcher, start the game on its own multiplayer menu, after any update the player
-    # wants (starter.py). A join from Discord or an invite still opens the window.
+    # wants (starter.py). A psycoop:// link or --join goes to the game too, which joins it from the
+    # menu. A join from Discord still opens the window, because its invite arrives later over IPC.
     start_error = None
-    if not (args.launcher or join_arg or discord_launch):
+    if not (args.launcher or discord_launch):
         from . import starter
 
         if starter.update_if_wanted():
             return 0
-        start_error = starter.start_game(args.game_dir)
+        start_error = starter.start_game(args.game_dir, join_arg)
         if start_error is None:
             return 0
     return run_gui(args.game_dir, theme_override=args.theme, initial_join=join_arg, start_error=start_error)

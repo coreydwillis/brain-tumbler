@@ -104,6 +104,7 @@ public:
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string& code) override { warped = code; }
+    void show_hud_message(const std::string& message) override { hud.push_back(message); }
     bool set_local_character(CharacterId c) override {
         if (!has_player) return false;
         shown.push_back(c);
@@ -122,6 +123,7 @@ public:
 
     std::string level = "STMU";
     std::string warped;
+    std::vector<std::string> hud;
     bool has_player = new_games_have_raz;
     std::vector<CharacterId> shown;
     lua_State* L;
@@ -209,8 +211,14 @@ void test_join_text() {
     PSY_CHECK(t && t->room_code.empty() && t->port == 28000);
     t = at("psy-c0a8-0114-6c81");
     PSY_CHECK(t && t->host == "192.168.1.20" && t->port == 27777);
+    t = at("psycoop://play.example.com:4000/CAMP-482/");
+    PSY_CHECK(t && t->room_code == "CAMP-482" && t->host == "play.example.com" && t->port == 4000);
+    t = at("Join my PsyCoopDX room. Paste this in Join Game: PSYCOOP://relay.example.com/my-room#ABCD-EFGH-JKMN-PQRS");
+    PSY_CHECK(t && t->room_code == "my-room" && t->port == 27779 && t->fingerprint == "ABCDEFGHJKMNPQRS");
     for (const char* bad : {"", "   ", "1234", "a", "bad room", "1.2.3.4:0", "1.2.3.4:99999", "1.2.3.4:x", "PSY-12",
-                            "PSY-c0a8-0114-0000", "@host", "CAMP-482@", "CAMP-482@host#short", "host/path.com", "a|b.com"}) {
+                            "PSY-c0a8-0114-0000", "@host", "CAMP-482@", "CAMP-482@host#short", "host/path.com", "a|b.com",
+                            "psycoop://", "psycoop://host.com", "psycoop://host.com/", "psycoop://host.com/1234",
+                            "psycoop://bad host/CAMP-482"}) {
         PSY_CHECK(!at(bad));
     }
     PSY_CHECK(!parse_join_target("CAMP-482", "", 27779)); // a bare code needs a server
@@ -458,6 +466,29 @@ void test_no_dedicated_from_menu() {
     p.open_door(kHostDoor);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.started.size() == 1 && !p.started[0].dedicated_server && !p.started[0].dedicated_host);
+}
+
+void test_join_from_invite() {
+    CoopConfig cfg = base_config(27966);
+    cfg.relay_host = "127.0.0.1";
+    cfg.relay_port = 27779;
+    cfg.join_invite = "psycoop://127.0.0.1:27966/CAMP-482";
+    Player p(cfg);
+    p.frames(5);
+    PSY_CHECK(p.started.size() == 1 && p.started[0].mode == "client" && p.started[0].room_code == "CAMP-482" &&
+              p.started[0].relay_port == 27966);
+    PSY_CHECK(p.list.title == "JOINING");
+    PSY_CHECK(p.menu.choices().join_invite.empty()); // joined once, not again after leaving
+    p.press(&OverlayKeySnapshot::escape);
+    p.frames(5);
+    PSY_CHECK(p.started.size() == 1);
+
+    cfg.join_invite = "not an invite!";
+    Player q(cfg);
+    q.frames(5);
+    PSY_CHECK(q.started.empty());
+    PSY_CHECK(std::find(q.game.hud.begin(), q.game.hud.end(),
+                        "[psycoopdx] Couldn't read the invite PsyCoopDX was opened with.") != q.game.hud.end());
 }
 
 void test_private_ip_from_launcher() {
@@ -783,6 +814,7 @@ int main() {
     test_story_world();
     test_boss_rush_start();
     test_private_ip_from_launcher();
+    test_join_from_invite();
     test_no_dedicated_from_menu();
     test_options_and_help();
     test_join_browser();

@@ -149,15 +149,18 @@ def menu_config(prefs: dict, directory: str) -> LauncherConfig:
     return cfg
 
 
-def start_game(game_dir_arg: str | None) -> str | None:
+def start_game(game_dir_arg: str | None, join: str | None = None) -> str | None:
     """Starts the game on its menu and waits for it, because a Flatpak sandbox ends with this
-    process. Returns why it couldn't start, or None once the game has run."""
+    process. `join` is a psycoop:// link or invite the game joins once its menu loads.
+    Returns why it couldn't start, or None once the game has run."""
     prefs = load_launcher_prefs()
     game_dir = resolve_game_dir(game_dir_arg or prefs.get("game_dir") or None)
     if not ((game_dir / "Psychonauts").is_file() or (game_dir / "Psychonauts.exe").is_file()):
         return "Psychonauts wasn't found. Choose its folder in the launcher, then choose In-Game Menu."
     try:
-        proc = launch_psychonauts(game_dir, menu_config(prefs, discover_directory()))
+        cfg = menu_config(prefs, discover_directory())
+        cfg.join = (join or "").strip()
+        proc = launch_psychonauts(game_dir, cfg)
     except Exception as exc:  # noqa: BLE001
         return str(exc)
     proc.wait()
