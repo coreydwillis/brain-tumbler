@@ -441,12 +441,11 @@ DiscordPresenceState DiscordPresence::compute_state(const CoopNetworkManager& ne
         // IP would hand out the host's home address, and a relay that failed to resolve isn't in use.
         st.join_secret = build_discord_join_secret(settings_.relay_host, settings_.relay_port, net.room_code());
     }
-    if (!st.join_secret.empty()) {
-        st.party_id = party_id_;
-        st.party_size = connected < 1 ? 1 : connected;
-        st.party_max = static_cast<int>(kMaxPlayers);
-        st.party_public = st.is_host && settings_.public_listing;
-    }
+    // Every session shows its player count; only a joinable one can be public
+    st.party_id = party_id_;
+    st.party_size = connected < 1 ? 1 : connected;
+    st.party_max = static_cast<int>(kMaxPlayers);
+    st.party_public = !st.join_secret.empty() && st.is_host && settings_.public_listing;
     return st;
 }
 
