@@ -7726,7 +7726,7 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         local text = Global and Global.StringTable and Global.StringTable.Global
         if text and text.GLZZ001TO ~= "Press /AButton/ to Join a Game" then
             text.GLZZ001TO = "Press /AButton/ to Join a Game"
-            text.GLZZ002TO = "Press /AButton/ to Choose a Character"
+            text.GLZZ002TO = "Press /AButton/ for Character & Options"
             text.GLZZ003TO = "Press /AButton/ to Host a Game"
         end
         local ls = Global and Global.levelScript

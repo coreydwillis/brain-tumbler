@@ -156,6 +156,10 @@ public:
     // Where the menu keeps the player's choices between launches. Empty keeps nothing. Call before
     // configure().
     void set_settings_file(std::string path) { settings_file_ = std::move(path); }
+    // Where the starter writes what it found when it checked for updates. Empty shows nothing.
+    void set_update_status_file(std::string path) { update_file_ = std::move(path); }
+    // The PsyNet server to use when psycoopdx.ini and the launcher name none, as host:port
+    void set_default_directory(std::string spec) { default_directory_ = std::move(spec); }
 
     void configure(const CoopConfig& cfg, StartFn start) {
         enabled_ = is_menu_mode(cfg);
@@ -163,7 +167,15 @@ public:
         start_ = std::move(start);
         online_ = uses_relay(cfg);
         public_ = cfg.public_listing;
-        if (enabled_) load_choices();
+        if (enabled_) {
+            if (cfg_.relay_host.empty() && !default_directory_.empty()) {
+                parse_menu_host_port(default_directory_, cfg_.relay_host, cfg_.relay_port, 27779);
+            }
+            launcher_relay_host_ = cfg_.relay_host;
+            launcher_relay_port_ = cfg_.relay_port;
+            load_choices();
+            update_ = load_update_status(update_file_);
+        }
     }
 
     bool enabled() const { return enabled_; }
@@ -188,6 +200,11 @@ public:
             else if (!level.empty()) net.hold_world_entry(false);
             prev_ = keys;
             return;
+        }
+
+        if (!told_update_ && adapter.is_lua_ready()) {
+            told_update_ = true;
+            if (const std::string note = update_note(); !note.empty()) adapter.show_hud_message("[psycoopdx] " + note);
         }
 
         // Leaving a session puts Raz back on the brain, so show the player's character again
@@ -263,15 +280,16 @@ public:
 
 private:
     enum class State { Idle, Connecting, Jumping, Entering };
-    enum class Panel { None, Host, Rules, JoinOnline, JoinLocal, Typing, Player };
+    enum class Panel { None, Host, Rules, JoinOnline, JoinLocal, Typing, Player, Options, Help, HelpPage };
     // What the Typing panel is for
-    enum class Field { Code, Name, RoomName, Password };
+    enum class Field { Code, Name, RoomName, Password, Port, Server };
     enum class Action {
         StartHost, CycleMode, CycleWorld, ToggleStory, ToggleOnline, TogglePublic, EditRoomName, EditPassword,
-        OpenRules, StepRule, SwitchServerList, TypeCode, JoinOnline, JoinLan, EditName, PickCharacter, Back
+        OpenRules, StepRule, OpenOptions, ToggleOption, EditPort, EditServer, ToggleAutoUpdate, InstallNextStart,
+        OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, JoinOnline, JoinLan, EditName, PickCharacter, Back
     };
     static constexpr int kFirstLobbyRow = 2;
-    static constexpr int kFirstCharacterRow = 1; // after Your Name
+    static constexpr int kFirstCharacterRow = 3; // after Your Name, Options and Help
     struct Row {
         std::string label;
         std::string badge;
@@ -362,6 +380,25 @@ private:
                 if (rule_applies(all[i], mode)) out.push_back({all[i].label, rule_shown(all[i], cfg_), Action::StepRule, i});
             }
             out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::Options) {
+            for (std::size_t i = 0; i < kOptionCount; ++i) {
+                out.push_back({kOptionLabels[i], option(i) ? "ON" : "OFF", Action::ToggleOption, i});
+            }
+            out.push_back({"Game Port: " + std::to_string(cfg_.port), "", Action::EditPort});
+            out.push_back({"PsyNet Server: " + server_text(), "", Action::EditServer});
+            out.push_back({"Automatic Updates", auto_update_ ? "ON" : "OFF", Action::ToggleAutoUpdate});
+            if (update_available() && !auto_update_) {
+                out.push_back({"Install " + update_.latest + " Next Start", install_update_ == update_.latest ? "ON" : "OFF",
+                               Action::InstallNextStart});
+            }
+            out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::Help) {
+            for (std::size_t i = 0; i < help_pages().size(); ++i) {
+                out.push_back({help_pages()[i].first, "", Action::OpenHelpPage, i});
+            }
+            out.push_back({"Back", "", Action::Back});
+        } else if (panel_ == Panel::HelpPage) {
+            for (const auto& [line, keys] : help_pages()[help_page_].second) out.push_back({line, keys, Action::Back});
         } else if (panel_ == Panel::JoinOnline || panel_ == Panel::JoinLocal) {
             const bool online = panel_ == Panel::JoinOnline;
             out.push_back({online ? "Local Servers" : "Online Servers", "", Action::SwitchServerList});
@@ -384,6 +421,8 @@ private:
             out.push_back({"Back", "", Action::Back});
         } else if (panel_ == Panel::Player) {
             out.push_back({"Your Name: " + cfg_.player_name, "", Action::EditName});
+            out.push_back({"Options", update_available() ? "UPDATE" : "", Action::OpenOptions});
+            out.push_back({"Help", "", Action::OpenHelp});
             const auto& all = CharacterRegistry::builtins();
             for (std::size_t i = 0; i < all.size(); ++i) {
                 out.push_back({all[i].display_name, all[i].short_name == cfg_.character ? "PICKED" : "",
@@ -424,6 +463,9 @@ private:
         const Row& row = list[static_cast<std::size_t>(selected_)];
         if ((back || (confirm && row.action == Action::Back)) && panel_ == Panel::Rules) {
             back_to_host(adapter);
+        } else if ((back || (confirm && row.action == Action::Back)) &&
+                   (panel_ == Panel::Options || panel_ == Panel::Help || panel_ == Panel::HelpPage)) {
+            back_from_sub_panel(adapter);
         } else if (back) {
             leave_panel(adapter);
         } else if (up || down) {
@@ -469,6 +511,99 @@ private:
         adapter.play_sound_cue("MenuLetterToggle");
     }
 
+    static constexpr std::size_t kOptionCount = 5;
+    static constexpr const char* kOptionLabels[kOptionCount] = {
+        "Psychic Compass Radar", "Compact HUD", "Discord Status", "Discord Join Buttons", "Keep My IP Private"};
+    bool option(std::size_t i) const {
+        switch (i) {
+        case 0: return cfg_.show_radar;
+        case 1: return cfg_.compact_hud;
+        case 2: return cfg_.discord_presence;
+        case 3: return cfg_.discord_invites;
+        default: return relay_only_;
+        }
+    }
+    void set_option(std::size_t i, bool on) {
+        switch (i) {
+        case 0: cfg_.show_radar = on; break;
+        case 1: cfg_.compact_hud = on; break;
+        case 2: cfg_.discord_presence = on; break;
+        case 3: cfg_.discord_invites = on; break;
+        default:
+            relay_only_ = on;
+            set_relay_only(on);
+            break;
+        }
+    }
+    std::string server_text() const {
+        if (!psynet_server_.empty()) return psynet_server_;
+        return cfg_.relay_host + ":" + std::to_string(cfg_.relay_port) + " (default)";
+    }
+    // The player's own PsyNet server, or the launcher's or the built-in one when they have none
+    void apply_psynet_server() {
+        cfg_.relay_host = launcher_relay_host_;
+        cfg_.relay_port = launcher_relay_port_;
+        if (!psynet_server_.empty()) parse_menu_host_port(psynet_server_, cfg_.relay_host, cfg_.relay_port, 27779);
+        online_ = online_ && !cfg_.relay_host.empty();
+    }
+    bool update_available() const { return update_.state == "available" && !update_.latest.empty(); }
+    // A line about updates for the player, or nothing
+    std::string update_note() const {
+        if (update_.state == "installed" && !update_.current.empty()) return "Updated to " + update_.current + ".";
+        if (!update_available()) return {};
+        if (auto_update_) return update_.latest + " is ready. It installs the next time you start PsyCoopDX.";
+        return update_.latest + " is out. Turn on Automatic Updates in Options to install it.";
+    }
+
+    using HelpPage = std::pair<std::string, std::vector<std::pair<std::string, std::string>>>;
+    static const std::vector<HelpPage>& help_pages() {
+#if defined(__APPLE__)
+        static const char* k[] = {"OPT+2", "OPT+3 OR /", "B", "OPT+4", "OPT+5", "OPT+6", "OPT+7", "OPT+8", "OPT+9", "OPT+0", "OPT+DEL"};
+#else
+        static const char* k[] = {"F2", "F3 OR /", "B", "F4", "F5", "F6", "F7", "F8", "TAB OR F9", "F10", "F12"};
+#endif
+        static const std::vector<HelpPage> pages = {
+            {"How to Play Together",
+             {{"Join a Game: pick a room from the online list, a local game,", ""},
+              {"or type a room code, an invite or an address.", ""},
+              {"Host a Game: pick a mode and world, then Start Hosting.", ""},
+              {"Online rooms get a code like CAMP-482 to share with friends.", ""},
+              {"Choose a Character: your look, name, Options and this Help.", ""},
+              {"Leave a game any time to come back to the brain.", ""}}},
+            {"Hotkeys",
+             {{"Quick menu and character browser", k[0]},
+              {"Chat and commands", k[1]},
+              {"Emote wheel", k[2]},
+              {"Quick emote and rally", k[3]},
+              {"Drop a waypoint ping", k[4]},
+              {"Next character", k[5]},
+              {"Warp to a teammate", k[6]},
+              {"Bring everyone to you (host)", k[7]},
+              {"Players, ping and scores", k[8]},
+              {"Start or restart a round (host)", k[9]},
+              {"Leave the game (press twice)", k[10]}}},
+            {"Chat Commands",
+             {{"Type /help in chat for every command.", ""},
+              {"/char <name> or /char random", "CHARACTER"},
+              {"/tp <player>, /unstuck", "MOVING"},
+              {"/mode <name>, /vote <mode>", "MODES"},
+              {"/ready, /readycheck", "ROUNDS"},
+              {"/w <player> <message>, /players", "PLAYERS"},
+              {"/invite", "SHARE"},
+              {"/radar, /compacthud, /photo", "HUD"},
+              {"/kick, /ban, /lock (host)", "HOST"}}},
+        };
+        return pages;
+    }
+
+    void back_from_sub_panel(EngineAdapter& adapter) {
+        const Panel from = panel_;
+        panel_ = from == Panel::HelpPage ? Panel::Help : Panel::Player;
+        selected_ = from == Panel::HelpPage ? static_cast<int>(help_page_) : (from == Panel::Options ? 1 : 2);
+        error_.clear();
+        adapter.play_sound_cue("MenuCancel");
+    }
+
     void step(std::size_t rule, int by, EngineAdapter& adapter) {
         step_rule(menu_rules()[rule], cfg_, by);
         save_choices();
@@ -505,6 +640,39 @@ private:
         case Action::StepRule:
             step(row.index, 1, adapter);
             return;
+        case Action::OpenOptions:
+            panel_ = Panel::Options;
+            selected_ = 0;
+            error_.clear();
+            break;
+        case Action::OpenHelp:
+            panel_ = Panel::Help;
+            selected_ = 0;
+            error_.clear();
+            break;
+        case Action::OpenHelpPage:
+            panel_ = Panel::HelpPage;
+            help_page_ = row.index;
+            selected_ = 0;
+            break;
+        case Action::ToggleOption:
+            set_option(row.index, !option(row.index));
+            save_choices();
+            break;
+        case Action::ToggleAutoUpdate:
+            auto_update_ = !auto_update_;
+            save_choices();
+            break;
+        case Action::InstallNextStart:
+            install_update_ = install_update_ == update_.latest ? std::string() : update_.latest;
+            save_choices();
+            break;
+        case Action::EditPort:
+            start_typing(Field::Port, std::to_string(cfg_.port));
+            break;
+        case Action::EditServer:
+            start_typing(Field::Server, psynet_server_);
+            break;
         case Action::EditRoomName:
             start_typing(Field::RoomName, cfg_.server_name);
             break;
@@ -585,6 +753,25 @@ private:
                 return;
             }
             cfg_.player_name = name;
+        } else if (field_ == Field::Port) {
+            const auto port = parse_menu_port(trim_copy(typed_));
+            if (!port || *port < 1024) {
+                error_ = "Use a port from 1024 to 65535.";
+                adapter.play_sound_cue("AlertDefault");
+                return;
+            }
+            cfg_.port = *port;
+        } else if (field_ == Field::Server) {
+            const std::string text = clean_menu_text(typed_, 80);
+            std::string host;
+            std::uint16_t port = 27779;
+            if (!text.empty() && !parse_menu_host_port(text, host, port, 27779)) {
+                error_ = "Use a name or address, with an optional port, such as psynet.example.com:27779.";
+                adapter.play_sound_cue("AlertDefault");
+                return;
+            }
+            psynet_server_ = text;
+            apply_psynet_server();
         } else if (field_ == Field::RoomName) {
             cfg_.server_name = clean_menu_text(typed_, 48);
         } else {
@@ -714,11 +901,23 @@ private:
         if (WorldRegistry::builtins()[world_index(c.start_level)].code == c.start_level) cfg_.start_level = c.start_level;
         cfg_.server_name = c.server_name;
         cfg_.keep_cutscenes = c.keep_cutscenes;
-        online_ = c.play_online && !cfg_.relay_host.empty();
         public_ = c.public_listing;
+        psynet_server_ = c.psynet_server;
+        apply_psynet_server();
+        online_ = c.play_online && !cfg_.relay_host.empty();
+        relay_only_ = c.relay_only;
+        set_relay_only(relay_only_);
+        auto_update_ = c.auto_update;
+        install_update_ = c.install_update;
         for (const auto& [key, value] : c.rules) {
             for (const auto& rule : menu_rules()) {
                 if (key == rule.key) set_rule(rule, cfg_, value);
+            }
+            for (const auto& rule : menu_option_rules()) {
+                if (key == rule.key) set_rule(rule, cfg_, value);
+            }
+            if (key == "port") {
+                if (const auto port = parse_menu_port(value); port && *port >= 1024) cfg_.port = *port;
             }
         }
     }
@@ -734,7 +933,13 @@ private:
         c.keep_cutscenes = cfg_.keep_cutscenes;
         c.play_online = online_;
         c.public_listing = public_;
+        c.psynet_server = psynet_server_;
+        c.relay_only = relay_only_;
+        c.auto_update = auto_update_;
+        c.install_update = install_update_;
         for (const auto& rule : menu_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
+        for (const auto& rule : menu_option_rules()) c.rules.emplace_back(rule.key, rule_value(rule, cfg_));
+        c.rules.emplace_back("port", std::to_string(cfg_.port));
         save_menu_choices(settings_file_, c);
     }
     void reset_online_list() {
@@ -826,12 +1031,15 @@ private:
     void draw(ChatOverlayState& out_chat, QuickMenuOverlayState& out_menu) const {
         out_menu = QuickMenuOverlayState{};
         if (panel_ == Panel::Typing) {
-            static constexpr const char* kTitles[] = {"JOIN BY CODE", "YOUR NAME", "ROOM NAME", "ROOM PASSWORD"};
+            static constexpr const char* kTitles[] = {"JOIN BY CODE", "YOUR NAME", "ROOM NAME", "ROOM PASSWORD", "GAME PORT",
+                                                      "PSYNET SERVER"};
             static constexpr const char* kHelp[] = {
                 "Room code, invite or address, such as CAMP-482",
                 "The name other players see, up to 32 letters",
                 "The name in the server list. Leave it empty to use your own name.",
-                "Players need this to join. Leave it empty for an open room."};
+                "Players need this to join. Leave it empty for an open room.",
+                "The UDP port for local and direct games. The usual one is 27777.",
+                "A PsyNet server as name:port. Leave it empty for the usual one."};
             const auto f = static_cast<std::size_t>(field_);
             out_chat = ChatOverlayState{};
             out_chat.open = true;
@@ -851,6 +1059,15 @@ private:
             out_menu.title = "HOST A GAME";
             out_menu.subtitle = who + "  |  " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].blurb;
             out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT CHANGE | ENTER PICK | ESC BACK";
+        } else if (panel_ == Panel::Options) {
+            out_menu.title = "OPTIONS";
+            out_menu.subtitle = update_note().empty()
+                                    ? (update_.current.empty() ? std::string("Saved for next time") : "PsyCoopDX " + update_.current)
+                                    : update_note();
+        } else if (panel_ == Panel::Help || panel_ == Panel::HelpPage) {
+            out_menu.title = panel_ == Panel::Help ? "HELP" : "HELP / " + help_pages()[help_page_].first;
+            out_menu.subtitle = "Esc goes back";
+            out_menu.footer_hint = "UP/DOWN SCROLL | ESC BACK";
         } else if (panel_ == Panel::Rules) {
             out_menu.title = "HOST A GAME / RULES";
             out_menu.subtitle = "Rules for " + GameModeManager::builtin_modes()[mode_index(cfg_.gamemode)].name;
@@ -888,6 +1105,17 @@ private:
 
     bool enabled_ = false;
     std::string settings_file_;
+    std::string update_file_;
+    std::string default_directory_;
+    UpdateStatus update_;
+    bool told_update_ = false;
+    std::string psynet_server_;
+    std::string launcher_relay_host_;
+    std::uint16_t launcher_relay_port_ = 27779;
+    bool relay_only_ = false;
+    bool auto_update_ = true;
+    std::string install_update_;
+    std::size_t help_page_ = 0;
     CoopConfig cfg_;
     StartFn start_;
     State state_ = State::Idle;
