@@ -12,6 +12,8 @@
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 namespace psycoop {
 
@@ -25,6 +27,8 @@ struct MenuChoices {
     bool keep_cutscenes = false;
     bool play_online = false;
     bool public_listing = true;
+    // Host rules, as psycoopdx.ini keys and values. BrainMenu checks each one when reading.
+    std::vector<std::pair<std::string, std::string>> rules;
 };
 
 inline std::string menu_settings_path() {
@@ -73,6 +77,7 @@ inline bool load_menu_choices(const std::string& path, MenuChoices& out) {
         else if (key == "keep_cutscenes") out.keep_cutscenes = parse_bool_str(val, out.keep_cutscenes);
         else if (key == "play_online") out.play_online = parse_bool_str(val, out.play_online);
         else if (key == "public_listing") out.public_listing = parse_bool_str(val, out.public_listing);
+        else if (out.rules.size() < 64) out.rules.emplace_back(clean_menu_text(key, 48), clean_menu_text(val, 48));
     }
     return true;
 }
@@ -95,6 +100,7 @@ inline bool save_menu_choices(const std::string& path, const MenuChoices& c) {
             << "server_name = " << clean_menu_text(c.server_name, 48) << "\n"
             << "play_online = " << (c.play_online ? "1" : "0") << "\n"
             << "public_listing = " << (c.public_listing ? "1" : "0") << "\n";
+        for (const auto& [key, val] : c.rules) out << clean_menu_text(key, 48) << " = " << clean_menu_text(val, 48) << "\n";
         if (!out.good()) return false;
     }
     std::filesystem::rename(tmp, p, ec);
