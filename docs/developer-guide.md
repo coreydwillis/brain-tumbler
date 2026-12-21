@@ -188,3 +188,11 @@ Pull requests also build the game library and launcher on all three systems.
 ## Releases
 
 Set the version in `CMakeLists.txt`, `launcher/psycoopdx_launcher/__init__.py`, `packaging/arch/PKGBUILD` and the metainfo file. Pushing a `v*` tag makes `.github/workflows/release.yml` build and publish every system's files.
+
+## Build Workflows
+
+The workflows in `.github/workflows` use GitHub's own actions, like `actions/checkout`. GitHub retires the old Node versions those actions run on, and a build that still uses one shows a warning such as "Node.js 20 is deprecated" and later stops working. To keep that from happening:
+
+- Every action is on its newest major version, all of which run on Node 24.
+- `.github/dependabot.yml` checks the actions every week and opens one pull request when any of them has a newer release. Merge it once its checks pass.
+- When you add a workflow step, use the newest major version of the action. The action's own page on GitHub lists it.
