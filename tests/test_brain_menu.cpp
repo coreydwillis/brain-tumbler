@@ -295,6 +295,11 @@ void test_held_key_and_player() {
     PSY_CHECK(p.game.get("turned[1]") == "0" && p.game.get("turned[3]") == "0");
     // Seen from the front and closer, not from high above
     PSY_CHECK(p.game.get("cam_alt") == "10.0" && p.game.get("cam_rad") == "240.0");
+    // The level script set up again with the panel open: the camera comes back, then down again from where it was
+    p.game.run("Global.levelScript.__psycoop_brain = nil __psycoop_brain_menu_tick(-1)");
+    PSY_CHECK(p.game.get("cam_alt") == "50" && p.game.get("cam_rad") == "400");
+    p.frames(2);
+    PSY_CHECK(p.game.get("cam_alt") == "10.0" && p.game.get("cam_rad") == "240.0");
     // Going back shows the picked character again and turns Raz back
     p.press(&OverlayKeySnapshot::escape);
     p.frames(4);
