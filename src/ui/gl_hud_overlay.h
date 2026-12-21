@@ -884,7 +884,12 @@ public:
                 win_start = static_cast<std::size_t>(start_i);
             }
             const std::size_t win_end = win_start + max_vis;
-            const float qh = header_h + static_cast<float>(max_vis) * qlh + footer_h + qpad * 1.1f;
+            // Group titles, when the whole list fits with them. A list that scrolls only gets lines.
+            const float title_h = qlh * 0.86f;
+            const float titles_h = static_cast<float>(quick_menu.section_titles()) * title_h;
+            const bool show_titles = titles_h > 0.0f && total_items == max_vis &&
+                                     static_cast<float>(max_vis) * qlh + titles_h <= static_cast<float>(avail_rows) * qlh;
+            const float qh = header_h + static_cast<float>(max_vis) * qlh + (show_titles ? titles_h : 0.0f) + footer_h + qpad * 1.1f;
             const float qx = quick_menu.dock_left ? std::max(14.0f, vw * 0.04f) : std::max(14.0f, (vw - qw) * 0.5f);
             const float qy = std::max(24.0f, (vh - qh) * 0.5f) + (1.0f - menu_ease) * 6.0f;
 
@@ -906,7 +911,15 @@ public:
             const float bcw = 6.0f * bpx;
             const float sb_reserve = (total_items > max_vis) ? 12.0f : 0.0f;
             for (std::size_t idx = win_start; idx < win_end; ++idx) {
-                if (idx > win_start && idx < quick_menu.section_breaks.size() && !quick_menu.section_breaks[idx].empty()) {
+                const bool new_group = idx < quick_menu.section_breaks.size() && !quick_menu.section_breaks[idx].empty();
+                if (new_group && show_titles && quick_menu.section_breaks[idx].size() > 1) {
+                    const std::string& group = quick_menu.section_breaks[idx];
+                    draw_string_shadow(qx + qpad, cy + title_h - 8.0f * bpx - 1.0f, bpx, group, ar, ag, ab, 0.80f * menu_ease);
+                    const float line_x = qx + qpad + static_cast<float>(group.size()) * bcw + 6.0f;
+                    draw_rect(line_x, cy + title_h - 4.5f * bpx - 1.0f, qx + qw - qpad * 0.6f - line_x, 1.0f,
+                              ar, ag, ab, 0.28f * menu_ease);
+                    cy += title_h;
+                } else if (new_group && idx > win_start) {
                     draw_rect(qx + qpad * 0.6f, cy - 2.5f, qw - qpad * 1.2f - sb_reserve, 1.0f,
                               ar, ag, ab, 0.28f * menu_ease);
                 }
@@ -936,27 +949,21 @@ public:
                     badge_reserve += bw + 8.0f;
                 }
 
-                // Color-coded status pill ([ON], [OFF], [READY], [LOCKED], [ACTIVE])
+                // Color-coded state pill (ON, OFF, READY, LOCKED, ACTIVE)
                 const std::string& lbl = quick_menu.items[idx];
-                const char* state_tag = nullptr;
-                float sr = 0.60f, sg = 0.70f, sb = 0.82f;
-                const bool is_danger = (lbl.find("Friendly Fire") != std::string::npos ||
-                                        lbl.find("One-Hit KO") != std::string::npos);
-                if (lbl.find(": LOCKED") != std::string::npos) {
-                    state_tag = "LOCKED"; sr = 1.0f; sg = 0.34f; sb = 0.34f;
-                } else if (lbl.find(": READY") != std::string::npos) {
-                    state_tag = "READY"; sr = 0.65f; sg = 1.0f; sb = 0.32f;
-                } else if (lbl.find("(ACTIVE)") != std::string::npos) {
-                    state_tag = "ACTIVE"; sr = 1.0f; sg = 0.85f; sb = 0.28f;
-                } else if (lbl.find(": ON") != std::string::npos || lbl.find("Free-Roam ON") != std::string::npos) {
-                    state_tag = "ON";
-                    if (is_danger) { sr = 1.0f; sg = 0.42f; sb = 0.30f; }
-                    else { sr = 0.56f; sg = 1.0f; sb = 0.42f; }
-                } else if (lbl.find(": OFF") != std::string::npos) {
-                    state_tag = "OFF"; sr = 0.60f; sg = 0.68f; sb = 0.78f;
+                const QuickMenuRow row = quick_menu_row(lbl);
+                float sr = 0.60f, sg = 0.68f, sb = 0.78f;
+                switch (row.tone) {
+                    case QuickMenuRow::Tone::Locked: sr = 1.0f; sg = 0.34f; sb = 0.34f; break;
+                    case QuickMenuRow::Tone::Ready: sr = 0.65f; sg = 1.0f; sb = 0.32f; break;
+                    case QuickMenuRow::Tone::Active: sr = 1.0f; sg = 0.85f; sb = 0.28f; break;
+                    case QuickMenuRow::Tone::OnRisky: sr = 1.0f; sg = 0.42f; sb = 0.30f; break;
+                    case QuickMenuRow::Tone::On: sr = 0.56f; sg = 1.0f; sb = 0.42f; break;
+                    default: break;
                 }
-                if (state_tag) {
-                    const std::string pill(state_tag);
+                bool pill_shown = false;
+                if (!row.tag.empty()) {
+                    const std::string& pill = row.tag;
                     const float pw = static_cast<float>(pill.size()) * bcw + 10.0f;
                     const float px_pill = qx + qw - qpad - pw - badge_reserve;
                     if (px_pill > qx + qpad + 120.0f) {
@@ -964,11 +971,12 @@ public:
                         draw_border_rect(px_pill, by, pw, bh, sr, sg, sb, 0.65f * menu_ease);
                         draw_string_shadow(px_pill + 5.0f, by + 2.5f, bpx, pill, sr, sg, sb, 0.98f * menu_ease);
                         badge_reserve += pw + 8.0f;
+                        pill_shown = true;
                     }
                 }
 
-                const std::string num_pfx = (quick_menu.show_row_numbers && idx < 9) ? (std::to_string(idx + 1) + ". ") : "   ";
-                const std::string row_text = (sel ? "> " : "  ") + num_pfx + lbl;
+                const std::string num_pfx = (quick_menu.show_row_numbers && idx < 9) ? (std::to_string(idx + 1) + ". ") : "";
+                const std::string row_text = num_pfx + (pill_shown ? row.text : lbl);
                 float tr = 0.88f, tg = 0.93f, tb = 1.0f;
                 if (is_confirm) {
                     tr = 1.0f; tg = 0.38f; tb = 0.38f;

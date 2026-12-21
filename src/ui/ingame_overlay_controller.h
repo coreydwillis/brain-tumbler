@@ -2077,17 +2077,10 @@ private:
             st.show_row_numbers = false;
             const auto& chars = CharacterRegistry::builtins();
             const auto& cur = CharacterRegistry::find_by_id(net.local_character());
-            int cur_pos = 1;
-            for (std::size_t i = 0; i < chars.size(); ++i) {
-                if (chars[i].id == net.local_character()) {
-                    cur_pos = static_cast<int>(i) + 1;
-                    break;
-                }
-            }
-            st.title = "PLAYABLE CHARACTERS (" + std::to_string(chars.size()) + " VERIFIED)";
-            st.subtitle = "Active: " + cur.display_name + " (" + std::to_string(cur_pos) + "/" +
-                          std::to_string(chars.size()) + ")  |  /char <id> or /char random";
-            st.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | TAB RANDOM | ENTER MORPH | ESC CLOSE";
+            st.title = "CHOOSE A CHARACTER";
+            const int shown = std::clamp(char_picker_selected_, 0, std::max(0, static_cast<int>(chars.size()) - 1)) + 1;
+            st.subtitle = "Playing " + cur.display_name + "  |  " + std::to_string(shown) + " of " + std::to_string(chars.size());
+            st.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | TAB RANDOM | ENTER PICK | ESC CLOSE";
             st.selected_index = chars.empty()
                                     ? 0
                                     : std::clamp(char_picker_selected_, 0, static_cast<int>(chars.size()) - 1);
@@ -2195,11 +2188,15 @@ private:
         st.shortcuts.reserve(actions.size());
         st.section_breaks.reserve(actions.size());
         int last_place = -1;
+        bool groups = false; // a page with one group doesn't need its title
+        for (const auto& a : actions) groups = groups || menu_place(a.id) != menu_place(actions.front().id);
         for (const auto& a : actions) {
             st.items.push_back(a.label);
             st.shortcuts.push_back(a.shortcut);
             const int place = menu_place(a.id);
-            st.section_breaks.push_back(place != last_place && last_place != -1 ? menu_section_title(place) : "");
+            const std::string title = menu_section_title(place);
+            const bool starts = groups && place != last_place;
+            st.section_breaks.push_back(!starts ? "" : (title.empty() && last_place != -1 ? "-" : title));
             last_place = place;
         }
         return st;
