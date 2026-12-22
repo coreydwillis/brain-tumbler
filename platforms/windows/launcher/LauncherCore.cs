@@ -465,6 +465,9 @@ namespace PsychonautsLauncher
             if (lines.Count > 0 && lines[lines.Count - 1] == "")
                 lines.RemoveAt(lines.Count - 1);
 
+            MergeRepeatedSections(lines, "[Global]");
+            MergeRepeatedSections(lines, "[Input]");
+
             var globalTargets = new List<KeyValuePair<string, string>>
             {
                 new KeyValuePair<string, string>("InvertCamHoriz", c.ModernCamHoriz ? "true" : "false"),
@@ -540,15 +543,57 @@ namespace PsychonautsLauncher
             catch (Exception) { return false; }
         }
 
+        static bool IsSectionHeader(string line)
+        {
+            var t = line.Trim();
+            return t.StartsWith("[") && t.EndsWith("]");
+        }
+
+        static int FindSection(List<string> lines, string header, int from)
+        {
+            return lines.FindIndex(from, l => l.Trim().Equals(header, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Where a section's last line ends, before any blank lines
+        static int SectionEnd(List<string> lines, int start)
+        {
+            int next = lines.FindIndex(start + 1, IsSectionHeader);
+            int end = next < 0 ? lines.Count : next;
+            while (end > start + 1 && string.IsNullOrWhiteSpace(lines[end - 1])) end--;
+            return end;
+        }
+
+        // Earlier versions added a second [Global] and [Input] for missing keys, which the game may not read
+        static void MergeRepeatedSections(List<string> lines, string header)
+        {
+            int first = FindSection(lines, header, 0);
+            if (first < 0) return;
+            int repeat;
+            while ((repeat = FindSection(lines, header, first + 1)) >= 0)
+            {
+                int end = SectionEnd(lines, repeat);
+                var body = lines.GetRange(repeat + 1, end - repeat - 1);
+                lines.RemoveRange(repeat, end - repeat);
+                while (repeat > 0 && repeat == lines.Count && string.IsNullOrWhiteSpace(lines[repeat - 1]))
+                    lines.RemoveAt(--repeat);
+                lines.InsertRange(SectionEnd(lines, first), body);
+            }
+        }
+
         static void AppendMissing(List<string> outLines, string header, List<KeyValuePair<string, string>> list, HashSet<string> applied)
         {
-            var rem = list.Where(x => !applied.Contains(x.Key.ToLowerInvariant())).ToList();
+            var rem = list.Where(x => !applied.Contains(x.Key.ToLowerInvariant())).Select(x => x.Key + "=" + x.Value).ToList();
             if (rem.Count == 0) return;
+            int start = FindSection(outLines, header, 0);
+            if (start >= 0)
+            {
+                outLines.InsertRange(SectionEnd(outLines, start), rem);
+                return;
+            }
             if (outLines.Count > 0 && !string.IsNullOrWhiteSpace(outLines[outLines.Count - 1]))
                 outLines.Add("");
             outLines.Add(header);
-            foreach (var kv in rem)
-                outLines.Add(kv.Key + "=" + kv.Value);
+            outLines.AddRange(rem);
         }
 
         public static string FindBundledD3D9Proxy()
@@ -953,6 +998,74 @@ namespace PsychonautsLauncher
             try { File.WriteAllLines(manifestPath, written, new UTF8Encoding(false)); } catch (Exception) { }
         }
 
+        // The controls a player already has, so the first run doesn't replace their bindings
+        static ControlSettingsData ReadControlsFromProfile(string path)
+        {
+            var c = new ControlSettingsData
+            {
+                AutoCenterCamera = false,
+                KeyboardBindings = new Dictionary<string, string>(ClassicKbPreset, StringComparer.OrdinalIgnoreCase),
+                GamepadBindings = new Dictionary<string, string>(ClassicGpPreset, StringComparer.OrdinalIgnoreCase),
+            };
+            string[] lines;
+            try { lines = File.ReadAllLines(path); }
+            catch (IOException) { return new ControlSettingsData(); }
+            catch (UnauthorizedAccessException) { return new ControlSettingsData(); }
+
+            var section = "";
+            foreach (var raw in lines)
+            {
+                var line = raw.Trim().TrimStart('\uFEFF');
+                if (line.Length == 0 || line[0] == '#' || line[0] == ';') continue;
+                if (line[0] == '[' && line[line.Length - 1] == ']')
+                {
+                    section = line.Substring(1, line.Length - 2).Trim().ToLowerInvariant();
+                    continue;
+                }
+                var eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                var k = line.Substring(0, eq).Trim().ToLowerInvariant();
+                var v = line.Substring(eq + 1).Trim();
+                if (v.Length == 0) continue;
+
+                if (section == "global")
+                {
+                    double d;
+                    bool isNumber = double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d);
+                    switch (k)
+                    {
+                        case "invertcamhoriz": c.ModernCamHoriz = ProfileBool(v, c.ModernCamHoriz); break;
+                        case "invertcamvert": c.ModernCamVert = ProfileBool(v, c.ModernCamVert); break;
+                        case "invertfpcam": c.InvertFpVert = ProfileBool(v, c.InvertFpVert); break;
+                        case "smartcamera": c.AutoCenterCamera = ProfileBool(v, c.AutoCenterCamera); break;
+                        case "cameraaltitudedampening": c.AutoLevelCameraPitch = ProfileBool(v, c.AutoLevelCameraPitch); break;
+                        case "enablerumble": c.EnableRumble = ProfileBool(v, c.EnableRumble); break;
+                        case "mousesensitivity": if (isNumber) c.MouseSensitivity = Math.Round(ClampDouble(d, 0.1, 2.0), 2); break;
+                        case "joystickdeadzone": if (isNumber) c.JoystickDeadzone = Math.Round(ClampDouble(d, 0.05, 0.4), 2); break;
+                    }
+                }
+                else if (section == "input")
+                {
+                    bool gamepad = k.EndsWith("_alt", StringComparison.Ordinal);
+                    var name = gamepad ? k.Substring(0, k.Length - 4) : k;
+                    var action = InputActions.FirstOrDefault(a => a.Key.ToLowerInvariant() == name);
+                    if (action == null) continue;
+                    var known = (gamepad ? GamepadOptions : KeyboardOptions)
+                        .FirstOrDefault(o => o.Key.Equals(v, StringComparison.OrdinalIgnoreCase));
+                    (gamepad ? c.GamepadBindings : c.KeyboardBindings)[action.Key] = known == null ? v : known.Key;
+                }
+            }
+            return c;
+        }
+
+        static bool ProfileBool(string value, bool fallback)
+        {
+            var v = value.ToLowerInvariant();
+            if (v == "true" || v == "1" || v == "yes") return true;
+            if (v == "false" || v == "0" || v == "no") return false;
+            return fallback;
+        }
+
         public static LoadedState LoadAll(string overrideGameDir = null)
         {
             var gameDir = overrideGameDir ?? "";
@@ -963,6 +1076,7 @@ namespace PsychonautsLauncher
             var enh = new EnhancedGraphicsData();
 
             bool configExisted = File.Exists(ConfigPath);
+            bool savedControls = false;
             if (configExisted)
             {
                 try
@@ -989,6 +1103,7 @@ namespace PsychonautsLauncher
                         var c = MiniJson.Dict(root, "controls");
                         if (c != null)
                         {
+                            savedControls = true;
                             controls.ModernCamHoriz = MiniJson.Bool(c, "modern_cam_horiz", controls.ModernCamHoriz);
                             controls.ModernCamVert = MiniJson.Bool(c, "modern_cam_vert", controls.ModernCamVert);
                             controls.InvertFpVert = MiniJson.Bool(c, "invert_fp_vert", controls.InvertFpVert);
@@ -1039,9 +1154,25 @@ namespace PsychonautsLauncher
                 if (!string.IsNullOrEmpty(found)) gameDir = found;
             }
 
+            if (!savedControls)
+            {
+                var newest = FindProfileInis(gameDir).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+                if (newest != null)
+                {
+                    controls = ReadControlsFromProfile(newest);
+                    if (fixes.UninvertCamera)
+                    {
+                        controls.ModernCamHoriz = true;
+                        controls.ModernCamVert = true;
+                        controls.InvertFpVert = false;
+                    }
+                    if (fixes.DisableSmartCamera) controls.AutoCenterCamera = false;
+                }
+            }
+
             var settings = LoadDisplaySettings(gameDir);
             int total;
-            if (configExisted)
+            if (savedControls)
                 ApplyProfileFixes(controls, fixes.FixControllerSpin, gameDir, out total);
             else
                 total = FindProfileInis(gameDir).Count;
@@ -1058,6 +1189,17 @@ namespace PsychonautsLauncher
                 ProfilesFound = total,
                 ProfileNames = ListProfileNames(gameDir),
             };
+        }
+
+        // Writes beside the file and swaps it in, so a crash can't leave half a config behind
+        static void WriteReplacing(string path, string text)
+        {
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, text, new UTF8Encoding(false));
+            if (File.Exists(path))
+                File.Replace(tmp, path, null);
+            else
+                File.Move(tmp, path);
         }
 
         public static void SaveAll(
@@ -1126,7 +1268,7 @@ namespace PsychonautsLauncher
                 },
             };
 
-            File.WriteAllText(ConfigPath, MiniJson.Write(configObj), new UTF8Encoding(false));
+            WriteReplacing(ConfigPath, MiniJson.Write(configObj));
             SaveDisplaySettings(settings, gameDir);
             SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch);
             SyncXInputProxy(gameDir, controls);
