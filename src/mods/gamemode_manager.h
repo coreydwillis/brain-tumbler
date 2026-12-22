@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <random>
 #include <set>
@@ -332,6 +333,11 @@ private:
     void fill_hunt_deck();
     void send_to_start_line(CoopNetworkManager& net, std::uint8_t player, EngineAdapter* adapter);
     bool hold_race_start(CoopNetworkManager& net, float dt_seconds, EngineAdapter* adapter);
+    void scan_lava_height(EngineAdapter* adapter);
+    void learn_lava_height(const CoopNetworkManager& net, float dt_seconds, const std::string& level);
+    // The map, with the rules that change how high players can jump
+    static std::string lava_height_key(const CoopNetworkManager& net, const std::string& level);
+    float lava_top(const CoopNetworkManager& net, const std::string& level) const;   // where the lava stops rising
     void reset_hits(const CoopNetworkManager& net);
     void track_hits(const CoopNetworkManager& net, float dt_seconds);
     std::uint8_t knockout_credit(const CoopNetworkManager& net, std::uint8_t victim) const;   // 0xFF for nobody
@@ -426,6 +432,11 @@ private:
     float lava_y_ = 55.0f;
     float lava_ground_y_ = 0.0f;   // where the first round on this map started
     std::string lava_ground_level_;
+    float lava_item_y_ = 0.0f;     // the highest collectible near the arena, or 0 if not known
+    bool lava_item_known_ = false;
+    std::map<std::string, float> lava_stood_y_;   // the highest place anyone has stood, by lava_height_key
+    std::array<float, kMaxPlayers> lava_still_y_{};
+    std::array<float, kMaxPlayers> lava_still_sec_{};
     float lava_phase_sec_ = 6.0f;
     bool lava_active_ = false;
     int lava_wave_ = 1;

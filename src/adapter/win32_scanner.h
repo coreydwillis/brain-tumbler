@@ -487,4 +487,27 @@ inline Win32LuaOffsets detect_win32_offsets_in_image(const std::uint8_t* image_b
     return detect_shifted_win32_offsets_in_image(image_bytes, image_base, image_size);
 }
 
+// The jump that skips the "While you were away, your game was automatically paused" box when the
+// game window has focus. `image` is the loaded game, at address `image_va`. Returns the offset in it
+// of the 0x75 byte, only if the code is there once and opens that message.
+inline std::optional<std::size_t> find_away_box_jump(const std::uint8_t* image, std::size_t size,
+                                                     std::uintptr_t image_va) {
+    // movzx edx,[ebp-5]; test edx,edx; jne; push 0; push 0; push 2; push <message key>
+    static constexpr std::uint8_t kSite[] = {0x0F, 0xB6, 0x55, 0xFB, 0x85, 0xD2, 0x75, 0x2E,
+                                             0x6A, 0x00, 0x6A, 0x00, 0x6A, 0x02, 0x68};
+    static constexpr char kKey[] = "/GLPC025TO/";
+    std::optional<std::size_t> found;
+    for (std::size_t i = 0; i + sizeof(kSite) + 4 <= size; ++i) {
+        if (std::memcmp(image + i, kSite, sizeof(kSite)) != 0) continue;
+        std::uint32_t va = 0;
+        const std::size_t key_at = i + sizeof(kSite); // where the pushed address is
+        std::memcpy(&va, &image[key_at], sizeof(va));
+        if (va < image_va || size < sizeof(kKey) || va - image_va > size - sizeof(kKey)) continue;
+        if (std::memcmp(image + (va - image_va), kKey, sizeof(kKey)) != 0) continue;
+        if (found) return std::nullopt;
+        found = i + 6;
+    }
+    return found;
+}
+
 } // namespace psycoop
