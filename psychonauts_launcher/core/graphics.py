@@ -92,6 +92,22 @@ class EnhancedGraphicsSettings:
     disable_motion_blur: bool = False
     disable_screen_distortion: bool = False
 
+    @classmethod
+    def recommended(cls) -> "EnhancedGraphicsSettings":
+        """What new installs and Reset to Recommended use. The same on every platform."""
+        return cls(
+            lod_mode="ultra",
+            draw_distance_scale=3.0,
+            fog_mode="far",
+            anisotropic_filtering=16,
+            fov_override=115,
+            hud_fix_aspect=True,
+            shadow_resolution=4,
+            shadow_distance_scale=4.0,
+            alpha_to_coverage=True,
+            trilinear_filtering=True,
+        )
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 

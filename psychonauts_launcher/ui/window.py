@@ -1,6 +1,7 @@
 """Main resizable libadwaita window for Psychonauts Launcher."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 import threading
 
@@ -216,8 +217,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         menu = Gio.Menu()
         menu.append("Check for Updates", "win.check-updates")
-        menu.append("Restore Recommended Defaults", "win.defaults")
-        menu.append("Reset to Original Game Defaults", "win.game-defaults")
+        menu.append("Reset to Recommended", "win.defaults")
+        menu.append("Reset to Game Defaults", "win.game-defaults")
         menu.append("Open Settings Folder", "win.open-config")
         menu.append(f"About {APP_NAME}", "win.about")
         header.pack_end(
@@ -273,6 +274,27 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.mod_row.add_suffix(self.mod_btn)
         mp_group.add(self.mod_row)
         display_page.add(mp_group)
+
+        # ---- Reset group ----
+        reset_group = Adw.PreferencesGroup(title="Reset All Settings")
+        for title, subtitle, handler in (
+            (
+                "Reset to Recommended",
+                "See farther with more detail and a wider view, and use modern controls.",
+                self._restore_defaults,
+            ),
+            (
+                "Reset to Game Defaults",
+                "Everything the way the game shipped in 2005.",
+                self._restore_game_defaults,
+            ),
+        ):
+            reset_btn = Gtk.Button(label="Reset", valign=Gtk.Align.CENTER)
+            reset_btn.connect("clicked", lambda _btn, t=title, h=handler: self._confirm_reset(t, h))
+            reset_row = Adw.ActionRow(title=title, subtitle=subtitle)
+            reset_row.add_suffix(reset_btn)
+            reset_group.add(reset_row)
+        display_page.add(reset_group)
 
         # ---- Display group ----
         display_group = Adw.PreferencesGroup(
@@ -364,11 +386,15 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             title="Enhanced Graphics",
             description=enh_desc,
         )
-        reset_gfx_btn = Gtk.Button(label="Reset Graphics", css_classes=["flat"])
-        reset_gfx_btn.set_valign(Gtk.Align.CENTER)
-        reset_gfx_btn.set_tooltip_text("Reset all Enhanced Graphics options to original game defaults")
-        reset_gfx_btn.connect("clicked", lambda *_: self._reset_enhanced_graphics())
-        enh_group.set_header_suffix(reset_gfx_btn)
+        gfx_buttons = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
+        for label, tooltip, values in (
+            ("Recommended", "Use the recommended Enhanced Graphics", EnhancedGraphicsSettings.recommended),
+            ("Game Defaults", "Turn every Enhanced Graphics option off", EnhancedGraphicsSettings),
+        ):
+            gfx_btn = Gtk.Button(label=label, tooltip_text=tooltip, css_classes=["flat"])
+            gfx_btn.connect("clicked", lambda _btn, v=values: self._set_enhanced_graphics(v()))
+            gfx_buttons.append(gfx_btn)
+        enh_group.set_header_suffix(gfx_buttons)
 
         self.lod_row = _make_combo_row(
             "Object Detail Distance (LOD)",
@@ -744,16 +770,26 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.hostile_animals_row = self._add_tweak_row(
             animals_group,
             "Hostile Animals at Camp",
-            "Turn off to remove the bears and cougars from Whispering Rock.",
+            "When off, bears and cougars leave Raz alone, and he can't hurt them.",
         )
         self.protect_animals_row = self._add_tweak_row(
             animals_group,
             "Protect Harmless Animals",
-            "Squirrels, birds, and seagulls can't be hurt. The Holiday Dinner achievement needs this off.",
+            "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Turn off for the Holiday Dinner achievement.",
         )
         gameplay_page.add(animals_group)
 
-        raz_group = Adw.PreferencesGroup(title="Raz")
+        cheats_group = Adw.PreferencesGroup(title="Cheats")
+        self.powers_row = self._add_tweak_row(
+            cheats_group,
+            "Unlock All Abilities",
+            "Raz has every PSI power. Turn this off to go back to the ones he has earned.",
+        )
+        self.items_row = self._add_tweak_row(
+            cheats_group,
+            "Unlock All Items",
+            "Raz gets every shop item and tool, but no story items. They stay in your save.",
+        )
         self.damage_row = _make_combo_row(
             "Damage Taken",
             [label for _, label in DAMAGE_LEVELS],
@@ -761,23 +797,23 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self.damage_row.set_sensitive(self.has_graphics_mod)
         self.damage_row.connect("notify::selected", lambda *_: self._save_gameplay())
-        raz_group.add(self.damage_row)
+        cheats_group.add(self.damage_row)
         self.regen_row = self._add_tweak_row(
-            raz_group,
+            cheats_group,
             "Regenerate Health",
             "Raz slowly heals, as he does at a high rank.",
         )
         self.lives_row = self._add_tweak_row(
-            raz_group,
+            cheats_group,
             "Unlimited Lives",
             "Raz is never thrown out of a mind for running out of lives.",
         )
         self.ammo_row = self._add_tweak_row(
-            raz_group,
+            cheats_group,
             "Unlimited PSI Blast and Confusion",
             "Ammo refills by itself.",
         )
-        gameplay_page.add(raz_group)
+        gameplay_page.add(cheats_group)
 
         # =====================================================================
         # TAB 4: Fixes
@@ -789,10 +825,21 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             title="Original Game Bugs",
             description="Fixed while the game runs, in single player. The game's files aren't changed.",
         )
+        self.fix_bugs_row = Adw.SwitchRow(title="Fix Known Bugs", sensitive=self.has_graphics_mod)
+        self.fix_bugs_row.connect("notify::active", lambda *_: self._set_all_bug_fixes())
+        bugs_group.add(self.fix_bugs_row)
+        self.show_fixes_row = Adw.SwitchRow(title="Show All Fixes", subtitle="Pick the fixes one by one.")
+        self.show_fixes_row.connect("notify::active", lambda *_: self._refresh_bug_fixes())
+        bugs_group.add(self.show_fixes_row)
         self.raz_lines_row = self._add_tweak_row(
             bugs_group,
             "Raz Speaks His Own Lines",
             "Boyd the milkman and Dr. Loboto no longer say Raz's replies for him.",
+        )
+        self.boyd_items_row = self._add_tweak_row(
+            bugs_group,
+            "Boyd's Missing Replies",
+            "Boyd answers when Raz shows him the hedge trimmers or Lili's bracelet.",
         )
         self.fred_props_row = self._add_tweak_row(
             bugs_group,
@@ -804,6 +851,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             "Butcher's Leftover Flames",
             "The cleaver flames go out when the Butcher leaves, instead of burning in the air.",
         )
+        self.bug_fix_rows = {
+            "fix_raz_lines": self.raz_lines_row,
+            "fix_boyd_items": self.boyd_items_row,
+            "fix_fred_props": self.fred_props_row,
+            "fix_cleaver_fire": self.cleaver_fire_row,
+        }
         fixes_page.add(bugs_group)
 
         compat_group = Adw.PreferencesGroup(title="Linux Compatibility")
@@ -975,8 +1028,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.add_controller(keys)
         for name, cb in (
             ("check-updates", lambda *_: self._check_updates_async(manual=True)),
-            ("defaults", lambda *_: self._restore_defaults()),
-            ("game-defaults", lambda *_: self._restore_game_defaults()),
+            ("defaults", lambda *_: self._confirm_reset("Reset to Recommended", self._restore_defaults)),
+            ("game-defaults", lambda *_: self._confirm_reset("Reset to Game Defaults", self._restore_game_defaults)),
             ("open-config", lambda *_: self._open_config_folder()),
             ("about", lambda *_: self._open_about()),
         ):
@@ -1110,9 +1163,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.regen_row.set_active(g.regenerate_health)
             self.lives_row.set_active(g.unlimited_lives)
             self.ammo_row.set_active(g.unlimited_ammo)
-            self.raz_lines_row.set_active(f.fix_raz_lines)
-            self.fred_props_row.set_active(f.fix_fred_props)
-            self.cleaver_fire_row.set_active(f.fix_cleaver_fire)
+            self.powers_row.set_active(g.unlock_powers)
+            self.items_row.set_active(g.unlock_items)
+            for name, row in self.bug_fix_rows.items():
+                row.set_active(getattr(f, name))
+            # Don't hide a mix of fixes that are on and off
+            if 0 < sum(getattr(f, name) for name in self.bug_fix_rows) < len(self.bug_fix_rows):
+                self.show_fixes_row.set_active(True)
+            self._refresh_bug_fixes()
 
             self._refresh_binding_rows()
 
@@ -1278,9 +1336,34 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._refresh_dynamic_subtitles()
         self._update_status()
 
+    def _refresh_bug_fixes(self) -> None:
+        """Match the Fix Known Bugs switch to the fixes below it."""
+        on = sum(row.get_active() for row in self.bug_fix_rows.values())
+        total = len(self.bug_fix_rows)
+        was_loading, self._loading = self._loading, True
+        self.fix_bugs_row.set_active(on == total)
+        self._loading = was_loading
+        if 0 < on < total:
+            self.fix_bugs_row.set_subtitle(f"{on} of {total} fixes are on.")
+        else:
+            self.fix_bugs_row.set_subtitle(f"Fixes {total} mistakes in the original game.")
+        for row in self.bug_fix_rows.values():
+            row.set_visible(self.show_fixes_row.get_active())
+
+    def _set_all_bug_fixes(self) -> None:
+        if self._loading:
+            return
+        active = self.fix_bugs_row.get_active()
+        self._loading = True
+        for row in self.bug_fix_rows.values():
+            row.set_active(active)
+        self._loading = False
+        self._save_gameplay()
+
     def _save_gameplay(self) -> None:
         if self._loading:
             return
+        self._refresh_bug_fixes()
         self.gameplay = GameplaySettings(
             hostile_camp_animals=self.hostile_animals_row.get_active(),
             protect_animals=self.protect_animals_row.get_active(),
@@ -1288,10 +1371,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             regenerate_health=self.regen_row.get_active(),
             unlimited_lives=self.lives_row.get_active(),
             unlimited_ammo=self.ammo_row.get_active(),
+            unlock_powers=self.powers_row.get_active(),
+            unlock_items=self.items_row.get_active(),
         )
-        self.fixes.fix_raz_lines = self.raz_lines_row.get_active()
-        self.fixes.fix_fred_props = self.fred_props_row.get_active()
-        self.fixes.fix_cleaver_fire = self.cleaver_fire_row.get_active()
+        for name, row in self.bug_fix_rows.items():
+            setattr(self.fixes, name, row.get_active())
         self.cfg["gameplay"] = self.gameplay.to_dict()
         self.cfg["fixes"] = self.fixes.to_dict()
         save_launcher_config(self.cfg)
@@ -1463,15 +1547,34 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         dialog.select_folder(self, None, on_done)
 
+    def _confirm_reset(self, title: str, handler: Callable[[], None]) -> None:
+        dlg = Adw.AlertDialog(
+            heading=f"{title}?",
+            body="This changes every setting in the launcher, including your key bindings. Your saves aren't touched.",
+        )
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("reset", "Reset")
+        dlg.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.set_default_response("cancel")
+        dlg.set_close_response("cancel")
+        dlg.connect("response", lambda _dlg, response: handler() if response == "reset" else None)
+        dlg.present(self)
+
     def _restore_defaults(self) -> None:
         self.settings = DisplaySettings()
+        if self.monitor_size:
+            self.settings.screen_width, self.settings.screen_height = self.monitor_size
         self.fixes = ModernizationFixes()
-        self.enhanced_graphics = EnhancedGraphicsSettings()
+        self.enhanced_graphics = EnhancedGraphicsSettings.recommended()
         self.gameplay = GameplaySettings()
         self.controls = ControlSettings()
         self.controls.apply_keyboard_preset("modern")
         self.controls.apply_gamepad_preset("modern")
         sync_fixes_from_controls(self.fixes, self.controls)
+        self.cfg["video_driver"] = "auto"
+        self.cfg["use_gamescope"] = True
+        self.cfg["extra_args"] = ""
+        self.cfg["multiplayer"] = False
         self.cfg["fixes"] = self.fixes.to_dict()
         self.cfg["controls"] = self.controls.to_dict()
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
@@ -1490,7 +1593,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             if self.has_system_openal:
                 apply_linux_openal_fix(gdir, self.fixes.linux_use_system_openal, has_system_openal=True)
         self._populate_ui()
-        self.toast_overlay.add_toast(Adw.Toast.new("Restored recommended display, camera, and control defaults"))
+        self.toast_overlay.add_toast(Adw.Toast.new("Reset all settings to recommended"))
 
     def _restore_game_defaults(self) -> None:
         self.settings = DisplaySettings()
@@ -1533,17 +1636,19 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             game_dir=gdir,
             controls=self.controls,
         )
-        if gdir and is_valid_game_dir(gdir) and self.has_system_openal:
-            apply_linux_openal_fix(gdir, False, has_system_openal=True)
+        if gdir and is_valid_game_dir(gdir):
+            apply_controller_prompt_pack(gdir, self.controls.controller_prompts)
+            if self.has_system_openal:
+                apply_linux_openal_fix(gdir, False, has_system_openal=True)
         self._populate_ui()
-        self.toast_overlay.add_toast(Adw.Toast.new("Reset all settings to original Psychonauts (2005) defaults"))
+        self.toast_overlay.add_toast(Adw.Toast.new("Reset all settings to game defaults"))
 
-    def _reset_enhanced_graphics(self) -> None:
-        self.enhanced_graphics = EnhancedGraphicsSettings()
+    def _set_enhanced_graphics(self, values: EnhancedGraphicsSettings) -> None:
+        self.enhanced_graphics = values
         self.cfg["enhanced_graphics"] = self.enhanced_graphics.to_dict()
         save_launcher_config(self.cfg)
         self._populate_ui()
-        self.toast_overlay.add_toast(Adw.Toast.new("Reset Enhanced Graphics to original game defaults"))
+        self.toast_overlay.add_toast(Adw.Toast.new("Enhanced Graphics reset"))
 
     def _open_config_folder(self) -> None:
         folder = display_settings_path().parent

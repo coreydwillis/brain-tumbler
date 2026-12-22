@@ -78,11 +78,15 @@ namespace PsychonautsLauncher
         readonly Dictionary<string, FluentCombo> gpCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
 
         // Gameplay
-        ToggleSwitch tgHostileAnimals, tgProtectAnimals, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo;
+        ToggleSwitch tgHostileAnimals, tgProtectAnimals, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
         FluentCombo cbDamage;
 
         // Fixes
-        ToggleSwitch tgRazLines, tgFredProps, tgCleaverFire;
+        ToggleSwitch tgFixBugs, tgShowFixes, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire;
+        InkLabel lblFixBugs;
+        readonly List<Control> bugFixCards = new List<Control>();
+        readonly List<Control> belowBugFixes = new List<Control>();
+        bool bugFixesShown = true, settingBugFixes;
         ToggleSwitch tgHighDpi, tgCompatMode, tgLimitCpu;
 
         // Game
@@ -169,8 +173,8 @@ namespace PsychonautsLauncher
             menu.Items.Add(appearance);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Check for Updates", null, (o, e) => CheckUpdatesAsync(true));
-            menu.Items.Add("Restore Recommended Defaults", null, (o, e) => ApplyRecommendedDefaults());
-            menu.Items.Add("Reset to Original Game Defaults", null, (o, e) => ApplyGameDefaults());
+            menu.Items.Add("Reset to Recommended", null, (o, e) => ConfirmReset("Reset to Recommended", ApplyRecommendedDefaults));
+            menu.Items.Add("Reset to Game Defaults", null, (o, e) => ConfirmReset("Reset to Game Defaults", ApplyGameDefaults));
             menu.Items.Add("Open Settings Folder", null, (o, e) =>
                 WindowsFiles.OpenFolder(Path.GetDirectoryName(LauncherCore.ConfigPath)));
             FluentMenu.Apply(menu, this);
@@ -364,6 +368,31 @@ namespace PsychonautsLauncher
             return y + 64;
         }
 
+        int AddResetRow(Surface page, int y, string title, string subtitle, Action reset)
+        {
+            var card = AddCard(page, y, 58);
+            var t = Theme.Label(title, Theme.BodyStrong);
+            t.Location = new Point(16, 10);
+            card.Controls.Add(t);
+            var sub = Theme.Label(subtitle, Theme.Caption, Ink.Secondary);
+            sub.Location = new Point(16, 32);
+            card.Controls.Add(sub);
+            var button = Theme.Button("Reset", false, Theme.GlyphRefresh).Fit(100);
+            button.Location = new Point(card.Width - button.Width - 16, 13);
+            button.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            button.Click += (o, e) => ConfirmReset(title, reset);
+            card.Controls.Add(button);
+            return y + 64;
+        }
+
+        void ConfirmReset(string title, Action reset)
+        {
+            if (MessageDialog.Ask(this, title,
+                "This changes every setting in the launcher, including your key bindings. Your saves aren't touched.",
+                Severity.Info, "Reset"))
+                reset();
+        }
+
         int AddComboRow(Surface page, int y, string title, string subtitle, string[] items, out FluentCombo combo)
         {
             var card = AddCard(page, y, 58);
@@ -447,6 +476,11 @@ namespace PsychonautsLauncher
             btnInstallMod.Click += (o, e) => InstallMod(false);
             modCard.Controls.Add(btnInstallMod);
             y += 72;
+
+            y = AddHeading(page, "Reset All Settings", y);
+            y = AddResetRow(page, y, "Reset to Recommended", "See farther with more detail and a wider view, and use modern controls", ApplyRecommendedDefaults);
+            y = AddResetRow(page, y, "Reset to Game Defaults", "Everything the way the game shipped in 2005", ApplyGameDefaults);
+            y += 8;
 
             y = AddHeading(page, "Display", y);
             y = AddComboRow(page, y, "Resolution", "Written directly to DisplaySettings.ini",
@@ -546,10 +580,14 @@ namespace PsychonautsLauncher
             y = AddToggleRow(page, y, "Disable Bloom / Glow", "Remove soft glow bloom pass for a cleaner image", out tgNoBloom);
             y = AddToggleRow(page, y, "Disable Motion Blur", "Turn off camera and movement motion blur", out tgNoMotionBlur);
 
-            var resetBtn = Theme.Button("Reset Enhanced Graphics to Default", false, Theme.GlyphRefresh).Fit(250);
-            resetBtn.Location = new Point(4, y + 4);
-            resetBtn.Click += (o, e) => ResetGraphicsDefaults();
-            page.Controls.Add(resetBtn);
+            var recommendedBtn = Theme.Button("Recommended Graphics", false, Theme.GlyphRefresh).Fit(200);
+            recommendedBtn.Location = new Point(4, y + 4);
+            recommendedBtn.Click += (o, e) => ResetGraphics(EnhancedGraphicsData.Recommended());
+            page.Controls.Add(recommendedBtn);
+            var defaultsBtn = Theme.Button("Game Default Graphics", false, Theme.GlyphRefresh).Fit(200);
+            defaultsBtn.Location = new Point(recommendedBtn.Right + 8, y + 4);
+            defaultsBtn.Click += (o, e) => ResetGraphics(new EnhancedGraphicsData());
+            page.Controls.Add(defaultsBtn);
             y += 48;
 
             y = AddHeading(page, "Game Folder", y);
@@ -742,11 +780,13 @@ namespace PsychonautsLauncher
             int y = AddNote(page, 4, "Gameplay options are for single player. In multiplayer, the host picks the rules.");
 
             y = AddHeading(page, "Animals", y);
-            y = AddToggleRow(page, y, "Hostile Animals at Camp", "Turn off to remove the bears and cougars from Whispering Rock", out tgHostileAnimals);
-            y = AddToggleRow(page, y, "Protect Harmless Animals", "They can't be hurt. The Holiday Dinner achievement needs this off", out tgProtectAnimals);
+            y = AddToggleRow(page, y, "Hostile Animals at Camp", "When off, bears and cougars leave Raz alone, and he can't hurt them", out tgHostileAnimals);
+            y = AddToggleRow(page, y, "Protect Harmless Animals", "Raz can't attack them, as in Psychonauts 2. Turn off for Holiday Dinner", out tgProtectAnimals);
 
             y += 8;
-            y = AddHeading(page, "Raz", y);
+            y = AddHeading(page, "Cheats", y);
+            y = AddToggleRow(page, y, "Unlock All Abilities", "Raz has every PSI power. Turn off to go back to the ones he has earned", out tgUnlockPowers);
+            y = AddToggleRow(page, y, "Unlock All Items", "Every shop item and tool, but no story items. They stay in your save", out tgUnlockItems);
             y = AddComboRow(page, y, "Damage Taken", "How much health Raz loses when he gets hurt",
                 new[] { "Normal", "Half", "None" }, out cbDamage);
             y = AddToggleRow(page, y, "Regenerate Health", "Raz slowly heals, as he does at a high rank", out tgRegenHealth);
@@ -760,16 +800,60 @@ namespace PsychonautsLauncher
             var page = NewPage();
             int y = AddHeading(page, "Original Game Bugs", 4);
             y = AddNote(page, y, "Fixed while the game runs, in single player. The game's files aren't changed.");
+            y = AddToggleRow(page, y, "Fix Known Bugs", "Fixes mistakes in the original game", out tgFixBugs);
+            lblFixBugs = page.Controls[page.Controls.Count - 1].Controls.OfType<InkLabel>().Last();
+            tgFixBugs.CheckedChanged += (o, e) => SetAllBugFixes();
+            y = AddToggleRow(page, y, "Show All Fixes", "Pick the fixes one by one", out tgShowFixes);
+            tgShowFixes.CheckedChanged += (o, e) => RefreshBugFixes();
+            int firstFix = page.Controls.Count;
             y = AddToggleRow(page, y, "Raz Speaks His Own Lines", "Boyd the milkman and Dr. Loboto no longer say Raz's replies for him", out tgRazLines);
+            y = AddToggleRow(page, y, "Boyd's Missing Replies", "Boyd answers when Raz shows him the hedge trimmers or Lili's bracelet", out tgBoydItems);
             y = AddToggleRow(page, y, "Fred's Missing Comments", "Fred talks about his gnome, teddy bear, and gurney wheel", out tgFredProps);
             y = AddToggleRow(page, y, "Butcher's Leftover Flames", "The cleaver flames go out when the Butcher leaves", out tgCleaverFire);
+            bugFixCards.AddRange(page.Controls.Cast<Control>().Skip(firstFix));
+            foreach (var fix in BugFixes) fix.CheckedChanged += (o, e) => RefreshBugFixes();
+            int belowFixes = page.Controls.Count;
 
             y += 8;
             y = AddHeading(page, "Windows Compatibility", y);
             y = AddToggleRow(page, y, "High-DPI Scaling Fix", "Prevents zoomed/cropped screen and cursor offset on 125%-200% displays", out tgHighDpi);
             y = AddToggleRow(page, y, "Windows XP SP3 Compatibility Mode", "Helps resolve startup or cutscene crashes on some systems", out tgCompatMode);
             y = AddToggleRow(page, y, "Limit CPU Affinity to 2 Cores", "Fixes cutscene freezes on high-core-count CPUs", out tgLimitCpu);
+            belowBugFixes.AddRange(page.Controls.Cast<Control>().Skip(belowFixes));
+            RefreshBugFixes();
             return page;
+        }
+
+        ToggleSwitch[] BugFixes
+        {
+            get { return new[] { tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire }; }
+        }
+
+        // Matches the Fix Known Bugs switch to the fixes below it, and shows or hides those.
+        void RefreshBugFixes()
+        {
+            if (settingBugFixes) return;
+            int on = BugFixes.Count(fix => fix.Checked), total = BugFixes.Length;
+            settingBugFixes = true;
+            tgFixBugs.Checked = on == total;
+            settingBugFixes = false;
+            lblFixBugs.Text = on > 0 && on < total
+                ? on + " of " + total + " fixes are on"
+                : "Fixes " + total + " mistakes in the original game";
+            if (bugFixesShown == tgShowFixes.Checked) return;
+            bugFixesShown = tgShowFixes.Checked;
+            int height = bugFixCards.Count * 64;
+            foreach (var card in bugFixCards) card.Visible = bugFixesShown;
+            foreach (var control in belowBugFixes) control.Top += bugFixesShown ? height : -height;
+        }
+
+        void SetAllBugFixes()
+        {
+            if (settingBugFixes || loading) return;
+            settingBugFixes = true;
+            foreach (var fix in BugFixes) fix.Checked = tgFixBugs.Checked;
+            settingBugFixes = false;
+            RefreshBugFixes();
         }
 
         void OnBindingChanged(string actionKey, FluentCombo combo, Dictionary<string, string> map, Dictionary<string, FluentCombo> combos, KeyChoice[] options)
@@ -833,6 +917,15 @@ namespace PsychonautsLauncher
             }
         }
 
+        void ShowResolution(Size size)
+        {
+            int preset = Array.FindIndex(Presets, p => p.Item1 == size.Width && p.Item2 == size.Height);
+            cbResolution.SelectedIndex = preset >= 0 ? preset : 5;
+            SetCustomResVisible(preset < 0);
+            tbWidth.Text = size.Width.ToString();
+            tbHeight.Text = size.Height.ToString();
+        }
+
         void LoadState()
         {
             loading = true;
@@ -843,11 +936,7 @@ namespace PsychonautsLauncher
                 st.ValidGame = true;
             }
 
-            int presetIdx = Array.FindIndex(Presets, p => p.Item1 == st.Settings.ScreenWidth && p.Item2 == st.Settings.ScreenHeight);
-            cbResolution.SelectedIndex = presetIdx >= 0 ? presetIdx : 5;
-            SetCustomResVisible(presetIdx < 0);
-            tbWidth.Text = st.Settings.ScreenWidth.ToString();
-            tbHeight.Text = st.Settings.ScreenHeight.ToString();
+            ShowResolution(new Size(st.Settings.ScreenWidth, st.Settings.ScreenHeight));
             tgFullscreen.Checked = st.Settings.Fullscreen;
             tgVSync.Checked = st.Settings.VSync;
             tgShadows.Checked = st.Settings.Shadows;
@@ -857,21 +946,7 @@ namespace PsychonautsLauncher
             slGamma.Value = (int)Math.Round(st.Settings.GammaCorrection * 100);
             lblGamma.Text = st.Settings.GammaCorrection.ToString("0.00", CultureInfo.InvariantCulture);
 
-            cbLod.SelectedIndex = Math.Max(0, Array.IndexOf(LodModes, st.EnhancedGraphics.LodMode));
-            slDrawDist.Value = (int)Math.Round(st.EnhancedGraphics.DrawDistanceScale * 10);
-            lblDrawDist.Text = st.EnhancedGraphics.DrawDistanceScale.ToString("0.0", CultureInfo.InvariantCulture) + "x";
-            cbFog.SelectedIndex = Math.Max(0, Array.IndexOf(FogModes, st.EnhancedGraphics.FogMode));
-            cbAf.SelectedIndex = Math.Max(0, Array.IndexOf(AfLevels, st.EnhancedGraphics.AnisotropicFiltering));
-            cbMsaa.SelectedIndex = Math.Max(0, Array.IndexOf(MsaaLevels, st.EnhancedGraphics.MsaaSamples));
-            cbSharpness.SelectedIndex = Math.Max(0, Array.FindIndex(SharpnessLevels, v => Math.Abs(v - st.EnhancedGraphics.TextureLodBias) < 0.1));
-            slFov.Value = st.EnhancedGraphics.FovOverride >= 75 ? Math.Min(120, st.EnhancedGraphics.FovOverride) : 74;
-            lblFov.Text = slFov.Value <= 74 ? "Default" : slFov.Value + " deg";
-            cbBlur.SelectedIndex = Math.Max(0, Array.IndexOf(BlurLevels, st.EnhancedGraphics.BlurQuality));
-            cbShadowRes.SelectedIndex = Math.Max(0, Array.IndexOf(ShadowResLevels, st.EnhancedGraphics.ShadowResolution));
-            tgAlphaToCov.Checked = st.EnhancedGraphics.AlphaToCoverage;
-            tgTrilinear.Checked = st.EnhancedGraphics.TrilinearFiltering;
-            tgNoBloom.Checked = st.EnhancedGraphics.NoBloom;
-            tgNoMotionBlur.Checked = st.EnhancedGraphics.NoMotionBlur;
+            ShowEnhancedGraphics(st.EnhancedGraphics);
 
             cbCamHoriz.SelectedIndex = st.Controls.ModernCamHoriz ? 0 : 1;
             cbCamVert.SelectedIndex = st.Controls.ModernCamVert ? 0 : 1;
@@ -899,9 +974,14 @@ namespace PsychonautsLauncher
             tgRegenHealth.Checked = st.Gameplay.RegenerateHealth;
             tgUnlimitedLives.Checked = st.Gameplay.UnlimitedLives;
             tgUnlimitedAmmo.Checked = st.Gameplay.UnlimitedAmmo;
+            tgUnlockPowers.Checked = st.Gameplay.UnlockPowers;
+            tgUnlockItems.Checked = st.Gameplay.UnlockItems;
             tgRazLines.Checked = st.Fixes.FixRazLines;
+            tgBoydItems.Checked = st.Fixes.FixBoydItems;
             tgFredProps.Checked = st.Fixes.FixFredProps;
             tgCleaverFire.Checked = st.Fixes.FixCleaverFire;
+            // Don't hide a mix of fixes that are on and off.
+            if (BugFixes.Any(fix => fix.Checked) && !BugFixes.All(fix => fix.Checked)) tgShowFixes.Checked = true;
             tgHighDpi.Checked = st.Fixes.WindowsHighDpiFix;
             tgCompatMode.Checked = st.Fixes.WindowsCompatMode;
             tgLimitCpu.Checked = st.Fixes.WindowsLimitCpuCores;
@@ -938,6 +1018,7 @@ namespace PsychonautsLauncher
                 WindowsCompatMode = tgCompatMode.Checked,
                 WindowsLimitCpuCores = tgLimitCpu.Checked,
                 FixRazLines = tgRazLines.Checked,
+                FixBoydItems = tgBoydItems.Checked,
                 FixFredProps = tgFredProps.Checked,
                 FixCleaverFire = tgCleaverFire.Checked,
             };
@@ -949,6 +1030,8 @@ namespace PsychonautsLauncher
                 RegenerateHealth = tgRegenHealth.Checked,
                 UnlimitedLives = tgUnlimitedLives.Checked,
                 UnlimitedAmmo = tgUnlimitedAmmo.Checked,
+                UnlockPowers = tgUnlockPowers.Checked,
+                UnlockItems = tgUnlockItems.Checked,
             };
             c = new ControlSettingsData
             {
@@ -1058,10 +1141,7 @@ namespace PsychonautsLauncher
         void ApplyRecommendedDefaults()
         {
             loading = true;
-            cbResolution.SelectedIndex = 2;
-            SetCustomResVisible(false);
-            tbWidth.Text = "1920";
-            tbHeight.Text = "1080";
+            ShowResolution(Screen.FromControl(this).Bounds.Size);
             tgFullscreen.Checked = true;
             tgVSync.Checked = false;
             tgShadows.Checked = true;
@@ -1070,7 +1150,7 @@ namespace PsychonautsLauncher
             tgShading.Checked = true;
             slGamma.Value = 100;
             lblGamma.Text = "1.00";
-            SetDefaultEnhancedGraphics();
+            ShowEnhancedGraphics(EnhancedGraphicsData.Recommended());
             cbCamHoriz.SelectedIndex = 0;
             cbCamVert.SelectedIndex = 0;
             cbFpVert.SelectedIndex = 0;
@@ -1093,18 +1173,17 @@ namespace PsychonautsLauncher
             tgHighDpi.Checked = true;
             tgCompatMode.Checked = false;
             tgLimitCpu.Checked = false;
+            tbExtraArgs.Text = "";
+            tgMultiplayer.Checked = false;
             loading = false;
             SaveImmediate();
-            statusLabel.Text = "Restored recommended defaults.";
+            statusLabel.Text = "Reset all settings to recommended.";
         }
 
         void ApplyGameDefaults()
         {
             loading = true;
-            cbResolution.SelectedIndex = 2;
-            SetCustomResVisible(false);
-            tbWidth.Text = "1920";
-            tbHeight.Text = "1080";
+            ShowResolution(new Size(1920, 1080));
             tgFullscreen.Checked = true;
             tgVSync.Checked = false;
             tgShadows.Checked = true;
@@ -1113,7 +1192,7 @@ namespace PsychonautsLauncher
             tgShading.Checked = true;
             slGamma.Value = 100;
             lblGamma.Text = "1.00";
-            SetDefaultEnhancedGraphics();
+            ShowEnhancedGraphics(new EnhancedGraphicsData());
             cbCamHoriz.SelectedIndex = 1;
             cbCamVert.SelectedIndex = 1;
             cbFpVert.SelectedIndex = 0;
@@ -1140,7 +1219,7 @@ namespace PsychonautsLauncher
             tgMultiplayer.Checked = false;
             loading = false;
             SaveImmediate();
-            statusLabel.Text = "Reset to original Psychonauts (2005) defaults.";
+            statusLabel.Text = "Reset all settings to game defaults.";
         }
 
         void SetOriginalGameplay()
@@ -1151,37 +1230,40 @@ namespace PsychonautsLauncher
             tgRegenHealth.Checked = false;
             tgUnlimitedLives.Checked = false;
             tgUnlimitedAmmo.Checked = false;
+            tgUnlockPowers.Checked = false;
+            tgUnlockItems.Checked = false;
             tgRazLines.Checked = false;
+            tgBoydItems.Checked = false;
             tgFredProps.Checked = false;
             tgCleaverFire.Checked = false;
         }
 
-        void ResetGraphicsDefaults()
+        void ResetGraphics(EnhancedGraphicsData eg)
         {
             loading = true;
-            SetDefaultEnhancedGraphics();
+            ShowEnhancedGraphics(eg);
             loading = false;
             SaveImmediate();
-            statusLabel.Text = "Reset Enhanced Graphics to game defaults.";
+            statusLabel.Text = "Enhanced Graphics reset.";
         }
 
-        void SetDefaultEnhancedGraphics()
+        void ShowEnhancedGraphics(EnhancedGraphicsData eg)
         {
-            cbLod.SelectedIndex = 0;
-            slDrawDist.Value = 10;
-            lblDrawDist.Text = "1.0x";
-            cbFog.SelectedIndex = 0;
-            cbAf.SelectedIndex = 0;
-            cbMsaa.SelectedIndex = 0;
-            cbSharpness.SelectedIndex = 0;
-            slFov.Value = 74;
-            lblFov.Text = "Default";
-            cbBlur.SelectedIndex = 0;
-            cbShadowRes.SelectedIndex = 0;
-            tgAlphaToCov.Checked = false;
-            tgTrilinear.Checked = false;
-            tgNoBloom.Checked = false;
-            tgNoMotionBlur.Checked = false;
+            cbLod.SelectedIndex = Math.Max(0, Array.IndexOf(LodModes, eg.LodMode));
+            slDrawDist.Value = (int)Math.Round(eg.DrawDistanceScale * 10);
+            lblDrawDist.Text = eg.DrawDistanceScale.ToString("0.0", CultureInfo.InvariantCulture) + "x";
+            cbFog.SelectedIndex = Math.Max(0, Array.IndexOf(FogModes, eg.FogMode));
+            cbAf.SelectedIndex = Math.Max(0, Array.IndexOf(AfLevels, eg.AnisotropicFiltering));
+            cbMsaa.SelectedIndex = Math.Max(0, Array.IndexOf(MsaaLevels, eg.MsaaSamples));
+            cbSharpness.SelectedIndex = Math.Max(0, Array.FindIndex(SharpnessLevels, v => Math.Abs(v - eg.TextureLodBias) < 0.1));
+            slFov.Value = eg.FovOverride >= 75 ? Math.Min(120, eg.FovOverride) : 74;
+            lblFov.Text = slFov.Value <= 74 ? "Default" : slFov.Value + " deg";
+            cbBlur.SelectedIndex = Math.Max(0, Array.IndexOf(BlurLevels, eg.BlurQuality));
+            cbShadowRes.SelectedIndex = Math.Max(0, Array.IndexOf(ShadowResLevels, eg.ShadowResolution));
+            tgAlphaToCov.Checked = eg.AlphaToCoverage;
+            tgTrilinear.Checked = eg.TrilinearFiltering;
+            tgNoBloom.Checked = eg.NoBloom;
+            tgNoMotionBlur.Checked = eg.NoMotionBlur;
         }
 
         void LaunchGame()

@@ -13,6 +13,7 @@ from psychonauts_launcher.core.graphics import (
     load_enhanced_graphics,
     sync_windows_d3d9_proxy,
 )
+from psychonauts_launcher.core.settings import load_launcher_config
 import tempfile
 
 
@@ -30,6 +31,43 @@ class TestEnhancedGraphics(unittest.TestCase):
         self.assertEqual(eg.hud_scale, 1.0)
         self.assertFalse(eg.hud_fix_aspect)
         self.assertEqual(eg.blur_quality, 1)
+
+    def test_recommended_shows_more_than_the_game(self) -> None:
+        best = EnhancedGraphicsSettings.recommended()
+        self.assertGreater(best.draw_distance_scale, 1.0)
+        self.assertNotEqual(best.lod_mode, "default")
+        self.assertGreater(best.fov_override, 104)  # the game's own field of view
+        self.assertEqual(EnhancedGraphicsSettings.from_dict(best.to_dict()), best)
+
+    def test_only_a_new_install_starts_with_recommended(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.json"
+            with patch("psychonauts_launcher.core.settings.launcher_config_path", return_value=config):
+                new = load_enhanced_graphics(load_launcher_config())
+                config.write_text("{}", encoding="utf-8")
+                existing = load_enhanced_graphics(load_launcher_config())
+        self.assertEqual(new, EnhancedGraphicsSettings.recommended())
+        self.assertTrue(existing.is_default())
+
+    def test_every_platform_recommends_the_same(self) -> None:
+        best = EnhancedGraphicsSettings.recommended()
+        root = Path(__file__).resolve().parents[1]
+        windows = (root / "platforms/windows/launcher/LauncherCore.cs").read_text(encoding="utf-8")
+        windows = windows[windows.index("EnhancedGraphicsData Recommended()"):].split("};")[0]
+        macos = (root / "platforms/macos/Sources/PsychonautsLauncherApp.swift").read_text(encoding="utf-8")
+        macos = macos[macos.index("static let recommended = "):].split("\n    )")[0]
+        for name, value in (
+            ("lod_mode", f'"{best.lod_mode}"'),
+            ("draw_distance_scale", str(best.draw_distance_scale)),
+            ("fog_mode", f'"{best.fog_mode}"'),
+            ("anisotropic_filtering", str(best.anisotropic_filtering)),
+            ("fov_override", str(best.fov_override)),
+            ("shadow_resolution", str(best.shadow_resolution)),
+            ("alpha_to_coverage", "true"),
+            ("trilinear_filtering", "true"),
+        ):
+            self.assertIn(f"{name}: {value}", macos)
+            self.assertIn(f"{name.title().replace('_', '')} = {value},", windows)
 
     def test_from_dict_sanitizes_and_clamps(self) -> None:
         eg = EnhancedGraphicsSettings.from_dict({

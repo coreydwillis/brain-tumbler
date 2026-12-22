@@ -22,8 +22,8 @@ from psychonauts_launcher.core.graphics import (
 
 ROOT = Path(__file__).resolve().parents[1]
 ALL_TWEAKS = (
-    "no_predators,protect_animals,half_damage,regenerate_health,unlimited_lives,unlimited_ammo,"
-    "fix_raz_lines,fix_fred_props,fix_cleaver_fire"
+    "peaceful_predators,protect_animals,half_damage,regenerate_health,unlimited_lives,unlimited_ammo,"
+    "unlock_powers,unlock_items,fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire"
 )
 
 
@@ -35,8 +35,13 @@ def everything_on(damage: str = "half") -> tuple[GameplaySettings, Modernization
         regenerate_health=True,
         unlimited_lives=True,
         unlimited_ammo=True,
+        unlock_powers=True,
+        unlock_items=True,
     )
-    return gameplay, ModernizationFixes(fix_raz_lines=True, fix_fred_props=True, fix_cleaver_fire=True)
+    fixes = ModernizationFixes(
+        fix_raz_lines=True, fix_boyd_items=True, fix_fred_props=True, fix_cleaver_fire=True
+    )
+    return gameplay, fixes
 
 
 class TestGameplay(unittest.TestCase):
@@ -71,6 +76,10 @@ class TestGameplay(unittest.TestCase):
             for name in ALL_TWEAKS.split(",") + ["no_damage"]:
                 self.assertIn(f'"{name}"', text, source)
 
+    def test_every_name_fits_in_the_game(self) -> None:
+        # psytweaks.h keeps the list in 256 bytes, with a comma at each end and a zero after it.
+        self.assertLess(len(ALL_TWEAKS) + 3, 256)
+
     def test_embedded_script_is_up_to_date(self) -> None:
         result = subprocess.run(
             [sys.executable, str(ROOT / "scripts/embed_tweaks.py"), "--check"],
@@ -87,8 +96,8 @@ class TestTweaksReachTheGame(unittest.TestCase):
             f"{graphics}.stage_linux_graphics_library", return_value=Path("/tmp/libpsygraphics.so")
         ):
             self.assertEqual(build_linux_graphics_env(EnhancedGraphicsSettings()), {})
-            env = build_linux_graphics_env(EnhancedGraphicsSettings(), tweaks="no_predators")
-        self.assertEqual(env["PSY_TWEAKS"], "no_predators")
+            env = build_linux_graphics_env(EnhancedGraphicsSettings(), tweaks="protect_animals")
+        self.assertEqual(env["PSY_TWEAKS"], "protect_animals")
         self.assertIn("libpsygraphics.so", env["LD_PRELOAD"])
 
     def test_windows_proxy_comes_and_goes_with_tweaks(self) -> None:

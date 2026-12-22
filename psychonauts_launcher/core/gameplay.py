@@ -24,6 +24,8 @@ class GameplaySettings:
     regenerate_health: bool = False
     unlimited_lives: bool = False
     unlimited_ammo: bool = False
+    unlock_powers: bool = False
+    unlock_items: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -41,6 +43,8 @@ class GameplaySettings:
             regenerate_health=bool(raw.get("regenerate_health", d.regenerate_health)),
             unlimited_lives=bool(raw.get("unlimited_lives", d.unlimited_lives)),
             unlimited_ammo=bool(raw.get("unlimited_ammo", d.unlimited_ammo)),
+            unlock_powers=bool(raw.get("unlock_powers", d.unlock_powers)),
+            unlock_items=bool(raw.get("unlock_items", d.unlock_items)),
         )
 
 
@@ -54,14 +58,17 @@ def build_tweak_list(gameplay: GameplaySettings, fixes: ModernizationFixes) -> s
     The names are the ones that native/shared/tweaks.lua checks.
     """
     tweaks = (
-        ("no_predators", not gameplay.hostile_camp_animals),
+        ("peaceful_predators", not gameplay.hostile_camp_animals),
         ("protect_animals", gameplay.protect_animals),
         ("half_damage", gameplay.damage_taken == "half"),
         ("no_damage", gameplay.damage_taken == "none"),
         ("regenerate_health", gameplay.regenerate_health),
         ("unlimited_lives", gameplay.unlimited_lives),
         ("unlimited_ammo", gameplay.unlimited_ammo),
+        ("unlock_powers", gameplay.unlock_powers),
+        ("unlock_items", gameplay.unlock_items),
         ("fix_raz_lines", fixes.fix_raz_lines),
+        ("fix_boyd_items", fixes.fix_boyd_items),
         ("fix_fred_props", fixes.fix_fred_props),
         ("fix_cleaver_fire", fixes.fix_cleaver_fire),
     )

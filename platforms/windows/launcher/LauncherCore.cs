@@ -35,6 +35,7 @@ namespace PsychonautsLauncher
         public bool WindowsLimitCpuCores = false;
         // Bugs in the original game's scripts, fixed while it runs (native/shared/tweaks.lua)
         public bool FixRazLines = false;
+        public bool FixBoydItems = false;
         public bool FixFredProps = false;
         public bool FixCleaverFire = false;
     }
@@ -50,20 +51,25 @@ namespace PsychonautsLauncher
         public bool RegenerateHealth = false;
         public bool UnlimitedLives = false;
         public bool UnlimitedAmmo = false;
+        public bool UnlockPowers = false;
+        public bool UnlockItems = false;
 
         // The PSY_TWEAKS value, which is empty when the game should run unchanged.
         // The names are the ones that native/shared/tweaks.lua checks.
         public string TweakList(ModernizationFixesData fixes)
         {
             var on = new List<string>();
-            if (!HostileCampAnimals) on.Add("no_predators");
+            if (!HostileCampAnimals) on.Add("peaceful_predators");
             if (ProtectAnimals) on.Add("protect_animals");
             if (DamageTaken == "half") on.Add("half_damage");
             if (DamageTaken == "none") on.Add("no_damage");
             if (RegenerateHealth) on.Add("regenerate_health");
             if (UnlimitedLives) on.Add("unlimited_lives");
             if (UnlimitedAmmo) on.Add("unlimited_ammo");
+            if (UnlockPowers) on.Add("unlock_powers");
+            if (UnlockItems) on.Add("unlock_items");
             if (fixes.FixRazLines) on.Add("fix_raz_lines");
+            if (fixes.FixBoydItems) on.Add("fix_boyd_items");
             if (fixes.FixFredProps) on.Add("fix_fred_props");
             if (fixes.FixCleaverFire) on.Add("fix_cleaver_fire");
             return string.Join(",", on);
@@ -102,6 +108,22 @@ namespace PsychonautsLauncher
         public bool TrilinearFiltering = false;
         public bool NoBloom = false;
         public bool NoMotionBlur = false;
+
+        // What new installs and Reset to Recommended use. The same on every platform.
+        public static EnhancedGraphicsData Recommended()
+        {
+            return new EnhancedGraphicsData
+            {
+                LodMode = "ultra",
+                DrawDistanceScale = 3.0,
+                FogMode = "far",
+                AnisotropicFiltering = 16,
+                FovOverride = 115,
+                ShadowResolution = 4,
+                AlphaToCoverage = true,
+                TrilinearFiltering = true,
+            };
+        }
 
         public bool IsDefault
         {
@@ -1115,6 +1137,7 @@ namespace PsychonautsLauncher
             var gameplay = new GameplayData();
 
             bool configExisted = File.Exists(ConfigPath);
+            if (!configExisted) enh = EnhancedGraphicsData.Recommended();
             bool savedControls = false;
             if (configExisted)
             {
@@ -1138,6 +1161,7 @@ namespace PsychonautsLauncher
                             fixes.WindowsCompatMode = MiniJson.Bool(f, "windows_compat_mode", fixes.WindowsCompatMode);
                             fixes.WindowsLimitCpuCores = MiniJson.Bool(f, "windows_limit_cpu_cores", fixes.WindowsLimitCpuCores);
                             fixes.FixRazLines = MiniJson.Bool(f, "fix_raz_lines", fixes.FixRazLines);
+                            fixes.FixBoydItems = MiniJson.Bool(f, "fix_boyd_items", fixes.FixBoydItems);
                             fixes.FixFredProps = MiniJson.Bool(f, "fix_fred_props", fixes.FixFredProps);
                             fixes.FixCleaverFire = MiniJson.Bool(f, "fix_cleaver_fire", fixes.FixCleaverFire);
                         }
@@ -1152,6 +1176,8 @@ namespace PsychonautsLauncher
                             gameplay.RegenerateHealth = MiniJson.Bool(g, "regenerate_health", gameplay.RegenerateHealth);
                             gameplay.UnlimitedLives = MiniJson.Bool(g, "unlimited_lives", gameplay.UnlimitedLives);
                             gameplay.UnlimitedAmmo = MiniJson.Bool(g, "unlimited_ammo", gameplay.UnlimitedAmmo);
+                            gameplay.UnlockPowers = MiniJson.Bool(g, "unlock_powers", gameplay.UnlockPowers);
+                            gameplay.UnlockItems = MiniJson.Bool(g, "unlock_items", gameplay.UnlockItems);
                         }
 
                         var c = MiniJson.Dict(root, "controls");
@@ -1287,6 +1313,7 @@ namespace PsychonautsLauncher
                         { "windows_compat_mode", fixes.WindowsCompatMode },
                         { "windows_limit_cpu_cores", fixes.WindowsLimitCpuCores },
                         { "fix_raz_lines", fixes.FixRazLines },
+                        { "fix_boyd_items", fixes.FixBoydItems },
                         { "fix_fred_props", fixes.FixFredProps },
                         { "fix_cleaver_fire", fixes.FixCleaverFire },
                     }
@@ -1299,6 +1326,8 @@ namespace PsychonautsLauncher
                         { "regenerate_health", gameplay.RegenerateHealth },
                         { "unlimited_lives", gameplay.UnlimitedLives },
                         { "unlimited_ammo", gameplay.UnlimitedAmmo },
+                        { "unlock_powers", gameplay.UnlockPowers },
+                        { "unlock_items", gameplay.UnlockItems },
                     }
                 },
                 { "controls", new Dictionary<string, object>
