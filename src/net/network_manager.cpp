@@ -2787,6 +2787,10 @@ bool CoopNetworkManager::kick_player(const std::string& query,
     adapter.play_sound_cue("AlertDefault");
     const std::string verb = ban ? "banned" : "kicked";
     send_chat(tname + " was " + verb + " by Host (" + final_reason + ").");
+    // Online players have no lasting identity, so a ban there only knows their name
+    if (ban && relay_enabled_) {
+        adapter.show_hud_message("[psycoopdx] Online bans go by name. Use /lock on to stop new joins.");
+    }
     return true;
 }
 
