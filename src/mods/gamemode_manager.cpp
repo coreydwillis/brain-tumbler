@@ -678,6 +678,7 @@ void GameModeManager::reset_session() {
     present_.fill({});
     left_.clear();
     party_deck_.clear();
+    lava_stood_y_.clear();
     hunt_deck_.clear();
     playlist_skipped_.clear();
     active_arena_level_.clear();
@@ -5355,15 +5356,20 @@ void GameModeManager::learn_lava_height(const CoopNetworkManager& net, float dt_
         }
         lava_still_sec_[i] += dt_seconds;
         if (lava_still_sec_[i] < 0.75f) continue;
-        const auto [it, added] = lava_stood_y_.try_emplace(level, y);
+        const auto [it, added] = lava_stood_y_.try_emplace(lava_height_key(net, level), y);
         if (!added) it->second = std::max(it->second, y);
     }
 }
 
-float GameModeManager::lava_top(const std::string& level) const {
+std::string GameModeManager::lava_height_key(const CoopNetworkManager& net, const std::string& level) {
+    return level + "/" + std::to_string(net.gravity_pct()) + "/" + std::to_string(net.player_speed_pct()) + "/" +
+           std::to_string(net.player_scale_pct());
+}
+
+float GameModeManager::lava_top(const CoopNetworkManager& net, const std::string& level) const {
     // Collectibles float about a metre and a half up. Without any to go by, 4.6 m is a fair climb on most maps.
     float top = lava_item_known_ ? lava_item_y_ - 150.0f : lava_base_y_ + 460.0f;
-    if (const auto it = lava_stood_y_.find(level); it != lava_stood_y_.end()) top = std::max(top, it->second - 40.0f);
+    if (const auto it = lava_stood_y_.find(lava_height_key(net, level)); it != lava_stood_y_.end()) top = std::max(top, it->second - 40.0f);
     return std::max(top, lava_base_y_ + 155.0f);
 }
 
@@ -5512,7 +5518,7 @@ void GameModeManager::tick_floor_is_lava(CoopNetworkManager& net, float dt_secon
             ++lava_wave_;
             const float before = lava_y_;
             // Reach the top with a quarter of the round left
-            const float left = lava_top(host_lvl) - lava_y_;
+            const float left = lava_top(net, host_lvl) - lava_y_;
             float rise = settings_[LavaRise];
             if (rise < 1.0f) {
                 const float waves = std::floor((timer_sec_ - lava_round_duration_sec_ * 0.25f) / (settings_[LavaRest] + settings_[LavaTime]));

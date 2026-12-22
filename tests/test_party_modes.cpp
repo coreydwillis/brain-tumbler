@@ -753,6 +753,21 @@ void test_lava_climb() {
         REQUIRE(std::fabs(wave(gm) - 2460.0f) < 1.0f);
         gm.stop_round(host, &lobby.game[0]);
         REQUIRE(!host.friendly_fire());   // the host's own setting is back
+        // A place reached in low gravity, or in the last session, doesn't count
+        const auto next_step = [&] {
+            stand({0, 0, 0, 0});
+            gm.start_floor_is_lava(host, &lobby.game[0], "", 180.0f);
+            stand({1990, 1990, 1990, 1990});
+            const float rise = wave(gm) - 55.0f;
+            gm.stop_round(host, nullptr);
+            return rise;
+        };
+        REQUIRE(next_step() > step + 30.0f);
+        host.set_physics_modifiers(50, 100);
+        REQUIRE(std::fabs(next_step() - step) < 10.0f);
+        host.set_physics_modifiers(100, 100);
+        gm.reset_session();
+        REQUIRE(std::fabs(next_step() - step) < 10.0f);
     }
     {   // A set rise still works
         GameModeManager gm;
