@@ -23,6 +23,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOCK_PATH = REPO_ROOT / "upstream" / "decomp.lock.json"
 MANIFEST_PATH = REPO_ROOT / "upstream" / "sync_manifest.json"
+COMPARE_FILE_LIMIT = 300  # GitHub leaves out changed files past this many
 
 
 def github_get(url: str) -> Any:
@@ -37,6 +38,23 @@ def github_get(url: str) -> Any:
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=20) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def changed_files(repo: str, old_sha: str, new_sha: str) -> list[dict[str, Any]]:
+    """Lists every file that differs between two commits, without line counts."""
+    old, new = (
+        {
+            item["path"]: item["sha"]
+            for item in github_get(f"https://api.github.com/repos/{repo}/git/trees/{sha}?recursive=1")["tree"]
+            if item["type"] == "blob"
+        }
+        for sha in (old_sha, new_sha)
+    )
+    return [
+        {"filename": path, "status": "added" if path not in old else "removed" if path not in new else "modified"}
+        for path in sorted(old.keys() | new.keys())
+        if old.get(path) != new.get(path)
+    ]
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -106,6 +124,9 @@ def check_repo(
                 break
             commits.extend(more)
         files = compare_data.get("files", [])
+        if len(files) >= COMPARE_FILE_LIMIT:
+            listed = {f["filename"] for f in files}
+            files += [f for f in changed_files(repo, pinned_sha, latest_sha) if f["filename"] not in listed]
 
         for c in commits:
             if c["sha"] in seen:
@@ -121,7 +142,8 @@ def check_repo(
             fname = f["filename"]
             if matches_watch_paths(fname, watch_paths):
                 status = f.get("status", "modified")
-                relevant_files.append(f"- `{fname}` ({status}, +{f.get('additions', 0)}/-{f.get('deletions', 0)})")
+                counts = f", +{f['additions']}/-{f['deletions']}" if "additions" in f else ""
+                relevant_files.append(f"- `{fname}` ({status}{counts})")
                 for kw in matching_keywords(fname, keywords):
                     wishlist_hits.setdefault(kw, set()).add(f"`{fname}`")
     else:
