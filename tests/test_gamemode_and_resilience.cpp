@@ -462,6 +462,53 @@ int main() {
         assert(!rcli.needs_password_prompt());
     }
 
+    // Online bans go by the name a player asks for, so banning a "(2)" still keeps them out.
+    {
+        PsyCoopRelayServer relay;
+        assert(relay.start(0));
+        const auto port = relay.local_port();
+        MockAdapter bhost_ad;
+        MockAdapter first_ad;
+        MockAdapter second_ad;
+        MockAdapter retry_ad;
+        CoopNetworkManager bhost;
+        CoopNetworkManager first;
+        CoopNetworkManager second;
+        CoopNetworkManager retry;
+        bhost.set_lan_broadcast_enabled(false);
+        bhost.configure_relay("127.0.0.1", port, "BAN-CAMP");
+        assert(bhost.start_host(0, "BanHost"));
+
+        auto poll = [&](CoopNetworkManager& joiner, MockAdapter& joiner_ad) {
+            for (int i = 0; i < 150 && !joiner.is_connected() && joiner.last_disconnect_reason().empty(); ++i) {
+                relay.poll_once();
+                bhost.tick(bhost_ad, 0.04f);
+                relay.poll_once();
+                joiner.tick(joiner_ad, 0.04f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+        };
+
+        assert(first.start_client_via_relay("127.0.0.1", port, "BAN-CAMP", "Twin"));
+        poll(first, first_ad);
+        assert(first.is_connected());
+        assert(second.start_client_via_relay("127.0.0.1", port, "BAN-CAMP", "Twin"));
+        poll(second, second_ad);
+        assert(second.is_connected());
+
+        assert(bhost.kick_player("Twin (2)", "", bhost_ad, true));
+        bool warned = false;
+        for (const auto& m : bhost_ad.hud_messages) {
+            if (m.find("Online bans go by name") != std::string::npos) warned = true;
+        }
+        assert(warned);
+
+        assert(retry.start_client_via_relay("127.0.0.1", port, "BAN-CAMP", "Twin"));
+        poll(retry, retry_ad);
+        assert(!retry.is_connected());
+        assert(retry.last_disconnect_reason().find("Banned") != std::string::npos);
+    }
+
     // --- Test PsyNet Open-Source Relay (Host <-> Relay <-> Client by Room Code) + Client Join Host Level + F12 Exit ---
     {
         PsyCoopRelayServer relay;

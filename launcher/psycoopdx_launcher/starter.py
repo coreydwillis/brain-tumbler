@@ -84,7 +84,7 @@ def update_if_wanted() -> bool:
     asked = choices.get("install_update", "")
 
     try:
-        upd = check_for_update(current_tag=current, include_prereleases=True)
+        upd = check_for_update(current_tag=current)
     except Exception:  # noqa: BLE001 - any failure only means no update this time
         write_status(current, "", "installed" if just_updated else "failed",
                      "" if just_updated else "Couldn't check for updates.")

@@ -96,7 +96,7 @@ public enum Updates {
         semverTuple(latest) > semverTuple(current)
     }
 
-    public static func parseLatestRelease(from jsonData: Data, currentTag: String, includePrereleases: Bool = true) throws -> ReleaseUpdate? {
+    public static func parseLatestRelease(from jsonData: Data, currentTag: String, includePrereleases: Bool = false) throws -> ReleaseUpdate? {
         guard let list = try JSONSerialization.jsonObject(with: jsonData) as? [[String: Any]] else {
             return nil
         }

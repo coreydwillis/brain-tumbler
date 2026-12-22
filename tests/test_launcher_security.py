@@ -1,6 +1,9 @@
+import io
+import json
 import tempfile
 import re
 import unittest
+from unittest import mock
 from pathlib import Path
 import sys
 
@@ -32,6 +35,7 @@ from psycoopdx_launcher.network_helpers import (
     ping_relay_server,
     query_relay_lobbies_ex,
 )
+from psycoopdx_launcher import updater
 from psycoopdx_launcher.updater import (
     is_trusted_github_url,
     parse_latest_release,
@@ -78,6 +82,14 @@ class LauncherSecurityTests(unittest.TestCase):
         self.assertEqual(upd.html_url, "https://github.com/coreydwillis/psycoopdx/releases")
         self.assertEqual(upd.asset_url, "")
         self.assertEqual(upd.asset_name, "")
+
+    def test_update_check_skips_prereleases_unless_asked(self):
+        releases = [{"tag_name": "v9.9.9", "prerelease": True, "assets": []}]
+        opener = mock.Mock()
+        opener.open.side_effect = lambda *a, **k: io.BytesIO(json.dumps(releases).encode("utf-8"))
+        with mock.patch.object(updater, "_trusted_opener", return_value=opener):
+            self.assertIsNone(updater.check_for_update("v1.0.0"))
+            self.assertEqual(updater.check_for_update("v1.0.0", include_prereleases=True).tag, "v9.9.9")
 
     def test_write_ini_prevents_newline_section_injection(self):
         with tempfile.TemporaryDirectory() as tmp:
