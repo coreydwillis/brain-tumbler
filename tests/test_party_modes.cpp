@@ -27,6 +27,7 @@ struct Game final : EngineAdapter {
     std::string spots;
     std::string boss;
     std::string hit_by;
+    std::vector<std::string> lava; // what was sent to draw the lava
     bool ready = true;
     PlayerState state{};
 
@@ -42,7 +43,10 @@ struct Game final : EngineAdapter {
     void teleport_local_player(const Vec3& p) override { state.position = p; }
     void warp_to_level(const std::string& l) override { level = l; }
     std::string read_koth_map_spots() const override { return spots; }
-    bool execute_game_lua(const std::string&) override { return true; }
+    bool execute_game_lua(const std::string& code) override {
+        if (code.find("_lava") != std::string::npos) lava.push_back(code);
+        return true;
+    }
     std::string read_active_boss_status() const override { return ready ? boss : std::string(); }
     std::string read_last_hit_by() const override { return hit_by; }
     bool is_lua_ready() const override { return ready; }
@@ -672,6 +676,48 @@ void test_chasing_modes(Lobby& lobby) {
     }
 }
 
+// Everyone in the arena is told where to draw the lava, whether it can hurt yet, and when to remove it
+void test_lava_surface() {
+    Lobby lobby;   // its own, so its level changes don't use up test_hunt_maps's flood limit
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    std::array<GameModeFxState, 4> fx;
+    const auto draw = [&](std::size_t i) {
+        lobby.game[i].lava.clear();
+        tick_gamemode_effects(lobby.net[i], gm, lobby.game[i], fx[i]);
+        return lobby.game[i].lava.empty() ? std::string() : lobby.game[i].lava.back();
+    };
+    const auto at = [&](int hot) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "__psycoop_set_lava(%.2f, %d)", lobby.coordinate("lavaY"), hot);
+        return std::string(buf);
+    };
+    for (std::size_t i = 0; i < 2; ++i) REQUIRE(draw(i).empty());
+    gm.start_floor_is_lava(host, &lobby.game[0], "", 300.0f);
+    lobby.run();
+    for (std::size_t i = 0; i < 2; ++i) {
+        REQUIRE(draw(i).find(at(0)) != std::string::npos);
+        REQUIRE(draw(i).empty()); // nothing changed, so nothing is sent
+    }
+    for (auto& g : lobby.game) g.state.position.y = 900.0f;
+    lobby.run(20);
+    gm.tick(host, 6.1f, &lobby.game[0]);
+    lobby.run();
+    for (std::size_t i = 0; i < 2; ++i) REQUIRE(draw(i).find(at(1)) != std::string::npos);
+    const float before = lobby.coordinate("lavaY");
+    gm.tick(host, 5.1f, &lobby.game[0]);
+    lobby.run();
+    REQUIRE(lobby.coordinate("lavaY") > before);
+    for (std::size_t i = 0; i < 2; ++i) REQUIRE(draw(i).find(at(0)) != std::string::npos);
+    // Gone outside the arena, and when the round stops
+    lobby.game[1].level = "MMI1";
+    lobby.run();
+    REQUIRE(draw(1).find("__psycoop_set_lava") == std::string::npos);
+    gm.stop_round(host, nullptr);
+    lobby.run();
+    REQUIRE(draw(0).find("__psycoop_clear_lava()") != std::string::npos);
+}
+
 void test_round_starts(Lobby& lobby) {
     auto& host = lobby.net[0];
     {   // Lava: everyone finishes up high, and the next round still starts from the ground
@@ -861,6 +907,7 @@ void test_hangout_to_story() {
 
 int main() {
     test_hangout_to_story();
+    test_lava_surface();
     Lobby lobby;
     test_roles_and_ties(lobby);
     test_race_course(lobby);
