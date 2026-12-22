@@ -7821,7 +7821,7 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
         local text = Global and Global.StringTable and Global.StringTable.Global
         if text and text.GLZZ001TO ~= "Press /AButton/ to Join a Game" then
             text.GLZZ001TO = "Press /AButton/ to Join a Game"
-            text.GLZZ002TO = "Press /AButton/ for Character & Options"
+            text.GLZZ002TO = "Press /AButton/ for Profile & Options"
             text.GLZZ003TO = "Press /AButton/ to Host a Game"
         end
         local ls = Global and Global.levelScript
@@ -7881,18 +7881,19 @@ constexpr const char* kSharedLuaHelperChunkMenu = R"lua(
                         end
                     end
                     local fov = GetCameraFieldOfView and GetCameraFieldOfView() or nil
-                    local dist = 360
-                    local side = 110
-                    local tx = px - rx * side
-                    local ty = py + 115
-                    local tz = pz - rz * side
-                    local cx = px + fx * dist - rx * side
-                    local cy = py + 145
-                    local cz = pz + fz * dist - rz * side
+                    local dist = 340
+                    local side = 100
+                    local tx = px + rx * side
+                    local ty = py + 95
+                    local tz = pz + rz * side
+                    local cx = px + fx * dist + rx * side
+                    local cy = py + 135
+                    local cz = pz + fz * dist + rz * side
                     local slot = (prev == 2) and 3 or 2
                     __psycoop_menu_cam = {kind = "slot", prev = prev}
                     SetCurrentCamera(slot)
                     SetCamera(2, 1)
+                    if SetCameraTargetHeight then SetCameraTargetHeight(0) end
                     if fov and SetCameraFieldOfView then SetCameraFieldOfView(fov) end
                     SetChaseCameraStatic(cx, cy, cz, tx, ty, tz, 0)
                     return
