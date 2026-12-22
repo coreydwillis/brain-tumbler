@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/coreydwillis/psychonauts-launcher/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psychonauts-launcher?include_prereleases&label=release" alt="Latest release"></a>
+  <a href="https://github.com/coreydwillis/psychonauts-launcher/releases"><img src="https://img.shields.io/github/v/release/coreydwillis/psychonauts-launcher?label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-0078d4" alt="Platforms: Linux, macOS, and Windows">
 </p>

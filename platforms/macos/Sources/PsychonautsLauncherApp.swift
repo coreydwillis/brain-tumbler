@@ -1383,7 +1383,7 @@ enum MacLauncherCore {
     }
 
     static func checkForUpdate() async throws -> ReleaseUpdate? {
-        try await findRelease(repo: repo, name: "Psychonauts Launcher", newerThan: "v\(currentVersion)", prereleases: true)
+        try await findRelease(repo: repo, name: "Psychonauts Launcher", newerThan: "v\(currentVersion)", prereleases: false)
     }
 
     /// The newest release of a repository after `newerThan`, with its disk image, or nil
